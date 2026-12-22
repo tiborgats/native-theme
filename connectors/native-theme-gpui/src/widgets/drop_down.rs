@@ -1669,25 +1669,16 @@ fn inside(part: &PartStyle, home: &'static str) -> [f32; 4] {
     super::button::bands_inside(part, home).map(Option::unwrap_or_default)
 }
 
-/// The room round a drop-down's field inside its box, top, right, bottom,
-/// left: `combo_box.field(NONE).margin`, 0 on a side unstated, as Breeze
-/// draws a plain `QComboBox`'s frame 1 inside its widget (kde-more.md K250,
-/// K254). The box takes the pointer there.
+/// The room round a drop-down's field inside its box: the margin
+/// `geometry::select` lays too (`builders::combo_field_margin`). The box
+/// takes the pointer there.
 ///
 /// # Errors
 ///
 /// [`Unmapped`](crate::Unmapped), naming the side, where the theme states a
 /// side that is not a finite length of 0 or more.
 fn field_margin(r: &ResolvedTheme) -> crate::Mapped<[f32; 4]> {
-    super::button::margin_of(
-        &r.combo_box.field(WidgetState::NONE),
-        [
-            "combo_box.field(NONE).margin.top",
-            "combo_box.field(NONE).margin.right",
-            "combo_box.field(NONE).margin.bottom",
-            "combo_box.field(NONE).margin.left",
-        ],
-    )
+    crate::mapping::builders::combo_field_margin(r)
 }
 
 /// What a drop-down sized to its rows takes besides its widest title, and

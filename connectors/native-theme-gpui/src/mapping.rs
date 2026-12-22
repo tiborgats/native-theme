@@ -1756,6 +1756,34 @@ pub(crate) fn resizable_theme(r: &ResolvedTheme) -> Mapped<ResizableTheme> {
     ))
 }
 
+/// `part`'s margin, top, right, bottom, left, 0 on a side the theme leaves
+/// unstated.
+///
+/// # Errors
+///
+/// [`Unmapped`], naming the side by `homes`, where the theme states a side
+/// that is not a finite length of 0 or more.
+pub(crate) fn margin_of(part: &PartStyle, homes: [&'static str; 4]) -> Mapped<[f32; 4]> {
+    let [top, right, bottom, left] = homes;
+    let m = &part.margin;
+    let side = |bit: PartStated, v: f32, home: &'static str| {
+        if !part.stated.contains(bit) {
+            return Ok(0.0);
+        }
+        if v.is_finite() && v >= 0.0 {
+            Ok(v)
+        } else {
+            Err(Unmapped(home))
+        }
+    };
+    Ok([
+        side(PartStated::MARGIN_TOP, m.top, top)?,
+        side(PartStated::MARGIN_RIGHT, m.right, right)?,
+        side(PartStated::MARGIN_BOTTOM, m.bottom, bottom)?,
+        side(PartStated::MARGIN_LEFT, m.left, left)?,
+    ])
+}
+
 #[cfg(test)]
 mod tests {
     use gpui::{StyleRefinement, Styled as _};

@@ -1661,7 +1661,7 @@ pub(crate) fn preset_combobox(
             "combobox",
             &mut combobox_info,
         );
-        combo_surface(cx, refined(combobox, combo_fill(cx).as_ref()).w_full())
+        combo_surface(cx, refined(combobox, combo_fill(cx).as_ref()))
     };
     combobox
         .w_full()
@@ -1691,7 +1691,7 @@ fn drop_down_refined(
         "select",
         info,
     );
-    combo_surface(cx, refined(select, combo_fill(cx).as_ref()).w_full())
+    combo_surface(cx, refined(select, combo_fill(cx).as_ref()))
 }
 
 /// The colour-mode `Select` over `state`, refined by
@@ -6594,8 +6594,7 @@ fn select_drawn(
         let select = native_info(
             gpui_component::select::Select::new(state)
                 .placeholder(placeholder)
-                .highlight_matches(highlight)
-                .w(width),
+                .highlight_matches(highlight),
             cx,
             native_theme_gpui::geometry::select,
             "select",
@@ -6721,6 +6720,9 @@ pub(crate) struct ComboLook {
     /// `combo_box.field(HOVER).stroke.color`, where a rule states it;
     /// transparent where it states no stroke.
     pub(crate) hover_edge: Option<Hsla>,
+    /// `combo_box.field(NONE).margin`, top, right, bottom, left, 0 on a side
+    /// unstated: `geometry::select` lays it round the trigger's frame.
+    margin: [f32; 4],
 }
 
 #[cfg(not(feature = "widgets"))]
@@ -6749,7 +6751,18 @@ pub(crate) fn combo_look(r: &native_theme::ResolvedTheme) -> Result<ComboLook, &
     let background = native_theme_gpui::fill_of(&rest, "combo_box.field(NONE).fill")
         .map_err(|unmapped| unmapped.home())?
         .ok_or("combo_box.field(NONE).fill")?;
+    let side = |bit: native_theme::PartStated, v: f32| {
+        if rest.stated.contains(bit) { v } else { 0.0 }
+    };
+    let m = &rest.margin;
+    let margin = [
+        side(native_theme::PartStated::MARGIN_TOP, m.top),
+        side(native_theme::PartStated::MARGIN_RIGHT, m.right),
+        side(native_theme::PartStated::MARGIN_BOTTOM, m.bottom),
+        side(native_theme::PartStated::MARGIN_LEFT, m.left),
+    ];
     Ok(ComboLook {
+        margin,
         background,
         edge: native_theme_gpui::stroke_color_of(&rest),
         width: native_theme_gpui::stroke_width_of(&rest).ok_or("combo_box.field(NONE).stroke")?,
@@ -6793,8 +6806,10 @@ fn combo_fill(cx: &App) -> Option<StyleRefinement> {
 /// (`combo_box.field(NONE)`'s corners, `geometry::select`). Upstream's
 /// trigger sets no hover (select.rs:558-576; combobox.rs:1027-1044) and
 /// neither `Select` nor `Combobox` is an `InteractiveElement`
-/// (select.rs:843), so the hover fill is this element's. Without a 0.8.0
-/// theme that states the [`ComboLook`] it is a plain box.
+/// (select.rs:843), so the hover fill is this element's, a child before the
+/// trigger laid absolutely under its frame: inside the margin
+/// `geometry::select` lays round it (kde-more.md K250, K254). Without a
+/// 0.8.0 theme that states the [`ComboLook`] it is a plain box.
 ///
 /// Where a rule states `combo_box.field(HOVER).stroke.color`, the edge is
 /// drawn under the trigger, which [`combo_fill`] leaves edged in
@@ -6809,6 +6824,11 @@ fn combo_fill(cx: &App) -> Option<StyleRefinement> {
 /// `Normal` hitbox, which leaves the trigger's mouse handling as it is
 /// (gpui-pre 0.3.12 `window.rs:891-894`; `elements/div.rs:2460-2468`).
 #[cfg(not(feature = "widgets"))]
+///
+/// The trigger takes no width of its own: its frame fills the surface less
+/// the margin, as a box of an automatic width fills its block. The surface
+/// is a flex column, so the margin stays inside it: in a block it would
+/// fold through to the blocks round it.
 fn combo_surface(cx: &App, trigger: impl IntoElement) -> Div {
     // Upstream's own `transparent` token, as `combo_fill` takes it.
     let none = cx.theme().transparent;
@@ -6819,19 +6839,28 @@ fn combo_surface(cx: &App, trigger: impl IntoElement) -> Div {
             let radius = px(look.radius.max(0.0));
             let (fill, hover) = (look.background, look.hover);
             let edges = look.hover_edges();
+            // The trigger's frame: the surface less the trigger's margin.
+            let [top, right, bottom, left] = look.margin.map(|side| px(side.max(0.0)));
+            let frame = move || {
+                div()
+                    .absolute()
+                    .top(top)
+                    .right(right)
+                    .bottom(bottom)
+                    .left(left)
+                    .rounded(radius)
+            };
             div()
-                .rounded(radius)
-                .bg(fill)
-                .when_some(hover, |surface, hover| {
-                    surface.hover(move |style| style.bg(hover))
-                })
-                .when(edges.is_some(), |surface| surface.group(COMBO_HOVER_GROUP))
+                .relative()
+                .flex()
+                .flex_col()
+                .group(COMBO_HOVER_GROUP)
+                .child(frame().bg(fill).when_some(hover, |surface, hover| {
+                    surface.group_hover(COMBO_HOVER_GROUP, move |style| style.bg(hover))
+                }))
                 .when_some(edges, |surface, (rest, hovered)| {
                     surface.child(
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .rounded(radius)
+                        frame()
                             .border(width)
                             .border_color(rest.unwrap_or(none))
                             .group_hover(COMBO_HOVER_GROUP, move |style| {
@@ -6842,7 +6871,7 @@ fn combo_surface(cx: &App, trigger: impl IntoElement) -> Div {
                 })
                 .child(trigger)
         }
-        None => div().child(trigger),
+        None => div().flex().flex_col().child(trigger),
     }
 }
 

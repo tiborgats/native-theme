@@ -886,7 +886,8 @@ pub(super) mod baselines {
     /// 39, 40 at 7, 8, 9, 10, 10.5, 11, 12, 13.5 and 14 pt): an editable
     /// one's frame the whole widget, a plain one's 2 less, at least 30
     /// (kde.md U80), 1 inside the widget (`combo_box.field`'s margin, K250),
-    /// so a plain one's box is the widget too. At a fractional scale gpui
+    /// so a plain one's box is the widget too, the drop-down's and kit's
+    /// select's through `geometry::select`. At a fractional scale gpui
     /// puts the height on a whole device pixel.
     #[gpui::test]
     fn the_fields_are_as_high_as_breezes(base: &mut TestAppContext) {
@@ -986,14 +987,14 @@ pub(super) mod baselines {
                     ));
                 }
             }
-            // The drop-down's box; kit's select is the frame alone.
-            let high = |name: &str| {
-                if name == "drop-down" {
-                    widget
-                } else {
-                    widget - 2.0
-                }
-            };
+            // The box: the frame and `combo_box.field(NONE).margin` round
+            // it, the drop-down's own and kit's select's through
+            // `geometry::select`. gpui rounds each side of a style's margin
+            // to whole device pixels on its own (gpui `taffy.rs`, the edge
+            // rounding before `layout_bounds`), which leaves kit's select up
+            // to one and a half device pixels short at 1.5 (limits.md, the
+            // combo box's margin).
+            let room = |name: &str| if name == "drop-down" { 0.51 } else { 1.51 };
             let colour = crate::to_hsla(r.combo_box.label(WidgetState::NONE).color);
             let combos: [(&str, Content); 2] = [
                 ("drop-down", |window, cx| {
@@ -1024,11 +1025,11 @@ pub(super) mod baselines {
                 }),
             ];
             for (name, field) in combos {
-                let high = high(name);
+                let room = room(name);
                 for (scale, (drawn, _)) in SCALES.into_iter().zip(drawn(base, &r, colour, field)) {
-                    if (drawn - high).abs() * scale > 0.51 {
+                    if (drawn - widget).abs() * scale > room {
                         off.push(format!(
-                            "{name}, {points} pt at {scale}: {drawn}, Breeze's {high}"
+                            "{name}, {points} pt at {scale}: {drawn}, Breeze's {widget}"
                         ));
                     }
                 }

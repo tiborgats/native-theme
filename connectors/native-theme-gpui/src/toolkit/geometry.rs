@@ -568,16 +568,19 @@ pub(crate) fn label_gap(gap: f32) -> StyleRefinement {
 
 /// The theme's values a combo box trigger's frame is made of, the metrics
 /// [`crate::geometry::select`] and [`crate::geometry::combobox`]
-/// share: the field's frame, whether the theme states an arrow column, and
-/// the minimum width.
+/// share: the field's frame, whether the theme states an arrow column, the
+/// minimum width and the room round the frame.
 pub(crate) struct ComboFrame {
     pub(crate) field: FieldFrame,
     pub(crate) arrow_area: bool,
     /// The least width, `None` where the theme states none.
     pub(crate) min_width: Option<f32>,
+    /// The margin round the frame, top, right, bottom, left.
+    pub(crate) margin: [f32; 4],
 }
 
-/// The refinement of the trigger's frame `c`.
+/// The refinement of the trigger's frame `c`: its least height and width
+/// the frame's, its margin round them, so the box is the margin larger.
 fn combo_frame(c: &ComboFrame, text_scale: f32) -> StyleRefinement {
     let [top, right, bottom, left] = c.field.padding;
     let right = if c.arrow_area { None } else { right };
@@ -586,10 +589,12 @@ fn combo_frame(c: &ComboFrame, text_scale: f32) -> StyleRefinement {
         ..c.field
     };
     let r = field_frame(StyleRefinement::default(), &f, text_scale);
-    match c.min_width {
+    let r = match c.min_width {
         Some(w) => r.min_w(px(w)),
         None => r,
-    }
+    };
+    let [top, right, bottom, left] = c.margin;
+    r.mt(px(top)).mr(px(right)).mb(px(bottom)).ml(px(left))
 }
 
 /// [`crate::geometry::select`] of the frame `c` and the font `font`.
@@ -3266,6 +3271,7 @@ mod tests {
             },
             arrow_area: false,
             min_width: None,
+            margin: [0.0; 4],
         };
         for (what, out) in [
             ("select", select_from(&combo, &font, lh, 1.0)),
@@ -3333,6 +3339,7 @@ mod tests {
             field: FieldFrame { ..field },
             arrow_area: false,
             min_width: Some(1.0),
+            margin: [0.0; 4],
         };
         for (what, out) in [
             (

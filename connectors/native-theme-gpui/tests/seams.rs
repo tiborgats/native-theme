@@ -708,7 +708,9 @@ fn probed_menu_row(
 /// Input, a Select and a Combobox is the border and the stated padding side:
 /// upstream pads each root before the refinement (`input/input.rs:937` then
 /// `:958`, `select.rs:574` then `:576`, `combobox.rs:1042` then `:1044`), so the
-/// platform's side is the one drawn.
+/// platform's side is the one drawn. A Select's and a Combobox's frame
+/// stands `combo_box.field(NONE).margin` inside its box (kde-more.md K250),
+/// which the inset from the box includes.
 ///
 /// The left side is measured: it is where the first child starts. At least
 /// one preset per widget states a side upstream does not draw on its own, or
@@ -729,13 +731,20 @@ fn input_select_and_combobox_draw_the_stated_padding_in(cx: &mut TestAppContext)
         let mut discriminated = false;
         for preset in NATIVE {
             let r = resolved(preset)?;
-            let (stated, border) = match widget {
-                "input" => left_and_border(&r.input.field(WidgetState::NONE))?,
+            let (stated, border, margin) = match widget {
+                "input" => {
+                    let (stated, border) = left_and_border(&r.input.field(WidgetState::NONE))?;
+                    (stated, border, 0.0)
+                }
                 // `geometry::select`/`combobox` give the trigger
                 // `combo_box.field`'s stroke width over upstream's `border_1()`
                 // (`select.rs:565`, `combobox.rs:1033`), which the drawn inset
-                // includes.
-                _ => left_and_border(&r.combo_box.field(WidgetState::NONE))?,
+                // includes, and its margin round the frame.
+                _ => {
+                    let field = r.combo_box.field(WidgetState::NONE);
+                    let (stated, border) = left_and_border(&field)?;
+                    (stated, border, field.margin.left)
+                }
             };
             let Some(stated) = stated else {
                 continue;
@@ -748,11 +757,11 @@ fn input_select_and_combobox_draw_the_stated_padding_in(cx: &mut TestAppContext)
                 };
             let u = inset(None, cx)?;
             let s = inset(Some(style), cx)?;
-            let e = px(border + stated);
+            let e = px(margin + border + stated);
             assert_eq!(
                 s, e,
-                "{preset} {widget}: the content starts {s:?} in, not at the {border}px border \
-                 plus the stated left padding {stated}px"
+                "{preset} {widget}: the content starts {s:?} in, not at the {margin}px margin, \
+                 the {border}px border and the stated left padding {stated}px"
             );
             discriminated |= u != e;
         }
@@ -865,11 +874,15 @@ fn select_and_combobox_keep_upstreams_right_side_beside_an_arrow_column_in(
                 "{preset} no longer states an arrow column; pick another preset"
             );
             let style = built(&r, geom)?;
+            // The frame's margin, which the refinement lays round it.
+            let margin = px(r.combo_box.field(WidgetState::NONE).margin.right);
             let own = right_inset(cx, &r, None, build)?;
             let drawn = right_inset(cx, &r, Some(style.clone()), build)?;
             assert_eq!(
-                drawn, own,
-                "{preset} {widget}: the right inset is {drawn:?}, not upstream's own {own:?}"
+                drawn,
+                own + margin,
+                "{preset} {widget}: the right inset is {drawn:?}, not upstream's own {own:?} \
+                 and the margin {margin:?}"
             );
             // The stated side, applied, would draw something else, or this
             // case proves nothing.

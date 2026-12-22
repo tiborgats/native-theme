@@ -406,8 +406,7 @@ pub(crate) fn input_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleRefin
     ))
 }
 
-/// The combo box trigger's frame, as [`super::geometry::select`] and
-/// [`super::geometry::combobox`] read it.
+/// The combo box trigger's frame, as [`super::geometry::select`] and `combobox` read it.
 fn combo_frame(r: &ResolvedTheme) -> Mapped<geometry::ComboFrame> {
     let c = &r.combo_box;
     let field = c.field(WidgetState::NONE);
@@ -420,6 +419,7 @@ fn combo_frame(r: &ResolvedTheme) -> Mapped<geometry::ComboFrame> {
         },
         arrow_area: c.arrow_area_width.is_some(),
         min_width: field.min_size[0],
+        margin: combo_field_margin(r)?,
     })
 }
 
@@ -1299,6 +1299,27 @@ fn input_least_height(r: &ResolvedTheme) -> Option<f32> {
     least_height(
         &r.input.field(WidgetState::NONE),
         &r.input.text(WidgetState::NONE),
+    )
+}
+
+/// The room round a combo box's field inside its box, top, right, bottom,
+/// left: `combo_box.field(NONE).margin`, 0 on a side unstated, as Breeze
+/// draws a plain `QComboBox`'s frame 1 inside its widget (kde-more.md K250,
+/// K254).
+///
+/// # Errors
+///
+/// [`Unmapped`], naming the side, where the theme states a side that is
+/// not a finite length of 0 or more.
+pub(crate) fn combo_field_margin(r: &ResolvedTheme) -> Mapped<[f32; 4]> {
+    super::margin_of(
+        &r.combo_box.field(WidgetState::NONE),
+        [
+            "combo_box.field(NONE).margin.top",
+            "combo_box.field(NONE).margin.right",
+            "combo_box.field(NONE).margin.bottom",
+            "combo_box.field(NONE).margin.left",
+        ],
     )
 }
 

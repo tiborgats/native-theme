@@ -658,9 +658,14 @@ builders! {
     /// `Size::Medium` (`input_size`, `sizing.rs:256-257`, `:281-284`), which
     /// the trigger sets before the refinement (`select.rs:574` → `:576`,
     /// `combobox.rs:1042` → `:1044`); at least `min_size[0]` wide. Its
-    /// `margin`, the room round the frame (kde-more.md K250), is the
-    /// caller's to lay: a margin in the refinement is put on whole device
-    /// pixels side by side, the box short of Breeze's at 1.25 and 1.5.
+    /// `margin`, the room round the frame (kde-more.md K250, K254), is the
+    /// trigger's margin, so its box is the frame and the margin round it
+    /// (32 high at kde-breeze's 10 pt) in a flex container, while in a block
+    /// the margin folds through to the blocks round it; a caller that paints
+    /// under the trigger paints inside the margin. gpui rounds each side of the
+    /// margin to whole device pixels on its own (`taffy.rs`, the edge
+    /// rounding before `layout_bounds`), which at a scale of 1.25 or 1.5
+    /// can leave the box a device pixel from Breeze's.
     ///
     /// The stated padding sides reach the trigger: upstream pads it
     /// (`input_size`, `select.rs:574`, `combobox.rs:1042`) before the
