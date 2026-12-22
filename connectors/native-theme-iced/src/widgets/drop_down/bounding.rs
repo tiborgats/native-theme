@@ -31,22 +31,35 @@ pub(crate) fn label_paragraph(tree: &Tree) -> Option<&graphics::Paragraph> {
     state_of::<paragraph::Plain<graphics::Paragraph>>(tree).map(paragraph::Plain::raw)
 }
 
-/// What a label's natural width was measured for: its text, size and font
-/// and the scale.
+/// What a label was measured for: its text, size and font, the scale and
+/// the version of iced's font system, which a font loaded since changes,
+/// as it may change the face the text is drawn in (`None` only where a
+/// test stands for another version).
 #[derive(Debug, PartialEq)]
 struct Measured {
     text: String,
     size: f32,
     font: iced_core::Font,
     scale: f32,
+    version: Option<Version>,
 }
 
-/// The natural widths ([`natural_width`]) of a widget's labels, each kept
-/// while its text, size, font and the scale stay, so that a layout shapes
-/// a label again only where one of them changed; `None` inside where the
-/// label is not read so.
+/// A label's measures, each taken when first asked for: its natural width
+/// ([`natural_width`]) and its space's advance ([`space_advance`]); `None`
+/// inside where it is not read so.
+#[derive(Debug)]
+struct Kept {
+    measured: Measured,
+    width: Option<Option<f32>>,
+    space: Option<Option<Advance>>,
+}
+
+/// The natural widths and spaces' advances of a widget's labels, each kept
+/// while its text, size, font, the scale and the font system's version
+/// stay, so that a layout shapes a label again only where one of them
+/// changed.
 #[derive(Debug, Default)]
-pub(crate) struct NaturalWidths(Vec<Option<(Measured, Option<f32>)>>);
+pub(crate) struct NaturalWidths(Vec<Option<Kept>>);
 
 impl NaturalWidths {
     /// The natural width of label `i`, which shows `paragraph`, at
@@ -58,6 +71,29 @@ impl NaturalWidths {
         paragraph: &graphics::Paragraph,
         scale: f32,
     ) -> Option<f32> {
+        let kept = self.kept(i, paragraph, scale)?;
+        *kept
+            .width
+            .get_or_insert_with(|| natural_width(paragraph, scale))
+    }
+
+    /// The advance of a space in the face and size label `i`, which shows
+    /// `paragraph`, is drawn in ([`space_advance`]): the one kept where it
+    /// was measured for the same, else measured now and kept.
+    pub(crate) fn space(
+        &mut self,
+        i: usize,
+        paragraph: &graphics::Paragraph,
+        scale: f32,
+    ) -> Option<Advance> {
+        let kept = self.kept(i, paragraph, scale)?;
+        *kept.space.get_or_insert_with(|| space_advance(paragraph))
+    }
+
+    /// What is kept for label `i`, emptied where it was measured for
+    /// another text, size, font, scale or version than `paragraph` shows
+    /// now at `scale`.
+    fn kept(&mut self, i: usize, paragraph: &graphics::Paragraph, scale: f32) -> Option<&mut Kept> {
         let measured = Measured {
             text: paragraph
                 .buffer()
@@ -69,19 +105,25 @@ impl NaturalWidths {
             size: paragraph.size().0,
             font: paragraph.font(),
             scale,
+            version: Some(
+                graphics::font_system()
+                    .read()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .version(),
+            ),
         };
         if self.0.len() <= i {
             self.0.resize_with(i.saturating_add(1), || None);
         }
         let kept = self.0.get_mut(i)?;
-        match kept {
-            Some((what, width)) if *what == measured => *width,
-            _ => {
-                let width = natural_width(paragraph, scale);
-                *kept = Some((measured, width));
-                width
-            }
+        if kept.as_ref().is_none_or(|kept| kept.measured != measured) {
+            *kept = Some(Kept {
+                measured,
+                width: None,
+                space: None,
+            });
         }
+        kept.as_mut()
     }
 
     /// Drops what is kept for labels from `count` on.
@@ -189,11 +231,13 @@ pub(crate) fn natural_width<P: text::Paragraph + 'static>(
 /// advance of the space as iced's shaper gives it, in its first glyph's
 /// face. `None` where the paragraph is not iced's own or shows no glyph, or
 /// its face lacks the space.
-pub(crate) fn space_advance<P: text::Paragraph + 'static>(paragraph: &P) -> Option<f32> {
+pub(crate) fn space_advance<P: text::Paragraph + 'static>(paragraph: &P) -> Option<Advance> {
     if let Some(line) = Line::of(paragraph) {
         let space = space_glyph(&line.font)?;
         if let Some(advance) = line.face.qt_space_advance(line.size, space.glyph_id) {
-            return u16::try_from(advance).ok().map(f32::from);
+            return u16::try_from(advance)
+                .ok()
+                .map(|advance| Advance::Qt(f32::from(advance)));
         }
     }
     let any: &dyn Any = paragraph;
@@ -216,7 +260,15 @@ pub(crate) fn space_advance<P: text::Paragraph + 'static>(paragraph: &P) -> Opti
         .get_font(id, weight)?;
     let space = space_glyph(&font)?;
     let em = f32::from(font.metrics().units_per_em);
-    (em > 0.0).then(|| space.x_advance as f32 / em * buffer.metrics().font_size)
+    (em > 0.0).then(|| Advance::Own(space.x_advance as f32 / em * buffer.metrics().font_size))
+}
+
+/// A space's advance in logical pixels: KDE's Qt's (K258), in whole pixels,
+/// or the face's own as its shaper gives it, not rounded.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Advance {
+    Qt(f32),
+    Own(f32),
 }
 
 /// The space's glyph in `font`, as its shaper gives it; `None` where the
@@ -430,6 +482,43 @@ mod tests {
             shape_in(&line.font, &[], "\u{431}", ours).ok_or("not shaped")?,
             "the text is shaped in Qt's language"
         );
+        Ok(())
+    }
+
+    /// A label's natural width and space are kept while its text, size,
+    /// font, the scale and the font system's version stay, and measured
+    /// again once the version is another, as after a font is loaded. The
+    /// test puts marks in place of what was measured, and clears the kept
+    /// version, which takes the branch another version takes.
+    #[test]
+    fn a_labels_measures_are_taken_again_for_another_version()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let (paragraph, _) = noto_sans("Echo")?;
+        let mut kept = NaturalWidths::default();
+        let width = kept.width(0, &paragraph, 1.0);
+        let space = kept.space(0, &paragraph, 1.0);
+        assert!(space.is_some(), "a space");
+        let entry = kept
+            .0
+            .first_mut()
+            .and_then(Option::as_mut)
+            .ok_or("not kept")?;
+        entry.width = Some(Some(-1.0));
+        entry.space = Some(Some(Advance::Own(-1.0)));
+        assert_eq!(kept.width(0, &paragraph, 1.0), Some(-1.0), "the width kept");
+        assert_eq!(
+            kept.space(0, &paragraph, 1.0),
+            Some(Advance::Own(-1.0)),
+            "the space kept"
+        );
+        let entry = kept
+            .0
+            .first_mut()
+            .and_then(Option::as_mut)
+            .ok_or("not kept")?;
+        entry.measured.version = None;
+        assert_eq!(kept.width(0, &paragraph, 1.0), width, "the width again");
+        assert_eq!(kept.space(0, &paragraph, 1.0), space, "the space again");
         Ok(())
     }
 

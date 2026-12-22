@@ -9,7 +9,7 @@ use iced_core::{
     overlay,
 };
 
-use crate::widgets::drop_down::bounding::{NaturalWidths, label_paragraph, space_advance};
+use crate::widgets::drop_down::bounding::{Advance, NaturalWidths, label_paragraph};
 
 /// A label in the middle of a box as wide as its text and `spaces`
 /// advances of its font's space, as Qt's `QToolButton::sizeHint` sizes a
@@ -67,17 +67,23 @@ where
             return layout::Node::new(Size::ZERO);
         };
         let label = self.label.as_widget_mut().layout(child, renderer, limits);
-        let Some(paragraph) = label_paragraph(child) else {
-            return layout::Node::with_children(label.size(), vec![label]);
-        };
-        let Some(space) = space_advance(paragraph) else {
-            return layout::Node::with_children(label.size(), vec![label]);
-        };
-        let natural = match state {
+        let kept = match state {
             tree::State::Some(state) => state.downcast_mut::<NaturalWidths>(),
             tree::State::None => None,
-        }
-        .and_then(|natural| natural.width(0, paragraph, crate::scale::current()));
+        };
+        let scale = crate::scale::current();
+        let measured = label_paragraph(child)
+            .zip(kept)
+            .and_then(|(paragraph, kept)| {
+                let space = kept.space(0, paragraph, scale)?;
+                Some((space, kept.width(0, paragraph, scale)))
+            });
+        let Some((space, natural)) = measured else {
+            return layout::Node::with_children(label.size(), vec![label]);
+        };
+        let space = match space {
+            Advance::Qt(space) | Advance::Own(space) => space,
+        };
         let Size { width, height } = label.size();
         let text = match natural {
             Some(natural) => natural,
