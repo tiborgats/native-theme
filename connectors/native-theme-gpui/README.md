@@ -427,8 +427,8 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 | `Expander`, `ExpanderItem` | `expander.*` on gpui-base's accordion parts: the title row `expander.header` at rest, hovered and pressed, at least its stated height and growing with its text, its padding, the arrow `marks.arrow` at `expander.arrow` on its `arrow_side`, `arrow_gap` from the title, the content `content_indent` in, each item framed, all in one frame or none by `frame_enabled`; each title row a Tab stop that Space and Enter turn, as KDE's `KCollapsibleGroupBox`, ringed by `expander.header(FOCUSED).focus` where stated (`ExpanderLook::ring_unmapped` names it where not); `disabled` as a whole, but for what its items hold |
 | `ScrollBar`, `ScrollBars`, `scroll_area`, `WheelChain` | `scrollbar.track` and `scrollbar.thumb` per orientation and state (the track's line per side, the handle's pen and corners, the pointer on the bar, a view without the focus), the handle at its full share and at least `min_thumb_length`, a strip beside the content where the bar does not float, `layout.overscroll` and `layout.scroll_chaining`; told its view by `of_view`, a bar is drawn focused with it and a press on the bar gives the view the focus; `disabled` with its view |
 | `diff_sized` | gpui-component's `Diff` with its code at `typography.monospace`'s size, which the `Diff` alone multiplies by the window's rem over 16; its headers and line numbers are then as large as gpui-component draws them at a rem of 16 px |
-| `TableSource`, `TableMirror`, `TableCx`, `TablePlace` | A `DataTable`'s columns laid from the right right to left: the application's table asked by its own columns, a column resized from its left edge, the widths, the selection and the sort kept across a change of direction, the table at the room's right with `list.header_rest` and its separator in the header's empty area (kde-more.md K246, K256); in a place, a table that selects cells or rows keeps a current cell, moved by the keys and Tab, framed in `list.item_focus` (K271, K273) |
-| `CurrentItem`, `CurrentKey`, `CurrentView`, `CurrentAct` | A view's current item apart from its selection, as a Qt view keeps its current index: made current by the focus, a choice and the keys, kept when its selection is cleared (kde-more.md K271, K273) |
+| `TableSource`, `TableMirror`, `TableCx`, `TablePlace` | A `DataTable`'s columns laid from the right right to left: the application's table asked by its own columns, a column resized from its left edge, the widths, the selection and the sort kept across a change of direction, the table at the room's right with `list.header_rest` and its separator in the header's empty area (kde-more.md K246, K256); in a place, a table that selects cells or rows keeps a current cell, moved by the keys and Tab, framed in `list.item_focus`, its disabled rows (`TableSource::row_disabled`) stepped over (K271, K273, K274) |
+| `CurrentItem`, `CurrentKey`, `CurrentView`, `CurrentAct` | A view's current item apart from its selection, as a Qt view keeps its current index: made current by the focus, a choice and the keys, kept when its selection is cleared, disabled rows stepped over (`CurrentItem::key_skipping`) (kde-more.md K271, K273, K274) |
 | `ViewFrame` | `list.container` round a list, a table or a tree and its scroll bars: the fill, the line hovered and focused by the theme's fades or transition, the padding, and the theme's focus indicator where it states no focused line |
 
 ```rust,no_run
@@ -913,7 +913,13 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   from the List's keys; in a `TablePlace` the mirror holds the table's
   (`TableMirror::current`), its keys move it, and `TableParts` frames the
   current cell, unselected, in `list.item_focus` while the table has the
-  focus. `widgets::TableParts` draws a `DataTable`'s header cells (`list.header`
+  focus. In a table that selects rows the current item is still a cell
+  (kde-more.md K274): a click makes its cell current, Control with Tab,
+  Left or Right selects as without it, Control and a press on a cell of the
+  selected row unselect it, and the frame stands only while its row is
+  unselected; Up and Down step over the rows `TableSource::row_disabled`
+  names, and a press on one gives the focus with nothing current or
+  selected. `widgets::TableParts` draws a `DataTable`'s header cells (`list.header`
   over the whole cell, hovered and pressed where the cell sorts, at
   `SELECTED` where `HeadCell::selected` says so; `list.header_separator`
   after every section but the one `HeadCell::last` marks; the sort arrow),
@@ -938,7 +944,7 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   a right-to-left layout as well; `widgets::TableMirror` lays them from the
   right, as a reversed `QHeaderView` does. The application implements
   `widgets::TableSource` (`TableDelegate`'s methods, the same defaults, each
-  asked by the application's own column) and makes the state with
+  asked by the application's own column, and its own `row_disabled`) and makes the state with
   `TableMirror::state`; `widgets::TablePlace` takes the `DataTable` and sets
   its border itself, none unless `TablePlace::bordered` asks for
   gpui-component's (which keeps its rounded line and header round the

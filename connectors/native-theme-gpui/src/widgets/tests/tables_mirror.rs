@@ -1185,11 +1185,9 @@ fn a_tables_current_cell_moves_as_qts(base: &mut TestAppContext) {
 /// K271 (3), (6) and K273 (2), (5): a press with no current cell leaves none
 /// current while the table keeps the focus; then every moving key selects
 /// the first cell, and Space does nothing; replaced rows leave no current
-/// cell, and Down then selects the first. Control and a press on the
-/// selected row of a table that selects rows unselect it, which stays
-/// current, and the table has the focus.
+/// cell, and Down then selects the first.
 #[gpui::test]
-fn a_press_on_no_cell_replaced_rows_and_control_with_a_press(base: &mut TestAppContext) {
+fn a_press_on_no_cell_and_replaced_rows(base: &mut TestAppContext) {
     use gpui_component::table::TableSelection::{Cell, None as Nothing, Row};
     for key in [
         "down", "up", "home", "end", "pagedown", "right", "left", "space",
@@ -1246,24 +1244,6 @@ fn a_press_on_no_cell_replaced_rows_and_control_with_a_press(base: &mut TestAppC
     redraw(cx);
     assert_eq!(mirrors_current(cx, &held), Some((0, 0)), "Down after");
     assert_eq!(selection_of(cx, &held), Row(0), "Down after");
-
-    cx.update(|window, cx| window.blur(cx));
-    redraw(cx);
-    let at = centre(bounds(cx, CELLS[1]));
-    cx.simulate_click(at, Modifiers::control());
-    redraw(cx);
-    assert_eq!(selection_of(cx, &held), Nothing, "Control and a press");
-    assert_eq!(
-        mirrors_current(cx, &held),
-        Some((0, 0)),
-        "Control and a press"
-    );
-    assert!(
-        cx.update(
-            |window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).is_focused(window)
-        ),
-        "the table has the focus"
-    );
 }
 
 /// The ruling's test 2 (K246): right to left the source is asked by its
@@ -1811,15 +1791,36 @@ const TITLES: [&str; 3] = ["mirror-title-0", "mirror-title-1", "mirror-title-2"]
 /// [`Three`]'s columns drawn through [`TableParts`]: column 0 sorted
 /// ascending where `sorted`, the column `selected` selected, as the
 /// table's `TableEvent::SelectColumn`, followed, tells it
-/// ([`parted_three_window`]), each title telling the weight it is laid in.
+/// ([`parted_three_window`]), each title telling the weight it is laid in;
+/// its row `disabled` disabled.
 struct PartedThree {
     parts: TableParts,
     sorted: bool,
     selected: Option<usize>,
     weights: Rc<RefCell<[Option<gpui::FontWeight>; 3]>>,
+    disabled: Option<usize>,
+}
+
+/// The debug selectors of [`PartedThree`]'s cells of rows 1 and 2, by
+/// the application's column; row 0's are [`CELLS`].
+const LOWER_CELLS: [[&str; 3]; 2] = [
+    ["parted-cell-1-0", "parted-cell-1-1", "parted-cell-1-2"],
+    ["parted-cell-2-0", "parted-cell-2-1", "parted-cell-2-2"],
+];
+
+/// The debug selector of [`PartedThree`]'s cell at `row` and `col`.
+fn parted_cell(row: usize, col: usize) -> &'static str {
+    match row.checked_sub(1) {
+        None => CELLS[col],
+        Some(lower) => LOWER_CELLS[lower][col],
+    }
 }
 
 impl TableSource for PartedThree {
+    fn row_disabled(&self, row_ix: usize, _: &App) -> bool {
+        self.disabled == Some(row_ix)
+    }
+
     fn columns_count(&self, _: &App) -> usize {
         WIDTHS.len()
     }
@@ -1884,8 +1885,8 @@ impl TableSource for PartedThree {
     ) -> impl IntoElement {
         self.parts.cell(
             div()
-                .when(row_ix == 0, |cell| {
-                    cell.debug_selector(move || CELLS[col_ix].into())
+                .when(row_ix < 3, |cell| {
+                    cell.debug_selector(move || parted_cell(row_ix, col_ix).into())
                 })
                 .size_full()
                 .child(format!("Cell {row_ix} {col_ix}")),
@@ -1941,6 +1942,7 @@ fn parted_window(
                     sorted,
                     selected: None,
                     weights,
+                    disabled: None,
                 };
                 TableMirror::state(source, window, cx)
             });
@@ -2278,6 +2280,7 @@ fn ringed_in(cx: &mut TestAppContext, rtl: bool) {
                     sorted: false,
                     selected: None,
                     weights: Rc::default(),
+                    disabled: None,
                 };
                 TableMirror::state(source, window, cx).cell_selectable(true)
             });
@@ -2322,4 +2325,192 @@ fn ringed_in(cx: &mut TestAppContext, rtl: bool) {
 /// Whether an element tagged `selector` was laid out.
 fn shown_selector(cx: &mut VisualTestContext, selector: &'static str) -> bool {
     cx.debug_bounds(selector).is_some()
+}
+
+/// A window under kde-breeze light, left to right, drawing [`PartedThree`]
+/// in a [`TablePlace`] 400 wide, a table that selects rows and no columns,
+/// its row `disabled` disabled, after its first frames, its window active.
+fn rows_window(
+    cx: &mut TestAppContext,
+    disabled: Option<usize>,
+) -> (&mut VisualTestContext, PartedState) {
+    cx.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+    let held: Rc<RefCell<Option<PartedState>>> = Rc::default();
+    let kept = held.clone();
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |window, cx| {
+            let parts = TableParts::of(cx, gpui_component::Size::default());
+            let source_parts = parts.clone();
+            let state = window.use_keyed_state("rows", cx, |window, cx| {
+                let source = PartedThree {
+                    parts: source_parts,
+                    sorted: false,
+                    selected: None,
+                    weights: Rc::default(),
+                    disabled,
+                };
+                let mut state = TableMirror::state(source, window, cx);
+                state.col_selectable = false;
+                state
+            });
+            *kept.borrow_mut() = Some(state.clone());
+            let table = TableMirror::data_table(&state, cx);
+            div()
+                .w(px(400.))
+                .h(px(200.))
+                .child(TablePlace::new(&state, &parts, table, cx))
+                .into_any_element()
+        }),
+    );
+    let state = held.borrow().clone().expect("the table was drawn");
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    redraw(cx);
+    (cx, state)
+}
+
+/// What a row table shows: its current cell, its selection and whether
+/// the current cell is ringed.
+type Shown = (
+    Option<(usize, usize)>,
+    gpui_component::table::TableSelection,
+    bool,
+);
+
+/// [`Shown`] of `state`.
+fn shown_rows(cx: &mut VisualTestContext, state: &PartedState) -> Shown {
+    redraw(cx);
+    let (at, selection) = cx.update(|_, cx| {
+        let table = state.read(cx);
+        (table.delegate().current().get(), table.selection())
+    });
+    (at, selection, shown_selector(cx, "native-table-current"))
+}
+
+/// K274 (1), (2): a table that selects rows keeps a current cell: the
+/// focus makes (0, 0) current, unselected and ringed; Control with Tab and
+/// with Right select the row as without it; Shift+Tab from the first cell
+/// wraps to the last; a click makes its cell current and its row
+/// selected, on another cell of the selected row too, Right moving along
+/// the selected row; Control and a press on
+/// the current cell, or on another cell of the selected row, unselect the
+/// row and make that cell current, ringed; the ring never stands on a
+/// selected row.
+#[gpui::test]
+fn a_row_tables_current_cell_moves_as_qts(cx: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::{None as Nothing, Row};
+    let (cx, state) = rows_window(cx, None);
+    cx.update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).focus(window, cx));
+    assert_eq!(
+        shown_rows(cx, &state),
+        (Some((0, 0)), Nothing, true),
+        "the focus"
+    );
+    for (key, want) in [
+        ("ctrl-tab", (Some((0, 1)), Row(0), false)),
+        ("ctrl-space", (Some((0, 1)), Nothing, true)),
+        ("ctrl-space", (Some((0, 1)), Row(0), false)),
+        ("ctrl-right", (Some((0, 2)), Row(0), false)),
+        ("home", (Some((0, 0)), Row(0), false)),
+        ("shift-tab", (Some((2, 2)), Row(2), false)),
+    ] {
+        cx.simulate_keystrokes(key);
+        assert_eq!(shown_rows(cx, &state), want, "{key}");
+    }
+    let click = |cx: &mut VisualTestContext, (row, col), modifiers| {
+        let at = centre(bounds(cx, parted_cell(row, col)));
+        cx.simulate_click(at, modifiers);
+    };
+    click(cx, (1, 1), Modifiers::none());
+    assert_eq!(
+        shown_rows(cx, &state),
+        (Some((1, 1)), Row(1), false),
+        "the click"
+    );
+    cx.simulate_keystrokes("right");
+    assert_eq!(
+        shown_rows(cx, &state),
+        (Some((1, 2)), Row(1), false),
+        "Right"
+    );
+    click(cx, (1, 2), Modifiers::control());
+    assert_eq!(
+        shown_rows(cx, &state),
+        (Some((1, 2)), Nothing, true),
+        "Control and a press on the current cell"
+    );
+    click(cx, (1, 0), Modifiers::none());
+    assert_eq!(
+        shown_rows(cx, &state),
+        (Some((1, 0)), Row(1), false),
+        "a click"
+    );
+    click(cx, (1, 1), Modifiers::none());
+    assert_eq!(
+        shown_rows(cx, &state),
+        (Some((1, 1)), Row(1), false),
+        "a click on another cell of the selected row"
+    );
+    click(cx, (1, 2), Modifiers::control());
+    assert_eq!(
+        shown_rows(cx, &state),
+        (Some((1, 2)), Nothing, true),
+        "Control and a press on another cell of the selected row"
+    );
+}
+
+/// K274 (3), (6): a click on a column's header gives a table that selects
+/// rows the focus and nothing else, Down then selecting row 0; with row 1
+/// disabled Down and Up step over it, and a press on it gives the focus
+/// with no current cell and nothing selected.
+#[gpui::test]
+fn a_row_tables_header_and_disabled_row(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::{None as Nothing, Row};
+    let mut app = base.clone();
+    let (cx, state) = rows_window(&mut app, None);
+    let title = centre(bounds(cx, TITLES[1]));
+    cx.simulate_click(title, Modifiers::none());
+    let focused = |cx: &mut VisualTestContext, state: &PartedState| {
+        cx.update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).is_focused(window))
+    };
+    assert!(focused(cx, &state), "the header's click gives the focus");
+    assert_eq!(shown_rows(cx, &state), (None, Nothing, false), "the header");
+    cx.simulate_keystrokes("down");
+    assert_eq!(
+        shown_rows(cx, &state),
+        (Some((0, 0)), Row(0), false),
+        "Down"
+    );
+
+    let mut app = base.clone();
+    let (cx, state) = rows_window(&mut app, Some(1));
+    cx.update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).focus(window, cx));
+    assert_eq!(
+        shown_rows(cx, &state),
+        (Some((0, 0)), Nothing, true),
+        "the focus"
+    );
+    for (key, want) in [
+        ("down", (Some((2, 0)), Row(2), false)),
+        ("up", (Some((0, 0)), Row(0), false)),
+        ("up", (Some((0, 0)), Row(0), false)),
+    ] {
+        cx.simulate_keystrokes(key);
+        assert_eq!(shown_rows(cx, &state), want, "{key} over the disabled row");
+    }
+    cx.update(|window, cx| window.blur(cx));
+    redraw(cx);
+    let disabled = centre(bounds(cx, parted_cell(1, 1)));
+    cx.simulate_click(disabled, Modifiers::none());
+    assert!(
+        focused(cx, &state),
+        "a press on the disabled row gives the focus"
+    );
+    assert_eq!(
+        shown_rows(cx, &state),
+        (None, Nothing, false),
+        "a press on the disabled row"
+    );
 }

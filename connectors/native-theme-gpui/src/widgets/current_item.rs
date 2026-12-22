@@ -1,6 +1,6 @@
 //! [`CurrentItem`]: the current item of a list or a table view, which the
 //! keys act on, kept as a Qt item view keeps its current index
-//! (kde-more.md K271, K273).
+//! (kde-more.md K271, K273, K274).
 
 /// The current item of a list or a table view: the one the keys act on,
 /// apart from the selection, which [`super::ListRow::current`] and a table's
@@ -22,7 +22,14 @@
 /// - the keys ([`CurrentItem::key`]) move it and select the item they move
 ///   to, or do nothing where the item would not change; with no current
 ///   item every key that moves makes the first item current and selected,
-///   and Space does nothing.
+///   and Space does nothing; Up and Down step over disabled rows
+///   ([`CurrentItem::key_skipping`]), and a press on a disabled row leaves
+///   no item current ([`CurrentItem::pressed_on_disabled`], K274).
+///
+/// In a table that selects whole rows the current item is still a cell,
+/// and Control with Tab, Left or Right selects its row as the key does
+/// without it (kde-more.md K274); in one that selects cells it moves alone
+/// (K256, K271 (5)).
 ///
 /// Its place is a row and a column, the column the application's own; a
 /// list's is always column 0.
@@ -45,6 +52,12 @@ pub enum CurrentKey {
     Left,
     /// Right on the screen.
     Right,
+    /// Control and Left: as Left, the selection kept in a table that
+    /// selects cells (kde-more.md K256).
+    ControlLeft,
+    /// Control and Right: as Right, the selection kept in a table that
+    /// selects cells (kde-more.md K256).
+    ControlRight,
     /// A list's first row, a table's first column.
     Home,
     /// A list's last row, a table's last column.
@@ -83,8 +96,12 @@ pub struct CurrentView {
     /// Whether its columns are laid right to left, so that Left goes to
     /// the next column and Right to the one before (kde-more.md K273).
     pub right_to_left: bool,
-    /// Whether the current item is selected.
+    /// Whether the current item is selected: in a table that selects whole
+    /// rows, its row.
     pub selected: bool,
+    /// Whether it is a table that selects whole rows, where Control with
+    /// Tab, Left or Right selects as without it (kde-more.md K274).
+    pub whole_rows: bool,
 }
 
 /// What a key asks of the view's selection, for [`CurrentItem::key`]; the
@@ -152,17 +169,47 @@ impl CurrentItem {
         self.held_off = true;
     }
 
-    /// `key` pressed in `view`: the current item moved, and what the view's
-    /// selection is to do.
+    /// A press of the pointer on a disabled row: the view takes the focus
+    /// with no item current and nothing selected, and none is made current
+    /// until a key or the focus coming back (kde-more.md K274 (6)).
+    pub fn pressed_on_disabled(&mut self) {
+        self.replaced();
+    }
+
+    /// `key` pressed in `view`, every row enabled: the current item moved,
+    /// and what the view's selection is to do.
     pub fn key(&mut self, key: CurrentKey, view: CurrentView) -> CurrentAct {
+        self.key_skipping(key, view, |_| false)
+    }
+
+    /// [`CurrentItem::key`] in a view whose rows `disabled` says are
+    /// disabled: Up and Down step over them, and with no current item a
+    /// moving key goes to the first enabled row (kde-more.md K274 (6)).
+    pub fn key_skipping(
+        &mut self,
+        key: CurrentKey,
+        view: CurrentView,
+        disabled: impl Fn(usize) -> bool,
+    ) -> CurrentAct {
         if view.rows == 0 || view.columns == 0 {
             return CurrentAct::Nothing;
         }
+        let key = match key {
+            CurrentKey::ControlLeft | CurrentKey::ControlRight if !view.table => {
+                return CurrentAct::Nothing;
+            }
+            CurrentKey::ControlLeft if view.whole_rows => CurrentKey::Left,
+            CurrentKey::ControlRight if view.whole_rows => CurrentKey::Right,
+            CurrentKey::Tab { back, .. } if view.whole_rows => {
+                CurrentKey::Tab { back, select: true }
+            }
+            key => key,
+        };
         let at = self
             .at
             .filter(|&(row, col)| row < view.rows && col < view.columns);
         let Some((row, col)) = at else {
-            return self.first(key, view);
+            return self.first(key, view, disabled);
         };
         let last_row = view.rows.saturating_sub(1);
         let last_col = view.columns.saturating_sub(1);
@@ -175,9 +222,15 @@ impl CurrentItem {
                 col.checked_sub(1)
             }
         };
+        let enabled = |row: &usize| !disabled(*row);
         let target = match key {
-            CurrentKey::Up => (row.saturating_sub(1), col),
-            CurrentKey::Down => (row.saturating_add(1).min(last_row), col),
+            CurrentKey::Up => ((0..row).rev().find(enabled).unwrap_or(row), col),
+            CurrentKey::Down => (
+                (row.saturating_add(1)..view.rows)
+                    .find(enabled)
+                    .unwrap_or(row),
+                col,
+            ),
             CurrentKey::PageUp => (row.saturating_sub(view.page.max(1)), col),
             CurrentKey::PageDown => (row.saturating_add(view.page.max(1)).min(last_row), col),
             CurrentKey::Home if view.table => (row, 0),
@@ -187,6 +240,14 @@ impl CurrentItem {
             CurrentKey::Left | CurrentKey::Right if !view.table => (row, col),
             CurrentKey::Left => (row, step(forward(false)).unwrap_or(col)),
             CurrentKey::Right => (row, step(forward(true)).unwrap_or(col)),
+            CurrentKey::ControlLeft | CurrentKey::ControlRight => {
+                let right = key == CurrentKey::ControlRight;
+                let Some(to) = step(forward(right)) else {
+                    return CurrentAct::Nothing;
+                };
+                self.at = Some((row, to));
+                return CurrentAct::Moved(row, to);
+            }
             CurrentKey::Space if view.selected => return CurrentAct::Nothing,
             CurrentKey::Space => return CurrentAct::Select(row, col),
             CurrentKey::ControlSpace if view.selected => return CurrentAct::Unselect,
@@ -222,22 +283,37 @@ impl CurrentItem {
     }
 
     /// `key` with no current item: a key that moves makes the first item
-    /// current and selected (kde-more.md K271 (6)); Space, Control and
-    /// Space, and a list's Left, Right and Tab do nothing.
-    fn first(&mut self, key: CurrentKey, view: CurrentView) -> CurrentAct {
+    /// current and selected (kde-more.md K271 (6)), the first enabled row's
+    /// where `disabled` says row 0 is not; Space, Control and Space, and a
+    /// list's Left, Right and Tab do nothing.
+    fn first(
+        &mut self,
+        key: CurrentKey,
+        view: CurrentView,
+        disabled: impl Fn(usize) -> bool,
+    ) -> CurrentAct {
         let moves = match key {
             CurrentKey::Space | CurrentKey::ControlSpace => false,
-            CurrentKey::Left | CurrentKey::Right | CurrentKey::Tab { .. } => view.table,
+            CurrentKey::Left
+            | CurrentKey::Right
+            | CurrentKey::ControlLeft
+            | CurrentKey::ControlRight
+            | CurrentKey::Tab { .. } => view.table,
             _ => true,
+        };
+        let Some(row) = (0..view.rows).find(|&row| !disabled(row)) else {
+            return CurrentAct::Nothing;
         };
         if !moves {
             return CurrentAct::Nothing;
         }
-        self.at = Some((0, 0));
+        self.at = Some((row, 0));
         self.held_off = false;
         match key {
-            CurrentKey::Tab { select: false, .. } => CurrentAct::Moved(0, 0),
-            _ => CurrentAct::Select(0, 0),
+            CurrentKey::Tab { select: false, .. }
+            | CurrentKey::ControlLeft
+            | CurrentKey::ControlRight => CurrentAct::Moved(row, 0),
+            _ => CurrentAct::Select(row, 0),
         }
     }
 }
@@ -254,12 +330,94 @@ mod tests {
         page: 5,
         right_to_left: false,
         selected: false,
+        whole_rows: false,
     };
     const TABLE: CurrentView = CurrentView {
         columns: 3,
         table: true,
         ..LIST
     };
+    /// K274's table: 12 rows of 3, selecting whole rows, a page of 5.
+    const ROWS: CurrentView = CurrentView {
+        rows: 12,
+        page: 5,
+        whole_rows: true,
+        ..TABLE
+    };
+
+    /// K274 (1), (2): in a table that selects rows, one key right after the
+    /// Tab; Control with Tab or Right selects the row as without it, Shift
+    /// and Tab wraps to the last cell; in one that selects cells Control
+    /// with Right moves alone (K256).
+    #[test]
+    fn a_row_tables_keys_from_the_first_cell() {
+        let tab = |back, select| CurrentKey::Tab { back, select };
+        let cases = [
+            (CurrentKey::Down, CurrentAct::Select(1, 0)),
+            (CurrentKey::Right, CurrentAct::Select(0, 1)),
+            (CurrentKey::ControlRight, CurrentAct::Select(0, 1)),
+            (CurrentKey::End, CurrentAct::Select(0, 2)),
+            (CurrentKey::Left, CurrentAct::Nothing),
+            (CurrentKey::Home, CurrentAct::Nothing),
+            (CurrentKey::PageUp, CurrentAct::Nothing),
+            (tab(false, true), CurrentAct::Select(0, 1)),
+            (tab(true, true), CurrentAct::Select(11, 2)),
+            (tab(false, false), CurrentAct::Select(0, 1)),
+            (CurrentKey::Space, CurrentAct::Select(0, 0)),
+            (CurrentKey::ControlSpace, CurrentAct::Select(0, 0)),
+            (CurrentKey::PageDown, CurrentAct::Select(5, 0)),
+        ];
+        for (key, act) in cases {
+            let mut item = CurrentItem::default();
+            item.seen(true, 12);
+            assert_eq!(item.key(key, ROWS), act, "{key:?}");
+        }
+        let mut item = tabbed_into();
+        assert_eq!(
+            item.key(CurrentKey::ControlRight, TABLE),
+            CurrentAct::Moved(0, 1)
+        );
+        assert_eq!(item.get(), Some((0, 1)));
+        assert_eq!(
+            item.key(CurrentKey::ControlRight, LIST),
+            CurrentAct::Nothing
+        );
+    }
+
+    /// K274 (6): Up and Down step over a disabled row, and stop where
+    /// every row beyond is disabled; a press on a disabled row leaves no
+    /// item current until a key, which goes to the first enabled row.
+    #[test]
+    fn up_and_down_step_over_disabled_rows() {
+        let one = |row: usize| row == 1;
+        let mut item = tabbed_into();
+        assert_eq!(
+            item.key_skipping(CurrentKey::Down, LIST, one),
+            CurrentAct::Select(2, 0)
+        );
+        assert_eq!(
+            item.key_skipping(CurrentKey::Up, LIST, one),
+            CurrentAct::Select(0, 0)
+        );
+        assert_eq!(
+            item.key_skipping(CurrentKey::Up, LIST, one),
+            CurrentAct::Nothing
+        );
+        item.chosen(3, 0);
+        let past = |row: usize| row == 4;
+        assert_eq!(
+            item.key_skipping(CurrentKey::Down, LIST, past),
+            CurrentAct::Nothing
+        );
+        item.pressed_on_disabled();
+        item.seen(true, 5);
+        assert_eq!(item.get(), None, "a press on a disabled row");
+        let first = |row: usize| row == 0;
+        assert_eq!(
+            item.key_skipping(CurrentKey::Down, LIST, first),
+            CurrentAct::Select(1, 0)
+        );
+    }
 
     /// A view focused by Tab with no current item.
     fn tabbed_into() -> CurrentItem {

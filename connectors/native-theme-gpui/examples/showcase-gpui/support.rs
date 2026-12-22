@@ -1804,6 +1804,7 @@ pub(crate) fn list_key(
         page: list_page(list, rows),
         right_to_left: false,
         selected,
+        whole_rows: false,
     };
     match list.delegate_mut().current.key(key, view) {
         CurrentAct::Select(row, _) => {

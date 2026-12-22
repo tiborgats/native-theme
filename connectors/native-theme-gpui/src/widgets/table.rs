@@ -250,13 +250,15 @@ impl Element for Layered {
 ///
 /// In a table that selects cells or rows the keys move the mirror's
 /// current cell ([`TableMirror::current`]) as Qt's table view moves its
-/// current index (kde-more.md K271, K273), and select the cell, or its
-/// row, they move to: Up, Down, Page Up and Page Down by rows, Left and
-/// Right along the row as they lie on the screen, Home and End to the
-/// application's first and last column, Tab and Shift+Tab along the row
-/// and on to the next or the last row, selecting, and with Control without
-/// selecting; Space selects the current cell and Control and Space toggles
-/// it. With no current cell each of them but Space makes the first cell
+/// current index (kde-more.md K271, K273, K274), and select the cell, or its
+/// row, they move to: Up, Down, Page Up and Page Down by rows, over the
+/// rows [`super::TableSource::row_disabled`] names, Left and Right along
+/// the row as they lie on the screen, Home and End to the application's
+/// first and last column, Tab and Shift+Tab along the row and on to the
+/// next or the last row, selecting; with Control, Tab, Left and Right move
+/// without selecting in a table that selects cells (K256), and select as
+/// without it in one that selects rows (K274). Space selects the current
+/// cell and Control and Space toggles it. With no current cell each of them but Space makes the first cell
 /// current and selected. A press in the room with no current cell, on the
 /// empty area or a scroll bar, makes none current while the table keeps the
 /// focus.
@@ -459,6 +461,8 @@ fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
                     back: m.shift,
                     select: !control,
                 },
+                "left" if control && !m.shift && !m.alt => CurrentKey::ControlLeft,
+                "right" if control && !m.shift && !m.alt => CurrentKey::ControlRight,
                 _ => return,
             };
             keyed(key, cx);

@@ -65,7 +65,9 @@ fn back(length: Pixels) -> Pixels {
 
 /// gpui-component's `TableDelegate` (1.0.0, `table/delegate.rs`), asked by
 /// the application's own column indices in both layout directions. Every
-/// method but the first four has component's default.
+/// method but the first four has component's default, and
+/// [`TableSource::row_disabled`], the connector's own, says no row is
+/// disabled.
 ///
 /// `TableDelegate::render_loading` is not among them: its default draws a
 /// type component does not export, so a loading table shows component's
@@ -89,6 +91,14 @@ pub trait TableSource: Sized + 'static {
         window: &mut Window,
         cx: &mut TableCx<'_, Self>,
     ) -> impl IntoElement;
+
+    /// Whether row `row_ix` is disabled: in a [`super::TablePlace`] Up and
+    /// Down step over it, and a press on one of its cells, drawn by
+    /// [`super::TableParts::cell`], gives the table the focus with no
+    /// current cell and nothing selected (kde-more.md K274 (6)).
+    fn row_disabled(&self, row_ix: usize, cx: &App) -> bool {
+        false
+    }
 
     /// The size the table is drawn at (`DataTable::with_size`), whose cell
     /// padding a resize handle reaches out by.
@@ -387,13 +397,17 @@ enum HandleEdge {
 /// Held by a [`super::TablePlace`] in a table that selects cells or rows,
 /// it keeps the table's current cell apart from its selection
 /// ([`TableMirror::current`], [`super::CurrentItem`]), as a Qt table view
-/// keeps its current index (kde-more.md K271, K273): the view taking the
-/// focus with none makes (0, 0) current, a changed selection makes the
-/// chosen cell current, the place's keys move it, and Control with a press
-/// on the selected row unselects it, which stays current;
-/// [`super::TableParts::cell`] rings it while the view has the focus and it
-/// is unselected. Where the application replaces the rows, it tells the
-/// mirror ([`TableMirror::rows_replaced`]).
+/// keeps its current index (kde-more.md K271, K273, K274): the view taking
+/// the focus with none makes (0, 0) current, a changed selection makes the
+/// chosen cell current, a press on a cell drawn by
+/// [`super::TableParts::cell`] makes that cell current, the place's keys
+/// move it, and Control with a press on a cell of the selected row, or on
+/// the selected cell, unselects it and makes that cell current;
+/// [`super::TableParts::cell`] rings it while the view has the focus and it,
+/// or in a table that selects rows its row, is unselected. A press on a row
+/// [`TableSource::row_disabled`] names gives the view the focus with no
+/// cell current and nothing selected. Where the application replaces the
+/// rows, it tells the mirror ([`TableMirror::rows_replaced`]).
 pub struct TableMirror<S: TableSource> {
     source: S,
     rtl: bool,
@@ -425,6 +439,9 @@ pub struct TableMirror<S: TableSource> {
     /// Whether a [`super::TablePlace`], which moves the current cell, holds
     /// the table: without one no cell is current.
     held: Cell<bool>,
+    /// The cell last pressed, row and application's column, until the
+    /// table selects its row ([`TableMirror::follow_selection`]).
+    pressed_cell: Cell<Option<(usize, usize)>>,
     /// The table's focus ([`TableMirror::state`]).
     focus: Option<FocusHandle>,
     /// Whether the view had the focus in the active window when its header
@@ -450,6 +467,7 @@ impl<S: TableSource> TableMirror<S> {
             current: Cell::default(),
             followed: Cell::default(),
             held: Cell::new(false),
+            pressed_cell: Cell::new(None),
             focus: None,
             focused: false,
         }
@@ -505,16 +523,68 @@ impl<S: TableSource> TableMirror<S> {
         self.with_current(super::CurrentItem::pressed);
     }
 
+    /// A press on the cell at `row` and `col` (the application's) of
+    /// `table`, with Control where `control`; whether it is taken, the
+    /// table's own press then left out. A press on a disabled row gives the
+    /// table the focus with no current cell and nothing selected; Control
+    /// and a press on a cell of the selected row, or on the selected cell,
+    /// unselect it and make the cell current, with the focus (kde-more.md
+    /// K271 (3), K274 (2), (6)); any other press leaves the cell to be made
+    /// current as the table selects its row ([`TableMirror::follow_selection`]).
+    fn cell_pressed(
+        table: &mut TableState<Self>,
+        (row, col): (usize, usize),
+        control: bool,
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) -> bool {
+        let cells = table.cell_selectable;
+        let mirror = table.delegate();
+        if mirror.source.row_disabled(row, cx) {
+            mirror.with_current(super::CurrentItem::pressed_on_disabled);
+            table.clear_selection(cx);
+            table.focus_handle(cx).focus(window, cx);
+            return true;
+        }
+        let count = mirror.source.columns_count(cx);
+        let chosen = match table.selection() {
+            TableSelection::Row(r) => !cells && r == row,
+            TableSelection::Cell(r, c) => cells && r == row && mirror.mapped(c, count) == col,
+            _ => false,
+        };
+        if control && chosen {
+            mirror.with_current(|current| current.chosen(row, col));
+            table.clear_selection(cx);
+            table.focus_handle(cx).focus(window, cx);
+            return true;
+        }
+        if !cells {
+            mirror.pressed_cell.set(Some((row, col)));
+        }
+        false
+    }
+
     /// The table's `selection` as its [`super::TablePlace`] reads it as it
-    /// is drawn: where it changed, the chosen cell is current, a selected
-    /// cell, a selected column's first, and a selected row's first unless
-    /// the current cell is in that row already (kde-more.md K271 (3), K273
-    /// (1)); a cleared selection leaves the current cell.
+    /// is drawn: a cell pressed in the selected row is current
+    /// (kde-more.md K274 (2)); where the selection changed, the chosen cell
+    /// is current, a selected cell, a selected column's first, and a
+    /// selected row's first unless the current cell is in that row already
+    /// (kde-more.md K271 (3), K273 (1)); a cleared selection leaves the
+    /// current cell.
     pub(super) fn follow_selection(&self, selection: TableSelection, cx: &App) {
         self.held.set(true);
+        if let (TableSelection::Row(r), Some((row, col))) = (selection, self.pressed_cell.get())
+            && row == r
+        {
+            self.pressed_cell.set(None);
+            self.followed.set(selection);
+            self.with_current(|current| current.chosen(row, col));
+            return;
+        }
         if self.followed.replace(selection) == selection {
             return;
         }
+        self.pressed_cell.set(None);
         let count = self.source.columns_count(cx);
         let chosen = match selection {
             TableSelection::Row(r) => match self.current.get().get() {
@@ -555,11 +625,13 @@ impl<S: TableSource> TableMirror<S> {
             page,
             right_to_left: mirror.rtl,
             selected,
+            whole_rows: !cells,
         };
-        match table
-            .delegate()
-            .with_current(|current| current.key(key, view))
-        {
+        let source = &mirror.source;
+        let act = mirror.with_current(|current| {
+            current.key_skipping(key, view, |row| source.row_disabled(row, cx))
+        });
+        match act {
             CurrentAct::Select(row, col) => {
                 if cells {
                     let laid = table.delegate().column_at(col, cx);
@@ -1180,31 +1252,7 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         window: &mut Window,
         cx: &mut TableCx<'_, S>,
     ) -> Stateful<Div> {
-        let table = cx.entity().downgrade();
-        let focus = self.focus.clone();
-        // Control and a press on the selected row unselect it, which stays
-        // current, and give the table the focus (kde-more.md K271 (3)):
-        // component's press would select it again, so it gets none.
-        self.source
-            .render_tr(row_ix, window, cx)
-            .capture_any_mouse_down(move |event, window, cx| {
-                if event.button != MouseButton::Left || !event.modifiers.secondary(cx) {
-                    return;
-                }
-                let unselected = table.update(cx, |table, cx| {
-                    let chosen = table.selection() == TableSelection::Row(row_ix);
-                    if chosen {
-                        table.clear_selection(cx);
-                    }
-                    chosen
-                });
-                if unselected.unwrap_or(false) {
-                    if let Some(focus) = &focus {
-                        focus.focus(window, cx);
-                    }
-                    cx.stop_propagation();
-                }
-            })
+        self.source.render_tr(row_ix, window, cx)
     }
 
     fn context_menu(
@@ -1225,8 +1273,33 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         cx: &mut TableCx<'_, S>,
     ) -> impl IntoElement {
         let col = self.column_at(col_ix, cx);
-        let current = self.held.get() && self.focused && self.current.get().is(row_ix, col);
-        super::table_parts::with_current_cell(current, || {
+        let held = self.held.get();
+        // Ringed only while unselected: its row in a table that selects
+        // rows (kde-more.md K274 (1)), the cell in one that selects cells.
+        let selected = match self.followed.get() {
+            TableSelection::Row(row) => row == row_ix,
+            TableSelection::Cell(row, laid) => row == row_ix && laid == col_ix,
+            _ => false,
+        };
+        let current = held && self.focused && !selected && self.current.get().is(row_ix, col);
+        let press = held.then(|| {
+            let table = cx.entity().downgrade();
+            let press: super::table_parts::CellPress =
+                Rc::new(move |event: &gpui::MouseDownEvent, window, cx| {
+                    if event.button != MouseButton::Left {
+                        return;
+                    }
+                    let control = event.modifiers.secondary(cx);
+                    let taken = table.update(cx, |table, cx| {
+                        Self::cell_pressed(table, (row_ix, col), control, window, cx)
+                    });
+                    if taken.unwrap_or(false) {
+                        cx.stop_propagation();
+                    }
+                });
+            press
+        });
+        super::table_parts::with_current_cell(current, press, || {
             self.source.render_td(row_ix, col, window, cx)
         })
     }

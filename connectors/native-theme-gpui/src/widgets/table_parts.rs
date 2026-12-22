@@ -3,14 +3,14 @@
 //! and cells, drawn from `list.header`, `list.header_separator`,
 //! `list.sort_arrow`, `list.highlight` and `list.item_label`.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, AvailableSpace, Bounds, ClickEvent, ContentMask, Div, Edges, FontWeight, Hsla,
-    InteractiveElement as _, IntoElement, ParentElement as _, Pixels, RenderOnce, Stateful,
-    StatefulInteractiveElement as _, Styled as _, Window, canvas, div, prelude::FluentBuilder as _,
-    px,
+    InteractiveElement as _, IntoElement, MouseDownEvent, ParentElement as _, Pixels, RenderOnce,
+    Stateful, StatefulInteractiveElement as _, Styled as _, Window, canvas, div,
+    prelude::FluentBuilder as _, px,
 };
 use gpui_base::{LayoutDirection, Placement};
 use gpui_component::table::ColumnSort;
@@ -32,15 +32,29 @@ thread_local! {
     /// Whether the cell being rendered is its focused view's current one
     /// ([`with_current_cell`]).
     static CURRENT_CELL: Cell<bool> = const { Cell::new(false) };
+    /// What a press on the cell being rendered tells its table
+    /// ([`with_current_cell`]).
+    static CELL_PRESS: RefCell<Option<CellPress>> = const { RefCell::new(None) };
 }
 
+/// What a press on a table's cell tells its [`super::TableMirror`], before
+/// component's own press: the cell then takes the press where it stops it.
+pub(super) type CellPress = Rc<dyn Fn(&MouseDownEvent, &mut Window, &mut App)>;
+
 /// `render`, the rendering of a table's cell, which is its focused view's
-/// current one where `current` ([`super::TableMirror`]): the
-/// [`TableCell`] made in it then rings itself.
-pub(super) fn with_current_cell<T>(current: bool, render: impl FnOnce() -> T) -> T {
+/// current one where `current`, and whose press `press` tells its table
+/// ([`super::TableMirror`]): the [`TableCell`] made in it then rings itself
+/// and tells its press.
+pub(super) fn with_current_cell<T>(
+    current: bool,
+    press: Option<CellPress>,
+    render: impl FnOnce() -> T,
+) -> T {
     let outer = CURRENT_CELL.replace(current);
+    let outer_press = CELL_PRESS.replace(press);
     let cell = render();
     CURRENT_CELL.set(outer);
+    CELL_PRESS.set(outer_press);
     cell
 }
 
@@ -695,6 +709,7 @@ impl TableParts {
             selected,
             current: CURRENT_CELL.get() && !self.unfocused && !self.disabled,
             paddings: self.padding,
+            press: CELL_PRESS.with_borrow(Clone::clone),
         }
     }
 }
@@ -755,6 +770,8 @@ pub struct TableCell {
     /// Whether it is its focused view's current cell.
     current: bool,
     paddings: Edges<Pixels>,
+    /// What a press on it tells its table.
+    press: Option<CellPress>,
 }
 
 impl TableCell {
@@ -771,7 +788,12 @@ impl RenderOnce for TableCell {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let pad = self.paddings;
         let rtl = LayoutDirection::global(cx).is_rtl();
-        let cell = div().relative().size_full();
+        let cell = div()
+            .relative()
+            .size_full()
+            .when_some(self.press, |cell, press| {
+                cell.capture_any_mouse_down(move |event, window, cx| press(event, window, cx))
+            });
         let Some(look) = &self.look else {
             return cell.child(self.content);
         };
