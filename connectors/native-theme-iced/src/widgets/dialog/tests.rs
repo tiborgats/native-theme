@@ -11,7 +11,7 @@ use native_theme::{MotionPreference, Preset, Theme as Model, ThemeContext, Timin
 use super::*;
 use crate::widgets::drop_down::tests::{held_key, key_event};
 use crate::widgets::text_field::tests::{TestResult, assert_between, kde, renderer};
-use crate::widgets::{ButtonKind, DropDown, TextField};
+use crate::widgets::{ButtonKind, DropDown, TextArea, TextField};
 
 type View<'a> = Element<'a, Msg, Theme, iced::Renderer>;
 
@@ -27,6 +27,8 @@ enum Msg {
     Typed(String),
     Submitted,
     Picked(String),
+    /// An edit, move or scroll in the text area.
+    Edited,
 }
 
 /// The application: what its view shows and what it was sent.
@@ -39,6 +41,8 @@ struct App {
     title: &'static str,
     typed: String,
     content: Content,
+    /// The text area's text.
+    area: iced_widget::text_editor::Content<iced::Renderer>,
     /// Whether the window still has its button.
     opener: bool,
     size: Size,
@@ -53,6 +57,8 @@ enum Content {
     Form,
     /// A drop-down.
     List,
+    /// A text area.
+    Area,
 }
 
 impl App {
@@ -65,6 +71,7 @@ impl App {
             title: "Title",
             typed: String::new(),
             content,
+            area: iced_widget::text_editor::Content::with_text("hello world\nsecond line"),
             opener: true,
             size: Size::new(400.0, 300.0),
             log: Vec::new(),
@@ -76,7 +83,7 @@ impl App {
             Msg::Opener => self.open = true,
             Msg::Ok | Msg::Cancel | Msg::Away => self.open = self.stays,
             Msg::Typed(text) => self.typed.clone_from(text),
-            Msg::Inner | Msg::Submitted | Msg::Picked(_) => {}
+            Msg::Inner | Msg::Submitted | Msg::Picked(_) | Msg::Edited => {}
         }
         self.log.push(message);
     }
@@ -125,6 +132,12 @@ impl App {
                 .id("list")
                 .into()
             }
+            Content::Area => TextArea::new(r, &self.area)?
+                .on_action(|_| Msg::Edited)
+                .id("area")
+                .width(120.0)
+                .height(Length::Fixed(60.0))
+                .into(),
         })
     }
 
@@ -943,6 +956,25 @@ fn escape_and_a_release_outside_dismiss() -> TestResult {
     stage.click(AWAY)?;
     assert_eq!(stage.log(), []);
     assert_eq!(stage.reach()?.focusables, [], "no close button");
+    Ok(())
+}
+
+/// A dialog round a text area that holds the focus closes at the first
+/// Escape: the area leaves the key to it and keeps the focus, as Qt's text
+/// edits do (K264).
+#[test]
+fn escape_in_a_text_area_dismisses_at_once() -> TestResult {
+    for stays in [false, true] {
+        let mut app = App::new(kde(), Content::Area);
+        app.stays = stays;
+        let mut stage = Stage::settled(app)?;
+        assert_eq!(stage.focused()?, ids(["area"]), "precondition");
+        stage.key(Named::Escape)?;
+        assert_eq!(stage.log(), [Msg::Away], "stays: {stays}");
+        if stays {
+            assert_eq!(stage.focused()?, ids(["area"]), "the area keeps it");
+        }
+    }
     Ok(())
 }
 

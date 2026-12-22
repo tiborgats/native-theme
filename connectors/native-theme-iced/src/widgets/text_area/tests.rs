@@ -1,8 +1,10 @@
 use iced_core::Point;
+use iced_core::keyboard::{self, key::Named};
 use iced_core::time::Duration;
 use iced_widget::text_editor::{Action, Motion};
 
 use super::*;
+use crate::widgets::drop_down::tests::key_event;
 use crate::widgets::text_field::tests::{
     InputMethodShown, TestResult, Window, assert_focus_fades_from_the_hovered_line, kde, lined,
 };
@@ -149,6 +151,44 @@ fn a_line_selection_widened_is_whole_lines() -> TestResult {
     content.perform(Action::Select(Motion::DocumentEnd));
     assert_eq!(content.selection().as_deref(), Some("one\ntwo\nthree"));
     assert_eq!(selected(&content)?, [(0, 0), (2, 5)]);
+    Ok(())
+}
+
+/// Escape with the focus in the area, its caret at 3 or characters 2 to 7
+/// selected: the key goes on to the parent, and the focus, the text, the
+/// caret and the selection stay, after one press and after a second, as
+/// Qt's text edits leave them (K264).
+#[test]
+fn escape_leaves_the_area_as_it_is() -> TestResult {
+    let r = kde();
+    for (what, moves, selects) in [("the caret at 3", 3, 0), ("2 to 7 selected", 2, 5)] {
+        let mut content = Content::with_text("hello world\nsecond line");
+        for _ in 0..moves {
+            content.perform(Action::Move(Motion::Right));
+        }
+        for _ in 0..selects {
+            content.perform(Action::Select(Motion::Right));
+        }
+        let (text, cursor, selection) = (content.text(), content.cursor(), content.selection());
+        let mut window = Window::new(area(&r, &content)?, SIZE)?;
+        window.focus(ID);
+        assert!(focused(&window.tree), "{what}: precondition");
+        for press in 1..=2 {
+            let escape = window.event(
+                key_event(keyboard::Key::Named(Named::Escape), None, false),
+                mouse::Cursor::Unavailable,
+            );
+            assert!(!escape.captured, "{what}, press {press}: the key goes on");
+            assert_eq!(escape.published, 0, "{what}, press {press}: no action");
+            assert!(
+                focused(&window.tree),
+                "{what}, press {press}: the focus stays"
+            );
+            assert_eq!(content.text(), text, "{what}, press {press}");
+            assert_eq!(content.cursor(), cursor, "{what}, press {press}");
+            assert_eq!(content.selection(), selection, "{what}, press {press}");
+        }
+    }
     Ok(())
 }
 

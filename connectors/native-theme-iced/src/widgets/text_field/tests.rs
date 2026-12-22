@@ -518,6 +518,50 @@ fn focused_shot(
     Ok(window.shot(scale))
 }
 
+/// Escape with the focus in the field, its caret at 3 or characters 2 to 7
+/// selected: the key goes on to the parent, and the focus, the text, the
+/// caret and the selection stay, after one press and after a second, as
+/// Qt's line edit leaves them (K264).
+#[test]
+fn escape_leaves_the_field_as_it_is() -> TestResult {
+    let r = kde();
+    let id = widget::Id::new(ID);
+    for (what, mut place) in [
+        (
+            "the caret at 3",
+            Box::new(text_operation::move_cursor_to(id.clone(), 3)) as Box<dyn Operation>,
+        ),
+        (
+            "2 to 7 selected",
+            Box::new(text_operation::select_range(id.clone(), 2, 7)),
+        ),
+    ] {
+        let mut window = Window::new(ours(&r, "hello world", |f| f)?, SIZE)?;
+        window.focus(ID);
+        window.operate(place.as_mut());
+        let before = input_of::<Paragraph>(&window.tree).ok_or("no field")?;
+        assert!(before.0, "{what}: precondition");
+        for press in 1..=2 {
+            let escape = window.event(
+                crate::widgets::drop_down::tests::key_event(
+                    keyboard::Key::Named(keyboard::key::Named::Escape),
+                    None,
+                    false,
+                ),
+                mouse::Cursor::Unavailable,
+            );
+            assert!(!escape.captured, "{what}, press {press}: the key goes on");
+            assert_eq!(escape.published, 0, "{what}, press {press}: no input");
+            assert_eq!(
+                input_of::<Paragraph>(&window.tree),
+                Some(before),
+                "{what}, press {press}: the focus, caret and selection stay"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// O3's comparison: iced's own field, its text, caret and selection drawn
 /// by iced, against ours, the caret's and the selected text's colours the
 /// text's: the same pixels for a short value, one longer than the field

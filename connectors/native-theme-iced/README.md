@@ -450,7 +450,10 @@ let controls: Column<'_, Message> = column![
   blink: `blink_on_ms`, `blink_off_ms`, and `blink_timeout_ms`, after which the
   caret stays shown), the selected text in `colors.text_selection.foreground`,
   a selection kept in the inactive selection colours while the window is in
-  the background, and the focus ring of the field's own part. Their builders
+  the background, and the focus ring of the field's own part. Both leave
+  Escape to their parent, as Qt's text fields do: the field keeps the focus,
+  its text, caret and selection, and a `Dialog` round it closes at the first
+  press, where iced's give up the focus. Their builders
   pass through to iced's; an application that gives the area a highlighter of
   its own uses iced's `TextEditor` in `styles::text_editor` instead.
 - `widgets::TextLine` — one line of text in a text style of the theme: the

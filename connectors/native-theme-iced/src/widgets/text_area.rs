@@ -323,6 +323,10 @@ fn focused(tree: &Tree) -> bool {
 /// caret shows. The theme's focus ring is drawn round the area while it
 /// holds the focus, so it needs no ring round it.
 ///
+/// Escape is left to the area's parent, as Qt's text edits leave it: the
+/// area keeps the focus, its text, cursor and selection, and a
+/// [`super::Dialog`] round it closes at the first press.
+///
 /// An application's own highlighter and these colours exclude each other:
 /// with its own, the area is iced's `TextEditor` in
 /// [`crate::styles::text_editor`].
@@ -380,7 +384,16 @@ where
             a: Color::BLACK.a,
             ..look.caret
         };
+        // iced's area gives up the focus at Escape; Qt's text edits leave
+        // the key to their parent, a dialog that it closes, and keep the
+        // focus, the text, the cursor and the selection (K264, measured on
+        // Breeze 6.8.4, Qt 6.12.1). No binding takes the key, so iced
+        // passes it on.
         let editor = TextEditor::new(content)
+            .key_binding(|press| {
+                text_editor::Binding::from_key_press(press)
+                    .filter(|binding| !matches!(binding, text_editor::Binding::Unfocus))
+            })
             .style(move |theme, status| {
                 let own = style(theme, status);
                 let (background, border) = faded((own.background, own.border));
