@@ -799,7 +799,8 @@ fn a_side_bar_and_an_expander_in_a_wrapping_row_are_wrapped_by_their_least_width
         let e = &mut r.expander;
         (e.arrow_side, e.arrow_gap, e.content_indent, e.frame_enabled) = (None, None, None, None);
     })?;
-    let cases: [(&str, &egui::Context, &dyn Fn(&mut egui::Ui) -> egui::Rect); 4] = [
+    type Lay<'a> = &'a dyn Fn(&mut egui::Ui) -> egui::Rect;
+    let cases: [(&str, &egui::Context, Lay); 4] = [
         ("side bar", &breeze, &side_bar),
         ("egui's side bar", &stock, &side_bar),
         ("expander", &breeze, &expander),
