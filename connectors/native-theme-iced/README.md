@@ -1058,9 +1058,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
 - **Whole pixels:** iced shares out a row's width in fractions, so a widget
   can start between two pixels. Under `window_scale` the crate's widgets
   draw a part's sides that lie so on the nearest physical pixel, as iced's
-  own quads round theirs (`rule`, a container, `styles::*`): a line stays
-  one pixel wide, but a part can be a pixel narrower than its neighbour of
-  the same layout width.
+  own quads round theirs (`rule`, a container, `styles::*`), so a part can
+  be a pixel narrower than its neighbour of the same layout width. A side
+  on a whole logical pixel stays there, as a KDE widget's do: at a
+  fractional scale (1.25: x = 81 is 101.25) it lies across a physical pixel
+  and is drawn there anti-aliased, its line over two pixels at their shares.
 - **Focus & interaction:** iced's own `Button` and sliders do not take keyboard
   focus, and iced's sliders have no disabled state and draw no tick marks, so
   the theme's focused line and ring reach only `widgets::Button`, and the
