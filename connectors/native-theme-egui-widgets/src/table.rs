@@ -1765,7 +1765,7 @@ impl Look {
             self.inside.top()..=f32::INFINITY,
         );
         for (index, title) in titles.into_iter().enumerate() {
-            let last = index + 1 == count;
+            let last = count.checked_sub(1) == Some(index);
             let outer = title.outer;
             let end = if last {
                 outer.right() - self.sticks_out.get()
