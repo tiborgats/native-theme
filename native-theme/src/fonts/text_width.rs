@@ -103,8 +103,10 @@ pub fn units_per_em(face: &[u8], index: u32) -> Option<u16> {
 /// Two adjustments the shaper made to one glyph's advance come here as one sum, rounded once,
 /// where HarfBuzz rounds each: at most 1/64 px apart, and met in none of the measured texts.
 ///
-/// `None` where the rule cannot be followed: a face that does not parse, has no `glyf` and
-/// `loca` tables (an outline the measurement did not cover), or has variation axes (`fvar`:
+/// `None` where the rule cannot be followed: a face that does not parse, whose table
+/// directory's tags do not rise strictly (FreeType and the reader here could find different
+/// tables in it), has no `glyf` and `loca` tables (an outline the measurement did not cover),
+/// or has variation axes (`fvar`:
 /// FreeType's varied outlines and advances are rounded in steps this does not follow, and
 /// whether it reads a face as varied at all depends on how Qt opens it); a size that does not
 /// round to a positive number of pixels FreeType can hold (an `FT_UShort`) or a `scale` that is
@@ -255,10 +257,23 @@ const _: () = {
 
 impl<D: AsRef<[u8]>> TextWidthFace<D> {
     /// The face at `index` in `data`; `None` where [`qt_bounding_width`] can measure no text in
-    /// it: a face that does not parse, has no `glyf` and `loca` tables, or has variation axes.
+    /// it: a face that does not parse, whose table directory's tags do not rise strictly, has
+    /// no `glyf` and `loca` tables, or has variation axes.
     #[must_use]
     pub fn new(data: D, index: u32) -> Option<Self> {
         let face = Face::parse(data.as_ref(), index).ok()?;
+        // FreeType finds a table by a scan of the directory, the first record of a tag winning
+        // (FreeType 2.15.0 `ttload.c` `tt_face_lookup_table`, `tt_face_load_font_dir`), and
+        // ttf-parser by halves, the last of a tag kept: the two find the same tables where the
+        // tags rise strictly
+        let records = face.raw_face().table_records;
+        if records
+            .into_iter()
+            .zip(records.into_iter().skip(1))
+            .any(|(before, after)| before.tag >= after.tag)
+        {
+            return None;
+        }
         if face.raw_face().table(Tag::from_bytes(b"fvar")).is_some() {
             return None;
         }
@@ -868,6 +883,34 @@ mod tests {
         // `fvar` sorts where `fpgm` stood, between `cvt ` and `gasp`
         face[directory..directory + 4].copy_from_slice(b"fvar");
         assert_eq!(qt_bounding_width(&face, 0, 13.0, 1.0, [H]), None);
+    }
+
+    /// A face whose table directory's tags do not rise strictly is `None`, as FreeType finds a
+    /// table there (by a scan, the first record of a tag winning) where ttf-parser may not (by
+    /// halves): a `DMAP` as the last record, which FreeType reads before the charmap and
+    /// ttf-parser misses. In its place in the order, the `DMAP` is found: the glyphs' filing is
+    /// not known (`None` at scale 1), the rest is measured.
+    #[test]
+    fn a_face_whose_directory_is_out_of_order_is_none() {
+        let renamed = |record: usize, from: &[u8; 4]| {
+            let mut face = fira_mono();
+            let directory = 12 + 16 * record;
+            assert_eq!(&face[directory..directory + 4], from);
+            face[directory..directory + 4].copy_from_slice(b"DMAP");
+            face
+        };
+        let last = renamed(17, b"prep");
+        assert!(TextWidthFace::new(last.as_slice(), 0).is_none());
+        for scale in [1.0, 1.25] {
+            assert_eq!(
+                qt_bounding_width(&last, 0, 13.0, scale, [H]),
+                None,
+                "{scale}"
+            );
+        }
+        let first = renamed(0, b"DSIG");
+        assert_eq!(qt_bounding_width(&first, 0, 13.0, 1.0, [H]), None);
+        assert!(qt_bounding_width(&first, 0, 13.0, 1.25, [H]).is_some());
     }
 
     /// A kept face gives what each call that reads the face anew gives, at each scale and again
