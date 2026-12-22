@@ -95,7 +95,8 @@ pub trait TableSource: Sized + 'static {
     /// Whether row `row_ix` is disabled: in a [`super::TablePlace`] Up and
     /// Down step over it, and a press on one of its cells, drawn by
     /// [`super::TableParts::cell`], gives the table the focus with no
-    /// current cell and nothing selected (kde-more.md K274 (6)).
+    /// current cell and nothing selected (kde-more.md K274 (6)). It changes
+    /// no row's look: the application draws the row.
     fn row_disabled(&self, row_ix: usize, cx: &App) -> bool {
         false
     }

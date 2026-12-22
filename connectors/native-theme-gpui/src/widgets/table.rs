@@ -252,13 +252,15 @@ impl Element for Layered {
 /// current cell ([`TableMirror::current`]) as Qt's table view moves its
 /// current index (kde-more.md K271, K273, K274), and select the cell, or its
 /// row, they move to: Up, Down, Page Up and Page Down by rows, over the
-/// rows [`super::TableSource::row_disabled`] names, Left and Right along
-/// the row as they lie on the screen, Home and End to the application's
-/// first and last column, Tab and Shift+Tab along the row and on to the
-/// next or the last row, selecting; with Control, Tab, Left and Right move
-/// without selecting in a table that selects cells (K256), and select as
-/// without it in one that selects rows (K274). Space selects the current
-/// cell and Control and Space toggles it. With no current cell each of them but Space makes the first cell
+/// rows [`super::TableSource::row_disabled`] names (Up and Down alone;
+/// the other keys past a disabled row are not measured), Left and Right
+/// along the row as they lie on the screen, Home and End to the
+/// application's first and last column, Tab and Shift+Tab along the row and
+/// on to the next or the last row, selecting; Control and Tab moves without
+/// selecting in a table that selects cells (K271 (5)) and selects as Tab
+/// does in one that selects rows (K274); Control with Left and Right moves
+/// without selecting in both (K256). Space selects the current cell and
+/// Control and Space toggles it. With no current cell each of them but Space makes the first cell
 /// current and selected. A press in the room with no current cell, on the
 /// empty area or a scroll bar, makes none current while the table keeps the
 /// focus.

@@ -2390,8 +2390,9 @@ fn shown_rows(cx: &mut VisualTestContext, state: &PartedState) -> Shown {
 }
 
 /// K274 (1), (2): a table that selects rows keeps a current cell: the
-/// focus makes (0, 0) current, unselected and ringed; Control with Tab and
-/// with Right select the row as without it; Shift+Tab from the first cell
+/// focus makes (0, 0) current, unselected and ringed; Control with Tab
+/// selects the row as Tab does; Control with Right and Left move the
+/// current cell and leave the selection (K256); Shift+Tab from the first cell
 /// wraps to the last; a click makes its cell current and its row
 /// selected, on another cell of the selected row too, Right moving along
 /// the selected row; Control and a press on
@@ -2411,8 +2412,9 @@ fn a_row_tables_current_cell_moves_as_qts(cx: &mut TestAppContext) {
     for (key, want) in [
         ("ctrl-tab", (Some((0, 1)), Row(0), false)),
         ("ctrl-space", (Some((0, 1)), Nothing, true)),
-        ("ctrl-space", (Some((0, 1)), Row(0), false)),
-        ("ctrl-right", (Some((0, 2)), Row(0), false)),
+        ("ctrl-right", (Some((0, 2)), Nothing, true)),
+        ("ctrl-space", (Some((0, 2)), Row(0), false)),
+        ("ctrl-left", (Some((0, 1)), Row(0), false)),
         ("home", (Some((0, 0)), Row(0), false)),
         ("shift-tab", (Some((2, 2)), Row(2), false)),
     ] {

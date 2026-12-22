@@ -22,14 +22,22 @@
 /// - the keys ([`CurrentItem::key`]) move it and select the item they move
 ///   to, or do nothing where the item would not change; with no current
 ///   item every key that moves makes the first item current and selected,
-///   and Space does nothing; Up and Down step over disabled rows
+///   and Space does nothing; Up and Down step over a disabled row
 ///   ([`CurrentItem::key_skipping`]), and a press on a disabled row leaves
 ///   no item current ([`CurrentItem::pressed_on_disabled`], K274).
 ///
 /// In a table that selects whole rows the current item is still a cell,
-/// and Control with Tab, Left or Right selects its row as the key does
-/// without it (kde-more.md K274); in one that selects cells it moves alone
-/// (K256, K271 (5)).
+/// and Control with Tab selects its row as Tab does (kde-more.md K274); in
+/// one that selects cells Control and Tab move it alone (K271 (5)). In
+/// both, Control with Left or Right moves it as Left or Right do and leaves
+/// the selection (K256, measured in a table that selects several items or
+/// rows; not measured in one that selects one).
+///
+/// Not measured, and so the connector's own: with no current item a key
+/// goes to the first enabled row, and with every row disabled does
+/// nothing; Up and Down stop where every row beyond is disabled; the focus
+/// makes the first item current even where its row is disabled; Home, End,
+/// Page Up, Page Down and Tab do not step over disabled rows.
 ///
 /// Its place is a row and a column, the column the application's own; a
 /// list's is always column 0.
@@ -52,11 +60,11 @@ pub enum CurrentKey {
     Left,
     /// Right on the screen.
     Right,
-    /// Control and Left: as Left, the selection kept in a table that
-    /// selects cells (kde-more.md K256).
+    /// Control and Left in a table: as Left, the selection kept
+    /// (kde-more.md K256).
     ControlLeft,
-    /// Control and Right: as Right, the selection kept in a table that
-    /// selects cells (kde-more.md K256).
+    /// Control and Right in a table: as Right, the selection kept
+    /// (kde-more.md K256).
     ControlRight,
     /// A list's first row, a table's first column.
     Home,
@@ -100,7 +108,7 @@ pub struct CurrentView {
     /// rows, its row.
     pub selected: bool,
     /// Whether it is a table that selects whole rows, where Control with
-    /// Tab, Left or Right selects as without it (kde-more.md K274).
+    /// Tab selects as Tab does (kde-more.md K274).
     pub whole_rows: bool,
 }
 
@@ -183,8 +191,11 @@ impl CurrentItem {
     }
 
     /// [`CurrentItem::key`] in a view whose rows `disabled` says are
-    /// disabled: Up and Down step over them, and with no current item a
-    /// moving key goes to the first enabled row (kde-more.md K274 (6)).
+    /// disabled: Up and Down step over them (kde-more.md K274 (6), which
+    /// measured one disabled row between two enabled ones); not measured:
+    /// where every row beyond is disabled they do nothing, and with no
+    /// current item a moving key goes to the first enabled row, with none
+    /// enabled nothing.
     pub fn key_skipping(
         &mut self,
         key: CurrentKey,
@@ -198,8 +209,6 @@ impl CurrentItem {
             CurrentKey::ControlLeft | CurrentKey::ControlRight if !view.table => {
                 return CurrentAct::Nothing;
             }
-            CurrentKey::ControlLeft if view.whole_rows => CurrentKey::Left,
-            CurrentKey::ControlRight if view.whole_rows => CurrentKey::Right,
             CurrentKey::Tab { back, .. } if view.whole_rows => {
                 CurrentKey::Tab { back, select: true }
             }
@@ -284,7 +293,9 @@ impl CurrentItem {
 
     /// `key` with no current item: a key that moves makes the first item
     /// current and selected (kde-more.md K271 (6)), the first enabled row's
-    /// where `disabled` says row 0 is not; Space, Control and Space, and a
+    /// where `disabled` says row 0 is not (not measured); Control with Tab
+    /// in a table that selects cells, and Control with Left or Right, make
+    /// it current alone (not measured); Space, Control and Space, and a
     /// list's Left, Right and Tab do nothing.
     fn first(
         &mut self,
@@ -346,16 +357,16 @@ mod tests {
     };
 
     /// K274 (1), (2): in a table that selects rows, one key right after the
-    /// Tab; Control with Tab or Right selects the row as without it, Shift
-    /// and Tab wraps to the last cell; in one that selects cells Control
-    /// with Right moves alone (K256).
+    /// focus: Control with Tab selects the row as Tab does, Shift and Tab
+    /// wraps to the last cell; Control with Right moves alone there and in
+    /// a table that selects cells (K256).
     #[test]
     fn a_row_tables_keys_from_the_first_cell() {
         let tab = |back, select| CurrentKey::Tab { back, select };
         let cases = [
             (CurrentKey::Down, CurrentAct::Select(1, 0)),
             (CurrentKey::Right, CurrentAct::Select(0, 1)),
-            (CurrentKey::ControlRight, CurrentAct::Select(0, 1)),
+            (CurrentKey::ControlRight, CurrentAct::Moved(0, 1)),
             (CurrentKey::End, CurrentAct::Select(0, 2)),
             (CurrentKey::Left, CurrentAct::Nothing),
             (CurrentKey::Home, CurrentAct::Nothing),
@@ -384,9 +395,10 @@ mod tests {
         );
     }
 
-    /// K274 (6): Up and Down step over a disabled row, and stop where
-    /// every row beyond is disabled; a press on a disabled row leaves no
-    /// item current until a key, which goes to the first enabled row.
+    /// K274 (6): Up and Down step over a disabled row; a press on a
+    /// disabled row leaves no item current. Not measured: they stop where
+    /// every row beyond is disabled, and a key then goes to the first
+    /// enabled row.
     #[test]
     fn up_and_down_step_over_disabled_rows() {
         let one = |row: usize| row == 1;
