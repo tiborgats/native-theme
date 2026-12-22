@@ -9,6 +9,8 @@ mod autofit;
 mod glyf;
 mod gsub;
 
+use std::sync::OnceLock;
+
 use ttf_parser::{Face, GlyphId, Tag};
 
 use autofit::Coverage;
@@ -105,11 +107,16 @@ pub fn units_per_em(face: &[u8], index: u32) -> Option<u16> {
 /// the face's glyphs; a glyph with an advance whose advance is not in `hmtx`, whose outline
 /// FreeType would read differently or refuse (a `loca` entry missing, running backwards or past
 /// `glyf`'s end; glyph data that does not read; a component past the face's glyphs or inside
-/// itself; more points or contours than FreeType holds; a scaled component whose offset is
+/// itself, or nested more than 100 deep; more points or contours than FreeType holds; more than
+/// 65,535 component records read for one glyph; a scaled component whose offset is
 /// scaled with it, `SCALED_COMPONENT_OFFSET`, whose arithmetic is not followed), or a
 /// composite that takes another glyph's advance (`USE_MY_METRICS`) of another length than its
 /// own; at a `scale` of `1`, a glyph with an advance not hinted as Latin (above); a sum beyond
 /// `i64` or a width beyond `u32`.
+///
+/// This reads the face anew on each call, and at a `scale` of `1` files its glyphs anew: a
+/// caller measuring more than one text in a face keeps a [`TextWidthFace`] for it, which reads
+/// and files them once.
 #[must_use]
 pub fn qt_bounding_width(
     face: &[u8],
@@ -118,61 +125,102 @@ pub fn qt_bounding_width(
     scale: f32,
     glyphs: impl IntoIterator<Item = ShapedGlyph>,
 ) -> Option<u32> {
-    let px = pixel_size(size_px)?;
-    let load = load(scale)?;
-    let face = Face::parse(face, index).ok()?;
-    if face.raw_face().table(Tag::from_bytes(b"fvar")).is_some() {
-        return None;
-    }
-    let outlines = Outlines::new(&face)?;
-    let scale = Scale::new(px, i64::from(face.units_per_em()))?;
-    let count = face.number_of_glyphs();
-    let mut coverage = (load == Load::FontUnits).then(|| Coverage::new(&face));
+    TextWidthFace::new(face, index)?.qt_bounding_width(size_px, scale, glyphs)
+}
 
-    let (mut pen, mut left, mut right) = (0_i64, None::<i64>, 0_i64);
-    for glyph in glyphs {
-        if glyph.glyph_id == 0 || glyph.glyph_id >= count {
+/// A face read once for [`qt_bounding_width`]'s rule: kept by a caller that measures more than
+/// one text in it, so that the auto-hinter's filing of its glyphs, which a text at a
+/// device-pixel ratio of `1` needs, is computed once, when first needed, and not on each call.
+///
+/// `D` is the face's bytes, owned (a `Vec<u8>`, an `Arc<[u8]>`) or borrowed (`&[u8]`).
+#[derive(Debug)]
+pub struct TextWidthFace<D> {
+    data: D,
+    index: u32,
+    coverage: OnceLock<Coverage>,
+}
+
+impl<D: AsRef<[u8]>> TextWidthFace<D> {
+    /// The face at `index` in `data`; `None` where [`qt_bounding_width`] can measure no text in
+    /// it: a face that does not parse, has no `glyf` and `loca` tables, or has variation axes.
+    #[must_use]
+    pub fn new(data: D, index: u32) -> Option<Self> {
+        let face = Face::parse(data.as_ref(), index).ok()?;
+        if face.raw_face().table(Tag::from_bytes(b"fvar")).is_some() {
             return None;
         }
-        if glyph.x_advance == 0 {
-            // a mark, which takes no room
-            continue;
-        }
-        let id = GlyphId(glyph.glyph_id);
-        let own = face.glyph_hor_advance(id)?;
-        let outline = outlines.glyph(glyph.glyph_id, load, scale.x_scale)?;
-        if outline.metrics != glyph.glyph_id
-            && face.glyph_hor_advance(GlyphId(outline.metrics))? != own
-        {
-            return None;
-        }
-        let own = i64::from(own);
-        let kerning = i64::from(glyph.x_advance).checked_sub(own)?;
-        let advance = scale.advance(own)?.checked_add(scale.shaped(kerning)?)?;
-        if advance != 0 {
-            if coverage
-                .as_mut()
-                .is_some_and(|coverage| !coverage.latin(glyph.glyph_id))
+        Outlines::new(&face)?;
+        Some(Self {
+            data,
+            index,
+            coverage: OnceLock::new(),
+        })
+    }
+
+    /// The width of a shaped text in this face as KDE's Qt gives it: [`qt_bounding_width`]'s
+    /// rule, its arguments and its `None`s but the face's.
+    #[must_use]
+    pub fn qt_bounding_width(
+        &self,
+        size_px: f32,
+        scale: f32,
+        glyphs: impl IntoIterator<Item = ShapedGlyph>,
+    ) -> Option<u32> {
+        let px = pixel_size(size_px)?;
+        let load = load(scale)?;
+        let face = Face::parse(self.data.as_ref(), self.index).ok()?;
+        let outlines = Outlines::new(&face)?;
+        let scale = Scale::new(px, i64::from(face.units_per_em()))?;
+        let count = face.number_of_glyphs();
+        let gsub = face.raw_face().table(Tag::from_bytes(b"GSUB"));
+
+        let (mut pen, mut left, mut right) = (0_i64, None::<i64>, 0_i64);
+        for glyph in glyphs {
+            if glyph.glyph_id == 0 || glyph.glyph_id >= count {
+                return None;
+            }
+            if glyph.x_advance == 0 {
+                // a mark, which takes no room
+                continue;
+            }
+            let id = GlyphId(glyph.glyph_id);
+            let own = face.glyph_hor_advance(id)?;
+            let outline = outlines.glyph(glyph.glyph_id, load, scale.x_scale)?;
+            if outline.metrics != glyph.glyph_id
+                && face.glyph_hor_advance(GlyphId(outline.metrics))? != own
             {
                 return None;
             }
-            let (low, high) = whole_pixels(outline.extent)?;
-            let at = pen.checked_add(scale.shaped(i64::from(glyph.x_offset))?)?;
-            let start = at.checked_add(low.checked_mul(PIXEL)?)?;
-            let end = ceil_pixel(at)?.checked_add(high.checked_mul(PIXEL)?)?;
-            left = Some(left.map_or(start, |left| left.min(start)));
-            right = right.max(end);
+            let own = i64::from(own);
+            let kerning = i64::from(glyph.x_advance).checked_sub(own)?;
+            let advance = scale.advance(own)?.checked_add(scale.shaped(kerning)?)?;
+            if advance != 0 {
+                if load == Load::FontUnits
+                    && !self
+                        .coverage
+                        .get_or_init(|| Coverage::new(&face))
+                        .latin(glyph.glyph_id, gsub)
+                {
+                    return None;
+                }
+                let (low, high) = whole_pixels(outline.extent)?;
+                let at = pen.checked_add(scale.shaped(i64::from(glyph.x_offset))?)?;
+                let start = at.checked_add(low.checked_mul(PIXEL)?)?;
+                let end = ceil_pixel(at)?.checked_add(high.checked_mul(PIXEL)?)?;
+                left = Some(left.map_or(start, |left| left.min(start)));
+                right = right.max(end);
+            }
+            pen = pen.checked_add(advance)?;
         }
-        pen = pen.checked_add(advance)?;
+        let Some(left) = left else {
+            return Some(0);
+        };
+        let width = right
+            .checked_sub(left)?
+            .checked_add(HALF_PIXEL)?
+            .checked_div_euclid(PIXEL)?;
+        u32::try_from(width).ok()
     }
-    let Some(left) = left else {
-        return Some(0);
-    };
-    let width = right
-        .checked_sub(left)?
-        .checked_add(HALF_PIXEL)?
-        .checked_div_euclid(PIXEL)?;
-    u32::try_from(width).ok()
 }
 
 /// The whole pixel size Qt gives FreeType for `size_px`: rounded to hundredths, then to a whole
@@ -586,6 +634,37 @@ mod tests {
         // `fvar` sorts where `fpgm` stood, between `cvt ` and `gasp`
         face[directory..directory + 4].copy_from_slice(b"fvar");
         assert_eq!(qt_bounding_width(&face, 0, 13.0, 1.0, [H]), None);
+    }
+
+    /// A kept face gives what each call that reads the face anew gives, at each scale and again
+    /// once its glyphs are filed; it is none for a face no text can be measured in.
+    #[test]
+    fn a_kept_face_measures_as_a_face_read_anew() {
+        let data = fira_mono();
+        let kept = TextWidthFace::new(data.clone(), 0).expect("the face");
+        let arrow = ShapedGlyph {
+            glyph_id: Face::parse(&data, 0)
+                .expect("the face")
+                .glyph_index('→')
+                .expect("an arrow")
+                .0,
+            ..H
+        };
+        for _ in 0..2 {
+            for scale in [1.0, 1.25, 2.0] {
+                for glyphs in [vec![H], vec![SPACE, H, ACUTE], vec![H, arrow]] {
+                    assert_eq!(
+                        kept.qt_bounding_width(13.0, scale, glyphs.clone()),
+                        qt_bounding_width(&data, 0, 13.0, scale, glyphs),
+                        "{scale}"
+                    );
+                }
+            }
+        }
+        assert_eq!(kept.qt_bounding_width(13.0, 1.0, [arrow]), None);
+        assert!(kept.qt_bounding_width(13.0, 2.0, [arrow]).is_some());
+        assert!(TextWidthFace::new(&b"not a face"[..], 0).is_none());
+        assert!(TextWidthFace::new(&data[..], 1).is_none());
     }
 
     /// What the rule cannot follow is `None`: bytes that are no face, `.notdef`, a glyph id
