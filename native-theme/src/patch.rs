@@ -2149,12 +2149,16 @@ impl ColorPatch {
 }
 
 /// What one patch's walk over every part changes: the font families it
-/// replaces, each as (the family it replaces, the new one), and the scales.
+/// replaces, each as (the family it replaces, the new one), and the scales;
+/// and the family a text that states none is drawn in, where it is not the
+/// body's (`unstated`).
+#[derive(Clone)]
 struct Rescale {
     ui: Option<(Arc<str>, Arc<str>)>,
     mono: Option<(Arc<str>, Arc<str>)>,
     corner: Option<f32>,
     spacing: Option<f32>,
+    unstated: Option<Arc<str>>,
 }
 
 impl Rescale {
@@ -2174,6 +2178,7 @@ impl Rescale {
                 .map(|new| (typography.monospace.family.clone(), new)),
             corner: patch.corner_scale.map(clamped_scale),
             spacing: patch.spacing_scale.map(clamped_scale),
+            unstated: None,
         };
         let changes = rescale.ui.is_some()
             || rescale.mono.is_some()
@@ -2191,6 +2196,34 @@ impl Rescale {
             .flatten()
             .find(|(old, _)| **old == *family)
             .map(|(_, new)| new)
+    }
+
+    /// Whether the walk gives a text in `family` another family.
+    fn replaces(&self, family: &Arc<str>) -> bool {
+        self.family(family).is_some_and(|new| new != family)
+    }
+
+    /// Whether the walk gives a text that states no family another family:
+    /// the body's, or `unstated`.
+    fn replaces_unstated(&self) -> bool {
+        match &self.unstated {
+            Some(family) => self.replaces(family),
+            None => self.ui.as_ref().is_some_and(|(old, new)| old != new),
+        }
+    }
+
+    /// The walk over a text field's placeholder, which is drawn in the
+    /// field's text's face but for the parts it states: where it states no
+    /// family, in `text`'s family, the text at rest before the walk, else
+    /// the body's.
+    fn under(&self, text: &TextStyle) -> Self {
+        Self {
+            unstated: text
+                .stated
+                .contains(TextStated::FAMILY)
+                .then(|| text.family.clone()),
+            ..self.clone()
+        }
     }
 
     fn corners(&self, corners: &mut Corners) {
@@ -2287,8 +2320,9 @@ impl Rescale {
     /// The walk over the whole theme: the typography slots (the body and the
     /// monospace slot take their own new family and never the other's, even
     /// where the UI and the monospace family are one), the layout's radii and
-    /// gaps, the widgets' parts, `*_gap` metrics and the separator's margin,
-    /// and the window chrome.
+    /// gaps, the widgets' parts (a text field's placeholder as drawn in its
+    /// text's family), `*_gap` metrics and the separator's margin, and the
+    /// window chrome.
     fn theme(&self, theme: &mut ResolvedTheme) {
         let typography = &mut theme.typography;
         for slot in [
@@ -2343,7 +2377,20 @@ impl Rescale {
         let list_container = theme.list.container.clone();
         // Its padding holds its frame's lines, and lines are not scaled (KDE spec §2).
         let year_popup_padding = theme.calendar.year_popup.padding;
+        let placeholders = [&theme.input, &theme.text_area].map(|field| {
+            (
+                field.placeholder.clone(),
+                self.under(&field.text(WidgetState::NONE)),
+            )
+        });
         for_each_widget!(rescale_each);
+        for (field, (placeholder, rescale)) in [&mut theme.input, &mut theme.text_area]
+            .into_iter()
+            .zip(placeholders)
+        {
+            field.placeholder = placeholder;
+            rescale.rules(&mut field.placeholder);
+        }
         theme.list.container = list_container;
         self.frame(&mut theme.list.container);
         theme.calendar.year_popup.padding = year_popup_padding;
@@ -2448,12 +2495,12 @@ impl Rescaled for TextStyle {
     }
 
     /// The family, where it is stated and one the walk replaces. A text that
-    /// states none is drawn in the body's family: where the walk replaces
-    /// that, the baseline offset and the line gap, which belong to the old
-    /// face, are cleared.
+    /// states none is drawn in the body's family, a text field's placeholder
+    /// in its text's: where the walk replaces that, the baseline offset and
+    /// the line gap, which belong to the old face, are cleared.
     fn rescale(&mut self, rescale: &Rescale) {
         if !self.stated.contains(TextStated::FAMILY) {
-            if rescale.ui.as_ref().is_some_and(|(old, new)| old != new) {
+            if rescale.replaces_unstated() {
                 self.centre_baseline = None;
                 self.line_gap = None;
             }
@@ -2478,7 +2525,8 @@ impl Rescaled for TextStyle {
 
     /// A rule's baseline offset and line gap go where the walk replaces the
     /// face they belong to: the rule's own family, else the base's, else the
-    /// body's (in which a text that states no family is drawn).
+    /// one a text that states no family is drawn in (the body's, a text
+    /// field's placeholder's its text's).
     fn kept(rescale: &Rescale, base: &Self, own: &[TextProp], prop: &TextProp) -> bool {
         if !matches!(prop, TextProp::CentreBaseline(_) | TextProp::LineGap(_)) {
             return true;
@@ -2496,8 +2544,8 @@ impl Rescaled for TextStyle {
                     .then_some(&base.family)
             });
         let replaced = match family {
-            Some(family) => rescale.family(family).is_some_and(|new| new != family),
-            None => rescale.ui.as_ref().is_some_and(|(old, new)| old != new),
+            Some(family) => rescale.replaces(family),
+            None => rescale.replaces_unstated(),
         };
         !replaced
     }
