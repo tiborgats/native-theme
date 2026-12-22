@@ -23,8 +23,8 @@ use super::list::{focus_states, frame_room, row_states as cell_row_states, row_u
 use super::mark::{MarkPaint, Turn, Unwritten, Written};
 use super::row::{Fitted, RowLook, fill_inside, inside, paint_row};
 use super::rows::{
-    FOCUS_STATES, FrameLook, Keys, RowPaint, STATES, current_row, focus_frame, focus_homes,
-    focus_index, index_of, key_target, paint_ring, span_of, view_key,
+    Current, FOCUS_STATES, FrameLook, Keys, Move, RowPaint, STATES, focus_frame, focus_homes,
+    focus_index, index_of, is_space, key_move, paint_ring, span_of, view_key,
 };
 use super::scroll::{
     DISABLED_VIEW, Scroll, ScrollLook, asked, offset_of, operate_disabled, reaches_disabled,
@@ -707,13 +707,18 @@ where
 ///
 /// A press on a cell chooses its row and gives the table the focus; a press
 /// of any mouse button on the headers gives it the focus alone. While it
-/// holds the focus the keys move the selection as a [`super::List`]'s.
+/// holds the focus the keys move the selection as a [`super::List`]'s, and
+/// Left and Right move the current cell along its row, choosing the row,
+/// as the table stands from right to left too; Home and End move it to the
+/// row's first and last cell (K271).
 ///
 /// The current cell, the one the keys act on, stands in the current row,
-/// a [`super::List`]'s (the first, unselected, where a key gives the table
-/// the focus with no row chosen, K267), and in the column last pressed or
-/// moved to by Home or End (the first, the last), the first where none
-/// was. While the table holds the focus it is asked `list.item_focus` as a
+/// kept as a [`super::List`] keeps it (the first, unselected, where the
+/// table gains the focus with none current; none after a press under the
+/// rows or on the headers that gave it the focus, K267, K271), and in the
+/// column last pressed or moved to by a key, the first where none was; from
+/// no current cell every moving key makes the first cell current and
+/// chooses its row. While the table holds the focus it is asked `list.item_focus` as a
 /// table, with its highlight's flags and `FOCUSED`, `FOCUS_VISIBLE` too
 /// where a key gave the focus, and the fill and line it states are drawn
 /// over the cell's highlight and content in the cell's box without its grid
@@ -868,9 +873,9 @@ struct Shared {
     frame: Rc<Cell<Rectangle>>,
     /// The cells' scroll translation at the last draw.
     scrolled: Cell<Vector>,
-    /// The column of the cell the last press fell on, which the panel takes
-    /// as the current column.
-    pressed_column: Cell<Option<usize>>,
+    /// The row and the column of the cell the last press fell on, which the
+    /// panel takes as the current cell.
+    pressed_cell: Cell<Option<(usize, usize)>>,
     /// The current cell's row and column while the table holds the focus at
     /// the last draw, with whether a key gave it.
     current: Cell<Option<(usize, usize, bool)>>,
@@ -1082,8 +1087,8 @@ struct Panel<'a, Message, Renderer> {
 /// The panel's own state: its focus, whether the pointer was over it at the
 /// last event, the header pressed, the cells' horizontal scroll, the
 /// header hovered and the one pressed at the last redraw, the frame's
-/// fades and each header's, the row a key's focus made current while none
-/// is chosen, and the current cell's column.
+/// fades and each header's, the current row, and the current cell's
+/// column.
 struct State {
     focus: Focus,
     over: bool,
@@ -1092,7 +1097,7 @@ struct State {
     shown: Option<(Option<usize>, Option<usize>)>,
     frame: Fades,
     headers: Vec<Fades>,
-    current: Option<usize>,
+    current: Current,
     column: usize,
 }
 
@@ -1130,6 +1135,34 @@ fn view_of(layout: Layout<'_>) -> Option<Rectangle> {
         .children()
         .next()
         .map(|view| view.bounds())
+}
+
+/// What a key does to a table's current cell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Step {
+    /// The key is not the table's.
+    Pass,
+    /// The key is the table's but leaves the current cell as it is.
+    Stay,
+    /// The cell, row and column, made current, its row chosen.
+    To(usize, usize),
+}
+
+/// Whether `event` is a press of Right (`true`) or Left (`false`), repeats
+/// too.
+fn side_key(event: &Event) -> Option<bool> {
+    use iced_core::keyboard::{self, key::Named};
+    match event {
+        Event::Keyboard(keyboard::Event::KeyPressed {
+            key: keyboard::Key::Named(Named::ArrowRight),
+            ..
+        }) => Some(true),
+        Event::Keyboard(keyboard::Event::KeyPressed {
+            key: keyboard::Key::Named(Named::ArrowLeft),
+            ..
+        }) => Some(false),
+        _ => None,
+    }
 }
 
 impl<Message, Renderer> Panel<'_, Message, Renderer> {
@@ -1186,13 +1219,68 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
         self.selected.is_some_and(|row| row < self.count)
     }
 
-    /// The current cell of the table in `state`: its row [`current_row`],
-    /// its column the one last pressed or moved to by Home or End, the
-    /// first where none was; none in a table of no columns.
+    /// The current cell of the table in `state`: its row the [`Current`]
+    /// one, its column the one last pressed or moved to by a key, the first
+    /// where none was; none in a table of no columns.
     fn current(&self, state: &State) -> Option<(usize, usize)> {
         let last = self.headers.len().checked_sub(1)?;
-        let row = current_row(self.selected, state.current, &state.focus, self.count)?;
+        let row = state.current.row(self.selected, self.count, &state.focus)?;
         Some((row, state.column.min(last)))
+    }
+
+    /// What `event` does to the current cell, at `from` (none where a press
+    /// on the headers or under the rows gave the focus): with none, every
+    /// moving key makes the first cell current and chooses its row, and
+    /// Space is not the table's (K271); from one, Space chooses its row
+    /// (K271); Left and Right move to the cell beside it in its row as the
+    /// table stands (from right to left the table mirrored, so Left moves
+    /// to the next column, K246), staying at the row's ends (K271: Left on
+    /// the first cell changes nothing); the other keys as [`key_move`]
+    /// says, Home and End to the row's first and last cell
+    /// (QTableView::moveCursor; K271: End stays in the row).
+    fn key_cell(&self, event: &Event, from: Option<(usize, usize)>, layout: Layout<'_>) -> Step {
+        use iced_core::keyboard::key::Named;
+        let Some(last_column) = self.headers.len().checked_sub(1) else {
+            return Step::Pass;
+        };
+        let moving = side_key(event).is_some() || view_key(event).is_some();
+        let Some((row, column)) = from else {
+            return if moving && self.count > 0 {
+                Step::To(0, 0)
+            } else {
+                Step::Pass
+            };
+        };
+        if is_space(event) {
+            return Step::To(row, column);
+        }
+        if let Some(right) = side_key(event) {
+            let next = if right == self.look.rtl {
+                column.checked_sub(1)
+            } else {
+                column.checked_add(1).filter(|next| *next <= last_column)
+            };
+            return next.map_or(Step::Stay, |next| Step::To(row, next));
+        }
+        let Some(named) = view_key(event) else {
+            return Step::Pass;
+        };
+        let to_column = match named.0 {
+            Named::Home => 0,
+            Named::End => last_column,
+            _ => column,
+        };
+        let page = view_of(layout).map(|view| view.height);
+        let rows: Vec<Rectangle> = body(layout)
+            .map(|rows| rows.children().map(|row| row.bounds()).collect())
+            .unwrap_or_default();
+        let grid = self.grid.unwrap_or_default();
+        let moved = to_column != column;
+        match key_move(named, Keys::Table, Some(row), (&rows, page, grid), moved) {
+            Move::To(next) => Step::To(next, to_column),
+            Move::Stay => Step::Stay,
+            Move::Pass => Step::Pass,
+        }
     }
 }
 
@@ -1213,7 +1301,7 @@ where
             shown: None,
             frame: Fades::default(),
             headers: Vec::new(),
-            current: None,
+            current: Current::default(),
             column: 0,
         })
     }
@@ -1389,6 +1477,7 @@ where
             && let Some(state) = state_mut::<State>(tree)
         {
             operation.focusable(self.id.as_ref(), layout.bounds(), &mut state.focus);
+            (state.current).follow((self.selected, self.count), &state.focus, false, false);
         }
         operation.container(self.id.as_ref(), layout.bounds());
         let count = self.headers.len();
@@ -1505,16 +1594,21 @@ where
         };
         let over = cursor.is_over(layout.bounds());
         let mut reveal = None;
+        // A press that gives the focus on no cell: on the header or under
+        // the rows.
+        let mut empty_press = false;
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
             | Event::Touch(touch::Event::FingerPressed { .. }) => {
                 if let Some(i) = hovered.filter(|_| !shell.is_event_captured()) {
                     state.pressed = Some(i);
                     state.focus.focus();
+                    empty_press = true;
                     shell.capture_event();
                 } else if !over {
                     state.focus.unfocus();
                 } else if self.shared.hit.get() || !shell.is_event_captured() {
+                    empty_press = !self.shared.hit.get();
                     state.focus.focus();
                     shell.capture_event();
                 }
@@ -1525,6 +1619,7 @@ where
                 if on_header && !shell.is_event_captured() =>
             {
                 state.focus.focus();
+                empty_press = true;
             }
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
             | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. })
@@ -1544,41 +1639,29 @@ where
             }
             _ => {}
         }
-        if let Some(column) = self.shared.pressed_column.take() {
+        if let Some((row, column)) = self.shared.pressed_cell.take() {
+            state.current.set(row);
             state.column = column;
         }
-        state.current = if self.has_selection() {
-            None
+        let activated = matches!(event, Event::Window(window::Event::Focused));
+        let rows_now = (self.selected, self.count);
+        (state.current).follow(rows_now, &state.focus, empty_press, activated);
+        let held = state.focus.field && state.focus.window && !shell.is_event_captured();
+        let step = if held {
+            self.key_cell(event, self.current(state), layout)
         } else {
-            self.current(state).map(|(row, _)| row)
+            Step::Pass
         };
-        if let Some(named) = view_key(event)
-            && state.focus.field
-            && state.focus.window
-            && !shell.is_event_captured()
-        {
-            let page = view_of(layout).map(|view| view.height);
-            let rows: Vec<Rectangle> = body(layout)
-                .map(|rows| rows.children().map(|row| row.bounds()).collect())
-                .unwrap_or_default();
-            let grid = self.grid.unwrap_or_default();
-            let from = self.current(state).map(|(row, _)| row);
-            if let Some(next) = key_target(named, Keys::Table, from, &rows, page, grid) {
-                // QTableView::moveCursor: Home and End, with Control or
-                // not, move to the first and the last column.
-                match named.0 {
-                    iced_core::keyboard::key::Named::Home => state.column = 0,
-                    iced_core::keyboard::key::Named::End => {
-                        state.column = self.headers.len().saturating_sub(1);
-                    }
-                    _ => {}
-                }
-                if Some(next) != self.selected {
-                    shell.publish((self.on_select)(next));
-                }
-                reveal = Some(next);
-                shell.capture_event();
+        if let Step::To(row, column) = step {
+            if Some(row) != self.selected {
+                shell.publish((self.on_select)(row));
             }
+            state.current.set(row);
+            state.column = column;
+            reveal = Some(row);
+        }
+        if step != Step::Pass {
+            shell.capture_event();
         }
         let focus = state.focus;
         self.shared.focused.set(focus.field && focus.window);
@@ -2115,7 +2198,7 @@ where
                 | Event::Touch(touch::Event::FingerPressed { .. }) => {
                     if let Some((r, c)) = hit {
                         state.pressed = Some((r, c));
-                        self.shared.pressed_column.set(Some(c));
+                        self.shared.pressed_cell.set(Some((r, c)));
                         if Some(r) != self.selected {
                             shell.publish((self.on_select)(r));
                         }

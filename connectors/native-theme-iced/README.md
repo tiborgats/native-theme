@@ -406,19 +406,25 @@ let controls: Column<'_, Message> = column![
   `list.item_label`'s colour; a row's icon at `list.icon_inset`,
   `list.icon_size` large, in `list.item_icon`'s colour and opacity, the
   label `list.icon_text_gap` after it. The current row, the one the keys
-  act on, is the chosen one, or the first, unselected, where a key gives a
-  list with none chosen the focus (K267); while the list holds the focus it
+  act on, is the chosen one, else the one last current, kept where the
+  application clears the choice and while the focus is away; where none is
+  current and the list gains the focus (Tab, Shift+Tab, the application,
+  the window's activation) the first, unselected, and none after a press
+  under the rows (K267, K271); while the list holds the focus it
   is framed by `list.item_focus` in the row's state and `FOCUSED`
   (`FOCUS_VISIBLE` after a key), over its highlight, in the row inset by
   the part's margin, beginning the row's leading padding before the label
   where it has an icon (kde-breeze dark: a #23262a line round an unselected
   current row). A table frames its current cell so, the cell's box without
-  its grid lines, its column the one last pressed or moved to by Home or
-  End. A press
+  its grid lines, its column the one last pressed or moved to by a key
+  (Left and Right along the row, mirrored from right to left; Home and End
+  to its ends). A press
   chooses a row and takes the focus, and a press on the scroll bar takes
   the focus too, as on a Qt view (the table's likewise); Up, Down, Home, End, Page Up and Page
-  Down move the selection from the current row and scroll it into view,
-  and with no row current each chooses the first row. A row with an icon on a theme that states no
+  Down move the selection from the current row and scroll it into view, a
+  key that stays on the current row choosing nothing, and with no row
+  current each chooses the first row (the table's first cell); Space
+  chooses the current row (K271). A row with an icon on a theme that states no
   icon size or gap is reported (`Unmapped`), not drawn at a size of ours.
 - `widgets::Table` (`Column`, `Sort`) — a table view as `list.*` states it
   for a table: the frame as `List`'s; the column headers in `list.header`

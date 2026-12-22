@@ -125,24 +125,128 @@ pub(crate) fn focus_frame(
     }
 }
 
-/// The row current in a view of `count` rows, the one at `selected`
-/// chosen: the chosen row; else `latched`, the row a key's focus made
-/// current; else, while `focus` holds a focus a key gave, the first, as
-/// `QAbstractItemView::focusInEvent` makes the first row current, unselected,
-/// where a key gives a view with none the focus (K267: Tab into a list with
-/// no current row, its first row current and nothing selected). None in a
-/// view of no rows.
-pub(crate) fn current_row(
-    selected: Option<usize>,
-    latched: Option<usize>,
-    focus: &Focus,
-    count: usize,
-) -> Option<usize> {
-    let valid = |row: &usize| *row < count;
-    selected
-        .filter(valid)
-        .or(latched.filter(valid))
-        .or_else(|| (focus.field && focus.by_key).then_some(0).filter(valid))
+/// The current row a list or a table keeps, as Qt's item views keep their
+/// current index (kde-more.md K267, K271): the chosen row while one is
+/// chosen, and the row last current while none is, kept while the
+/// selection is cleared and while the focus is away. A view given the focus
+/// with none current makes its first row current, unselected, whatever gave
+/// the focus (a key, Shift+Tab too, the application, the window's
+/// activation), but a press on the room under the rows (in a table, on its
+/// headers too), which leaves none current until a key or the window's
+/// activation.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Current {
+    /// The row last current.
+    row: Option<usize>,
+    /// Whether a press on the room under the rows gave the view the focus
+    /// with no row current.
+    bare: bool,
+}
+
+impl Current {
+    /// The current row of a view of `count` rows, the one at `selected`
+    /// chosen, with the focus `focus`: the chosen row, else the row last
+    /// current, else the first where the view holds the focus (also before
+    /// [`Self::follow`] has seen the focus an operation gave); none in a
+    /// view of no rows and in one a press under its rows gave the focus
+    /// with none current.
+    pub(crate) fn row(
+        &self,
+        selected: Option<usize>,
+        count: usize,
+        focus: &Focus,
+    ) -> Option<usize> {
+        let valid = |row: &usize| *row < count;
+        let held = focus.field && focus.window && !self.bare;
+        selected
+            .filter(valid)
+            .or(self.row.filter(valid))
+            .or_else(|| held.then_some(0).filter(valid))
+    }
+
+    /// `row` made current.
+    pub(crate) fn set(&mut self, row: usize) {
+        self.row = Some(row);
+        self.bare = false;
+    }
+
+    /// The current row after an event, the one at `selected` chosen among
+    /// `count`, with the view's focus `focus` after it: `empty_press` where
+    /// the event was a press on the room under the rows, `activated` where
+    /// it was the window's activation.
+    pub(crate) fn follow(
+        &mut self,
+        (selected, count): (Option<usize>, usize),
+        focus: &Focus,
+        empty_press: bool,
+        activated: bool,
+    ) {
+        if let Some(row) = selected.filter(|row| *row < count) {
+            self.set(row);
+        }
+        self.row = self.row.filter(|row| *row < count);
+        if !focus.field || activated {
+            self.bare = false;
+        }
+        if empty_press && self.row.is_none() {
+            self.bare = true;
+        }
+        self.row = self.row(selected, count, focus);
+    }
+}
+
+/// What a key does to the current row of a list or a table: the row to make
+/// current and choose, where it chooses one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Move {
+    /// The key is not the view's, or the view has no rows.
+    Pass,
+    /// The key is the view's but moves to where the current row already is,
+    /// which it leaves as it is (K271: Up and Home on the first row after
+    /// Tab leave it current and unselected).
+    Stay,
+    /// The row made current and chosen.
+    To(usize),
+}
+
+/// What `key` does in a view whose current row is `from` (none where a
+/// press under the rows gave it the focus), among the rows at `rows`, as
+/// [`key_target`] says: from no current row every moving key makes the
+/// first row current and chosen (K271: Down, Up, Home, End and Page Down
+/// alike); from one, the row it moves to, or nothing where that is the
+/// current row itself. `moved` says whether the key moves the current cell
+/// along its row, as a table's Home and End do.
+pub(crate) fn key_move(
+    key: (keyboard::key::Named, bool),
+    keys: Keys,
+    from: Option<usize>,
+    (rows, page, grid): (&[Rectangle], Option<f32>, f32),
+    moved: bool,
+) -> Move {
+    let Some(at) = from else {
+        return if rows.is_empty() {
+            Move::Pass
+        } else {
+            Move::To(0)
+        };
+    };
+    match key_target(key, keys, Some(at), rows, page, grid) {
+        Some(next) if next != at || moved => Move::To(next),
+        Some(_) => Move::Stay,
+        None => Move::Pass,
+    }
+}
+
+/// Whether `event` is a press of Space with no modifier.
+pub(crate) fn is_space(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::Keyboard(keyboard::Event::KeyPressed {
+            key: keyboard::Key::Named(keyboard::key::Named::Space),
+            modifiers,
+            ..
+        }) if modifiers.is_empty()
+    )
 }
 
 /// The pointer's states a row is read in: at rest, hovered, pressed.
@@ -322,14 +426,14 @@ pub(crate) enum Keys {
     /// Up, Down, Home and End; Up, Down and Home choose the first row and
     /// End the last where none is chosen.
     SideBar,
-    /// Up, Down, Home, End, Page Up and Page Down; each chooses the first
-    /// row where none is chosen (qtableview.cpp `moveCursor`).
+    /// Up, Down, Home, End, Page Up and Page Down; [`key_move`] makes the
+    /// first row current where none is (qtableview.cpp `moveCursor`, K271).
     List,
     /// A table's that selects rows, as `QTableView::moveCursor` moves its
     /// current cell: Up, Down, Page Up and Page Down move the row; Control
     /// with Home or End chooses the first or the last row; Home and End
-    /// alone move the column, which leaves the row as it is; each chooses
-    /// the first row where none is chosen.
+    /// alone move the column, which leaves the row as it is; [`key_move`]
+    /// makes the first row current where none is.
     Table,
 }
 
@@ -469,11 +573,12 @@ where
 /// press fell on a row or on a bar, and, as the panel was last drawn, the
 /// frame's inside in the window, where the rows' corners round, the rows'
 /// scroll translation, and the current row while the view holds the focus,
-/// with whether a key gave it.
+/// with whether a key gave it; the row the last press fell on.
 #[derive(Debug, Default)]
 struct View {
     focused: Rc<Cell<bool>>,
     hit: Rc<Cell<bool>>,
+    pressed_row: Cell<Option<usize>>,
     frame: Rc<Cell<Rectangle>>,
     scrolled: Cell<Vector>,
     current: Cell<Option<(usize, bool)>>,
@@ -495,13 +600,12 @@ struct Panel<'a, Message, Renderer> {
 }
 
 /// The panel's own state: its focus, whether the pointer was over it at the
-/// last event, its frame's fades, and the row a key's focus made current
-/// while none is chosen.
+/// last event, its frame's fades, and a list's current row.
 struct State {
     focus: Focus,
     over: bool,
     fades: Fades,
-    current: Option<usize>,
+    current: Current,
 }
 
 /// The rows' layout inside the panel's `layout`: the scroll area's
@@ -629,11 +733,11 @@ pub(crate) fn span_of(content: Rectangle, row: Rectangle) -> (f32, f32) {
 }
 
 impl<Message, Renderer> Panel<'_, Message, Renderer> {
-    /// The current row of the view in `state`: a list's [`current_row`]; a
+    /// The current row of the view in `state`: a list's [`Current`]; a
     /// side bar's chosen row.
     fn current(&self, state: &State) -> Option<usize> {
         if self.look.keys == Keys::List {
-            current_row(self.selected, state.current, &state.focus, self.count)
+            state.current.row(self.selected, self.count, &state.focus)
         } else {
             self.selected.filter(|row| *row < self.count)
         }
@@ -653,7 +757,7 @@ where
             focus: Focus::default(),
             over: false,
             fades: Fades::default(),
-            current: None,
+            current: Current::default(),
         })
     }
 
@@ -706,6 +810,7 @@ where
             && let Some(state) = state_mut::<State>(tree)
         {
             operation.focusable(self.id.as_ref(), layout.bounds(), &mut state.focus);
+            (state.current).follow((self.selected, self.count), &state.focus, false, false);
         }
         operation.container(self.id.as_ref(), layout.bounds());
         operation.traverse(&mut |operation| {
@@ -765,6 +870,7 @@ where
             .focused
             .set(state.focus.field && state.focus.window);
         self.view.hit.set(false);
+        self.view.pressed_row.set(None);
         if let (Some(child), Some(area)) = (tree.children.first_mut(), layout.children().next()) {
             self.area.as_widget_mut().update(
                 child, event, area, cursor, renderer, clipboard, shell, viewport,
@@ -775,28 +881,38 @@ where
         };
         let over = cursor.is_over(layout.bounds());
         let mut reveal = None;
+        let mut empty_press = false;
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
             | Event::Touch(touch::Event::FingerPressed { .. }) => {
                 if !over {
                     state.focus.unfocus();
                 } else if self.view.hit.get() || !shell.is_event_captured() {
+                    empty_press = !self.view.hit.get();
                     state.focus.focus();
                     shell.capture_event();
                 }
             }
             _ => {}
         }
-        state.current = if self.selected.is_some_and(|row| row < self.count) {
-            None
-        } else {
-            self.current(state)
-        };
-        if let Some(named) = view_key(event)
-            && state.focus.field
-            && state.focus.window
-            && !shell.is_event_captured()
-        {
+        if let Some(row) = self.view.pressed_row.get() {
+            state.current.set(row);
+        }
+        let activated = matches!(event, Event::Window(window::Event::Focused));
+        let rows_now = (self.selected, self.count);
+        (state.current).follow(rows_now, &state.focus, empty_press, activated);
+        let held = state.focus.field && state.focus.window && !shell.is_event_captured();
+        if held && self.look.keys == Keys::List && is_space(event) {
+            // Space chooses the current row (K271); with none current it
+            // does nothing.
+            if let Some(row) = self.current(state) {
+                if Some(row) != self.selected {
+                    shell.publish((self.on_select)(row));
+                }
+                shell.capture_event();
+            }
+        }
+        if let Some(named) = view_key(event).filter(|_| held) {
             let page = layout
                 .children()
                 .next()
@@ -811,11 +927,20 @@ where
                 })
                 .unwrap_or_default();
             let from = self.current(state);
-            if let Some(next) = key_target(named, self.look.keys, from, &rows, page, 0.0) {
+            let moved = if self.look.keys == Keys::List {
+                key_move(named, Keys::List, from, (&rows, page, 0.0), false)
+            } else {
+                key_target(named, self.look.keys, from, &rows, page, 0.0)
+                    .map_or(Move::Pass, Move::To)
+            };
+            if let Move::To(next) = moved {
                 if Some(next) != self.selected {
                     shell.publish((self.on_select)(next));
                 }
+                state.current.set(next);
                 reveal = Some(next);
+            }
+            if moved != Move::Pass {
                 shell.capture_event();
             }
         }
@@ -1239,6 +1364,7 @@ where
                             shell.publish((self.on_select)(i));
                         }
                         self.view.hit.set(true);
+                        self.view.pressed_row.set(Some(i));
                         shell.capture_event();
                     }
                 }

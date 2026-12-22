@@ -585,10 +585,12 @@ fn the_tables_keys_follow_qtableview() -> TestResult {
     );
     assert_eq!(*log.borrow(), vec![Sent::Row(11)], "Ctrl+End");
     assert_eq!(*log2.borrow(), vec![Sent::Row(0)], "Ctrl+Home");
+    // K271: given the focus with none chosen, the first cell is current,
+    // unselected; Home and Up stay on it and change nothing.
     for (named, want) in [
-        (key::Named::PageDown, Some(Sent::Row(0))),
-        (key::Named::Home, Some(Sent::Row(0))),
-        (key::Named::ArrowUp, Some(Sent::Row(0))),
+        (key::Named::Home, None),
+        (key::Named::ArrowUp, None),
+        (key::Named::ArrowDown, Some(Sent::Row(1))),
     ] {
         let (mut window, log) = table_of(
             &r,
@@ -1696,9 +1698,9 @@ fn ringed(window: &Window<'_>, shot: &[u8], cell: Rectangle, color: Color) -> bo
 /// K267: Tab into a table with no row chosen makes its first cell current,
 /// unselected, and kde-breeze dark rings it in #23262a, 2 inside the
 /// cell's box without its grid lines at the sides, 1 inside it at the top
-/// and the bottom; the cell beside it is not ringed. A selected current
-/// cell, a table whose focus no key gave and one without the focus show
-/// none.
+/// and the bottom; the cell beside it is not ringed. The focus the
+/// application gives makes it current and rings it too (K271); a selected
+/// current cell and a table without the focus show none.
 #[test]
 fn tab_into_a_table_rings_its_first_cell() -> TestResult {
     let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
@@ -1735,8 +1737,8 @@ fn tab_into_a_table_rings_its_first_cell() -> TestResult {
     window.focus(ID);
     let shot = shot_at(&mut window, away);
     assert!(
-        ringed(&window, &shot, cell, DARK_BASE),
-        "a focus no key gave"
+        ringed(&window, &shot, cell, FOCUS_LINE),
+        "a focus the application gave (K271)"
     );
     let mut window = Window::new(two_by_three(&r, None)?, SIZE)?;
     let shot = shot_at(&mut window, away);
@@ -1760,25 +1762,210 @@ fn the_current_cell_follows_presses_home_and_end() -> TestResult {
         .resolve(&ThemeContext::dark());
     let red = Color::from_rgb(1.0, 0.0, 0.0);
     let away = mouse::Cursor::Unavailable;
-    let mut window = Window::new(two_by_three(&r, None)?, SIZE)?;
+    let mut window = Window::new(three_by_three(&r, None)?, SIZE)?;
     let (_, _, rows) = nodes(&window);
     let row = rows.get(1).ok_or("no row")?;
-    let (Some(&first), Some(&second)) = (row.first(), row.get(1)) else {
+    let (Some(&first), Some(&second), Some(&third)) = (row.first(), row.get(1), row.get(2)) else {
         return Err("no cells".into());
     };
     let _ = send(&mut window, press(), at(second.center()));
     let _ = send(&mut window, release(), at(second.center()));
-    window.rebuild(two_by_three(&r, Some(1))?);
+    window.rebuild(three_by_three(&r, Some(1))?);
     let shot = shot_at(&mut window, away);
     assert!(ringed(&window, &shot, second, red), "the pressed cell");
     assert!(!ringed(&window, &shot, first, red), "not the first");
+    assert!(!ringed(&window, &shot, third, red), "not the third");
     let key = |named| key_event(keyboard::Key::Named(named), None, false);
     let _ = send(&mut window, key(key::Named::End), away);
     let shot = shot_at(&mut window, away);
-    assert!(ringed(&window, &shot, second, red), "End: the last");
+    assert!(ringed(&window, &shot, third, red), "End: the last");
+    assert!(!ringed(&window, &shot, second, red), "End: not the second");
     let _ = send(&mut window, key(key::Named::Home), away);
     let shot = shot_at(&mut window, away);
     assert!(ringed(&window, &shot, first, red), "Home: the first");
-    assert!(!ringed(&window, &shot, second, red), "Home: not the last");
+    assert!(!ringed(&window, &shot, third, red), "Home: not the last");
+    Ok(())
+}
+
+/// A table of three columns and three rows, `selected` chosen.
+fn three_by_three(r: &ResolvedTheme, selected: Option<usize>) -> Mapped<El<'static>> {
+    let columns = ["Name", "Size", "Date"].map(|title| Column::new(label(title)));
+    let rows = (0..3)
+        .map(|_| vec![label("Cell"), label("Cell"), label("Cell")])
+        .collect();
+    Ok(Table::new(r, columns.into(), rows, selected, |_| ())?
+        .id(widget::Id::new(ID))
+        .into())
+}
+
+/// The spec of a table of three columns and three rows filling the
+/// window, room under its rows.
+fn three_columns() -> Spec {
+    Spec {
+        widths: vec![Length::Shrink; 3],
+        sorts: vec![None; 3],
+        height: Length::Fill,
+        ..Spec::default()
+    }
+}
+
+/// The current cell's column in the table of `window`.
+fn column_of(window: &Window<'_>) -> Option<usize> {
+    state_of::<State>(&window.tree).map(|state| state.column)
+}
+
+/// The table of [`three_columns`] in `r`, given the focus by a press and a
+/// release under its rows, where no cell is.
+fn pressed_under_the_rows(
+    r: &ResolvedTheme,
+) -> Result<(Window<'static>, Log), Box<dyn std::error::Error>> {
+    let (mut window, log) = table_of(r, three_columns())?;
+    let (table, _, rows) = nodes(&window);
+    let last = rows.last().and_then(|row| row.first()).ok_or("no row")?;
+    let point = Point::new(last.center_x(), last.y + last.height + 10.0);
+    if !table.contains(point) {
+        return Err("no room under the rows".into());
+    }
+    let _ = send(&mut window, press(), at(point));
+    let _ = send(&mut window, release(), at(point));
+    if window.focused() != Some(widget::Id::new(ID)) {
+        return Err("the press gave no focus".into());
+    }
+    Ok((window, log))
+}
+
+/// K271: Tab, then Down, moves from the first cell Tab made current and
+/// chooses the second row.
+#[test]
+fn down_after_tab_chooses_the_second_row() -> TestResult {
+    let r = kde();
+    let (mut window, log) = table_of(&r, Spec::default())?;
+    tab_in(&mut window);
+    let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+    assert!(send(&mut window, down, mouse::Cursor::Unavailable));
+    assert_eq!(*log.borrow(), vec![Sent::Row(1)]);
+    Ok(())
+}
+
+/// K271: after Tab made cell (0, 0) current, unselected, Up and Home
+/// change nothing, Left changes nothing, Right makes (0, 1) current and
+/// chooses row 0, End makes (0, 2) current and chooses row 0, Page Down
+/// moves a page down (every row in view: the last), and Space chooses row
+/// 0, its column kept. From right to left the table stands mirrored, and
+/// Left moves to the next column.
+#[test]
+fn keys_after_tab_move_from_the_first_cell() -> TestResult {
+    let r = kde();
+    let away = mouse::Cursor::Unavailable;
+    let key = |named| key_event(keyboard::Key::Named(named), None, false);
+    for (named, sent, column) in [
+        (key::Named::ArrowUp, vec![], 0),
+        (key::Named::Home, vec![], 0),
+        (key::Named::ArrowLeft, vec![], 0),
+        (key::Named::ArrowRight, vec![Sent::Row(0)], 1),
+        (key::Named::End, vec![Sent::Row(0)], 2),
+        (key::Named::PageDown, vec![Sent::Row(2)], 0),
+    ] {
+        let (mut window, log) = table_of(&r, three_columns())?;
+        tab_in(&mut window);
+        assert!(send(&mut window, key(named), away), "{named:?}: taken");
+        assert_eq!(*log.borrow(), sent, "{named:?}");
+        assert_eq!(column_of(&window), Some(column), "{named:?}");
+    }
+    let (mut window, log) = table_of(&r, three_columns())?;
+    tab_in(&mut window);
+    let _ = send(&mut window, key(key::Named::ArrowRight), away);
+    log.borrow_mut().clear();
+    let space = key_event(keyboard::Key::Named(key::Named::Space), Some(" "), false);
+    assert!(send(&mut window, space, away), "Space taken");
+    assert_eq!(*log.borrow(), vec![Sent::Row(0)], "Space");
+    assert_eq!(column_of(&window), Some(1), "Space");
+    let rtl = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    for (named, column) in [(key::Named::ArrowLeft, 1), (key::Named::ArrowRight, 0)] {
+        let (mut window, _) = table_of(&rtl, three_columns())?;
+        tab_in(&mut window);
+        let _ = send(&mut window, key(named), away);
+        assert_eq!(column_of(&window), Some(column), "right to left: {named:?}");
+    }
+    Ok(())
+}
+
+/// K271 (6): given the focus by a press under its rows, the table has no
+/// current cell; then Down, Up, Home, End, Page Down, Right and Left each
+/// make cell (0, 0) current and choose row 0, End too in the first
+/// column, and Space does nothing and is left to what is round it.
+#[test]
+fn from_no_current_cell_a_key_chooses_the_first() -> TestResult {
+    let r = kde();
+    let away = mouse::Cursor::Unavailable;
+    for named in [
+        key::Named::ArrowDown,
+        key::Named::ArrowUp,
+        key::Named::Home,
+        key::Named::End,
+        key::Named::PageDown,
+        key::Named::ArrowRight,
+        key::Named::ArrowLeft,
+    ] {
+        let (mut window, log) = pressed_under_the_rows(&r)?;
+        let key = key_event(keyboard::Key::Named(named), None, false);
+        assert!(send(&mut window, key, away), "{named:?}: taken");
+        assert_eq!(*log.borrow(), vec![Sent::Row(0)], "{named:?}");
+        assert_eq!(column_of(&window), Some(0), "{named:?}");
+    }
+    let (mut window, log) = pressed_under_the_rows(&r)?;
+    let space = key_event(keyboard::Key::Named(key::Named::Space), Some(" "), false);
+    assert!(!send(&mut window, space, away), "Space left");
+    assert!(log.borrow().is_empty(), "Space");
+    Ok(())
+}
+
+/// K271: the cell current when the application clears the choice stays
+/// current, ringed while the table holds the focus, across the focus going
+/// away and a header press giving it back, and Down moves on from it.
+#[test]
+fn a_cleared_choice_leaves_its_cell_current() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let away = mouse::Cursor::Unavailable;
+    let (mut window, _) = table_of(
+        &r,
+        Spec {
+            selected: Some(1),
+            ..Spec::default()
+        },
+    )?;
+    tab_in(&mut window);
+    let (mut cleared, log) = table_of(&r, Spec::default())?;
+    std::mem::swap(&mut window.element, &mut cleared.element);
+    window.tree.diff(window.element.as_widget());
+    window.relayout();
+    let (_, headers, rows) = nodes(&window);
+    let (Some(first), Some(second)) = (
+        rows.first().and_then(|row| row.first()),
+        rows.get(1).and_then(|row| row.first()),
+    ) else {
+        return Err("no cells".into());
+    };
+    let shot = shot_at(&mut window, away);
+    assert!(
+        ringed(&window, &shot, *second, FOCUS_LINE),
+        "the second ringed"
+    );
+    assert!(ringed(&window, &shot, *first, DARK_BASE), "the first not");
+    window.operate_chained(focusable::unfocus());
+    let header = headers.first().ok_or("no header")?;
+    let _ = send(&mut window, press(), at(header.center()));
+    let _ = send(&mut window, release(), at(header.center()));
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    let shot = shot_at(&mut window, away);
+    assert!(
+        ringed(&window, &shot, *second, FOCUS_LINE),
+        "after a header press"
+    );
+    log.borrow_mut().clear();
+    let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+    assert!(send(&mut window, down, away));
+    assert_eq!(*log.borrow(), vec![Sent::Row(2)]);
     Ok(())
 }

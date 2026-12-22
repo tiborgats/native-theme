@@ -228,9 +228,13 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// stated (else the label's), at its opacity; all mirrored from right to
 /// left.
 ///
-/// The current row, the one the keys act on, is the chosen one; where none
-/// is chosen and a key gives the list the focus, the first, unselected, as
-/// a KDE list makes it (K267), until a row is chosen. While the list holds
+/// The current row, the one the keys act on, is the chosen one, else the
+/// one last current: it stays current, unselected, where the application
+/// clears the choice and while the focus is away, as a KDE list keeps it
+/// (K271). Where none is current and the list gains the focus (Tab,
+/// Shift+Tab, the application, the window's activation), the first row is
+/// made current, unselected (K267, K271); a press under the rows gives the
+/// focus with none current. While the list holds
 /// the focus its current row is asked `list.item_focus` with its
 /// highlight's flags and `FOCUSED`, `FOCUS_VISIBLE` too where a key gave
 /// the focus, and the fill and line it states are drawn over the row's
@@ -242,8 +246,11 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// scroll bar gives none). While the list holds the focus, Up, Down, Home,
 /// End, Page Up and Page Down choose the row above, below, the first, the
 /// last, or the row one view's height up or down from the current row, on
-/// every press, repeats too, and scroll it into view; with no row current
-/// each of them chooses the first.
+/// every press, repeats too, and scroll it into view; a key that would stay
+/// on the current row chooses nothing (Up on the first row Tab made
+/// current); with no row current each of them chooses the first. Space
+/// chooses the current row; with none current it is left to what is round
+/// the list (K271).
 ///
 /// The list fills the width it is given; its height is `height()`, the
 /// rows' by default.

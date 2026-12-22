@@ -478,8 +478,11 @@ fn a_press_on_the_bar_gives_the_list_the_focus() -> TestResult {
 }
 
 /// With the focus, Up, Down, Home, End, Page Up and Page Down choose, on
-/// repeats too, and stop at the ends; with nothing chosen each chooses the
-/// first row (qtableview.cpp `moveCursor`).
+/// repeats too, and stop at the ends; given the focus with nothing chosen,
+/// the first row is current, unselected, and a key moves from it (K271):
+/// Down chooses the second, End the last, Page Down a page down (every row
+/// in view: the last), and Up, Home and Page Up, which stay on it, change
+/// nothing, though the view takes the key.
 #[test]
 fn arrows_home_and_end_move_the_selection() -> TestResult {
     let r = kde();
@@ -495,18 +498,18 @@ fn arrows_home_and_end_move_the_selection() -> TestResult {
         assert!(send(&mut window, key(named), mouse::Cursor::Unavailable));
     }
     assert_eq!(*chosen.borrow(), vec![2, 0, 4, 0]);
-    for named in [
-        key::Named::ArrowUp,
-        key::Named::ArrowDown,
-        key::Named::Home,
-        key::Named::End,
-        key::Named::PageUp,
-        key::Named::PageDown,
+    for (named, want) in [
+        (key::Named::ArrowUp, vec![]),
+        (key::Named::ArrowDown, vec![1]),
+        (key::Named::Home, vec![]),
+        (key::Named::End, vec![4]),
+        (key::Named::PageUp, vec![]),
+        (key::Named::PageDown, vec![4]),
     ] {
         let (mut window, chosen) = rows_of(&r, 5, None, Length::Shrink)?;
         window.focus(ID);
         assert!(send(&mut window, key(named), mouse::Cursor::Unavailable));
-        assert_eq!(*chosen.borrow(), vec![0], "{named:?}");
+        assert_eq!(*chosen.borrow(), want, "{named:?}");
     }
     let (mut window, chosen) = rows_of(&r, 5, Some(4), Length::Shrink)?;
     window.focus(ID);
@@ -804,9 +807,10 @@ fn tab_into_a_list_rings_its_first_row() -> TestResult {
     Ok(())
 }
 
-/// No rectangle on a selected current row, in a list whose focus a pointer
-/// gave (no row is current then), or in a list without the focus or in a
-/// window without the OS's (K267).
+/// No rectangle on a selected current row, in a list whose focus a press
+/// under its rows gave (no row is current then, K271), or in a list
+/// without the focus or in a window without the OS's (K267); the focus the
+/// application gives rings the first row as Tab does (K271).
 #[test]
 fn no_ring_when_selected_unfocused_or_focused_by_the_pointer() -> TestResult {
     let r = kde_dark(Direction::Ltr);
@@ -829,8 +833,16 @@ fn no_ring_when_selected_unfocused_or_focused_by_the_pointer() -> TestResult {
     window.focus(ID);
     let shot = shot_at(&mut window, away);
     assert!(
+        lined_at(&window, &shot, x, y),
+        "a focus the application gave"
+    );
+    let (mut window, chosen) = under_the_rows(&r)?;
+    let shot = shot_at(&mut window, away);
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    assert!(chosen.borrow().is_empty(), "nothing chosen");
+    assert!(
         near(px(&window, &shot, x, y), DARK_BASE, 1.0),
-        "a focus no key gave"
+        "a focus a press under the rows gave"
     );
     let (mut window, _) = rows_of(&r, 3, None, Length::Shrink)?;
     tab_in(&mut window);
@@ -859,20 +871,194 @@ fn down_after_tab_chooses_the_second_row() -> TestResult {
     Ok(())
 }
 
+/// A list of three rows in kde-breeze dark filling the window, given the
+/// focus by a press and a release under its rows, where no row is.
+fn under_the_rows(
+    r: &ResolvedTheme,
+) -> Result<(Window<'static>, Chosen), Box<dyn std::error::Error>> {
+    let (mut window, chosen) = rows_of(r, 3, None, Length::Fill)?;
+    let (list, rows) = nodes(&window);
+    let last = rows.last().ok_or("no row")?.bounds();
+    let point = Point::new(last.center_x(), last.y + last.height + 10.0);
+    if !list.contains(point) {
+        return Err("no room under the rows".into());
+    }
+    let _ = send(&mut window, press(), at(point));
+    let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+    let _ = send(&mut window, release, at(point));
+    Ok((window, chosen))
+}
+
+/// K271 (6): given the focus by a press under its rows, a list has no
+/// current row; then Down, Up, Home, End, Page Down and Page Up each make
+/// the first row current and choose it, and Space does nothing and is
+/// left to what is round the list.
+#[test]
+fn from_no_current_row_a_key_chooses_the_first() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    for named in [
+        key::Named::ArrowDown,
+        key::Named::ArrowUp,
+        key::Named::Home,
+        key::Named::End,
+        key::Named::PageDown,
+        key::Named::PageUp,
+    ] {
+        let (mut window, chosen) = under_the_rows(&r)?;
+        let key = key_event(keyboard::Key::Named(named), None, false);
+        assert!(
+            send(&mut window, key, mouse::Cursor::Unavailable),
+            "{named:?}"
+        );
+        assert_eq!(*chosen.borrow(), vec![0], "{named:?}");
+    }
+    let (mut window, chosen) = under_the_rows(&r)?;
+    let space = key_event(keyboard::Key::Named(key::Named::Space), Some(" "), false);
+    assert!(
+        !send(&mut window, space, mouse::Cursor::Unavailable),
+        "Space"
+    );
+    assert!(chosen.borrow().is_empty(), "Space");
+    Ok(())
+}
+
+/// K271: the row Tab made current stays current after the focus goes away
+/// and a press under the rows gives it back, ringed then, though no key
+/// gave that focus.
+#[test]
+fn the_current_row_stays_across_a_pointer_focus() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let (mut window, chosen) = rows_of(&r, 3, None, Length::Fill)?;
+    tab_in(&mut window);
+    window.operate_chained(iced_core::widget::operation::focusable::unfocus());
+    let (list, rows) = nodes(&window);
+    let (Some(first), Some(last)) = (rows.first(), rows.last()) else {
+        return Err("no rows".into());
+    };
+    let (first, last) = (first.bounds(), last.bounds());
+    let point = Point::new(last.center_x(), last.y + last.height + 10.0);
+    if !list.contains(point) {
+        return Err("no room under the rows".into());
+    }
+    let _ = send(&mut window, press(), at(point));
+    let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+    let _ = send(&mut window, release, at(point));
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+    assert!(lined_at(&window, &shot, first.x + 2.0, first.center_y()));
+    assert!(chosen.borrow().is_empty());
+    Ok(())
+}
+
+/// K271: Shift+Tab into a list makes its first row current, as Tab does,
+/// and the window's activation makes it current in a list a press under
+/// its rows left with none.
+#[test]
+fn shift_tab_and_the_windows_activation_make_the_first_row_current() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let away = mouse::Cursor::Unavailable;
+    let first_lined = |window: &mut Window<'_>| -> Result<bool, Box<dyn std::error::Error>> {
+        let row = nodes(window).1.first().ok_or("no row")?.bounds();
+        let shot = shot_at(window, away);
+        Ok(lined_at(window, &shot, row.x + 2.0, row.center_y()))
+    };
+    let (mut window, chosen) = rows_of(&r, 3, None, Length::Shrink)?;
+    let shift_tab = crate::widgets::drop_down::tests::held_key(
+        keyboard::Key::Named(key::Named::Tab),
+        None,
+        false,
+        keyboard::Modifiers::SHIFT,
+    );
+    let _ = send(&mut window, shift_tab, away);
+    window.operate_chained(iced_core::widget::operation::focusable::focus_previous());
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    assert!(first_lined(&mut window)?, "Shift+Tab");
+    let (mut window, _) = under_the_rows(&r)?;
+    assert!(!first_lined(&mut window)?, "after the press");
+    for event in [
+        iced_core::window::Event::Unfocused,
+        iced_core::window::Event::Focused,
+    ] {
+        let _ = send(&mut window, Event::Window(event), away);
+    }
+    assert!(first_lined(&mut window)?, "after the window's activation");
+    assert!(chosen.borrow().is_empty());
+    Ok(())
+}
+
+/// K271: Space chooses the current row; Tab makes the first current, Space
+/// chooses it.
+#[test]
+fn space_chooses_the_current_row() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let (mut window, chosen) = rows_of(&r, 3, None, Length::Shrink)?;
+    tab_in(&mut window);
+    let space = key_event(keyboard::Key::Named(key::Named::Space), Some(" "), false);
+    assert!(send(&mut window, space, mouse::Cursor::Unavailable));
+    assert_eq!(*chosen.borrow(), vec![0]);
+    Ok(())
+}
+
+/// K271: the row chosen stays current once the application clears the
+/// choice, ringed while the list holds the focus, and Down moves on from
+/// it; it stays current across the focus going away and coming back.
+#[test]
+fn a_cleared_choice_leaves_its_row_current() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let chosen: Chosen = Rc::default();
+    let push = Rc::clone(&chosen);
+    let push2 = Rc::clone(&chosen);
+    let rows = || {
+        (0..3)
+            .map(|_| ListRow::new(label("Row")))
+            .collect::<Vec<_>>()
+    };
+    let list =
+        List::new(&r, rows(), Some(1), move |i| push.borrow_mut().push(i))?.id(widget::Id::new(ID));
+    let mut window = Window::new(list.into(), SIZE)?;
+    tab_in(&mut window);
+    let cleared =
+        List::new(&r, rows(), None, move |i| push2.borrow_mut().push(i))?.id(widget::Id::new(ID));
+    window.rebuild(cleared.into());
+    let (_, nodes) = nodes(&window);
+    let (Some(first), Some(second)) = (nodes.first(), nodes.get(1)) else {
+        return Err("no rows".into());
+    };
+    let (first, second) = (first.bounds(), second.bounds());
+    let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+    assert!(
+        lined_at(&window, &shot, second.x + 2.0, second.center_y()),
+        "the second ringed"
+    );
+    assert!(
+        !lined_at(&window, &shot, first.x + 2.0, first.center_y()),
+        "the first not"
+    );
+    window.operate_chained(iced_core::widget::operation::focusable::unfocus());
+    assert_eq!(window.focused(), None);
+    window.focus(ID);
+    let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+    assert!(
+        lined_at(&window, &shot, second.x + 2.0, second.center_y()),
+        "focus back"
+    );
+    let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+    assert!(send(&mut window, down, mouse::Cursor::Unavailable));
+    assert_eq!(*chosen.borrow(), vec![2]);
+    Ok(())
+}
+
 /// K267: hovered as well, the rectangle stands over the hover box, inside
-/// the hover's line, which stays.
+/// the hover's line, which stays as on a row not current.
 #[test]
 fn the_ring_stands_over_the_hover_box() -> TestResult {
     let r = kde_dark(Direction::Ltr);
     let mut shots = Vec::new();
     for current in [false, true] {
         let (mut window, _) = rows_of(&r, 3, None, Length::Shrink)?;
-        if current {
-            tab_in(&mut window);
-        } else {
-            window.focus(ID);
-        }
-        let row = nodes(&window).1.first().ok_or("no row")?.bounds();
+        tab_in(&mut window);
+        let hovered = if current { 0 } else { 1 };
+        let row = nodes(&window).1.get(hovered).ok_or("no row")?.bounds();
         let over = at(row.center());
         let _ = send(
             &mut window,
