@@ -1808,6 +1808,95 @@ fn a_frame_with_layers_keeps_them_at_the_corners() -> TestResult {
     Ok(())
 }
 
+/// From right to left the hovered leftmost title's section takes the table's top left corner in
+/// the first pass its columns fill the view in, after passes they stood right of room in, and
+/// leaves it in the first pass they stand right of room again (review I minor 2: decided from
+/// the header the last pass drew, it stayed square for one pass).
+#[test]
+fn from_right_to_left_the_leftmost_titles_corner_follows_this_pass() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let hovered = reads::fill_of(&r.list.header(q(S::HOVER, false)), "test")
+        .ok()
+        .flatten()
+        .ok_or("a hovered section's fill")?;
+    let container = r.list.container(q(S::NONE, false));
+    let line = reads::stroke_width_of(&container).ok_or("the container's line")?;
+    let [.., left] = native_theme_egui::padding_of(&container);
+    let inset = line + left.ok_or("the left padding")?;
+    let ctx = installed_atlas(&atlas_of(&theme, |c| {
+        use native_theme_egui::native_theme::MotionPreference;
+        c.with_direction(Direction::Rtl)
+            .with_motion(MotionPreference::Reduced)
+    }));
+    let titles = std::cell::Cell::new([egui::Rect::NOTHING; 2]);
+    let frame = std::cell::Cell::new(egui::Rect::NOTHING);
+    let lay = |view: f32, input: egui::RawInput| {
+        pass(&ctx, input, |ui| {
+            let room = ui.available_rect_before_wrap();
+            let at =
+                egui::Rect::from_x_y_ranges(room.right() - view..=room.right(), room.y_range());
+            ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
+                let shown = ui.scope(|ui| {
+                    Table::new(ui).show(|builder, look| {
+                        let mut laid = [egui::Rect::NOTHING; 2];
+                        look.columns(
+                            builder.auto_shrink(false),
+                            [tables::Column::initial(80.0); 2],
+                        )
+                        .header(look.header_height(), |mut row| {
+                            look.each_col(&mut row, 2, |row, i| {
+                                let text = ["Name", "Size"].get(i).copied().unwrap_or_default();
+                                let rect = look.title(row, text, None).rect;
+                                if let Some(title) = laid.get_mut(i) {
+                                    *title = rect;
+                                }
+                            });
+                        })
+                        .body(|mut body| {
+                            let _ = look.body(&mut body);
+                        });
+                        titles.set(laid);
+                    });
+                });
+                frame.set(shown.response.rect);
+            });
+        })
+    };
+    for _ in 0..3 {
+        let _ = lay(400.0, idle());
+    }
+    // the view the columns fill: as wide as the frame less the room they leave before them inside
+    // its line and padding, a hair less, so that they overflow it by that
+    let [_, size] = titles.get();
+    let fit = frame.get().width() - (size.left() - frame.get().left() - inset) - 0.25;
+    let at = egui::pos2(size.left() + 10.0, size.center().y);
+    let hover = egui::RawInput {
+        events: vec![egui::Event::PointerMoved(at)],
+        focused: true,
+        ..Default::default()
+    };
+    let section = |out: &egui::FullOutput| -> Result<egui::epaint::RectShape, String> {
+        rects(out)
+            .into_iter()
+            .find(|s| s.fill == hovered && s.rect.contains(at))
+            .ok_or_else(|| "no hovered section".to_owned())
+    };
+    for _ in 0..3 {
+        let _ = lay(400.0, hover.clone());
+    }
+    let mut corners = Vec::new();
+    for view in [fit, fit, 400.0, 400.0] {
+        corners.push(section(&lay(view, hover.clone()))?.corner_radius.nw);
+    }
+    assert!(
+        corners[0] > 0 && corners[1] == corners[0] && corners[2] == 0 && corners[3] == 0,
+        "{corners:?}, the view {fit}"
+    );
+    Ok(())
+}
+
 /// A title before a header's last cell that is no title, a plain `TableRow::col`, keeps its label
 /// as far from its cell's edge with `TableBuilder::edge_margin` off as with it on: only the
 /// rightmost cell sticks out of the table (review I minor 1).

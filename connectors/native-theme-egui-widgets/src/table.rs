@@ -1137,9 +1137,8 @@ struct Themed {
     ctx: egui::Context,
     /// The table scope's painter, under no cell's clip: the titles' sections, labels and lines.
     painter: egui::Painter,
-    /// The scope's cell margin and corner radius.
+    /// The scope's cell margin.
     margin: egui::Margin,
-    corners: egui::CornerRadius,
     /// The scope's text colour, a title's where the theme states none.
     text: egui::Color32,
     font: egui::FontId,
@@ -1178,7 +1177,6 @@ impl Themed {
             ctx: ui.ctx().clone(),
             painter: ui.painter().clone(),
             margin: v.table.cell_margin,
-            corners: v.table.corner_radius,
             text: v.text_color(),
             font,
             selected_font,
@@ -1238,8 +1236,8 @@ pub struct Look {
     /// ([`Table::in_horizontal_scroll_area`]). Its titles are then not cut at the right of
     /// [`Look::inside`], but by their cells and the scroll area.
     open_right: bool,
-    /// The table's own corners inside the frame, which a section meeting the table's top right
-    /// corner takes this pass ([`Look::finish_titles`]).
+    /// The table's own corners inside the frame, which a section meeting the table's top left or
+    /// top right corner takes this pass ([`Look::finish_titles`]).
     corners: egui::CornerRadius,
     /// How far the last column's cell sticks out of [`Look::inside`] at the right, which
     /// egui_extras trims from its fills: its right margin with `TableBuilder::edge_margin` off,
@@ -1809,7 +1807,7 @@ impl Look {
                 // header's fill so, `StripLayout::add`)
                 let corners = egui::CornerRadius {
                     nw: if title.leftmost && !self.shifted {
-                        themed.corners.nw
+                        self.corners.nw
                     } else {
                         0
                     },
