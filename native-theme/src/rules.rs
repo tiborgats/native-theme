@@ -365,36 +365,12 @@ impl<T, P, M> RuleSet<T, P, M> {
         P: Clone,
         M: Clone,
     {
-        self.retain_entries(|index, _, base, own, prop| keep(index, base, own, prop));
-    }
-
-    /// As [`retain`](Self::retain), `keep` also told the selector of the
-    /// rule.
-    pub(crate) fn retain_selected(
-        &mut self,
-        mut keep: impl FnMut(&RuleSelector<M>, &T, &[P], &P) -> bool,
-    ) where
-        P: Clone,
-        M: Clone,
-    {
-        self.retain_entries(|_, selector, base, own, prop| keep(selector, base, own, prop));
-    }
-
-    /// As [`retain`](Self::retain), `keep` also told the index of the rule,
-    /// in evaluation order, and its selector.
-    fn retain_entries(
-        &mut self,
-        mut keep: impl FnMut(usize, &RuleSelector<M>, &T, &[P], &P) -> bool,
-    ) where
-        P: Clone,
-        M: Clone,
-    {
         let mut rebuilt: Option<(Vec<RuleEntry<M>>, Vec<P>)> = None;
         for (index, entry) in self.rules.iter().enumerate() {
             let own = self.own_props(entry);
             let mut start = rebuilt.as_ref().map(|(_, props)| props.len());
             for (at, prop) in own.iter().enumerate() {
-                let kept = keep(index, &entry.selector, &self.base, own, prop);
+                let kept = keep(index, &self.base, own, prop);
                 match &mut rebuilt {
                     Some((_, props)) => {
                         if kept {
@@ -458,9 +434,14 @@ impl<T, P, M> RuleSet<T, P, M> {
             .unwrap_or_default()
     }
 
-    /// The rules' selectors, in evaluation order.
-    pub(crate) fn selectors(&self) -> impl Iterator<Item = &RuleSelector<M>> {
-        self.rules.iter().map(|entry| &entry.selector)
+    /// The number of rules.
+    pub(crate) fn rule_count(&self) -> usize {
+        self.rules.len()
+    }
+
+    /// The properties of every rule, in evaluation order.
+    pub(crate) fn props(&self) -> &[P] {
+        &self.props
     }
 
     /// The base style.
@@ -542,6 +523,48 @@ impl<M> RuleSet<TextStyle, TextProp, M> {
     {
         self.eval_with(query, apply_text)
     }
+
+    /// What decides the text's face in every query: the parts of the face
+    /// its base states, and, in evaluation order, each rule that states a
+    /// part of the face, its selector and those parts. Evaluation of the
+    /// face reads nothing else, so where two are equal, the text states the
+    /// same of its face in every query; a part it does not state is the
+    /// body's, which the walk over a patch's families follows.
+    pub(crate) fn faces(&self) -> TextFaces<M>
+    where
+        M: Clone,
+    {
+        let base = &self.base;
+        let base_parts = face_parts(base)
+            .into_iter()
+            .filter(|prop| base.stated.contains(stated_by(prop)))
+            .collect();
+        let rules = self
+            .rules
+            .iter()
+            .filter_map(|entry| {
+                let parts: Vec<TextProp> = self
+                    .own_props(entry)
+                    .iter()
+                    .filter(|prop| stated_by(prop).intersects(FACE_PROPS))
+                    .cloned()
+                    .collect();
+                (!parts.is_empty()).then(|| (entry.selector.clone(), parts))
+            })
+            .collect();
+        TextFaces {
+            base: base_parts,
+            rules,
+        }
+    }
+}
+
+/// What decides a text's face in every query, as
+/// [`RuleSet::faces`] reads it.
+#[derive(PartialEq)]
+pub(crate) struct TextFaces<M> {
+    base: Vec<TextProp>,
+    rules: Vec<(RuleSelector<M>, Vec<TextProp>)>,
 }
 
 impl<M> RuleSet<IconStyle, IconProp, M> {
@@ -977,6 +1000,25 @@ fn apply_part(style: &mut PartStyle, prop: &PartProp, mark: StateMark) {
         StateMark::Clear => style.from_state.difference(bits),
         StateMark::Keep => style.from_state,
     };
+}
+
+/// The parts of `style`'s face, stated or not, each as a property: one of
+/// each part [`FACE_PROPS`] names.
+pub(crate) fn face_parts(style: &TextStyle) -> [TextProp; 5] {
+    [
+        TextProp::Family(style.family.clone()),
+        TextProp::SizePx(style.size_px),
+        TextProp::Weight(style.weight),
+        TextProp::Style(style.style),
+        TextProp::Width(style.width),
+    ]
+}
+
+/// What `prop` states of a text.
+fn stated_by(prop: &TextProp) -> TextStated {
+    let mut style = TextStyle::default();
+    apply_text(&mut style, prop, StateMark::Clear);
+    style.stated
 }
 
 /// As [`apply_part`], for a text property.

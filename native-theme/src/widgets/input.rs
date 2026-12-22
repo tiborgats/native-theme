@@ -51,7 +51,8 @@ pub struct InputWidget {
     /// placeholder's own `centre_baseline`, which need not be the text's. It
     /// is drawn in the text's face but for the parts of the face it states
     /// itself, and its `centre_baseline` belongs to that face: a patch that
-    /// changes it takes the offset away.
+    /// changes what the text states of its face, at rest or in any state or
+    /// variant, takes away every offset the placeholder had before it.
     ///
     /// A number field and an editable combo box lay their text as this field
     /// does; a plain combo box's label is centred by its own
