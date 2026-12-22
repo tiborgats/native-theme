@@ -458,7 +458,8 @@ fn show_themed<R>(
         // asked for it, so that its right edge holds in every pass; but no further right than
         // the room its columns leave in the view or the area can still scroll left by, its
         // offset, so that no room opens before it where the area stands at its start: its right
-        // edge moves left in place of the area, which is asked that much less; in its first pass
+        // edge moves left in place of the area, which is asked that much less; that bound never
+        // lays it left of its room, into what stands before it in the area; in its first pass
         // at its columns' own widths from the room's left, the area scrolled to its right edge
         // after
         // ([`Table::in_horizontal_scroll_area`])
@@ -484,7 +485,7 @@ fn show_themed<R>(
                     if let Some(unmade) = unmade {
                         held -= unmade;
                     }
-                    let shift = held.min(free.max(reach));
+                    let shift = held.min(free.max(reach).max(0.0));
                     Some((shift, held - shift))
                 }
                 Some((rest, view)) => Some((rest + room.width() - view - grown, 0.0)),

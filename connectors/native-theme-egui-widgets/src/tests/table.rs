@@ -2152,6 +2152,11 @@ struct Setup {
     across: bool,
     /// Whether the horizontal `ScrollArea` [`scrolled_in`] lays the table in is not `animated`.
     still: bool,
+    /// Whether [`scrolled_in`] lays the table indented in its `ScrollArea` (`Ui::indent`).
+    indent: bool,
+    /// The `ScrollArea::content_margin` [`scrolled_in`] gives its area, where given; the style's
+    /// where not.
+    margin: Option<i8>,
 }
 
 /// [`laid`] with `setup`, its widths reset ([`Look::reset`]) where `reset` says so.
@@ -2555,6 +2560,8 @@ struct InView {
     cells: [egui::Rect; 2],
     /// The scroll area's view.
     view: egui::Rect,
+    /// The room the table was laid in, in the area's content.
+    room: egui::Rect,
     out: egui::FullOutput,
 }
 
@@ -2568,9 +2575,11 @@ fn scrolled_in(
 ) -> InView {
     let mut laid = ([egui::Rect::NOTHING; 2], [egui::Rect::NOTHING; 2]);
     let mut view = egui::Rect::NOTHING;
+    let mut room = egui::Rect::NOTHING;
     let out = pass(ctx, input, |ui| {
-        let room = ui.available_rect_before_wrap();
-        let at = egui::Rect::from_x_y_ranges(room.right() - width..=room.right(), room.y_range());
+        let window = ui.available_rect_before_wrap();
+        let at =
+            egui::Rect::from_x_y_ranges(window.right() - width..=window.right(), window.y_range());
         ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
             let mut area = egui::ScrollArea::horizontal()
                 .id_salt("across")
@@ -2578,9 +2587,20 @@ fn scrolled_in(
             if let Some(offset) = offset {
                 area = area.horizontal_scroll_offset(offset);
             }
-            let shown = area.show(ui, |ui| {
+            if let Some(margin) = setup.margin {
+                area = area.content_margin(egui::Margin::same(margin));
+            }
+            let mut table = |ui: &mut egui::Ui| {
+                room = ui.available_rect_before_wrap();
                 let (titles, _, cells) = laid_with_cells(ui, columns, setup, false);
                 (titles, cells)
+            };
+            let shown = area.show(ui, |ui| {
+                if setup.indent {
+                    ui.indent("indent", |ui| table(ui)).inner
+                } else {
+                    table(ui)
+                }
             });
             laid = shown.inner;
             view = shown.inner_rect;
@@ -2590,6 +2610,7 @@ fn scrolled_in(
         titles: laid.0,
         cells: laid.1,
         view,
+        room,
         out,
     }
 }
@@ -2844,6 +2865,76 @@ fn from_right_to_left_a_table_scrolled_to_its_start_keeps_its_last_column_in_vie
         lefts.iter().all(|at| (at - start).abs() < 1e-3),
         "{lefts:?}, {start}"
     );
+}
+
+/// From right to left a table wider than the view of the horizontal `ScrollArea` it stands in,
+/// where room stands before its frame in the area's content (an indent, the area's content
+/// margin), never starts left of its room: not where the area is scrolled to its right edge, nor
+/// at the area's start, and once settled it asks for no scroll and no pass, in an `animated` area
+/// and in one that is not (review H must-fix 1).
+#[test]
+fn from_right_to_left_a_table_after_room_in_its_scroll_area_stays_in_it() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let wide = [tables::Column::initial(150.0); 2];
+    let before = [
+        Setup {
+            indent: true,
+            ..Setup::default()
+        },
+        Setup {
+            margin: Some(8),
+            ..Setup::default()
+        },
+    ];
+    for setup in before {
+        for still in [false, true] {
+            let setup = Setup {
+                across: true,
+                still,
+                ..setup
+            };
+            let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(Direction::Rtl)));
+            let lay = |offset: Option<f32>| scrolled_in(&ctx, wide, setup, (offset, 200.0), idle());
+            // the last column's cell from the room's left edge
+            let left = |laid: &InView| laid.cells[1].left() - laid.room.left();
+            // the first pass, laid from the room's left; the second, which an `animated` area
+            // lays at the offset before the scroll asked, laid as far further left
+            let first = left(&lay(None));
+            let mut laid = lay(None);
+            let mut lefts = Vec::new();
+            for _ in 0..8 {
+                laid = lay(None);
+                lefts.push(left(&laid));
+            }
+            let delay = |laid: &InView| -> Result<std::time::Duration, &'static str> {
+                let root = laid.out.viewport_output.get(&egui::ViewportId::ROOT);
+                Ok(root.ok_or("no root viewport")?.repaint_delay)
+            };
+            let case = format!("{setup:?}");
+            assert!(
+                laid.titles[1].left() < laid.view.left(),
+                "{case}: overflows"
+            );
+            assert!(
+                !delay(&laid)?.is_zero(),
+                "{case}: settled at its right edge"
+            );
+            // at the area's start
+            let _ = lay(Some(0.0));
+            for _ in 0..8 {
+                laid = lay(None);
+                lefts.push(left(&laid));
+            }
+            assert!(!delay(&laid)?.is_zero(), "{case}: settled at the start");
+            assert!(
+                lefts.iter().all(|at| *at >= first - 1e-3),
+                "{case}: {lefts:?}, from {first}"
+            );
+            assert!((left(&laid) - first).abs() < 1e-3, "{case}: at the start");
+        }
+    }
+    Ok(())
 }
 
 /// The texts drawn in `out`, each with its visual rectangle and the clip it is drawn in.
