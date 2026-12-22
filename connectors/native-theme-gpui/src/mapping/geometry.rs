@@ -667,10 +667,12 @@ builders! {
     /// unstated is not set, so the caller's margin stands), so its box is the frame and the margin round it
     /// (32 high at kde-breeze's 10 pt) in a flex container, while in a block
     /// the margin folds through to the blocks round it; a caller that paints
-    /// under the trigger paints inside the margin. gpui rounds each side of the
-    /// margin to whole device pixels on its own (`taffy.rs`, the edge
-    /// rounding before `layout_bounds`), which at a scale of 1.25 or 1.5
-    /// can leave the box a device pixel from Breeze's.
+    /// under the trigger paints inside the margin. gpui lays each side of the
+    /// margin, and the least height, on a device pixel before layout, halves
+    /// toward zero (gpui 0.3.0 `taffy.rs`, `to_taffy`, `util.rs`
+    /// `round_to_device_pixel`), so at a scale of 1.25 or 1.5 the box can
+    /// stand up to one and a half device pixels from Breeze's fractional
+    /// height (README, Geometry & variants).
     ///
     /// The stated padding sides reach the trigger: upstream pads it
     /// (`input_size`, `select.rs:574`, `combobox.rs:1042`) before the

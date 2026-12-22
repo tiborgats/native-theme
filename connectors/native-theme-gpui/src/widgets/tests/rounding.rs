@@ -1014,12 +1014,20 @@ pub(super) mod baselines {
             }
             // The box: the frame and `combo_box.field(NONE).margin` round
             // it, the drop-down's own and kit's select's through
-            // `geometry::select`. gpui rounds each side of a style's margin
-            // to whole device pixels on its own (gpui `taffy.rs`, the edge
-            // rounding before `layout_bounds`), which leaves kit's select up
-            // to one and a half device pixels short at 1.5 (limits.md, the
-            // combo box's margin).
-            let room = |name: &str| if name == "drop-down" { 0.51 } else { 1.51 };
+            // `geometry::select`. gpui lays each side of a style's margin, and
+            // the least height, on a device pixel before layout, halves toward
+            // zero (gpui 0.3.0 `taffy.rs`, `to_taffy`, util.rs
+            // `round_to_device_pixel`), which at 1.25 and 1.5 leaves kit's
+            // select up to one and a half device pixels from Breeze's
+            // fractional height (limits.md, the combo box's margin); at 1 and
+            // 2 every side is whole.
+            let room = |name: &str, scale: f32| {
+                if name == "drop-down" || scale.fract() == 0.0 {
+                    0.51
+                } else {
+                    1.51
+                }
+            };
             let colour = crate::to_hsla(r.combo_box.label(WidgetState::NONE).color);
             let combos: [(&str, Content); 2] = [
                 ("drop-down", |window, cx| {
@@ -1050,9 +1058,8 @@ pub(super) mod baselines {
                 }),
             ];
             for (name, field) in combos {
-                let room = room(name);
                 for (scale, (drawn, _)) in SCALES.into_iter().zip(drawn(base, &r, colour, field)) {
-                    if (drawn - widget).abs() * scale > room {
+                    if (drawn - widget).abs() * scale > room(name, scale) {
                         off.push(format!(
                             "{name}, {points} pt at {scale}: {drawn}, Breeze's {widget}"
                         ));

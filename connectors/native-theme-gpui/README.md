@@ -301,7 +301,11 @@ row is its label's 18 and its padding, 24), else at
 box edge on whole device pixels, where Qt keeps whole logical pixels: under
 kde-breeze, measured, a body line of 18 is 17.6 at a display scale of 1.25,
 a first title's 25 is 24.8 at 1.25 and 24.67 at 1.5, and a list row of 24 is
-23.33 at 1.5; at 1 and 2 each is exact. For a `Textarea`, gpui-component's
+23.33 at 1.5; at 1 and 2 each is exact. A combo box's margin (`select`,
+`combobox`; KDE's 1 a side) and its least height are each laid on a device
+pixel before layout, halves toward zero, so at 1.25 and 1.5 its box stands up
+to one and a half device pixels from KDE's fractional height (measured: 31.2
+for 32 at 1.25, 34 for 35 at 1.5). For a `Textarea`, gpui-component's
 multi-line field (its `Input::new` takes a single-line state alone), use
 `text_area`, which sets no height. It pads the root by what is left of each
 stated side once the editor's own padding at `Size::XSmall` (4 across, 0
