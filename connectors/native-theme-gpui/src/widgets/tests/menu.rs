@@ -487,6 +487,47 @@ fn a_submenu_overlaps_by_4_and_flips(cx: &mut TestAppContext) {
     );
 }
 
+/// K246: right to left Left opens the submenu, to the left of its menu,
+/// overlapping it as left to right, and Right closes it.
+#[gpui::test]
+fn right_to_left_the_submenu_opens_to_the_left_by_left(cx: &mut TestAppContext) {
+    cx.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+    let r = kde();
+    let Some([across, down]) = r.menu.submenu_offset else {
+        panic!("kde-breeze states the submenu's offset");
+    };
+    let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(400.)));
+    let menu = open(cx, &stage, rows(stage.pinged.clone()));
+    activate_key(cx, "end");
+    activate_key(cx, "right");
+    redraw(cx);
+    assert!(
+        menu.read_with(cx, |m, _| m.submenu().is_none()),
+        "Right opened the submenu right to left"
+    );
+    activate_key(cx, "left");
+    redraw(cx);
+    redraw(cx);
+    let (Some(parent), Some(child)) = (panel(cx, 0), panel(cx, 1)) else {
+        panic!("Left did not open the submenu");
+    };
+    let more = row(cx, 0, MORE);
+    assert!(
+        near(parent.left() - child.right(), across),
+        "{child:?} left of {parent:?}"
+    );
+    assert!(
+        near(child.top() - more.top(), down),
+        "{child:?} level with {more:?}"
+    );
+    activate_key(cx, "right");
+    redraw(cx);
+    assert!(
+        menu.read_with(cx, |m, _| m.submenu().is_none()),
+        "Right did not close the submenu"
+    );
+}
+
 /// Up and Down skip the disabled row, the separator and the section;
 /// Right opens the submenu and Left closes it; Escape closes a submenu
 /// alone, then the menu, handing the focus back; Enter dispatches the
@@ -2248,6 +2289,62 @@ fn a_menu_names_itself_and_its_selected_row(cx: &mut TestAppContext) {
     assert_eq!(
         nodes(cx, "Menu"),
         [("File".to_owned(), None), ("More".to_owned(), None)]
+    );
+}
+
+/// K246: right to left the bar's first title stands at the right, as far
+/// from the right edge as left to right from the left, the next one left
+/// of it.
+#[gpui::test]
+fn right_to_left_the_bars_first_title_is_at_the_right(cx: &mut TestAppContext) {
+    let mut gaps = Vec::new();
+    for rtl in [false, true] {
+        cx.update(|cx| {
+            let direction = if rtl {
+                gpui_base::LayoutDirection::Rtl
+            } else {
+                gpui_base::LayoutDirection::Ltr
+            };
+            direction.set_global(cx);
+        });
+        let r = kde();
+        let cx = window_with_preset_resolved(
+            cx,
+            &r,
+            Box::new(|window, cx| {
+                let bar = window.use_keyed_state("bar", cx, |_, cx| {
+                    MenuBar::of(Vec::new(), cx)
+                        .menu("File", |b| b)
+                        .menu("View", |b| b)
+                });
+                div()
+                    .debug_selector(|| "bar-row".into())
+                    .w(px(400.))
+                    .child(bar)
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        let (row, first, second) = (
+            bounds(cx, "bar-row"),
+            bounds(cx, "native-menu-title-0"),
+            bounds(cx, "native-menu-title-1"),
+        );
+        if rtl {
+            assert!(
+                second.right() <= first.left(),
+                "the second title left of the first: {first:?} {second:?}"
+            );
+            gaps.push(row.right() - first.right());
+        } else {
+            assert!(second.left() >= first.right(), "{first:?} {second:?}");
+            gaps.push(first.left() - row.left());
+        }
+    }
+    assert_eq!(
+        gaps.first(),
+        gaps.last(),
+        "the first title as far from the right edge right to left as from the left"
     );
 }
 

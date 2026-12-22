@@ -609,6 +609,35 @@ fn icon_and_label_gap_and_icon_size(cx: &mut TestAppContext) {
     );
 }
 
+/// K246: right to left a push button's icon stands right of its label, the
+/// two centred together as left to right, the gap the same.
+#[gpui::test]
+fn right_to_left_the_icon_stands_right_of_the_label(cx: &mut TestAppContext) {
+    cx.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let cx = one_button(
+        cx,
+        Preset::KdeBreeze,
+        |_| {},
+        || {
+            Button::new("b")
+                .icon(gpui_component::IconName::Check)
+                .label("Save")
+        },
+    );
+    let (b, icon, label) = (bounds(cx, "b"), bounds(cx, "b-icon"), bounds(cx, "b-label"));
+    assert_eq!(
+        icon.left() - label.right(),
+        px(r.button.icon_text_gap),
+        "the icon right of the label: {icon:?} {label:?}"
+    );
+    let (lead, trail) = (label.left() - b.left(), b.right() - icon.right());
+    assert!(
+        (f32::from(lead) - f32::from(trail)).abs() <= 1.0,
+        "centred together: {lead:?} and {trail:?} in {b:?}"
+    );
+}
+
 /// A disabled button is faded by `button.disabled_opacity` on top of its
 /// disabled colours.
 #[gpui::test]

@@ -1368,6 +1368,7 @@ impl DropRow {
         let row = frame
             .w_full()
             .flex()
+            .map(|row| gpui_base::LogicalStyledExt::flex_row_dir(row, cx))
             .items_center()
             .justify_between()
             .when_some(row_padding(r, self.swatch), |row, p| {
@@ -1757,6 +1758,11 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
             })
             .flex_1()
             .min_w_0()
+            // Mirrored with the box, as Qt draws a combo box's text at its
+            // visual start (kde-more.md K246).
+            .when(gpui_base::LayoutDirection::global(cx).is_rtl(), |label| {
+                label.text_right()
+            })
             // A colour's box may lie outside the label's room (a negative
             // `combo_box.swatch.field_inset`): no clip for it.
             .when(!colours, |label| {

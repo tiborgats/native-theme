@@ -1913,6 +1913,92 @@ fn right_to_left_the_arrow_is_at_the_left_edge(cx: &mut TestAppContext) {
     );
 }
 
+/// K246: right to left a drop-down's text stands at the right of its label,
+/// the label as far from the box's right edge as left to right from its
+/// left, and its open list's rows' text at their right; left to right at
+/// the left. GPUI Fast's glyphs, under a theme resolved for the direction.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn right_to_left_the_text_stands_at_the_right(base: &mut TestAppContext) {
+    let mut leads = Vec::new();
+    for rtl in [false, true] {
+        let mut app = TestAppContext::build_with_text_system(
+            base.dispatcher.clone(),
+            None,
+            std::sync::Arc::new(scene_read::PaintedGlyphs),
+        );
+        let direction = if rtl {
+            gpui_base::LayoutDirection::Rtl
+        } else {
+            gpui_base::LayoutDirection::Ltr
+        };
+        app.update(|cx| direction.set_global(cx));
+        // The theme resolved for the direction, its sides swapped.
+        let ctx = if rtl {
+            ThemeContext::light().with_direction(native_theme::Direction::Rtl)
+        } else {
+            ThemeContext::light()
+        };
+        let (cx, _) = drop_window(
+            &mut app,
+            Setup {
+                ctx,
+                ..Setup::kde()
+            },
+        );
+        settle(cx);
+        // From the box's left and right edges to its glyphs' ink.
+        let ink = |cx: &mut VisualTestContext, b: Bounds<Pixels>| {
+            cx.update(|window, _| {
+                let scale = window.scale_factor();
+                let area = b.scale(scale);
+                let glyphs: Vec<_> = scene_read::scene_glyphs(window)
+                    .into_iter()
+                    .filter(|(glyph, _)| area.contains(&glyph.center()))
+                    .map(|(glyph, _)| glyph)
+                    .collect();
+                let left = glyphs.iter().map(|g| g.left().0).min_by(f32::total_cmp)?;
+                let right = glyphs.iter().map(|g| g.right().0).max_by(f32::total_cmp)?;
+                Some((
+                    (left - area.left().0) / scale,
+                    (area.right().0 - right) / scale,
+                ))
+            })
+        };
+        let label = bounds(cx, "dd-label");
+        let Some((from_left, from_right)) = ink(cx, label) else {
+            panic!("rtl {rtl}: no text in the label");
+        };
+        assert_eq!(
+            from_right < from_left,
+            rtl,
+            "rtl {rtl}: the label's text {from_left} from its left, {from_right} from its right"
+        );
+        let whole = bounds(cx, "dd");
+        leads.push(if rtl {
+            whole.right() - label.right()
+        } else {
+            label.left() - whole.left()
+        });
+        open(cx);
+        settle(cx);
+        let row = bounds(cx, "native-drop-row-0-1");
+        let Some((from_left, from_right)) = ink(cx, row) else {
+            panic!("rtl {rtl}: no text in the open list's row");
+        };
+        assert_eq!(
+            from_right < from_left,
+            rtl,
+            "rtl {rtl}: the row's text {from_left} from its left, {from_right} from its right"
+        );
+    }
+    assert_eq!(
+        leads.first(),
+        leads.last(),
+        "the label as far from the box's leading edge in both directions"
+    );
+}
+
 /// Three colours a colour field offers.
 fn colours() -> Vec<ColorChoice> {
     vec![
