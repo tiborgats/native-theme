@@ -1794,7 +1794,8 @@ fn a_placeholder_s_baseline_offset_goes_with_a_patched_text_face() {
 
 /// A rule of an earlier patch that restates the placeholder's baseline offset and line gap after a
 /// weight belongs to the text's face with that weight: a later patch of the text's size takes
-/// them away, one of the text's weight keeps them (the rule states its own).
+/// them away, and so does one of the text's weight, though the rule states its own (every offset
+/// the placeholder had goes where the text's face changes).
 #[test]
 fn a_placeholder_rule_s_offset_goes_with_a_face_part_it_does_not_state() {
     let earlier = ThemePatch::new().input(
@@ -1820,7 +1821,7 @@ fn a_placeholder_rule_s_offset_goes_with_a_face_part_it_does_not_state() {
     let sized = patched([earlier.clone(), field_text(TextPatch::new().size_px(20.0))]);
     assert_eq!(hovered(&sized), (700, None, None));
     let bold = patched([earlier.clone(), field_text(TextPatch::new().weight(600))]);
-    assert_eq!(hovered(&bold), (700, Some(4.25), Some(1.0)));
+    assert_eq!(hovered(&bold), (700, None, None));
     assert_eq!(
         bold.input.placeholder(WidgetState::NONE).centre_baseline,
         None
@@ -1858,13 +1859,13 @@ fn a_text_area_s_text_box_and_placeholder_offsets_go_with_its_patched_text_face(
     assert_eq!(lengths(&patched([stated, single])), kept);
 }
 
-/// A placeholder that states no family is drawn in its field's text's, not the body's: where an
-/// earlier patch puts the text in another family and restates the placeholder's offsets, a new UI
-/// family keeps them; where it puts the text in the monospace family, a new monospace family
-/// takes them away, already in the walk over the families, and a new UI family keeps them. Both
-/// text fields alike.
+/// A placeholder that states no family is drawn in its field's text's: where an earlier patch
+/// puts the text in another family and restates the placeholder's offsets, a new monospace family
+/// keeps them; where it puts the text in the monospace family, a new monospace family takes them
+/// away. A new UI family takes them away in both, as the walk over the families takes a
+/// placeholder that states no family as drawn in the body's. Both text fields alike.
 #[test]
-fn a_placeholder_s_offsets_follow_its_field_s_text_family() -> Result<(), String> {
+fn a_placeholder_s_offsets_follow_its_field_s_text_family() {
     let base = breeze();
     let mono = base.typography.monospace.family.clone();
     assert_ne!(mono, base.typography.body.family);
@@ -1893,47 +1894,27 @@ fn a_placeholder_s_offsets_follow_its_field_s_text_family() -> Result<(), String
             (placeholder.centre_baseline, placeholder.line_gap)
         };
         let kept = (Some(7.5), Some(1.0));
+        let new_ui = ThemePatch::new().font_family("Patch Sans");
+        let new_mono = ThemePatch::new().monospace_family("Patch Mono");
         let other = earlier(Arc::from("Field Sans"));
         assert_eq!(offsets(&patched([other.clone()])), kept);
-        for (name, later) in [
-            ("UI", ThemePatch::new().font_family("Patch Sans")),
-            (
-                "monospace",
-                ThemePatch::new().monospace_family("Patch Mono"),
-            ),
-        ] {
-            assert_eq!(offsets(&patched([other.clone(), later])), kept, "{name}");
-        }
+        assert_eq!(offsets(&patched([other.clone(), new_mono.clone()])), kept);
+        assert_eq!(offsets(&patched([other, new_ui.clone()])), (None, None));
         let monospace = earlier(mono.clone());
-        let ui = patched([
-            monospace.clone(),
-            ThemePatch::new().font_family("Patch Sans"),
-        ]);
-        assert_eq!(offsets(&ui), kept);
-        let new_mono = ThemePatch::new().monospace_family("Patch Mono");
-        let mut walked = patched([monospace.clone()]);
-        assert_eq!(offsets(&walked), kept);
-        Rescale::new(&new_mono, &walked.typography)
-            .ok_or("a family patch walks the theme")?
-            .theme(&mut walked);
-        assert_eq!(
-            &*field(&walked).text(WidgetState::NONE).family,
-            "Patch Mono"
-        );
-        assert_eq!(offsets(&walked), (None, None));
-        assert_eq!(offsets(&patched([monospace, new_mono])), (None, None));
+        assert_eq!(offsets(&patched([monospace.clone()])), kept);
+        assert_eq!(offsets(&patched([monospace.clone(), new_ui])), (None, None));
+        let theme = patched([monospace, new_mono]);
+        assert_eq!(&*field(&theme).text(WidgetState::NONE).family, "Patch Mono");
+        assert_eq!(offsets(&theme), (None, None));
     }
-    Ok(())
 }
 
-/// A placeholder rule that states no family is judged by its field's text's family where the
-/// rule applies, not at rest: where an earlier patch puts the text in the monospace family only
-/// in a state, or only in a variant, and restates the placeholder's offsets there, a new UI family
-/// keeps them and a new monospace family takes them away, already in the walk over the families.
-/// Both text fields alike.
+/// Where an earlier patch puts a field's text in the monospace family only in a state, or only in
+/// a variant, and restates the placeholder's offsets there, a new monospace family takes them
+/// away, and so does a new UI family, as the walk over the families takes a placeholder rule that
+/// states no family as drawn in the body's. Both text fields alike.
 #[test]
-fn a_placeholder_rule_s_offsets_follow_its_field_s_text_family_where_it_applies()
--> Result<(), String> {
+fn a_placeholder_rule_s_offsets_follow_its_field_s_text_family_where_it_applies() {
     let base = breeze();
     let mono = base.typography.monospace.family.clone();
     assert_ne!(mono, base.typography.body.family);
@@ -1974,20 +1955,436 @@ fn a_placeholder_rule_s_offsets_follow_its_field_s_text_family_where_it_applies(
             let kept = (Some(7.5), Some(1.0));
             assert_eq!(offsets(&patched([earlier.clone()]), query), kept);
             let ui = patched([earlier.clone(), ThemePatch::new().font_family("Patch Sans")]);
-            assert_eq!(offsets(&ui, query), kept, "{query:?}");
-            let mono_patch = ThemePatch::new().monospace_family("Patch Mono");
-            let mut walked = patched([earlier.clone()]);
-            Rescale::new(&mono_patch, &walked.typography)
-                .ok_or("a family patch walks the theme")?
-                .theme(&mut walked);
-            let new_mono = patched([earlier, mono_patch]);
-            let at_rest = InputQuery::new(WidgetState::NONE);
-            for theme in [&walked, &new_mono] {
-                assert_eq!(&*field(theme).text(query).family, "Patch Mono");
-                assert_eq!(offsets(theme, query), offsets(theme, at_rest), "{query:?}");
-                assert_ne!(offsets(theme, query), kept, "{query:?}");
+            assert_eq!(offsets(&ui, query), (None, None), "{query:?}");
+            let new_mono = patched([earlier, ThemePatch::new().monospace_family("Patch Mono")]);
+            assert_eq!(&*field(&new_mono).text(query).family, "Patch Mono");
+            assert_eq!(offsets(&new_mono, query), (None, None), "{query:?}");
+        }
+    }
+}
+
+/// A patch of one rule of a text field.
+type FieldRule = fn(InputRule) -> ThemePatch;
+/// A text field of a theme.
+type FieldOf = fn(&ResolvedTheme) -> &InputWidget;
+/// A text field's rule limited to where it applies.
+type RuleLimit = fn(InputRule) -> InputRule;
+
+/// The single-line and the multi-line text field, each its patch of a rule and the field.
+fn text_fields() -> [(&'static str, FieldRule, FieldOf); 2] {
+    [
+        (
+            "input",
+            |rule| ThemePatch::new().input(rule),
+            |theme| &theme.input,
+        ),
+        (
+            "text_area",
+            |rule| {
+                ThemePatch::new()
+                    .widget_rules(WidgetPatchMap::new().text_area(InputPatch::new().rule(rule)))
+            },
+            |theme| &theme.text_area,
+        ),
+    ]
+}
+
+/// A placeholder's baseline offset and line gap in `query`.
+fn placeholder_offsets(
+    field: &InputWidget,
+    query: impl Into<InputQuery>,
+) -> (Option<f32>, Option<f32>) {
+    let placeholder = field.placeholder(query);
+    (placeholder.centre_baseline, placeholder.line_gap)
+}
+
+/// The offsets the tests' earlier patch states on a placeholder at rest: test inputs.
+const REST_OFFSETS: (f32, f32) = (5.25, 0.75);
+
+/// The earlier patch that states a placeholder's offsets at rest, [`REST_OFFSETS`].
+fn rest_offsets(rule: FieldRule) -> ThemePatch {
+    rule(
+        InputRule::new().placeholder(
+            TextPatch::new()
+                .centre_baseline(REST_OFFSETS.0)
+                .line_gap(REST_OFFSETS.1),
+        ),
+    )
+}
+
+/// The patches of a text's face part, each one part.
+fn face_parts() -> [TextPatch; 5] {
+    [
+        TextPatch::new().family(Arc::from("Field Sans")),
+        TextPatch::new().weight(700),
+        TextPatch::new().size_px(20.0),
+        TextPatch::new().style(FontStyle::Italic),
+        TextPatch::new().width(FontWidth::new(3)),
+    ]
+}
+
+/// A rule limited to the focused state or to the search field, and the least query it applies
+/// to.
+fn limits() -> [(RuleLimit, InputQuery); 2] {
+    [
+        (
+            |rule| rule.states(WidgetState::FOCUSED),
+            InputQuery::new(WidgetState::FOCUSED),
+        ),
+        (
+            |rule| rule.variant(InputVariant::Search),
+            InputQuery::from(InputVariant::Search),
+        ),
+    ]
+}
+
+/// A patch that changes a field's text face only in a state or a variant takes away the
+/// placeholder's offsets that were there before it, the preset's and an earlier patch's, also
+/// where the patch applies: the placeholder is drawn in that changed face there.
+#[test]
+fn a_placeholder_s_offsets_go_with_its_text_s_face_patched_in_a_state_or_a_variant() {
+    assert!(
+        placeholder_offsets(&breeze().input, WidgetState::NONE)
+            .0
+            .is_some()
+    );
+    for (name, rule, field) in text_fields() {
+        for (limit, query) in limits() {
+            for part in face_parts() {
+                let later = rule(limit(InputRule::new().text(part.clone())));
+                let earlier = rest_offsets(rule);
+                let before = placeholder_offsets(field(&patched([earlier.clone()])), query);
+                assert_eq!(before, (Some(REST_OFFSETS.0), Some(REST_OFFSETS.1)));
+                for theme in [patched([later.clone()]), patched([earlier, later])] {
+                    assert_eq!(
+                        placeholder_offsets(field(&theme), query),
+                        (None, None),
+                        "{name} {query:?} {part:?}"
+                    );
+                }
             }
         }
     }
-    Ok(())
+}
+
+/// The offsets the tests' patches state on a placeholder's rule: test inputs.
+const RULE_OFFSETS: (f32, f32) = (7.5, 1.0);
+
+/// A placeholder patch that states [`RULE_OFFSETS`].
+fn rule_offsets() -> TextPatch {
+    TextPatch::new()
+        .centre_baseline(RULE_OFFSETS.0)
+        .line_gap(RULE_OFFSETS.1)
+}
+
+/// The rule an earlier patch states: a focused field's text in the monospace family and the
+/// placeholder's offsets there.
+fn focused_monospace(rule: FieldRule, mono: &Arc<str>) -> ThemePatch {
+    rule(
+        InputRule::new()
+            .states(WidgetState::FOCUSED)
+            .text(TextPatch::new().family(mono.clone()))
+            .placeholder(rule_offsets()),
+    )
+}
+
+/// Where an earlier patch puts a focused field's text in the monospace family and states the
+/// placeholder's offsets there, a new monospace family takes them away, and no offset from before
+/// shows through in their place: not the preset's, not an earlier patch's at rest.
+#[test]
+fn a_new_monospace_family_leaves_a_focused_placeholder_no_offset() {
+    let base = breeze();
+    let mono = base.typography.monospace.family.clone();
+    assert_ne!(mono, base.typography.body.family);
+    let new_mono = ThemePatch::new().monospace_family("Patch Mono");
+    for (name, rule, field) in text_fields() {
+        let earlier = focused_monospace(rule, &mono);
+        for before in [vec![earlier.clone()], vec![rest_offsets(rule), earlier]] {
+            assert_eq!(
+                placeholder_offsets(field(&patched(before.clone())), WidgetState::FOCUSED),
+                (Some(RULE_OFFSETS.0), Some(RULE_OFFSETS.1))
+            );
+            let theme = patched(before.into_iter().chain([new_mono.clone()]));
+            assert_eq!(
+                &*field(&theme).text(WidgetState::FOCUSED).family,
+                "Patch Mono"
+            );
+            assert_eq!(
+                placeholder_offsets(field(&theme), WidgetState::FOCUSED),
+                (None, None),
+                "{name}"
+            );
+        }
+    }
+}
+
+/// A placeholder rule's offsets go where a later patch changes its text's face in a query the
+/// rule applies to, also one that needs more states than the rule.
+#[test]
+fn a_placeholder_rule_s_offsets_go_with_a_text_face_patched_in_more_states() {
+    let both = WidgetState::FOCUSED | WidgetState::HOVER;
+    for (name, rule, field) in text_fields() {
+        let earlier = rule(
+            InputRule::new()
+                .states(WidgetState::FOCUSED)
+                .placeholder(rule_offsets()),
+        );
+        assert_eq!(
+            placeholder_offsets(field(&patched([earlier.clone()])), both),
+            (Some(RULE_OFFSETS.0), Some(RULE_OFFSETS.1))
+        );
+        let later = rule(
+            InputRule::new()
+                .states(both)
+                .text(TextPatch::new().weight(700)),
+        );
+        let theme = patched([earlier, later]);
+        assert_eq!(field(&theme).text(both).weight, 700);
+        assert_eq!(
+            placeholder_offsets(field(&theme), both),
+            (None, None),
+            "{name}"
+        );
+    }
+}
+
+/// The face a placeholder is drawn in: the parts of the face it states, the others its text's,
+/// the family the body's where neither states one.
+fn placeholder_face(
+    theme: &ResolvedTheme,
+    field: &InputWidget,
+    query: InputQuery,
+) -> (Arc<str>, f32, u16, FontStyle, FontWidth) {
+    let placeholder = field.placeholder(query);
+    let text = field.text(query);
+    let from = |part: TextStated| {
+        if placeholder.stated.contains(part) {
+            &placeholder
+        } else {
+            &text
+        }
+    };
+    let family = [&placeholder, &text]
+        .into_iter()
+        .find(|style| style.stated.contains(TextStated::FAMILY))
+        .map_or(&theme.typography.body.family, |style| &style.family)
+        .clone();
+    (
+        family,
+        from(TextStated::SIZE_PX).size_px,
+        from(TextStated::WEIGHT).weight,
+        from(TextStated::STYLE).style,
+        from(TextStated::WIDTH).width,
+    )
+}
+
+/// The patches a field's placeholder has its offsets at rest after: none where the preset states
+/// them, and an earlier patch's ([`rest_offsets`]).
+fn seeds(rule: FieldRule, field: FieldOf) -> Vec<Vec<ThemePatch>> {
+    [vec![], vec![rest_offsets(rule)]]
+        .into_iter()
+        .filter(|seed| {
+            placeholder_offsets(field(&patched(seed.clone())), WidgetState::NONE)
+                .0
+                .is_some()
+        })
+        .collect()
+}
+
+/// The queries the tests read a field in: states alone and together, in each variant.
+fn field_queries() -> Vec<InputQuery> {
+    let states = [
+        WidgetState::NONE,
+        WidgetState::HOVER,
+        WidgetState::FOCUSED,
+        WidgetState::FOCUSED | WidgetState::HOVER,
+        WidgetState::PRESSED,
+        WidgetState::DISABLED,
+    ];
+    let variants = [
+        InputVariant::Standard,
+        InputVariant::Outlined,
+        InputVariant::Filled,
+        InputVariant::Search,
+        InputVariant::Borderless,
+    ];
+    states
+        .into_iter()
+        .flat_map(|state| {
+            variants
+                .into_iter()
+                .map(move |variant| InputQuery::new(state).variant(variant))
+        })
+        .collect()
+}
+
+/// Wherever a placeholder keeps the offsets it had at rest before a sequence of patches, it is
+/// drawn in the face it was drawn in at rest then: over a grid of states and variants, for
+/// patches of the text's face in a state or a variant, of the families, of a colour and a line,
+/// and of the placeholder's own rules.
+#[test]
+fn a_placeholder_keeps_its_rest_offsets_only_where_it_keeps_its_rest_face() {
+    let base = breeze();
+    let mono = base.typography.monospace.family.clone();
+    let new_mono = ThemePatch::new().monospace_family("Patch Mono");
+    let mut matched = 0;
+    for (name, rule, field) in text_fields() {
+        let mut sequences: Vec<Vec<ThemePatch>> = limits()
+            .into_iter()
+            .flat_map(|(limit, _)| {
+                face_parts()
+                    .into_iter()
+                    .map(move |part| vec![rule(limit(InputRule::new().text(part)))])
+            })
+            .collect();
+        sequences.extend([
+            vec![focused_monospace(rule, &mono), new_mono.clone()],
+            vec![
+                rule(
+                    InputRule::new()
+                        .states(WidgetState::FOCUSED)
+                        .placeholder(rule_offsets()),
+                ),
+                rule(
+                    InputRule::new()
+                        .states(WidgetState::FOCUSED | WidgetState::HOVER)
+                        .text(TextPatch::new().weight(700)),
+                ),
+            ],
+            vec![
+                rule(InputRule::new().text(TextPatch::new().family(mono.clone()))),
+                new_mono.clone(),
+            ],
+            vec![ThemePatch::new().font_family("Patch Sans")],
+            vec![new_mono.clone()],
+            vec![rule(InputRule::new().text(TextPatch::new().color(RED)))],
+            vec![rule(
+                InputRule::new().text(TextPatch::new().line_height(22.0)),
+            )],
+            vec![rule(
+                InputRule::new()
+                    .states(WidgetState::HOVER)
+                    .placeholder(TextPatch::new().style(FontStyle::Italic)),
+            )],
+        ]);
+        for seed in seeds(rule, field) {
+            let before = patched(seed.clone());
+            let rest_query = InputQuery::new(WidgetState::NONE);
+            let rest = placeholder_offsets(field(&before), rest_query);
+            let rest_face = placeholder_face(&before, field(&before), rest_query);
+            for (at, sequence) in sequences.iter().enumerate() {
+                let theme = patched(seed.iter().chain(sequence).cloned());
+                for query in field_queries() {
+                    if placeholder_offsets(field(&theme), query) == rest {
+                        matched += 1;
+                        assert_eq!(
+                            placeholder_face(&theme, field(&theme), query),
+                            rest_face,
+                            "{name}, {} seed patches, sequence {at}, {query:?}",
+                            seed.len()
+                        );
+                    }
+                }
+            }
+        }
+    }
+    assert!(matched > 0);
+}
+
+/// A patch that leaves a field's text face as it was keeps the placeholder's offsets in every
+/// query: a colour, a line, the same UI family, a monospace family the text is not in, a patch
+/// of the other field; and so do the offsets a patch's own rules state, and the rest offsets
+/// beside a placeholder rule of the patch that changes its face where it applies.
+#[test]
+fn a_placeholder_keeps_its_offsets_where_its_text_s_face_stays() {
+    let base = breeze();
+    let fields = text_fields();
+    for (name, rule, field) in fields {
+        let others = fields
+            .into_iter()
+            .filter(|(other, ..)| *other != name)
+            .map(|(_, other, _)| other(InputRule::new().text(TextPatch::new().size_px(20.0))));
+        let patches: Vec<ThemePatch> = [
+            rule(InputRule::new().text(TextPatch::new().color(RED))),
+            rule(InputRule::new().text(TextPatch::new().line_height(22.0))),
+            ThemePatch::new().font_family(base.typography.body.family.clone()),
+            ThemePatch::new().monospace_family("Patch Mono"),
+        ]
+        .into_iter()
+        .chain(others)
+        .collect();
+        for seed in seeds(rule, field) {
+            let before = patched(seed.clone());
+            for patch in &patches {
+                let theme = patched(seed.iter().chain([patch]).cloned());
+                for query in field_queries() {
+                    assert_eq!(
+                        placeholder_offsets(field(&theme), query),
+                        placeholder_offsets(field(&before), query),
+                        "{name} {patch:?} {query:?}"
+                    );
+                }
+            }
+            let own = |limit: RuleLimit| {
+                rule(limit(
+                    InputRule::new()
+                        .text(TextPatch::new().size_px(20.0))
+                        .placeholder(rule_offsets()),
+                ))
+            };
+            let theme = patched(seed.iter().chain([&own(|rule| rule)]).cloned());
+            assert_eq!(
+                placeholder_offsets(field(&theme), WidgetState::NONE),
+                (Some(RULE_OFFSETS.0), Some(RULE_OFFSETS.1))
+            );
+            let focused = |rule: InputRule| rule.states(WidgetState::FOCUSED);
+            let theme = patched(seed.iter().chain([&own(focused)]).cloned());
+            assert_eq!(
+                placeholder_offsets(field(&theme), WidgetState::FOCUSED),
+                (Some(RULE_OFFSETS.0), Some(RULE_OFFSETS.1))
+            );
+            let italic = rule(
+                InputRule::new()
+                    .states(WidgetState::HOVER)
+                    .placeholder(TextPatch::new().style(FontStyle::Italic)),
+            );
+            let theme = patched(seed.iter().chain([&italic]).cloned());
+            assert_eq!(
+                placeholder_offsets(field(&theme), WidgetState::NONE),
+                placeholder_offsets(field(&before), WidgetState::NONE)
+            );
+            assert_eq!(
+                placeholder_offsets(field(&theme), WidgetState::HOVER),
+                (None, None)
+            );
+        }
+    }
+}
+
+/// A rule's offsets go with a family another rule of the same text states where both apply: an
+/// earlier patch puts a hovered button's label in the monospace family in one rule and states
+/// its offsets in another; a new monospace family takes the offsets away.
+#[test]
+fn a_rule_s_offsets_go_with_a_family_another_rule_of_its_text_states() {
+    let base = breeze();
+    let mono = base.typography.monospace.family.clone();
+    let hover = |label: TextPatch| ButtonRule::new().states(WidgetState::HOVER).label(label);
+    let earlier = ThemePatch::new()
+        .button(hover(TextPatch::new().family(mono.clone())))
+        .button(hover(rule_offsets()));
+    let hovered = |theme: &ResolvedTheme| {
+        let label = theme.button.label(ButtonQuery::new(WidgetState::HOVER));
+        (label.family, label.centre_baseline, label.line_gap)
+    };
+    assert_eq!(
+        hovered(&patched([earlier.clone()])),
+        (mono, Some(RULE_OFFSETS.0), Some(RULE_OFFSETS.1))
+    );
+    assert_eq!(
+        hovered(&patched([
+            earlier,
+            ThemePatch::new().monospace_family("Patch Mono")
+        ])),
+        (Arc::from("Patch Mono"), None, None)
+    );
 }
