@@ -1088,8 +1088,9 @@ fn left_to_right_a_placed_table_ends_at_its_last_column(cx: &mut TestAppContext)
 const TITLES: [&str; 3] = ["mirror-title-0", "mirror-title-1", "mirror-title-2"];
 
 /// [`Three`]'s columns drawn through [`TableParts`]: column 0 sorted
-/// ascending where `sorted`, the column `selected` selected, each title
-/// telling the weight it is laid in.
+/// ascending where `sorted`, the column `selected` selected, as the
+/// table's `TableEvent::SelectColumn`, followed, tells it
+/// ([`parted_three_window`]), each title telling the weight it is laid in.
 struct PartedThree {
     parts: TableParts,
     sorted: bool,
@@ -1172,16 +1173,22 @@ impl TableSource for PartedThree {
     }
 }
 
+/// The table of a [`parted_three_window`].
+type PartedState = Entity<TableState<TableMirror<PartedThree>>>;
+
 /// A window under kde-breeze light, right to left where `rtl`, drawing
-/// [`PartedThree`] in a [`TablePlace`] 400 wide inside a [`TableLayer`];
-/// the titles' weights are told in `weights`.
+/// [`PartedThree`] in a [`TablePlace`] 400 wide inside a [`TableLayer`],
+/// and its table, whose `TableEvent::SelectColumn` the source follows
+/// ([`TableMirror::follow`]) into the column it marks selected; the
+/// titles' weights are told in `weights`.
 fn parted_three_window(
     cx: &mut TestAppContext,
     rtl: bool,
     sorted: bool,
-    selected: Option<usize>,
     weights: Rc<RefCell<[Option<gpui::FontWeight>; 3]>>,
-) -> &mut VisualTestContext {
+) -> (&mut VisualTestContext, PartedState) {
+    let held: Rc<RefCell<Option<PartedState>>> = Rc::default();
+    let kept = held.clone();
     let direction = if rtl {
         gpui_base::LayoutDirection::Rtl
     } else {
@@ -1199,11 +1206,12 @@ fn parted_three_window(
                 let source = PartedThree {
                     parts: source_parts,
                     sorted,
-                    selected,
+                    selected: None,
                     weights,
                 };
                 TableMirror::state(source, window, cx)
             });
+            *kept.borrow_mut() = Some(state.clone());
             let table = TableMirror::data_table(&state, cx).bordered(false);
             div()
                 .debug_selector(|| ROOM.into())
@@ -1213,9 +1221,22 @@ fn parted_three_window(
                 .into_any_element()
         }),
     );
+    let state = held.borrow().clone().expect("the table was drawn");
+    cx.update(|_, cx| {
+        cx.subscribe(&state, |state, event: &TableEvent, cx| {
+            state.update(cx, |table, cx| {
+                let followed = table.delegate_mut().follow(event, cx);
+                if let TableEvent::SelectColumn(col) = followed {
+                    table.delegate_mut().source_mut().selected = Some(col);
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    });
     redraw(cx);
     redraw(cx);
-    cx
+    (cx, state)
 }
 
 /// kde-breeze's list query of a table at `state`.
@@ -1298,7 +1319,7 @@ fn right_to_left_a_header_section_is_mirrored_one_pixel_in(base: &mut TestAppCon
     let width = cx_width(&r);
 
     let mut app = base.clone();
-    let cx = parted_three_window(&mut app, false, true, None, Rc::default());
+    let (cx, _) = parted_three_window(&mut app, false, true, Rc::default());
     let zero = column_box(cx, 0);
     let title = bounds(cx, TITLES[0]);
     let arrow = bounds(cx, "native-sort-arrow");
@@ -1318,7 +1339,7 @@ fn right_to_left_a_header_section_is_mirrored_one_pixel_in(base: &mut TestAppCon
     );
 
     let mut app = base.clone();
-    let cx = parted_three_window(&mut app, true, true, None, Rc::default());
+    let (cx, _) = parted_three_window(&mut app, true, true, Rc::default());
     let [zero, two] = [column_box(cx, 0), column_box(cx, 2)];
     let title = bounds(cx, TITLES[0]);
     let arrow = bounds(cx, "native-sort-arrow");
@@ -1365,8 +1386,10 @@ fn cx_width(r: &native_theme::ResolvedTheme) -> Pixels {
     }
 }
 
-/// The ruling's test 8 (K248): right to left the selected column's title,
-/// at the right, is laid in `list.header_label(SELECTED)`'s weight on
+/// The ruling's test 8 (K248): right to left the application's column 0
+/// selected in the table (`TableState::set_selected_col` at its laid place,
+/// [`TableMirror::column_at`]) and its event followed, its title, at the
+/// right, is laid in `list.header_label(SELECTED)`'s weight on
 /// `list.header(SELECTED)`'s fill, the others in the weight at rest.
 #[gpui::test]
 fn right_to_left_a_selected_columns_title_is_bold_at_its_place(cx: &mut TestAppContext) {
@@ -1385,7 +1408,20 @@ fn right_to_left_a_selected_columns_title_is_bold_at_its_place(cx: &mut TestAppC
         "list.header(SELECTED)",
     );
     let weights: Rc<RefCell<[Option<gpui::FontWeight>; 3]>> = Rc::default();
-    let cx = parted_three_window(cx, true, false, Some(0), weights.clone());
+    let (cx, state) = parted_three_window(cx, true, false, weights.clone());
+    assert_eq!(
+        *weights.borrow(),
+        [Some(rest); 3],
+        "nothing selected, the titles' weights"
+    );
+    cx.update(|_, cx| {
+        state.update(cx, |table, cx| {
+            let laid = table.delegate().column_at(0, cx);
+            table.set_selected_col(laid, cx);
+        })
+    });
+    redraw(cx);
+    redraw(cx);
     let room = bounds(cx, ROOM);
     let zero = column_box(cx, 0);
     assert_eq!(zero.right(), room.right(), "column 0 at the right");
