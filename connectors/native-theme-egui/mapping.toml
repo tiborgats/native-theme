@@ -4554,6 +4554,12 @@ note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has one grid colour;
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: table::Table, in a disabled Ui; egui has one column stroke and one row stroke, whether a table is enabled or not"
 
+["list.grid_line_after_last_column"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [list] says nothing of where the grid ends; whether a table's grid has a line at its last column's far edge (kde-more.md K256)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: table::Table draws the line where it is Some(true); egui_extras draws column lines between two columns alone, its own where unstated"
+
 ["list.grid_shown"]
 verdict = "scoped"
 sinks   = [
@@ -4633,6 +4639,12 @@ leaf    = "list.header_separator_color"
 verdict = "scoped"
 sinks   = [{ path = "visuals.table.header_stroke.color", scope = "list" }]
 note    = "the table's line under its header; the column line's share over the header cannot take this colour, since egui_extras draws one column_stroke through header and body (egui_extras-0.38.0/src/layout.rs:300-304), so native-theme-egui-widgets' table::Look::title draws the line between two titles per call, the column line kept out of a header that has it"
+
+["list.rows_end_at_last_column"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [list] says nothing of where the rows end; whether a table's rows, their fills and the lines between them end at the last column's far edge or run across the view (kde-more.md K256)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: table::Table lays them across the view where it is Some(false); egui_extras ends them at the last column, its own where unstated"
 
 ["list.header_rest(NONE).fill"]
 verdict  = "unmappable"

@@ -87,18 +87,24 @@ impl<'a> Table<'a> {
     /// Whether the table stands in a `ScrollArea` that scrolls across (`ScrollArea::horizontal`
     /// or `both`), which egui gives a widget no way to ask. From right to left a table wider
     /// than its view then overflows it at the right, inside the scroll area's content, where
-    /// scrolling reaches every column: in the table's first pass the area is scrolled to the
-    /// table's right edge, as Qt's view starts at its right edge (kde-more.md K246), and after
-    /// it kept as far from that edge as it was, in every pass, where a column is resized or the
-    /// view changes; without it such a table overflows the view at the left, which a scroll area
-    /// cannot reach. Taken only where the table stands in a `ScrollArea`. Unset, `false`.
+    /// scrolling reaches every column: in the table's first pass that lays its columns at their
+    /// own widths (not the pass egui_extras measures `Column::auto` ones in) the area is
+    /// scrolled to the table's right edge, as Qt's view starts at its right edge (kde-more.md
+    /// K246), and after it kept as far from that edge as it was, in every pass, where a column
+    /// is resized or the view changes, as far as the area can scroll: where it stands at its
+    /// start, the table's right edge moves in its place, and no room opens before the table.
+    /// Without it such a table overflows the view at the left, which a scroll area cannot
+    /// reach. Taken only where the table stands in a `ScrollArea`. Unset, `false`.
     ///
     /// The table scrolls the area by `Ui::scroll_with_delta`, at once, and egui keeps one such
     /// scroll a pass, which the first scroll area that scrolls across and ends after the table in
     /// that pass takes: one laid after the table inside the area round it, where there is such
     /// a one, and where the area round the table does not scroll across, the next one round it
     /// or after it that does. Another scroll asked by a delta in the same pass is made at once
-    /// too.
+    /// too. An `animated` area, egui's own, keeps the table's scroll as its target for the next
+    /// pass, which a wheel scroll the area takes in the same pass drops, and which a scroll the
+    /// area still moves towards (`Ui::scroll_to_rect` with an animation) takes on at that one's
+    /// pace: the table's right edge then moves for as long.
     pub fn in_horizontal_scroll_area(mut self, across: bool) -> Self {
         self.across = across;
         self
@@ -361,6 +367,9 @@ fn show_themed<R>(
         .data(|d| d.get_temp::<Option<egui::Rect>>(id.with("header")))
         .flatten();
     let table_before = ctx.data(|d| d.get_temp::<egui::Rect>(id.with("table")));
+    // how far the frame's inside stands right of its outer edge
+    let inset = frame.total_margin().left;
+    let across_id = keep.with("across");
     let slot = layers::Slot::take(ui);
     let ground = ui.painter().add(egui::Shape::Noop);
     let shown = frame.show(ui, |ui| {
@@ -406,6 +415,14 @@ fn show_themed<R>(
         if lined {
             table.column_stroke.color = egui::Color32::TRANSPARENT;
         }
+        // where the rows run across the view (`list.rows_end_at_last_column` `Some(false)`) the
+        // lines between them are the table's own ([`Look::finish_rows`]): egui_extras draws its
+        // own in no colour, the gap's width kept
+        let row_line = table.row_stroke;
+        let rows_across = r.list.rows_end_at_last_column == Some(false);
+        if rows_across {
+            table.row_stroke.color = egui::Color32::TRANSPARENT;
+        }
         // egui_extras draws the resize lines after the body from these two of the table's `Ui`
         // (`Ui::resize_line_stroke`): the splitter's, given back to the cells by `body` and
         // `title`
@@ -446,36 +463,51 @@ fn show_themed<R>(
         // right. In a scroll area that scrolls across it overflows at the right, where scrolling
         // reaches it, laid from the room's left: in a pass its overflow changes in, as much
         // further left as it grew by, and as long as the area has not made the scroll the table
-        // asked for it, so that its right edge holds in every pass; in its first pass from the
-        // room's left, the area scrolled to its right edge after
+        // asked for it, so that its right edge holds in every pass; but no further right than
+        // the room its columns leave in the view or the area can still scroll left by, its
+        // offset, so that no room opens before it where the area stands at its start: its right
+        // edge moves left in place of the area, which is asked that much less; that bound never
+        // lays it left of its room, into what stands before it in the area; in its first pass
+        // at its columns' own widths from the room's left, the area scrolled to its right edge
+        // after
         // ([`Table::in_horizontal_scroll_area`])
         let rest_id = keep.with("rest");
         let kept_rest = ctx
             .data(|d| d.get_temp::<(f32, f32)>(rest_id))
             .filter(|_| !turned);
-        let across_id = keep.with("across");
         let seen = ui.clip_rect().left() - room.left();
         let scrolled = ctx
             .data(|d| d.get_temp::<Scrolled>(across_id))
             .filter(|_| across && !turned);
         let unmade = scrolled.and_then(|scrolled| scrolled.unmade(seen));
-        let rest = grown
+        // the area's offset, at least: how far the view's left edge stands right of the frame's
+        // outer one, which the area's content begins at or right of
+        let reach = seen + inset;
+        // where the columns are laid from the room's left, and how much less far right than
+        // their right edge would hold at
+        let laid_at = grown
             .and_then(|grown| match kept_rest {
-                Some((rest, view)) if across => {
-                    let mut rest = rest.max(0.0) + room.width() - view - grown;
+                Some((rest, view)) if across && scrolled.is_some() => {
+                    let free = rest + room.width() - view - grown;
+                    let mut held = rest.max(0.0) + room.width() - view - grown;
                     if let Some(unmade) = unmade {
-                        rest -= unmade;
+                        held -= unmade;
                     }
-                    Some(rest)
+                    let shift = held.min(free.max(reach).max(0.0));
+                    Some((shift, held - shift))
                 }
-                Some((rest, view)) => Some(rest + room.width() - view - grown),
-                None if across => None,
-                None => Some(-grown),
+                // the first pass at the columns' own widths, after a pass egui_extras measured
+                // them in or none
+                _ if across => None,
+                Some((rest, view)) => Some((rest + room.width() - view - grown, 0.0)),
+                None => Some((-grown, 0.0)),
             })
-            .filter(|rest| rest.is_finite() && *rest < room.width());
+            .filter(|(rest, cut)| rest.is_finite() && cut.is_finite() && *rest < room.width());
         let mut inside = room;
-        if let Some(rest) = rest {
+        let mut cut = 0.0;
+        if let Some((rest, short)) = laid_at {
             inside.min.x += rest;
+            cut = short;
         }
         let look = Look {
             measure: ui.painter().clone(),
@@ -484,7 +516,9 @@ fn show_themed<R>(
             width: room.width(),
             inside,
             open_right: !rtl || across,
-            header_before,
+            corners: to_corner_radius(egui::CornerRadius::ZERO, inner),
+            sticks_out: Cell::new(0.0),
+            titles: RefCell::new(Vec::new()),
             pending: RefCell::new(Vec::new()),
             body_painter: RefCell::new(None),
             #[cfg(test)]
@@ -504,6 +538,7 @@ fn show_themed<R>(
             lines: RefCell::new(Vec::new()),
             bar: Cell::new(0.0),
             column,
+            row_line,
             rtl,
             shifted: inside.left() > room.left(),
             current: Cell::new(None),
@@ -531,9 +566,12 @@ fn show_themed<R>(
         });
         let out = laid_out.inner;
         let mut span = None;
+        // whether egui_extras measured its columns in this pass, at widths not yet theirs
+        let mut sizing = false;
         if let Some(mut sizes) = look.sizes.take() {
             if let Some(laid) = look.laid.take() {
                 span = Some(laid.span(column.width));
+                sizing = laid.sizing;
                 // the handles reach from the header's top to the last row's bottom, or the
                 // view's, as egui_extras' lines do
                 let bottom = look
@@ -544,12 +582,10 @@ fn show_themed<R>(
                     .fold(laid.top, f32::max)
                     .min(laid_out.response.rect.bottom());
                 let rows = egui::Rangef::new(inside.top(), bottom);
-                // the grid ends at the last column's far edge, where Breeze draws its line as on
-                // every column's (each column's right edge, from right to left its left edge),
-                // across the rows only, where the theme says so
-                // (`list.grid_line_after_last_column`; kde-more.md K256: kde-breeze's);
-                // egui_extras draws only those between two columns, which a theme that states
-                // none keeps
+                // where the theme says so (`list.grid_line_after_last_column`), the grid has a
+                // line at the last column's far edge as on every column's (each column's right
+                // edge, from right to left its left edge), across the rows only, as Breeze's
+                // (kde-more.md K256); unstated, egui_extras' own: only those between two columns
                 let far = if rtl {
                     laid.left - 0.5 * column.width
                 } else {
@@ -621,11 +657,11 @@ fn show_themed<R>(
             header_rest(ui, r, header, look.bar.get(), inner);
         }
         // the room the columns leave in the view, which the next pass lays them right of, less
-        // where they overflow it, with a header or without; none known while neither the body nor
-        // the header's cells have answered in a pass yet
-        // the header's width the cells answered with is the last pass's: from right to left the
-        // columns' own of this pass, and their right edge no further than the view's
-        let mut first_over = false;
+        // where they overflow it, with a header or without; none known where neither the body
+        // nor the header has a cell: the columns' width as the body lays them, else the header's
+        // as its cells were laid, both this pass's, and their right edge no further than the
+        // view's
+        let mut first_over = None;
         if let Some(wide) = span.or_else(|| look.header.get().map(|header| header.width())) {
             let free =
                 ui.min_rect().right().min(room.right()) - look.bar.get() - room.left() - wide;
@@ -641,32 +677,44 @@ fn show_themed<R>(
             // in a scroll area that scrolls across the table overflows at the right: the area
             // is scrolled by as much as the overflow grew, as much as the columns were laid
             // further left for it, so that it stays as far from the table's right edge as it
-            // was; in the first pass, where no overflow was kept, to the table's right edge
+            // was, less to the left by what they were laid short of that; in the first pass at
+            // the columns' own widths, where no overflow was kept, to the table's right edge
             if rtl && across && free.is_finite() {
                 let over = (-free).max(0.0);
-                let next = match scrolled {
+                match scrolled {
                     Some(was) => {
-                        let asked = over - was.over;
+                        let asked = over - was.over + cut;
                         if asked != 0.0 {
                             scroll_across(ui, asked);
                         }
-                        was.then(over, unmade, asked, seen)
+                        let next = was.then(over, unmade, asked, seen);
+                        ctx.data_mut(|d| d.insert_temp(across_id, next));
                     }
-                    None => {
-                        first_over = true;
-                        Scrolled::first(over, seen)
-                    }
-                };
-                ctx.data_mut(|d| d.insert_temp(across_id, next));
+                    // kept once the frame is laid, with the scroll asked then; not in a pass
+                    // egui_extras measures its columns in, which the next lays at other widths
+                    None if sizing => {}
+                    None => first_over = Some((over, seen)),
+                }
             }
         }
         // the lines between titles over the column lines egui_extras draws after the body
         for (rect, colour) in look.lines.take() {
             painter.rect_filled(rect, egui::CornerRadius::ZERO, colour);
         }
+        // where the theme says a table's rows run across the view
+        // (`list.rows_end_at_last_column` `Some(false)`), their fills and the lines between them
+        // reach across the table's own rectangle, from the room's left to the vertical bar, as
+        // far as the table's `Ui` shows; else, and unstated, egui_extras' own: they end at the
+        // last column's far edge (kde-more.md K256)
+        let view = rows_across.then(|| {
+            let table = ui.min_rect();
+            let across = egui::Rangef::new(table.left(), table.right() - look.bar.get());
+            across.intersection(ui.clip_rect().x_range())
+        });
+        look.finish_titles(ui.min_rect());
         // the rows' fills, now that the table's own rectangle is known: with
         // `TableBuilder::edge_margin` off the edge cells' margins stick out of it
-        look.finish_rows(r, ui.min_rect());
+        look.finish_rows(r, ui.min_rect(), view);
         let table = ui.min_rect();
         if own_focus {
             let top = egui::Rect::from_x_y_ranges(table.x_range(), table.top()..=table.top());
@@ -683,10 +731,17 @@ fn show_themed<R>(
     let (out, selected, header, table, first_over) = shown.inner;
     let rect = shown.response.rect;
     // from right to left a view starts at its right edge (kde-more.md K246): in the first pass
-    // the area is scrolled by as much as the frame's right edge stands past the view's, its clip
+    // at the columns' own widths the area is scrolled by as much as the frame's right edge
+    // stands past the view's, its clip, and that kept as asked, so that the next pass, which an
+    // `animated` area lays at the offset before, is laid as far further left
     let past = rect.right() - ui.clip_rect().right();
-    if first_over && past > 0.0 {
-        scroll_across(ui, past);
+    if let Some((over, seen)) = first_over {
+        let asked = (past > 0.0).then_some(past);
+        if let Some(by) = asked {
+            scroll_across(ui, by);
+        }
+        let first = Scrolled::first(over, asked, seen);
+        ctx.data_mut(|d| d.insert_temp(across_id, first));
     }
     let end = under_line(&part);
     let drawn = layers::Drawn::framed(rect, &painted).filled_to(end);
@@ -732,12 +787,12 @@ struct Scrolled {
 }
 
 impl Scrolled {
-    /// The first pass's: the overflow `over`, the view's left edge `seen` right of the room's,
-    /// no scroll asked.
-    fn first(over: f32, seen: f32) -> Self {
+    /// The first pass's: the overflow `over`, the scroll to the table's right edge `asked` where
+    /// one was, the view's left edge `seen` right of the room's.
+    fn first(over: f32, asked: Option<f32>, seen: f32) -> Self {
         Self {
             over,
-            unmade: None,
+            unmade: asked.map(|asked| (asked, UNMADE_PASSES)),
             seen,
         }
     }
@@ -767,6 +822,12 @@ impl Scrolled {
     }
 }
 
+/// `clip` widened across `x`.
+fn widen(clip: &mut egui::Rect, x: egui::Rangef) {
+    clip.min.x = clip.min.x.min(x.min);
+    clip.max.x = clip.max.x.max(x.max);
+}
+
 /// Scrolls the scroll area round `ui` that scrolls across by `by` further to the right, at once,
 /// as the area ends this pass (`Ui::scroll_with_delta_animation`), and asks for the next pass,
 /// which is laid at the new offset.
@@ -783,7 +844,7 @@ fn scroll_across(ui: &egui::Ui, by: f32) {
 /// separator before it.
 fn header_rest(ui: &egui::Ui, r: &ResolvedTheme, header: egui::Rect, bar: f32, radius: f32) {
     if !header.is_finite() {
-        // a header whose cells have answered in no pass yet
+        // a header laid in no rectangle
         return;
     }
     let table = ui.min_rect();
@@ -1142,6 +1203,9 @@ pub struct Look {
     /// The scope's line between two columns, which `body` gives the rows back where the
     /// header's share is the line between two titles.
     column: egui::Stroke,
+    /// The scope's line between two rows, which [`Look::finish_rows`] draws itself where they
+    /// run across the view.
+    row_line: egui::Stroke,
     /// The table `Ui`'s painter, which lays out a title to measure it.
     measure: egui::Painter,
     /// The font of a label in the table's `Ui`: a title's without an atlas.
@@ -1157,8 +1221,15 @@ pub struct Look {
     /// ([`Table::in_horizontal_scroll_area`]). Its titles are then not cut at the right of
     /// [`Look::inside`], but by their cells and the scroll area.
     open_right: bool,
-    /// The header's rectangle the table's last pass drew: its right edge is the last title's.
-    header_before: Option<egui::Rect>,
+    /// The table's own corners inside the frame, which a section meeting the table's top right
+    /// corner takes this pass ([`Look::finish_titles`]).
+    corners: egui::CornerRadius,
+    /// How far the last column's cell sticks out of [`Look::inside`] at the right, which
+    /// egui_extras trims from its fills: its right margin with `TableBuilder::edge_margin` off,
+    /// as the first title laid this pass tells, else 0.
+    sticks_out: Cell<f32>,
+    /// The titles laid this pass, drawn once the table's rectangle is known.
+    titles: RefCell<Vec<Titled>>,
     /// The rows drawn this pass, filled once the table's rectangle is known.
     pending: RefCell<Vec<Pending>>,
     /// The body's painter, which the rows' fills are set in.
@@ -1198,6 +1269,27 @@ fn widgets_on(widgets: &egui::WidgetRects, layer: egui::LayerId) -> &[egui::Widg
         .unwrap_or_default()
 }
 
+/// The rectangle of a row's cells as this pass laid them: the widgets added on `layer` from the
+/// `before`th on that share the parent of `first`, the row's first cell, each cell's `Ui` dropped
+/// and its rectangle this pass's, where a cell's response holds the last pass's (`Ui::response`);
+/// none where `first` is not among them.
+fn laid_cells(
+    ctx: &egui::Context,
+    layer: egui::LayerId,
+    before: usize,
+    first: egui::Id,
+) -> Option<egui::Rect> {
+    ctx.viewport(|v| {
+        let added = widgets_on(&v.this_pass.widgets, layer).get(before..)?;
+        let parent = added.iter().find(|widget| widget.id == first)?.parent_id;
+        added
+            .iter()
+            .filter(|widget| widget.parent_id == parent)
+            .map(|widget| widget.rect)
+            .reduce(egui::Rect::union)
+    })
+}
+
 /// `layout` mirrored: from right to left where it runs from left to right and the other way, its
 /// widgets at its right where they stood at its left.
 fn mirrored_layout(layout: egui::Layout) -> egui::Layout {
@@ -1225,10 +1317,29 @@ fn mirrored_layout(layout: egui::Layout) -> egui::Layout {
     mirrored
 }
 
+/// A title whose section, label and arrow wait for the table's rectangle ([`Look::finish_titles`]):
+/// its reserved shapes, one for each it draws, its cell's outer rectangle, its section's fill,
+/// how far the section goes under the line under the header less than its box, whether it is
+/// the leftmost, the query of its parts, its label's colour, its text and its sort.
+struct Titled {
+    slots: Vec<egui::layers::ShapeIdx>,
+    outer: egui::Rect,
+    fill: egui::Color32,
+    under: f32,
+    leftmost: bool,
+    query: ListQuery,
+    colour: egui::Color32,
+    text: String,
+    sorted: Option<Sort>,
+}
+
 /// A body row whose fills wait for the table's rectangle: its reserved shape, its cells'
-/// rectangle, the query of its parts, and whether it is striped, selected and hovered.
+/// rectangle as this pass laid them ([`laid_cells`]), the query of its parts, and whether it is
+/// striped, selected and hovered.
 struct Pending {
     slot: egui::layers::ShapeIdx,
+    /// The shape reserved for the line above the row ([`Look::finish_rows`]).
+    line: egui::layers::ShapeIdx,
     rect: egui::Rect,
     query: ListQuery,
     striped: bool,
@@ -1247,7 +1358,9 @@ impl Look {
             width: ui.available_rect_before_wrap().width(),
             inside: ui.available_rect_before_wrap(),
             open_right: true,
-            header_before: None,
+            corners: v.table.corner_radius,
+            sticks_out: Cell::new(0.0),
+            titles: RefCell::new(Vec::new()),
             pending: RefCell::new(Vec::new()),
             body_painter: RefCell::new(None),
             #[cfg(test)]
@@ -1267,6 +1380,7 @@ impl Look {
             lines: RefCell::new(Vec::new()),
             bar: Cell::new(0.0),
             column: v.table.column_stroke,
+            row_line: v.table.row_stroke,
             rtl: false,
             shifted: false,
             current: Cell::new(None),
@@ -1481,6 +1595,8 @@ impl Look {
         let caller = self.caller;
         let theme = themed.theme();
         let width = self.title_width(text, sorted);
+        let mut outer = egui::Rect::NOTHING;
+        let mut margin = egui::Margin::ZERO;
         let (_, response) = row.col(|ui| {
             let widgets = &mut ui.visuals_mut().widgets;
             (widgets.hovered.fg_stroke, widgets.active.fg_stroke) = caller;
@@ -1488,30 +1604,57 @@ impl Look {
             self.title_strokes
                 .borrow_mut()
                 .push((widgets.hovered.fg_stroke, widgets.active.fg_stroke));
+            margin = ui.visuals().table.cell_margin;
+            let inner = ui.max_rect();
+            let room = egui::Rect::from_min_max(
+                egui::pos2(
+                    inner.left() - f32::from(margin.left),
+                    inner.top() - f32::from(margin.top),
+                ),
+                egui::pos2(
+                    inner.right() + f32::from(margin.right),
+                    inner.bottom() + f32::from(margin.bottom),
+                ),
+            );
             let height = ui.available_height();
             let _ = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
+            outer = room.union(ui.min_rect());
         });
+        // the first cell laid begins at the table's room, which with `TableBuilder::edge_margin`
+        // off egui_extras widens by the edge cells' margins (`new_table_ui`)
+        if leftmost && outer.left() < self.inside.left() - 0.5 {
+            self.sticks_out.set(f32::from(margin.right));
+        }
         if let Some(r) = theme {
-            self.paint_title(r, themed, (&response, leftmost, first), text, sorted);
+            self.paint_title(
+                r,
+                themed,
+                (&response, outer),
+                (leftmost, first),
+                text,
+                sorted,
+            );
         }
         speak_title(&response, text, sorted);
         response
     }
 
-    /// The title's section, label and arrow, painted once its cell answered with `response`,
-    /// over the header's fill egui_extras paints as it adds the cell; and its line, but for the
-    /// `first` column's. A `leftmost` section takes the table's top left corner. From right to
-    /// left its label and arrow are the mirror image of their places from left to right, its
-    /// line at its right.
+    /// The title's section, label and arrow, painted once its cell answered with `response`, in
+    /// the cell's `outer` rectangle as this pass laid it (the response's is the last pass's, a
+    /// pass behind while the table moves), over the header's fill egui_extras paints as it adds
+    /// the cell, in shapes reserved now and set once the table is laid
+    /// ([`Look::finish_titles`]); and its line, but for the `first` column's. A `leftmost` section takes the
+    /// table's top left corner. From right to left its label and arrow are the mirror image of
+    /// their places from left to right, its line at its right.
     fn paint_title(
         &self,
         r: &ResolvedTheme,
         themed: &Themed,
-        (response, leftmost, first): (&egui::Response, bool, bool),
+        (response, outer): (&egui::Response, egui::Rect),
+        (leftmost, first): (bool, bool),
         text: &str,
         sorted: Option<Sort>,
     ) {
-        let outer = response.rect;
         self.header
             .set(Some(self.header.get().map_or(outer, |h| h.union(outer))));
         let mut state = WidgetState::NONE;
@@ -1533,7 +1676,6 @@ impl Look {
         let q = query(state, false);
         let part = r.list.header(q);
         let colour = reads::text_color_of(&r.list.header_label(q)).unwrap_or(themed.text);
-        let mut shapes = Vec::new();
         // a section without a fill of its own state shows the header's under it
         let section = |state| {
             let part = r.list.header(query(state, false));
@@ -1551,36 +1693,136 @@ impl Look {
         let ((fill, _), _) = motion::shown(&themed.ctx, key, r, parts, state, section);
         // the section's box holds the line under the header, which egui_extras draws after the
         // titles: the fill goes under it as far as the part's line says (kde-more.md K218:
-        // kde-breeze's lies over the section's own fill)
-        let line = themed.header_line;
-        let boxed =
-            egui::Rect::from_min_max(outer.min, egui::pos2(outer.right(), outer.bottom() + line));
-        if fill != egui::Color32::TRANSPARENT {
-            let filled = egui::Rect::from_min_max(
-                boxed.min,
-                egui::pos2(
-                    boxed.right(),
-                    boxed.bottom() - under_side_line(&part) * line,
-                ),
-            );
-            // the table's own corners where the section meets them (egui_extras rounds the
-            // header's fill so, `StripLayout::add`): the last title ends where the header the
-            // table's last pass drew ended
-            let last = self
-                .header_before
-                .is_some_and(|h| outer.right() >= h.right() - 0.5);
-            let corners = egui::CornerRadius {
-                nw: if leftmost && !self.shifted {
-                    themed.corners.nw
-                } else {
-                    0
-                },
-                ne: if last { themed.corners.ne } else { 0 },
-                sw: 0,
-                se: 0,
+        // kde-breeze's lies over the section's own fill); drawn once the table is laid
+        // ([`Look::finish_titles`]), in shapes reserved here, over the header's fill
+        self.titles.borrow_mut().push(Titled {
+            // the section where it has a fill, the arrow where it is sorted, the label
+            slots: [
+                fill != egui::Color32::TRANSPARENT,
+                sorted.and_then(|s| turn_of(r, s)).is_some(),
+                true,
+            ]
+            .into_iter()
+            .filter(|&drawn| drawn)
+            .map(|_| themed.painter.add(egui::Shape::Noop))
+            .collect(),
+            outer,
+            fill,
+            under: under_side_line(&part) * themed.header_line,
+            leftmost,
+            query: q,
+            colour,
+            text: text.to_owned(),
+            sorted,
+        });
+        if !first
+            && let Some(width) = themed.separator
+            && let Some(fill) = reads::fill_of(
+                &r.list.header_separator(q),
+                "list.header_separator(NONE).fill",
+            )
+            .ok()
+            .flatten()
+        {
+            // the title before stands at its left, from right to left at its right
+            let x = if self.rtl {
+                outer.right()..=outer.right() + width
+            } else {
+                outer.left() - width..=outer.left()
             };
-            shapes.push(egui::Shape::rect_filled(filled, corners, fill));
+            let line = egui::Rect::from_x_y_ranges(x, outer.y_range());
+            self.lines.borrow_mut().push((line, fill));
         }
+    }
+
+    /// The sections, labels and arrows of this pass's titles ([`Look::paint_title`]), in the
+    /// shapes they reserved, once the table is laid, `table` its own rectangle. The last title
+    /// laid, the rightmost, ends less what its cell sticks out of the table at the right, as
+    /// egui_extras trims the last column's fills (`StripLayout::add`), and its section takes the
+    /// table's top right corner where its cell reaches the table's right edge. Each is cut to its
+    /// cell and the line under it, as a cell's own painter would cut it to the cell
+    /// (`StripLayout::cell`), and to the room inside the frame at the left and above, and at the
+    /// right where the table cannot overflow there: the section over the header's fill, the label
+    /// and the arrow over it.
+    fn finish_titles(&self, table: egui::Rect) {
+        let titles = self.titles.take();
+        let Some((themed, r)) = self
+            .themed
+            .as_ref()
+            .and_then(|themed| themed.theme().map(|r| (themed, r)))
+        else {
+            return;
+        };
+        let count = titles.len();
+        let line = themed.header_line;
+        let right = if self.open_right {
+            f32::INFINITY
+        } else {
+            self.inside.right()
+        };
+        let inside = egui::Rect::from_x_y_ranges(
+            self.inside.left()..=right,
+            self.inside.top()..=f32::INFINITY,
+        );
+        for (index, title) in titles.into_iter().enumerate() {
+            let last = count.checked_sub(1) == Some(index);
+            let outer = title.outer;
+            let end = if last {
+                outer.right() - self.sticks_out.get()
+            } else {
+                outer.right()
+            };
+            let boxed = egui::Rect::from_min_max(outer.min, egui::pos2(end, outer.bottom() + line));
+            let mut shapes = Vec::new();
+            if title.fill != egui::Color32::TRANSPARENT {
+                let filled = egui::Rect::from_min_max(
+                    boxed.min,
+                    egui::pos2(boxed.right(), boxed.bottom() - title.under),
+                );
+                // the table's own corners where the section meets them (egui_extras rounds the
+                // header's fill so, `StripLayout::add`)
+                let corners = egui::CornerRadius {
+                    nw: if title.leftmost && !self.shifted {
+                        themed.corners.nw
+                    } else {
+                        0
+                    },
+                    ne: if last && outer.right() >= table.right() - 0.5 {
+                        self.corners.ne
+                    } else {
+                        0
+                    },
+                    sw: 0,
+                    se: 0,
+                };
+                shapes.push(egui::Shape::rect_filled(filled, corners, title.fill));
+            }
+            // the label and the arrow laid inside the section as it shows
+            let shown = egui::Rect::from_min_max(outer.min, egui::pos2(end, outer.bottom()));
+            shapes.extend(self.title_shapes(r, themed, shown, &title));
+            let clip = boxed
+                .intersect(themed.painter.clip_rect())
+                .intersect(inside);
+            let painter = themed.painter.with_clip_rect(clip);
+            // each its own shape, as a cell's painter adds them
+            for (slot, shape) in title.slots.into_iter().zip(shapes) {
+                painter.set(slot, shape);
+            }
+        }
+    }
+
+    /// `title`'s label and arrow, laid in `outer` by `list.header`'s padding from its edges on
+    /// all four sides ([`Look::title`]); from right to left the mirror image of their places
+    /// from left to right.
+    fn title_shapes(
+        &self,
+        r: &ResolvedTheme,
+        themed: &Themed,
+        outer: egui::Rect,
+        title: &Titled,
+    ) -> Vec<egui::Shape> {
+        let (q, colour) = (title.query, title.colour);
+        let part = r.list.header(q);
         let [top, right, bottom, left] = native_theme_egui::padding_of(&part);
         // from right to left the theme states the sides for the mirror image, which is laid
         // from the left here with them swapped, then mirrored
@@ -1608,11 +1850,11 @@ impl Look {
         };
         let galley = themed
             .painter
-            .layout_no_wrap(text.to_string(), font, colour);
+            .layout_no_wrap(title.text.clone(), font, colour);
         let size = galley.size();
         let mut room = content.x_range();
         let mut over = Vec::new();
-        if let Some(turn) = sorted.and_then(|s| turn_of(r, s)) {
+        if let Some(turn) = title.sorted.and_then(|s| turn_of(r, s)) {
             let side = themed.arrow_size.unwrap_or(themed.icon_width);
             let arrow = egui::Rect::from_center_size(
                 egui::pos2(content.right() - 0.5 * side, content.center().y),
@@ -1650,44 +1892,7 @@ impl Look {
                 }
             }
         }
-        // cut to the cell and the line under it, as a cell's own painter would cut it to the cell
-        // (`StripLayout::cell`), and to the room inside the frame at the left and above, and at
-        // the right where the table cannot overflow there: the section over the header's fill,
-        // the label and the arrow over it
-        let right = if self.open_right {
-            f32::INFINITY
-        } else {
-            self.inside.right()
-        };
-        let inside = egui::Rect::from_x_y_ranges(
-            self.inside.left()..=right,
-            self.inside.top()..=f32::INFINITY,
-        );
-        let clip = boxed
-            .intersect(themed.painter.clip_rect())
-            .intersect(inside);
-        let painter = themed.painter.with_clip_rect(clip);
-        for shape in shapes.into_iter().chain(over) {
-            painter.add(shape);
-        }
-        if !first
-            && let Some(width) = themed.separator
-            && let Some(fill) = reads::fill_of(
-                &r.list.header_separator(q),
-                "list.header_separator(NONE).fill",
-            )
-            .ok()
-            .flatten()
-        {
-            // the title before stands at its left, from right to left at its right
-            let x = if self.rtl {
-                outer.right()..=outer.right() + width
-            } else {
-                outer.left() - width..=outer.left()
-            };
-            let line = egui::Rect::from_x_y_ranges(x, outer.y_range());
-            self.lines.borrow_mut().push((line, fill));
-        }
+        over
     }
 
     /// The body's [`Rows`], called once, before the first row: gives the rows the scope's line
@@ -1763,14 +1968,44 @@ impl Look {
 
     /// The fills of the rows drawn this pass, in the slots they reserved, each row's cells cut
     /// to `table`, the table's own rectangle, as egui_extras trims the edge cells' fills with
-    /// `TableBuilder::edge_margin` off (`StripLayout::add`).
-    fn finish_rows(&self, r: &ResolvedTheme, table: egui::Rect) {
+    /// `TableBuilder::edge_margin` off (`StripLayout::add`); where given, each across `view` too,
+    /// and in the gap between two of them that follow each other the line egui_extras draws there
+    /// (`TableStyle::row_stroke`, which it draws in no colour then), across `view`, each one's
+    /// clip widened to it.
+    fn finish_rows(&self, r: &ResolvedTheme, table: egui::Rect, view: Option<egui::Rangef>) {
         let Some(painter) = self.body_painter.take() else {
             return;
         };
+        let widened = |slot| {
+            if let Some(view) = view {
+                painter.ctx().graphics_mut(|graphics| {
+                    let list = graphics.entry(painter.layer_id());
+                    list.mutate_shape(slot, |drawn| widen(&mut drawn.clip_rect, view));
+                });
+            }
+        };
+        let mut above: Option<egui::Rect> = None;
         for row in self.pending.take() {
-            let shapes = self.row_shapes(r, &row, row.rect.intersect(table));
+            let mut rect = row.rect;
+            if let Some(view) = view {
+                rect.min.x = rect.min.x.min(view.min);
+                rect.max.x = rect.max.x.max(view.max);
+            }
+            let shapes = self.row_shapes(r, &row, rect.intersect(table));
             painter.set(row.slot, egui::Shape::Vec(shapes));
+            widened(row.slot);
+            let width = self.row_line.width;
+            if let Some(view) = view
+                && !self.row_line.is_empty()
+                && let Some(above) = above
+                && (row.rect.top() - above.bottom() - width).abs() < 0.5
+            {
+                // as egui_extras lays it (`StripLayout::add_row_line`)
+                let y = above.bottom() + 0.5 * width;
+                painter.set(row.line, egui::Shape::hline(view, y, self.row_line));
+                widened(row.line);
+            }
+            above = Some(row.rect);
         }
     }
 
@@ -1940,8 +2175,12 @@ impl Rows<'_> {
         add: impl FnOnce(&mut TableRow<'_, '_>),
     ) -> egui::Response {
         let slot = self.painter.add(egui::Shape::Noop);
+        let line = self.painter.add(egui::Shape::Noop);
         // the odd rows: the second, the fourth and so on
         let striped = self.look.striped && row.index() & 1 == 1;
+        let ctx = self.painter.ctx();
+        let layer = self.painter.layer_id();
+        let before = ctx.viewport(|v| widgets_on(&v.this_pass.widgets, layer).len());
         row.set_selected(selected);
         add(&mut row);
         if row.col_index() == 0 {
@@ -1952,6 +2191,7 @@ impl Rows<'_> {
             let _ = row.col(|_| {});
         }
         let response = row.response();
+        let laid = laid_cells(ctx, layer, before, response.id).unwrap_or(response.rect);
         if selected {
             self.look.selected.set(true);
         }
@@ -1989,7 +2229,8 @@ impl Rows<'_> {
         }
         self.look.pending.borrow_mut().push(Pending {
             slot,
-            rect: response.rect,
+            line,
+            rect: laid,
             query: query(state, striped),
             striped,
             selected,

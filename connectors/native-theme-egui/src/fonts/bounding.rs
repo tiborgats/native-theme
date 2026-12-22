@@ -124,11 +124,14 @@ pub fn bounding_width(
 /// (`native_theme::fonts::qt_strip_mnemonics`), and the rest shaped and measured as
 /// [`bounding_width`] says, by the core's `native_theme::fonts::qt_natural_width`: the sum of the
 /// glyphs' advances, every space counted, trailing ones too, and the last glyph's overhang past
-/// its own advance, none where the text ends in white space, rounded up to a whole pixel (the
-/// core's documentation says how).
+/// its own advance, none where the text left ends in white space as Qt counts it
+/// (`native_theme::fonts::qt_is_space`), rounded up to a whole pixel (the core's documentation
+/// says how). The text's end is the core's `native_theme::fonts::qt_text_end` of the text left.
 ///
 /// `None` where [`bounding_width`] would give none for the text left, and where the core's
-/// `qt_natural_width` refuses it: its last glyph a mark.
+/// `qt_natural_width` refuses it: the text left ends in a character that joins the one before
+/// it (a combining mark, U+200D), or in one where Qt ends the line (U+000A, U+2028), its last
+/// glyph a mark.
 pub fn natural_width(
     defs: &FontDefinitions,
     font: &egui::FontId,
@@ -138,9 +141,8 @@ pub fn natural_width(
     let data = heading(defs, font)?;
     let shown = native_theme::fonts::qt_strip_mnemonics(text);
     let glyphs = shaped_as_qt(data, &shown)?;
-    // white space as Rust counts it, until the core counts it as Qt does (core round 9)
-    let ends_in_white_space = shown.chars().next_back().is_some_and(char::is_whitespace);
-    let width = kept(data)?.qt_natural_width(font.size, scale, glyphs, ends_in_white_space)?;
+    let last = native_theme::fonts::qt_text_end(&shown);
+    let width = kept(data)?.qt_natural_width(font.size, scale, glyphs, last)?;
     // a text's width in pixels lies far inside f32's exact integers
     Some(width as f32)
 }
@@ -289,23 +291,25 @@ mod runs {
         let data = heading(&defs, &font).ok_or("no face")?;
         let face = kept(data).ok_or("not measured in")?;
         let language = native_theme::fonts::qt_shaping_language();
-        for (written, shown) in [
-            ("&File", "File"),
-            ("E&xit", "Exit"),
-            ("Save && Close", "Save & Close"),
-            ("Trailing&", "Trailing"),
+        for (written, shown, last) in [
+            ("&File", "File", 'e'),
+            ("E&xit", "Exit", 't'),
+            ("Save && Close", "Save & Close", 'e'),
+            ("Trailing&", "Trailing", 'g'),
+            ("&Spaced ", "Spaced ", ' '),
+            // a no-break space is no white space to Qt: its overhang counts (K263)
+            ("&Kept\u{a0}", "Kept\u{a0}", '\u{a0}'),
         ] {
             let glyphs = shaped(data, shown, language).ok_or("not shaped")?;
-            let width = face.qt_natural_width(font.size, 1.25, glyphs, false);
+            let width = face.qt_natural_width(font.size, 1.25, glyphs, Some(last));
             assert!(width.is_some(), "{shown:?}");
             assert_eq!(natural(written), width.map(|w| w as f32), "{written:?}");
         }
         assert_eq!(natural(""), Some(0.0));
         assert_eq!(natural("&"), Some(0.0));
+        // a text ending in a character that joins the one before it (fonts::qt_text_end)
+        assert_eq!(natural("e\u{301}"), None);
         assert!(natural("Wolf ") > natural("Wolf"));
-        let glyphs = shaped(data, "Wolf ", language).ok_or("not shaped")?;
-        let width = face.qt_natural_width(font.size, 1.25, glyphs, true);
-        assert_eq!(natural("Wolf "), width.map(|w| w as f32));
         Ok(())
     }
 
@@ -349,6 +353,8 @@ mod runs {
             );
             return Ok(());
         }
+        // Qt's BCP 47 name of sr_RS, the language alone, the territory and the script being its
+        // likely ones (core round 9)
         assert_eq!(native_theme::fonts::qt_shaping_language(), "sr");
         let defs = FontDefinitions::default();
         let data = heading(&defs, &egui::FontId::proportional(13.0)).ok_or("no face")?;
@@ -369,8 +375,8 @@ mod runs {
                     width.map(|w| w as f32)
                 };
                 let natural = |glyphs: &[ShapedGlyph]| {
-                    let width =
-                        face.qt_natural_width(font.size, scale, glyphs.iter().copied(), false);
+                    let glyphs = glyphs.iter().copied();
+                    let width = face.qt_natural_width(font.size, scale, glyphs, Some('б'));
                     width.map(|w| w as f32)
                 };
                 assert!(bounding(&local).is_some(), "{size} px at {scale}");

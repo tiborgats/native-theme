@@ -225,9 +225,12 @@ the view the focus, unless `.focused(..)` leaves that to the application:
   (K246), the table keeping its width, which goes on where the reading
   direction turns (and with the `serde` feature is saved as egui_extras saves
   its own); the line at rest is the column line alone. A row's fill, its
-  highlight and the grid end at the last column's far edge, which has its line
-  where the theme states `list.grid_line_after_last_column` true, as Breeze's
-  grid does (K256; the other presets state none and draw none there); a column without `clip` is dragged
+  highlight and the grid end at the last column's far edge, and run across
+  the view where the theme states `list.rows_end_at_last_column` false, the
+  lines between the rows the table's own then; nothing is drawn below the
+  last row either way; the grid has a line at that edge where it states
+  `list.grid_line_after_last_column` true, as kde-breeze does after Breeze's
+  grid (K256; unstated, egui_extras' own, none); a column without `clip` is dragged
   no narrower than its cells used less egui_extras' 8 px a frame, and at rest
   is at least as wide as they, as egui_extras sizes one from left to right. A
   table wider than its view keeps its right edge at the view's and overflows
@@ -237,7 +240,9 @@ the view the focus, unless `.focused(..)` leaves that to the application:
   overflows at the right, where scrolling reaches every column, and the area
   is kept as far from the table's right edge as it was, starting at it, as
   Qt's view scrolls from its right edge (K246), the edge held in every pass
-  while a column is resized or the view changes; its titles are cut there by
+  while a column is resized or the view changes, as far as the area can
+  scroll: scrolled to its start, the table's right edge moves in its place and
+  no room opens before the table; its titles are cut there by
   their cells and the area, not by the frame. The option is taken only inside
   a `ScrollArea`, and egui keeps one scroll a pass, which another area that
   scrolls across and ends first takes (the method's documentation says
