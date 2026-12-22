@@ -67,11 +67,12 @@ struct Paddings {
     /// The panel's own with its line, and the line.
     panel: Padding,
     line: f32,
-    /// The header's and the footer's, where the theme states both: the
-    /// header's from the panel's outer edge, its line inside it, as
-    /// Kirigami lays its header (kde-more.md K255: the close button's box 8
-    /// from the outer top and right, the header 8 + 34 + 9 = 51 high); the
-    /// footer's with the panel's line.
+    /// The header's and the footer's, where the theme states both: each
+    /// from the panel's outer edge, its line inside it, as Kirigami lays
+    /// them (kde-more.md K255: the close button's box 8 from the outer top
+    /// and right, the header 8 + 34 + 9 = 51 high; the footer 50 high, its
+    /// buttons' boxes 8 above the outer bottom and 8 in from the outer
+    /// right edge).
     ends: Option<(Padding, Padding)>,
     /// The room between two of the three where one padding goes round all,
     /// and between the title and the close button.
@@ -83,7 +84,7 @@ impl Paddings {
         let d = &r.dialog;
         let line = line_width(&d.panel);
         let rtl = r.context.direction == Direction::Rtl;
-        let inside = |own: &Edges, sides: f32, bottom: f32| {
+        let inside = |own: &Edges| {
             let (left, right) = if rtl {
                 (own.right, own.left)
             } else {
@@ -91,9 +92,9 @@ impl Paddings {
             };
             Padding {
                 top: own.top,
-                right: right + sides,
-                bottom: own.bottom + bottom,
-                left: left + sides,
+                right,
+                bottom: own.bottom,
+                left,
             }
         };
         Self {
@@ -101,7 +102,7 @@ impl Paddings {
             line,
             ends: (d.header_padding.as_ref())
                 .zip(d.footer_padding.as_ref())
-                .map(|(header, footer)| (inside(header, 0.0, 0.0), inside(footer, line, line))),
+                .map(|(header, footer)| (inside(header), inside(footer))),
             gap: r.layout.widget_gap.unwrap_or_default(),
         }
     }

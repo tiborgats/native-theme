@@ -150,11 +150,14 @@ fn a_field_s_texts_stand_on_qt_s_rows() -> TestResult {
     Ok(())
 }
 
-/// An editable combo box's text stands where a field's does (K240).
+/// An editable combo box's text stands where a field's does (K240), its
+/// field the text field's height: kde-breeze's `combo_box.edit_height` is
+/// its 10 pt one, which leaves a text patched larger less than its line.
 #[test]
 fn a_combo_box_s_text_stands_on_a_field_s_row() -> TestResult {
     for size in [12.0_f32, 14.0, 18.0] {
-        let r = theme(size);
+        let mut r = theme(size);
+        r.combo_box.edit_height = None;
         let face = Metrics::of(size);
         let options = ["H".to_owned()];
         let own = ComboBox::new(&r, &options, "H", |_| ())?

@@ -507,17 +507,33 @@ fn an_editable_combo_box_is_as_high_as_k254_from_7_to_14_pt() -> TestResult {
     Ok(())
 }
 
-/// A stated `combo_box.edit_height` that leaves the text no room inside the
-/// field's padding is reported, not drawn.
+/// A stated `combo_box.edit_height` that leaves inside the field's padding
+/// no room, or less than the text's own line, is reported, not drawn; one
+/// that leaves the line exactly is drawn.
 #[test]
-fn an_edit_height_inside_the_padding_is_unmapped() {
-    let mut r = kde();
-    r.combo_box.edit_height = Some(4.0);
+fn an_edit_height_inside_the_padding_is_unmapped() -> TestResult {
+    let r = kde();
+    let line = crate::widgets::text_field::theme_text_line(&r).ok_or("no text line")?;
+    let padding = crate::input_padding(&r)?;
+    let around = padding.top + padding.bottom;
     let options = fruit();
-    let made = ComboBox::<String, (), iced::Renderer>::new(&r, &options, "", |_| ());
-    assert!(
-        matches!(made, Err(crate::Unmapped("combo_box.edit_height"))),
-        "{:?}",
-        made.err()
-    );
+    for (height, drawn) in [
+        (4.0, false),
+        (around + line - 1.0, false),
+        (around + line, true),
+    ] {
+        let mut r = r.clone();
+        r.combo_box.edit_height = Some(height);
+        let made = ComboBox::<String, (), iced::Renderer>::new(&r, &options, "", |_| ());
+        if drawn {
+            assert!(made.is_ok(), "{height}: {:?}", made.err());
+        } else {
+            assert!(
+                matches!(made, Err(crate::Unmapped("combo_box.edit_height"))),
+                "{height}: {:?}",
+                made.err()
+            );
+        }
+    }
+    Ok(())
 }

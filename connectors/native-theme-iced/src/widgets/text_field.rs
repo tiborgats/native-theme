@@ -215,6 +215,17 @@ impl FieldFades {
     }
 }
 
+/// The line of a field's text, `input.text(NONE)`'s, as the theme `r`
+/// states it, or its size times the theme's line height multiplier; `None`
+/// where the theme states no size for it.
+pub(crate) fn theme_text_line(r: &ResolvedTheme) -> Option<f32> {
+    let label = r.input.text(WidgetState::NONE);
+    if !label.stated.contains(TextStated::SIZE_PX) {
+        return None;
+    }
+    Some(crate::stated_line(&label).unwrap_or(label.size_px * r.typography.line_height_multiplier))
+}
+
 /// The state of a field enabled or not, holding the focus or not, the
 /// pointer over it or not.
 pub(crate) fn field_state(enabled: bool, focused: bool, over: bool) -> WidgetState {
@@ -390,11 +401,9 @@ where
     pub(crate) fn in_theme_text(self, r: &ResolvedTheme, padding: Padding) -> Self {
         let field = self.padding(padding);
         let label = r.input.text(WidgetState::NONE);
-        if !label.stated.contains(TextStated::SIZE_PX) {
+        let Some(own) = theme_text_line(r) else {
             return field;
-        }
-        let own = crate::stated_line(&label)
-            .unwrap_or(label.size_px * r.typography.line_height_multiplier);
+        };
         let line = match r.input.field(WidgetState::NONE).min_size {
             [_, Some(min)] => own.max(min - padding.top - padding.bottom),
             [_, None] => own,

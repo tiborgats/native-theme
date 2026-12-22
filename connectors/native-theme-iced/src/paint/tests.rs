@@ -2215,3 +2215,200 @@ fn a_line_ends_at_no_rounded_corner() {
         RoundSides::Apart
     ));
 }
+
+/// Every part of every widget of every preset, light and dark, in every
+/// state of the flags the presets rule on, the ones that pair with a
+/// group's position and orientation in every position and orientation:
+/// none states a per-side line that [`Look::held`] cuts, so no preset loses
+/// a line it states.
+#[test]
+fn no_preset_states_a_line_its_corners_cut() {
+    use native_theme::{
+        ButtonQuery, GroupPosition, InputQuery, ListQuery, Orientation, Preset, ResolvedTheme,
+        StatusQuery, StyleQuery, TabQuery, ThemeContext,
+    };
+
+    type Asked = (WidgetState, GroupPosition, Orientation);
+    macro_rules! parts {
+        ($($widget:ident . $part:ident : $query:ident),* $(,)?) => {
+            [$((
+                concat!(stringify!($widget), ".", stringify!($part)),
+                (|r: &ResolvedTheme, (state, position, orientation): Asked| {
+                    r.$widget.$part(
+                        <$query>::new(state).position(position).orientation(orientation),
+                    )
+                }) as fn(&ResolvedTheme, Asked) -> PartStyle,
+            )),*]
+        };
+    }
+    let asked = parts![
+        button.body: ButtonQuery,
+        input.field: InputQuery,
+        text_area.field: InputQuery,
+        checkbox.indicator: StyleQuery,
+        checkbox.container: StyleQuery,
+        radio.indicator: StyleQuery,
+        radio.dot: StyleQuery,
+        radio.container: StyleQuery,
+        switch.track: StyleQuery,
+        switch.thumb: StyleQuery,
+        slider.track: StyleQuery,
+        slider.active_track: StyleQuery,
+        slider.thumb: StyleQuery,
+        slider.tick: StyleQuery,
+        progress_bar.track: StyleQuery,
+        progress_bar.fill: StyleQuery,
+        scrollbar.track: StyleQuery,
+        scrollbar.thumb: StyleQuery,
+        tab.bar: TabQuery,
+        tab.tab: TabQuery,
+        tab.indicator: TabQuery,
+        tab.close_button: TabQuery,
+        menu.panel: StyleQuery,
+        menu.item: StyleQuery,
+        menu.separator: StyleQuery,
+        menu_bar.bar: StyleQuery,
+        menu_bar.item: StyleQuery,
+        list.container: ListQuery,
+        list.row: ListQuery,
+        list.highlight: ListQuery,
+        list.header: ListQuery,
+        list.header_separator: ListQuery,
+        list.header_rest: ListQuery,
+        sidebar.container: StyleQuery,
+        sidebar.item: StyleQuery,
+        toolbar.bar: StyleQuery,
+        toolbar.button: StyleQuery,
+        toolbar.separator: StyleQuery,
+        combo_box.field: StyleQuery,
+        combo_box.list: StyleQuery,
+        combo_box.item: StyleQuery,
+        segmented_control.track: StyleQuery,
+        segmented_control.segment: StyleQuery,
+        segmented_control.separator: StyleQuery,
+        expander.container: StyleQuery,
+        expander.header: StyleQuery,
+        card.container: StyleQuery,
+        splitter.handle: StyleQuery,
+        link.container: StyleQuery,
+        group_box.container: StyleQuery,
+        message.container: StatusQuery,
+        tag.container: StyleQuery,
+        badge.container: StatusQuery,
+        breadcrumb.container: StyleQuery,
+        breadcrumb.item: StyleQuery,
+    ];
+    let fixed = |r: &ResolvedTheme| {
+        [
+            ("status_bar.bar", r.status_bar.bar.clone()),
+            ("status_bar.separator", r.status_bar.separator.clone()),
+            ("popover.panel", r.popover.panel.clone()),
+            ("popover.arrow", r.popover.arrow.clone()),
+            ("dialog.panel", r.dialog.panel.clone()),
+            ("tooltip.panel", r.tooltip.panel.clone()),
+            ("calendar.year_popup", r.calendar.year_popup.clone()),
+        ]
+    };
+    let exclusive = [
+        WidgetState::NONE,
+        WidgetState::HOVER,
+        WidgetState::PRESSED,
+        WidgetState::DISABLED,
+    ];
+    let subsets = |flags: &[WidgetState]| -> Vec<WidgetState> {
+        (0..1_usize << flags.len())
+            .map(|bits| {
+                (flags.iter().enumerate())
+                    .filter(|(i, _)| bits & (1 << i) != 0)
+                    .fold(WidgetState::NONE, |all, (_, flag)| all | *flag)
+            })
+            .collect()
+    };
+    let mut every = Vec::new();
+    for others in subsets(&[
+        WidgetState::FOCUSED,
+        WidgetState::FOCUS_VISIBLE,
+        WidgetState::CHECKED,
+        WidgetState::SELECTED,
+        WidgetState::INDETERMINATE,
+        WidgetState::OPEN,
+        WidgetState::DEFAULT,
+        WidgetState::INVALID,
+        WidgetState::READ_ONLY,
+    ]) {
+        for one in exclusive {
+            every.push((one | others, GroupPosition::Single, Orientation::Horizontal));
+        }
+    }
+    for others in subsets(&[
+        WidgetState::FOCUSED,
+        WidgetState::CHECKED,
+        WidgetState::SELECTED,
+    ]) {
+        for one in exclusive {
+            for position in [
+                GroupPosition::Single,
+                GroupPosition::First,
+                GroupPosition::Middle,
+                GroupPosition::Last,
+            ] {
+                for orientation in [Orientation::Horizontal, Orientation::Vertical] {
+                    every.push((one | others, position, orientation));
+                }
+            }
+        }
+    }
+    // How many per-side lines at a rounded corner the sweep met: kde-breeze's
+    // selected tab is one (K249).
+    let rounded = std::cell::Cell::new(0_usize);
+    let cut = |part: &PartStyle| -> bool {
+        let radii = if part.stated.contains(PartStated::CORNERS) {
+            match corner_radii(&part.corners, "sweep") {
+                Ok(r) => [r.top_left, r.top_right, r.bottom_right, r.bottom_left],
+                Err(_) => return false,
+            }
+        } else {
+            [0.0; 4]
+        };
+        if !part.stated.contains(PartStated::STROKE) {
+            return false;
+        }
+        match lines(&part.stroke.prevailing(), "sweep") {
+            Ok(Some(Lines::Sides { widths, colors, .. })) => {
+                match round_sides(widths, colors, radii) {
+                    RoundSides::Apart => false,
+                    RoundSides::Round(_) => {
+                        rounded.set(rounded.get() + 1);
+                        false
+                    }
+                    RoundSides::Cut => true,
+                }
+            }
+            _ => false,
+        }
+    };
+    let mut found = Vec::new();
+    for &preset in Preset::ALL {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(preset).resolve(&context);
+            let scheme = context.scheme;
+            for (name, part) in fixed(&r) {
+                if cut(&part) {
+                    found.push(format!("{preset:?} {scheme:?} {name}"));
+                }
+            }
+            for (name, of) in asked {
+                for at in &every {
+                    if cut(&of(&r, *at)) {
+                        found.push(format!("{preset:?} {scheme:?} {name} {at:?}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(found.is_empty(), "{}", found.join("\n"));
+    assert!(
+        rounded.get() > 0,
+        "no per-side line at a rounded corner met"
+    );
+}

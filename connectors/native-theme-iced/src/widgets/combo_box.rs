@@ -18,7 +18,7 @@ use super::drop_down::{
     row_for_key, text_size,
 };
 use super::mark::faded_paint;
-use super::text_field::{TextField, input_of, state_mut, state_of};
+use super::text_field::{TextField, input_of, state_mut, state_of, theme_text_line};
 use crate::Mapped;
 use crate::fade::Fades;
 use crate::opacity::ink;
@@ -87,8 +87,8 @@ where
     ///
     /// [`crate::Unmapped`] where the theme states the field, its caret, its
     /// ring, the list's panel, its rows or its scroll bars in a form iced
-    /// cannot draw, or a `combo_box.edit_height` that leaves the text no
-    /// room inside the field's padding.
+    /// cannot draw, or a `combo_box.edit_height` that leaves inside the
+    /// field's padding less than the text's own line, which would clip it.
     pub fn new(
         r: &ResolvedTheme,
         options: &'a [T],
@@ -111,7 +111,8 @@ where
             None => field,
             Some(height) => {
                 let line = height - padding.top - padding.bottom;
-                if !(line.is_finite() && line > 0.0) {
+                let holds = theme_text_line(r).is_none_or(|own| line >= own);
+                if !(line.is_finite() && line > 0.0 && holds) {
                     return Err(crate::Unmapped("combo_box.edit_height"));
                 }
                 field.line_height(text::LineHeight::Absolute(line.into()))

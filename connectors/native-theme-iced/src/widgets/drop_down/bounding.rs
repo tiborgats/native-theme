@@ -133,6 +133,7 @@ pub(crate) fn text_width<P: text::Paragraph + 'static>(paragraph: &P, scale: f32
     }
     let index = info.index;
     let font = system.get_font(id, weight)?;
+    drop(held);
     let features: Vec<harfrust::Feature> = defaults
         .font_features
         .features
@@ -146,7 +147,6 @@ pub(crate) fn text_width<P: text::Paragraph + 'static>(paragraph: &P, scale: f32
         })
         .collect();
     let glyphs = shape(&font, &features, text)?;
-    drop(held);
     let face = FACES
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -157,11 +157,14 @@ pub(crate) fn text_width<P: text::Paragraph + 'static>(paragraph: &P, scale: f32
 }
 
 /// Whether the characters of `text` that belong to a script, as harfrust
-/// files them (not Common, Inherited or Unknown), belong to one.
+/// files them (not Common, Inherited or Unknown), belong to one. One buffer
+/// asks each: its `clear` unsets the script it guessed (harfrust 0.3.2
+/// `hb_buffer_t::clear`).
 fn of_one_script(text: &str) -> bool {
     let mut seen = None;
+    let mut buffer = harfrust::UnicodeBuffer::new();
     for character in text.chars() {
-        let mut buffer = harfrust::UnicodeBuffer::new();
+        buffer.clear();
         buffer.add(character, 0);
         buffer.guess_segment_properties();
         let script = buffer.script();
@@ -215,8 +218,9 @@ mod tests {
     use super::*;
 
     /// Two measures on one face read it once, the second taking the face
-    /// the first read; once the font system's version is another, it is
-    /// read again.
+    /// the first read; once the kept version is not the font system's, it
+    /// is read again. The test clears the kept version, which takes the
+    /// branch another version takes.
     #[test]
     fn a_face_is_read_once_while_the_version_stays() -> Result<(), Box<dyn std::error::Error>> {
         let mut held = graphics::font_system()
@@ -246,7 +250,8 @@ mod tests {
         let first = measure(&mut faces, version).ok_or("not read")?;
         let second = measure(&mut faces, version).ok_or("not kept")?;
         assert!(Arc::ptr_eq(&first, &second), "the face kept");
-        // What another version does: the kept faces are dropped.
+        // The kept version cleared: no longer the font system's, the kept
+        // faces are dropped.
         faces.version = None;
         let third = measure(&mut faces, version).ok_or("not read again")?;
         assert!(!Arc::ptr_eq(&first, &third), "read again");

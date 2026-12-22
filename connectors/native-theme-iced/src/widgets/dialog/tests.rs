@@ -572,7 +572,8 @@ fn the_widest_part_sets_the_width() -> TestResult {
     let by_footer = panel(&mut stage)?;
     let (ok, cancel) = (stage.bounds("ok")?, stage.bounds("cancel")?);
     let row = cancel.x + cancel.width - ok.x;
-    assert_eq!(by_footer.width, (row + 18.0).ceil());
+    // The footer's 8 a side from the panel's outer edge (K255).
+    assert_eq!(by_footer.width, (row + 16.0).ceil());
     stage.app.title = "A title that is wider than the two buttons are";
     assert!(panel(&mut stage)?.width > by_footer.width);
 
@@ -588,7 +589,7 @@ fn the_widest_part_sets_the_width() -> TestResult {
     assert_eq!(panel(&mut stage)?.size(), Size::new(250.0, 200.0));
     let cancel = stage.bounds("cancel")?;
     let at = panel(&mut stage)?;
-    assert_about(at.y + at.height - cancel.y - cancel.height, 9.0);
+    assert_about(at.y + at.height - cancel.y - cancel.height, 8.0);
     stage.app.content = Content::Box(380.0, 280.0);
     assert_eq!(panel(&mut stage)?.size(), Size::new(260.0, 210.0));
     Ok(())
@@ -609,7 +610,7 @@ fn dialog_three_paddings() -> TestResult {
         let head = field.y - at.y - 8.0;
         assert_eq!(field.x - at.x, 9.0);
         assert_about(ok.y - inner.y - inner.height, 8.0);
-        assert_about(at.y + at.height - ok.y - ok.height, 9.0);
+        assert_about(at.y + at.height - ok.y - ok.height, 8.0);
         head - 8.0 - 9.0
     };
     assert!(close >= line, "the header holds the title's line: {close}");
@@ -789,7 +790,11 @@ fn tab_stays_on_the_only_control() -> TestResult {
 /// 34 x 34 with its margin, stands 8 below the panel's outer top and 8 in
 /// from its outer right edge, and the header is 8 + 34 + 9 = 51 high, the
 /// content's own 8 under it; with no close button, the title's line 25 high,
-/// the header is 42; left to right and right to left.
+/// the header is 42. The footer, from the same outer edge, is its buttons'
+/// height and 8 above and below them, its buttons 8 above the outer bottom
+/// and 8 in from the outer trailing edge (Kirigami's 34-high buttons make it
+/// 50; these are the theme's buttons, whose height no dialog field states);
+/// left to right and right to left.
 #[test]
 fn the_header_is_kirigamis_with_and_without_its_close_button() -> TestResult {
     for rtl in [false, true] {
@@ -809,6 +814,19 @@ fn the_header_is_kirigamis_with_and_without_its_close_button() -> TestResult {
         };
         assert_eq!(side, 8.0, "rtl {rtl}");
         assert_eq!(field.y - at.y, 51.0 + 8.0, "rtl {rtl}");
+        let (inner, ok) = (stage.bounds("inner")?, stage.bounds("ok")?);
+        let cancel = stage.bounds("cancel")?;
+        let side = if rtl {
+            cancel.x.min(ok.x) - at.x
+        } else {
+            at.x + at.width - (cancel.x + cancel.width).max(ok.x + ok.width)
+        };
+        assert_about(side, 8.0);
+        assert_about(at.y + at.height - ok.y - ok.height, 8.0);
+        assert_about(
+            at.y + at.height - inner.y - inner.height,
+            8.0 + ok.height + 8.0,
+        );
 
         r.dialog.close_button = Some(false);
         assert_eq!(crate::stated_line(&r.dialog.title), Some(25.0));
@@ -1590,14 +1608,14 @@ fn a_space_that_fills_parts_the_buttons() -> TestResult {
     assert_eq!(at.width, 318.0);
     let (help, ok) = (stage.bounds("Help")?, stage.bounds("OK")?);
     let cancel = stage.bounds("Cancel")?;
-    assert_about(help.x, at.x + 9.0);
-    assert!((cancel.x + cancel.width - (at.x + at.width - 9.0)).abs() < 0.01);
+    assert_about(help.x, at.x + 8.0);
+    assert!((cancel.x + cancel.width - (at.x + at.width - 8.0)).abs() < 0.01);
     assert!((ok.x + ok.width + gap - cancel.x).abs() < 0.01);
 
     stage.app.content = Content::Box(10.0, 20.0);
     let at = panel(&mut stage)?;
     let buttons = help.width + ok.width + cancel.width;
-    assert_about(at.width, buttons + gap * 3.0 + 18.0);
+    assert_about(at.width, buttons + gap * 3.0 + 16.0);
     Ok(())
 }
 
@@ -1648,7 +1666,7 @@ fn buttons_that_do_not_fit_go_to_a_further_row() -> TestResult {
                 Direction::Rtl => last.x.min(help.x) - at.x,
                 _ => at.x + at.width - last.x - last.width,
             };
-            assert!((to_edge - 9.0).abs() < 1.0, "{direction:?}: {last:?}");
+            assert!((to_edge - 8.0).abs() < 1.0, "{direction:?}: {last:?}");
         }
         let messages = [Msg::Inner, Msg::Ok, Msg::Cancel];
         for (bounds, message) in placed.iter().zip(messages) {

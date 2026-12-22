@@ -182,6 +182,47 @@ fn the_bar_is_as_tall_as_breeze_states() -> TestResult {
     Ok(())
 }
 
+/// A tab's label stands its padding in from the tab's sides, the selected
+/// tab's box the resting one's: under kde-breeze 8 from the tab's edge, the
+/// selected tab's line within it (K252); under windows-11, whose facts do
+/// not say the selected tab's line lies within its padding, the padding 8
+/// from the line's inner edge, 9 from the tab's edge in every tab. The
+/// label's room is its width, rounded up to a whole pixel where the theme
+/// lays text on whole pixels (kde-breeze), the label centred in it.
+#[test]
+fn a_tabs_label_stands_its_padding_in_from_the_sides() -> TestResult {
+    for (preset, side) in [(Preset::KdeBreeze, 8.0), (Preset::Windows11, 9.0)] {
+        let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
+        assert_eq!(r.tab.tab(WidgetState::NONE).padding.left, 8.0, "{preset:?}");
+        let (window, _) = bar_of(
+            &r,
+            vec![
+                label("A label wider than the least"),
+                label("Another long label"),
+            ],
+            0,
+            Length::Shrink,
+            None,
+        )?;
+        let bar = Layout::new(&window.node)
+            .children()
+            .next()
+            .ok_or("no bar")?;
+        for (i, tab) in bar.children().take(2).enumerate() {
+            let label = tab.children().next().ok_or("no label")?.bounds();
+            let tab = tab.bounds();
+            // The label's room, whole pixels under kde-breeze, its label
+            // centred in it.
+            let room = tab.width - 2.0 * side;
+            let what = format!("{preset:?} tab {i}: {tab:?}, the label {label:?}");
+            assert!((0.0..1.0).contains(&(room - label.width)), "{what}");
+            let before = label.x - tab.x - side;
+            assert!((before - (room - label.width) / 2.0).abs() < 1e-3, "{what}");
+        }
+    }
+    Ok(())
+}
+
 /// `shrink_width` is the width a `Shrink` bar lays itself out at.
 #[test]
 fn shrink_width_is_the_laid_out_width() -> TestResult {
@@ -743,10 +784,11 @@ fn the_focus_line_lies_under_the_label() -> TestResult {
 /// (24, 25, 26, 26, 28, 28, 31, 32 at 7, 8, 9, 10, 11, 12, 13.5, 14 pt; F
 /// the font height, L the text line); its columns run from x0 =
 /// floor(c - W / 2) to x1 = ceil(c + W / 2), c the tab's centre, W the
-/// label's width. At scales 1 and 1.25 the line is the device pixels whose
-/// centre lies in [x0 - 0.5, x1 + 0.5] x [Y - 0.5, Y + 0.5] times the scale,
-/// the left and top edges out, the right and bottom ones in (at 1: row Y,
-/// columns x0 to x1), and no pixel beside them. W is iced's width of the
+/// label's width. At scales 1, 1.25, 1.5 and 2 the line is the device pixels
+/// whose centre lies in [x0 - 0.5, x1 + 0.5] x [Y - 0.5, Y + 0.5] times the
+/// scale, the left and top edges out, the right and bottom ones in (at 1:
+/// row Y, columns x0 to x1; at 2 rows 2Y - 1 and 2Y), and no pixel beside
+/// them. W is iced's width of the
 /// label, not Qt's natural width, which adds the last glyph's overhang
 /// (`QFontMetrics::rightBearing` below 0: 19.2 for 18.27 at 7 pt): the
 /// columns are not checked against Qt's.
@@ -813,7 +855,7 @@ fn the_focus_line_follows_k252_from_7_to_14_pt() -> TestResult {
         let y = tab.y + row;
         let x0 = (tab.center_x() - label.width / 2.0).floor();
         let x1 = (tab.center_x() + label.width / 2.0).ceil();
-        for scale in [1.0_f32, 1.25] {
+        for scale in [1.0_f32, 1.25, 1.5, 2.0] {
             let shot = crate::scale::with_scale(Some(scale), || window.shot(scale));
             // The device pixels whose centre lies in (from, to] times the
             // scale.
