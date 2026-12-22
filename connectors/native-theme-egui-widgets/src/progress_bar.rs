@@ -313,82 +313,112 @@ fn busy(ui: &mut egui::Ui, desired_width: Option<f32>) -> egui::Response {
     let track = r.progress_bar.track(look.state);
     let fill = r.progress_bar.fill(look.state);
     let bar = Bar::at(r, look.state);
+    let least = least_width(desired_width, bar.min_width);
     scope::open_in_line(ui, Role::ProgressBar, true, |ui| {
-        let width = desired_width.unwrap_or_else(|| {
-            let available = ui.available_size_before_wrap().x;
-            bar.min_width.map_or(available, |min| available.max(min))
-        });
-        let height = ui.spacing().interact_size.y;
-        let (rect, response) =
-            ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
-        response.widget_info(|| egui::WidgetInfo::new(egui::Role::ProgressIndicator));
-        let mut parts = Parts::default();
-        parts.push("fill", rect);
-        parts.store(ui.ctx(), response.id);
-        if !ui.is_rect_visible(rect) {
-            return response;
-        }
-        let half = 0.5 * rect.height();
-        let track_radius = bar.radius.unwrap_or(half);
-        let painter = ui.painter();
-        let ground = reads::fill(
-            &track,
-            "progress_bar.track(INDETERMINATE).fill",
-            &mut Vec::new(),
+        (
+            striped(
+                ui,
+                (desired_width, least),
+                (&look, still),
+                (&bar, &track, &fill),
+            ),
+            least,
         )
-        .unwrap_or(ui.visuals().extreme_bg_color);
-        let outline = match bar.outline {
-            Some((line, color)) => egui::Stroke::new(line, color),
-            None => egui::Stroke::NONE,
-        };
-        Outline::Box(rect, track_radius.into()).paint(
-            painter,
-            Some(ground),
-            outline,
-            under_line(&track),
-        );
-        if bar.outline.is_none() && sided(&track) {
-            native_theme_egui::paint_edges(painter, rect, &track);
-        }
-        let radius = reads::radius(&fill, Some(rect.width()), Some(rect.height()))
-            .filter(|r| r.is_finite())
-            .unwrap_or(track_radius);
-        let moving = look.period.is_some() && !still;
-        let time = ui.input(|i| i.time);
-        if let Some(period) = look.period.filter(|_| moving) {
-            let n = band_texels(ui.ctx(), &look);
-            ui.ctx()
-                .request_repaint_after_secs(next_step(time, period, n) as f32);
-        }
-        let line = reads::stroke_width_of(&fill)
-            .and_then(scope::length)
-            .filter(|w| *w > 0.0)
-            .zip(reads::stroke_color_of(&fill));
-        let line = match line {
-            Some((line, color)) => egui::Stroke::new(line, color),
-            None => egui::Stroke::NONE,
-        };
-        // the bands end under the line as a fill does, each staying where it is on the bar
-        let inset = under_line(&fill) * line.width;
-        let pair = look.width + look.width;
-        let (left, pairs) = (inset / pair, rect.width() / pair);
-        let start = look.start(time, moving);
-        let uv = egui::Rect::from_min_max(
-            egui::pos2(start + left, 0.0),
-            egui::pos2(start + pairs - left, 1.0),
-        );
-        let texture = bands(ui.ctx(), &look);
-        let (place, corners) = inset_box(rect, radius.into(), inset);
-        let mut stripes = egui::epaint::RectShape::filled(place, corners, egui::Color32::WHITE)
-            .with_texture(texture, uv);
-        if inset > 0.0 {
-            stripes = stripes.with_round_to_pixels(false);
-        }
-        painter.add(stripes);
-        Outline::Box(rect, radius.into()).paint(painter, None, line, under_line(&fill));
-        response
     })
 }
+
+/// The busy bar's stripes in its scope `ui`, `desired_width` wide, else as wide as the room left
+/// on the line, at least `least` ([`least_width`]).
+fn striped(
+    ui: &mut egui::Ui,
+    (desired_width, least): (Option<f32>, f32),
+    (look, still): (&Busy, bool),
+    (bar, track, fill): (&Bar, &PartStyle, &PartStyle),
+) -> egui::Response {
+    let width = desired_width.unwrap_or_else(|| ui.available_size_before_wrap().x.max(least));
+    let height = ui.spacing().interact_size.y;
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::new(egui::Role::ProgressIndicator));
+    let mut parts = Parts::default();
+    parts.push("fill", rect);
+    parts.store(ui.ctx(), response.id);
+    if !ui.is_rect_visible(rect) {
+        return response;
+    }
+    let half = 0.5 * rect.height();
+    let track_radius = bar.radius.unwrap_or(half);
+    let painter = ui.painter();
+    let ground = reads::fill(
+        track,
+        "progress_bar.track(INDETERMINATE).fill",
+        &mut Vec::new(),
+    )
+    .unwrap_or(ui.visuals().extreme_bg_color);
+    let outline = match bar.outline {
+        Some((line, color)) => egui::Stroke::new(line, color),
+        None => egui::Stroke::NONE,
+    };
+    Outline::Box(rect, track_radius.into()).paint(
+        painter,
+        Some(ground),
+        outline,
+        under_line(track),
+    );
+    if bar.outline.is_none() && sided(track) {
+        native_theme_egui::paint_edges(painter, rect, track);
+    }
+    let radius = reads::radius(fill, Some(rect.width()), Some(rect.height()))
+        .filter(|r| r.is_finite())
+        .unwrap_or(track_radius);
+    let moving = look.period.is_some() && !still;
+    let time = ui.input(|i| i.time);
+    if let Some(period) = look.period.filter(|_| moving) {
+        let n = band_texels(ui.ctx(), look);
+        ui.ctx()
+            .request_repaint_after_secs(next_step(time, period, n) as f32);
+    }
+    let line = reads::stroke_width_of(fill)
+        .and_then(scope::length)
+        .filter(|w| *w > 0.0)
+        .zip(reads::stroke_color_of(fill));
+    let line = match line {
+        Some((line, color)) => egui::Stroke::new(line, color),
+        None => egui::Stroke::NONE,
+    };
+    // the bands end under the line as a fill does, each staying where it is on the bar
+    let inset = under_line(fill) * line.width;
+    let pair = look.width + look.width;
+    let (left, pairs) = (inset / pair, rect.width() / pair);
+    let start = look.start(time, moving);
+    let uv = egui::Rect::from_min_max(
+        egui::pos2(start + left, 0.0),
+        egui::pos2(start + pairs - left, 1.0),
+    );
+    let texture = bands(ui.ctx(), look);
+    let (place, corners) = inset_box(rect, radius.into(), inset);
+    let mut stripes = egui::epaint::RectShape::filled(place, corners, egui::Color32::WHITE)
+        .with_texture(texture, uv);
+    if inset > 0.0 {
+        stripes = stripes.with_round_to_pixels(false);
+    }
+    painter.add(stripes);
+    Outline::Box(rect, radius.into()).paint(painter, None, line, under_line(fill));
+    response
+}
+
+/// A bar's least width: `desired_width` where given, else the theme's `min_width`, else egui's
+/// own floor, `ProgressBar`'s 96 points (`egui-0.38.0/src/widgets/progress_bar.rs`,
+/// `ProgressBar::ui`: the room left on the line `at_least(96.0)`), the width that wraps it in a
+/// wrapping row as egui wraps its own.
+fn least_width(desired_width: Option<f32>, min_width: Option<f32>) -> f32 {
+    desired_width
+        .or(min_width)
+        .unwrap_or(EGUI_PROGRESS_BAR_FLOOR)
+}
+
+/// egui's own least width of a `ProgressBar` given no width (`egui-0.38.0/src/widgets/
+/// progress_bar.rs`, `ProgressBar::ui`, `at_least(96.0)`).
+pub(super) const EGUI_PROGRESS_BAR_FLOOR: f32 = 96.0;
 
 /// Whether `track`'s stroke is stated per side and not reduced to one outline.
 fn sided(track: &PartStyle) -> bool {
@@ -556,115 +586,117 @@ fn determinate(
     });
     // The track where its stroke is stated per side and not reduced to one outline.
     let sided = Some(track).filter(sided);
+    let least = least_width(desired_width, min_width);
     scope::open_in_line(ui, Role::ProgressBar, true, |ui| {
-        let label = shown.and_then(|shown| Label::of(ui, atlas, r, shown.words(progress)));
-        let bar = match stated {
-            Some(radius) => bar.corner_radius(radius),
-            None => bar,
-        };
-        let first = text::next_shape(ui);
-        // The whole bar, where the groove is a part of it.
-        let mut beside = None;
-        let response = match &label {
-            Some(label) => {
-                let width = desired_width.unwrap_or_else(|| {
-                    let available = ui.available_size_before_wrap().x;
-                    min_width.map_or(available, |min| available.max(min))
-                });
-                let high = ui.spacing().interact_size.y;
-                let height = high.max(label.galley.size().y);
-                let (_, whole) = ui.allocate_space(egui::vec2(width, height));
-                let taken = label.width + label.gap + label.inset;
-                // the groove ends where the bar does at the end the text is not at
-                let long = (whole.width() - taken).max(0.0);
-                let groove = egui::Rect::from_center_size(
-                    at_end(whole, 0.0, long, !rtl).center(),
-                    egui::vec2(long, high),
-                );
-                let mut inner = ui.new_child(
-                    egui::UiBuilder::new()
-                        .max_rect(groove)
-                        .layout(egui::Layout::top_down(egui::Align::Min)),
-                );
-                let response = inner.add(bar.desired_width(long));
-                if let Some(Shown::Text(words)) = shown {
-                    response.widget_info(|| {
-                        let mut info = egui::WidgetInfo::labeled(
-                            egui::Role::ProgressIndicator,
-                            ui.is_enabled(),
-                            words,
-                        );
-                        info.value = Some(f64::from(progress * WHOLE).floor());
-                        info
-                    });
+        let laid = |ui: &mut egui::Ui| {
+            let label = shown.and_then(|shown| Label::of(ui, atlas, r, shown.words(progress)));
+            let bar = match stated {
+                Some(radius) => bar.corner_radius(radius),
+                None => bar,
+            };
+            let first = text::next_shape(ui);
+            // The whole bar, where the groove is a part of it.
+            let mut beside = None;
+            let response = match &label {
+                Some(label) => {
+                    let width = desired_width
+                        .unwrap_or_else(|| ui.available_size_before_wrap().x.max(least));
+                    let high = ui.spacing().interact_size.y;
+                    let height = high.max(label.galley.size().y);
+                    let (_, whole) = ui.allocate_space(egui::vec2(width, height));
+                    let taken = label.width + label.gap + label.inset;
+                    // the groove ends where the bar does at the end the text is not at
+                    let long = (whole.width() - taken).max(0.0);
+                    let groove = egui::Rect::from_center_size(
+                        at_end(whole, 0.0, long, !rtl).center(),
+                        egui::vec2(long, high),
+                    );
+                    let mut inner = ui.new_child(
+                        egui::UiBuilder::new()
+                            .max_rect(groove)
+                            .layout(egui::Layout::top_down(egui::Align::Min)),
+                    );
+                    let response = inner.add(bar.desired_width(long));
+                    if let Some(Shown::Text(words)) = shown {
+                        response.widget_info(|| {
+                            let mut info = egui::WidgetInfo::labeled(
+                                egui::Role::ProgressIndicator,
+                                ui.is_enabled(),
+                                words,
+                            );
+                            info.value = Some(f64::from(progress * WHOLE).floor());
+                            info
+                        });
+                    }
+                    beside = Some((label, whole));
+                    response
                 }
-                beside = Some((label, whole));
-                response
-            }
-            None => {
-                let bar = sized(lettered(bar), ui, desired_width, min_width);
-                ui.add(bar)
-            }
-        };
-        let outer = response.rect;
-        // egui's own radius where the theme states none: half the bar's height
-        // (`egui-0.37.0/src/widgets/progress_bar.rs`, `ProgressBar::ui`).
-        let radius = stated.unwrap_or_else(|| (0.5 * outer.height()).into());
-        // egui's fill: from the bar's start, `progress` of its width, at least as wide as
-        // its rounded ends (`egui/src/widgets/progress_bar.rs`); of those no more shows than
-        // `progress` of the bar. From right to left both lie at its right end.
-        let rounded = f32::from(radius.sw.max(radius.nw)).min(0.5 * outer.height());
-        let reached = outer.width() * progress.clamp(0.0, 1.0);
-        let drawn = reached.max(rounded + rounded);
-        let from_start = |width: f32| at_end(outer, 0.0, width, !rtl);
-        let filled = from_start(reached);
-        let place = from_start(drawn);
-        let after_track = first.0.saturating_add(1);
-        if ui.is_rect_visible(outer) && (rtl || reached < drawn) {
-            // the turning arc in the fill's end, which egui draws where no radius is given
-            let arc = rtl && animate && !still && progress < 1.0 && stated.is_none();
-            ui.ctx().graphics_mut(|graphics| {
-                let list = graphics.entry(ui.layer_id());
-                list.mutate_shape(egui::layers::ShapeIdx(after_track), |fill| {
-                    if let egui::Shape::Rect(rect) = &mut fill.shape {
-                        rect.rect = place;
-                        fill.clip_rect = fill.clip_rect.intersect(filled);
+                None => {
+                    let bar = sized(lettered(bar), ui, desired_width, min_width);
+                    ui.add(bar)
+                }
+            };
+            let outer = response.rect;
+            // egui's own radius where the theme states none: half the bar's height
+            // (`egui-0.37.0/src/widgets/progress_bar.rs`, `ProgressBar::ui`).
+            let radius = stated.unwrap_or_else(|| (0.5 * outer.height()).into());
+            // egui's fill: from the bar's start, `progress` of its width, at least as wide as
+            // its rounded ends (`egui/src/widgets/progress_bar.rs`); of those no more shows than
+            // `progress` of the bar. From right to left both lie at its right end.
+            let rounded = f32::from(radius.sw.max(radius.nw)).min(0.5 * outer.height());
+            let reached = outer.width() * progress.clamp(0.0, 1.0);
+            let drawn = reached.max(rounded + rounded);
+            let from_start = |width: f32| at_end(outer, 0.0, width, !rtl);
+            let filled = from_start(reached);
+            let place = from_start(drawn);
+            let after_track = first.0.saturating_add(1);
+            if ui.is_rect_visible(outer) && (rtl || reached < drawn) {
+                // the turning arc in the fill's end, which egui draws where no radius is given
+                let arc = rtl && animate && !still && progress < 1.0 && stated.is_none();
+                ui.ctx().graphics_mut(|graphics| {
+                    let list = graphics.entry(ui.layer_id());
+                    list.mutate_shape(egui::layers::ShapeIdx(after_track), |fill| {
+                        if let egui::Shape::Rect(rect) = &mut fill.shape {
+                            rect.rect = place;
+                            fill.clip_rect = fill.clip_rect.intersect(filled);
+                        }
+                    });
+                    if arc {
+                        // from half the height before the fill's right end to as much after its left
+                        let across = place.left() - outer.left() + outer.height() - drawn;
+                        let arc = egui::layers::ShapeIdx(after_track.saturating_add(1));
+                        list.mutate_shape(arc, |arc| arc.shape.translate(egui::vec2(across, 0.0)));
                     }
                 });
-                if arc {
-                    // from half the height before the fill's right end to as much after its left
-                    let across = place.left() - outer.left() + outer.height() - drawn;
-                    let arc = egui::layers::ShapeIdx(after_track.saturating_add(1));
-                    list.mutate_shape(arc, |arc| arc.shape.translate(egui::vec2(across, 0.0)));
-                }
-            });
-        }
-        let mut parts = Parts::default();
-        parts.push("fill", filled);
-        let response = match beside {
-            Some((label, whole)) => {
-                parts.push("groove", outer);
-                parts.push("label", label.paint(ui, whole, rtl));
-                // the whole bar answers, its text too
-                ui.interact(whole, response.id, egui::Sense::hover())
             }
-            None => response,
+            let mut parts = Parts::default();
+            parts.push("fill", filled);
+            let response = match beside {
+                Some((label, whole)) => {
+                    parts.push("groove", outer);
+                    parts.push("label", label.paint(ui, whole, rtl));
+                    // the whole bar answers, its text too
+                    ui.interact(whole, response.id, egui::Sense::hover())
+                }
+                None => response,
+            };
+            parts.store(ui.ctx(), response.id);
+            if !ui.is_rect_visible(outer) {
+                return response;
+            }
+            let fill_at = egui::layers::ShapeIdx(after_track);
+            lay_lines(
+                ui,
+                radius,
+                &[(first, outer, track_line), (fill_at, place, fill_line)],
+            );
+            if let Some(track) = sided.filter(|_| outline.is_none()) {
+                // A line on some sides only, which no one outline holds: each side as stated.
+                native_theme_egui::paint_edges(ui.painter(), outer, &track);
+            }
+            response
         };
-        parts.store(ui.ctx(), response.id);
-        if !ui.is_rect_visible(outer) {
-            return response;
-        }
-        let fill_at = egui::layers::ShapeIdx(after_track);
-        lay_lines(
-            ui,
-            radius,
-            &[(first, outer, track_line), (fill_at, place, fill_line)],
-        );
-        if let Some(track) = sided.filter(|_| outline.is_none()) {
-            // A line on some sides only, which no one outline holds: each side as stated.
-            native_theme_egui::paint_edges(ui.painter(), outer, &track);
-        }
-        response
+        (laid(ui), least)
     })
 }
 

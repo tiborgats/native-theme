@@ -186,14 +186,18 @@ impl<'a> Sidebar<'a> {
         let lengths = r.filter(|r| drawn(r)).map(Lengths::of);
         let (rect, clicked) = match (atlas.as_ref(), r, lengths) {
             (Some(atlas), Some(r), Some(Ok(lengths))) => {
+                // its rows one under another, also in a row, in a vertical child
                 scope::open_in_line(ui, Role::Sidebar, true, |ui| {
                     let metrics = Metrics::of(ui, &lengths, r);
-                    self.painted(ui, id, (atlas, r), &metrics, moved)
+                    let laid = ui.vertical(|ui| self.painted(ui, id, (atlas, r), &metrics, moved));
+                    (laid.inner, metrics.widest.get())
                 })
             }
-            (_, Some(_), _) => {
-                scope::open_in_line(ui, Role::Sidebar, true, |ui| self.stock(ui, moved))
-            }
+            (_, Some(_), _) => scope::open_in_line(ui, Role::Sidebar, true, |ui| {
+                // egui's own rows, as wide as their contents
+                let laid = ui.vertical(|ui| self.stock(ui, moved)).inner;
+                (laid, laid.0.width())
+            }),
             (_, None, _) => self.stock(ui, moved),
         };
         let response = ui.interact(rect, id, egui::Sense::focusable_noninteractive());
@@ -460,6 +464,9 @@ struct Metrics {
     /// Between two rows.
     gap: f32,
     rtl: bool,
+    /// The widest row's least width laid so far: its contents with each text on one line, not
+    /// cut short, and its paddings and margins.
+    widest: std::cell::Cell<f32>,
 }
 
 impl Metrics {
@@ -483,12 +490,22 @@ impl Metrics {
             icon_text_gap: lengths.icon_text_gap.unwrap_or(own.icon_spacing),
             gap: lengths.item_gap.unwrap_or(own.item_spacing.y),
             rtl: r.context.direction == Direction::Rtl,
+            widest: std::cell::Cell::new(0.0),
         }
     }
 
     /// A row's place, as wide as the `Ui`, its contents `height` high and at least `width` wide,
-    /// and its fill's rectangle.
-    fn place(&self, ui: &mut egui::Ui, width: f32, height: f32) -> (egui::Rect, egui::Rect) {
+    /// and its fill's rectangle; the row's least width, its contents `whole` wide, kept in
+    /// [`Metrics::widest`].
+    fn place(
+        &self,
+        ui: &mut egui::Ui,
+        (width, whole): (f32, f32),
+        height: f32,
+    ) -> (egui::Rect, egui::Rect) {
+        let sides = |m: &Sides<f32>| m.left + m.right;
+        let needs = sides(&self.margin) + sides(&self.padding) + whole;
+        self.widest.set(self.widest.get().max(needs));
         let Sides {
             top: mt,
             right: mr,
@@ -566,9 +583,11 @@ impl Metrics {
         let (lead, trail) = self.ends();
         let m = self.margin;
         let room = (ui.available_width() - m.left - m.right - lead - trail).max(0.0);
-        let galley = text::line(ui, text::rich(ui, atlas, &style, words), room);
+        let rich = text::rich(ui, atlas, &style, words);
+        let whole = text::line(ui, rich.clone(), f32::INFINITY).size().x;
+        let galley = text::line(ui, rich, room);
         let size = galley.size();
-        let (rect, fill) = self.place(ui, size.x, size.y);
+        let (rect, fill) = self.place(ui, (size.x, whole), size.y);
         self.letter(ui, (fill, lead), galley, &style);
         let response = ui.interact(rect, ui.next_auto_id(), egui::Sense::hover());
         ui.skip_ahead_auto_ids(1);
@@ -594,10 +613,12 @@ impl Metrics {
         let m = self.margin;
         let room = (ui.available_width() - m.left - m.right - from - trail).max(0.0);
         let style = s.item_label(q);
-        let galley = text::line(ui, text::rich(ui, atlas, &style, &*item.text), room);
+        let rich = text::rich(ui, atlas, &style, &*item.text);
+        let whole = text::line(ui, rich.clone(), f32::INFINITY).size().x;
+        let galley = text::line(ui, rich, room);
         let size = galley.size();
         let height = side.map_or(size.y, |side| size.y.max(side) + self.icon_room);
-        let (rect, fill) = self.place(ui, from - lead + size.x, height);
+        let (rect, fill) = self.place(ui, (from - lead + size.x, from - lead + whole), height);
         let response = ui.interact(rect, id, egui::Sense::CLICK);
         if ui.is_rect_visible(rect) {
             let square = Highlight {

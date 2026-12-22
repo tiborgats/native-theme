@@ -885,9 +885,10 @@ fn show_scoped(
     add: impl FnOnce(&mut egui::Ui, Option<Fade>) -> egui::Response,
 ) -> egui::Response {
     match ground {
-        // `scope::open_faded`'s fading arms, with the knob's outline read before the fade.
-        Some(ground) => {
-            ui.native_scope(Role::Slider, RoleVariant::Disabled, |ui| {
+        // `scope::open_faded`'s fading arms, with the knob's outline read before the fade, laid
+        // in a wrapping row as that scope is.
+        Some(ground) => scope::in_row(ui, scope::Room::Row, |ui| {
+            let shown = ui.native_scope(Role::Slider, RoleVariant::Disabled, |ui| {
                 let before = ui.visuals().widgets.inactive;
                 match under {
                     Some(under) => crate::fade::fade_as_one_under(ui, ground, under),
@@ -895,9 +896,9 @@ fn show_scoped(
                 }
                 let fade = Fade::of(ui, ground, before);
                 add(ui, fade)
-            })
-            .inner
-        }
+            });
+            (shown.inner, shown.response.rect.width())
+        }),
         None => scope::open(ui, Role::Slider, enabled, |ui| add(ui, None)),
     }
 }

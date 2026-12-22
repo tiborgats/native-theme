@@ -327,105 +327,117 @@ impl egui::Widget for SegmentedControl<'_> {
                     Some((ground, before))
                 })
                 .flatten();
-            ui.native_scope(Role::SegmentedControl, RoleVariant::Normal, |ui| {
-                if let Some(boxes) = boxes {
-                    let faded = disabled.and_then(|(ground, before)| {
+            // laid in a wrapping row by the width it takes, as the crate's other scopes
+            crate::scope::in_row(ui, crate::scope::Room::Row, |ui| {
+                let shown = ui.native_scope(Role::SegmentedControl, RoleVariant::Normal, |ui| {
+                    if let Some(boxes) = boxes {
+                        let faded = disabled.and_then(|(ground, before)| {
+                            let alpha = ui.visuals().disabled_alpha();
+                            ui.set_opacity(before);
+                            (alpha < 1.0).then_some(boxes::Faded { ground, alpha })
+                        });
+                        return boxes::show(
+                            ui,
+                            (r, &look),
+                            &boxes,
+                            (selected, segments, wrap),
+                            faded,
+                        );
+                    }
+                    let words = r.segmented_control.label(WidgetState::NONE);
+                    let (extend, font) = (egui::TextWrapMode::Extend, label_font(ui));
+                    let segments: Vec<egui::WidgetText> = segments
+                        .into_iter()
+                        .map(|label| {
+                            text::several(ui, label, Some(&words), Some(extend), font.clone())
+                        })
+                        .collect();
+                    if unstated {
+                        fit_height(ui, &segments);
+                    }
+                    let mut outline = Outline::of(ui);
+                    if let Some(separator) = separator {
+                        outline.lines = separator;
+                    }
+                    outline.padding = margin_of(look.track_padding);
+                    outline.segment = look
+                        .segment_radius
+                        .map(|r| egui::CornerRadius::same(u8_from_f32_saturating(r)));
+                    lay_over_group(ui.visuals_mut(), hover);
+                    keep_resting_margin(ui.visuals_mut());
+                    if !ui.is_enabled() {
+                        look.disabled.lay(&mut outline, ui.visuals_mut());
+                    }
+                    if let Some((ground, before)) = disabled {
                         let alpha = ui.visuals().disabled_alpha();
+                        if alpha < 1.0 {
+                            fade_as_one(&mut outline, ui.visuals_mut(), ground, alpha);
+                        }
                         ui.set_opacity(before);
-                        (alpha < 1.0).then_some(boxes::Faded { ground, alpha })
-                    });
-                    return boxes::show(ui, (r, &look), &boxes, (selected, segments, wrap), faded);
-                }
-                let words = r.segmented_control.label(WidgetState::NONE);
-                let (extend, font) = (egui::TextWrapMode::Extend, label_font(ui));
-                let segments: Vec<egui::WidgetText> = segments
-                    .into_iter()
-                    .map(|label| text::several(ui, label, Some(&words), Some(extend), font.clone()))
-                    .collect();
-                if unstated {
-                    fit_height(ui, &segments);
-                }
-                let mut outline = Outline::of(ui);
-                if let Some(separator) = separator {
-                    outline.lines = separator;
-                }
-                outline.padding = margin_of(look.track_padding);
-                outline.segment = look
-                    .segment_radius
-                    .map(|r| egui::CornerRadius::same(u8_from_f32_saturating(r)));
-                lay_over_group(ui.visuals_mut(), hover);
-                keep_resting_margin(ui.visuals_mut());
-                if !ui.is_enabled() {
-                    look.disabled.lay(&mut outline, ui.visuals_mut());
-                }
-                if let Some((ground, before)) = disabled {
-                    let alpha = ui.visuals().disabled_alpha();
-                    if alpha < 1.0 {
-                        fade_as_one(&mut outline, ui.visuals_mut(), ground, alpha);
                     }
-                    ui.set_opacity(before);
-                }
-                let rtl = r.context.direction == Direction::Rtl;
-                let contents = |ui: &mut egui::Ui| {
-                    let count = segments.len();
-                    // an application's own layout from the right lays the row so already
-                    let from_right = ui.layout().prefer_right_to_left();
-                    let shared = if wrap {
-                        // The rows the last pass placed the segments in, kept under the id the
-                        // row's response answers with: its `Ui`'s (`egui/src/ui.rs:2203-2215`).
-                        Parts::of_id(ui.ctx(), ui.unique_id())
-                            .and_then(|parts| segment_rects(&parts, count))
-                            .map_or_else(
-                                || by_index(count, rtl || from_right),
-                                |rects| by_place(&rects),
-                            )
+                    let rtl = r.context.direction == Direction::Rtl;
+                    let contents = |ui: &mut egui::Ui| {
+                        let count = segments.len();
+                        // an application's own layout from the right lays the row so already
+                        let from_right = ui.layout().prefer_right_to_left();
+                        let shared = if wrap {
+                            // The rows the last pass placed the segments in, kept under the id the
+                            // row's response answers with: its `Ui`'s (`egui/src/ui.rs:2203-2215`).
+                            Parts::of_id(ui.ctx(), ui.unique_id())
+                                .and_then(|parts| segment_rects(&parts, count))
+                                .map_or_else(
+                                    || by_index(count, rtl || from_right),
+                                    |rects| by_place(&rects),
+                                )
+                        } else {
+                            by_index(count, rtl || from_right)
+                        };
+                        let joined = Joined {
+                            outline: &outline,
+                            shared: &shared,
+                            mirrored: rtl && !from_right,
+                        };
+                        let framed = outline
+                            .frame()
+                            .show(ui, |ui| row(ui, selected, segments, Some(joined)));
+                        let (changed, rects) = framed.inner;
+                        // The lines lie where no segment covers the row inside the track's padding.
+                        let edge = framed.response.rect.shrink(f32::from(outline.inset()));
+                        let p = outline.padding;
+                        let inside = egui::Rect::from_min_max(
+                            egui::pos2(
+                                edge.left() + f32::from(p.left),
+                                edge.top() + f32::from(p.top),
+                            ),
+                            egui::pos2(
+                                edge.right() - f32::from(p.right),
+                                edge.bottom() - f32::from(p.bottom),
+                            ),
+                        );
+                        if look.divided {
+                            outline.paint_lines(ui.painter(), inside, &rects);
+                        }
+                        // egui's way with a guess that layout proves wrong, as its `Grid` does it:
+                        // run the pass again where it is shown (`egui/src/grid.rs:466-468`,
+                        // `egui/src/context.rs:1980-1992`), and repaint (`egui/src/grid.rs:290-294`),
+                        // so a pass egui does not run again (`Options::max_passes`) is corrected in
+                        // the next one.
+                        let shown = ui.is_visible() && !ui.is_sizing_pass();
+                        if wrap && shown && by_place(&rects) != shared {
+                            ui.ctx().request_discard("segmented control wrap");
+                            ui.ctx().request_repaint();
+                        }
+                        (changed, rects)
+                    };
+                    if wrap {
+                        ui.horizontal_wrapped(contents).map_changed(look.divided)
                     } else {
-                        by_index(count, rtl || from_right)
-                    };
-                    let joined = Joined {
-                        outline: &outline,
-                        shared: &shared,
-                        mirrored: rtl && !from_right,
-                    };
-                    let framed = outline
-                        .frame()
-                        .show(ui, |ui| row(ui, selected, segments, Some(joined)));
-                    let (changed, rects) = framed.inner;
-                    // The lines lie where no segment covers the row inside the track's padding.
-                    let edge = framed.response.rect.shrink(f32::from(outline.inset()));
-                    let p = outline.padding;
-                    let inside = egui::Rect::from_min_max(
-                        egui::pos2(
-                            edge.left() + f32::from(p.left),
-                            edge.top() + f32::from(p.top),
-                        ),
-                        egui::pos2(
-                            edge.right() - f32::from(p.right),
-                            edge.bottom() - f32::from(p.bottom),
-                        ),
-                    );
-                    if look.divided {
-                        outline.paint_lines(ui.painter(), inside, &rects);
+                        ui.horizontal(contents).map_changed(look.divided)
                     }
-                    // egui's way with a guess that layout proves wrong, as its `Grid` does it:
-                    // run the pass again where it is shown (`egui/src/grid.rs:466-468`,
-                    // `egui/src/context.rs:1980-1992`), and repaint (`egui/src/grid.rs:290-294`),
-                    // so a pass egui does not run again (`Options::max_passes`) is corrected in
-                    // the next one.
-                    let shown = ui.is_visible() && !ui.is_sizing_pass();
-                    if wrap && shown && by_place(&rects) != shared {
-                        ui.ctx().request_discard("segmented control wrap");
-                        ui.ctx().request_repaint();
-                    }
-                    (changed, rects)
-                };
-                if wrap {
-                    ui.horizontal_wrapped(contents).map_changed(look.divided)
-                } else {
-                    ui.horizontal(contents).map_changed(look.divided)
-                }
+                });
+                let width = shown.response.rect.width();
+                (shown.inner, width)
             })
-            .inner
         } else {
             ui.horizontal(|ui| row(ui, selected, segments, None))
                 .map_changed(true)

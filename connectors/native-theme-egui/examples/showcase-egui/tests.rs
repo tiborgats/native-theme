@@ -5544,6 +5544,7 @@ fn an_item_in_a_row_is_laid_in_the_row_s_width() {
         .split(' ')
         .map(|word| measured(word).x)
         .fold(0.0, f32::max);
+    let mut wrong = Vec::new();
     for dir in [egui::Direction::LeftToRight, egui::Direction::RightToLeft] {
         let ctx = egui::Context::default();
         let mut seen = Vec::new();
@@ -5568,20 +5569,22 @@ fn an_item_in_a_row_is_laid_in_the_row_s_width() {
         });
         out.textures_delta.clear();
         let [first, label] = [seen[0], seen[1]];
-        assert!(label.top() > first.bottom(), "{dir:?}: one line {seen:?}");
-        // on one line: as wide as its whole text, each edge on egui's rounding
-        assert!(
-            (label.width() - line.x).abs() < 1.0,
-            "{dir:?}: {label:?} not {line:?}"
-        );
+        // on the next line and on one line: as wide as its whole text, each edge on egui's
+        // rounding
+        if label.top() <= first.bottom() || (label.width() - line.x).abs() >= 1.0 {
+            wrong.push(format!("{dir:?}: {seen:?}, its text {line:?}"));
+        }
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// At the window size `main` opens, under every preset this platform offers, without the
 /// system's fonts, no push button of a wrapping row runs past the page's right edge, nor the box
-/// of a tool button of the Basic tool bar, its frame and `toolbar.button(NONE).margin` round it:
-/// a row wraps before a button that does not fit beside what its line holds, at the same place
-/// from one pass to the next.
+/// of a tool button of the Basic tool bar, its frame and `toolbar.button(NONE).margin` round it,
+/// more than the half physical pixel a row lets a box overrun (`scope::wrap_before` in the
+/// widgets crate, whose `a_tool_button_wraps_by_its_box` reproduces a row that wraps by the frame
+/// alone): a row wraps before a button that does not fit beside what its line holds, at the same
+/// place from one pass to the next.
 #[test]
 fn the_wrapping_rows_wrap_before_a_button() -> Result<(), String> {
     use native_theme::{PartStated, WidgetState};
@@ -5610,6 +5613,7 @@ fn the_wrapping_rows_wrap_before_a_button() -> Result<(), String> {
                 egui::Theme::Light,
                 cli(&[("--theme", key), ("--tab", page.key())]),
             );
+            let slack = 0.5 / harness.ctx.pixels_per_point();
             for share in [1.0, 0.85, 0.7, 0.6] {
                 let window = crate::WINDOW_SIZE;
                 harness.set_size(egui::vec2(window.x * share, window.y));
@@ -5638,7 +5642,7 @@ fn the_wrapping_rows_wrap_before_a_button() -> Result<(), String> {
                     .filter(|r| wraps(r.info.kind) && !r.container)
                     .filter(|r| content.y_range().contains(r.whole.center().y))
                     .map(|r| (r.info.kind, boxed(r.info.kind, r.whole)))
-                    .filter(|(_, rect)| rect.right() > edge + 1e-3)
+                    .filter(|(_, rect)| rect.right() > edge + slack)
                     .collect();
                 let tools = records
                     .iter()

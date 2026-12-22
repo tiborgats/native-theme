@@ -2,7 +2,7 @@
 
 use super::*;
 
-use crate::button::{Button, ButtonKind, Look};
+use crate::button::{Button, ButtonKind, Look, in_tool_margin};
 use native_theme_egui::native_theme::{ButtonQuery, PartStyle, WidgetState as S};
 
 /// How a test brings a button into a state before the pass it reads: none (at rest), the
@@ -1466,6 +1466,236 @@ fn a_progress_bar_in_a_wrapping_row_fills_its_line() {
         };
         assert!(end.abs() < 0.5, "{rtl}: {bar:?} not to the end of {room:?}");
     }
+}
+
+/// A push button in a right-to-left wrapping row of no finite width (a `Ui` given an infinite
+/// `set_max_width`) is laid in the room the line leaves, not in the row's width, whose left edge
+/// would be infinite less infinite, which egui's `Ui` refuses as a NaN `max_rect` (review egui-b
+/// 9, minor 2).
+#[test]
+fn a_button_in_a_row_with_no_end_is_laid_in_finite_room() {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let mut laid = Vec::new();
+    for time in [1.0, 2.0, 3.0] {
+        let _ = pass(&ctx, at(time), |ui| {
+            ui.set_max_width(f32::INFINITY);
+            let layout = egui::Layout::right_to_left(egui::Align::Min).with_main_wrap(true);
+            ui.with_layout(layout, |ui| {
+                let room = crate::row_room(ui);
+                laid.push((room, ui.add(Button::new("Open")).rect));
+            });
+        });
+    }
+    for (room, button) in laid {
+        assert!(!room.any_nan() && !button.any_nan(), "{room:?} {button:?}");
+    }
+}
+
+/// A tool button in its margin (kde-breeze's `toolbar.button(NONE).margin`, 1 a side) that is
+/// not first on its line wraps by its box, not by its frame: where the row ends a quarter point
+/// past its frame, inside its margin, more than the half physical pixel a box may overrun short
+/// of its box's edge, it starts the next line; a row that wrapped by the frame alone kept it and
+/// its box ran past the row's end (review egui-b 9, should 5); both ways.
+#[test]
+fn a_tool_button_wraps_by_its_box() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let margin = r.toolbar.button(S::NONE).margin;
+    let ctx = installed(&theme);
+    for rtl in [false, true] {
+        let mut time = 0.0;
+        let mut lay = |width: f32| {
+            let mut shown = (
+                egui::Rect::NOTHING,
+                egui::Rect::NOTHING,
+                egui::Rect::NOTHING,
+            );
+            for _ in 0..3 {
+                time += 1.0;
+                let _ = pass(&ctx, at(time), |ui| {
+                    ui.set_max_width(width);
+                    let layout = if rtl {
+                        egui::Layout::right_to_left(egui::Align::Min).with_main_wrap(true)
+                    } else {
+                        egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true)
+                    };
+                    ui.with_layout(layout, |ui| {
+                        let room = ui.max_rect();
+                        let first = in_tool_margin(ui, |ui| ui.button("Cut")).rect;
+                        let second = in_tool_margin(ui, |ui| ui.button("Copy")).rect;
+                        shown = (room, first, second);
+                    });
+                });
+            }
+            shown
+        };
+        let (room, first, second) = lay(400.0);
+        assert!(
+            (second.top() - first.top()).abs() < 1.0,
+            "{rtl}: one line {first:?} {second:?}"
+        );
+        // the row's end a quarter point past the second frame's far edge
+        let width = if rtl {
+            room.right() - (second.left() - 0.25)
+        } else {
+            second.right() + 0.25 - room.left()
+        };
+        let (room, first, second) = lay(width);
+        let slack = 0.5 / ctx.pixels_per_point();
+        let boxed = if rtl {
+            room.left() - (second.left() - margin.left)
+        } else {
+            second.right() + margin.right - room.right()
+        };
+        assert!(
+            second.top() > first.bottom() && boxed <= slack,
+            "{rtl} {width}: {second:?} after {first:?} in {room:?}"
+        );
+    }
+    Ok(())
+}
+
+/// A disabled slider over a backdrop, a link and a segmented control, each a scope of its own,
+/// start the next line of a wrapping row where the first line leaves them half their width, as
+/// the crate's other scopes do, never laid at the cursor past the row's end (review egui-b 9,
+/// should 2); both ways.
+#[test]
+fn a_scoped_widget_in_a_wrapping_row_starts_the_next_line() {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    type Add = fn(&mut egui::Ui) -> egui::Rect;
+    let widgets: [(&str, Add); 3] = [
+        ("slider", |ui| {
+            let mut value = 0.5;
+            let slider = crate::slider::Slider::new(&mut value, 0.0..=1.0)
+                .enabled(false)
+                .backdrop(egui::Color32::WHITE);
+            ui.add(slider).rect
+        }),
+        ("link", |ui| {
+            let link = crate::links::link(ui, "Open the file");
+            ui.add(link).rect
+        }),
+        ("segmented control", |ui| {
+            let mut selected = 0;
+            let control = crate::segmented_control::SegmentedControl::new(
+                &mut selected,
+                ["One", "Two", "Three"],
+            );
+            ui.add(control).rect
+        }),
+    ];
+    let mut past = Vec::new();
+    for (name, add) in widgets {
+        let mut alone = egui::Rect::NOTHING;
+        for time in [1.0, 2.0] {
+            let _ = pass(&ctx, at(time), |ui| alone = add(ui));
+        }
+        for rtl in [false, true] {
+            let (mut room, mut first, mut laid) = (egui::Rect::NOTHING, egui::Rect::NOTHING, alone);
+            for time in [3.0, 4.0, 5.0, 6.0] {
+                let _ = pass(&ctx, at(time), |ui| {
+                    ui.set_max_width(400.0);
+                    let layout = if rtl {
+                        egui::Layout::right_to_left(egui::Align::Min).with_main_wrap(true)
+                    } else {
+                        egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true)
+                    };
+                    ui.with_layout(layout, |ui| {
+                        room = ui.max_rect();
+                        let size = egui::vec2(400.0 - alone.width() / 2.0, 10.0);
+                        first = ui.allocate_exact_size(size, egui::Sense::hover()).0;
+                        laid = add(ui);
+                    });
+                });
+            }
+            let wrapped = laid.top() > first.bottom()
+                && laid.right() <= room.right() + 0.5
+                && laid.left() >= room.left() - 0.5;
+            if !wrapped {
+                past.push(format!(
+                    "{name}, {rtl}: {laid:?} after {first:?} in {room:?}"
+                ));
+            }
+        }
+    }
+    assert!(past.is_empty(), "{past:#?}");
+}
+
+/// A progress bar in a wrapping row is wrapped by its least width, not by the room its line left
+/// it in the pass before (review egui-b 9, must 1): after a button it keeps the button's line and
+/// reaches the row's end while the row narrows and the button's label grows, as long as its
+/// least width fits beside the button, kde-breeze's `progress_bar.track(NONE).min_size[0]`;
+/// where it does not, the bar starts the next line and fills it, as egui's own `ProgressBar`
+/// does by its floor; both ways.
+#[test]
+fn a_progress_bar_in_a_wrapping_row_is_wrapped_by_its_least_width() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let least = light(&theme).progress_bar.track(S::NONE).min_size[0].ok_or("a least width")?;
+    let ctx = installed(&theme);
+    for rtl in [false, true] {
+        let mut time = 0.0;
+        let mut lay = |width: f32, label: &str| {
+            let mut shown = (egui::Rect::NOTHING, egui::Rect::NOTHING);
+            let mut room = egui::Rect::NOTHING;
+            for _ in 0..3 {
+                time += 1.0;
+                let _ = pass(&ctx, at(time), |ui| {
+                    ui.set_max_width(width);
+                    let layout = if rtl {
+                        egui::Layout::right_to_left(egui::Align::Min).with_main_wrap(true)
+                    } else {
+                        egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true)
+                    };
+                    ui.with_layout(layout, |ui| {
+                        room = ui.max_rect();
+                        let button = ui.add(Button::new(label)).rect;
+                        let bar = ui.add(ProgressBar::new(0.5)).rect;
+                        shown = (button, bar);
+                    });
+                });
+            }
+            (shown, room)
+        };
+        let end = |bar: egui::Rect, room: egui::Rect| {
+            if rtl {
+                bar.left() - room.left()
+            } else {
+                room.right() - bar.right()
+            }
+        };
+        for (width, label) in [
+            (400.0, "Open"),
+            (399.0, "Open"),
+            (390.0, "Open"),
+            (390.0, "Open the file"),
+        ] {
+            let ((button, bar), room) = lay(width, label);
+            let case = format!("{rtl} {width} {label:?}");
+            assert!(
+                (bar.top() - button.top()).abs() < 2.0,
+                "{case}: {bar:?} not on the line of {button:?}"
+            );
+            assert!(end(bar, room).abs() < 0.5, "{case}: {bar:?} to {room:?}");
+        }
+        // a line that leaves the bar less than its least width: the bar on the next, filling it
+        let ((button, _), _) = lay(400.0, "Open");
+        let label = "Open the file at once with every setting kept";
+        let ((wide, _), _) = lay(400.0, label);
+        assert!(wide.width() > button.width());
+        // half the least width beside the button
+        let width = wide.width() + 0.5 * least;
+        let ((button, bar), room) = lay(width, label);
+        let case = format!("{rtl} {width}");
+        assert!(
+            bar.top() > button.bottom(),
+            "{case}: {bar:?} after {button:?}"
+        );
+        assert!(
+            (bar.width() - room.width()).abs() < 0.5,
+            "{case}: {bar:?} fills {room:?}"
+        );
+    }
+    Ok(())
 }
 
 /// A text-only tool button under kde-breeze keeps two advances of the space beside its label,

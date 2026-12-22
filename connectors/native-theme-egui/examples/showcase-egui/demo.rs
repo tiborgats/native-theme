@@ -502,7 +502,8 @@ pub(crate) fn scoped(
 /// key `id`, in the row's whole width from the cursor, mirrored right to left, the room
 /// `Ui::available_size` gives there (`egui/src/layout.rs`, `Layout::available_size`) and egui's
 /// own button measures its label in, so a label is wrapped to the row, never to what the line
-/// leaves; then allocated in the row. Its width is kept for the next pass ([`remember_width`]),
+/// leaves (`native_theme_egui_widgets::row_room`, the room left on the line where the row has
+/// no end); then allocated in the row. Its width is kept for the next pass ([`remember_width`]),
 /// and a pass that finds it another width than the last one is discarded, so the pass shown
 /// wraps by the width it takes, as the widgets crate lays its own scopes. Elsewhere `add` alone.
 pub(crate) fn in_row<R>(
@@ -515,13 +516,8 @@ pub(crate) fn in_row<R>(
         return add(ui);
     }
     wrap_before(ui, id);
-    let row = ui.max_rect().width();
-    let mut rect = ui.available_rect_before_wrap();
-    if layout.main_dir == egui::Direction::RightToLeft {
-        rect.min.x = rect.max.x - row;
-    } else {
-        rect.max.x = rect.min.x + row;
-    }
+    // the room the widgets crate lays its own scopes in, the leftover where the row has no end
+    let rect = native_theme_egui_widgets::row_room(ui);
     let shown = ui
         .scope_builder(egui::UiBuilder::new().max_rect(rect), add)
         .inner;

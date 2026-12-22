@@ -315,7 +315,7 @@ impl Expander {
     ) -> ExpanderResponse<R> {
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let Some(atlas) = atlas else {
-            return own(ui, self, Within::NoAtlas, None, add_body);
+            return own(ui, self, Within::NoAtlas, None, add_body).0;
         };
         let enabled = self.enabled;
         // The body is drawn in the style the expander is shown in, not in the header's cell,
@@ -344,7 +344,11 @@ impl Expander {
         scope::open_in_line(ui, Role::Expander, enabled, |ui| {
             lay_disabled(ui, model);
             let look = Look::of(model, view_state(ui));
-            painted(ui, self, (layout, look, model), add_body)
+            // the header over the body in a vertical child, also in a row, as egui lays its own
+            // `CollapsingHeader` (`egui-0.38.0/src/containers/collapsing_header.rs`,
+            // `CollapsingHeader::show_dyn`)
+            ui.vertical(|ui| painted(ui, self, (layout, look, model), add_body))
+                .inner
         })
     }
 }
@@ -385,14 +389,15 @@ enum Within<'a> {
 
 /// egui's own `CollapsingHeader`, with the expander's arrow ([`arrow_icon`]) where a theme is
 /// given, egui's triangle where none is; above a text scale of 1 at least `line`, the scaled
-/// line box, and its padding above and below it tall.
+/// line box, and its padding above and below it tall; with the header's least width, as egui
+/// sizes it.
 fn own<R>(
     ui: &mut egui::Ui,
     expander: Expander,
     within: Within<'_>,
     line: Option<f32>,
     add_body: impl FnOnce(&mut egui::Ui) -> R,
-) -> ExpanderResponse<R> {
+) -> (ExpanderResponse<R>, f32) {
     let Expander {
         title,
         id_salt,
@@ -422,6 +427,15 @@ fn own<R>(
             egui::TextStyle::Button,
         )
         .size();
+    // the header's least width, as egui sizes it (`egui-0.38.0/src/containers/
+    // collapsing_header.rs`, `CollapsingHeader::begin`): the icon's room to `indent` and the
+    // `icon_spacing` after it, the title on one line and the frame's right margin,
+    // `button_padding.x` as a whole `Margin`, at least `interact_size.x`
+    let spacing = ui.spacing();
+    let gap = spacing.icon_spacing;
+    let after = f32::from(egui::Margin::from(spacing.button_padding).right);
+    let least_width =
+        ((indent - gap).max(0.0) + gap + title_size.x + after).max(spacing.interact_size.x);
     // egui pads the title by `button_padding.y` above and below
     // (`egui/src/containers/collapsing_header.rs:531-532`)
     if let Some(line) = line {
@@ -476,10 +490,11 @@ fn own<R>(
         ui.painter().set(line, shape);
     }
     parts.store(ui.ctx(), out.header_response.id);
-    ExpanderResponse {
+    let response = ExpanderResponse {
         header_response: out.header_response,
         body_returned: out.body_returned,
-    }
+    };
+    (response, least_width)
 }
 
 /// A stated, finite length; `own` where the theme states none or one that is not finite.
@@ -518,13 +533,13 @@ fn focus_line(
 /// ([`line()`]); where `frame_enabled` draws a frame, filled with `look`'s fill and with the
 /// layers of `expander.container(NONE)` of `r`, the outer ones under it and the inner ones over
 /// its fill; its focus line ([`focus_line()`]) under the body, as KCollapsibleGroupBox paints it
-/// before its children.
+/// before its children; with its least width, the header's ([`header`]) and the frame's sides.
 fn painted<R>(
     ui: &mut egui::Ui,
     expander: Expander,
     (layout, look, r): (Layout, Look, &NtResolvedTheme),
     add_body: impl FnOnce(&mut egui::Ui) -> R,
-) -> ExpanderResponse<R> {
+) -> (ExpanderResponse<R>, f32) {
     let container = &r.expander.container(view_state(ui));
     let arrow = &Arrow::of(r, &r.expander.arrow(WidgetState::NONE));
     let Expander {
@@ -564,7 +579,8 @@ fn painted<R>(
     let mut over = None;
     let out = frame.show(ui, |ui| {
         over = framed.then(|| layers::Slot::take(ui));
-        let (header, mut parts) = header(ui, &mut state, id, open, title, (layout, r, arrow));
+        let (header, mut parts, least) =
+            header(ui, &mut state, id, open, title, (layout, r, arrow));
         let line = ui.painter().add(egui::Shape::Noop);
         let own_indent = ui.spacing().indent;
         let indent = stated_or(layout.content_indent, own_indent);
@@ -583,9 +599,11 @@ fn painted<R>(
         if let Some(body) = &body {
             parts.push("body", body.response.rect);
         }
-        (header, body.map(|b| b.inner), parts, line)
+        (header, body.map(|b| b.inner), parts, (line, least))
     });
-    let (header_response, body_returned, mut parts, line) = out.inner;
+    let (header_response, body_returned, mut parts, (line, least)) = out.inner;
+    let sides = frame.total_margin();
+    let least = least + sides.left + sides.right;
     let drawn = layers::Drawn::framed(out.response.rect, &frame);
     if let Some(under) = under {
         under.fill(ui, container, drawn);
@@ -601,10 +619,11 @@ fn painted<R>(
         ui.painter().set(line, shape);
     }
     parts.store(ui.ctx(), header_response.id);
-    ExpanderResponse {
+    let response = ExpanderResponse {
         header_response,
         body_returned,
-    }
+    };
+    (response, least)
 }
 
 /// The state `expander.container` is asked at in `ui`.
@@ -677,7 +696,9 @@ fn header_state(ui: &egui::Ui, response: &egui::Response) -> WidgetState {
 /// The header row: allocated, sensed and painted, toggling `state` on a click, or to `open`
 /// where that is given; with the `header`, `arrow` and `title` [`Parts`] it painted. Its height
 /// is the scope's `interact_size.y`, the stated one, where the layout's `line` is `None`, a
-/// text scale of 1 or less; else at least `line` and the padding ([`line()`]).
+/// text scale of 1 or less; else at least `line` and the padding ([`line()`]). Its least width
+/// last: the title on one line, the paddings, the arrow and the gap beside it, which a wrapping
+/// row wraps it by.
 fn header(
     ui: &mut egui::Ui,
     state: &mut egui::collapsing_header::CollapsingState,
@@ -685,7 +706,7 @@ fn header(
     open: Option<bool>,
     title: egui::WidgetText,
     (layout, r, mark): (Layout, &NtResolvedTheme, &Arrow),
-) -> (egui::Response, Parts) {
+) -> (egui::Response, Parts, f32) {
     let own_pad = ui.spacing().button_padding;
     let pad = layout.padding;
     let (left, right) = (
@@ -703,6 +724,17 @@ fn header(
 
     let available = ui.available_width();
     let wrap = (available - left - right - arrow - gap).max(0.0);
+    let one_line = title
+        .clone()
+        .into_galley(
+            ui,
+            Some(egui::TextWrapMode::Extend),
+            f32::INFINITY,
+            egui::TextStyle::Button,
+        )
+        .size()
+        .x;
+    let least = one_line + left + right + arrow + gap;
     // One line cut short at the stated height, as egui's single-line labels are
     // (`epaint/src/text/text_layout_types.rs:707-714`); wrapped where the header grows.
     let mode = match line {
@@ -781,7 +813,7 @@ fn header(
     parts.push("arrow", arrow_box);
     parts.push("title", title_rect);
     if !ui.is_rect_visible(rect) {
-        return (response, parts);
+        return (response, parts, least);
     }
     let visuals = ui.style().interact(&response);
     // the header's outer layers in its state, under it (the 0.8.3 spec, E10)
@@ -796,5 +828,5 @@ fn header(
     painter.add(mark.shape(ui.ctx(), arrow_box, turn, stroke));
     let text_colour = visuals.text_color();
     painter.galley(title_rect.min, galley, text_colour);
-    (response, parts)
+    (response, parts, least)
 }

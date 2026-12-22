@@ -170,56 +170,60 @@ fn themed(
     words: egui::WidgetText,
     url: Option<&str>,
 ) -> (egui::Response, bool) {
-    ui.native_scope(Role::Link, RoleVariant::Normal, |ui| {
-        let visited = url.is_some_and(|url| {
-            ui.ctx().data(|d| {
-                d.get_temp::<Visited>(visited_key())
-                    .is_some_and(|v| v.0.contains(url))
-            })
-        });
-        // The interaction of the previous pass, as `Checkbox` reads it
-        // (`egui/src/widgets/checkbox.rs:72-73`): `Hyperlink` adds its `Link` first, so the
-        // link's id is the next one either way.
-        let previous = ui.ctx().read_response(ui.next_auto_id());
-        let hovered = previous.as_ref().is_some_and(egui::Response::hovered);
-        let pressed = previous
-            .as_ref()
-            .is_some_and(egui::Response::is_pointer_button_down_on);
-        let enabled = ui.is_enabled();
-        let atlas = ThemeAtlas::from_ctx(ui.ctx());
-        let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
-        let label = r.map(|r| r.link.label(WidgetState::NONE));
-        let mut words = text::lined(ui, words, label.as_ref());
-        if let Some(colour) = l.text(enabled, pressed, hovered, visited) {
-            ui.visuals_mut().hyperlink_color = colour;
-            words = words.color(colour);
-        }
-        let hover = l.hover_background.filter(|_| hovered && enabled);
-        let background = hover.or(l.background_color);
-        if let Some(background) = background {
-            words = words.background_color(background);
-        }
-        if l.underline_enabled == Some(true) {
-            words = words.underline();
-        }
-        if text::line_gap(label.as_ref()).is_some() {
-            // egui's `Label` lines a text of several lines up as its `Ui` does, a galley as laid
-            let font = egui::FontSelection::Default;
-            let job = words.into_layout_job(ui.style(), font.clone(), ui.text_valign());
-            let mut job = Arc::unwrap_or_clone(job);
-            job.halign = ui.layout().horizontal_placement();
-            words = text::several(ui, job.into(), label.as_ref(), None, font);
-        }
-        let response = text::settled(ui, label.as_ref(), |ui| match url {
-            Some(url) => ui.add(egui::Hyperlink::from_label_and_url(words, url)),
-            None => ui.add(egui::Link::new(words)),
-        });
-        if visited {
-            ui.ctx().accesskit_node_builder(response.id, |node| {
-                node.set_visited();
+    // laid in a wrapping row by the width it takes, as the crate's other scopes
+    crate::scope::in_row(ui, crate::scope::Room::Row, |ui| {
+        let shown = ui.native_scope(Role::Link, RoleVariant::Normal, |ui| {
+            let visited = url.is_some_and(|url| {
+                ui.ctx().data(|d| {
+                    d.get_temp::<Visited>(visited_key())
+                        .is_some_and(|v| v.0.contains(url))
+                })
             });
-        }
-        (response, visited)
+            // The interaction of the previous pass, as `Checkbox` reads it
+            // (`egui/src/widgets/checkbox.rs:72-73`): `Hyperlink` adds its `Link` first, so the
+            // link's id is the next one either way.
+            let previous = ui.ctx().read_response(ui.next_auto_id());
+            let hovered = previous.as_ref().is_some_and(egui::Response::hovered);
+            let pressed = previous
+                .as_ref()
+                .is_some_and(egui::Response::is_pointer_button_down_on);
+            let enabled = ui.is_enabled();
+            let atlas = ThemeAtlas::from_ctx(ui.ctx());
+            let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
+            let label = r.map(|r| r.link.label(WidgetState::NONE));
+            let mut words = text::lined(ui, words, label.as_ref());
+            if let Some(colour) = l.text(enabled, pressed, hovered, visited) {
+                ui.visuals_mut().hyperlink_color = colour;
+                words = words.color(colour);
+            }
+            let hover = l.hover_background.filter(|_| hovered && enabled);
+            let background = hover.or(l.background_color);
+            if let Some(background) = background {
+                words = words.background_color(background);
+            }
+            if l.underline_enabled == Some(true) {
+                words = words.underline();
+            }
+            if text::line_gap(label.as_ref()).is_some() {
+                // egui's `Label` lines a text of several lines up as its `Ui` does, a galley as laid
+                let font = egui::FontSelection::Default;
+                let job = words.into_layout_job(ui.style(), font.clone(), ui.text_valign());
+                let mut job = Arc::unwrap_or_clone(job);
+                job.halign = ui.layout().horizontal_placement();
+                words = text::several(ui, job.into(), label.as_ref(), None, font);
+            }
+            let response = text::settled(ui, label.as_ref(), |ui| match url {
+                Some(url) => ui.add(egui::Hyperlink::from_label_and_url(words, url)),
+                None => ui.add(egui::Link::new(words)),
+            });
+            if visited {
+                ui.ctx().accesskit_node_builder(response.id, |node| {
+                    node.set_visited();
+                });
+            }
+            (response, visited)
+        });
+        let width = shown.response.rect.width();
+        (shown.inner, width)
     })
-    .inner
 }

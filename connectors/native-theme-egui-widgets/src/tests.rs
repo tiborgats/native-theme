@@ -1347,6 +1347,39 @@ fn header_padding(r: &Resolved, ctx: &egui::Context) -> f32 {
     }
 }
 
+/// An expander in a row is laid as in a column, its body under its header: on the painted path
+/// (kde-breeze; seen beside its header before review egui-b 9, should 3), as egui lays its own
+/// `CollapsingHeader` in a vertical child (material-3, whose theme states none of what the crate
+/// lays out itself, and with no atlas).
+#[test]
+fn an_expander_in_a_row_lays_its_body_under_its_header() -> TestResult {
+    let contexts = [
+        installed(&NtTheme::preset(Preset::KdeBreeze)),
+        installed(&NtTheme::preset(Preset::Material3)),
+        egui::Context::default(),
+    ];
+    for (n, ctx) in contexts.iter().enumerate() {
+        let mut laid = None;
+        for time in [0.0, 1.0, 2.0] {
+            let _ = pass(ctx, at(time), |ui| {
+                ui.horizontal(|ui| {
+                    let shown = Expander::new("Details")
+                        .default_open(true)
+                        .show(ui, |ui| ui.label("Body").rect);
+                    laid = Some((shown.header_response.rect, shown.body_returned));
+                });
+            });
+        }
+        let (header, body) = laid.ok_or("laid")?;
+        let body = body.ok_or("an open body")?;
+        assert!(
+            body.top() >= header.bottom(),
+            "{n}: {body:?} under {header:?}"
+        );
+    }
+    Ok(())
+}
+
 /// `preset` resolved light at the text scale `scale`, and a context with its atlas resolved so.
 fn scaled(preset: Preset, scale: f32) -> (Resolved, egui::Context) {
     let theme = NtTheme::preset(preset);
@@ -2791,11 +2824,12 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 /// order: the advances of an "x" an empty drop-down takes (`combo_box::EMPTY_TEXT`), the
 /// calendar's gap, twelve months, bold weight, seven days and six weeks
 /// (`date_picker`), Qt's mitre limit (`marks::MITRE_LIMIT`), egui's separator room
-/// (`menu::EGUI_SEPARATOR_SPACING`), the percent in a whole (`progress_bar::WHOLE`), the spin
-/// box's ten steps (`spin_box::PAGE`), the reach from zero from which it reads group
+/// (`menu::EGUI_SEPARATOR_SPACING`), egui's least width of a progress bar
+/// (`progress_bar::EGUI_PROGRESS_BAR_FLOOR`), the percent in a whole (`progress_bar::WHOLE`),
+/// the spin box's ten steps (`spin_box::PAGE`), the reach from zero from which it reads group
 /// separators (`spin_box::numbers::GROUPED_FROM`), and egui_extras' allowance for a column
 /// narrower than its cells used (`table::resize::MAX_SHRINKAGE_PER_FRAME`).
-const NAMED_LITERALS: [(&str, &str, &str); 12] = [
+const NAMED_LITERALS: [(&str, &str, &str); 13] = [
     ("combo_box.rs", "EMPTY_TEXT: f32", "7.0"),
     ("date_picker.rs", "GROUP_GAP: f32", "6.0"),
     ("date_picker.rs", "MONTHS: usize", "12"),
@@ -2804,6 +2838,7 @@ const NAMED_LITERALS: [(&str, &str, &str); 12] = [
     ("date_picker/grid.rs", "WEEKS: usize", "6"),
     ("marks.rs", "MITRE_LIMIT: f32", "2.0"),
     ("menu.rs", "EGUI_SEPARATOR_SPACING: f32", "6.0"),
+    ("progress_bar.rs", "EGUI_PROGRESS_BAR_FLOOR: f32", "96.0"),
     ("progress_bar.rs", "WHOLE: f32", "100.0"),
     ("spin_box.rs", "PAGE: f64", "10.0"),
     ("spin_box/numbers.rs", "GROUPED_FROM: f64", "1000.0"),
@@ -2906,6 +2941,17 @@ fn the_painted_widgets_are_still_needed() {
             .unwrap_or_default();
     assert!(collapsing.contains("let gap = spacing.icon_spacing;"));
     assert!(collapsing.contains("margin.left = 0;"));
+    // its least width, by which a wrapping row wraps the expander: the frame's margin the
+    // button padding, at least `interact_size`
+    assert!(collapsing.contains("let mut margin = Margin::from(spacing.button_padding);"));
+    assert!(collapsing.contains("let mut min_size = spacing.interact_size;"));
+    // The progress bar's least width where neither it nor the theme states one: egui's bar
+    // takes the room left on the line, at least that floor
+    let progress = std::fs::read_to_string(widgets.join("progress_bar.rs")).unwrap_or_default();
+    assert!(progress.contains(&format!(
+        "ui.available_size_before_wrap().x.at_least({:?})",
+        crate::progress_bar::EGUI_PROGRESS_BAR_FLOOR
+    )));
     assert!(collapsing.contains(
         "atoms.push_left(Atom::default().atom_size(vec2((spacing.indent - gap).at_least(0.0), 0.0)));"
     ));

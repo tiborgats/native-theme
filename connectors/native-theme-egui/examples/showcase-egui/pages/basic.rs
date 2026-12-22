@@ -1476,38 +1476,30 @@ fn icon_buttons(
                     let key = egui::Id::unique(("basic state", id));
                     let was = demo::previous_state(ui, key);
                     let (mut drawn, mut filled) = (false, false);
-                    // measured by the box it takes, its margin round its frame
-                    let laid = in_row(ui, id, |ui| {
+                    // wrapped in its row by the box it takes, its margin round its frame, as
+                    // `in_tool_margin` lays it
+                    let response = in_tool_margin(ui, |ui| {
                         ui.scope(|ui| {
-                            in_tool_margin(ui, |ui| {
-                                ui.scope(|ui| {
-                                    // One line, as `text_button`'s label.
-                                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                                    filled = demo::toolbar_button(ui, r);
-                                    let tint = demo::tool_icon_color(r, was, false);
-                                    let image = demo::loaded_in(ui, tint, |ui| image_at(ui, role));
-                                    drawn = image.is_some();
-                                    bar.add(reg, ui, "icon button", |ui| {
-                                        let button = match image {
-                                            Some(image) => Button::image(image),
-                                            None => Button::new(label),
-                                        };
-                                        let r = ui.add(button);
-                                        r.widget_info(|| {
-                                            egui::WidgetInfo::labeled(
-                                                egui::Role::Button,
-                                                true,
-                                                label,
-                                            )
-                                        });
-                                        r
-                                    })
-                                })
-                                .inner
+                            // One line, as `text_button`'s label.
+                            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                            filled = demo::toolbar_button(ui, r);
+                            let tint = demo::tool_icon_color(r, was, false);
+                            let image = demo::loaded_in(ui, tint, |ui| image_at(ui, role));
+                            drawn = image.is_some();
+                            bar.add(reg, ui, "icon button", |ui| {
+                                let button = match image {
+                                    Some(image) => Button::image(image),
+                                    None => Button::new(label),
+                                };
+                                let r = ui.add(button);
+                                r.widget_info(|| {
+                                    egui::WidgetInfo::labeled(egui::Role::Button, true, label)
+                                });
+                                r
                             })
                         })
+                        .inner
                     });
-                    let response = laid.inner;
                     demo::remember_state(ui, key, was, &response);
                     reg.tool_rest_last(filled);
                     unsized_note(reg);
@@ -1541,27 +1533,23 @@ fn icon_buttons(
                 } else {
                     "icon button"
                 };
-                let laid = in_row(ui, id, |ui| {
-                    ui.scope(|ui| {
-                        bar.add(reg, ui, kind, |ui| {
-                            let atoms = match image {
-                                Some(image) => image.into_atoms(),
-                                None => "Edit".into_atoms(),
-                            };
-                            let r = ui.add(
-                                ThemedButton::new(atoms)
-                                    .kind(ButtonKind::Tool)
-                                    .selected(on)
-                                    .image_tint_follows_icon_color(true),
-                            );
-                            r.widget_info(|| {
-                                egui::WidgetInfo::selected(egui::Role::Button, true, on, "Edit")
-                            });
-                            r
-                        })
-                    })
+                // wrapped in its row by the box it takes, as the crate's tool button lays itself
+                let response = bar.add(reg, ui, kind, |ui| {
+                    let atoms = match image {
+                        Some(image) => image.into_atoms(),
+                        None => "Edit".into_atoms(),
+                    };
+                    let r = ui.add(
+                        ThemedButton::new(atoms)
+                            .kind(ButtonKind::Tool)
+                            .selected(on)
+                            .image_tint_follows_icon_color(true),
+                    );
+                    r.widget_info(|| {
+                        egui::WidgetInfo::selected(egui::Role::Button, true, on, "Edit")
+                    });
+                    r
                 });
-                let response = laid.inner;
                 demo::remember_state(ui, key, was, &response);
                 if response.clicked() {
                     state.basic_edit = !on;

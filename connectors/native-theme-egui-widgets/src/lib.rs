@@ -215,6 +215,8 @@ mod text;
 #[cfg(feature = "datepicker")]
 pub use jiff;
 pub use native_theme_egui as connector;
+#[doc(hidden)]
+pub use scope::row_room;
 
 /// The fills the crate's widgets read of the theme `r` that egui cannot paint, each a
 /// [`Note::Unmapped`](connector::Note::Unmapped) at its home, the channel the atlas reports its
