@@ -550,7 +550,7 @@ impl egui::Widget for Button<'_> {
 /// the margin, so open a role scope, which sets a style of its own, round this call, not inside
 /// `add`. No margin where the theme states none, as egui's button has none, nor where it states
 /// one egui's whole-point margin cannot hold, which [`crate::fills_unmapped`] notes; the button is
-/// then its own height, its content and padding, not the row's ([`tool_row`]). Without an
+/// then its own height, its content and padding, not the row's (`tool_row`). Without an
 /// installed atlas, `add` alone, as the tool button is egui's button there.
 pub fn in_tool_margin<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());

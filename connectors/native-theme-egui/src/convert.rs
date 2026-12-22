@@ -331,7 +331,7 @@ pub(crate) fn padding_with_lines(
 }
 
 /// `part`'s line width on each side, top, right, bottom, left, as the theme states them, in the
-/// order [`padding_with_lines`] takes them: one stroke's width on every side, a per-side stroke's
+/// order the crate's padding sums take them: one stroke's width on every side, a per-side stroke's
 /// each side's own, `0` where the theme states the stroke as none or states no stroke. The
 /// stroke's alignment changes none of them: in every `StrokeAlign` the line lies inside the
 /// part's outline, the whole of its width, and the alignment says only where the fill under it
