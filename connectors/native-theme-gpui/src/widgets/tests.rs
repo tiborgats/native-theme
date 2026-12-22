@@ -2576,9 +2576,17 @@ fn a_newly_selected_tab_scrolls_into_view(cx: &mut TestAppContext) {
         tab.left() > bar.right(),
         "precondition: the last tab is hidden"
     );
+    // The view renders the new index again: GPUI Fast reuses a view nothing
+    // notified.
+    let rerender = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        });
+        redraw(cx);
+    };
     selected.set(last);
-    redraw(cx);
-    redraw(cx);
+    rerender(cx);
     assert_eq!(
         handle.offset().x,
         bar.right() - tab.right(),
@@ -2588,12 +2596,10 @@ fn a_newly_selected_tab_scrolls_into_view(cx: &mut TestAppContext) {
     assert_eq!(shown.right(), bar.right(), "the last tab is shown");
     let before = handle.offset().x;
     selected.set(last - 1);
-    redraw(cx);
-    redraw(cx);
+    rerender(cx);
     assert_eq!(handle.offset().x, before, "a tab shown whole moves nothing");
     selected.set(0);
-    redraw(cx);
-    redraw(cx);
+    rerender(cx);
     assert_eq!(
         handle.offset().x,
         px(0.),
