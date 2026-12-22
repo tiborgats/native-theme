@@ -15,12 +15,13 @@ use harfrust::{BufferFlags, FontRef, ShaperData, UnicodeBuffer};
 use native_theme::FontStyle;
 use native_theme::fonts::{ShapedGlyph, TextWidthFace, system_face};
 
-/// A system face kept for measuring: its file, its index in it, and the
-/// core's reading of it, which keeps what it computed from the face from one
-/// text to the next.
+/// A system face kept for measuring: its file, its index in it, the
+/// shaper's tables read from it, and the core's reading of it, which keeps
+/// what it computed from the face from one text to the next.
 struct Kept {
     data: Arc<[u8]>,
     index: u32,
+    shaping: ShaperData,
     width: TextWidthFace<Arc<[u8]>>,
 }
 
@@ -60,8 +61,7 @@ pub(super) fn bounding_width(
     }
     let face = face(family, weight, style)?;
     let font = FontRef::from_index(&face.data, face.index).ok()?;
-    let data = ShaperData::new(&font);
-    let shaper = data.shaper(&font).build();
+    let shaper = face.shaping.shaper(&font).build();
     let mut buffer = UnicodeBuffer::new();
     buffer.set_flags(BufferFlags::BEGINNING_OF_TEXT | BufferFlags::END_OF_TEXT);
     buffer.push_str(text);
@@ -103,10 +103,12 @@ fn face(family: &Arc<str>, weight: u16, style: FontStyle) -> Option<Arc<Kept>> {
     let found = system_face(family, weight, style)
         .filter(|face| face.weight == weight && face.style == style)
         .and_then(|face| {
+            let shaping = ShaperData::new(&FontRef::from_index(&face.data, face.index).ok()?);
             Some(Arc::new(Kept {
                 width: TextWidthFace::new(face.data.clone(), face.index)?,
                 data: face.data,
                 index: face.index,
+                shaping,
             }))
         });
     FACES
@@ -194,7 +196,8 @@ mod tests {
     /// texts at 10 pt (13 px) the widths Qt 6.12.1 gave them, "Echo" the
     /// worked example's 29 where its advance is 29.34, at the scales 1 and
     /// 1.25 (K250 measured both). Another face was not measured: the test
-    /// is skipped there, its reason and widths printed.
+    /// is skipped there, its reason printed after "K251 gpui check
+    /// skipped:", on which `scripts/check_release.sh` fails, and its widths.
     #[test]
     fn kde_s_texts_are_as_wide_as_qt_measures_them() {
         use native_theme::{Preset, Theme, ThemeContext, WidgetState};
@@ -214,8 +217,8 @@ mod tests {
             && label.size_px == 13.0;
         if !measured {
             println!(
-                "skipped: the body face is {named:?} at {} px, not static Noto Sans Regular at \
-                 13 px, which K251 measured",
+                "K251 gpui check skipped: the body face is {named:?} at {} px, not static Noto \
+                 Sans Regular at 13 px, which K251 measured",
                 label.size_px
             );
         }

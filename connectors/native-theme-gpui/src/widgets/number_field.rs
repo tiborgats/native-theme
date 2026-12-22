@@ -516,7 +516,6 @@ impl NumberFieldState {
     /// two) stepped over; then refused, the text and the caret put back,
     /// or kept, and where it is a number of the range, taken.
     fn typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let before = self.before_edit.take();
         let (text, cursor) = {
             let input = self.input.read(cx);
             (input.value().to_string(), input.cursor())
@@ -541,14 +540,6 @@ impl NumberFieldState {
         };
         match numbers.read(&tidied) {
             Reading::Refused => {
-                // A deletion's selection from before it, where one was kept
-                // for the text put back: the text alone cannot tell
-                // Backspace from Delete.
-                if let Some((was, selection)) = before.filter(|(was, _)| *was == shown) {
-                    self.show(&was, selection, window, cx);
-                    cx.notify();
-                    return;
-                }
                 // The caret where it stood before the edit: before what an
                 // edit that lengthened the text typed, after what one that
                 // shortened it took away, where Backspace leaves it.
@@ -648,8 +639,10 @@ impl NumberFieldState {
     /// (`Some(true)`), the down one (`Some(false)`) or neither: straight
     /// onto the other arrow it steps that way at once and repeats from
     /// there; off both the hold ends, so coming back onto either arrow does
-    /// nothing, as Qt's spin box resets its hold on a move off its arrows
-    /// (kde-more.md K243).
+    /// nothing (design run 15, Q8). Qt's spin box does so once it repeats;
+    /// before its first repeat it judges no move and goes on repeating
+    /// (kde-more.md K243; qabstractspinbox.cpp `mouseMoveEvent` at qtbase
+    /// v6.12.1), a difference `limits.md` names.
     pub(crate) fn pointer_over(
         &mut self,
         over: Option<bool>,
@@ -669,8 +662,8 @@ impl NumberFieldState {
     /// A step of the held arrow now, and again after
     /// `timings.spin_repeat_delay_ms` and then every
     /// `timings.spin_repeat_interval_ms` while it is held, until the number
-    /// stands at the range's end; no repeat where the theme leaves either
-    /// unstated.
+    /// stands at the range's end, where the hold ends; no repeat where the
+    /// theme leaves either unstated.
     fn repeat_from(&mut self, up: bool, window: &mut Window, cx: &mut Context<Self>) {
         let count = Self::steps_with(&window.modifiers(), cx);
         self.step_by(up, count, window, cx);
@@ -695,7 +688,14 @@ impl NumberFieldState {
                             this.release();
                             return false;
                         }
-                        if this.held != Some(up) || (up && high) || (!up && low) {
+                        if this.held != Some(up) {
+                            return false;
+                        }
+                        // At the range's end the hold ends, as Qt's
+                        // `QAbstractSpinBox::timerEvent` resets it there
+                        // (qtbase v6.12.1).
+                        if (up && high) || (!up && low) {
+                            this.release();
                             return false;
                         }
                         let count = Self::steps_with(&window.modifiers(), cx);

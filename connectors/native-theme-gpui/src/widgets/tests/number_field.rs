@@ -535,9 +535,9 @@ fn a_held_arrow_follows_the_pointer(cx: &mut TestAppContext) {
     cx.simulate_mouse_up(down, gpui::MouseButton::Left, Modifiers::default());
 }
 
-/// K243: a held arrow the pointer left for the text ends the hold, as Qt's
-/// `mouseMoveEvent` resets it: coming onto the other arrow then gives no
-/// step and no repeat.
+/// K243: a held arrow that repeats, which the pointer left for the text,
+/// ends the hold, as Qt's `mouseMoveEvent` resets it once the repeat runs:
+/// coming onto the other arrow then gives no step and no repeat.
 #[gpui::test]
 fn off_the_arrows_then_onto_the_other_gives_no_step(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
@@ -555,6 +555,10 @@ fn off_the_arrows_then_onto_the_other_gives_no_step(cx: &mut TestAppContext) {
     cx.simulate_mouse_down(up, gpui::MouseButton::Left, Modifiers::default());
     cx.run_until_parked();
     assert_eq!(f.value(cx), 51.0);
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(u64::from(delay)));
+    cx.run_until_parked();
+    assert_eq!(f.value(cx), 52.0, "the first repeat");
     cx.simulate_mouse_move(text, left, Modifiers::default());
     cx.run_until_parked();
     cx.simulate_mouse_move(down, left, Modifiers::default());
@@ -564,9 +568,45 @@ fn off_the_arrows_then_onto_the_other_gives_no_step(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(
         f.value(cx),
-        51.0,
+        52.0,
         "no step and no repeat on the other arrow"
     );
+    cx.simulate_mouse_up(down, gpui::MouseButton::Left, Modifiers::default());
+}
+
+/// A held arrow's repeat that brings the number to the range's end ends the
+/// hold, as Qt's `QAbstractSpinBox::timerEvent` resets it there: the
+/// pointer moved onto the other arrow, the button still down, steps
+/// nothing.
+#[gpui::test]
+fn a_hold_that_reaches_the_end_ends(cx: &mut TestAppContext) {
+    fn near_top(window: &mut Window, cx: &mut Context<NumberFieldState>) -> NumberFieldState {
+        NumberFieldState::new(99.0, 10.0..=100.0, window, cx)
+    }
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let Some(delay) = r.timings.spin_repeat_delay_ms else {
+        panic!("kde-breeze states the delay (K243)");
+    };
+    let (cx, f) = draw(cx, near_top, false);
+    let (up, down) = (
+        centre(bounds(cx, "native-step-up")),
+        centre(bounds(cx, "native-step-down")),
+    );
+    let left = Some(gpui::MouseButton::Left);
+    cx.simulate_mouse_move(up, None, Modifiers::default());
+    cx.simulate_mouse_down(up, gpui::MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(f.value(cx), 100.0, "a step to the end at the press");
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(u64::from(delay)));
+    cx.run_until_parked();
+    redraw(cx);
+    cx.simulate_mouse_move(down, left, Modifiers::default());
+    cx.run_until_parked();
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(u64::from(delay) * 3));
+    cx.run_until_parked();
+    assert_eq!(f.value(cx), 100.0, "the hold ended at the end");
     cx.simulate_mouse_up(down, gpui::MouseButton::Left, Modifiers::default());
 }
 

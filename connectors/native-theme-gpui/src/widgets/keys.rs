@@ -116,18 +116,26 @@ fn bindings(cx: &App) -> Result<Vec<KeyBinding>, InvalidKeystrokeError> {
             let action = Box::new(NoAction);
             KeyBinding::load(key, action, Some(Rc::new(context)), false, None, cx)
         });
-    let spin = KeyBindingContextPredicate::parse(SPIN_INPUT)
+    // A context that did not parse binds no step, where no context would
+    // bind the keys in the whole window; `tests::every_claimed_key_is_bound`
+    // counts both.
+    let steps = KeyBindingContextPredicate::parse(SPIN_INPUT)
         .ok()
-        .map(Rc::new);
-    let steps = [
-        (
-            "secondary-up",
-            Box::new(SpinLongUp) as Box<dyn gpui::Action>,
-        ),
-        ("secondary-down", Box::new(SpinLongDown)),
-    ]
-    .into_iter()
-    .map(|(key, action)| KeyBinding::load(key, action, spin.clone(), false, None, cx));
+        .map(Rc::new)
+        .into_iter()
+        .flat_map(|spin| {
+            [
+                (
+                    "secondary-up",
+                    Box::new(SpinLongUp) as Box<dyn gpui::Action>,
+                ),
+                ("secondary-down", Box::new(SpinLongDown)),
+            ]
+            .into_iter()
+            .map(move |(key, action)| {
+                KeyBinding::load(key, action, Some(spin.clone()), false, None, cx)
+            })
+        });
     claimed.chain(steps).collect()
 }
 

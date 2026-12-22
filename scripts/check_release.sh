@@ -1329,6 +1329,34 @@ k251_replay_ran() {
 }
 run_check "K251 replay ran (native-theme, Linux features)" \
     k251_replay_ran -p native-theme --features "$NT_FEATURES"
+# The gpui connector's K251 check (src/widgets/bounding.rs,
+# `kde_s_texts_are_as_wide_as_qt_measures_them`) asserts K250's widths only
+# where the system's body face is static Noto Sans Regular, as on the
+# measured desktop, and otherwise passes with a line "K251 gpui check
+# skipped: <why>". A release is checked with it asserting: this step runs it
+# with its output shown and fails on that line, and where it did not run.
+# The module exists on Linux and FreeBSD alone.
+K251_GPUI_TEST="widgets::bounding::tests::kde_s_texts_are_as_wide_as_qt_measures_them"
+k251_gpui_check_ran() {
+    local output
+    if ! output=$(cargo test -p native-theme-gpui --lib -- --nocapture --exact "$K251_GPUI_TEST" 2>&1); then
+        printf "%s\n" "$output"
+        return 1
+    fi
+    if printf "%s\n" "$output" | grep "K251 gpui check skipped:"; then
+        return 1
+    fi
+    if ! printf "%s\n" "$output" | grep -q "test result: ok. 1 passed"; then
+        printf "%s\n" "$output"
+        printf "the test %s did not run\n" "$K251_GPUI_TEST"
+        return 1
+    fi
+}
+if [ "$(uname -s)" = "Linux" ]; then
+    run_check "K251 gpui check ran (native-theme-gpui)" k251_gpui_check_ran
+else
+    print_info "skipped K251 gpui check (native-theme-gpui): its module is Linux and FreeBSD only"
+fi
 # The freedesktop stem index against freedesktop-icons' unfiltered lookup over
 # the host's installed Breeze and Adwaita themes: `#[ignore]`d for its run time
 # (~30-50 s), so the per-commit subset leaves it to the full run. On a host
