@@ -65,8 +65,10 @@ svg-rasterize = ["dep:resvg"]
 system-fonts = ["dep:fontdb", "dep:objc2-core-text", "dep:objc2-core-foundation", "dep:ttf-parser"]
 # `fonts::qt_bounding_width`, `fonts::qt_natural_width`: the widths Qt's
 # `QFontMetrics::boundingRect` and `QFontMetrics::size` give a shaped text, and
-# `fonts::qt_space_advance`, from the face's own tables through ttf-parser.
-text-width = ["dep:ttf-parser"]
+# `fonts::qt_space_advance`, from the face's own tables through ttf-parser;
+# `fonts::qt_is_space`, the characters Qt adds no overhang after, by their
+# Unicode general category.
+text-width = ["dep:ttf-parser", "dep:unicode-general-category"]
 # The platform icon sets: freedesktop icon themes (Linux), SF Symbols (macOS),
 # Segoe Fluent Icons and stock icons (Windows); also enables `material-icons`.
 system-icons = [
@@ -94,6 +96,9 @@ toml = { workspace = true, optional = true }
 # varied faces included; already in the tree through fontdb.
 ttf-parser = { version = "0.25", optional = true, default-features = false, features = ["std", "variable-fonts"] }
 unicase = "2.9"
+# `text-width`'s white space and combining marks (Unicode 16.0.0); already in
+# the tree through epaint.
+unicode-general-category = { version = "1.1", optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = { version = "0.6.4", optional = true }

@@ -16,8 +16,9 @@
 //! Qt gives a text a toolkit's shaper laid out, from the face's own tables,
 //! `qt_natural_width` the natural width a tab and a tool button size their
 //! label by, `qt_space_advance` the space's advance and `qt_strip_mnemonics`
-//! the text Qt shows of a label with mnemonics; `TextWidthFace` keeps a face
-//! read for them, and `qt_shaping_language` is the language Qt shapes in.
+//! the text Qt shows of a label with mnemonics, and `qt_is_space` the white
+//! space Qt adds no overhang after; `TextWidthFace` keeps a face read for them,
+//! and `qt_shaping_language` is the language Qt shapes in.
 
 use crate::FontStyle;
 
@@ -35,7 +36,7 @@ mod text_width;
 pub use shaping_language::qt_shaping_language;
 #[cfg(feature = "text-width")]
 pub use text_width::{
-    ShapedGlyph, TextWidthFace, qt_bounding_width, qt_natural_width, qt_space_advance,
+    ShapedGlyph, TextWidthFace, qt_bounding_width, qt_is_space, qt_natural_width, qt_space_advance,
     qt_strip_mnemonics, units_per_em,
 };
 

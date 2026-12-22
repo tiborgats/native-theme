@@ -17,6 +17,7 @@ use std::fmt;
 use std::sync::{Arc, OnceLock};
 
 use ttf_parser::{Face, GlyphId, Tag};
+use unicode_general_category::{GeneralCategory, get_general_category};
 
 use autofit::Coverage;
 use glyf::{Load, Outlines};
@@ -229,6 +230,21 @@ pub fn qt_strip_mnemonics(text: &str) -> Cow<'_, str> {
         }
     }
     Cow::Owned(shown)
+}
+
+/// Whether Qt counts `c` as white space at a line's end, after which it adds no overhang to a
+/// text's natural width ([`qt_natural_width`], K263): U+0009, U+000B, U+000C, U+000D and U+0085,
+/// and every character of Unicode general category Zs (space separator) or Zp (paragraph
+/// separator) but the no-break ones, whose decomposition is tagged `<noBreak>` (U+00A0, U+2007
+/// and U+202F). U+000A and U+2028, which end the line, are not. The categories are Unicode
+/// 16.0.0's.
+#[must_use]
+pub fn qt_is_space(c: char) -> bool {
+    matches!(c, '\u{9}' | '\u{b}' | '\u{c}' | '\u{d}' | '\u{85}')
+        || (matches!(
+            get_general_category(c),
+            GeneralCategory::SpaceSeparator | GeneralCategory::ParagraphSeparator
+        ) && !matches!(c, '\u{a0}' | '\u{2007}' | '\u{202f}'))
 }
 
 /// A face read once for [`qt_bounding_width`]'s rule: kept by a caller that measures more than
@@ -1257,5 +1273,71 @@ mod tests {
         assert!(matches!(qt_strip_mnemonics("Wolf"), Cow::Borrowed("Wolf")));
         assert_eq!(qt_strip_mnemonics("&Datei && Öffnen&"), "Datei & Öffnen");
         assert_eq!(qt_strip_mnemonics("&&&"), "&");
+    }
+
+    /// The measured table (K263, `tests/fixtures/qt-white-space.txt`) in `face`, each character
+    /// after the letter `plain` (no overhang) and after `overhanging`: the character, the width
+    /// Qt gave it after `plain` past the letter's own advance in px (`QFontMetricsF`'s), and
+    /// whether the overhang Qt added follows the letter before, `overhanging`'s.
+    fn measured(face: &str, plain: &str, overhanging: &str) -> Vec<(char, f64, bool)> {
+        let fixture = include_str!("../../tests/fixtures/qt-white-space.txt");
+        let number = |field: &str| field.parse::<f64>().expect(field);
+        let mut advance = std::collections::HashMap::new();
+        let mut added = Vec::new();
+        for line in fixture.lines().filter(|line| !line.starts_with('#')) {
+            let fields: Vec<&str> = line.split('\t').collect();
+            let base = fields[2].trim_matches('\'');
+            match fields[0] {
+                "BASE" => {
+                    let lines = fields[10].trim_matches(|c| "[()]".contains(c));
+                    let parts: Vec<f64> = lines.split(", ").map(number).collect();
+                    advance.insert((fields[1], base), (parts[0], parts[1] - parts[0]));
+                }
+                "S" => {
+                    let code = u32::from_str_radix(&fields[3][2..], 16).unwrap();
+                    let c = char::from_u32(code).unwrap();
+                    let (before, _) = advance[&(fields[1], base)];
+                    added.push((fields[1], base, c, number(fields[12]) - before));
+                }
+                other => panic!("{other:?}"),
+            }
+        }
+        let (_, overhang) = advance[&(face, overhanging)];
+        let after = |letter: &str, c: char| {
+            added
+                .iter()
+                .find(|(at, base, of, _)| *at == face && *base == letter && *of == c)
+                .map(|(.., width)| *width)
+                .unwrap()
+        };
+        let chars: Vec<(char, f64, bool)> = added
+            .iter()
+            .filter(|(at, base, ..)| *at == face && *base == plain)
+            .map(|(_, _, c, width)| {
+                let follows = (after(overhanging, *c) - width - overhang).abs() < 0.5;
+                (*c, *width, follows)
+            })
+            .collect();
+        assert_eq!(chars.len(), 26, "{face}");
+        chars
+    }
+
+    /// Qt's white space at a line's end is every character of the measured table (K263) after
+    /// which it added no overhang in the face it made (the text's advances alone, 0 or 40 px past
+    /// "H"'s), and none after which it added the character's own glyph's, the space glyph's, or
+    /// the letter's before; in Noto Sans, none after which it added the letter's before. The
+    /// characters the table does not hold that are white space by the same rule (U+2001 to
+    /// U+2009 but U+2007) are, and the zero-width ones are not.
+    #[test]
+    fn white_space_is_what_qt_adds_no_overhang_after() {
+        for (c, width, follows) in measured("made", "H", "X") {
+            let none = !follows && [0.0, 40.0].iter().any(|at: &f64| (width - at).abs() < 0.5);
+            assert_eq!(qt_is_space(c), none, "{c:?}");
+        }
+        for (c, _, follows) in measured("noto", "H", "f") {
+            assert!(!(follows && qt_is_space(c)), "{c:?}");
+        }
+        assert!(qt_is_space('\u{2001}') && qt_is_space('\u{2009}'));
+        assert!(!qt_is_space('\u{feff}') && !qt_is_space('\u{200b}') && !qt_is_space('x'));
     }
 }
