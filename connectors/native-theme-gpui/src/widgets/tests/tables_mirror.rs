@@ -216,6 +216,9 @@ struct Room {
     /// Whether the application turns component's pinning off
     /// (`TableState::col_fixed`) once the state is made.
     unpinned: bool,
+    /// The application's column the application scrolls to itself once the
+    /// state is made, before the first frame (`TableState::scroll_to_col`).
+    scrolled_to: Option<usize>,
     /// Whether the window starts right to left.
     rtl: bool,
     /// The theme's preset, in its light scheme.
@@ -238,6 +241,7 @@ impl Room {
             partly: false,
             padded: false,
             unpinned: false,
+            scrolled_to: None,
             rtl: true,
         }
     }
@@ -266,9 +270,14 @@ fn mirror_window_asked(
             let state = window.use_keyed_state("mirror", cx, |window, cx| {
                 let mut state = TableMirror::state(Three { room, asked }, window, cx);
                 state.col_fixed = !room.unpinned;
-                state
+                let mut state = state
                     .cell_selectable(room.cells)
-                    .col_resizable(room.resizable)
+                    .col_resizable(room.resizable);
+                if let Some(col) = room.scrolled_to {
+                    let laid = state.delegate().column_at(col, cx);
+                    state.scroll_to_col(laid, cx);
+                }
+                state
             });
             *held.borrow_mut() = Some(state.clone());
             let table = TableMirror::data_table(&state, cx);
@@ -1244,6 +1253,30 @@ fn right_to_left_a_table_unpinned_after_it_is_made_opens_at_its_first_column(
         head(cx, 1).right(),
         head(cx, 0).left(),
         "column 1 against it"
+    );
+}
+
+/// A scroll the application sets itself once the state is made, before the
+/// first frame (`TableState::scroll_to_col`), is kept: the mirror takes its
+/// first column again after the first frame only where the pinning changed
+/// since [`TableMirror::state`] chose it, so right to left a table scrolled
+/// to the application's column 2 opens there, that column at the room's
+/// left edge.
+#[gpui::test]
+fn right_to_left_a_table_the_application_scrolls_opens_where_it_says(cx: &mut TestAppContext) {
+    let room = Room {
+        scrolled_to: Some(2),
+        ..Room::placed(250.)
+    };
+    let cx = mirror_window(cx, room, Held::default());
+    redraw(cx);
+    redraw(cx);
+    let room_bounds = bounds(cx, ROOM);
+    assert_eq!(head(cx, 2).left(), room_bounds.left(), "column 2 in view");
+    assert!(
+        head(cx, 0).right() > room_bounds.right(),
+        "column 0 not scrolled out at the right: {:?}",
+        head(cx, 0)
     );
 }
 

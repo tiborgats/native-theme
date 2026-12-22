@@ -300,13 +300,11 @@ impl TablePlace {
         // follow a drag of component's handle on every move and a fit as it
         // happens; the mirror's kept widths only where the table has not
         // laid every column yet.
-        let laid: Option<Vec<Pixels>> = (0..mirror.source().columns_count(cx))
-            .map(|col| table_state.col_width(col))
-            .collect();
+        let laid: Option<f32> = (0..mirror.source().columns_count(cx))
+            .map(|col| table_state.col_width(col).map(f32::from))
+            .sum();
         let columns = match laid {
-            Some(widths) => widths
-                .into_iter()
-                .fold(px(0.), |sum, width| px(f32::from(sum) + f32::from(width))),
+            Some(width) => px(width),
             None => mirror.columns_width(cx),
         };
         Self {

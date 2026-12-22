@@ -1581,11 +1581,13 @@ fn a_button_tells_whether_its_menu_is_open(cx: &mut TestAppContext) {
     assert_eq!(nodes.borrow().get(..2), Some(&[None, Some(false)][..]));
 }
 
-/// A press in a kde-breeze push button's margin (1 a side, K180, K262)
-/// presses it, as Qt's `QPushButton::hitButton` tests the whole box
-/// (`SE_PushButtonBevel`); through `geometry::button` gpui-component's
-/// Button lays the margin as gpui's, outside the box gpui tests a press
-/// against, and a press there does not reach it (README Limits).
+/// A press in a kde-breeze push button's margin (1 a side, K180, K262) and
+/// in a tool button's (1 a side, K149) presses it, as Qt's
+/// `QPushButton::hitButton` tests the whole box (`SE_PushButtonBevel`);
+/// through `geometry::button` and `geometry::toolbar_button_rest`
+/// gpui-component's Button lays the margin as gpui's, outside the box gpui
+/// tests a press against, and a press there does not reach it (README
+/// Limits).
 #[gpui::test]
 fn a_press_in_a_push_buttons_margin_presses_it(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
@@ -1594,7 +1596,12 @@ fn a_press_in_a_push_buttons_margin_presses_it(cx: &mut TestAppContext) {
         native_theme::Edges::all(1.0),
         "kde-breeze's push button margin is no longer 1 a side, which this test reads"
     );
-    let clicks: Rc<RefCell<[usize; 2]>> = Rc::default();
+    assert_eq!(
+        r.toolbar.button(WidgetState::NONE).margin,
+        native_theme::Edges::all(1.0),
+        "kde-breeze's tool button margin is no longer 1 a side, which this test reads"
+    );
+    let clicks: Rc<RefCell<[usize; 4]>> = Rc::default();
     let c = clicks.clone();
     let cx = window_with(
         cx,
@@ -1602,11 +1609,16 @@ fn a_press_in_a_push_buttons_margin_presses_it(cx: &mut TestAppContext) {
         Box::new(move |_, cx| {
             let ThemeSource::Next(r) = ThemeSource::of(cx).expect("a theme");
             let style = crate::geometry::button(r).expect("the button maps");
-            let (own, kit) = (c.clone(), c.clone());
+            let tool_style = crate::geometry::toolbar_button_rest(r).expect("the tool maps");
+            let (own, kit, own_tool, kit_tool) = (c.clone(), c.clone(), c.clone(), c.clone());
             let mut upstream = gpui_component::button::Button::new("kit")
                 .label("Kit")
                 .on_click(move |_, _, _| kit.borrow_mut()[1] += 1);
             gpui::Refineable::refine(gpui::Styled::style(&mut upstream), &style);
+            let mut upstream_tool = gpui_component::button::Button::new("kit-tool")
+                .label("Kit tool")
+                .on_click(move |_, _, _| kit_tool.borrow_mut()[3] += 1);
+            gpui::Refineable::refine(gpui::Styled::style(&mut upstream_tool), &tool_style);
             div()
                 .flex()
                 .items_start()
@@ -1623,30 +1635,48 @@ fn a_press_in_a_push_buttons_margin_presses_it(cx: &mut TestAppContext) {
                         .debug_selector(|| "kit-box".into())
                         .child(upstream),
                 )
+                .child(
+                    div().flex().debug_selector(|| "own-tool-box".into()).child(
+                        Button::new("own-tool")
+                            .toolbar()
+                            .label("Own tool")
+                            .on_click(move |_, _, _| own_tool.borrow_mut()[2] += 1),
+                    ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .debug_selector(|| "kit-tool-box".into())
+                        .child(upstream_tool),
+                )
                 .into_any_element()
         }),
     );
     redraw(cx);
-    let own = bounds(cx, "own-box");
-    cx.simulate_click(
-        point(own.left() + px(0.5), own.center().y),
-        Modifiers::default(),
-    );
-    redraw(cx);
-    let kit = bounds(cx, "kit-box");
-    cx.simulate_click(
-        point(kit.left() + px(0.5), kit.center().y),
-        Modifiers::default(),
-    );
-    redraw(cx);
+    for selector in ["own-box", "kit-box", "own-tool-box", "kit-tool-box"] {
+        let at = bounds(cx, selector);
+        cx.simulate_click(
+            point(at.left() + px(0.5), at.center().y),
+            Modifiers::default(),
+        );
+        redraw(cx);
+    }
     assert_eq!(
         *clicks.borrow(),
-        [1, 0],
-        "presses in the margins: widgets::Button's, geometry::button's"
+        [1, 0, 1, 0],
+        "presses in the margins: widgets::Button's, geometry::button's, widgets::Button \
+         toolbar()'s, geometry::toolbar_button_rest's"
     );
-    cx.simulate_click(kit.center(), Modifiers::default());
-    redraw(cx);
-    assert_eq!(clicks.borrow()[1], 1, "a press in geometry::button's frame");
+    for selector in ["kit-box", "kit-tool-box"] {
+        let at = bounds(cx, selector);
+        cx.simulate_click(at.center(), Modifiers::default());
+        redraw(cx);
+    }
+    assert_eq!(
+        (clicks.borrow()[1], clicks.borrow()[3]),
+        (1, 1),
+        "presses in geometry::button's and geometry::toolbar_button_rest's frames"
+    );
 }
 
 /// A push button lays the margin of its own variant's resting body round
