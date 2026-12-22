@@ -1741,7 +1741,7 @@ fn a_drop_down_sized_to_its_rows_ends_its_room_after_the_text() -> TestResult {
                     .measured
                     .iter()
                     .take(all.len())
-                    .map(|plain| bounding::text_width(plain.raw()).ok_or("not measured"))
+                    .map(|plain| bounding::text_width(plain.raw(), 1.0).ok_or("not measured"))
                     .try_fold(0.0, |widest: f32, width| {
                         width.map(|width| widest.max(width))
                     })?;
@@ -1883,8 +1883,9 @@ fn not_static_noto_sans() -> Result<Option<String>, Box<dyn std::error::Error>> 
 }
 
 /// K251's worked example: "Echo" in Noto Sans at 10 pt (13 px) is 29 wide
-/// as Qt measures it, shaped by cosmic-text on iced's font system; skipped
-/// where the face is not static Noto Sans Regular.
+/// as Qt measures it, at scales 1 and 1.25 (kde-measure/combo-width,
+/// `out_light_x1.25.txt`: box 29), shaped by cosmic-text on iced's font
+/// system; skipped where the face is not static Noto Sans Regular.
 #[test]
 fn echo_is_29_wide_as_k251_works_it_out() -> TestResult {
     if let Some(reason) = not_static_noto_sans()? {
@@ -1896,7 +1897,13 @@ fn echo_is_29_wide_as_k251_works_it_out() -> TestResult {
         !families.is_empty() && families.iter().all(|family| family == "Noto Sans"),
         "{families:?}"
     );
-    assert_eq!(bounding::text_width(&paragraph), Some(29.0));
+    for scale in [1.0, 1.25] {
+        assert_eq!(
+            bounding::text_width(&paragraph, scale),
+            Some(29.0),
+            "at {scale}"
+        );
+    }
     Ok(())
 }
 
@@ -1914,10 +1921,18 @@ fn a_text_wholly_in_a_fallback_face_is_not_measured_by_k251s_rule() -> TestResul
         !families.is_empty() && families.iter().all(|family| family != absent),
         "{families:?}"
     );
-    assert_eq!(bounding::text_width(&paragraph), None, "in {families:?}");
+    assert_eq!(
+        bounding::text_width(&paragraph, 1.0),
+        None,
+        "in {families:?}"
+    );
     let (paragraph, families) = noto_sans("日本語")?;
     println!("the CJK word's glyphs come from {families:?}");
-    assert_eq!(bounding::text_width(&paragraph), None, "in {families:?}");
+    assert_eq!(
+        bounding::text_width(&paragraph, 1.0),
+        None,
+        "in {families:?}"
+    );
     Ok(())
 }
 
@@ -1941,7 +1956,7 @@ fn a_pair_kerned_across_a_word_break_is_not_measured_by_k251s_rule() -> TestResu
             !families.is_empty() && families.iter().all(|family| family == "Noto Sans"),
             "{text}: {families:?}"
         );
-        Ok(bounding::text_width(&paragraph))
+        Ok(bounding::text_width(&paragraph, 1.0))
     };
     assert_eq!(measured("Pre-Test")?, None, "Pre-Test");
     for text in [
@@ -1993,7 +2008,7 @@ fn a_drop_down_measures_each_text_once_while_its_paragraph_stays() -> TestResult
         .ok_or("no state")?
         .measured
         .first()
-        .map(|plain| bounding::text_width(plain.raw()));
+        .map(|plain| bounding::text_width(plain.raw(), 1.0));
     assert!(matches!(row, Some(Some(_))), "Wolf: {row:?}");
     assert_eq!(widths(&window)?.first().copied(), Some(row), "Wolf");
 
@@ -2008,7 +2023,9 @@ fn a_drop_down_measures_each_text_once_while_its_paragraph_stays() -> TestResult
 /// "Wide item" 62, "A longer item, number 12" 156, "Wolf" 30, "jiffy" 24;
 /// a kde-breeze drop-down in Noto Sans with one of them for its one row is
 /// that and 36 wide, and one with no rows under the placeholder "Wide item"
-/// 62 and 36; skipped where the face is not static Noto Sans Regular.
+/// 62 and 36; each at scales 1 and 1.25 (`out_light_x1.25.txt`: the same
+/// boxes), the drop-down laid out at the scale stated; skipped where the
+/// face is not static Noto Sans Regular.
 #[test]
 fn k250s_texts_are_as_wide_as_qt_measures_them() -> TestResult {
     if let Some(reason) = not_static_noto_sans()? {
@@ -2024,32 +2041,84 @@ fn k250s_texts_are_as_wide_as_qt_measures_them() -> TestResult {
         ("jiffy", 24.0),
     ];
     let r = kde();
-    let width = |rows: &[&str], placeholder: &str| -> Result<f32, Box<dyn std::error::Error>> {
-        let all: Vec<String> = rows.iter().map(|row| (*row).to_owned()).collect();
-        let picked = Picked::default();
-        let ours = drop_down(&r, &all, None, &picked)?
-            .placeholder(placeholder)
-            .font(iced_core::Font::with_name("Noto Sans"));
-        let window = Window::new(framed(ours, None), SIZE)?;
-        Ok(field(&window).ok_or("no field")?.width)
-    };
+    let width =
+        |rows: &[&str], placeholder: &str, scale: f32| -> Result<f32, Box<dyn std::error::Error>> {
+            let all: Vec<String> = rows.iter().map(|row| (*row).to_owned()).collect();
+            let picked = Picked::default();
+            let ours = drop_down(&r, &all, None, &picked)?
+                .placeholder(placeholder)
+                .font(iced_core::Font::with_name("Noto Sans"));
+            let window =
+                crate::scale::with_scale(Some(scale), || Window::new(framed(ours, None), SIZE))?;
+            Ok(field(&window).ok_or("no field")?.width)
+        };
     let mut wrong = Vec::new();
-    for (text, qt) in readings {
-        let (paragraph, families) = noto_sans(text)?;
-        assert!(
-            families.iter().all(|family| family == "Noto Sans"),
-            "{families:?}"
-        );
-        let measured = bounding::text_width(&paragraph);
-        let field = width(&[text], "")?;
-        if measured != Some(qt) || field != qt + 36.0 {
-            wrong.push(format!(
-                "{text:?}: {measured:?}, the field {field}; K251 {qt}"
-            ));
+    for scale in [1.0, 1.25] {
+        for (text, qt) in readings {
+            let (paragraph, families) = noto_sans(text)?;
+            assert!(
+                families.iter().all(|family| family == "Noto Sans"),
+                "{families:?}"
+            );
+            let measured = bounding::text_width(&paragraph, scale);
+            let field = width(&[text], "", scale)?;
+            if measured != Some(qt) || field != qt + 36.0 {
+                wrong.push(format!(
+                    "{text:?} at {scale}: {measured:?}, the field {field}; K251 {qt}"
+                ));
+            }
         }
+        assert_eq!(width(&[], "Wide item", scale)?, 62.0 + 36.0, "at {scale}");
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    assert_eq!(width(&[], "Wide item")?, 62.0 + 36.0);
+    Ok(())
+}
+
+/// A drop-down laid out before any event measures its texts as drawn
+/// without a [`crate::widgets::window_scale`], at 1; an event under one
+/// that states 1.25 has the next layout measure them again at 1.25, and
+/// one at 1 again at 1; while the scale stays, nothing is measured again.
+#[test]
+fn a_drop_down_measures_its_texts_again_at_the_scale_its_events_state() -> TestResult {
+    let r = kde();
+    let picked = Picked::default();
+    let rows = vec!["Echo".to_owned()];
+    let mut window = Window::new(framed(drop_down(&r, &rows, None, &picked)?, None), SIZE)?;
+    let measured_at = |window: &Window<'_>| state(window).map(|state| state.measured_at);
+    assert_eq!(measured_at(&window), Some(Some(1.0)));
+    let moved = Event::Mouse(mouse::Event::CursorMoved {
+        position: Point::ORIGIN,
+    });
+    for scale in [1.25, 1.0] {
+        let _ = crate::scale::with_scale(Some(scale), || {
+            window.event(moved.clone(), mouse::Cursor::Unavailable)
+        });
+        assert_eq!(
+            state(&window).and_then(|state| state.drawn_at),
+            Some(scale),
+            "asked at {scale}"
+        );
+        window.relayout();
+        assert_eq!(measured_at(&window), Some(Some(scale)));
+        let widths = state(&window).map(|state| state.widths.clone());
+        assert!(
+            widths.is_some_and(|widths| widths.iter().all(Option::is_some)),
+            "measured at {scale}"
+        );
+        // A refused width planted: kept while the scale stays.
+        if let Some(state) = state_mut::<State<Paragraph>>(&mut window.tree) {
+            state.widths = vec![Some(None), Some(None)];
+        }
+        let _ = crate::scale::with_scale(Some(scale), || {
+            window.event(moved.clone(), mouse::Cursor::Unavailable)
+        });
+        window.relayout();
+        assert_eq!(
+            state(&window).map(|state| state.widths.clone()),
+            Some(vec![Some(None), Some(None)]),
+            "at {scale}, kept"
+        );
+    }
     Ok(())
 }
 

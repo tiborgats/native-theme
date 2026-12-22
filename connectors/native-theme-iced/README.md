@@ -1308,11 +1308,14 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   renderer whose paragraph is not iced's own, for a text with a glyph from
   a fallback face (all of its glyphs too, as under a family that is not
   installed) or that runs right to left, in a face the rule
-  cannot be followed in (one without `glyf` outlines, a CFF font), and for
-  a glyph the face lacks. A face with variation axes is measured at the
-  weight cosmic-text shaped it at, its other axes at their defaults: Qt
-  measures the varied outline, which follows from Qt's source and was not
-  measured. cosmic-text shapes each word on its own, breaking a word at a
+  cannot be followed in (one without `glyf` outlines, a CFF font, a face
+  with variation axes, whose varied outlines FreeType rounds in steps not
+  measured), and for a glyph the face lacks. A text is measured at the
+  scale the `widgets::window_scale` round the drop-down states at its last
+  event (a layout hears none), and at 1 before the first event and without
+  one: at 1 Qt hints the outlines lightly, so there a text holding a glyph
+  FreeType's auto-hinter does not file under a Latin script (arrows, box
+  drawing, Indic scripts) takes its advance too. cosmic-text shapes each word on its own, breaking a word at a
   space and after a hyphen, so a pair of glyphs the face kerns across such
   a break is not kerned as Qt, which shapes the whole text, kerns it: a
   text with such a pair takes its advance. Noto Sans kerns no character

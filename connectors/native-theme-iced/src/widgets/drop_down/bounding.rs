@@ -13,7 +13,8 @@ use iced_widget::graphics::text::cosmic_text::harfrust;
 use iced_widget::graphics::text::{self as graphics, cosmic_text};
 use native_theme::fonts::{ShapedGlyph, qt_bounding_width, units_per_em};
 
-/// The width K251 gives the text of `paragraph`, in whole pixels. `None`
+/// The width K251 gives the text of `paragraph` drawn at the device-pixel
+/// ratio `scale`, in whole logical pixels. `None`
 /// where it cannot be read so, and the caller keeps the text's advance:
 /// where the paragraph is not iced's own (`iced_graphics`'), whose shaped
 /// line this reads, or is not one shaped line; where a glyph comes from
@@ -25,10 +26,11 @@ use native_theme::fonts::{ShapedGlyph, qt_bounding_width, units_per_em};
 /// hyphen, before or after a space), as Qt shapes the whole line and keeps
 /// it; where the line has no glyph; where the face's
 /// bytes cannot be read; and where the core gives none
-/// ([`qt_bounding_width`]: a face it cannot follow the rule in, a glyph the
-/// face lacks, a size or a width beyond what it holds) or a width beyond
-/// 65535 pixels.
-pub(crate) fn text_width<P: text::Paragraph + 'static>(paragraph: &P) -> Option<f32> {
+/// ([`qt_bounding_width`]: a face it cannot follow the rule in, a face with
+/// variation axes among them, a glyph the face lacks, at a `scale` of 1 a
+/// glyph FreeType's auto-hinter does not file under a Latin script, a size
+/// or a width beyond what it holds) or a width beyond 65535 pixels.
+pub(crate) fn text_width<P: text::Paragraph + 'static>(paragraph: &P, scale: f32) -> Option<f32> {
     let any: &dyn Any = paragraph;
     let paragraph = any.downcast_ref::<graphics::Paragraph>()?;
     let buffer = paragraph.buffer();
@@ -120,10 +122,8 @@ pub(crate) fn text_width<P: text::Paragraph + 'static>(paragraph: &P) -> Option<
             })
         })
         .collect::<Option<Vec<_>>>()?;
-    // The coordinates cosmic-text shapes a face at: its weight on `wght`.
-    let variations = [(*b"wght", f32::from(weight.0))];
     let size = buffer.metrics().font_size;
-    let width = qt_bounding_width(face, index, &variations, size, glyphs)?;
+    let width = qt_bounding_width(face, index, size, scale, glyphs)?;
     u16::try_from(width).ok().map(f32::from)
 }
 
