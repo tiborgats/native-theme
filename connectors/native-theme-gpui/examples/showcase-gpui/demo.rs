@@ -3130,12 +3130,30 @@ fn native_tab_bar(
                 })
             })
     });
+    // Where the selected tab lies, for the page row's rule, which is open
+    // under it.
+    let opening: Rc<std::cell::Cell<Option<gpui::Bounds<Pixels>>>> = Rc::default();
+    let recorded = elements::part_observer(ui, info_id);
+    let observer: Option<widgets::PartBounds> = match (kind, recorded) {
+        (TabBarKind::Pages, recorded) => {
+            let opening = opening.clone();
+            Some(Rc::new(
+                move |part, bounds, window: &mut Window, cx: &mut App| {
+                    if part == widgets::Part::Tab(selected) {
+                        opening.set(Some(bounds));
+                    }
+                    if let Some(recorded) = &recorded {
+                        recorded(part, bounds, window, cx);
+                    }
+                },
+            ))
+        }
+        (TabBarKind::Inspector, recorded) => recorded,
+    };
     let bar = native_tab_strip(id)
         .w_full()
         .when_some(container_margin, |bar, margin| bar.px(margin))
-        .when_some(elements::part_observer(ui, info_id), |bar, observer| {
-            bar.on_part_bounds(observer)
-        })
+        .when_some(observer, |bar, observer| bar.on_part_bounds(observer))
         .children(native_tabs(&tabs))
         .selected_index(selected)
         .on_click(move |ix, window, cx| on_tab(ix, window, cx))
@@ -3150,6 +3168,9 @@ fn native_tab_bar(
     // `separator.color`, under the strip, laid out after it: the rule
     // takes the room it is drawn in, `widgets::Separator`'s line, one device
     // pixel at least, so it covers none of the strip's last row of pixels.
+    // Where the selected tab states no line at its bottom (kde-breeze), the
+    // rule is open under it between its side lines, the tab's fill running
+    // on into the page (kde-more.md K249).
     div()
         .id("page-tabs-row")
         .w_full()
@@ -3161,8 +3182,54 @@ fn native_tab_bar(
                 .relative()
                 .w_full()
                 .child(widgets::Separator::horizontal())
+                .children(rule_opening(r, opening))
                 .child(elements::record(ui, "chrome.page_tabs.rule")),
         )
+}
+
+/// The opening of the page row's rule under the selected tab, whose bounds
+/// `opening` holds once the bar is laid out: a box over the rule from the
+/// tab's left line to its right one, filled in `tab.tab(SELECTED)`'s fill,
+/// where `r` states that fill, no line at the tab's bottom and a line on
+/// each of its sides; `None` otherwise, the rule then drawn whole.
+#[cfg(feature = "widgets")]
+fn rule_opening(
+    r: &native_theme::ResolvedTheme,
+    opening: Rc<std::cell::Cell<Option<gpui::Bounds<Pixels>>>>,
+) -> Option<impl IntoElement> {
+    let tab = r.tab.tab(WidgetState::SELECTED);
+    let fill = native_theme_gpui::fill_of(&tab, "tab.tab(SELECTED).fill")
+        .ok()
+        .flatten()?;
+    let (left, right) = match tab.stroke.prevailing() {
+        native_theme::Stroke::Complex(sides) if sides.bottom.width <= 0.0 => {
+            (sides.left.width, sides.right.width)
+        }
+        _ => return None,
+    };
+    Some(
+        gpui::canvas(
+            |_, _, _| {},
+            move |bounds, (), window, _| {
+                let Some(tab) = opening.get() else { return };
+                let from = f32::from(tab.left()) + left;
+                let to = f32::from(tab.right()) - right;
+                let from = from.max(f32::from(bounds.left()));
+                let to = to.min(f32::from(bounds.right()));
+                if to > from {
+                    window.paint_quad(gpui::fill(
+                        gpui::Bounds::new(
+                            gpui::point(px(from), bounds.top()),
+                            gpui::size(px(to - from), bounds.size.height),
+                        ),
+                        fill,
+                    ));
+                }
+            },
+        )
+        .absolute()
+        .inset_0(),
+    )
 }
 
 /// The variant a theme-drawn tab row's info names.

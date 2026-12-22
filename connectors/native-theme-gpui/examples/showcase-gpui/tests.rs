@@ -32246,6 +32246,72 @@ fn a_hairline_separator_is_drawn_at_scale_one(cx: &mut TestAppContext) {
     }
 }
 
+/// K249: under kde-breeze the page row's rule is open under the selected
+/// tab between its side lines, the tab's fill running on into the page, as
+/// a document-mode `QTabWidget`'s line under its tabs is; beside the tab the
+/// rule is drawn in `separator.color`.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_page_rule_is_open_under_the_selected_tab(cx: &mut TestAppContext) {
+    use native_theme::WidgetState;
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Basic);
+    draw(&mut cx);
+    let (line, fill) = read(&mut cx, &showcase, |_this, cx| {
+        (
+            crate::support::value(cx, |r| crate::info::stated(r.separator.color)),
+            crate::support::value(cx, |r| drawn_fill(&r.tab.tab(WidgetState::SELECTED))).flatten(),
+        )
+    });
+    assert!(
+        line.is_some() && fill.is_some(),
+        "kde-breeze states the separator's colour and the selected tab's fill"
+    );
+    let (Some(line), Some(fill)) = (line, fill) else {
+        return;
+    };
+    assert_ne!(
+        line, fill,
+        "precondition: the rule and the tab's fill differ"
+    );
+    let drawn = read(&mut cx, &showcase, |this, cx| {
+        this.info_ui.read(cx).layout_drawn()
+    });
+    let parts = (
+        drawn.get("chrome.page_tabs.rule").copied(),
+        drawn.get("chrome.page_tabs.basic").copied(),
+        drawn.get("chrome.page_tabs.buttons").copied(),
+    );
+    let (Some(rule), Some(tab), Some(other)) = parts else {
+        assert!(
+            false,
+            "the page row's rule and its first two tabs are not recorded: {parts:?}"
+        );
+        return;
+    };
+    let top_at = |cx: &mut VisualTestContext, x: Pixels| {
+        cx.update(|window, _| {
+            let at = point(x, rule.center().y).scale(window.scale_factor());
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| q.bounds.contains(&at) && !q.background.is_transparent())
+                .max_by_key(|q| q.order)
+                .and_then(|q| q.background.as_solid())
+        })
+    };
+    assert_eq!(
+        top_at(&mut cx, tab.center().x),
+        Some(fill),
+        "under the selected tab"
+    );
+    assert_eq!(
+        top_at(&mut cx, other.center().x),
+        Some(line),
+        "under a tab not selected"
+    );
+}
+
 /// M9x CI items 11 and 13(b) (M9-165): under macos-tahoe at scale 1 the
 /// Basic page's Separator, the page row's rule and the Basic table's two grid
 /// lines are painted as filled quads at least one device pixel thick, which
