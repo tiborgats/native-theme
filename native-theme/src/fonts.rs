@@ -12,6 +12,8 @@
 //! behind the same feature, names the family the platform draws in place of
 //! one it has no face of — on Linux and the other fontconfig platforms,
 //! fontconfig's best match, which `system_face` then finds by name.
+//! Behind the `text-width` feature, `qt_bounding_width` gives the width KDE's
+//! Qt gives a text a toolkit's shaper laid out, from the face's own tables.
 
 use crate::FontStyle;
 
@@ -20,6 +22,11 @@ use crate::FontStyle;
     all(feature = "system-fonts", target_os = "linux", feature = "kde")
 ))]
 mod fc_languages;
+#[cfg(feature = "text-width")]
+mod text_width;
+
+#[cfg(feature = "text-width")]
+pub use text_width::{ShapedGlyph, qt_bounding_width, units_per_em};
 
 /// What [`select_face`] knows about one candidate face.
 #[derive(Clone, Copy, Debug)]

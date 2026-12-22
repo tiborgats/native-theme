@@ -1025,7 +1025,7 @@ fi
 # `--all-features` clippy runs also lint the tests that are not Linux-only
 # (the rasterizer's and the spinners', for two). The strict panic lints name
 # the set for the library.
-NT_FEATURES="kde,portal,system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,toml,__reader-cases"
+NT_FEATURES="kde,portal,system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,text-width,toml,__reader-cases"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Section: cargo check
@@ -1210,7 +1210,7 @@ run_check "strict-panic (native-theme, no features)" \
 # clippy job runs the first six, and its iced and its egui job each run
 # their showcase's two, one per target, in one step. The targets are the
 # cross-target clippy section's.
-NT_PLATFORM_FEATURES="system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,toml"
+NT_PLATFORM_FEATURES="system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,text-width,toml"
 for target in x86_64-apple-darwin x86_64-pc-windows-msvc; do
     if ! printf "%s\n" "$INSTALLED_TARGETS" | grep -qx "$target"; then
         print_warn "skipped strict-panic ($target): target not installed (rustup target add $target)"
@@ -1312,6 +1312,23 @@ done
 # tests that need them run too; elsewhere they skip themselves.
 run_tests "test (native-theme, Linux features)" \
     cargo_tests -p native-theme --features "$NT_FEATURES"
+# K251's Noto Sans replay (native-theme/tests/text_width.rs) runs in the
+# system's face only where it is the release the fixture records, and
+# otherwise passes with a line "K251 replay skipped: <why>" in its captured
+# output. A release is checked with the replay run: this step runs the test
+# binary with its output shown and fails on that line.
+k251_replay_ran() {
+    local output
+    if ! output=$(cargo test "$@" --test text_width -- --nocapture 2>&1); then
+        printf "%s\n" "$output"
+        return 1
+    fi
+    if printf "%s\n" "$output" | grep "K251 replay skipped:"; then
+        return 1
+    fi
+}
+run_check "K251 replay ran (native-theme, Linux features)" \
+    k251_replay_ran -p native-theme --features "$NT_FEATURES"
 # The freedesktop stem index against freedesktop-icons' unfiltered lookup over
 # the host's installed Breeze and Adwaita themes: `#[ignore]`d for its run time
 # (~30-50 s), so the per-commit subset leaves it to the full run. On a host
