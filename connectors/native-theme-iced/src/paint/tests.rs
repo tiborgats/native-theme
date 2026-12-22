@@ -1507,6 +1507,47 @@ fn fading_tabs_outer_pixels(mut renderer: iced::Renderer, against_rest: bool) ->
     Ok(())
 }
 
+/// [`out_to_pixels`] inside a scroll area moved 0.5 up
+/// ([`crate::scale::with_scrolled`]), at 1.25: a part at logical 10, 10.5,
+/// 60 wide and 29 high lies as drawn at physical 12.5 to 87.5 across and
+/// 12.5 to 48.75 down, so its layer takes pixels 12 to 88 and 12 to 49 of
+/// the content as drawn; a cut's side inside the part stays where it is.
+/// Unscrolled the same part lies at 13.125 to 49.375 down, pixels 13 to 50.
+#[test]
+fn out_to_pixels_takes_the_scroll_off_y_as_drawn() {
+    let (scale, moved) = (1.25, 0.5);
+    let bounds = Rectangle::new(Point::new(10.0, 10.5), Size::new(60.0, 29.0));
+    let inside = Rectangle::new(bounds.position(), Size::new(60.0, 9.5));
+    let (whole, cut) = crate::scale::with_scrolled(moved, || {
+        (
+            out_to_pixels(bounds, bounds, scale),
+            out_to_pixels(inside, bounds, scale),
+        )
+    });
+    let plain = out_to_pixels(bounds, bounds, scale);
+    // Each side in physical pixels of the content as drawn.
+    let sides = |cut: Rectangle, moved: f32| {
+        [
+            cut.x * scale,
+            (cut.x + cut.width) * scale,
+            (cut.y - moved) * scale,
+            (cut.y + cut.height - moved) * scale,
+        ]
+    };
+    let near = |got: [f32; 4], want: [f32; 4]| {
+        got.iter()
+            .zip(want)
+            .all(|(got, want)| (got - want).abs() < 1e-3)
+    };
+    let (whole, cut, plain) = (sides(whole, moved), sides(cut, moved), sides(plain, 0.0));
+    assert!(near(whole, [12.0, 88.0, 12.0, 49.0]), "{whole:?}");
+    assert!(
+        near(cut, [12.0, 88.0, 12.0, (20.0 - moved) * scale]),
+        "{cut:?}"
+    );
+    assert!(near(plain, [12.0, 88.0, 13.0, 50.0]), "{plain:?}");
+}
+
 /// The alpha of the shadow cell among `quads` over the physical pixel
 /// `(x, y)` at `scale`, the quads of the box itself being rounded; `None`
 /// where no cell lies there.
