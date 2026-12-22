@@ -836,9 +836,20 @@ fn a_refused_day_keeps_its_text_on_the_stated_fill() -> TestResult {
         };
         let (want, is) = (shape(&picker, chosen), shape(&picker, refused));
         let (want, is) = (want.ok_or("no highlight")?, is.ok_or("no fill")?);
-        // the highlight's fill is in by its line, which this one has none of
-        assert!(is.expand(0.5).contains_rect(want), "{is:?} round {want:?}");
-        assert!(want.expand(1.5).contains_rect(is), "{is:?} round {want:?}");
+        // the highlight's fill is in by its line, which this one has none of; each box lies on
+        // whole pixels (`TessellationOptions::round_rects_to_pixels`), so where the cells stand
+        // at different fractions of a pixel (egui's own font sizes them so) an edge of one may
+        // lie a pixel from the other's
+        let pixel = 1.0 / picker.out.pixels_per_point;
+        let snapped = |rect: egui::Rect, by: f32| rect.expand(by + pixel);
+        assert!(
+            snapped(is, 0.5).contains_rect(want),
+            "{is:?} round {want:?}"
+        );
+        assert!(
+            snapped(want, 1.5).contains_rect(is),
+            "{is:?} round {want:?}"
+        );
 
         picker.frame(moved(refused.center()), only);
         picker.rest(only);
