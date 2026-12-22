@@ -107,23 +107,23 @@ pub fn units_per_em(face: &[u8], index: u32) -> Option<u16> {
 /// `None` where the rule cannot be followed: a face that does not parse, whose table
 /// directory's tags do not rise strictly (FreeType and the reader here could find different
 /// tables in it), has no `glyf` and `loca` tables (an outline the measurement did not cover),
-/// or has variation axes (`fvar`:
-/// FreeType's varied outlines and advances are rounded in steps this does not follow, and
-/// whether it reads a face as varied at all depends on how Qt opens it); a size that does not
-/// round to a positive number of pixels FreeType can hold (an `FT_UShort`) or a `scale` that is
-/// not a positive number; a glyph `0` (`.notdef`, a character the face lacks) or an id beyond
-/// the face's glyphs; a glyph with an advance whose advance is not in `hmtx`, whose outline
-/// FreeType would read differently or refuse (a `loca` entry missing, running backwards or past
-/// `glyf`'s end; glyph data that does not read; a component past the face's glyphs or inside
-/// itself, or nested more than 100 deep; more points or contours than FreeType holds; more than
-/// 65,535 component records read for one glyph; a scaled component whose offset is
-/// scaled with it, `SCALED_COMPONENT_OFFSET`, whose arithmetic is not followed), or a
-/// composite that takes another glyph's advance (`USE_MY_METRICS`) of another length than its
-/// own, or with an outline whose `hmtx` left side bearing, or that of the glyph whose advance
-/// it takes, is not the `xMin` its `glyf` header states (FreeType moves the outline by the
-/// difference, `tt_loader_set_pp`); at a `scale` of `1`, a glyph with an advance not hinted as
-/// Latin (above); a sum beyond
-/// `i64` or a width beyond `u32`.
+/// or has variation axes (`fvar`: FreeType's varied outlines and advances are rounded in steps
+/// this does not follow, and whether it reads a face as varied at all depends on how Qt opens
+/// it); a size that does not round to a positive number of pixels FreeType can hold (an
+/// `FT_UShort`) or a `scale` that is not a positive number; a glyph `0` (`.notdef`, a character
+/// the face lacks) or an id beyond the face's glyphs; a glyph with an advance whose advance is
+/// not in `hmtx`, whose outline FreeType would read differently or refuse (a `loca` entry
+/// missing, running backwards or past `glyf`'s end; glyph data that does not read; a component
+/// past the face's glyphs or inside itself, or nested more than 100 deep; more points or
+/// contours than FreeType holds; more than 65,535 component records read for one glyph; a
+/// scaled component whose offset is scaled with it, `SCALED_COMPONENT_OFFSET`, whose arithmetic
+/// is not followed), or a composite that takes another glyph's advance (`USE_MY_METRICS`) of
+/// another length than its own, or with an outline whose `hmtx` left side bearing, or that of
+/// the glyph whose advance it takes, is not the `xMin` its `glyf` header states (FreeType moves
+/// the outline by the difference, `tt_loader_set_pp`), a glyph whose advance it takes that has
+/// no contour having a bearing other than 0 (FreeType takes the box of such a glyph as 0,
+/// whatever its header states); at a `scale` of `1`, a glyph with an advance not hinted as
+/// Latin (above); a sum beyond `i64` or a width beyond `u32`.
 ///
 /// This reads the face anew on each call, and at a `scale` of `1` files its glyphs anew: a
 /// caller measuring more than one text in a face keeps a [`TextWidthFace`] for it, which reads
@@ -510,9 +510,10 @@ impl<'a> AtSize<'a> {
     /// where its advance is not in `hmtx`, its outline does not read as FreeType reads it, it
     /// takes another glyph's advance of another length than its own, or it has an outline and
     /// the `hmtx` left side bearing of it, or of the glyph whose advance it takes, is not the
-    /// `xMin` its header states or that glyph has no contour: FreeType moves the outline by the
-    /// difference between the bearing and the box's left as it loads the glyph, 0 for a glyph
-    /// of no contour (`tt_loader_set_pp`, `TT_Load_Glyph`), which the extent does not follow.
+    /// `xMin` its header states, 0 for a glyph of no contour: FreeType moves the outline by the
+    /// difference between the bearing and the box's left as it loads the glyph, the box's left
+    /// 0 for a glyph of no contour (`tt_loader_set_pp`, `TT_Load_Glyph`), which the extent does
+    /// not follow.
     /// The difference of the glyph whose advance it takes is that glyph's as loaded, its offset
     /// as a component not in it (`load_truetype_glyph`), so where its bearing is the `xMin` of
     /// its contours nothing moves the outline, whatever the offset.
@@ -1214,41 +1215,64 @@ mod tests {
     }
 
     /// A glyph that takes the advance of a component with a header and no contour is refused
-    /// (the fonts review of round 7, must 2): FreeType takes such a glyph's box as 0, so its
-    /// `hmtx` bearing alone shifts the outline (`load_truetype_glyph`, `tt_loader_set_pp`), and
-    /// its header's `xMin` is no box's left. "H" made a composite of glyph 44 cut to a header of
-    /// no contour, `xMin` 50, its bearing 50, marked `USE_MY_METRICS`, and of "I" (glyph 46),
-    /// H's header and bearing I's box's left, 92: FreeType draws I 50 units right.
+    /// where that component's bearing is not 0 (the fonts reviews of rounds 7 and 8, must 2 and
+    /// a minor): FreeType takes such a glyph's box as 0, so its `hmtx` bearing alone shifts the
+    /// outline (`load_truetype_glyph`, `tt_loader_set_pp`), and its header's `xMin` is no box's
+    /// left. "H" made a composite, marked `USE_MY_METRICS`, of glyph 44 cut to a header of no
+    /// contour, `xMin` 50, or of the space (glyph 3, no data), and of "I" (glyph 46), H's header
+    /// and bearing I's box's left, 92: with that component's bearing 50 FreeType draws I 50
+    /// units right, and it is refused; with its bearing 0 nothing moves I, and "H" is as wide as
+    /// "I".
     #[test]
-    fn a_component_of_no_contour_whose_advance_a_glyph_takes_is_none() {
-        let mut face = fira_mono();
-        let (glyf, _) = table(&face, b"glyf");
-        let h = glyf + 2 * usize::from(loca(&face, 43));
-        let m = glyf + 2 * usize::from(loca(&face, 44));
-        let mut header = 0_i16.to_be_bytes().to_vec();
-        for value in [50_i16, 0, 50, 0] {
-            header.extend(value.to_be_bytes());
-        }
-        face[m..m + header.len()].copy_from_slice(&header);
-        set_bearing(&mut face, 44, 50);
-        let mut data = Vec::new();
-        for value in [-1_i16, 92, 0, 508, 690] {
-            data.extend(value.to_be_bytes());
-        }
-        for (flags, glyph) in [(0x0223_u16, 44_u16), (0x0003, 46)] {
-            data.extend(flags.to_be_bytes());
-            data.extend(glyph.to_be_bytes());
-            data.extend([0; 4]);
-        }
-        assert!(2 * usize::from(loca(&face, 44) - loca(&face, 43)) >= data.len());
-        face[h..h + data.len()].copy_from_slice(&data);
-        set_bearing(&mut face, 43, 92);
-        for scale in [1.0, 2.0] {
-            assert_eq!(qt_bounding_width(&face, 0, 13.0, scale, [H]), None);
-            assert_eq!(
-                qt_natural_width(&face, 0, 13.0, scale, [H], Some('H')),
-                None
-            );
+    fn a_component_of_no_contour_whose_advance_a_glyph_takes_moves_it_by_its_bearing() {
+        let h_of_nothing_and_i = |nothing: u16, bearing: i16| {
+            let mut face = fira_mono();
+            let (glyf, _) = table(&face, b"glyf");
+            let h = glyf + 2 * usize::from(loca(&face, 43));
+            if nothing == 44 {
+                let m = glyf + 2 * usize::from(loca(&face, 44));
+                let mut header = 0_i16.to_be_bytes().to_vec();
+                for value in [50_i16, 0, 50, 0] {
+                    header.extend(value.to_be_bytes());
+                }
+                face[m..m + header.len()].copy_from_slice(&header);
+            } else {
+                let at = usize::from(nothing);
+                assert_eq!(loca(&face, at), loca(&face, at + 1));
+            }
+            set_bearing(&mut face, usize::from(nothing), bearing);
+            let mut data = Vec::new();
+            for value in [-1_i16, 92, 0, 508, 690] {
+                data.extend(value.to_be_bytes());
+            }
+            for (flags, glyph) in [(0x0223_u16, nothing), (0x0003, 46)] {
+                data.extend(flags.to_be_bytes());
+                data.extend(glyph.to_be_bytes());
+                data.extend([0; 4]);
+            }
+            assert!(2 * usize::from(loca(&face, 44) - loca(&face, 43)) >= data.len());
+            face[h..h + data.len()].copy_from_slice(&data);
+            set_bearing(&mut face, 43, 92);
+            face
+        };
+        let i = ShapedGlyph { glyph_id: 46, ..H };
+        for nothing in [44, 3] {
+            let moved = h_of_nothing_and_i(nothing, 50);
+            let unmoved = h_of_nothing_and_i(nothing, 0);
+            for scale in [1.0, 2.0] {
+                assert_eq!(qt_bounding_width(&moved, 0, 13.0, scale, [H]), None);
+                assert_eq!(
+                    qt_natural_width(&moved, 0, 13.0, scale, [H], Some('H')),
+                    None
+                );
+                let alone = qt_bounding_width(&unmoved, 0, 13.0, scale, [i]);
+                assert!(alone.is_some());
+                assert_eq!(qt_bounding_width(&unmoved, 0, 13.0, scale, [H]), alone);
+                assert_eq!(
+                    qt_natural_width(&unmoved, 0, 13.0, scale, [H], Some('H')),
+                    qt_natural_width(&unmoved, 0, 13.0, scale, [i], Some('I'))
+                );
+            }
         }
     }
 
