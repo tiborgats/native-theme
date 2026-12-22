@@ -3130,9 +3130,9 @@ fn native_tab_bar(
                 })
             })
     });
-    // Where the selected tab lies, for the page row's rule, which is open
-    // under it.
-    let opening: Rc<std::cell::Cell<Option<gpui::Bounds<Pixels>>>> = Rc::default();
+    // Where the selected tab is seen, for the page row's rule, which is open
+    // under that part of it alone.
+    let opening: Rc<Opening> = Rc::default();
     let recorded = elements::part_observer(ui, info_id);
     let observer: Option<widgets::PartBounds> = match (kind, recorded) {
         (TabBarKind::Pages, recorded) => {
@@ -3140,7 +3140,9 @@ fn native_tab_bar(
             Some(Rc::new(
                 move |part, bounds, window: &mut Window, cx: &mut App| {
                     if part == widgets::Part::Tab(selected) {
-                        opening.set(Some(bounds));
+                        opening.tab.set(Some(bounds));
+                    } else if part == widgets::Part::TabSeen(selected) {
+                        opening.seen.set(Some(bounds));
                     }
                     if let Some(recorded) = &recorded {
                         recorded(part, bounds, window, cx);
@@ -3187,16 +3189,22 @@ fn native_tab_bar(
         )
 }
 
-/// The opening of the page row's rule under the selected tab, whose bounds
-/// `opening` holds once the bar is laid out: a box over the rule from the
-/// tab's left line to its right one, filled in `tab.tab(SELECTED)`'s fill,
+/// Where the page row's selected tab lies and the part of it the strip
+/// shows, once the bar is laid out (`widgets::Part::Tab`, `TabSeen`).
+#[cfg(feature = "widgets")]
+#[derive(Default)]
+struct Opening {
+    tab: std::cell::Cell<Option<gpui::Bounds<Pixels>>>,
+    seen: std::cell::Cell<Option<gpui::Bounds<Pixels>>>,
+}
+
+/// The opening of the page row's rule under the selected tab, as `opening`
+/// holds it: a box over the rule from the tab's left line to its right one,
+/// as far as the strip shows the tab, filled in `tab.tab(SELECTED)`'s fill,
 /// where `r` states that fill, no line at the tab's bottom and a line on
 /// each of its sides; `None` otherwise, the rule then drawn whole.
 #[cfg(feature = "widgets")]
-fn rule_opening(
-    r: &native_theme::ResolvedTheme,
-    opening: Rc<std::cell::Cell<Option<gpui::Bounds<Pixels>>>>,
-) -> Option<impl IntoElement> {
+fn rule_opening(r: &native_theme::ResolvedTheme, opening: Rc<Opening>) -> Option<impl IntoElement> {
     let tab = r.tab.tab(WidgetState::SELECTED);
     let fill = native_theme_gpui::fill_of(&tab, "tab.tab(SELECTED).fill")
         .ok()
@@ -3211,11 +3219,15 @@ fn rule_opening(
         gpui::canvas(
             |_, _, _| {},
             move |bounds, (), window, _| {
-                let Some(tab) = opening.get() else { return };
-                let from = f32::from(tab.left()) + left;
-                let to = f32::from(tab.right()) - right;
-                let from = from.max(f32::from(bounds.left()));
-                let to = to.min(f32::from(bounds.right()));
+                let (Some(tab), Some(seen)) = (opening.tab.get(), opening.seen.get()) else {
+                    return;
+                };
+                let from = (f32::from(tab.left()) + left)
+                    .max(f32::from(seen.left()))
+                    .max(f32::from(bounds.left()));
+                let to = (f32::from(tab.right()) - right)
+                    .min(f32::from(seen.right()))
+                    .min(f32::from(bounds.right()));
                 if to > from {
                     window.paint_quad(gpui::fill(
                         gpui::Bounds::new(

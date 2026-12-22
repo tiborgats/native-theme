@@ -647,7 +647,8 @@ impl TabBar {
     }
 
     /// Hands `observer` the bounds of each tab, as [`Part::Tab`] with its
-    /// index, as a frame lays them out ([`PartBounds`]).
+    /// index, as a frame lays them out ([`PartBounds`]), and the part of it
+    /// the strip shows, as [`Part::TabSeen`].
     #[must_use]
     pub fn on_part_bounds(mut self, observer: PartBounds) -> Self {
         self.observer = Some(observer);
@@ -1077,6 +1078,14 @@ impl RenderOnce for TabBar {
                         .as_ref()
                         .map(|o| part_bounds_above(Part::Tab(ix), o, look.border_width, bottom)),
                 )
+                .children(observer.clone().map(|o| {
+                    // Laid out inside the strip's clip, which the window's
+                    // content mask holds while the tab is.
+                    outer_edge(look.border_width, bottom, move |b, window, cx| {
+                        let seen = b.intersect(&window.content_mask().bounds);
+                        o(Part::TabSeen(ix), seen, window, cx);
+                    })
+                }))
                 .when(curves_out, |tab| {
                     tab.child(outer_edge(look.border_width, px(0.), move |b, _, _| {
                         recorded.set(Some(b));

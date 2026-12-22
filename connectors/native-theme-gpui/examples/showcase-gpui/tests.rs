@@ -32375,6 +32375,83 @@ fn the_page_rule_is_open_under_the_selected_tab(cx: &mut TestAppContext) {
     );
 }
 
+/// K249 with the tabs overflowing: the page rule is open under the part of
+/// the selected tab the strip shows, and drawn whole under the part scrolled
+/// out of sight, under the page row's menu.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_page_rule_opens_under_the_selected_tabs_seen_part_alone(cx: &mut TestAppContext) {
+    use native_theme::WidgetState;
+    let (showcase, _root, mut cx) = open(cx, gpui::size(px(700.), px(720.)));
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::ThemeMap);
+    draw(&mut cx);
+    let (line, fill) = read(&mut cx, &showcase, |_this, cx| {
+        (
+            crate::support::value(cx, |r| crate::info::stated(r.separator.color)),
+            crate::support::value(cx, |r| drawn_fill(&r.tab.tab(WidgetState::SELECTED))).flatten(),
+        )
+    });
+    assert!(
+        line.is_some() && fill.is_some(),
+        "kde-breeze states the separator's colour and the selected tab's fill"
+    );
+    let (Some(line), Some(fill)) = (line, fill) else {
+        return;
+    };
+    let drawn = read(&mut cx, &showcase, |this, cx| {
+        this.info_ui.read(cx).layout_drawn()
+    });
+    let parts = (
+        drawn.get("chrome.page_tabs.rule").copied(),
+        drawn.get("chrome.page_tabs.menu").copied(),
+    );
+    assert!(
+        parts.0.is_some() && parts.1.is_some(),
+        "the page row's rule and menu are recorded: {parts:?}"
+    );
+    let (Some(rule), Some(menu)) = parts else {
+        return;
+    };
+    let tab = bounds_of(&mut cx, Page::ThemeMap.tab());
+    assert!(
+        tab.right() > menu.left(),
+        "precondition: the tabs overflow the strip, the last at {tab:?}"
+    );
+    // The selected tab, the last, half under the menu.
+    let strip = bounds_of(&mut cx, Page::ThemeMap.tab()).center();
+    scroll_at(
+        &mut cx,
+        point(rule.left() + px(20.), strip.y),
+        menu.left() - tab.center().x,
+    );
+    let tab = bounds_of(&mut cx, Page::ThemeMap.tab());
+    assert!(
+        tab.left() < menu.left() && tab.right() > menu.left() + px(4.),
+        "precondition: the selected tab at {tab:?} runs under the menu at {menu:?}"
+    );
+    let top_at = |cx: &mut VisualTestContext, x: Pixels| {
+        cx.update(|window, _| {
+            let at = point(x, rule.center().y).scale(window.scale_factor());
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| q.bounds.contains(&at) && !q.background.is_transparent())
+                .max_by_key(|q| q.order)
+                .and_then(|q| q.background.as_solid())
+        })
+    };
+    assert_eq!(
+        top_at(&mut cx, (tab.left() + menu.left()) / 2.),
+        Some(fill),
+        "under the selected tab's seen part"
+    );
+    assert_eq!(
+        top_at(&mut cx, menu.left() + px(2.)),
+        Some(line),
+        "under the selected tab's part under the menu"
+    );
+}
+
 /// M9x CI items 11 and 13(b) (M9-165): under macos-tahoe at scale 1 the
 /// Basic page's Separator, the page row's rule and the Basic table's two grid
 /// lines are painted as filled quads at least one device pixel thick, which

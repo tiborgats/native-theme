@@ -130,6 +130,10 @@ pub enum Part {
     StartThumb,
     /// The tab at this index of a [`TabBar`].
     Tab(usize),
+    /// The part of the tab at this index of a [`TabBar`] that the bar shows:
+    /// [`Part::Tab`]'s bounds inside the strip the tabs scroll in, of no
+    /// width where the tab is scrolled out of sight.
+    TabSeen(usize),
     /// The segment at this index of a [`SegmentedControl`].
     Segment(usize),
     /// The line before the segment at this index: its start edge, no width, where none is drawn.
