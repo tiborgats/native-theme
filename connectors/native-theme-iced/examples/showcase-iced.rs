@@ -9006,26 +9006,31 @@ const TAB_OPEN: &[&str] = &[
 /// [`TAB_BAR`] of a closed tab: its unselected states.
 const TAB_CLOSED: &[&str] = &["crate::widgets::TabBar (unselected"];
 /// The rows of a `widgets::List`'s row: its states selected or not, over
-/// the frame's fill.
+/// the frame's fill, and the current row's frame, which any row takes
+/// while it is current and the list holds the focus.
 const LIST_ROW_ON: &[&str] = &[
     "crate::widgets::List (selected",
+    "crate::widgets::List (current row)",
     "crate::widgets::List (frame)",
 ];
 /// [`LIST_ROW_ON`] of a row not selected.
 const LIST_ROW_OFF: &[&str] = &[
     "crate::widgets::List (unselected",
+    "crate::widgets::List (current row)",
     "crate::widgets::List (frame)",
 ];
 /// The rows of a `widgets::Table`'s row: its cells' states selected or
-/// not, their grid, over the frame's fill.
+/// not, the current cell's frame, their grid, over the frame's fill.
 const TABLE_ROW_ON: &[&str] = &[
     "crate::widgets::Table (cell, selected",
+    "crate::widgets::Table (current cell)",
     "crate::widgets::Table (grid, stripes)",
     "crate::widgets::Table (frame)",
 ];
 /// [`TABLE_ROW_ON`] of a row not selected.
 const TABLE_ROW_OFF: &[&str] = &[
     "crate::widgets::Table (cell, unselected",
+    "crate::widgets::Table (current cell)",
     "crate::widgets::Table (grid, stripes)",
     "crate::widgets::Table (frame)",
 ];

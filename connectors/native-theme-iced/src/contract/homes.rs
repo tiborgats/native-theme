@@ -55,8 +55,10 @@ const CONTRACT_HOMES: &str = include_str!("../../contract-homes.toml");
 /// progress bar's fill while its value is unknown, which
 /// `widgets::ProgressBar` reads since 0.8.3, and the group box's 3 and the
 /// badge's 3 of each of its 4 kinds, which `widgets::group_box` and
-/// `styles::aw::badge` read since 0.8.3.
-const HOMES_LISTED: usize = 358;
+/// `styles::aw::badge` read since 0.8.3, and the current item's fill and
+/// line, `list.item_focus(FOCUSED)`'s, which `widgets::List` and
+/// `widgets::Table` read since 0.8.3 (K267).
+const HOMES_LISTED: usize = 360;
 
 /// The command that rewrites `contract-homes.toml`, which
 /// `every_colour_home_moves_a_row_or_is_named` names when the file is stale.
@@ -1067,8 +1069,8 @@ impl Reading {
             );
         }
         // What the list draws: the frame by the pointer and the focus, the
-        // rows' room and place, the icon's, the ring, and each row's own
-        // part, highlight and label by state.
+        // rows' room and place, the icon's, the ring, the current row's
+        // frame, and each row's own part, highlight and label by state.
         x.accessor(
             "crate::widgets::List (disabled)",
             crate::widgets::list_look(r, false),
@@ -1092,6 +1094,10 @@ impl Reading {
             "crate::widgets::List (ring)",
             list.as_ref().map(|look| look.ring),
         );
+        x.accessor(
+            "crate::widgets::List (current row)",
+            list.as_ref().map(|look| look.focus.clone()),
+        );
         for (i, (_, name)) in crate::widgets::list_row_states().into_iter().enumerate() {
             x.accessor(
                 &format!("crate::widgets::List ({name})"),
@@ -1100,8 +1106,8 @@ impl Reading {
         }
         // What the table draws: the frame, the cells' room and place, the
         // grid and the stripes, the headers' room, line, section line,
-        // arrows and title's place, the ring, each cell by state and each
-        // header by state.
+        // arrows and title's place, the ring, the current cell's frame,
+        // each cell by state and each header by state.
         x.accessor(
             "crate::widgets::Table (disabled)",
             crate::widgets::table_look(r, false),
@@ -1147,6 +1153,10 @@ impl Reading {
         x.accessor(
             "crate::widgets::Table (ring)",
             table.as_ref().map(|look| look.ring),
+        );
+        x.accessor(
+            "crate::widgets::Table (current cell)",
+            table.as_ref().map(|look| look.focus.clone()),
         );
         for (i, (_, _, name)) in crate::widgets::table_cell_states().into_iter().enumerate() {
             x.accessor(
