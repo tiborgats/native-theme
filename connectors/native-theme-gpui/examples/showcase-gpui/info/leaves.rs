@@ -1315,7 +1315,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["focus_ring.offset"],
-        "gpui: the theme-drawn Checkbox, Radio, Slider and Switch's ring, a band of its width outward from the control's edge moved out by the offset, drawn over the control, inside its edge too where the offset is negative (widgets/mod.rs, FocusRing::indicator, FocusRing::draw), a part's own ring's by its own offset (widgets/mod.rs, part_focus); the TabBar's inset ring lies against the tab's edge whatever the offset, which it reports not mapped (widgets/tab_bar.rs, TabLook::ring_unmapped); upstream's own widgets' ring lies against the border, no offset (styled.rs, focus_ring)",
+        "gpui: the theme-drawn Checkbox, Radio, Slider and Switch's ring, a band of its width outward from the control's edge moved out by the offset, drawn over the control, inside its edge too where the offset is negative (widgets/mod.rs, FocusRing::indicator, FocusRing::draw), a part's own ring's by its own offset (widgets/mod.rs, part_focus); the TabBar's ring, a band over the tab's fills, lies against the tab's edge inside it whatever the offset, which it reports not mapped (widgets/tab_bar.rs, TabLook::ring_unmapped); upstream's own widgets' ring lies against the border, no offset (styled.rs, focus_ring)",
     ),
     (
         "",
@@ -1325,7 +1325,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["focus_ring.stroke.width"],
-        "gpui: the theme-drawn Checkbox, Radio, Slider and Switch's ring and the TabBar's inset ring, this wide, none where it is not positive (widgets/mod.rs, FocusRing::of, FocusRing::indicator), a part's own ring by its own width (widgets/mod.rs, part_focus); upstream's own widgets' ring is FOCUS_RING_WIDTH, 3px (gpui-component/styled.rs:13, FOCUS_RING_WIDTH), and a width > 0 turns it on where the theme does not say keyboard only (native-theme-gpui/colors.rs, focus_band)",
+        "gpui: the theme-drawn Checkbox, Radio, Slider and Switch's ring and the TabBar's band ring, this wide, none where it is not positive (widgets/mod.rs, FocusRing::of, FocusRing::indicator), a part's own ring by its own width (widgets/mod.rs, part_focus); upstream's own widgets' ring is FOCUS_RING_WIDTH, 3px (gpui-component/styled.rs:13, FOCUS_RING_WIDTH), and a width > 0 turns it on where the theme does not say keyboard only (native-theme-gpui/colors.rs, focus_band)",
     ),
     (
         "basic.typography.body",

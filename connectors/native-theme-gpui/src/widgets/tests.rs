@@ -7894,7 +7894,7 @@ fn with_own_tab_ring(
     r
 }
 
-/// The tab bar's ring, an inset shadow, draws a stated second ring as a band
+/// The tab bar's ring, a band inside the tab, draws a stated second ring as a band
 /// of its width inward from the first, on the tab the keyboard focuses only:
 /// the tab's bounds less the first ring's width, in the second ring's colour.
 #[gpui::test]
@@ -7978,12 +7978,12 @@ fn a_tab_ring_with_no_trigger_stated_rings_a_keyboard_focus_only(cx: &mut TestAp
     );
 }
 
-/// What the tab bar's inset ring cannot place is named at its home: an
-/// offset other than minus the stroke's width and stated corners, of the
-/// tab's own ring where the theme states one, else of the global ring;
-/// nothing where the inset draws the ring as stated.
+/// What the tab bar's band ring cannot place is named at its home: an
+/// offset other than minus the stroke's width, of the tab's own ring where
+/// the theme states one, else of the global ring; nothing where the band
+/// draws the ring as stated, stated corners too.
 #[test]
-fn a_tab_ring_offset_or_corners_the_inset_cannot_place_is_unmapped() {
+fn a_tab_ring_offset_the_band_cannot_place_is_unmapped() {
     use native_theme::{
         Corners, FocusIndicator, FocusKind, Preset, Stroke, Theme as NtTheme, ThemeContext,
         WidgetState,
@@ -8012,7 +8012,7 @@ fn a_tab_ring_offset_or_corners_the_inset_cannot_place_is_unmapped() {
         unmapped(&with_own_tab_ring(against_the_edge(Some(
             Corners::uniform(4.0)
         )))),
-        [Unmapped("tab.tab(FOCUSED).focus.corners")]
+        []
     );
     // kde-breeze states the tab's own line (kde-more.md K164), so the global
     // ring is asked of a preset that states none for the tab.
@@ -8033,12 +8033,62 @@ fn a_tab_ring_offset_or_corners_the_inset_cannot_place_is_unmapped() {
     assert_eq!(unmapped(&r), []);
     r.focus_ring.offset = 0.0;
     r.focus_ring.corners = Some(Corners::uniform(3.0));
-    assert_eq!(
-        unmapped(&r),
+    assert_eq!(unmapped(&r), [Unmapped("focus_ring.offset")]);
+}
+
+/// A tab's ring that states its corners is drawn in them: they are its base
+/// line's, between the two bands, so the first band's outer edge, the
+/// tab's, is rounded by the corners and the ring's width, and the second
+/// band's by the corners.
+#[gpui::test]
+fn a_tab_ring_is_drawn_in_its_stated_corners(cx: &mut TestAppContext) {
+    use native_theme::{Corners, FocusIndicator, FocusKind, Stroke};
+    let own = std::sync::Arc::new(FocusIndicator::new(
+        FocusKind::Ring,
+        Stroke::uniform(2.0, OUTER),
+        Stroke::uniform(1.0, INNER),
+        -2.0,
+        Some(Corners::uniform(4.0)),
+        None,
+    ));
+    let r = with_own_tab_ring(own);
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(|_, _| {
+            TabBar::new("t")
+                .w_full()
+                .children(TAB_NAMES.map(|name| Tab::new(name).debug_selector(|| name.into())))
+                .into_any_element()
+        }),
+    );
+    focus_next(cx);
+    cx.simulate_keystrokes("right");
+    redraw(cx);
+    let tab = bounds(cx, "tab1");
+    let scale = cx.update(|window, _| window.scale_factor());
+    let radii = |q: &gpui::Quad| {
         [
-            Unmapped("focus_ring.offset"),
-            Unmapped("focus_ring.corners")
+            q.corner_radii.top_left,
+            q.corner_radii.top_right,
+            q.corner_radii.bottom_right,
+            q.corner_radii.bottom_left,
         ]
+        .map(|r| r.0 / scale)
+    };
+    let outer = quads_round(cx, tab, 0.0);
+    assert!(
+        outer
+            .iter()
+            .any(|q| q.border_color == crate::hsla(OUTER) && radii(q) == [6.0; 4]),
+        "the first band's edge rounded by 4 + 2: {outer:?}"
+    );
+    let inner = quads_round(cx, tab, -2.0);
+    assert!(
+        inner
+            .iter()
+            .any(|q| q.border_color == crate::hsla(INNER) && radii(q) == [4.0; 4]),
+        "the second band's edge rounded by 4: {inner:?}"
     );
 }
 

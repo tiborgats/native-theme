@@ -274,9 +274,21 @@ pub struct DropDownState<D: SearchableListDelegate> {
     /// An editable combo box's text ([`EditableDropDown`]), which a choice
     /// sets to its title.
     edit: Option<Entity<InputState>>,
-    /// The width by its rows ([`rows_width`]), measured while no search
-    /// filters them and kept through one.
-    sized: Cell<Option<Pixels>>,
+    /// The widest of its rows' texts ([`DropDownState::sized`]), measured
+    /// while no search filters them, kept through one and until the rows or
+    /// the font change.
+    sized: Cell<Option<Measured>>,
+    /// The texts laid out to size the drop-down, counted for the tests.
+    #[cfg(test)]
+    pub(crate) laid: Cell<usize>,
+}
+
+/// What a drop-down sized to its rows measured, and what it measured it
+/// from.
+struct Measured {
+    titles: Vec<SharedString>,
+    font: LabelFont,
+    widest: Option<f32>,
 }
 
 /// What a [`DropDownState`] emits: the values chosen after each choice,
@@ -345,6 +357,8 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             subscriptions: Vec::new(),
             edit: None,
             sized: Cell::default(),
+            #[cfg(test)]
+            laid: Cell::default(),
         };
         state.watch(window, cx);
         state
@@ -665,16 +679,19 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     }
 
     /// The width the drop-down of `state` takes by its rows in `room`
-    /// ([`RowsRoom`]): measured while no search filters the rows, the last
-    /// one so measured while one does.
+    /// ([`RowsRoom`]): its widest row's text measured while no search
+    /// filters the rows, the last one so measured while one does; measured
+    /// again only where the rows' titles or the font differ from those it
+    /// was measured from.
     fn sized(
         state: &Entity<Self>,
         room: RowsRoom,
         window: &mut Window,
         cx: &mut App,
     ) -> Option<Pixels> {
+        let kept = state.read(cx).sized.take();
         let rows = state.read(cx).list.read(cx).delegate();
-        if rows.query.is_empty() {
+        let measured = if rows.query.is_empty() {
             let delegate = &rows.delegate;
             let titles: Vec<SharedString> = (0..delegate.sections_count(cx))
                 .flat_map(|section| {
@@ -683,14 +700,34 @@ impl<D: SearchableListDelegate> DropDownState<D> {
                 })
                 .filter_map(|ix| delegate.item(ix).map(SearchableListItem::title))
                 .collect();
-            let widest = titles
-                .iter()
-                .filter_map(|title| room.font.width(title, window, cx))
-                .reduce(f32::max);
-            let width = widest.map(|widest| px(room.around + widest));
-            state.read(cx).sized.set(width);
-        }
-        state.read(cx).sized.get()
+            match kept {
+                Some(kept) if kept.titles == titles && kept.font == room.font => Some(kept),
+                _ => {
+                    let widest = titles
+                        .iter()
+                        .filter_map(|title| room.font.width(title, window, cx))
+                        .reduce(f32::max);
+                    #[cfg(test)]
+                    {
+                        let laid = &state.read(cx).laid;
+                        laid.set(laid.get().saturating_add(titles.len()));
+                    }
+                    Some(Measured {
+                        titles,
+                        font: room.font,
+                        widest,
+                    })
+                }
+            }
+        } else {
+            kept
+        };
+        let width = measured
+            .as_ref()
+            .and_then(|measured| measured.widest)
+            .map(|widest| px(room.around + widest));
+        state.read(cx).sized.set(measured);
+        width
     }
 
     /// Every row in order, and whether it is enabled.

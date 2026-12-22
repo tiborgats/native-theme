@@ -320,11 +320,14 @@ impl TabLook {
     /// states, at their homes: the tab's own ring where the theme states one
     /// (`tab.tab(FOCUSED).focus`), else the global one
     /// ([`part_focus`](super::part_focus)). The ring is a band over the
-    /// tab's fills, against the tab's edge and inside it, in the tab's own
-    /// corners: so
-    /// stated `corners` are not drawn, nor an `offset` other than minus the
-    /// stroke's width, the one that puts the stroke's band against the edge
-    /// inside the tab (0.8.0 spec §2, `FocusIndicator`). An indicator the tab
+    /// tab's fills, against the tab's edge and inside it, in the ring's
+    /// stated `corners` where it states them, else in the tab's own. An
+    /// `offset` other than minus the stroke's width, the one that puts the
+    /// stroke's band against the edge inside the tab (0.8.0 spec §2,
+    /// `FocusIndicator`), is not drawn: the tabs' row scrolls sideways and
+    /// clips its tabs, so a band placed outside a tab would lose its part
+    /// left of the first tab and right of the last (gpui's
+    /// `Style::overflow_mask`). An indicator the tab
     /// cannot draw at all is named at its home: a fill, a ring's stroke
     /// stated per side, concentric corners. An underline (kde-breeze's,
     /// kde-more.md K164) is drawn under the focused tab's label, and only a
@@ -349,14 +352,11 @@ impl TabLook {
             Ok(None) => return Vec::new(),
             Err(unmapped) => return vec![unmapped],
         };
-        let mut unmapped = Vec::new();
-        if ring.offset != -ring.width {
-            unmapped.push(Unmapped(homes.offset));
+        if ring.offset == -ring.width {
+            Vec::new()
+        } else {
+            vec![Unmapped(homes.offset)]
         }
-        if ring.corners.is_some() {
-            unmapped.push(Unmapped(homes.corners));
-        }
-        unmapped
     }
 }
 
@@ -582,8 +582,9 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// shows the theme's focus ring
 /// (`focus_ring.stroke`'s colour and width) as a band inside its edge, over
 /// its fills, as wide as the ring, and a 0.8.0 theme's second ring
-/// (`focus_ring.inner_stroke`) as a band inward from it; its offset and its
-/// corners are the band's ([`TabLook::ring_unmapped`]). Where the theme says the
+/// (`focus_ring.inner_stroke`) as a band inward from it, in the ring's
+/// stated corners, else the tab's; its offset is the band's
+/// ([`TabLook::ring_unmapped`]). Where the theme says the
 /// platform shows its ring for keyboard focus only (`focus_ring.trigger` is
 /// `FocusTrigger::KeyboardOnly`: kde-breeze, windows-11, material-3) or states
 /// no trigger (adwaita, the macOS presets: the tab's own is
@@ -1094,12 +1095,15 @@ impl RenderOnce for TabBar {
                 })
                 // While the tab has the focus (where the theme says keyboard
                 // only, a focus that followed a key, `focus_followed_key`): the
-                // theme's ring as a band of its width inside the tab, in the
-                // tab's corners, drawn over the tab's fills; the second ring,
-                // where the theme states one, a band of its width inward from
-                // the first, as `FocusRing::draw` lays it, its corners the
-                // first's less its width, floored at 0. The offset and the
-                // corners are the band's (`TabLook::ring_unmapped`).
+                // theme's ring as a band of its width inside the tab, drawn
+                // over the tab's fills; the second ring, where the theme
+                // states one, a band of its width inward from the first, as
+                // `FocusRing::draw` lays it. Where the ring states its
+                // corners, they are its base line's, between the two bands,
+                // as `FocusRing::draw` reads them; else the first band takes
+                // the tab's corners and the second those less its width,
+                // floored at 0. The offset is the band's
+                // (`TabLook::ring_unmapped`).
                 .when_some(
                     if is_selected {
                         selected_ring
@@ -1114,6 +1118,13 @@ impl RenderOnce for TabBar {
                             0.
                         };
                         let radii = [top_radius, top_radius, 0., 0.];
+                        let (radii, inner_radii) = match ring.corners {
+                            Some(corners) => {
+                                let base = corners.map(|r| r.max(0.));
+                                (base.map(|r| r + ring.width), base)
+                            }
+                            None => (radii, radii.map(|r| (r - ring.width).max(0.))),
+                        };
                         let outer = (focused == Some(ix)).then(|| {
                             super::band(
                                 edges,
@@ -1130,11 +1141,7 @@ impl RenderOnce for TabBar {
                                         edges,
                                         -ring.width,
                                         Some(super::FOCUS_RING_INNER_SELECTOR),
-                                        &super::ring_band(
-                                            radii.map(|r| (r - ring.width).max(0.)),
-                                            width,
-                                            color,
-                                        ),
+                                        &super::ring_band(inner_radii, width, color),
                                     )
                                 });
                         tab.children(outer).children(inner)

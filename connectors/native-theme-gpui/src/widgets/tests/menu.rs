@@ -2418,10 +2418,28 @@ fn a_disabled_bar_draws_its_disabled_parts_and_opens_nothing(base: &mut TestAppC
     );
     #[cfg(feature = "gpui-fast")]
     let base = &mut app;
-    let r = kde();
+    // kde-breeze fills the disabled bar as the bar at rest, so a fill of
+    // its own is stated for it, to tell which the bar asks.
+    let mut r = kde();
+    r.apply_patch(
+        &native_theme::ThemePatch::new().menu_bar(
+            native_theme::MenuBarRule::new()
+                .states(WidgetState::DISABLED)
+                .bar(
+                    native_theme::PartPatch::new().fill(native_theme::Paint::Solid(
+                        native_theme::Color::new(0.8, 0.1, 0.1, 1.0),
+                    )),
+                ),
+        ),
+    );
     let bar_fill = fill(
         &r.menu_bar.bar(WidgetState::DISABLED),
         "menu_bar.bar(DISABLED)",
+    );
+    assert_ne!(
+        bar_fill,
+        fill(&r.menu_bar.bar(WidgetState::NONE), "menu_bar.bar(NONE)"),
+        "the disabled fill is told from the resting one"
     );
     let hovered = WidgetState::DISABLED | WidgetState::HOVER;
     let under = crate::state_fill_of(&r.menu_bar.item(hovered), "menu_bar.item");
@@ -2468,9 +2486,17 @@ fn a_disabled_bar_draws_its_disabled_parts_and_opens_nothing(base: &mut TestAppC
     redraw(cx);
     let bar = held.borrow().clone();
     assert!(
-        bar.is_some_and(|bar| cx.update(|_, cx| bar.read(cx).open_menu().is_none())),
+        bar.as_ref()
+            .is_some_and(|bar| cx.update(|_, cx| bar.read(cx).open_menu().is_none())),
         "a press opens no menu"
     );
+    let opened = bar.is_none_or(|bar| {
+        cx.update(|window, cx| {
+            bar.update(cx, |bar, cx| bar.open(0, true, window, cx));
+            bar.read(cx).open_menu().is_some()
+        })
+    });
+    assert!(!opened, "MenuBar::open opens no menu on a disabled bar");
     #[cfg(feature = "gpui-fast")]
     {
         let want = crate::text_color_of(&r.menu_bar.item_label(WidgetState::DISABLED));

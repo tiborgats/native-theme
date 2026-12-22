@@ -1013,8 +1013,9 @@ impl LabelFont {
     }
 
     /// How wide gpui lays `text` out in this font, unwrapped, its widest
-    /// line's where it has several; `None` for no text. Only while a frame
-    /// is laid out, as a label's own layout is.
+    /// line's where it has several; an empty text, one empty line, is 0
+    /// wide. `None` only where `text` yields no line, which `split` never
+    /// does. Only while a frame is laid out, as a label's own layout is.
     fn width(&self, text: &str, window: &mut Window, cx: &mut App) -> Option<f32> {
         let room = gpui::Size {
             width: gpui::AvailableSpace::MaxContent,

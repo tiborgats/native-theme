@@ -598,22 +598,20 @@ fn without_a_theme_a_row_is_components(cx: &mut TestAppContext) {
 /// `list.container`'s fill at the row's state: every bundled preset states
 /// one at every state a row is drawn at, light and dark, so gpui-component's
 /// accent shows under none of their rows; a theme that states none leaves
-/// gpui-component's own fills, as an unstated colour does everywhere.
+/// gpui-component's own fills, as an unstated colour does everywhere. A
+/// row is asked selected or not, in an unfocused view or not, disabled or
+/// not (`ListRow`'s render), never hovered.
 #[test]
 fn every_preset_states_the_ground_a_row_covers_an_item_with() {
     use native_theme::Theme as NtTheme;
-    let states = [
-        WidgetState::NONE,
-        WidgetState::HOVER,
-        WidgetState::SELECTED,
-        WidgetState::SELECTED | WidgetState::HOVER,
-        WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW,
-        WidgetState::DISABLED,
-    ];
+    let states = [WidgetState::NONE, WidgetState::SELECTED]
+        .into_iter()
+        .flat_map(|s| [s, s | WidgetState::UNFOCUSED_VIEW])
+        .flat_map(|s| [s, s | WidgetState::DISABLED]);
     for preset in Preset::ALL {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let r = NtTheme::preset(*preset).resolve(&ctx);
-            for state in states {
+            for state in states.clone() {
                 let ground = crate::fill_of(&r.list.container(state), "list.container");
                 assert!(
                     matches!(ground, Ok(Some(_))),

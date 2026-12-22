@@ -2770,8 +2770,12 @@ impl MenuBar {
         self.menus.get(ix).map(BarMenu::title)
     }
 
-    /// Opens menu `ix`, its first row highlighted where `by_key`.
+    /// Opens menu `ix`, its first row highlighted where `by_key`; a disabled
+    /// bar opens none.
     pub fn open(&mut self, ix: usize, by_key: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.disabled {
+            return;
+        }
         let Some((rows, title)) = self.menus.get(ix).map(|m| (m.rows(), m.title().clone())) else {
             return;
         };

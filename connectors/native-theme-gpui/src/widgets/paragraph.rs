@@ -57,9 +57,17 @@ impl Paragraph {
         }
     }
 
+    /// The height of its lines, each `line` high, one for each end of a
+    /// line, and the gaps between them.
+    fn height(&self, line: f32) -> f32 {
+        let gap = f32::from(self.gap);
+        let lines = self.text.split('\n');
+        lines.fold(0. - gap, |sum, _| sum + line + gap)
+    }
+
     /// The size of the unwrapped lines, each `line` high: as wide as gpui
     /// lays the text out, a whole number it then puts on a device pixel, and
-    /// as high as gpui's lines, one for each end of a line, and the gaps.
+    /// [`height`](Self::height).
     fn extent(&self, line: f32, window: &mut Window, cx: &mut App) -> Size<f32> {
         let room = Size {
             width: AvailableSpace::MaxContent,
@@ -67,10 +75,10 @@ impl Paragraph {
         };
         let mut text = self.text.clone().into_any_element();
         let width = f32::from(text.layout_as_root(room, window, cx).width).round();
-        let gap = f32::from(self.gap);
-        let lines = self.text.split('\n');
-        let height = lines.fold(0. - gap, |sum, _| sum + line + gap);
-        Size { width, height }
+        Size {
+            width,
+            height: self.height(line),
+        }
     }
 }
 
@@ -127,12 +135,11 @@ impl Element for Paragraph {
             // The box from the stated line, as the line put on a device pixel
             // may pass it by up to one; the text, laid by that line, centred
             // in it.
-            let extent = self.extent(line, window, cx);
-            let lines = self.text.split('\n').count() as f32;
-            let height = even_up(extent.height - (line - f32::from(stated)) * lines);
+            let extent = self.extent(f32::from(stated), window, cx);
+            let height = even_up(extent.height);
             all.size.width = px(even_up(extent.width)).into();
             all.size.height = px(height).into();
-            drop = px((height - extent.height) / 2.);
+            drop = px((height - self.height(line)) / 2.);
         }
         (window.request_layout(all, [lines], cx), drop)
     }

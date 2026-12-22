@@ -928,12 +928,12 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   stripes it; its own scroll bars stay as they are, so lay `ScrollBars` there.
   A `Tree` takes the rows as `ListItem::from(ListRow)`.
 - **Labels of several lines:** a `Button`, `Checkbox`, `Radio`, `Switch`,
-  `SegmentedControl`, `Expander` title and `Message` lay their lines at the
-  style's `line_height` with its `line_gap` between two of them, and a push
-  button's label stands in a box of an even width and height where
-  `button.even_label_box` says so (KDE's). What gpui-component draws, and
-  what an application puts into a `Link` or a `ListRow` itself, is laid by
-  GPUI at one line height, without the gap.
+  `SegmentedControl`, `Expander` title, `Message`, tooltip, dialog title and
+  toast lay their lines at the style's `line_height` with its `line_gap`
+  between two of them, and a push button's label stands in a box of an even
+  width and height where `button.even_label_box` says so (KDE's). What
+  gpui-component draws, and what an application puts into a `Link` or a
+  `ListRow` itself, is laid by GPUI at one line height, without the gap.
 - **Strokes, corners, fills:** GPUI paints a border over the fill inside its
   bounds, so a translucent `Center` or `Outside` stroke shows the whole fill
   under it, and gives a quad one border colour: a per-side stroke of one width

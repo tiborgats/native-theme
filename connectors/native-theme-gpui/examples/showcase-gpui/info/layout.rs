@@ -1394,10 +1394,11 @@ pub fn native_tab_row(t: &Theme, r: &NtTheme, variant: &'static str) -> WidgetIn
 /// 0.8.0 theme `r`, as `FocusRing::indicator` reads it
 /// (native-theme-gpui/widgets/mod.rs): the tab's own where the theme states
 /// one (`tab.tab(FOCUSED).focus`, `widgets::part_focus`), else the global
-/// ring; its stroke's colour, its width wide, inside the tab, and its second
-/// ring inward from it where stated. A ring the bar cannot draw
-/// (`widgets::part_ring_unmapped`) is named at its home, and what the inset
-/// draws other than stated (`TabLook::ring_unmapped`) is not mapped.
+/// ring; its stroke's colour, its width wide, a band inside the tab over its
+/// fills, and its second ring inward from it where stated, in the ring's
+/// stated corners, else the tab's. A ring the bar cannot draw
+/// (`widgets::part_ring_unmapped`) is named at its home, and the offset the
+/// band draws other than stated (`TabLook::ring_unmapped`) is not mapped.
 #[cfg(feature = "widgets")]
 fn tab_bar_ring(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
     use native_theme::{FocusTrigger, Stroke};
@@ -1478,7 +1479,7 @@ fn tab_bar_ring(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
     let info = info.config(
         "focus ring",
         format!(
-            "{} an inset shadow {at}.stroke.width, {}px, wide inside the tab against its edge, in the tab's corners{} (native-theme-gpui/widgets/tab_bar.rs, TabBar)",
+            "{} a band {at}.stroke.width, {}px, wide inside the tab against its edge, drawn over the tab's fills, {}{} (native-theme-gpui/widgets/tab_bar.rs, TabBar)",
             match f.trigger {
                 Some(FocusTrigger::KeyboardOnly) => {
                     "on the focused tab, for a focus that followed a key press only (native-theme-gpui/widgets/mod.rs, focus_followed_key):"
@@ -1489,9 +1490,15 @@ fn tab_bar_ring(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
                 Some(_) => "on the focused tab:",
             },
             px_text(width),
+            match f.corners {
+                Some(_) => format!(
+                    "in {at}.corners, its base line's, which lies between the two bands, the band's outer edge rounded by them and the ring's width"
+                ),
+                None => "in the tab's corners".to_owned(),
+            },
             match inner {
                 Some(inner) => format!(
-                    ", and {at}.inner_stroke {}px wide inward from it, a band in the shadow's inner corners",
+                    ", and {at}.inner_stroke {}px wide inward from it, a band whose outer corners are the first band's less the first's width, at least 0",
                     px_text(inner)
                 ),
                 None => String::new(),
@@ -1503,14 +1510,14 @@ fn tab_bar_ring(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
         .fold(info, |info, unmapped| {
             let note = if unmapped.home() == homes.offset {
                 format!(
-                    "not mapped: {}, {}px: the inset lies against the tab's edge, the offset minus the stroke's width, -{}px; the tabs' row scrolls sideways and clips what lies left of the first tab and right of the last, so a ring placed outside a tab would lose a band there (native-theme-gpui/widgets/tab_bar.rs, TabLook::ring_unmapped; gpui/style.rs, overflow_mask)",
+                    "not mapped: {}, {}px: the band lies against the tab's edge, the offset minus the stroke's width, -{}px; the tabs' row scrolls sideways and clips what lies left of the first tab and right of the last, so a ring placed outside a tab would lose a band there (native-theme-gpui/widgets/tab_bar.rs, TabLook::ring_unmapped; gpui/style.rs, overflow_mask)",
                     unmapped.home(),
                     px_text(offset),
                     px_text(width)
                 )
             } else {
                 format!(
-                    "not mapped: {}: the inset shadow takes the tab's own corners (native-theme-gpui/widgets/tab_bar.rs, TabLook::ring_unmapped; gpui/window.rs, paint_inset_shadows)",
+                    "not mapped: {} (native-theme-gpui/widgets/tab_bar.rs, TabLook::ring_unmapped)",
                     unmapped.home()
                 )
             };

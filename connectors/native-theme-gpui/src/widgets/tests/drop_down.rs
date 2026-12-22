@@ -1646,6 +1646,24 @@ fn a_drop_down_sizes_itself_to_its_rows(cx: &mut TestAppContext) {
     }
 }
 
+/// A drop-down sized to its rows lays its rows' texts out once: frames
+/// drawn again with the same rows and theme, under the pointer and in its
+/// fades, lay none.
+#[gpui::test]
+fn a_drop_down_measures_its_rows_once(cx: &mut TestAppContext) {
+    let (cx, opened) = drop_window(cx, Setup::kde());
+    settle(cx);
+    let state = opened.state();
+    let laid = |cx: &mut VisualTestContext| cx.update(|_, cx| state.read(cx).laid.get());
+    let first = laid(cx);
+    assert_eq!(first, NAMES.len(), "each row's text laid out once");
+    let trigger = bounds(cx, "dd");
+    cx.simulate_mouse_move(centre(trigger), None, Modifiers::default());
+    redraw(cx);
+    settle(cx);
+    assert_eq!(laid(cx), first, "frames drawn again lay no text");
+}
+
 /// K185, editable: Up, Down, Page Up and Page Down choose and set the text
 /// without opening; Space types; Enter reaches the parent; Alt+Down and F4
 /// open; a press on the arrow opens and a second one closes; a row chosen
