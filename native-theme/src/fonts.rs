@@ -13,8 +13,11 @@
 //! one it has no face of — on Linux and the other fontconfig platforms,
 //! fontconfig's best match, which `system_face` then finds by name.
 //! Behind the `text-width` feature, `qt_bounding_width` gives the width KDE's
-//! Qt gives a text a toolkit's shaper laid out, from the face's own tables, and
-//! `TextWidthFace` keeps a face read for it.
+//! Qt gives a text a toolkit's shaper laid out, from the face's own tables,
+//! `qt_natural_width` the natural width a tab and a tool button size their
+//! label by, `qt_space_advance` the space's advance and `qt_strip_mnemonics`
+//! the text Qt shows of a label with mnemonics; `TextWidthFace` keeps a face
+//! read for them, and `qt_shaping_language` is the language Qt shapes in.
 
 use crate::FontStyle;
 
@@ -24,10 +27,17 @@ use crate::FontStyle;
 ))]
 mod fc_languages;
 #[cfg(feature = "text-width")]
+mod shaping_language;
+#[cfg(feature = "text-width")]
 mod text_width;
 
 #[cfg(feature = "text-width")]
-pub use text_width::{ShapedGlyph, TextWidthFace, qt_bounding_width, units_per_em};
+pub use shaping_language::qt_shaping_language;
+#[cfg(feature = "text-width")]
+pub use text_width::{
+    ShapedGlyph, TextWidthFace, qt_bounding_width, qt_natural_width, qt_space_advance,
+    qt_strip_mnemonics, units_per_em,
+};
 
 /// What [`select_face`] knows about one candidate face.
 #[derive(Clone, Copy, Debug)]

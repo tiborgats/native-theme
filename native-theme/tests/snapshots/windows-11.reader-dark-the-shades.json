@@ -2456,6 +2456,7 @@
     "origin": "native",
     "item_gap": 0.0,
     "button_takes_focus": null,
+    "button_label_spaces": null,
     "bar": {
       "base": {
         "fill": "#202020",
@@ -3097,6 +3098,8 @@
     "button_icons": null,
     "header_padding": null,
     "footer_padding": null,
+    "header_footer_from_outer_edge": null,
+    "footer_button_margin": null,
     "area_line": null,
     "close_button": null,
     "panel": {
