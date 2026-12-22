@@ -432,6 +432,17 @@ impl<S: TableSource> TableMirror<S> {
         &mut self.source
     }
 
+    /// Forgets the widths the mirror keeps from a resize and from
+    /// [`TableMirror::follow`], and the sort last asked: in both directions
+    /// they stand over the source's own widths and sorts
+    /// ([`TableSource::column`]), also after the application refreshes the
+    /// table (`TableState::refresh`). Call it, then refresh, where the
+    /// application sets the widths or the sort itself.
+    pub fn forget(&mut self) {
+        self.widths.clear();
+        self.sort = None;
+    }
+
     /// Whether the columns are laid right to left.
     pub fn right_to_left(&self) -> bool {
         self.rtl

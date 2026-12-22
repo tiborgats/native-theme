@@ -1027,6 +1027,63 @@ fn the_columns_in_view_are_told_among_those_that_scroll(base: &mut TestAppContex
     base.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
 }
 
+/// The widths and the sort the mirror keeps stand over the source's after
+/// a refresh, until [`TableMirror::forget`]: then the source's own show.
+#[gpui::test]
+fn forgotten_widths_and_sort_give_the_sources_back(cx: &mut TestAppContext) {
+    let held = Held::default();
+    let room = Room {
+        sortable: true,
+        ..Room::placed(400.)
+    };
+    let cx = mirror_window(cx, room, held.clone());
+    redraw(cx);
+    let zero = head(cx, 0);
+    let grip = point(zero.left() + px(2.), zero.center().y);
+    drag(cx, grip, grip.x - px(30.));
+    let title = bounds(cx, HEADS[0]);
+    cx.simulate_click(
+        point(title.right() + px(8.), title.center().y),
+        Modifiers::default(),
+    );
+    redraw(cx);
+    let state = state_of(&held);
+    let sort = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            let table = state.read(cx);
+            let laid = table.delegate().column_at(0, cx);
+            gpui_component::table::TableDelegate::column(table.delegate(), laid, cx).sort
+        })
+    };
+    let refresh = |cx: &mut VisualTestContext, forget: bool| {
+        cx.update(|_, cx| {
+            state.update(cx, |table, cx| {
+                if forget {
+                    table.delegate_mut().forget();
+                }
+                table.refresh(cx);
+                cx.notify();
+            })
+        });
+        redraw(cx);
+        redraw(cx);
+    };
+    refresh(cx, false);
+    assert_eq!(head(cx, 0).size.width, px(WIDTHS[0] + 30.), "kept width");
+    assert_ne!(
+        sort(cx),
+        Some(gpui_component::table::ColumnSort::Default),
+        "kept sort"
+    );
+    refresh(cx, true);
+    assert_eq!(head(cx, 0).size.width, px(WIDTHS[0]), "the source's width");
+    assert_eq!(
+        sort(cx),
+        Some(gpui_component::table::ColumnSort::Default),
+        "the source's sort"
+    );
+}
+
 /// Right to left a group over the first columns alone stands over them,
 /// at the right; the column it leaves, at the left, is under a group with
 /// no label.
