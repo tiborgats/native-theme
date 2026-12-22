@@ -147,16 +147,18 @@ pub fn qt_bounding_width(
 /// `glyphs` is the text Qt shows, its mnemonics stripped ([`qt_strip_mnemonics`]: the caller
 /// strips them before it shapes the text), as the shaper laid it out in the face at `index` in
 /// `face`, in visual order, in font units; `size_px` and `scale` as for [`qt_bounding_width`].
-/// The text is taken as Qt lays out one line of one script, left to right: a text that holds a
-/// tab or a line break, mixes scripts, runs right to left or falls back to another face for a
-/// character is not what was measured.
+/// The text is taken as Qt lays out one line of one script, left to right: a text that holds,
+/// before its end, a tab, a form feed, a carriage return, a line break or a line or paragraph
+/// separator (which this does not see), mixes scripts, runs right to left or falls back to
+/// another face for a character is not what was measured.
 ///
 /// `last` is how the text ends, which Qt reads from the text, not the glyphs (K263): the first
 /// character of the text's last cluster, the characters the shaper made the last glyphs of (with
 /// harfrust, the text from the last glyph's cluster on), where that cluster is one glyph or the
 /// character is white space as Qt counts it ([`qt_is_space`]); `None` where the caller cannot
 /// say, or the cluster is more than one glyph and does not start with white space.
-/// [`qt_text_end`] gives it from the text alone.
+/// [`qt_text_end`] gives it from the text alone, exactly where the shaper makes one glyph of the
+/// last character alone.
 ///
 /// The rule: the sum of every glyph's advance in 1/64 px, each its own advance scaled as FreeType
 /// scales it (its linear advance, cut to 1/64 px) plus the shaper's adjustment scaled and
@@ -167,10 +169,15 @@ pub fn qt_bounding_width(
 /// [`qt_bounding_width`] boxes it) stands past the glyph's own advance rounded to a whole pixel,
 /// halves up, without the shaper's adjustment; `0` where it stands within it, and for a glyph
 /// without an outline. Qt adds none where the last cluster starts with white space (measured:
-/// U+0020, U+0009, U+000B, U+000C, U+000D, U+0085, U+1680, U+2000, U+2002, U+200A, U+205F,
-/// U+3000 and U+2029; the no-break spaces U+00A0, U+2007 and U+202F are not white space, and Qt
-/// adds their glyph's overhang). Glyphs the shaper sets on the one before, marks, add nothing. A
-/// text of no glyph is `0` wide, whatever `last` (measured: `""` and `"&"`).
+/// U+0020, U+000B, U+0085, U+1680, U+2000, U+2002, U+200A, U+205F and U+3000 add their glyph's
+/// advance alone; the no-break spaces U+00A0, U+2007 and U+202F are not white space, and Qt adds
+/// their glyph's overhang). Of the white space it measured, Qt gives U+000C and U+2029 no width
+/// at all, so a text that ends in a glyph of no advance after them is the sum of the glyphs
+/// before, and lays out U+0009 and U+000D as the space, whatever glyph the shaper gave them.
+/// Glyphs the shaper sets on the one before, marks, add nothing. A text of no glyph is `0` wide
+/// (measured: `""` and `"&"`), where `last` is not refused below (Qt adds the space glyph's
+/// overhang to a text of zero-width characters only, which the shaper may drop: `0` in any face
+/// measured, but their `last` is refused).
 ///
 /// Hinting enters only the overhang: the advances are the linear ones at every `scale` (Qt reads
 /// the design metrics where it hints light or not at all), but the last glyph's box is the one
@@ -184,8 +191,15 @@ pub fn qt_bounding_width(
 /// does not start with white space: `last` `None`; `last` a combining mark (general category Mn,
 /// Mc or Me) or U+200D, which join the cluster before them, or U+2028 or U+000A, where Qt ends
 /// the line (K263: Qt adds the overhang of the glyph before them, measured for U+0301, U+200D,
-/// U+2028 and U+000A, a glyph the list does not mark); a last glyph of no advance (a mark, whose
-/// cluster's first glyph is before it); a sum beyond `i64` or a width beyond `u32`.
+/// U+2028 and U+000A, a glyph the list does not mark); `last` U+000C or U+2029 where the text ends
+/// in a glyph with an advance, which Qt does not count; `last` U+0009 or U+000D, whose width the
+/// glyphs do not show; `last` of general category Cf (U+00AD, U+200B, U+200C, U+2060, U+FEFF,
+/// U+180E among them), in whose place Qt holds the space glyph at no advance and adds its
+/// overhang (U+00AD its own glyph's), where a shaper may drop it so that the glyphs do not show
+/// it (K263); `last` a character Unicode 16.0.0, which this reads, does not assign (Qt 6.12.1
+/// reads Unicode 17.0, where it may be a mark); a last glyph of no advance (a mark, whose
+/// cluster's first glyph is before it) but after U+000C or U+2029; a sum beyond `i64` or a width
+/// beyond `u32`.
 ///
 /// This reads the face anew on each call: a caller measuring more than one text in a face keeps a
 /// [`TextWidthFace`] for it.
@@ -259,17 +273,27 @@ pub fn qt_is_space(c: char) -> bool {
 
 /// The `last` [`qt_natural_width`] takes for a text Qt shows (its mnemonics stripped,
 /// [`qt_strip_mnemonics`]), from the text alone: its last character, taken as the first of a
-/// cluster of one glyph; `None` for a text of no character, and where the last character joins
-/// the cluster before it, a combining mark (general category Mn, Mc or Me) or U+200D, so that
-/// the cluster starts before it. A caller that shapes the text knows its clusters and passes the
-/// last one's first character itself where the shaper made more than one glyph of the last
-/// character, or one of more than the last.
+/// cluster of one glyph. It is exact only where the shaper makes one glyph of the last character
+/// alone: a caller that shapes the text knows its clusters and passes the last one's first
+/// character itself, by the glyphs' cluster indices, where the shaper made more than one glyph of
+/// the last character, or one of more than the last (a conjunct, a ligature).
+///
+/// `None` for a text of no character; where the last character joins the cluster before it as
+/// HarfBuzz joins it, so that the cluster starts before it: a combining mark (general category
+/// Mn, Mc or Me), U+200D, the halfwidth katakana sound marks U+FF9E and U+FF9F, an emoji modifier
+/// (U+1F3FB to U+1F3FF), a tag (U+E0020 to U+E007F), the second regional indicator of a pair,
+/// and a character after U+200D (HarfBuzz joins an extended pictograph there; this does not
+/// tell one apart); and where Unicode 16.0.0, which this reads, does not assign it (Qt 6.12.1
+/// reads Unicode 17.0, where it may be a mark).
 #[must_use]
 pub fn qt_text_end(shown: &str) -> Option<char> {
-    shown
-        .chars()
-        .next_back()
-        .filter(|&last| !joins_before(last))
+    let mut before = shown.chars().rev();
+    let last = before.next()?;
+    let joined = joins_before(last)
+        || before.clone().next() == Some('\u{200d}')
+        || (regional_indicator(last)
+            && before.take_while(|&c| regional_indicator(c)).count() % 2 == 1);
+    (!joined && get_general_category(last) != GeneralCategory::Unassigned).then_some(last)
 }
 
 /// Whether Qt takes the overhang of a glyph before the last cluster where that cluster starts
@@ -279,15 +303,39 @@ fn overhang_before(c: char) -> bool {
     joins_before(c) || matches!(c, '\u{2028}' | '\n')
 }
 
-/// Whether `c` joins the cluster of the character before it: a combining mark (general category
-/// Mn, Mc or Me) or U+200D.
+/// Whether `c` joins the cluster of the character before it, whatever that is, as HarfBuzz
+/// marks it a continuation (harfrust 0.15.0 `shape.rs`, `set_unicode_props`): a combining mark
+/// (general category Mn, Mc or Me), U+200D, an emoji modifier (U+1F3FB to U+1F3FF), and the rest
+/// of Unicode's `Other_Grapheme_Extend` that is not a mark but U+200C, the halfwidth katakana
+/// sound marks U+FF9E and U+FF9F and the tags U+E0020 to U+E007F.
 fn joins_before(c: char) -> bool {
-    c == '\u{200d}'
+    matches!(
+        c,
+        '\u{200d}' | '\u{ff9e}'..='\u{ff9f}' | '\u{1f3fb}'..='\u{1f3ff}' | '\u{e0020}'..='\u{e007f}'
+    ) || matches!(
+        get_general_category(c),
+        GeneralCategory::NonspacingMark
+            | GeneralCategory::SpacingMark
+            | GeneralCategory::EnclosingMark
+    )
+}
+
+/// Whether `c` is a regional indicator (U+1F1E6 to U+1F1FF): HarfBuzz joins the second of each
+/// pair to the first.
+fn regional_indicator(c: char) -> bool {
+    matches!(c, '\u{1f1e6}'..='\u{1f1ff}')
+}
+
+/// Whether the overhang Qt adds after a last cluster that starts with `c` cannot be told from the
+/// glyphs (K263): U+0009 and U+000D, which Qt lays out as the space, whatever glyph the shaper gave
+/// them; a character of general category Cf, in whose place Qt holds the space glyph at no advance
+/// and adds its overhang (U+00AD its own glyph's), where a shaper may drop it; and one Unicode
+/// 16.0.0 does not assign, which Qt 6.12.1 reads by Unicode 17.0.
+fn end_unknown(c: char) -> bool {
+    matches!(c, '\t' | '\r')
         || matches!(
             get_general_category(c),
-            GeneralCategory::NonspacingMark
-                | GeneralCategory::SpacingMark
-                | GeneralCategory::EnclosingMark
+            GeneralCategory::Format | GeneralCategory::Unassigned
         )
 }
 
@@ -414,7 +462,9 @@ impl<D: AsRef<[u8]>> TextWidthFace<D> {
             end = End::Glyph(glyph.glyph_id, read);
         }
         let overhang = match (end, last) {
+            (_, Some(last)) if end_unknown(last) => return None,
             (End::Nothing, _) => 0,
+            (End::Glyph(..), Some('\u{c}' | '\u{2029}')) => return None,
             (_, Some(last)) if qt_is_space(last) => 0,
             (_, None) | (End::Mark, _) => return None,
             (_, Some(last)) if overhang_before(last) => {
@@ -1276,23 +1326,39 @@ mod tests {
         }
     }
 
-    /// Qt adds no overhang where the last cluster starts with white space, which the caller says
-    /// (K263; the fonts reviews of rounds 7 and 8, must 1): Fira Mono's space given the outline of
-    /// "─" (and its bearing, -5) reaches past its advance, so "H " ends at the advances' 15 where
-    /// the last cluster starts with white space, a space, a tab, an ideographic space or a
-    /// paragraph separator, and at 16, the overhang added, where it starts with a no-break space;
-    /// before the end the space adds no overhang. A cluster that starts with a space and ends in
-    /// a mark, the space's glyph then not the last, adds none either: 15. Where the last cluster
-    /// starts with a combining mark or U+200D, which join the cluster before, with U+2028 or a
-    /// line feed, which end the line, or the caller cannot say, it is refused.
-    #[test]
-    fn white_space_at_the_end_adds_no_overhang() {
+    /// Fira Mono with its space given the outline of "─" (and its bearing, -5), so that it
+    /// reaches past its advance.
+    fn overhanging_space() -> Vec<u8> {
         let mut face = fira_mono();
         let (start, end) = (loca(&face, 1232), loca(&face, 1233));
         set_loca(&mut face, 3, start);
         set_loca(&mut face, 4, end);
         set_bearing(&mut face, 3, -5);
-        for last in [' ', '\t', '\u{3000}', '\u{2029}'] {
+        face
+    }
+
+    /// The space of no advance, as a shaper holds a character it shows nothing of.
+    const NO_ADVANCE_SPACE: ShapedGlyph = ShapedGlyph {
+        x_advance: 0,
+        ..SPACE
+    };
+
+    /// Qt adds no overhang where the last cluster starts with white space, which the caller says
+    /// (K263; the fonts reviews of rounds 7 and 8, must 1): Fira Mono's space given the outline of
+    /// "─" reaches past its advance, so "H " ends at the advances' 15 where the last cluster
+    /// starts with white space, a space, an ideographic space, and at 16, the overhang added,
+    /// where it starts with a no-break space; before the end the space adds no overhang. A
+    /// cluster that starts with a space and ends in a mark, the space's glyph then not the last,
+    /// adds none either: 15. Where the last cluster starts with a combining mark or U+200D, which
+    /// join the cluster before, with U+2028 or a line feed, which end the line, or the caller
+    /// cannot say, it is refused; and where it starts with a form feed or a paragraph separator,
+    /// which Qt gives no width, but the text ends in a glyph with an advance, or with a tab or a
+    /// carriage return, which Qt lays out as the space whatever their glyph (the hard review of
+    /// round 9, must 1). A form feed or a paragraph separator of no advance leaves "H": 8.
+    #[test]
+    fn white_space_at_the_end_adds_no_overhang() {
+        let face = overhanging_space();
+        for last in [' ', '\u{3000}', '\u{b}', '\u{85}'] {
             assert_eq!(
                 qt_natural_width(&face, 0, 12.0, 2.0, [H, SPACE], Some(last)),
                 Some(15),
@@ -1316,6 +1382,10 @@ mod tests {
             Some('\u{200d}'),
             Some('\u{2028}'),
             Some('\n'),
+            Some('\u{c}'),
+            Some('\u{2029}'),
+            Some('\t'),
+            Some('\r'),
             None,
         ] {
             assert_eq!(
@@ -1324,6 +1394,96 @@ mod tests {
                 "{last:?}"
             );
         }
+        for last in ['\u{c}', '\u{2029}'] {
+            assert_eq!(
+                qt_natural_width(&face, 0, 12.0, 2.0, [H, NO_ADVANCE_SPACE], Some(last)),
+                Some(8),
+                "{last:?}"
+            );
+        }
+        for last in ['\t', '\r'] {
+            for glyphs in [&[H, NO_ADVANCE_SPACE][..], &[H], &[]] {
+                assert_eq!(
+                    qt_natural_width(&face, 0, 12.0, 2.0, glyphs.iter().copied(), Some(last)),
+                    None,
+                    "{last:?} {glyphs:?}"
+                );
+            }
+        }
+    }
+
+    /// Every white end of the measured table (K263, Qt's made face, after "H" of no overhang and
+    /// after "X" of 40 px) replayed in Fira Mono at 12 px, scale 2, its space overhanging
+    /// ([`overhanging_space`]) in the place of the character's own glyph, "H" in the place of
+    /// Qt's "H" and "─", which overhangs a pixel, in the place of "X" (the hard review of round
+    /// 9, should 4). Where Qt added the glyph's advance alone, 40 px, the width is the two
+    /// advances, 15, or refused; where Qt added nothing, the text ending in the glyph with its
+    /// advance is refused and ending in it at no advance is the letter's advance alone, 8; a tab
+    /// and a carriage return are refused either way.
+    #[test]
+    fn every_white_end_qt_measured_is_qt_s_width_or_refused() {
+        let face = overhanging_space();
+        let mut checked = 0_usize;
+        for (plain, other, letter) in [("H", "X", H), ("X", "H", BOX)] {
+            for (c, width, _) in measured("made", plain, other) {
+                if !qt_is_space(c) {
+                    continue;
+                }
+                let added = (width / 40.0).round();
+                assert!((width - added * 40.0).abs() < 0.5, "{plain} {c:?} {width}");
+                let refused = matches!(c, '\t' | '\r');
+                let (advance, none) = if added == 1.0 {
+                    ((!refused).then_some(15), None)
+                } else {
+                    assert!(added == 0.0, "{plain} {c:?} {width}");
+                    (None, (!refused).then_some(8))
+                };
+                let natural =
+                    |glyph| qt_natural_width(&face, 0, 12.0, 2.0, [letter, glyph], Some(c));
+                assert_eq!(natural(SPACE), advance, "{plain} {c:?}");
+                if added == 0.0 || refused {
+                    assert_eq!(natural(NO_ADVANCE_SPACE), none, "{plain} {c:?}");
+                }
+                checked += 1;
+            }
+        }
+        assert_eq!(checked, 26);
+    }
+
+    /// A last cluster that starts with a character of general category Cf is refused, whatever
+    /// the glyphs: Qt holds the space glyph at no advance in the place of the zero-width ones and
+    /// adds its overhang, and U+00AD's own glyph's, where a shaper may drop the character, so the
+    /// glyphs do not show which (the hard review of round 9, should 2: "f" and U+200B, glyphs
+    /// "f" alone, were 7 px against Qt's 5); and so is one Unicode 16.0.0 does not assign, which
+    /// Qt 6.12.1 reads by Unicode 17.0, where U+1ACF is a mark (its minor).
+    #[test]
+    fn a_format_character_or_an_unassigned_one_at_the_end_is_refused() {
+        let face = fira_mono();
+        let natural = |glyphs: &[ShapedGlyph], last: char| {
+            qt_natural_width(&face, 0, 12.0, 2.0, glyphs.iter().copied(), Some(last))
+        };
+        assert_eq!(
+            get_general_category('\u{1acf}'),
+            GeneralCategory::Unassigned
+        );
+        for last in [
+            '\u{ad}',
+            '\u{200b}',
+            '\u{200c}',
+            '\u{2060}',
+            '\u{feff}',
+            '\u{180e}',
+            '\u{e0001}',
+            '\u{1acf}',
+            '\u{378}',
+        ] {
+            for glyphs in [&[BOX][..], &[BOX, SPACE], &[BOX, NO_ADVANCE_SPACE], &[]] {
+                assert_eq!(natural(glyphs, last), None, "{last:?} {glyphs:?}");
+            }
+        }
+        assert_eq!(natural(&[BOX], '─'), Some(9));
+        assert_eq!(qt_text_end("a\u{1acf}"), None);
+        assert_eq!(qt_text_end("a\u{378}"), None);
     }
 
     /// The half of a pixel rounds up (`(x + 32) >> 6`), below it down, from either side of 0.
@@ -1454,8 +1614,10 @@ mod tests {
         assert_eq!(checked, 104);
     }
 
-    /// The text's end from the text alone: its last character, but a combining mark or U+200D,
-    /// whose cluster starts before it, and nothing in an empty text.
+    /// The text's end from the text alone: its last character, but one whose cluster starts
+    /// before it as HarfBuzz joins it (the hard review of round 9, should 3): a combining mark,
+    /// U+200D, a halfwidth katakana sound mark, an emoji modifier, a tag, the second regional
+    /// indicator of a pair, and any character after U+200D; and nothing in an empty text.
     #[test]
     fn a_text_ends_in_its_last_character_of_its_own() {
         assert_eq!(qt_text_end("Wolf"), Some('f'));
@@ -1465,6 +1627,21 @@ mod tests {
         assert_eq!(qt_text_end("f\u{200d}"), None);
         assert_eq!(qt_text_end("f\u{200c}"), Some('\u{200c}'));
         assert_eq!(qt_text_end(""), None);
+        assert_eq!(qt_text_end("\u{ff76}\u{ff9e}"), None);
+        assert_eq!(qt_text_end("\u{ff76}\u{ff9f}"), None);
+        assert_eq!(qt_text_end("\u{ff76}"), Some('\u{ff76}'));
+        assert_eq!(qt_text_end("\u{1f44d}\u{1f3fd}"), None);
+        assert_eq!(qt_text_end("\u{1f3f4}\u{e0067}\u{e007f}"), None);
+        assert_eq!(qt_text_end("\u{1f1ed}"), Some('\u{1f1ed}'));
+        assert_eq!(qt_text_end("\u{1f1ed}\u{1f1fa}"), None);
+        assert_eq!(
+            qt_text_end("\u{1f1ed}\u{1f1fa}\u{1f1e9}"),
+            Some('\u{1f1e9}')
+        );
+        assert_eq!(qt_text_end("\u{1f1ed}\u{1f1fa}\u{1f1e9}\u{1f1ea}"), None);
+        assert_eq!(qt_text_end("a\u{1f1e9}"), Some('\u{1f1e9}'));
+        assert_eq!(qt_text_end("\u{1f468}\u{200d}\u{1f469}"), None);
+        assert_eq!(qt_text_end("a\u{200d}b"), None);
     }
 
     /// The space's advance at 13 px: floor(MulDiv(600, 54526, 64) / 1024) = 499/64 px, 8 px

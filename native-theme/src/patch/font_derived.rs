@@ -12,8 +12,9 @@ use std::sync::Arc;
 
 use super::{Finite, ThemePatch};
 use crate::query::WidgetState;
-use crate::style::{FontStyle, FontWidth, PartStated, TextStyle};
-use crate::widgets::ResolvedTheme;
+use crate::rules::{Patched, TextProp};
+use crate::style::{FontStyle, FontWidth, PartStated, TextStated, TextStyle};
+use crate::widgets::{InputWidget, ResolvedTheme};
 
 /// What makes a text's face: its family, size, weight, slant and width.
 #[derive(PartialEq)]
@@ -35,6 +36,39 @@ impl Face {
             width: text.width,
         }
     }
+
+    /// The face `own` is drawn in where it is drawn in `under`'s but for the
+    /// parts of the face it states itself.
+    fn over(own: &TextStyle, under: &TextStyle) -> Self {
+        let from = |part: TextStated| {
+            if own.stated.contains(part) {
+                own
+            } else {
+                under
+            }
+        };
+        Self {
+            family: from(TextStated::FAMILY).family.clone(),
+            size_px: from(TextStated::SIZE_PX).size_px,
+            weight: from(TextStated::WEIGHT).weight,
+            style: from(TextStated::STYLE).style,
+            width: from(TextStated::WIDTH).width,
+        }
+    }
+
+    /// The parts of the face in which `other` differs from this one.
+    fn changed(&self, other: &Self) -> TextStated {
+        [
+            (self.family != other.family, TextStated::FAMILY),
+            (self.size_px != other.size_px, TextStated::SIZE_PX),
+            (self.weight != other.weight, TextStated::WEIGHT),
+            (self.style != other.style, TextStated::STYLE),
+            (self.width != other.width, TextStated::WIDTH),
+        ]
+        .into_iter()
+        .filter(|(differs, _)| *differs)
+        .fold(TextStated::default(), |parts, (_, part)| parts | part)
+    }
 }
 
 /// A text's face and its line, as a theme states them at rest.
@@ -53,12 +87,70 @@ impl Source {
     }
 }
 
+/// A text field's text and the face its placeholder is drawn in, each at
+/// rest, and the number of the placeholder's rules.
+struct Field {
+    text: Source,
+    placeholder: Face,
+    placeholder_rules: usize,
+}
+
+impl Field {
+    fn of(field: &InputWidget) -> Self {
+        let text = field.text(WidgetState::NONE);
+        Self {
+            placeholder: Face::over(&field.placeholder(WidgetState::NONE), &text),
+            text: Source::of(&text),
+            placeholder_rules: field.placeholder.rule_count(),
+        }
+    }
+
+    /// The text box of `field`, which reads as `after` now, taken away where
+    /// the text's face changed and the patch does not state it
+    /// (`text_box_stated`); the placeholder's `centre_baseline` and
+    /// `line_gap` taken away where the face it is drawn in changed: its
+    /// base's, and those an earlier rule restates without stating each part
+    /// of the face that changed. A rule the patch appended keeps its own.
+    fn follow(&self, after: &Self, field: &mut InputWidget, text_box_stated: bool) {
+        if after.text.face != self.text.face && !text_box_stated {
+            field.text_box_height = None;
+        }
+        let changed = self.placeholder.changed(&after.placeholder);
+        if changed.is_empty() {
+            return;
+        }
+        field.placeholder.retain_indexed(|index, _, own, prop| {
+            index >= self.placeholder_rules
+                || !matches!(prop, TextProp::CentreBaseline(_) | TextProp::LineGap(_))
+                || stated_by(own).contains(changed)
+        });
+        field.placeholder.edit(
+            |base| {
+                base.centre_baseline = None;
+                base.line_gap = None;
+            },
+            |_| {},
+        );
+    }
+}
+
+/// The properties `props` state.
+fn stated_by(props: &[TextProp]) -> TextStated {
+    let mut style = TextStyle::default();
+    for prop in props {
+        style.apply(prop);
+    }
+    style.stated
+}
+
 /// The texts a preset derives lengths from, read before a patch: the combo
-/// box's label, the tab's label, the text field's text and the body.
+/// box's label, the tab's label, each text field's text and placeholder, and
+/// the body.
 pub(super) struct FontSources {
     combo_box: Source,
     tab: Source,
-    input: Source,
+    input: Field,
+    text_area: Field,
     body: Source,
 }
 
@@ -68,7 +160,8 @@ impl FontSources {
         Self {
             combo_box: Source::of(&theme.combo_box.label(WidgetState::NONE)),
             tab: Source::of(&theme.tab.label(WidgetState::NONE)),
-            input: Source::of(&theme.input.text(WidgetState::NONE)),
+            input: Field::of(&theme.input),
+            text_area: Field::of(&theme.text_area),
             body: Source::of(&theme.typography.body),
         }
     }
@@ -122,9 +215,16 @@ impl FontSources {
             );
         }
 
-        if after.input.face != self.input.face && !stated(widgets.input.text_box_height) {
-            theme.input.text_box_height = None;
-        }
+        self.input.follow(
+            &after.input,
+            &mut theme.input,
+            stated(widgets.input.text_box_height),
+        );
+        self.text_area.follow(
+            &after.text_area,
+            &mut theme.text_area,
+            stated(widgets.text_area.text_box_height),
+        );
 
         let calendar = &mut theme.calendar;
         if stated(widgets.calendar.cell_min_height) {
