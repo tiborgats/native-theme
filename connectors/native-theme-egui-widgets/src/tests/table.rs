@@ -3779,8 +3779,9 @@ fn only_kde_breeze_draws_a_line_at_the_last_columns_far_edge() {
                     _ => None,
                 })
                 .collect();
+            let at_between = |x: &f32| (x - between).abs() < 1.5;
             assert!(
-                upright.iter().all(|x| (x - between).abs() < 1.5),
+                upright.iter().any(at_between) && upright.iter().all(at_between),
                 "{preset:?} {direction:?}: {upright:?}, between {between}, far {far}"
             );
         }

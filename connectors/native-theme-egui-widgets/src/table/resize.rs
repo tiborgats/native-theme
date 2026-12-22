@@ -685,18 +685,20 @@ pub(super) fn handles(
 }
 
 /// What the table `id` of `from` keeps of its columns, saved and read back into `to`, as egui
-/// saves its persisted data when an application ends and reads it when it starts again.
+/// saves its persisted data when an application ends and reads it when it starts again; an
+/// error where `from` keeps nothing under `id`, which would leave `to` a fresh start.
 #[cfg(all(test, feature = "serde"))]
 pub(crate) fn carried(
     from: &egui::Context,
     to: &egui::Context,
     id: egui::Id,
 ) -> Result<(), serde_json::Error> {
-    let kept = from.data_mut(|d| d.get_persisted::<Sizes>(Sizes::key(id)));
-    let read: Option<Sizes> = serde_json::from_str(&serde_json::to_string(&kept)?)?;
-    if let Some(read) = read {
-        to.data_mut(|d| d.insert_persisted(Sizes::key(id), read));
-    }
+    use serde::de::Error as _;
+    let kept = from
+        .data_mut(|d| d.get_persisted::<Sizes>(Sizes::key(id)))
+        .ok_or_else(|| serde_json::Error::custom("the table keeps nothing under the id"))?;
+    let read: Sizes = serde_json::from_str(&serde_json::to_string(&kept)?)?;
+    to.data_mut(|d| d.insert_persisted(Sizes::key(id), read));
     Ok(())
 }
 
