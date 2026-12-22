@@ -26838,7 +26838,7 @@ fn ring_findings(
             (
                 crate::info::stated(color),
                 "focus_ring.stroke.color",
-                "native-theme-gpui/widgets/mod.rs:515",
+                "native-theme-gpui/widgets/mod.rs:519",
             )
         });
     let mut wrong = Vec::new();

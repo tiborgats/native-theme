@@ -12,9 +12,7 @@ use gpui::{
 };
 use gpui_component::{Disableable as _, IconName, Selectable as _, Sizable as _, StyledExt as _};
 use native_theme::icons::{IconData, IconSet};
-use native_theme::{
-    ButtonQuery, ButtonVariant, IconStated, PartStated, PartStyle, ResolvedTheme, WidgetState,
-};
+use native_theme::{ButtonQuery, ButtonVariant, IconStated, PartStyle, ResolvedTheme, WidgetState};
 
 use super::frame::Fading;
 use super::own_icon::OwnIcon;
@@ -318,6 +316,7 @@ fn icon_at(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> native_theme
 /// [`Unmapped`](crate::Unmapped), naming the side, where the theme states a
 /// side that is not a finite length of 0 or more.
 fn tool_margin(r: &ResolvedTheme) -> Mapped<[f32; 4]> {
+    use native_theme::PartStated;
     let part = r.toolbar.button(WidgetState::NONE);
     let m = &part.margin;
     let side = |bit: PartStated, v: f32, home: &'static str| {
