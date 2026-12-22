@@ -1019,7 +1019,8 @@ fn judged(
 
 /// The validator's rules, each at least once: the signs alone, white space at either end, the
 /// group separator where the range reaches 1000 from zero and not twice in a row or first, a
-/// digit past the decimals, and a number short of or beyond the range.
+/// character past the decimals, a decimal's exponent (pasted whole; typed key by key it is
+/// refused at `1e`), and a number short of or beyond the range.
 #[test]
 fn typed_text_is_judged_as_kde_judges_it() {
     use Verdict::{Number, Refused, Unfinished};
@@ -1063,6 +1064,13 @@ fn typed_text_is_judged_as_kde_judges_it() {
         (0.0..=10.0, 0, 3.0, "x", Refused),
         (0.0..=10.0, 1, 3.0, "1e5", Refused),
         (0.0..=10.0, 1, 3.0, "NaN", Refused),
+        (0.0..=1000.0, 2, 3.0, "1e2", Number(100.0)),
+        (0.0..=1000.0, 2, 3.0, "1e", Refused),
+        (0.0..=1000.0, 2, 3.0, "1E+2", Number(100.0)),
+        (0.0..=10.0, 1, 3.0, "5e-1", Number(0.5)),
+        (0.0..=100.0, 2, 3.0, "1.5e1", Refused),
+        (0.0..=100.0, 3, 3.0, "1.5e1", Number(15.0)),
+        (0.0..=1000.0, 0, 3.0, "1e2", Refused),
     ] {
         let (verdict, shown) = judged(range.clone(), decimals, value, typed);
         assert_eq!(

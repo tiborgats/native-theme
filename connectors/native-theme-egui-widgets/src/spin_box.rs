@@ -45,10 +45,12 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<f64> + 'a>;
 /// Typing is checked as KDE's Qt checks it (`QSpinBox` without [`Self::decimals`], else
 /// `QDoubleSpinBox`): white space typed at either end is dropped, and the decimal separator typed
 /// on the separator steps over it. Text that no further typing makes a number of the range (a
-/// letter, an exponent, a `-` where the range has no number below zero, with decimals none at or
-/// below zero, a `+` where it has none at or above zero, a number beyond the range's end on its
-/// side of zero, a digit past the decimals) is refused: the field keeps its text and caret. The
-/// group separator ([`Self::group_separator`]) is read where the range reaches 1000 from zero. A
+/// letter, an unfinished exponent such as `1e`, a `-` where the range has no number below zero,
+/// with decimals none at or below zero, a `+` where it has none at or above zero, a number beyond
+/// the range's end on its side of zero, a character past the decimals) is refused: the field
+/// keeps its text and caret. With decimals a number is read with an exponent too, as
+/// `QLocale::toDouble` reads it: a pasted `1e2` is 100. The group separator
+/// ([`Self::group_separator`]) is read where the range reaches 1000 from zero. A
 /// number of the range counts as soon as it is typed. Text that further typing can still make one
 /// stays in the field and changes nothing; Enter, the focus leaving and a step bring the last
 /// number back for it, and that step does not step. Enter keeps the focus, selects the number and

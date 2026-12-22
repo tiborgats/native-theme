@@ -111,8 +111,8 @@ impl Numbers {
         let gap = |c: char| c.is_whitespace() || group(c);
         match text.split_once(d) {
             Some((_, after)) => {
-                let digits = after.chars().filter(char::is_ascii_digit).count();
-                if digits > decimals || after.chars().any(gap) {
+                // every character after the separator counts, an exponent's too
+                if after.chars().count() > decimals || after.chars().any(gap) {
                     return Reading::Refused;
                 }
             }
@@ -145,11 +145,16 @@ impl Numbers {
     }
 
     /// `text` read as a decimal number: an optional `+` or `-`, digits, and the separator with
-    /// digits after it, a digit at least.
+    /// digits after it, a digit at least; then an exponent where one is written, `e` or `E`, an
+    /// optional `+` or `-` and digits, as `QLocale::toDouble` reads `1.234e1` as 12.34.
     fn decimal(&self, text: &str) -> Option<f64> {
         let (negative, rest) = match text.strip_prefix(['+', '-']) {
             Some(rest) => (text.starts_with('-'), rest),
             None => (false, text),
+        };
+        let (rest, exponent) = match rest.split_once(['e', 'E']) {
+            Some((rest, exponent)) => (rest, Some(exponent)),
+            None => (rest, None),
         };
         let (whole, part) = match rest.split_once(self.separator) {
             Some((whole, part)) => (whole, Some(part)),
@@ -160,6 +165,16 @@ impl Numbers {
         if !digits(whole) || !digits(fraction) || (whole.is_empty() && fraction.is_empty()) {
             return None;
         }
+        let power = match exponent {
+            Some(exponent) => {
+                let power = exponent.strip_prefix(['+', '-']).unwrap_or(exponent);
+                if power.is_empty() || !digits(power) {
+                    return None;
+                }
+                Some((exponent.starts_with('-'), power))
+            }
+            None => None,
+        };
         let mut written = String::with_capacity(text.len());
         if negative {
             written.push('-');
@@ -168,6 +183,13 @@ impl Numbers {
         if part.is_some() {
             written.push('.');
             written.push_str(fraction);
+        }
+        if let Some((negative, power)) = power {
+            written.push('e');
+            if negative {
+                written.push('-');
+            }
+            written.push_str(power);
         }
         written.parse::<f64>().ok().filter(|n| n.is_finite())
     }
@@ -239,6 +261,27 @@ mod tests {
         assert_eq!(numbers(1.0, 10.0, Some(1)).read("-"), Reading::Refused);
         assert_eq!(numbers(4.0, 4.0, None).read(""), Reading::Refused);
         assert_eq!(numbers(4.0, 4.0, Some(1)).read(""), Reading::Refused);
+    }
+
+    /// A decimal is read with an exponent too, every character of which after the separator
+    /// counts against the decimals; a whole number is not.
+    #[test]
+    fn a_decimal_is_read_with_an_exponent() {
+        let floats = numbers(0.0, 1000.0, Some(2));
+        assert_eq!(floats.read("1e2"), Reading::Number(100.0));
+        assert_eq!(floats.read("1E+2"), Reading::Number(100.0));
+        assert_eq!(floats.read("25e-1"), Reading::Number(2.5));
+        assert_eq!(floats.read("1e"), Reading::Refused);
+        assert_eq!(floats.read("1e+"), Reading::Refused);
+        assert_eq!(floats.read("e2"), Reading::Refused);
+        assert_eq!(floats.read("1e2e1"), Reading::Refused);
+        assert_eq!(floats.read("1e9"), Reading::Refused);
+        assert_eq!(floats.read("1.5e1"), Reading::Refused);
+        assert_eq!(
+            numbers(0.0, 1000.0, Some(3)).read("1.5e1"),
+            Reading::Number(15.0)
+        );
+        assert_eq!(numbers(0.0, 1000.0, None).read("1e2"), Reading::Refused);
     }
 
     /// White space at either end is dropped with the caret; the separator typed on the
