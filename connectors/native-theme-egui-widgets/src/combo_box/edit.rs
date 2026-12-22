@@ -7,7 +7,7 @@ use native_theme_egui::{
 };
 
 use super::items::{Item, close, closed_keys, grab, hold_focus, items, open_keys, opening, rows};
-use super::{ComboBox, Sides, popup_id, rows_width, shown_height};
+use super::{ComboBox, EndRoom, Sides, popup_id, rows_width, shown_height};
 use crate::field::{Field, cursor_at_end};
 use crate::keys;
 use crate::marks::{self, Arrow};
@@ -96,7 +96,14 @@ impl ComboBox {
                 own.apply(&mut style);
             }
             let rows: Vec<String> = items.iter().map(|item| item.text.clone()).collect();
-            rows_width(ui, &style, r.and_then(Sides::of), &rows)
+            // the text field's line and padding before the text
+            let end = r.and_then(|r| {
+                let margin = native_theme_egui::input_margin(r).ok()?;
+                let rtl = r.context.direction == Direction::Rtl;
+                let leading = if rtl { margin.right } else { margin.left };
+                EndRoom::of(r, Some(f32::from(leading)))
+            });
+            rows_width(ui, &style, (r.and_then(Sides::of), end), &rows)
         });
         let field = Field {
             id,
@@ -193,10 +200,10 @@ impl ComboBox {
     }
 }
 
-/// The column the arrow stands in, at the field's trailing end: the one a number field's arrows
-/// stand in (`input.step_column`), which is KDE's in both
-/// (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K160, K161), else the drop-down's
-/// ([`Sides`]), else an icon's width inside egui's padding.
+/// The column the arrow stands in, at the field's trailing end: `combo_box.arrow_area_width`
+/// wide, `combo_box.edit_arrow_inset` from the edge
+/// (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K250, K160), else where the plain
+/// drop-down's ends ([`Sides`]), else an icon's width inside egui's padding.
 #[derive(Clone, Copy, Debug)]
 struct Column {
     distance: f32,
@@ -206,10 +213,10 @@ struct Column {
 impl Column {
     fn of(ui: &egui::Ui, r: Option<&NtResolvedTheme>) -> Self {
         let field = r.and_then(|r| {
-            let [distance, width, _] = r.input.step_column?;
+            let c = &r.combo_box;
             Some(Self {
-                distance: scope::length(distance)?,
-                width: scope::length(width)?,
+                distance: c.edit_arrow_inset.and_then(scope::length)?,
+                width: c.arrow_area_width.and_then(scope::length)?,
             })
         });
         let own = || {

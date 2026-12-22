@@ -283,7 +283,8 @@ impl ComboBox {
                 ui.visuals().widgets.inactive
             };
             let margin = scope::button_margin(ui.style(), &look);
-            let width = width.or_else(|| rows_width(ui, ui.style(), sides, &rows));
+            let end = atlas.resolved(ui.ctx()).and_then(|r| EndRoom::of(r, None));
+            let width = width.or_else(|| rows_width(ui, ui.style(), (sides, end), &rows));
             let arrow = ui.spacing().icon_width;
             let arrow_gap = ui.spacing().icon_spacing;
             let mut combo =
@@ -697,14 +698,16 @@ fn popup_id(button_id: egui::Id) -> egui::Id {
     button_id.with("popup")
 }
 
-/// The width a drop-down of `rows` in the role's `style` takes for the widest of them, as egui
-/// lays it (`egui-0.38.0/src/containers/combo_box.rs`, `combo_box_dyn`): the text in the theme's
-/// left padding on both sides, and the arrow's box after it; no wider than `ui`. `None` without
-/// rows.
+/// The width a drop-down of `rows` in the role's `style` takes for the widest of them: where the
+/// theme states `combo_box.text_end_room` (`end`), the leading line and padding (`end`'s
+/// `leading`, else the theme's left padding and line as egui pads the button), the widest text
+/// and that room (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K250); else as egui lays
+/// it (`egui-0.38.0/src/containers/combo_box.rs`, `combo_box_dyn`), the text in the theme's left
+/// padding on both sides and the arrow's box after it. No wider than `ui`; `None` without rows.
 fn rows_width(
     ui: &egui::Ui,
     style: &egui::Style,
-    sides: Option<Sides>,
+    (sides, end): (Option<Sides>, Option<EndRoom>),
     rows: &[String],
 ) -> Option<f32> {
     let font = text::button_font(style);
@@ -723,15 +726,35 @@ fn rows_width(
         let border = sides.and_then(|s| s.border);
         padded.spacing.button_padding.x = left + border.unwrap_or(look.bg_stroke.width);
     }
-    let margin = scope::button_margin(&padded, &look).sum().x;
+    let margin = scope::button_margin(&padded, &look);
     let spacing = &style.spacing;
-    let width = words + margin + spacing.icon_spacing + spacing.icon_width;
+    let width = match end {
+        Some(end) => end.leading.unwrap_or(margin.left) + words + end.room,
+        None => words + margin.sum().x + spacing.icon_spacing + spacing.icon_width,
+    };
     let room = if ui.is_sizing_pass() {
         f32::INFINITY
     } else {
         ui.max_rect().width()
     };
     Some(width.min(room).max(spacing.combo_width))
+}
+
+/// What a drop-down sized to its rows takes beside its widest text where the theme states it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct EndRoom {
+    /// `combo_box.text_end_room`: from the text's end to the trailing edge.
+    pub(crate) room: f32,
+    /// The leading line and padding, where they are not the drop-down's own.
+    pub(crate) leading: Option<f32>,
+}
+
+impl EndRoom {
+    /// `combo_box.text_end_room` where stated and finite, with `leading`.
+    pub(crate) fn of(r: &NtResolvedTheme, leading: Option<f32>) -> Option<Self> {
+        let room = r.combo_box.text_end_room.and_then(scope::length)?;
+        Some(Self { room, leading })
+    }
 }
 
 /// The open list's greatest height, `combo_box.max_rows` rows

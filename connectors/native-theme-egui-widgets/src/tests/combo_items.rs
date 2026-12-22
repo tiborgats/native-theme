@@ -558,8 +558,9 @@ fn the_arrow_of_an_editable_drop_down_has_its_own_states() -> TestResult {
     Ok(())
 }
 
-/// K133 and the sheet of Breeze's controls: a drop-down is as wide as its widest row and its
-/// arrow's column, the editable one, the plain one and the one of colours alike, under a theme
+/// kde-more.md K250 (and U79): a drop-down is as wide as its leading line and padding, its widest
+/// row and `combo_box.text_end_room`, the plain one and the one of colours by their own padding,
+/// so their text + 36, the editable one by the text field's, so its text + 38, under a theme
 /// whose field states no least width; a width of the application's wins.
 #[test]
 fn a_drop_down_is_as_wide_as_its_widest_row() -> TestResult {
@@ -597,15 +598,28 @@ fn a_drop_down_is_as_wide_as_its_widest_row() -> TestResult {
             .size()
             .x
     };
+    let r = light(&theme);
+    let room = r.combo_box.text_end_room.ok_or("no room after the text")?;
+    let field = r.combo_box.field(WidgetState::NONE);
+    let [_, _, _, left] = native_theme_egui::padding_of(&field);
+    let line = native_theme_egui::stroke_width_of(&field).ok_or("no line")?;
+    let leading = left.ok_or("no left padding")? + line;
+    let input = f32::from(native_theme_egui::input_margin(&r)?.left);
     let chrome = plain - words("Banana split");
-    assert!((editable - plain).abs() < 0.1, "{editable}, not {plain}");
+    assert!((chrome - (leading + room)).abs() < 0.1, "{chrome}");
+    let edit_chrome = editable - words("Banana split");
+    assert!((edit_chrome - (input + room)).abs() < 0.1, "{edit_chrome}");
     assert!(
         (colours - words("Custom") - chrome).abs() < 0.1,
         "{colours}"
     );
     assert!((own - 210.0).abs() < 0.1, "{own}");
-    // the line of 1 and the padding of 5 on both sides, and the arrow's column of 20
-    assert!((chrome - 32.0).abs() < 0.1, "{chrome} round the words");
+    // K250's measured frames
+    assert!((chrome - 36.0).abs() < 0.1, "{chrome} round the words");
+    assert!(
+        (edit_chrome - 38.0).abs() < 0.1,
+        "{edit_chrome} round the words"
+    );
     Ok(())
 }
 
@@ -635,6 +649,32 @@ fn the_arrow_of_both_forms_is_in_the_same_column() -> TestResult {
         assert!((plain - 11.0).abs() < 0.6, "{plain} from the edge");
         assert!((edit - 12.0).abs() < 0.6, "{edit} from the edge");
     }
+    Ok(())
+}
+
+/// K250: an editable drop-down's arrow column stands `combo_box.edit_arrow_inset` from the
+/// field's trailing edge, `arrow_area_width` wide, not where a number field's arrows stand.
+#[test]
+fn the_editable_arrow_stands_by_its_own_inset() -> TestResult {
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[widgets.combo_box]\nedit_arrow_inset = 6.0\n",
+    );
+    let r = light(&theme);
+    let width = r.combo_box.arrow_area_width.ok_or("no column")?;
+    let combo = Combo::of(installed(&theme), true);
+    let right = combo.rect.right();
+    let arrow = flat(&combo.out.shapes)
+        .into_iter()
+        .filter(|shape| !matches!(shape, egui::Shape::Text(_) | egui::Shape::Rect(_)))
+        .map(|shape| shape.visual_bounding_rect())
+        .find(|at| at.is_finite() && at.left() > right - 30.0 && at.width() < 16.0)
+        .ok_or("no arrow")?;
+    let middle = right - arrow.center().x;
+    assert!(
+        (middle - (6.0 + 0.5 * width)).abs() < 0.6,
+        "{middle} from the edge"
+    );
     Ok(())
 }
 
