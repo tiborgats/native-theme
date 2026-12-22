@@ -352,6 +352,7 @@ fn the_names_row_is_the_windows_and_bold_over_a_line() -> TestResult {
         let view = &r.colors.view;
         assert!(row(ground, monday.height(), monday.top()), "the ground");
         let line = view.foreground.map(to_color32);
+        // K242: the pen's middle on the row's last-but-one line, its lower edge a pixel's middle
         assert!(row(line, 1.0, monday.top()), "the line");
         let days = view.background.map(to_color32);
         let bottom = monday.top() + 6.0 * monday.height();
@@ -394,35 +395,170 @@ fn sundays_and_free_day_names_take_the_holiday_colour() -> TestResult {
     Ok(())
 }
 
-/// The days and the two titles on the row of pixels Qt lays them on (K188), at
-/// 9, 10 and 13.5 pt.
+/// The names, the days and the two titles on the row of pixels Qt lays them on (K188), at
+/// 9, 10 and 13.5 pt: a name's or a day's in its cell less 1 in height and width (K242).
 #[test]
 fn the_calendars_texts_are_on_their_rows() -> TestResult {
     for points in [9.0, 10.0, 13.5] {
         let theme = rows::breeze(points);
         let r = light(&theme);
-        for ppp in [1.0, 1.5] {
+        for ppp in [1.0, 1.25, 1.5, 2.0] {
             let ctx = installed_still(&theme);
             ctx.set_pixels_per_point(ppp);
             let chosen = date(2026, 12, 8);
             let picker = Picker::of(ctx, chosen, |picker| picker);
             let day = r.list.item_label(WidgetState::NONE);
             let title = r.calendar.title.clone();
-            for (cell, style) in [
-                (picker.day(chosen)?.0, &day),
-                (picker.day(date(2026, 12, 16))?.0, &day),
-                (picker.named("December")?, &title),
-                (picker.named("2026")?, &title),
+            let monday = picker.day(date(2026, 11, 30))?.0;
+            let name = monday.translate(egui::vec2(0.0, -monday.height()));
+            for (cell, style, less) in [
+                (name, &day, 1.0),
+                (picker.day(chosen)?.0, &day, 1.0),
+                (picker.day(date(2026, 12, 16))?.0, &day, 1.0),
+                (picker.named("December")?, &title, 0.0),
+                (picker.named("2026")?, &title, 0.0),
             ] {
                 let text = picker.text_in(cell)?;
                 let below = style.centre_baseline.ok_or("no baseline stated")?;
-                let want = ((cell.center().y + below) * ppp + 0.5).floor();
+                let middle = cell.center() - egui::Vec2::splat(0.5 * less);
+                let want = ((middle.y + below) * ppp + 0.5).floor();
                 let row = rows::row_of(&text, ppp);
                 let words = text.galley.text();
                 assert!((row - want).abs() < 0.01, "{words}, {points} pt at {ppp}");
+                if less > 0.0 {
+                    let x = text.pos.x + 0.5 * text.galley.size().x;
+                    assert!((x - middle.x).abs() < 0.04, "{words}: {x}, not {middle:?}");
+                }
             }
         }
     }
+    Ok(())
+}
+
+/// K242: the line under the names at each scale, its rows of pixels from the table's top: those
+/// whose middle lies in (22.5 s, 23.5 s] of the names' 24.
+#[test]
+fn the_line_under_the_names_is_on_its_rows() -> TestResult {
+    let line = light(&breeze()).colors.view.foreground.map(to_color32);
+    for (ppp, above) in [(1.0, 1.0), (1.25, 2.0), (1.5, 2.0), (2.0, 3.0)] {
+        let ctx = installed_still(&breeze());
+        ctx.set_pixels_per_point(ppp);
+        let picker = Picker::of(ctx, TODAY, |picker| picker);
+        let (monday, _) = picker.day(date(2026, 11, 30))?;
+        assert!((monday.height() - 24.0).abs() < 0.04, "{monday:?}");
+        let found = rects(&picker.out).into_iter().find(|shape| {
+            Some(shape.fill) == line
+                && shape.rect.width() > 5.0 * monday.width()
+                && (shape.rect.bottom() - monday.top()).abs() < 2.0
+        });
+        let found = found.ok_or("no line")?.rect;
+        let top = (monday.top() - 24.0) * ppp;
+        let (from, to) = (found.top() * ppp, found.bottom() * ppp);
+        for edge in [from, to] {
+            assert!((edge - edge.round()).abs() < 0.01, "{edge} at {ppp}");
+        }
+        let in_line = |row: f32| {
+            let middle = row + 0.5 - top;
+            middle > 22.5 * ppp + 0.01 && middle <= 23.5 * ppp + 0.01
+        };
+        for step in 0..=u8::try_from(8)? {
+            let row = (monday.top() * ppp).round() - 6.0 + f32::from(step);
+            let lit = row >= from - 0.01 && row + 1.0 <= to + 0.01;
+            assert_eq!(lit, in_line(row), "row {row} of {from}..{to} at {ppp}");
+        }
+        assert!((monday.top() * ppp - from - above).abs() < 0.8, "at {ppp}");
+    }
+    Ok(())
+}
+
+/// K241: the year opens in a raised box of its own, the bare field in it, its lines on whole
+/// pixels in the theme's three colours; and a theme without one keeps a menu's panel.
+#[test]
+fn the_year_opens_in_a_raised_box() -> TestResult {
+    use pixels::{Picture, apart};
+    let theme = breeze();
+    for scheme in SCHEMES {
+        for ppp in [1.0, 1.25, 2.0] {
+            let ctx = installed_still(&theme);
+            ctx.set_theme(scheme);
+            ctx.set_pixels_per_point(ppp);
+            let mut picker = Picker::of(ctx.clone(), TODAY, |picker| picker);
+            let (month, year) = (picker.named("December")?, picker.named("2026")?);
+            picker.click_named("2026")?;
+            let field = picker.named("Select a year")?;
+            assert!((field.left() - year.left()).abs() < 1.0, "{field:?}");
+            let drop = field.top() - year.top();
+            assert!((drop - month.height()).abs() < 1.0, "{drop} under {year:?}");
+            let r = resolved(&theme, scheme);
+            let font = egui::TextStyle::Body.resolve(&ctx.style_of(scheme));
+            let x = ctx.fonts_mut(|fonts| fonts.glyph_width(&font, 'x')).round();
+            assert!((field.width() - 17.0 * x - 12.0).abs() < 0.1, "{field:?}");
+            let line = r.input.text_box_height.ok_or("no text box")?;
+            // egui's line box is whole pixels high
+            let over = field.height() - line - 10.0;
+            assert!((-0.01..1.0 / ppp).contains(&over), "{field:?} at {ppp}");
+
+            let bevel = r.calendar.year_bevel.ok_or("no bevel")?;
+            let [light, mid, dark] = [bevel.light, bevel.mid, bevel.dark].map(to_color32);
+            let fill = r.colors.view.background.map(to_color32).ok_or("no view")?;
+            let shapes = std::mem::take(&mut picker.out.shapes);
+            let picture = Picture::of(&ctx, shapes);
+            let edge = |at: f32| (at * ppp).round();
+            let (left, top) = (edge(field.left()), edge(field.top()));
+            let (right, bottom) = (edge(field.right()) - 1.0, edge(field.bottom()) - 1.0);
+            let pixel = |x: f32, y: f32| {
+                let at = egui::pos2((x + 0.5) / ppp, (y + 0.5) / ppp);
+                picture.at(egui::Color32::TRANSPARENT, at)
+            };
+            let (half_x, half_y) = (
+                ((left + right) / 2.0).floor(),
+                ((top + bottom) / 2.0).floor(),
+            );
+            let [one, three, four] = [1.0_f32, 3.0, 4.0].map(|at| (at * ppp).round());
+            let mut step = 0.0;
+            while step < four {
+                let (near, far) = if step < one {
+                    (light, dark)
+                } else if step < three {
+                    (mid, mid)
+                } else {
+                    (dark, light)
+                };
+                for (what, at, want) in [
+                    ("left", (left + step, half_y), near),
+                    ("top", (half_x, top + step), near),
+                    ("right", (right - step, half_y), far),
+                    ("bottom", (half_x, bottom - step), far),
+                ] {
+                    let drawn = pixel(at.0, at.1);
+                    assert!(
+                        apart(drawn, want) <= 1,
+                        "{what} {step} at {ppp}, {scheme:?}: {drawn:?}, not {want:?}"
+                    );
+                }
+                step += 1.0;
+            }
+            for (at, want) in [
+                ((left, top), light),
+                ((right, top), light),
+                ((left, bottom), light),
+                ((right, bottom), dark),
+                ((right - four, top + four), fill),
+            ] {
+                let drawn = pixel(at.0, at.1);
+                assert!(
+                    apart(drawn, want) <= 1,
+                    "{at:?} of {field:?} at {ppp}, {scheme:?}: {drawn:?}, not {want:?}"
+                );
+            }
+        }
+    }
+
+    let mut picker = Picker::open(&NtTheme::preset(Preset::Adwaita), SCHEMES[0], TODAY);
+    let year = picker.named("2026")?;
+    picker.click_named("2026")?;
+    let field = picker.named("Select a year")?;
+    assert!(field.top() >= year.bottom(), "{field:?} under {year:?}");
     Ok(())
 }
 
@@ -481,7 +617,7 @@ fn the_highlight_lies_two_and_one_inside_the_cell() -> TestResult {
     let (cell, _) = picker.day(TODAY)?;
     let margin = light(&breeze()).calendar.highlight_margin;
     let margin = margin.ok_or("no margin")?;
-    assert_eq!((margin.top, margin.left), (1.0, 2.0));
+    assert_eq!((margin.top, margin.left, margin.bottom), (1.0, 2.0, 2.0));
     let lit = picker.lit_in(cell);
     let (lit, _) = lit.first().ok_or("no highlight")?;
     // on whole pixels, and its fill in by its line
@@ -494,7 +630,7 @@ fn the_highlight_lies_two_and_one_inside_the_cell() -> TestResult {
         "{lit:?} {cell:?}"
     );
     assert!((cell.right() - lit.right() - 2.0).abs() <= 1.0);
-    assert!((cell.bottom() - lit.bottom() - 1.0).abs() <= 1.0);
+    assert!((cell.bottom() - lit.bottom() - 2.0).abs() <= 1.0);
     Ok(())
 }
 

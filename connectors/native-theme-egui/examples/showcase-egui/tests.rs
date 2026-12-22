@@ -3818,6 +3818,40 @@ fn a_mode_switch_leaves_a_rebuild_in_flight_current() -> Result<(), String> {
     Ok(())
 }
 
+/// Both schemes' themes are resolved at the scale of the window's display
+/// (`ThemeContext::display_scale`): the one the window opens with, and the new one once it
+/// changes, as where the window is moved to another display. The watcher's rebuild has it too.
+#[test]
+fn the_themes_are_resolved_at_the_window_s_scale() {
+    fn scales(atlas: &native_theme_egui::ThemeAtlas) -> [Option<f32>; 2] {
+        [egui::Theme::Light, egui::Theme::Dark].map(|theme| {
+            let resolved = atlas.resolved_for(theme);
+            resolved.and_then(|resolved| resolved.context.display_scale)
+        })
+    }
+    let cli = cli(&[("--theme", TEST_PRESET)]);
+    let mut harness = Harness::builder()
+        .with_context_setup(emoji_fallbacks)
+        .with_theme(egui::Theme::Light)
+        .with_size(crate::WINDOW_SIZE)
+        .with_pixels_per_point(1.25)
+        .build_eframe(move |cc| {
+            App::new(cc, &cli).expect("the showcase starts under a bundled preset")
+        });
+    harness.run_steps(SETTLE);
+    assert_eq!(scales(&harness.state().atlas), [Some(1.25); 2]);
+    harness.set_pixels_per_point(2.0);
+    harness.run_steps(SETTLE);
+    let app = harness.state();
+    assert_eq!(scales(&app.atlas), [Some(2.0); 2]);
+    #[cfg(feature = "watch")]
+    {
+        let built =
+            App::rebuild_selected(&app.selection, &app.rebuilt).expect("the bundled preset builds");
+        assert_eq!(scales(&built), [Some(2.0); 2]);
+    }
+}
+
 /// Preferences' text-scaling field is the gpui showcase's: 1.0 to 2.25 in steps of 0.25; a drag
 /// installs once, when it ends, not on every pass it moves the value.
 #[test]
@@ -12616,10 +12650,10 @@ fn the_column_rule_takes_an_unstated_layout_length_as_egui_s_own() -> Result<(),
         "kde-breeze's window margin"
     );
     assert_eq!(
-        layout.section_gap, None,
-        "kde-breeze states no section gap (kde.md U33)"
+        Some(rule.gap),
+        layout.section_gap,
+        "kde-breeze's section gap (kde.md U33)"
     );
-    assert_eq!(rule.gap, 5.0, "kde-breeze: egui's own gap between columns");
     let adwaita = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
     assert_eq!(
         Some(ColumnRule::of(Some(&adwaita), &own).gap),

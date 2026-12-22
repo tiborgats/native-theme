@@ -24,6 +24,14 @@ pub(crate) fn font(ui: &egui::Ui, atlas: &ThemeAtlas, text: &TextStyle) -> egui:
     egui::FontId::new(size, atlas.font_family(text))
 }
 
+/// The font egui letters a button in: `ButtonStyle`'s
+/// (`egui-0.38.0/src/theme/default_style.rs`, `StyleProvider<ButtonStyle>`), the style's
+/// `override_font_id`, else its Body.
+pub(crate) fn button_font(style: &egui::Style) -> egui::FontId {
+    let own = style.override_font_id.clone();
+    own.unwrap_or_else(|| egui::TextStyle::Body.resolve(style))
+}
+
 /// `words` in `text`'s font, its line box where stated, and its colour where stated (else the
 /// text colour it is painted in).
 pub(crate) fn rich(
@@ -47,6 +55,79 @@ pub(crate) fn line_height(text: &TextStyle) -> Option<f32> {
         .contains(TextStated::LINE_HEIGHT)
         .then_some(text.line_height)
         .and_then(scope::length)
+}
+
+/// `words` for egui's `Label` or `Link` in `ui`, which lays a plain text in its face's row: in
+/// `text`'s line box where it states one; as they are where the application has formatted them, and
+/// in a row that wraps, beside the labels of which a link stands.
+pub(crate) fn lined(
+    ui: &egui::Ui,
+    words: egui::WidgetText,
+    text: Option<&TextStyle>,
+) -> egui::WidgetText {
+    match (words, text.and_then(line_height)) {
+        (egui::WidgetText::Text(words), Some(line)) if !wraps(ui) => {
+            egui::RichText::new(words).line_height(Some(line)).into()
+        }
+        (words, _) => words,
+    }
+}
+
+/// Whether `ui` is a row that wraps.
+fn wraps(ui: &egui::Ui) -> bool {
+    ui.layout().main_wrap() && ui.layout().is_horizontal()
+}
+
+/// What `text` states between two lines of a paragraph, where that is not nothing.
+pub(crate) fn line_gap(text: Option<&TextStyle>) -> Option<f32> {
+    let gap = text.and_then(|text| text.line_gap);
+    gap.filter(|gap| gap.is_finite() && *gap != 0.0)
+}
+
+/// `galley` with `text`'s [`line_gap`] between each two of its lines, in whole pixels from the
+/// first line's top, the first line where it was and the last one's room its own.
+pub(crate) fn gapped(mut galley: Arc<egui::Galley>, text: Option<&TextStyle>) -> Arc<egui::Galley> {
+    let Some(gap) = line_gap(text).filter(|_| galley.rows.len() > 1) else {
+        return galley;
+    };
+    let ppp = galley.pixels_per_point;
+    let laid = Arc::make_mut(&mut galley);
+    let (mut down, mut moved) = (0.0, 0.0);
+    let mut painted = egui::Rect::NOTHING;
+    for (at, row) in laid.rows.iter_mut().enumerate() {
+        if at > 0 {
+            down += gap;
+            moved = (down * ppp).round() / ppp;
+        }
+        row.pos.y += moved;
+        painted |= row.visuals.mesh_bounds.translate(row.pos.to_vec2());
+    }
+    laid.rect.max.y += moved;
+    laid.mesh_bounds = painted;
+    galley
+}
+
+/// `words` for a widget of egui's that lays its text in `ui` by itself: laid here with `text`'s
+/// [`line_gap`] where they take several lines, in `mode` (`None`, the `Ui`'s own) and, where they
+/// name no font, in `font`; as they are otherwise, and in a row that wraps, whose texts egui
+/// begins beside the widget before them.
+pub(crate) fn several(
+    ui: &egui::Ui,
+    words: egui::WidgetText,
+    text: Option<&TextStyle>,
+    mode: Option<egui::TextWrapMode>,
+    font: impl Into<egui::FontSelection>,
+) -> egui::WidgetText {
+    if line_gap(text).is_none() || wraps(ui) {
+        return words;
+    }
+    let galley = words
+        .clone()
+        .into_galley(ui, mode, ui.available_width(), font);
+    if galley.rows.len() <= 1 {
+        return words;
+    }
+    gapped(galley, text).into()
 }
 
 /// The top `galley` is painted at in a box whose middle is at `middle`: its own middle on it, and,

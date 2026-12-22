@@ -103,8 +103,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 310, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 962, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 312, "the homes of the 0.8.0 model alone");
+    assert_eq!(homes.len(), 964, "HOMES and MODEL_ONLY name each home once");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -383,14 +383,14 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 
 /// §5.7: the verdicts per group of homes (`mapping_doc::GROUPS`, by the home's first segment),
 /// as the rows held them when they were re-keyed from the 0.7.2 leaves to the 0.8.0 homes, with
-/// the 304 rows of [`MODEL_ONLY`] (Foundation 1 DIRECT, 8 DERIVED and 8 UNMAPPABLE, Surfaces 12 SCOPED,
+/// the 306 rows of [`MODEL_ONLY`] (Foundation 1 DIRECT, 8 DERIVED and 8 UNMAPPABLE, Surfaces 12 SCOPED,
 /// 1 DERIVED and 50 UNMAPPABLE, Buttons 3 DIRECT, 71 SCOPED and 27 UNMAPPABLE, Inputs 32 SCOPED, 6
 /// DERIVED and 10 UNMAPPABLE, Indicators 4 SCOPED, 11 DERIVED
-/// and 31 UNMAPPABLE, Chrome 26 SCOPED and 3 UNMAPPABLE), the homes the 0.8.0 build reads not
+/// and 33 UNMAPPABLE, Chrome 26 SCOPED and 3 UNMAPPABLE), the homes the 0.8.0 build reads not
 /// UNMAPPABLE (the text area's, the
 /// size bounds, the other coincidence rows, the menu bar's fill, the open combo box's outline
 /// width and the hovered open combo box's fill and outline colour, egui-limited), and the
-/// sub-tags (156 widgets-crate, 97 egui-limited, 2 source-void, no source-side gap; the
+/// sub-tags (158 widgets-crate, 97 egui-limited, 2 source-void, no source-side gap; the
 /// twenty widget text families DERIVED since the atlas draws each in a face of its own, E2,
 /// the text area's egui-limited as its sizes are; the
 /// expander's shadows widgets-crate since the widget casts them, M5 B8; the ten widget parts'
@@ -427,7 +427,7 @@ fn verdict_totals_match_the_specification() {
         [8, 73, 47, 60],
         [17, 136, 46, 76],
         [3, 78, 45, 36],
-        [5, 20, 27, 54],
+        [5, 20, 27, 56],
         [0, 84, 38, 16],
     ];
     assert_eq!(expected.len(), GROUPS.len());
@@ -440,7 +440,7 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(161));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(163));
     assert_eq!(tags.get("egui-limited").copied(), Some(98));
     assert_eq!(
         tags.get("source-void").copied(),
@@ -1702,6 +1702,7 @@ const MODEL_ONLY: &[&str] = &[
     "progress_bar.fill(INDETERMINATE).stroke.width",
     "progress_bar.indeterminate_period_ms",
     "progress_bar.indeterminate_stripes.color",
+    "progress_bar.indeterminate_stripes.disabled_color",
     "progress_bar.indeterminate_stripes.width",
     // and its text beside the groove
     "progress_bar.label(DISABLED).color",
@@ -1709,6 +1710,7 @@ const MODEL_ONLY: &[&str] = &[
     "progress_bar.label(NONE).size_px",
     "progress_bar.label_end_inset",
     "progress_bar.label_gap",
+    "spinner.disabled_color",
     "spinner.fade",
     "spinner.icon_sizes",
     "spinner.kind",

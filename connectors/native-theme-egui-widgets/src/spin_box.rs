@@ -1,5 +1,5 @@
 //! [`SpinBox`]: a number in the theme's field, with an arrow up and one down that step it
-//! (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K46, K161, K203).
+//! (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K46, K161, K203, K243).
 
 use std::ops::RangeInclusive;
 
@@ -29,11 +29,16 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<f64> + 'a>;
 /// in `input.step_arrow`'s size, pen and colour of its own state, `DISABLED` where the number
 /// stands at that end of the range, the colour fading as `input.step_arrow` states.
 ///
-/// An arrow steps the number at the press. With the focus in the field Up and Down step it, Page
-/// Up and Page Down ten steps, and with Ctrl Up and Down ten too. A typed number counts as soon
-/// as it reads and lies in the range, rounded to [`Self::decimals`]; one that does not is dropped
-/// when the focus leaves or Enter is pressed, which keeps the focus, selects the number and
-/// passes on. The response is `changed()` where the number changed.
+/// An arrow steps the number at the press, and held where the theme states
+/// `timings.spin_repeat_delay_ms` and `spin_repeat_interval_ms`, after the one again and then
+/// each time after the other, until the pointer leaves the arrow; over the other arrow it steps
+/// the other way. Where the theme states `input.wheel_steps` true, the wheel over the field steps
+/// it by each whole notch, without the focus too, and scrolls nothing else. With the focus in the
+/// field Up and Down step it, and Page Up and Page Down ten steps; with Ctrl a step is ten. A
+/// step, but a screen reader's, gives the field the focus and selects the number. A typed number
+/// counts as soon as it reads and lies in the range, rounded to [`Self::decimals`]; one that does
+/// not is dropped when the focus leaves or Enter is pressed, which keeps the focus, selects the
+/// number and passes on. The response is `changed()` where the number changed.
 ///
 /// Where the theme states no `step_column`, the column is an icon wide, inside the field's
 /// padding. With no atlas installed, it is egui's own `DragValue`.
@@ -202,11 +207,23 @@ impl egui::Widget for SpinBox<'_> {
         let mut typed: Option<String> = ui.ctx().data(|d| d.get_temp(key));
         let before = *self.value;
         if self.enabled && ui.is_enabled() {
-            let steps = steps_asked(ui.ctx(), id);
-            let set = value_asked(ui.ctx(), id);
-            if steps != 0.0 || set.is_some() {
-                *self.value = set.map_or_else(|| self.stepped(steps), |value| self.fit(value));
+            let keys = keys_asked(ui.ctx(), id);
+            let wheel = (r.input.wheel_steps == Some(true))
+                .then(|| wheel_asked(ui, id))
+                .flatten();
+            let steps = [keys, wheel, actions_asked(ui.ctx(), id)]
+                .into_iter()
+                .flatten()
+                .reduce(|sum, steps| sum + steps)
+                .filter(|steps| *steps != 0.0);
+            let set = value_asked(ui.ctx(), id).map(|value| self.fit(value));
+            if let Some(value) = set.or_else(|| steps.map(|steps| self.stepped(steps))) {
+                *self.value = value;
                 typed = None;
+            }
+            if keys.is_some() || wheel.is_some() {
+                typed = None;
+                field::select_all(ui.ctx(), id, &self.words(*self.value));
             }
         }
         let shown = self.words(*self.value);
@@ -229,11 +246,12 @@ impl egui::Widget for SpinBox<'_> {
                 .or_else(|| open.then_some(ui.spacing().text_edit_width)),
             enabled: self.enabled,
             trailing: column.distance + column.width,
+            bare: None,
         };
-        let mut steps = 0.0;
+        let mut asked = Asked::default();
         let (mut response, _) = field.show(ui, &mut text, &ends, |ui, response, words| {
             let column = column.place(response.rect, r);
-            steps = arrows(ui, r, id, column, at);
+            asked = arrows(ui, r, id, column, at);
             let mut parts = Parts::default();
             parts.push("text", words);
             parts.push("arrows", column);
@@ -245,9 +263,15 @@ impl egui::Widget for SpinBox<'_> {
         {
             *self.value = value;
         }
-        if steps != 0.0 {
-            *self.value = self.stepped(steps);
+        if asked.touched {
+            ui.memory_mut(|m| m.request_focus(id));
+        }
+        if asked.steps != 0.0 {
+            *self.value = self.stepped(asked.steps);
             typed = None;
+        }
+        if asked.steps != 0.0 || asked.stepped {
+            field::select_all(ui.ctx(), id, &self.words(*self.value));
         }
         if typed.is_some() && !response.has_focus() {
             // the field was drawn with the text
@@ -301,11 +325,10 @@ impl SpinBox<'_> {
     }
 }
 
-/// The steps the keys of this pass ask of the focused field `id`, which are used, and a screen
-/// reader.
-fn steps_asked(ctx: &egui::Context, id: egui::Id) -> f64 {
-    use egui::accesskit::Action;
-    let mut steps = 0.0;
+/// The steps the keys of this pass ask of the focused field `id`, which are used; `None` where
+/// none of them was pressed.
+fn keys_asked(ctx: &egui::Context, id: egui::Id) -> Option<f64> {
+    let mut steps = None;
     if ctx.memory(|m| m.has_focus(id)) {
         ctx.input_mut(|i| {
             i.events.retain(|event| {
@@ -319,20 +342,27 @@ fn steps_asked(ctx: &egui::Context, id: egui::Id) -> f64 {
                     return true;
                 };
                 let one = if modifiers.ctrl { PAGE } else { 1.0 };
-                steps += match key {
+                let step = match key {
                     egui::Key::ArrowUp => one,
                     egui::Key::ArrowDown => -one,
                     egui::Key::PageUp => PAGE,
                     egui::Key::PageDown => -PAGE,
                     _ => return true,
                 };
+                *steps.get_or_insert(0.0) += step;
                 false
             });
         });
     }
+    steps
+}
+
+/// The steps a screen reader asks of the field `id` in this pass.
+fn actions_asked(ctx: &egui::Context, id: egui::Id) -> Option<f64> {
+    use egui::accesskit::Action;
     ctx.input(|i| {
         let asked = |action| i.num_accesskit_action_requests(id, action) as f64;
-        steps + asked(Action::Increment) - asked(Action::Decrement)
+        Some(asked(Action::Increment) - asked(Action::Decrement))
     })
 }
 
@@ -391,16 +421,154 @@ impl Column {
     }
 }
 
+/// Whether what a field kept in the pass `kept` still counts: no pass without the field came
+/// between that one and this one.
+fn still_shown(ctx: &egui::Context, kept: u64) -> bool {
+    kept.saturating_add(1) >= ctx.cumulative_pass_nr()
+}
+
+/// The wheel over a field, from one pass to the next.
+#[derive(Clone, Copy, Debug, Default)]
+struct Wheel {
+    /// The pass it was kept in.
+    pass: u64,
+    /// The part of a notch turned so far.
+    part: f64,
+    /// Whether the field has the wheel's last turn, which egui spreads over later passes.
+    taken: bool,
+}
+
+/// The steps the wheel asks of the enabled field `id` in this pass, one a whole notch, the parts
+/// of one added up; `None` where it was not turned over the field. The page round the field does
+/// not scroll by it.
+fn wheel_asked(ui: &egui::Ui, id: egui::Id) -> Option<f64> {
+    let ctx = ui.ctx();
+    let key = id.with("native_theme_egui_widgets::spin_box::wheel");
+    let kept: Option<Wheel> = ctx.data(|d| d.get_temp(key));
+    let kept = kept.filter(|wheel| still_shown(ctx, wheel.pass));
+    let mut wheel = Wheel {
+        pass: ctx.cumulative_pass_nr(),
+        ..kept.unwrap_or_default()
+    };
+    let over = ctx
+        .read_response(id)
+        .is_some_and(|field| ui.rect_contains_pointer(field.rect));
+    let page = ctx.input(|i| i.viewport_rect().height());
+    let notch = ctx.options(|o| o.input_options.line_scroll_speed);
+    let mut steps = None;
+    ctx.input(|i| {
+        for event in &i.events {
+            let egui::Event::MouseWheel {
+                unit,
+                delta,
+                phase: egui::TouchPhase::Move,
+                modifiers,
+                ..
+            } = event
+            else {
+                continue;
+            };
+            wheel.taken = over && delta.y != 0.0;
+            if !wheel.taken {
+                continue;
+            }
+            let turned = match unit {
+                egui::MouseWheelUnit::Line => delta.y,
+                egui::MouseWheelUnit::Point => delta.y / notch,
+                egui::MouseWheelUnit::Page => delta.y * page / notch,
+            };
+            if turned.is_finite() {
+                wheel.part += f64::from(turned);
+            }
+            // thirds of a notch make a whole one
+            let whole = f64::from((wheel.part as f32).trunc());
+            wheel.part -= whole;
+            let one = if modifiers.ctrl { PAGE } else { 1.0 };
+            *steps.get_or_insert(0.0) += whole * one;
+        }
+    });
+    if wheel.taken {
+        ctx.input_mut(|i| i.smooth_scroll_delta = egui::Vec2::ZERO);
+    }
+    ctx.data_mut(|d| d.insert_temp(key, wheel));
+    steps
+}
+
+/// The arrow of a field a button is held on.
+#[derive(Clone, Copy, Debug)]
+struct Held {
+    /// The pass it was kept in.
+    pass: u64,
+    up: bool,
+    /// When it steps again; `None` where the theme states no times.
+    next: Option<f64>,
+    /// The pointer has left it: it steps no more.
+    left: bool,
+    /// It has stepped the number.
+    stepped: bool,
+}
+
+/// What the arrows of a field ask for in a pass.
+#[derive(Clone, Copy, Debug, Default)]
+struct Asked {
+    steps: f64,
+    /// One of them is pressed or let go: the field has the focus.
+    touched: bool,
+    /// One that stepped is let go, at which egui drops the selection with the focus.
+    stepped: bool,
+}
+
+/// The steps the held arrow of the field `id` asks for by time, from what it was in the last
+/// pass (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K243): the first `ui_timings`' delay
+/// after the press and the next each an interval later, one a pass however late it comes. Over
+/// the other arrow it steps that way at once and begins again; off both it stops.
+fn repeated(ui: &egui::Ui, r: &ResolvedTheme, held: &mut Held, over: Option<bool>) -> f64 {
+    let Some((delay, interval, next)) = times(r).zip(held.next).map(|((d, i), n)| (d, i, n)) else {
+        return 0.0;
+    };
+    let now = ui.input(|i| i.time);
+    let mut steps = 0.0;
+    match over {
+        _ if held.left => return 0.0,
+        None => {
+            held.left = true;
+            return 0.0;
+        }
+        Some(up) if up != held.up => {
+            held.up = up;
+            held.next = Some(now + delay);
+            steps = 1.0;
+        }
+        Some(_) if now >= next => {
+            let on_time = next + interval;
+            held.next = Some(if on_time > now {
+                on_time
+            } else {
+                now + interval
+            });
+            steps = 1.0;
+        }
+        Some(_) => {}
+    }
+    if held.up { steps } else { -steps }
+}
+
+/// The seconds from a press to the first repeat and from one to the next, where both are stated.
+fn times(r: &ResolvedTheme) -> Option<(f64, f64)> {
+    let seconds = |ms: u32| std::time::Duration::from_millis(ms.into()).as_secs_f64();
+    let delay = r.timings.spin_repeat_delay_ms?;
+    Some((seconds(delay), seconds(r.timings.spin_repeat_interval_ms?)))
+}
+
 /// The two arrows of the field `id` in `column`, the one up first, each with whether the number
-/// stands at its end of the range: the steps a press in this pass asks for. A press on either
-/// gives the field the focus.
+/// stands at its end of the range, and what a press in this pass or the held one asks for.
 fn arrows(
     ui: &egui::Ui,
     r: &ResolvedTheme,
     field: egui::Id,
     column: egui::Rect,
     (highest, lowest): (bool, bool),
-) -> f64 {
+) -> Asked {
     let middle = column.center().y;
     let halves = [
         (
@@ -415,30 +583,92 @@ fn arrows(
         ),
     ];
     let arrow = Arrow::of(r, &r.input.step_arrow(WidgetState::NONE));
-    let pressed = ui.input(|i| i.pointer.primary_pressed());
-    let mut steps = 0.0;
-    for (half, step, at) in halves {
-        let up = step > 0.0;
-        let id = field.with(if up { "up" } else { "down" });
+    let (pressed, down, pointer, now, ctrl) = ui.input(|i| {
+        let p = &i.pointer;
+        (
+            p.primary_pressed(),
+            p.primary_down(),
+            p.latest_pos(),
+            i.time,
+            i.modifiers.ctrl,
+        )
+    });
+    let halves = halves.map(|(half, step, at)| {
+        let id = field.with(if step > 0.0 { "up" } else { "down" });
         let response = ui
             .interact(half, id, egui::Sense::CLICK)
             .on_hover_cursor(egui::CursorIcon::Default);
-        let down = response.is_pointer_button_down_on();
+        (response, step, at)
+    });
+    let key = field.with("native_theme_egui_widgets::spin_box::held");
+    let pass = ui.ctx().cumulative_pass_nr();
+    let held: Option<Held> = ui.data(|d| d.get_temp(key));
+    let mut held = held
+        .filter(|held| still_shown(ui.ctx(), held.pass))
+        .map(|held| Held { pass, ..held });
+    let mut asked = Asked {
         // egui takes the focus from the field at the release, which clicks the arrow
-        if (down && pressed) || response.clicked() {
-            ui.memory_mut(|m| m.request_focus(field));
+        touched: held.is_some() && ui.is_enabled(),
+        steps: 0.0,
+        stepped: false,
+    };
+    if !down || !ui.is_enabled() {
+        asked.stepped = ui.is_enabled() && held.is_some_and(|held| held.stepped);
+        held = None;
+    } else if let Some(held) = &mut held {
+        let over = halves
+            .iter()
+            .find(|(response, ..)| pointer.is_some_and(|at| response.rect.contains(at)))
+            .map(|(_, step, _)| *step > 0.0);
+        asked.steps = repeated(ui, r, held, over);
+        let at = if held.up { highest } else { lowest };
+        held.stepped |= asked.steps != 0.0 && !at;
+    }
+    for (response, step, at) in &halves {
+        // pressed and let go in one pass, it is down in none
+        let tapped = !down && response.clicked();
+        if pressed && ui.is_enabled() && (tapped || response.is_pointer_button_down_on()) {
+            asked = Asked {
+                steps: *step,
+                touched: true,
+                stepped: false,
+            };
+            held = (!tapped).then(|| Held {
+                pass,
+                up: *step > 0.0,
+                next: times(r).map(|(delay, _)| now + delay),
+                left: false,
+                stepped: !at,
+            });
         }
+    }
+    ui.data_mut(|d| match held {
+        Some(held) => {
+            d.insert_temp(key, held);
+        }
+        None => d.remove::<Held>(key),
+    });
+    let held = held.filter(|held| !held.left);
+    for (response, step, at) in halves {
+        let (id, half) = (response.id, response.rect);
+        let up = step > 0.0;
         let state = if at || !ui.is_enabled() {
+            if step == asked.steps {
+                asked.steps = 0.0;
+            }
             WidgetState::DISABLED
         } else {
             let mut state = WidgetState::NONE;
-            if response.hovered() {
+            let down = held.filter(|held| held.up == up);
+            if response.hovered() || down.is_some() && pointer.is_some_and(|pos| half.contains(pos))
+            {
                 state |= WidgetState::HOVER;
             }
-            if down {
+            if let Some(held) = down {
                 state |= WidgetState::PRESSED;
-                if pressed {
-                    steps += step;
+                if let Some(next) = held.next {
+                    let wait = std::time::Duration::try_from_secs_f64(next - now);
+                    ui.ctx().request_repaint_after(wait.unwrap_or_default());
                 }
             }
             state
@@ -450,7 +680,10 @@ fn arrows(
         let stroke = egui::Stroke::new(own.width, color);
         ui.painter().add(arrow.shape(ui.ctx(), half, turn, stroke));
     }
-    steps
+    if ctrl {
+        asked.steps *= PAGE;
+    }
+    asked
 }
 
 /// A [`Note::Unmapped`] where `input.step_arrow` states a fade the arrows do not draw.

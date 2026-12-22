@@ -41,7 +41,8 @@ use crate::{keys, layers, motion, reads, scope, text};
 ///   the checked one over it from its leading end to the thumb's far edge, and the two outlines
 ///   are the new state's at once
 ///   (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K190). Where the theme's
-///   `context.direction` is `Rtl`, the track is mirrored: off at the right, on at the left.
+///   `context.direction` is `Rtl`, the switch is mirrored: the label at the track's other side, off
+///   at the right, on at the left.
 /// * The track and the thumb are outlined inside their edges in `switch.track`'s and
 ///   `switch.thumb`'s stroke colours, on or off, at rest, under the pointer, with a focus a key
 ///   gave and disabled, each at once and as wide as at rest, where the theme states the colour
@@ -502,6 +503,13 @@ fn switch_ui(
     if let Some(font) = font {
         ui.style_mut().override_font_id = Some(font.clone());
     }
+    let atlas = ThemeAtlas::from_ctx(ui.ctx());
+    let resolved = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
+    let rtl = resolved.is_some_and(|r| r.context.direction == Direction::Rtl);
+    let label_at_left = g.leading != rtl;
+    let words = resolved.map(|r| r.switch.label(WidgetState::NONE));
+    let (extend, font) = (egui::TextWrapMode::Extend, egui::FontSelection::Default);
+    let label = label.map(|label| text::several(ui, label, words.as_ref(), Some(extend), font));
     // Faded as one over `ground` (the painter's opacity kept), or not at all here: where the
     // platform dims by colour alone (`disabled_alpha` 1) the colours are as stated.
     let alpha = ui.visuals().disabled_alpha();
@@ -547,7 +555,7 @@ fn switch_ui(
             .atom_align(align)
     };
     let track_atom = egui::Atom::custom(rect_id, atom);
-    if g.leading {
+    if label_at_left {
         if stretched {
             atoms.push_right(gap_atom(egui::Align2::LEFT_CENTER));
         }
@@ -627,8 +635,6 @@ fn switch_ui(
     if checked {
         state |= WidgetState::CHECKED;
     }
-    let atlas = ThemeAtlas::from_ctx(ui.ctx());
-    let resolved = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
     let part = resolved.map(|r| r.switch.thumb(state));
     let slide = resolved
         .zip(part.as_ref())
@@ -718,7 +724,6 @@ fn switch_ui(
     // track's height in from its end: the thumb inset `0.5 · (track_height − thumb_diameter)`;
     // a thumb taller than the track half its own diameter in, flush with the end.
     let half = 0.5 * g.track.y.max(diameter);
-    let rtl = resolved.is_some_and(|r| r.context.direction == Direction::Rtl);
     let (off_end, on_end) = match rtl {
         true => (track.right() - half, track.left() + half),
         false => (track.left() + half, track.right() - half),
@@ -810,7 +815,7 @@ fn switch_ui(
     if let Some(size) = label_size {
         // Against the stretching gap's atom where it lies between them, else the gap from the
         // track.
-        let label = match (laid.rect(gap_id).filter(|_| stretched), g.leading) {
+        let label = match (laid.rect(gap_id).filter(|_| stretched), label_at_left) {
             (Some(gap_rect), true) => crate::parts::text_before(gap_rect, 0.0, size),
             (Some(gap_rect), false) => crate::parts::text_after(gap_rect, 0.0, size),
             (None, true) => crate::parts::text_before(atom_rect, gap, size),

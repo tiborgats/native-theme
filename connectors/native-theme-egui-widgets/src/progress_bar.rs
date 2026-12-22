@@ -63,7 +63,8 @@ const WHOLE: f32 = 100.0;
 /// of two bands, each `indeterminate_stripes.width` wide, the first in
 /// `progress_bar.fill(INDETERMINATE)`'s fill, the second in the stripes' colour, rounded by that
 /// fill's corners (unstated: the track's, then half the height); then the line that fill states,
-/// where it states one. The bands move by one pair per `progress_bar.indeterminate_period_ms`,
+/// where it states one. In a disabled `Ui` the parts are asked with `DISABLED` too, and the second
+/// band is in the stripes' `disabled_color` where stated. The bands move by one pair per `progress_bar.indeterminate_period_ms`,
 /// in the theme's reading direction (`context.direction`), by whole pixels
 /// (`TextureOptions::NEAREST_REPEAT`). They stand still under reduced motion, where no period is
 /// stated, and where it is 0, which [`crate::fills_unmapped`] notes. egui's `ProgressBar` has no
@@ -199,8 +200,11 @@ pub(crate) struct Busy {
     pub(crate) width: f32,
     /// The first bands' colour: `progress_bar.fill(INDETERMINATE)`'s fill.
     pub(crate) first: egui::Color32,
-    /// The second bands' colour: `indeterminate_stripes.color`.
+    /// The second bands' colour: `indeterminate_stripes.color`, of a disabled bar its
+    /// `disabled_color` where stated.
     pub(crate) second: egui::Color32,
+    /// The state the bar's parts are asked in: `INDETERMINATE`, with `DISABLED` while disabled.
+    state: WidgetState,
     /// The time one pair of bands takes to pass, in seconds: `indeterminate_period_ms`;
     /// `None` where it is unstated or 0, and the bands stand still.
     pub(crate) period: Option<f64>,
@@ -210,16 +214,16 @@ pub(crate) struct Busy {
 }
 
 impl Busy {
-    /// The busy bar `r` states.
-    pub(crate) fn of(r: &NtResolvedTheme) -> Option<Self> {
-        Self::read(r, &mut Vec::new())
+    /// The busy bar `r` states, `enabled` or not.
+    pub(crate) fn of(r: &NtResolvedTheme, enabled: bool) -> Option<Self> {
+        Self::read(r, enabled, &mut Vec::new())
     }
 
     /// [`Self::of`], with a [`Note::Unmapped`] in `unmapped` at `progress_bar.fill
     /// (INDETERMINATE).fill` where it is stated as gradients alone, and at
     /// `progress_bar.indeterminate_period_ms` where the stripes are stated and the period is 0:
     /// no motion can be drawn in no time.
-    fn read(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) -> Option<Self> {
+    fn read(r: &NtResolvedTheme, enabled: bool, unmapped: &mut Vec<Note>) -> Option<Self> {
         let stripes = r.progress_bar.indeterminate_stripes?;
         let period = match r.progress_bar.indeterminate_period_ms {
             Some(0) => {
@@ -231,12 +235,20 @@ impl Busy {
             }
             period => period.map(|ms| Duration::from_millis(u64::from(ms)).as_secs_f64()),
         };
-        let fill = r.progress_bar.fill(WidgetState::INDETERMINATE);
-        let first = reads::fill(&fill, BUSY_FILL_HOME, unmapped)?;
+        let (state, second) = if enabled {
+            (WidgetState::INDETERMINATE, stripes.color)
+        } else {
+            (
+                WidgetState::INDETERMINATE | WidgetState::DISABLED,
+                stripes.disabled_color.unwrap_or(stripes.color),
+            )
+        };
+        let first = reads::fill(&r.progress_bar.fill(state), BUSY_FILL_HOME, unmapped)?;
         Some(Self {
             width: scope::length(stripes.width).filter(|w| *w > 0.0)?,
             first,
-            second: reads::to_color32(stripes.color),
+            second: reads::to_color32(second),
+            state,
             period,
             rtl: r.context.direction == Direction::Rtl,
         })
@@ -256,7 +268,9 @@ impl Busy {
 
 /// [`Busy::read`]'s notes for `r`, for [`crate::fills_unmapped`].
 pub(crate) fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) {
-    let _ = Busy::read(r, unmapped);
+    for enabled in [true, false] {
+        let _ = Busy::read(r, enabled, unmapped);
+    }
 }
 
 impl egui::Widget for ProgressBar {
@@ -280,7 +294,7 @@ impl egui::Widget for ProgressBar {
 fn busy(ui: &mut egui::Ui, desired_width: Option<f32>) -> egui::Response {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let r = atlas.as_ref().and_then(|a| a.resolved(ui.ctx()));
-    let read = r.and_then(|r| Busy::of(r).map(|busy| (r, busy)));
+    let read = r.and_then(|r| Busy::of(r, ui.is_enabled()).map(|busy| (r, busy)));
     let Some((r, look)) = read else {
         let response = determinate(ui, 0.0, None, desired_width, true);
         ui.ctx()
@@ -290,9 +304,9 @@ fn busy(ui: &mut egui::Ui, desired_width: Option<f32>) -> egui::Response {
     let still = atlas
         .as_ref()
         .is_some_and(|a| a.accessibility().reduce_motion);
-    let track = r.progress_bar.track(WidgetState::INDETERMINATE);
-    let fill = r.progress_bar.fill(WidgetState::INDETERMINATE);
-    let bar = Bar::at(r, WidgetState::INDETERMINATE);
+    let track = r.progress_bar.track(look.state);
+    let fill = r.progress_bar.fill(look.state);
+    let bar = Bar::at(r, look.state);
     scope::open(ui, Role::ProgressBar, true, |ui| {
         let width = desired_width.unwrap_or_else(|| {
             let available = ui.available_size_before_wrap().x;
@@ -381,8 +395,8 @@ fn sided(track: &PartStyle) -> bool {
 /// The texture of a busy bar's bands: one row of `n` texels in the first colour and `n` in the
 /// second, `n` the band's width in physical pixels (at least 1, at most half the largest
 /// texture side), repeated by the nearest texel, so that every frame shows two flat colours and
-/// the bands move by whole texels. Kept per viewport in `ctx`'s temporary data and loaded again
-/// only when a colour or `n` changes; the one it replaces is freed with its handle.
+/// the bands move by whole texels. Kept per viewport and state in `ctx`'s temporary data and
+/// loaded again only when a colour or `n` changes; the one it replaces is freed with its handle.
 fn bands(ctx: &egui::Context, look: &Busy) -> egui::TextureId {
     #[derive(Clone)]
     struct Loaded {
@@ -391,7 +405,9 @@ fn bands(ctx: &egui::Context, look: &Busy) -> egui::TextureId {
     }
     let n = band_texels(ctx, look);
     let key = (look.first, look.second, n);
-    let id = egui::Id::unique(("native-theme-egui-widgets::busy_bands", ctx.viewport_id()));
+    let disabled = look.state.contains(WidgetState::DISABLED);
+    let kept = "native-theme-egui-widgets::busy_bands";
+    let id = egui::Id::unique((kept, ctx.viewport_id(), disabled));
     if let Some(loaded) = ctx
         .data(|d| d.get_temp::<Loaded>(id))
         .filter(|l| l.key == key)

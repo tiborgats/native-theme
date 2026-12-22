@@ -18,7 +18,7 @@ use crate::style::{
     DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FontWidth, IconRenderingMode,
     IconStated, PartStated, TextDecoration,
 };
-use crate::widgets::{ColorSwatch, MenuSection, ProgressStripes, SpinnerKind};
+use crate::widgets::{BevelFrame, ColorSwatch, MenuSection, ProgressStripes, SpinnerKind};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -1147,10 +1147,16 @@ tooltip_reshow_delay_ms = 30
 tooltip_linger_ms = 400
 tooltip_hide_per_char = { ms = 50, after_chars = 80 }
 menu_hover_close_ms = 450
+spin_repeat_delay_ms = 300
+spin_repeat_interval_ms = 100
+
+[widgets.button]
+even_label_box = false
 
 [widgets.input]
 step_column = [1.0, 16.0, 18.0]
 text_box_height = 21.0
+wheel_steps = false
 
 [[widgets.input.rules]]
 states = ["hover"]
@@ -1182,6 +1188,9 @@ cell_extra_width = 4.0
 highlight_margin = { top = 2.0, right = 3.0, bottom = 2.0, left = 3.0 }
 refused_day_fill = "#ff0000"
 refused_day_hover_fill = "#00ff00"
+year_popup = { fill = "#0000ff", padding = { top = 4.0, right = 5.0, bottom = 4.0, left = 5.0 } }
+year_bevel = { light = "#ff0000", mid = "#00ff00", dark = "#0000ff", line_width = 2.0, mid_width = 1.0 }
+year_field_chars = 12.0
 
 [[widgets.checkbox.rules]]
 container.padding = { top = 1.0, right = 2.0, bottom = 3.0, left = 4.0 }
@@ -1261,10 +1270,11 @@ exit_transition = { duration_ms = 300, delay_ms = 0, timing = "quart_out" }
 kind = "arc"
 room = 2.0
 icon_sizes = [12.0, 24.0]
+disabled_color = "#00ff00"
 fade = { duration_ms = 300, delay_ms = 0, timing = "quart_out" }
 
 [widgets.progress_bar]
-indeterminate_stripes = { width = 10.0, color = "#ff0000" }
+indeterminate_stripes = { width = 10.0, color = "#ff0000", disabled_color = "#00ff00" }
 label_gap = 7.0
 label_end_inset = 3.0
 
@@ -1302,6 +1312,7 @@ states = ["selected"]
 item_label.color = "#ff0000"
 item_label.weight = 400
 item_label.centre_baseline = 3.5
+item_label.line_gap = -1.0
 "##;
 
 #[test]
@@ -1343,13 +1354,17 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.timings.tooltip_reshow_delay_ms, Some(30));
     assert_eq!(resolved.timings.tooltip_linger_ms, Some(400));
     assert_eq!(resolved.timings.menu_hover_close_ms, Some(450));
+    assert_eq!(resolved.timings.spin_repeat_delay_ms, Some(300));
+    assert_eq!(resolved.timings.spin_repeat_interval_ms, Some(100));
     assert_eq!(
         resolved.timings.tooltip_hide_per_char,
         Some(TooltipCharTime::new(50, 80))
     );
 
     assert_eq!(resolved.input.step_column, Some([1.0, 16.0, 18.0]));
+    assert_eq!(resolved.button.even_label_box, Some(false));
     assert_eq!(resolved.input.text_box_height, Some(21.0));
+    assert_eq!(resolved.input.wheel_steps, Some(false));
     assert_eq!(resolved.input.step_arrow(WidgetState::HOVER).color, GREEN);
     assert_eq!(resolved.slider.tick_length_above_only, Some(5.0));
 
@@ -1401,6 +1416,13 @@ fn every_new_key_reads_and_applies() -> TestResult {
     );
     assert_eq!(calendar.refused_day_fill, Some(RED));
     assert_eq!(calendar.refused_day_hover_fill, Some(GREEN));
+    assert_eq!(calendar.year_popup.fill, Paint::Solid(BLUE));
+    assert_eq!(calendar.year_popup.padding, Edges::new(4.0, 5.0, 4.0, 5.0));
+    assert_eq!(
+        calendar.year_bevel,
+        Some(BevelFrame::new(RED, GREEN, BLUE, 2.0, 1.0))
+    );
+    assert_eq!(calendar.year_field_chars, Some(12.0));
     assert_eq!(
         resolved.checkbox.container(WidgetState::NONE).padding,
         Edges::new(1.0, 2.0, 3.0, 4.0)
@@ -1483,10 +1505,10 @@ fn every_new_key_reads_and_applies() -> TestResult {
         resolved.spinner.icon_sizes.as_deref(),
         Some(&[12.0, 24.0][..])
     );
-    assert_eq!(
-        resolved.progress_bar.indeterminate_stripes,
-        Some(ProgressStripes::new(10.0, RED))
-    );
+    assert_eq!(resolved.spinner.disabled_color, Some(GREEN));
+    let mut stripes = ProgressStripes::new(10.0, RED);
+    stripes.disabled_color = Some(GREEN);
+    assert_eq!(resolved.progress_bar.indeterminate_stripes, Some(stripes));
     let bar = &resolved.progress_bar;
     assert_eq!((bar.label_gap, bar.label_end_inset), (Some(7.0), Some(3.0)));
     assert_eq!(bar.label(WidgetState::NONE).color, BLUE);
@@ -1526,6 +1548,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     let selected = resolved.breadcrumb.item_label(WidgetState::SELECTED);
     assert_eq!(selected.weight, 400);
     assert_eq!(selected.centre_baseline, Some(3.5));
+    assert_eq!(selected.line_gap, Some(-1.0));
     assert_eq!(
         resolved
             .checkbox
@@ -1568,6 +1591,10 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(timings.tooltip_reshow_delay_ms);
     differs_from_base!(timings.tooltip_linger_ms);
     differs_from_base!(timings.menu_hover_close_ms);
+    differs_from_base!(timings.spin_repeat_delay_ms);
+    differs_from_base!(timings.spin_repeat_interval_ms);
+    differs_from_base!(button.even_label_box);
+    differs_from_base!(input.wheel_steps);
     differs_from_base!(list.grid_color_disabled);
     differs_from_base!(combo_box.list_enter_reaches_parent);
     differs_from_base!(timings.tooltip_hide_per_char);
@@ -1596,6 +1623,10 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(calendar.highlight_margin);
     differs_from_base!(calendar.refused_day_fill);
     differs_from_base!(calendar.refused_day_hover_fill);
+    differs_from_base!(calendar.year_popup.fill);
+    differs_from_base!(calendar.year_popup.padding);
+    differs_from_base!(calendar.year_bevel);
+    differs_from_base!(calendar.year_field_chars);
     differs_from_base!(progress_bar.label_gap);
     differs_from_base!(progress_bar.label_end_inset);
     assert_ne!(
@@ -1636,6 +1667,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(spinner.kind);
     differs_from_base!(spinner.room);
     differs_from_base!(spinner.icon_sizes);
+    differs_from_base!(spinner.disabled_color);
     differs_from_base!(progress_bar.indeterminate_stripes);
     differs_from_base!(group_box.title_align);
     differs_from_base!(group_box.title_padding);
@@ -1766,8 +1798,28 @@ fn the_new_keys_are_checked() -> TestResult {
             "widgets.breadcrumb.rules[0].item_label.centre_baseline",
         ),
         (
+            "[[widgets.breadcrumb.rules]]\nitem_label.line_gap = nan",
+            "widgets.breadcrumb.rules[0].item_label.line_gap",
+        ),
+        (
             "[widgets.calendar]\nhighlight_margin = { top = 1.0, right = -2.0, bottom = 1.0, left = 2.0 }",
             "widgets.calendar.highlight_margin.right",
+        ),
+        (
+            "[widgets.calendar]\nyear_bevel = { light = \"#ff0000\", mid = \"#00ff00\", dark = \"#0000ff\", line_width = 0.0, mid_width = 2.0 }",
+            "widgets.calendar.year_bevel.line_width",
+        ),
+        (
+            "[widgets.calendar]\nyear_bevel = { light = \"#ff0000\", mid = \"#00ff00\", dark = \"#0000ff\", line_width = 1.0, mid_width = -2.0 }",
+            "widgets.calendar.year_bevel.mid_width",
+        ),
+        (
+            "[widgets.calendar]\nyear_field_chars = 0.0",
+            "widgets.calendar.year_field_chars",
+        ),
+        (
+            "[widgets.calendar]\nyear_popup.padding = { top = 5.0, right = 6.0, bottom = -5.0, left = 6.0 }",
+            "widgets.calendar.year_popup.padding.bottom",
         ),
         (
             "[widgets.dialog]\nwindow_margin = -8.0",
@@ -1854,6 +1906,8 @@ fn the_new_sections_refuse_what_they_do_not_hold() -> TestResult {
     for text in [
         "[timings]\ntooltip_show_ms = 500",
         "[timings]\ntooltip_linger_ms = -1",
+        "[timings]\nspin_repeat_delay_ms = -500",
+        "[widgets.calendar]\nyear_bevel = { light = \"#ff0000\", mid = \"#00ff00\", line_width = 1.0, mid_width = 2.0 }",
         "[timings]\ntooltip_reshow_delay_ms = 20.5",
         "[marks]\ncheck = { lines = [[[0.0, 0.0], [1.0, 1.0]]], round_ends = true, width = 2.0 }",
         "[marks]\ncheck = { lines = [[[0.0, 0.0], [1.0, 1.0]]] }",

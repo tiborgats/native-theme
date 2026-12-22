@@ -260,14 +260,15 @@ pub(super) fn show(
         let segments: Vec<(String, Arc<egui::Galley>)> = labels
             .into_iter()
             .map(|label| {
-                let text = label.text().to_owned();
+                let words = label.text().to_owned();
                 let galley = label.into_galley(
                     ui,
                     Some(egui::TextWrapMode::Extend),
                     f32::INFINITY,
                     egui::FontSelection::Default,
                 );
-                (text, galley)
+                let galley = text::gapped(galley, Some(&sc.label(WidgetState::NONE)));
+                (words, galley)
             })
             .collect();
         let sizes: Vec<egui::Vec2> = segments

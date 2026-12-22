@@ -63,6 +63,20 @@ fn an_expanders_title_is_on_its_row() -> TestResult {
 }
 
 #[test]
+fn a_sliders_label_is_on_its_row() -> TestResult {
+    let add = |ui: &mut egui::Ui| ui.add(Slider::new(&mut 2.0, 0.0..=9.0).label("Volume"));
+    rows::on_the_row(|r| r.typography.body.clone(), "Volume", add, centre)
+}
+
+#[test]
+fn a_links_text_is_on_its_row() -> TestResult {
+    let add = |ui: &mut egui::Ui| ui.add(crate::links::link(ui, "Help"));
+    rows::on_the_row(|r| r.link.label(REST), "Help", add, centre)?;
+    let add = |ui: &mut egui::Ui| ui.add(crate::links::hyperlink(ui, "Site", "https://egui.rs"));
+    rows::on_the_row(|r| r.link.label(REST), "Site", add, centre)
+}
+
+#[test]
 fn a_segments_label_is_on_its_row() -> TestResult {
     let add = |ui: &mut egui::Ui| ui.add(SegmentedControl::new(&mut 0, ["Day", "Week"]));
     rows::on_the_row(|r| r.segmented_control.label(REST), "Week", add, centre)
@@ -298,6 +312,7 @@ fn a_fields_text_is_on_its_row() -> TestResult {
             width: Some(120.0),
             enabled: true,
             trailing: 0.0,
+            bare: None,
         };
         let (response, _) = field.show(ui, text, &[], |_, _, _| {});
         response.request_focus();

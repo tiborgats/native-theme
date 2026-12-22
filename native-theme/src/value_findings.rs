@@ -596,6 +596,7 @@ impl Within {
                 "blend_mode",
                 "defined_size",
                 "centre_baseline",
+                "line_gap",
             ],
             Self::Icon => &[
                 "size",
@@ -1531,7 +1532,7 @@ mod tests {
                 entry(
                     "unstated, so",
                     "light",
-                    "layout.section_gap",
+                    "layout.cursor_size_px",
                     text("unstated"),
                 ),
                 "match",

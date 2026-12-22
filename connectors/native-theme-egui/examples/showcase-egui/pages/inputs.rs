@@ -289,7 +289,8 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
         "the calendar",
         "drawn by native_theme_egui_widgets::date_picker from calendar, list.highlight, \
          list.item_label, link.label(VISITED) and the window's and the view's colours, in the \
-         menu's panel",
+         menu's panel; the year's field in calendar.year_popup and year_bevel where the theme \
+         states them",
     );
 }
 

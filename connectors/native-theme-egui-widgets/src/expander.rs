@@ -406,6 +406,13 @@ fn own<R>(
     // (`paint_default_icon`, `:336-357`).
     let indent = ui.spacing().indent;
     let arrow = EGUI_ARROW_SHARE * ui.spacing().icon_width_inner;
+    let model = match within {
+        Within::Scope(r) => r,
+        Within::NoAtlas => None,
+    };
+    let words = model.map(|r| r.expander.header_label(WidgetState::NONE));
+    let (extend, font) = (egui::TextWrapMode::Extend, egui::TextStyle::Button);
+    let title = text::several(ui, title, words.as_ref(), Some(extend), font);
     let title_size = title
         .clone()
         .into_galley(
@@ -427,10 +434,6 @@ fn own<R>(
         .id_salt(id_salt)
         .default_open(default_open)
         .open(open);
-    let model = match within {
-        Within::Scope(r) => r,
-        Within::NoAtlas => None,
-    };
     let line = ui.painter().add(egui::Shape::Noop);
     // In the expander's scope, `scope::open` has disabled the `Ui` already, and a second
     // `Ui::disable` would fade it twice (`egui/src/ui.rs:497-502`).
@@ -707,6 +710,7 @@ fn header(
         Some(_) => egui::TextWrapMode::Wrap,
     };
     let galley = title.into_galley(ui, Some(mode), wrap, egui::TextStyle::Button);
+    let galley = text::gapped(galley, Some(&r.expander.header_label(WidgetState::NONE)));
     // At least the title's width, as egui's own header is at least its text
     // (`egui/src/containers/collapsing_header.rs:516-532`): a title that cannot be cut or
     // wrapped to the width left (a glyph wider than it) still lies across the header, clear of

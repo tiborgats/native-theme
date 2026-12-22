@@ -3,8 +3,8 @@
 use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    ButtonQuery, IconStyle, PartStated, PartStyle, ResolvedTheme as NtResolvedTheme, StyleQuery,
-    TextStated, TextStyle, WidgetState,
+    ButtonQuery, Direction, IconStyle, PartStated, PartStyle, ResolvedTheme as NtResolvedTheme,
+    StyleQuery, TextStated, TextStyle, WidgetState,
 };
 use native_theme_egui::stroke_color_over;
 use native_theme_egui::{Note, Role, ThemeAtlas};
@@ -62,9 +62,15 @@ pub enum ButtonKind {
 /// once and leave over 100 ms), else over the part's `transition`; its label, its icon and
 /// whatever no fade names change at once.
 ///
+/// Its contents stand together in the middle of a button wider than they are, in every layout,
+/// unless one of them grows (`egui::AtomExt::atom_grow`); egui has them in the middle of a row's
+/// button only.
+///
 /// A button that shows a text is at least `button.body(NONE).min_size[0]` of its variant wide;
 /// one that shows an icon alone, and a tool button, has no least width from the theme
-/// (Breeze 6.8.4 `Style::pushButtonSizeFromContents`).
+/// (Breeze 6.8.4 `Style::pushButtonSizeFromContents`). Where the theme states
+/// `button.even_label_box`, the box round all lines of a text is even each way, but in a tool
+/// button and a [`Self::small`] one.
 ///
 /// A disabled button opens the role's `Disabled` scope and is faded by egui, the crate's default
 /// (see *Disabled* in the crate's documentation).
@@ -192,6 +198,112 @@ fn shows_text(atoms: &egui::Atoms<'_>) -> bool {
     atoms.iter_texts().any(|text| !text.is_empty())
 }
 
+/// Puts `atoms` in the order a widget shows them in from right to left, the first at the right;
+/// the text egui cuts or wraps to the room, the first where none is marked
+/// (`egui-0.38.0/src/atomics/container_atom.rs`, `ContainerAtom::measure`), stays that one.
+pub(crate) fn from_right(atoms: &mut egui::Atoms<'_>) {
+    if !atoms.any_shrink() {
+        let first = atoms
+            .iter_mut()
+            .find(|atom| matches!(atom.kind, egui::AtomKind::Text(_)));
+        if let Some(text) = first {
+            text.shrink = true;
+        }
+    }
+    atoms.reverse();
+}
+
+/// `atoms` so that they stand together in the middle of a button wider than they are, and whether
+/// they are for a button without a gap of its own: egui has them at the side the layout of `ui`
+/// begins at (`egui-0.38.0/src/atomics/container_atom.rs`,
+/// `SizedContainerAtom::paint_at_with_selection`), the platform in the middle in every layout
+/// (kde-more.md K246). They then stand between two atoms that grow, egui's gaps atoms among them.
+/// Left as they are where the layout centres them, and where one of them grows.
+fn in_the_middle<'a>(ui: &egui::Ui, atoms: egui::Atoms<'a>) -> (egui::Atoms<'a>, bool) {
+    let centred = ui.layout().horizontal_align() == egui::Align::Center;
+    if centred || atoms.iter().any(|atom| atom.grow) {
+        return (atoms, false);
+    }
+    let mut middle = egui::Atoms::new(egui::Atom::grow());
+    for (at, atom) in atoms.into_iter().enumerate() {
+        if at > 0 {
+            middle.push_right(egui::Atom {
+                size: Some(egui::vec2(ui.spacing().icon_spacing, 0.0)),
+                ..Default::default()
+            });
+        }
+        middle.push_right(atom);
+    }
+    middle.push_right(egui::Atom::grow());
+    (middle, true)
+}
+
+/// Lays each text of `atoms`, a label in the style `label`, with the style's gap between its
+/// lines ([`text::gapped`]) and, where `even`, in a box of even width and height round all of
+/// them (`button.even_label_box`, kde-more.md K180), in a button at least `min_width` wide; a
+/// text wrapped or cut to the room there is, as egui does it
+/// (`egui-0.38.0/src/atomics/container_atom.rs`, `ContainerAtom::measure`), no wider than that
+/// room. A text given a size by the application keeps it.
+fn own_label(
+    ui: &egui::Ui,
+    atoms: &mut egui::Atoms<'_>,
+    min_width: f32,
+    (label, even): (&TextStyle, bool),
+) {
+    let is_text = |atom: &egui::Atom<'_>| {
+        matches!(atom.kind, egui::AtomKind::Text(_))
+            && atom.size.is_none()
+            && atom.max_size.x.is_infinite()
+    };
+    let font = text::button_font(ui.style());
+    let mode = ui.wrap_mode();
+    let extend = egui::TextWrapMode::Extend;
+    let shrinks = if mode == extend {
+        None
+    } else {
+        let own = atoms.iter().position(|atom| atom.shrink);
+        own.or_else(|| atoms.iter().position(is_text))
+    };
+    let mut used = scope::button_margin(ui.style(), &ui.visuals().widgets.inactive)
+        .sum()
+        .x;
+    for (at, atom) in atoms.iter().enumerate() {
+        if at > 0 {
+            used += ui.spacing().icon_spacing;
+        }
+        if shrinks.is_some() && shrinks != Some(at) {
+            let room = egui::Vec2::INFINITY;
+            let sized = atom
+                .clone()
+                .into_sized(ui, room, Some(extend), font.clone().into());
+            used += sized.size.x;
+        }
+    }
+    let room = ui.available_width().max(min_width) - used;
+    for (at, atom) in atoms.iter_mut().enumerate() {
+        if !is_text(atom) {
+            continue;
+        }
+        let egui::AtomKind::Text(words) = std::mem::take(&mut atom.kind) else {
+            continue;
+        };
+        let (mode, room) = if shrinks == Some(at) {
+            (mode, room)
+        } else {
+            (extend, f32::INFINITY)
+        };
+        let galley = words.into_galley(ui, Some(mode), room, font.clone());
+        let galley = text::gapped(galley, Some(label));
+        if even {
+            let size = galley.size();
+            let even = |length: f32| (0.5 * length).ceil() + (0.5 * length).ceil();
+            let width = even(size.x).min(room.max(size.x));
+            atom.size = Some(egui::vec2(width, even(size.y)));
+        }
+        atom.kind = egui::AtomKind::Text(galley.into());
+    }
+}
+
 impl egui::Widget for Button<'_> {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
         let Self {
@@ -302,6 +414,9 @@ impl egui::Widget for Button<'_> {
                         _ => reads::picture(image, grey.take(), &icon),
                     }
                 });
+                if r.context.direction == Direction::Rtl {
+                    from_right(&mut atoms);
+                }
                 let framed = filled_at_rest || changing;
                 let min_size = match rest.min_size[0].and_then(scope::length) {
                     Some(width) if kind != ButtonKind::Tool && shows_text(&atoms) => {
@@ -309,8 +424,17 @@ impl egui::Widget for Button<'_> {
                     }
                     _ => min_size,
                 };
+                let even =
+                    r.button.even_label_box == Some(true) && kind != ButtonKind::Tool && !small;
+                if even || text::line_gap(Some(&words)).is_some() {
+                    own_label(ui, &mut atoms, min_size.x, (&words, even));
+                }
+                let (atoms, gapless) = in_the_middle(ui, atoms);
                 let mut button = egui_button(atoms, kind, selected, framed, (small, min_size))
                     .image_tint_follows_text_color(image_tint_follows_icon_color && ink.is_none());
+                if gapless {
+                    button = button.gap(0.0);
+                }
                 if skips_tab {
                     button = button.sense(egui::Sense::CLICK);
                 }

@@ -160,6 +160,11 @@ pub(crate) fn show(
             "ui.toggle_value",
             "egui's own width, its label's and padding; button.body(NONE).min_size[0] is not applied",
         );
+        // The companion crate's, of two lines, whose box the theme can ask to be even
+        // (`button.even_label_box`).
+        demo::widget(reg, ui, Role::Button, normal, "button (two lines)", |ui| {
+            ui.add(ThemedButton::new("Two\nlines").min_size(min))
+        });
     });
 
     // The companion crate's tool buttons in two groups, the line between them the theme's.

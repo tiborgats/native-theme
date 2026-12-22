@@ -468,12 +468,16 @@ fn font_family_replaces_the_ui_family_wherever_it_stands() -> Result<(), String>
     let hovered = theme.button.label(ButtonQuery::new(WidgetState::HOVER));
     assert_eq!(&*hovered.family, "Patch Sans");
     assert_eq!(theme.typography.monospace, base.typography.monospace);
-    // Everything but the family stays, and the baseline offset, which belongs to the old face.
+    // Everything but the family stays, and what belongs to the old face goes: the baseline offset
+    // and the line gap.
     assert!(base.typography.body.centre_baseline.is_some());
     assert_eq!(theme.typography.body.centre_baseline, None);
+    assert!(base.typography.body.line_gap.is_some());
+    assert_eq!(theme.typography.body.line_gap, None);
     let mut expected = base.button.label(ButtonQuery::default());
     expected.family = Arc::from("Patch Sans");
     expected.centre_baseline = None;
+    expected.line_gap = None;
     assert_eq!(label, expected);
     // The same family again keeps it.
     let same = patched([ThemePatch::new().font_family(ui.clone())]);
@@ -515,6 +519,8 @@ fn font_family_clears_the_baseline_offset_of_a_text_in_the_body_family() -> Resu
         assert!(!before.stated.contains(TextStated::FAMILY));
         assert!(before.centre_baseline.is_some());
         assert_eq!(after.centre_baseline, None);
+        assert!(before.line_gap.is_some());
+        assert_eq!(after.line_gap, None);
     }
     // The same family again keeps it.
     let ui = base.typography.body.family.clone();
@@ -564,6 +570,26 @@ fn a_text_patch_restates_the_baseline_offset_after_its_weight() {
     assert_eq!(hovered(&restated).weight, 700);
     assert_eq!(hovered(&restated).centre_baseline, Some(4.25));
     assert_eq!(hovered(&restated).stated, hovered(&weight).stated);
+}
+
+/// A text patch's `line_gap` is applied as its `centre_baseline` is; a rule that restates it loses
+/// it where a new family replaces the face it belongs to (`TextStyle::line_gap`).
+#[test]
+fn a_text_patch_restates_the_line_gap_after_its_weight() {
+    let rule = |text: TextPatch| {
+        ThemePatch::new().button(ButtonRule::new().states(WidgetState::HOVER).label(text))
+    };
+    let hovered = |theme: &ResolvedTheme| theme.button.label(ButtonQuery::new(WidgetState::HOVER));
+    assert_eq!(
+        hovered(&patched([rule(TextPatch::new().weight(700))])).line_gap,
+        None
+    );
+    let restated = rule(TextPatch::new().weight(700).line_gap(-1.0));
+    let theme = patched([restated.clone()]);
+    assert_eq!(hovered(&theme).line_gap, Some(-1.0));
+    let inter = patched([restated, ThemePatch::new().font_family("Inter")]);
+    assert_eq!(&*hovered(&inter).family, "Inter");
+    assert_eq!(hovered(&inter).line_gap, None);
 }
 
 /// `fades` are read at the part's base: a patch built in code whose rule requires a state and
@@ -1493,6 +1519,44 @@ fn spacing_scale_leaves_a_control_s_own_sizes() {
     );
     assert!(base.spinner.icon_sizes.is_some());
     assert_eq!(theme.spinner.icon_sizes, base.spinner.icon_sizes);
+}
+
+/// `spacing_scale` leaves the year entry's padding, which holds its raised frame's lines, and the
+/// frame as they are; the box's margin is scaled as any part's and its corners follow
+/// `corner_scale`.
+#[test]
+fn spacing_scale_leaves_the_year_entry_s_frame() -> Result<(), String> {
+    let base = breeze().calendar;
+    let theme = patched([ThemePatch::new().spacing_scale(SCALE)]).calendar;
+    assert_ne!(base.year_popup.padding, Edges::ZERO);
+    assert_eq!(theme.year_popup, base.year_popup);
+    assert!(base.year_bevel.is_some());
+    assert_eq!(theme.year_bevel, base.year_bevel);
+    let margin = Edges::new(1.0, 2.0, 3.0, 4.0);
+    let stated = ThemePatch::new().widget_rules(
+        WidgetPatchMap::new().calendar(
+            CalendarPatch::new().year_popup(
+                PartPatch::new()
+                    .margin(margin)
+                    .corners(Corners::uniform(2.0)),
+            ),
+        ),
+    );
+    let scales = ThemePatch::new().corner_scale(SCALE).spacing_scale(SCALE);
+    let popup = patched([stated, scales]).calendar.year_popup;
+    assert_eq!(popup.margin, scaled_edges(margin));
+    assert_eq!(popup.padding, base.year_popup.padding);
+    assert_eq!(popup.corners, scaled(Corners::uniform(2.0), SCALE)?);
+    Ok(())
+}
+
+/// The layout's section gap is scaled with the others.
+#[test]
+fn spacing_scale_scales_the_section_gap() {
+    let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    let gap = breeze().layout.section_gap;
+    assert!(gap.is_some());
+    assert_eq!(theme.layout.section_gap, gap.map(|gap| gap * SCALE));
 }
 
 /// `spacing_scale` scales a menu heading's padding and gap, the arrow's column and the label's

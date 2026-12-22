@@ -1416,12 +1416,13 @@ fn retain_keeps_each_rule_s_own_properties() {
     assert_eq!(rules.props.len(), 6);
 }
 
-/// `TextProp::CentreBaseline` sets the offset and no stated bit; a weight prop alone clears it, one
-/// after the weight restates it.
+/// `TextProp::CentreBaseline` and `TextProp::LineGap` set the offset and the gap and no stated bit;
+/// a weight prop alone clears both, one after the weight restates each.
 #[test]
-fn a_centre_baseline_prop_restates_the_offset_a_weight_clears() {
+fn a_centre_baseline_and_a_line_gap_prop_restate_what_a_weight_clears() {
     let text = TextStyle {
         centre_baseline: Some(5.0),
+        line_gap: Some(3.0),
         ..TextStyle::default()
     };
     let rules: RuleSet<TextStyle, TextProp> = RuleBuilder::new(text)
@@ -1431,7 +1432,11 @@ fn a_centre_baseline_prop_restates_the_offset_a_weight_clears() {
         )
         .rule(
             RuleSelector::on(WidgetState::SELECTED),
-            [TextProp::Weight(700), TextProp::CentreBaseline(4.5)],
+            [
+                TextProp::Weight(700),
+                TextProp::CentreBaseline(4.5),
+                TextProp::LineGap(-1.0),
+            ],
         )
         .build();
     let at = |state: WidgetState| rules.eval(&StyleQuery::<()>::new(state));
@@ -1439,6 +1444,9 @@ fn a_centre_baseline_prop_restates_the_offset_a_weight_clears() {
     assert_eq!(at(WidgetState::HOVER).centre_baseline, None);
     let selected = at(WidgetState::SELECTED);
     assert_eq!(selected.centre_baseline, Some(4.5));
+    assert_eq!(at(WidgetState::NONE).line_gap, Some(3.0));
+    assert_eq!(at(WidgetState::HOVER).line_gap, None);
+    assert_eq!(selected.line_gap, Some(-1.0));
     assert_eq!(selected.stated, at(WidgetState::HOVER).stated);
 }
 

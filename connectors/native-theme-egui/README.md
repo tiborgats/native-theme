@@ -124,7 +124,7 @@ impl eframe::App for MyApp {
 
 fn install(ctx: &egui::Context) -> Result<(), Box<dyn std::error::Error>> {
     let theme = Theme::from_system_or_default();
-    let os = theme.context().clone();
+    let os = theme.context().clone().with_display_scale(ctx.pixels_per_point());
     let [light, light_inactive, dark, dark_inactive] = [
         os.clone().with_scheme(Scheme::Light),
         os.clone().with_scheme(Scheme::Light).with_window_active(false),
@@ -166,6 +166,37 @@ scheme the OS was in when it was read. To have egui follow the OS with
 and give it the OS's mode with `Builder::os_mode`: the plugin feeds it to egui
 where the integration reports no scheme (Linux). The builder also takes a font
 plan (`Builder::fonts`) and a `Builder::style_patch` applied after the mapping.
+
+### The window's scale
+
+`ThemeContext::with_display_scale` tells a theme the scale it is drawn at,
+physical pixels per egui point: `Context::pixels_per_point`, which eframe knows
+before it makes the application. kde-breeze reads it: where the system's font
+hinting is medium or full, Qt takes a font's ascent and descent in whole pixels
+at the scale 1 and at no other, so its lines are some a pixel lower or higher
+there. Without the scale the theme has the lines of the other scales. The
+connector resolves no theme of an application's, so the application resolves
+and installs its themes again when the scale changes, as when the window moves
+to another display:
+
+```rust,no_run
+use native_theme_egui::egui;
+
+struct MyApp {
+    display_scale: f32,
+}
+
+impl MyApp {
+    /// Called each pass, with the Quick start's `install`.
+    fn follow_scale(&mut self, ctx: &egui::Context, install: impl Fn(&egui::Context)) {
+        let scale = ctx.pixels_per_point();
+        if self.display_scale != scale {
+            self.display_scale = scale;
+            install(ctx);
+        }
+    }
+}
+```
 
 ### Bundled preset + palette
 
@@ -488,7 +519,7 @@ use native_theme_egui::native_theme::{Color, Scheme, Theme};
 
 fn install_customised(ctx: &egui::Context) -> Result<(), Box<dyn std::error::Error>> {
     let theme = Theme::from_system()?.with_accent(Color::from_hex("#ff6600")?);
-    let os = theme.context().clone();
+    let os = theme.context().clone().with_display_scale(ctx.pixels_per_point());
     let [light, light_inactive, dark, dark_inactive] = [
         os.clone().with_scheme(Scheme::Light),
         os.clone().with_scheme(Scheme::Light).with_window_active(false),
@@ -512,9 +543,9 @@ struct MyApp {
     watcher: Option<ThemeWatcher>,
 }
 
-fn rebuild() -> native_theme_egui::native_theme::Result<ThemeAtlas> {
+fn rebuild(display_scale: f32) -> native_theme_egui::native_theme::Result<ThemeAtlas> {
     let theme = Theme::from_system()?;
-    let os = theme.context().clone();
+    let os = theme.context().clone().with_display_scale(display_scale);
     let [light, light_inactive, dark, dark_inactive] = [
         os.clone().with_scheme(Scheme::Light),
         os.clone().with_scheme(Scheme::Light).with_window_active(false),
@@ -532,7 +563,9 @@ fn rebuild() -> native_theme_egui::native_theme::Result<ThemeAtlas> {
 
 impl MyApp {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        let watcher = ThemeWatcher::start(&cc.egui_ctx, rebuild).ok();
+        let ctx = cc.egui_ctx.clone();
+        let watcher =
+            ThemeWatcher::start(&cc.egui_ctx, move || rebuild(ctx.pixels_per_point())).ok();
         Self { watcher }
     }
 }
@@ -553,7 +586,8 @@ impl eframe::App for MyApp {
 `rebuild` runs on the watcher thread on every OS theme change and must build
 exactly what the application built at start-up, every builder input included;
 `ThemeWatcher::system_rebuild` is the ready-made one for an application with
-no fonts or style patch of its own. The watcher clears native-theme's
+no fonts or style patch of its own; it tells the themes no display scale (see
+"The window's scale"). The watcher clears native-theme's
 detection caches before each rebuild, wakes egui, keeps the installed atlas
 when a rebuild fails (its message in `last_error`), and stops when dropped.
 KDE Plasma, GNOME and Budgie, macOS and Windows are watched; where no

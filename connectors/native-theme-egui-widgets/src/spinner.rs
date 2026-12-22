@@ -66,6 +66,9 @@ const EGUI_STROKE: f32 = 3.0;
 /// loaders it installs (`egui_extras::install_image_loaders`), as for every icon of the
 /// connector.
 ///
+/// In a disabled `Ui` it is in `spinner.disabled_color` where the theme states one, its opacity
+/// that colour's alone; else egui fades it as everything there.
+///
 /// `spinner.min_diameter` is not read: the spinner offers no size of its own
 /// for it to bound.
 ///
@@ -186,15 +189,25 @@ struct Paint {
     icon_theme: Option<String>,
     reduce_motion: bool,
     fade: Option<Motion>,
+    /// The opacity of a disabled spinner, where the theme states its colour; every colour here is
+    /// that one then.
+    disabled: Option<f32>,
 }
 
 impl Paint {
-    /// What a spinner of the atlas installed in `ctx` draws, `text` egui's own text colour;
-    /// `None` with no atlas, or where a length of the theme's is not finite.
-    fn of(ctx: &egui::Context, text: egui::Color32) -> Option<Self> {
+    /// What a spinner of the atlas installed in `ctx` draws, `enabled` or not, `text` egui's own
+    /// text colour; `None` with no atlas, or where a length of the theme's is not finite.
+    fn of(ctx: &egui::Context, enabled: bool, text: egui::Color32) -> Option<Self> {
         let atlas = ThemeAtlas::from_ctx(ctx)?;
         let r = atlas.resolved(ctx)?;
-        let look = Look::of(r);
+        let mut look = Look::of(r);
+        let disabled = r.spinner.disabled_color.filter(|_| !enabled);
+        if let Some(color) = disabled {
+            let opaque = color.with_alpha(1.0);
+            look.fill_color = reads::to_color32(opaque);
+            look.text_color = Some(look.fill_color);
+            look.icon_colors.text = Some(opaque);
+        }
         let diameter = scope::length(look.diameter)?;
         let room = match r.spinner.room {
             Some(room) => Some(scope::length(room)?),
@@ -220,6 +233,7 @@ impl Paint {
             icon_theme: atlas.icon_theme(ctx.theme()).map(str::to_string),
             reduce_motion: atlas.accessibility().reduce_motion,
             fade: Motion::of(r, r.spinner.fade, "spinner.fade").ok().flatten(),
+            disabled: disabled.map(|color| color.a),
         })
     }
 
@@ -237,10 +251,18 @@ impl Paint {
 impl egui::Widget for Spinner {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
         let text = ui.visuals().text_color();
-        match Paint::of(ui.ctx(), text) {
+        match Paint::of(ui.ctx(), ui.is_enabled(), text) {
             Some(paint) => {
                 let fade = fade_id(ui, self.id_salt);
+                let under = crate::fade::outer_fade(ui);
                 scope::open(ui, Role::Spinner, true, |ui| {
+                    if let Some(opacity) = paint.disabled {
+                        // the colour's own opacity in place of egui's fade of a disabled `Ui`
+                        if let Some((_, before)) = under {
+                            ui.set_opacity(before);
+                        }
+                        ui.multiply_opacity(opacity);
+                    }
                     spinner_ui(ui, &paint, fade, self.running)
                 })
             }
@@ -440,12 +462,16 @@ impl Loaded {
     }
 }
 
-/// The picture `paint` draws of its icon set, the one a `Context` keeps (`icons::keep`): loaded
+/// The picture `paint` draws of its icon set, the one a `Context` keeps (`icons::keep`), a
+/// disabled spinner's in the theme's colour for it apart: loaded
 /// anew, in the place of the one kept, where that one was loaded for something else
 /// ([`Loaded::serves`]). A freedesktop document that sets no `color` of its own is loaded as it
 /// is: [`key`]'s tint gives it the text colour.
 fn loaded(ctx: &egui::Context, paint: &Paint) -> Arc<Loaded> {
-    let id = egui::Id::unique("native-theme-egui-widgets::spinner");
+    let id = egui::Id::unique((
+        "native-theme-egui-widgets::spinner",
+        paint.disabled.is_some(),
+    ));
     if let Some(found) = icons::kept::<Loaded>(ctx, id).filter(|kept| kept.serves(paint)) {
         return found;
     }
@@ -581,7 +607,7 @@ fn paint_arc(ui: &egui::Ui, rect: egui::Rect, paint: &Paint) {
     )
 ))]
 pub(crate) fn kept_picture(ctx: &egui::Context) -> std::sync::Weak<dyn std::any::Any> {
-    let found = Paint::of(ctx, egui::Color32::PLACEHOLDER).map(|paint| loaded(ctx, &paint));
+    let found = Paint::of(ctx, true, egui::Color32::PLACEHOLDER).map(|paint| loaded(ctx, &paint));
     match found {
         Some(found) => {
             let found: Arc<dyn std::any::Any> = found;
@@ -600,7 +626,7 @@ pub(crate) fn kept_picture(ctx: &egui::Context) -> std::sync::Weak<dyn std::any:
     )
 ))]
 pub(crate) fn kept_frames(ctx: &egui::Context) -> Vec<egui::load::Bytes> {
-    let Some(paint) = Paint::of(ctx, egui::Color32::PLACEHOLDER) else {
+    let Some(paint) = Paint::of(ctx, true, egui::Color32::PLACEHOLDER) else {
         return Vec::new();
     };
     loaded(ctx, &paint)

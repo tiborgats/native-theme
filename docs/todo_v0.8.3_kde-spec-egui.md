@@ -274,6 +274,9 @@ pass is built here; E3 and E19 use it.
 - An image in the button takes the state's icon colour as its tint where the application says it has one colour
   (`image_tint_follows_icon_color(true)`, off by default, as egui's own `image_tint_follows_text_color`) and the image has
   no tint of its own.
+- The box of the whole label, all its lines together, is made even each way where `button.even_label_box` is `true` (K180); its
+  lines lie `TextStyle::line_gap` apart (K175), as those of every label our widgets lay. From right to left the contents stand in
+  the other order, the first at the right (K246).
 
 *Tests:* push and tool button, on and off, at rest, hovered, pressed, focused and disabled, against the preset; Tab skips a tool
 button under `kde-breeze` and stops on it where nothing is stated. *Waits for:* E9. **M**
@@ -304,6 +307,9 @@ asks for a frame. The rest of the function stays. *Tests:* the text's and the ar
   when disabled); in a range slider the passed ones are those from the low to the high value. Where the theme states no fill there is no
   mark. A value outside the range or not finite is left out. Each side that has marks makes the slider taller by what they reach beyond
   the handle (K130: 3).
+
+*From right to left* (K246) both sliders are mirrored: the lowest value, the fill and the passed marks begin at the right, the
+label is at the left, Right lowers and Left raises; an upright slider stays as it is.
 
 *Decided:* our own range slider, assembled, not egui's overlaid, because `slider_core::paint_handle` takes the fill at rest from
 the rail's slot, and an opaque handle painted over it would still show egui's outline at its edge. Each handle is a response of
@@ -843,7 +849,8 @@ kinds is loaded in the theme's colours too (§3.4), its cache keyed by them.
 Where the theme has no such icon, the arc, in the same room. Its stroke is `spinner.stroke_width` where
 `states(SpinnerStrokeWidth)` is `true`; else our arc with egui's own stroke width, 3.0 (egui 0.38.0 `widgets/spinner.rs`), at `spinner.diameter`;
 it holds still under reduced motion, which egui's `Spinner` does not.
-`spinner.min_diameter` stays unread, as the widget offers no size it could bound.
+`spinner.min_diameter` stays unread, as the widget offers no size it could bound. In a disabled `Ui` it is drawn in
+`spinner.disabled_color` in place of egui's fade (K244).
 
 *Its fade* (K68, `spinner.fade`): the spinner fades in from 0 over the fade when it first appears; the new
 `Spinner::running(false)` while it is still shown takes it back to 0 over the same fade and keeps its room; where the
@@ -868,7 +875,7 @@ model's other parts, as K187 measured it:
 | of the calendar | drawn as |
 |---|---|
 | the navigation row above the grid: year back, month back, [6] month, year, [6] month forward, year forward, centred | flat tool buttons (E4); the four arrows icons of 16 px by name, `arrow-left-double`, `arrow-left`, `arrow-right`, `arrow-right-double`, through E16's crate-private `IconProvider`, swapped right to left; where the theme lacks a name or the set is not a freedesktop one, the month buttons draw `marks.arrow` and the year buttons are not shown |
-| the month and the year | flat tool buttons in `calendar.title`'s text (unstated: the body text). The month opens E3's menu of the twelve names over the button, the current month the active row; choosing one keeps the day, cut to the month's last. The year is checkable; checked, a popup in `Surface::Menu`'s frame below it holds one number field with the year selected; Enter takes a year `jiff` holds, Escape or a click outside leaves |
+| the month and the year | flat tool buttons in `calendar.title`'s text (unstated: the body text). The month opens E3's menu of the twelve names over the button, the current month the active row; choosing one keeps the day, cut to the month's last. The year is checkable; checked, a popup below it holds one number field with the year selected, in the raised box of `calendar.year_popup`, `year_bevel` and `year_field_chars` (K241; unstated: in `Surface::Menu`'s frame); Enter takes a year `jiff` holds, Escape or a click outside leaves |
 | the names of the days | **bold** in `colors.window.foreground` on `colors.window.background`, over a 1 px line in `colors.view.foreground` in the row's last pixel row; the free days' names in `calendar.holiday` |
 | a day | a cell of 7 x 7 on `colors.view.background`, `list.item_label`, centred |
 | a day under the pointer, the chosen day | `list.highlight` at `HOVER` and at `SELECTED` with `list.item_label(SELECTED)`, asked without `UNFOCUSED_VIEW` whether the grid has the focus or not, `calendar.highlight_margin` inside the cell (unstated: `list.highlight`'s margin) |
@@ -933,7 +940,8 @@ fill and turns an arc at its end.
 `RectShape::with_texture`: a picture of two bands, each as wide as the field says, tiled with `TextureOptions::NEAREST_REPEAT`,
 its `uv` moved by one pair per `progress_bar.indeterminate_period_ms` (800), in the reading direction of the theme
 (`context.direction`); without a period, or with one of 0 (noted), the bands stand still. epaint rounds the bar's ends by itself.
-The first band takes the fill of `progress_bar.fill(INDETERMINATE)`; the second the field's `color`. The track and its line
+The first band takes the fill of `progress_bar.fill(INDETERMINATE)`; the second the field's `color`, in a disabled bar
+the fill at `DISABLED` too and `disabled_color` (K223). The track and its line
 are painted first, the bands over the whole bar (K56), then the line `progress_bar.fill(INDETERMINATE)` states; kde-breeze
 states none. Without the field it is egui's own animated bar at 0, `egui::ProgressBar::new(0.0).animate(true)`, with its
 accessibility value cleared. Reduced motion stops either (§2.5).

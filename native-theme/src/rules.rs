@@ -89,6 +89,8 @@ pub enum TextProp {
     /// (which clears it) where the metrics of the face it names are measured;
     /// it has no `stated` bit.
     CentreBaseline(f32),
+    /// `line_gap`, restated as `centre_baseline` is; it has no `stated` bit.
+    LineGap(f32),
 }
 
 /// One property of an [`IconStyle`], as a rule states it.
@@ -989,9 +991,14 @@ fn apply_text(style: &mut TextStyle, prop: &TextProp, mark: StateMark) {
             style.centre_baseline = Some(*v);
             TextStated::default()
         }
+        TextProp::LineGap(v) => {
+            style.line_gap = Some(*v);
+            TextStated::default()
+        }
     };
     if bits.intersects(FACE_PROPS) {
         style.centre_baseline = None;
+        style.line_gap = None;
     }
     style.stated |= bits;
     style.from_state = match mark {

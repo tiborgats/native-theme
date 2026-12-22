@@ -161,7 +161,9 @@ impl ThemeWatcher {
     /// that reads with it again: `invalidate_caches()`, then `from_system_with_preset(preset)`
     /// and [`ThemeAtlas::builder`]. An application with fonts or a
     /// [`Builder::style_patch`](crate::Builder::style_patch) of its own, which this
-    /// rebuild drops, adds them to that builder in its closure.
+    /// rebuild drops, adds them to that builder in its closure; so does one that tells its
+    /// themes the window's scale (`native_theme::ThemeContext::with_display_scale`), which
+    /// this rebuild does not know.
     ///
     /// # Errors
     /// [`RebuildError::Theme`] with `native_theme::Theme::from_system`'s error, and

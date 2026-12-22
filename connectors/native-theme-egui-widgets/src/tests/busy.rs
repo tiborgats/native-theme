@@ -153,6 +153,56 @@ fn the_bands_are_the_stated_width_at_1_and_2_pixels_per_point() -> TestResult {
     Ok(())
 }
 
+/// K223: a disabled busy bar is in the disabled fill and the stripes' `disabled_color`, under
+/// kde-breeze one colour over its length, and an enabled one beside it keeps its bands.
+#[test]
+fn a_disabled_busy_bar_is_in_its_own_colours() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let stripes = r.progress_bar.indeterminate_stripes.ok_or("no stripes")?;
+    let state = WidgetState::INDETERMINATE | WidgetState::DISABLED;
+    let home = "progress_bar.fill(INDETERMINATE).fill";
+    let fill = native_theme_egui::fill_of(&r.progress_bar.fill(state), home)?.ok_or("no fill")?;
+    let second = stripes.disabled_color.ok_or("no disabled colour")?;
+    assert_eq!(native_theme_egui::to_color32(second), fill, "one colour");
+    assert_ne!(native_theme_egui::to_color32(stripes.color), fill);
+    let bare = theme.clone().with_transform(|r| {
+        if let Some(stripes) = &mut r.progress_bar.indeterminate_stripes {
+            stripes.disabled_color = None;
+        }
+    });
+    for (theme, want) in [
+        (&theme, second),
+        // where it is unstated, the enabled bar's
+        (&bare, stripes.color),
+    ] {
+        let ctx = installed_still(theme);
+        let mut images = Vec::new();
+        for _ in 0..3 {
+            let mut out = ctx.run_ui(at(0.0), |ui| {
+                let _ = busy(ui);
+                ui.add_enabled_ui(false, busy);
+            });
+            let set = std::mem::take(&mut out.textures_delta.set);
+            images.extend(set.into_values().flatten().filter_map(|delta| {
+                let egui::ImageData::Color(image) = delta.image;
+                (image.resolution()[1] == 1).then_some(image)
+            }));
+            out.textures_delta.clear();
+        }
+        assert_eq!(images.len(), 2, "each bar's bands are loaded once");
+        let disabled = images
+            .iter()
+            .find(|image| image.pixels().first() == Some(&fill))
+            .ok_or("no disabled bands")?;
+        let (a, b) = disabled.pixels().split_at(disabled.width() / 2);
+        assert!(a.iter().all(|p| *p == fill));
+        let want = native_theme_egui::to_color32(want);
+        assert!(b.iter().all(|p| *p == want), "{b:?}");
+    }
+    Ok(())
+}
+
 /// Under reduced motion, and under none, the bands stand still at phase 0 and ask for no
 /// repaint; with full motion they ask for the pass at which they next move by one texel: a pair
 /// of bands, twice the stated width in physical pixels at one pixel per point, passes in the

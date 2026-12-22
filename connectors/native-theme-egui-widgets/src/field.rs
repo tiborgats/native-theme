@@ -20,11 +20,23 @@ pub(crate) struct Field {
     /// The room kept for a column of arrows, from the trailing edge of the frame; the field's
     /// own padding where less.
     pub(crate) trailing: f32,
+    /// What it stands in instead of `input.field`'s frame.
+    pub(crate) bare: Option<Bare>,
+}
+
+/// The ground of a field without a frame of its own.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Bare {
+    pub(crate) frame: egui::Frame,
+    /// Its least height with the frame.
+    pub(crate) height: f32,
 }
 
 impl Field {
     /// The field of `text`, as high as `input.field(NONE).min_size[1]`, the text centred in the
-    /// height at the leading side; a line the theme states on some sides only is painted over
+    /// height at the left, from right to left too: a field's text goes by its own direction, not
+    /// the window's (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K246), which egui does
+    /// not tell; a line the theme states on some sides only is painted over
     /// the frame (`connector::paint_edges`), and `over` then draws on the field in its scope,
     /// given its response and its text's place. With the response, the width at which the longest
     /// of `also` fits, or the text it shows where there is none.
@@ -39,11 +51,15 @@ impl Field {
         let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
         let rtl = r.is_some_and(|r| r.context.direction == Direction::Rtl);
         scope::open(ui, Role::Input, self.enabled, |ui| {
-            let own = r.and_then(|r| input_frame(ui, self.id, r).ok());
+            let bare = self.bare;
+            let own = r
+                .filter(|_| bare.is_none())
+                .and_then(|r| input_frame(ui, self.id, r).ok());
             let least = r
                 .and_then(|r| r.input.field(WidgetState::NONE).min_size[1])
                 .and_then(scope::length)
                 .unwrap_or(ui.spacing().interact_size.y);
+            let least = bare.map_or(least, |bare| bare.height);
             // the field's own line, where it states one beside the body's (K174)
             if let Some(line) = r.and_then(|r| text::line_height(&r.input.text(WidgetState::NONE)))
             {
@@ -51,7 +67,9 @@ impl Field {
                 let row = ui.fonts_mut(|fonts| fonts.row_height(&font));
                 ui.spacing_mut().extra_text_line_spacing = line - row;
             }
-            let mut frame = own.unwrap_or_else(|| stock_frame(ui, self.id));
+            let mut frame = own
+                .or(bare.map(|bare| bare.frame))
+                .unwrap_or_else(|| stock_frame(ui, self.id));
             let total = frame.total_margin();
             // whole pixels as egui's margins are
             let column = self.trailing.ceil();
@@ -82,16 +100,11 @@ impl Field {
                 .fold(0.0, f32::max);
             let fits = words + frame.total_margin().sum().x;
             let width = self.width.unwrap_or(fits);
-            let align = if rtl {
-                egui::Align2::RIGHT_CENTER
-            } else {
-                egui::Align2::LEFT_CENTER
-            };
             let edit = egui::TextEdit::singleline(text)
                 .id(self.id)
                 .desired_width(width)
                 .min_size(egui::vec2(width, least))
-                .align(align)
+                .align(egui::Align2::LEFT_CENTER)
                 .frame(frame);
             let first = next_shape(ui);
             let out = edit.show(ui);
@@ -166,6 +179,7 @@ pub(crate) fn single_line(
         width: Some(width),
         enabled: true,
         trailing: 0.0,
+        bare: None,
     };
     field.show(ui, text, &[], |_, _, _| {})
 }

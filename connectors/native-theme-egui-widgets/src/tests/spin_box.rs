@@ -42,6 +42,11 @@ impl Number {
         self.changed = response.changed();
     }
 
+    /// A pass in which the application does not show it.
+    fn hidden(&mut self, input: egui::RawInput) {
+        self.out = pass(&self.ctx, input, |_| ());
+    }
+
     fn arrow(&self, name: &str) -> Result<egui::Rect, String> {
         let response = self.ctx.read_response(self.id.with(name));
         response.map(|r| r.rect).ok_or(format!("no arrow {name}"))
@@ -196,6 +201,399 @@ fn an_arrow_steps_at_the_press_and_stops_at_the_bound() -> TestResult {
     number.frame(pointer(down, true));
     assert_eq!(number.value, 99.0);
     Ok(())
+}
+
+/// The passes at `ms` milliseconds after 10 s, in which `events` come.
+fn after(ms: f64, events: Vec<egui::Event>) -> egui::RawInput {
+    egui::RawInput {
+        events,
+        ..at(10.0 + ms / 1000.0)
+    }
+}
+
+/// The primary button at `pos`, going down or up.
+fn button(pos: egui::Pos2, pressed: bool) -> egui::Event {
+    egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    }
+}
+
+/// A spin box at 50 under `theme`, the pointer over its arrow `name`.
+fn over(theme: &NtTheme, name: &str) -> Result<(Number, egui::Pos2), String> {
+    let mut number = Number::of(installed_still(theme), 50.0);
+    let at = number.arrow(name)?.center();
+    number.frame(after(-100.0, vec![egui::Event::PointerMoved(at)]));
+    number.frame(after(-50.0, vec![]));
+    Ok((number, at))
+}
+
+/// What the cursor of the field has selected.
+fn selected(number: &Number) -> Option<std::ops::Range<usize>> {
+    let state = egui::text_edit::TextEditState::load(&number.ctx, number.id)?;
+    let range = state.cursor.char_range()?;
+    Some(range.as_sorted_char_range()).map(|r| r.start.0..r.end.0)
+}
+
+/// K243: an arrow held steps at the press, `timings.spin_repeat_delay_ms` later, and then each
+/// `spin_repeat_interval_ms`, at which a pass is asked for; it stops at the release.
+#[test]
+fn a_held_arrow_repeats() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let timings = light(&theme).timings;
+    assert_eq!(timings.spin_repeat_delay_ms, Some(500));
+    assert_eq!(timings.spin_repeat_interval_ms, Some(150));
+    for (name, by) in [("up", 1.0), ("down", -1.0)] {
+        let (mut number, at) = over(&theme, name)?;
+        number.frame(after(0.0, vec![button(at, true)]));
+        assert_eq!(number.value, 50.0 + by, "at the press");
+        for (ms, steps) in [
+            (499.0, 1.0),
+            (501.0, 2.0),
+            (649.0, 2.0),
+            (651.0, 3.0),
+            (801.0, 4.0),
+            (951.0, 5.0),
+        ] {
+            number.frame(after(ms, vec![]));
+            assert_eq!(number.value, 50.0 + by * steps, "{name} at {ms}");
+        }
+        // the passes a change asks for at once
+        number.frame(after(980.0, vec![]));
+        number.frame(after(990.0, vec![]));
+        number.frame(after(1000.0, vec![]));
+        let wait = number.out.viewport_output.values().map(|v| v.repaint_delay);
+        let wait = wait.min().ok_or("no viewport")?.as_secs_f64();
+        // egui asks a predicted frame earlier
+        assert!(wait > 0.08 && wait < 0.101, "the next step in {wait}");
+        number.frame(after(1050.0, vec![button(at, false)]));
+        number.frame(after(2000.0, vec![]));
+        assert_eq!(number.value, 50.0 + by * 5.0, "released");
+    }
+    Ok(())
+}
+
+/// A pass that comes late steps once, not for all it missed.
+#[test]
+fn a_late_pass_steps_once() -> TestResult {
+    let (mut number, at) = over(&NtTheme::preset(Preset::KdeBreeze), "up")?;
+    number.frame(after(0.0, vec![button(at, true)]));
+    number.frame(after(5000.0, vec![]));
+    assert_eq!(number.value, 52.0);
+    number.frame(after(5149.0, vec![]));
+    assert_eq!(number.value, 52.0);
+    number.frame(after(5151.0, vec![]));
+    assert_eq!(number.value, 53.0);
+    Ok(())
+}
+
+/// Off the arrow the repeat stops for good; over to the other arrow the steps go its way, after
+/// the whole delay again; at the range's end there is none.
+#[test]
+fn a_held_arrow_follows_the_pointer() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let go = egui::Event::PointerMoved;
+    let (mut number, up) = over(&theme, "up")?;
+    let down = number.arrow("down")?.center();
+    number.frame(after(0.0, vec![button(up, true)]));
+    number.frame(after(501.0, vec![]));
+    assert_eq!(number.value, 52.0);
+    number.frame(after(510.0, vec![go(down)]));
+    assert_eq!(number.value, 51.0, "over to the other arrow");
+    number.frame(after(1009.0, vec![]));
+    assert_eq!(number.value, 51.0);
+    number.frame(after(1011.0, vec![]));
+    number.frame(after(1162.0, vec![]));
+    assert_eq!(number.value, 49.0);
+    let beside = egui::pos2(number.field.left() + 10.0, down.y);
+    number.frame(after(1170.0, vec![go(beside)]));
+    number.frame(after(1180.0, vec![go(down)]));
+    for ms in [1400.0, 1900.0, 2500.0] {
+        number.frame(after(ms, vec![]));
+        assert_eq!(number.value, 49.0, "it left the arrow");
+    }
+    let mut number = Number::of(installed_still(&theme), 99.0);
+    number.frame(after(-50.0, vec![go(up)]));
+    number.frame(after(0.0, vec![button(up, true)]));
+    for ms in [501.0, 652.0, 803.0] {
+        number.frame(after(ms, vec![]));
+        assert_eq!(number.value, 100.0);
+    }
+    Ok(())
+}
+
+/// With Ctrl a press and each repeat are ten steps; without the times a held arrow steps once.
+#[test]
+fn a_held_arrow_with_ctrl_and_one_without_times() -> TestResult {
+    let (mut number, at) = over(&NtTheme::preset(Preset::KdeBreeze), "up")?;
+    let ctrl = egui::Event::ModifiersChanged(egui::Modifiers::CTRL);
+    number.frame(after(0.0, vec![ctrl, button(at, true)]));
+    assert_eq!(number.value, 60.0);
+    number.frame(after(501.0, vec![]));
+    assert_eq!(number.value, 70.0);
+
+    let theme = NtTheme::preset(Preset::Adwaita);
+    assert_eq!(
+        light(&theme).timings.spin_repeat_delay_ms,
+        None,
+        "the premise"
+    );
+    let (mut number, at) = over(&theme, "up")?;
+    number.frame(after(0.0, vec![button(at, true)]));
+    for ms in [501.0, 2000.0, 9000.0] {
+        number.frame(after(ms, vec![]));
+        assert_eq!(number.value, 51.0);
+    }
+    Ok(())
+}
+
+/// A step, by an arrow, a key or the wheel, selects the whole number; a press on the arrow at the
+/// range's end gives the focus and selects nothing.
+#[test]
+fn a_step_selects_the_number() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let (mut number, at) = over(&theme, "up")?;
+    number.frame(after(0.0, vec![button(at, true)]));
+    number.frame(after(10.0, vec![button(at, false)]));
+    number.frame(after(20.0, vec![]));
+    assert_eq!(selected(&number), Some(0..2), "an arrow");
+    crate::field::cursor_at_end(&number.ctx, number.id, "51");
+    number.frame(after(30.0, pressed(egui::Key::ArrowDown).events));
+    assert_eq!(
+        (number.value, selected(&number)),
+        (50.0, Some(0..2)),
+        "Down"
+    );
+    crate::field::cursor_at_end(&number.ctx, number.id, "50");
+    number.frame(after(40.0, vec![wheel(1.0)]));
+    number.frame(after(50.0, vec![]));
+    assert_eq!(
+        (number.value, selected(&number)),
+        (51.0, Some(0..2)),
+        "the wheel"
+    );
+
+    let mut number = Number::of(installed_still(&theme), 100.0);
+    number.frame(after(-50.0, vec![egui::Event::PointerMoved(at)]));
+    number.frame(after(0.0, vec![button(at, true)]));
+    number.frame(after(10.0, vec![button(at, false)]));
+    assert!(number.ctx.memory(|m| m.has_focus(number.id)));
+    let nothing = selected(&number).is_none_or(|range| range.is_empty());
+    assert!(nothing, "{:?}", selected(&number));
+    Ok(())
+}
+
+/// A press and its release in one pass are a step, as in two, and leave the number selected in
+/// the focused field; at the range's end they are the focus alone.
+#[test]
+fn a_press_and_its_release_in_one_pass_step_once() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    for (name, to) in [("up", 51.0), ("down", 49.0)] {
+        let (mut number, at) = over(&theme, name)?;
+        number.frame(after(0.0, vec![button(at, true), button(at, false)]));
+        assert_eq!((number.value, number.changed), (to, true), "{name}");
+        for ms in [10.0, 600.0, 1200.0] {
+            number.frame(after(ms, vec![]));
+            assert_eq!(number.value, to, "{name} at {ms}");
+        }
+        assert!(number.ctx.memory(|m| m.has_focus(number.id)), "{name}");
+        assert_eq!(selected(&number), Some(0..2), "{name}");
+        // a press that follows is one more, let go in the same pass or in the next
+        number.frame(after(1300.0, vec![button(at, true), button(at, false)]));
+        let one = to - 50.0;
+        assert_eq!(number.value, to + one, "{name}");
+        number.frame(after(1400.0, vec![button(at, true)]));
+        number.frame(after(1410.0, vec![button(at, false)]));
+        assert_eq!(number.value, to + one + one, "{name}");
+    }
+    let (mut number, at) = over(&theme, "up")?;
+    let ctrl = egui::Event::ModifiersChanged(egui::Modifiers::CTRL);
+    number.frame(after(0.0, vec![ctrl, button(at, true), button(at, false)]));
+    assert_eq!(number.value, 60.0, "with Ctrl");
+
+    let mut number = Number::of(installed_still(&theme), 100.0);
+    number.frame(after(-50.0, vec![egui::Event::PointerMoved(at)]));
+    number.frame(after(0.0, vec![button(at, true), button(at, false)]));
+    number.frame(after(10.0, vec![]));
+    assert_eq!(number.value, 100.0);
+    assert!(number.ctx.memory(|m| m.has_focus(number.id)));
+    Ok(())
+}
+
+/// What an arrow held and the wheel left behind ends with the field: shown again after a pass
+/// without it, it takes no step, no focus and no turn of the wheel.
+#[test]
+fn a_field_shown_again_begins_anew() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    for let_go in [true, false] {
+        let (mut number, at) = over(&theme, "up")?;
+        number.frame(after(0.0, vec![button(at, true)]));
+        assert_eq!(number.value, 51.0);
+        number.hidden(after(10.0, vec![]));
+        let release = if let_go {
+            vec![button(at, false)]
+        } else {
+            vec![]
+        };
+        number.hidden(after(20.0, release));
+        crate::field::cursor_at_end(&number.ctx, number.id, "51");
+        for ms in [700.0, 1400.0] {
+            number.frame(after(ms, vec![]));
+            assert_eq!(number.value, 51.0, "{let_go}, at {ms}");
+            if let_go {
+                let focused = number.ctx.memory(|m| m.has_focus(number.id));
+                assert!(!focused, "at {ms}");
+                assert_eq!(selected(&number), Some(2..2), "at {ms}");
+            }
+            // still down, the press is a drag in egui's own field, which takes the focus by it
+        }
+    }
+
+    let (mut number, at) = over(&theme, "up")?;
+    number.frame(after(0.0, vec![wheel(0.5)]));
+    number.hidden(after(10.0, vec![]));
+    let aside = at + egui::vec2(0.0, 300.0);
+    let turn = vec![egui::Event::PointerMoved(aside), wheel(1.0)];
+    number.hidden(after(1000.0, turn));
+    number.frame(after(1010.0, vec![]));
+    let left = number.ctx.input(|i| i.smooth_scroll_delta.y);
+    assert!(left > 0.0, "the page's own turn: {left}");
+    number.frame(after(3000.0, vec![egui::Event::PointerMoved(at)]));
+    number.frame(after(3010.0, vec![wheel(0.5)]));
+    assert_eq!(number.value, 50.0, "half a notch before it was hidden");
+    Ok(())
+}
+
+/// `notches` of the wheel, up where positive.
+fn wheel(notches: f32) -> egui::Event {
+    egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, notches),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: egui::Modifiers::NONE,
+    }
+}
+
+/// K243: a notch of the wheel over the field is a step, without the focus too, which it then
+/// has; several notches are several steps, and the parts of one add up.
+#[test]
+fn the_wheel_steps_by_whole_notches() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    assert_eq!(light(&theme).input.wheel_steps, Some(true));
+    let mut time = 0.0;
+    let mut turn = |number: &mut Number, events: Vec<egui::Event>| {
+        time += 1600.0;
+        number.frame(after(time, events));
+        number.value
+    };
+    let fresh = || -> Result<Number, String> {
+        let mut number = Number::of(installed_still(&theme), 50.0);
+        // over the text, not the arrows
+        let at = number.field.left_center() + egui::vec2(20.0, 0.0);
+        number.frame(after(-50.0, vec![egui::Event::PointerMoved(at)]));
+        Ok(number)
+    };
+    let mut number = fresh()?;
+    assert!(!number.ctx.memory(|m| m.has_focus(number.id)));
+    assert_eq!(turn(&mut number, vec![wheel(1.0)]), 51.0);
+    assert!(number.changed && number.ctx.memory(|m| m.has_focus(number.id)));
+    assert_eq!(turn(&mut number, vec![wheel(-3.0)]), 48.0);
+    assert_eq!(turn(&mut number, vec![wheel(1.0), wheel(1.0)]), 50.0);
+    // 15 of a notch's 120
+    for part in 1..=16 {
+        let value = turn(&mut number, vec![wheel(0.125)]);
+        let want = 50.0 + f64::from(part / 8);
+        assert_eq!(value, want, "part {part}");
+    }
+    let mut number = fresh()?;
+    for (part, want) in [(0.5, 50.0), (-0.5, 50.0), (0.5, 50.0), (0.5, 51.0)] {
+        assert_eq!(turn(&mut number, vec![wheel(part)]), want);
+    }
+    // a touch pad's points are parts of a notch too
+    let points = |y: f32| egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, y),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Trackpad,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let notch = number.ctx.options(|o| o.input_options.line_scroll_speed);
+    assert_eq!(turn(&mut number, vec![points(0.5 * notch)]), 51.0);
+    assert_eq!(turn(&mut number, vec![points(0.5 * notch)]), 52.0);
+    let sideways = egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(2.0, 0.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: egui::Modifiers::NONE,
+    };
+    assert_eq!(turn(&mut number, vec![sideways]), 52.0);
+    let ten = egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, 1.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: egui::Modifiers::CTRL,
+    };
+    assert_eq!(turn(&mut number, vec![ten]), 62.0, "with Ctrl");
+    Ok(())
+}
+
+/// The wheel over the field stays its own, at the range's end too, and scrolls nothing round it;
+/// a disabled field, one whose theme does not state `input.wheel_steps`, and the page beside it
+/// leave it to the page.
+#[test]
+fn the_wheel_is_taken_from_the_page() {
+    let kde = NtTheme::preset(Preset::KdeBreeze);
+    let adwaita = NtTheme::preset(Preset::Adwaita);
+    assert_eq!(light(&adwaita).input.wheel_steps, None, "the premise");
+    for (theme, enabled, on_it, start, takes) in [
+        (&kde, true, true, 5.0, true),
+        (&kde, true, true, 0.0, true),
+        (&kde, false, true, 5.0, false),
+        (&kde, true, false, 5.0, false),
+        (&adwaita, true, true, 5.0, false),
+    ] {
+        let ctx = installed_still(theme);
+        let mut value = start;
+        let mut place = egui::Rect::NOTHING;
+        let mut show = |input: egui::RawInput| {
+            let mut offset = 0.0;
+            let _ = pass(&ctx, input, |ui| {
+                let area = egui::ScrollArea::vertical().max_height(100.0);
+                let out = area.show(ui, |ui| {
+                    ui.add_space(20.0);
+                    let field = SpinBox::new(&mut value, 0.0..=9.0).enabled(enabled);
+                    place = ui.add(field).rect;
+                    ui.add_space(900.0);
+                });
+                offset = out.state.clamped_offset().y;
+            });
+            (offset, place)
+        };
+        let (_, field) = show(after(0.0, vec![]));
+        let pointer = if on_it {
+            field.center()
+        } else {
+            egui::pos2(field.center().x, 10.0)
+        };
+        let _ = show(after(10.0, vec![egui::Event::PointerMoved(pointer)]));
+        let _ = show(after(20.0, vec![wheel(-1.0)]));
+        let mut offset = 0.0;
+        for step in 1..20 {
+            (offset, _) = show(after(20.0 + 16.0 * f64::from(step), vec![]));
+        }
+        assert_eq!(
+            offset == 0.0,
+            takes,
+            "{enabled}, {on_it}, {start}: {offset}"
+        );
+        let stepped = if takes { 1.0_f64.min(start) } else { 0.0 };
+        assert_eq!(value, start - stepped, "{enabled}, {on_it}");
+    }
 }
 
 #[test]
