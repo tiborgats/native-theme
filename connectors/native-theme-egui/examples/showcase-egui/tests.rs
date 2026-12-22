@@ -11739,6 +11739,42 @@ fn unscoped_ring(r: &native_theme::ResolvedTheme) -> Result<native_theme::FocusI
         .ok_or_else(|| "button.body(FOCUS_VISIBLE) states no ring".to_owned())
 }
 
+/// The focus after a Tab of a walk that has `seen` the focus on those widgets: where it came
+/// back to one of them, a view that keeps Tab holds it (the Basic table, kde-more.md K271 (5),
+/// K274), and egui's own move to the next widget, which no key makes there, asked at the start
+/// of a pass (egui forgets one asked between passes), passes over the view's other widgets, each
+/// move settled in `steps` passes; the walk's error where that finds no widget it has not seen.
+fn past_kept_tab(
+    harness: &mut Harness<'static, App>,
+    seen: &[Option<egui::Id>],
+    steps: usize,
+) -> Option<egui::Id> {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let mut focused = harness.ctx.memory(|m| m.focused());
+    if !seen.contains(&focused) {
+        return focused;
+    }
+    let ask = std::sync::Arc::new(AtomicBool::new(false));
+    let asked = std::sync::Arc::clone(&ask);
+    harness.ctx.on_begin_pass(
+        "past a view that keeps Tab",
+        std::sync::Arc::new(move |ui: &mut egui::Ui| {
+            if asked.swap(false, Ordering::Relaxed) {
+                ui.memory_mut(|m| m.move_focus(egui::FocusDirection::Next));
+            }
+        }),
+    );
+    for _ in 0..seen.len() {
+        if !seen.contains(&focused) {
+            break;
+        }
+        ask.store(true, Ordering::Relaxed);
+        harness.run_steps(steps);
+        focused = harness.ctx.memory(|m| m.focused());
+    }
+    focused
+}
+
 /// Tab pressed until the node labelled `label` has the focus, a focus that followed a key
 /// (`native_theme_egui::focus_by_key`). An error where the focus comes back to a place it was
 /// before without it.
@@ -11750,7 +11786,7 @@ fn tab_to_label(harness: &mut Harness<'static, App>, label: &str) -> Result<(), 
         if harness.query_all_by_label(label).any(|n| n.is_focused()) {
             return Ok(());
         }
-        let focused = harness.ctx.memory(|m| m.focused());
+        let focused = past_kept_tab(harness, &seen, 3);
         if seen.contains(&focused) {
             return Err(format!(
                 "{label}: {} Tab presses, then {focused:?} has the focus again",
@@ -11768,7 +11804,7 @@ fn tab_to(harness: &mut Harness<'static, App>, kind: &str) -> Result<egui::Rect,
     let id = loop {
         harness.key_press(egui::Key::Tab);
         harness.run_steps(SETTLE);
-        let focused = harness.ctx.memory(|m| m.focused());
+        let focused = past_kept_tab(harness, &seen, SETTLE);
         if let Some(record) = harness
             .state()
             .registry
