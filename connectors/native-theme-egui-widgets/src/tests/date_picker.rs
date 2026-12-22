@@ -511,9 +511,9 @@ fn the_year_opens_in_a_raised_box() -> TestResult {
             let x = ctx.fonts_mut(|fonts| fonts.glyph_width(&font, 'x')).round();
             assert!((field.width() - 17.0 * x - 12.0).abs() < 0.1, "{field:?}");
             let line = r.input.text_box_height.ok_or("no text box")?;
-            // egui's line box is whole pixels high
+            // K241: 28 at every scale, egui's line box rounded down to a whole device pixel
             let over = field.height() - line - 10.0;
-            assert!((-0.01..1.0 / ppp).contains(&over), "{field:?} at {ppp}");
+            assert!(over.abs() < 0.01, "{field:?} at {ppp}");
 
             let bevel = r.calendar.year_bevel.ok_or("no bevel")?;
             let [light, mid, dark] = [bevel.light, bevel.mid, bevel.dark].map(to_color32);

@@ -67,6 +67,16 @@ impl Field {
                 let row = ui.fonts_mut(|fonts| fonts.row_height(&font));
                 ui.spacing_mut().extra_text_line_spacing = line - row;
             }
+            // a bare field's line box down to a whole device pixel, where egui would round it up
+            // past the stated height; `placed` puts the text on its row
+            if bare.is_some() {
+                let font = egui::TextStyle::Body.resolve(ui.style());
+                let row = ui.fonts_mut(|fonts| fonts.row_height(&font));
+                let ppp = ui.pixels_per_point();
+                let spacing = &mut ui.spacing_mut().extra_text_line_spacing;
+                let whole = ((row + *spacing) * ppp).floor() / ppp;
+                *spacing = whole - row;
+            }
             let mut frame = own
                 .or(bare.map(|bare| bare.frame))
                 .unwrap_or_else(|| stock_frame(ui, self.id));
