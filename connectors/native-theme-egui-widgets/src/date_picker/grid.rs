@@ -365,12 +365,13 @@ impl Look {
         // it covers, its lower edge included
         let on_pixel = |at: f32| (at * ppp + 0.5).floor() / ppp;
         // the ground and the line end where the pen round the right edge less one ends, half a
-        // pen inside the table's physical right edge, both ways: above scale 1 on the device
-        // pixel nearest, one before the edge where it is whole (K242, K265, K269); at scale 1 one
+        // pen inside the table's physical right edge, both ways: at every scale but 1 on the
+        // device pixel nearest, one before the edge where it is whole (K242, K265, K269; below 1
+        // no measurement covers it, and the rule for the stroker stands); at exactly 1 one
         // device pixel before it where Qt's sum falls short ([`short_at_one`]); never short of
         // its left edge
         let mut short = rect;
-        if ppp > 1.0 {
+        if ppp != 1.0 {
             short.max.x = on_pixel(rect.right() - 0.5 * PEN);
         } else if short_at_one(
             // the table's whole pixels, as Qt's are, not the sums' rounding of its cells

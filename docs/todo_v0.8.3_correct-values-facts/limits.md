@@ -345,6 +345,14 @@ Not read from a comment: what mirroring the egui widgets by K246 left.
 | egui README, Limits, Scroll bars | A vertical scroll bar stays at the right from right to left | U | Breeze's is at the left (K246); egui's `ScrollArea` has no option for the side | egui | - | NEW | K246; the README's entry | - |
 | egui-widgets, `table::Table` in a horizontal `ScrollArea` | From right to left a table wider than the view of a scroll area that scrolls across reaches all its columns only where the application says it stands in one | U | Qt's view scrolls from its right edge (K246). egui gives a widget no way to ask whether an area around it scrolls across: `UiStackInfo` of a scroll area carries no direction, and the area's directions are private. With `Table::in_horizontal_scroll_area(true)` the table overflows at the right, inside the area's content, and the area starts at the table's right edge and keeps as far from it as the table grows, as far as the area can scroll (at its start the table's right edge moves in its place); without it the table overflows at the left, where no offset reaches. The table scrolls the area by a scroll delta, of which egui keeps one a pass: another area that scrolls across and ends first takes it (one laid after the table inside the same area; where the area round the table scrolls only down, the next one that scrolls across), and an animated area keeps it as its target for the next pass, which a wheel scroll in the same pass drops and a running scroll animation takes on at its own pace, the right edge moving meanwhile | egui | - | NEW | K246; egui 0.38.0 `ui_stack.rs`, `containers/scroll_area.rs`, `Ui::scroll_with_delta_animation` (read); the tests `from_right_to_left_a_table_in_a_horizontal_scroll_area_is_reached_whole`, `from_right_to_left_a_scrolled_table_keeps_its_right_edge_in_every_pass`, `from_right_to_left_a_table_scrolled_to_its_start_keeps_its_last_column_in_view`, `from_right_to_left_columns_sized_after_the_first_pass_keep_the_right_edge`, `a_table_told_of_a_scroll_area_it_is_not_in_scrolls_none` | - |
 
+## The egui calendar below scale 1 (2026-12-22)
+
+Not read from a comment: what round M of the egui connector left of K265's and K269's rule.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| egui-widgets, `date_picker`, the names' ground and line | Below scale 1 the names' ground and the line under them end where the rule for the stroker puts them, which no measurement backs | M | KDE's ends were measured at scales 1, 1.25, 2 and 3 (K242, K265, K269), never below 1. At exactly 1 the calendar follows KDE's sum of the cells (`short_at_one`); at every other scale, below 1 too, it ends them half a pen inside the table's right edge on the device pixel nearest (design-device-pixel-rules §1), which may be one device pixel off KDE's there | egui | S | NEW | K265, K269 (scales measured); the test `the_names_ground_and_line_end_where_kdes_do` at 0.75 | - |
+
 ## Counts
 
 The second row of design run 13 is sized by part, so it stands in no size column.
@@ -352,12 +360,12 @@ The second row of design run 13 is sized by part, so it stands in no size column
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
 | E | 134 | 84 | 37 | 35 | 11 |
-| M | 28 | 21 | 16 | 4 | 1 |
+| M | 29 | 22 | 17 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 15 | 12 | 0 | 0 | 0 |
 | D | 11 | 0 | 0 | 0 | 0 |
 | F | 27 | 5 | 0 | 1 | 0 |
-| all | 220 | 122 | 53 | 40 | 12 |
+| all | 221 | 123 | 54 | 40 | 12 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

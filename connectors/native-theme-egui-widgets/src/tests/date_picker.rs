@@ -634,19 +634,19 @@ fn calendar_extra(extra: f32) -> NtTheme {
 }
 
 /// K242, K265, K269: the names' ground and the line under them end half a pen inside the
-/// table's physical right edge, on the device pixel nearest, both ways above scale 1 (one device
-/// pixel before the edge where it is whole), at scale 1 where KDE's rule says
-/// ([`short_at_one`]), and never short of its left edge; the names' ground ends at the line's
-/// lower edge, and what the two leave of the names' row is the view's ground (at scale 2 the
-/// device row under the line and the table's last device column); both ways, at scales 1,
-/// 1.25, 1.5 and 2.
+/// table's physical right edge, on the device pixel nearest, both ways at every scale but 1,
+/// below it too, which no measurement covers (one device pixel before the edge where it is
+/// whole), at exactly 1 where KDE's rule says ([`short_at_one`]), and never short of its left
+/// edge; the names' ground ends at the line's lower edge, and what the two leave of the names'
+/// row is the view's ground (at scale 2 the device row under the line and the table's last
+/// device column); both ways, at scales 0.75, 1, 1.25, 1.5 and 2.
 #[test]
 fn the_names_ground_and_line_end_where_kdes_do() -> TestResult {
     let mut wrong = Vec::new();
     for rtl in [false, true] {
-        for ppp in [1.0, 1.25, 1.5, 2.0] {
+        for ppp in [0.75, 1.0, 1.25, 1.5, 2.0] {
             let all = Names::of(&breeze(), rtl, ppp)?;
-            let end = if ppp > 1.0 {
+            let end = if ppp != 1.0 {
                 ((all.table.right() - 0.5) * ppp + 0.5).floor() / ppp
             } else {
                 all.end_at_one(rtl)
