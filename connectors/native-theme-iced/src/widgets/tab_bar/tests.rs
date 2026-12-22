@@ -1297,6 +1297,23 @@ fn a_fading_selected_tab_keeps_its_label_over_it() -> TestResult {
     let whole = window.shot(1.0);
     let whole = contrast(&window, &whole)?;
     let half = crate::opacity::with_opacity(0.5, || window.shot(1.0));
+    // The tab took the layered path: it draws its line (its left side
+    // stands off its inside), and the band along its open side, its last
+    // row, is the inside's fill within a step, where one quad with the open
+    // band laid over in the fill would leave a quarter of the line under it.
+    let at = |x: f32, y: f32| px(&window, &half, x, y).ok_or("no pixel");
+    let inside = at(tab.x + 20.0, tab.y + tab.height - 2.0)?;
+    let band = at(tab.x + 20.0, tab.y + tab.height - 1.0)?;
+    let side = at(tab.x, tab.center_y())?;
+    let middle = at(tab.x + 20.0, tab.center_y())?;
+    assert!(
+        side.iter().zip(middle).all(|(a, b)| a.abs_diff(b) > 5),
+        "no line: the side {side:?}, the inside {middle:?}"
+    );
+    assert!(
+        band.iter().zip(inside).all(|(a, b)| a.abs_diff(b) <= 1),
+        "not in layers: the open band {band:?}, the inside {inside:?}"
+    );
     let half = contrast(&window, &half)?;
     assert!(whole > 0, "no label");
     assert!(
