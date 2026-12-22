@@ -4,9 +4,11 @@ use super::*;
 
 use super::pixels::Picture;
 use crate::reads;
+use crate::table::egui_extras::TableRow;
 use crate::table::{self as tables, Rows, Table};
 use native_theme_egui::native_theme::{ListKind, ListQuery, ListVariant, WidgetState as S};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 
 /// The rows and the cells of a row in K271's `QTableWidget`.
 const ROWS: usize = 5;
@@ -19,12 +21,17 @@ const COLUMNS: usize = 3;
 struct Window {
     ctx: egui::Context,
     selected: RefCell<Option<usize>>,
-    cells: RefCell<Vec<Vec<egui::Response>>>,
+    /// The cells laid in the last pass, by their row.
+    cells: RefCell<BTreeMap<usize, Vec<egui::Response>>>,
     titles: RefCell<Vec<egui::Rect>>,
     buttons: RefCell<Vec<egui::Response>>,
     table: RefCell<egui::Rect>,
-    /// Whether the next pass lays its rows anew ([`Table::rows_replaced`]).
-    replaced: std::cell::Cell<bool>,
+    /// How many rows the data holds, and its key ([`Table::rows_key`]).
+    data: Cell<(usize, u64)>,
+    /// Whether the body lays the rows in view alone (`TableBody::rows`).
+    lazy: bool,
+    /// Whether a label stands before the table.
+    label: Cell<bool>,
     out: egui::FullOutput,
 }
 
@@ -39,7 +46,16 @@ impl Window {
         Self::with(|ctx| ctx.with_direction(Direction::Rtl))
     }
 
+    /// A table of `rows` rows, its body laying those in view alone where `lazy`.
+    fn of(rows: usize, lazy: bool) -> Self {
+        Self::made(|ctx| ctx, rows, lazy)
+    }
+
     fn with(adjust: impl Fn(ThemeContext) -> ThemeContext) -> Self {
+        Self::made(adjust, ROWS, false)
+    }
+
+    fn made(adjust: impl Fn(ThemeContext) -> ThemeContext, rows: usize, lazy: bool) -> Self {
         use native_theme_egui::native_theme::MotionPreference;
         let theme = NtTheme::preset(Preset::KdeBreeze);
         let ctx = installed_atlas(&atlas_of(&theme, |ctx| {
@@ -49,15 +65,29 @@ impl Window {
         let mut window = Self {
             ctx,
             selected: RefCell::new(None),
-            cells: RefCell::new(Vec::new()),
+            cells: RefCell::new(BTreeMap::new()),
             titles: RefCell::new(Vec::new()),
             buttons: RefCell::new(Vec::new()),
             table: RefCell::new(egui::Rect::NOTHING),
-            replaced: std::cell::Cell::new(false),
+            data: Cell::new((rows, 0)),
+            lazy,
+            label: Cell::new(false),
             out: egui::FullOutput::default(),
         };
         window.settle(idle());
         window
+    }
+
+    /// The data replaced by `rows` rows ([`Table::rows_key`]).
+    fn replace(&mut self, rows: usize) {
+        let (_, key) = self.data.get();
+        self.data.set((rows, key.wrapping_add(1)));
+        self.settle(idle());
+    }
+
+    /// The highest row laid in the last pass.
+    fn last_laid(&self) -> Option<usize> {
+        self.cells.borrow().keys().next_back().copied()
     }
 
     /// One pass with `input`.
@@ -65,12 +95,15 @@ impl Window {
         self.cells.borrow_mut().clear();
         self.titles.borrow_mut().clear();
         self.buttons.borrow_mut().clear();
-        let replaced = self.replaced.replace(false);
+        let (count, key) = self.data.get();
         self.out = pass(&self.ctx, input, |ui| {
             let ctrl = ui.input(|i| i.modifiers.ctrl);
             self.buttons.borrow_mut().push(ui.button("before"));
+            if self.label.get() {
+                ui.label("a label before the table");
+            }
             let shown = ui.scope(|ui| {
-                let table = Table::new(ui).row_count(ROWS).rows_replaced(replaced);
+                let table = Table::new(ui).row_count(count).rows_key(key);
                 table.show(|builder, look| {
                     let builder = builder
                         .sense(egui::Sense::click())
@@ -89,30 +122,13 @@ impl Window {
                         })
                         .body(|mut body| {
                             let rows: Rows<'_> = look.body(&mut body);
-                            for i in 0..ROWS {
-                                body.row(look.row_height(), |row| {
-                                    let chosen = *self.selected.borrow() == Some(i);
-                                    let mut cells = Vec::new();
-                                    let response = rows.row(row, chosen, |row| {
-                                        look.each_col(row, COLUMNS, |row, j| {
-                                            let (_, cell) = row.col(|ui| {
-                                                ui.label(format!("{i}, {j}"));
-                                            });
-                                            cells.push((j, cell));
-                                        });
-                                    });
-                                    cells.sort_by_key(|(j, _)| *j);
-                                    let cells = cells.into_iter().map(|(_, cell)| cell).collect();
-                                    self.cells.borrow_mut().push(cells);
-                                    if response.clicked() {
-                                        let mut selected = self.selected.borrow_mut();
-                                        *selected = if ctrl && *selected == Some(i) {
-                                            None
-                                        } else {
-                                            Some(i)
-                                        };
-                                    }
-                                });
+                            let height = look.row_height();
+                            if self.lazy {
+                                body.rows(height, count, |row| self.row(&rows, look, row, ctrl));
+                            } else {
+                                for _ in 0..count {
+                                    body.row(height, |row| self.row(&rows, look, row, ctrl));
+                                }
                             }
                         });
                 });
@@ -120,6 +136,33 @@ impl Window {
             *self.table.borrow_mut() = shown.response.rect;
             self.buttons.borrow_mut().push(ui.button("after"));
         });
+    }
+
+    /// A body row, its cells kept; a click selects it, a Ctrl+click on the selected row clears
+    /// the selection.
+    fn row(&self, rows: &Rows<'_>, look: &tables::Look, row: TableRow<'_, '_>, ctrl: bool) {
+        let i = row.index();
+        let chosen = *self.selected.borrow() == Some(i);
+        let mut cells = Vec::new();
+        let response = rows.row(row, chosen, |row| {
+            look.each_col(row, COLUMNS, |row, j| {
+                let (_, cell) = row.col(|ui| {
+                    ui.label(format!("{i}, {j}"));
+                });
+                cells.push((j, cell));
+            });
+        });
+        cells.sort_by_key(|(j, _)| *j);
+        let cells = cells.into_iter().map(|(_, cell)| cell).collect();
+        self.cells.borrow_mut().insert(i, cells);
+        if response.clicked() {
+            let mut selected = self.selected.borrow_mut();
+            *selected = if ctrl && *selected == Some(i) {
+                None
+            } else {
+                Some(i)
+            };
+        }
     }
 
     /// A pass with `input`, then three idle ones.
@@ -196,9 +239,64 @@ impl Window {
         self.settle(input);
     }
 
+    /// The keys `keys`, each with the modifiers it is held with, pressed in one pass in this
+    /// order.
+    fn keys(&mut self, keys: &[(egui::Modifiers, egui::Key)]) {
+        let mut input = idle();
+        for &(modifiers, key) in keys {
+            input.events.push(egui::Event::ModifiersChanged(modifiers));
+            input.events.push(egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers,
+            });
+        }
+        self.pass(input);
+        let mut input = idle();
+        input
+            .events
+            .push(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
+        self.settle(input);
+    }
+
+    /// The body scrolled down by `by` points by the wheel, the pointer over the table.
+    fn wheel(&mut self, by: f32) {
+        let at = self.table.borrow().center();
+        let mut input = idle();
+        input.events.push(egui::Event::PointerMoved(at));
+        input.events.push(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -by),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: egui::Modifiers::NONE,
+        });
+        self.pass(input);
+        self.rest();
+    }
+
+    /// Passes enough for a scroll to come to rest, as egui animates it.
+    fn rest(&mut self) {
+        for _ in 0..30 {
+            self.pass(idle());
+        }
+    }
+
+    /// The pointer pressed at `from`, moved to `to` and released there.
+    fn drag(&mut self, from: egui::Pos2, to: egui::Pos2) -> TestResult {
+        self.pass(pointer(from, true));
+        let mut input = idle();
+        input.events.push(egui::Event::PointerMoved(to));
+        self.settle(input);
+        self.settle(pointer(to, false));
+        Ok(())
+    }
+
     fn cell(&self, row: usize, column: usize) -> Result<egui::Rect, String> {
         let cells = self.cells.borrow();
-        let cell = cells.get(row).and_then(|cells| cells.get(column));
+        let cell = cells.get(&row).and_then(|cells| cells.get(column));
         cell.map(|cell| cell.rect)
             .ok_or_else(|| format!("no cell ({row}, {column})"))
     }
@@ -221,7 +319,8 @@ impl Window {
 
     /// A click in the room under the rows.
     fn click_empty(&mut self) -> TestResult {
-        let last = self.cell(ROWS - 1, 0)?;
+        let last = self.last_laid().ok_or("no row")?;
+        let last = self.cell(last, 0)?;
         let table = *self.table.borrow();
         let at = egui::pos2(last.center().x, 0.5 * (last.bottom() + table.bottom()));
         assert!(
@@ -266,7 +365,8 @@ impl Window {
         let picture = Picture::of(&self.ctx, self.out.shapes.clone());
         let ground = egui::Color32::BLACK;
         let mut ringed = Vec::new();
-        for row in 0..ROWS {
+        let laid: Vec<usize> = self.cells.borrow().keys().copied().collect();
+        for row in laid {
             for column in 0..COLUMNS {
                 let cell = self.cell(row, column)?;
                 let y = cell.center().y;
@@ -333,7 +433,7 @@ fn the_focus_given_makes_the_first_cell_current() -> TestResult {
     let cell = window
         .cells
         .borrow()
-        .get(3)
+        .get(&3)
         .and_then(|cells| cells.get(1))
         .ok_or("a cell")?
         .id;
@@ -595,12 +695,153 @@ fn rows_replaced_leave_none_current() -> TestResult {
     window.key(egui::Key::ArrowDown);
     window.key(egui::Key::ArrowDown);
     window.selected.replace(None);
-    window.replaced.set(true);
-    window.settle(idle());
+    window.replace(ROWS);
     assert!(window.table_focused(), "the focus kept");
     assert!(window.ringed()?.is_empty(), "none current");
     window.key(egui::Key::ArrowDown);
     assert_eq!(window.selected(), Some(0));
     assert_eq!(window.current()?, [(0, 0)]);
+    Ok(())
+}
+
+/// K273 (5): the rows replaced by fewer than the focused cell's row, and by none, the view
+/// keeps the focus, with no current item; refilled, none comes back, and Down chooses the first
+/// row.
+#[test]
+fn a_table_emptied_and_refilled_keeps_the_focus() -> TestResult {
+    let mut window = Window::of(12, false);
+    window.focus_button(0)?;
+    window.key(egui::Key::Tab);
+    window.key(egui::Key::PageDown);
+    let row = window.selected().ok_or("PageDown chose a row")?;
+    assert!(row >= 3, "a row past the three kept: {row}");
+    window.selected.replace(None);
+    window.replace(3);
+    assert!(window.table_focused(), "fewer rows: the focus kept");
+    assert!(window.ringed()?.is_empty(), "fewer rows: none current");
+    window.replace(0);
+    assert!(window.table_focused(), "no rows: the focus kept");
+    window.replace(ROWS);
+    assert!(window.table_focused(), "refilled: the focus kept");
+    assert!(window.ringed()?.is_empty(), "refilled: none current");
+    assert_eq!(window.selected(), None);
+    window.key(egui::Key::ArrowDown);
+    assert_eq!(window.selected(), Some(0), "Down");
+    assert_eq!(window.current()?, [(0, 0)]);
+    Ok(())
+}
+
+/// Must 1 of review N: in a body that lays the rows in view alone, PageDown chooses a row the
+/// pass does not lay, the focus going on to it; twice, past the rows laid before.
+#[test]
+fn page_down_chooses_a_row_out_of_view() -> TestResult {
+    let mut window = Window::of(40, true);
+    window.focus_button(0)?;
+    window.key(egui::Key::Tab);
+    assert_eq!(window.ringed()?, [(0, 0)], "the Tab");
+    let mut last = 0;
+    for n in 1..=2 {
+        let laid = window.last_laid().ok_or("rows laid")?;
+        window.key(egui::Key::PageDown);
+        let row = window
+            .selected()
+            .ok_or(format!("PageDown {n} chose no row"))?;
+        assert!(row > last, "PageDown {n}: {row}");
+        if n == 2 {
+            assert!(row > laid, "past the rows laid before: {row}, {laid}");
+        }
+        assert!(window.table_focused(), "PageDown {n}: the focus kept");
+        window.rest();
+        assert!(
+            window.table_focused(),
+            "PageDown {n}: scrolled, the focus kept"
+        );
+        assert_eq!(window.current()?, [(row, 0)], "PageDown {n}");
+        last = row;
+    }
+    Ok(())
+}
+
+/// Must 1 and should 1 of review N: in a body that lays the rows in view alone, the focused
+/// cell scrolled out of the rows laid leaves the focus in the view, and Up from a row above the
+/// view chooses the row above it, the focus going on to it.
+#[test]
+fn up_from_a_row_scrolled_away_chooses_the_row_above() -> TestResult {
+    let mut window = Window::of(40, true);
+    window.click_cell(2, 1, false)?;
+    assert_eq!(window.selected(), Some(2));
+    window.wheel(400.0);
+    let first = *window.cells.borrow().keys().next().ok_or("rows laid")?;
+    assert!(first > 2, "row 2 scrolled away: rows from {first}");
+    assert!(window.table_focused(), "the focus kept");
+    window.key(egui::Key::ArrowUp);
+    assert_eq!(window.selected(), Some(1), "Up");
+    assert!(window.table_focused(), "Up: the focus kept");
+    window.rest();
+    assert_eq!(window.current()?, [(1, 1)]);
+    Ok(())
+}
+
+/// Should 2 of review N: a press on a cell moved off every cell while held, short of a drag,
+/// leaves that cell current.
+#[test]
+fn a_press_moved_off_its_cell_keeps_it() -> TestResult {
+    let mut window = Window::new();
+    let cell = window.cell(2, 2)?;
+    let from = egui::pos2(cell.right() - 1.0, cell.center().y);
+    window.drag(from, from + egui::vec2(4.0, 0.0))?;
+    assert_eq!(window.selected(), Some(2), "a click");
+    window.selected.replace(None);
+    window.settle(idle());
+    assert_eq!(window.ringed()?, [(2, 2)]);
+    Ok(())
+}
+
+/// Should 3 of review N: the current item outlives a widget appearing before the table.
+#[test]
+fn the_current_item_outlives_a_widget_before_the_table() -> TestResult {
+    let mut window = Window::new();
+    window.click_cell(2, 1, false)?;
+    window.click_cell(2, 1, true)?;
+    assert_eq!(window.ringed()?, [(2, 1)]);
+    window.label.set(true);
+    window.settle(idle());
+    window.focus_button(0)?;
+    window.key(egui::Key::Tab);
+    assert_eq!(window.ringed()?, [(2, 1)], "kept");
+    Ok(())
+}
+
+/// Minor 1 of review N: a key with Alt held is left to the application (Alt+Space too, which
+/// egui's focused cell then reports as its own click); Shift+Down, not measured, moves as Down.
+#[test]
+fn alt_keys_are_left_and_shift_moves() -> TestResult {
+    use egui::{Key, Modifiers};
+    let mut window = Window::new();
+    window.focus_button(0)?;
+    window.key(Key::Tab);
+    for key in [Key::ArrowDown, Key::ArrowUp, Key::ArrowRight, Key::End] {
+        window.key_with(Modifiers::ALT, key);
+        assert_eq!(window.selected(), None, "Alt+{key:?}");
+        assert_eq!(window.ringed()?, [(0, 0)], "Alt+{key:?}");
+    }
+    window.key_with(Modifiers::SHIFT, Key::ArrowDown);
+    assert_eq!(window.selected(), Some(1), "Shift+Down");
+    assert_eq!(window.current()?, [(1, 0)]);
+    Ok(())
+}
+
+/// Minor 2 of review N: the keys of one pass act in the order they were pressed.
+#[test]
+fn the_keys_of_one_pass_act_in_their_order() -> TestResult {
+    use egui::{Key, Modifiers};
+    let none = Modifiers::NONE;
+    let mut window = Window::new();
+    window.focus_button(0)?;
+    window.key(Key::Tab);
+    window.keys(&[(none, Key::ArrowRight), (none, Key::Home)]);
+    assert_eq!(window.current()?, [(0, 0)], "Right, Home");
+    window.keys(&[(none, Key::Home), (none, Key::ArrowRight)]);
+    assert_eq!(window.current()?, [(0, 1)], "Home, Right");
     Ok(())
 }

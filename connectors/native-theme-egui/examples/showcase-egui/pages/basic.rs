@@ -2409,44 +2409,59 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
 /// each choosing the row it leaves current, and Ctrl+Space turns the current row's selection
 /// over (kde-more.md K273 (4)); at an edge a key changes nothing. With no current item every
 /// moving key makes the first row current and chooses it, and Space and Ctrl+Space do nothing.
-/// The row the last key chose, and whether Ctrl+Space chose it.
+/// The keys act in the order they were pressed; one with Alt or the Mac's Command held is left
+/// to the application, as Ctrl with any but Space; Shift, not measured, is ignored. The row the
+/// last key chose, and whether Ctrl+Space chose it.
 fn list_keys(ui: &egui::Ui, current: &mut Option<usize>) -> Option<(usize, bool)> {
-    use egui::{Key, Modifiers};
+    use egui::Key;
     let last = LIST_ROWS.saturating_sub(1);
-    let mut chosen = None;
-    for (modifiers, key) in [
-        (Modifiers::CTRL, Key::Space),
-        (Modifiers::NONE, Key::Space),
-        (Modifiers::NONE, Key::ArrowDown),
-        (Modifiers::NONE, Key::ArrowUp),
-        (Modifiers::NONE, Key::PageDown),
-        (Modifiers::NONE, Key::PageUp),
-        (Modifiers::NONE, Key::Home),
-        (Modifiers::NONE, Key::End),
-    ] {
-        let presses = ui.input_mut(|i| i.count_and_consume_key(modifiers, key));
-        if presses > 0 && key != Key::Space && !ui.input(|i| i.key_pressed(Key::Tab)) {
-            ui.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
-        }
-        for _ in 0..presses {
-            let to = match (*current, key) {
-                (None, Key::Space) => None,
-                (None, _) => Some(0),
-                (Some(row), Key::ArrowDown) => Some(row.saturating_add(1).min(last)),
-                (Some(row), Key::ArrowUp) => Some(row.saturating_sub(1)),
-                (Some(row), Key::PageDown) => Some(row.saturating_add(LIST_VISIBLE).min(last)),
-                (Some(row), Key::PageUp) => Some(row.saturating_sub(LIST_VISIBLE)),
-                (Some(_), Key::Home) => Some(0),
-                (Some(_), Key::End) => Some(last),
-                (Some(row), _) => Some(row),
-            };
-            let Some(to) = to else {
-                continue;
-            };
-            if key == Key::Space || Some(to) != *current {
-                *current = Some(to);
-                chosen = Some((to, modifiers.ctrl));
+    let taken = |key: Key, modifiers: egui::Modifiers| {
+        let moving = matches!(
+            key,
+            Key::ArrowDown | Key::ArrowUp | Key::PageDown | Key::PageUp | Key::Home | Key::End
+        );
+        let free = !modifiers.alt && !modifiers.mac_cmd;
+        free && (key == Key::Space || moving && !modifiers.ctrl)
+    };
+    let keys = ui.input_mut(|i| {
+        let mut keys = Vec::new();
+        i.events.retain(|event| match event {
+            egui::Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } if taken(*key, *modifiers) => {
+                keys.push((*key, modifiers.ctrl));
+                false
             }
+            _ => true,
+        });
+        keys
+    });
+    let moving = keys.iter().any(|&(key, _)| key != Key::Space);
+    if moving && !ui.input(|i| i.key_pressed(Key::Tab)) {
+        ui.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
+    }
+    let mut chosen = None;
+    for (key, ctrl) in keys {
+        let to = match (*current, key) {
+            (None, Key::Space) => None,
+            (None, _) => Some(0),
+            (Some(row), Key::ArrowDown) => Some(row.saturating_add(1).min(last)),
+            (Some(row), Key::ArrowUp) => Some(row.saturating_sub(1)),
+            (Some(row), Key::PageDown) => Some(row.saturating_add(LIST_VISIBLE).min(last)),
+            (Some(row), Key::PageUp) => Some(row.saturating_sub(LIST_VISIBLE)),
+            (Some(_), Key::Home) => Some(0),
+            (Some(_), Key::End) => Some(last),
+            (Some(row), _) => Some(row),
+        };
+        let Some(to) = to else {
+            continue;
+        };
+        if key == Key::Space || Some(to) != *current {
+            *current = Some(to);
+            chosen = Some((to, ctrl));
         }
     }
     chosen

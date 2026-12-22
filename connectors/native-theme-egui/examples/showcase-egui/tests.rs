@@ -3048,6 +3048,47 @@ fn the_lists_current_unselected_row_is_ringed() -> Result<(), String> {
     Ok(())
 }
 
+/// Review N, minors 1 and 2: the Basic list leaves a key with Alt held to the application, and
+/// acts on the keys of one pass in the order they were pressed.
+#[test]
+fn the_lists_keys_skip_alt_and_keep_their_order() -> Result<(), String> {
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
+    let at = harness.state().registry.places()["basic.list.row_2"].center();
+    harness.hover_at(at);
+    harness.step();
+    for pressed in [true, false] {
+        harness.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.step();
+    }
+    harness.run_steps(SETTLE);
+    let selected = |harness: &Harness<'static, App>| harness.state().demo_state.basic_list;
+    assert_eq!(selected(&harness), Some(1), "the click");
+    for key in [egui::Key::ArrowDown, egui::Key::End, egui::Key::Space] {
+        harness.key_press_modifiers(egui::Modifiers::ALT, key);
+        harness.run_steps(SETTLE);
+        assert_eq!(selected(&harness), Some(1), "Alt+{key:?}");
+    }
+    // both in one pass: `Harness::event` gives each key a pass of its own
+    for key in [egui::Key::End, egui::Key::Home] {
+        harness.input_mut().events.push(egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+    }
+    harness.step();
+    harness.run_steps(SETTLE);
+    assert_eq!(selected(&harness), Some(0), "End, then Home");
+    Ok(())
+}
+
 /// [`open_page`], then `preset` installed through the Theme row's path (`App::install`), on any
 /// platform: `--theme` takes this platform's presets alone (`cli::theme_key`). The mode is
 /// `theme`'s first, as the side panel's mode row sets it: an install sets the mode's theme
