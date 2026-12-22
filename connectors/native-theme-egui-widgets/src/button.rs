@@ -31,8 +31,7 @@ pub enum ButtonKind {
     /// order where the theme says (`toolbar.button_takes_focus`). It is padded by the toolbar
     /// scope's `spacing.button_padding` (`toolbar.button(NONE).padding` inside its line where the
     /// theme states it), laid inside `toolbar.button(NONE).margin` where the theme states it,
-    /// and with that margin as tall as the calling `Ui` makes a button: the
-    /// toolbar cell's height is the bar's (`toolbar.bar(NONE).min_size[1]`), not its buttons'.
+    /// its own height, its content, padding and margin, centred in a row ([`in_tool_margin`]).
     Tool,
 }
 
@@ -423,13 +422,12 @@ impl egui::Widget for Button<'_> {
         // egui cannot lay out is none, egui's own, and `crate::fills_unmapped` notes it
         // (`Look::noted`)
         let margin = box_margin(r, kind).unwrap_or(egui::Margin::ZERO);
-        let row = ui.spacing().interact_size.y;
-        let response = in_margin(ui, margin, |ui| {
+        let lay = |ui: &mut egui::Ui| {
             scope::open_selected(ui, role, on, enabled, |ui| {
                 if kind == ButtonKind::Tool {
-                    // The toolbar cell's `interact_size.y` is the bar's height
-                    // (`toolbar.bar(NONE).min_size[1]`), not its buttons' ([`tool_row`]).
-                    ui.spacing_mut().interact_size.y = tool_row(row, margin);
+                    // its own height, not the toolbar cell's `interact_size.y`, the bar's
+                    // (`toolbar.bar(NONE).min_size[1]`) where stated ([`in_tool_box`])
+                    ui.spacing_mut().interact_size.y = 0.0;
                 }
                 // The id egui's `Button::atom_ui` styles the button by: the scope's next.
                 let id = ui.next_auto_id();
@@ -536,7 +534,12 @@ impl egui::Widget for Button<'_> {
                     response
                 })
             })
-        });
+        };
+        let response = if kind == ButtonKind::Tool {
+            in_tool_box(ui, margin, lay)
+        } else {
+            in_margin(ui, margin, lay)
+        };
         dialog::keep_button(ui, kind, &response);
         response
     }
@@ -545,38 +548,113 @@ impl egui::Widget for Button<'_> {
 /// `add`, an application's own button in a tool bar (an `egui::Button`), laid out as a
 /// [`ButtonKind::Tool`] button lays itself, so the two stand alike in one bar: inside
 /// `toolbar.button(NONE).margin` of the installed theme (kde-more.md K149: Breeze's widget box
-/// is 1 wider a side than the frame it draws), the button and its margin as tall as the calling
-/// `Ui` makes a button (`interact_size.y`): the `Ui` handed to `add` makes one that much less
-/// the margin, so open a role scope, which sets a style of its own, round this call, not inside
-/// `add`. No margin where the theme states none, as egui's button has none, nor where it states
-/// one egui's whole-point margin cannot hold, which [`crate::fills_unmapped`] notes; the button is
-/// then its own height, its content and padding, not the row's (`tool_row`). Without an
-/// installed atlas, `add` alone, as the tool button is egui's button there.
+/// is 1 wider a side than the frame it draws), the button its own height, its content and
+/// padding, not the height the calling `Ui` makes a button (`interact_size.y`, a tool bar's the
+/// bar's, `toolbar.bar(NONE).min_size[1]`, where stated): the `Ui` handed to `add` makes one no
+/// height, so open a role scope, which sets a style of its own, round this call, not inside
+/// `add`. In a row the box is centred, as KDE's tool bar lays a text-only button beside a taller
+/// icon button (kde-more.md K266: 30 high at y 8 in a row of 34 at 10 pt), the odd point the
+/// row leaves below it; the row's height is the tallest box the row's tool buttons took in the
+/// last pass, at least the row's `interact_size.y` and what the row holds before the box
+/// ([`in_tool_box`]). No margin where the theme states none, as egui's button has none, nor where
+/// it states one egui's whole-point margin cannot hold, which [`crate::fills_unmapped`] notes.
+/// Without an installed atlas, `add` alone, as the tool button is egui's button there.
 pub fn in_tool_margin<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let Some(r) = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx())) else {
         return add(ui);
     };
     let margin = tool_margin(r).unwrap_or(egui::Margin::ZERO);
-    let row = ui.spacing().interact_size.y;
-    in_margin(ui, margin, |ui| {
-        ui.spacing_mut().interact_size.y = tool_row(row, margin);
+    in_tool_box(ui, margin, |ui| {
+        ui.spacing_mut().interact_size.y = 0.0;
         add(ui)
     })
 }
 
-/// The least height a tool button inside `margin` takes in a row that makes a button `row` tall
-/// (`interact_size.y`; a tool bar's is the bar's, `toolbar.bar(NONE).min_size[1]`): where the
-/// theme states a margin, the row less it, so the button and its margin are as tall as the row
-/// (kde-more.md K149: Breeze's tool button fills its bar but the 1 a side it keeps); where it
-/// states none, none, so the button is its content and padding alone, centred in the row, as
-/// gpui's tool bar lays its buttons (`h_flex`, each its own height).
-fn tool_row(row: f32, margin: egui::Margin) -> f32 {
-    if margin == egui::Margin::ZERO {
-        0.0
-    } else {
-        (row - margin.sum().y).max(0.0)
+/// The tallest tool button box a row took in its last pass, and in this pass so far.
+#[derive(Clone, Copy, Debug, Default)]
+struct ToolRow {
+    pass: u64,
+    last: f32,
+    now: f32,
+}
+
+/// `add`, a tool button, laid inside `margin` as [`in_margin`] lays it; in a row its box is
+/// grown to the row's height, the room it adds above the button half of it rounded down to a
+/// whole point, so the odd point is below (kde-more.md K266), and the row's own centring
+/// (`Align::Center`) has nothing left to move: the row is the tallest box the row's tool buttons
+/// took in the last pass, at least the row's `interact_size.y`, the least height of a row egui
+/// lays (`Ui::horizontal`), and what the row holds before the box; the button's box is its height
+/// in the last pass, and a box with none yet is not grown. A pass that lays a box otherwise than
+/// its height in this pass asks, or finds one taller than the row the tool boxes before it were
+/// grown to, is discarded, so the pass shown is laid by the heights the boxes take; a box as tall
+/// as the row or taller, alone, asks nothing. A row whose tallest box shrank keeps the old height
+/// for one pass.
+fn in_tool_box<R>(
+    ui: &mut egui::Ui,
+    margin: egui::Margin,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    if !ui.layout().is_horizontal() {
+        return in_margin(ui, margin, add);
     }
+    let ctx = ui.ctx().clone();
+    let pass = ctx.cumulative_pass_nr();
+    // a line of a wrapping row by its top
+    let line = ui.cursor().top();
+    let row_key = ui
+        .unique_id()
+        .with(("native_theme_egui_widgets::tool row", line.to_bits()));
+    let own_key = ui
+        .next_auto_id()
+        .with("native_theme_egui_widgets::tool box");
+    let mut row = ctx
+        .data(|d| d.get_temp::<ToolRow>(row_key))
+        .unwrap_or_default();
+    if row.pass != pass {
+        row = ToolRow {
+            pass,
+            last: row.now,
+            now: 0.0,
+        };
+    }
+    let own = ctx.data(|d| d.get_temp::<f32>(own_key));
+    let tall = row
+        .last
+        .max(ui.spacing().interact_size.y)
+        .max(ui.min_rect().height());
+    let around = |own: f32| {
+        // whole points, as egui's margin holds them; the casts saturate
+        let room = (tall - own).max(0.0);
+        let above = (room * 0.5).floor();
+        egui::Margin {
+            top: margin.top.saturating_add(above as i8),
+            bottom: margin.bottom.saturating_add((room - above) as i8),
+            ..margin
+        }
+    };
+    let grown = own.map_or(margin, around);
+    let added = grown.sum().y - margin.sum().y;
+    // the button at the box's top, its own height: a row centring across fills the row's height
+    // (`egui::Layout::next_frame_ignore_wrap`)
+    let (inner, size) = boxed(ui, grown, |ui| {
+        let top =
+            egui::Layout::from_main_dir_and_cross_align(ui.layout().main_dir(), egui::Align::Min);
+        ui.with_layout(top, add).inner
+    });
+    let height = size.y - added;
+    // a box laid otherwise than its height asks, or one that makes the row taller than the tool
+    // boxes laid before it in this pass were grown to
+    let moves = grown != around(height) || (row.now > 0.0 && height > tall);
+    row.now = row.now.max(height);
+    ctx.data_mut(|d| {
+        d.insert_temp(row_key, row);
+        d.insert_temp(own_key, height);
+    });
+    if moves {
+        ctx.request_discard("a tool button is centred in its row by its height");
+    }
+    inner
 }
 
 /// `add` laid out inside `margin`: the room round it is the widget's own, as Qt counts a tool
@@ -600,6 +678,22 @@ pub(crate) fn in_margin<R>(
         let (inner, size) = framed(ui, margin, add);
         (inner, size.x)
     })
+}
+
+/// [`in_margin`]'s box, laid also where `margin` is none, and the size it takes, the margin with
+/// it.
+fn boxed<R>(
+    ui: &mut egui::Ui,
+    margin: egui::Margin,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> (R, egui::Vec2) {
+    let mut size = egui::Vec2::ZERO;
+    let inner = scope::in_row(ui, scope::Room::Row, |ui| {
+        let (inner, taken) = framed(ui, margin, add);
+        size = taken;
+        (inner, taken.x)
+    });
+    (inner, size)
 }
 
 /// `add` laid out inside `margin`, as a frame of which nothing is painted, and the size of the

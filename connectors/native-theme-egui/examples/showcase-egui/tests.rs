@@ -1081,8 +1081,9 @@ fn a_press_on_the_side_bars_scroll_bar_focuses_it() -> Result<(), String> {
 /// `in_tool_margin` keep the height `in_tool_margin` leaves them, each as tall as the widgets
 /// crate's tool button beside it, an icon of `toolbar.button_icon(NONE).size` in each, in a
 /// `Role::Toolbar` row that makes a button 48 tall, more than an icon and its padding need: under
-/// kde-breeze, which states a tool button margin, with its margin, a side above and below as far
-/// as it stands below the row's top, as tall as the row (kde-more.md K149); under windows-11,
+/// kde-breeze, which states a tool button margin, its frame 32 high round the 22 px icon, its box
+/// 34 (kde-more.md K149), centred in the row, not stretched to it (K266), 8 below the row's top
+/// and 8 above its bottom, the 7 the box leaves and the margin's 1; under windows-11,
 /// material-3 and macos-monterey, which state none, its own height, the icon, the scope's
 /// `button_padding.y` and its resting border at each side, as egui frames a button, centred in the
 /// row, as gpui's tool bar (`h_flex`) lays its buttons, not the row's height.
@@ -1144,10 +1145,11 @@ fn a_showcase_toolbar_button_keeps_its_tool_margins_height() -> Result<(), Strin
             let at = format!("{preset}, {variant:?}: {own:?} {tool:?} {bar:?}");
             assert_eq!(own.height(), tool.height(), "{at}");
             assert_eq!(bar.height(), row, "{at}");
-            let margin = own.top() - bar.top();
             if preset == "kde-breeze" {
-                assert!(margin > 0.0, "{at}: kde-breeze states a tool button margin");
-                assert_eq!(own.height() + 2.0 * margin, row, "{at}");
+                let (above, below) = (own.top() - bar.top(), bar.bottom() - own.bottom());
+                assert_eq!(size, 22.0, "{at}");
+                assert_eq!(own.height() + 2.0, 34.0, "{at}");
+                assert_eq!((above, below), (8.0, 8.0), "{at}");
             } else {
                 assert_eq!(own.height(), framed, "{at}: icon {size}");
                 assert!(

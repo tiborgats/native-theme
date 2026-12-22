@@ -363,9 +363,10 @@ fn push_buttons_keep_their_margin_round_their_frames() -> TestResult {
 
 /// An application's own `egui::Button` in `button::in_tool_margin` stands in a tool bar (a
 /// `Role::Toolbar` scope's row, as the showcase's) as the crate's tool button does: as tall, in
-/// the same margin, the two with their margins as tall as the row makes a button. The row makes
-/// a button 48 tall, as a bar whose height the theme states can, more than the label and padding
-/// need (28 under kde-breeze), so the row, not they, decides.
+/// the same margin, each its own height, centred in the row, not stretched to it (kde-more.md
+/// K266). The row makes a button 48 tall, as a bar whose height the theme states can, more than
+/// the label, padding and margin need (30 under kde-breeze at 10 pt), so each box stands 9 below
+/// the row's top and 9 above its bottom.
 #[test]
 fn an_egui_button_in_a_tool_margin_matches_a_tool_button() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
@@ -394,17 +395,111 @@ fn an_egui_button_in_a_tool_margin_matches_a_tool_button() -> TestResult {
     }
     let (row, bar, (own, tool)) = got.ok_or("no pass")?;
     assert_eq!(own.rect.height(), tool.rect.height(), "{own:?} {tool:?}");
-    assert_eq!(
-        own.rect.top() - bar.top(),
-        f32::from(m.top),
-        "{own:?} {bar:?}"
-    );
-    assert_eq!(
-        own.rect.height() + f32::from(m.top + m.bottom),
-        row,
-        "{own:?}"
-    );
+    assert_eq!(bar.height(), row, "{bar:?}");
+    let boxed = own.rect.height() + f32::from(m.top + m.bottom);
+    assert_eq!(boxed, 30.0, "{own:?}");
+    for frame in [own.rect, tool.rect] {
+        assert_eq!(
+            frame.top() - f32::from(m.top) - bar.top(),
+            9.0,
+            "{frame:?} {bar:?}"
+        );
+        assert_eq!(bar.bottom() - frame.bottom() - f32::from(m.bottom), 9.0);
+    }
     Ok(())
+}
+
+/// A text-only tool button is its own height, the text line and 12, alone in a tool bar and
+/// beside a tool button of a 22 px icon (kde-more.md K266, K174, Noto Sans as `rows::breeze`
+/// sets it): 29, 30, 32, 33, 34, 37 and 38 at 9, 10, 10.5, 11, 12, 13.5 and 14 pt; a bar of them
+/// (egui's top panel in the toolbar's frame round a `Role::Toolbar` row, as the showcase's) the
+/// button and 12, 42 at 10 pt; beside the icon button, 34, the row the taller of the two, each
+/// button centred in it, the odd point below: at 10 pt 30 high 2 below the row's top and 2 above
+/// its bottom, before the icon button and after it, at 9 pt 2 and 3, at 11 pt 0 and 1, and the
+/// icon button at 13.5 pt 1 and 2.
+#[test]
+fn a_text_only_tool_button_is_its_own_height_centred_in_its_row() -> TestResult {
+    use native_theme_egui::{PanelSide, Surface};
+    let sized = egui::load::SizedTexture::new(egui::TextureId::User(3), [22.0, 22.0]);
+    let icon = || egui::Image::from_texture(sized);
+    let text = |words: &'static str| Button::new(words).kind(ButtonKind::Tool);
+    let pictured_high = 34.0;
+    let mut wrong = Vec::new();
+    for (points, high) in [
+        (9.0, 29.0),
+        (10.0, 30.0),
+        (10.5, 32.0),
+        (11.0, 33.0),
+        (12.0, 34.0),
+        (13.5, 37.0),
+        (14.0, 38.0),
+    ] {
+        let theme = rows::breeze(points);
+        let ctx = installed(&theme);
+        let lay = |with_icon: bool| {
+            let mut got = (egui::Rect::NOTHING, Vec::new(), egui::Rect::NOTHING);
+            for _ in 0..3 {
+                let _ = pass(&ctx, idle(), |ui| {
+                    let frame = ui.native_frame(Surface::Panel(PanelSide::Top));
+                    let shown = ui.native_scope(Role::Toolbar, RoleVariant::Normal, |ui| {
+                        egui::Panel::top("bar").frame(frame).show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                let mut rects = vec![ui.add(text("Save")).rect];
+                                if with_icon {
+                                    rects.push(ui.add(icon_tool(icon())).rect);
+                                }
+                                rects.push(ui.add(text("W")).rect);
+                                rects
+                            })
+                        })
+                    });
+                    let panel = shown.inner;
+                    let row = panel.inner.response.rect;
+                    got = (panel.response.rect, panel.inner.inner, row);
+                });
+            }
+            got
+        };
+        let case = format!("{points} pt");
+        // each button's frame 1 inside its box (K149, K266)
+        let centred = |wrong: &mut Vec<String>, frame: egui::Rect, row: egui::Rect, high: f32| {
+            let above = ((row.height() - high) / 2.0).floor();
+            let (top, bottom) = (
+                frame.top() - 1.0 - row.top(),
+                row.bottom() - frame.bottom() - 1.0,
+            );
+            if frame.height() + 2.0 != high || top != above || top + bottom + high != row.height() {
+                wrong.push(format!(
+                    "{case}: {frame:?}, not {high} high centred in {row:?}: {top} above, {bottom} below"
+                ));
+            }
+        };
+        let (bar, alone, row) = lay(false);
+        for frame in alone {
+            centred(&mut wrong, frame, row, high);
+        }
+        if row.height() != high || bar.height() != high + 12.0 {
+            wrong.push(format!("{case}: a bar {bar:?} round {row:?}"));
+        }
+        let (_, beside, row) = lay(true);
+        let [first, pictured, last] = beside[..] else {
+            return Err(format!("{case}: three buttons, got {beside:?}").into());
+        };
+        if row.height() != high.max(pictured_high) {
+            wrong.push(format!("{case}: the row beside an icon button {row:?}"));
+        }
+        centred(&mut wrong, pictured, row, pictured_high);
+        for frame in [first, last] {
+            centred(&mut wrong, frame, row, high);
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
+/// A tool button showing `icon` alone.
+fn icon_tool(icon: egui::Image<'static>) -> Button<'static> {
+    Button::new(icon).kind(ButtonKind::Tool)
 }
 
 /// Where the theme states no `toolbar.button(NONE).margin` (windows-11, material-3,
