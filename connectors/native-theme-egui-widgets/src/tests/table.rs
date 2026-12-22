@@ -1808,6 +1808,53 @@ fn a_frame_with_layers_keeps_them_at_the_corners() -> TestResult {
     Ok(())
 }
 
+/// A title before a header's last cell that is no title, a plain `TableRow::col`, keeps its label
+/// as far from its cell's edge with `TableBuilder::edge_margin` off as with it on: only the
+/// rightmost cell sticks out of the table (review I minor 1).
+#[test]
+fn a_title_before_a_plain_last_cell_keeps_its_padding_with_the_edge_margin_off() -> TestResult {
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[widgets.list]\nheader_align = \"end\"\n",
+    );
+    let mut gaps = Vec::new();
+    for edge in [true, false] {
+        let ctx = installed(&theme);
+        let mut out = None;
+        let mut cell = egui::Rect::NOTHING;
+        for _ in 0..3 {
+            out = Some(pass(&ctx, idle(), |ui| {
+                Table::new(ui).show(|builder, look| {
+                    builder
+                        .edge_margin(edge)
+                        .column(Column::exact(80.0))
+                        .column(Column::exact(80.0))
+                        .header(look.header_height(), |mut row| {
+                            cell = look.title(&mut row, "Name", None).rect;
+                            row.col(|ui| {
+                                ui.label("plain");
+                            });
+                        })
+                        .body(|mut body| {
+                            let _ = look.body(&mut body);
+                        });
+                });
+            }));
+        }
+        let drawn = texts_drawn(&out.ok_or("a pass")?);
+        let (_, label, _) = drawn
+            .into_iter()
+            .find(|(text, ..)| text == "Name")
+            .ok_or("the title is not drawn")?;
+        gaps.push(cell.right() - label.right());
+    }
+    assert!(
+        gaps.windows(2).all(|two| (two[0] - two[1]).abs() < 1e-3),
+        "edge margin on and off: {gaps:?}"
+    );
+    Ok(())
+}
+
 /// From right to left a table with `TableBuilder::edge_margin` off stands still from one pass to
 /// the next, shrunk to its columns or not, and where it does not shrink, its own right edge is the
 /// view's, its first column's cell sticking out beyond it by its margin, as the last column's at

@@ -567,6 +567,8 @@ fn show_themed<R>(
         });
         let out = laid_out.inner;
         let mut span = None;
+        // how many columns the body laid, which tells the rightmost title
+        let mut columns = None;
         // whether egui_extras measured its columns in this pass, at widths not yet theirs
         let mut sizing = false;
         if let Some(mut sizes) = look.sizes.take() {
@@ -574,6 +576,7 @@ fn show_themed<R>(
                 // the table's own width: with `TableBuilder::edge_margin` off the edge cells'
                 // margins stick out of it
                 span = Some(laid.span(column.width) - laid.out);
+                columns = Some(laid.widths.len());
                 sizing = laid.sizing;
                 // the handles reach from the header's top to the last row's bottom, or the
                 // view's, as egui_extras' lines do
@@ -720,7 +723,7 @@ fn show_themed<R>(
             let across = egui::Rangef::new(table.left(), table.right() - look.bar.get());
             across.intersection(ui.clip_rect().x_range())
         });
-        look.finish_titles(ui.min_rect());
+        look.finish_titles(ui.min_rect(), columns);
         // the rows' fills, now that the table's own rectangle is known: with
         // `TableBuilder::edge_margin` off the edge cells' margins stick out of it
         look.finish_rows(r, ui.min_rect(), view);
@@ -1333,13 +1336,15 @@ fn mirrored_layout(layout: egui::Layout) -> egui::Layout {
 
 /// A title whose section, label and arrow wait for the table's rectangle ([`Look::finish_titles`]):
 /// its reserved shapes, one for each it draws, its cell's outer rectangle, its section's fill,
-/// how far the section goes under the line under the header less than its box, whether it is
-/// the leftmost, the query of its parts, its label's colour, its text and its sort.
+/// how far the section goes under the line under the header less than its box, its cell's index
+/// in the laid order, whether it is the leftmost, the query of its parts, its label's colour, its
+/// text and its sort.
 struct Titled {
     slots: Vec<egui::layers::ShapeIdx>,
     outer: egui::Rect,
     fill: egui::Color32,
     under: f32,
+    column: usize,
     leftmost: bool,
     query: ListQuery,
     colour: egui::Color32,
@@ -1604,7 +1609,8 @@ impl Look {
             speak_title(&response, text, sorted);
             return response;
         };
-        let leftmost = row.col_index() == 0;
+        let column = row.col_index();
+        let leftmost = column == 0;
         // the application's first column: laid by `each_col`, its index 0; else the first laid
         let first = self.current.get().map_or(leftmost, |index| index == 0);
         let caller = self.caller;
@@ -1641,14 +1647,7 @@ impl Look {
             self.sticks_out.set(f32::from(margin.right));
         }
         if let Some(r) = theme {
-            self.paint_title(
-                r,
-                themed,
-                (&response, outer),
-                (leftmost, first),
-                text,
-                sorted,
-            );
+            self.paint_title(r, themed, (&response, outer), (column, first), text, sorted);
         }
         speak_title(&response, text, sorted);
         response
@@ -1658,15 +1657,16 @@ impl Look {
     /// the cell's `outer` rectangle as this pass laid it (the response's is the last pass's, a
     /// pass behind while the table moves), over the header's fill egui_extras paints as it adds
     /// the cell, in shapes reserved now and set once the table is laid
-    /// ([`Look::finish_titles`]); and its line, but for the `first` column's. A `leftmost` section takes the
-    /// table's top left corner. From right to left its label and arrow are the mirror image of
-    /// their places from left to right, its line at its right.
+    /// ([`Look::finish_titles`]); and its line, but for the `first` column's. Its cell is the
+    /// `column`th laid; the leftmost's section, the 0th's, takes the table's top left corner. From
+    /// right to left its label and arrow are the mirror image of their places from left to right,
+    /// its line at its right.
     fn paint_title(
         &self,
         r: &ResolvedTheme,
         themed: &Themed,
         (response, outer): (&egui::Response, egui::Rect),
-        (leftmost, first): (bool, bool),
+        (column, first): (usize, bool),
         text: &str,
         sorted: Option<Sort>,
     ) {
@@ -1724,7 +1724,8 @@ impl Look {
             outer,
             fill,
             under: under_side_line(&part) * themed.header_line,
-            leftmost,
+            column,
+            leftmost: column == 0,
             query: q,
             colour,
             text: text.to_owned(),
@@ -1751,17 +1752,18 @@ impl Look {
     }
 
     /// The sections, labels and arrows of this pass's titles ([`Look::paint_title`]), in the
-    /// shapes they reserved, once the table is laid, `table` its own rectangle. The last title
-    /// laid, the rightmost, ends less what its cell sticks out of the table at the right, and the
-    /// leftmost begins no further left than the room inside the frame, as egui_extras trims the
-    /// edge columns' fills (`StripLayout::add`), their labels and arrows laid from there; the
-    /// rightmost's section takes the
-    /// table's top right corner where its cell reaches the table's right edge. Each is cut to its
+    /// shapes they reserved, once the table is laid, `table` its own rectangle. The rightmost
+    /// title, in the last of the body's `columns` (where the body was not laid through
+    /// [`Look::body`], the last title laid), ends less what its cell sticks out of the table at
+    /// the right, and the leftmost begins no further left than the room inside the frame, as
+    /// egui_extras trims the edge columns' fills (`StripLayout::add`), their labels and arrows
+    /// laid from there; the rightmost's section takes the table's top right corner where its cell
+    /// reaches the table's right edge. Each is cut to its
     /// cell and the line under it, as a cell's own painter would cut it to the cell
     /// (`StripLayout::cell`), and to the room inside the frame at the left and above, and at the
     /// right where the table cannot overflow there: the section over the header's fill, the label
     /// and the arrow over it.
-    fn finish_titles(&self, table: egui::Rect) {
+    fn finish_titles(&self, table: egui::Rect, columns: Option<usize>) {
         let titles = self.titles.take();
         let Some((themed, r)) = self
             .themed
@@ -1782,7 +1784,10 @@ impl Look {
             self.inside.top()..=f32::INFINITY,
         );
         for (index, title) in titles.into_iter().enumerate() {
-            let last = count.checked_sub(1) == Some(index);
+            let last = match columns {
+                Some(columns) => columns.checked_sub(1) == Some(title.column),
+                None => count.checked_sub(1) == Some(index),
+            };
             let mut outer = title.outer;
             // the leftmost cell sticks out of the room at the left as the last at the right
             if title.leftmost {
