@@ -760,6 +760,36 @@ fn a_refused_deletion_puts_the_caret_back(cx: &mut TestAppContext) {
     assert_eq!(f.text(cx), "5", "the typed 7 is undone");
 }
 
+/// A refused Delete puts back the selection from before it: in -100 to
+/// -10, Delete before the sign of `-50` would leave `50`, refused, and the
+/// caret stays before the sign; a refused Delete of a selection puts the
+/// selection back.
+#[gpui::test]
+fn a_refused_delete_puts_the_selection_back(cx: &mut TestAppContext) {
+    fn negative(window: &mut Window, cx: &mut Context<NumberFieldState>) -> NumberFieldState {
+        NumberFieldState::new(-50.0, -100.0..=-10.0, window, cx)
+    }
+    let (cx, f) = draw(cx, negative, false);
+    assert_eq!(f.text(cx), "-50");
+    f.caret(cx, 0);
+    cx.simulate_keystrokes("delete");
+    cx.run_until_parked();
+    redraw(cx);
+    assert_eq!((f.text(cx), f.selected(cx)), ("-50".into(), 0..0));
+    let input = f.input(cx);
+    cx.update(|window, cx| {
+        input.update(cx, |input, cx| {
+            input.focus(window, cx);
+            input.set_selected_range(0..1, cx);
+        });
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("delete");
+    cx.run_until_parked();
+    redraw(cx);
+    assert_eq!((f.text(cx), f.selected(cx)), ("-50".into(), 0..1));
+}
+
 /// The range and the step are set after the field is made.
 #[gpui::test]
 fn the_range_and_the_step_are_set_later(cx: &mut TestAppContext) {

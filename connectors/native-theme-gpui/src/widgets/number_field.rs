@@ -3,7 +3,7 @@
 //! [`TextField::number_field`](super::TextField::number_field).
 
 use std::cell::RefCell;
-use std::ops::RangeInclusive;
+use std::ops::{Range, RangeInclusive};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -135,6 +135,8 @@ pub struct NumberFieldState {
     /// Alive while the window's last frame drew the field's arrows: a hold
     /// whose field is gone ends.
     drawn: std::rc::Weak<()>,
+    /// The text and the selection before the deletion being made.
+    before_edit: Option<(String, Range<usize>)>,
     /// What a setting refused.
     refused: Option<NumberFieldFault>,
     _subscriptions: Vec<Subscription>,
@@ -244,6 +246,7 @@ impl NumberFieldState {
             held: None,
             repeat: None,
             drawn: std::rc::Weak::new(),
+            before_edit: None,
             refused,
             _subscriptions: subscriptions,
         }
@@ -446,15 +449,38 @@ impl NumberFieldState {
         cx.notify();
     }
 
-    /// Puts `text` in the field with the caret at `caret`, or before the
-    /// character it falls in, as an edit the input's history keeps.
-    fn show(&self, text: &str, caret: usize, window: &mut Window, cx: &mut App) {
-        let caret = text.floor_char_boundary(caret);
+    /// Puts `text` in the field with `selection` selected, each end before
+    /// the character it falls in, as an edit the input's history keeps.
+    fn show(&self, text: &str, selection: Range<usize>, window: &mut Window, cx: &mut App) {
+        let selection =
+            text.floor_char_boundary(selection.start)..text.floor_char_boundary(selection.end);
         let text = text.to_string();
         self.input.update(cx, |input, cx| {
             input.replace_all(text, window, cx);
-            input.set_selected_range(caret..caret, cx);
+            input.set_selected_range(selection, cx);
         });
+    }
+
+    /// A deletion is about to edit the text: its text and selection are
+    /// kept, for a refused one to put back.
+    pub(crate) fn edit_starts(&mut self, cx: &App) {
+        let input = self.input.read(cx);
+        self.before_edit = Some((input.value().to_string(), input.selected_range()));
+    }
+
+    /// The deletion [`edit_starts`](Self::edit_starts) saw is over: where
+    /// the input's validator refused it, so the text stands as it was, the
+    /// selection from before it comes back, which the deletion had moved
+    /// over what it would take.
+    pub(crate) fn edit_ended(&mut self, cx: &mut Context<Self>) {
+        let Some((was, selection)) = self.before_edit.take() else {
+            return;
+        };
+        let input = self.input.read(cx);
+        if input.value() == was.as_str() && input.selected_range() != selection {
+            self.input
+                .update(cx, |input, cx| input.set_selected_range(selection, cx));
+        }
     }
 
     fn on_input(
@@ -485,6 +511,7 @@ impl NumberFieldState {
     /// two) stepped over; then refused, the text and the caret put back,
     /// or kept, and where it is a number of the range, taken.
     fn typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let before = self.before_edit.take();
         let (text, cursor) = {
             let input = self.input.read(cx);
             (input.value().to_string(), input.cursor())
@@ -509,6 +536,14 @@ impl NumberFieldState {
         };
         match numbers.read(&tidied) {
             Reading::Refused => {
+                // A deletion's selection from before it, where one was kept
+                // for the text put back: the text alone cannot tell
+                // Backspace from Delete.
+                if let Some((was, selection)) = before.filter(|(was, _)| *was == shown) {
+                    self.show(&was, selection, window, cx);
+                    cx.notify();
+                    return;
+                }
                 // The caret where it stood before the edit: before what an
                 // edit that lengthened the text typed, after what one that
                 // shortened it took away, where Backspace leaves it.
@@ -523,11 +558,11 @@ impl NumberFieldState {
                 } else {
                     cursor.saturating_sub(text.len().saturating_sub(shown.len()))
                 };
-                self.show(&shown, caret, window, cx);
+                self.show(&shown, caret..caret, window, cx);
             }
             reading => {
                 if tidied != text {
-                    self.show(&tidied, caret, window, cx);
+                    self.show(&tidied, caret..caret, window, cx);
                 }
                 if let Ok(mut judge) = self.judge.try_borrow_mut() {
                     judge.shown = tidied;

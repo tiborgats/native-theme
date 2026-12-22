@@ -869,7 +869,7 @@ fn number_field(
                 .size_full()
                 .when(!off, |field| {
                     let (keys, ups, downs) = (spin.clone(), spin.clone(), spin.clone());
-                    field
+                    keeps_before_deletions(field, &spin)
                         .key_context(super::keys::SPIN)
                         .on_key_down(move |event: &gpui::KeyDownEvent, window, cx| {
                             if keys.update(cx, |spin, cx| spin.key(event, window, cx)) {
@@ -890,6 +890,41 @@ fn number_field(
             None => number,
         }
     })
+}
+
+/// `field`, round a [`NumberFieldState`]'s text field, keeping its text and
+/// selection before each deletion ([`NumberFieldState::edit_starts`]): in
+/// the capture phase, ahead of the text field's own handling, and putting
+/// the selection back after one the input's validator refused
+/// ([`NumberFieldState::edit_ended`]).
+fn keeps_before_deletions(
+    field: gpui::Stateful<gpui::Div>,
+    spin: &Entity<NumberFieldState>,
+) -> gpui::Stateful<gpui::Div> {
+    use gpui_component::input::{
+        Backspace, Cut, Delete, DeleteToBeginningOfLine, DeleteToEndOfLine, DeleteToNextWordEnd,
+        DeleteToPreviousWordStart,
+    };
+    fn keeps<A: gpui::Action>(
+        field: gpui::Stateful<gpui::Div>,
+        spin: &Entity<NumberFieldState>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let spin = spin.clone();
+        field.capture_action(move |_: &A, window, cx| {
+            spin.update(cx, |spin, cx| spin.edit_starts(cx));
+            let ended = spin.clone();
+            window.defer(cx, move |_, cx| {
+                ended.update(cx, |spin, cx| spin.edit_ended(cx));
+            });
+        })
+    }
+    let field = keeps::<Backspace>(field, spin);
+    let field = keeps::<Delete>(field, spin);
+    let field = keeps::<Cut>(field, spin);
+    let field = keeps::<DeleteToBeginningOfLine>(field, spin);
+    let field = keeps::<DeleteToEndOfLine>(field, spin);
+    let field = keeps::<DeleteToNextWordEnd>(field, spin);
+    keeps::<DeleteToPreviousWordStart>(field, spin)
 }
 
 /// Where a number field's up and down arrows were laid in the frame being
