@@ -103,10 +103,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 361, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 367, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1013,
+        1019,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -427,7 +427,7 @@ fn verdict_totals_match_the_specification() {
         [20, 3, 51, 19],
         [8, 73, 47, 61],
         [17, 136, 46, 80],
-        [3, 79, 47, 43],
+        [3, 79, 47, 49],
         [5, 20, 27, 64],
         [0, 84, 39, 41],
     ];
@@ -441,7 +441,7 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(206));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(212));
     assert_eq!(tags.get("egui-limited").copied(), Some(100));
     assert_eq!(
         tags.get("source-void").copied(),
@@ -1742,8 +1742,14 @@ const MODEL_ONLY: &[&str] = &[
     "list.header_rest(NONE).fill",
     "list.item_icon(NONE).opacity",
     "list.alternate_rows",
-    // K267: the frame round a focused view's current item
+    // K267: the frame round a focused view's current item, its line, corners and place
     "list.item_focus(FOCUSED).stroke.color",
+    "list.item_focus(FOCUSED).stroke.width",
+    "list.item_focus(NONE).corners",
+    "list.item_focus(NONE).margin.bottom",
+    "list.item_focus(NONE).margin.left",
+    "list.item_focus(NONE).margin.right",
+    "list.item_focus(NONE).margin.top",
     // E16: how long egui's own fades last
     "motion_tokens.fast.duration_ms",
     // how the popups come in and vanish
