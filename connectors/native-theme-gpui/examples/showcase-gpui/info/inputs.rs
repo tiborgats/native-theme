@@ -215,6 +215,18 @@ pub fn framed_area(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
         &r.text_area.field(WidgetState::NONE),
         "text_area.field",
     );
+    let gap = r
+        .text_area
+        .text(WidgetState::NONE)
+        .line_gap
+        .filter(|gap| gap.is_finite() && *gap != 0.0);
+    let info = match gap {
+        Some(gap) => info.not_themeable(
+            "gap between lines",
+            format!("text_area.text(NONE).line_gap, {}px between the wrapped lines of one paragraph, is not drawn: gpui-base lays every line of its editor one line height below the one before, wrapped or not, and has no setting for the space between them (gpui-base/input/base/element.rs, TextElement::request_layout)", px_text(gap)),
+        ),
+        None => info,
+    };
     focus_ring(
         info,
         r,
