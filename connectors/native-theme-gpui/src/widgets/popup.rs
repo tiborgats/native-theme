@@ -74,9 +74,10 @@ impl Element for Inert {
 /// What closing a popup does.
 pub(super) type Close = Rc<dyn Fn(&mut Window, &mut App)>;
 
-/// A popup in `menu.panel`'s frame under a control, at its leading edge, or
-/// over it where the window has no room below; in gpui-component's popover's
-/// where the theme states no panel that can be drawn.
+/// A popup in `menu.panel`'s frame, or in a box of its own, under a control,
+/// at its leading edge, or over it where the window has no room below; in
+/// gpui-component's popover's where the theme states no panel that can be
+/// drawn.
 pub(super) struct Popup {
     pub(super) id: ElementId,
     /// Open, or leaving (or gone).
@@ -84,11 +85,16 @@ pub(super) struct Popup {
     pub(super) under: Bounds<Pixels>,
     /// Run by a press outside it and by Escape.
     pub(super) close: Close,
+    /// A box of its own in place of `menu.panel`, which appears and leaves
+    /// at once: its fill, corners and padding, the padding counted from the
+    /// box's edge.
+    pub(super) own: Option<PartStyle>,
 }
 
-/// `menu.panel` and how it appears and leaves.
+/// `menu.panel`, or the popup's own box, and how it appears and leaves.
 struct PanelLook {
     part: PartStyle,
+    home: &'static str,
     enter: Option<Motion>,
     leave: Option<Motion>,
 }
@@ -101,6 +107,7 @@ impl PanelLook {
             enter: Motion::drawn(part.transition),
             leave: Motion::drawn(r.menu.exit_transition),
             part,
+            home: "menu.panel",
         })
     }
 }
@@ -114,7 +121,15 @@ impl Popup {
         window: &mut Window,
         cx: &mut App,
     ) -> Option<AnyElement> {
-        let look = ThemeSource::of(cx).and_then(|t| t.look(PanelLook::of));
+        let look = match self.own {
+            Some(part) => Some(PanelLook {
+                part,
+                home: "calendar.year_popup",
+                enter: None,
+                leave: None,
+            }),
+            None => ThemeSource::of(cx).and_then(|t| t.look(PanelLook::of)),
+        };
         let motion = look
             .as_ref()
             .and_then(|l| if self.open { l.enter } else { l.leave });
@@ -123,11 +138,10 @@ impl Popup {
         let content = content(window, cx);
         let frame = look
             .as_ref()
-            .and_then(|l| Some((PartFrame::new(&l.part, "menu.panel").ok()?, &l.part)));
+            .and_then(|l| Some((PartFrame::new(&l.part, l.home).ok()?, l)));
         let panel = match frame {
-            Some((frame, part)) => {
-                let [top, right, bottom, left] =
-                    padding_inside(part, [0.0; 4], "menu.panel").map(px);
+            Some((frame, l)) => {
+                let [top, right, bottom, left] = padding_inside(&l.part, [0.0; 4], l.home).map(px);
                 frame
                     .shown_by(share)
                     .flex()

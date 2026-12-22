@@ -282,7 +282,8 @@ pub struct DateFieldState {
     inside: FocusHandle,
     control: Rc<Cell<Bounds<Pixels>>>,
     months: Entity<ButtonState>,
-    month_width: Rc<Cell<Pixels>>,
+    /// The month's button's size, as last laid out.
+    month_size: Rc<Cell<gpui::Size<Pixels>>>,
     year: Entity<InputState>,
     year_open: bool,
     year_control: Rc<Cell<Bounds<Pixels>>>,
@@ -330,7 +331,7 @@ impl DateFieldState {
             inside: cx.focus_handle(),
             control: Rc::default(),
             months: cx.new(|_| ButtonState::default()),
-            month_width: Rc::default(),
+            month_size: Rc::default(),
             year,
             year_open: false,
             year_control: Rc::default(),
@@ -727,6 +728,152 @@ struct CalendarLook {
     room: f32,
     /// `calendar.cell_extra_width`.
     wider: f32,
+    /// The year's field where the theme states its raised frame; else a
+    /// menu's panel round the theme's own field.
+    year: Option<YearBox>,
+}
+
+/// The raised frame round the year's field (`calendar.year_bevel`), in the
+/// window's colours.
+#[derive(Clone, Copy)]
+struct Bevel {
+    light: Hsla,
+    mid: Hsla,
+    dark: Hsla,
+    line: f32,
+    mid_width: f32,
+}
+
+impl Bevel {
+    /// The frame's lines as boxes in `b`, the box's bounds: from outside in,
+    /// `line` light at the top and the left and dark at the right and the
+    /// bottom, the dark ones from the light ones' ends on; `mid_width` in the
+    /// middle colour all round; `line` dark at the top and the left and light
+    /// at the right and the bottom (kde-more.md K241, a `QFrame` box raised).
+    fn lines(&self, b: Bounds<Pixels>) -> Vec<(Bounds<Pixels>, Hsla)> {
+        let (x, y) = (f32::from(b.left()), f32::from(b.top()));
+        let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
+        let at = |left: f32, top: f32, wide: f32, high: f32| {
+            Bounds::new(
+                gpui::point(px(x + left), px(y + top)),
+                gpui::size(px(wide.max(0.0)), px(high.max(0.0))),
+            )
+        };
+        let (l, m) = (self.line, self.mid_width);
+        let k = l + m;
+        vec![
+            (at(0.0, 0.0, w, l), self.light),
+            (at(0.0, 0.0, l, h), self.light),
+            (at(w - l, l, l, h - l), self.dark),
+            (at(l, h - l, w - l, l), self.dark),
+            (at(l, l, w - 2.0 * l, m), self.mid),
+            (at(l, h - l - m, w - 2.0 * l, m), self.mid),
+            (at(l, l, m, h - 2.0 * l), self.mid),
+            (at(w - l - m, l, m, h - 2.0 * l), self.mid),
+            (at(k, k, w - 2.0 * k, l), self.dark),
+            (at(k, k, l, h - 2.0 * k), self.dark),
+            (at(w - k - l, k + l, l, h - 2.0 * k - l), self.light),
+            (at(k + l, h - k - l, w - 2.0 * k - l, l), self.light),
+        ]
+    }
+}
+
+/// The year's field where the theme states its raised frame (kde-more.md
+/// K241): `calendar.year_popup`'s box, the frame in its outermost pixels,
+/// and in it the entry alone, without a frame of its own, in the body's
+/// font and the view's text colour, `calendar.year_field_chars` advances of
+/// that font's "x" wide.
+#[derive(Clone)]
+struct YearBox {
+    part: native_theme::PartStyle,
+    bevel: Bevel,
+    chars: Option<f32>,
+    font: LabelFont,
+    text: Hsla,
+    /// `calendar.year_popup`'s padding, from the box's edge to the text.
+    padding: [f32; 4],
+}
+
+impl YearBox {
+    /// `None` where `r` states no raised frame.
+    fn of(r: &ResolvedTheme, multiplier: f32) -> Mapped<Option<Self>> {
+        let Some(bevel) = r.calendar.year_bevel else {
+            return Ok(None);
+        };
+        let part = r.calendar.year_popup.clone();
+        PartFrame::new(&part, "calendar.year_popup")?;
+        Ok(Some(Self {
+            padding: crate::padding_of(&part).map(Option::unwrap_or_default),
+            part,
+            bevel: Bevel {
+                light: crate::hsla(bevel.light),
+                mid: crate::hsla(bevel.mid),
+                dark: crate::hsla(bevel.dark),
+                line: bevel.line_width,
+                mid_width: bevel.mid_width,
+            },
+            chars: r.calendar.year_field_chars,
+            font: LabelFont::of(&r.typography.body, multiplier, "typography.body")?,
+            text: r
+                .colors
+                .view
+                .foreground
+                .map(crate::hsla)
+                .ok_or(Unmapped("colors.view.foreground"))?,
+        }))
+    }
+
+    /// The entry over `year`, named `name`, and the frame round it, reaching
+    /// out to the box's edge. Where the theme states no width the box is
+    /// `month` wide, the month's button's width, as no source sizes it then.
+    /// Only while a frame is laid out ([`LabelFont::width`]).
+    fn field(
+        &self,
+        year: &Entity<InputState>,
+        name: SharedString,
+        month: Pixels,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> gpui::AnyElement {
+        let [top, right, bottom, left] = self.padding;
+        let width = match self.chars.zip(self.font.width("x", window, cx)) {
+            Some((chars, x)) => px(chars * x),
+            None => px((f32::from(month) - left - right).max(0.0)),
+        };
+        let line = self
+            .font
+            .line_height
+            .to_pixels(self.font.size.into(), window.rem_size());
+        let bevel = self.bevel;
+        let frame = gpui::canvas(
+            |_, _, _| {},
+            move |bounds, (), window, _| {
+                for (line, colour) in bevel.lines(bounds) {
+                    window.paint_quad(gpui::fill(line, colour));
+                }
+            },
+        )
+        .absolute()
+        .top(px(-top))
+        .right(px(-right))
+        .bottom(px(-bottom))
+        .left(px(-left));
+        // `Styled::h`: `Input::h` sets a multi-line input's height alone.
+        let entry = Input::new(year).appearance(false).aria_label(name).p_0();
+        let mut entry = Styled::h(entry, line)
+            .w(width)
+            .font_family(self.font.family.clone())
+            .text_size(self.font.size)
+            .font_weight(self.font.weight)
+            .line_height(self.font.line_height)
+            .text_color(self.text);
+        entry.text_style().font_style = Some(self.font.style);
+        div()
+            .relative()
+            .child(entry)
+            .child(frame)
+            .into_any_element()
+    }
 }
 
 impl CalendarLook {
@@ -774,6 +921,7 @@ impl CalendarLook {
             row: r.calendar.cell_min_height.or(row.min_size[1]),
             room: top + bottom,
             wider: r.calendar.cell_extra_width.unwrap_or_default(),
+            year: YearBox::of(r, multiplier)?,
             font,
             title,
         })
@@ -806,6 +954,7 @@ impl CalendarLook {
             row: Some(f32::from(gpui::rems(2.0).to_pixels(window.rem_size()))),
             room: 0.0,
             wider: 0.0,
+            year: None,
             title: font.clone(),
             font,
         }
@@ -987,6 +1136,7 @@ impl RenderOnce for DateField {
             open,
             under: control.get(),
             close,
+            own: None,
         }
         .drawn(
             |window, cx| calendar(&state, &id, window, cx).into_any_element(),
@@ -1121,8 +1271,8 @@ fn navigation(
     let (months, year, year_open) = (s.months.clone(), s.year.clone(), s.year_open);
     let year_word = s.locale.words.year.clone();
     let year_control = s.year_control.clone();
-    let month_width = s.month_width.clone();
-    let width = month_width.get();
+    let month_size = s.month_size.clone();
+    let month_box = month_size.get();
 
     let name = names.get(at).cloned().unwrap_or_default();
     let button = Button::new("native-month")
@@ -1153,27 +1303,52 @@ fn navigation(
     });
     let month = div()
         .flex_none()
-        .on_prepaint(move |bounds, _, _| month_width.set(bounds.size.width))
+        .on_prepaint(move |bounds, _, _| month_size.set(bounds.size))
         .child(menu.under(button.into_any_element()));
 
     let leave = state.clone();
-    let field = Popup {
-        id: (field.clone(), "year-field").into(),
-        open: year_open,
-        under: year_control.get(),
-        close: Rc::new(move |window, cx| leave.update(cx, |s, cx| s.leave_year(window, cx))),
-    }
-    .drawn(
-        // No source states its width: as wide as the month's button.
-        |_, _| {
-            div()
-                .w(width)
-                .child(TextField::number(&year).accessibility_label(year_word))
-                .into_any_element()
-        },
-        window,
-        cx,
-    );
+    let close: super::popup::Close =
+        Rc::new(move |window, cx| leave.update(cx, |s, cx| s.leave_year(window, cx)));
+    let id: ElementId = (field.clone(), "year-field").into();
+    let field = match look.year.clone() {
+        // KDE's raised box, the field itself (kde-more.md K241): its top as
+        // far below the year's button's top as the month's button is high.
+        Some(boxed) => {
+            let mut under = year_control.get();
+            under.size.height = month_box.height;
+            Popup {
+                id,
+                open: year_open,
+                under,
+                close,
+                own: Some(boxed.part.clone()),
+            }
+            .drawn(
+                move |window, cx| boxed.field(&year, year_word, month_box.width, window, cx),
+                window,
+                cx,
+            )
+        }
+        // A menu's panel round the theme's own field, which no source sizes:
+        // as wide as the month's button.
+        None => Popup {
+            id,
+            open: year_open,
+            under: year_control.get(),
+            close,
+            own: None,
+        }
+        .drawn(
+            |_, _| {
+                div()
+                    .w(month_box.width)
+                    .child(TextField::number(&year).accessibility_label(year_word))
+                    .into_any_element()
+            },
+            window,
+            cx,
+        ),
+    };
     let opens = state.clone();
     let year = div()
         .flex_none()

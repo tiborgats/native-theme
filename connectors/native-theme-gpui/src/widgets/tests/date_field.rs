@@ -506,6 +506,114 @@ fn the_month_menu_and_the_year_field_set_the_date(cx: &mut TestAppContext) {
     assert_eq!(field.date(cx), Some(date(2020, 12, 31)), "as it was");
 }
 
+/// Q7, K241: where the theme states the year's raised frame (kde-breeze),
+/// the year's field is Breeze's box, not a menu's panel round a framed
+/// field: square, filled `calendar.year_popup`, its padding from the box's
+/// edge to the text, `year_field_chars` advances of the body font's "x"
+/// wide and one line of that font high; the raised frame in its outermost
+/// pixels, light at the top and left, dark at the right and bottom; no line
+/// of a field inside it. Its left edge on the year button's, its top as far
+/// below the year button's top as the month's button is high.
+#[gpui::test]
+fn the_year_field_is_breezes_raised_box(cx: &mut TestAppContext) {
+    use super::super::LabelFont;
+    let r = kde();
+    let part = r.calendar.year_popup.clone();
+    let (bevel, chars) = (r.calendar.year_bevel, r.calendar.year_field_chars);
+    let fill = crate::fill_of(&part, "calendar.year_popup").ok().flatten();
+    assert!(
+        bevel.is_some() && chars.is_some() && fill.is_some(),
+        "kde-breeze states the year's box (K241)"
+    );
+    let (Some(bevel), Some(chars), Some(fill)) = (bevel, chars, fill) else {
+        return;
+    };
+    let font = LabelFont::of(
+        &r.typography.body,
+        r.typography.line_height_multiplier,
+        "typography.body",
+    );
+    assert!(font.is_ok(), "kde-breeze states its body font");
+    let Ok(font) = font else { return };
+    // An x of the body font, laid out while a frame is.
+    let measured: Rc<std::cell::Cell<Option<(f32, f32)>>> = Rc::default();
+    let (keep, probe) = (measured.clone(), font.clone());
+    window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |window, cx| {
+            let line = probe
+                .line_height
+                .to_pixels(probe.size.into(), window.rem_size());
+            keep.set(probe.width("x", window, cx).map(|x| (x, f32::from(line))));
+            div().into_any_element()
+        }),
+    );
+    let Some((x, line)) = measured.get() else {
+        panic!("the body font's x is laid out");
+    };
+    let (cx, _field) = opened(cx, Some(&r), DateLocale::default());
+    click(cx, "native-year");
+    let popup = bounds(cx, "date-year-field");
+    let (year, month) = (bounds(cx, "native-year"), bounds(cx, "native-month"));
+    assert_eq!(popup.left(), year.left(), "its left edge on the button's");
+    assert_eq!(
+        popup.top(),
+        year.top() + month.size.height,
+        "below the button's top by the month's height"
+    );
+    let pad = part.padding;
+    let wide = pad.left + chars * x + pad.right;
+    let high = pad.top + line + pad.bottom;
+    assert!(
+        (f32::from(popup.size.width) - wide).abs() <= 0.5
+            && (f32::from(popup.size.height) - high).abs() <= 0.5,
+        "{:?}, not {wide} x {high}",
+        popup.size
+    );
+    assert_eq!(fill_on(cx, popup), Some(fill), "its fill");
+    let w = px(bevel.line_width);
+    let row = |y: Pixels, h: Pixels| {
+        Bounds::new(
+            gpui::point(popup.left(), y),
+            gpui::size(popup.size.width, h),
+        )
+    };
+    assert_eq!(
+        fill_on(cx, row(popup.top(), w)),
+        Some(crate::hsla(bevel.light)),
+        "the top row light"
+    );
+    let column = Bounds::new(
+        gpui::point(popup.left(), popup.top()),
+        gpui::size(w, popup.size.height),
+    );
+    assert_eq!(
+        fill_on(cx, column),
+        Some(crate::hsla(bevel.light)),
+        "the left column light"
+    );
+    let right = Bounds::new(
+        gpui::point(popup.right() - w, popup.top() + w),
+        gpui::size(w, popup.size.height - w),
+    );
+    assert_eq!(
+        fill_on(cx, right),
+        Some(crate::hsla(bevel.dark)),
+        "the right column dark"
+    );
+    let quads = cx.update(|window, _| scene_read::scene_quads(window));
+    let scale = cx.update(|window, _| window.scale_factor());
+    let inside = popup.scale(scale);
+    assert!(
+        quads
+            .iter()
+            .filter(|q| inside.contains(&q.bounds.center()))
+            .all(|q| q.corner_radii.top_left.0 == 0.0 && q.border_widths.top.0 == 0.0),
+        "a rounded quad or a line inside the box"
+    );
+}
+
 /// A press beside the open month's menu or year's field, and one on the
 /// year's own button, close those alone; the next press on the button opens
 /// them again.
