@@ -141,21 +141,31 @@ impl ProgressBarLook {
 /// `label_gap` after the groove, the theme's space between widgets
 /// (`layout.widget_gap`) where that is unstated, and `label_end_inset`
 /// before the bar's edge, at the edge where that is unstated.
-struct ValueText {
+#[derive(Debug)]
+pub(super) struct ValueText {
     font: LabelFont,
-    colour: Option<Hsla>,
+    /// The text's colour; gpui's own where none is stated.
+    pub(super) colour: Option<Hsla>,
     gap: Option<Pixels>,
     end_inset: Option<Pixels>,
 }
 
 impl ValueText {
-    fn of(r: &native_theme::ResolvedTheme, state: WidgetState) -> Mapped<Self> {
+    /// The text at `state`; where `progress_bar.label` states no font, the
+    /// body text's (`typography.body`), and no colour, the body text's, as
+    /// `ProgressBarWidget::label` says.
+    pub(super) fn of(r: &native_theme::ResolvedTheme, state: WidgetState) -> Mapped<Self> {
         let p = &r.progress_bar;
         let label = p.label(state);
+        let body = &r.typography.body;
         let line_height = r.typography.line_height_multiplier;
+        let font = match LabelFont::of(&label, line_height, "progress_bar.label") {
+            Ok(font) => font,
+            Err(_) => LabelFont::of(body, line_height, "typography.body")?,
+        };
         Ok(Self {
-            font: LabelFont::of(&label, line_height, "progress_bar.label")?,
-            colour: crate::text_color_of(&label),
+            font,
+            colour: crate::text_color_of(&label).or_else(|| crate::text_color_of(body)),
             gap: p.label_gap.or(r.layout.widget_gap).and_then(length),
             end_inset: p.label_end_inset.and_then(length),
         })

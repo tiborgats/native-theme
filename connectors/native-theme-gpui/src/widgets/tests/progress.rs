@@ -217,6 +217,45 @@ fn a_bar_without_its_value_is_all_groove(cx: &mut TestAppContext) {
     }
 }
 
+/// Under a theme that states no `progress_bar.label` (adwaita), the bar with
+/// its value is still the theme's, its text in the body text's font and
+/// colour, as `ProgressBarWidget::label` says.
+#[gpui::test]
+fn a_bar_shows_its_value_in_the_body_text_where_no_label_is_stated(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let label = r.progress_bar.label(WidgetState::NONE);
+    assert!(
+        crate::text_color_of(&label).is_none(),
+        "adwaita states no progress_bar.label"
+    );
+    let text = crate::widgets::progress::ValueText::of(&r, WidgetState::NONE);
+    assert!(text.is_ok(), "the value's text: {text:?}");
+    let body = crate::text_color_of(&r.typography.body);
+    assert!(body.is_some(), "adwaita states the body text's colour");
+    assert_eq!(
+        text.ok().and_then(|t| t.colour),
+        body,
+        "the body text's colour"
+    );
+    let cx = window_with(
+        cx,
+        Some((Preset::Adwaita, ThemeContext::light())),
+        Box::new(|_, _| {
+            let bar = ProgressBar::new("p").value(40.).show_value(true);
+            div().w(px(280.)).child(bar).into_any_element()
+        }),
+    );
+    redraw(cx);
+    assert!(
+        cx.debug_bounds("native-progress").is_some(),
+        "the theme's bar, not gpui-component's"
+    );
+    assert!(
+        cx.debug_bounds("native-progress-value-text").is_some(),
+        "the value is written"
+    );
+}
+
 /// K223: a disabled bar's groove and fill are the Disabled group's, and its
 /// text is `progress_bar.label(DISABLED)`'s colour.
 #[test]
@@ -242,10 +281,10 @@ fn a_disabled_bar_is_drawn_in_the_disabled_colours() {
         let y = middle.map_or_else(|| panic!("a stated height"), |y| y as u32);
         disabled::assert_close(at(25, y), filled, "the fill");
         disabled::assert_close(at(75, y), groove, "the groove");
-        let label = r.progress_bar.label(WidgetState::DISABLED);
-        let ink = crate::text_color_of(&label).map(gpui::Rgba::from);
+        let drawn = crate::widgets::progress::ValueText::of(&r, WidgetState::DISABLED);
+        let ink = drawn.ok().and_then(|t| t.colour).map(gpui::Rgba::from);
         let ink = ink.map(|c| [c.r, c.g, c.b].map(|c| (c * 255.).round() as u8));
-        assert_eq!(ink, Some(disabled::rgb(text)), "the text");
+        assert_eq!(ink, Some(disabled::rgb(text)), "the text the bar writes");
     }
 }
 
