@@ -579,7 +579,9 @@ let controls: Column<'_, Message> = column![
   another button than the left gives a widget the focus (a `Table`'s header):
   iced's fields lose it to a left press alone. The theme is resolved for the
   same scale (`ThemeContext::display_scale`), anew at each change: KDE lays
-  its text lines by it where it hints fonts medium or full:
+  its text lines by it where it hints fonts medium or full, and
+  `close_button` and `dialog_button_icon` look their icons up at the
+  display's pixels by it (at scale 1 where it is unset):
 
 ```rust,no_run
 use iced::widget::{Space, container};
