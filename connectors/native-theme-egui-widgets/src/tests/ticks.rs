@@ -637,3 +637,57 @@ fn each_range_handle_takes_keys_and_set_value() -> TestResult {
     assert_eq!(v.0, 5.0);
     Ok(())
 }
+
+/// kde-more.md K130 on the screen, wherever the slider stands: down the column of a mark the
+/// groove's rows, one free row, and the mark's 9 rows whole, each in the mark's fill, below
+/// the groove and, with marks on both sides, above it too; at a place a quarter, a half and
+/// three quarters of a pixel down as at a whole one.
+#[test]
+fn a_mark_is_nine_whole_rows_one_free_row_from_the_groove() -> TestResult {
+    use super::pixels::Picture;
+    let theme = kde(false);
+    let (sl, _, t) = kde_parts(&theme)?;
+    let ctx = installed(&theme);
+    let ground = sl.background.ok_or("no window background")?;
+    let mark = sl.tick_color.ok_or("no mark fill")?;
+    for down in [0.0, 0.25, 0.5, 0.75] {
+        for side in [TickSide::Below, TickSide::Both] {
+            let mut value = 0.0;
+            let mut got = None;
+            let out = pass(&ctx, at(0.0), |ui| {
+                ui.add_space(down);
+                got = Some(ui.add(Slider::new(&mut value, 0.0..=100.0).ticks([100.0], side)));
+            });
+            let r = got.ok_or("the pass ran")?;
+            let x = marks(&out, t)
+                .first()
+                .map(|m| m.rect.center().x)
+                .ok_or("no mark")?;
+            let picture = Picture::of(&ctx, out.shapes);
+            // the pixel column a mark one pixel wide is painted in: of the two its centre lies
+            // between, the one with the mark's fill
+            let column = |x: f32| -> String {
+                let thin = egui::Rangef::new(x, x).expand(0.25);
+                let at = egui::Rect::from_x_y_ranges(thin, r.rect.y_range().expand(2.0));
+                picture
+                    .centres(at)
+                    .into_iter()
+                    .map(|p| match picture.at(ground, p) {
+                        c if c == mark => 'M',
+                        c if c == ground => '.',
+                        _ => 'G',
+                    })
+                    .collect()
+            };
+            let (left, right) = (column(x - 0.5), column(x + 0.5));
+            let rows = if left.contains('M') { left } else { right };
+            let trimmed = rows.trim_matches('.');
+            let want = match side {
+                TickSide::Both => "MMMMMMMMM.GGGGGG.MMMMMMMMM",
+                _ => "GGGGGG.MMMMMMMMM",
+            };
+            assert_eq!(trimmed, want, "{side:?} {down} down: {rows}");
+        }
+    }
+    Ok(())
+}

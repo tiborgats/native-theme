@@ -1144,7 +1144,9 @@ fn paint_ticks(
     track: &Track,
     passed: impl Fn(f64) -> bool,
 ) {
+    use egui::emath::GuiRounding as _;
     let enabled = ui.is_enabled();
+    let ppp = ui.pixels_per_point();
     let sl = p.sl;
     let painter = ui.painter();
     for v in p.ticks.inside(&track.range) {
@@ -1160,15 +1162,21 @@ fn paint_ticks(
             track.position_of(v) - 0.5 * t.width,
             track.position_of(v) + 0.5 * t.width,
         );
-        let across = p.axis.across(rail);
+        // from the rows the groove is painted on, each mark on whole pixels: epaint rounds the
+        // groove's edges to the nearest pixel, and a mark laid from its unrounded edge took one
+        // row more or one less
+        let across = p.axis.across(rail.round_to_pixels(ppp));
+        let whole = |y: egui::Rangef| {
+            egui::Rangef::new(y.min.round_to_pixels(ppp), y.max.round_to_pixels(ppp))
+        };
         if side.above() {
             let end = across.min - t.near;
-            let y = egui::Rangef::new(end - t.before(side), end);
+            let y = whole(egui::Rangef::new(end - t.before(side), end));
             painter.rect_filled(p.axis.rect(along, y), 0.0, colour);
         }
         if side.below() {
             let start = across.max + t.near;
-            let y = egui::Rangef::new(start, start + t.length);
+            let y = whole(egui::Rangef::new(start, start + t.length));
             painter.rect_filled(p.axis.rect(along, y), 0.0, colour);
         }
     }
