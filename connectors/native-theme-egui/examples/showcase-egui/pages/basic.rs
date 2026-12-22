@@ -1525,9 +1525,17 @@ fn icon_buttons(
                 wrap_before(ui, id);
                 // The icon loaded white and tinted by the switch: in the colour the theme states
                 // for the icon at the state it is drawn in, else the one it letters a label in
-                // there (`Button::image_tint_follows_icon_color`).
-                let image = demo::loaded_in(ui, Some(egui::Color32::WHITE), |ui| {
-                    image_at(ui, IconRole::ActionEdit)
+                // there (`Button::image_tint_follows_icon_color`). White in its bytes too, as an
+                // icon whose own stylesheet colours it takes no tint where it is loaded
+                // (`demo::role_image_in`), and the switch's tint multiplies.
+                let image = size.and_then(|size| {
+                    demo::role_image_in(
+                        ui,
+                        (IconRole::ActionEdit, *set),
+                        icon_theme.as_deref(),
+                        size,
+                        egui::Color32::WHITE,
+                    )
                 });
                 let drawn = image.is_some();
                 let kind = if on {

@@ -18168,6 +18168,98 @@ fn an_os_icon_on_the_disabled_tool_button_takes_the_stated_disabled_look() -> st
     )
 }
 
+/// The edit-mode switch's OS icon, whose own stylesheet colours it (Breeze's
+/// `current-color-scheme`), is loaded white and so takes the switch's tint once: its texture is
+/// the icon coloured white (`demo::role_image_in`), not the icon in its stylesheet's colour,
+/// which the tint would multiply a second time. The theme is a fixture in a child process.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+#[test]
+fn a_coloured_os_icon_on_the_edit_switch_is_tinted_once() -> std::io::Result<()> {
+    const NAME: &str = "tests::a_coloured_os_icon_on_the_edit_switch_is_tinted_once";
+    const STYLED: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22"><style id="current-color-scheme">.ColorScheme-Text { color:#232629; }</style><path class="ColorScheme-Text" fill="currentColor" d="M3 3h16v16H3z"/></svg>"##;
+    if native_theme_test_fixtures::in_child() {
+        return edit_os_icon_tinted_once().map_err(std::io::Error::other);
+    }
+    native_theme_test_fixtures::run(
+        NAME,
+        native_theme_test_fixtures::Child::kde("styled"),
+        |icons| {
+            native_theme_test_fixtures::write_scalable_theme(
+                icons,
+                "styled",
+                &[("document-edit", STYLED)],
+            )
+        },
+    )
+}
+
+/// The child's part of [`a_coloured_os_icon_on_the_edit_switch_is_tinted_once`].
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+fn edit_os_icon_tinted_once() -> Result<(), String> {
+    use native_theme::icons::{IconRole, IconSet};
+    const ID: &str = "basic.icons.edit";
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
+    harness.state_mut().settings.icon = IconSetChoice::Freedesktop("styled".into());
+    harness.run_steps(SETTLE);
+    harness.remove_cursor();
+    harness.run_steps(3);
+    let r = harness
+        .state()
+        .atlas
+        .shown(&harness.ctx)
+        .cloned()
+        .ok_or("no 0.8.0 theme installed")?;
+    let size = crate::demo::tool_icon_size(Some(&r)).ok_or("no toolbar icon size")?;
+    let place = place_of(&harness, ID);
+    let painted: Vec<_> = harness
+        .output()
+        .shapes
+        .iter()
+        .filter_map(|clipped| match &clipped.shape {
+            egui::Shape::Rect(r) if place.expand(1.0).contains_rect(r.rect) => {
+                r.brush.as_ref().map(|b| b.fill_texture_id)
+            }
+            _ => None,
+        })
+        .collect();
+    let [texture] = painted[..] else {
+        return Err(format!("Edit's icon is not painted once: {painted:?}"));
+    };
+    // the texture's name is the URI it was loaded from, read before a pass that paints no
+    // Edit lets egui's loader free it
+    let painted = harness
+        .ctx
+        .tex_manager()
+        .read()
+        .meta(texture)
+        .map(|meta| meta.name.clone())
+        .ok_or("Edit's icon has no texture")?;
+    let role = IconRole::ActionEdit;
+    let mut white = None;
+    let mut out = harness.ctx.run_ui(egui::RawInput::default(), |ui| {
+        white = crate::demo::role_image_in(
+            ui,
+            (role, IconSet::Freedesktop),
+            Some("styled"),
+            size,
+            egui::Color32::WHITE,
+        );
+    });
+    // The font atlas's upload, which no renderer takes here.
+    out.textures_delta.clear();
+    let white = white.ok_or("the fixture has no Edit icon")?;
+    let white = white.source(&harness.ctx).clone();
+    let egui::ImageSource::Bytes { uri, bytes } = &white else {
+        return Err(format!("the white Edit icon is no SVG: {white:?}"));
+    };
+    let text = String::from_utf8_lossy(bytes);
+    if !text.contains("#ffffff") || text.contains("currentColor") {
+        return Err(format!("the Edit icon is not coloured white: {text}"));
+    }
+    assert_eq!(painted, *uri, "Edit's icon is not loaded white");
+    Ok(())
+}
+
 /// The child's part of [`an_os_icon_on_the_disabled_tool_button_takes_the_stated_disabled_look`].
 #[cfg(all(target_os = "linux", feature = "system-icons"))]
 fn disabled_os_icon_in_the_label() -> Result<(), String> {
