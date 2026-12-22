@@ -734,12 +734,14 @@ impl TabBar {
     /// reveal the handler asks for itself still replaces the bar's, and a
     /// handler that reorders or removes tabs reveals whichever tab is then at
     /// that index. Under [`wrap`](Self::wrap) the tabs do not scroll, so a
-    /// click reveals nothing. A change of the selected index scrolls the
-    /// selected tab just into view, as `QTabBar::setCurrentIndex` makes its
-    /// current tab visible (qtbase v6.12.1 `qtabbar.cpp`,
-    /// `QTabBarPrivate::makeVisible`); the bar's first frame, a change of
-    /// the tabs or the layout scrolls nothing, as in gpui-component's `TabBar::track_scroll`
-    /// (tab/tab_bar.rs:143-147); use `handle` to reveal a tab otherwise.
+    /// click reveals nothing. The bar first shown and a change of the
+    /// selected index, of the strip's width or of the tabs scroll the
+    /// selected tab just into view, as `QTabBar` makes its current tab
+    /// visible in `setCurrentIndex`, `showEvent`, `resizeEvent` and
+    /// `QTabBarPrivate::refresh` (qtbase v6.12.1 `qtabbar.cpp`,
+    /// `QTabBarPrivate::makeVisible`); a frame that changes none of them
+    /// leaves the strip where it was scrolled. Use `handle` to reveal a tab
+    /// otherwise.
     #[must_use]
     pub fn track_scroll(mut self, handle: &ScrollHandle) -> Self {
         self.scroll = Some(handle.clone());
@@ -808,6 +810,15 @@ fn idle_fill(
     part.fades = tab.fades;
     part.stated = tab.stated & kept;
     part
+}
+
+/// What a [`TabBar`] last made its current tab visible for: the tab, the
+/// strip's width and the tabs' labels.
+#[derive(PartialEq)]
+struct Shown {
+    selected: usize,
+    width: Pixels,
+    labels: Vec<SharedString>,
 }
 
 impl RenderOnce for TabBar {
@@ -879,13 +890,20 @@ impl RenderOnce for TabBar {
                 scroll.scroll_to_item(ix);
             }
         }
-        // A change of the current tab, from anywhere, scrolls it just into
-        // view, as `QTabBar::setCurrentIndex` does (qtbase v6.12.1
+        // The bar first shown, a change of the current tab, from anywhere,
+        // of the strip's width or of the tabs scrolls the current tab just
+        // into view, as `QTabBar` does in `setCurrentIndex`, `showEvent`,
+        // `resizeEvent` and `QTabBarPrivate::refresh` (qtbase v6.12.1
         // `qtabbar.cpp`, `QTabBarPrivate::makeVisible`).
         let selected = self.selected;
-        let current = window.use_keyed_state(format!("{}-current", self.id), cx, |_, _| selected);
-        if *current.read(cx) != selected {
-            current.update(cx, |v, _| *v = selected);
+        let shown = Shown {
+            selected,
+            width: scroll.bounds().size.width,
+            labels: self.tabs.iter().map(|tab| tab.label.clone()).collect(),
+        };
+        let current = window.use_keyed_state(format!("{}-current", self.id), cx, |_, _| None);
+        if current.read(cx).as_ref() != Some(&shown) {
+            current.update(cx, |v, _| *v = Some(shown));
             if !self.wrap && selected < self.tabs.len() {
                 scroll.scroll_to_item(selected);
             }

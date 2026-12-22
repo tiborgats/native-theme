@@ -689,8 +689,8 @@ fn paints(cx: &mut VisualTestContext, b: Bounds<Pixels>, colour: Hsla, what: &st
     );
 }
 
-/// A kde-breeze bar of three tabs, the third past the window's edge, the
-/// last one activated selected, `first` at first.
+/// A kde-breeze bar of three tabs, the third past the window's edge until
+/// it is selected, the last one activated selected, `first` at first.
 fn tabs(cx: &mut TestAppContext, first: usize) -> (&mut VisualTestContext, ResolvedTheme) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
     let selected = Rc::new(Cell::new(first));
@@ -748,7 +748,9 @@ fn a_tabs_hover_fill_fades(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("right");
     redraw(cx);
     // gpui hovers nothing from a key until the pointer moves again
-    // (`Hitbox::is_hovered`).
+    // (`Hitbox::is_hovered`). The strip has scrolled the selected tab into
+    // view, so the first tab is read again.
+    let one = bounds(cx, "tab0");
     onto(cx, one);
     near(cx, one, 0.0, "no longer selected, the pointer on it");
     pass(cx, 60);

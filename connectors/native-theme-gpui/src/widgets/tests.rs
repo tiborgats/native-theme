@@ -2607,9 +2607,86 @@ fn a_newly_selected_tab_scrolls_into_view(cx: &mut TestAppContext) {
     );
 }
 
+/// The selected tab is scrolled just into view when the bar is first shown,
+/// when its width changes and when its tabs change, as `QTabBar` makes its
+/// current tab visible in `showEvent`, `resizeEvent` and
+/// `QTabBarPrivate::refresh` (qtbase v6.12.1 `qtabbar.cpp`); a frame that
+/// changes none of them leaves the strip where it was scrolled.
+#[gpui::test]
+fn the_selected_tab_is_revealed_when_shown_resized_or_changed(cx: &mut TestAppContext) {
+    let handle = gpui::ScrollHandle::new();
+    let width = Rc::new(Cell::new(200.0_f32));
+    let renamed = Rc::new(Cell::new(false));
+    let last = TAB_NAMES.len() - 1;
+    let (h, w, n) = (handle.clone(), width.clone(), renamed.clone());
+    let cx = window_with_next(
+        cx,
+        native_theme::Preset::KdeBreeze,
+        &native_theme::ThemeContext::light(),
+        Box::new(move |_, _| {
+            let tabs = TAB_NAMES.map(|name| {
+                let label = if n.get() && name == "tab3" {
+                    "tab3, renamed"
+                } else {
+                    name
+                };
+                Tab::new(label).debug_selector(|| name.into())
+            });
+            div()
+                .w(px(w.get()))
+                .child(
+                    TabBar::new("t")
+                        .w_full()
+                        .children(tabs)
+                        .selected_index(last)
+                        .track_scroll(&h),
+                )
+                .into_any_element()
+        }),
+    );
+    let rerender = |cx: &mut VisualTestContext| {
+        for _ in 0..2 {
+            cx.update(|window, cx| {
+                window.refresh();
+                window.draw(cx).clear(cx);
+            });
+        }
+        redraw(cx);
+    };
+    let revealed = |cx: &mut VisualTestContext| {
+        let bar = bounds(cx, "native-tab-bar");
+        bounds(cx, TAB_NAMES[last]).right() == bar.right()
+    };
+    rerender(cx);
+    assert!(
+        revealed(cx),
+        "first shown: the selected tab is not revealed"
+    );
+    let away = |cx: &mut VisualTestContext| {
+        handle.set_offset(point(px(0.), px(0.)));
+        rerender(cx);
+        let bar = bounds(cx, "native-tab-bar");
+        assert!(
+            bounds(cx, TAB_NAMES[last]).left() >= bar.right(),
+            "a frame that changes nothing scrolled the strip"
+        );
+    };
+    away(cx);
+    width.set(180.);
+    rerender(cx);
+    assert!(revealed(cx), "resized: the selected tab is not revealed");
+    away(cx);
+    renamed.set(true);
+    rerender(cx);
+    assert!(
+        revealed(cx),
+        "a tab renamed: the selected tab is not revealed"
+    );
+}
+
 /// M6-26: the press focuses the half-hidden tab, and the focus moving to it
 /// scrolls the strip before the caller's handler runs: the handler sees the
-/// tab revealed, as [`a_tracked_tab_bar_scrolls_its_handle_on_a_click_only`]
+/// tab revealed, as [`a_tracked_tab_bar_scrolls_its_handle_on_a_click`]
 /// reveals it, and a reveal it asks for itself still replaces the bar's.
 #[gpui::test]
 fn a_click_asks_for_the_reveal_before_the_handler(cx: &mut TestAppContext) {
@@ -5620,12 +5697,13 @@ fn right_to_left_the_tab_bar_runs_from_the_right(cx: &mut TestAppContext) {
     let activated: Rc<RefCell<Vec<usize>>> = Rc::default();
     let cx = keyboard_tab_window(cx, 0, activated.clone());
     let bar = bounds(cx, "native-tab-bar");
+    // The bar first shown reveals its current tab, the first, at the right.
     assert_eq!(
-        bounds(cx, "tab7").left(),
-        bar.left(),
-        "the strip scrolls from its origin"
+        bounds(cx, "tab0").right(),
+        bar.right(),
+        "the current tab not revealed at the right"
     );
-    assert!(bounds(cx, "tab0").right() > bar.right());
+    assert!(bounds(cx, "tab7").left() < bar.left());
     focus_next(cx);
     redraw(cx);
     redraw(cx);
