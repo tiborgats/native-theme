@@ -46,14 +46,23 @@ pub(crate) struct Record {
     #[cfg(test)]
     pub container: bool,
     /// The instance's whole rectangle (`Response::rect`), where `rect` is the part its clip
-    /// leaves (`interact_rect`, egui 0.36.2 `src/ui.rs:926`): a cell cut short by its view's
-    /// edge has a whole rectangle past it.
+    /// leaves ([`visible_part`]): a cell cut short by its view's edge has a whole rectangle past
+    /// it.
     #[cfg(test)]
     pub whole: egui::Rect,
     /// `Response::contains_pointer` (`egui/src/response.rs:333`) when recorded.
     pub contains_pointer: bool,
     /// Whether Widget Info may show it: every instance but a layout box (`Registry::untarget`).
     pub target: bool,
+}
+
+/// The part of a widget its clip leaves, from `Response::interact_rect`, which egui takes as the
+/// clip's `Rect::intersect` with the widget's rectangle (egui 0.38.0 `src/ui.rs`, `Ui::interact`)
+/// and so leaves inside out, of a negative height or width, where the widget lies wholly outside
+/// its clip (a row scrolled out of view): there no part is left, a rectangle of no height or no
+/// width at the corner `interact_rect` starts from.
+pub(crate) fn visible_part(interact_rect: egui::Rect) -> egui::Rect {
+    egui::Rect::from_min_max(interact_rect.min, interact_rect.min.max(interact_rect.max))
 }
 
 /// The instance Widget Info shows.
@@ -156,7 +165,7 @@ impl Registry {
         }
         self.records.push(Record {
             id: response.id,
-            rect: response.interact_rect,
+            rect: visible_part(response.interact_rect),
             layer: response.layer_id,
             info,
             #[cfg(test)]

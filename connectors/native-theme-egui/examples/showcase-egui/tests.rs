@@ -7880,6 +7880,44 @@ fn the_basic_tabs_are_as_high_as_breezes_at_each_text_scale() -> Result<(), Stri
     Ok(())
 }
 
+/// Every element of `docs/showcase-elements.toml` the showcase places, and every instance it
+/// records, on every page under every bundled preset in both schemes, has a size of no less than
+/// zero: a negative height or width is no element's. An instance wholly outside its clip, a row
+/// scrolled out of view, was recorded inside out (`demo::visible_part`): 2032 instances in light
+/// alone, page tabs past the bar's end, rows of scroll areas below their view (the review saw
+/// material-3's `basic.tabs.one` -26 high).
+#[test]
+fn every_element_of_every_preset_has_a_size_of_no_less_than_zero() {
+    let mut faults = Vec::new();
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        for (page, scheme) in Page::ALL
+            .into_iter()
+            .flat_map(|page| [egui::Theme::Light, egui::Theme::Dark].map(|s| (page, s)))
+        {
+            let harness = open_page_under(page, scheme, preset);
+            let registry = &harness.state().registry;
+            let placed = registry
+                .places()
+                .iter()
+                .map(|(id, rect)| (id.clone(), *rect));
+            let recorded = registry.records().iter().map(|record| {
+                let id = record.info.element.clone();
+                (
+                    id.unwrap_or_else(|| record.info.kind.to_string()),
+                    record.rect,
+                )
+            });
+            for (id, rect) in placed.chain(recorded) {
+                let size = rect.size();
+                if !(size.x >= 0.0 && size.y >= 0.0) {
+                    faults.push(format!("{preset} {scheme:?} {page:?}: {id} is {size:?}"));
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
 /// The side panel's Widget Info hint is wrapped at the panel's width, as gpui's panel wraps it,
 /// not cut at its edge: the whole text is laid out no wider than the pickers above it, which
 /// are as wide as the panel.
