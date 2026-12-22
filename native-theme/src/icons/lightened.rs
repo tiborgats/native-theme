@@ -16,8 +16,8 @@ const TABLE_BIAS: f64 = 1.0 / 64.0;
 /// ([`Color::to_srgb8`]) `v` turned to `⌊255 (v / 255)^(1 / 1.9)⌋`, the alpha
 /// kept as it is: the KDE icon engine's Active mode, in which Breeze draws an
 /// auto-raised tool button's icon under the pointer and pressed (kde-more.md
-/// K268, measured). Black and white stay as they are; every other channel
-/// rises, a dark one most.
+/// K268, measured). A channel of 0, 253, 254 or 255 stays as it is; every
+/// other channel rises, a dark one most.
 ///
 /// What an icon drawn in one colour is painted in where its style states
 /// [`IconRenderingMode::Lightened`](crate::IconRenderingMode::Lightened). An
