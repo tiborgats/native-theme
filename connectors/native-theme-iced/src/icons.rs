@@ -230,6 +230,22 @@ pub(crate) fn asked_size(icon: &native_theme::IconStyle) -> Option<u32> {
         .map(|size| size as u32)
 }
 
+/// The size an icon `size` logical pixels large is looked up at in the
+/// theme `r`: its physical pixels on the display `r` is resolved for
+/// (`context.display_scale`), so that a system set's drawing for them is
+/// shown, not another one scaled; where `r` tells no scale, at scale 1, as
+/// [`crate::window_scale`] draws a window without one. `None`, the loader's
+/// own, where `size` is.
+#[cfg(feature = "widgets")]
+pub(crate) fn on_display(r: &ResolvedTheme, size: Option<u32>) -> Option<u32> {
+    let Some(scale) = r.context.display_scale else {
+        return size;
+    };
+    size.map(|size| (f64::from(size) * f64::from(scale)).round())
+        .filter(|size| size.is_finite() && *size >= 1.0 && *size <= f64::from(u16::MAX))
+        .map(|size| size as u32)
+}
+
 /// The icon of `role` as [`role_icon_to_svg_handle`] loads it in the theme
 /// `r`, from the icon set `set` and the icon theme `icon_theme` in place of
 /// the theme's own, as the loader gives it.

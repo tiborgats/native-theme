@@ -289,3 +289,92 @@ fn the_close_button_changes_its_icon_under_the_pointer() -> TestResult {
     })?;
     Ok(())
 }
+
+/// The close button's and the dialog buttons' icons are looked up at the
+/// display's pixels: in a theme resolved for a display of scale 1.5
+/// (`ThemeContext::with_display_scale`) they come from the icon theme's
+/// directory of 1.5 × their logical size, in one that tells no scale from
+/// the directory of their logical size, as [`crate::window_scale`] draws
+/// such a window at scale 1. The close icon of the logical size fills the
+/// left half of its box, the one of the display's pixels the right half.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+#[test]
+fn the_close_and_dialog_icons_are_looked_up_at_the_displays_pixels() -> TestResult {
+    use crate::icon_fixture::{self, Child};
+    use crate::widgets::dialog_button_icon;
+    const NAME: &str =
+        "widgets::boxes::tests::the_close_and_dialog_icons_are_looked_up_at_the_displays_pixels";
+    const SCALE: f32 = 1.5;
+    let theme = |scale: Option<f32>| {
+        let context = match scale {
+            Some(scale) => ThemeContext::light().with_display_scale(scale),
+            None => ThemeContext::light(),
+        };
+        let mut r = Model::preset(Preset::KdeBreeze).resolve(&context);
+        r.icons.theme = Some("sized".into());
+        r
+    };
+    let sizes = |kind: ButtonKind| -> Result<(u32, u32), Box<dyn std::error::Error>> {
+        let logical = kind.icon_size(&theme(None)).ok_or("no icon size")?;
+        let physical = (f64::from(logical) * f64::from(SCALE)).round() as u32;
+        assert_ne!(logical, physical);
+        Ok((logical, physical))
+    };
+    let (flat, plain) = (sizes(ButtonKind::Flat)?, sizes(ButtonKind::Plain)?);
+    let ok = |size: u32| {
+        format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M1 1h{size}v1H1z"/></svg>"#
+        )
+    };
+    let half = |left: bool| {
+        let x = if left { 0 } else { 8 };
+        format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#232629" d="M{x} 0h8v16H{x}z"/></svg>"##
+        )
+    };
+    if icon_fixture::in_child() {
+        for (scale, (flat_at, plain_at)) in
+            [(None, (flat.0, plain.0)), (Some(SCALE), (flat.1, plain.1))]
+        {
+            let r = theme(scale);
+            let handle = dialog_button_icon(&r, true)?.ok_or("no dialog-ok")?;
+            let iced_core::svg::Data::Bytes(bytes) = handle.data() else {
+                return Err("the icon is not in memory".into());
+            };
+            assert_eq!(std::str::from_utf8(bytes)?, ok(plain_at), "{scale:?}");
+            let button: El<'_> = close_button(&r, ())?.ok_or("no close button")?;
+            let mut window = Window::new(button, Size::new(60.0, 60.0))?;
+            let middle = Layout::new(&window.node).bounds().center();
+            let shot = window.shot(1.0);
+            let at = |dx: f32| window.pixel(&shot, 1.0, (middle.x + dx) as u32, middle.y as u32);
+            let ink = |pixel: Option<[u8; 3]>| -> Result<u32, String> {
+                let pixel = pixel.ok_or("no pixel")?;
+                Ok(pixel.iter().map(|c| u32::from(*c)).sum())
+            };
+            // The half the icon fills is the darker one: its ink on the
+            // button's light fill.
+            let (left, right) = (ink(at(-4.0))?, ink(at(4.0))?);
+            assert_ne!(left, right, "{scale:?}: both halves alike");
+            assert_eq!(
+                left < right,
+                flat_at == flat.0,
+                "{scale:?}: left {left}, right {right}"
+            );
+        }
+        return Ok(());
+    }
+    let (ok_logical, ok_physical) = (ok(plain.0), ok(plain.1));
+    let (close_logical, close_physical) = (half(true), half(false));
+    icon_fixture::run(NAME, Child::kde("sized"), |icons| {
+        let mut files: Vec<(u32, &str, &[u8])> = vec![
+            (plain.0, "dialog-ok.svg", ok_logical.as_bytes()),
+            (plain.1, "dialog-ok.svg", ok_physical.as_bytes()),
+        ];
+        for name in ["window-close-symbolic.svg", "window-close.svg"] {
+            files.push((flat.0, name, close_logical.as_bytes()));
+            files.push((flat.1, name, close_physical.as_bytes()));
+        }
+        icon_fixture::write_fixed_theme(icons, "sized", &files)
+    })?;
+    Ok(())
+}

@@ -198,8 +198,10 @@ where
 /// in its own colours under the pointer and pressed, as Kirigami's dialog
 /// shows it (kde-more.md K191); else `IconRole::WindowClose` in the label's
 /// colour for each state. The icon is asked at
-/// `button.icon(NONE; variant=Flat).size` where the theme states it, else
-/// at the icon's own size. `None` where the theme's icon set has no close
+/// `button.icon(NONE; variant=Flat).size` where the theme states it, in the
+/// display's pixels (that size times `r.context.display_scale`, which the
+/// application sets as [`crate::window_scale_changes`] shows; times 1 where
+/// it is unset), else at the icon's own size. `None` where the theme's icon set has no close
 /// icon: another set's is never put in its place.
 ///
 /// # Errors
@@ -228,7 +230,7 @@ where
     Message: Clone + 'a,
     Renderer: svg::Renderer + image::Renderer<Handle = image::Handle> + 'a,
 {
-    let size = kind.icon_size(r);
+    let size = crate::icons::on_display(r, kind.icon_size(r));
     let named = |name| crate::icons::named_icon_to_svg_handle(r, name, size);
     let (handle, over) = match (named("window-close-symbolic"), named("window-close")) {
         (Some(at_rest), Some(over)) => (at_rest, Some(Icon::in_own_colors(over))),

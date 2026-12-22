@@ -173,6 +173,9 @@ pub(crate) fn dialog_look(r: &ResolvedTheme) -> Mapped<DialogLook> {
 /// [`super::Icon::in_own_colors`]. `None` where the theme does not state
 /// that the buttons carry icons (`dialog.button_icons`), in an icon set that
 /// is no freedesktop theme, and where the theme has no icon of the name.
+/// It is asked at the push button's stated icon size in the display's pixels
+/// (times `r.context.display_scale`, times 1 where it is unset), as
+/// [`super::close_button`]'s is.
 ///
 /// # Errors
 ///
@@ -182,7 +185,7 @@ pub fn dialog_button_icon(r: &ResolvedTheme, accept: bool) -> Mapped<Option<svg:
         return Ok(None);
     }
     let name = if accept { "dialog-ok" } else { "dialog-cancel" };
-    let size = ButtonKind::Plain.icon_size(r);
+    let size = crate::icons::on_display(r, ButtonKind::Plain.icon_size(r));
     Ok(crate::icons::named_icon_to_svg_handle(r, name, size))
 }
 
