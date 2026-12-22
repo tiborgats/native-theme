@@ -1639,7 +1639,9 @@ fn a_frame_with_layers_keeps_them_at_the_corners() -> TestResult {
 }
 
 /// With `TableBuilder::edge_margin` off the edge cells' margins stick out of the table: no row
-/// fill reaches past the frame's line.
+/// fill reaches past the frame's line, and the section of the hovered last title, a column that
+/// takes the room the others leave, ends at the frame's padding, as egui_extras trims the last
+/// column's fills (`StripLayout::add`; review G should-fix 3).
 #[test]
 fn with_the_edge_margin_off_no_fill_sticks_out() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
@@ -1648,26 +1650,40 @@ fn with_the_edge_margin_off_no_fill_sticks_out() -> TestResult {
         .ok()
         .flatten()
         .ok_or("a selected row's fill")?;
-    let width = reads::stroke_width_of(&r.list.container(q(S::NONE, false))).unwrap_or(0.0);
+    let hovered = reads::fill_of(&r.list.header(q(S::HOVER, false)), "test")
+        .ok()
+        .flatten()
+        .ok_or("a hovered section's fill")?;
+    let container = r.list.container(q(S::NONE, false));
+    let width = reads::stroke_width_of(&container).unwrap_or(0.0);
+    let [_, padding, ..] = native_theme_egui::padding_of(&container);
+    let padding = padding.ok_or("the container's right padding")?;
     let ctx = installed(&theme);
-    let mut frame = egui::Rect::NOTHING;
-    let mut out = None;
-    for _ in 0..3 {
-        out = Some(pass(&ctx, idle(), |ui| {
-            frame = ui
+    let frame = std::cell::Cell::new(egui::Rect::NOTHING);
+    let last = std::cell::Cell::new(egui::Rect::NOTHING);
+    let lay = |input| {
+        pass(&ctx, input, |ui| {
+            let rect = ui
                 .scope(|ui| {
                     Table::new(ui).focused(true).show(|builder, look| {
                         builder
                             .edge_margin(false)
                             .column(Column::exact(80.0))
+                            .column(Column::remainder())
+                            .header(look.header_height(), |mut row| {
+                                let _ = look.title(&mut row, "a", None);
+                                last.set(look.title(&mut row, "b", None).rect);
+                            })
                             .body(|mut body| {
                                 let rows = look.body(&mut body);
                                 for _ in 0..3 {
                                     body.row(look.row_height(), |row| {
                                         let _ = rows.row(row, true, |row| {
-                                            row.col(|ui| {
-                                                ui.label("a");
-                                            });
+                                            for text in ["a", "b"] {
+                                                row.col(|ui| {
+                                                    ui.label(text);
+                                                });
+                                            }
                                         });
                                     });
                                 }
@@ -1676,11 +1692,21 @@ fn with_the_edge_margin_off_no_fill_sticks_out() -> TestResult {
                 })
                 .response
                 .rect;
-        }));
+            frame.set(rect);
+        })
+    };
+    for _ in 0..3 {
+        let _ = lay(idle());
     }
-    let inside = frame.shrink(width);
-    let fills: Vec<egui::Rect> = rects(&out.ok_or("a pass")?)
-        .into_iter()
+    let mut out = None;
+    for _ in 0..2 {
+        out = Some(lay(moved(last.get().center())));
+    }
+    let last = last.get();
+    let shapes = rects(&out.ok_or("a pass")?);
+    let inside = frame.get().shrink(width);
+    let fills: Vec<egui::Rect> = shapes
+        .iter()
         .filter(|s| s.fill == lit)
         .map(|s| s.rect)
         .collect();
@@ -1691,6 +1717,16 @@ fn with_the_edge_margin_off_no_fill_sticks_out() -> TestResult {
             "{fill:?} sticks out of {inside:?}"
         );
     }
+    let section = shapes
+        .iter()
+        .find(|s| s.fill == hovered && s.rect.min == last.min)
+        .ok_or("the hovered last title's section")?;
+    let room = inside.right() - padding;
+    assert!(
+        section.rect.right() <= room + 1e-3,
+        "{:?} sticks out of the room ending at {room}",
+        section.rect
+    );
     Ok(())
 }
 

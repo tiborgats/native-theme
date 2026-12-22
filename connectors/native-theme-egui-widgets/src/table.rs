@@ -506,6 +506,7 @@ fn show_themed<R>(
             inside,
             open_right: !rtl || across,
             header_before,
+            sticks_out: Cell::new(0.0),
             pending: RefCell::new(Vec::new()),
             body_painter: RefCell::new(None),
             #[cfg(test)]
@@ -1191,6 +1192,10 @@ pub struct Look {
     open_right: bool,
     /// The header's rectangle the table's last pass drew: its right edge is the last title's.
     header_before: Option<egui::Rect>,
+    /// How far the last column's cell sticks out of [`Look::inside`] at the right, which
+    /// egui_extras trims from its fills: its right margin with `TableBuilder::edge_margin` off,
+    /// as the first title laid this pass tells, else 0.
+    sticks_out: Cell<f32>,
     /// The rows drawn this pass, filled once the table's rectangle is known.
     pending: RefCell<Vec<Pending>>,
     /// The body's painter, which the rows' fills are set in.
@@ -1280,6 +1285,7 @@ impl Look {
             inside: ui.available_rect_before_wrap(),
             open_right: true,
             header_before: None,
+            sticks_out: Cell::new(0.0),
             pending: RefCell::new(Vec::new()),
             body_painter: RefCell::new(None),
             #[cfg(test)]
@@ -1514,6 +1520,7 @@ impl Look {
         let theme = themed.theme();
         let width = self.title_width(text, sorted);
         let mut outer = egui::Rect::NOTHING;
+        let mut margin = egui::Margin::ZERO;
         let (_, response) = row.col(|ui| {
             let widgets = &mut ui.visuals_mut().widgets;
             (widgets.hovered.fg_stroke, widgets.active.fg_stroke) = caller;
@@ -1521,11 +1528,17 @@ impl Look {
             self.title_strokes
                 .borrow_mut()
                 .push((widgets.hovered.fg_stroke, widgets.active.fg_stroke));
-            let room = ui.max_rect() + ui.visuals().table.cell_margin;
+            margin = ui.visuals().table.cell_margin;
+            let room = ui.max_rect() + margin;
             let height = ui.available_height();
             let _ = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
             outer = room.union(ui.min_rect());
         });
+        // the first cell laid begins at the table's room, which with `TableBuilder::edge_margin`
+        // off egui_extras widens by the edge cells' margins (`new_table_ui`)
+        if leftmost && outer.left() < self.inside.left() - 0.5 {
+            self.sticks_out.set(f32::from(margin.right));
+        }
         if let Some(r) = theme {
             self.paint_title(
                 r,
@@ -1596,8 +1609,18 @@ impl Look {
         // titles: the fill goes under it as far as the part's line says (kde-more.md K218:
         // kde-breeze's lies over the section's own fill)
         let line = themed.header_line;
-        let boxed =
-            egui::Rect::from_min_max(outer.min, egui::pos2(outer.right(), outer.bottom() + line));
+        // the last title ends where the header the table's last pass drew ended
+        let last = self
+            .header_before
+            .is_some_and(|h| outer.right() >= h.right() - 0.5);
+        // less what its cell sticks out of the table at the right, as egui_extras trims the last
+        // column's fills (`StripLayout::add`)
+        let end = if last {
+            outer.right() - self.sticks_out.get()
+        } else {
+            outer.right()
+        };
+        let boxed = egui::Rect::from_min_max(outer.min, egui::pos2(end, outer.bottom() + line));
         if fill != egui::Color32::TRANSPARENT {
             let filled = egui::Rect::from_min_max(
                 boxed.min,
@@ -1607,11 +1630,7 @@ impl Look {
                 ),
             );
             // the table's own corners where the section meets them (egui_extras rounds the
-            // header's fill so, `StripLayout::add`): the last title ends where the header the
-            // table's last pass drew ended
-            let last = self
-                .header_before
-                .is_some_and(|h| outer.right() >= h.right() - 0.5);
+            // header's fill so, `StripLayout::add`)
             let corners = egui::CornerRadius {
                 nw: if leftmost && !self.shifted {
                     themed.corners.nw
