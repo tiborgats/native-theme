@@ -1251,6 +1251,10 @@ icon_room = 3.0
 button_takes_focus = true
 button_label_spaces = 3.0
 
+[[widgets.toolbar.rules]]
+states = ["focused"]
+button_icon.rendering_mode = "lightened"
+
 [widgets.combo_box]
 text_end_room = 33.0
 edit_arrow_inset = 1.0
@@ -1503,6 +1507,13 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.toolbar.button_takes_focus, Some(true));
     assert_eq!(resolved.toolbar.button_label_spaces, Some(3.0));
     assert_eq!(
+        resolved
+            .toolbar
+            .button_icon(WidgetState::FOCUSED)
+            .rendering_mode,
+        IconRenderingMode::Lightened
+    );
+    assert_eq!(
         resolved.combo_box.row_padding,
         Some(Edges::new(2.0, 6.0, 2.0, 6.0))
     );
@@ -1709,6 +1720,12 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_ne!(
         resolved.checkbox.indicator(WidgetState::NONE).fades,
         base.checkbox.indicator(WidgetState::NONE).fades
+    );
+    assert_ne!(
+        base.toolbar
+            .button_icon(WidgetState::FOCUSED)
+            .rendering_mode,
+        IconRenderingMode::Lightened
     );
     assert_ne!(
         selected.centre_baseline,

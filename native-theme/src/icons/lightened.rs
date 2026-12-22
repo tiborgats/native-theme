@@ -16,8 +16,8 @@ const TABLE_BIAS: f64 = 1.0 / 64.0;
 /// ([`Color::to_srgb8`]) `v` turned to `⌊255 (v / 255)^(1 / 1.9)⌋`, the alpha
 /// kept as it is: the KDE icon engine's Active mode, in which Breeze draws an
 /// auto-raised tool button's icon under the pointer and pressed (kde-more.md
-/// K268, measured). Black and white stay as they are; every other channel
-/// rises, a dark one most.
+/// K268, measured). A channel of 0, 253, 254 or 255 stays as it is; every
+/// other channel rises, a dark one most.
 ///
 /// What an icon drawn in one colour is painted in where its style states
 /// [`IconRenderingMode::Lightened`](crate::IconRenderingMode::Lightened). An
@@ -51,7 +51,11 @@ pub fn lightened(color: Color) -> Color {
 ///   behind a filter that maps each channel through the 256 values, so it
 ///   stays an SVG of the same size that any renderer with SVG filters draws
 ///   at any scale. Drawn by `resvg` an opaque pixel is the lightened pixel it
-///   stands for, a translucent one within one 8-bit step of it as seen.
+///   stands for. A translucent one is within one 8-bit step, as seen, of the
+///   lightened value of a colour whose premultiplied value lies within one
+///   step of its own: its straight colour is known only to that rounding, and
+///   the lightening, steepest at dark values (0 to 13 in one step), carries
+///   the difference on.
 ///
 /// # Errors
 ///
@@ -222,10 +226,11 @@ mod tests {
         /// pixel by pixel, the drawing being the same group behind a filter
         /// that changes nothing: the same alpha, the colour exact where the
         /// pixel is opaque, and where it is not within one step of what is
-        /// seen of a channel lightened that lies as near the drawn one as the
-        /// rounding by 255 / alpha lets the straight colour be told. A dark
-        /// channel rises by up to two steps a step, so the rounding of the
-        /// input shows in the output.
+        /// seen of a channel lightened whose premultiplied value lies within
+        /// one step of the drawn one's. The filter reads the straight colour
+        /// back from the premultiplied one rounded, the drawing rounded down,
+        /// and a dark channel rises by up to 13 steps a step (0 to 13), so
+        /// that rounding shows in the output.
         fn assert_lightened(name: &str, icon: &IconData) -> crate::Result<()> {
             let lightened = lightened_icon(icon)?;
             let table = discrete_table();
@@ -249,9 +254,10 @@ mod tests {
                         assert_eq!(drawn[..3], expected, "{at}");
                         continue;
                     }
-                    let told = u8::MAX.div_ceil(a.max(1));
                     for (value, input) in drawn[..3].iter().zip([r, g, b]) {
-                        let near = (input.saturating_sub(told)..=input.saturating_add(told))
+                        let seen = share(input, a).round();
+                        let near = (0..=u8::MAX)
+                            .filter(|&v| (share(v, a).round() - seen).abs() <= 1.0)
                             .map(kde_icon_active)
                             .any(|lifted| (share(*value, a) - share(lifted, a)).abs() <= 1.0);
                         assert!(near, "{at}");
