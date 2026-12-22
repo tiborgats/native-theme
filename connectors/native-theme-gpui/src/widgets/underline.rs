@@ -188,9 +188,14 @@ impl Underline {
                 };
                 let boxed = match room {
                     Some([top, right, bottom, left]) => {
-                        let centred = |start: Pixels, end: Pixels, room_start, room_end, size| {
-                            let room = f32::from(end - room_end) - f32::from(start + room_start);
-                            f32::from(start + room_start) + (room - f32::from(size)) / 2.0
+                        let centred = |start: Pixels,
+                                       end: Pixels,
+                                       room_start: Pixels,
+                                       room_end: Pixels,
+                                       size: Pixels| {
+                            let from = f32::from(start) + f32::from(room_start);
+                            let room = f32::from(end) - f32::from(room_end) - from;
+                            from + (room - f32::from(size)) / 2.0
                         };
                         let x =
                             centred(widget.left(), widget.right(), left, right, boxed.size.width);

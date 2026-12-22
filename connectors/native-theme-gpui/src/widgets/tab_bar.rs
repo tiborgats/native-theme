@@ -973,12 +973,14 @@ impl RenderOnce for TabBar {
                 clear(look.padding_bottom, less(edge, under), under),
                 clear(pad_left, side_padding, left),
             ];
+            let [margin_top, margin_right, margin_bottom, margin_left] = margins;
             let room = [
-                top + margins[0],
-                right + margins[1],
-                under + margins[2],
-                left + margins[3],
-            ];
+                (top, margin_top),
+                (right, margin_right),
+                (under, margin_bottom),
+                (left, margin_left),
+            ]
+            .map(|(line, margin)| px(f32::from(line) + f32::from(margin)));
             BaseTab::new(ix)
                 .relative()
                 .selected(is_selected)
