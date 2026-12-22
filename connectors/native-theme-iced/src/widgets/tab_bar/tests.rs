@@ -1365,3 +1365,125 @@ fn only_the_open_tab_is_drawn_in_layers_while_kde_breeze_fades() -> TestResult {
     assert!(checked > 0, "no tab look");
     Ok(())
 }
+
+/// A theme that fades a tab's fill and line as it is chosen and as it stops
+/// being (kde-breeze states no such fade: a chosen tab changes at once,
+/// K57), halfway through a change of the open tab from the first to the
+/// second while a dialog fades the whole bar, at scales 1 and 1.25: the
+/// first tab, going off, has an unselected tab's square corners, so its
+/// half line is not drawn in layers; the second, coming on, is drawn in
+/// layers, after the first as the bar draws the open tab, covers nothing
+/// of the first outside its own box, and the band along its open side is
+/// its half-way fill alone at half over the ground, within a step.
+#[test]
+fn a_tab_half_chosen_while_the_bar_fades_covers_nothing_beside_it() -> TestResult {
+    let fade = "[[widgets.tab.rules]]\ntab.fades = [{ flags = [\"selected\"], unless = [], \
+                properties = [\"fill\", \"stroke\"], drawn = \"both\", transition = { \
+                duration_ms = 100, delay_ms = 0, timing = \"linear\" } }]";
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(native_theme::ThemePatch::from_toml(fade)?)
+        .resolve(&ThemeContext::light().with_motion(MotionPreference::Full));
+    let bar = TabBar::new(&r, LABELS.iter().map(|t| label(t)).collect(), 1, |_| ())?;
+    let look = bar.look();
+    let part = look.fades.as_ref().ok_or("no fades")?;
+    let tab = |selected: bool| {
+        index_of(selected, 0, 0)
+            .and_then(|at| look.tabs.get(at))
+            .ok_or("no tab look")
+    };
+    let (off, on) = (tab(false)?, tab(true)?);
+    // The first tab chosen, then the second; the frame halfway.
+    let (none, chosen) = (WidgetState::NONE, WidgetState::SELECTED);
+    let start = iced_core::time::Instant::now();
+    let ms = iced_core::time::Duration::from_millis;
+    let mut fades = [Fades::default(), Fades::default()];
+    let _ = frame_parts(&mut fades, &part.runs, &[chosen, none], start);
+    let _ = frame_parts(&mut fades, &part.runs, &[none, chosen], start + ms(1000));
+    let running = frame_parts(&mut fades, &part.runs, &[none, chosen], start + ms(1050));
+    assert!(running, "no fade halfway");
+    let [going, coming] = &fades;
+    let going = part.look(going, none, &off.look);
+    let coming = part.look(coming, chosen, &on.look);
+    assert_ne!(
+        going.line_sides(),
+        [0.0; 4],
+        "the tab going off has no line"
+    );
+    assert_ne!(coming, on.look, "the tab coming on is at its end");
+    let fill = coming.fill().ok_or("no fill")?;
+    let want = [fill.r, fill.g, fill.b].map(|c| 255.0 * c);
+    // The first runs on under the second's round corner, as the bar lays it.
+    let [corner, ..] = on.look.radii();
+    let first = Rectangle::new(Point::new(10.0, 10.0), Size::new(40.0 + corner, 30.0));
+    let second = Rectangle::new(Point::new(50.0, 10.0), Size::new(40.0, 30.0));
+    let canvas = Rectangle::with_size(Size::new(100.0, 50.0));
+    let mut renderer = iced::futures::executor::block_on(<iced::Renderer>::new(
+        iced_core::Font::DEFAULT,
+        Pixels(16.0),
+        Some("tiny-skia"),
+    ))
+    .ok_or("no renderer")?;
+    for scale in [1.0, 1.25] {
+        let (wide, high) = ((100.0 * scale) as usize, (50.0 * scale) as usize);
+        let mut shot = |second_too: bool| {
+            renderer.reset(canvas);
+            let layered = crate::scale::with_scale(Some(scale), || {
+                crate::opacity::with_opacity(0.5, || {
+                    let first = paint_part_layered(&mut renderer, first, &going, canvas);
+                    let second =
+                        second_too && paint_part_layered(&mut renderer, second, &coming, canvas);
+                    (first, second)
+                })
+            });
+            let size = Size::new(wide as u32, high as u32);
+            (layered, renderer.screenshot(size, scale, Color::WHITE))
+        };
+        let ((_, alone), ((first_layered, second_layered), both)) = (shot(false), shot(true));
+        assert!(!first_layered, "{scale}: the tab going off drawn in layers");
+        assert!(
+            second_layered,
+            "{scale}: the tab coming on not drawn in layers"
+        );
+        let pixel = |rgba: &[u8], x: usize, y: usize| {
+            rgba.get((y * wide + x) * 4..(y * wide + x) * 4 + 3)
+                .map(<[u8]>::to_vec)
+        };
+        let outside = |at: f32, scale: f32| (at * scale).floor() as usize;
+        let past = |at: f32, scale: f32| (at * scale).ceil() as usize;
+        let mut covered = Vec::new();
+        for (x, y) in (0..wide).flat_map(|x| (0..high).map(move |y| (x, y))) {
+            let beside = x < outside(50.0, scale)
+                || x >= past(90.0, scale)
+                || y < outside(10.0, scale)
+                || y >= past(40.0, scale);
+            if beside && pixel(&alone, x, y) != pixel(&both, x, y) {
+                covered.push((x, y));
+            }
+        }
+        assert!(
+            covered.is_empty(),
+            "{scale}: covered beside it: {covered:?}"
+        );
+        // The band along the open side, clear of the line on the sides,
+        // over what lies under it: the first tab where it runs on under the
+        // second, else the ground.
+        let mut wrong = Vec::new();
+        for x in past(51.0, scale)..outside(89.0, scale) {
+            for y in outside(39.0, scale)..outside(40.0, scale) {
+                let (under, got) = (pixel(&alone, x, y), pixel(&both, x, y));
+                let off = under.as_ref().zip(got.as_ref()).is_none_or(|(under, got)| {
+                    got.iter().zip(under).zip(want).any(|((got, under), want)| {
+                        let under = f32::from(*under);
+                        let want = under + (want - under) * 0.5;
+                        (f32::from(*got) - want).abs() > 1.0
+                    })
+                });
+                if off {
+                    wrong.push(((x, y), under, got));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{scale}: not {want:?} over: {wrong:?}");
+    }
+    Ok(())
+}
