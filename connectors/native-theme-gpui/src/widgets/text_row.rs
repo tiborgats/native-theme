@@ -264,3 +264,25 @@ impl Element for Line {
     ) {
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use native_theme::{Preset, Theme, ThemeContext, ThemePatch, WidgetState};
+
+    use super::TextRow;
+
+    /// A patch that changes the theme's face takes away the text box the
+    /// preset derived from it (`input.text_box_height`, K240; core
+    /// `ResolvedTheme::apply_patch`), so a field's text has no row and
+    /// stands where gpui-component centres it.
+    #[test]
+    fn a_face_patch_leaves_the_text_where_component_centres_it() {
+        let mut r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        let text = r.input.text(WidgetState::NONE);
+        assert!(TextRow::of(&r.input, &text).is_some(), "precondition");
+        r.apply_patch(&ThemePatch::new().font_family("Some Other Sans"));
+        assert_eq!(r.input.text_box_height, None);
+        let text = r.input.text(WidgetState::NONE);
+        assert_eq!(TextRow::of(&r.input, &text), None);
+    }
+}

@@ -516,6 +516,72 @@ fn a_tabs_label_stands_8_from_its_sides_resting_and_selected(base: &mut TestAppC
     assert!(off.is_empty(), "{off:#?}");
 }
 
+/// A patch that changes the theme's face takes away the tab's padding above
+/// and below its label (K182, K252; core `ResolvedTheme::apply_patch`),
+/// keeping the sides: the tab stays at least its least height, the label
+/// 8 from its sides and its box centred in the room inside the selected
+/// tab's line, which every tab keeps, within half a device pixel, at scales
+/// 1, 1.25 and 2.
+#[gpui::test]
+fn a_face_patch_leaves_the_label_centred_in_its_tab(base: &mut TestAppContext) {
+    const NAMES: [&str; 2] = ["A selected tab's label", "A resting tab's label"];
+    const LABELS: [&str; 2] = [
+        "A selected tab's label-label",
+        "A resting tab's label-label",
+    ];
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    r.apply_patch(&native_theme::ThemePatch::new().font_family("Some Other Sans"));
+    let rest = r.tab.tab(WidgetState::NONE);
+    let [top, _, bottom, _] = crate::padding_of(&rest);
+    assert_eq!((top, bottom), (None, None), "precondition");
+    let least = rest.min_size[1].map_or(px(0.), px);
+    // The selected tab's line, whose room every tab keeps.
+    let lines = crate::widgets::button::bands_inside(
+        &r.tab.tab(WidgetState::SELECTED),
+        "tab.tab(SELECTED)",
+    )
+    .map(Option::unwrap_or_default);
+    let mut app = base.clone();
+    let cx = window_with_preset_resolved(
+        &mut app,
+        &r,
+        Box::new(|_, _| {
+            TabBar::new("t")
+                .children(NAMES.map(|name| Tab::new(name).debug_selector(|| name.into())))
+                .selected_index(0)
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let mut off = Vec::new();
+    for scale in [1.0_f32, 1.25, 2.0] {
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        for (name, label) in NAMES.into_iter().zip(LABELS) {
+            let (tab, label) = (bounds(cx, name), bounds(cx, label));
+            let gaps = [
+                f32::from(label.top() - tab.top()),
+                f32::from(tab.right() - label.right()),
+                f32::from(tab.bottom() - label.bottom()),
+                f32::from(label.left() - tab.left()),
+            ];
+            let [above, right, below, left] = gaps;
+            let (above, below) = (above - lines[0], below - lines[2]);
+            // gpui lays the least height on a device pixel, halves toward
+            // zero (29.6 for 30 at 1.25).
+            if f32::from(least - tab.size.height) * scale > 0.51
+                || ((above - below) / 2.0).abs() * scale > 0.51
+                || [right, left]
+                    .iter()
+                    .any(|side| (side - 8.0).abs() * scale > 0.51)
+            {
+                off.push(format!("{name:?} at {scale}: {gaps:?} in a tab {tab:?}"));
+            }
+        }
+    }
+    assert!(off.is_empty(), "{off:#?}");
+}
+
 /// K257: a kde-breeze tab's label is as wide as Qt's natural width of its
 /// text, W, and a text-only tab max(80, W + 16) wide (80 for "First",
 /// "Second" and "Third" up to 13.5 pt, "Second" 82 at 14), at 7 to 14 pt and

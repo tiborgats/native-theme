@@ -509,6 +509,24 @@ fn the_cell_follows_the_calendars_fields(cx: &mut TestAppContext) {
     }
 }
 
+/// A patch that changes the theme's face takes away the row height the
+/// preset derived from it (`calendar.cell_min_height`, K187; core
+/// `ResolvedTheme::apply_patch`): the row is then a list's, its text's line
+/// and the room round it.
+#[gpui::test]
+fn a_face_patch_leaves_the_row_a_lists(cx: &mut TestAppContext) {
+    let mut r = kde();
+    r.apply_patch(&native_theme::ThemePatch::new().font_family("Some Other Sans"));
+    assert_eq!(r.calendar.cell_min_height, None, "precondition");
+    let row = r.list.row(ListQuery::new(WidgetState::NONE));
+    assert_eq!(row.min_size[1], None, "precondition");
+    let [top, _, bottom, _] = crate::padding_of(&row).map(Option::unwrap_or_default);
+    let text = r.list.item_label(ListQuery::new(WidgetState::NONE));
+    let (cx, _) = opened(cx, Some(&r), DateLocale::default());
+    let first = bounds(cx, "native-day-2020-11-30");
+    assert_eq!(first.size.height, px(text.line_height + top + bottom));
+}
+
 /// `calendar.cell_extra_width` widens the column its names need.
 #[gpui::test]
 fn a_column_is_wider_than_its_name_by_the_stated_width(cx: &mut TestAppContext) {
