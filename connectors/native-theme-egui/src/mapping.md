@@ -9,14 +9,14 @@ One row per 0.8.0 home (spec §5, §13.1), grouped by the home's first segment; 
 | group | homes | DIRECT | SCOPED | DERIVED | UNMAPPABLE |
 |---|---:|---:|---:|---:|---:|
 | Foundation (`colors`, `typography`, `layout`, `focus_ring`, `icons`, `caret`, `timings`, `motion_tokens`, `marks`) | 93 | 20 | 3 | 51 | 19 |
-| Surfaces (window, dialog, popover, card, group box, tooltip, menu, menu bar) | 188 | 8 | 73 | 47 | 60 |
+| Surfaces (window, dialog, popover, card, group box, tooltip, menu, menu bar) | 189 | 8 | 73 | 47 | 61 |
 | Buttons (button, link, switch, checkbox, radio, segmented control) | 275 | 17 | 136 | 46 | 76 |
 | Inputs (input, text area, combo box, list) | 165 | 3 | 79 | 47 | 36 |
 | Indicators (scrollbar, slider, progress bar, splitter, separator, spinner) | 116 | 5 | 20 | 27 | 64 |
 | Chrome (tab, sidebar, toolbar, status bar, expander) | 163 | 0 | 85 | 39 | 39 |
-| **TOTAL** | **1000** | **53** | **396** | **257** | **294** |
+| **TOTAL** | **1001** | **53** | **396** | **257** | **295** |
 
-UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 193.
+UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 194.
 
 ## Rows
 
@@ -147,6 +147,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 1
 | `dialog.entrance_transition` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: dialog::Dialog, and for a Window NativeThemeUiExt::native_entrance (the 0.8.3 spec's E16); egui's Area fades in over animation_time; a home of the 0.8.0 model alone: 0.7.2's \[dialog\] has no time of its entrance; how long and by what curve a dialog comes in, its scrim with it |
 | `dialog.exit_transition` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: dialog::Dialog::open (the 0.8.3 spec's E16); egui's Modal is gone in the pass it is not shown; a home of the 0.8.0 model alone: 0.7.2's \[dialog\] has no way out; how long and by what curve a dialog leaves, its entrance backwards |
 | `dialog.footer_padding` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: dialog::Dialog (the 0.8.3 spec's E16); egui's Modal has one area; a home of the 0.8.0 model alone: 0.7.2's \[dialog\] has one padding round the whole; the footer's own, where dialog.header_padding is stated too |
+| `dialog.header_footer_from_outer_edge` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: dialog::Dialog (the 0.8.3 spec's E16; K255); egui's Modal has one area; a home of the 0.8.0 model alone: 0.7.2's \[dialog\] has one padding round the whole; whether the header's and the footer's paddings count from the panel's outer edge, its line inside them (kde-more.md K255) |
 | `dialog.header_padding` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: dialog::Dialog (the 0.8.3 spec's E16); egui's Modal has one area; a home of the 0.8.0 model alone: 0.7.2's \[dialog\] has one padding round the whole; the header's own, where dialog.footer_padding is stated too |
 | `dialog.icon.size` | `dialog.icon_size` | DERIVED | → T18(a) |  |
 | `dialog.panel.corners` | `dialog.border.corner_radius` | SCOPED | \[dialog\] `corner_radius` |  |

@@ -5177,9 +5177,19 @@ fn a_dialog_side_the_theme_leaves_unstated_is_gpui_components_padding() -> Resul
             );
         }
         if let Some((own, foot)) = split {
+            // from the outer edge where the theme says so, else from the line's inner edge
+            let inside = if r.dialog.header_footer_from_outer_edge == Some(true) {
+                0.0
+            } else {
+                line
+            };
             let footer = [
-                ("end", frame.right() - buttons.right(), foot.right),
-                ("bottom", frame.bottom() - buttons.bottom(), foot.bottom),
+                ("end", frame.right() - buttons.right(), foot.right + inside),
+                (
+                    "bottom",
+                    frame.bottom() - buttons.bottom(),
+                    foot.bottom + inside,
+                ),
             ];
             for (what, distance, expected) in footer {
                 assert!(
@@ -5188,8 +5198,8 @@ fn a_dialog_side_the_theme_leaves_unstated_is_gpui_components_padding() -> Resul
                      {what}, not {expected}"
                 );
             }
-            // the header from the panel's outer edge (K255): the title at its start, and the
-            // close button's box, its frame inside `toolbar.button(NONE).margin` (K149)
+            // the header from the same edge (K255): the title at its start, and the close
+            // button's box, its frame inside `toolbar.button(NONE).margin` (K149)
             let tool = r.toolbar.button(native_theme::WidgetState::NONE);
             let stated = [
                 native_theme::PartStated::MARGIN_TOP,
@@ -5204,16 +5214,20 @@ fn a_dialog_side_the_theme_leaves_unstated_is_gpui_components_padding() -> Resul
                 .map(|close| close.rect())
                 .ok_or(format!("{preset}: no close button"))?;
             let header = [
-                ("the title's start", title.left() - frame.left(), own.left),
+                (
+                    "the title's start",
+                    title.left() - frame.left(),
+                    own.left + inside,
+                ),
                 (
                     "the close button's top",
                     close.top() - frame.top(),
-                    own.top + tool.margin.top,
+                    own.top + inside + tool.margin.top,
                 ),
                 (
                     "the close button's end",
                     frame.right() - close.right(),
-                    own.right + tool.margin.right,
+                    own.right + inside + tool.margin.right,
                 ),
             ];
             for (what, distance, expected) in header {

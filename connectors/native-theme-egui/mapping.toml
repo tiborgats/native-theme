@@ -837,6 +837,12 @@ note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has one padding ro
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: dialog::Dialog (the 0.8.3 spec's E16); egui's Modal has one area"
 
+["dialog.header_footer_from_outer_edge"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has one padding round the whole; whether the header's and the footer's paddings count from the panel's outer edge, its line inside them (kde-more.md K255)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: dialog::Dialog (the 0.8.3 spec's E16; K255); egui's Modal has one area"
+
 ["dialog.header_padding"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has one padding round the whole; the header's own, where dialog.footer_padding is stated too"

@@ -32,8 +32,9 @@ use width::{Needs, Width};
 /// **Tier C.** egui's `Modal`, centred over the window, behind it `colors.scrim`, in
 /// `dialog.panel`'s frame. Where the theme states both `dialog.header_padding` and
 /// `dialog.footer_padding`, each area has its own padding, the header's and the footer's from the
-/// panel's outer edge, the panel's line inside them on their end and sides, as Kirigami lays them
-/// (kde-more.md K255),
+/// panel's outer edge, the panel's line inside them on their end and sides, where
+/// `dialog.header_footer_from_outer_edge` is `Some(true)`, as Kirigami lays them (kde-more.md
+/// K255), else from the line's inner edge,
 /// the body `dialog.panel`'s, whose lower side is not applied above a footer; else one
 /// `dialog.panel` padding goes round the whole. The title is in `dialog.title`, cut off with an
 /// ellipsis; after it stands the close button, a tool button in `toolbar.button(NONE).margin`,
@@ -280,10 +281,15 @@ impl Areas {
             to_margin(egui::Margin::ZERO, sides.map(Some))
         };
         let panel = native_theme_egui::padding_of(&d.panel);
+        let (mut header, mut footer) = (margin(header), margin(footer));
+        if d.header_footer_from_outer_edge == Some(true) {
+            header = from_outer_edge(header, line, true);
+            footer = from_outer_edge(footer, line, false);
+        }
         Self {
-            header: from_outer_edge(margin(header), line, true),
+            header,
             body: to_margin(egui::Margin::ZERO, panel),
-            footer: from_outer_edge(margin(footer), line, false),
+            footer,
             split: true,
             ..one
         }

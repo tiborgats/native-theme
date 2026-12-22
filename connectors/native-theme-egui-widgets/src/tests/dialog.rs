@@ -364,6 +364,37 @@ fn the_footer_counts_from_the_outer_edge() -> TestResult {
     Ok(())
 }
 
+/// Where the theme says the header's and the footer's paddings do not count from the panel's
+/// outer edge (`dialog.header_footer_from_outer_edge` `Some(false)`; unstated likewise), they
+/// count from the line's inner edge: under kde-breeze so patched the title and the buttons stand
+/// 8 inside the 1 px line, 9 from the outer edge, and the close button's box 9 below the outer top.
+#[test]
+fn paddings_from_the_lines_inner_edge_where_the_theme_says_so() -> TestResult {
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[widgets.dialog]\nheader_footer_from_outer_edge = false\n",
+    );
+    assert_eq!(
+        light(&theme).dialog.header_footer_from_outer_edge,
+        Some(false)
+    );
+    let stage = Stage::of(&theme);
+    let shown = stage.settled();
+    let panel = shown.place()?;
+    let title = shown.text("Title").ok_or("no title")?;
+    let close = shown.button("Close")?;
+    let no = shown.button("No")?;
+    assert!(close_to(title.left(), panel.left() + 9.0), "{title:?}");
+    assert!(close_to(close.top(), panel.top() + 9.0 + 1.0), "{close:?}");
+    assert!(
+        close_to(close.right(), panel.right() - 9.0 - 1.0),
+        "{close:?}"
+    );
+    assert!(close_to(no.right(), panel.right() - 9.0), "{no:?}");
+    assert!(close_to(panel.bottom(), no.bottom() + 9.0), "{no:?}");
+    Ok(())
+}
+
 /// A dialog as wide as its content whose title is its widest area is wide enough for the title
 /// and the close button's whole box, its margin with it (K149, K255): under kde-breeze the title
 /// is drawn whole, and the box stands 8 from the outer end edge, its frame 1 in from it.
