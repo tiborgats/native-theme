@@ -2533,7 +2533,16 @@ impl ResolvedTheme {
     ///    `border_opacity`, and `min_size` are never rescaled)
     /// 3. `widget_rules` (appended after the preset's rules), static widget
     ///    part patches, and direct widget metrics
-    /// 4. `custom_colors` and `custom_metrics`
+    /// 4. the lengths the preset derived from a text's font, where the patch
+    ///    changed that text at rest: one derived from the text line alone
+    ///    (an editable combo box's height) derived again from the patched
+    ///    line, and one derived from the face's own metrics (a tab's padding
+    ///    above and below its label, a text field's `text_box_height`, a
+    ///    calendar's `cell_min_height`) taken away, unstated, where the patch
+    ///    changes the face's family, size, weight, slant or width (the tab's
+    ///    also its line), as a text's `centre_baseline` is; a length the patch
+    ///    states itself stays as it states it
+    /// 5. `custom_colors` and `custom_metrics`
     ///
     /// Because scales run before widget rules, a patch's scales do not rescale
     /// the rules it appends.
@@ -2542,6 +2551,7 @@ impl ResolvedTheme {
     /// is the strict check): non-finite values are ignored, scales are clamped
     /// to their valid bounds, and scaled results stay finite.
     pub fn apply_patch(&mut self, patch: &ThemePatch) {
+        let sources = font_derived::FontSources::of(self);
         patch.color_overrides.apply_to(&mut self.colors);
         if let Some(rescale) = Rescale::new(patch, &self.typography) {
             rescale.theme(self);
@@ -2553,6 +2563,7 @@ impl ResolvedTheme {
         patch.timings.apply_to(&mut self.timings);
         patch.marks.apply_to(&mut self.marks);
         patch.widget_rules.apply_to(self);
+        sources.follow(self, patch);
         self.state_required(patch);
         self.custom_colors.extend(
             patch
@@ -3420,5 +3431,6 @@ pub(crate) mod check {
     }
 }
 
+mod font_derived;
 #[cfg(test)]
 mod tests;

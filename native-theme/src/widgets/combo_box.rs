@@ -128,7 +128,9 @@ pub struct ComboBoxWidget {
     /// says. It is not the text field's own height, nor a plain combo box's
     /// field's, which its line, its padding round the label's line and its
     /// least height give. `None` where no source states it: as high as the
-    /// text field.
+    /// text field. Where the preset derives it from the label's text line, a
+    /// patch that changes that line derives it again
+    /// ([`ResolvedTheme::apply_patch`](crate::ResolvedTheme::apply_patch)).
     pub edit_height: Option<f32>,
     /// The opacity of the whole disabled combo box drawn as one group;
     /// `None` where no source states it.
@@ -166,6 +168,15 @@ pub struct ComboBoxWidget {
     pub(crate) item_label: TextRules,
     pub(crate) chevron: IconRules,
     pub(crate) edit_chevron: IconRules,
+    /// Where the preset derives [`edit_height`](Self::edit_height) from the
+    /// label's text line alone: its least height and what it adds to the
+    /// line, the height the larger of the least height and the line plus
+    /// that. A patch that
+    /// changes the label's line derives it again
+    /// ([`ResolvedTheme::apply_patch`]); one that states it ends this.
+    ///
+    /// [`ResolvedTheme::apply_patch`]: crate::ResolvedTheme::apply_patch
+    pub(crate) edit_height_from_line: Option<[f32; 2]>,
 }
 
 /// The parts of a combo box for one query.
@@ -218,7 +229,16 @@ impl ComboBoxWidget {
             item_label: unstated_text(),
             chevron,
             edit_chevron: unstated_icon(),
+            edit_height_from_line: None,
         }
+    }
+
+    /// The editable field's height for a label of the text line `line`,
+    /// where the preset derives it from that line
+    /// ([`edit_height_from_line`](Self::edit_height_from_line)).
+    pub(crate) fn edit_height_for(&self, line: f32) -> Option<f32> {
+        self.edit_height_from_line
+            .map(|[least, room]| least.max(line + room))
     }
 
     /// A combo box that states nothing: every part's base style empty, no

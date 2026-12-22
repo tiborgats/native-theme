@@ -50,6 +50,12 @@ pub struct TabWidget {
     pub(crate) indicator: PartRules<TabMatcher>,
     pub(crate) close_button: PartRules<TabMatcher>,
     pub(crate) close_icon: IconRules<TabMatcher>,
+    /// Whether the preset derived a tab's padding above and below its label
+    /// from the label's face (its font height) and its text line, which a
+    /// patch that changes either takes away ([`ResolvedTheme::apply_patch`]).
+    ///
+    /// [`ResolvedTheme::apply_patch`]: crate::ResolvedTheme::apply_patch
+    pub(crate) padding_from_font: bool,
 }
 
 /// The parts of a tab bar for one query.
@@ -99,6 +105,7 @@ impl TabWidget {
             indicator,
             close_button,
             close_icon,
+            padding_from_font: false,
         }
     }
 

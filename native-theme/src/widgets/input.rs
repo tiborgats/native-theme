@@ -49,7 +49,10 @@ pub struct InputWidget {
     /// A number field and an editable combo box lay their text as this field
     /// does; a plain combo box's label is centred by its own
     /// `centre_baseline` alone. `None` where no source states such a box: the
-    /// text is centred as `centre_baseline` says.
+    /// text is centred as `centre_baseline` says. It belongs to the text's
+    /// face, as `centre_baseline` does: a patch that changes the text's
+    /// family, size, weight, slant or width at rest takes it away
+    /// ([`ResolvedTheme::apply_patch`](crate::ResolvedTheme::apply_patch)).
     pub text_box_height: Option<f32>,
     /// Whether the wheel over a number field steps it, without the focus
     /// too. It then gives the field the focus and stays taken at the range's

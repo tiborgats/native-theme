@@ -9673,7 +9673,7 @@ fn tab(
             [fill(c.disabled_highlight)],
         )
         .build();
-    TabWidget::new(
+    let mut tabs = TabWidget::new(
         WidgetOrigin::Native,
         bar,
         tab,
@@ -9684,7 +9684,9 @@ fn tab(
         Some(TAB_ITEM_GAP),
         Some(TAB_INDICATOR_SIDE),
         None,
-    )
+    );
+    tabs.padding_from_font = true;
+    tabs
 }
 
 /// The toolbar: Breeze's tools area in the Header set's colour
@@ -10688,10 +10690,11 @@ fn combo_box(
     // editable `QComboBox` draws `PE_FrameLineEdit` over the whole widget, max(text line + 2,
     // `MenuButton_IndicatorWidth` 20) + 2 x 6 high (breezestyle.cpp `comboBoxSizeFromContents`,
     // `drawFrameLineEditPrimitive` at breeze v6.8.4)
-    combo_box.edit_height = Some(
-        COMBO_BOX_ARROW_AREA_WIDTH.max(typography.body.line_height + COMBO_BOX_TEXT_MARGIN)
-            + 2.0 * COMBO_BOX_FRAME_WIDTH,
-    );
+    combo_box.edit_height_from_line = Some([
+        COMBO_BOX_ARROW_AREA_WIDTH + 2.0 * COMBO_BOX_FRAME_WIDTH,
+        COMBO_BOX_TEXT_MARGIN + 2.0 * COMBO_BOX_FRAME_WIDTH,
+    ]);
+    combo_box.edit_height = combo_box.edit_height_for(typography.body.line_height);
     combo_box.row_padding = Some(COMBO_ROW_PADDING);
     combo_box.max_rows = Some(COMBO_MAX_ROWS);
     // the trailing side mirrored with the direction, as the field's padding is
@@ -11117,6 +11120,7 @@ fn calendar(
         Some(CALENDAR_CELL_EXTRA_WIDTH),
         Some(CALENDAR_HIGHLIGHT_MARGIN),
     );
+    calendar.cell_height_from_font = true;
     // `calendar.refused_day_fill`: kde-more.md K236 (measured): a day outside the date range is
     // painted on the Disabled Base as the chosen day is on the Highlight, its text as it was
     // (kdatetable.cpp `KDateTable::paintCell` at kwidgetsaddons v6.33.0)
