@@ -393,6 +393,13 @@ impl RenderOnce for SegmentedControl {
                 }
             })
             .collect();
+        let track = with_corners(
+            r.segmented_control.track(WidgetState::NONE),
+            [f32::from(radius); 4],
+        );
+        let Ok(track) = PartFrame::new(&track, "segmented_control.track(NONE)") else {
+            return self.fallback();
+        };
         if frames.iter().any(Result::is_err) {
             return self.fallback();
         }
@@ -532,11 +539,6 @@ impl RenderOnce for SegmentedControl {
         // A tab group of its own: the segments' Tab order is their index
         // order, not the order the row paints them in.
         let line = look.frame.map_or(px(0.), |(_, width)| px(width.max(0.0)));
-        let track = with_corners(
-            r.segmented_control.track(WidgetState::NONE),
-            [f32::from(radius); 4],
-        );
-        let frame = PartFrame::new(&track, "segmented_control.track(NONE)").ok();
         let outside = px(-f32::from(line));
         ToggleGroup::new(self.id)
             .relative()
@@ -550,14 +552,14 @@ impl RenderOnce for SegmentedControl {
             // The line's room; the frame under the segments draws it.
             .border(line)
             .border_color(gpui::transparent_black())
-            .children(frame.map(|frame| {
-                frame
+            .child(
+                track
                     .absolute()
                     .top(outside)
                     .right(outside)
                     .bottom(outside)
-                    .left(outside)
-            }))
+                    .left(outside),
+            )
             .when(self.disabled, |track| {
                 match r.segmented_control.disabled_opacity {
                     Some(opacity) if opacity < 1.0 => track.opacity(opacity),

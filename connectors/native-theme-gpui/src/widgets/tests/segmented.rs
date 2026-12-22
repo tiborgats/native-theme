@@ -531,3 +531,51 @@ fn space_held_presses_the_segment_and_chooses_at_the_release(cx: &mut TestAppCon
         }
     }
 }
+
+/// A track gpui cannot draw (concentric corners, which no frame of its own
+/// holds) turns the control into gpui-component's own, track included, as a
+/// segment gpui cannot draw does, and is not left out.
+#[gpui::test]
+fn a_track_gpui_cannot_draw_falls_back_to_components_control(cx: &mut TestAppContext) {
+    use native_theme::{CornerRadius, Corners, PartPatch, SegmentedControlRule, ThemePatch};
+    let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    r.apply_patch(
+        &ThemePatch::new().segmented_control(SegmentedControlRule::new().track(
+            PartPatch::new().corners(Corners {
+                radius: CornerRadius::Concentric {
+                    inset: 2.,
+                    min_radius: 1.,
+                },
+                ..Corners::NONE
+            }),
+        )),
+    );
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(|_, _| {
+            div()
+                .flex()
+                .p(px(20.))
+                .child(
+                    div().debug_selector(|| "holder".into()).child(
+                        SegmentedControl::new("seg")
+                            .segments(LABELS.iter().map(|label| Segment::new(*label)))
+                            .selected(1),
+                    ),
+                )
+                .into_any_element()
+        }),
+    );
+    settle(cx);
+    let holder = bounds(cx, "holder");
+    let track = cx.update(|window, _| {
+        let b = holder.scale(window.scale_factor());
+        scene_quads(window).into_iter().any(|q| {
+            q.bounds.size.width.0 >= b.size.width.0 * 0.9
+                && q.bounds.intersects(&b)
+                && q.background.as_solid().is_some_and(|fill| fill.a > 0.)
+        })
+    });
+    assert!(track, "a filled quad as wide as the control: its track");
+}
