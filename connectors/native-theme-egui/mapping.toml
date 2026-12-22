@@ -5824,10 +5824,100 @@ verdict = "scoped"
 note    = "one stroke on every side (or one Stroke::prevailing reduces to), or a line stated on the right or left side alone, the edge facing the content that egui paints the panel's separator on (mapping::build::panel_edge, facing_line); a line on no side is none (width 0); a line on another side alone, or lines on several sides that do not reduce to one, keep egui's own and is noted Unmapped at the width's home"
 sinks   = [{ path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "sidebar" }]
 
+["sidebar.icon_inset"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a row's icon stands from its fill's leading edge"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui has no list of rows that takes the focus as one, and its selectable_label places its icon by button_padding and icon_spacing"
+
+["sidebar.icon_room"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; the height an icon adds to its row"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's selectable_label is as high as its atoms and button_padding"
+
+["sidebar.icon_text_gap"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; between a row's icon and its text"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's icon_spacing is every widget's in the scope, the check box's and radio button's too"
+
 ["sidebar.item(HOVER).fill"]
 leaf    = "sidebar.hover_background"
 verdict = "scoped"
 sinks   = [{ path = "visuals.widgets.hovered.weak_bg_fill", scope = "sidebar" }]
+
+["sidebar.item(HOVER).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; the hovered row's outline, a translucent one composited over its fill"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's hovered bg_stroke is the scope's every widget's"
+
+["sidebar.item(HOVER).stroke.width"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; the hovered row's outline"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's hovered bg_stroke is the scope's every widget's"
+
+["sidebar.item(NONE).corners"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; a row's fill and outline"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's selectable_label rounds by the scope's widgets' corner_radius"
+
+["sidebar.item(NONE).margin.bottom"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; round a row's fill, unstated none"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's selectable_label fills its whole rect"
+
+["sidebar.item(NONE).margin.left"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; round a row's fill, unstated none"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's selectable_label fills its whole rect"
+
+["sidebar.item(NONE).margin.right"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; round a row's fill, unstated none"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's selectable_label fills its whole rect"
+
+["sidebar.item(NONE).margin.top"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; round a row's fill, unstated none"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's selectable_label fills its whole rect"
+
+["sidebar.item(NONE).min_size[1]"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; a row's least height, its margin not counted, unstated none"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's interact_size.y is the scope's every widget's"
+
+["sidebar.item(NONE).padding.bottom"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; from a row's fill to its contents, unstated egui's button_padding"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's button_padding is one value for both sides of every button in the scope"
+
+["sidebar.item(NONE).padding.left"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; from a row's fill to its contents, unstated egui's button_padding"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's button_padding is one value for both sides of every button in the scope"
+
+["sidebar.item(NONE).padding.right"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; from a row's fill to its contents, unstated egui's button_padding"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's button_padding is one value for both sides of every button in the scope"
+
+["sidebar.item(NONE).padding.top"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; from a row's fill to its contents, unstated egui's button_padding"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's button_padding is one value for both sides of every button in the scope"
 
 ["sidebar.item(PRESSED).fill"]
 verdict = "scoped"
@@ -5838,6 +5928,24 @@ sinks   = [{ path = "visuals.widgets.active.weak_bg_fill", scope = "sidebar", wh
 leaf    = "sidebar.selection_background"
 verdict = "scoped"
 sinks   = [{ path = "visuals.selection.bg_fill", scope = "sidebar" }]
+
+["sidebar.item(SELECTED|UNFOCUSED_VIEW).fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; the selected row of a side bar without the focus (kde-more.md K167)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's selection.bg_fill is one colour for a view with and without the focus"
+
+["sidebar.item_gap"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; between two rows, unstated egui's item_spacing"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's item_spacing is every widget's in the scope"
+
+["sidebar.item_icon(NONE).size"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; a row's icon, unstated egui's icon_width"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui sizes an image atom by the image itself"
 
 ["sidebar.item_label(HOVER).color"]
 verdict = "scoped"

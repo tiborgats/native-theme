@@ -103,8 +103,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 314, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 966, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 332, "the homes of the 0.8.0 model alone");
+    assert_eq!(homes.len(), 984, "HOMES and MODEL_ONLY name each home once");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -428,7 +428,7 @@ fn verdict_totals_match_the_specification() {
         [17, 136, 46, 76],
         [3, 78, 45, 36],
         [5, 20, 27, 56],
-        [0, 85, 38, 17],
+        [0, 85, 38, 35],
     ];
     assert_eq!(expected.len(), GROUPS.len());
     for ((title, _), (group, want)) in GROUPS.iter().zip(expected.iter().enumerate()) {
@@ -440,7 +440,7 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(163));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(181));
     assert_eq!(tags.get("egui-limited").copied(), Some(99));
     assert_eq!(
         tags.get("source-void").copied(),
@@ -1444,7 +1444,10 @@ const HOMES: &[&str] = &[
 /// disabled view, a short header, a submenu, an Enter in an open list, a row's image and a tool
 /// bar's groups take, unmappable, read by the companion crate and the showcase; and the resting
 /// tab's line, whose width a tab's padding counts and whose colour egui cannot draw apart from
-/// the selected tab's. Each row has no `leaf` and notes why.
+/// the selected tab's; and the eighteen of a side bar's rows (the 0.8.3 spec's E22, K167): their
+/// margin, padding, least height and corners at rest, the hovered outline, the selected fill
+/// without the focus, the icon's size, inset and room, the gap to the text and between rows,
+/// unmappable widgets-crate, egui having no such rows. Each row has no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
     "button.body(DISABLED).stroke.width",
@@ -1773,4 +1776,23 @@ const MODEL_ONLY: &[&str] = &[
     // a tab's size from its resting line (K182), and the line's colour
     "tab.tab(NONE).stroke.color",
     "tab.tab(NONE).stroke.width",
+    // E22: the side bar's rows (K167)
+    "sidebar.icon_inset",
+    "sidebar.icon_room",
+    "sidebar.icon_text_gap",
+    "sidebar.item(HOVER).stroke.color",
+    "sidebar.item(HOVER).stroke.width",
+    "sidebar.item(NONE).corners",
+    "sidebar.item(NONE).margin.bottom",
+    "sidebar.item(NONE).margin.left",
+    "sidebar.item(NONE).margin.right",
+    "sidebar.item(NONE).margin.top",
+    "sidebar.item(NONE).min_size[1]",
+    "sidebar.item(NONE).padding.bottom",
+    "sidebar.item(NONE).padding.left",
+    "sidebar.item(NONE).padding.right",
+    "sidebar.item(NONE).padding.top",
+    "sidebar.item(SELECTED|UNFOCUSED_VIEW).fill",
+    "sidebar.item_gap",
+    "sidebar.item_icon(NONE).size",
 ];

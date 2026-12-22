@@ -419,6 +419,12 @@ fn sidebar(ui: &mut egui::Ui, t: &ResolvedTheme, filter: &mut String) {
 }
 ```
 
+A side bar's rows, a list of pages each in `sidebar.item`'s look of its state
+and one Tab stop for the keys, are `native-theme-egui-widgets`'
+`sidebar::Sidebar`, shown inside such a panel framed by
+`Surface::Panel(PanelSide::Left)`; the panel draws the side bar's fill and
+line, the rows draw none of them.
+
 A button in `Role::Toolbar` is a flat tool button: make it flat with
 `Button::frame_when_inactive(false)`, or in a scope whose resting fill and
 border colour are transparent; both keep its size.

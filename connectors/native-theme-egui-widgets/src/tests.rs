@@ -60,6 +60,7 @@ mod progress_text;
 mod right_to_left;
 mod rows;
 mod segments;
+mod sidebar;
 mod spin_box;
 mod spinner;
 #[cfg(feature = "tables")]

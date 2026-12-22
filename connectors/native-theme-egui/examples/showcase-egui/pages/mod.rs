@@ -104,6 +104,8 @@ pub(crate) struct DemoState {
     /// chosen.
     pub menu_checked: bool,
     pub menu_choice: usize,
+    /// The Containers page side bar's page, the first at start.
+    pub sidebar_page: usize,
 }
 
 impl Default for DemoState {
@@ -172,6 +174,7 @@ impl Default for DemoState {
             segmented_width: 0.0,
             menu_checked: true,
             menu_choice: 0,
+            sidebar_page: 0,
         }
     }
 }
@@ -336,7 +339,8 @@ pub(crate) fn has_fixed(app: &App) -> bool {
 
 pub(crate) fn show_fixed(app: &mut App, ui: &mut egui::Ui) {
     if app.settings.page == Page::Containers {
-        containers::nested_panels(&mut app.registry, ui);
+        let chosen = app.chosen_icons();
+        containers::nested_panels(&mut app.registry, &mut app.demo_state, &chosen, ui);
     }
 }
 

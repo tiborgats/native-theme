@@ -6,9 +6,12 @@
 //! (`nested_panels`).
 
 use egui::emath::TSTransform;
+use native_theme::icons::{IconRole, IconSet};
+use native_theme::{IconStated, WidgetState};
 use native_theme_egui::expander_icon;
 use native_theme_egui::{NativeThemeUiExt as _, PanelSide, Role, RoleVariant, ScrollBars, Surface};
 use native_theme_egui_widgets::group_box::group_box;
+use native_theme_egui_widgets::sidebar::{Sidebar, SidebarItem};
 
 use super::{DemoState, caption};
 use crate::app::OldAtlas;
@@ -335,14 +338,37 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
 /// `Panel::right` beside a `CentralPanel`, nested in the page above its `ScrollArea`: a panel
 /// replaces its `Ui`'s clip rect with its own rect instead of narrowing it
 /// (`egui/src/containers/panel.rs:824`, `:1241`), so where the page scrolls it out of view it
-/// would paint over the chrome. The `Resize` holding them grows no taller than the room left.
-pub(crate) fn nested_panels(reg: &mut Registry, ui: &mut egui::Ui) {
+/// would paint over the chrome. Beside them a side bar in a `Panel::left` of its own
+/// ([`side_bar`]), which would leave the two little room in theirs. Each `Resize` grows no
+/// taller than the room left.
+pub(crate) fn nested_panels(
+    reg: &mut Registry,
+    state: &mut DemoState,
+    chosen: &(IconSet, Option<String>),
+    ui: &mut egui::Ui,
+) {
     caption(
         reg,
         ui,
-        "Panel::right with a CentralPanel, nested (Surface::Panel(PanelSide::Right))",
+        "Panel::left with a Sidebar, Panel::right with a CentralPanel (Surface::Panel)",
     );
     let room = ui.available_size();
+    ui.horizontal_top(|ui| {
+        demo::contained(reg, ui, "Resize (side bar)", |ui, reg| {
+            egui::Resize::default()
+                .id_salt("containers/side-bar")
+                .max_size(room)
+                .show(ui, |ui| {
+                    side_bar(reg, state, chosen, ui);
+                    ui.response()
+                })
+        });
+        panels(reg, room, ui);
+    });
+}
+
+/// `Panel::right` beside a `CentralPanel` in a `Resize` at most `room` large.
+fn panels(reg: &mut Registry, room: egui::Vec2, ui: &mut egui::Ui) {
     demo::contained(reg, ui, "Resize (panels)", |ui, reg| {
         egui::Resize::default()
             .id_salt("containers/panels")
@@ -380,6 +406,77 @@ pub(crate) fn nested_panels(reg: &mut Registry, ui: &mut egui::Ui) {
                 ui.response()
             })
     });
+}
+
+/// The side bar's pages, each with its icon, under one section's heading.
+const SIDE_BAR_PAGES: [(IconRole, &str); 4] = [
+    (IconRole::NavHome, "Home"),
+    (IconRole::FolderOpen, "Documents"),
+    (IconRole::ActionSearch, "Search"),
+    (IconRole::ActionSettings, "Settings"),
+];
+
+/// What the side bar's Widget Info says of its rows.
+const SIDE_BAR_NOTE: (&str, &str) = (
+    "the rows",
+    "drawn by native_theme_egui_widgets::sidebar::Sidebar: sidebar.item's fill, line and corners \
+     in each state (selected, hovered, pressed, a key's focus, without the focus), its margin, \
+     padding and least height at rest, sidebar.item_label, sidebar.item_icon's size and colour, \
+     sidebar.icon_inset, icon_text_gap, icon_room and item_gap, sidebar.section_header else the \
+     item's text; the side bar is one Tab stop walked by Up, Down, Home and End, and has no \
+     ring where sidebar.container states none. The panel draws the side bar's fill and line; \
+     it is not resizable, so the line keeps its colour under the pointer",
+);
+
+/// A side bar of [`SIDE_BAR_PAGES`] in a `Panel::left` that is not resizable, `sidebar.width`
+/// wide where the theme states it: its line is `Role::Sidebar`'s, set on the `Ui` it is shown in
+/// and taken off after.
+fn side_bar(
+    reg: &mut Registry,
+    state: &mut DemoState,
+    (set, icon_theme): &(IconSet, Option<String>),
+    ui: &mut egui::Ui,
+) {
+    let width = demo::value(ui, |r| r.sidebar.width).flatten();
+    let size = demo::value(ui, |r| {
+        let icon = r.sidebar.item_icon(WidgetState::NONE);
+        icon.stated.contains(IconStated::SIZE).then_some(icon.size)
+    })
+    .flatten()
+    .unwrap_or(ui.spacing().icon_width);
+    let style = ui.style().clone();
+    let sidebar = Some((Role::Sidebar, RoleVariant::Normal));
+    let seams = demo::PanelSeams::apply(ui, Surface::Panel(PanelSide::Left), sidebar, sidebar);
+    let panel = egui::Panel::left("containers/side-bar")
+        .resizable(false)
+        .frame(seams.frame);
+    let panel = match width {
+        Some(width) => panel.default_size(width),
+        None => panel,
+    };
+    let shown = panel.show(ui, |ui| {
+        let body = seams.enter(ui);
+        let mut bar = Sidebar::new("containers/side-bar/rows").section("Places");
+        for (i, (role, name)) in SIDE_BAR_PAGES.into_iter().enumerate() {
+            let mut item = SidebarItem::new(name).selected(i == state.sidebar_page);
+            if let Some(image) = demo::role_image(ui, role, *set, icon_theme.as_deref(), size) {
+                item = item.icon(image);
+            }
+            bar = bar.item(item);
+        }
+        // scrolled where the panel is shorter than its rows, which would grow the `Resize`
+        let area = egui::ScrollArea::vertical().id_salt("containers/side-bar/scroll");
+        let shown = ui.native_scroll(area, false, |ui| bar.show(ui)).inner;
+        if let Some(chosen) = shown.chosen {
+            state.sidebar_page = chosen;
+        }
+        if let Some(body) = body {
+            body.record(reg, &shown.response, "Sidebar");
+            reg.note_last(SIDE_BAR_NOTE.0, SIDE_BAR_NOTE.1);
+        }
+    });
+    seams.record(reg, &shown.response, "side bar panel");
+    ui.set_style(style);
 }
 
 /// `ui.dnd_drag_source` and `ui.dnd_drop_zone`: two columns whose items move between them.
