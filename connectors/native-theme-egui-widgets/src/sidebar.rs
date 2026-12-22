@@ -13,7 +13,7 @@ use crate::highlight::Highlight;
 use crate::{reads, scope, text};
 
 /// The states a side bar's item is asked for, for [`noted`].
-const STATES: [WidgetState; 6] = [
+const STATES: &[WidgetState] = &[
     WidgetState::NONE,
     WidgetState::HOVER,
     WidgetState::PRESSED,
@@ -225,7 +225,7 @@ impl<'a> Sidebar<'a> {
         ui.spacing_mut().item_spacing.y = 0.0;
         let mut all: Option<egui::Rect> = None;
         let mut clicked = None;
-        let mut index = 0_usize;
+        let mut index: usize = 0;
         for (n, entry) in self.entries.into_iter().enumerate() {
             if n > 0 {
                 ui.add_space(gap);
@@ -255,7 +255,7 @@ impl<'a> Sidebar<'a> {
     /// rectangle, and the item clicked.
     fn stock(self, ui: &mut egui::Ui, moved: Option<usize>) -> (egui::Rect, Option<usize>) {
         let mut clicked = None;
-        let mut index = 0_usize;
+        let mut index: usize = 0;
         let mut all: Option<egui::Rect> = None;
         for entry in self.entries {
             let rect = match entry {
@@ -338,12 +338,32 @@ fn stated_length(v: Option<f32>, home: &'static str) -> Result<Option<f32>, &'st
     }
 }
 
+/// A length on each side of a box.
+#[derive(Clone, Copy, Debug)]
+struct Sides<T> {
+    top: T,
+    right: T,
+    bottom: T,
+    left: T,
+}
+
+impl<T> Sides<T> {
+    fn map<U>(self, f: impl Fn(T) -> U) -> Sides<U> {
+        Sides {
+            top: f(self.top),
+            right: f(self.right),
+            bottom: f(self.bottom),
+            left: f(self.left),
+        }
+    }
+}
+
 /// The lengths of the theme a side bar's rows are laid by, each `None` where unstated.
 struct Lengths {
-    /// Round the resting item's fill: top, right, bottom, left.
-    margin: [Option<f32>; 4],
-    /// From the resting item's fill to its contents: top, right, bottom, left.
-    padding: [Option<f32>; 4],
+    /// Round the resting item's fill.
+    margin: Sides<Option<f32>>,
+    /// From the resting item's fill to its contents.
+    padding: Sides<Option<f32>>,
     /// The resting item's least height, its margin not counted.
     least: Option<f32>,
     icon_size: Option<f32>,
@@ -364,30 +384,30 @@ impl Lengths {
         let icon = s.item_icon(WidgetState::NONE);
         let icon_size = icon.stated.contains(IconStated::SIZE).then_some(icon.size);
         Ok(Self {
-            margin: [
-                stated_length(
+            margin: Sides {
+                top: stated_length(
                     side(PartStated::MARGIN_TOP, m.top),
                     "sidebar.item(NONE).margin.top",
                 )?,
-                stated_length(
+                right: stated_length(
                     side(PartStated::MARGIN_RIGHT, m.right),
                     "sidebar.item(NONE).margin.right",
                 )?,
-                stated_length(
+                bottom: stated_length(
                     side(PartStated::MARGIN_BOTTOM, m.bottom),
                     "sidebar.item(NONE).margin.bottom",
                 )?,
-                stated_length(
+                left: stated_length(
                     side(PartStated::MARGIN_LEFT, m.left),
                     "sidebar.item(NONE).margin.left",
                 )?,
-            ],
-            padding: [
-                stated_length(pt, "sidebar.item(NONE).padding.top")?,
-                stated_length(pr, "sidebar.item(NONE).padding.right")?,
-                stated_length(pb, "sidebar.item(NONE).padding.bottom")?,
-                stated_length(pl, "sidebar.item(NONE).padding.left")?,
-            ],
+            },
+            padding: Sides {
+                top: stated_length(pt, "sidebar.item(NONE).padding.top")?,
+                right: stated_length(pr, "sidebar.item(NONE).padding.right")?,
+                bottom: stated_length(pb, "sidebar.item(NONE).padding.bottom")?,
+                left: stated_length(pl, "sidebar.item(NONE).padding.left")?,
+            },
             least: stated_length(part.min_size[1], "sidebar.item(NONE).min_size[1]")?,
             icon_size: stated_length(icon_size, "sidebar.item_icon(NONE).size")?,
             icon_room: stated_length(s.icon_room, "sidebar.icon_room")?,
@@ -408,10 +428,10 @@ struct View {
 
 /// What every row of a side bar is laid by: the resting item's.
 struct Metrics {
-    /// Round the fill: top, right, bottom, left.
-    margin: [f32; 4],
-    /// From the fill to the contents: top, right, bottom, left.
-    padding: [f32; 4],
+    /// Round the fill.
+    margin: Sides<f32>,
+    /// From the fill to the contents.
+    padding: Sides<f32>,
     /// The resting item's least height, its margin not counted.
     least: f32,
     icon_size: f32,
@@ -429,15 +449,15 @@ impl Metrics {
     /// padding, icon size, icon gap or gap between rows is egui's own.
     fn of(ui: &egui::Ui, lengths: &Lengths, r: &ResolvedTheme) -> Self {
         let own = ui.spacing();
-        let [top, right, bottom, left] = lengths.padding;
+        let p = lengths.padding;
         Self {
             margin: lengths.margin.map(Option::unwrap_or_default),
-            padding: [
-                top.unwrap_or(own.button_padding.y),
-                right.unwrap_or(own.button_padding.x),
-                bottom.unwrap_or(own.button_padding.y),
-                left.unwrap_or(own.button_padding.x),
-            ],
+            padding: Sides {
+                top: p.top.unwrap_or(own.button_padding.y),
+                right: p.right.unwrap_or(own.button_padding.x),
+                bottom: p.bottom.unwrap_or(own.button_padding.y),
+                left: p.left.unwrap_or(own.button_padding.x),
+            },
             least: lengths.least.unwrap_or_default(),
             icon_size: lengths.icon_size.unwrap_or(own.icon_width),
             icon_room: lengths.icon_room.unwrap_or_default(),
@@ -451,8 +471,18 @@ impl Metrics {
     /// A row's place, as wide as the `Ui`, its contents `height` high and at least `width` wide,
     /// and its fill's rectangle.
     fn place(&self, ui: &mut egui::Ui, width: f32, height: f32) -> (egui::Rect, egui::Rect) {
-        let [mt, mr, mb, ml] = self.margin;
-        let [pt, pr, pb, pl] = self.padding;
+        let Sides {
+            top: mt,
+            right: mr,
+            bottom: mb,
+            left: ml,
+        } = self.margin;
+        let Sides {
+            top: pt,
+            right: pr,
+            bottom: pb,
+            left: pl,
+        } = self.padding;
         let inner = (pt + height + pb).max(self.least);
         let least = ml + pl + width + pr + mr;
         let wide = if ui.is_sizing_pass() {
@@ -490,17 +520,17 @@ impl Metrics {
 
     /// The middle of the contents' height in `fill`.
     fn middle(&self, fill: egui::Rect) -> f32 {
-        let [top, _, bottom, _] = self.padding;
-        0.5 * (fill.top() + top + fill.bottom() - bottom)
+        let p = self.padding;
+        0.5 * (fill.top() + p.top + fill.bottom() - p.bottom)
     }
 
     /// The fill's leading padding, and its trailing one.
     fn ends(&self) -> (f32, f32) {
-        let [_, right, _, left] = self.padding;
+        let p = self.padding;
         if self.rtl {
-            (right, left)
+            (p.right, p.left)
         } else {
-            (left, right)
+            (p.left, p.right)
         }
     }
 
@@ -516,8 +546,8 @@ impl Metrics {
             style = r.sidebar.item_label(WidgetState::NONE);
         }
         let (lead, trail) = self.ends();
-        let [_, mr, _, ml] = self.margin;
-        let room = (ui.available_width() - ml - mr - lead - trail).max(0.0);
+        let m = self.margin;
+        let room = (ui.available_width() - m.left - m.right - lead - trail).max(0.0);
         let galley = text::line(ui, text::rich(ui, atlas, &style, words), room);
         let size = galley.size();
         let (rect, fill) = self.place(ui, size.x, size.y);
@@ -543,8 +573,8 @@ impl Metrics {
         let (lead, trail) = self.ends();
         let inset = self.icon_inset.unwrap_or(lead);
         let from = side.map_or(lead, |side| inset + side + self.icon_text_gap);
-        let [_, mr, _, ml] = self.margin;
-        let room = (ui.available_width() - ml - mr - from - trail).max(0.0);
+        let m = self.margin;
+        let room = (ui.available_width() - m.left - m.right - from - trail).max(0.0);
         let style = s.item_label(q);
         let galley = text::line(ui, text::rich(ui, atlas, &style, &*item.text), room);
         let size = galley.size();
@@ -626,7 +656,7 @@ fn speak(response: &egui::Response, words: &str, selected: bool) {
 /// [`Note::Unmapped`] at its home: a fill of gradients alone, and a length stated as no finite
 /// length, where the rows are egui's own.
 pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
-    for q in STATES {
+    for &q in STATES {
         let _ = reads::fill(&r.sidebar.item(q), "sidebar.item.fill", unmapped);
     }
     if let Err(home) = Lengths::of(r) {
