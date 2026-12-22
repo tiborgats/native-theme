@@ -199,24 +199,28 @@ impl Element for Layered {
     }
 }
 
-/// A table's place in its room (kde-more.md K246). Left to right the whole
-/// room. Right to left a box as wide as the table's columns at the room's
-/// right, as a reversed `QHeaderView` lays its sections from the right
-/// (qtbase v6.12.1 `qheaderview.cpp`, `QHeaderView::paintEvent`); the room
-/// before it is the header's empty area: a strip as high as the header
-/// drawn as `list.header_rest`, with `list.header_separator` at its right
-/// end where it is wider than one device pixel, as Breeze draws a reversed
-/// header's empty area (breeze `breezestyle.cpp`,
-/// `Style::drawHeaderEmptyAreaControl`), over the table's ground. Without
-/// a 0.8.0 theme the strip is component's header: its fill and its line.
+/// A table's place in its room (kde-more.md K246, K256): a box as wide as
+/// the table's columns at the room's left, right to left at its right, as
+/// a reversed `QHeaderView` lays its sections from the right (qtbase
+/// v6.12.1 `qheaderview.cpp`, `QHeaderView::paintEvent`), so a row's fill,
+/// the selected row's highlight and the grid end at the last column's far
+/// edge. The room beside it is the header's empty area: a strip as high as
+/// the header drawn as `list.header_rest`, with `list.header_separator` at
+/// its edge against the columns where it is wider than one device pixel,
+/// as Breeze draws a header's empty area (breeze `breezestyle.cpp`,
+/// `Style::drawHeaderEmptyAreaControl`: `rect.topLeft()`, right to left
+/// `rect.topRight()`), over the table's ground. Without a 0.8.0 theme the
+/// strip is component's header: its fill and its line.
 ///
 /// Where the columns are wider than the room the box is the room, and the
 /// table scrolls. The box's width is the columns' rounded up to a whole
 /// device pixel, with a cell-selecting table's strip of row headers
-/// ([`TableMirror::cell_selectable`]). The table is drawn as given: right
-/// to left a border of its own (`DataTable::bordered`, on by default)
-/// would take room from the columns, so it is given none there, and the
-/// place draws one round the room where asked ([`TablePlace::bordered`]).
+/// (`TableState::cell_selectable`, `TableState::row_header`), and the
+/// table's box after its last column (`TableDelegate::render_last_empty_col`)
+/// is none. The table is drawn as given: a border of its own
+/// (`DataTable::bordered`, on by default) would take room from the
+/// columns, so it is given none, and the place draws one round the room
+/// where asked ([`TablePlace::bordered`]).
 ///
 /// Right to left, with a column or a cell selected, Home moves to the
 /// application's first column, at the right, and End to its last, at the
@@ -253,6 +257,7 @@ impl TablePlace {
             TableSelection::Column(_) | TableSelection::Cell(..)
         );
         let mirror = table_state.delegate();
+        mirror.place();
         let size = mirror.source().size(cx);
         let groups = match mirror.group_headers(cx) {
             Some(rows) => rows.len(),
@@ -261,9 +266,10 @@ impl TablePlace {
         let row = parts
             .given_header_row_height()
             .unwrap_or_else(|| size.table_row_height());
+        let rtl = mirror.right_to_left();
         Self {
-            rtl: mirror.right_to_left(),
-            ends,
+            rtl,
+            ends: rtl && ends,
             columns: mirror.columns_width(cx),
             row_header: mirror.row_header_shown().then(|| size.table_cell_padding()),
             header: px(f32::from(row) * groups.saturating_add(1) as f32),
@@ -273,11 +279,10 @@ impl TablePlace {
         }
     }
 
-    /// Right to left, component's border round the room, as
-    /// `DataTable::bordered` draws it round a table, for a table no frame
-    /// of the crate's holds; give the table inside then neither its border
-    /// nor its focus ring (`FocusableExt::focus_ring`). Left to right the
-    /// table's own.
+    /// component's border round the room, as `DataTable::bordered` draws it
+    /// round a table, for a table no frame of the crate's holds; give the
+    /// table inside then neither its border nor its focus ring
+    /// (`FocusableExt::focus_ring`).
     #[must_use]
     pub fn bordered(mut self, bordered: bool) -> Self {
         self.bordered = bordered;
@@ -297,9 +302,6 @@ impl RenderOnce for TablePlace {
             table,
             bordered,
         } = self;
-        if !rtl {
-            return table;
-        }
         super::keys::claim(cx);
         let scale = window.scale_factor();
         // component's strip of row headers (`TableState::render_row_header_cell`):
@@ -326,12 +328,14 @@ impl RenderOnce for TablePlace {
                                 return;
                             }
                             let width = width.max(px(1.0 / scale));
-                            let line = Bounds::from_corners(
-                                gpui::point(
-                                    px(f32::from(bounds.right()) - f32::from(width)),
-                                    bounds.top(),
-                                ),
-                                bounds.bottom_right(),
+                            let left = if rtl {
+                                f32::from(bounds.right()) - f32::from(width)
+                            } else {
+                                f32::from(bounds.left())
+                            };
+                            let line = Bounds::new(
+                                gpui::point(px(left), bounds.top()),
+                                gpui::size(width, bounds.size.height),
                             );
                             window.paint_quad(gpui::fill(line, fill));
                         },
@@ -356,6 +360,18 @@ impl RenderOnce for TablePlace {
                 .border_color(theme.border)
                 .into_any_element(),
         };
+        let empty = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .child(div().w_full().h(header).child(empty));
+        let boxed = div()
+            .debug_selector(|| "native-table-place-box".into())
+            .h_full()
+            .w(width)
+            .max_w_full()
+            .flex_shrink_0()
+            .child(table);
         h_flex()
             .debug_selector(|| "native-table-place".into())
             .when(ends, |room| room.key_context(super::keys::TABLE_ENDS))
@@ -367,22 +383,13 @@ impl RenderOnce for TablePlace {
                     .border_1()
                     .border_color(theme.border)
             })
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .child(div().w_full().h(header).child(empty)),
-            )
-            .child(
-                div()
-                    .debug_selector(|| "native-table-place-box".into())
-                    .h_full()
-                    .w(width)
-                    .max_w_full()
-                    .flex_shrink_0()
-                    .child(table),
-            )
+            .map(|room| {
+                if rtl {
+                    room.child(empty).child(boxed)
+                } else {
+                    room.child(boxed).child(empty)
+                }
+            })
             .into_any_element()
     }
 }

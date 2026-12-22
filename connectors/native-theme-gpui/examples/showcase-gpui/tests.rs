@@ -669,10 +669,10 @@ fn the_scroll_areas_handle_shows_at_rest(cx: &mut TestAppContext) {
 
 /// The Data page's table scrolls under the connector's bars (G6, Q3): where
 /// the theme's bar is no overlay (kde-breeze, its text at scale 2 so that
-/// the five rows overflow), the table is laid out its groove's width
+/// the five rows overflow), the table's room is laid out its groove's width
 /// narrower than the inside of its frame, from its top, so the bar's strip
 /// stands beside the header and the rows (Qt: `layoutChildren_helper`);
-/// where the bar floats (windows-11, whose 40px rows overflow), the table
+/// where the bar floats (windows-11, whose 40px rows overflow), the room
 /// takes the whole box and the bar lies over its rows.
 #[cfg(feature = "widgets")]
 #[gpui::test]
@@ -706,7 +706,9 @@ fn the_tables_bar_stands_beside_it_or_over_its_rows(cx: &mut TestAppContext) {
             "{preset}: the table's rows fit, so this proves nothing"
         );
         let frame = bounds_of(&mut cx, "data-table-bars");
-        let table = bounds_of(&mut cx, "data-table");
+        // The table's room: the table is as wide as its columns in it
+        // (`widgets::TablePlace`).
+        let table = bounds_of(&mut cx, "native-table-place");
         let room = if overlay { px(0.) } else { groove };
         let [top, right, _, left] = view_insets(&mut cx, &showcase);
         assert_eq!(

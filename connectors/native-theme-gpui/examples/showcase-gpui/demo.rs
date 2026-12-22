@@ -7131,24 +7131,24 @@ pub(crate) fn data_table(
     // the table lays in a 16px box (table/state.rs, TableState):
     // `widgets::ScrollBars`. The table is in one `widgets::TableLayer`, its
     // header's separators over gpui-component's resize lines, in its place
-    // in the room (`widgets::TablePlace`), at the right right to left; the
-    // showcase is always left to right, where the place is the table.
+    // in the room (`widgets::TablePlace`): a box as wide as its columns, at
+    // the room's left left to right, the header's empty area beside it; the
+    // place draws component's border round the room where no frame does.
     #[cfg(feature = "widgets")]
     {
         use gpui_component::FocusableExt as _;
-        let (vertical, horizontal, rtl) = {
+        let (vertical, horizontal) = {
             let state = state.read(cx);
             (
                 state.vertical_scroll_handle.clone(),
                 state.horizontal_scroll_handle.clone(),
-                state.delegate().right_to_left(),
             )
         };
         let framed = info::data::framed_view(resolved(cx)).is_some();
         let focus = state.focus_handle(cx);
         let table = refined(
             table
-                .bordered(!framed && !rtl)
+                .bordered(false)
                 .focus_ring(!framed)
                 .scrollbar_visible(false, false)
                 .info(ui, id, table_info),

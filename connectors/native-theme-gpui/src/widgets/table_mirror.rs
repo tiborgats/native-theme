@@ -22,6 +22,7 @@
 //! from its left edge, the right edge kept by the scroll offset; a release
 //! anywhere ends a resize.
 
+use std::cell::Cell;
 use std::ops::Range;
 
 use gpui::{
@@ -244,7 +245,8 @@ pub trait TableSource: Sized + 'static {
     /// Loads more rows.
     fn load_more(&mut self, window: &mut Window, cx: &mut TableCx<'_, Self>) {}
 
-    /// The box after the last column, left to right.
+    /// The box after the last column, left to right where no
+    /// [`super::TablePlace`] holds the table.
     fn render_last_empty_col(
         &mut self,
         window: &mut Window,
@@ -318,7 +320,8 @@ enum HandleEdge {
 /// (`gpui_base::LayoutDirection::global`, read when the table is made and
 /// when the direction changes, [`TableMirror::redirect`]).
 ///
-/// Left to right it passes everything on unchanged. Right to left it shows
+/// Left to right it passes everything on unchanged, but for the box after
+/// the last column, none in a [`super::TablePlace`]. Right to left it shows
 /// the application's column `i` as component's column `n - 1 - i`: every
 /// method the source answers is asked by the application's index, a column
 /// pinned at the start (`ColumnFixed::Left`) stands at the right, and the
@@ -346,6 +349,8 @@ pub struct TableMirror<S: TableSource> {
     /// The column a double click fitted, which the drag after it leaves.
     fitted: Option<usize>,
     redirecting: bool,
+    /// Whether a [`super::TablePlace`] holds the table.
+    placed: Cell<bool>,
 }
 
 impl<S: TableSource> TableMirror<S> {
@@ -362,6 +367,7 @@ impl<S: TableSource> TableMirror<S> {
             press: None,
             fitted: None,
             redirecting: false,
+            placed: Cell::new(false),
         }
     }
 
@@ -425,6 +431,12 @@ impl<S: TableSource> TableMirror<S> {
     /// Whether the columns are laid right to left.
     pub fn right_to_left(&self) -> bool {
         self.rtl
+    }
+
+    /// Marks the table as held by a [`super::TablePlace`], whose box ends at
+    /// the last column: the table then lays no box after it.
+    pub(super) fn place(&self) {
+        self.placed.set(true);
     }
 
     /// The application's column component lays at `ix`, and component's
@@ -985,14 +997,15 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         self.source.load_more(window, cx);
     }
 
-    /// The source's left to right; right to left none, where it would stand
-    /// after the application's first column.
+    /// The source's left to right; none right to left, where it would stand
+    /// after the application's first column, and none in a
+    /// [`super::TablePlace`], whose box ends at the last column.
     fn render_last_empty_col(
         &mut self,
         window: &mut Window,
         cx: &mut TableCx<'_, S>,
     ) -> impl IntoElement {
-        if self.rtl {
+        if self.rtl || self.placed.get() {
             return div().flex_shrink_0().into_any_element();
         }
         self.source

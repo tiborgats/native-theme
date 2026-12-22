@@ -232,15 +232,10 @@ fn mirror_window_asked(
             let table = if room.placed {
                 use gpui_base::FocusableExt as _;
                 let parts = TableParts::of(cx, gpui_component::Size::default());
-                // Right to left the table has no border of its own; the
-                // place draws one round the room where asked.
-                let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
+                // The table has no border of its own; the place draws one
+                // round the room where asked.
                 let framed = room.bordered == Some(true);
-                let table = if rtl {
-                    table.bordered(false).focus_ring(!framed)
-                } else {
-                    table
-                };
+                let table = table.bordered(false).focus_ring(!framed);
                 let place = TablePlace::new(&state, &parts, table, cx);
                 match room.bordered {
                     Some(bordered) => place.bordered(bordered).into_any_element(),
@@ -339,11 +334,12 @@ fn right_to_left_the_first_column_stands_at_the_right(cx: &mut TestAppContext) {
 }
 
 /// The ruling's test 11: a placed table whose columns are narrower than
-/// its room has nothing to scroll, and its first column ends at its box's
-/// right edge, with no border, with the place's border and selecting
-/// cells, whose strip of row headers the box makes room for.
+/// its room has nothing to scroll, and right to left its first column,
+/// left to right its last, ends at its box's right edge, with no border,
+/// with the place's border and selecting cells, whose strip of row headers
+/// the box makes room for.
 #[gpui::test]
-fn right_to_left_a_placed_table_has_nothing_to_scroll(base: &mut TestAppContext) {
+fn a_placed_table_has_nothing_to_scroll(base: &mut TestAppContext) {
     let rooms = [
         Room::placed(400.),
         Room {
@@ -351,6 +347,15 @@ fn right_to_left_a_placed_table_has_nothing_to_scroll(base: &mut TestAppContext)
             ..Room::placed(400.)
         },
         Room {
+            cells: true,
+            ..Room::placed(400.)
+        },
+        Room {
+            rtl: false,
+            ..Room::placed(400.)
+        },
+        Room {
+            rtl: false,
             cells: true,
             ..Room::placed(400.)
         },
@@ -364,10 +369,12 @@ fn right_to_left_a_placed_table_has_nothing_to_scroll(base: &mut TestAppContext)
         let most = cx.update(|_, cx| state.read(cx).horizontal_scroll_handle.max_offset());
         assert_eq!(most.x, px(0.), "room {ix}: the columns scroll");
         let place = bounds(cx, "native-table-place-box");
+        // The column at the box's right edge: the first right to left.
+        let right = if room.rtl { 0 } else { 2 };
         assert_eq!(
-            head(cx, 0).right(),
+            head(cx, right).right(),
             place.right(),
-            "room {ix}: column 0 not at the box's right edge"
+            "room {ix}: column {right} not at the box's right edge"
         );
     }
 }
@@ -816,107 +823,68 @@ fn right_to_left_a_column_pinned_at_the_start_stays_at_the_right(cx: &mut TestAp
     );
 }
 
-/// [`Three`] through a plain `TableDelegate`.
-struct PlainThree;
-
-impl gpui_component::table::TableDelegate for PlainThree {
-    fn columns_count(&self, _: &App) -> usize {
-        WIDTHS.len()
-    }
-
-    fn rows_count(&self, _: &App) -> usize {
-        3
-    }
-
-    fn column(&self, col_ix: usize, _: &App) -> Column {
-        Column::new(format!("c{col_ix}"), format!("Column {col_ix}")).width(px(WIDTHS[col_ix]))
-    }
-
-    fn render_tr(
-        &mut self,
-        row_ix: usize,
-        _: &mut Window,
-        _: &mut gpui::Context<TableState<Self>>,
-    ) -> gpui::Stateful<gpui::Div> {
-        div()
-            .id(("row", row_ix))
-            .when(row_ix == 0, |row| row.debug_selector(|| ROW.into()))
-    }
-
-    fn render_th(
-        &mut self,
-        col_ix: usize,
-        _: &mut Window,
-        _: &mut gpui::Context<TableState<Self>>,
-    ) -> impl IntoElement {
-        div()
-            .debug_selector(move || HEADS[col_ix].into())
-            .size_full()
-            .child(format!("Column {col_ix}"))
-    }
-
-    fn render_td(
-        &mut self,
-        row_ix: usize,
-        col_ix: usize,
-        _: &mut Window,
-        _: &mut gpui::Context<TableState<Self>>,
-    ) -> impl IntoElement {
-        div()
-            .when(row_ix == 0, |cell| {
-                cell.debug_selector(move || CELLS[col_ix].into())
-            })
-            .size_full()
-            .child(format!("Cell {row_ix} {col_ix}"))
-    }
-}
-
-/// What a quad shows: its box, fill, lines and corners.
-fn quad_look(q: &gpui::Quad) -> String {
-    format!(
-        "{:?} {:?} {:?} {:?} {:?}",
-        q.bounds,
-        q.background.as_solid(),
-        q.border_widths,
-        q.border_color,
-        q.corner_radii
-    )
-}
-
-/// The ruling's test 9: left to right a table through a [`TableMirror`] in
-/// a [`TablePlace`] draws what the same table through a plain
-/// `TableDelegate` draws.
+/// K256 left to right, the mirror image of the ruling's test 1: in a room
+/// wider than the columns the box is as wide as the columns at the room's
+/// left, the application's first column at its left edge; a row ends at
+/// the last column's right edge; the room after it is the header's empty
+/// area, drawn with `list.header_rest`'s fill and `list.header_separator`
+/// at its left edge, as Breeze draws a header's empty area left to right
+/// (`drawHeaderEmptyAreaControl`, `rect.topLeft()`).
 #[gpui::test]
-fn left_to_right_a_mirrored_table_draws_as_a_plain_one(base: &mut TestAppContext) {
-    let mut app = base.clone();
-    let left_to_right = Room {
+fn left_to_right_a_placed_table_ends_at_its_last_column(cx: &mut TestAppContext) {
+    use native_theme::WidgetState;
+    let room = Room {
         rtl: false,
-        ..Room::placed(250.)
+        ..Room::placed(400.)
     };
-    let cx = mirror_window(&mut app, left_to_right, Held::default());
+    let cx = mirror_window(cx, room, Held::default());
     redraw(cx);
-    let mirrored: Vec<_> =
-        cx.update(|window, _| scene_quads(window).iter().map(quad_look).collect());
-
-    let mut app = base.clone();
-    let cx = window_with(
-        &mut app,
-        Some((Preset::KdeBreeze, ThemeContext::light())),
-        Box::new(move |window, cx| {
-            let state = window.use_keyed_state("plain", cx, |window, cx| {
-                TableState::new(PlainThree, window, cx)
-            });
-            div()
-                .debug_selector(|| ROOM.into())
-                .w(px(250.))
-                .h(px(200.))
-                .child(gpui_component::table::DataTable::new(&state))
-                .into_any_element()
-        }),
+    let room = bounds(cx, ROOM);
+    let heads = [head(cx, 0), head(cx, 1), head(cx, 2)];
+    assert_eq!(heads[0].left(), room.left(), "column 0 at the room's left");
+    assert_eq!(heads[1].left(), heads[0].right(), "column 1 right of 0");
+    assert_eq!(heads[2].left(), heads[1].right(), "column 2 right of 1");
+    let place = bounds(cx, "native-table-place-box");
+    assert_eq!(
+        (place.left(), place.right()),
+        (room.left(), heads[2].right()),
+        "the box beyond the columns"
     );
-    redraw(cx);
-    let plain: Vec<_> = cx.update(|window, _| scene_quads(window).iter().map(quad_look).collect());
-    assert_eq!(mirrored, plain, "the scenes differ");
+    let row = bounds(cx, ROW);
+    assert_eq!(
+        (row.left(), row.right()),
+        (room.left(), heads[2].right()),
+        "the first row beyond the columns"
+    );
+    let area = bounds(cx, "native-table-place-rest");
+    assert_eq!(
+        (area.left(), area.right()),
+        (heads[2].right(), room.right()),
+        "the empty area from column 2 to the room's right"
+    );
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let rest = fill_stated(
+        &r.list.header_rest(table_at(WidgetState::NONE)),
+        "list.header_rest",
+    );
+    let filled = cx.update(|window, _| {
+        let area = area.scale(window.scale_factor());
+        scene_quads(window).into_iter().any(|q| {
+            q.background.as_solid() == Some(rest)
+                && q.bounds.left() == area.left()
+                && q.bounds.right() == area.right()
+        })
+    });
+    assert!(filled, "the empty area is not filled as list.header_rest");
+    let separator = fill_stated(
+        &r.list.header_separator(table_at(WidgetState::NONE)),
+        "list.header_separator",
+    );
+    assert_eq!(
+        lines_in(cx, area, heads[0].center().y, separator),
+        vec![area.left()],
+        "the empty area's separator"
+    );
 }
 
 /// The debug selectors of the titles [`PartedThree`] lays.
@@ -1039,7 +1007,7 @@ fn parted_three_window(
                 };
                 TableMirror::state(source, window, cx)
             });
-            let table = TableMirror::data_table(&state, cx).bordered(!rtl);
+            let table = TableMirror::data_table(&state, cx).bordered(false);
             div()
                 .debug_selector(|| ROOM.into())
                 .w(px(400.))
