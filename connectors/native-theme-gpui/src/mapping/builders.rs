@@ -1311,6 +1311,7 @@ fn input_least_height(r: &ResolvedTheme) -> Option<f32> {
 ///
 /// [`Unmapped`], naming the side, where the theme states a side that is
 /// not a finite length of 0 or more.
+#[cfg(feature = "widgets")]
 pub(crate) fn combo_field_margin(r: &ResolvedTheme) -> Mapped<[f32; 4]> {
     super::margin_of(
         &r.combo_box.field(WidgetState::NONE),

@@ -1763,6 +1763,7 @@ pub(crate) fn resizable_theme(r: &ResolvedTheme) -> Mapped<ResizableTheme> {
 ///
 /// [`Unmapped`], naming the side by `homes`, where the theme states a side
 /// that is not a finite length of 0 or more.
+#[cfg(feature = "widgets")]
 pub(crate) fn margin_of(part: &PartStyle, homes: [&'static str; 4]) -> Mapped<[f32; 4]> {
     let [top, right, bottom, left] = homes;
     let m = &part.margin;
