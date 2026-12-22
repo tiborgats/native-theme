@@ -141,7 +141,11 @@ impl Showcase {
                     cx,
                     "inputs-number-input",
                     "Sample number",
-                    &self.number_input_state,
+                    demo::NumberStates {
+                        input: &self.number_input_state,
+                        #[cfg(feature = "widgets")]
+                        spin: &self.number_field,
+                    },
                     px(200.0),
                     true,
                 )

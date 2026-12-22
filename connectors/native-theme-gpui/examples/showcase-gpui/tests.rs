@@ -23491,8 +23491,10 @@ fn a_checkbox_toggled_from_the_keyboard_notifies_the_showcase(cx: &mut TestAppCo
     // showcase, which would count for a listener that does not.
     use_preset(&mut cx, &showcase, "material-3");
     show(&mut cx, &showcase, Page::Inputs);
+    // material-3's fields are framed: the page draws the connector's own
+    // number field (`demo::number_input`).
     let field = read(&mut cx, &showcase, |this, cx| {
-        this.number_input_state.read(cx).focus_handle(cx)
+        this.number_field.read(cx).focus_handle(cx)
     });
     cx.update(|window, cx| {
         window.focus(&field, cx);

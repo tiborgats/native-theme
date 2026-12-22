@@ -551,8 +551,13 @@ pub(crate) struct Showcase {
     pub(crate) basic_segment: usize,
     /// Whether each of the Basic page's two expanders is open.
     pub(crate) basic_expanded: [bool; 2],
-    /// The Basic page's number field, at `BASIC_NUMBER`, stepping by one.
+    /// The Basic page's number field, at `BASIC_NUMBER`, stepping by one:
+    /// gpui-component's, where the theme cannot be drawn.
     pub(crate) basic_number_state: Entity<InputState>,
+    /// The same, KDE's spin box, the connector's own, where the theme is
+    /// drawn: an `i32`'s range, as the iced showcase's.
+    #[cfg(feature = "widgets")]
+    pub(crate) basic_number_field: Entity<native_theme_gpui::widgets::NumberFieldState>,
     /// The Basic page's text field that holds the keyboard focus at start.
     pub(crate) basic_focused_state: Entity<InputState>,
 
@@ -587,6 +592,10 @@ pub(crate) struct Showcase {
     pub(crate) input_group_button_state: Entity<InputState>,
     pub(crate) input_group_textarea_state: Entity<TextareaState>,
     pub(crate) number_input_state: Entity<InputState>,
+    /// The Inputs page's number field where the theme is drawn, the
+    /// connector's own, from `NUMBER_INPUT_MIN` to an `i32`'s greatest.
+    #[cfg(feature = "widgets")]
+    pub(crate) number_field: Entity<native_theme_gpui::widgets::NumberFieldState>,
     /// The Form section's three fields. Held here, not built in `render`: a
     /// state created per frame loses whatever was typed into it.
     pub(crate) form_name_state: Entity<InputState>,
@@ -814,8 +823,8 @@ const NUMBER_INPUT_MIN: f64 = 0.0;
 
 /// The Basic page's number field: the value it opens at and its step, the
 /// iced and egui showcases' too.
-const BASIC_NUMBER: i64 = 42;
-const BASIC_NUMBER_STEP: i64 = 1;
+const BASIC_NUMBER: i32 = 42;
+const BASIC_NUMBER_STEP: i32 = 1;
 
 /// The rows the Basic page's text area is tall, and the text it holds: one
 /// line per row.
@@ -1231,6 +1240,18 @@ impl Showcase {
         })
     }
 
+    /// The text field of the Basic page's number field that is drawn: the
+    /// connector's own `NumberFieldState`'s where the theme is drawn
+    /// (`demo::number_input`), else gpui-component's.
+    pub(crate) fn basic_number_shown<'a>(&'a self, cx: &'a gpui::App) -> &'a Entity<InputState> {
+        #[cfg(feature = "widgets")]
+        if demo::number_field_drawn(cx) {
+            return self.basic_number_field.read(cx).input();
+        }
+        let _ = cx;
+        &self.basic_number_state
+    }
+
     /// Where the Basic page's fields laid their text out, as the elements of
     /// docs/showcase-elements.toml the text is: each value's box as the
     /// field's state reports it (`range_to_bounds`, gpui-base
@@ -1256,7 +1277,7 @@ impl Showcase {
                 &self.basic_disabled_state,
             ),
             ("basic.text_inputs.focused.text", &self.basic_focused_state),
-            ("basic.number_input.field.text", &self.basic_number_state),
+            ("basic.number_input.field.text", self.basic_number_shown(cx)),
         ];
         let mut found: Vec<(&'static str, gpui::Bounds<Pixels>)> = fields
             .into_iter()
@@ -1632,6 +1653,16 @@ impl Showcase {
             },
         )
         .detach();
+        #[cfg(feature = "widgets")]
+        let basic_number_field = cx.new(|cx| {
+            native_theme_gpui::widgets::NumberFieldState::new(
+                f64::from(BASIC_NUMBER),
+                f64::from(i32::MIN)..=f64::from(i32::MAX),
+                window,
+                cx,
+            )
+            .step(f64::from(BASIC_NUMBER_STEP))
+        });
         let basic_focused_state = cx.new(|cx| InputState::new(window, cx).default_value("Focused"));
 
         let input_state = cx.new(|cx| {
@@ -1771,6 +1802,16 @@ impl Showcase {
             },
         )
         .detach();
+
+        #[cfg(feature = "widgets")]
+        let number_field = cx.new(|cx| {
+            native_theme_gpui::widgets::NumberFieldState::new(
+                NUMBER_INPUT_MIN,
+                NUMBER_INPUT_MIN..=f64::from(i32::MAX),
+                window,
+                cx,
+            )
+        });
 
         let slider_state = cx.new(|_cx| SliderState::new().default_value(65.0));
 
@@ -2176,6 +2217,8 @@ impl Showcase {
             basic_segment: 1,
             basic_expanded: [true, false],
             basic_number_state,
+            #[cfg(feature = "widgets")]
+            basic_number_field,
             basic_focused_state,
             input_state,
             input_height_state,
@@ -2196,6 +2239,8 @@ impl Showcase {
             input_group_button_state,
             input_group_textarea_state,
             number_input_state,
+            #[cfg(feature = "widgets")]
+            number_field,
             form_name_state,
             form_email_state,
             form_username_state,

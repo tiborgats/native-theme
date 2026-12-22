@@ -5964,36 +5964,52 @@ pub(crate) fn input_groups(
         .debug_selector(move || id.into())
 }
 
-/// A number field over `state`, `width` wide, which a screen reader names
+/// A number field's two states: gpui-component's, drawn where the theme
+/// cannot be, and the connector's `NumberFieldState`, drawn where it can.
+pub(crate) struct NumberStates<'a> {
+    pub(crate) input: &'a Entity<InputState>,
+    #[cfg(feature = "widgets")]
+    pub(crate) spin: &'a Entity<widgets::NumberFieldState>,
+}
+
+/// Whether a number field is drawn by the connector's
+/// `widgets::TextField::number_field` ([`number_input`]).
+#[cfg(feature = "widgets")]
+pub(crate) fn number_field_drawn(cx: &App) -> bool {
+    field_framed(cx)
+}
+
+/// A number field over `states`, `width` wide, which a screen reader names
 /// `label`: it draws no text of its own to be named by. `bounded`: the
-/// state has a minimum it opens at, so its decrement is drawn disabled.
+/// field opens at its range's least number, so its decrement is drawn
+/// disabled.
 ///
 /// Under a 0.8.0 theme whose single-line field `widgets::TextField` frames
-/// ([`framed`]), `widgets::TextField::number`: gpui-base's `NumberInput`,
-/// the spin button upstream composes, framed, lettered and ringed as a text
-/// field, its step buttons stacked at the trailing end
-/// (`controls_right`), as the desktops' spin boxes lay them out (Qt's
-/// QSpinBox, GTK's GtkSpinButton), lettered with `marks.arrow` in
-/// `input.step_arrow`'s colours. Otherwise upstream's `NumberInput`, which
-/// draws its own Minus and Plus.
-///
-/// Either way a field with bounds disables its step button at the bound
+/// ([`framed`]), `widgets::TextField::number_field` over the
+/// `NumberFieldState`: KDE's spin box, framed, lettered and ringed as a
+/// text field, its own step arrows stacked at the trailing end, as the
+/// desktops' spin boxes lay them out (Qt's QSpinBox, GTK's GtkSpinButton),
+/// lettered with `marks.arrow` in `input.step_arrow`'s colours, typed text,
+/// keys, a held arrow and the wheel taken as Qt's spin box takes them.
+/// Otherwise upstream's `NumberInput` over the `InputState`, which draws
+/// its own Minus and Plus and disables a step button at a bound
 /// (gpui-base's `NumberInput`, `is_number_step_at_bound`).
 pub(crate) fn number_input(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     id: &'static str,
     label: &'static str,
-    state: &Entity<InputState>,
+    states: NumberStates<'_>,
     width: Pixels,
     bounded: bool,
 ) -> Stateful<Div> {
+    let state = states.input;
     #[cfg(feature = "widgets")]
     if let Some(r) = resolved(cx).filter(|r| framed(r, FramedField::Line)) {
         let number_info = info::inputs::framed_number(r, bounded).geometry("input");
         return div()
             .w(width)
-            .child(widgets::TextField::number(state).accessibility_label(label))
+            .child(widgets::TextField::number_field(states.spin).accessibility_label(label))
             .info(ui, id, number_info)
             .debug_selector(move || id.into());
     }

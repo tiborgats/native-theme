@@ -659,7 +659,11 @@ impl Showcase {
                     cx,
                     "basic-number",
                     "Sample number",
-                    &self.basic_number_state,
+                    demo::NumberStates {
+                        input: &self.basic_number_state,
+                        #[cfg(feature = "widgets")]
+                        spin: &self.basic_number_field,
+                    },
                     width,
                     false,
                 )

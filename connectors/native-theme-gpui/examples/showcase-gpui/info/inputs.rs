@@ -526,11 +526,20 @@ const UNBOUNDED: &str = "none: a field given a min or a max disables its step bu
 /// A number field whose state's minimum, 0, is the value it opens at.
 const AT_ITS_MINIMUM: &str = "a minimum of 0, the value it opens at: gpui-base disables the decrement while the value is at it (gpui-base/number_input.rs, is_number_step_at_bound), and the button's own disabled style letters it";
 
-/// The number field `widgets::TextField::number` draws under `r`
-/// (`demo::number_input`): [`framed_field`]'s frame, letters and ring, and
-/// its step buttons lettered with `marks.arrow` in `input.step_arrow`'s
-/// colours. Its geometry line is recorded where `demo::number_input` draws
-/// it. `bounded`: the field's state has a minimum it opens at.
+/// What a `NumberFieldState` of the showcase does at the ends of its range:
+/// the Inputs page's opens at its least number, 0; the Basic page's reaches
+/// those of an `i32`.
+#[cfg(feature = "widgets")]
+const SPIN_AT_ITS_MINIMUM: &str = "0 to 2147483647, opening at 0: the down arrow is drawn disabled while the number stands at the range's end, judged by the number, not by the text (native-theme-gpui/widgets/number_field.rs, NumberFieldState::at_ends; widgets/text_field.rs, spin_arrow)";
+#[cfg(feature = "widgets")]
+const SPIN_WIDE: &str = "-2147483648 to 2147483647, an i32's, as the iced showcase's: an arrow is drawn disabled only where the number stands at that end (native-theme-gpui/widgets/number_field.rs, NumberFieldState::at_ends)";
+
+/// The number field `widgets::TextField::number_field` draws under `r`
+/// over a `NumberFieldState`, KDE's spin box (`demo::number_input`):
+/// [`framed_field`]'s frame, letters and ring, and its own step arrows
+/// lettered with `marks.arrow` in `input.step_arrow`'s colours. Its
+/// geometry line is recorded where `demo::number_input` draws it.
+/// `bounded`: the field opens at its range's least number.
 #[cfg(feature = "widgets")]
 pub fn framed_number(r: &NtTheme, bounded: bool) -> WidgetInfo {
     let info = framed_field(WidgetInfo::new("NumberInput"), r, false)
@@ -567,13 +576,31 @@ pub fn framed_number(r: &NtTheme, bounded: bool) -> WidgetInfo {
             px_text(height),
             px_text(from_edge)
         ),
-        None => "gpui-component's own: each button min_w_8, stacked at the trailing end (gpui-base/number_input.rs, controls_right), the theme stating no input.step_column".to_string(),
+        None => "each arrow w_8 and half the field's height, the increment above the decrement at the trailing end (native-theme-gpui/widgets/text_field.rs, Steps::letter), the theme stating no input.step_column".to_string(),
+    };
+    let repeat = match (
+        r.timings.spin_repeat_delay_ms,
+        r.timings.spin_repeat_interval_ms,
+    ) {
+        (Some(delay), Some(interval)) => format!(
+            "a step at the press, again after timings.spin_repeat_delay_ms, {delay} ms, then every timings.spin_repeat_interval_ms, {interval} ms, while held; the repeat stops where the pointer leaves the arrow, and the other arrow steps the other way (native-theme-gpui/widgets/number_field.rs, NumberFieldState::repeat_from)"
+        ),
+        _ => "a step at the press, none held: the theme leaves timings.spin_repeat_delay_ms or spin_repeat_interval_ms unstated (native-theme-gpui/widgets/number_field.rs, NumberFieldState::repeat_from)".to_string(),
+    };
+    let wheel = if r.input.wheel_steps == Some(true) {
+        "a notch steps once, a part of one steps by none and selects the number, the parts adding up: input.wheel_steps is true (native-theme-gpui/widgets/text_field.rs, wheel_steps)"
+    } else {
+        "goes on to what is round the field: the theme does not state input.wheel_steps true (native-theme-gpui/widgets/text_field.rs, TextField::number_field)"
     };
     info.config("step arrows", mark)
         .config("step column", column)
-        .config("step arrow colours", "input.step_arrow at the button's state: at rest, under the pointer, pressed, and DISABLED at a bound, where gpui-base disables the button (gpui-base/number_input.rs, is_number_step_at_bound); the field's text colour where a state states none")
-        .config("value", "geometry::input's refinement on the value, the field's padding, height and font (native-theme-gpui/widgets/text_field.rs, TextField::number)")
-        .instance("bounds", if bounded { AT_ITS_MINIMUM } else { UNBOUNDED })
+        .config("step arrow colours", "input.step_arrow at the arrow's state: at rest, under the pointer, pressed, and DISABLED where the number stands at that end of its range (native-theme-gpui/widgets/text_field.rs, spin_arrow); the field's text colour where a state states none")
+        .config("value", "geometry::input's refinement on the value, the field's padding, height and font (native-theme-gpui/widgets/text_field.rs, TextField::number_field)")
+        .config("typing", "judged as Qt's QSpinBox judges it: refused text keeps the text and the caret, unfinished text gives way to the number on Enter, the loss of the focus and a step (native-theme-gpui/widgets/number_field.rs, NumberFieldState::typed)")
+        .config("keys", "Up and Down a step, Page Up and Page Down ten, Control with Up, Down, an arrow or the wheel ten; each step and a focus by Tab select the number (native-theme-gpui/widgets/number_field.rs, NumberFieldState::key)")
+        .config("held arrow", repeat)
+        .config("wheel", wheel)
+        .instance("bounds", if bounded { SPIN_AT_ITS_MINIMUM } else { SPIN_WIDE })
 }
 
 /// The size and stroke `widgets::TextField::number` draws `marks.arrow` at:
