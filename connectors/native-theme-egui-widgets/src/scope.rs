@@ -82,6 +82,7 @@ pub(crate) fn open_in_line<R>(
 /// [`open`] for a widget laid in the room left on its line and never wrapped before, as
 /// egui_extras lays its table: in a child of the room `Ui::available_rect_before_wrap` leaves,
 /// allocated after (`egui_extras-0.38.0/src/table.rs`, `new_table_ui`), as a scope is.
+#[cfg(feature = "tables")]
 pub(crate) fn open_where_it_stands<R>(
     ui: &mut egui::Ui,
     role: Role,
