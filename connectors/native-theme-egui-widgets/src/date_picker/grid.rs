@@ -317,7 +317,15 @@ impl Look {
     fn paint_names(&self, ui: &egui::Ui, rect: egui::Rect, month: &Month<'_>) {
         let painter = ui.painter();
         let none = egui::CornerRadius::ZERO;
-        painter.rect_filled(rect, none, self.names_ground);
+        // the ground and the line end one device pixel before the table's trailing edge (K242)
+        let ppp = ui.pixels_per_point();
+        let mut short = rect;
+        if self.rtl {
+            short.min.x += 1.0 / ppp;
+        } else {
+            short.max.x -= 1.0 / ppp;
+        }
+        painter.rect_filled(short, none, self.names_ground);
         for (column, day) in month.first.cycle_forward().take(COLUMNS).enumerate() {
             let at = usize::try_from(day.to_monday_zero_offset()).ok();
             let Some(name) = at.and_then(|at| month.names.get(at)) else {
@@ -331,12 +339,11 @@ impl Look {
         }
         // a pen round the middle of the row's last-but-one line: the rows of pixels whose middle
         // it covers, its lower edge included
-        let ppp = ui.pixels_per_point();
         let on_pixel = |at: f32| (at * ppp + 0.5).floor() / ppp;
         let (middle, half) = (rect.bottom() - PEN, 0.5 * PEN);
         let line = egui::Rect::from_min_max(
-            egui::pos2(rect.left(), on_pixel(middle - half)),
-            egui::pos2(rect.right(), on_pixel(middle + half)),
+            egui::pos2(short.left(), on_pixel(middle - half)),
+            egui::pos2(short.right(), on_pixel(middle + half)),
         );
         painter.rect_filled(line, none, self.names_line);
     }

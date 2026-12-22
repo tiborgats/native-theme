@@ -467,6 +467,23 @@ fn the_line_under_the_names_is_on_its_rows() -> TestResult {
             assert_eq!(lit, in_line(row), "row {row} of {from}..{to} at {ppp}");
         }
         assert!((monday.top() * ppp - from - above).abs() < 0.8, "at {ppp}");
+        // it and the names' ground end one device pixel before the table's right edge
+        let (sunday, _) = picker.day(date(2026, 12, 6))?;
+        let end = sunday.right() - 1.0 / ppp;
+        assert!((found.right() - end).abs() < 0.01, "{found:?} at {ppp}");
+        assert!(
+            (found.left() - monday.left()).abs() < 0.01,
+            "{found:?} at {ppp}"
+        );
+        let r = light(&breeze());
+        let ground = r.colors.window.background.map(to_color32);
+        let names = rects(&picker.out).into_iter().find(|shape| {
+            Some(shape.fill) == ground
+                && (shape.rect.bottom() - monday.top()).abs() < 0.01
+                && (shape.rect.height() - monday.height()).abs() < 0.04
+        });
+        let names = names.ok_or("no names' ground")?.rect;
+        assert!((names.right() - end).abs() < 0.01, "{names:?} at {ppp}");
     }
     Ok(())
 }
