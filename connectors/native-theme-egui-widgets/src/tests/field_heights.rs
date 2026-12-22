@@ -135,8 +135,9 @@ fn a_spin_box_is_qts_height_at_every_size() -> TestResult {
     Ok(())
 }
 
-/// The combo box is K254's plain `QComboBox`'s drawn frame, the widget less the row round it, at
-/// 7 to 14 pt.
+/// The combo box is K254's plain `QComboBox` at 7 to 14 pt: its drawn frame the widget less the
+/// row round it, h - 2, and its box, the room it takes, the widget, h, the frame 1 inside it on
+/// every side (`combo_box.field(NONE).margin`, K250), where the box was the frame.
 #[test]
 fn a_combo_box_is_qts_height_at_every_size() -> TestResult {
     let mut wrong = Vec::new();
@@ -144,15 +145,37 @@ fn a_combo_box_is_qts_height_at_every_size() -> TestResult {
         assert_eq!(want, widget - 2.0, "{points} pt: K254's frame is h - 2");
         let theme = breeze(points);
         for ppp in SCALES {
-            let (_, combo) = settled(&theme, ppp, |ui| {
-                ComboBox::from_id_salt("fruit")
-                    .selected_text("Apple")
-                    .show_ui(ui, |ui| ui.label("Banana"))
-                    .response
+            let frame = std::cell::Cell::new(egui::Rect::NOTHING);
+            let (_, taken) = settled(&theme, ppp, |ui| {
+                ui.scope(|ui| {
+                    let combo = ComboBox::from_id_salt("fruit")
+                        .selected_text("Apple")
+                        .show_ui(ui, |ui| ui.label("Banana"));
+                    frame.set(combo.response.rect);
+                })
+                .response
             });
-            let got = combo.rect.height();
+            let (frame, taken) = (frame.get(), taken.rect);
+            let got = frame.height();
             if !near(got, want, ppp) {
                 wrong.push(format!("{points} pt at {ppp}: {got}, want {want}"));
+            }
+            let got = taken.height();
+            if !near(got, widget, ppp) {
+                wrong.push(format!(
+                    "{points} pt at {ppp}: the box {got}, want {widget}"
+                ));
+            }
+            let inside = [
+                frame.top() - taken.top(),
+                taken.right() - frame.right(),
+                taken.bottom() - frame.bottom(),
+                frame.left() - taken.left(),
+            ];
+            if inside.iter().any(|side| (side - 1.0).abs() > 0.01) {
+                wrong.push(format!(
+                    "{points} pt at {ppp}: the frame {inside:?} inside the box"
+                ));
             }
         }
     }

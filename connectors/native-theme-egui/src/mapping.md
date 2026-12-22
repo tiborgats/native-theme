@@ -11,12 +11,12 @@ One row per 0.8.0 home (spec §5, §13.1), grouped by the home's first segment; 
 | Foundation (`colors`, `typography`, `layout`, `focus_ring`, `icons`, `caret`, `timings`, `motion_tokens`, `marks`) | 93 | 20 | 3 | 51 | 19 |
 | Surfaces (window, dialog, popover, card, group box, tooltip, menu, menu bar) | 189 | 8 | 73 | 47 | 61 |
 | Buttons (button, link, switch, checkbox, radio, segmented control) | 275 | 17 | 136 | 46 | 76 |
-| Inputs (input, text area, combo box, list) | 165 | 3 | 79 | 47 | 36 |
+| Inputs (input, text area, combo box, list) | 169 | 3 | 79 | 47 | 40 |
 | Indicators (scrollbar, slider, progress bar, splitter, separator, spinner) | 116 | 5 | 20 | 27 | 64 |
 | Chrome (tab, sidebar, toolbar, status bar, expander) | 163 | 0 | 85 | 39 | 39 |
-| **TOTAL** | **1001** | **53** | **396** | **257** | **295** |
+| **TOTAL** | **1005** | **53** | **396** | **257** | **299** |
 
-UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 194.
+UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 198.
 
 ## Rows
 
@@ -605,6 +605,10 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 1
 | `combo_box.field(HOVER).stroke.width` | — (a home of the 0.8.0 model alone) | SCOPED | «combo_box» `visuals.widgets.hovered.bg_stroke.width` (when: a rule states the stroke for HOVER; else egui's own (0.8.0 spec §10, rule 0)) | a home of the 0.8.0 model alone: 0.7.2's model has no hover outline width; the width a rule states for HOVER (mapping::build::state_line), else egui's own (0.8.0 spec §10, rule 0) |
 | `combo_box.field(NONE).corners` | `combo_box.border.corner_radius` | SCOPED | «combo_box» `visuals.widgets.noninteractive.corner_radius`; «combo_box» `visuals.widgets.inactive.corner_radius`; «combo_box» `visuals.widgets.hovered.corner_radius`; «combo_box» `visuals.widgets.active.corner_radius`; «combo_box» `visuals.widgets.open.corner_radius` |  |
 | `combo_box.field(NONE).fill` | `combo_box.background_color` | SCOPED | «combo_box» `visuals.widgets.inactive.weak_bg_fill`; «combo_box» `visuals.widgets.open.weak_bg_fill` (when: no rule states the fill for OPEN: the open trigger keeps the resting fill; else combo_box.field(OPEN).fill, §6.1, §6.4 (style::roles::combo_box)); «combo_box:disabled» `visuals.widgets.inactive.weak_bg_fill` (when: no rule states the fill for DISABLED; else combo_box.field(DISABLED).fill); «combo_box» `visuals.widgets.inactive.bg_stroke.color` (when: the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)); «combo_box» `visuals.widgets.open.bg_stroke.color` (when: the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)) |  |
+| `combo_box.field(NONE).margin.bottom` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: combo_box::ComboBox (field_margin) round egui's ComboBox; egui's ComboBox has no margin; a home of the 0.8.0 model alone: the room below a drop-down's frame inside its box (kde-more.md K250, K254) |
+| `combo_box.field(NONE).margin.left` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: combo_box::ComboBox (field_margin) round egui's ComboBox; egui's ComboBox has no margin; a home of the 0.8.0 model alone: the room left of a drop-down's frame inside its box (kde-more.md K250, K254) |
+| `combo_box.field(NONE).margin.right` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: combo_box::ComboBox (field_margin) round egui's ComboBox; egui's ComboBox has no margin; a home of the 0.8.0 model alone: the room right of a drop-down's frame inside its box (kde-more.md K250, K254) |
+| `combo_box.field(NONE).margin.top` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: combo_box::ComboBox (field_margin) round egui's ComboBox; egui's ComboBox has no margin; a home of the 0.8.0 model alone: the room above a drop-down's frame inside its box (kde-more.md K250, K254) |
 | `combo_box.field(NONE).min_size[0]` | `combo_box.min_width` | DIRECT | `spacing.combo_width` |  |
 | `combo_box.field(NONE).min_size[1]` | `combo_box.min_height` | SCOPED | «combo_box» `spacing.interact_size.y` |  |
 | `combo_box.field(NONE).padding.bottom` | `combo_box.border.padding.bottom` | DERIVED | «combo_box» `spacing.button_padding.y` |  |

@@ -3924,6 +3924,30 @@ sinks   = [
   { path = "visuals.widgets.open.bg_stroke.color", scope = "combo_box", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
 ]
 
+["combo_box.field(NONE).margin.bottom"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the room below a drop-down's frame inside its box (kde-more.md K250, K254)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::ComboBox (field_margin) round egui's ComboBox; egui's ComboBox has no margin"
+
+["combo_box.field(NONE).margin.left"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the room left of a drop-down's frame inside its box (kde-more.md K250, K254)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::ComboBox (field_margin) round egui's ComboBox; egui's ComboBox has no margin"
+
+["combo_box.field(NONE).margin.right"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the room right of a drop-down's frame inside its box (kde-more.md K250, K254)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::ComboBox (field_margin) round egui's ComboBox; egui's ComboBox has no margin"
+
+["combo_box.field(NONE).margin.top"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the room above a drop-down's frame inside its box (kde-more.md K250, K254)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::ComboBox (field_margin) round egui's ComboBox; egui's ComboBox has no margin"
+
 ["combo_box.field(NONE).min_size[0]"]
 leaf    = "combo_box.min_width"
 verdict = "direct"

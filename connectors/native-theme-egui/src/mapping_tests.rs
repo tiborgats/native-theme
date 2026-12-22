@@ -103,10 +103,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 349, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 353, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1001,
+        1005,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -430,7 +430,7 @@ fn verdict_totals_match_the_specification() {
         [20, 3, 51, 19],
         [8, 73, 47, 61],
         [17, 136, 46, 76],
-        [3, 79, 47, 36],
+        [3, 79, 47, 40],
         [5, 20, 27, 64],
         [0, 85, 39, 39],
     ];
@@ -444,7 +444,7 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(194));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(198));
     assert_eq!(tags.get("egui-limited").copied(), Some(99));
     assert_eq!(
         tags.get("source-void").copied(),
@@ -1454,7 +1454,9 @@ const HOMES: &[&str] = &[
 /// unmappable widgets-crate, egui having no such rows; and the six of the lines round a slider's
 /// rail and its value (kde.md B1, B2) and the two of a progress bar's fill's own line (B3),
 /// unmappable widgets-crate, egui's Slider and ProgressBar drawing none; and the four of a tool
-/// button's margin (kde-more.md K149), unmappable widgets-crate, egui's button having none. Each
+/// button's margin (kde-more.md K149) and the four of a drop-down's round its frame (K250, K254),
+/// unmappable widgets-crate, egui's button and drop-down having none; and whether a dialog's
+/// header and footer count from the panel's outer edge (K255), unmappable widgets-crate. Each
 /// row has no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
@@ -1815,6 +1817,11 @@ const MODEL_ONLY: &[&str] = &[
     "slider.track(DISABLED).stroke.color",
     "slider.track(NONE).stroke.color",
     "slider.track(NONE).stroke.width",
+    // a drop-down's margin round its frame (kde-more.md K250, K254)
+    "combo_box.field(NONE).margin.bottom",
+    "combo_box.field(NONE).margin.left",
+    "combo_box.field(NONE).margin.right",
+    "combo_box.field(NONE).margin.top",
     // a tool button's margin round its box (kde-more.md K149)
     "toolbar.button(NONE).margin.bottom",
     "toolbar.button(NONE).margin.left",

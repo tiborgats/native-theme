@@ -504,7 +504,7 @@ fn tool_row(row: f32, margin: egui::Margin) -> f32 {
 /// `add` laid out inside `margin`: the room round it is the widget's own, as Qt counts a tool
 /// button's margin in its size (Breeze 6.8.4 `Style::toolButtonSizeFromContents`); without one,
 /// `add` alone.
-fn in_margin<R>(
+pub(crate) fn in_margin<R>(
     ui: &mut egui::Ui,
     margin: egui::Margin,
     add: impl FnOnce(&mut egui::Ui) -> R,
@@ -524,7 +524,37 @@ fn in_margin<R>(
 /// it does not, as egui's button has none; `Err(home)` at the first side stated as no length
 /// egui's whole-point margin holds, not finite or past its `i8`.
 pub(crate) fn tool_margin(r: &NtResolvedTheme) -> Result<egui::Margin, &'static str> {
-    let part = r.toolbar.button(WidgetState::NONE);
+    margin_of(
+        &r.toolbar.button(WidgetState::NONE),
+        Homes {
+            top: "toolbar.button(NONE).margin.top",
+            right: "toolbar.button(NONE).margin.right",
+            bottom: "toolbar.button(NONE).margin.bottom",
+            left: "toolbar.button(NONE).margin.left",
+        },
+    )
+}
+
+/// The homes of a part's four margin sides.
+pub(crate) struct Homes {
+    pub(crate) top: &'static str,
+    pub(crate) right: &'static str,
+    pub(crate) bottom: &'static str,
+    pub(crate) left: &'static str,
+}
+
+/// `part`'s margin: each side where the theme states it, none where it does not; `Err` with the
+/// side's home of `homes` at the first side stated as no length egui's whole-point margin holds,
+/// not finite or past its `i8`.
+pub(crate) fn margin_of(
+    part: &PartStyle,
+    Homes {
+        top,
+        right,
+        bottom,
+        left,
+    }: Homes,
+) -> Result<egui::Margin, &'static str> {
     let m = &part.margin;
     let side = |bit: PartStated, v: f32, home: &'static str| {
         if !part.stated.contains(bit) {
@@ -536,26 +566,10 @@ pub(crate) fn tool_margin(r: &NtResolvedTheme) -> Result<egui::Margin, &'static 
             .ok_or(home)
     };
     let sides = [
-        side(
-            PartStated::MARGIN_TOP,
-            m.top,
-            "toolbar.button(NONE).margin.top",
-        )?,
-        side(
-            PartStated::MARGIN_RIGHT,
-            m.right,
-            "toolbar.button(NONE).margin.right",
-        )?,
-        side(
-            PartStated::MARGIN_BOTTOM,
-            m.bottom,
-            "toolbar.button(NONE).margin.bottom",
-        )?,
-        side(
-            PartStated::MARGIN_LEFT,
-            m.left,
-            "toolbar.button(NONE).margin.left",
-        )?,
+        side(PartStated::MARGIN_TOP, m.top, top)?,
+        side(PartStated::MARGIN_RIGHT, m.right, right)?,
+        side(PartStated::MARGIN_BOTTOM, m.bottom, bottom)?,
+        side(PartStated::MARGIN_LEFT, m.left, left)?,
     ];
     Ok(native_theme_egui::convert::to_margin(
         egui::Margin::ZERO,
