@@ -175,8 +175,9 @@ pub(crate) struct ButtonFrame {
     /// The line's width and colour ([`bordered`]).
     pub(crate) border: Option<(f32, Hsla)>,
     pub(crate) weight: u16,
-    /// The margin round the frame, top, right, bottom, left.
-    pub(crate) margin: [f32; 4],
+    /// The margin round the frame, top, right, bottom, left, `None` on a
+    /// side the theme leaves unstated ([`stated_margin`]).
+    pub(crate) margin: [Option<f32>; 4],
 }
 
 /// [`crate::geometry::button`] of `b`. Where the theme states no height
@@ -203,12 +204,7 @@ pub(crate) fn button_from(b: &ButtonFrame) -> StyleRefinement {
         Some(w) => r.min_w(px(w)),
         None => r,
     };
-    let [m_top, m_right, m_bottom, m_left] = b.margin;
-    let r = r
-        .mt(px(m_top))
-        .mr(px(m_right))
-        .mb(px(m_bottom))
-        .ml(px(m_left));
+    let r = stated_margin(r, b.margin);
     bordered(padding(r, b.padding).rounded(px(b.radius)), b.border)
         // The weight, and deliberately not the size. This refinement lands on
         // the button's outer element (`button/button.rs:828`), and GPUI
@@ -584,8 +580,9 @@ pub(crate) struct ComboFrame {
     pub(crate) arrow_area: bool,
     /// The least width, `None` where the theme states none.
     pub(crate) min_width: Option<f32>,
-    /// The margin round the frame, top, right, bottom, left.
-    pub(crate) margin: [f32; 4],
+    /// The margin round the frame, top, right, bottom, left, `None` on a
+    /// side the theme leaves unstated ([`stated_margin`]).
+    pub(crate) margin: [Option<f32>; 4],
 }
 
 /// The refinement of the trigger's frame `c`: its least height and width
@@ -602,8 +599,7 @@ fn combo_frame(c: &ComboFrame, text_scale: f32) -> StyleRefinement {
         Some(w) => r.min_w(px(w)),
         None => r,
     };
-    let [top, right, bottom, left] = c.margin;
-    r.mt(px(top)).mr(px(right)).mb(px(bottom)).ml(px(left))
+    stated_margin(r, c.margin)
 }
 
 /// [`crate::geometry::select`] of the frame `c` and the font `font`.
@@ -3289,7 +3285,7 @@ mod tests {
             radius: 1.0,
             border: None,
             weight: label.weight,
-            margin: [0.0; 4],
+            margin: [None; 4],
         });
         assert_eq!(button.min_size.width, None, "button");
         assert_eq!(
@@ -3306,7 +3302,7 @@ mod tests {
             },
             arrow_area: false,
             min_width: None,
-            margin: [0.0; 4],
+            margin: [None; 4],
         };
         for (what, out) in [
             ("select", select_from(&combo, &font, lh, 1.0)),
@@ -3374,7 +3370,7 @@ mod tests {
             field: FieldFrame { ..field },
             arrow_area: false,
             min_width: Some(1.0),
-            margin: [0.0; 4],
+            margin: [None; 4],
         };
         for (what, out) in [
             (
@@ -3389,7 +3385,7 @@ mod tests {
                     radius: 1.0,
                     border: Some((1.0, ink)),
                     weight: label.weight,
-                    margin: [0.0; 4],
+                    margin: [None; 4],
                 }),
             ),
             ("input", input_from(&field, &font, lh, 1.0)),

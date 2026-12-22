@@ -50,7 +50,7 @@ pub(crate) fn button(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
         radius: radius(&body, "button.body(NONE).corners")?,
         border: line_of(&body, "button.body(NONE).stroke.color"),
         weight: label.weight,
-        margin: button_body_margin(r)?,
+        margin: button_body_stated_margin(r)?,
     }))
 }
 
@@ -419,7 +419,7 @@ fn combo_frame(r: &ResolvedTheme) -> Mapped<geometry::ComboFrame> {
         },
         arrow_area: c.arrow_area_width.is_some(),
         min_width: field.min_size[0],
-        margin: combo_field_margin(r)?,
+        margin: combo_field_stated_margin(r)?,
     })
 }
 
@@ -1344,6 +1344,43 @@ pub(crate) fn button_body_margin(r: &ResolvedTheme) -> Mapped<[f32; 4]> {
     )
 }
 
+/// [`combo_field_margin`], `None` on a side unstated: for
+/// [`super::geometry::select`] and [`super::geometry::combobox`], which set
+/// the stated sides alone.
+///
+/// # Errors
+///
+/// As [`combo_field_margin`].
+fn combo_field_stated_margin(r: &ResolvedTheme) -> Mapped<[Option<f32>; 4]> {
+    super::stated_margin_of(
+        &r.combo_box.field(WidgetState::NONE),
+        [
+            "combo_box.field(NONE).margin.top",
+            "combo_box.field(NONE).margin.right",
+            "combo_box.field(NONE).margin.bottom",
+            "combo_box.field(NONE).margin.left",
+        ],
+    )
+}
+
+/// [`button_body_margin`], `None` on a side unstated: for
+/// [`super::geometry::button`], which sets the stated sides alone.
+///
+/// # Errors
+///
+/// As [`button_body_margin`].
+fn button_body_stated_margin(r: &ResolvedTheme) -> Mapped<[Option<f32>; 4]> {
+    super::stated_margin_of(
+        &r.button.body(WidgetState::NONE),
+        [
+            "button.body(NONE).margin.top",
+            "button.body(NONE).margin.right",
+            "button.body(NONE).margin.bottom",
+            "button.body(NONE).margin.left",
+        ],
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use gpui::{AbsoluteLength, TestAppContext};
@@ -1625,28 +1662,36 @@ mod tests {
     }
 
     /// `geometry::button` lays `button.body(NONE).margin` round the frame,
-    /// 1 a side under kde-breeze (K180, K262), and none where a preset
-    /// states none.
+    /// 1 a side under kde-breeze (K180, K262), and sets no side where a
+    /// preset states none, so a margin the caller gave stands; the same for
+    /// `geometry::select`'s and `geometry::combobox`'s
+    /// `combo_box.field(NONE).margin` (K250, K254).
     #[test]
     fn the_button_keeps_its_stated_margin_round_its_frame() -> Mapped<()> {
-        let margin = |preset| -> Mapped<_> {
-            let r = Theme::preset(preset).resolve(&ThemeContext::light());
-            Ok(button(&r)?.margin)
-        };
+        type Builder = fn(&ResolvedTheme) -> Mapped<StyleRefinement>;
         let one = StyleRefinement::default()
             .mt(px(1.))
             .mr(px(1.))
             .mb(px(1.))
             .ml(px(1.))
             .margin;
-        let none = StyleRefinement::default()
-            .mt(px(0.))
-            .mr(px(0.))
-            .mb(px(0.))
-            .ml(px(0.))
-            .margin;
-        assert_eq!(margin(Preset::KdeBreeze)?, one);
-        assert_eq!(margin(Preset::Adwaita)?, none);
+        let builders: [(&str, Builder); 3] = [
+            ("button", button),
+            ("select", select),
+            ("combobox", combobox),
+        ];
+        for (name, builder) in builders {
+            let margin = |preset| -> Mapped<_> {
+                let r = Theme::preset(preset).resolve(&ThemeContext::light());
+                Ok(builder(&r)?.margin)
+            };
+            assert_eq!(margin(Preset::KdeBreeze)?, one, "{name}");
+            assert_eq!(
+                margin(Preset::Adwaita)?,
+                StyleRefinement::default().margin,
+                "{name}"
+            );
+        }
         Ok(())
     }
 

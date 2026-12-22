@@ -137,7 +137,9 @@ builders! {
     /// `:828`): `button.body(NONE)`'s least width (`min_size[0]`), stated
     /// padding sides, corners and stroke, and `button.label(NONE).weight`;
     /// its margin round the frame, so the box is the frame and the margin
-    /// (kde-more.md K180, K262: Breeze draws the frame 1 inside its box).
+    /// (kde-more.md K180, K262: Breeze draws the frame 1 inside its box),
+    /// each side the theme states; a side it leaves unstated is not set, so a
+    /// margin the caller gave the Button stands there.
     /// The label's text size is set on an inner element (`:852-861`):
     /// upstream work.
     ///
@@ -661,7 +663,8 @@ builders! {
     /// the trigger sets before the refinement (`select.rs:574` → `:576`,
     /// `combobox.rs:1042` → `:1044`); at least `min_size[0]` wide. Its
     /// `margin`, the room round the frame (kde-more.md K250, K254), is the
-    /// trigger's margin, so its box is the frame and the margin round it
+    /// trigger's margin on each side the theme states (a side it leaves
+    /// unstated is not set, so the caller's margin stands), so its box is the frame and the margin round it
     /// (32 high at kde-breeze's 10 pt) in a flex container, while in a block
     /// the margin folds through to the blocks round it; a caller that paints
     /// under the trigger paints inside the margin. gpui rounds each side of the
