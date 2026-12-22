@@ -19,11 +19,20 @@ use native_theme::fonts::{ShapedGlyph, qt_bounding_width};
 /// measured at its coordinates, as Qt measures the outline it loaded, which was not measured
 /// on a varied face (the core's documentation says what follows Qt's source there).
 ///
-/// `None` where the rule was not measured or cannot be followed: no face heads the family, the
-/// face does not parse or has no `glyf` outlines, a character the face lacks (drawn in a
-/// fallback face, which Qt lays as a text item of its own), a size that is not a positive
-/// number of pixels, or a glyph without metrics.
+/// The text is shaped as epaint shapes a text laid from a `FontId` alone
+/// (`TextFormat::simple`): one run, at the start and the end of its text, at the face's own
+/// coordinates and no others, as that format sets none.
+///
+/// `None` where the rule was not measured or cannot be followed: text of more than one script
+/// (Common and Inherited characters, such as spaces, digits and marks, belong to any), or with a
+/// right-to-left character or a bidi control (Qt lays each such part as a text item of its
+/// own), no face heads the family, the face does not parse or has no `glyf` outlines, a
+/// character the face lacks (drawn in a fallback face, which Qt lays as a text item of its
+/// own too), a size that is not a positive number of pixels, or a glyph without metrics.
 pub fn bounding_width(defs: &FontDefinitions, font: &egui::FontId, text: &str) -> Option<f32> {
+    if !one_run(text) {
+        return None;
+    }
     let name = defs.families.get(&font.family)?.first()?;
     let data = defs.font_data.get(name)?;
     let face = harfrust::Font::new(harfrust::font::Blob::from(data.font.clone()), data.index)?;
@@ -34,6 +43,8 @@ pub fn bounding_width(defs: &FontDefinitions, font: &egui::FontId, text: &str) -
     let shaped = instance.as_ref().unwrap_or(&face);
 
     let mut buffer = harfrust::Buffer::new();
+    // epaint's flags for the one run of a text (`text_layout.rs`, `layout_section`)
+    buffer.set_flags(harfrust::BufferFlags::BEGINNING_OF_TEXT | harfrust::BufferFlags::END_OF_TEXT);
     buffer.push_str(text);
     buffer.guess_segment_properties();
     let shaper = harfrust::ShaperFont::new(shaped);
@@ -58,6 +69,70 @@ pub fn bounding_width(defs: &FontDefinitions, font: &egui::FontId, text: &str) -
     let width = qt_bounding_width(data.bytes(), data.index, &variations, font.size, glyphs)?;
     // a text's width in pixels lies far inside f32's exact integers
     Some(width as f32)
+}
+
+/// Whether `text` is one run as K251 measured it: of one script at most, Common and Inherited
+/// characters aside, and with no right-to-left character (bidi class R or AL) and no bidi
+/// control.
+fn one_run(text: &str) -> bool {
+    use harfrust::Script;
+    use unicode_bidi::BidiClass;
+    let mut script = None;
+    for c in text.chars() {
+        match unicode_bidi::bidi_class(c) {
+            BidiClass::R
+            | BidiClass::AL
+            | BidiClass::LRE
+            | BidiClass::LRO
+            | BidiClass::RLE
+            | BidiClass::RLO
+            | BidiClass::PDF
+            | BidiClass::LRI
+            | BidiClass::RLI
+            | BidiClass::FSI
+            | BidiClass::PDI => return false,
+            _ => {}
+        }
+        let own = harfrust::unicode::script(u32::from(c));
+        if own == Script::COMMON || own == Script::INHERITED {
+            continue;
+        }
+        match script {
+            Some(first) if first != own => return false,
+            _ => script = Some(own),
+        }
+    }
+    true
+}
+
+#[cfg(test)]
+mod runs {
+    use super::*;
+
+    /// Text K251 did not measure is refused before any face is read: more than one script, a
+    /// right-to-left character, a bidi control. One script with spaces, digits and marks is
+    /// measured.
+    #[test]
+    fn mixed_scripts_and_right_to_left_text_are_not_measured() {
+        let defs = FontDefinitions::default();
+        let font = egui::FontId::proportional(13.0);
+        for text in [
+            "Wolf Привет",
+            "Wolf α",
+            "שלום",
+            "Wolf שלום",
+            "مرحبا",
+            "Wolf \u{200F}",
+            "Wolf \u{2067}x\u{2069}",
+            "؟",
+        ] {
+            assert_eq!(bounding_width(&defs, &font, text), None, "{text:?}");
+        }
+        for text in ["Wolf", "Wolf 12, (x)", "Привет 12", "e\u{301}te", ""] {
+            assert!(one_run(text), "{text:?}");
+        }
+        assert!(bounding_width(&defs, &font, "Wolf 12").is_some());
+    }
 }
 
 #[cfg(all(test, feature = "system-fonts"))]

@@ -6112,6 +6112,7 @@ dependencies = [
  "serde_json",
  "skrifa 0.49.0",
  "toml 1.2.3+spec-1.1.0",
+ "unicode-bidi",
  "winit",
 ]
 
