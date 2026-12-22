@@ -128,28 +128,38 @@ pub(crate) fn focus_frame(
 /// The current row a list or a table keeps, as Qt's item views keep their
 /// current index (kde-more.md K267, K271): the chosen row while one is
 /// chosen, and the row last current while none is, kept while the
-/// selection is cleared and while the focus is away. A view given the focus
-/// with none current makes its first row current, unselected, whatever gave
-/// the focus (a key, Shift+Tab too, the application, the window's
-/// activation), but a press on the room under the rows (in a table, on its
-/// headers too), which leaves none current until a key or the window's
-/// activation.
+/// selection is cleared and while the focus is away; a row a key or a
+/// header press made current apart from the choice, which it left as it
+/// was, while that choice stays (K271 (5): Ctrl+Tab). A view given the
+/// focus with none current makes its first row current, unselected,
+/// whatever gave the focus (a key, Shift+Tab too, the application, the
+/// window's activation), but a press that falls on no row (under the rows,
+/// on the scroll bar, K273 (2)), which leaves none current until a key or
+/// the window's activation. Where the count of rows changes, as where the
+/// application replaces them, none is current, and none is made current
+/// while the view keeps the focus, until a key (K273 (5)).
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Current {
     /// The row last current.
     row: Option<usize>,
-    /// Whether a press on the room under the rows gave the view the focus
-    /// with no row current.
+    /// Whether a press on no row, or a change of the rows, left the view
+    /// that holds the focus with no row current.
     bare: bool,
+    /// The row made current apart from the choice, with the choice it left.
+    apart: Option<(usize, Option<usize>)>,
+    /// The count of rows the last [`Self::follow`] saw; none before it.
+    count: Option<usize>,
 }
 
 impl Current {
     /// The current row of a view of `count` rows, the one at `selected`
-    /// chosen, with the focus `focus`: the chosen row, else the row last
-    /// current, else the first where the view holds the focus (also before
-    /// [`Self::follow`] has seen the focus an operation gave); none in a
-    /// view of no rows and in one a press under its rows gave the focus
-    /// with none current.
+    /// chosen, with the focus `focus`: the row made current apart from the
+    /// choice while the choice is the one it left, else the chosen row,
+    /// else the row last current, else the first where the view holds the
+    /// focus (also before [`Self::follow`] has seen the focus an operation
+    /// gave); none in a view of no rows, in one a press on no row gave the
+    /// focus with none current, and, but the chosen row, where the count of
+    /// rows is not the one [`Self::follow`] saw last.
     pub(crate) fn row(
         &self,
         selected: Option<usize>,
@@ -157,9 +167,17 @@ impl Current {
         focus: &Focus,
     ) -> Option<usize> {
         let valid = |row: &usize| *row < count;
+        let chosen = selected.filter(valid);
+        if self.count.is_some_and(|seen| seen != count) {
+            return chosen;
+        }
+        let apart = (self.apart)
+            .filter(|(_, choice)| *choice == selected)
+            .map(|(row, _)| row)
+            .filter(valid);
         let held = focus.field && focus.window && !self.bare;
-        selected
-            .filter(valid)
+        apart
+            .or(chosen)
             .or(self.row.filter(valid))
             .or_else(|| held.then_some(0).filter(valid))
     }
@@ -168,12 +186,19 @@ impl Current {
     pub(crate) fn set(&mut self, row: usize) {
         self.row = Some(row);
         self.bare = false;
+        self.apart = None;
+    }
+
+    /// `row` made current where the row at `selected` stays chosen.
+    pub(crate) fn set_apart(&mut self, row: usize, selected: Option<usize>) {
+        self.set(row);
+        self.apart = Some((row, selected));
     }
 
     /// The current row after an event, the one at `selected` chosen among
     /// `count`, with the view's focus `focus` after it: `empty_press` where
-    /// the event was a press on the room under the rows, `activated` where
-    /// it was the window's activation.
+    /// the event was a press on no row, `activated` where it was the
+    /// window's activation.
     pub(crate) fn follow(
         &mut self,
         (selected, count): (Option<usize>, usize),
@@ -181,7 +206,16 @@ impl Current {
         empty_press: bool,
         activated: bool,
     ) {
-        if let Some(row) = selected.filter(|row| *row < count) {
+        if self.count.is_some_and(|seen| seen != count) {
+            self.row = None;
+            self.bare = true;
+            self.apart = None;
+        }
+        self.count = Some(count);
+        self.apart = (self.apart).filter(|(row, choice)| *choice == selected && *row < count);
+        if self.apart.is_none()
+            && let Some(row) = selected.filter(|row| *row < count)
+        {
             self.set(row);
         }
         self.row = self.row.filter(|row| *row < count);
@@ -247,6 +281,37 @@ pub(crate) fn is_space(event: &Event) -> bool {
             ..
         }) if modifiers.is_empty()
     )
+}
+
+/// Whether `event` is a press of Space with Control alone.
+pub(crate) fn is_control_space(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::Keyboard(keyboard::Event::KeyPressed {
+            key: keyboard::Key::Named(keyboard::key::Named::Space),
+            modifiers,
+            ..
+        }) if *modifiers == keyboard::Modifiers::CTRL
+    )
+}
+
+/// The message Control with Space sends in a view whose current row is
+/// `current`, the one at `selected` chosen: the current row's choice
+/// cleared where it is the chosen one (none where the view has no
+/// `on_deselect`), else the current row chosen, as Ctrl+Space toggles the
+/// current item's selection in a Qt item view, leaving it current
+/// (kde-more.md K271 (2), K273 (4)).
+pub(crate) fn toggled<Message>(
+    current: usize,
+    selected: Option<usize>,
+    on_select: &dyn Fn(usize) -> Message,
+    on_deselect: Option<&dyn Fn() -> Message>,
+) -> Option<Message> {
+    if selected == Some(current) {
+        on_deselect.map(|deselect| deselect())
+    } else {
+        Some(on_select(current))
+    }
 }
 
 /// The pointer's states a row is read in: at rest, hovered, pressed.
@@ -484,7 +549,8 @@ pub(crate) struct RowsLook {
 /// A view of `rows` and `headers` drawn in `look`: the frame round a
 /// scroll area of the rows, `width` by `height`, its bars in `scroll`
 /// while it holds the focus and in `unfocused` (where given) while it
-/// lacks it; `on_select` makes the message that chooses a row. Where not
+/// lacks it; `on_select` makes the message that chooses a row, and
+/// `on_deselect`, where given, the one that clears the choice. Where not
 /// `enabled` it answers no press, no key and no turn of the wheel, nor do
 /// its rows' elements, and is no Tab stop; its looks are then a disabled
 /// view's.
@@ -494,6 +560,7 @@ pub(crate) struct RowsView<'a, Message, Renderer> {
     pub(crate) headers: Vec<(usize, Element<'a, Message, Theme, Renderer>)>,
     pub(crate) selected: Option<usize>,
     pub(crate) on_select: Box<dyn Fn(usize) -> Message + 'a>,
+    pub(crate) on_deselect: Option<Box<dyn Fn() -> Message + 'a>>,
     pub(crate) width: Length,
     pub(crate) height: Length,
     pub(crate) id: Option<widget::Id>,
@@ -515,6 +582,7 @@ where
             headers,
             selected,
             on_select,
+            on_deselect,
             width,
             height,
             id,
@@ -524,6 +592,7 @@ where
         } = view;
         let shared = Rc::new(View::default());
         let on_select: Rc<dyn Fn(usize) -> Message + 'a> = Rc::from(on_select);
+        let on_deselect: Option<Rc<dyn Fn() -> Message + 'a>> = on_deselect.map(Rc::from);
         let inner = if width == Length::Shrink {
             Length::Shrink
         } else {
@@ -535,6 +604,7 @@ where
             headers,
             selected,
             on_select: Rc::clone(&on_select),
+            on_deselect: on_deselect.clone(),
             width: inner,
             look: Arc::clone(&look),
             view: Rc::clone(&shared),
@@ -558,6 +628,7 @@ where
             count,
             selected,
             on_select,
+            on_deselect,
             width,
             height,
             id,
@@ -573,7 +644,8 @@ where
 /// press fell on a row or on a bar, and, as the panel was last drawn, the
 /// frame's inside in the window, where the rows' corners round, the rows'
 /// scroll translation, and the current row while the view holds the focus,
-/// with whether a key gave it; the row the last press fell on.
+/// with whether a key gave it; the row the last press fell on; the
+/// keyboard's modifiers as the last change of them left them.
 #[derive(Debug, Default)]
 struct View {
     focused: Rc<Cell<bool>>,
@@ -582,6 +654,7 @@ struct View {
     frame: Rc<Cell<Rectangle>>,
     scrolled: Cell<Vector>,
     current: Cell<Option<(usize, bool)>>,
+    modifiers: Cell<keyboard::Modifiers>,
 }
 
 /// The view as drawn: the frame, its focus and keys, round the scroll area
@@ -591,6 +664,7 @@ struct Panel<'a, Message, Renderer> {
     count: usize,
     selected: Option<usize>,
     on_select: Rc<dyn Fn(usize) -> Message + 'a>,
+    on_deselect: Option<Rc<dyn Fn() -> Message + 'a>>,
     width: Length,
     height: Length,
     id: Option<widget::Id>,
@@ -871,6 +945,9 @@ where
             .set(state.focus.field && state.focus.window);
         self.view.hit.set(false);
         self.view.pressed_row.set(None);
+        if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
+            self.view.modifiers.set(*modifiers);
+        }
         if let (Some(child), Some(area)) = (tree.children.first_mut(), layout.children().next()) {
             self.area.as_widget_mut().update(
                 child, event, area, cursor, renderer, clipboard, shell, viewport,
@@ -888,7 +965,9 @@ where
                 if !over {
                     state.focus.unfocus();
                 } else if self.view.hit.get() || !shell.is_event_captured() {
-                    empty_press = !self.view.hit.get();
+                    // On no row: under the rows or on the scroll bar
+                    // (K273 (2)).
+                    empty_press = self.view.pressed_row.get().is_none();
                     state.focus.focus();
                     shell.capture_event();
                 }
@@ -908,6 +987,16 @@ where
             if let Some(row) = self.current(state) {
                 if Some(row) != self.selected {
                     shell.publish((self.on_select)(row));
+                }
+                shell.capture_event();
+            }
+        } else if held && self.look.keys == Keys::List && is_control_space(event) {
+            // Ctrl+Space toggles the current row's choice, leaving it
+            // current; with none current it does nothing, as Space.
+            if let Some(row) = self.current(state) {
+                let on_deselect = self.on_deselect.as_deref();
+                if let Some(message) = toggled(row, self.selected, &*self.on_select, on_deselect) {
+                    shell.publish(message);
                 }
                 shell.capture_event();
             }
@@ -1040,6 +1129,7 @@ struct Rows<'a, Message, Renderer> {
     headers: Vec<(usize, Element<'a, Message, Theme, Renderer>)>,
     selected: Option<usize>,
     on_select: Rc<dyn Fn(usize) -> Message + 'a>,
+    on_deselect: Option<Rc<dyn Fn() -> Message + 'a>>,
     width: Length,
     look: Arc<RowsLook>,
     view: Rc<View>,
@@ -1361,8 +1451,13 @@ where
                 | Event::Touch(touch::Event::FingerPressed { .. }) => {
                     if let Some(i) = hit {
                         state.pressed = Some(i);
+                        let control = self.view.modifiers.get().control();
                         if Some(i) != self.selected {
                             shell.publish((self.on_select)(i));
+                        } else if control && let Some(deselect) = &self.on_deselect {
+                            // Ctrl+click clears the chosen row's choice and
+                            // leaves it current (K271 (3)).
+                            shell.publish(deselect());
                         }
                         self.view.hit.set(true);
                         self.view.pressed_row.set(Some(i));

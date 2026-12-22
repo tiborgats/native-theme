@@ -233,8 +233,11 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// clears the choice and while the focus is away, as a KDE list keeps it
 /// (K271). Where none is current and the list gains the focus (Tab,
 /// Shift+Tab, the application, the window's activation), the first row is
-/// made current, unselected (K267, K271); a press under the rows gives the
-/// focus with none current. While the list holds
+/// made current, unselected (K267, K271); a press on no row, under the
+/// rows or on the scroll bar, gives the focus with none current (K271,
+/// K273). Where the count of rows changes, as where the application
+/// replaces them, none is current and none is made current while the list
+/// keeps the focus (K273). While the list holds
 /// the focus its current row is asked `list.item_focus` with its
 /// highlight's flags and `FOCUSED`, `FOCUS_VISIBLE` too where a key gave
 /// the focus, and the fill and line it states are drawn over the row's
@@ -242,15 +245,19 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// and rounded by its corners where stated: the row, which with an icon
 /// begins the row's leading padding before the label, the icon outside it.
 ///
-/// A press on a row chooses it and gives the list the focus (a press on the
-/// scroll bar gives none). While the list holds the focus, Up, Down, Home,
+/// A press on a row chooses it and gives the list the focus, as a press on
+/// the scroll bar gives it; with Control, on the chosen row, it sends
+/// [`List::on_deselect`]'s message, the row staying current (K271). While
+/// the list holds the focus, Up, Down, Home,
 /// End, Page Up and Page Down choose the row above, below, the first, the
 /// last, or the row one view's height up or down from the current row, on
 /// every press, repeats too, and scroll it into view; a key that would stay
 /// on the current row chooses nothing (Up on the first row Tab made
 /// current); with no row current each of them chooses the first. Space
 /// chooses the current row; with none current it is left to what is round
-/// the list (K271).
+/// the list (K271). Control with Space chooses the current row, and on the
+/// chosen row sends [`List::on_deselect`]'s message, the row staying
+/// current (K271, K273). Tab is not the list's: the focus moves on.
 ///
 /// The list fills the width it is given; its height is `height()`, the
 /// rows' by default.
@@ -258,6 +265,7 @@ pub struct List<'a, Message, Renderer> {
     rows: Vec<ListRow<'a, Message, Renderer>>,
     selected: Option<usize>,
     on_select: Box<dyn Fn(usize) -> Message + 'a>,
+    on_deselect: Option<Box<dyn Fn() -> Message + 'a>>,
     height: Length,
     id: Option<widget::Id>,
     look: Arc<RowsLook>,
@@ -302,6 +310,7 @@ where
             rows,
             selected,
             on_select: Box::new(on_select),
+            on_deselect: None,
             height: Length::Shrink,
             id: None,
             look: Arc::new(list_look(r, true)?),
@@ -339,6 +348,18 @@ where
         self.id = Some(id.into());
         self
     }
+
+    /// The message that clears the choice, which Ctrl+Space on the chosen
+    /// row and Ctrl+click on it send, the row staying current (K271,
+    /// K273). Without it they leave the choice as it is.
+    #[must_use]
+    pub fn on_deselect(mut self, message: Message) -> Self
+    where
+        Message: Clone,
+    {
+        self.on_deselect = Some(Box::new(move || message.clone()));
+        self
+    }
 }
 
 impl<'a, Message, Renderer> From<List<'a, Message, Renderer>>
@@ -361,6 +382,7 @@ where
             headers: Vec::new(),
             selected: list.selected,
             on_select: list.on_select,
+            on_deselect: list.on_deselect,
             width: Length::Fill,
             height: list.height,
             id: list.id,

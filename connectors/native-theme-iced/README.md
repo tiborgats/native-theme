@@ -410,21 +410,31 @@ let controls: Column<'_, Message> = column![
   application clears the choice and while the focus is away; where none is
   current and the list gains the focus (Tab, Shift+Tab, the application,
   the window's activation) the first, unselected, and none after a press
-  under the rows (K267, K271); while the list holds the focus it
+  on no row, under the rows or on the scroll bar, nor where the count of
+  rows changes (K267, K271, K273); while the list holds the focus it
   is framed by `list.item_focus` in the row's state and `FOCUSED`
   (`FOCUS_VISIBLE` after a key), over its highlight, in the row inset by
   the part's margin, beginning the row's leading padding before the label
   where it has an icon (kde-breeze dark: a #23262a line round an unselected
   current row). A table frames its current cell so, the cell's box without
   its grid lines, its column the one last pressed or moved to by a key
-  (Left and Right along the row, mirrored from right to left; Home and End
-  to its ends). A press
+  (Left and Right along the row, mirrored from right to left, Control or
+  Shift with them not measured and ignored; Home and End to its ends), or
+  the section a left press on the header fell on, whose first cell it
+  makes current (K273; the column is not chosen, as the table chooses rows
+  alone). A press
   chooses a row and takes the focus, and a press on the scroll bar takes
   the focus too, as on a Qt view (the table's likewise); Up, Down, Home, End, Page Up and Page
   Down move the selection from the current row and scroll it into view, a
   key that stays on the current row choosing nothing, and with no row
   current each chooses the first row (the table's first cell); Space
-  chooses the current row (K271). A row with an icon on a theme that states no
+  chooses the current row (K271). Control with Space toggles the current
+  row's choice and Control with a press on the chosen row clears it, the
+  row staying current, through `List::on_deselect` and
+  `Table::on_deselect`, the message of a cleared choice (without it they
+  leave the choice as it is; K271, K273). A table keeps Tab, as KDE's: Tab
+  and Shift+Tab move its current cell along the rows, wrapping round, and
+  choose its row, Control with them moving it alone (K271). A row with an icon on a theme that states no
   icon size or gap is reported (`Unmapped`), not drawn at a size of ours.
 - `widgets::Table` (`Column`, `Sort`) — a table view as `list.*` states it
   for a table: the frame as `List`'s; the column headers in `list.header`

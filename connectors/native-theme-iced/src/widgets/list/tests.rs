@@ -1134,3 +1134,156 @@ fn the_frames_are_asked_with_the_rows_flags() -> TestResult {
     assert!(list_look(&r, false)?.focus.is_empty());
     Ok(())
 }
+
+/// A list of `count` rows of kde-breeze dark, the one at `selected` chosen,
+/// each choice pushed to `chosen`, its cleared choice a message of its own
+/// where `deselect`.
+fn deselecting(
+    r: &ResolvedTheme,
+    count: usize,
+    selected: Option<usize>,
+    chosen: &Chosen,
+    deselect: bool,
+) -> Mapped<El<'static>> {
+    let push = Rc::clone(chosen);
+    let rows = (0..count).map(|_| ListRow::new(label("Row")));
+    let list = List::new(r, rows, selected, move |i| push.borrow_mut().push(i))?
+        .height(Length::Fill)
+        .id(widget::Id::new(ID));
+    Ok(if deselect { list.on_deselect(()) } else { list }.into())
+}
+
+/// The press of Space with Control.
+fn control_space() -> Event {
+    crate::widgets::drop_down::tests::held_key(
+        keyboard::Key::Named(key::Named::Space),
+        Some(" "),
+        false,
+        keyboard::Modifiers::CTRL,
+    )
+}
+
+/// Whether the shot of `window` rings row `i`.
+fn ringed_row(window: &mut Window<'_>, i: usize) -> Result<bool, Box<dyn std::error::Error>> {
+    let row = nodes(window).1.get(i).ok_or("no row")?.bounds();
+    let shot = shot_at(window, mouse::Cursor::Unavailable);
+    Ok(lined_at(window, &shot, row.x + 2.0, row.center_y()))
+}
+
+/// K271 (2), K273 (4): Ctrl+Space chooses the current row Tab made current,
+/// and on the chosen row sends the cleared choice, the row staying current
+/// and ringed again once the application clears it; a second Ctrl+Space
+/// chooses it again. Without `on_deselect` Ctrl+Space on the chosen row
+/// sends nothing, though the list takes the key.
+#[test]
+fn control_space_toggles_the_current_rows_choice() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let away = mouse::Cursor::Unavailable;
+    let chosen: Chosen = Rc::default();
+    let mut window = Window::new(deselecting(&r, 3, None, &chosen, true)?, SIZE)?;
+    tab_in(&mut window);
+    assert_eq!(send_told(&mut window, control_space(), away), (true, 1));
+    assert_eq!(*chosen.borrow(), vec![0], "chosen");
+    window.rebuild(deselecting(&r, 3, Some(0), &chosen, true)?);
+    assert!(!ringed_row(&mut window, 0)?, "the chosen row");
+    assert_eq!(send_told(&mut window, control_space(), away), (true, 1));
+    assert_eq!(
+        *chosen.borrow(),
+        vec![0],
+        "the choice cleared, nothing chosen"
+    );
+    window.rebuild(deselecting(&r, 3, None, &chosen, true)?);
+    assert!(ringed_row(&mut window, 0)?, "current, ringed again");
+    assert_eq!(send_told(&mut window, control_space(), away), (true, 1));
+    assert_eq!(*chosen.borrow(), vec![0, 0], "chosen again");
+    let mut window = Window::new(deselecting(&r, 3, Some(1), &chosen, false)?, SIZE)?;
+    tab_in(&mut window);
+    assert_eq!(send_told(&mut window, control_space(), away), (true, 0));
+    Ok(())
+}
+
+/// K271 (3): Ctrl+click on the chosen row sends the cleared choice and
+/// leaves it current, ringed once the application clears it; Ctrl+click on
+/// another row chooses it, and a plain click on the chosen row sends
+/// nothing. Without `on_deselect` Ctrl+click on the chosen row sends
+/// nothing.
+#[test]
+fn control_click_on_the_chosen_row_clears_the_choice() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let chosen: Chosen = Rc::default();
+    let control = |held: bool| {
+        let modifiers = if held {
+            keyboard::Modifiers::CTRL
+        } else {
+            keyboard::Modifiers::default()
+        };
+        Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers))
+    };
+    let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+    let click = |window: &mut Window<'_>, i: usize| -> Result<usize, Box<dyn std::error::Error>> {
+        let row = nodes(window).1.get(i).ok_or("no row")?.bounds();
+        let (_, published) = send_told(window, press(), at(row.center()));
+        let _ = send(window, release.clone(), at(row.center()));
+        Ok(published)
+    };
+    let mut window = Window::new(deselecting(&r, 3, Some(2), &chosen, true)?, SIZE)?;
+    assert_eq!(click(&mut window, 2)?, 0, "a plain click on the chosen row");
+    let _ = send(&mut window, control(true), mouse::Cursor::Unavailable);
+    assert_eq!(click(&mut window, 2)?, 1, "Ctrl+click on the chosen row");
+    assert!(chosen.borrow().is_empty(), "nothing chosen");
+    window.rebuild(deselecting(&r, 3, None, &chosen, true)?);
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    assert!(ringed_row(&mut window, 2)?, "current, ringed");
+    assert_eq!(click(&mut window, 1)?, 1, "Ctrl+click on another row");
+    assert_eq!(*chosen.borrow(), vec![1], "chosen");
+    let mut window = Window::new(deselecting(&r, 3, Some(2), &chosen, false)?, SIZE)?;
+    let _ = send(&mut window, control(true), mouse::Cursor::Unavailable);
+    assert_eq!(click(&mut window, 2)?, 0, "without on_deselect");
+    Ok(())
+}
+
+/// K273 (2): a press on the scroll bar of a list with no current row gives
+/// it the focus with none current: Down then chooses the first, not the
+/// second.
+#[test]
+fn a_press_on_the_bar_makes_no_row_current() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let (mut window, chosen) = rows_of(&r, 20, None, Length::Fixed(100.0))?;
+    let (list, _) = nodes(&window);
+    let bar = Point::new(list.x + list.width - 4.0, list.center_y());
+    let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+    assert!(
+        send(&mut window, press(), at(bar)),
+        "the bar takes the press"
+    );
+    let _ = send(&mut window, release, at(bar));
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+    assert!(send(&mut window, down, mouse::Cursor::Unavailable));
+    assert_eq!(*chosen.borrow(), vec![0]);
+    Ok(())
+}
+
+/// K273 (5): where the application replaces the rows (their count changes)
+/// no row is current, none ringed, whether one was chosen or Tab made the
+/// first current, and none comes back while the list keeps the focus;
+/// Down then chooses the first.
+#[test]
+fn replaced_rows_have_no_current_row() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let away = mouse::Cursor::Unavailable;
+    for selected in [None, Some(2)] {
+        let chosen: Chosen = Rc::default();
+        let mut window = Window::new(deselecting(&r, 3, selected, &chosen, false)?, SIZE)?;
+        tab_in(&mut window);
+        window.rebuild(deselecting(&r, 4, None, &chosen, false)?);
+        assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+        for i in 0..4 {
+            assert!(!ringed_row(&mut window, i)?, "{selected:?}: row {i}");
+        }
+        let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+        assert!(send(&mut window, down, away), "{selected:?}");
+        assert_eq!(*chosen.borrow(), vec![0], "{selected:?}");
+    }
+    Ok(())
+}

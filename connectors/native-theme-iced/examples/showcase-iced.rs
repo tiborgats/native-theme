@@ -3167,8 +3167,14 @@ enum Message {
     BasicExpanderHovered(Option<&'static str>),
     BasicTabSelected(usize),
     BasicListSelected(usize),
+    /// The Basic list's choice cleared (Ctrl+Space or Ctrl+click on the
+    /// chosen row).
+    BasicListDeselected,
     /// The Basic table's selection, a row of [`BASIC_TABLE_ROWS`].
     BasicTableSelected(usize),
+    /// The Basic table's choice cleared (Ctrl+Space or Ctrl+click on a cell
+    /// of the chosen row).
+    BasicTableDeselected,
     /// A click on the header of a column of the Basic table, which sorts by
     /// it, the other way where it is the sorted one already.
     BasicTableSorted(usize),
@@ -3571,7 +3577,9 @@ fn update_inner(state: &mut State, message: Message) {
         Message::BasicExpanderHovered(id) => state.basic_expander_hovered = id,
         Message::BasicTabSelected(i) => state.basic_tab = i,
         Message::BasicListSelected(i) => state.basic_list_selected = Some(i),
+        Message::BasicListDeselected => state.basic_list_selected = None,
         Message::BasicTableSelected(i) => state.basic_table_selected = Some(i),
+        Message::BasicTableDeselected => state.basic_table_selected = None,
         Message::BasicTableSorted(column) => {
             use native_theme_iced::widgets::Sort;
             let way = match state.basic_table_sort {
@@ -16411,7 +16419,9 @@ fn basic_list(state: &State) -> Element<'_, Message> {
     // the rows' column the view's.
     let mut list = tagged(
         "basic.list.frame",
-        list.height(Length::Fixed(height)).id("basic-list"),
+        list.height(Length::Fixed(height))
+            .on_deselect(Message::BasicListDeselected)
+            .id("basic-list"),
     )
     .part("basic.list.scrollbar", move |l| {
         list_bar_parts(r, l).map(|(groove, _)| groove)
@@ -16471,7 +16481,10 @@ fn basic_table(state: &State) -> Element<'_, Message> {
         state.basic_table_selected.map(at),
         move |shown| Message::BasicTableSelected(at(shown)),
     ) {
-        Ok(table) => table.on_sort(Message::BasicTableSorted).id("basic-table"),
+        Ok(table) => table
+            .on_sort(Message::BasicTableSorted)
+            .on_deselect(Message::BasicTableDeselected)
+            .id("basic-table"),
         Err(unmapped) => {
             return text(format!("The table is not drawn: {unmapped}"))
                 .body(r)

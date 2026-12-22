@@ -46,6 +46,9 @@ struct Spec {
     height: Length,
     enabled: bool,
     stretch_last: bool,
+    /// Whether the table has `on_deselect`, whose message the log does not
+    /// hold: only the count of messages tells it.
+    deselect: bool,
 }
 
 impl Default for Spec {
@@ -61,6 +64,7 @@ impl Default for Spec {
             height: Length::Shrink,
             enabled: true,
             stretch_last: false,
+            deselect: false,
         }
     }
 }
@@ -100,6 +104,9 @@ fn table_of(
     }
     if let Some(stripes) = spec.stripes {
         table = table.stripes(stripes);
+    }
+    if spec.deselect {
+        table = table.on_deselect(());
     }
     let element: Element<'static, (), Theme, iced::Renderer> = table.into();
     Ok((Window::new(element, SIZE)?, log))
@@ -1093,9 +1100,11 @@ fn a_wide_table_from_right_to_left_opens_on_its_first_column() -> TestResult {
 /// A press on a table's header with any mouse button gives the table the
 /// focus, at the press, on a section that sorts and on one that does not
 /// (measured on Breeze, Qt 6.12.1: the view's own `StrongFocus` through its
-/// header's `NoFocus`); it sends nothing and
-/// chooses nothing, and Down then moves from the chosen row, or chooses the
-/// first where none is.
+/// header's `NoFocus`); it sends nothing and chooses nothing. A left press
+/// makes the section's first cell current (K273 (1)), so Down then makes
+/// the cell below current and chooses row 1, which a table with row 1
+/// chosen has chosen already; after another button's, Down moves from the
+/// chosen row, or chooses the first where none is.
 #[test]
 fn a_press_on_the_header_gives_the_table_the_focus() -> TestResult {
     let r = kde();
@@ -1105,7 +1114,13 @@ fn a_press_on_the_header_gives_the_table_the_focus() -> TestResult {
         mouse::Button::Middle,
     ];
     for button in buttons {
+        let left = button == mouse::Button::Left;
         for (selected, next) in [(None, 0), (Some(1), 2)] {
+            let next = match (left, selected) {
+                (true, None) => vec![Sent::Row(1)],
+                (true, Some(_)) => vec![],
+                (false, _) => vec![Sent::Row(next)],
+            };
             for section in [0, 1] {
                 let spec = Spec {
                     sorts: vec![Some(Sort::Ascending), None],
@@ -1123,7 +1138,10 @@ fn a_press_on_the_header_gives_the_table_the_focus() -> TestResult {
                 assert!(log.borrow().is_empty(), "{what}");
                 let down = keyboard::Key::Named(key::Named::ArrowDown);
                 let _ = send(&mut window, key_event(down, None, false), at(header));
-                assert_eq!(*log.borrow(), vec![Sent::Row(next)], "{what}");
+                assert_eq!(*log.borrow(), next, "{what}");
+                if left {
+                    assert_eq!(column_of(&window), Some(section), "{what}");
+                }
             }
         }
     }
@@ -1923,7 +1941,7 @@ fn from_no_current_cell_a_key_chooses_the_first() -> TestResult {
 
 /// K271: the cell current when the application clears the choice stays
 /// current, ringed while the table holds the focus, across the focus going
-/// away and a header press giving it back, and Down moves on from it.
+/// away and the application giving it back, and Down moves on from it.
 #[test]
 fn a_cleared_choice_leaves_its_cell_current() -> TestResult {
     let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
@@ -1940,7 +1958,7 @@ fn a_cleared_choice_leaves_its_cell_current() -> TestResult {
     std::mem::swap(&mut window.element, &mut cleared.element);
     window.tree.diff(window.element.as_widget());
     window.relayout();
-    let (_, headers, rows) = nodes(&window);
+    let (_, _, rows) = nodes(&window);
     let (Some(first), Some(second)) = (
         rows.first().and_then(|row| row.first()),
         rows.get(1).and_then(|row| row.first()),
@@ -1954,18 +1972,328 @@ fn a_cleared_choice_leaves_its_cell_current() -> TestResult {
     );
     assert!(ringed(&window, &shot, *first, DARK_BASE), "the first not");
     window.operate_chained(focusable::unfocus());
-    let header = headers.first().ok_or("no header")?;
-    let _ = send(&mut window, press(), at(header.center()));
-    let _ = send(&mut window, release(), at(header.center()));
-    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    window.focus(ID);
     let shot = shot_at(&mut window, away);
     assert!(
         ringed(&window, &shot, *second, FOCUS_LINE),
-        "after a header press"
+        "after the focus came back"
     );
     log.borrow_mut().clear();
     let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
     assert!(send(&mut window, down, away));
     assert_eq!(*log.borrow(), vec![Sent::Row(2)]);
+    Ok(())
+}
+
+/// The table of `window` built again from `spec` in `r`, its state kept, as
+/// the application's next view builds it: the log of the new table.
+fn rebuilt(
+    window: &mut Window<'static>,
+    r: &ResolvedTheme,
+    spec: Spec,
+) -> Result<Log, Box<dyn std::error::Error>> {
+    let (mut next, log) = table_of(r, spec)?;
+    std::mem::swap(&mut window.element, &mut next.element);
+    window.tree.diff(window.element.as_widget());
+    window.relayout();
+    Ok(log)
+}
+
+/// The press of Tab with `modifiers`.
+fn tab_with(modifiers: keyboard::Modifiers) -> Event {
+    crate::widgets::drop_down::tests::held_key(
+        keyboard::Key::Named(key::Named::Tab),
+        None,
+        false,
+        modifiers,
+    )
+}
+
+/// K271 (5): a table keeps Tab: after Tab made (0, 0) current, Tab moves
+/// the current cell along the row and on to the next row's first, from the
+/// last cell to (0, 0), choosing its row; Shift+Tab moves it back, from
+/// (0, 0) to the last cell; the table takes each key, so the focus stays.
+#[test]
+fn tab_moves_the_current_cell_along_the_rows() -> TestResult {
+    let r = kde();
+    let away = mouse::Cursor::Unavailable;
+    let (mut window, log) = table_of(&r, three_columns())?;
+    tab_in(&mut window);
+    let mut cells = Vec::new();
+    for _ in 0..9 {
+        assert!(send(
+            &mut window,
+            tab_with(keyboard::Modifiers::default()),
+            away
+        ));
+        let row = log.borrow_mut().pop();
+        cells.push((row, column_of(&window)));
+    }
+    let r_ = |row| Some(Sent::Row(row));
+    let want = [
+        (r_(0), Some(1)),
+        (r_(0), Some(2)),
+        (r_(1), Some(0)),
+        (r_(1), Some(1)),
+        (r_(1), Some(2)),
+        (r_(2), Some(0)),
+        (r_(2), Some(1)),
+        (r_(2), Some(2)),
+        (r_(0), Some(0)),
+    ];
+    assert_eq!(cells, want, "Tab");
+    let mut cells = Vec::new();
+    for _ in 0..4 {
+        assert!(send(
+            &mut window,
+            tab_with(keyboard::Modifiers::SHIFT),
+            away
+        ));
+        let row = log.borrow_mut().pop();
+        cells.push((row, column_of(&window)));
+    }
+    let want = [
+        (r_(2), Some(2)),
+        (r_(2), Some(1)),
+        (r_(2), Some(0)),
+        (r_(1), Some(2)),
+    ];
+    assert_eq!(cells, want, "Shift+Tab");
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    Ok(())
+}
+
+/// K271 (5): Ctrl+Tab and Ctrl+Shift+Tab move the current cell as Tab and
+/// Shift+Tab do and leave the choice as it was: with row 1 chosen and (1, 1)
+/// current, Ctrl+Tab makes (1, 2) and then (2, 0) current, sending nothing,
+/// and (2, 0), unselected, is ringed in kde-breeze dark; Space then chooses
+/// row 2; Ctrl+Shift+Tab back from (2, 0) makes (1, 2) current.
+#[test]
+fn control_tab_moves_the_current_cell_without_choosing() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let away = mouse::Cursor::Unavailable;
+    let spec = || Spec {
+        selected: Some(1),
+        ..three_columns()
+    };
+    let (mut window, log) = table_of(&r, spec())?;
+    let (_, _, rows) = nodes(&window);
+    let cell = |row: usize, column: usize| -> Result<Rectangle, Box<dyn std::error::Error>> {
+        Ok(*rows
+            .get(row)
+            .and_then(|cells| cells.get(column))
+            .ok_or("no cell")?)
+    };
+    let pressed = cell(1, 1)?.center();
+    let _ = send(&mut window, press(), at(pressed));
+    let _ = send(&mut window, release(), at(pressed));
+    assert_eq!(column_of(&window), Some(1));
+    let control = keyboard::Modifiers::CTRL;
+    for column in [2, 0] {
+        assert!(send(&mut window, tab_with(control), away), "Ctrl+Tab");
+        assert_eq!(column_of(&window), Some(column), "Ctrl+Tab");
+    }
+    assert!(
+        log.borrow().is_empty(),
+        "nothing chosen: {:?}",
+        log.borrow()
+    );
+    let shot = shot_at(&mut window, away);
+    assert!(ringed(&window, &shot, cell(2, 0)?, FOCUS_LINE), "(2, 0)");
+    let back = control.union(keyboard::Modifiers::SHIFT);
+    assert!(send(&mut window, tab_with(back), away), "Ctrl+Shift+Tab");
+    assert_eq!(column_of(&window), Some(2), "Ctrl+Shift+Tab");
+    assert!(send(&mut window, tab_with(control), away), "Ctrl+Tab");
+    let space = key_event(keyboard::Key::Named(key::Named::Space), Some(" "), false);
+    assert!(send(&mut window, space, away), "Space");
+    assert_eq!(*log.borrow(), vec![Sent::Row(2)], "Space");
+    Ok(())
+}
+
+/// The press of Space with Control.
+fn control_space() -> Event {
+    crate::widgets::drop_down::tests::held_key(
+        keyboard::Key::Named(key::Named::Space),
+        Some(" "),
+        false,
+        keyboard::Modifiers::CTRL,
+    )
+}
+
+/// K271 (2), K273 (4): in a table Ctrl+Space chooses the current cell's
+/// row, and on a cell of the chosen row sends the cleared choice, the cell
+/// staying current and ringed once the application clears it; without
+/// `on_deselect` it sends nothing there, though the table takes it.
+#[test]
+fn control_space_toggles_the_current_rows_choice() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let away = mouse::Cursor::Unavailable;
+    let spec = |selected, deselect| Spec {
+        selected,
+        deselect,
+        ..three_columns()
+    };
+    let (mut window, log) = table_of(&r, spec(None, true))?;
+    tab_in(&mut window);
+    assert_eq!(send_told(&mut window, control_space(), away), (true, 1));
+    assert_eq!(*log.borrow(), vec![Sent::Row(0)]);
+    let log = rebuilt(&mut window, &r, spec(Some(0), true))?;
+    assert_eq!(send_told(&mut window, control_space(), away), (true, 1));
+    assert!(
+        log.borrow().is_empty(),
+        "the choice cleared, nothing chosen"
+    );
+    let _ = rebuilt(&mut window, &r, spec(None, true))?;
+    let (_, _, rows) = nodes(&window);
+    let first = *rows.first().and_then(|row| row.first()).ok_or("no cell")?;
+    let shot = shot_at(&mut window, away);
+    assert!(ringed(&window, &shot, first, FOCUS_LINE), "current, ringed");
+    let (mut window, _) = table_of(&r, spec(Some(0), false))?;
+    tab_in(&mut window);
+    assert_eq!(send_told(&mut window, control_space(), away), (true, 0));
+    Ok(())
+}
+
+/// K271 (3): Ctrl+click on a cell of the chosen row sends the cleared
+/// choice and makes the cell current; Ctrl+click on another row's cell
+/// chooses its row; without `on_deselect` Ctrl+click on the chosen row
+/// sends nothing.
+#[test]
+fn control_click_on_the_chosen_row_clears_the_choice() -> TestResult {
+    let r = kde();
+    let control = Event::Keyboard(keyboard::Event::ModifiersChanged(keyboard::Modifiers::CTRL));
+    for deselect in [true, false] {
+        let spec = Spec {
+            selected: Some(1),
+            deselect,
+            ..three_columns()
+        };
+        let (mut window, log) = table_of(&r, spec)?;
+        let (_, _, rows) = nodes(&window);
+        let cell = |row: usize| -> Result<Point, Box<dyn std::error::Error>> {
+            let cell = rows.get(row).and_then(|cells| cells.get(2));
+            Ok(cell.ok_or("no cell")?.center())
+        };
+        let _ = send(&mut window, control.clone(), mouse::Cursor::Unavailable);
+        let (taken, published) = send_told(&mut window, press(), at(cell(1)?));
+        let _ = send(&mut window, release(), at(cell(1)?));
+        assert!(taken, "{deselect}");
+        assert_eq!(published, usize::from(deselect), "{deselect}");
+        assert!(log.borrow().is_empty(), "{deselect}");
+        assert_eq!(column_of(&window), Some(2), "{deselect}");
+        let _ = send(&mut window, press(), at(cell(2)?));
+        assert_eq!(*log.borrow(), vec![Sent::Row(2)], "{deselect}");
+    }
+    Ok(())
+}
+
+/// K273 (2): a press on the scroll bar of a table with no current cell
+/// gives it the focus with none current: Down then chooses the first row.
+#[test]
+fn a_press_on_the_bar_makes_no_cell_current() -> TestResult {
+    let r = kde();
+    let spec = Spec {
+        rows: 20,
+        height: Length::Fill,
+        ..Spec::default()
+    };
+    let (mut window, log) = table_of(&r, spec)?;
+    let view = Layout::new(&window.node)
+        .children()
+        .last()
+        .ok_or("no area")?
+        .bounds();
+    let bar = Point::new(view.x + view.width - 4.0, view.center_y());
+    assert!(
+        send(&mut window, press(), at(bar)),
+        "the bar takes the press"
+    );
+    let _ = send(&mut window, release(), at(bar));
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+    assert!(send(&mut window, down, mouse::Cursor::Unavailable));
+    assert_eq!(*log.borrow(), vec![Sent::Row(0)]);
+    Ok(())
+}
+
+/// K273 (5): where the application replaces the rows (their count changes)
+/// no cell is current, none ringed, whether a row was chosen or Tab made
+/// (0, 0) current, and none comes back while the table keeps the focus;
+/// Down then makes (0, 0) current and chooses row 0.
+#[test]
+fn replaced_rows_have_no_current_cell() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let away = mouse::Cursor::Unavailable;
+    for selected in [None, Some(2)] {
+        let (mut window, _) = table_of(
+            &r,
+            Spec {
+                selected,
+                ..three_columns()
+            },
+        )?;
+        tab_in(&mut window);
+        let _ = send(
+            &mut window,
+            key_event(keyboard::Key::Named(key::Named::End), None, false),
+            away,
+        );
+        let log = rebuilt(
+            &mut window,
+            &r,
+            Spec {
+                rows: 4,
+                ..three_columns()
+            },
+        )?;
+        assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+        let (_, _, rows) = nodes(&window);
+        let shot = shot_at(&mut window, away);
+        for (i, row) in rows.iter().enumerate() {
+            for (j, cell) in row.iter().enumerate() {
+                assert!(
+                    !ringed(&window, &shot, *cell, FOCUS_LINE),
+                    "{selected:?}: ({i}, {j})"
+                );
+            }
+        }
+        let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+        assert!(send(&mut window, down, away), "{selected:?}");
+        assert_eq!(*log.borrow(), vec![Sent::Row(0)], "{selected:?}");
+        assert_eq!(column_of(&window), Some(0), "{selected:?}");
+    }
+    Ok(())
+}
+
+/// K273 (3): from right to left the keys follow the screen: after Tab made
+/// (0, 0) current, Left makes (0, 1) current, then Right (0, 0); Right first
+/// changes nothing, then Left makes (0, 1) current; Home then (0, 0) and
+/// End (0, 2).
+#[test]
+fn right_to_left_the_side_keys_follow_the_screen() -> TestResult {
+    let rtl = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::dark().with_direction(Direction::Rtl));
+    let away = mouse::Cursor::Unavailable;
+    let key = |named| key_event(keyboard::Key::Named(named), None, false);
+    let (left, right) = (key::Named::ArrowLeft, key::Named::ArrowRight);
+    for (keys, want) in [
+        (vec![left, right], vec![1, 0]),
+        (
+            vec![right, left, key::Named::Home, key::Named::End],
+            vec![0, 1, 0, 2],
+        ),
+    ] {
+        let (mut window, _) = table_of(&rtl, three_columns())?;
+        tab_in(&mut window);
+        let columns: Vec<Option<usize>> = keys
+            .iter()
+            .map(|named| {
+                let _ = send(&mut window, key(*named), away);
+                column_of(&window)
+            })
+            .collect();
+        let want: Vec<Option<usize>> = want.into_iter().map(Some).collect();
+        assert_eq!(columns, want, "{keys:?}");
+    }
     Ok(())
 }
