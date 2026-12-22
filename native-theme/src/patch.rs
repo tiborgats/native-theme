@@ -2534,13 +2534,15 @@ impl ResolvedTheme {
     /// 3. `widget_rules` (appended after the preset's rules), static widget
     ///    part patches, and direct widget metrics
     /// 4. the lengths the preset derived from a text's font, where the patch
-    ///    changed that text at rest: one derived from the text line alone
-    ///    (an editable combo box's height) derived again from the patched
-    ///    line, and one derived from the face's own metrics (a tab's padding
-    ///    above and below its label, a text field's `text_box_height`, a
+    ///    changed that text at rest: one derived from the text line (an
+    ///    editable combo box's height, a tab's padding above and below its
+    ///    label) derived again from the patched line (the tab's taken away
+    ///    where that line leaves no room above it), and one derived from
+    ///    the face's own metrics (that tab padding, which also takes the
+    ///    tab's height from the face, a text field's `text_box_height`, a
     ///    calendar's `cell_min_height`) taken away, unstated, where the patch
-    ///    changes the face's family, size, weight, slant or width (the tab's
-    ///    also its line), as a text's `centre_baseline` is; a length the patch
+    ///    changes the face's family, size, weight, slant or width, as a
+    ///    text's `centre_baseline` is; a length the patch
     ///    states itself stays as it states it
     /// 5. `custom_colors` and `custom_metrics`
     ///

@@ -88,15 +88,34 @@ impl FontSources {
             combo_box.edit_height = Some(height);
         }
 
-        if theme.tab.padding_from_font && after.tab != self.tab {
-            theme.tab.padding_from_font = false;
-            theme.tab.tab.edit(
+        let tab = &mut theme.tab;
+        if let Some([height, top_line]) = tab.padding_from_height
+            && after.tab != self.tab
+        {
+            let room = (height - after.tab.line) / 2.0;
+            let derived = Some((room - top_line, room))
+                .filter(|_| after.tab.face == self.tab.face)
+                .filter(|(above, below)| {
+                    above.is_finite() && *above >= 0.0 && below.is_finite() && *below >= 0.0
+                });
+            if derived.is_none() {
+                tab.padding_from_height = None;
+            }
+            tab.tab.edit(
                 |base| {
-                    base.padding.top = 0.0;
-                    base.padding.bottom = 0.0;
-                    base.stated = base
-                        .stated
-                        .difference(PartStated::PADDING_TOP | PartStated::PADDING_BOTTOM);
+                    let vertical = PartStated::PADDING_TOP | PartStated::PADDING_BOTTOM;
+                    match derived {
+                        Some((above, below)) => {
+                            base.padding.top = above;
+                            base.padding.bottom = below;
+                            base.stated = base.stated.union(vertical);
+                        }
+                        None => {
+                            base.padding.top = 0.0;
+                            base.padding.bottom = 0.0;
+                            base.stated = base.stated.difference(vertical);
+                        }
+                    }
                 },
                 |_| {},
             );

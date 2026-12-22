@@ -9702,7 +9702,7 @@ fn tab(
         Some(TAB_INDICATOR_SIDE),
         None,
     );
-    tabs.padding_from_font = true;
+    tabs.padding_from_height = Some([height, TAB_BORDER_WIDTH]);
     tabs
 }
 
