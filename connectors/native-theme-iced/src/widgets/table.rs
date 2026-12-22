@@ -1762,13 +1762,16 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
         })
     }
 
-    /// The box of the cell laid out at `cell`: inside its grid line.
-    fn cell_box(&self, cell: Rectangle) -> Rectangle {
+    /// The box of the cell laid out at `cell`: inside its grid lines, the
+    /// line at its foot and, where `far` (the line at its far edge is
+    /// drawn), that line.
+    fn cell_box(&self, cell: Rectangle, far: bool) -> Rectangle {
         let line = self.grid.unwrap_or_default();
+        let side = if far { line } else { 0.0 };
         Rectangle {
-            x: if self.look.rtl { cell.x + line } else { cell.x },
+            x: if self.look.rtl { cell.x + side } else { cell.x },
             y: cell.y,
-            width: (cell.width - line).max(0.0),
+            width: (cell.width - side).max(0.0),
             height: (cell.height - line).max(0.0),
         }
     }
@@ -2094,7 +2097,8 @@ where
                     continue;
                 };
                 let cell = column.bounds();
-                let inside = self.cell_box(cell);
+                let lined = c != last || look.line_after_last;
+                let inside = self.cell_box(cell, lined);
                 if let Some(under) = &paint.under {
                     under.paint(renderer, inside, clip, frame, look.inner_radius);
                 }
@@ -2126,7 +2130,7 @@ where
                     } else {
                         cell.x + cell.width - line
                     };
-                    let far = (c != last || look.line_after_last).then(|| {
+                    let far = lined.then(|| {
                         Rectangle::new(Point::new(side, cell.y), Size::new(line, cell.height))
                     });
                     let bottom = Rectangle::new(
