@@ -2061,7 +2061,8 @@ impl RowLook {
     /// `list.item_label(<state>).color` where a rule states them for the state (0.8.0 spec §2,
     /// `from_state`; the state `SELECTED` while `selected`, `HOVER` too while `response` is
     /// hovered, `UNFOCUSED_VIEW` too while the window is not active, egui's
-    /// `InputState::focused`, as every view of an inactive window lacks the keyboard focus,
+    /// `InputState::focused`, as every view of an inactive window lacks the keyboard focus, and
+    /// on the selected row while the list lacks it, `focused` false, as the table's (D38),
     /// `DISABLED` too in a disabled `ui`),
     /// each one left unstated egui's own selectable row's ([`own_row`]) where egui changes it
     /// from its row at rest, else the row's at rest ([`in_state`]); the margin and corners of
@@ -2070,7 +2071,7 @@ impl RowLook {
         ui: &egui::Ui,
         r: Option<&ResolvedTheme>,
         variant: ListVariant,
-        selected: bool,
+        (selected, focused): (bool, bool),
         response: Option<&egui::Response>,
     ) -> Self {
         let rest = own_row(ui, false, None);
@@ -2100,6 +2101,9 @@ impl RowLook {
         let mut state = view;
         if selected {
             state = state.union(NtState::SELECTED);
+            if !focused {
+                state = state.union(NtState::UNFOCUSED_VIEW);
+            }
         }
         if hovered {
             state = state.union(NtState::HOVER);
@@ -2263,6 +2267,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                             for i in 0..LIST_ROWS {
                                 let text = format!("Item {}", i.saturating_add(1));
                                 let selected = state.basic_list == i;
+                                let focused = state.basic_list_focused;
                                 let mut note = None;
                                 let row = rows.add(reg, ui, "List row", |ui| {
                                     let (row, label, own) = list_row(
@@ -2270,7 +2275,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                         r,
                                         (edges, inner_radius),
                                         &text,
-                                        selected,
+                                        (selected, focused),
                                         (row_height, inset, line),
                                         &font,
                                     );
@@ -2280,6 +2285,10 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                 });
                                 if let Some(note) = note {
                                     reg.note_last(OWN_ROW, &note);
+                                }
+                                // a press on a row gives the list the focus, as the table's does
+                                if row.is_pointer_button_down_on() || row.clicked() {
+                                    row.request_focus();
                                 }
                                 if row.clicked() {
                                     state.basic_list = i;
@@ -2422,21 +2431,28 @@ fn in_view(
 /// highlight's margin ([`RowLook::highlight_box`]); where the highlight's corners are stated,
 /// the whole box is filled and outlined, rounded by them, and the scroll area's clip, the view,
 /// cuts it, as Breeze clips a row to the view; elsewhere what the view shows of the box is
-/// ([`in_view`]). Its response, its text's rectangle, and its *Not themeable* line where egui's
-/// own row gives it a property.
+/// ([`in_view`]). `focused`: whether the list held the keyboard focus in the last pass. Its
+/// response, its text's rectangle, and its *Not themeable* line where egui's own row gives it a
+/// property.
 fn list_row(
     ui: &mut egui::Ui,
     r: Option<&ResolvedTheme>,
     (edges, inner): (egui::Rect, f32),
     text: &str,
-    selected: bool,
+    (selected, focused): (bool, bool),
     (height, inset, line): (f32, f32, f32),
     font: &egui::FontId,
 ) -> (egui::Response, egui::Rect, Option<String>) {
     let size = egui::vec2(ui.available_width(), height);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, text));
-    let look = RowLook::of(ui, r, ListVariant::Plain, selected, Some(&response));
+    let look = RowLook::of(
+        ui,
+        r,
+        ListVariant::Plain,
+        (selected, focused),
+        Some(&response),
+    );
     // The row first, square across its whole rectangle as Breeze paints it, then its highlight.
     if let Some(fill) = look.row
         && let Some((shown, corners)) = in_view(ui, rect, (edges, inner))

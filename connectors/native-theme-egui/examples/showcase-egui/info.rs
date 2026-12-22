@@ -747,22 +747,22 @@ const TABLE_TITLE_LINE: &str = "egui: per call, the line between two titles, \
 /// The route of a selected list row's `colors.selection.unfocused_background`, per call in
 /// `pages::basic::RowLook::of`.
 const SELECTED_ROW_UNFOCUSED_FILL: &str = "egui: per call, the selected row's highlight while \
-     the window is not focused, list.highlight's query with UNFOCUSED_VIEW where a rule states \
+     the list or its window is not focused, list.highlight's query with UNFOCUSED_VIEW where a rule states \
      it for that state (pages::basic::RowLook::of)";
 /// The route of a selected list row's `colors.selection.unfocused_foreground`, as
 /// [`SELECTED_ROW_UNFOCUSED_FILL`].
 const SELECTED_ROW_UNFOCUSED_TEXT: &str = "egui: per call, the selected row's text colour while \
-     the window is not focused, list.item_label's query with UNFOCUSED_VIEW where a rule states \
+     the list or its window is not focused, list.item_label's query with UNFOCUSED_VIEW where a rule states \
      it for that state (pages::basic::RowLook::of)";
 /// The route of a selected table row's `colors.selection.unfocused_background`: the table is
-/// focused while the window is (`table::Table::focused`).
+/// focused while a widget inside it has the focus in an active window (`table::Table::focused`).
 const SELECTED_TABLE_ROW_UNFOCUSED_FILL: &str = "egui: per call, the selected row's highlight \
-     while the window is not focused, list.highlight's query with UNFOCUSED_VIEW where a rule \
+     while the table or its window is not focused, list.highlight's query with UNFOCUSED_VIEW where a rule \
      states it for that state (native-theme-egui-widgets table::Rows::row)";
 /// The route of a selected table row's `colors.selection.unfocused_foreground`, as
 /// [`SELECTED_TABLE_ROW_UNFOCUSED_FILL`].
 const SELECTED_TABLE_ROW_UNFOCUSED_TEXT: &str = "egui: per call, the selected row's text \
-     colour while the window is not focused, list.item_label's query with UNFOCUSED_VIEW where a \
+     colour while the table or its window is not focused, list.item_label's query with UNFOCUSED_VIEW where a \
      rule states it for that state (native-theme-egui-widgets table::Look::body)";
 /// The route of the table frame's corner radius.
 const TABLE_FRAME_CORNERS: &str = "egui: per call, the frame's corner radius, drawn after the \

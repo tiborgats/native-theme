@@ -10109,7 +10109,12 @@ fn a_list_row_is_filled_in_its_stated_fill_under_its_highlight() -> Result<(), S
             "{id}: not filled in the row's fill across its place"
         );
         if selected {
-            let q = ListQuery::new(WidgetState::SELECTED).variant(ListKind {
+            // the table's row was clicked: the table holds the focus, the list lacks it (D38)
+            let view = match variant {
+                ListVariant::Table => WidgetState::NONE,
+                _ => WidgetState::UNFOCUSED_VIEW,
+            };
+            let q = ListQuery::new(WidgetState::SELECTED.union(view)).variant(ListKind {
                 variant,
                 alternate: false,
             });
@@ -10134,8 +10139,10 @@ fn a_list_row_is_filled_in_its_stated_fill_under_its_highlight() -> Result<(), S
 /// egui_kittest otherwise keeps true, paints the table's and the list's selected rows under
 /// kde-breeze light in `list.highlight(SELECTED | UNFOCUSED_VIEW).fill` lettered
 /// `list.item_label(SELECTED | UNFOCUSED_VIEW).color`, which differ from the focused pair; a
-/// focused pass again in `SELECTED`'s, each of the list's or the table's variant. Each fill is
-/// the one filled rectangle inside its row's place, the highlight inset by its margin.
+/// focused pass again in `SELECTED`'s, each of the list's or the table's variant, only in the
+/// view whose row was clicked last: the other lacks the focus, and its selected row keeps the
+/// unfocused pair (D38). Each fill is the one filled rectangle inside its row's place, the
+/// highlight inset by its margin.
 #[test]
 fn a_selected_row_takes_the_unfocused_pair_while_the_window_is_not_active() {
     use crate::demo::drawn_state_fill;
@@ -10214,29 +10221,35 @@ fn a_selected_row_takes_the_unfocused_pair_while_the_window_is_not_active() {
             .collect();
         (fills, inks)
     };
-    let row = place_of(&harness, &format!("basic.table.row_{}", TABLE_SELECTED + 1));
-    click_row(&mut harness, row);
-    for focused in [false, true] {
-        harness.input_mut().focused = focused;
-        harness.run_steps(3);
-        for (id, variant) in &rows {
-            let state = if focused {
-                WidgetState::SELECTED
-            } else {
-                unfocused
-            };
-            let (fill, ink) = pair(*variant, state);
-            let (fills, inks) = painted(&harness, id);
-            assert_eq!(
-                fills,
-                Vec::from_iter(fill),
-                "{id}, focused {focused}: its fill"
-            );
-            let ink = ink.unwrap_or_default();
-            assert!(
-                !inks.is_empty() && inks.iter().all(|c| *c == ink),
-                "{id}, focused {focused}: its text {inks:?}"
-            );
+    // the table's row clicked, then the list's selected one: the view clicked holds the focus,
+    // and only its selected row is lit in an active window (D38)
+    for holder in 0..rows.len() {
+        let row = place_of(&harness, &rows[holder].0);
+        click_row(&mut harness, row);
+        for focused in [false, true] {
+            harness.input_mut().focused = focused;
+            harness.run_steps(3);
+            for (n, (id, variant)) in rows.iter().enumerate() {
+                let state = if focused && n == holder {
+                    WidgetState::SELECTED
+                } else {
+                    unfocused
+                };
+                let (fill, ink) = pair(*variant, state);
+                let (fills, inks) = painted(&harness, id);
+                assert_eq!(
+                    fills,
+                    Vec::from_iter(fill),
+                    "{id}, focused {focused}, {} clicked: its fill",
+                    rows[holder].0
+                );
+                let ink = ink.unwrap_or_default();
+                assert!(
+                    !inks.is_empty() && inks.iter().all(|c| *c == ink),
+                    "{id}, focused {focused}, {} clicked: its text {inks:?}",
+                    rows[holder].0
+                );
+            }
         }
     }
 }
