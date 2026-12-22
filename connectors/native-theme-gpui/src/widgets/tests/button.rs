@@ -1581,6 +1581,74 @@ fn a_button_tells_whether_its_menu_is_open(cx: &mut TestAppContext) {
     assert_eq!(nodes.borrow().get(..2), Some(&[None, Some(false)][..]));
 }
 
+/// A press in a kde-breeze push button's margin (1 a side, K180, K262)
+/// presses it, as Qt's `QPushButton::hitButton` tests the whole box
+/// (`SE_PushButtonBevel`); through `geometry::button` gpui-component's
+/// Button lays the margin as gpui's, outside the box gpui tests a press
+/// against, and a press there does not reach it (README Limits).
+#[gpui::test]
+fn a_press_in_a_push_buttons_margin_presses_it(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(
+        r.button.body(ButtonQuery::default()).margin,
+        native_theme::Edges::all(1.0),
+        "kde-breeze's push button margin is no longer 1 a side, which this test reads"
+    );
+    let clicks: Rc<RefCell<[usize; 2]>> = Rc::default();
+    let c = clicks.clone();
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |_, cx| {
+            let ThemeSource::Next(r) = ThemeSource::of(cx).expect("a theme");
+            let style = crate::geometry::button(r).expect("the button maps");
+            let (own, kit) = (c.clone(), c.clone());
+            let mut upstream = gpui_component::button::Button::new("kit")
+                .label("Kit")
+                .on_click(move |_, _, _| kit.borrow_mut()[1] += 1);
+            gpui::Refineable::refine(gpui::Styled::style(&mut upstream), &style);
+            div()
+                .flex()
+                .items_start()
+                .child(
+                    div().flex().debug_selector(|| "own-box".into()).child(
+                        Button::new("own")
+                            .label("Own")
+                            .on_click(move |_, _, _| own.borrow_mut()[0] += 1),
+                    ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .debug_selector(|| "kit-box".into())
+                        .child(upstream),
+                )
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let own = bounds(cx, "own-box");
+    cx.simulate_click(
+        point(own.left() + px(0.5), own.center().y),
+        Modifiers::default(),
+    );
+    redraw(cx);
+    let kit = bounds(cx, "kit-box");
+    cx.simulate_click(
+        point(kit.left() + px(0.5), kit.center().y),
+        Modifiers::default(),
+    );
+    redraw(cx);
+    assert_eq!(
+        *clicks.borrow(),
+        [1, 0],
+        "presses in the margins: widgets::Button's, geometry::button's"
+    );
+    cx.simulate_click(kit.center(), Modifiers::default());
+    redraw(cx);
+    assert_eq!(clicks.borrow()[1], 1, "a press in geometry::button's frame");
+}
+
 /// A push button lays the margin of its own variant's resting body round
 /// its frame: under kde-breeze with a rule that gives the primary button 3
 /// a side, its box at the least width is 4 wider than a standard button's,

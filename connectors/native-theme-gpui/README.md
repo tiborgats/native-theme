@@ -1055,6 +1055,13 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   (`geometry::toolbar_button_icon_color`, `ghost_button_icon_color`), and
   keeps it under the pointer and pressed; an untinted one takes the button's
   text colour, so under the pointer it follows the hovered label.
+  `geometry::button` and `geometry::toolbar_button_rest` lay the theme's margin
+  round the frame (KDE's 1 a side) as gpui's margin, outside the Button's own
+  box, which gpui tests a press against, so a press in the margin does not
+  reach the Button, where Qt's push and tool buttons take it (Qt's
+  `QPushButton::hitButton` tests the whole box); room inside that box would
+  put the Button's fill and border at its edge. `widgets::Button` lays the
+  margin as room of its own, which takes the press.
 - **Text fields:** `widgets::TextField` fades a disabled field once, by
   `disabled_opacity` on the box round it, which gpui multiplies into every
   quad, glyph and path inside; gpui has no group opacity, so the text is

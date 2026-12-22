@@ -139,7 +139,9 @@ builders! {
     /// its margin round the frame, so the box is the frame and the margin
     /// (kde-more.md K180, K262: Breeze draws the frame 1 inside its box),
     /// each side the theme states; a side it leaves unstated is not set, so a
-    /// margin the caller gave the Button stands there.
+    /// margin the caller gave the Button stands there. gpui lays the margin
+    /// outside the Button's own box, so a press there does not reach it,
+    /// where Qt's takes it (README Limits; `widgets::Button` takes it).
     /// The label's text size is set on an inner element (`:852-861`):
     /// upstream work.
     ///
