@@ -244,17 +244,12 @@ fn spaced_width(ui: &egui::Ui, atoms: &egui::Atoms<'_>, spaces: f32) -> Option<f
             (atom.clone()).into_sized(ui, egui::Vec2::INFINITY, Some(extend), font.clone().into());
         let natural = match &sized.kind {
             egui::SizedAtomKind::Text(galley) => {
-                let laid = galley
-                    .job
-                    .sections
-                    .first()
-                    .map(|s| s.format.font_id.clone());
-                spaced = spaced.or_else(|| laid.clone());
-                let shown = text::as_qt_label(galley.text());
-                let natural = |laid: egui::FontId| {
-                    text::qt_width(ui.ctx(), &laid, &shown, text::QtWidth::Natural)
-                };
-                laid.filter(|_| atom.size.is_none()).and_then(natural)
+                let laid = galley.job.sections.first();
+                spaced = spaced.or_else(|| laid.map(|s| s.format.font_id.clone()));
+                atom.size
+                    .is_none()
+                    .then(|| text::natural_width(ui.ctx(), galley))
+                    .flatten()
             }
             _ => None,
         };

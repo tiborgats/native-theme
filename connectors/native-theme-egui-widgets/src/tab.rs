@@ -29,14 +29,7 @@ pub fn least_width(ui: &egui::Ui, label: impl Into<egui::WidgetText>) -> Option<
         f32::INFINITY,
         text::button_font(ui.style()),
     );
-    let laid = galley
-        .job
-        .sections
-        .first()
-        .map(|s| s.format.font_id.clone());
-    let shown = text::as_qt_label(galley.text());
-    let natural =
-        laid.and_then(|laid| text::qt_width(ui.ctx(), &laid, &shown, text::QtWidth::Natural));
+    let natural = text::natural_width(ui.ctx(), &galley);
     let margin = scope::button_margin(ui.style(), &ui.visuals().widgets.inactive);
     let wide = natural.unwrap_or(galley.size().x) + margin.sum().x;
     Some(least.map_or(wide, |least| least.max(wide)))

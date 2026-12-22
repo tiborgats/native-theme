@@ -251,6 +251,14 @@ pub(crate) fn qt_width(
     width
 }
 
+/// The natural width of `galley`'s text as Qt sizes a label ([`QtWidth::Natural`]), in the font
+/// of its first section, each `&` counted as egui draws it ([`as_qt_label`]); `None` where the
+/// rule does not reach that face or the text, or `galley` has no section.
+pub(crate) fn natural_width(ctx: &egui::Context, galley: &egui::Galley) -> Option<f32> {
+    let font = &galley.job.sections.first()?.format.font_id;
+    qt_width(ctx, font, &as_qt_label(galley.text()), QtWidth::Natural)
+}
+
 /// `text` as egui draws it, written as a Qt label: each `&` doubled, which Qt shows as one, as
 /// egui shows every `&` it is given ([`QtWidth::Natural`] drops a single one, a mnemonic).
 pub(crate) fn as_qt_label(text: &str) -> String {
