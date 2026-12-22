@@ -1993,7 +1993,7 @@ fn a_placeholder_s_offsets_follow_the_body_s_family_where_its_text_states_none()
         let earlier = rule(InputRule::new().placeholder(rule_offsets()));
         let offsets =
             |patches: &[ThemePatch]| placeholder_offsets(field(&apply(patches)), WidgetState::NONE);
-        assert_eq!(offsets(&[earlier.clone()]), kept, "{name}");
+        assert_eq!(offsets(std::slice::from_ref(&earlier)), kept, "{name}");
         assert_eq!(
             offsets(&[earlier.clone(), new_ui.clone()]),
             (None, None),
@@ -2008,7 +2008,7 @@ fn a_placeholder_s_offsets_follow_the_body_s_family_where_its_text_states_none()
                     .line_gap(RULE_OFFSETS.1),
             ),
         );
-        assert_eq!(offsets(&[own.clone()]), kept, "{name}");
+        assert_eq!(offsets(std::slice::from_ref(&own)), kept, "{name}");
         let theme = apply(&[own, new_mono.clone()]);
         let placeholder = field(&theme).placeholder(WidgetState::NONE);
         assert_eq!(&*placeholder.family, "Patch Mono", "{name}");
