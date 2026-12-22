@@ -2411,11 +2411,22 @@ const DIALOG_SHADOW: [ShadowLayer; 1] = [black_layer(0.0, 1.0, 5.1, 0.0, 0.3)];
 // qquickitem.cpp `Item::z` at qtdeclarative v6.12.1)
 const CARD_SHADOW: ShadowLayer = black_layer(0.0, 2.0, 10.7, 0.0, 0.05);
 
-/// A button's least width.
+/// A button's frame's least width, the box's less the margin.
 // `button.min_width`: platform-facts.md (§2.3): min_width, Button_MinWidth 80 plus the frame's 2 a
 // side less the 1 px shadow inset a side, the visible box (breezestyle.cpp:3555-3564,
-// breezehelper.cpp:670-671 at breeze f0b1d75)
+// breezehelper.cpp:670-671 at breeze f0b1d75); kde-more.md K262 (measured 2026-12-22 at 7 to 14
+// pt, scales 1 and 2): a short label's box 84 wide at every size, its frame 82, 1 inside
 const BUTTON_MIN_WIDTH: f32 = 82.0;
+
+/// The room round a push button's frame, on every side, inside its box.
+// `button.body` margin: kde-more.md K180: the frame 1 inside the `sizeHint` box at every font, the
+// shadow's row below it (breezestyle.cpp `pushButtonSizeFromContents`, breezehelper.cpp
+// `renderButtonFrame`, breezehelper.h `shadowedRect` at breeze v6.8.4; measured); K261 (measured
+// 2026-12-22 at 7 to 14 pt, scales 1, 1.25 and 2): a dialog's footer buttons are that box, the
+// footer's padding 8 and the gap 6 counted from the boxes (K255's image: Cancel's box x 404 to 487
+// and rows 318 to 351, its line at x 405 and 486 and rows 319 and 350); K262 (measured 2026-12-22):
+// the frame 1 inside at the left, the right and the top at every size, with and without an icon
+const BUTTON_MARGIN: f32 = 1.0;
 
 /// A button's padding left and right.
 // `button.border.padding.left`: platform-facts.md (§2.3): Button_MarginWidth = 6, both axes
@@ -3352,13 +3363,6 @@ const DIALOG_HEADER_PADDING: Edges = Edges::new(8.0, 8.0, 9.0, 8.0);
 // !bufferMode ? Platform.Units.largeSpacing : 0`, its separator anchored to its top inside the 8
 // (Dialog.qml at kirigami v6.33.0)
 const DIALOG_FOOTER_PADDING: f32 = 8.0;
-
-/// A dialog footer button's frame inside the box the footer lays it in, on every side.
-// `dialog.footer_button_margin`: kde-more.md K261 (measured 2026-12-22 at 7 to 14 pt, scales 1,
-// 1.25 and 2): the footer's buttons are the push button's own box, its frame 1 inside on every
-// side (K180), the footer's padding 8 and the gap 6 counted from the boxes (K255's image: Cancel's
-// box x 404 to 487 and rows 318 to 351, its line at x 405 and 486 and rows 319 and 350)
-const DIALOG_FOOTER_BUTTON_MARGIN: f32 = 1.0;
 
 /// A dialog's least distance from the window's edge: `largeSpacing` 8.
 // `dialog.window_margin`: kde-more.md K136, K189: `absoluteMaximumWidth` and
@@ -7046,6 +7050,7 @@ fn button(
                 BUTTON_PADDING_HORIZONTAL,
             )),
             PartProp::MinSize([Some(BUTTON_MIN_WIDTH), None]),
+            PartProp::Margin(Edges::all(BUTTON_MARGIN)),
             button_shadow(window_active),
             fade(CONTROL_TRANSITION, motion),
             flag_fades(motion, &BUTTON_FADES),
@@ -10422,7 +10427,6 @@ fn dialog(
     // footer's paddings count from the outer edge, the 1 px line inside them (a header 51 high
     // with its close button, the button 8 below the outer top and 8 in from the outer right edge)
     dialog.header_footer_from_outer_edge = Some(true);
-    dialog.footer_button_margin = Some(Edges::all(DIALOG_FOOTER_BUTTON_MARGIN));
     dialog.area_line = Some(Stroke::uniform(DIALOG_AREA_LINE_WIDTH, c.popover_border));
     // kde-more.md K136: a flat tool button, `window-close-symbolic`, at the title's right, shown
     // by default (DialogHeaderTopContent.qml at kirigami v6.33.0)

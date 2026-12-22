@@ -6355,9 +6355,63 @@ fn a_dialog_s_header_and_footer_count_from_the_panel_s_outer_edge() -> TestResul
     Ok(())
 }
 
+/// kde-more.md K180, K262 (measured 2026-12-22 at 7 to 14 pt, scales 1 and 2): a push button's
+/// box is its frame and a margin of 1 on every side: without an icon 30, 32, 34, 34, 36, 38, 38,
+/// 42, 42 high at 7, 8, 9, 10, 10.5, 11, 12, 13.5 and 14 pt, the text line made even + 16, and
+/// with one (K261) max(the even line, 16) + 16, 2 higher at 7 pt alone; at least 84 wide, the
+/// frame at least 82; flat or framed, the same box.
+#[test]
+fn a_push_button_s_box_is_its_frame_and_a_margin_of_1() -> TestResult {
+    let readings = [
+        (7.0, 30.0, 32.0),
+        (8.0, 32.0, 32.0),
+        (9.0, 34.0, 34.0),
+        (10.0, 34.0, 34.0),
+        (10.5, 36.0, 36.0),
+        (11.0, 38.0, 38.0),
+        (12.0, 38.0, 38.0),
+        (13.5, 42.0, 42.0),
+        (14.0, 42.0, 42.0),
+    ];
+    for (points, text_only, with_icon) in readings {
+        let theme = ui_at_points(points);
+        let button = &theme.button;
+        for query in [
+            ButtonQuery::new(WidgetState::NONE),
+            ButtonQuery::flat().state(WidgetState::NONE),
+        ] {
+            let body = button.body(query);
+            assert_eq!(body.margin, Edges::all(1.0), "{points} pt: the margin");
+            let framed = button.body(ButtonQuery::new(WidgetState::NONE));
+            let stroke =
+                uniform_width(&framed.stroke).ok_or("the button's stroke is not uniform")?;
+            let text = label_box(button, button.label(query).line_height, 1.0);
+            let frame =
+                |content: f32| content + body.padding.top + body.padding.bottom + 2.0 * stroke;
+            let boxed = |content: f32| body.margin.top + frame(content) + body.margin.bottom;
+            assert_eq!(boxed(text), text_only, "{points} pt: the box, text only");
+            assert_eq!(
+                frame(text),
+                text_only - 2.0,
+                "{points} pt: the frame, text only"
+            );
+            let icon = button.icon(query).size;
+            assert_eq!(
+                boxed(text.max(icon)),
+                with_icon,
+                "{points} pt: the box with an icon"
+            );
+            let least = body.min_size[0].ok_or("no least width")?;
+            assert_eq!(least, 82.0, "{points} pt: the frame's least width");
+            assert_eq!(body.margin.left + least + body.margin.right, 84.0);
+        }
+    }
+    Ok(())
+}
+
 /// kde-more.md K261 (measured 2026-12-22 at scales 1, 1.25 and 2): a dialog's footer is its
 /// buttons' box and its padding of 8, the box the push button's with an icon (K180, K67), its
-/// frame 1 inside on every side: the boxes 32, 32, 34, 34, 36, 38, 38, 42, 42 and the footers 48,
+/// frame 1 inside on every side (the button's margin): the boxes 32, 32, 34, 34, 36, 38, 38, 42, 42 and the footers 48,
 /// 48, 50, 50, 52, 54, 54, 58, 58 at 7, 8, 9, 10, 10.5, 11, 12, 13.5 and 14 pt; the frames 9 from
 /// the outer bottom and right edges and 8 apart.
 #[test]
@@ -6378,12 +6432,10 @@ fn a_dialog_s_footer_is_its_buttons_boxes_and_its_padding() -> TestResult {
         let theme = ui_at_points(points);
         let dialog = &theme.dialog;
         let padding = dialog.footer_padding.ok_or("no footer padding")?;
-        let margin = dialog
-            .footer_button_margin
-            .ok_or("no footer button margin")?;
         assert_eq!(dialog.button_icons, Some(true));
         let button = &theme.button;
         let body = button.body(rest);
+        let margin = body.margin;
         let stroke = uniform_width(&body.stroke).ok_or("the button's stroke is not uniform")?;
         let content =
             label_box(button, button.label(rest).line_height, 1.0).max(button.icon(rest).size);

@@ -461,6 +461,12 @@
           "bottom": 6.0,
           "left": 6.0
         },
+        "margin": {
+          "top": 1.0,
+          "right": 1.0,
+          "bottom": 1.0,
+          "left": 1.0
+        },
         "min_size": [
           82.0,
           "none"
@@ -6297,12 +6303,6 @@
       "left": 8.0
     },
     "header_footer_from_outer_edge": true,
-    "footer_button_margin": {
-      "top": 1.0,
-      "right": 1.0,
-      "bottom": 1.0,
-      "left": 1.0
-    },
     "area_line": {
       "width": 1.0,
       "color": "#52595f"
