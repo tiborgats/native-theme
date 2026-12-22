@@ -1423,6 +1423,115 @@ fn kde_breezes_tool_bar_is_46_high_its_buttons_34_apart() -> TestResult {
     Ok(())
 }
 
+/// The bar's height and its buttons' boxes, in the order of `row`'s
+/// children, of a kde-breeze tool bar at `points` holding a 22 px icon
+/// button where `icon`, then text-only buttons "Save", "Open file", "W" and
+/// "i", the row's items centred down it.
+fn k266_bar(points: f32, icon: bool) -> Result<(f32, Vec<Rectangle>), Box<dyn std::error::Error>> {
+    let r = crate::widgets::drop_down::tests::kde_at_points(points);
+    let style = r.toolbar.button_label(WidgetState::NONE);
+    let mut items: Vec<El<'static>> = Vec::new();
+    if icon {
+        let handle = svg::Handle::from_memory(SQUARE.as_bytes());
+        items.push(
+            Button::icon_only(&r, ButtonKind::Toolbar, Icon::in_text_color(handle))?
+                .on_press_maybe(Some(()))
+                .into(),
+        );
+    }
+    for text in ["Save", "Open file", "W", "i"] {
+        items.push(
+            Button::new(&r, ButtonKind::Toolbar, TextLine::new(&r, &style, text))?
+                .on_press_maybe(Some(()))
+                .into(),
+        );
+    }
+    let count = items.len();
+    let row =
+        iced_widget::Row::with_children(items).align_y(iced_core::alignment::Vertical::Center);
+    let window = Window::new(tool_bar(&r, row)?, Size::new(400.0, 120.0))?;
+    let bar = Layout::new(&window.node);
+    let row = with_children(bar, count).ok_or("no row")?;
+    Ok((
+        bar.bounds().height,
+        row.children().map(|b| b.bounds()).collect(),
+    ))
+}
+
+/// K266: a kde-breeze text-only tool button at 10 pt is 30 high, a bar of
+/// them 42, each at the bar's padding, 6 down; beside a 22 px icon button,
+/// 34 high at 6 down, a text button stays 30 high, centred, 2 below the
+/// icon button's top and 2 above its foot, the bar 46.
+#[test]
+fn k266s_text_tool_buttons_are_30_high_centred_beside_an_icon() -> TestResult {
+    let (bar, buttons) = k266_bar(10.0, false)?;
+    assert_eq!(bar, 42.0, "a bar of text buttons");
+    for button in &buttons {
+        assert_eq!((button.y, button.height), (6.0, 30.0), "{button:?}");
+    }
+    let (bar, buttons) = k266_bar(10.0, true)?;
+    assert_eq!(bar, 46.0, "beside an icon button");
+    let (icon, texts) = buttons.split_first().ok_or("no buttons")?;
+    assert_eq!((icon.y, icon.height), (6.0, 34.0), "the icon button");
+    for button in texts {
+        assert_eq!((button.y, button.height), (8.0, 30.0), "{button:?}");
+    }
+    Ok(())
+}
+
+/// K266 at K174's other fonts: a text-only tool button is 12 more than the
+/// text's line high, 29, 32, 33, 34, 37, 38 at 9, 10.5, 11, 12, 13.5 and 14 pt,
+/// its bar the button + 12; beside a 22 px icon button, in a row of 34 up
+/// to 12 pt, the row the higher of the two after, the lower one centred.
+/// Where the room left is even it stands as KDE's; where it is odd KDE
+/// puts the extra pixel below it (at 9 pt 8 down, at 11 pt 6, at 13.5 pt
+/// the icon button 7 down in the row of 37), where iced's centred row
+/// stands it half a pixel lower (the README's limit), which this holds
+/// too. Skipped where the face is not static Noto Sans Regular.
+#[test]
+fn k266s_text_tool_buttons_at_other_fonts() -> TestResult {
+    if let Some(reason) = crate::widgets::drop_down::tests::not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    let mut wrong = Vec::new();
+    for (points, text_height) in [
+        (9.0, 29.0),
+        (10.5, 32.0),
+        (11.0, 33.0),
+        (12.0, 34.0),
+        (13.5, 37.0),
+        (14.0, 38.0),
+    ] {
+        let (bar, buttons) = k266_bar(points, false)?;
+        let heights: Vec<f32> = buttons.iter().map(|b| b.height).collect();
+        if bar != text_height + 12.0 || heights.iter().any(|h| *h != text_height) {
+            wrong.push(format!("{points} pt alone: bar {bar}, buttons {heights:?}"));
+        }
+        let (bar, buttons) = k266_bar(points, true)?;
+        let row = text_height.max(34.0);
+        let place = |height: f32| {
+            let kde = 6.0 + ((row - height) / 2.0).floor();
+            if (row - height) % 2.0 == 0.0 {
+                kde
+            } else {
+                kde + 0.5
+            }
+        };
+        let (icon, texts) = buttons.split_first().ok_or("no buttons")?;
+        if bar != row + 12.0 || icon.y != place(34.0) {
+            wrong.push(format!("{points} pt beside: bar {bar}, icon {icon:?}"));
+        }
+        for button in texts {
+            if (button.y, button.height) != (place(text_height), text_height) {
+                wrong.push(format!("{points} pt beside: {button:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
 /// K258: a kde-breeze text-only tool button, auto-raised as a tool bar's
 /// are, is W + 2s + 12 wide: Qt's natural width of its text (K257), two of
 /// the space's advance s (2, 3, 3, 3, 4, 4, 4, 5, 5 at 7, 8, 9, 10, 10.5,

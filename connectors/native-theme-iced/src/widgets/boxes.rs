@@ -121,6 +121,14 @@ where
 /// is its bottom side), in `toolbar.button_label(NONE)`'s colour, as
 /// `styles::toolbar` and `styles::toolbar_rule` draw the bar.
 ///
+/// A row of tool buttons ([`super::ButtonKind::Toolbar`]) whose items are
+/// centred down it (`Row::align_y(Center)`) stands as KDE's tool bar: a
+/// text-only button beside a 22 px icon button keeps its own height,
+/// centred, and the row is the higher one's (K266: 30 at 8 down beside 34
+/// at 6 down at 10 pt under kde-breeze, the bar 46; text buttons alone 42).
+/// Where the room left beside the lower one is odd, KDE puts the extra
+/// pixel below it, where iced's row centres it half a pixel lower.
+///
 /// # Errors
 ///
 /// [`crate::Unmapped`] where `toolbar.bar(NONE)` states a value the

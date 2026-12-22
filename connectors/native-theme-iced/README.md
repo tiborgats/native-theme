@@ -500,7 +500,10 @@ let controls: Column<'_, Message> = column![
   content by `toolbar.button(NONE).padding` inside its line and draws its
   box inside `toolbar.button(NONE).margin`, which takes the pointer, as
   Breeze's 34 x 34 tool button draws a 32 x 32 frame (K149), so a
-  kde-breeze `widgets::tool_bar` of them is 46 high (B21);
+  kde-breeze `widgets::tool_bar` of them is 46 high (B21); a text-only one
+  is 30 high at 10 pt (its line + 12), a bar of them 42, and in a row
+  centred down the bar (`align_y(Center)`) beside an icon button it keeps
+  its height, 2 below the icon button's top (K266);
   `widgets::tool_button_padding` and `widgets::tool_button_margin` lay an
   application's own iced `button` in `styles::toolbar_button` alike.
   `Button::expander_header` is an expander's header in
@@ -1173,6 +1176,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   on a whole logical pixel stays there, as a KDE widget's do: at a
   fractional scale (1.25: x = 81 is 101.25) it lies across a physical pixel
   and is drawn there anti-aliased, its line over two pixels at their shares.
+  A row centred down its height (`align_y(Center)`) stands a lower item
+  half the odd pixel lower, where KDE's tool bar puts that pixel below it
+  (K266: a text-only tool button 29 high beside a 22 px icon button's 34 at
+  9 pt stands 2 below the icon button's top, iced's 2.5).
 - **Focus & interaction:** iced's own `Button` and sliders do not take keyboard
   focus, and iced's sliders have no disabled state and draw no tick marks, so
   the theme's focused line and ring reach only `widgets::Button`, and the
