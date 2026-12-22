@@ -19,7 +19,7 @@ use super::text_field::{state_mut, state_of};
 use crate::fade::{FadedPart, Fades, faded_focus, frame_parts};
 use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box, weighted};
 use crate::opacity::{faded, ink};
-use crate::paint::{Look, paint_part};
+use crate::paint::{Look, paint_part, paint_part_layered};
 use crate::scale;
 use crate::tab_flares::FlareLook;
 use crate::tab_indicator::IndicatorLook;
@@ -1168,14 +1168,16 @@ where
         let tabs: Vec<Rectangle> = layout.children().take(count).map(|t| t.bounds()).collect();
         let selected = tabs.get(self.selected).copied();
         if let Some(clip) = footed(view, self.page_line > 0.0).intersection(viewport) {
-            // Tab `i`, `foot` longer than its place.
+            // Tab `i`, `foot` longer than its place; whether its part was
+            // drawn in layers of its own ([`paint_part_layered`]), its label
+            // and indicator then in one after them.
             let draw_tab = |renderer: &mut Renderer, i: usize, foot: f32, clip: Rectangle| {
                 let (Some(bounds), Some(tab)) = (tabs.get(i), self.tab_look(state, i, hovered))
                 else {
-                    return;
+                    return false;
                 };
                 if bounds.intersection(&clip).is_none() {
-                    return;
+                    return false;
                 }
                 let bounds = Rectangle {
                     height: bounds.height + foot,
@@ -1195,35 +1197,44 @@ where
                         shared_sides(bounds, before, after)
                     }
                 };
-                match (&look.fades, state.fades.get(i)) {
+                let layered = match (&look.fades, state.fades.get(i)) {
                     (Some(part), Some(fades)) => {
                         let flags = self.tab_state(state, i, hovered);
-                        paint_part(renderer, bounds, &part.look(fades, flags, &tab.look));
+                        let faded = part.look(fades, flags, &tab.look);
+                        paint_part_layered(renderer, bounds, &faded, clip)
                     }
-                    _ => paint_part(renderer, bounds, &tab.look),
+                    _ => paint_part_layered(renderer, bounds, &tab.look, clip),
+                };
+                let over = |renderer: &mut Renderer| {
+                    if let (Some(label), Some(child), Some(content)) = (
+                        self.labels.get(i),
+                        tree.children.get(i),
+                        layout.children().nth(i).and_then(|t| t.children().next()),
+                    ) {
+                        label.as_widget().draw(
+                            child,
+                            renderer,
+                            theme,
+                            &renderer::Style {
+                                text_color: tab.label.map_or(style.text_color, ink),
+                            },
+                            content,
+                            cursor,
+                            &clip,
+                        );
+                    }
+                    if i == self.selected
+                        && let Some(line) = look.indicator
+                    {
+                        line.draw(renderer, bounds, &clip);
+                    }
+                };
+                if layered {
+                    renderer.with_layer(clip, over);
+                } else {
+                    over(renderer);
                 }
-                if let (Some(label), Some(child), Some(content)) = (
-                    self.labels.get(i),
-                    tree.children.get(i),
-                    layout.children().nth(i).and_then(|t| t.children().next()),
-                ) {
-                    label.as_widget().draw(
-                        child,
-                        renderer,
-                        theme,
-                        &renderer::Style {
-                            text_color: tab.label.map_or(style.text_color, ink),
-                        },
-                        content,
-                        cursor,
-                        &clip,
-                    );
-                }
-                if i == self.selected
-                    && let Some(line) = look.indicator
-                {
-                    line.draw(renderer, bounds, &clip);
-                }
+                layered
             };
             // The open tab's foot over the page's line: in a layer of its
             // own, which lies over what is drawn after the bar.
@@ -1235,19 +1246,24 @@ where
                 for i in (0..count).filter(|i| *i != self.selected) {
                     draw_tab(renderer, i, 0.0, clip);
                 }
-                if foot.is_none() {
-                    draw_tab(renderer, self.selected, 0.0, clip);
-                }
+                let layered = foot.is_none() && draw_tab(renderer, self.selected, 0.0, clip);
                 if let (Some(flares), Some(tab)) = (look.flares, selected)
                     && let Some(strip) = flares.strip(tab)
                 {
-                    renderer.fill_quad(
-                        Quad {
-                            bounds: strip,
-                            ..Quad::default()
-                        },
-                        ink(flares.fill),
-                    );
+                    let strip = |renderer: &mut Renderer| {
+                        renderer.fill_quad(
+                            Quad {
+                                bounds: strip,
+                                ..Quad::default()
+                            },
+                            ink(flares.fill),
+                        );
+                    };
+                    if layered {
+                        renderer.with_layer(clip, strip);
+                    } else {
+                        strip(renderer);
+                    }
                 }
             });
             let grown = |foot: f32| {

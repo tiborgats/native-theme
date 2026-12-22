@@ -1187,9 +1187,10 @@ fn a_look_fades_as_one_at_every_alignment() -> Mapped<()> {
 }
 
 /// A line on three sides that runs round two corners, as a selected tab's,
-/// drawn at half its opacity shows its inside as the fill at half over the
-/// ground: the line's colour does not show through it (light kde-breeze's
-/// tab line and fill).
+/// drawn at half its opacity in layers ([`paint_part_layered`]) shows its
+/// inside as the fill at half over the ground, the band along its open
+/// side too, within a step: the line's colour does not show through it
+/// (light kde-breeze's tab line and fill).
 #[test]
 fn a_line_round_its_corners_fades_with_no_line_under_the_fill() -> Mapped<()> {
     let (line, fill) = (
@@ -1208,13 +1209,18 @@ fn a_line_round_its_corners_fades_with_no_line_under_the_fill() -> Mapped<()> {
     });
     let bounds = Rectangle::new(Point::new(10.0, 10.0), Size::new(60.0, 30.0));
     let mut renderer = renderer();
-    renderer.reset(Rectangle::with_size(Size::new(80.0, 50.0)));
-    crate::opacity::with_opacity(0.5, || paint_part(&mut renderer, bounds, &look));
+    let canvas = Rectangle::with_size(Size::new(80.0, 50.0));
+    renderer.reset(canvas);
+    let layered = crate::opacity::with_opacity(0.5, || {
+        paint_part_layered(&mut renderer, bounds, &look, canvas)
+    });
+    assert!(layered, "not drawn in layers");
     let rgba = renderer.screenshot(Size::new(80, 50), 1.0, Color::WHITE);
     let want = [fill.r, fill.g, fill.b].map(|c| 255.0 * (1.0 + c) / 2.0);
     let mut wrong = Vec::new();
-    // Inside the line, and in the round corners inside its curve.
-    let inside = (12..68).flat_map(|x| (12..38).map(move |y| (x, y)));
+    // Inside the line, down to the open side's band (row 39), and in the
+    // round corners inside its curve.
+    let inside = (12..68).flat_map(|x| (12..40).map(move |y| (x, y)));
     let corners = [(12, 13), (13, 12), (67, 12), (66, 13)];
     for (x, y) in inside.chain(corners) {
         let pixel = rgba.get((y * 80 + x) * 4..(y * 80 + x) * 4 + 3);
@@ -1233,7 +1239,7 @@ fn a_line_round_its_corners_fades_with_no_line_under_the_fill() -> Mapped<()> {
     // over its whole fill, which leaves it 4 steps darker (222.5 for 226.5),
     // and a step more as it is stored.
     let lined = [line.r, line.g, line.b].map(|c| 255.0 * (1.0 + c) / 2.0);
-    for (x, y) in [(10, 20), (69, 20), (40, 10)] {
+    for (x, y) in [(10, 20), (69, 20), (40, 10), (10, 39), (69, 39)] {
         let pixel = rgba.get((y * 80 + x) * 4..(y * 80 + x) * 4 + 3);
         assert!(
             pixel.is_some_and(|pixel| pixel

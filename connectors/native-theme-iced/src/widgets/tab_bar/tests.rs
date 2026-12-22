@@ -1264,3 +1264,44 @@ fn the_focus_line_from_right_to_left() -> TestResult {
     assert!(!near(px(&window, &shot, left - 1.0, row), blue, 2.0));
     Ok(())
 }
+
+/// While a fade draws kde-breeze's selected tab, whose line runs round its
+/// corners, in layers of its own, its label lies over them. With `T` the
+/// label's colour, `F` the tab's fill and `U` what lies under the tab, the
+/// label's darkest pixel stands `c (F - T)` from the fill at the whole
+/// opacity; at half, laid over the half-faded fill, `c (F + U - 2T) / 4`
+/// from it, about half as far for a dark label on a light tab; under the
+/// fill, a quarter as far (`c (U - T) / 4`). The test takes 0.4.
+#[test]
+fn a_fading_selected_tab_keeps_its_label_over_it() -> TestResult {
+    let r = kde();
+    let (mut window, _) = three(&r, 1)?;
+    let (_, tabs) = nodes(&window);
+    let tab = *tabs.get(1).ok_or("no selected tab")?;
+    // Clear of the neighbours, which lie under the tab's sides (and show
+    // through it at half), and of the indicator along its top.
+    let contrast = |window: &Window<'_>, shot: &[u8]| -> Result<u32, String> {
+        let sum = |x: f32, y: f32| -> Result<u32, String> {
+            let pixel = px(window, shot, x, y).ok_or("no pixel")?;
+            Ok(pixel.iter().map(|c| u32::from(*c)).sum())
+        };
+        let fill = sum(tab.x + 8.0, tab.center_y())?;
+        let mut most = 0;
+        for x in (tab.x + 8.0) as u32..(tab.x + tab.width - 8.0) as u32 {
+            for y in (tab.y + 4.0) as u32..(tab.y + tab.height - 4.0) as u32 {
+                most = most.max(fill.saturating_sub(sum(x as f32, y as f32)?));
+            }
+        }
+        Ok(most)
+    };
+    let whole = window.shot(1.0);
+    let whole = contrast(&window, &whole)?;
+    let half = crate::opacity::with_opacity(0.5, || window.shot(1.0));
+    let half = contrast(&window, &half)?;
+    assert!(whole > 0, "no label");
+    assert!(
+        f64::from(half) >= 0.4 * f64::from(whole),
+        "the label {half} from the fill at half, {whole} at the whole opacity"
+    );
+    Ok(())
+}

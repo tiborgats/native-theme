@@ -702,6 +702,36 @@ pub(crate) fn paint_part_at<Renderer: iced_core::Renderer>(
     bounds: Rectangle,
     look: &Look,
 ) {
+    let _ = paint_part_in(renderer, bounds, look, None);
+}
+
+/// [`paint_part`] for a caller that draws what lies over the part in a
+/// layer of its own where this says so. Below an opacity of 1, a line on
+/// some sides that runs round its corners and shares one width is one quad
+/// of fill and line in layers cut to the part less its band along each side
+/// with no line, and that band in the fill alone in a layer cut to it, so
+/// that band is laid over what is under the part once too; each layer is
+/// cut to `clip` as well, as iced cuts a layer to its own bounds alone.
+/// `true` where it drew so: iced draws a later layer over all of an earlier
+/// one's primitives, so what is drawn over the part after it in the layer
+/// it was given would lie under it.
+pub(crate) fn paint_part_layered<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    bounds: Rectangle,
+    look: &Look,
+    clip: Rectangle,
+) -> bool {
+    paint_part_in(renderer, on_pixels(bounds), look, Some(clip))
+}
+
+/// [`paint_part_at`], in layers cut to the `layers` given where
+/// [`paint_part_layered`] says so; whether it drew in them.
+fn paint_part_in<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    bounds: Rectangle,
+    look: &Look,
+    layers: Option<Rectangle>,
+) -> bool {
     // Each radius as iced draws it, held to half the shorter side, so the
     // shadows' cut-out follows the drawn fill.
     let half = bounds.width.min(bounds.height).max(0.0) / 2.0;
@@ -747,15 +777,42 @@ pub(crate) fn paint_part_at<Renderer: iced_core::Renderer>(
                     bottom_left,
                 },
             };
-            renderer.fill_quad(quad(bounds, border), ink(fill));
-            open_sides(renderer, bounds, width, drawn, fill);
-            shadows(renderer, bounds, radii, &inner, Over::default());
-            return;
+            let whole = quad(bounds, border);
+            let Some(clip) = layers else {
+                renderer.fill_quad(whole, ink(fill));
+                for strip in open_strips(bounds, width, drawn) {
+                    renderer.fill_quad(quad(strip, Border::default()), ink(fill));
+                }
+                shadows(renderer, bounds, radii, &inner, Over::default());
+                return false;
+            };
+            // The quad cut to the part less the open sides' bands, and each
+            // band in the fill alone: no pixel has the line under its fill.
+            for cut in lined_cuts(bounds, width, drawn) {
+                if let Some(cut) = cut.intersection(&clip) {
+                    renderer.with_layer(cut, |renderer| renderer.fill_quad(whole, ink(fill)));
+                }
+            }
+            for strip in open_strips(bounds, width, drawn) {
+                if let Some(cut) = strip.intersection(&clip) {
+                    renderer.with_layer(cut, |renderer| {
+                        renderer.fill_quad(quad(strip, Border::default()), ink(fill));
+                    });
+                }
+            }
+            if !inner.is_empty()
+                && let Some(cut) = bounds.intersection(&clip)
+            {
+                renderer.with_layer(cut, |renderer| {
+                    shadows(renderer, bounds, radii, &inner, Over::default());
+                });
+            }
+            return true;
         }
         body(renderer, bounds, radii, [0.0; 4], line);
         body(renderer, bounds, radii, bands.map(|(width, _)| width), fill);
         shadows(renderer, bounds, radii, &inner, Over::default());
-        return;
+        return false;
     }
     if let Some(fill) = fill {
         let insets = if one_shape {
@@ -770,6 +827,7 @@ pub(crate) fn paint_part_at<Renderer: iced_core::Renderer>(
     if let Some(line) = look.line.as_ref().filter(|_| !one_shape) {
         stroke(renderer, bounds, radii, line, 1.0);
     }
+    false
 }
 
 /// The fill `fill` of a part on `bounds` with corners of `radii`, a shape
@@ -806,7 +864,7 @@ fn body<Renderer: iced_core::Renderer>(
 /// left), where they share it and every rounded corner of `radii` (top left
 /// first) lies between two of them: the line is then a quad's own border
 /// all round, its band along a side without a line laid over in the fill
-/// ([`open_sides`]). `None` otherwise.
+/// ([`open_strips`]). `None` otherwise.
 fn one_quad(bands: [(f32, f32); 4], drawn: [bool; 4], radii: [f32; 4]) -> Option<f32> {
     let mut widths = bands
         .iter()
@@ -824,17 +882,11 @@ fn one_quad(bands: [(f32, f32); 4], drawn: [bool; 4], radii: [f32; 4]) -> Option
 }
 
 /// The band `width` wide along each side of `bounds` that `drawn` (top,
-/// right, bottom, left) says has no line, in `fill`, over a quad's border
-/// all round: the top and bottom bands between the sides that have a line,
-/// the left and right between the top and bottom bands, so no two overlap
-/// and no line's own band is covered.
-fn open_sides<Renderer: iced_core::Renderer>(
-    renderer: &mut Renderer,
-    bounds: Rectangle,
-    width: f32,
-    drawn: [bool; 4],
-    fill: Color,
-) {
+/// right, bottom, left) says has no line, laid in the fill over a quad's
+/// border all round: the top and bottom bands between the sides that have
+/// a line, the left and right between the top and bottom bands, so no two
+/// overlap and no line's own band is covered.
+fn open_strips(bounds: Rectangle, width: f32, drawn: [bool; 4]) -> Vec<Rectangle> {
     let [top, right, bottom, left] = drawn;
     let along = |drawn: bool| if drawn { width } else { 0.0 };
     let across = Rectangle {
@@ -873,11 +925,43 @@ fn open_sides<Renderer: iced_core::Renderer>(
         ),
         (left, Rectangle { width, ..down }),
     ];
-    for (drawn, strip) in strips {
-        if !drawn && strip.width > 0.0 && strip.height > 0.0 {
-            renderer.fill_quad(quad(strip, Border::default()), ink(fill));
-        }
-    }
+    strips
+        .into_iter()
+        .filter(|(drawn, strip)| !drawn && strip.width > 0.0 && strip.height > 0.0)
+        .map(|(_, strip)| strip)
+        .collect()
+}
+
+/// The rectangles that cover `bounds` less its [`open_strips`]: `bounds`
+/// in by `width` from each side `drawn` (top, right, bottom, left) says has
+/// no line, and the square `width` large at each end of such a side where
+/// the side it meets has a line, whose line runs on through it.
+fn lined_cuts(bounds: Rectangle, width: f32, drawn: [bool; 4]) -> Vec<Rectangle> {
+    let [top, right, bottom, left] = drawn;
+    let open = |drawn: bool| if drawn { 0.0 } else { width };
+    let inside = Rectangle {
+        x: bounds.x + open(left),
+        y: bounds.y + open(top),
+        width: bounds.width - open(left) - open(right),
+        height: bounds.height - open(top) - open(bottom),
+    };
+    let (near_x, far_x) = (bounds.x, bounds.x + bounds.width - width);
+    let (near_y, far_y) = (bounds.y, bounds.y + bounds.height - width);
+    // Each corner, top left first, and the two sides it joins.
+    let corners = [
+        (near_x, near_y, top, left),
+        (far_x, near_y, top, right),
+        (far_x, far_y, bottom, right),
+        (near_x, far_y, bottom, left),
+    ];
+    let ends = corners
+        .into_iter()
+        .filter(|(_, _, across, down)| across != down)
+        .map(|(x, y, _, _)| Rectangle::new(Point::new(x, y), Size::new(width, width)));
+    std::iter::once(inside)
+        .chain(ends)
+        .filter(|cut| cut.width > 0.0 && cut.height > 0.0)
+        .collect()
 }
 
 /// The stroke `line` of a part on `bounds` with corners of `radii`, over
