@@ -65,6 +65,7 @@ pub struct Table<'a> {
     backdrop: Option<egui::Color32>,
     resizable: Option<bool>,
     id_salt: Option<egui::IdSalt>,
+    across: bool,
 }
 
 impl<'a> Table<'a> {
@@ -77,7 +78,20 @@ impl<'a> Table<'a> {
             backdrop: None,
             resizable: None,
             id_salt: None,
+            across: false,
         }
+    }
+
+    /// Whether the table stands in a `ScrollArea` that scrolls across (`ScrollArea::horizontal`
+    /// or `both`), which egui gives a widget no way to ask. From right to left a table wider
+    /// than its view then overflows it at the right, inside the scroll area's content, where
+    /// scrolling reaches every column, and the scroll area is kept as far from the table's right
+    /// edge as it was, from the pass the table first overflows on at that edge, as Qt's view
+    /// scrolls from its right edge (kde-more.md K246); without it such a table overflows the view
+    /// at the left, which a scroll area cannot reach. Unset, `false`.
+    pub fn in_horizontal_scroll_area(mut self, across: bool) -> Self {
+        self.across = across;
+        self
     }
 
     /// Whether a column that does not say (`Column::resizable`) is resizable, in place of
@@ -132,11 +146,13 @@ impl<'a> Table<'a> {
             backdrop,
             resizable,
             id_salt,
+            across,
         } = self;
         let given = Given {
             striped,
             resizable,
             id_salt,
+            across,
         };
         let atlas =
             ThemeAtlas::from_ctx(ui.ctx()).filter(|atlas| atlas.resolved(ui.ctx()).is_some());
@@ -164,12 +180,14 @@ pub(crate) fn keep_id(ui: &egui::Ui, id_salt: Option<egui::IdSalt>) -> egui::Id 
 #[cfg(all(test, feature = "serde"))]
 pub(crate) use resize::carried;
 
-/// What the application gave a [`Table`] that its builder takes.
+/// What the application gave a [`Table`] that its builder takes, and where it stands.
 #[derive(Clone, Copy)]
 struct Given {
     striped: Option<bool>,
     resizable: Option<bool>,
     id_salt: Option<egui::IdSalt>,
+    /// [`Table::in_horizontal_scroll_area`].
+    across: bool,
 }
 
 impl Given {
@@ -385,7 +403,8 @@ fn show_themed<R>(
         // further right as the last pass left room beyond them, or further left as it lacked
         // room (none known, none lacked), less what the columns grew by since, so that the right
         // edge stays; where they lack room the table overflows the view at the left, as a
-        // table overflows it at the right from left to right
+        // table overflows it at the right from left to right, but in a scroll area that scrolls
+        // across at the right, where scrolling reaches it ([`Table::in_horizontal_scroll_area`])
         let rest_id = keep.with("rest");
         let kept_rest = ctx.data(|d| d.get_temp::<f32>(rest_id)).filter(|_| !turned);
         let rest = grown
@@ -393,6 +412,7 @@ fn show_themed<R>(
                 Some(rest) => rest - grown,
                 None => -grown,
             })
+            .map(|rest| if given.across { rest.max(0.0) } else { rest })
             .filter(|rest| rest.is_finite() && *rest < room.width());
         let mut inside = room;
         if let Some(rest) = rest {
@@ -556,6 +576,23 @@ fn show_themed<R>(
                         d.remove::<f32>(rest_id);
                     }
                 });
+            }
+            // in a scroll area that scrolls across the table overflows at the right: the area
+            // is scrolled by as much as the overflow grew, so that it stays as far from the
+            // table's right edge as it was, by the whole overflow where none was kept
+            if rtl && given.across && free.is_finite() {
+                let over_id = keep.with("over");
+                let over = (-free).max(0.0);
+                let grew = match ctx.data(|d| d.get_temp::<f32>(over_id)).filter(|_| !turned) {
+                    Some(was) => over - was,
+                    None => over,
+                };
+                if grew != 0.0 {
+                    let at_once = egui::style::ScrollAnimation::none();
+                    ui.scroll_with_delta_animation(egui::vec2(-grew, 0.0), at_once);
+                    ctx.request_repaint();
+                }
+                ctx.data_mut(|d| d.insert_temp(over_id, over));
             }
         }
         // the lines between titles over the column lines egui_extras draws after the body

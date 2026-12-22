@@ -221,13 +221,20 @@ the view the focus, unless `.focused(..)` leaves that to the application:
   (K246), the table keeping its width, which goes on where the reading
   direction turns (and with the `serde` feature is saved as egui_extras saves
   its own); the line at rest is the column line alone. A row's fill, its
-  highlight and the grid end at the last column's far edge, which has its line
-  as Breeze's grid does (K256); a column without `clip` is dragged no narrower than its cells used
-  less egui_extras' 8 px a frame, and at rest is at least as wide as they, as
-  egui_extras sizes one from left to right. A table wider than its view keeps
-  its right edge at the view's and overflows it at the left, as it overflows
-  at the right from left to right; a column that takes the room the others
-  leave (`Column::remainder`) gives up what another takes, as egui_extras'.
+  highlight and the grid end at the last column's far edge, which in
+  kde-breeze has its line as Breeze's grid does (K256; the other presets draw
+  none there until their facts state it); a column without `clip` is dragged
+  no narrower than its cells used less egui_extras' 8 px a frame, and at rest
+  is at least as wide as they, as egui_extras sizes one from left to right. A
+  table wider than its view keeps its right edge at the view's and overflows
+  it at the left, as it overflows at the right from left to right; in a
+  `ScrollArea` that scrolls across, which egui gives a widget no way to ask,
+  say so with `Table::in_horizontal_scroll_area(true)`: the table then
+  overflows at the right, where scrolling reaches every column, and the area
+  is kept as far from the table's right edge as it was, starting at it, as
+  Qt's view scrolls from its right edge (K246). A column that takes the room
+  the others leave (`Column::remainder`) gives up what another takes, as
+  egui_extras'. `Look::width` is the view's room in both directions.
   And `Look::each_col(&mut row, count, |row, index| ..)` lays a
   header's or a body row's cells in that order, each with its index in the
   application's order: from right to left (`context.direction`) the first column

@@ -2110,6 +2110,8 @@ struct Setup {
     label: bool,
     /// `TableBuilder::vscroll`.
     vscroll: Option<bool>,
+    /// [`Table::in_horizontal_scroll_area`].
+    across: bool,
 }
 
 /// [`laid`] with `setup`, its widths reset ([`Look::reset`]) where `reset` says so.
@@ -2127,6 +2129,9 @@ fn laid_as(
     let mut table = Table::new(ui);
     if let Some(resizable) = setup.resizable {
         table = table.resizable(resizable);
+    }
+    if setup.across {
+        table = table.in_horizontal_scroll_area(true);
     }
     if let Some(salt) = setup.salt {
         table = table.id_salt(salt);
@@ -2457,6 +2462,122 @@ fn from_right_to_left_a_resting_handle_draws_no_second_line() -> TestResult {
         );
     }
     Ok(())
+}
+
+/// A table of `columns` in `ctx` with `setup`, in a horizontal `ScrollArea` 200 wide at the
+/// window's right edge, scrolled to `offset` in this pass where given: its titles in the
+/// application's order and the scroll area's view.
+fn scrolled_across(
+    ctx: &egui::Context,
+    columns: [tables::Column; 2],
+    setup: Setup,
+    offset: Option<f32>,
+) -> ([egui::Rect; 2], egui::Rect) {
+    scrolled_with(ctx, columns, setup, offset, idle())
+}
+
+/// [`scrolled_across`] in a pass with `input`.
+fn scrolled_with(
+    ctx: &egui::Context,
+    columns: [tables::Column; 2],
+    setup: Setup,
+    offset: Option<f32>,
+    input: egui::RawInput,
+) -> ([egui::Rect; 2], egui::Rect) {
+    let mut out = ([egui::Rect::NOTHING; 2], egui::Rect::NOTHING);
+    let _ = pass(ctx, input, |ui| {
+        let room = ui.available_rect_before_wrap();
+        let at = egui::Rect::from_x_y_ranges(room.right() - 200.0..=room.right(), room.y_range());
+        ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
+            let mut area = egui::ScrollArea::horizontal().id_salt("across");
+            if let Some(offset) = offset {
+                area = area.horizontal_scroll_offset(offset);
+            }
+            let shown = area.show(ui, |ui| laid_as(ui, columns, setup, false).0);
+            out = (shown.inner, shown.inner_rect);
+        });
+    });
+    out
+}
+
+/// From right to left a table wider than the view of the horizontal `ScrollArea` it stands in
+/// ([`Table::in_horizontal_scroll_area`]) shows its first column at the view's right edge, where a
+/// table that fits stands, and scrolled to the area's start its last column at the view's left
+/// edge, where a table that fits begins from left to right: every column is reached. Without it
+/// the overflow at the left is reached at no offset (review E should-fix 4).
+#[test]
+fn from_right_to_left_a_table_in_a_horizontal_scroll_area_is_reached_whole() {
+    use native_theme_egui::native_theme::Direction;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let started =
+        |direction: Direction| installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+    let wide = [tables::Column::initial(150.0); 2];
+    let narrow = [tables::Column::initial(50.0); 2];
+    let across = Setup {
+        across: true,
+        ..Setup::default()
+    };
+    let settle = |ctx: &egui::Context, columns, setup| {
+        let mut out = scrolled_across(ctx, columns, setup, None);
+        for _ in 0..5 {
+            out = scrolled_across(ctx, columns, setup, None);
+        }
+        out
+    };
+    let (fits, _) = settle(&started(Direction::Rtl), narrow, across);
+    let (fits_ltr, _) = settle(&started(Direction::Ltr), narrow, across);
+    let ctx = started(Direction::Rtl);
+    let (titles, view) = settle(&ctx, wide, across);
+    assert!(
+        titles[1].left() < view.left(),
+        "it overflows: {titles:?} {view:?}"
+    );
+    assert_eq!(
+        titles[0].right(),
+        fits[0].right(),
+        "the first column in view"
+    );
+    // a column widened by its handle: the area follows, the first column stays in view
+    let held = [tables::Column::initial(150.0).resizable(true); 2];
+    let ctx = started(Direction::Rtl);
+    let (titles, _) = settle(&ctx, held, across);
+    let line = first_handle(titles);
+    let drag = |input| scrolled_with(&ctx, held, across, None, input).0;
+    let _ = drag(moved(line));
+    let _ = drag(pointer(line, true));
+    for step in [1.0, 2.0, 3.0] {
+        let _ = drag(moved(line + egui::vec2(-10.0 * step / 3.0, 0.0)));
+    }
+    let _ = drag(pointer(line + egui::vec2(-10.0, 0.0), false));
+    let (widened, _) = settle(&ctx, held, across);
+    assert_eq!(widened[0].width(), titles[0].width() + 10.0, "widened");
+    assert_eq!(
+        widened[0].right(),
+        fits[0].right(),
+        "the first column in view"
+    );
+    // the offset given in one pass shows in the next
+    let _ = scrolled_across(&ctx, held, across, Some(0.0));
+    let (titles, _) = scrolled_across(&ctx, held, across, Some(0.0));
+    assert_eq!(
+        titles[1].left(),
+        fits_ltr[0].left(),
+        "the last column reached"
+    );
+    // overflowing at the left, out of the scroll area's reach
+    let ctx = started(Direction::Rtl);
+    let _ = settle(&ctx, wide, Setup::default());
+    for offset in [0.0, 10_000.0] {
+        let mut out = scrolled_across(&ctx, wide, Setup::default(), Some(offset));
+        for _ in 0..2 {
+            out = scrolled_across(&ctx, wide, Setup::default(), Some(offset));
+        }
+        let (titles, view) = out;
+        assert!(
+            titles[1].left() < view.left(),
+            "{offset}: {titles:?} {view:?}"
+        );
+    }
 }
 
 /// From right to left a table without a header stands at the view's right edge as one with a
