@@ -260,7 +260,7 @@ impl TabLook {
                 border,
                 border_widths,
                 radius: if selected.stated.contains(PartStated::CORNERS) {
-                    radius(&selected, "tab.tab(SELECTED).corners")?
+                    top_radius(&selected, "tab.tab(SELECTED).corners")?
                 } else {
                     TAB_RADIUS
                 },
@@ -319,8 +319,9 @@ impl TabLook {
     /// tab at its focused state, that it draws other than a 0.8.0 theme `r`
     /// states, at their homes: the tab's own ring where the theme states one
     /// (`tab.tab(FOCUSED).focus`), else the global one
-    /// ([`part_focus`](super::part_focus)). The ring is an inset shadow,
-    /// against the tab's edge and inside it, in the tab's own corners: so
+    /// ([`part_focus`](super::part_focus)). The ring is a band over the
+    /// tab's fills, against the tab's edge and inside it, in the tab's own
+    /// corners: so
     /// stated `corners` are not drawn, nor an `offset` other than minus the
     /// stroke's width, the one that puts the stroke's band against the edge
     /// inside the tab (0.8.0 spec §2, `FocusIndicator`). An indicator the tab
@@ -363,6 +364,23 @@ impl TabLook {
 /// gpui-component's square corners for its default variant, `TabVariant::Tab`
 /// (gpui-component 0.10.0 tab/tab.rs:410-419, `TabVariant::radius`).
 const TAB_RADIUS: f32 = 0.;
+
+/// The radius of a selected tab's two upper corners, the ones the bar rounds:
+/// one radius for every corner, or the two upper ones alike over two square
+/// lower ones, a tab open to its page (kde-breeze's, kde-more.md K249);
+/// [`Unmapped`](crate::Unmapped) at `home` for any other corners.
+fn top_radius(part: &native_theme::PartStyle, home: &'static str) -> Mapped<f32> {
+    use native_theme::CornerRadius;
+    match part.corners.radius {
+        CornerRadius::PerCorner {
+            top_left,
+            top_right,
+            bottom_right,
+            bottom_left,
+        } if top_left == top_right && bottom_right == 0.0 && bottom_left == 0.0 => Ok(top_left),
+        _ => radius(part, home),
+    }
+}
 
 /// The selected tab's outline of a 0.8.0 theme, as its colour and width on
 /// each side, top, right, bottom, left: the stroke of `tab.tab(SELECTED)`
@@ -562,10 +580,10 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// through [`on_click`](Self::on_click), and the focus goes with it,
 /// stopping at the ends, as QTabBar's Left and Right do. The tab that has it
 /// shows the theme's focus ring
-/// (`focus_ring.stroke`'s colour and width) as an inset shadow
-/// inside its edge, as wide as the ring, and a 0.8.0 theme's second ring
+/// (`focus_ring.stroke`'s colour and width) as a band inside its edge, over
+/// its fills, as wide as the ring, and a 0.8.0 theme's second ring
 /// (`focus_ring.inner_stroke`) as a band inward from it; its offset and its
-/// corners are the inset's ([`TabLook::ring_unmapped`]). Where the theme says the
+/// corners are the band's ([`TabLook::ring_unmapped`]). Where the theme says the
 /// platform shows its ring for keyboard focus only (`focus_ring.trigger` is
 /// `FocusTrigger::KeyboardOnly`: kde-breeze, windows-11, material-3) or states
 /// no trigger (adwaita, the macOS presets: the tab's own is
@@ -925,11 +943,6 @@ impl RenderOnce for TabBar {
             // A selected tab that curves out at its feet has no bottom edge,
             // so nothing is inset from its bottom side.
             let curves_out = is_selected && outward.is_some();
-            let bottom = if curves_out {
-                px(0.)
-            } else {
-                look.border_width
-            };
             let recorded = selected_bounds.clone();
             let line = lines.get(ix).copied().flatten();
             let label_box = super::underline::TextBox::default();
@@ -937,6 +950,7 @@ impl RenderOnce for TabBar {
             // curves out clears its bottom.
             let [top, right, edge, left] = look.border_sides.unwrap_or([look.border_width; 4]);
             let under = if curves_out { px(0.) } else { edge };
+            let bottom = under;
             // A stated padding is counted from the tab's edge, as a tab at
             // rest has no line, so the outline lies inside it and makes no
             // tab larger (kde-more.md K182); an unstated one is `own`, inside
@@ -968,25 +982,25 @@ impl RenderOnce for TabBar {
                                 frame
                                     .fading(fading.clone())
                                     .absolute()
-                                    .top(edge(look.border_width))
-                                    .left(edge(look.border_width))
-                                    .right(edge(look.border_width))
+                                    .top(edge(top))
+                                    .left(edge(left))
+                                    .right(edge(right))
                                     .bottom(edge(bottom))
                             },
                         )
                     };
                     if is_selected {
-                        let frame = (!curves_out && look.border_sides.is_none())
+                        let frame = (!curves_out)
                             .then(|| selected_frame(r, chosen, look.radius))
                             .flatten();
                         let tab = match frame {
                             Some(frame) => tab.border_color(transparent_black()).child(
                                 frame
                                     .absolute()
-                                    .top(edge(look.border_width))
-                                    .left(edge(look.border_width))
-                                    .right(edge(look.border_width))
-                                    .bottom(edge(look.border_width)),
+                                    .top(edge(top))
+                                    .left(edge(left))
+                                    .right(edge(right))
+                                    .bottom(edge(bottom)),
                             ),
                             None => tab
                                 .bg(look.active)
@@ -1070,14 +1084,12 @@ impl RenderOnce for TabBar {
                 })
                 // While the tab has the focus (where the theme says keyboard
                 // only, a focus that followed a key, `focus_followed_key`): the
-                // theme's ring as an inset shadow, inside the tab, its spread
-                // the ring's width; the second ring, where the theme states
-                // one, a band of its width inward from the first, as
-                // `FocusRing::draw` lays it, its corners the shadow's inner
-                // ones (gpui-pre 0.3.12 `src/window.rs`,
-                // `paint_inset_shadows`: the tab's less the spread, floored
-                // at 0). The offset and the corners are the inset's
-                // (`TabLook::ring_unmapped`).
+                // theme's ring as a band of its width inside the tab, in the
+                // tab's corners, drawn over the tab's fills; the second ring,
+                // where the theme states one, a band of its width inward from
+                // the first, as `FocusRing::draw` lays it, its corners the
+                // first's less its width, floored at 0. The offset and the
+                // corners are the band's (`TabLook::ring_unmapped`).
                 .when_some(
                     if is_selected {
                         selected_ring
@@ -1085,35 +1097,37 @@ impl RenderOnce for TabBar {
                         idle_ring
                     },
                     |tab, ring| {
+                        let edges = [top, right, bottom, left].map(f32::from);
+                        let top_radius = if is_selected {
+                            f32::from(look.radius)
+                        } else {
+                            0.
+                        };
+                        let radii = [top_radius, top_radius, 0., 0.];
+                        let outer = (focused == Some(ix)).then(|| {
+                            super::band(
+                                edges,
+                                0.,
+                                Some(super::FOCUS_RING_SELECTOR),
+                                &super::ring_band(radii, ring.width, ring.color),
+                            )
+                        });
                         let inner =
                             ring.inner
                                 .filter(|_| focused == Some(ix))
                                 .map(|(color, width)| {
-                                    let top = if is_selected {
-                                        f32::from(look.radius)
-                                    } else {
-                                        0.
-                                    };
-                                    let radii =
-                                        [top, top, 0., 0.].map(|r| (r - ring.width).max(0.));
-                                    let edge = f32::from(look.border_width);
                                     super::band(
-                                        [edge, edge, f32::from(bottom), edge],
+                                        edges,
                                         -ring.width,
                                         Some(super::FOCUS_RING_INNER_SELECTOR),
-                                        &super::ring_band(radii, width, color),
+                                        &super::ring_band(
+                                            radii.map(|r| (r - ring.width).max(0.)),
+                                            width,
+                                            color,
+                                        ),
                                     )
                                 });
-                        tab.focus(move |style| {
-                            style.shadow(vec![gpui::BoxShadow {
-                                color: ring.color,
-                                offset: point(px(0.), px(0.)),
-                                blur_radius: px(0.),
-                                spread_radius: px(ring.width),
-                                inset: true,
-                            }])
-                        })
-                        .children(inner)
+                        tab.children(outer).children(inner)
                     },
                 )
                 // Right to left, the last tab, the leftmost, takes the free

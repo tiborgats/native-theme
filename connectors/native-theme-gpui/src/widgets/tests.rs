@@ -873,27 +873,46 @@ fn a_tab_bar_paints_tab_theme() -> crate::Mapped<()> {
             "{preset:?}"
         );
         assert_eq!(look.active_text, active_text, "{preset:?}");
-        let (border, width) = match (
+        // One line all round, or, as kde-breeze's tab open to its page
+        // (K249), a line of one colour on some sides, the widest side's
+        // width the line's.
+        let (border, width, sides) = match (
             selected.stated.contains(PartStated::STROKE),
             selected.stroke.prevailing(),
         ) {
             (true, Stroke::Uniform { width, .. }) => (
                 stroke_color(&selected, "tab.tab(SELECTED).stroke.color")?,
                 width,
+                None,
             ),
-            _ => (gpui::transparent_black(), 0.),
+            (true, Stroke::Complex(_)) => {
+                let (color, widths) =
+                    crate::control_line(&selected, "tab.tab(SELECTED).stroke.color")?;
+                let widest = widths.into_iter().fold(0., f32::max);
+                let even = widths.iter().all(|&w| w == widest);
+                (color, widest, (!even).then(|| widths.map(px)))
+            }
+            _ => (gpui::transparent_black(), 0., None),
         };
         assert_eq!(look.border, border, "{preset:?}");
         assert_eq!(look.border_width, px(width), "{preset:?}");
-        assert_eq!(
-            look.radius,
-            if selected.stated.contains(PartStated::CORNERS) {
-                px(radius(&selected, "tab.tab(SELECTED).corners")?)
-            } else {
-                px(0.)
-            },
-            "{preset:?}"
-        );
+        assert_eq!(look.border_sides, sides, "{preset:?}");
+        // One radius for every corner, or the two upper corners' over two
+        // square ones (K249): the bar rounds the upper corners alone.
+        let corners = if !selected.stated.contains(PartStated::CORNERS) {
+            0.
+        } else if let native_theme::CornerRadius::PerCorner {
+            top_left,
+            bottom_right: 0.,
+            bottom_left: 0.,
+            ..
+        } = selected.corners.radius
+        {
+            top_left
+        } else {
+            radius(&selected, "tab.tab(SELECTED).corners")?
+        };
+        assert_eq!(look.radius, px(corners), "{preset:?}");
         assert_eq!(Some(look.min_width), tab.min_size[0].map(px), "{preset:?}");
         assert_eq!(Some(look.min_height), tab.min_size[1].map(px), "{preset:?}");
         if let Some(gap) = t.item_gap {
@@ -5006,7 +5025,6 @@ fn edited_tab_window(
 /// `edit` is applied: kde-breeze's tab states a line under its label
 /// (kde-more.md K164), which the tab bar does not draw, and the ring's tests
 /// need a ring.
-#[cfg(feature = "gpui-fast")]
 fn ringed_tab_window(
     cx: &mut TestAppContext,
     selected: usize,
@@ -5081,70 +5099,68 @@ fn a_click_focuses_the_tab_and_the_keys_move_it(cx: &mut TestAppContext) {
     );
 }
 
-/// The shadows the last frame painted over the bar `bar`.
-#[cfg(feature = "gpui-fast")]
-fn shadows_over(cx: &mut VisualTestContext, bar: Bounds<Pixels>) -> Vec<gpui::Shadow> {
+/// The bands in `color` the last frame painted over the bar `bar`: a tab's
+/// focus ring, a border of that colour round a box with no fill.
+fn rings_over(
+    cx: &mut VisualTestContext,
+    bar: Bounds<Pixels>,
+    color: gpui::Hsla,
+) -> Vec<gpui::Quad> {
     cx.update(|window, _| {
         let bar = bar.scale(window.scale_factor());
-        window
-            .painted_scene()
-            .shadows
-            .iter()
-            .filter(|s| s.bounds.intersects(&bar))
-            .cloned()
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| {
+                q.bounds.intersects(&bar)
+                    && q.border_color == color
+                    && q.border_widths.top.0 > 0.
+                    && q.background.is_transparent()
+            })
             .collect()
     })
 }
 
+/// kde-breeze's global focus ring, which [`ringed_tab_window`] gives the
+/// tabs.
+fn breeze_global_ring() -> Option<FocusRing> {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    FocusRing::of(&r).ok().flatten()
+}
+
 /// T4 (b'): no tab draws a ring at rest; the tab the keyboard focuses draws
-/// the theme's, one inset shadow in `focus_ring.stroke`'s colour whose
-/// spread is its width, inside the tab; a click on another tab moves the
-/// focus to it, and under kde-breeze, which says keyboard only, no tab draws
-/// a ring after it (D4). It reads the painted shadows, which GPUI Fast's
-/// scene holds.
-#[cfg(feature = "gpui-fast")]
+/// the theme's, one band in `focus_ring.stroke`'s colour as wide as the
+/// ring, inside the tab; a click on another tab moves the focus to it, and
+/// under kde-breeze, which says keyboard only, no tab draws a ring after it
+/// (D4).
 #[gpui::test]
 fn the_keyboard_focused_tab_draws_the_ring_inside(cx: &mut TestAppContext) {
-    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let global = breeze_global_ring();
+    assert!(global.is_some(), "kde-breeze states a ring");
+    let Some(global) = global else {
+        return;
+    };
     let activated: Rc<RefCell<Vec<usize>>> = Rc::default();
     let cx = ringed_tab_window(cx, 0, activated.clone(), |_| {});
     let bar = bounds(cx, "native-tab-bar");
-    let painted = shadows_over(cx, bar);
+    let painted = rings_over(cx, bar, global.color);
     assert!(painted.is_empty(), "no ring at rest: {painted:?}");
 
     focus_next(cx);
     cx.simulate_keystrokes("right");
     redraw(cx);
     let tab = bounds(cx, "tab1");
-    let painted = shadows_over(cx, bar);
-    let [ring] = painted.as_slice() else {
-        panic!("one ring on the focused tab: {painted:?}");
-    };
+    let painted = rings_over(cx, bar, global.color);
+    assert_eq!(painted.len(), 1, "one ring on the focused tab: {painted:?}");
     let scale = cx.update(|window, _| window.scale_factor());
-    let want = tab.scale(scale);
-    assert!(ring.inset.as_bool(), "inset");
-    let global = FocusRing::of(&r).ok().flatten();
-    assert_eq!(Some(ring.color), global.map(|g| g.color));
-    assert!(
-        ring.bounds.contains(&want.center()) && ring.bounds.size == want.size,
-        "on the focused tab: {:?}, tab {want:?}",
-        ring.bounds
-    );
-    let Some(spread) = global.map(|g| g.width * scale) else {
-        return;
-    };
-    let e = ring.bounds;
-    let hole = ring.shape_bounds;
-    assert_eq!(
-        [
-            hole.origin.x.0 - e.origin.x.0,
-            hole.origin.y.0 - e.origin.y.0,
-            e.bottom_right().x.0 - hole.bottom_right().x.0,
-            e.bottom_right().y.0 - hole.bottom_right().y.0,
-        ],
-        [spread; 4],
-        "spread by the ring's width"
-    );
+    for ring in painted {
+        assert_eq!(ring.bounds, tab.scale(scale), "on the focused tab's edge");
+        let w = ring.border_widths;
+        assert_eq!(
+            [w.top.0, w.right.0, w.bottom.0, w.left.0],
+            [global.width * scale; 4],
+            "as wide as the ring"
+        );
+    }
 
     // Tab 2 runs past the bar's right edge: the click lands on its visible
     // part.
@@ -5157,7 +5173,7 @@ fn the_keyboard_focused_tab_draws_the_ring_inside(cx: &mut TestAppContext) {
         [2],
         "Right moved the focus alone, as an unselected tab shows it; the click selected tab 2"
     );
-    let painted = shadows_over(cx, bar);
+    let painted = rings_over(cx, bar, global.color);
     assert!(
         painted.is_empty(),
         "no ring after the click, keyboard only: {painted:?}"
@@ -5169,18 +5185,108 @@ fn the_keyboard_focused_tab_draws_the_ring_inside(cx: &mut TestAppContext) {
     );
 }
 
+/// Under adwaita, whose selected tab has an opaque fill and whose tabs draw a
+/// ring, the ring of the focused tab is painted after the tab's fill, so the
+/// fill does not cover it: on the selected tab and on an unselected one.
+#[gpui::test]
+fn a_focused_tabs_ring_is_painted_over_its_fill(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let ring_color = |at: WidgetState| {
+        let tab = r.tab.tab(at | WidgetState::FOCUS_VISIBLE);
+        crate::widgets::part_focus(&r, &tab, crate::widgets::RingHomes::TAB)
+            .and_then(|(f, homes)| FocusRing::indicator(f, &homes).ok().flatten())
+            .map(|ring| ring.color)
+    };
+    let rings = (
+        ring_color(WidgetState::SELECTED),
+        ring_color(WidgetState::NONE),
+    );
+    assert!(
+        rings.0.is_some() && rings.1.is_some(),
+        "adwaita's tabs state a ring"
+    );
+    let (Some(selected_ring), Some(idle_ring)) = rings else {
+        return;
+    };
+    let look = TabLook::of(&r);
+    assert!(look.is_ok(), "adwaita's tab look: {look:?}");
+    let Ok(look) = look else {
+        return;
+    };
+    let cx = window_with_resolved(
+        cx,
+        Preset::Adwaita,
+        ThemeContext::light(),
+        |_| {},
+        Box::new(|_, _| {
+            TabBar::new("t")
+                .w_full()
+                .children(TAB_NAMES.map(|name| Tab::new(name).debug_selector(|| name.into())))
+                .selected_index(0)
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    // Right then Left: tab 0, the selected one, focused by a key.
+    focus_next(cx);
+    cx.simulate_keystrokes("right");
+    redraw(cx);
+    cx.simulate_keystrokes("left");
+    redraw(cx);
+    for (name, ring, key) in [
+        ("tab0", selected_ring, None),
+        ("tab1", idle_ring, Some("right")),
+    ] {
+        if let Some(key) = key {
+            cx.simulate_keystrokes(key);
+            redraw(cx);
+        }
+        let scale = cx.update(|window, _| window.scale_factor());
+        let tab = bounds(cx, name).scale(scale);
+        // The draw order: by the quads' `order`, as `scene_quads` is not in
+        // paint order on GPUI Fast, and among equal orders as listed, as
+        // official GPUI lists them painted.
+        let mut quads = cx.update(|window, _| scene_quads(window));
+        quads.sort_by_key(|q| q.order);
+        let ring_at = quads.iter().position(|q| {
+            q.bounds == tab && q.border_color == ring && q.background.is_transparent()
+        });
+        assert!(ring_at.is_some(), "{name}: the ring is drawn");
+        let fills: Vec<_> = quads
+            .iter()
+            .enumerate()
+            .filter(|(_, q)| {
+                q.bounds.intersects(&tab)
+                    && q.bounds.size.width.0 * 2. > tab.size.width.0
+                    && q.background.as_solid().is_some_and(|c| c.a > 0.)
+                    && q.background.as_solid() != Some(look.bar)
+            })
+            .map(|(at, _)| at)
+            .collect();
+        if name == "tab0" {
+            assert!(!fills.is_empty(), "the selected tab's fill is drawn");
+        }
+        assert!(
+            fills.iter().all(|&at| Some(at) < ring_at),
+            "{name}: the ring at {ring_at:?} after every fill, at {fills:?}"
+        );
+    }
+}
+
 /// D4: under kde-breeze, which says keyboard only, the tab the program
 /// focuses with no key before draws no ring; an arrow key's move rings the
 /// tab it reaches, and a mouse move leaves that ring. With
 /// `focus_ring.trigger` set to `Always`, the same focus rings the selected
 /// tab, and a click on another tab focuses and rings that one.
-#[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn a_tab_focused_without_a_key_draws_no_ring_where_the_theme_says_keyboard_only(
     cx: &mut TestAppContext,
 ) {
+    let Some(color) = breeze_global_ring().map(|g| g.color) else {
+        return;
+    };
     let one_ring_on = |cx: &mut VisualTestContext, bar: Bounds<Pixels>, name: &'static str| {
-        let painted = shadows_over(cx, bar);
+        let painted = rings_over(cx, bar, color);
         let scale = cx.update(|window, _| window.scale_factor());
         let tab = bounds(cx, name).scale(scale);
         painted.len() == 1 && painted.iter().all(|s| s.bounds.contains(&tab.center()))
@@ -5190,7 +5296,7 @@ fn a_tab_focused_without_a_key_draws_no_ring_where_the_theme_says_keyboard_only(
     let bar = bounds(cx, "native-tab-bar");
     focus_next(cx);
     redraw(cx);
-    let painted = shadows_over(cx, bar);
+    let painted = rings_over(cx, bar, color);
     assert!(painted.is_empty(), "no ring without a key: {painted:?}");
     cx.simulate_keystrokes("right");
     redraw(cx);
@@ -7830,7 +7936,6 @@ fn a_focused_tab_draws_the_second_ring_inward_from_the_first(cx: &mut TestAppCon
 /// focus that followed a key press only (gpui-component 0.10.0
 /// tab/tab.rs:965, `focus_visible`): the tab the program focuses with no key
 /// draws no ring, and an arrow key's move rings the tab it reaches.
-#[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn a_tab_ring_with_no_trigger_stated_rings_a_keyboard_focus_only(cx: &mut TestAppContext) {
     let r = with_own_tab_ring(own_ring());
@@ -7857,13 +7962,13 @@ fn a_tab_ring_with_no_trigger_stated_rings_a_keyboard_focus_only(cx: &mut TestAp
     let bar = bounds(cx, "native-tab-bar");
     focus_next(cx);
     redraw(cx);
-    let painted = shadows_over(cx, bar);
+    let painted = rings_over(cx, bar, crate::hsla(OUTER));
     assert!(painted.is_empty(), "no ring without a key: {painted:?}");
     cx.simulate_keystrokes("right");
     redraw(cx);
     let scale = cx.update(|window, _| window.scale_factor());
     let tab = bounds(cx, "tab1").scale(scale);
-    let painted = shadows_over(cx, bar);
+    let painted = rings_over(cx, bar, crate::hsla(OUTER));
     assert!(
         painted.len() == 1
             && painted

@@ -5173,10 +5173,24 @@ fn the_tab_rows_draw_what_tab_states(cx: &mut TestAppContext) {
                 (
                     drawn_fill(&selected),
                     drawn_fill(&r.tab.tab(WidgetState::NONE)),
-                    // An outline shows where it has a width and a colour.
-                    stroke_color_of(&selected).filter(|c| {
-                        !c.is_transparent() && stroke_width_of(&selected).is_some_and(|w| w > 0.)
-                    }),
+                    // An outline shows where it has a width and a colour; on
+                    // a tab open to its page (K249) its top side's.
+                    stroke_color_of(&selected)
+                        .filter(|c| {
+                            !c.is_transparent()
+                                && stroke_width_of(&selected).is_some_and(|w| w > 0.)
+                        })
+                        .or(match &selected.stroke {
+                            native_theme::Stroke::Complex(sides) if sides.top.width > 0. => {
+                                match sides.top.paint {
+                                    native_theme::Paint::Solid(c) => {
+                                        Some(native_theme_gpui::to_hsla(c))
+                                    }
+                                    _ => None,
+                                }
+                            }
+                            _ => None,
+                        }),
                     r.tab.indicator(WidgetState::SELECTED).min_size[1],
                 )
             })

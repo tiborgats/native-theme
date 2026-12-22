@@ -223,12 +223,11 @@ fn no_frame_shows_a_focused_tab_without_its_line(cx: &mut TestAppContext) {
                 );
                 settle(cx);
             }
-            // The scene's shadows are read in the GPUI Fast form alone.
-            #[cfg(feature = "gpui-fast")]
-            {
-                let bar = bounds(cx, "native-tab-bar");
-                assert!(shadows_over(cx, bar).is_empty(), "no ring");
-            }
+            assert!(
+                cx.debug_bounds(crate::widgets::FOCUS_RING_SELECTOR)
+                    .is_none(),
+                "{key}: no ring"
+            );
         }
     }
 }
@@ -258,8 +257,8 @@ fn an_unselected_focused_tab_draws_no_line_and_no_ring(cx: &mut TestAppContext) 
         );
         redraw(cx);
         redraw(cx);
+        cx.simulate_keystrokes("tab");
         focus_next(cx);
-        cx.simulate_keystrokes("right");
         redraw(cx);
         settle(cx);
         assert!(
@@ -267,18 +266,18 @@ fn an_unselected_focused_tab_draws_no_line_and_no_ring(cx: &mut TestAppContext) 
             "the line under the selected tab"
         );
         *selected.borrow_mut() = 1;
+        cx.update(|window, _| window.refresh());
         redraw(cx);
         settle(cx);
         assert!(
             cx.debug_bounds(TAB_FOCUS_UNDERLINE_SELECTOR).is_none(),
             "no line under a tab that is not selected"
         );
-        // The scene's shadows are read in the GPUI Fast form alone.
-        #[cfg(feature = "gpui-fast")]
-        {
-            let bar = bounds(cx, "native-tab-bar");
-            assert!(shadows_over(cx, bar).is_empty(), "no ring");
-        }
+        assert!(
+            cx.debug_bounds(crate::widgets::FOCUS_RING_SELECTOR)
+                .is_none(),
+            "no ring"
+        );
     }
 }
 

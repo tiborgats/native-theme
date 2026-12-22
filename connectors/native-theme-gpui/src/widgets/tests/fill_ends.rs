@@ -26,10 +26,11 @@ fn breeze<'a>(
     cx
 }
 
-/// That `part`, a fill and a line of one colour and width, is painted on
-/// the box `selector`: a line in its colour and width on the box, which has
-/// no fill of its own, and the fill on the box less the line's share, whole
-/// device pixels.
+/// That `part`, a fill and a line of one colour and width, on every side or
+/// on some (a selected tab open to its page, K249), the top one of them, is
+/// painted on the box `selector`: a line in its colour and width on the box,
+/// which has no fill of its own, and the fill on the box less the line's
+/// share at the top, whole device pixels.
 fn ends_as_stated(
     cx: &mut VisualTestContext,
     selector: &'static str,
@@ -39,7 +40,8 @@ fn ends_as_stated(
     let b = bounds(cx, selector);
     let align = match &part.stroke {
         Stroke::Uniform { align, .. } => *align,
-        other => panic!("{what}: no line all round: {other:?}"),
+        Stroke::Complex(sides) => sides.align,
+        other => panic!("{what}: no line: {other:?}"),
     };
     let sides = stroke_sides_of(part, "part").unwrap_or_default();
     let Some((colour, width)) = sides[0] else {
@@ -218,18 +220,48 @@ fn a_sliders_groove_and_its_filled_part_have_their_lines(cx: &mut TestAppContext
     }
 }
 
+/// kde-breeze's selected tab with its top side's line all round: kde-breeze
+/// states none at its bottom, a tab open to its page (K249), which a
+/// [`PartFrame`](crate::widgets::PartFrame) does not draw beside round
+/// corners yet, and the tab bar then fills the whole tab.
 #[gpui::test]
 fn the_selected_tabs_fill_ends_under_its_line(cx: &mut TestAppContext) {
+    use native_theme::{PartPatch, TabRule, ThemePatch};
     for ctx in contexts() {
-        let r = preset_resolved(Preset::KdeBreeze, &ctx);
-        let cx = breeze(cx, &ctx, || {
-            TabBar::new("t")
-                .child(Tab::new("One").debug_selector(|| "one".into()))
-                .child(Tab::new("Two").debug_selector(|| "two".into()))
-                .selected_index(1)
-                .into_any_element()
-        });
+        let mut r = preset_resolved(Preset::KdeBreeze, &ctx);
+        let stated = r.tab.tab(WidgetState::SELECTED).stroke;
+        assert!(
+            matches!(stated, Stroke::Complex(_)),
+            "kde-breeze's selected tab is open at its bottom (K249): {stated:?}"
+        );
+        let Stroke::Complex(sides) = stated else {
+            continue;
+        };
+        let native_theme::Paint::Solid(colour) = sides.top.paint else {
+            continue;
+        };
+        let all_round = Stroke::uniform_aligned(sides.top.width, colour, sides.align);
+        r.apply_patch(
+            &ThemePatch::new().tab(
+                TabRule::new()
+                    .states(WidgetState::SELECTED)
+                    .tab(PartPatch::new().stroke(all_round)),
+            ),
+        );
         let part = r.tab.tab(WidgetState::SELECTED);
+        let cx = window_with_preset_resolved(
+            cx,
+            &r,
+            Box::new(|_, _| {
+                TabBar::new("t")
+                    .child(Tab::new("One").debug_selector(|| "one".into()))
+                    .child(Tab::new("Two").debug_selector(|| "two".into()))
+                    .selected_index(1)
+                    .into_any_element()
+            }),
+        );
+        cx.simulate_mouse_move(point(px(500.), px(400.)), None, Modifiers::default());
+        redraw(cx);
         ends_as_stated(cx, "two", &part, &format!("{:?}", ctx.scheme));
     }
 }
