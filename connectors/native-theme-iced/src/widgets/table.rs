@@ -1560,9 +1560,9 @@ where
                 .as_widget()
                 .draw(child, renderer, theme, style, area, cursor, viewport);
         }
-        if let Some(strip) = self
-            .strip(layout)
-            .and_then(|strip| strip.intersection(viewport))
+        let whole = self.strip(layout);
+        if let Some((whole, strip)) =
+            whole.and_then(|whole| Some((whole, whole.intersection(viewport)?)))
         {
             // As the last frame's update saw the pointer, whose state the
             // fades are at.
@@ -1574,10 +1574,12 @@ where
             let scrolled = state.scrolled;
             let clip = moved(strip, Vector::new(scrolled, 0.0));
             let frame = moved(frame, Vector::new(scrolled, 0.0));
+            let whole = moved(whole, Vector::new(scrolled, 0.0));
             let moved = cursor.position().map_or(cursor, |p| {
                 mouse::Cursor::Available(Point::new(p.x + scrolled, p.y))
             });
-            let rest = self.rest(layout, clip);
+            // The rest of the whole strip, not of the part shown.
+            let rest = self.rest(layout, whole);
             renderer.with_layer(strip, |renderer| {
                 renderer.with_translation(Vector::new(-scrolled, 0.0), |renderer| {
                     if let Some(rest) = rest {

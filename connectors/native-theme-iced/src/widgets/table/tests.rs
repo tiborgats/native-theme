@@ -139,10 +139,15 @@ fn release() -> Event {
 
 /// The window drawn at scale 1 over white with the pointer at `cursor`.
 fn shot_at(window: &mut Window<'_>, cursor: mouse::Cursor) -> Vec<u8> {
+    let viewport = Rectangle::with_size(window.size);
+    shot_in(window, cursor, viewport)
+}
+
+/// [`shot_at`], the widgets told that `viewport` is what is shown of them.
+fn shot_in(window: &mut Window<'_>, cursor: mouse::Cursor, viewport: Rectangle) -> Vec<u8> {
     use iced::advanced::renderer::Headless as _;
     use iced_core::Renderer as _;
-    let viewport = Rectangle::with_size(window.size);
-    window.renderer.reset(viewport);
+    window.renderer.reset(Rectangle::with_size(window.size));
     window.element.as_widget().draw(
         &window.tree,
         &mut window.renderer,
@@ -1466,6 +1471,53 @@ fn rows_and_grid_end_at_the_columns_both_ways() -> TestResult {
             );
         }
         assert!(table.contains(Point::new(view.x, below)));
+    }
+    Ok(())
+}
+
+/// The headers' rest does not hang on how much of the table is shown: a
+/// kde-breeze table whose shown part ends on its last section's trailing
+/// pixel, as where an outer scrollable's edge falls there, still draws that
+/// section's trailing separator, left to right and right to left.
+#[test]
+fn the_last_sections_separator_is_drawn_at_the_shown_parts_edge() -> TestResult {
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        let spec = Spec {
+            widths: vec![Length::Shrink; 3],
+            sorts: vec![None; 3],
+            ..Spec::default()
+        };
+        let (mut window, _) = table_of(&r, spec)?;
+        let (_, headers, _) = nodes(&window);
+        let last = *headers.last().ok_or("no headers")?;
+        let section_line = over(
+            fill(&r.list.header(q(WidgetState::NONE)))?,
+            fill(&r.list.header_separator(q(WidgetState::NONE)))?,
+        );
+        let (trailing, shown) = if direction == Direction::Rtl {
+            let x = last.x;
+            (
+                x,
+                Rectangle::new(Point::new(x, 0.0), Size::new(SIZE.width - x, SIZE.height)),
+            )
+        } else {
+            let x = last.x + last.width;
+            (
+                x - 1.0,
+                Rectangle::new(Point::ORIGIN, Size::new(x, SIZE.height)),
+            )
+        };
+        let shot = shot_in(&mut window, mouse::Cursor::Unavailable, shown);
+        assert!(
+            near(
+                px(&window, &shot, trailing, last.center_y()),
+                section_line,
+                2.0
+            ),
+            "{direction:?}: the separator at {trailing}"
+        );
     }
     Ok(())
 }
