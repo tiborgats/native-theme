@@ -3,7 +3,7 @@
 use super::*;
 
 use crate::reads;
-use crate::table::{Rows, Sort, Table};
+use crate::table::{self as tables, Rows, Sort, Table};
 use egui_extras::Column;
 use native_theme_egui::native_theme::{
     ListKind, ListQuery, ListVariant, PartStyle, WidgetState as S,
@@ -396,7 +396,7 @@ fn a_titles_section_fades_both_ways() -> TestResult {
         let sections: Vec<Option<egui::Color32>> = titles
             .iter()
             .map(|title| {
-                let on = |s: &egui::epaint::RectShape| s.rect == *title && s.fill.a() > 0;
+                let on = |s: &egui::epaint::RectShape| is_section(s.rect, *title) && s.fill.a() > 0;
                 rects(&out).into_iter().rfind(on).map(|s| s.fill)
             })
             .collect();
@@ -427,6 +427,12 @@ fn a_titles_section_fades_both_ways() -> TestResult {
     assert_eq!(done.first(), at_start.first());
     assert_eq!(done.get(1), Some(&hovered));
     Ok(())
+}
+
+/// Whether `rect` is the section of the title whose cell is `title`: the cell, and below it as
+/// far as the line under the header, which lies over the section's fill (kde-more.md K218).
+fn is_section(rect: egui::Rect, title: egui::Rect) -> bool {
+    rect.min == title.min && rect.max.x == title.max.x && rect.max.y >= title.max.y
 }
 
 /// The filled rectangles a pass painted exactly on `rect` (or inside it by a margin), in order.
@@ -936,7 +942,12 @@ fn a_title_is_its_sections_state_and_its_line() -> TestResult {
         .ok()
         .flatten()
         .ok_or("a hovered section's fill")?;
-    assert!(fills_on(&out, name).contains(&want), "hovered section");
+    assert!(
+        rects(&out)
+            .iter()
+            .any(|s| s.fill == want && is_section(s.rect, name)),
+        "hovered section"
+    );
     let line = reads::fill_of(&r.list.header_separator(q(S::NONE, false)), "test")
         .ok()
         .flatten()
@@ -1434,7 +1445,7 @@ fn a_titles_section_lies_over_the_header_fill() -> TestResult {
                 .position(|s| matches!(s, egui::Shape::Rect(r) if f(r)))
         };
         let under = at(&|r| r.fill == header && r.rect.contains(name.center()))?;
-        let over = at(&|r| r.fill == fill && r.rect == name)?;
+        let over = at(&|r| r.fill == fill && is_section(r.rect, name))?;
         Some((under, over))
     };
     let hovered = section(S::HOVER).ok_or("a hovered section's fill")?;
@@ -1463,6 +1474,54 @@ fn a_titles_section_lies_over_the_header_fill() -> TestResult {
     let (out, _) = drawn_at(&ctx, idle(), true, Some(1));
     let (under, over) = order(&out, selected).ok_or("selected: both fills")?;
     assert!(over > under, "selected: the section over the header");
+    Ok(())
+}
+
+/// The line under the header lies over a highlighted title's own fill, as kde-breeze states its
+/// line inside the section's box (kde-more.md K218): under a hovered title the line's pixels
+/// are on `list.header(HOVER)`'s fill, at rest on the header's, and the fill ends with the line.
+#[test]
+fn the_line_under_a_highlighted_title_lies_over_its_fill() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    for (scheme, context) in [
+        (egui::Theme::Light, ThemeContext::light()),
+        (egui::Theme::Dark, ThemeContext::dark()),
+    ] {
+        let r = theme.resolve(&context);
+        let hovered = reads::fill_of(&r.list.header(q(S::HOVER, false)), "test")
+            .ok()
+            .flatten()
+            .ok_or("a hovered section's fill")?;
+        let ctx = installed_still(&theme);
+        ctx.set_theme(scheme);
+        let mut look = None;
+        let _ = pass(&ctx, idle(), |ui| {
+            ui.native_scope(Role::List, RoleVariant::Normal, |ui| {
+                let table = ui.visuals().table;
+                look = Some((table.header_fill, table.header_stroke.width));
+            });
+        });
+        let (header, line) = look.ok_or("the list scope")?;
+        assert!(line > 0.0, "{scheme:?}: a line under the header");
+        let (_, d) = drawn_at(&ctx, idle(), true, None);
+        let name = d.titles.first().ok_or("a title")?.rect;
+        let on_line = egui::pos2(name.center().x, name.bottom() + 0.5 * line);
+        let below = egui::pos2(name.center().x, name.bottom() + line + 0.5);
+        let (out, _) = drawn_at(&ctx, idle(), true, None);
+        assert_eq!(top_at(&out, on_line), Some(header), "{scheme:?}: at rest");
+        let hover = egui::RawInput {
+            events: vec![egui::Event::PointerMoved(name.center())],
+            focused: true,
+            ..Default::default()
+        };
+        let (out, _) = drawn_at(&ctx, hover, true, None);
+        assert_eq!(top_at(&out, on_line), Some(hovered), "{scheme:?}: hovered");
+        assert_ne!(
+            top_at(&out, below),
+            Some(hovered),
+            "{scheme:?}: below the line"
+        );
+    }
     Ok(())
 }
 
@@ -1511,7 +1570,7 @@ fn the_last_title_alone_is_rounded_at_the_top_right() -> TestResult {
         let out = out.ok_or("a pass")?;
         rects(&out)
             .into_iter()
-            .find(|s| s.fill == hovered && s.rect == title)
+            .find(|s| s.fill == hovered && is_section(s.rect, title))
             .map(|s| s.corner_radius.ne)
             .ok_or_else(|| format!("no hovered section on title {which}"))
     };
@@ -1836,9 +1895,8 @@ fn resize_line(theme: &NtTheme, crosses: bool) -> TestResult {
     let header = std::cell::Cell::new(egui::Rect::NOTHING);
     let draw = |input: egui::RawInput| {
         pass(&ctx, input, |ui| {
-            Table::new(ui).show(|builder, look| {
+            Table::new(ui).resizable(true).show(|builder, look| {
                 builder
-                    .resizable(true)
                     .column(Column::initial(80.0))
                     .column(Column::initial(80.0))
                     .header(look.header_height(), |mut row| {
@@ -1879,7 +1937,14 @@ fn resize_line(theme: &NtTheme, crosses: bool) -> TestResult {
         })
         .filter(|[top, bottom]| bottom.y - top.y > 10.0 && bottom.y > edge.get().y)
         .collect();
-    assert!(!lines.is_empty(), "no resize line");
+    assert!(
+        lines.iter().any(|[top, _]| (top.x - line.x).abs() < 2.0),
+        "no resize line"
+    );
+    // the last column's own resize line at the far edge, and no grid line beside it
+    let far = lines.iter().map(|[top, _]| top.x).fold(f32::MIN, f32::max);
+    let at_far = lines.iter().filter(|[top, _]| far - top.x < 2.0).count();
+    assert_eq!(at_far, 1, "{lines:?}");
     let header = header.get();
     for [top, _] in lines {
         if crosses {
@@ -1946,4 +2011,1567 @@ fn without_an_atlas_the_table_is_egui_extras_own() {
         out.map(|o| flat(&o.shapes)).unwrap_or_default()
     };
     assert_eq!(draw(true), draw(false));
+}
+
+/// From right to left (kde-more.md K246) the application's first column stands at the right as
+/// wide as it gave it, `each_col` hands it its own indices, a cell's text stands at its cell's
+/// right, and a sorted title's arrow at its section's left.
+#[test]
+fn from_right_to_left_the_first_column_stands_at_the_right() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+        let mut laid = Vec::new();
+        let mut out = None;
+        for _ in 0..3 {
+            laid.clear();
+            out = Some(pass(&ctx, idle(), |ui| {
+                Table::new(ui).show(|builder, look| {
+                    let names = ["Name", "Size"];
+                    let columns = [tables::Column::exact(60.0), tables::Column::exact(100.0)];
+                    look.columns(builder, columns)
+                        .header(look.header_height(), |mut row| {
+                            look.each_col(&mut row, 2, |row, i| {
+                                let text = names.get(i).copied().unwrap_or_default();
+                                let sorted = (i == 0).then_some(Sort::Ascending);
+                                let title = look.title(row, text, sorted);
+                                laid.push((i, title.rect));
+                            });
+                        })
+                        .body(|mut body| {
+                            let rows = look.body(&mut body);
+                            body.row(look.row_height(), |row| {
+                                let _ = rows.row(row, false, |row| {
+                                    look.each_col(row, 2, |row, i| {
+                                        row.col(|ui| {
+                                            ui.label(format!("cell {i}"));
+                                        });
+                                    });
+                                });
+                            });
+                        });
+                });
+            }));
+        }
+        let out = out.ok_or("no pass")?;
+        let rtl = direction == Direction::Rtl;
+        let order: Vec<usize> = laid.iter().map(|(i, _)| *i).collect();
+        assert_eq!(order, if rtl { [1, 0] } else { [0, 1] }, "{direction:?}");
+        let place = |index: usize| {
+            laid.iter()
+                .find(|(i, _)| *i == index)
+                .map(|(_, rect)| *rect)
+                .ok_or(format!("no title {index}"))
+        };
+        let (first, second) = (place(0)?, place(1)?);
+        assert_eq!(first.center().x > second.center().x, rtl, "{direction:?}");
+        assert!(
+            first.width() < second.width(),
+            "{direction:?}: {first:?} {second:?}"
+        );
+        // the cell's text at its leading side
+        let text = painted_text(&out, "cell 0")?;
+        let at = text.galley.rect.translate(text.pos.to_vec2());
+        let near_right = first.right() - at.right() < at.left() - first.left();
+        assert_eq!(near_right, rtl, "{direction:?}: {at:?} in {first:?}");
+        // the arrow at the section's trailing side, left of its middle from right to left
+        let arrow = flat(&out.shapes)
+            .into_iter()
+            .filter(|s| !matches!(s, egui::Shape::Text(_) | egui::Shape::Rect(_)))
+            .map(|s| s.visual_bounding_rect())
+            .find(|rect| rect.is_positive() && first.contains_rect(*rect))
+            .ok_or(format!("{direction:?}: no arrow"))?;
+        assert_eq!(arrow.center().x < first.center().x, rtl, "{direction:?}");
+    }
+    Ok(())
+}
+
+/// A table of two `columns` titled "Name" and "Size", which does not shrink to them, in `ui`:
+/// the titles' rectangles in the application's order.
+fn titled(ui: &mut egui::Ui, columns: [tables::Column; 2]) -> [egui::Rect; 2] {
+    laid(ui, columns).0
+}
+
+/// [`titled`], and the columns' inner widths egui_extras laid them at, in the application's
+/// order.
+fn laid(ui: &mut egui::Ui, columns: [tables::Column; 2]) -> ([egui::Rect; 2], Vec<f32>) {
+    laid_as(ui, columns, Setup::default(), false)
+}
+
+/// What a test gives a [`Table`] beside its columns.
+#[derive(Clone, Copy, Debug, Default)]
+struct Setup {
+    /// [`Table::resizable`].
+    resizable: Option<bool>,
+    /// [`Table::id_salt`].
+    salt: Option<&'static str>,
+    /// Whether a label stands before the table.
+    label: bool,
+    /// `TableBuilder::vscroll`.
+    vscroll: Option<bool>,
+    /// [`Table::in_horizontal_scroll_area`].
+    across: bool,
+}
+
+/// [`laid`] with `setup`, its widths reset ([`Look::reset`]) where `reset` says so.
+fn laid_as(
+    ui: &mut egui::Ui,
+    columns: [tables::Column; 2],
+    setup: Setup,
+    reset: bool,
+) -> ([egui::Rect; 2], Vec<f32>) {
+    let mut titles = [egui::Rect::NOTHING; 2];
+    let mut widths = Vec::new();
+    if setup.label {
+        ui.label("before");
+    }
+    let mut table = Table::new(ui);
+    if let Some(resizable) = setup.resizable {
+        table = table.resizable(resizable);
+    }
+    if setup.across {
+        table = table.in_horizontal_scroll_area(true);
+    }
+    if let Some(salt) = setup.salt {
+        table = table.id_salt(salt);
+    }
+    table.show(|builder, look| {
+        if reset {
+            look.reset(&builder);
+        }
+        let builder = match setup.vscroll {
+            Some(vscroll) => builder.vscroll(vscroll),
+            None => builder,
+        };
+        look.columns(builder.auto_shrink(false), columns)
+            .header(look.header_height(), |mut row| {
+                look.each_col(&mut row, 2, |row, i| {
+                    let text = ["Name", "Size"].get(i).copied().unwrap_or_default();
+                    let rect = look.title(row, text, None).rect;
+                    if let Some(title) = titles.get_mut(i) {
+                        *title = rect;
+                    }
+                });
+            })
+            .body(|mut body| {
+                widths = body.widths().to_vec();
+                if look.right_to_left() {
+                    widths.reverse();
+                }
+                let rows = look.body(&mut body);
+                body.row(look.row_height(), |row| {
+                    let _ = rows.row(row, false, |row| {
+                        look.each_col(row, 2, |row, _| {
+                            row.col(|ui| {
+                                ui.label("cell");
+                            });
+                        });
+                    });
+                });
+            });
+    });
+    (titles, widths)
+}
+
+/// A table of `columns` in kde-breeze, laid pass by pass.
+struct Mirrored {
+    ctx: egui::Context,
+    columns: [tables::Column; 2],
+    /// The view's width, at the window's right edge; the window's where `None`.
+    view: Option<f32>,
+    setup: std::cell::Cell<Setup>,
+    /// Whether the next pass resets the widths.
+    reset: std::cell::Cell<bool>,
+}
+
+impl Mirrored {
+    /// From right to left.
+    fn of(columns: [tables::Column; 2]) -> Self {
+        Self::read(native_theme_egui::native_theme::Direction::Rtl, columns)
+    }
+
+    /// Read in `direction`.
+    fn read(
+        direction: native_theme_egui::native_theme::Direction,
+        columns: [tables::Column; 2],
+    ) -> Self {
+        Self::in_view(direction, columns, None)
+    }
+
+    /// Read in `direction`, in a view `view` wide where given.
+    fn in_view(
+        direction: native_theme_egui::native_theme::Direction,
+        columns: [tables::Column; 2],
+        view: Option<f32>,
+    ) -> Self {
+        Self::themed(
+            &NtTheme::preset(Preset::KdeBreeze),
+            direction,
+            columns,
+            view,
+        )
+    }
+
+    /// [`Mirrored::in_view`] in `theme`.
+    fn themed(
+        theme: &NtTheme,
+        direction: native_theme_egui::native_theme::Direction,
+        columns: [tables::Column; 2],
+        view: Option<f32>,
+    ) -> Self {
+        Self::set_up(theme, direction, columns, view, Setup::default())
+    }
+
+    /// [`Mirrored::themed`] with `setup`.
+    fn set_up(
+        theme: &NtTheme,
+        direction: native_theme_egui::native_theme::Direction,
+        columns: [tables::Column; 2],
+        view: Option<f32>,
+        setup: Setup,
+    ) -> Self {
+        let ctx = installed_atlas(&atlas_of(theme, |c| c.with_direction(direction)));
+        let table = Self {
+            ctx,
+            columns,
+            view,
+            setup: std::cell::Cell::new(setup),
+            reset: std::cell::Cell::new(false),
+        };
+        for _ in 0..3 {
+            let _ = table.titles(idle());
+        }
+        table
+    }
+
+    /// Reads kde-breeze in `direction` from the next pass.
+    fn turn(&self, direction: native_theme_egui::native_theme::Direction) {
+        let theme = NtTheme::preset(Preset::KdeBreeze);
+        atlas_of(&theme, |c| c.with_direction(direction)).install(&self.ctx);
+    }
+
+    /// The table in `ui`, in its view.
+    fn lay(&self, ui: &mut egui::Ui) -> ([egui::Rect; 2], Vec<f32>) {
+        let (setup, reset) = (self.setup.get(), self.reset.take());
+        let Some(width) = self.view else {
+            return laid_as(ui, self.columns, setup, reset);
+        };
+        let room = ui.available_rect_before_wrap();
+        let view = egui::Rect::from_x_y_ranges(room.right() - width..=room.right(), room.y_range());
+        ui.scope_builder(egui::UiBuilder::new().max_rect(view), |ui| {
+            laid_as(ui, self.columns, setup, reset)
+        })
+        .inner
+    }
+
+    /// The titles one pass with `input` lays, and its output.
+    fn pass(&self, input: egui::RawInput) -> ([egui::Rect; 2], egui::FullOutput) {
+        let mut titles = [egui::Rect::NOTHING; 2];
+        let out = pass(&self.ctx, input, |ui| titles = self.lay(ui).0);
+        (titles, out)
+    }
+
+    fn titles(&self, input: egui::RawInput) -> [egui::Rect; 2] {
+        self.pass(input).0
+    }
+
+    /// The titles one pass with `input` lays, and the columns' inner widths.
+    fn laid(&self, input: egui::RawInput) -> ([egui::Rect; 2], Vec<f32>) {
+        let mut out = ([egui::Rect::NOTHING; 2], Vec::new());
+        let _ = pass(&self.ctx, input, |ui| out = self.lay(ui));
+        out
+    }
+
+    /// Presses at `from`, moves `by` across in three steps, and holds there: the titles of five
+    /// passes while held. The pointer is released after.
+    fn drag(&self, from: egui::Pos2, by: f32) -> Vec<[egui::Rect; 2]> {
+        self.drag_laid(from, by)
+            .into_iter()
+            .map(|(titles, _)| titles)
+            .collect()
+    }
+
+    /// [`Mirrored::drag`], with the columns' inner widths of each pass held.
+    fn drag_laid(&self, from: egui::Pos2, by: f32) -> Vec<([egui::Rect; 2], Vec<f32>)> {
+        let _ = self.titles(moved(from));
+        let _ = self.titles(pointer(from, true));
+        for step in [1.0, 2.0, 3.0] {
+            let _ = self.titles(moved(from + egui::vec2(by * step / 3.0, 0.0)));
+        }
+        let held = (0..5).map(|_| self.laid(idle())).collect();
+        let to = from + egui::vec2(by, 0.0);
+        let _ = self.titles(pointer(to, false));
+        for _ in 0..2 {
+            let _ = self.titles(idle());
+        }
+        held
+    }
+}
+
+/// From right to left (kde-more.md K246) each resizable column's handle stands at its left
+/// edge, its logical end, in egui_extras' cursor: dragging it resizes that column with its right
+/// edge fixed, the other keeping its width, and holding it still holds the widths pass after
+/// pass. The application's indices stay with their columns.
+#[test]
+fn from_right_to_left_each_handle_resizes_the_column_at_its_right() -> TestResult {
+    let column = tables::Column::initial(60.0).resizable(true);
+    let table = Mirrored::of([column, column]);
+    let [first, second] = table.titles(idle());
+    assert!(first.left() > second.right(), "{first:?} {second:?}");
+    // the first column's handle: in the gap between the two, at the first's left
+    let line = egui::pos2(0.5 * (first.left() + second.right()), first.center().y);
+    let (_, out) = table.pass(moved(line));
+    assert_eq!(
+        out.platform_output.cursor_icon,
+        egui::CursorIcon::ResizeColumn,
+        "the hovered handle's cursor"
+    );
+    let held = table.drag(line, -10.0);
+    for [one, two] in &held {
+        assert_eq!(one.right(), first.right(), "the first's right edge");
+        assert_eq!(one.width(), first.width() + 10.0, "the first, held");
+        assert_eq!(two.width(), second.width(), "the second, held");
+        assert_eq!(two.right(), second.right() - 10.0, "the second moved left");
+    }
+    // the second column's handle: the table's left edge, the second's left
+    let [first, second] = table.titles(idle());
+    let edge = egui::pos2(second.left(), second.center().y);
+    let held = table.drag(edge, -10.0);
+    for [one, two] in &held {
+        assert_eq!(*one, first, "the first stays");
+        assert_eq!(two.right(), second.right(), "the second's right edge");
+        assert_eq!(two.width(), second.width() + 10.0, "the second, held");
+    }
+    Ok(())
+}
+
+/// From right to left a handle's drag keeps its column in the column's range, both ways.
+#[test]
+fn from_right_to_left_a_handle_keeps_its_column_in_its_range() {
+    let column = tables::Column::initial(60.0)
+        .range(50.0..=70.0)
+        .resizable(true);
+    let table = Mirrored::of([column, tables::Column::initial(60.0)]);
+    let [first, second] = table.titles(idle());
+    let line = egui::pos2(0.5 * (first.left() + second.right()), first.center().y);
+    let held = table.drag(line, -30.0);
+    let wide = held.last().map(|[one, _]| *one);
+    assert_eq!(wide.map(|one| one.width()), Some(first.width() + 10.0));
+    let [first, second] = table.titles(idle());
+    let line = egui::pos2(0.5 * (first.left() + second.right()), first.center().y);
+    let held = table.drag(line, 40.0);
+    let narrow = held.last().map(|[one, _]| *one);
+    assert_eq!(narrow.map(|one| one.width()), Some(first.width() - 20.0));
+    assert_eq!(narrow.map(|one| one.right()), Some(first.right()));
+}
+
+/// From right to left a handle dragged far past its column's contents, a column without `clip`,
+/// narrows it as egui_extras narrows such a column dragged from left to right: while held to its
+/// allowance below what its cells use, let go back to them (egui_extras-0.38.0 `src/table.rs`,
+/// `Table::body`, `max_shrinkage_per_frame`), the column's right edge where it was all along
+/// (review D must-fix 1).
+#[test]
+fn from_right_to_left_a_column_narrowed_past_its_contents_keeps_its_right_edge() {
+    use native_theme_egui::native_theme::Direction;
+    let column = tables::Column::initial(60.0).resizable(true);
+    let other = tables::Column::initial(60.0);
+    let narrowed = |direction: Direction| {
+        let table = Mirrored::read(direction, [column, other]);
+        let [first, second] = table.titles(idle());
+        let (line, by) = if direction == Direction::Rtl {
+            let x = 0.5 * (first.left() + second.right());
+            (egui::pos2(x, first.center().y), 55.0)
+        } else {
+            let x = 0.5 * (first.right() + second.left());
+            (egui::pos2(x, first.center().y), -55.0)
+        };
+        let held = table.drag_laid(line, by);
+        let rest = table.laid(idle());
+        (first, held, rest)
+    };
+    let (first, held, rest) = narrowed(Direction::Rtl);
+    for ([one, _], _) in &held {
+        assert_eq!(one.right(), first.right(), "the right edge, held");
+    }
+    assert_eq!(rest.0[0].right(), first.right(), "the right edge, let go");
+    let (_, ltr_held, ltr_rest) = narrowed(Direction::Ltr);
+    let width = |held: &[([egui::Rect; 2], Vec<f32>)]| {
+        held.last().and_then(|(_, widths)| widths.first().copied())
+    };
+    assert_eq!(width(&held), width(&ltr_held), "held");
+    assert_eq!(rest.1.first(), ltr_rest.1.first(), "let go");
+    assert!(
+        width(&held).is_some_and(|held| rest.1.first().is_some_and(|rest| held < *rest)),
+        "{held:?} {rest:?}"
+    );
+}
+
+/// The first column's handle of a right-to-left table, between it and the second.
+fn first_handle([first, second]: [egui::Rect; 2]) -> egui::Pos2 {
+    egui::pos2(0.5 * (first.left() + second.right()), first.center().y)
+}
+
+/// From right to left a resting handle between two columns draws no line over the column line
+/// egui_extras draws there in the same stroke, which a translucent grid colour would show
+/// darker; held it draws the splitter's over it (review D should-fix 3).
+#[test]
+fn from_right_to_left_a_resting_handle_draws_no_second_line() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    let grid = egui::Color32::from_rgba_unmultiplied(0, 128, 0, 128);
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[widgets.list]\ngrid_color = \"#00800080\"\n",
+    );
+    let column = tables::Column::initial(60.0).resizable(true);
+    let table = Mirrored::themed(&theme, Direction::Rtl, [column, column], None);
+    let (titles, _) = table.pass(idle());
+    // between the two, and at the far edge, the second's left (kde-more.md K256)
+    let edge = egui::pos2(titles[1].left(), titles[1].center().y);
+    for line in [first_handle(titles), edge] {
+        let lines = |out: &egui::FullOutput| {
+            flat(&out.shapes)
+                .into_iter()
+                .filter_map(|shape| match shape {
+                    egui::Shape::LineSegment { points, stroke }
+                        if points[0].x == points[1].x && (points[0].x - line.x).abs() < 1.0 =>
+                    {
+                        Some(stroke.color)
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let (_, out) = table.pass(idle());
+        assert_eq!(
+            lines(&out),
+            [grid],
+            "{line:?} at rest, the column line alone"
+        );
+        let _ = table.pass(moved(line));
+        let _ = table.pass(pointer(line, true));
+        let (_, out) = table.pass(idle());
+        let held = lines(&out);
+        let _ = table.pass(pointer(line, false));
+        for _ in 0..2 {
+            let _ = table.pass(idle());
+        }
+        assert!(
+            held.len() == 2 && held.contains(&grid),
+            "{line:?}: {held:?}"
+        );
+    }
+    Ok(())
+}
+
+/// A table of `columns` in `ctx` with `setup`, in a horizontal `ScrollArea` 200 wide at the
+/// window's right edge, scrolled to `offset` in this pass where given: its titles in the
+/// application's order and the scroll area's view.
+fn scrolled_across(
+    ctx: &egui::Context,
+    columns: [tables::Column; 2],
+    setup: Setup,
+    offset: Option<f32>,
+) -> ([egui::Rect; 2], egui::Rect) {
+    scrolled_with(ctx, columns, setup, offset, idle())
+}
+
+/// [`scrolled_across`] in a pass with `input`.
+fn scrolled_with(
+    ctx: &egui::Context,
+    columns: [tables::Column; 2],
+    setup: Setup,
+    offset: Option<f32>,
+    input: egui::RawInput,
+) -> ([egui::Rect; 2], egui::Rect) {
+    let mut out = ([egui::Rect::NOTHING; 2], egui::Rect::NOTHING);
+    let _ = pass(ctx, input, |ui| {
+        let room = ui.available_rect_before_wrap();
+        let at = egui::Rect::from_x_y_ranges(room.right() - 200.0..=room.right(), room.y_range());
+        ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
+            let mut area = egui::ScrollArea::horizontal().id_salt("across");
+            if let Some(offset) = offset {
+                area = area.horizontal_scroll_offset(offset);
+            }
+            let shown = area.show(ui, |ui| laid_as(ui, columns, setup, false).0);
+            out = (shown.inner, shown.inner_rect);
+        });
+    });
+    out
+}
+
+/// From right to left a table wider than the view of the horizontal `ScrollArea` it stands in
+/// ([`Table::in_horizontal_scroll_area`]) shows its first column at the view's right edge, where a
+/// table that fits stands, and scrolled to the area's start its last column at the view's left
+/// edge, where a table that fits begins from left to right: every column is reached. Without it
+/// the overflow at the left is reached at no offset (review E should-fix 4).
+#[test]
+fn from_right_to_left_a_table_in_a_horizontal_scroll_area_is_reached_whole() {
+    use native_theme_egui::native_theme::Direction;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let started =
+        |direction: Direction| installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+    let wide = [tables::Column::initial(150.0); 2];
+    let narrow = [tables::Column::initial(50.0); 2];
+    let across = Setup {
+        across: true,
+        ..Setup::default()
+    };
+    let settle = |ctx: &egui::Context, columns, setup| {
+        let mut out = scrolled_across(ctx, columns, setup, None);
+        for _ in 0..5 {
+            out = scrolled_across(ctx, columns, setup, None);
+        }
+        out
+    };
+    let (fits, _) = settle(&started(Direction::Rtl), narrow, across);
+    let (fits_ltr, _) = settle(&started(Direction::Ltr), narrow, across);
+    let ctx = started(Direction::Rtl);
+    let (titles, view) = settle(&ctx, wide, across);
+    assert!(
+        titles[1].left() < view.left(),
+        "it overflows: {titles:?} {view:?}"
+    );
+    assert_eq!(
+        titles[0].right(),
+        fits[0].right(),
+        "the first column in view"
+    );
+    // a column widened by its handle: the area follows, the first column stays in view
+    let held = [tables::Column::initial(150.0).resizable(true); 2];
+    let ctx = started(Direction::Rtl);
+    let (titles, _) = settle(&ctx, held, across);
+    let line = first_handle(titles);
+    let drag = |input| scrolled_with(&ctx, held, across, None, input).0;
+    let _ = drag(moved(line));
+    let _ = drag(pointer(line, true));
+    for step in [1.0, 2.0, 3.0] {
+        let _ = drag(moved(line + egui::vec2(-10.0 * step / 3.0, 0.0)));
+    }
+    let _ = drag(pointer(line + egui::vec2(-10.0, 0.0), false));
+    let (widened, _) = settle(&ctx, held, across);
+    assert_eq!(widened[0].width(), titles[0].width() + 10.0, "widened");
+    assert_eq!(
+        widened[0].right(),
+        fits[0].right(),
+        "the first column in view"
+    );
+    // the offset given in one pass shows in the next
+    let _ = scrolled_across(&ctx, held, across, Some(0.0));
+    let (titles, _) = scrolled_across(&ctx, held, across, Some(0.0));
+    assert_eq!(
+        titles[1].left(),
+        fits_ltr[0].left(),
+        "the last column reached"
+    );
+    // overflowing at the left, out of the scroll area's reach
+    let ctx = started(Direction::Rtl);
+    let _ = settle(&ctx, wide, Setup::default());
+    for offset in [0.0, 10_000.0] {
+        let mut out = scrolled_across(&ctx, wide, Setup::default(), Some(offset));
+        for _ in 0..2 {
+            out = scrolled_across(&ctx, wide, Setup::default(), Some(offset));
+        }
+        let (titles, view) = out;
+        assert!(
+            titles[1].left() < view.left(),
+            "{offset}: {titles:?} {view:?}"
+        );
+    }
+}
+
+/// From right to left a table without a header stands at the view's right edge as one with a
+/// header does, and keeps it in every pass while a column of it is widened and let go (review E
+/// should-fix 5).
+#[test]
+fn from_right_to_left_a_table_without_a_header_keeps_its_right_edge() {
+    use native_theme_egui::native_theme::Direction;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(Direction::Rtl)));
+    let column = tables::Column::initial(60.0).resizable(true);
+    let cells = |input: egui::RawInput| {
+        let mut cells = [egui::Rect::NOTHING; 2];
+        let mut room = egui::Rect::NOTHING;
+        let _ = pass(&ctx, input, |ui| {
+            room = ui.available_rect_before_wrap();
+            Table::new(ui).show(|builder, look| {
+                look.columns(builder.auto_shrink(false), [column, column])
+                    .body(|mut body| {
+                        let rows = look.body(&mut body);
+                        body.row(look.row_height(), |row| {
+                            let _ = rows.row(row, false, |row| {
+                                look.each_col(row, 2, |row, i| {
+                                    let (_, cell) = row.col(|ui| {
+                                        ui.label("cell");
+                                    });
+                                    if let Some(at) = cells.get_mut(i) {
+                                        *at = cell.rect;
+                                    }
+                                });
+                            });
+                        });
+                    });
+            });
+        });
+        (cells, room)
+    };
+    for _ in 0..3 {
+        let _ = cells(idle());
+    }
+    let ([first, second], room) = cells(idle());
+    assert!(room.right() - first.right() < 10.0, "{first:?} in {room:?}");
+    let line = first_handle([first, second]);
+    let mut rights = vec![cells(moved(line)).0[0].right()];
+    rights.push(cells(pointer(line, true)).0[0].right());
+    for step in [1.0, 2.0, 3.0] {
+        let at = line + egui::vec2(-5.0 * step, 0.0);
+        rights.push(cells(moved(at)).0[0].right());
+    }
+    let ([wide, _], _) = cells(idle());
+    rights.push(cells(pointer(line + egui::vec2(-15.0, 0.0), false)).0[0].right());
+    for _ in 0..2 {
+        rights.push(cells(idle()).0[0].right());
+    }
+    assert_eq!(wide.width(), first.width() + 15.0, "widened");
+    assert!(
+        rights.iter().all(|right| *right == first.right()),
+        "{rights:?}, {}",
+        first.right()
+    );
+}
+
+/// From right to left a table wider than its view keeps its right edge where a column of it is
+/// widened or narrowed, held and let go (kde-more.md K246): it overflows the view at the left, as
+/// it overflows at the right from left to right (review D should-fix 2).
+#[test]
+fn from_right_to_left_a_table_filling_its_view_keeps_its_right_edge() {
+    use native_theme_egui::native_theme::Direction;
+    let column = tables::Column::initial(60.0).resizable(true);
+    let table = Mirrored::in_view(Direction::Rtl, [column, column], Some(100.0));
+    let titles = table.titles(idle());
+    let edge = titles[0].right();
+    assert!(titles[1].left() < edge - 100.0, "it overflows: {titles:?}");
+    for by in [-10.0, 20.0] {
+        let (titles, rest) = table.laid(idle());
+        let held = table.drag_laid(first_handle(titles), by);
+        for ([one, _], widths) in &held {
+            assert_eq!(one.right(), edge, "{by}: the right edge, held");
+            let wider = rest.first().map(|width| width - by);
+            assert_eq!(widths.first().copied(), wider, "{by}: held");
+        }
+        let [one, _] = table.titles(idle());
+        assert_eq!(one.right(), edge, "{by}: the right edge, let go");
+    }
+}
+
+/// From right to left a column that takes the room the others leave gives up as much as
+/// another is widened by, as egui_extras' own does from left to right, and the table keeps its
+/// right edge at the view's (kde-more.md K246, review D should-fix 2).
+#[test]
+fn from_right_to_left_the_remainder_gives_up_what_a_column_takes() {
+    use native_theme_egui::native_theme::Direction;
+    let columns = [
+        tables::Column::initial(60.0).resizable(true),
+        tables::Column::remainder(),
+    ];
+    let widened = |direction: Direction| {
+        let table = Mirrored::in_view(direction, columns, Some(300.0));
+        let titles = table.titles(idle());
+        let line = if direction == Direction::Rtl {
+            first_handle(titles)
+        } else {
+            let [first, second] = titles;
+            egui::pos2(0.5 * (first.right() + second.left()), first.center().y)
+        };
+        let by = if direction == Direction::Rtl {
+            -10.0
+        } else {
+            10.0
+        };
+        let before = table.laid(idle());
+        let held = table.drag_laid(line, by);
+        (before, held)
+    };
+    let (before, held) = widened(Direction::Rtl);
+    let (ltr_before, ltr_held) = widened(Direction::Ltr);
+    assert_eq!(before.1, ltr_before.1, "at rest");
+    for (titles, widths) in &held {
+        assert_eq!(titles[0].right(), before.0[0].right(), "the right edge");
+        assert_eq!(titles[1].left(), before.0[1].left(), "the left edge");
+        assert_eq!(Some(widths), ltr_held.last().map(|(_, w)| w), "held");
+    }
+}
+
+/// From right to left the room the columns share ([`tables::Look::width`]) is the view's, as
+/// from left to right, and not wider by what the last pass overflowed it: columns sized from it
+/// fit the view again once it widens (review E must-fix 2).
+#[test]
+fn from_right_to_left_the_columns_share_the_views_room() {
+    use native_theme_egui::native_theme::Direction;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let run = |direction: Direction| {
+        let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+        let lay = |view: f32| {
+            let mut out = (0.0, Vec::new());
+            for _ in 0..4 {
+                let _ = pass(&ctx, idle(), |ui| {
+                    let room = ui.available_rect_before_wrap();
+                    let at = egui::Rect::from_x_y_ranges(
+                        room.right() - view..=room.right(),
+                        room.y_range(),
+                    );
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
+                        Table::new(ui).show(|builder, look| {
+                            let first = (look.width() - 200.0).max(60.0);
+                            let columns =
+                                [tables::Column::exact(first), tables::Column::exact(150.0)];
+                            out.0 = look.width();
+                            look.columns(builder.auto_shrink(false), columns)
+                                .header(look.header_height(), |mut row| {
+                                    look.each_col(&mut row, 2, |row, _| {
+                                        let _ = look.title(row, "Name", None);
+                                    });
+                                })
+                                .body(|mut body| {
+                                    out.1 = body.widths().to_vec();
+                                    let rows = look.body(&mut body);
+                                    body.row(look.row_height(), |row| {
+                                        let _ = rows.row(row, false, |row| {
+                                            look.each_col(row, 2, |row, _| {
+                                                row.col(|ui| {
+                                                    ui.label("cell");
+                                                });
+                                            });
+                                        });
+                                    });
+                                });
+                        });
+                    });
+                });
+            }
+            if direction == Direction::Rtl {
+                out.1.reverse();
+            }
+            out
+        };
+        (lay(150.0), lay(400.0))
+    };
+    let (narrow, wide) = run(Direction::Rtl);
+    let (ltr_narrow, ltr_wide) = run(Direction::Ltr);
+    assert_eq!(narrow, ltr_narrow, "overflowing");
+    assert_eq!(wide, ltr_wide, "widened");
+}
+
+/// From right to left a column that takes the room the others leave is shared out beside the
+/// widths the other columns are given in the same pass, as egui_extras shares it: where a
+/// column's exact width follows the view, the table fills the view and keeps its right edge in
+/// every pass while the view widens (review E minor 1).
+#[test]
+fn from_right_to_left_the_rest_follows_a_width_given_this_pass() {
+    use native_theme_egui::native_theme::Direction;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let run = |direction: Direction| {
+        let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+        let mut passes = Vec::new();
+        for view in [300.0, 300.0, 300.0, 300.0, 340.0, 340.0, 380.0, 380.0] {
+            let mut out = (egui::Rect::NOTHING, Vec::new());
+            let _ = pass(&ctx, idle(), |ui| {
+                let room = ui.available_rect_before_wrap();
+                let at =
+                    egui::Rect::from_x_y_ranges(room.right() - view..=room.right(), room.y_range());
+                ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
+                    Table::new(ui).show(|builder, look| {
+                        let columns = [
+                            tables::Column::exact((look.width() / 3.0).floor()),
+                            tables::Column::remainder(),
+                        ];
+                        look.columns(builder.auto_shrink(false), columns)
+                            .header(look.header_height(), |mut row| {
+                                look.each_col(&mut row, 2, |row, i| {
+                                    let title = look.title(row, "Name", None);
+                                    if i == 0 {
+                                        out.0 = title.rect;
+                                    }
+                                });
+                            })
+                            .body(|mut body| {
+                                out.1 = body.widths().to_vec();
+                                let _ = look.body(&mut body);
+                            });
+                    });
+                });
+            });
+            if direction == Direction::Rtl {
+                out.1.reverse();
+            }
+            passes.push(out);
+        }
+        passes
+    };
+    let rtl = run(Direction::Rtl);
+    let ltr = run(Direction::Ltr);
+    let widths = |passes: &[(egui::Rect, Vec<f32>)]| -> Vec<Vec<f32>> {
+        passes.iter().map(|(_, w)| w.clone()).collect()
+    };
+    assert_eq!(widths(&rtl), widths(&ltr));
+    let rights: Vec<f32> = rtl.iter().skip(3).map(|(first, _)| first.right()).collect();
+    assert!(
+        rights.iter().all(|r| Some(r) == rights.first()),
+        "{rights:?}"
+    );
+}
+
+/// From right to left a column that takes the room the others leave is shared out as
+/// egui_extras shares it from left to right whether the table scrolls or not
+/// (`TableBuilder::vscroll`): egui_extras sets the scroll bar's allowance aside where it does,
+/// the bar hidden or not, and nothing where it does not (review E must-fix 1).
+#[test]
+fn from_right_to_left_the_rest_is_shared_whether_the_table_scrolls() {
+    use native_theme_egui::native_theme::Direction;
+    let columns = [
+        tables::Column::initial(60.0).resizable(true),
+        tables::Column::remainder(),
+    ];
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let mut shared = Vec::new();
+    for vscroll in [None, Some(false)] {
+        let setup = Setup {
+            vscroll,
+            ..Setup::default()
+        };
+        let widths = |direction: Direction| {
+            let table = Mirrored::set_up(&theme, direction, columns, Some(300.0), setup);
+            (0..4).map(|_| table.laid(idle()).1).collect::<Vec<_>>()
+        };
+        let rtl = widths(Direction::Rtl);
+        assert_eq!(rtl, widths(Direction::Ltr), "{vscroll:?}");
+        shared.push(rtl.last().and_then(|w| w.get(1).copied()));
+    }
+    assert_ne!(shared.first(), shared.last(), "no allowance: {shared:?}");
+}
+
+/// A table of `columns` in `ctx`, in a view `view` wide at the window's right edge, after four
+/// passes: its titles and the columns' inner widths, in the application's order.
+fn settled(
+    ctx: &egui::Context,
+    columns: [tables::Column; 2],
+    view: f32,
+) -> ([egui::Rect; 2], Vec<f32>) {
+    passed(ctx, columns, view, 4)
+}
+
+/// [`settled`] after `passes` passes.
+fn passed(
+    ctx: &egui::Context,
+    columns: [tables::Column; 2],
+    view: f32,
+    passes: usize,
+) -> ([egui::Rect; 2], Vec<f32>) {
+    let mut out = ([egui::Rect::NOTHING; 2], Vec::new());
+    for _ in 0..passes {
+        let _ = pass(ctx, idle(), |ui| {
+            let room = ui.available_rect_before_wrap();
+            let at =
+                egui::Rect::from_x_y_ranges(room.right() - view..=room.right(), room.y_range());
+            out = ui
+                .scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
+                    laid_as(ui, columns, Setup::default(), false)
+                })
+                .inner;
+        });
+    }
+    out
+}
+
+/// The window's right edge in `ctx`, where [`settled`] lays the view.
+fn window_right(ctx: &egui::Context) -> f32 {
+    let mut right = 0.0;
+    let _ = pass(ctx, idle(), |ui| {
+        right = ui.available_rect_before_wrap().right();
+    });
+    right
+}
+
+/// From right to left a column that takes the room the others leave is shared out of the view
+/// in every pass as egui_extras shares it from left to right, its right edge at the view's: after
+/// the view widens from one its least width overflowed, and after another theme, with another
+/// scroll bar, is installed (review E must-fix 1 (b), (c)).
+#[test]
+fn from_right_to_left_the_rest_follows_the_view_and_the_theme() {
+    use native_theme_egui::native_theme::Direction;
+    let columns = [
+        tables::Column::initial(60.0).resizable(true),
+        tables::Column::remainder().clip(true).at_least(120.0),
+    ];
+    let run = |direction: Direction| {
+        let kde = NtTheme::preset(Preset::KdeBreeze);
+        let ctx = installed_atlas(&atlas_of(&kde, |c| c.with_direction(direction)));
+        let narrow = settled(&ctx, columns, 150.0);
+        let wide = settled(&ctx, columns, 400.0);
+        let adwaita = NtTheme::preset(Preset::Adwaita);
+        atlas_of(&adwaita, |c| c.with_direction(direction)).install(&ctx);
+        let other = settled(&ctx, columns, 400.0);
+        (narrow, wide, other, window_right(&ctx))
+    };
+    let (narrow, wide, other, right) = run(Direction::Rtl);
+    let (ltr_narrow, ltr_wide, ltr_other, ltr_right) = run(Direction::Ltr);
+    assert_eq!(narrow.1, ltr_narrow.1, "overflowing");
+    assert_eq!(wide.1, ltr_wide.1, "widened");
+    assert_eq!(other.1, ltr_other.1, "in the other theme");
+    assert_ne!(wide.1.get(1), other.1.get(1), "the themes set aside alike");
+    // the first column as far in from the view's right edge as from its left left to right
+    for ((titles, _), (ltr, _)) in [(wide, ltr_wide), (other, ltr_other)] {
+        let inset = ltr[0].left() - (ltr_right - 400.0);
+        assert_eq!(right - titles[0].right(), inset, "the right edge");
+    }
+}
+
+/// From right to left a column that takes the room the others leave, saved with the `serde`
+/// feature and read back when the application starts again in a narrower view, is shared out
+/// of that view as egui_extras shares it from left to right (review E must-fix 1 (a)).
+#[cfg(feature = "serde")]
+#[test]
+fn from_right_to_left_the_rest_follows_the_view_after_a_restart() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    let columns = [
+        tables::Column::initial(60.0).resizable(true),
+        tables::Column::remainder(),
+    ];
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let started =
+        |direction: Direction| installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+    let before = started(Direction::Rtl);
+    let _ = settled(&before, columns, 400.0);
+    // the scope [`settled`] lays the table in
+    let mut keep = egui::Id::NULL;
+    let _ = pass(&before, idle(), |ui| {
+        let room = ui.available_rect_before_wrap();
+        ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| {
+            keep = tables::keep_id(ui, None);
+        });
+    });
+    let after = started(Direction::Rtl);
+    tables::carried(&before, &after, keep).map_err(|e| e.to_string())?;
+    let ltr = started(Direction::Ltr);
+    // from the first pass on
+    for n in 0..4 {
+        let (_, rtl) = passed(&after, columns, 300.0, 1);
+        let (_, ltr) = passed(&ltr, columns, 300.0, 1);
+        assert_eq!(rtl, ltr, "pass {n}");
+    }
+    Ok(())
+}
+
+/// Left to right a column given as `table::Column` is egui_extras' own: the same shapes as the
+/// same columns given to the builder itself, at rest and while a resize line is dragged.
+#[test]
+fn from_left_to_right_the_columns_are_egui_extras_own() {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let draw = |ours: bool| {
+        let ctx = installed(&theme);
+        let frame = |input: egui::RawInput| {
+            pass(&ctx, input, |ui| {
+                Table::new(ui).show(|builder, look| {
+                    let builder = builder.resizable(true);
+                    let builder = if ours {
+                        let columns = [
+                            tables::Column::initial(60.0).at_least(40.0),
+                            tables::Column::auto().clip(true).resizable(true),
+                            tables::Column::remainder().at_most(400.0),
+                        ];
+                        look.columns(builder, columns)
+                    } else {
+                        builder
+                            .column(Column::initial(60.0).at_least(40.0))
+                            .column(Column::auto().clip(true).resizable(true))
+                            .column(Column::remainder().at_most(400.0))
+                    };
+                    builder.body(|mut body| {
+                        let rows = look.body(&mut body);
+                        body.row(look.row_height(), |row| {
+                            let _ = rows.row(row, false, |row| {
+                                for text in ["a", "a longer text", "c"] {
+                                    row.col(|ui| {
+                                        ui.label(text);
+                                    });
+                                }
+                            });
+                        });
+                    });
+                });
+            })
+        };
+        let mut shapes = Vec::new();
+        for _ in 0..3 {
+            shapes.push(flat(&frame(idle()).shapes));
+        }
+        // egui_extras' first line, at the first column's right edge
+        let line = shapes
+            .last()
+            .and_then(|drawn| {
+                drawn.iter().find_map(|s| match s {
+                    egui::Shape::LineSegment { points, .. } if points[0].x == points[1].x => {
+                        Some(egui::pos2(points[0].x, 0.5 * (points[0].y + points[1].y)))
+                    }
+                    _ => None,
+                })
+            })
+            .unwrap_or(egui::Pos2::ZERO);
+        let _ = frame(pointer(line, true));
+        for by in [4.0, 8.0, 12.0] {
+            shapes.push(flat(&frame(moved(line + egui::vec2(by, 0.0))).shapes));
+        }
+        shapes.push(flat(
+            &frame(pointer(line + egui::vec2(12.0, 0.0), false)).shapes,
+        ));
+        shapes
+    };
+    let (ours, own) = (draw(true), draw(false));
+    assert!(ours.iter().flatten().count() > 0);
+    assert_eq!(ours, own);
+}
+
+/// A double-click at a timed point.
+fn clicked_at(at: egui::Pos2, time: f64, pressed: bool) -> egui::RawInput {
+    egui::RawInput {
+        time: Some(time),
+        ..pointer(at, pressed)
+    }
+}
+
+/// From right to left a double-clicked handle sizes its column by its contents, as egui_extras
+/// sizes a column whose line is double-clicked from left to right, and the table's right edge
+/// stays where it stood in every pass (review D minor).
+#[test]
+fn from_right_to_left_a_double_clicked_handle_fits_its_column() {
+    use native_theme_egui::native_theme::Direction;
+    let column = tables::Column::initial(150.0).resizable(true);
+    let other = tables::Column::initial(60.0);
+    let fitted = |direction: Direction| {
+        let table = Mirrored::read(direction, [column, other]);
+        let [first, second] = table.titles(idle());
+        let line = if direction == Direction::Rtl {
+            egui::pos2(0.5 * (first.left() + second.right()), first.center().y)
+        } else {
+            egui::pos2(0.5 * (first.right() + second.left()), first.center().y)
+        };
+        let mut rights = Vec::new();
+        for (time, pressed) in [(1.0, true), (1.05, false), (1.1, true), (1.15, false)] {
+            rights.push(table.titles(clicked_at(line, time, pressed))[0].right());
+        }
+        for _ in 0..4 {
+            rights.push(table.titles(idle())[0].right());
+        }
+        let [fitted, _] = table.titles(idle());
+        (first, fitted.width(), rights)
+    };
+    let (before, ltr, _) = fitted(Direction::Ltr);
+    let (before_rtl, rtl, rights) = fitted(Direction::Rtl);
+    assert!(
+        ltr < before.width(),
+        "egui_extras fits it: {before:?} {ltr}"
+    );
+    assert_eq!(rtl, ltr);
+    for right in rights {
+        assert_eq!(right, before_rtl.right(), "the right edge, each pass");
+    }
+}
+
+/// From right to left a table made resizable as a whole ([`Table::resizable`], egui_extras'
+/// `TableBuilder::resizable`) has a handle at each column that does not say, which resizes it
+/// with its right edge fixed; one that says it is not resizable has none (review D minor).
+#[test]
+fn from_right_to_left_a_table_resizable_as_a_whole_resizes_its_columns() {
+    use native_theme_egui::native_theme::Direction;
+    let setup = Setup {
+        resizable: Some(true),
+        ..Setup::default()
+    };
+    let column = tables::Column::initial(60.0);
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let table = Mirrored::set_up(&theme, Direction::Rtl, [column, column], None, setup);
+    let [first, second] = table.titles(idle());
+    let held = table.drag(first_handle([first, second]), -10.0);
+    for [one, _] in &held {
+        assert_eq!(one.right(), first.right(), "the first's right edge");
+        assert_eq!(one.width(), first.width() + 10.0, "the first, held");
+    }
+    let fixed = [column.resizable(false), column];
+    let table = Mirrored::set_up(&theme, Direction::Rtl, fixed, None, setup);
+    let [first, second] = table.titles(idle());
+    let (_, out) = table.pass(moved(first_handle([first, second])));
+    assert_ne!(
+        out.platform_output.cursor_icon,
+        egui::CursorIcon::ResizeColumn
+    );
+    let held = table.drag(first_handle([first, second]), -10.0);
+    assert!(held.iter().all(|[one, _]| *one == first), "{held:?}");
+}
+
+/// A table keeps its widths as egui_extras keys its own, by its `Ui`'s scope and its salt: a
+/// widget added before it leaves them, and [`Look::reset`] resets them with egui_extras' own,
+/// each resizable column as the application gives it again, its right edge where it stood
+/// (review D minor).
+#[test]
+fn a_table_keeps_its_widths_by_its_scope_and_salt() {
+    use native_theme_egui::native_theme::Direction;
+    let setup = Setup {
+        salt: Some("files"),
+        ..Setup::default()
+    };
+    let column = tables::Column::initial(60.0).resizable(true);
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let table = Mirrored::set_up(&theme, Direction::Rtl, [column, column], None, setup);
+    let [first, second] = table.titles(idle());
+    let _ = table.drag(first_handle([first, second]), -10.0);
+    let [wide, _] = table.titles(idle());
+    assert_eq!(wide.width(), first.width() + 10.0);
+    table.setup.set(Setup {
+        label: true,
+        ..setup
+    });
+    for _ in 0..3 {
+        let [kept, _] = table.titles(idle());
+        assert_eq!(kept.width(), wide.width(), "kept after a widget before it");
+    }
+    table.reset.set(true);
+    for _ in 0..4 {
+        let _ = table.titles(idle());
+    }
+    let [reset, _] = table.titles(idle());
+    assert_eq!(reset.width(), first.width(), "reset");
+    assert_eq!(reset.right(), first.right(), "its right edge");
+    // another salt keeps its own
+    table.setup.set(Setup {
+        salt: Some("other"),
+        ..setup
+    });
+    let _ = table.titles(idle());
+    let [other, _] = table.titles(idle());
+    assert_eq!(other.width(), first.width());
+}
+
+/// Two tables in one `Ui` without salts share the key they keep their columns by, and egui
+/// reports it as it reports egui_extras' own clash; with salts of their own neither is reported
+/// (review E minor 2).
+#[test]
+fn two_unsalted_tables_in_one_ui_are_reported() {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let ctx = installed(&theme);
+    let column = tables::Column::initial(60.0);
+    for (salts, reported) in [([None, None], true), ([Some("a"), Some("b")], false)] {
+        let mut keep = egui::Id::NULL;
+        let out = pass(&ctx, idle(), |ui| {
+            keep = tables::keep_id(ui, None);
+            for salt in salts {
+                let setup = Setup {
+                    salt,
+                    ..Setup::default()
+                };
+                let _ = laid_as(ui, [column, column], setup, false);
+            }
+        });
+        let id = format!("ID {}", keep.short_debug_format());
+        let texts = flat(&out.shapes)
+            .into_iter()
+            .filter(|shape| match shape {
+                egui::Shape::Text(text) => text.galley.text().contains(&id),
+                _ => false,
+            })
+            .count();
+        assert_eq!(texts > 0, reported, "{salts:?}: {texts}");
+    }
+}
+
+/// A column's width goes on where the reading direction turns, both ways (review D minor).
+#[test]
+fn a_tables_widths_go_on_where_the_direction_turns() {
+    use native_theme_egui::native_theme::Direction;
+    let column = tables::Column::initial(60.0).resizable(true);
+    let table = Mirrored::of([column, column]);
+    let [first, second] = table.titles(idle());
+    let _ = table.drag(first_handle([first, second]), -10.0);
+    let [_, second] = table.titles(idle());
+    let _ = table.drag(egui::pos2(second.left(), second.center().y), -20.0);
+    let (_, rtl) = table.laid(idle());
+    assert_eq!(
+        rtl.first().map(|first| first + 10.0),
+        rtl.get(1).copied(),
+        "{rtl:?}"
+    );
+    table.turn(Direction::Ltr);
+    for _ in 0..3 {
+        let (_, ltr) = table.laid(idle());
+        assert_eq!(ltr, rtl, "left to right");
+    }
+    table.turn(Direction::Rtl);
+    for _ in 0..3 {
+        let (_, back) = table.laid(idle());
+        assert_eq!(back, rtl, "right to left again");
+    }
+}
+
+/// A divider beside a right-to-left table, as a side panel's (egui-0.38.0
+/// `src/containers/panel.rs`, `Panel::resize_panel`: on the table's layer, as high as the view),
+/// dragged and held, leaves the table where it stands: at the view's right edge, its columns as
+/// wide (review C should-fix 1). The view is narrowed from the left, so that the view's right
+/// edge stays.
+#[test]
+fn a_divider_dragged_beside_a_right_to_left_table_leaves_it() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(Direction::Rtl)));
+    let column = tables::Column::initial(60.0).resizable(true);
+    let divider = egui::Id::unique("divider");
+    let start = 9700.0;
+    let frame = |input: egui::RawInput| {
+        let mut titles = [egui::Rect::NOTHING; 2];
+        let _ = pass(&ctx, input, |ui| {
+            let x = ui.data(|d| d.get_temp::<f32>(divider)).unwrap_or(start);
+            let room = ui.available_rect_before_wrap();
+            let line = egui::Rect::from_x_y_ranges(x..=x, room.y_range()).expand(4.0);
+            let response = ui.interact(line, divider, egui::Sense::click_and_drag());
+            if response.dragged()
+                && let Some(at) = response.interact_pointer_pos()
+            {
+                ui.data_mut(|d| d.insert_temp(divider, at.x));
+            }
+            let view = egui::Rect::from_x_y_ranges(x + 4.0..=room.right(), room.y_range());
+            ui.scope_builder(egui::UiBuilder::new().max_rect(view), |ui| {
+                titles = titled(ui, [column, column]);
+            });
+        });
+        titles
+    };
+    for _ in 0..3 {
+        let _ = frame(idle());
+    }
+    let [first, second] = frame(idle());
+    let at = egui::pos2(start, first.center().y);
+    let _ = frame(moved(at));
+    let _ = frame(pointer(at, true));
+    for by in [10.0, 20.0, 30.0] {
+        let _ = frame(moved(at + egui::vec2(by, 0.0)));
+    }
+    let held: Vec<_> = (0..4).map(|_| frame(idle())).collect();
+    let moved_to = ctx.data(|d| d.get_temp::<f32>(divider));
+    assert_eq!(moved_to, Some(start + 30.0), "the divider was dragged");
+    let [one, two] = held.last().copied().ok_or("held")?;
+    assert_eq!(one, first, "the first stays");
+    assert_eq!(two, second, "the second stays");
+    Ok(())
+}
+
+/// A cell layout the application gives through `Look::cell_layout` is mirrored from right to
+/// left too: a cell's text laid from the left stands at its cell's right (kde-more.md K246), in
+/// a justified layout aligned to its start as well.
+#[test]
+fn the_applications_own_cell_layout_is_mirrored() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let plain = egui::Layout::left_to_right(egui::Align::Center);
+    let justified = plain
+        .with_main_justify(true)
+        .with_main_align(egui::Align::Min);
+    for (direction, own) in [Direction::Ltr, Direction::Rtl]
+        .into_iter()
+        .flat_map(|direction| [(direction, plain), (direction, justified)])
+    {
+        let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+        let mut cell = egui::Rect::NOTHING;
+        let mut out = None;
+        for _ in 0..3 {
+            out = Some(pass(&ctx, idle(), |ui| {
+                Table::new(ui).show(|builder, look| {
+                    let builder = builder.cell_layout(look.cell_layout(own));
+                    look.columns(builder, [tables::Column::exact(100.0)])
+                        .body(|mut body| {
+                            let rows = look.body(&mut body);
+                            body.row(look.row_height(), |row| {
+                                let _ = rows.row(row, false, |row| {
+                                    look.each_col(row, 1, |row, _| {
+                                        cell = row
+                                            .col(|ui| {
+                                                ui.label("cell");
+                                            })
+                                            .1
+                                            .rect;
+                                    });
+                                });
+                            });
+                        });
+                });
+            }));
+        }
+        let out = out.ok_or("no pass")?;
+        let text = painted_text(&out, "cell")?;
+        let at = text.galley.rect.translate(text.pos.to_vec2());
+        let near_right = cell.right() - at.right() < at.left() - cell.left();
+        let rtl = direction == Direction::Rtl;
+        assert_eq!(near_right, rtl, "{direction:?} {own:?}: {at:?} in {cell:?}");
+    }
+    Ok(())
+}
+
+/// kde-more.md K248: the title of a section that holds a selected cell is in the face of
+/// `list.header_label(SELECTED)` (kde-breeze: 700 over the header's 400), the others in the
+/// header's own; a title's width is its text's in the selected face whether a row is selected
+/// or not. With a font plan of a face for each weight the two are `Name` families of their own.
+#[test]
+fn a_title_over_a_selected_cell_is_in_its_selected_face() -> TestResult {
+    use native_theme_egui::fonts::{FontBytes, FontPlan};
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let [light, light_inactive, dark, dark_inactive] = [
+        ThemeContext::light(),
+        ThemeContext::light().with_window_active(false),
+        ThemeContext::dark(),
+        ThemeContext::dark().with_window_active(false),
+    ]
+    .map(|ctx| theme.resolve(&ctx));
+    let own = egui::FontDefinitions::default();
+    let bytes = |name: &str| FontBytes::Shared(std::sync::Arc::from(own.font_data[name].bytes()));
+    let (rest, bold) = (
+        light.list.header_label(q(S::NONE, false)),
+        light.list.header_label(q(S::SELECTED, false)),
+    );
+    assert_eq!((rest.weight, bold.weight), (400, 700));
+    let plan = FontPlan::new()
+        .face(&rest.family, rest.weight, rest.style, bytes("Ubuntu-Light"))
+        .face(&bold.family, bold.weight, bold.style, bytes("Hack"));
+    let atlas = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive)
+        .fonts(plan)
+        .build()
+        .map_err(|e| format!("{e:?}"))?;
+    let (rest_family, bold_family) = (atlas.font_family(&rest), atlas.font_family(&bold));
+    assert!(
+        matches!(bold_family, egui::FontFamily::Name(_)),
+        "{bold_family:?}"
+    );
+    assert_ne!(rest_family, bold_family);
+    let ctx = installed_atlas(&atlas);
+    for selected in [None, Some(1)] {
+        let mut widths = (0.0, 0.0);
+        let mut shown = |input| {
+            pass(&ctx, input, |ui| {
+                Table::new(ui).show(|builder, look| {
+                    widths = (look.title_width("Name", None), look.title_width("", None));
+                    builder
+                        .column(Column::exact(80.0))
+                        .header(look.header_height(), |mut row| {
+                            let _ = look.title(&mut row, "Name", None);
+                        })
+                        .body(|mut body| {
+                            let r = look.body(&mut body);
+                            for i in 0..2 {
+                                body.row(look.row_height(), |row| {
+                                    let _ = r.row(row, selected == Some(i), |row| {
+                                        let _ = row.col(|ui| {
+                                            ui.label("cell");
+                                        });
+                                    });
+                                });
+                            }
+                        });
+                });
+            })
+        };
+        let _ = shown(at(0.0));
+        let _ = shown(at(0.1));
+        let out = shown(at(0.2));
+        let title = painted_text(&out, "Name")?;
+        let family = title.galley.job.sections[0].format.font_id.family.clone();
+        let want = if selected.is_some() {
+            &bold_family
+        } else {
+            &rest_family
+        };
+        assert_eq!(&family, want, "{selected:?}");
+        let size = title.galley.job.sections[0].format.font_id.size;
+        let in_bold = ctx.fonts_mut(|f| {
+            f.layout_no_wrap(
+                "Name".into(),
+                egui::FontId::new(size, bold_family.clone()),
+                egui::Color32::PLACEHOLDER,
+            )
+            .size()
+            .x
+        });
+        assert!(
+            (widths.0 - widths.1 - in_bold).abs() < 0.01,
+            "{selected:?}: {widths:?} {in_bold}"
+        );
+    }
+    Ok(())
+}
+
+/// A striped table of two columns 80 wide and three rows, the second selected, in a view
+/// `view` wide at the window's right edge, in `preset` read in `direction`: its titles'
+/// rectangles in the application's order, the rows' rectangles, and the pass's shapes.
+fn rows_in_view(
+    preset: Preset,
+    direction: native_theme_egui::native_theme::Direction,
+    view: f32,
+) -> ([egui::Rect; 2], Vec<egui::Rect>, Vec<egui::Shape>) {
+    let theme = NtTheme::preset(preset);
+    let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+    let mut titles = [egui::Rect::NOTHING; 2];
+    let mut rows = Vec::new();
+    let column = tables::Column::initial(80.0);
+    let mut out = None;
+    for _ in 0..3 {
+        rows.clear();
+        out = Some(pass(&ctx, idle(), |ui| {
+            let room = ui.available_rect_before_wrap();
+            let at =
+                egui::Rect::from_x_y_ranges(room.right() - view..=room.right(), room.y_range());
+            ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
+                Table::new(ui).striped(true).show(|builder, look| {
+                    look.columns(builder.auto_shrink(false), [column, column])
+                        .header(look.header_height(), |mut row| {
+                            look.each_col(&mut row, 2, |row, i| {
+                                let text = ["Name", "Size"].get(i).copied().unwrap_or_default();
+                                let rect = look.title(row, text, None).rect;
+                                if let Some(title) = titles.get_mut(i) {
+                                    *title = rect;
+                                }
+                            });
+                        })
+                        .body(|mut body| {
+                            let lines = look.body(&mut body);
+                            for index in 0..3 {
+                                body.row(look.row_height(), |row| {
+                                    let response = lines.row(row, index == 1, |row| {
+                                        look.each_col(row, 2, |row, _| {
+                                            row.col(|ui| {
+                                                ui.label("cell");
+                                            });
+                                        });
+                                    });
+                                    rows.push(response.rect);
+                                });
+                            }
+                        });
+                });
+            });
+        }));
+    }
+    let shapes = out.map(|out| flat(&out.shapes)).unwrap_or_default();
+    (titles, rows, shapes)
+}
+
+/// K256: a row's fill, an alternate row's and the selected row's highlight, and the grid, end
+/// at the last column's far edge, its left edge right to left; the rest of the view is the
+/// view's own, and the grid's vertical line stands on each column's left edge right to left,
+/// on its right edge left to right (kde-more.md K256).
+#[test]
+fn a_tables_rows_and_grid_end_at_its_last_column() {
+    use native_theme_egui::native_theme::Direction;
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let (titles, rows, shapes) = rows_in_view(Preset::KdeBreeze, direction, 400.0);
+        let [first, last] = titles;
+        let span = first.union(last);
+        assert!(span.width() < 400.0 - 1.0, "{direction:?}: {span:?}");
+        let body = rows
+            .iter()
+            .fold(egui::Rect::NOTHING, |body, row| body.union(*row));
+        assert_eq!(body.x_range(), span.x_range(), "{direction:?}: the rows");
+        let rtl = direction == Direction::Rtl;
+        // each column's line: its left edge from right to left, its right edge left to right
+        let edge = |title: egui::Rect| {
+            if rtl {
+                title.left() - 0.5
+            } else {
+                title.right() + 0.5
+            }
+        };
+        let within = |rect: egui::Rect| rect.left() >= span.left() && rect.right() <= span.right();
+        // the rows' height across the whole window
+        let band = egui::Rect::from_x_y_ranges(
+            f32::NEG_INFINITY..=f32::INFINITY,
+            body.top() + 1.0..=body.bottom() - 1.0,
+        );
+        let mut upright = Vec::new();
+        let mut fills = 0;
+        for shape in &shapes {
+            match shape {
+                // the view's own fill runs across it
+                egui::Shape::Rect(r) if r.fill.a() > 0 && r.rect.width() < 400.0 - 1.0 => {
+                    if !r.rect.intersects(band) {
+                        continue;
+                    }
+                    fills += 1;
+                    assert!(
+                        within(r.rect),
+                        "{direction:?}: a row's fill {r:?} beyond {span:?}"
+                    );
+                }
+                egui::Shape::LineSegment { points, .. } => {
+                    let line = egui::Rect::from_two_pos(points[0], points[1]);
+                    if !line.intersects(band) {
+                        continue;
+                    }
+                    if points[0].x == points[1].x {
+                        upright.push(points[0].x);
+                    } else {
+                        assert!(
+                            within(line),
+                            "{direction:?}: a row's line {line:?} beyond {span:?}"
+                        );
+                    }
+                }
+                _ => {}
+            }
+        }
+        assert!(fills >= 2, "{direction:?}: the stripe and the highlight");
+        upright.sort_by(f32::total_cmp);
+        upright.dedup();
+        let mut want = vec![edge(first), edge(last)];
+        want.sort_by(f32::total_cmp);
+        assert_eq!(upright, want, "{direction:?}: the grid's upright lines");
+    }
+}
+
+/// K256's line at the last column's far edge is kde-breeze's: the other presets' tables keep
+/// what they drew before, the lines between two columns alone, until their own facts state
+/// where their grid ends.
+#[test]
+fn only_kde_breeze_draws_a_line_at_the_last_columns_far_edge() {
+    use native_theme_egui::native_theme::Direction;
+    for preset in [
+        Preset::Adwaita,
+        Preset::MacosTahoe,
+        Preset::Windows11,
+        Preset::Material3,
+    ] {
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            let (titles, rows, shapes) = rows_in_view(preset, direction, 400.0);
+            let [first, last] = titles;
+            let body = rows
+                .iter()
+                .fold(egui::Rect::NOTHING, |body, row| body.union(*row));
+            let rtl = direction == Direction::Rtl;
+            let (between, far) = if rtl {
+                (first.left(), last.left())
+            } else {
+                (first.right(), last.right())
+            };
+            let upright: Vec<f32> = shapes
+                .iter()
+                .filter_map(|shape| match shape {
+                    egui::Shape::LineSegment { points, .. }
+                        if points[0].x == points[1].x
+                            && points[1].y > body.top() + 1.0
+                            && points[0].y < body.bottom() - 1.0 =>
+                    {
+                        Some(points[0].x)
+                    }
+                    _ => None,
+                })
+                .collect();
+            assert!(
+                upright.iter().all(|x| (x - between).abs() < 1.5),
+                "{preset:?} {direction:?}: {upright:?}, between {between}, far {far}"
+            );
+        }
+    }
 }

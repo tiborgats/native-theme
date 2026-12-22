@@ -3,7 +3,7 @@
 //! manifest that maps egui's.
 
 use native_theme_egui::{NativeThemeUiExt as _, Role, RoleVariant};
-use native_theme_egui_widgets::table::Table;
+use native_theme_egui_widgets::table::{Column, Table};
 
 use super::{DemoState, caption};
 use crate::app::OldAtlas;
@@ -114,26 +114,24 @@ pub(crate) fn show(
                                 .max(title(TITLES[0]))
                                 .min(room - verdict - value_floor - sinks_floor)
                                 .max(title(TITLES[0]));
-                            let mut table = builder
-                                .cell_layout(super::data::centred_cells())
-                                .column(egui_extras::Column::exact(leaf))
-                                .column(
-                                    egui_extras::Column::remainder()
-                                        .clip(true)
-                                        .at_least(value_floor),
-                                )
-                                .column(egui_extras::Column::exact(verdict))
-                                .column(
-                                    egui_extras::Column::remainder()
-                                        .clip(true)
-                                        .at_least(sinks_floor),
-                                )
-                                .header(look.header_height(), |mut header| {
-                                    for text in TITLES {
-                                        let response = look.title(&mut header, text, None);
-                                        list.record(reg, &response, "theme map header");
-                                    }
-                                });
+                            let builder = builder.cell_layout(super::data::cells_of(look));
+                            let columns = [
+                                Column::exact(leaf),
+                                Column::remainder().clip(true).at_least(value_floor),
+                                Column::exact(verdict),
+                                Column::remainder().clip(true).at_least(sinks_floor),
+                            ];
+                            let mut table = look.columns(builder, columns).header(
+                                look.header_height(),
+                                |mut header| {
+                                    look.each_col(&mut header, TITLES.len(), |header, i| {
+                                        if let Some(text) = TITLES.get(i) {
+                                            let response = look.title(header, text, None);
+                                            list.record(reg, &response, "theme map header");
+                                        }
+                                    });
+                                },
+                            );
                             // the body's scroll area in the table's `Ui`, which takes the
                             // list scope's spacing (`table::Table`)
                             demo::no_unstated_edge_fade(table.ui_mut(), r);
@@ -149,7 +147,10 @@ pub(crate) fn show(
                                     let (cells, colour) =
                                         crate::info::row_cells(entry, (json, preset));
                                     let _ = drawn.row(row, false, |row| {
-                                        for (ix, text) in cells.into_iter().enumerate() {
+                                        look.each_col(row, cells.len(), |row, ix| {
+                                            let Some(text) = cells.get(ix).cloned() else {
+                                                return;
+                                            };
                                             let swatch = colour.filter(|_| ix == 1);
                                             row.col(|ui| {
                                                 list.add(reg, ui, "theme map cell", |ui| {
@@ -162,7 +163,7 @@ pub(crate) fn show(
                                                     }
                                                 });
                                             });
-                                        }
+                                        });
                                     });
                                 });
                             });

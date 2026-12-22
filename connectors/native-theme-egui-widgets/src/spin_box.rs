@@ -12,6 +12,10 @@ use crate::marks::Arrow;
 use crate::parts::Parts;
 use crate::scope;
 
+mod numbers;
+
+use numbers::{Numbers, Reading};
+
 /// The steps Page Up and Page Down go, and one step with Ctrl (qtbase `qabstractspinbox.cpp`,
 /// `QAbstractSpinBox::keyPressEvent`).
 const PAGE: f64 = 10.0;
@@ -33,12 +37,26 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<f64> + 'a>;
 /// `timings.spin_repeat_delay_ms` and `spin_repeat_interval_ms`, after the one again and then
 /// each time after the other, until the pointer leaves the arrow; over the other arrow it steps
 /// the other way. Where the theme states `input.wheel_steps` true, the wheel over the field steps
-/// it by each whole notch, without the focus too, and scrolls nothing else. With the focus in the
-/// field Up and Down step it, and Page Up and Page Down ten steps; with Ctrl a step is ten. A
-/// step, but a screen reader's, gives the field the focus and selects the number. A typed number
-/// counts as soon as it reads and lies in the range, rounded to [`Self::decimals`]; one that does
-/// not is dropped when the focus leaves or Enter is pressed, which keeps the focus, selects the
-/// number and passes on. The response is `changed()` where the number changed.
+/// it by each whole notch, without the focus too, and scrolls nothing else; each turn, a part of
+/// a notch too, selects the number. With the focus in the field Up and Down step it, and Page Up
+/// and Page Down ten steps; with Ctrl a step is ten. A step, but a screen reader's, gives the
+/// field the focus and selects the number.
+///
+/// Typing is checked as KDE's Qt checks it (`QSpinBox` without [`Self::decimals`], else
+/// `QDoubleSpinBox`): white space typed at either end is dropped, and the decimal separator typed
+/// on the separator steps over it. Text that no further typing makes a number of the range (a
+/// letter, an unfinished exponent such as `1e`, a `-` where the range has no number below zero,
+/// with decimals none at or below zero, a `+` where it has none at or above zero, a number beyond
+/// the range's end on its side of zero, a character past the decimals) is refused: the field
+/// keeps its text and caret. With decimals a number is read with an exponent too, as
+/// `QLocale::toDouble` reads it: a pasted `1e2` is 100. The group separator
+/// ([`Self::group_separator`]) is read where the range reaches 1000 from zero. A
+/// number of the range counts as soon as it is typed. Text that further typing can still make one
+/// stays in the field and changes nothing; Enter, the focus leaving and a step bring the last
+/// number back for it, and that step does not step. Enter keeps the focus, selects the number and
+/// passes on; Escape passes on and leaves the focus and the text. With [`Self::parse`] the text
+/// is the application's: a number where that reads one of the range, else unfinished. The
+/// response is `changed()` where the number changed.
 ///
 /// Where the theme states no `step_column`, the column is an icon wide, inside the field's
 /// padding. With no atlas installed, it is egui's own `DragValue`.
@@ -62,6 +80,37 @@ pub struct SpinBox<'a> {
     enabled: bool,
     format: Option<Words<'a>>,
     parse: Option<Parse<'a>>,
+    separator: char,
+    group: char,
+    refused: Option<Fault>,
+}
+
+/// What a [`SpinBox`] was given that it cannot take, which [`SpinBox::fault`] reports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Fault {
+    /// A decimal or group separator that is a digit, a sign or an exponent's `e` or `E`, or a
+    /// decimal separator that is white space, which typed text could not be read with: the field
+    /// keeps the separator it had.
+    Separator(char),
+}
+
+/// Whether `c` can stand between a number's parts: no digit, sign or exponent's `e` or `E`,
+/// each of which a number's text holds. White space may group digits (such as U+00A0 or
+/// U+202F), as `Numbers` reads a gap of it between them.
+fn separates(c: char) -> bool {
+    !(c.is_ascii_digit() || matches!(c, '+' | '-' | 'e' | 'E'))
+}
+
+/// Whether `c` can be the decimal separator: one that [`separates`], and no white space, which
+/// the field drops at either end of its text, so that a decimal separator typed last would go.
+fn separates_decimals(c: char) -> bool {
+    separates(c) && !c.is_whitespace()
+}
+
+/// The key a [`SpinBox`]'s [`Fault`] is kept under, by its response's id.
+fn fault_key(id: egui::Id) -> egui::Id {
+    id.with("native_theme_egui_widgets::spin_box::fault")
 }
 
 impl<'a> SpinBox<'a> {
@@ -77,6 +126,9 @@ impl<'a> SpinBox<'a> {
             enabled: true,
             format: None,
             parse: None,
+            separator: '.',
+            group: ',',
+            refused: None,
         }
     }
 
@@ -91,6 +143,44 @@ impl<'a> SpinBox<'a> {
     pub fn decimals(mut self, decimals: usize) -> Self {
         self.decimals = decimals;
         self
+    }
+
+    /// The character between a number's whole part and its decimals, shown and read: the
+    /// application's locale's, such as `,` for Hungarian, which the theme does not carry (KDE's
+    /// Qt writes a number in the widget's `QLocale`). Unset, `.`, as Rust writes and reads a
+    /// number. A digit, a sign, `e`, `E` or white space is refused: the separator stays as it
+    /// was, and [`Self::fault`] reports it.
+    pub fn decimal_separator(mut self, separator: char) -> Self {
+        if separates_decimals(separator) {
+            self.separator = separator;
+        } else {
+            self.refused = Some(Fault::Separator(separator));
+        }
+        self
+    }
+
+    /// The character between groups of a number's digits that typed text may hold, read where
+    /// the range reaches 1000 from zero, as Qt's spin boxes read it: the application's locale's,
+    /// which the theme does not carry (KDE's Qt reads it from the widget's `QLocale`). It is never
+    /// shown, and the same character as [`Self::decimal_separator`] is no group separator.
+    /// Unset, `,`, the C locale's, as `.` is its decimal one. White space is taken, such as the
+    /// no-break space U+00A0 or the narrow one U+202F; a digit, a sign, `e` or `E` is refused: the
+    /// separator stays as it was, and [`Self::fault`] reports it.
+    pub fn group_separator(mut self, group: char) -> Self {
+        if separates(group) {
+            self.group = group;
+        } else {
+            self.refused = Some(Fault::Separator(group));
+        }
+        self
+    }
+
+    /// What the spin box whose response had the id `id` refused of what it was given in its
+    /// last pass, the last such setting where it refused more than one; `None` where it took
+    /// everything.
+    #[must_use]
+    pub fn fault(ctx: &egui::Context, id: egui::Id) -> Option<Fault> {
+        ctx.data(|d| d.get_temp(fault_key(id)))
     }
 
     /// What the field's state is kept under, in place of an id by its place in the `Ui`.
@@ -128,18 +218,42 @@ impl<'a> SpinBox<'a> {
     fn words(&self, value: f64) -> String {
         match &self.format {
             Some(format) => format(value),
-            None => format!("{value:.*}", self.decimals),
+            None if self.separator == '.' => format!("{value:.*}", self.decimals),
+            None => format!("{value:.*}", self.decimals).replace('.', &self.separator.to_string()),
         }
     }
 
-    /// The number `text` means, where it reads and lies in the range, as [`Self::fit`] has it.
-    fn read(&self, text: &str) -> Option<f64> {
-        match &self.parse {
-            Some(parse) => parse(text),
-            None => text.trim().parse().ok(),
+    /// The range and how typed text is read in it: as whole numbers without decimals, else as
+    /// decimal numbers of [`Self::decimals`].
+    fn numbers(&self) -> Numbers {
+        Numbers {
+            low: *self.range.start(),
+            high: *self.range.end(),
+            decimals: (self.decimals > 0).then_some(self.decimals),
+            separator: self.separator,
+            group: (self.group != self.separator).then_some(self.group),
         }
-        .filter(|value: &f64| value.is_finite() && self.range.contains(value))
-        .map(|value| self.fit(value))
+    }
+
+    /// What `text` is to the range, a number as [`Self::fit`] has it; with [`Self::parse`], a
+    /// number where that reads one of the range, else unfinished.
+    fn reading(&self, text: &str) -> Reading {
+        let read = match &self.parse {
+            Some(parse) => parse(text)
+                .filter(|value| value.is_finite() && self.range.contains(value))
+                .map_or(Reading::Unfinished, Reading::Number),
+            None => self.numbers().read(text),
+        };
+        match read {
+            Reading::Number(value) => Reading::Number(self.fit(value)),
+            other => other,
+        }
+    }
+
+    /// Whether `typed` text, where there is some, is no number of the range: a step then brings
+    /// the last number back and does not step.
+    fn unfinished(&self, typed: Option<&str>) -> bool {
+        typed.is_some_and(|text| !matches!(self.reading(text), Reading::Number(_)))
     }
 
     /// The value `steps` on: from the range's start where the value is no number, from 0, or the
@@ -195,6 +309,23 @@ impl std::fmt::Debug for SpinBox<'_> {
 
 impl egui::Widget for SpinBox<'_> {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
+        let refused = self.refused;
+        let response = self.show(ui);
+        let key = fault_key(response.id);
+        ui.ctx().data_mut(|d| match refused {
+            Some(fault) => {
+                d.insert_temp(key, fault);
+            }
+            None => {
+                d.remove::<Fault>(key);
+            }
+        });
+        response
+    }
+}
+
+impl SpinBox<'_> {
+    fn show(mut self, ui: &mut egui::Ui) -> egui::Response {
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let Some(r) = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx())) else {
             return self.stock(ui);
@@ -217,6 +348,7 @@ impl egui::Widget for SpinBox<'_> {
                 .reduce(|sum, steps| sum + steps)
                 .filter(|steps| *steps != 0.0);
             let set = value_asked(ui.ctx(), id).map(|value| self.fit(value));
+            let steps = steps.filter(|_| !self.unfinished(typed.as_deref()));
             if let Some(value) = set.or_else(|| steps.map(|steps| self.stepped(steps))) {
                 *self.value = value;
                 typed = None;
@@ -248,8 +380,13 @@ impl egui::Widget for SpinBox<'_> {
             trailing: column.distance + column.width,
             bare: None,
             least: None,
+            escape: true,
         };
         let mut asked = Asked::default();
+        let (kept, edited) = (
+            text.clone(),
+            egui::text_edit::TextEditState::load(ui.ctx(), id),
+        );
         let (mut response, _) = field.show(ui, &mut text, &ends, |ui, response, words| {
             let column = column.place(response.rect, r);
             asked = arrows(ui, r, id, column, at);
@@ -258,17 +395,17 @@ impl egui::Widget for SpinBox<'_> {
             parts.push("arrows", column);
             parts.store(ui.ctx(), id);
         });
-        let mut typed = (text != shown).then_some(text);
-        if response.changed()
-            && let Some(value) = typed.as_deref().and_then(|text| self.read(text))
-        {
-            *self.value = value;
+        if response.changed() {
+            self.judge(ui.ctx(), id, &mut text, (kept, edited));
         }
+        let mut typed = (text != shown).then_some(text);
         if asked.touched {
             ui.memory_mut(|m| m.request_focus(id));
         }
         if asked.steps != 0.0 {
-            *self.value = self.stepped(asked.steps);
+            if !self.unfinished(typed.as_deref()) {
+                *self.value = self.stepped(asked.steps);
+            }
             typed = None;
         }
         if asked.steps != 0.0 || asked.stepped {
@@ -301,6 +438,60 @@ impl egui::Widget for SpinBox<'_> {
 }
 
 impl SpinBox<'_> {
+    /// Judges the `text` an edit of this pass left in the field `id`, which held `kept` with the
+    /// state `edited` before it: refused, the text and the caret go back to those; else its white
+    /// space at both ends dropped and the separator typed on the separator stepped over, the caret
+    /// with it ([`Numbers::tidied`]), and a number of the range taken. With [`Self::parse`], the
+    /// text is the application's, taken where it reads.
+    fn judge(
+        &mut self,
+        ctx: &egui::Context,
+        id: egui::Id,
+        text: &mut String,
+        (kept, edited): (String, Option<egui::text_edit::TextEditState>),
+    ) {
+        if self.parse.is_some() {
+            if let Reading::Number(value) = self.reading(text) {
+                *self.value = value;
+            }
+            return;
+        }
+        let state = egui::text_edit::TextEditState::load(ctx, id);
+        let caret = state
+            .as_ref()
+            .and_then(|state| state.cursor.char_range())
+            .map_or(text.chars().count(), |range| range.primary.index.0);
+        let (tidied, at) = self.numbers().tidied(text, caret);
+        let reading = self.numbers().read(&tidied);
+        // the field was drawn with the edit: where it does not stand so, that is not shown, and
+        // the pass is laid again with what does (once, as egui allows; else in the next frame)
+        if matches!(reading, Reading::Refused) || tidied != *text {
+            ctx.request_discard("a number field's refused or tidied text");
+        }
+        ctx.request_repaint();
+        match reading {
+            Reading::Refused => {
+                *text = kept;
+                if let Some(edited) = edited {
+                    edited.store(ctx, id);
+                }
+            }
+            reading => {
+                if tidied != *text
+                    && let Some(mut state) = state
+                {
+                    let one = egui::text::CCursorRange::one(egui::text::CCursor::new(at));
+                    state.cursor.set_char_range(Some(one));
+                    state.store(ctx, id);
+                }
+                *text = tidied;
+                if let Reading::Number(value) = reading {
+                    *self.value = self.fit(value);
+                }
+            }
+        }
+    }
+
     /// Tells a screen reader that the field `id` is a spin button, and where it stands.
     fn speak(&self, ui: &egui::Ui, id: egui::Id) {
         use egui::accesskit::{Action, Role};

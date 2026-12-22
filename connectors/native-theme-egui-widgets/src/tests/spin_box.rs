@@ -629,8 +629,12 @@ fn a_typed_number_counts_where_it_reads_and_lies_in_the_range() {
     for wrong in ["700", "x", "NaN", "-1"] {
         number.type_over(wrong);
         assert_eq!((number.value, number.changed), (7.0, false), "{wrong}");
-        assert_eq!(number.text(), [wrong], "still being typed");
+        number.frame(idle());
+        assert_eq!(number.text(), ["7"], "{wrong} refused");
     }
+    number.type_over("+");
+    number.frame(idle());
+    assert_eq!(number.text(), ["+"], "unfinished");
     number.frame(pressed(egui::Key::Enter));
     number.frame(idle());
     assert_eq!(number.text(), ["7"], "dropped");
@@ -658,9 +662,10 @@ fn a_step_rounds_to_the_decimals() {
     assert_eq!(value, 0.3);
 }
 
-/// A typed and a set number keep the decimals shown and no more, and stay in the range.
+/// A typed number of more decimals than shown is refused, and a set one keeps the decimals shown
+/// and no more, in the range.
 #[test]
-fn a_typed_and_a_set_number_round_to_the_decimals() {
+fn a_typed_and_a_set_number_keep_to_the_decimals() {
     use egui::accesskit::{Action, ActionData, ActionRequest, TreeId};
     let typed = |text: &str, range: std::ops::RangeInclusive<f64>, decimals: usize| {
         let ctx = installed_still(&NtTheme::preset(Preset::KdeBreeze));
@@ -679,10 +684,10 @@ fn a_typed_and_a_set_number_round_to_the_decimals() {
         });
         value
     };
-    assert_eq!(typed("3.6", 0.0..=9.0, 0), 4.0);
-    assert_eq!(typed("1.23456", 0.0..=9.0, 2), 1.23);
-    assert_eq!(typed("9.4", 0.0..=9.4, 0), 9.0);
-    assert_eq!(typed("8.7", 0.0..=8.7, 0), 8.7, "bounded after it");
+    assert_eq!(typed("3.6", 0.0..=9.0, 0), 2.0);
+    assert_eq!(typed("1.23456", 0.0..=9.0, 2), 2.0);
+    assert_eq!(typed("1.23", 0.0..=9.0, 2), 1.23);
+    assert_eq!(typed("9", 0.0..=9.4, 0), 9.0);
 
     let mut number = Number::of(installed_still(&NtTheme::preset(Preset::KdeBreeze)), 5.0);
     number.frame(egui::RawInput {
@@ -860,4 +865,400 @@ fn the_hover_colour_fades() -> TestResult {
         "{rest:?} {half:?} {full:?}"
     );
     Ok(())
+}
+
+/// A focused kde-breeze field of `range` and `decimals` showing `value`, its separators the ones
+/// `separators` gives (`.` and `,` where `None`), driven pass by pass.
+struct Typing {
+    ctx: egui::Context,
+    value: f64,
+    range: std::ops::RangeInclusive<f64>,
+    decimals: usize,
+    separators: Option<(char, char)>,
+    id: egui::Id,
+    field: egui::Rect,
+    /// Whether an Escape was still in the input after the field.
+    escape_after: bool,
+    out: egui::FullOutput,
+}
+
+impl Typing {
+    fn of(range: std::ops::RangeInclusive<f64>, decimals: usize, value: f64) -> Self {
+        Self::with(range, decimals, value, None)
+    }
+
+    fn with(
+        range: std::ops::RangeInclusive<f64>,
+        decimals: usize,
+        value: f64,
+        separators: Option<(char, char)>,
+    ) -> Self {
+        let mut typing = Self {
+            ctx: installed_still(&NtTheme::preset(Preset::KdeBreeze)),
+            value,
+            range,
+            decimals,
+            separators,
+            id: egui::Id::NULL,
+            field: egui::Rect::NOTHING,
+            escape_after: false,
+            out: egui::FullOutput::default(),
+        };
+        typing.frame(idle());
+        typing.ctx.memory_mut(|m| m.request_focus(typing.id));
+        typing.frame(idle());
+        typing.frame(idle());
+        typing
+    }
+
+    fn frame(&mut self, input: egui::RawInput) {
+        let Self {
+            ctx,
+            value,
+            range,
+            decimals,
+            separators,
+            ..
+        } = self;
+        let mut escape_after = false;
+        let (out, response) = response(ctx, input, |ui| {
+            let mut field = SpinBox::new(value, range.clone())
+                .decimals(*decimals)
+                .width(120.0);
+            if let Some((decimal, group)) = *separators {
+                field = field.decimal_separator(decimal).group_separator(group);
+            }
+            let response = ui.add(field);
+            escape_after = ui.input(|i| i.key_pressed(egui::Key::Escape));
+            response
+        });
+        self.out = out;
+        self.id = response.id;
+        self.field = response.rect;
+        self.escape_after = escape_after;
+    }
+
+    /// The caret at `at` characters, nothing selected.
+    fn caret_at(&mut self, at: usize) {
+        let mut state =
+            egui::text_edit::TextEditState::load(&self.ctx, self.id).unwrap_or_default();
+        let one = egui::text::CCursorRange::one(egui::text::CCursor::new(at));
+        state.cursor.set_char_range(Some(one));
+        state.store(&self.ctx, self.id);
+    }
+
+    /// `text` typed in place of all of the field's.
+    fn type_over(&mut self, text: &str) {
+        crate::field::select_all(&self.ctx, self.id, "1000000000000");
+        self.type_in(text);
+    }
+
+    /// `text` typed at the caret, and a pass after it.
+    fn type_in(&mut self, text: &str) {
+        self.frame(egui::RawInput {
+            events: vec![egui::Event::Text(text.to_owned())],
+            ..idle()
+        });
+        self.frame(idle());
+    }
+
+    /// The text the field shows.
+    fn text(&self) -> String {
+        flat(&self.out.shapes)
+            .into_iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::Text(text) => Some(text.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Where the caret stands, in characters, and how much is selected.
+    fn caret(&self) -> Option<(usize, usize)> {
+        let state = egui::text_edit::TextEditState::load(&self.ctx, self.id)?;
+        let range = state.cursor.char_range()?.as_sorted_char_range();
+        Some((range.end.0, range.end.0 - range.start.0))
+    }
+
+    fn focused(&self) -> bool {
+        self.ctx.memory(|m| m.has_focus(self.id))
+    }
+}
+
+/// What typed text is, as Qt's spin box judges it
+/// (`scratch-keep/…/prep/number-field-qt-validator.md`): a number of the range, which the field
+/// takes; unfinished, which it shows and does not take; or refused, which it does not show.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Verdict {
+    Number(f64),
+    Unfinished,
+    Refused,
+}
+
+/// The verdict on `typed` in place of the whole text of a field of `range` and `decimals` at
+/// `value`, with the text it then shows.
+fn judged(
+    range: std::ops::RangeInclusive<f64>,
+    decimals: usize,
+    value: f64,
+    typed: &str,
+) -> (Verdict, String) {
+    let mut field = Typing::of(range, decimals, value);
+    let before = field.text();
+    field.type_over(typed);
+    let after = field.text();
+    let verdict = if field.value != value {
+        Verdict::Number(field.value)
+    } else if after == before && typed != before {
+        Verdict::Refused
+    } else {
+        Verdict::Unfinished
+    };
+    (verdict, after)
+}
+
+/// The validator's rules, each at least once: the signs alone, white space at either end, the
+/// group separator where the range reaches 1000 from zero and not twice in a row or first, a
+/// character past the decimals, a decimal's exponent (pasted whole; typed key by key it is
+/// refused at `1e`), and a number short of or beyond the range.
+#[test]
+fn typed_text_is_judged_as_kde_judges_it() {
+    use Verdict::{Number, Refused, Unfinished};
+    for (range, decimals, value, typed, want) in [
+        (0.0..=10.0, 0, 3.0, "+", Unfinished),
+        (-10.0..=-1.0, 0, -3.0, "+", Refused),
+        (0.0..=10.0, 1, 3.0, "+", Unfinished),
+        (-10.0..=-1.0, 1, -3.0, "+", Refused),
+        (0.0..=10.0, 0, 3.0, "-", Refused),
+        (0.0..=10.0, 1, 3.0, "-", Unfinished),
+        (1.0..=10.0, 1, 3.0, "-", Refused),
+        (-10.0..=10.0, 0, 3.0, "-", Unfinished),
+        (0.0..=10.0, 0, 3.0, "-0", Refused),
+        (0.0..=10.0, 0, 3.0, " 5", Number(5.0)),
+        (0.0..=10.0, 0, 3.0, "5 ", Number(5.0)),
+        (0.0..=10.0, 2, 3.0, " 5", Number(5.0)),
+        (0.0..=5000.0, 0, 3.0, "1,000", Number(1000.0)),
+        (0.0..=999.0, 0, 3.0, "1,000", Refused),
+        (-5000.0..=0.0, 0, -3.0, "-1,000", Number(-1000.0)),
+        (0.0..=5000.0, 0, 3.0, "1,,000", Refused),
+        (0.0..=5000.0, 1, 3.0, "1,000", Number(1000.0)),
+        (0.0..=5000.0, 1, 3.0, "1,000.5", Number(1000.5)),
+        (0.0..=999.0, 1, 3.0, "1,000", Refused),
+        (0.0..=5000.0, 1, 3.0, "1,,000", Refused),
+        (0.0..=5000.0, 1, 3.0, ",5", Refused),
+        (0.0..=5000.0, 1, 3.0, "1.5,0", Refused),
+        (0.0..=5000.0, 1, 3.0, "12,,", Refused),
+        (0.0..=10.0, 1, 3.0, "0.25", Refused),
+        (0.0..=10.0, 1, 3.0, "0.2", Number(0.2)),
+        (0.0..=10.0, 1, 3.0, ".", Unfinished),
+        (0.0..=10.0, 1, 3.0, "+.", Unfinished),
+        (0.0..=10.0, 1, 3.0, "5.", Number(5.0)),
+        (0.0..=10.0, 0, 3.0, "5.", Refused),
+        (10.0..=100.0, 0, 30.0, "5", Unfinished),
+        (10.0..=100.0, 0, 30.0, "500", Refused),
+        (-100.0..=-10.0, 0, -30.0, "-5", Unfinished),
+        (-100.0..=-10.0, 0, -30.0, "-500", Refused),
+        (10.0..=100.0, 1, 30.0, "5", Unfinished),
+        (10.0..=100.0, 1, 30.0, "500", Refused),
+        (4.0..=4.0, 0, 4.0, "3", Refused),
+        (0.0..=10.0, 0, 3.0, "x", Refused),
+        (0.0..=10.0, 1, 3.0, "1e5", Refused),
+        (0.0..=10.0, 1, 3.0, "NaN", Refused),
+        (0.0..=1000.0, 2, 3.0, "1e2", Number(100.0)),
+        (0.0..=1000.0, 2, 3.0, "1e", Refused),
+        (0.0..=1000.0, 2, 3.0, "1E+2", Number(100.0)),
+        (0.0..=10.0, 1, 3.0, "5e-1", Number(0.5)),
+        (0.0..=100.0, 2, 3.0, "1.5e1", Refused),
+        (0.0..=100.0, 3, 3.0, "1.5e1", Number(15.0)),
+        (0.0..=1000.0, 0, 3.0, "1e2", Refused),
+    ] {
+        let (verdict, shown) = judged(range.clone(), decimals, value, typed);
+        assert_eq!(
+            verdict, want,
+            "{typed:?} in {range:?} with {decimals} decimals: shows {shown:?}"
+        );
+        if want == Unfinished {
+            assert_eq!(shown, typed.trim(), "{typed:?} in {range:?}");
+        }
+    }
+}
+
+/// White space typed at either end is dropped from the text itself, the caret moved back by
+/// what was dropped before it; the decimal separator typed just before the separator steps over
+/// it.
+#[test]
+fn white_space_is_dropped_and_the_separator_steps_over_itself() {
+    let mut field = Typing::of(0.0..=100.0, 0, 50.0);
+    field.caret_at(0);
+    field.type_in(" ");
+    assert_eq!((field.text(), field.caret()), ("50".into(), Some((0, 0))));
+    field.caret_at(2);
+    field.type_in(" ");
+    assert_eq!((field.text(), field.caret()), ("50".into(), Some((2, 0))));
+
+    let mut field = Typing::of(0.0..=10.0, 2, 1.5);
+    assert_eq!(field.text(), "1.50");
+    field.caret_at(1);
+    field.type_in(".");
+    assert_eq!((field.text(), field.caret()), ("1.50".into(), Some((2, 0))));
+    assert_eq!(field.value, 1.5);
+}
+
+/// Refused text leaves the text and the caret as they were.
+#[test]
+fn refused_text_leaves_the_text_and_the_caret() {
+    let mut field = Typing::of(0.0..=100.0, 0, 50.0);
+    field.caret_at(1);
+    field.type_in("x");
+    assert_eq!((field.text(), field.caret()), ("50".into(), Some((1, 0))));
+    field.type_in("9");
+    assert_eq!(field.text(), "50", "refused: 590 is beyond 100");
+    assert_eq!((field.value, field.caret()), (50.0, Some((1, 0))));
+}
+
+/// A refused character is never drawn, not even in the frame it is typed in; nor is white space
+/// the field drops at either end.
+#[test]
+fn refused_text_is_not_drawn_for_a_frame() {
+    let mut field = Typing::of(0.0..=100.0, 0, 50.0);
+    for (at, typed) in [(1, "x"), (1, "9"), (1, " "), (0, " "), (2, " ")] {
+        // a pass between, as egui warns on the screen where three frames in a row are discarded
+        field.frame(idle());
+        field.caret_at(at);
+        field.frame(egui::RawInput {
+            events: vec![egui::Event::Text(typed.to_owned())],
+            ..idle()
+        });
+        assert_eq!(field.text(), "50", "{typed:?} at {at}, in its own frame");
+        assert_eq!(field.value, 50.0, "{typed:?} at {at}");
+    }
+}
+
+/// Unfinished text gives way to the last number on Enter, on leaving the field and on a step,
+/// which then does not step.
+#[test]
+fn unfinished_text_gives_way_to_the_last_number() {
+    let unfinished = || {
+        let mut field = Typing::of(10.0..=100.0, 0, 30.0);
+        field.type_over("5");
+        assert_eq!((field.text(), field.value), ("5".into(), 30.0));
+        field
+    };
+    let mut field = unfinished();
+    field.frame(pressed(egui::Key::Enter));
+    field.frame(idle());
+    assert_eq!((field.text(), field.value), ("30".into(), 30.0), "Enter");
+    assert!(field.focused(), "Enter");
+
+    let mut field = unfinished();
+    field.ctx.memory_mut(|m| m.surrender_focus(field.id));
+    field.frame(idle());
+    field.frame(idle());
+    assert_eq!((field.text(), field.value), ("30".into(), 30.0), "left");
+
+    let mut field = unfinished();
+    field.frame(pressed(egui::Key::ArrowUp));
+    field.frame(idle());
+    assert_eq!((field.text(), field.value), ("30".into(), 30.0), "a step");
+    assert_eq!(field.caret(), Some((2, 2)), "selected");
+}
+
+/// Escape is passed on: the field keeps the focus and its text (Qt's line edit ignores it).
+#[test]
+fn escape_is_passed_on_and_the_field_keeps_the_focus() {
+    let mut field = Typing::of(10.0..=100.0, 0, 30.0);
+    field.type_over("5");
+    field.frame(pressed(egui::Key::Escape));
+    assert!(field.escape_after, "passed on");
+    field.frame(idle());
+    assert!(field.focused());
+    assert_eq!((field.text(), field.value), ("5".into(), 30.0));
+}
+
+/// A part of a notch of the wheel selects the number and takes what was typed, stepping by none
+/// until the notch is whole.
+#[test]
+fn a_part_of_a_notch_selects_the_number_and_steps_by_none() {
+    let mut field = Typing::of(10.0..=100.0, 0, 30.0);
+    let on = field.field.left_center() + egui::vec2(20.0, 0.0);
+    field.frame(egui::RawInput {
+        events: vec![egui::Event::PointerMoved(on)],
+        ..idle()
+    });
+    field.type_over("5");
+    assert_eq!(field.text(), "5");
+    field.frame(egui::RawInput {
+        events: vec![wheel(0.5)],
+        ..idle()
+    });
+    field.frame(idle());
+    assert_eq!((field.text(), field.value), ("30".into(), 30.0));
+    assert_eq!(field.caret(), Some((2, 2)), "selected");
+    field.frame(egui::RawInput {
+        events: vec![wheel(0.5)],
+        ..idle()
+    });
+    assert_eq!(field.value, 31.0);
+}
+
+/// The separators are the application's: a number is written and read with its decimal one,
+/// and its group one is read where the range reaches 1000 from zero; one the same as the decimal
+/// separator is none.
+#[test]
+fn the_separators_are_the_ones_given() {
+    let mut field = Typing::with(-5000.0..=5000.0, 2, 0.25, Some((',', '.')));
+    assert_eq!(field.text(), "0,25");
+    field.type_over("1.000,5");
+    assert_eq!(field.value, 1000.5);
+    field.type_over("0.25");
+    assert_eq!(
+        field.value, 25.0,
+        "0.25 is 025 with a group separator in it"
+    );
+    let mut same = Typing::with(-5000.0..=5000.0, 2, 0.25, Some((',', ',')));
+    same.type_over("1,5");
+    assert_eq!(same.value, 1.5);
+}
+
+/// White space is a group separator the field takes: the no-break space groups typed digits as
+/// any other group separator does, and reports nothing.
+#[test]
+fn a_no_break_space_is_a_group_separator() {
+    let mut field = Typing::with(-5000.0..=5000.0, 2, 0.25, Some((',', '\u{a0}')));
+    assert_eq!(SpinBox::fault(&field.ctx, field.id), None);
+    field.type_over("1\u{a0}000,5");
+    assert_eq!(field.value, 1000.5);
+    field.type_over("2\u{a0}500");
+    assert_eq!(field.value, 2500.0);
+}
+
+/// A separator that is a digit, a sign, `e` or `E`, or a decimal separator that is white space,
+/// is refused: the field keeps the one it had and `SpinBox::fault` reports it; a field given good
+/// ones reports nothing.
+#[test]
+fn a_separator_a_number_holds_is_refused_and_reported() {
+    use crate::spin_box::Fault;
+    for bad in ['5', '+', '-', 'e', 'E', ' ', '\u{a0}', '\u{202f}'] {
+        let mut field = Typing::with(-5000.0..=5000.0, 2, 0.25, Some((bad, '.')));
+        assert_eq!(field.text(), "0.25", "{bad:?}: the decimal separator kept");
+        assert_eq!(
+            SpinBox::fault(&field.ctx, field.id),
+            Some(Fault::Separator(bad)),
+            "{bad:?}"
+        );
+        field.separators = Some((',', '.'));
+        field.frame(idle());
+        assert_eq!(SpinBox::fault(&field.ctx, field.id), None, "{bad:?}: taken");
+    }
+    for bad in ['5', '+', '-', 'e', 'E'] {
+        let grouped = Typing::with(-5000.0..=5000.0, 2, 0.25, Some((',', bad)));
+        assert_eq!(
+            SpinBox::fault(&grouped.ctx, grouped.id),
+            Some(Fault::Separator(bad)),
+            "{bad:?} as the group separator"
+        );
+    }
+    let mut kept = Typing::with(-5000.0..=5000.0, 2, 0.25, Some(('.', '-')));
+    kept.type_over("1,000.5");
+    assert_eq!(kept.value, 1000.5, "the group separator stays ,");
 }

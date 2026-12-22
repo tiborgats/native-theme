@@ -1188,30 +1188,39 @@ fn a_button_reports_its_state() {
 fn a_wrapping_row_wraps_before_a_button() {
     for preset in [Preset::KdeBreeze, Preset::Adwaita, Preset::Windows11] {
         let ctx = installed(&NtTheme::preset(preset));
-        let mut seen = Vec::new();
-        let mut room = egui::Rect::NOTHING;
-        for at_time in [1.0, 2.0, 3.0] {
-            let _ = pass(&ctx, at(at_time), |ui| {
-                ui.set_max_width(220.0);
-                room = ui.max_rect();
-                let row = ui.horizontal_wrapped(|ui| {
-                    ["Open the file", "Save it", "Close the window", "Quit"]
-                        .map(|text| ui.add(Button::new(text)).rect)
+        for rtl in [false, true] {
+            let mut seen = Vec::new();
+            let mut before = Vec::new();
+            let mut room = egui::Rect::NOTHING;
+            for at_time in [1.0, 2.0, 3.0, 4.0] {
+                let _ = pass(&ctx, at(at_time), |ui| {
+                    ui.set_max_width(220.0);
+                    room = ui.max_rect();
+                    let layout = if rtl {
+                        egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true)
+                    } else {
+                        egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true)
+                    };
+                    let row = ui.with_layout(layout, |ui| {
+                        ["Open the file", "Save it", "Close the window", "Quit"]
+                            .map(|text| ui.add(Button::new(text)).rect)
+                    });
+                    before = std::mem::replace(&mut seen, row.inner.to_vec());
                 });
-                seen = row.inner.to_vec();
-            });
-        }
-        let mut lines: Vec<f32> = Vec::new();
-        for rect in &seen {
-            if !lines.iter().any(|top| (top - rect.top()).abs() < 0.5) {
-                lines.push(rect.top());
             }
-            assert!(
-                rect.right() <= room.right() + 0.5,
-                "{preset:?}: {rect:?} past {room:?}"
-            );
+            assert_eq!(seen, before, "{preset:?}, {rtl}: from one pass to the next");
+            let mut lines: Vec<f32> = Vec::new();
+            for rect in &seen {
+                if !lines.iter().any(|top| (top - rect.top()).abs() < 0.5) {
+                    lines.push(rect.top());
+                }
+                assert!(
+                    rect.right() <= room.right() + 0.5 && rect.left() >= room.left() - 0.5,
+                    "{preset:?}, {rtl}: {rect:?} past {room:?}"
+                );
+            }
+            assert!(lines.len() > 1, "{preset:?}, {rtl}: one line {seen:?}");
         }
-        assert!(lines.len() > 1, "{preset:?}: one line {seen:?}");
     }
 }
 
@@ -1273,4 +1282,29 @@ fn a_text_only_tool_button_keeps_two_spaces_beside_its_label() -> TestResult {
     assert!(wrong.is_empty(), "{wrong:#?}");
     assert!(as_qts > 0, "egui's space is Qt's at no size");
     Ok(())
+}
+
+/// A layout that wraps into columns is left as egui lays it: the widgets wrap a row only, and
+/// the `Ui` round a second column, which egui's own labels wrapped into, stays finite where a
+/// widget in it is wider than the room beside it.
+#[test]
+fn a_wrapping_column_is_left_as_it_comes() {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let mut size = egui::Vec2::ZERO;
+    let mut wide = egui::Rect::NOTHING;
+    for at_time in [1.0, 2.0, 3.0] {
+        let _ = pass(&ctx, at(at_time), |ui| {
+            ui.set_max_size(egui::vec2(120.0, 80.0));
+            let layout = egui::Layout::top_down(egui::Align::Min).with_main_wrap(true);
+            let column = ui.with_layout(layout, |ui| {
+                for text in ["one", "two", "three", "four", "five", "six"] {
+                    let _ = ui.label(text);
+                }
+                wide = ui.add(Button::new("A much wider button")).rect;
+            });
+            size = column.response.rect.size();
+        });
+    }
+    assert!(wide.left() > 0.5, "the premise: a second column, {wide:?}");
+    assert!(size.is_finite(), "{size:?}");
 }

@@ -1,7 +1,7 @@
 //! [`RadioButton`]: egui's radio button, painted and faded as the theme states.
 
 use native_theme_egui::egui;
-use native_theme_egui::native_theme::{ResolvedTheme as NtResolvedTheme, WidgetState};
+use native_theme_egui::native_theme::{Direction, ResolvedTheme as NtResolvedTheme, WidgetState};
 use native_theme_egui::{Role, ThemeAtlas};
 
 use crate::contained::{self, Room};
@@ -34,7 +34,9 @@ const EGUI_DOT_DIVISOR: f32 = 3.0;
 /// stand in it, as high as the label's stated line and the padding at least; else
 /// they are laid out by egui's `RadioButton`, which has no such room. A focus line
 /// under the label (`radio.container`'s `FocusKind::Underline`) is painted here
-/// too, cut to the widget's rectangle, by the fades that part states.
+/// too, cut to the widget's rectangle, by the fades that part states. From right to left
+/// (`ThemeContext::direction`) the whole is mirrored, the circle at the right of its label
+/// (kde-more.md K246).
 ///
 /// [`FlagFades::indicator_passes`]: native_theme_egui::FlagFades::indicator_passes
 ///
@@ -177,7 +179,7 @@ fn add_circle(
                     .circle_filled(dot.center(), radius, own.fg_stroke.color);
             }
         }
-        parts.store(ui.ctx(), response.id);
+        store(ui, &response, parts, r);
         return response;
     }
     if room.is_none() {
@@ -220,8 +222,26 @@ fn add_circle(
         None if checked => dot_at(whole, None),
         _ => {}
     }
-    radio_parts(ui, &response, (checked, room), (label, down)).store(ui.ctx(), response.id);
+    let parts = radio_parts(ui, &response, (checked, room), (label, down));
+    store(ui, &response, parts, r);
     response
+}
+
+/// Keeps `parts` as the radio button's that answered with `response`, mirrored in it where the
+/// theme `r` reads from right to left, as its shapes will be.
+fn store(ui: &egui::Ui, response: &egui::Response, mut parts: Parts, r: &NtResolvedTheme) {
+    if r.context.direction == Direction::Rtl {
+        // the connector's ring goes round the circle where it is now painted
+        if let Some(circle) = parts.get("indicator") {
+            let ppp = ui.ctx().pixels_per_point();
+            let by = crate::parts::across(circle, response.rect, ppp);
+            let ring = circle.translate(egui::vec2(by, 0.0));
+            let round = egui::CornerRadius::from(0.5 * ring.width());
+            native_theme_egui::register_focus_shape(ui.ctx(), response.id, ring, round);
+        }
+        parts.mirror(response.rect);
+    }
+    parts.store(ui.ctx(), response.id);
 }
 
 /// The circle egui's `RadioButton` paints in `place` in the look `own`
@@ -328,6 +348,7 @@ impl egui::Widget for RadioButton {
                 let words = r.radio.label(WidgetState::NONE);
                 let room = Room::of(r, &r.radio.container(WidgetState::NONE), &words);
                 let shown = (checked, text, label, room);
+                let first = text::next_shape(ui);
                 let response = add_circle(ui, id, shown, (r, state, ground));
                 // the focus line under the label's box, in the row's middle
                 let text = radio_parts(ui, &response, (checked, room), (label, 0.0)).get("label");
@@ -339,6 +360,11 @@ impl egui::Widget for RadioButton {
                     if let Some(line) = focus_line::shape(ui, id, r, part, state, at) {
                         ui.painter().add(line);
                     }
+                }
+                // laid from the left as egui lays it, then mirrored as a whole: the circle at
+                // the right
+                if r.context.direction == Direction::Rtl {
+                    crate::parts::mirror_shapes(ui, first, response.rect);
                 }
                 response
             })

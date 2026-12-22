@@ -1015,6 +1015,46 @@ fn right_to_left_the_hover_stays_too() -> TestResult {
     Ok(())
 }
 
+/// From right to left a widget of the body keeps its id in the pass that measures the dialog
+/// again: a field with the focus keeps it while the key changes.
+#[test]
+fn right_to_left_a_field_keeps_the_focus_while_measured() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    fn body(ui: &mut egui::Ui, text: &str) {
+        let field = ui.add(egui::TextEdit::singleline(&mut text.to_owned()));
+        if !ui.is_sizing_pass() {
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(egui::Id::unique("the field"), field.id));
+        }
+    }
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let atlas = atlas_of(&theme, |ctx| ctx.with_direction(Direction::Rtl));
+    let content = |n: usize| Content {
+        text: ["a hundred of them all.", "a hundred of them all..."][n % 2].to_owned(),
+        body: Some(body),
+        keyed: true,
+        ..Content::default()
+    };
+    let scene = Scene::on(installed_atlas(&atlas), content(0)).rested()?;
+    let field = scene
+        .ctx
+        .data(|d| d.get_temp::<egui::Id>(egui::Id::unique("the field")))
+        .ok_or("no field")?;
+    scene.ctx.memory_mut(|m| m.request_focus(field));
+    let _ = scene.frame(vec![])?;
+    assert_eq!(
+        scene.ctx.memory(|m| m.focused()),
+        Some(field),
+        "the premise"
+    );
+    for n in 1..=4 {
+        scene.content.replace(content(n));
+        assert_eq!(scene.frame(vec![])?.passes(), 2, "{n}: measured");
+        assert_eq!(scene.ctx.memory(|m| m.focused()), Some(field), "{n}");
+    }
+    Ok(())
+}
+
 /// The body scrolls sideways only where the panel is as wide as the window lets it be: no bar
 /// while a wider line widens an open dialog, one from the frame on it reaches the limit, and none
 /// in any frame of one that fits.

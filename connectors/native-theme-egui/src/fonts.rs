@@ -20,6 +20,11 @@ use native_theme::fonts::{FaceTraits, select_face};
 use crate::Note;
 use crate::style::push_note;
 
+mod bounding;
+
+pub(crate) use bounding::release_dropped_faces;
+pub use bounding::{bounding_width, natural_width};
+
 /// A byte buffer for one font face.
 #[derive(Clone)]
 #[non_exhaustive]

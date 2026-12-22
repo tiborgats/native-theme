@@ -3979,6 +3979,8 @@ mod t13_accessibility {
                 atlas_diff(&atlas(&theme, plain)?, &atlas(&theme, scaled)?)
             {
                 let is_slider = matches!(location, Location::Cell(_, Role::Slider, _));
+                // a tab's padding above and below is what its height leaves of the text line
+                // (kde-more.md K182, K252), so it follows the text's size where the theme says so
                 let is_row = matches!(
                     location,
                     Location::Cell(_, Role::Menu | Role::List | Role::Expander | Role::Tab, _)

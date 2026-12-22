@@ -808,13 +808,15 @@ impl Panel<'_> {
             let shown = padded.show(ui, |ui| {
                 let room = ui.max_rect().width();
                 // from right to left the body is mirrored: its widgets stand at the right (K246),
-                // once the pass that measures them has given the panel its width
-                if areas.rtl && !ui.is_sizing_pass() {
-                    let layout = egui::Layout::top_down(egui::Align::Max);
-                    (room, ui.with_layout(layout, body).inner)
+                // once the pass that measures them has given the panel its width; in a layout of
+                // its own in every pass, so that its widgets keep their ids
+                let align = if areas.rtl && !ui.is_sizing_pass() {
+                    egui::Align::Max
                 } else {
-                    (room, body(ui))
-                }
+                    egui::Align::Min
+                };
+                let layout = egui::Layout::top_down(align);
+                (room, ui.with_layout(layout, body).inner)
             });
             let (room, answer) = shown.inner;
             let needs = shown.response.rect.width();

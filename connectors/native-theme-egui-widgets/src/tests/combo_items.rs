@@ -381,6 +381,100 @@ fn a_live_rows_text_keeps_the_place_of_the_keys() -> TestResult {
     combo.rows[0] = Item::from("Battery 54%");
     combo.frame(idle());
     assert_eq!(combo.current()?, ["Cherry"]);
+    // the live row itself, the same item by the id the program gives it
+    combo.rows[0] = Item::from("Battery 54%").id("battery");
+    combo.frame(idle());
+    combo.press(egui::Key::Home);
+    for percent in 55..58 {
+        combo.rows[0] = Item::from(format!("Battery {percent}%").as_str()).id("battery");
+        combo.frame(idle());
+        assert_eq!(
+            combo.current()?,
+            [format!("Battery {percent}%")],
+            "{percent}"
+        );
+    }
+    Ok(())
+}
+
+/// As QMenu keeps its current row only while that same item is still in it, other rows of the
+/// same number end the place the keys came to; the same item, by its id or else its text, keeps
+/// it where it now stands.
+#[test]
+fn the_place_of_the_keys_stays_with_its_item() -> TestResult {
+    let mut combo = Combo::breeze(false).focused();
+    combo.open();
+    combo.press(egui::Key::End);
+    combo.frame(idle());
+    assert_eq!(combo.current()?, ["Banana split"]);
+    combo.rows = ["Fig", "Apple", "Banana", "Blueberry", "Banana split"]
+        .map(Item::from)
+        .to_vec();
+    combo.frame(idle());
+    combo.frame(idle());
+    assert_eq!(combo.current()?, ["Banana split"], "the same item");
+    combo.press(egui::Key::ArrowUp);
+    combo.frame(idle());
+    assert_eq!(combo.current()?, ["Blueberry"]);
+    combo.rows = ["Kiwi", "Fig", "Apple", "Banana", "Blueberry"]
+        .map(Item::from)
+        .to_vec();
+    combo.frame(idle());
+    combo.frame(idle());
+    assert_eq!(combo.current()?, ["Blueberry"], "where it now stands");
+    combo.rows = ["Fig", "Grape", "Kiwi", "Lemon", "Mango"]
+        .map(Item::from)
+        .to_vec();
+    combo.frame(idle());
+    combo.frame(idle());
+    assert_eq!(combo.current()?, ["Grape"], "other rows: the chosen one");
+    Ok(())
+}
+
+/// Rows without an id and of the same text keep the place of the keys by their place among
+/// those alike: the second "Apple" stays the second when another row changes.
+#[test]
+fn the_place_of_the_keys_stays_with_the_nth_of_rows_alike() -> TestResult {
+    let mut combo = Combo::breeze(false).focused();
+    combo.rows = ["Apple", "Apple", "Live 1", "Cherry"]
+        .map(Item::from)
+        .to_vec();
+    combo.selected = 0;
+    combo.frame(idle());
+    combo.open();
+    combo.press(egui::Key::Home);
+    combo.press(egui::Key::ArrowDown);
+    combo.frame(idle());
+    assert_eq!(combo.current()?, ["Apple"]);
+    combo.rows[2] = Item::from("Live 2");
+    combo.frame(idle());
+    combo.frame(idle());
+    combo.press(egui::Key::ArrowDown);
+    combo.frame(idle());
+    assert_eq!(combo.current()?, ["Live 2"], "from the second Apple");
+    Ok(())
+}
+
+/// A row that turns disabled keeps the place of the keys, as QMenu keeps its current action
+/// while the action is in the menu; the keys then go on from it.
+#[test]
+fn a_row_that_turns_disabled_keeps_the_place_of_the_keys() -> TestResult {
+    let mut combo = Combo::breeze(false).focused();
+    combo.open();
+    combo.press(egui::Key::End);
+    combo.press(egui::Key::ArrowUp);
+    combo.frame(idle());
+    assert_eq!(combo.current()?, ["Cherry"]);
+    combo.rows[3] = Item::new("Cherry").enabled(false);
+    combo.frame(idle());
+    combo.frame(idle());
+    combo.press(egui::Key::ArrowDown);
+    combo.frame(idle());
+    assert_eq!(
+        combo.current()?,
+        ["Banana split"],
+        "from the disabled Cherry"
+    );
     Ok(())
 }
 
@@ -583,21 +677,61 @@ fn a_drop_down_is_as_wide_as_its_widest_row() -> TestResult {
             let colour = combo("colour").show_index(ui, &mut first, 5, red);
             let own = combo("own").width(210.0);
             let own = own.show_editable(ui, &mut text, 5, fruit);
-            let all = [plain, edit.response, colour, own.response];
+            let mut none = 0;
+            let empty = combo("empty").show_index(ui, &mut none, 0, fruit);
+            let empty_edit = combo("empty edit").show_editable(ui, &mut text, 0, fruit);
+            let letter = combo("letter").show_index(ui, &mut none, 1, |_| "H");
+            let all = [
+                plain,
+                edit.response,
+                colour,
+                own.response,
+                empty,
+                empty_edit.response,
+                letter,
+            ];
             shown = all.map(|response| response.rect.width()).to_vec();
         });
     }
-    let [plain, editable, colours, own] = shown[..] else {
-        return Err("four".into());
+    let [plain, editable, colours, own, empty, empty_edit, letter] = shown[..] else {
+        return Err("seven".into());
     };
-    let words = |words: &str| {
+    let laid = |words: &str| {
         let style = ctx.style_of(egui::Theme::Light);
         let font = crate::text::button_font(&style);
         let color = egui::Color32::BLACK;
         ctx.fonts_mut(|fonts| fonts.layout_no_wrap(words.to_owned(), font, color))
-            .size()
-            .x
     };
+    // a text as Qt's `QFontMetrics::boundingRect` measures it (K251)
+    let qt = |words: &str| {
+        let style = ctx.style_of(egui::Theme::Light);
+        let font = crate::text::button_font(&style);
+        let scale = ctx.pixels_per_point();
+        ctx.fonts(|f| {
+            native_theme_egui::fonts::bounding_width(f.definitions(), &font, words, scale)
+        })
+    };
+    let words = |words: &str| qt(words).unwrap_or(f32::NAN);
+    // K250, K251: "H" is narrower than its advance, "Custom" wider than its ink's box in whole
+    // pixels
+    assert!(
+        qt("H").is_some() && qt("Custom").is_some(),
+        "the face is measured"
+    );
+    let advance = laid("H").size().x;
+    assert!(
+        advance - words("H") > 0.5,
+        "else this proves nothing: {advance} {}",
+        words("H")
+    );
+    let ink = laid("Custom").mesh_bounds.width().round();
+    assert!(
+        words("Custom") - ink > 0.5,
+        "else this proves nothing: {} {ink}",
+        words("Custom")
+    );
+    // without a row, seven advances of an "x" in whole pixels (K250: 87 at 10 pt)
+    let none = 7.0 * laid("x").size().x.round();
     let r = light(&theme);
     let room = r.combo_box.text_end_room.ok_or("no room after the text")?;
     let field = r.combo_box.field(WidgetState::NONE);
@@ -614,6 +748,12 @@ fn a_drop_down_is_as_wide_as_its_widest_row() -> TestResult {
         "{colours}"
     );
     assert!((own - 210.0).abs() < 0.1, "{own}");
+    assert!((letter - words("H") - chrome).abs() < 0.1, "{letter} for H");
+    assert!((empty - none - chrome).abs() < 0.1, "{empty} without a row");
+    assert!(
+        (empty_edit - none - edit_chrome).abs() < 0.1,
+        "{empty_edit} without a row"
+    );
     // K250's measured frames
     assert!((chrome - 36.0).abs() < 0.1, "{chrome} round the words");
     assert!(

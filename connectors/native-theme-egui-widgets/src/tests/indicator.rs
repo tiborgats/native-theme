@@ -149,8 +149,9 @@ fn a_check_box_and_a_radio_button_stand_in_their_container() -> TestResult {
     Ok(())
 }
 
-/// Right to left, where the theme resolves the padding to the other side, the indicator, which
-/// egui keeps at the left, is 2 in as ever.
+/// Right to left, where the theme resolves the padding to the other side, the indicator stands
+/// at the right of its label, 2 in from the right edge as from the left one left to right, the
+/// label 24 from that edge, and the control 22 high (K183, K246).
 #[test]
 fn the_container_s_sides_go_with_the_indicator() -> TestResult {
     use native_theme_egui::native_theme::Direction;
@@ -166,7 +167,10 @@ fn the_container_s_sides_go_with_the_indicator() -> TestResult {
         });
         let parts = Parts::of(&shown).ok_or("no parts")?;
         let place = parts.get("indicator").ok_or("no indicator")?;
-        assert_eq!(place.left() - shown.rect.left(), 2.0, "radio {radio}");
+        assert_eq!(shown.rect.right() - place.right(), 2.0, "radio {radio}");
+        let label = parts.get("label").ok_or("no label")?;
+        assert_eq!(shown.rect.right() - label.right(), 24.0, "radio {radio}");
+        assert_eq!(shown.rect.height(), 22.0, "radio {radio}");
     }
     Ok(())
 }

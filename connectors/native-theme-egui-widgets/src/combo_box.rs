@@ -734,12 +734,21 @@ fn popup_id(button_id: egui::Id) -> egui::Id {
     button_id.with("popup")
 }
 
+/// How many advances of an "x" Qt's drop-down without a row takes for its text
+/// (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K250, measured; qcombobox.cpp
+/// `QComboBoxPrivate::recomputeSizeHint`, qtbase v6.12.1, read for behaviour alone).
+const EMPTY_TEXT: f32 = 7.0;
+
 /// The width a drop-down of `rows` in the role's `style` takes for the widest of them: where the
 /// theme states `combo_box.text_end_room` (`end`), the leading line and padding (`end`'s
 /// `leading`, else the theme's left padding and line as egui pads the button), the widest text
-/// and that room (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K250); else as egui lays
-/// it (`egui-0.38.0/src/containers/combo_box.rs`, `combo_box_dyn`), the text in the theme's left
-/// padding on both sides and the arrow's box after it. No wider than `ui`; `None` without rows.
+/// and that room, as Qt measures a row's text (`QFontMetrics::boundingRect`,
+/// `native_theme_egui::fonts::bounding_width`, K251; by its advance where that rule does not
+/// reach the text's face, as a character the face lacks) and takes [`EMPTY_TEXT`] advances of an
+/// "x" in whole pixels without a row (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K250);
+/// else as egui lays it (`egui-0.38.0/src/containers/combo_box.rs`, `combo_box_dyn`), the text in
+/// the theme's left padding on both sides and the arrow's box after it. No wider than `ui`;
+/// `None` without rows where the theme states no `text_end_room`.
 fn rows_width(
     ui: &egui::Ui,
     style: &egui::Style,
@@ -747,15 +756,22 @@ fn rows_width(
     rows: &[String],
 ) -> Option<f32> {
     let font = text::button_font(style);
-    let words = rows
+    let laid = |row: &str| {
+        let color = egui::Color32::PLACEHOLDER;
+        ui.fonts_mut(|fonts| fonts.layout_no_wrap(row.to_owned(), font.clone(), color))
+    };
+    let widest = rows
         .iter()
         .map(|row| {
-            let color = egui::Color32::PLACEHOLDER;
-            ui.fonts_mut(|fonts| fonts.layout_no_wrap(row.clone(), font.clone(), color))
-                .size()
-                .x
+            let measured = end.and_then(|_| bounding_width(ui.ctx(), &font, row));
+            measured.unwrap_or_else(|| laid(row).size().x)
         })
-        .reduce(f32::max)?;
+        .reduce(f32::max);
+    let words = match (widest, end) {
+        (Some(words), _) => words,
+        (None, Some(_)) => EMPTY_TEXT * laid("x").size().x.round(),
+        (None, None) => return None,
+    };
     let look = style.visuals.widgets.inactive;
     let mut padded = style.clone();
     if let Some(left) = sides.and_then(|s| s.left) {
@@ -774,6 +790,53 @@ fn rows_width(
         ui.max_rect().width()
     };
     Some(width.min(room).max(spacing.combo_width))
+}
+
+/// The widths [`bounding_width`] measured in the last pass and in this one, by face, size,
+/// scale and text: a text measured in neither is shaped again, so the store holds the rows of
+/// two passes at most, as egui's own cache of laid texts.
+#[derive(Clone, Default)]
+struct Measured {
+    pass: u64,
+    now: std::collections::HashMap<egui::Id, Option<f32>>,
+    last: std::collections::HashMap<egui::Id, Option<f32>>,
+}
+
+/// `text` in `font` as Qt's `QFontMetrics::boundingRect` measures it at the scale it is drawn
+/// at, `ctx`'s pixels per point (`native_theme_egui::fonts::bounding_width`), kept from pass to
+/// pass while it is asked for.
+fn bounding_width(ctx: &egui::Context, font: &egui::FontId, text: &str) -> Option<f32> {
+    let face = ctx.fonts(|f| {
+        let chain = f.definitions().families.get(&font.family)?;
+        chain.first().cloned()
+    })?;
+    let scale = ctx.pixels_per_point();
+    let key = egui::Id::unique((face, font, scale.to_bits(), text));
+    let store = egui::Id::unique("native_theme_egui_widgets::combo_box::Measured");
+    let pass = ctx.cumulative_pass_nr();
+    let known = ctx.data_mut(|d| {
+        let measured = d.get_temp_mut_or_default::<Measured>(store);
+        if measured.pass != pass {
+            measured.last = std::mem::take(&mut measured.now);
+            measured.pass = pass;
+        }
+        let known = measured.now.get(&key).copied();
+        known.or_else(|| {
+            let last = measured.last.remove(&key)?;
+            measured.now.insert(key, last);
+            Some(last)
+        })
+    });
+    if let Some(known) = known {
+        return known;
+    }
+    let width =
+        ctx.fonts(|f| native_theme_egui::fonts::bounding_width(f.definitions(), font, text, scale));
+    ctx.data_mut(|d| {
+        let measured = d.get_temp_mut_or_default::<Measured>(store);
+        measured.now.insert(key, width);
+    });
+    width
 }
 
 /// What a drop-down sized to its rows takes beside its widest text where the theme states it.
@@ -838,8 +901,10 @@ struct Current {
     row: Option<usize>,
     /// The row that had the focus in the last pass.
     focused: Option<usize>,
-    /// The chosen row and the rows of a drop-down that knows them, in the last pass.
+    /// The chosen row of a drop-down that knows its rows, in the last pass.
     of: Option<egui::Id>,
+    /// Its rows in the last pass, each by what makes it the same item (`items::Item::id`).
+    items: Vec<egui::Id>,
     rows: Vec<egui::Id>,
     seen: Vec<egui::Id>,
     pass: u64,

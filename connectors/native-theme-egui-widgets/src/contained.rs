@@ -19,7 +19,8 @@ pub(crate) struct Room {
 impl Room {
     /// The room `container` at its base states of `r`, round a label of `label`; `None` where it
     /// states neither a padding nor a least size. From right to left the theme states the sides
-    /// for an indicator at the right; egui keeps it at the left, and the sides go with it.
+    /// for an indicator at the right; the control is laid from the left with the sides swapped
+    /// and then mirrored as a whole, so each side ends where the theme states it.
     pub(crate) fn of(r: &ResolvedTheme, container: &PartStyle, label: &TextStyle) -> Option<Self> {
         let padding = padding_of(container);
         let least = container.min_size;

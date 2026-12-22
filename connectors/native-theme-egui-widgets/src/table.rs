@@ -1,12 +1,18 @@
 //! [`Table`]: egui_extras' table in the theme's frame, header and rows (the 0.8.3 spec, E7).
 //!
 //! A layer over [`egui_extras::TableBuilder`], which keeps the widths, resizing, scrolling and
-//! virtual rows: the frame round table and scroll bar is `list.container`'s, a title
+//! virtual rows, but from right to left, where the table resizes its columns itself
+//! ([`Look::columns`]): the frame round table and scroll bar is `list.container`'s, a title
 //! ([`Look::title`]) is `list.header`'s section with its label, its line to the title before it
 //! and the sort arrow, and a body row ([`Rows::row`]) is filled as `list.row` and
 //! `list.highlight` state it.
 
 pub use egui_extras;
+
+mod column;
+mod resize;
+
+pub use column::Column;
 
 use std::cell::{Cell, RefCell};
 
@@ -15,15 +21,15 @@ use egui_extras::{TableBody, TableBuilder, TableRow};
 use native_theme_egui::convert::{to_corner_radius, to_margin};
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    IconStated, ListKind, ListQuery, ListVariant, PartStated, PartStyle, ResolvedTheme, TextStated,
-    TextStyle, TitleAlign, WidgetState,
+    Direction, IconStated, ListKind, ListQuery, ListVariant, PartStated, PartStyle, Preset,
+    ResolvedTheme, TextStated, TextStyle, TitleAlign, WidgetState,
 };
 use native_theme_egui::{
     NativeThemeUiExt as _, Role, RoleVariant, ScrollBars, ThemeAtlas, press_focuses_view,
     register_focus_shape,
 };
 
-use crate::indicator::{Outline, under_line};
+use crate::indicator::{Outline, under_line, under_side_line};
 use crate::{layers, marks, motion, reads, scope, text};
 
 /// A column's sort, which a sorted title shows ([`Look::title`]).
@@ -47,14 +53,19 @@ pub enum Sort {
 /// row. The resize lines take `splitter.handle`'s colours. In a disabled `Ui` every part is asked
 /// with `DISABLED`, the grid's lines in `list.grid_color_disabled`. Where the columns end before
 /// the view (`TableBuilder::auto_shrink(false)`), the row of the titles goes on to its edge in
-/// `list.header_rest`, in the header's look where unstated. With no atlas installed, the builder
-/// is egui_extras' own in the calling `Ui` and the look egui's.
+/// `list.header_rest`, in the header's look where unstated. From right to left
+/// (`ThemeContext::direction`) the table is mirrored where its columns come through
+/// [`Look::columns`] and its cells through [`Look::each_col`] (kde-more.md K246). With no atlas
+/// installed, the builder is egui_extras' own in the calling `Ui` and the look egui's.
 #[must_use = "You should call `.show(..)`"]
 pub struct Table<'a> {
     ui: &'a mut egui::Ui,
     focused: Option<bool>,
     striped: Option<bool>,
     backdrop: Option<egui::Color32>,
+    resizable: Option<bool>,
+    id_salt: Option<egui::IdSalt>,
+    across: bool,
 }
 
 impl<'a> Table<'a> {
@@ -65,7 +76,38 @@ impl<'a> Table<'a> {
             focused: None,
             striped: None,
             backdrop: None,
+            resizable: None,
+            id_salt: None,
+            across: false,
         }
+    }
+
+    /// Whether the table stands in a `ScrollArea` that scrolls across (`ScrollArea::horizontal`
+    /// or `both`), which egui gives a widget no way to ask. From right to left a table wider
+    /// than its view then overflows it at the right, inside the scroll area's content, where
+    /// scrolling reaches every column, and the scroll area is kept as far from the table's right
+    /// edge as it was, from the pass the table first overflows on at that edge, as Qt's view
+    /// scrolls from its right edge (kde-more.md K246); without it such a table overflows the view
+    /// at the left, which a scroll area cannot reach. Unset, `false`.
+    pub fn in_horizontal_scroll_area(mut self, across: bool) -> Self {
+        self.across = across;
+        self
+    }
+
+    /// Whether a column that does not say (`Column::resizable`) is resizable, in place of
+    /// `TableBuilder::resizable`, which the table cannot read: handed to the builder, and from
+    /// right to left the table's own handles follow it. Unset, egui_extras' own: not resizable.
+    pub fn resizable(mut self, resizable: bool) -> Self {
+        self.resizable = Some(resizable);
+        self
+    }
+
+    /// The table's salt, in place of `TableBuilder::id_salt`, for two tables in one `Ui`:
+    /// handed to the builder, which keys its widths by it and the `Ui`'s scope id, and the
+    /// table keys what it keeps of its columns as egui_extras keys its own.
+    pub fn id_salt(mut self, id_salt: impl egui::AsIdSalt) -> Self {
+        self.id_salt = Some(egui::IdSalt::new(id_salt));
+        self
     }
 
     /// Whether the view holds the focus: its frame is `list.container(FOCUSED)`'s, and a
@@ -102,19 +144,73 @@ impl<'a> Table<'a> {
             focused,
             striped,
             backdrop,
+            resizable,
+            id_salt,
+            across,
         } = self;
+        let given = Given {
+            striped,
+            resizable,
+            id_salt,
+            across,
+        };
         let atlas =
             ThemeAtlas::from_ctx(ui.ctx()).filter(|atlas| atlas.resolved(ui.ctx()).is_some());
         let Some(atlas) = atlas else {
             let look = Look::egui(ui, striped);
-            return add(own_builder(ui, striped), &look);
+            return add(given.builder(ui, None), &look);
         };
         let backdrop = backdrop.unwrap_or_else(|| ui.stack().bg_color());
         let id = ui.next_auto_id().with("native_theme_table");
+        let keep = keep_id(ui, id_salt);
+        // two tables of one key would share what they keep: egui reports it, as egui_extras
+        // reports its own (egui_extras-0.38.0 `src/table.rs`, `TableState::load`)
+        let at = egui::Rect::from_min_size(ui.available_rect_before_wrap().min, egui::Vec2::ZERO);
+        ui.ctx().check_for_id_clash(keep, at, "Table");
         let enabled = ui.is_enabled();
         scope::open(ui, Role::List, enabled, |ui| {
-            show_themed(ui, &atlas, id, (focused, striped, backdrop), add)
+            show_themed(ui, &atlas, (id, keep), (focused, given, backdrop), add)
         })
+    }
+}
+
+/// The id a table in `ui` with `id_salt` keeps its columns by, keyed as egui_extras keys its
+/// widths: by the scope id and the salt (`TableBuilder::reset`), so that it stays where widgets
+/// come and go before the table.
+pub(crate) fn keep_id(ui: &egui::Ui, id_salt: Option<egui::IdSalt>) -> egui::Id {
+    ui.scope_id().with("native_theme_table").with(id_salt)
+}
+
+#[cfg(all(test, feature = "serde"))]
+pub(crate) use resize::carried;
+
+/// What the application gave a [`Table`] that its builder takes, and where it stands.
+#[derive(Clone, Copy)]
+struct Given {
+    striped: Option<bool>,
+    resizable: Option<bool>,
+    id_salt: Option<egui::IdSalt>,
+    /// [`Table::in_horizontal_scroll_area`].
+    across: bool,
+}
+
+impl Given {
+    /// egui_extras' builder in `ui` with what was given, its cells laid by `cells` where given.
+    fn builder(self, ui: &mut egui::Ui, cells: Option<egui::Layout>) -> TableBuilder<'_> {
+        let mut builder = TableBuilder::new(ui);
+        if let Some(striped) = self.striped {
+            builder = builder.striped(striped);
+        }
+        if let Some(resizable) = self.resizable {
+            builder = builder.resizable(resizable);
+        }
+        if let Some(salt) = self.id_salt {
+            builder = builder.id_salt(salt);
+        }
+        if let Some(layout) = cells {
+            builder = builder.cell_layout(layout);
+        }
+        builder
     }
 }
 
@@ -182,14 +278,16 @@ fn below_header(ui: &egui::Ui, first: egui::layers::ShapeIdx, header: egui::Rect
 }
 
 /// [`Table::show`] in the `Role::List` scope `ui` of the installed `atlas`; `id` keys what one
-/// pass leaves the next: the frame's rectangle and whether a row was selected.
+/// pass leaves the next: the frame's rectangle and whether a row was selected; `keep` what the
+/// table keeps of its columns.
 fn show_themed<R>(
     ui: &mut egui::Ui,
     atlas: &ThemeAtlas,
-    id: egui::Id,
-    (focused, striped, backdrop): (Option<bool>, Option<bool>, egui::Color32),
+    (id, keep): (egui::Id, egui::Id),
+    (focused, given, backdrop): (Option<bool>, Given, egui::Color32),
     add: impl FnOnce(TableBuilder<'_>, &Look) -> R,
 ) -> R {
+    let striped = given.striped;
     let ctx = ui.ctx().clone();
     let (before, selected_before) = ctx.data(|d| {
         (
@@ -211,7 +309,7 @@ fn show_themed<R>(
     }
     let Some(r) = atlas.resolved(&ctx) else {
         let look = Look::egui(ui, striped);
-        return add(own_builder(ui, striped), &look);
+        return add(given.builder(ui, None), &look);
     };
     let container = |state| r.list.container(query(state, false));
     let part = container(state);
@@ -255,6 +353,13 @@ fn show_themed<R>(
         {
             table.corner_radius.ne = 0;
         }
+        // from right to left, where the columns stand at the right with room before them
+        if header_before
+            .zip(table_before)
+            .is_some_and(|(header, table)| header.left() > table.left() + 0.5)
+        {
+            table.corner_radius.nw = 0;
+        }
         table.stripe_fill = Some(egui::Color32::TRANSPARENT);
         table.hovered_row_fill = Some(egui::Color32::TRANSPARENT);
         table.selected_row_fill = Some(egui::Color32::TRANSPARENT);
@@ -290,11 +395,42 @@ fn show_themed<R>(
         widgets.active.fg_stroke = splitter[1];
         let strip = ui.painter().add(egui::Shape::Noop);
         let header = header_height(ui, r);
+        let rtl = r.context.direction == Direction::Rtl;
+        // from right to left the table resizes its columns itself, a drag of a handle before
+        // the table is laid
+        let room = ui.available_rect_before_wrap();
+        let mut sizes = resize::Sizes::load(&ctx, keep);
+        let turned = sizes.turn(rtl);
+        sizes.resizable(given.resizable.unwrap_or_default());
+        let grown = rtl.then(|| sizes.follow(&ctx, id, room.width()));
+        // from right to left the columns end at the view's right edge: they are laid that much
+        // further right as the last pass left room beyond them, or further left as it lacked
+        // room (none known, none lacked), more what the view widened by and less what the
+        // columns grew by since, so that the right edge stays; where they lack room the table
+        // overflows the view at the left, as a table overflows it at the right from left to
+        // right, but in a scroll area that scrolls across at the right, where scrolling reaches
+        // it ([`Table::in_horizontal_scroll_area`])
+        let rest_id = keep.with("rest");
+        let kept_rest = ctx
+            .data(|d| d.get_temp::<(f32, f32)>(rest_id))
+            .filter(|_| !turned);
+        let rest = grown
+            .map(|grown| match kept_rest {
+                Some((rest, view)) => rest + room.width() - view - grown,
+                None => -grown,
+            })
+            .map(|rest| if given.across { rest.max(0.0) } else { rest })
+            .filter(|rest| rest.is_finite() && *rest < room.width());
+        let mut inside = room;
+        if let Some(rest) = rest {
+            inside.min.x += rest;
+        }
         let look = Look {
             measure: ui.painter().clone(),
             own_font: egui::FontSelection::Default.resolve(ui.style()),
-            width: ui.available_rect_before_wrap().width(),
-            inside: ui.available_rect_before_wrap(),
+            // the view's, as from left to right, where the columns are laid further left or right
+            width: room.width(),
+            inside,
             header_before,
             pending: RefCell::new(Vec::new()),
             body_painter: RefCell::new(None),
@@ -315,10 +451,89 @@ fn show_themed<R>(
             lines: RefCell::new(Vec::new()),
             bar: Cell::new(0.0),
             column,
+            rtl,
+            shifted: inside.left() > room.left(),
+            current: Cell::new(None),
+            sizes: RefCell::new(Some(sizes)),
+            laid: RefCell::new(None),
         };
         let bars = ScrollBars::begin(ui);
         let first = ctx.graphics_mut(|graphics| graphics.entry(ui.layer_id()).next_idx());
-        let out = add(TableBuilder::new(ui), &look);
+        // a cell's contents from its right edge, as the cells' order from the table's
+        let cells = rtl.then(|| mirrored_layout(*ui.layout()));
+        // in a scope of its own whether laid further right or not, so that its cells keep their
+        // ids from one pass to the next
+        let shifted = egui::UiBuilder::new().max_rect(inside).layout(*ui.layout());
+        // striped by the table's own rows, not egui_extras'
+        let given = Given {
+            striped: None,
+            ..given
+        };
+        let laid_out = ui.scope_builder(shifted, |ui| {
+            let builder = given.builder(ui, cells);
+            if turned {
+                builder.reset();
+            }
+            add(builder, &look)
+        });
+        let out = laid_out.inner;
+        let mut span = None;
+        if let Some(mut sizes) = look.sizes.take() {
+            if let Some(laid) = look.laid.take() {
+                span = Some(laid.span(column.width));
+                // the handles reach from the header's top to the last row's bottom, or the
+                // view's, as egui_extras' lines do
+                let bottom = look
+                    .pending
+                    .borrow()
+                    .iter()
+                    .map(|row| row.rect.bottom())
+                    .fold(laid.top, f32::max)
+                    .min(laid_out.response.rect.bottom());
+                let rows = egui::Rangef::new(inside.top(), bottom);
+                // the grid ends at the last column's far edge, where Breeze draws its line as on
+                // every column's (each column's right edge, from right to left its left edge),
+                // across the rows only; egui_extras draws only those between two columns
+                // (kde-more.md K256). A kde-breeze fact: the other presets' tables keep
+                // egui_extras' own, no line there, until their facts state where their grid
+                // ends (0.8.4)
+                let far = if rtl {
+                    laid.left - 0.5 * column.width
+                } else {
+                    laid.left + laid.span(column.width) + 0.5 * column.width
+                };
+                // from left to right egui_extras draws a last resizable column's resize line at
+                // the far edge in its place, as it draws one between two columns in place of the
+                // column line; from right to left the table's own handle stands on it
+                let far_line = r.preset == Preset::KdeBreeze
+                    && !laid.widths.is_empty()
+                    && bottom > laid.top
+                    && (rtl || !sizes.last_resizes(laid.widths.len()));
+                if far_line {
+                    ui.painter().with_clip_rect(laid.clip).line_segment(
+                        [egui::pos2(far, laid.top), egui::pos2(far, bottom)],
+                        look.column,
+                    );
+                }
+                // with `TableBuilder::edge_margin` off the edge cells' margins stick out of it
+                let first = if far_line {
+                    far
+                } else {
+                    laid.left.max(inside.left())
+                };
+                let mut waits = sizes.read(&laid, (inside.width(), column.width));
+                if rtl {
+                    let lines = (first, far_line, column);
+                    waits |= resize::handles(ui, id, &mut sizes, &laid, lines, rows);
+                }
+                if waits {
+                    ctx.request_repaint();
+                }
+            }
+            sizes.store(&ctx, keep);
+        }
+        // the table's own rectangle from the room's left, the rest of its header in it
+        ui.expand_to_include_x(room.left());
         if let Some(header) = look.header.get().filter(|_| lined) {
             below_header(
                 ui,
@@ -351,6 +566,41 @@ fn show_themed<R>(
         }
         if let Some(header) = look.header.get() {
             header_rest(ui, r, header, look.bar.get(), inner);
+        }
+        // the room the columns leave in the view, which the next pass lays them right of, less
+        // where they overflow it, with a header or without; none known while neither the body nor
+        // the header's cells have answered in a pass yet
+        // the header's width the cells answered with is the last pass's: from right to left the
+        // columns' own of this pass, and their right edge no further than the view's
+        if let Some(wide) = span.or_else(|| look.header.get().map(|header| header.width())) {
+            let free =
+                ui.min_rect().right().min(room.right()) - look.bar.get() - room.left() - wide;
+            if free.is_finite() {
+                ctx.data_mut(|d| {
+                    if rtl {
+                        d.insert_temp(rest_id, (free, room.width()));
+                    } else {
+                        d.remove::<(f32, f32)>(rest_id);
+                    }
+                });
+            }
+            // in a scroll area that scrolls across the table overflows at the right: the area
+            // is scrolled by as much as the overflow grew, so that it stays as far from the
+            // table's right edge as it was, by the whole overflow where none was kept
+            if rtl && given.across && free.is_finite() {
+                let over_id = keep.with("over");
+                let over = (-free).max(0.0);
+                let grew = match ctx.data(|d| d.get_temp::<f32>(over_id)).filter(|_| !turned) {
+                    Some(was) => over - was,
+                    None => over,
+                };
+                if grew != 0.0 {
+                    let at_once = egui::style::ScrollAnimation::none();
+                    ui.scroll_with_delta_animation(egui::vec2(-grew, 0.0), at_once);
+                    ctx.request_repaint();
+                }
+                ctx.data_mut(|d| d.insert_temp(over_id, over));
+            }
         }
         // the lines between titles over the column lines egui_extras draws after the body
         for (rect, colour) in look.lines.take() {
@@ -394,11 +644,40 @@ fn show_themed<R>(
 /// where unstated, its corner the table's `radius` where it meets that; and the last title's own
 /// separator before it.
 fn header_rest(ui: &egui::Ui, r: &ResolvedTheme, header: egui::Rect, bar: f32, radius: f32) {
-    let table = ui.min_rect().right();
-    let end = table - bar;
-    if end <= header.right() + 0.5 {
+    if !header.is_finite() {
+        // a header whose cells have answered in no pass yet
         return;
     }
+    let table = ui.min_rect();
+    let end = table.right() - bar;
+    let round = to_corner_radius(egui::CornerRadius::ZERO, radius);
+    if end > header.right() + 0.5 {
+        let mut corners = egui::CornerRadius::ZERO;
+        if end >= table.right() - 0.5 {
+            corners.ne = round.ne;
+        }
+        let rest = header.right()..=end;
+        rest_of_header(ui, r, header, (rest, corners, header.right()));
+    }
+    // from right to left the columns stand at the view's right edge, the rest before them
+    if header.left() > table.left() + 0.5 {
+        let corners = egui::CornerRadius {
+            nw: round.nw,
+            ..egui::CornerRadius::ZERO
+        };
+        let rest = table.left()..=header.left();
+        rest_of_header(ui, r, header, (rest, corners, header.left()));
+    }
+}
+
+/// [`header_rest`] across `rest` beside `header`, with `corners`, and the line of the title at
+/// `edge` beside it, inside the rest.
+fn rest_of_header(
+    ui: &egui::Ui,
+    r: &ResolvedTheme,
+    header: egui::Rect,
+    (rest, corners, edge): (std::ops::RangeInclusive<f32>, egui::CornerRadius, f32),
+) {
     let state = if ui.is_enabled() {
         WidgetState::NONE
     } else {
@@ -407,13 +686,10 @@ fn header_rest(ui: &egui::Ui, r: &ResolvedTheme, header: egui::Rect, bar: f32, r
     let q = query(state, false);
     let part = r.list.header_rest(q);
     let own = ui.visuals().table;
-    let mut rest = header;
-    rest.min.x = header.right();
-    rest.max = egui::pos2(end, header.bottom() + own.header_stroke.width);
-    let mut corners = egui::CornerRadius::ZERO;
-    if end >= table - 0.5 {
-        corners.ne = to_corner_radius(corners, radius).ne;
-    }
+    let rest = egui::Rect::from_x_y_ranges(
+        rest,
+        header.top()..=header.bottom() + own.header_stroke.width,
+    );
     let painter = ui.painter();
     let fill = reads::fill_of(&part, "list.header_rest(NONE).fill");
     let fill = fill.ok().flatten().unwrap_or(own.header_fill);
@@ -434,8 +710,12 @@ fn header_rest(ui: &egui::Ui, r: &ResolvedTheme, header: egui::Rect, bar: f32, r
     if let Some(width) = scope::length(r.separator.thickness)
         && let Some(fill) = separator.ok().flatten()
     {
-        let to = (header.right() + width).min(end);
-        let line = egui::Rect::from_x_y_ranges(header.right()..=to, header.y_range());
+        let x = if edge <= rest.left() {
+            edge..=(edge + width).min(rest.right())
+        } else {
+            (edge - width).max(rest.left())..=edge
+        };
+        let line = egui::Rect::from_x_y_ranges(x, header.y_range());
         painter.rect_filled(line, egui::CornerRadius::ZERO, fill);
     }
 }
@@ -465,15 +745,6 @@ fn disabled(visuals: &mut egui::Visuals, r: &ResolvedTheme) {
             table.row_stroke = table.column_stroke;
         }
         table.resize_stroke = Some(table.column_stroke);
-    }
-}
-
-/// egui_extras' own builder in `ui`, striped where `striped` says so.
-fn own_builder(ui: &mut egui::Ui, striped: Option<bool>) -> TableBuilder<'_> {
-    let builder = TableBuilder::new(ui);
-    match striped {
-        Some(striped) => builder.striped(striped),
-        None => builder,
     }
 }
 
@@ -653,6 +924,10 @@ struct Themed {
     /// The scope's text colour, a title's where the theme states none.
     text: egui::Color32,
     font: egui::FontId,
+    /// The title of a section that holds a selected cell: `font`'s size in the face of
+    /// `list.header_label(SELECTED)` (kde-more.md K248: bold), which a title's width is measured
+    /// in whatever its state, so that nothing moves when it turns bold.
+    selected_font: egui::FontId,
     /// `separator.thickness`: the line between two titles; `None` where not a length.
     separator: Option<f32>,
     arrow: marks::Arrow,
@@ -664,12 +939,20 @@ struct Themed {
     icon_width: f32,
     /// A line's pen where the chevron states none: the scope's own.
     pen: f32,
+    /// The width of the line under the header (`TableStyle::header_stroke`), which egui_extras
+    /// lays below the titles' cells.
+    header_line: f32,
 }
 
 impl Themed {
     fn of(ui: &egui::Ui, id: egui::Id, atlas: &ThemeAtlas, r: &ResolvedTheme) -> Self {
         let chevron = r.combo_box.chevron(WidgetState::NONE);
         let v = ui.visuals();
+        let font = atlas
+            .list_header_font(ui.ctx().theme())
+            .unwrap_or_else(|_| egui::TextStyle::Body.resolve(ui.style()));
+        let selected = r.list.header_label(query(WidgetState::SELECTED, false));
+        let selected_font = egui::FontId::new(font.size, atlas.font_family(&selected));
         Self {
             id,
             atlas: atlas.clone(),
@@ -678,9 +961,8 @@ impl Themed {
             margin: v.table.cell_margin,
             corners: v.table.corner_radius,
             text: v.text_color(),
-            font: atlas
-                .list_header_font(ui.ctx().theme())
-                .unwrap_or_else(|_| egui::TextStyle::Body.resolve(ui.style())),
+            font,
+            selected_font,
             separator: scope::length(r.separator.thickness),
             arrow: marks::Arrow::of(r, &chevron),
             arrow_size: chevron
@@ -690,6 +972,7 @@ impl Themed {
                 .and_then(scope::length),
             icon_width: ui.spacing().icon_width,
             pen: v.widgets.inactive.fg_stroke.width,
+            header_line: v.table.header_stroke.width,
         }
     }
 
@@ -725,7 +1008,7 @@ pub struct Look {
     measure: egui::Painter,
     /// The font of a label in the table's `Ui`: a title's without an atlas.
     own_font: egui::FontId,
-    /// The table `Ui`'s available width: inside the frame, before the scroll bar.
+    /// The view's available width: inside the frame, before the scroll bar.
     width: f32,
     /// The room inside the frame, its line and its padding, as the table began: its left, right
     /// and top cut the titles (`TableBuilder::edge_margin` off lets the edge cells' margins stick
@@ -740,6 +1023,63 @@ pub struct Look {
     /// The hovered and active strokes each title's cell was given, for the tests.
     #[cfg(test)]
     pub(crate) title_strokes: RefCell<Vec<(egui::Stroke, egui::Stroke)>>,
+    /// Whether the theme reads from right to left.
+    rtl: bool,
+    /// Whether the columns are laid right of room the header's rest fills, from right to left.
+    shifted: bool,
+    /// The application's index of the cell [`Look::each_col`] lays now.
+    current: Cell<Option<usize>>,
+    /// In a themed table, the widths the table keeps of its columns, which [`Look::columns`]
+    /// hands egui_extras.
+    sizes: RefCell<Option<resize::Sizes>>,
+    /// In a themed table, how egui_extras laid the body, which [`Look::body`] reads.
+    laid: RefCell<Option<resize::Laid>>,
+}
+
+/// The indices `0..count` in the order a row's cells are laid: from right to left (`rtl`) the
+/// last first.
+fn order(rtl: bool, count: usize) -> Box<dyn Iterator<Item = usize>> {
+    if rtl {
+        Box::new((0..count).rev())
+    } else {
+        Box::new(0..count)
+    }
+}
+
+/// The widgets laid on `layer` this pass so far, in the order they were added.
+fn widgets_on(widgets: &egui::WidgetRects, layer: egui::LayerId) -> &[egui::WidgetRect] {
+    widgets
+        .layers()
+        .find(|(id, _)| **id == layer)
+        .map(|(_, laid)| laid)
+        .unwrap_or_default()
+}
+
+/// `layout` mirrored: from right to left where it runs from left to right and the other way, its
+/// widgets at its right where they stood at its left.
+fn mirrored_layout(layout: egui::Layout) -> egui::Layout {
+    let flip = |align| match align {
+        egui::Align::Min => egui::Align::Max,
+        egui::Align::Max => egui::Align::Min,
+        egui::Align::Center => egui::Align::Center,
+    };
+    let mut mirrored = layout;
+    // a horizontal layout aligns a justified widget's contents by `main_align`
+    // (`Layout::horizontal_align`)
+    match layout.main_dir {
+        egui::Direction::LeftToRight => {
+            mirrored.main_dir = egui::Direction::RightToLeft;
+            mirrored.main_align = flip(layout.main_align);
+        }
+        egui::Direction::RightToLeft => {
+            mirrored.main_dir = egui::Direction::LeftToRight;
+            mirrored.main_align = flip(layout.main_align);
+        }
+        egui::Direction::TopDown | egui::Direction::BottomUp => {
+            mirrored.cross_align = flip(layout.cross_align);
+        }
+    }
+    mirrored
 }
 
 /// A body row whose fills wait for the table's rectangle: its reserved shape, its cells'
@@ -783,12 +1123,121 @@ impl Look {
             lines: RefCell::new(Vec::new()),
             bar: Cell::new(0.0),
             column: v.table.column_stroke,
+            rtl: false,
+            shifted: false,
+            current: Cell::new(None),
+            sizes: RefCell::new(None),
+            laid: RefCell::new(None),
+        }
+    }
+
+    /// Resets the columns' widths, in place of `TableBuilder::reset`, which resets only
+    /// egui_extras' own: resets `builder`'s, and the widths the table keeps, from the next pass,
+    /// each resizable column as the application gives it again.
+    pub fn reset(&self, builder: &TableBuilder<'_>) {
+        builder.reset();
+        if let Some(sizes) = self.sizes.borrow_mut().as_mut() {
+            sizes.reset();
+        }
+    }
+
+    /// Whether the theme reads from right to left: [`Look::columns`] and [`Look::each_col`] then
+    /// lay the last column first, at the left, and a cell's contents stand at its right.
+    #[must_use]
+    pub fn right_to_left(&self) -> bool {
+        self.rtl
+    }
+
+    /// `layout` for `TableBuilder::cell_layout` in the order the theme reads: as given from left
+    /// to right; from right to left mirrored, a cell's contents from its right edge where they
+    /// stood at its left (kde-more.md K246). The builder [`Table::show`] hands over lays its
+    /// cells so already; egui_extras keeps the layout given last, so an application that gives
+    /// its own gives it through this.
+    #[must_use]
+    pub fn cell_layout(&self, layout: egui::Layout) -> egui::Layout {
+        if self.rtl {
+            mirrored_layout(layout)
+        } else {
+            layout
+        }
+    }
+
+    /// `builder` with `columns`, given in the application's order, in the order the theme reads
+    /// them: as given from left to right, each egui_extras' own; from right to left the last
+    /// first, so that the first stands at the right (kde-more.md K246), a resizable column
+    /// (`Column::resizable`, [`Table::resizable`]) resized by a handle at its left edge, its logical end, with
+    /// its right edge fixed, within its range, double-clicked to size it by its contents, its
+    /// width kept by the table. Lay each row's cells by [`Look::each_col`], so that each gets
+    /// its column's width; `TableBody::widths` are in the laid order.
+    #[must_use]
+    pub fn columns<'b>(
+        &self,
+        builder: TableBuilder<'b>,
+        columns: impl IntoIterator<Item = Column>,
+    ) -> TableBuilder<'b> {
+        let given: Vec<Column> = columns.into_iter().collect();
+        let mut handed = match self.sizes.borrow_mut().as_mut() {
+            Some(sizes) => sizes.hand(given),
+            None => given.iter().map(Column::extras).collect(),
+        };
+        if self.rtl {
+            handed.reverse();
+        }
+        handed
+            .into_iter()
+            .fold(builder, |builder, column| builder.column(column))
+    }
+
+    /// The `count` cells of `row`, a header's or a body row's, each laid by `add` with the row
+    /// and its column's index in the application's order (`TableRow::col`, [`Look::title`]): in
+    /// the order of [`Look::columns`], from right to left the last first. A title laid here
+    /// knows which is the first column, which has no line before it.
+    pub fn each_col<'r, 'b>(
+        &self,
+        row: &mut TableRow<'r, 'b>,
+        count: usize,
+        mut add: impl FnMut(&mut TableRow<'r, 'b>, usize),
+    ) {
+        for index in order(self.rtl, count) {
+            self.current.set(Some(index));
+            self.measured(index, || add(row, index));
+        }
+        self.current.set(None);
+    }
+
+    /// Runs `lay`, which lays the cell of the application's column `column`, and from right to
+    /// left keeps how wide its contents are, as egui_extras measures a cell (`TableRow::col`,
+    /// its used rectangle): the widgets laid in the cell's `Ui`, the first one `lay` adds on the
+    /// table's layer, together. A cell that holds none adds nothing to what its column used.
+    fn measured(&self, column: usize, lay: impl FnOnce()) {
+        if !self.rtl || self.sizes.borrow().is_none() {
+            lay();
+            return;
+        }
+        let ctx = self.measure.ctx();
+        let layer = self.measure.layer_id();
+        let before = ctx.viewport(|v| widgets_on(&v.this_pass.widgets, layer).len());
+        lay();
+        let used = ctx.viewport(|v| {
+            let mut added = widgets_on(&v.this_pass.widgets, layer)
+                .get(before..)?
+                .iter();
+            let cell = added.next()?.id;
+            added
+                .filter(|widget| widget.parent_id == cell)
+                .map(|widget| widget.rect)
+                .reduce(egui::Rect::union)
+        });
+        if let (Some(used), Some(sizes)) = (used, self.sizes.borrow_mut().as_mut()) {
+            sizes.measured(column, used.width());
         }
     }
 
     /// The width the table's columns share with their cell margins, the lines between them and
     /// the vertical scroll bar: the room inside the frame and its padding, which a
-    /// `TableBuilder` lays its columns in (egui_extras' `available_width`).
+    /// `TableBuilder` lays its columns in (egui_extras' `available_width`); from right to left
+    /// the view's as well, where the columns stand further right in it or overflow it at the
+    /// left.
     #[must_use]
     pub fn width(&self) -> f32 {
         self.width
@@ -822,15 +1271,17 @@ impl Look {
     }
 
     /// The inner width [`Look::title`] takes for `text` in its column, for `Column::at_least`:
-    /// the label in its font, the arrow's room where `sorted` draws one, and what
+    /// the label in the face of a section that holds a selected cell
+    /// (`list.header_label(SELECTED)`, kde-more.md K248), the arrow's room where `sorted` draws
+    /// one, and what
     /// `list.header`'s left and right padding exceed the cell margin by (less where they fall
     /// short of it), at least 0. Without an atlas, egui's own label's width.
     #[must_use]
     pub fn title_width(&self, text: &str, sorted: Option<Sort>) -> f32 {
-        let font = self
-            .themed
-            .as_ref()
-            .map_or_else(|| self.own_font.clone(), |themed| themed.font.clone());
+        let font = self.themed.as_ref().map_or_else(
+            || self.own_font.clone(),
+            |themed| themed.selected_font.clone(),
+        );
         let size = self
             .measure
             .layout_no_wrap(text.to_string(), font, egui::Color32::PLACEHOLDER)
@@ -853,7 +1304,8 @@ impl Look {
         width.max(0.0)
     }
 
-    /// A title in its own cell of the header `row`:`list.header_label`'s font and colour,
+    /// A title in its own cell of the header `row`:`list.header_label`'s font and colour, in
+    /// `list.header_label(SELECTED)`'s face while the table's last pass showed a selected row,
     /// laid by `list.header`'s padding from the cell's outer edge on all four sides and aligned
     /// by `list.header_align` between them (at the leading side where unstated); a hovered,
     /// pressed or selected section's `list.header` fill (selected while the table's last pass
@@ -879,7 +1331,9 @@ impl Look {
             speak_title(&response, text, sorted);
             return response;
         };
-        let first = row.col_index() == 0;
+        let leftmost = row.col_index() == 0;
+        // the application's first column: laid by `each_col`, its index 0; else the first laid
+        let first = self.current.get().map_or(leftmost, |index| index == 0);
         let caller = self.caller;
         let theme = themed.theme();
         let width = self.title_width(text, sorted);
@@ -894,19 +1348,22 @@ impl Look {
             let _ = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
         });
         if let Some(r) = theme {
-            self.paint_title(r, themed, (&response, first), text, sorted);
+            self.paint_title(r, themed, (&response, leftmost, first), text, sorted);
         }
         speak_title(&response, text, sorted);
         response
     }
 
     /// The title's section, label and arrow, painted once its cell answered with `response`,
-    /// over the header's fill egui_extras paints as it adds the cell; and its line.
+    /// over the header's fill egui_extras paints as it adds the cell; and its line, but for the
+    /// `first` column's. A `leftmost` section takes the table's top left corner. From right to
+    /// left its label and arrow are the mirror image of their places from left to right, its
+    /// line at its right.
     fn paint_title(
         &self,
         r: &ResolvedTheme,
         themed: &Themed,
-        (response, first): (&egui::Response, bool),
+        (response, leftmost, first): (&egui::Response, bool, bool),
         text: &str,
         sorted: Option<Sort>,
     ) {
@@ -948,7 +1405,20 @@ impl Look {
         let parts = (&r.list.header(query(WidgetState::NONE, false)), &part);
         let key = (response.id, Some(themed.id));
         let ((fill, _), _) = motion::shown(&themed.ctx, key, r, parts, state, section);
+        // the section's box holds the line under the header, which egui_extras draws after the
+        // titles: the fill goes under it as far as the part's line says (kde-more.md K218:
+        // kde-breeze's lies over the section's own fill)
+        let line = themed.header_line;
+        let boxed =
+            egui::Rect::from_min_max(outer.min, egui::pos2(outer.right(), outer.bottom() + line));
         if fill != egui::Color32::TRANSPARENT {
+            let filled = egui::Rect::from_min_max(
+                boxed.min,
+                egui::pos2(
+                    boxed.right(),
+                    boxed.bottom() - under_side_line(&part) * line,
+                ),
+            );
             // the table's own corners where the section meets them (egui_extras rounds the
             // header's fill so, `StripLayout::add`): the last title ends where the header the
             // table's last pass drew ended
@@ -956,14 +1426,25 @@ impl Look {
                 .header_before
                 .is_some_and(|h| outer.right() >= h.right() - 0.5);
             let corners = egui::CornerRadius {
-                nw: if first { themed.corners.nw } else { 0 },
+                nw: if leftmost && !self.shifted {
+                    themed.corners.nw
+                } else {
+                    0
+                },
                 ne: if last { themed.corners.ne } else { 0 },
                 sw: 0,
                 se: 0,
             };
-            shapes.push(egui::Shape::rect_filled(outer, corners, fill));
+            shapes.push(egui::Shape::rect_filled(filled, corners, fill));
         }
         let [top, right, bottom, left] = native_theme_egui::padding_of(&part);
+        // from right to left the theme states the sides for the mirror image, which is laid
+        // from the left here with them swapped, then mirrored
+        let (left, right) = if self.rtl {
+            (right, left)
+        } else {
+            (left, right)
+        };
         let m = themed.margin;
         let side = |v: Option<f32>, own: i8| v.and_then(scope::length).unwrap_or(f32::from(own));
         let content = egui::Rect::from_min_max(
@@ -976,9 +1457,14 @@ impl Look {
                 outer.bottom() - side(bottom, m.bottom),
             ),
         );
+        let font = if self.selected_before {
+            themed.selected_font.clone()
+        } else {
+            themed.font.clone()
+        };
         let galley = themed
             .painter
-            .layout_no_wrap(text.to_string(), themed.font.clone(), colour);
+            .layout_no_wrap(text.to_string(), font, colour);
         let size = galley.size();
         let mut room = content.x_range();
         let mut over = Vec::new();
@@ -1007,12 +1493,26 @@ impl Look {
         let top = text::centred(&themed.ctx, &galley, content.center().y, Some(&label));
         let at = egui::pos2(x.max(room.min), top);
         over.push(egui::Shape::galley(at, galley, colour));
-        // cut to the cell, as a cell's own painter would be (`StripLayout::cell`), and to the
-        // room inside the frame across and above: the section over the header's fill, the label
+        if self.rtl {
+            let ppp = themed.ctx.pixels_per_point();
+            for shape in &mut over {
+                let place = match &*shape {
+                    egui::Shape::Text(text) => text.galley.rect.translate(text.pos.to_vec2()),
+                    shape => shape.visual_bounding_rect(),
+                };
+                if place.is_finite() {
+                    let by = crate::parts::across(place, outer, ppp);
+                    shape.translate(egui::vec2(by, 0.0));
+                }
+            }
+        }
+        // cut to the cell and the line under it, as a cell's own painter would cut it to the cell
+        // (`StripLayout::cell`), and to the room inside the frame across and above: the section
+        // over the header's fill, the label
         // and the arrow over it
         let inside =
             egui::Rect::from_x_y_ranges(self.inside.x_range(), self.inside.top()..=f32::INFINITY);
-        let clip = outer
+        let clip = boxed
             .intersect(themed.painter.clip_rect())
             .intersect(inside);
         let painter = themed.painter.with_clip_rect(clip);
@@ -1028,8 +1528,13 @@ impl Look {
             .ok()
             .flatten()
         {
-            let line =
-                egui::Rect::from_x_y_ranges(outer.left() - width..=outer.left(), outer.y_range());
+            // the title before stands at its left, from right to left at its right
+            let x = if self.rtl {
+                outer.right()..=outer.right() + width
+            } else {
+                outer.left() - width..=outer.left()
+            };
+            let line = egui::Rect::from_x_y_ranges(x, outer.y_range());
             self.lines.borrow_mut().push((line, fill));
         }
     }
@@ -1040,16 +1545,36 @@ impl Look {
     /// of `SELECTED` with `DISABLED` and `UNFOCUSED_VIEW`.
     pub fn body<'l>(&'l self, body: &mut TableBody<'_>) -> Rows<'l> {
         let columns = body.widths().len();
+        let laid = self
+            .sizes
+            .borrow()
+            .is_some()
+            .then(|| (body.widths().to_vec(), body.max_rect().left()));
         let ui = body.ui_mut();
         // with `TableBuilder::edge_margin` off the edge cells' margins stick out of the room
         let room = ui.max_rect();
-        let out = if room.left() < self.inside.left() - 0.5 {
+        let sticks_out = room.left() < self.inside.left() - 0.5;
+        let out = if sticks_out {
             f32::from(ui.visuals().table.cell_margin.right)
         } else {
             0.0
         };
-        self.bar
-            .set((self.inside.right() + out - room.right()).max(0.0));
+        let bar = (self.inside.right() + out - room.right()).max(0.0);
+        self.bar.set(bar);
+        if let Some((widths, left)) = laid {
+            let margin = ui.visuals().table.cell_margin.sum().x;
+            self.laid.replace(Some(resize::Laid {
+                widths,
+                left,
+                top: ui.cursor().top(),
+                clip: ui.clip_rect(),
+                margin,
+                out: if sticks_out { margin } else { 0.0 },
+                bar,
+                allocated: ui.spacing().scroll.allocated_width(),
+                sizing: ui.is_sizing_pass(),
+            }));
+        }
         ui.visuals_mut().table.column_stroke = self.column;
         let widgets = &mut ui.visuals_mut().widgets;
         (widgets.hovered.fg_stroke, widgets.active.fg_stroke) = self.caller;
@@ -1235,7 +1760,10 @@ impl Rows<'_> {
         let text = r.and_then(|r| {
             reads::text_color_of(&r.list.item_label(query(WidgetState::DISABLED, false)))
         });
-        let mut response = self.lay(row, false, true, |row| add(&mut DisabledRow { row, text }));
+        let look = self.look;
+        let mut response = self.lay(row, false, true, |row| {
+            add(&mut DisabledRow { row, text, look });
+        });
         for flag in [
             Flags::ENABLED,
             Flags::HOVERED,
@@ -1326,9 +1854,20 @@ pub struct DisabledRow<'r, 'a, 'b> {
     row: &'r mut TableRow<'a, 'b>,
     /// `list.item_label(DISABLED)`'s colour, where stated.
     text: Option<egui::Color32>,
+    /// The table's look, which reads from right to left or not and measures the cells.
+    look: &'r Look,
 }
 
 impl DisabledRow<'_, '_, '_> {
+    /// The row's `count` cells, each laid by `add` with its column's index in the application's
+    /// order, as [`Look::each_col`] lays them.
+    pub fn each_col(&mut self, count: usize, mut add: impl FnMut(&mut Self, usize)) {
+        let look = self.look;
+        for index in order(look.rtl, count) {
+            look.measured(index, || add(self, index));
+        }
+    }
+
     /// The next cell, as `TableRow::col`, `add`'s widgets disabled and its text in
     /// `list.item_label(DISABLED)`'s colour.
     pub fn col(&mut self, add: impl FnOnce(&mut egui::Ui)) -> (egui::Rect, egui::Response) {

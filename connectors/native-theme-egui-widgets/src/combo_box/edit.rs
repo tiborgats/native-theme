@@ -117,6 +117,7 @@ impl ComboBox {
             least: r
                 .and_then(|r| r.combo_box.edit_height)
                 .and_then(scope::length),
+            escape: false,
         };
         let mut arrow = None;
         let mut show = || {

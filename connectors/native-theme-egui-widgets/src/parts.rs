@@ -77,6 +77,13 @@ impl Parts {
         self.0.push((name.into(), rect));
     }
 
+    /// Every part moved to its mirror place in `within` ([`mirrored`]).
+    pub(crate) fn mirror(&mut self, within: egui::Rect) {
+        for (_, rect) in &mut self.0 {
+            *rect = mirrored(*rect, within);
+        }
+    }
+
     /// Keep these as the parts of the widget answering with `id` in this pass, for
     /// [`Parts::of`].
     pub(crate) fn store(self, ctx: &egui::Context, id: egui::Id) {
@@ -180,6 +187,36 @@ struct Generation {
 /// Where the parts are kept in the `Context`'s data.
 fn store_key() -> egui::Id {
     egui::Id::unique("native-theme-egui-widgets::parts")
+}
+
+/// `rect` mirrored in `within`: as far from its right edge as it was from its left, as high.
+pub(crate) fn mirrored(rect: egui::Rect, within: egui::Rect) -> egui::Rect {
+    let across = within.left() + within.right();
+    rect.translate(egui::vec2(across - rect.left() - rect.right(), 0.0))
+}
+
+/// How far `rect` moves to its mirror place in `within`, at `ppp` physical pixels a point: by
+/// whole pixels, so that what stood on the pixel grid stays on it.
+pub(crate) fn across(rect: egui::Rect, within: egui::Rect, ppp: f32) -> f32 {
+    let by = mirrored(rect, within).left() - rect.left();
+    (by * ppp).round() / ppp
+}
+
+/// Moves each shape `ui` painted in its layer since `first` was the next to its mirror place in
+/// `within`, by whole pixels, each as it is drawn: a control from right to left is the mirror
+/// image of itself, its letters, marks and pictures unturned (kde-more.md K246).
+pub(crate) fn mirror_shapes(ui: &egui::Ui, first: egui::layers::ShapeIdx, within: egui::Rect) {
+    let ppp = ui.ctx().pixels_per_point();
+    crate::text::each_shape(ui, first, |shape| {
+        let rect = match &*shape {
+            egui::Shape::Noop => return,
+            egui::Shape::Text(text) => text.galley.rect.translate(text.pos.to_vec2()),
+            shape => shape.visual_bounding_rect(),
+        };
+        if rect.is_finite() {
+            shape.translate(egui::vec2(across(rect, within, ppp), 0.0));
+        }
+    });
 }
 
 /// `rect` less its `margin`.

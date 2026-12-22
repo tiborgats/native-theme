@@ -834,11 +834,21 @@ fn a_refused_day_keeps_its_text_on_the_stated_fill() -> TestResult {
             let lit = picker.lit_in(cell);
             lit.first().map(|(at, _)| at.translate(-cell.min.to_vec2()))
         };
-        let (want, is) = (shape(&picker, chosen), shape(&picker, refused));
+        // a refused day in the chosen day's column, so that both cells stand at the same
+        // fraction of a pixel across and their boxes, each laid on whole pixels
+        // (`TessellationOptions::round_rects_to_pixels`), compare exactly across
+        let (below, _) = picker.day(date(2026, 12, 29))?;
+        assert_eq!(below.x_range(), chosen.x_range(), "the same column");
+        let (want, is) = (shape(&picker, chosen), shape(&picker, below));
         let (want, is) = (want.ok_or("no highlight")?, is.ok_or("no fill")?);
-        // the highlight's fill is in by its line, which this one has none of
-        assert!(is.expand(0.5).contains_rect(want), "{is:?} round {want:?}");
-        assert!(want.expand(1.5).contains_rect(is), "{is:?} round {want:?}");
+        // both fills take the whole box: the refused one has no line, and kde-breeze's
+        // highlight lays its line inside its fill; down the rows stand at different fractions
+        // of a pixel, so an edge of one may lie a pixel from the other's there
+        assert_eq!(is.x_range(), want.x_range(), "{scheme:?}");
+        let pixel = 1.0 / picker.out.pixels_per_point;
+        let down = |rect: egui::Rect, by: f32| rect.expand2(egui::vec2(0.0, by + pixel));
+        assert!(down(is, 0.5).contains_rect(want), "{is:?} round {want:?}");
+        assert!(down(want, 1.5).contains_rect(is), "{is:?} round {want:?}");
 
         picker.frame(moved(refused.center()), only);
         picker.rest(only);

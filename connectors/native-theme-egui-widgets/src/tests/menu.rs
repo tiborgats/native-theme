@@ -515,6 +515,61 @@ fn a_submenu_waits_its_hover_delay() {
     assert!(shown.get(), "at the delay");
 }
 
+/// Only a key that opens a submenu opens it before its hover delay, on the row the pointer has
+/// lit and focused: Down and a letter do not, Right (Left from right to left), Enter and Space do.
+#[test]
+fn only_a_key_that_opens_a_submenu_opens_it_early() {
+    let key = |key: egui::Key| egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    };
+    for rtl in [false, true] {
+        let theme = NtTheme::preset(Preset::KdeBreeze);
+        let direction = if rtl { Direction::Rtl } else { Direction::Ltr };
+        let (into, back) = if rtl {
+            (egui::Key::ArrowLeft, egui::Key::ArrowRight)
+        } else {
+            (egui::Key::ArrowRight, egui::Key::ArrowLeft)
+        };
+        for (pressed, opens) in [
+            (egui::Key::ArrowDown, false),
+            (egui::Key::A, false),
+            (back, false),
+            (into, true),
+            (egui::Key::Enter, true),
+            (egui::Key::Space, true),
+        ] {
+            let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+            let sub = RefCell::new(None);
+            let shown = Cell::new(false);
+            let mut content = |ui: &mut egui::Ui| {
+                let _ = ui.add(Item::new("Open"));
+                let (row, inner) = SubMenu::new("Recent").show(ui, |ui| ui.add(Item::new("One")));
+                shown.set(inner.is_some());
+                *sub.borrow_mut() = Some(row);
+            };
+            let clock = Cell::new(0.0);
+            let _ = opened(&ctx, &clock, &mut content);
+            let row = sub.borrow().clone().unwrap();
+            let start = clock.get() + 0.25;
+            let _ = bar(&ctx, at_with(start, moved(row.rect.center())), &mut content);
+            let _ = bar(&ctx, at(start + 0.01), &mut content);
+            let focused = ctx.memory(|m| m.focused());
+            assert_eq!(focused, Some(row.id), "{rtl}, {pressed:?}: the premise");
+            assert!(!shown.get(), "{rtl}, {pressed:?}: the premise");
+            let _ = bar(
+                &ctx,
+                at_with(start + 0.02, vec![key(pressed)]),
+                &mut content,
+            );
+            assert_eq!(shown.get(), opens, "{rtl}, {pressed:?}");
+        }
+    }
+}
+
 /// An open submenu stays `timings.menu_hover_close_ms` from where the pointer left its row for
 /// another one; coming back to the row or into the submenu stops the time; another submenu opens
 /// in its place after `menu_hover_open_ms`; a click beside it ends it at once (K225).

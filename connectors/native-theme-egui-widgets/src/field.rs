@@ -25,6 +25,8 @@ pub(crate) struct Field {
     /// Its least height with the frame where it is not the text field's
     /// (`input.field(NONE).min_size[1]`): an editable combo box's `combo_box.edit_height`.
     pub(crate) least: Option<f32>,
+    /// Escape passes on and leaves the focus in the field, where egui lets go of it.
+    pub(crate) escape: bool,
 }
 
 /// The ground of a field without a frame of its own.
@@ -114,12 +116,19 @@ impl Field {
                 .fold(0.0, f32::max);
             let fits = words + frame.total_margin().sum().x;
             let width = self.width.unwrap_or(fits);
-            let edit = egui::TextEdit::singleline(text)
+            let mut edit = egui::TextEdit::singleline(text)
                 .id(self.id)
                 .desired_width(width)
                 .min_size(egui::vec2(width, least))
                 .align(egui::Align2::LEFT_CENTER)
                 .frame(frame);
+            if self.escape {
+                let filter = edit.get_event_filter();
+                edit = edit.event_filter(egui::EventFilter {
+                    escape: true,
+                    ..filter
+                });
+            }
             let first = next_shape(ui);
             let out = edit.show(ui);
             let mut words = egui::Rect::from_min_size(out.galley_pos, out.galley.size());
@@ -195,6 +204,7 @@ pub(crate) fn single_line(
         trailing: 0.0,
         bare: None,
         least: None,
+        escape: false,
     };
     field.show(ui, text, &[], |_, _, _| {})
 }

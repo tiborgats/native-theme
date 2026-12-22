@@ -375,6 +375,52 @@ fn right_to_left_left_opens_a_submenu_and_right_closes_it() -> TestResult {
     Ok(())
 }
 
+/// From right to left the bar's keys go by the titles' places on a plain row: Left opens the menu
+/// whose title stands to the left, Right the one to the right, round the ends; Right on the row of
+/// a submenu, the way back from right to left, does not go into it but to the menu to the right
+/// (K246). egui's bar lays its titles from the left here: File, Edit, View.
+#[test]
+fn right_to_left_the_bar_s_keys_go_by_the_titles_places() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let rtl = installed_atlas(&atlas_of(&theme, |c| c.with_direction(Direction::Rtl)));
+    let bar = Bar::on(rtl, false);
+    bar.open(0);
+    let lefts: Vec<f32> = bar.titles.borrow().iter().map(|t| t.rect.left()).collect();
+    assert!(
+        lefts[0] < lefts[1] && lefts[1] < lefts[2],
+        "the premise: File, Edit, View from the left, {lefts:?}"
+    );
+    let out = bar.key(Key::ArrowDown);
+    assert_eq!(bar.lit(&out), ["Open"]);
+    let out = bar.key(Key::ArrowRight);
+    assert_eq!(bar.shown(), EDIT, "Right on a plain row");
+    assert_eq!(bar.lit(&out), ["Cut"]);
+    let out = bar.key(Key::ArrowLeft);
+    assert_eq!(
+        (bar.shown(), bar.lit(&out)),
+        (FILE.to_vec(), vec!["Open"]),
+        "Left on a plain row"
+    );
+    let out = bar.key(Key::ArrowLeft);
+    assert_eq!(
+        (bar.shown(), bar.lit(&out)),
+        (vec!["Zoom"], vec!["Zoom"]),
+        "Left round the end"
+    );
+    let out = bar.key(Key::ArrowRight);
+    assert_eq!((bar.shown(), bar.lit(&out)), (FILE.to_vec(), vec!["Open"]));
+    let out = bar.key(Key::ArrowDown);
+    assert_eq!(bar.lit(&out), ["Recent"]);
+    let out = bar.key(Key::ArrowRight);
+    assert_eq!(
+        (bar.shown(), bar.lit(&out)),
+        (EDIT.to_vec(), vec!["Cut"]),
+        "Right on the submenu's row"
+    );
+    Ok(())
+}
+
 /// Left into a menu whose rows are all disabled, which keeps the focus on a title, still goes on
 /// to the next menu with the next key.
 #[test]
