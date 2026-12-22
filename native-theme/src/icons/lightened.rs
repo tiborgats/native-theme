@@ -51,7 +51,11 @@ pub fn lightened(color: Color) -> Color {
 ///   behind a filter that maps each channel through the 256 values, so it
 ///   stays an SVG of the same size that any renderer with SVG filters draws
 ///   at any scale. Drawn by `resvg` an opaque pixel is the lightened pixel it
-///   stands for, a translucent one within one 8-bit step of it as seen.
+///   stands for. A translucent one is within one 8-bit step, as seen, of the
+///   lightened value of a colour whose premultiplied value lies within one
+///   step of its own: its straight colour is known only to that rounding, and
+///   the lightening, steepest at dark values (0 to 13 in one step), carries
+///   the difference on.
 ///
 /// # Errors
 ///
