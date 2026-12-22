@@ -31,6 +31,7 @@ const ROW: &str = "mirror-row-0";
 struct Asked {
     sorts: Vec<usize>,
     moves: Vec<(usize, usize)>,
+    visible: Vec<std::ops::Range<usize>>,
 }
 
 /// A table of three rows of three columns, [`WIDTHS`] wide, sortable,
@@ -92,6 +93,15 @@ impl TableSource for Three {
         _: &mut TableCx<'_, Self>,
     ) {
         self.asked.borrow_mut().moves.push((col_ix, to_ix));
+    }
+
+    fn visible_columns_changed(
+        &mut self,
+        visible_range: std::ops::Range<usize>,
+        _: &mut Window,
+        _: &mut TableCx<'_, Self>,
+    ) {
+        self.asked.borrow_mut().visible.push(visible_range);
     }
 
     fn group_headers(&self, _: &App) -> Option<Vec<Vec<gpui_component::table::ColumnGroup>>> {
@@ -887,6 +897,32 @@ fn right_to_left_a_column_pinned_at_the_start_stays_at_the_right(cx: &mut TestAp
         room_bounds.left(),
         "scrolled to the last column"
     );
+}
+
+/// The columns in view are told as component tells them left to right,
+/// among the columns that scroll and by the application's order: with
+/// column 0 pinned at the start and columns 1 and 2 in view, `0..2` in
+/// both directions (`TableState::prepare_visible_body_cols`).
+#[gpui::test]
+fn the_columns_in_view_are_told_among_those_that_scroll(base: &mut TestAppContext) {
+    for rtl in [false, true] {
+        let mut app = base.clone();
+        let asked: Rc<RefCell<Asked>> = Rc::default();
+        let room = Room {
+            fixed: true,
+            rtl,
+            ..Room::placed(250.)
+        };
+        let cx = mirror_window_asked(&mut app, room, Held::default(), asked.clone());
+        redraw(cx);
+        redraw(cx);
+        assert_eq!(
+            asked.borrow().visible.last(),
+            Some(&(0..2)),
+            "right to left {rtl}: the columns told in view"
+        );
+    }
+    base.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
 }
 
 /// K256 left to right, the mirror image of the ruling's test 1: in a room

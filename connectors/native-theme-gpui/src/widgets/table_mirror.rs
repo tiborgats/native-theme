@@ -264,7 +264,10 @@ pub trait TableSource: Sized + 'static {
     ) {
     }
 
-    /// The columns in view changed, by the application's indices.
+    /// The columns in view changed: as component tells them, among the
+    /// columns that scroll, the first of them `0`, in the application's
+    /// order; right to left in the frame's effects, once the table is
+    /// read.
     fn visible_columns_changed(
         &mut self,
         visible_range: Range<usize>,
@@ -1053,13 +1056,25 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         window: &mut Window,
         cx: &mut TableCx<'_, S>,
     ) {
-        let range = if self.rtl {
-            let count = self.source.columns_count(cx);
-            count.saturating_sub(visible_range.end)..count.saturating_sub(visible_range.start)
-        } else {
-            visible_range
-        };
-        self.source.visible_columns_changed(range, window, cx);
+        if !self.rtl {
+            self.source
+                .visible_columns_changed(visible_range, window, cx);
+            return;
+        }
+        // component tells the range among the columns that scroll
+        // (`TableState::prepare_visible_body_cols`), which its `col_fixed`
+        // decides: the table is read once it is no longer asking.
+        cx.defer_in(window, move |table, window, cx| {
+            let pinned = table.col_fixed;
+            let mirror = table.delegate_mut();
+            let count = mirror.source.columns_count(cx);
+            let scrolling = (0..count)
+                .filter(|&col| !pinned || mirror.source.column(col, cx).fixed.is_none())
+                .count();
+            let range = scrolling.saturating_sub(visible_range.end)
+                ..scrolling.saturating_sub(visible_range.start);
+            mirror.source.visible_columns_changed(range, window, cx);
+        });
     }
 
     fn cell_text(&self, row_ix: usize, col_ix: usize, cx: &App) -> String {
