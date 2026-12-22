@@ -18475,7 +18475,8 @@ fn a_toolbar_button_at_rest_is_the_stated_capsule() -> Result<(), String> {
 /// run 45663039135, `controls-toolbar_states_sheet.toml`,
 /// `aqua.{normal,hovered,pressed}.toolbar_image_on` `icon`; macos.rs, `toolbar_checked_icon`), so
 /// macos-tahoe's checked icon is never loaded in its resting #4d4d4d, in any state. kde-breeze
-/// states none, and the icon keeps the colour it is loaded in. So the Basic page's Copy, a
+/// states none at rest, and the icon keeps the colour it is loaded in, and under the pointer its
+/// one-colour icon lightened, #595d61 in light (kde-more.md K268). So the Basic page's Copy, a
 /// bundled Material icon, is painted from another texture under the pointer than at rest. The
 /// Copy icon is a bundled Material one, so the test needs that set.
 #[cfg(feature = "material-icons")]
@@ -18504,7 +18505,11 @@ fn a_toolbar_buttons_icon_takes_the_stated_icon_colour() -> Result<(), String> {
         );
     }
     let breeze = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
-    assert_eq!(tool_icon_color(Some(&breeze), (true, false), false), None);
+    assert_eq!(tool_icon_color(Some(&breeze), (false, false), false), None);
+    assert_eq!(
+        tool_icon_color(Some(&breeze), (true, false), false),
+        Some(egui::Color32::from_rgb(0x59, 0x5d, 0x61))
+    );
     assert_eq!(tool_icon_color(None, (false, false), false), None);
 
     let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "macos-monterey");
