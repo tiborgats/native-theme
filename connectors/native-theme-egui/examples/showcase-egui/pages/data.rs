@@ -206,8 +206,11 @@ fn table(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui, enabled: 
                                         });
                                     });
                                 });
+                                // a click selects the row, a Ctrl+click or a key with Ctrl
+                                // turns its selection over (kde-more.md K274 (2), K277)
                                 if response.clicked() {
-                                    state.table_selected = Some(i);
+                                    let toggled = selected && rows.clicked_with_ctrl(&response);
+                                    state.table_selected = (!toggled).then_some(i);
                                 }
                             });
                         });

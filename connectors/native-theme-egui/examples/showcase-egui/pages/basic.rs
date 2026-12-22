@@ -68,6 +68,8 @@ const SEGMENTS: [&str; 3] = ["Day", "Week", "Month"];
 /// The list's rows, and how many of them it shows: data of the page.
 pub(crate) const LIST_ROWS: usize = 8;
 pub(crate) const LIST_VISIBLE: usize = 3;
+/// The list's disabled row, its third (`basic.list.row_3`), as in the gpui and iced showcases.
+pub(crate) const LIST_DISABLED: usize = 2;
 
 /// The text area's text, three lines.
 pub(crate) const AREA_TEXT: &str = "Line one\nLine two\nLine three";
@@ -2225,12 +2227,13 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
     let r = atlas.shown(ui.ctx());
     let mut rows_drawn: Vec<egui::Response> = Vec::new();
     let mut labels_drawn: Vec<egui::Rect> = Vec::new();
+    let mut dead_row = None;
     let mut bar = None;
     // the keys act on the current item while a row holds the focus (kde-more.md K271), the row
     // a key chose selected and given egui's focus, egui's own move of the focus by an arrow
     // called off
     let keyed = if state.basic_list_focused {
-        list_keys(ui, &mut state.basic_list_current)
+        list_keys(ui, &mut state.basic_list_current, state.basic_list_page)
     } else {
         None
     };
@@ -2298,26 +2301,35 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                             ui.spacing_mut().item_spacing.y = 0.0;
                             for i in 0..LIST_ROWS {
                                 let text = format!("Item {}", i.saturating_add(1));
-                                let selected = state.basic_list == Some(i);
+                                // a disabled row is drawn in the `DISABLED` look, never selected
+                                // (kde-more.md K275 (1))
+                                let dead = i == LIST_DISABLED;
+                                let selected = state.basic_list == Some(i) && !dead;
                                 let focused = state.basic_list_focused;
                                 // ringed while the list holds the focus in an active window
                                 let current =
                                     focused && window && state.basic_list_current == Some(i);
                                 let mut note = None;
                                 let row = rows.add(reg, ui, "List row", |ui| {
-                                    let (row, label, own) = list_row(
-                                        ui,
-                                        r,
-                                        (edges, inner_radius),
-                                        &text,
-                                        (selected, focused, current),
-                                        (row_height, inset, line),
-                                        &font,
-                                    );
+                                    let shown = ui.add_enabled_ui(!dead, |ui| {
+                                        list_row(
+                                            ui,
+                                            r,
+                                            (edges, inner_radius),
+                                            &text,
+                                            (selected, focused, current),
+                                            (row_height, inset, line),
+                                            &font,
+                                        )
+                                    });
+                                    let (row, label, own) = shown.inner;
                                     labels_drawn.push(label);
                                     note = own;
                                     row
                                 });
+                                if dead {
+                                    dead_row = Some(row.rect);
+                                }
                                 if let Some(note) = note {
                                     reg.note_last(OWN_ROW, &note);
                                 }
@@ -2348,29 +2360,47 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                             }
                         })
                     });
-                    // a press on the bar gives the list the focus: its row that has it, else the
-                    // selected one
-                    // (the selected row, else the current one, else the first)
+                    // a press on the bar or on the disabled row gives the list the focus and
+                    // leaves the current item and the selection as they were (kde-more.md K273
+                    // (2), K274 (6), K276 (3), (4)): the focus on its row that has it, else the
+                    // selected one, else the current one, else the first that is not disabled
                     let held = rows_drawn.iter().find(|row| row.has_focus());
                     let at_rest = state.basic_list.or(state.basic_list_current);
-                    let at_rest = at_rest.and_then(|i| rows_drawn.get(i));
-                    if let Some(row) = held.or(at_rest).or_else(|| rows_drawn.first()) {
+                    let at_rest = at_rest
+                        .and_then(|i| rows_drawn.get(i))
+                        .filter(|r| r.enabled());
+                    let first = || rows_drawn.iter().find(|row| row.enabled());
+                    let any_pressed = ui.input(|i| i.pointer.any_pressed());
+                    if let Some(row) = held.or(at_rest).or_else(first) {
                         native_theme_egui::scroll_bar_focuses_view(ui, area.id, row.id);
+                        let dead_pressed = any_pressed
+                            && dead_row.is_some_and(|dead| {
+                                ui.rect_contains_pointer(dead.intersect(area.inner_rect))
+                            });
+                        let key = area.id.with("disabled row");
+                        native_theme_egui::press_focuses_view(ui, key, row.id, dead_pressed);
                     }
                     let held = rows_drawn.iter().find(|row| row.has_focus());
                     let focused = held.is_some() && window;
                     // the list taking the focus otherwise than by a press (a Tab or Shift+Tab
                     // into it, the window activated) with no current item makes the first row
-                    // current, unselected; a key's focus goes on to the current row, where the
-                    // keys act (kde-more.md K271)
-                    let pressed =
-                        ui.input(|i| i.pointer.any_pressed()) && ui.rect_contains_pointer(edges);
-                    if focused && !state.basic_list_focused && !pressed {
-                        let current = *state.basic_list_current.get_or_insert_default();
+                    // that is not disabled current, unselected (kde-more.md K271, K275 (2)); a
+                    // press, which gives the focus in the pass after it, leaves the current item
+                    // to the row pressed, and none where it was elsewhere; a key's focus goes on
+                    // to the current row, where the keys act (kde-more.md K271)
+                    let pressed = any_pressed && ui.rect_contains_pointer(edges);
+                    let pressed_before = std::mem::replace(&mut state.basic_list_pressed, pressed);
+                    if focused && !state.basic_list_focused && !pressed && !pressed_before {
+                        let first = (0..LIST_ROWS).find(|&row| row != LIST_DISABLED);
+                        if state.basic_list_current.is_none() {
+                            state.basic_list_current = first;
+                        }
                         let by_key = held
                             .is_some_and(|row| native_theme_egui::focus_by_key(ui.ctx(), row.id));
                         if by_key
-                            && let Some(row) = rows_drawn.get(current)
+                            && let Some(row) =
+                                state.basic_list_current.and_then(|i| rows_drawn.get(i))
+                            && row.enabled()
                             && !row.has_focus()
                         {
                             row.request_focus();
@@ -2380,6 +2410,13 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                     if std::mem::replace(&mut state.basic_list_focused, focused) != focused {
                         ui.ctx().request_repaint();
                     }
+                    // one page: the rows wholly in view less one (kde-more.md K275 (3))
+                    let view = area.inner_rect;
+                    let whole = rows_drawn
+                        .iter()
+                        .filter(|row| view.expand(0.5).contains_rect(row.rect))
+                        .count();
+                    state.basic_list_page = whole.saturating_sub(1);
                     bar = scroll_bar(ui, r, &area, room, track.y_range());
                 })
                 .response
@@ -2402,17 +2439,32 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
     }
 }
 
+/// The nearest row to `target` that is not the list's disabled row, from `target` back toward
+/// `from`, `from` left out; none where there is none.
+fn short_of(target: usize, from: usize) -> Option<usize> {
+    let enabled = |row: &usize| *row != LIST_DISABLED;
+    if target > from {
+        (from.saturating_add(1)..=target).rev().find(enabled)
+    } else {
+        (target..from).find(enabled)
+    }
+}
+
 /// The keys of a list on its current item `current` (kde-more.md K271, a `QListWidget`'s), each
 /// taken from egui's input so no row acts on it too, an arrow's move of egui's focus called
-/// off: Down and Up to the row below and above, PageDown and PageUp `LIST_VISIBLE` rows, the
-/// rows the view holds, further, Home and End to the first and the last row, Space keeps it,
+/// off: Down and Up to the next row below and above that is not disabled (kde-more.md K274 (6),
+/// K275 (2)); PageDown and PageUp `page` rows further, the rows wholly in view less one (K275
+/// (3)), Home and End to the first and the last row, each where that row is disabled to the
+/// nearest one short of it that is not (KDE's list does nothing there, a defect not copied: the
+/// connector README's Limits); Space keeps it, on a disabled row choosing nothing (K275 (5)),
 /// each choosing the row it leaves current, and Ctrl+Space turns the current row's selection
-/// over (kde-more.md K273 (4)); at an edge a key changes nothing. With no current item every
-/// moving key makes the first row current and chooses it, and Space and Ctrl+Space do nothing.
-/// The keys act in the order they were pressed; one with Alt or the Mac's Command held is left
-/// to the application, as Ctrl with any but Space; Shift, not measured, is ignored. The row the
-/// last key chose, and whether Ctrl+Space chose it.
-fn list_keys(ui: &egui::Ui, current: &mut Option<usize>) -> Option<(usize, bool)> {
+/// over (kde-more.md K273 (4)); Ctrl+Down and Ctrl+Up move as Down and Up and choose the row
+/// (K277); at an edge a key changes nothing. With no current item every moving key makes the
+/// first row that is not disabled current and chooses it (K277), and Space and Ctrl+Space do
+/// nothing. The keys act in the order they were pressed; one with Alt or the Mac's Command held
+/// is left to the application, as Ctrl with PageDown, PageUp, Home or End, not measured; Shift,
+/// not measured, is ignored. The row the last key chose, and whether Ctrl+Space chose it.
+fn list_keys(ui: &egui::Ui, current: &mut Option<usize>, page: usize) -> Option<(usize, bool)> {
     use egui::Key;
     let last = LIST_ROWS.saturating_sub(1);
     let taken = |key: Key, modifiers: egui::Modifiers| {
@@ -2421,7 +2473,8 @@ fn list_keys(ui: &egui::Ui, current: &mut Option<usize>) -> Option<(usize, bool)
             Key::ArrowDown | Key::ArrowUp | Key::PageDown | Key::PageUp | Key::Home | Key::End
         );
         let free = !modifiers.alt && !modifiers.mac_cmd;
-        free && (key == Key::Space || moving && !modifiers.ctrl)
+        let with_ctrl = matches!(key, Key::Space | Key::ArrowDown | Key::ArrowUp);
+        free && (key == Key::Space || moving) && (!modifiers.ctrl || with_ctrl)
     };
     let keys = ui.input_mut(|i| {
         let mut keys = Vec::new();
@@ -2444,24 +2497,26 @@ fn list_keys(ui: &egui::Ui, current: &mut Option<usize>) -> Option<(usize, bool)
         ui.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
     }
     let mut chosen = None;
+    let enabled = |row: &usize| *row != LIST_DISABLED;
+    let page = page.max(1);
     for (key, ctrl) in keys {
         let to = match (*current, key) {
             (None, Key::Space) => None,
-            (None, _) => Some(0),
-            (Some(row), Key::ArrowDown) => Some(row.saturating_add(1).min(last)),
-            (Some(row), Key::ArrowUp) => Some(row.saturating_sub(1)),
-            (Some(row), Key::PageDown) => Some(row.saturating_add(LIST_VISIBLE).min(last)),
-            (Some(row), Key::PageUp) => Some(row.saturating_sub(LIST_VISIBLE)),
-            (Some(_), Key::Home) => Some(0),
-            (Some(_), Key::End) => Some(last),
-            (Some(row), _) => Some(row),
+            (None, _) => (0..=last).find(enabled),
+            (Some(row), Key::ArrowDown) => (row.saturating_add(1)..=last).find(enabled),
+            (Some(row), Key::ArrowUp) => (0..row).rev().find(enabled),
+            (Some(row), Key::PageDown) => short_of(row.saturating_add(page).min(last), row),
+            (Some(row), Key::PageUp) => short_of(row.saturating_sub(page), row),
+            (Some(row), Key::Home) => short_of(0, row),
+            (Some(row), Key::End) => short_of(last, row),
+            (Some(row), _) => Some(row).filter(enabled),
         };
         let Some(to) = to else {
             continue;
         };
         if key == Key::Space || Some(to) != *current {
             *current = Some(to);
-            chosen = Some((to, ctrl));
+            chosen = Some((to, ctrl && key == Key::Space));
         }
     }
     chosen
