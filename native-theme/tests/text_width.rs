@@ -24,7 +24,7 @@
 )]
 
 use native_theme::FontStyle;
-use native_theme::fonts::{ShapedGlyph, SystemFace, qt_bounding_width, system_face};
+use native_theme::fonts::{ShapedGlyph, SystemFace, TextWidthFace, qt_bounding_width, system_face};
 
 /// The start of the line a Noto Sans replay prints where it skips, which
 /// `scripts/check_release.sh` fails on.
@@ -171,6 +171,82 @@ fn kde_s_six_texts_are_as_wide_as_qt_measures_them() {
     }
 }
 
+/// The cost of one call at a scale of 1, printed: "A longer item, number 12" in the system's
+/// Noto Sans Regular at 13 px, 1000 times in a kept [`TextWidthFace`] (the first call, which
+/// files the face's glyphs by their characters, apart), and 20 times through
+/// `qt_bounding_width`, which reads the face anew each time; then a glyph no character maps,
+/// which the closures file, the same ways.
+#[test]
+fn the_cost_of_a_call_at_scale_one() {
+    let Some(face) = noto_sans("regular") else {
+        return;
+    };
+    let rows = rows(NOTO, 1, 3);
+    let row = rows
+        .iter()
+        .find(|row| row.fields[0] == "regular" && row.text == "A longer item, number 12")
+        .expect("the text's row");
+    let unmapped = unmapped_latin_glyph(
+        &face.data,
+        face.index,
+        include_str!("fixtures/autofit-noto-sans-regular.txt"),
+    );
+    let alone = qt_bounding_width(&face.data, face.index, 13.0, 1.0, [unmapped]);
+    assert!(alone.is_some());
+    for (label, glyphs, width) in [
+        ("the text", row.glyphs.clone(), Some(156)),
+        ("the unmapped glyph", vec![unmapped], alone),
+    ] {
+        let start = std::time::Instant::now();
+        let kept = TextWidthFace::new(&face.data[..], face.index).expect("a face");
+        assert_eq!(kept.qt_bounding_width(13.0, 1.0, glyphs.clone()), width);
+        let first = start.elapsed();
+        let start = std::time::Instant::now();
+        for _ in 0..1000 {
+            assert_eq!(kept.qt_bounding_width(13.0, 1.0, glyphs.clone()), width);
+        }
+        let kept_call = start.elapsed() / 1000;
+        let start = std::time::Instant::now();
+        for _ in 0..20 {
+            let anew = qt_bounding_width(&face.data, face.index, 13.0, 1.0, glyphs.clone());
+            assert_eq!(anew, width);
+        }
+        println!(
+            "K251 cost of {label}: a kept face's first call {first:?}, then {kept_call:?} a \
+             call; qt_bounding_width {:?} a call",
+            start.elapsed() / 20
+        );
+    }
+}
+
+/// The first glyph of `face` with an advance that no character of its charmap maps and that
+/// the auto-hinter files under a Latin style (`styles`, FreeType's own filing).
+fn unmapped_latin_glyph(face: &[u8], index: u32, styles: &str) -> ShapedGlyph {
+    let parsed = ttf_parser::Face::parse(face, index).expect("the face");
+    let mut mapped = vec![false; usize::from(parsed.number_of_glyphs())];
+    for subtable in parsed.tables().cmap.expect("a cmap").subtables {
+        subtable.codepoints(|c| {
+            if let Some(glyph) = subtable.glyph_index(c) {
+                mapped[usize::from(glyph.0)] = true;
+            }
+        });
+    }
+    let styles = self::styles(styles);
+    (1..parsed.number_of_glyphs())
+        .find_map(|glyph_id| {
+            let advance = parsed.glyph_hor_advance(ttf_parser::GlyphId(glyph_id))?;
+            (advance != 0
+                && !mapped[usize::from(glyph_id)]
+                && hinted_as_latin(styles[usize::from(glyph_id)]))
+            .then_some(ShapedGlyph {
+                glyph_id,
+                x_advance: i32::from(advance),
+                x_offset: 0,
+            })
+        })
+        .expect("a glyph no character maps")
+}
+
 /// Every row of the Noto Sans fixture at each of its three sizes, as Qt measured it.
 #[test]
 fn every_measured_noto_sans_string_is_as_wide_as_qt_measures_it() {
@@ -180,13 +256,13 @@ fn every_measured_noto_sans_string_is_as_wide_as_qt_measures_it() {
         let Some(face) = noto_sans(weight) else {
             continue;
         };
+        let kept = TextWidthFace::new(&face.data[..], face.index).expect("a face");
         let mut misses = Vec::new();
         let mut count = 0;
         for row in rows.iter().filter(|row| row.fields[0] == weight) {
             for (size, &qt) in NOTO_SIZES.iter().zip(&row.widths) {
                 count += 1;
-                let width =
-                    qt_bounding_width(&face.data, face.index, *size, 1.0, row.glyphs.clone());
+                let width = kept.qt_bounding_width(*size, 1.0, row.glyphs.clone());
                 if width != Some(qt) {
                     misses.push(format!("{:?} at {size} px: {width:?}, Qt {qt}", row.text));
                 }
@@ -212,6 +288,7 @@ fn every_measured_fira_mono_string_is_as_wide_as_qt_measures_it() {
     let styles = styles(FIRA_STYLES);
     let rows = rows(FIRA, 0, FIRA_COLUMNS.len());
     assert_eq!(rows.len(), 2778);
+    let kept = TextWidthFace::new(&face[..], 0).expect("the face");
     let mut misses = Vec::new();
     let (mut count, mut refused) = (0, 0);
     for row in &rows {
@@ -227,7 +304,7 @@ fn every_measured_fira_mono_string_is_as_wide_as_qt_measures_it() {
             } else {
                 Some(qt)
             };
-            let width = qt_bounding_width(&face, 0, size, scale, row.glyphs.clone());
+            let width = kept.qt_bounding_width(size, scale, row.glyphs.clone());
             if width != expected {
                 misses.push(format!(
                     "{:?} at {size} px, scale {scale}: {width:?}, expected {expected:?}, Qt {qt}",
@@ -327,6 +404,7 @@ fn refuses_what_the_auto_hinter_hints_otherwise(
 ) -> (usize, usize) {
     let parsed = ttf_parser::Face::parse(face, index).expect("the face");
     assert_eq!(usize::from(parsed.number_of_glyphs()), styles.len());
+    let kept = TextWidthFace::new(face, index).expect("the face");
     let (mut latin, mut other, mut misses) = (0, 0, Vec::new());
     for (id, &style) in styles.iter().enumerate().skip(1) {
         let glyph_id = u16::try_from(id).expect("a glyph id");
@@ -347,7 +425,7 @@ fn refuses_what_the_auto_hinter_hints_otherwise(
         } else {
             other += 1;
         }
-        let width = qt_bounding_width(face, index, size, 1.0, [glyph]);
+        let width = kept.qt_bounding_width(size, 1.0, [glyph]);
         if width.is_some() != hinted_as_latin {
             misses.push(format!("glyph {id}, style {style}: {width:?}"));
         }

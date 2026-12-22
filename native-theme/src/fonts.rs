@@ -13,7 +13,8 @@
 //! one it has no face of — on Linux and the other fontconfig platforms,
 //! fontconfig's best match, which `system_face` then finds by name.
 //! Behind the `text-width` feature, `qt_bounding_width` gives the width KDE's
-//! Qt gives a text a toolkit's shaper laid out, from the face's own tables.
+//! Qt gives a text a toolkit's shaper laid out, from the face's own tables, and
+//! `TextWidthFace` keeps a face read for it.
 
 use crate::FontStyle;
 
@@ -26,7 +27,7 @@ mod fc_languages;
 mod text_width;
 
 #[cfg(feature = "text-width")]
-pub use text_width::{ShapedGlyph, qt_bounding_width, units_per_em};
+pub use text_width::{ShapedGlyph, TextWidthFace, qt_bounding_width, units_per_em};
 
 /// What [`select_face`] knows about one candidate face.
 #[derive(Clone, Copy, Debug)]
