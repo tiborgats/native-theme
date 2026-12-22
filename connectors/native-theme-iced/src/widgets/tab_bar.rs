@@ -12,7 +12,9 @@ use iced_core::{
     Theme, Vector, keyboard, mouse, overlay, touch, window,
 };
 use iced_widget::button;
-use native_theme::{Direction, FocusKind, ResolvedTheme, WidgetState};
+use native_theme::{
+    Direction, FocusKind, PartStated, PartStyle, ResolvedTheme, Stroke, WidgetState,
+};
 
 use super::drop_down::bounding::{NaturalWidths, label_paragraph};
 use super::scroll::{asked, reaches_disabled};
@@ -195,7 +197,8 @@ impl TabBarLook {
 /// # Errors
 ///
 /// [`crate::Unmapped`] where the theme states a part, the indicator, the
-/// flares or the focus in a form iced cannot draw, or the focus as a fill.
+/// flares or the focus in a form iced cannot draw, the focus as a fill, or
+/// a width of the selected tab's line that is not a length of 0 or more.
 pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLook> {
     let t = &r.tab;
     let always = asked(enabled);
@@ -219,8 +222,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
         })
         .collect::<Mapped<Vec<_>>>()?;
     let selected = tab(WidgetState::SELECTED)?;
-    let line = selected.line_sides();
-    let [_, _, foot, _] = line;
+    let [_, _, foot, _] = selected.line_sides();
     let room = t
         .active_outward_corner_radius
         .filter(|radius| radius.is_finite() && *radius > 0.0)
@@ -273,7 +275,10 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
         )?,
         padding: crate::padding_with_sides(
             &t.tab(WidgetState::NONE),
-            line,
+            stroke_sides(
+                &t.tab(WidgetState::SELECTED),
+                "tab.tab(SELECTED).stroke.width",
+            )?,
             button::DEFAULT_PADDING,
         ),
         min: t.tab(WidgetState::NONE).min_size,
@@ -286,6 +291,36 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
         rtl: r.context.direction == Direction::Rtl,
         whole_pixels: r.typography.font_whole_pixels == Some(true),
     })
+}
+
+/// The width of `part`'s stroke on each side, top, right, bottom, left, as
+/// the theme states it, a side's band whether drawn or not; none where it
+/// states no stroke.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] at `home` where a side's width is not a length of 0
+/// or more.
+fn stroke_sides(part: &PartStyle, home: &'static str) -> Mapped<[f32; 4]> {
+    let widths = match &part.stroke {
+        _ if !part.stated.contains(PartStated::STROKE) => [0.0; 4],
+        Stroke::None => [0.0; 4],
+        Stroke::Uniform { width, .. } => [*width; 4],
+        Stroke::Complex(sides) => [
+            sides.top.width,
+            sides.right.width,
+            sides.bottom.width,
+            sides.left.width,
+        ],
+    };
+    if widths
+        .iter()
+        .all(|width| width.is_finite() && *width >= 0.0)
+    {
+        Ok(widths)
+    } else {
+        Err(Unmapped(home))
+    }
 }
 
 /// The left edges of tabs `widths` wide, laid `gap` apart after `room`, in
