@@ -63,8 +63,8 @@ use std::str::FromStr as _;
 use native_theme::{
     ButtonKind, ButtonQuery, ButtonShape, ButtonVariant, Color, ControlSize, FontStyle,
     GroupPosition, IconStyle, InputQuery, InputVariant, ListKind, ListQuery, ListVariant,
-    Orientation, Paint, PartStated, PartStyle, ResolvedTheme, Stroke, StyleQuery, Surface,
-    TabQuery, TabVariant, TextStated, TextStyle, WidgetState, WindowState,
+    Orientation, Paint, PartStated, PartStyle, ResolvedTheme, StatusKind, StatusQuery, Stroke,
+    StyleQuery, Surface, TabQuery, TabVariant, TextStated, TextStyle, WidgetState, WindowState,
 };
 
 pub use leaf::*;
@@ -273,7 +273,7 @@ impl Styled {
 }
 
 /// The properties of `PartStyle` a home reads.
-const PART_PROPERTIES: [&str; 23] = [
+const PART_PROPERTIES: [&str; 24] = [
     "fill",
     "stroke.color",
     "stroke.width",
@@ -295,6 +295,7 @@ const PART_PROPERTIES: [&str; 23] = [
     "focus",
     "ripple",
     "transition",
+    "fades",
     "cursor",
     "transform",
 ];
@@ -371,9 +372,11 @@ pub fn ruled_style(
         ("checkbox", "indicator") => Styled::Part(theme.checkbox.indicator(q.style()?)),
         ("checkbox", "checkmark") => Styled::Icon(theme.checkbox.checkmark(q.style()?)),
         ("checkbox", "label") => Styled::Text(theme.checkbox.label(q.style()?)),
+        ("checkbox", "container") => Styled::Part(theme.checkbox.container(q.style()?)),
         ("radio", "indicator") => Styled::Part(theme.radio.indicator(q.style()?)),
         ("radio", "dot") => Styled::Part(theme.radio.dot(q.style()?)),
         ("radio", "label") => Styled::Text(theme.radio.label(q.style()?)),
+        ("radio", "container") => Styled::Part(theme.radio.container(q.style()?)),
         ("scrollbar", "track") => Styled::Part(theme.scrollbar.track(q.style()?)),
         ("scrollbar", "thumb") => Styled::Part(theme.scrollbar.thumb(q.style()?)),
         ("list", "container") => Styled::Part(theme.list.container(q.list()?)),
@@ -383,14 +386,19 @@ pub fn ruled_style(
         ("list", "header") => Styled::Part(theme.list.header(q.list()?)),
         ("list", "header_label") => Styled::Text(theme.list.header_label(q.list()?)),
         ("list", "header_separator") => Styled::Part(theme.list.header_separator(q.list()?)),
+        ("list", "sort_arrow") => Styled::Icon(theme.list.sort_arrow(q.list()?)),
+        ("list", "item_icon") => Styled::Icon(theme.list.item_icon(q.list()?)),
+        ("list", "header_rest") => Styled::Part(theme.list.header_rest(q.list()?)),
         ("input", "field") => Styled::Part(theme.input.field(q.input()?)),
         ("input", "text") => Styled::Text(theme.input.text(q.input()?)),
         ("input", "placeholder") => Styled::Text(theme.input.placeholder(q.input()?)),
         ("input", "helper_text") => Styled::Text(theme.input.helper_text(q.input()?)),
+        ("input", "step_arrow") => Styled::Icon(theme.input.step_arrow(q.input()?)),
         ("text_area", "field") => Styled::Part(theme.text_area.field(q.input()?)),
         ("text_area", "text") => Styled::Text(theme.text_area.text(q.input()?)),
         ("text_area", "placeholder") => Styled::Text(theme.text_area.placeholder(q.input()?)),
         ("text_area", "helper_text") => Styled::Text(theme.text_area.helper_text(q.input()?)),
+        ("text_area", "step_arrow") => Styled::Icon(theme.text_area.step_arrow(q.input()?)),
         ("link", "container") => Styled::Part(theme.link.container(q.style()?)),
         ("link", "label") => Styled::Text(theme.link.label(q.style()?)),
         ("slider", "track") => Styled::Part(theme.slider.track(q.style()?)),
@@ -399,6 +407,7 @@ pub fn ruled_style(
         ("slider", "tick") => Styled::Part(theme.slider.tick(q.style()?)),
         ("progress_bar", "track") => Styled::Part(theme.progress_bar.track(q.style()?)),
         ("progress_bar", "fill") => Styled::Part(theme.progress_bar.fill(q.style()?)),
+        ("progress_bar", "label") => Styled::Text(theme.progress_bar.label(q.style()?)),
         ("splitter", "handle") => Styled::Part(theme.splitter.handle(q.style()?)),
         ("tab", "bar") => Styled::Part(theme.tab.bar(q.tab()?)),
         ("tab", "tab") => Styled::Part(theme.tab.tab(q.tab()?)),
@@ -432,6 +441,10 @@ pub fn ruled_style(
         ("combo_box", "field") => Styled::Part(theme.combo_box.field(q.style()?)),
         ("combo_box", "label") => Styled::Text(theme.combo_box.label(q.style()?)),
         ("combo_box", "chevron") => Styled::Icon(theme.combo_box.chevron(q.style()?)),
+        ("combo_box", "list") => Styled::Part(theme.combo_box.list(q.style()?)),
+        ("combo_box", "item") => Styled::Part(theme.combo_box.item(q.style()?)),
+        ("combo_box", "item_label") => Styled::Text(theme.combo_box.item_label(q.style()?)),
+        ("combo_box", "edit_chevron") => Styled::Icon(theme.combo_box.edit_chevron(q.style()?)),
         ("segmented_control", "track") => Styled::Part(theme.segmented_control.track(q.style()?)),
         ("segmented_control", "segment") => {
             Styled::Part(theme.segmented_control.segment(q.style()?))
@@ -445,6 +458,18 @@ pub fn ruled_style(
         ("expander", "header") => Styled::Part(theme.expander.header(q.style()?)),
         ("expander", "header_label") => Styled::Text(theme.expander.header_label(q.style()?)),
         ("expander", "arrow") => Styled::Icon(theme.expander.arrow(q.style()?)),
+        ("group_box", "container") => Styled::Part(theme.group_box.container(q.style()?)),
+        ("group_box", "title") => Styled::Text(theme.group_box.title(q.style()?)),
+        ("message", "container") => Styled::Part(theme.message.container(q.status()?)),
+        ("message", "label") => Styled::Text(theme.message.label(q.status()?)),
+        ("message", "icon") => Styled::Icon(theme.message.icon(q.status()?)),
+        ("tag", "container") => Styled::Part(theme.tag.container(q.style()?)),
+        ("tag", "label") => Styled::Text(theme.tag.label(q.style()?)),
+        ("badge", "container") => Styled::Part(theme.badge.container(q.status()?)),
+        ("badge", "label") => Styled::Text(theme.badge.label(q.status()?)),
+        ("breadcrumb", "container") => Styled::Part(theme.breadcrumb.container(q.style()?)),
+        ("breadcrumb", "item") => Styled::Part(theme.breadcrumb.item(q.style()?)),
+        ("breadcrumb", "item_label") => Styled::Text(theme.breadcrumb.item_label(q.style()?)),
         _ => return Ok(None),
     };
     Ok(Some((style, q.state)))
@@ -517,7 +542,13 @@ fn global_value(
         Walk::Shape(value) => Ok(shape_value(value)),
         Walk::Missing(at) => {
             let rest = segments.get(at..).unwrap_or_default();
-            if at >= 2 && is_property(&property_path(rest)) {
+            let unstated_field = at >= 1
+                && rest.len() == 1
+                && matches!(
+                    walk(json, segments.get(..at).unwrap_or_default()),
+                    Walk::Found(serde_json::Value::Null, _)
+                );
+            if unstated_field || (at >= 2 && is_property(&property_path(rest))) {
                 Ok(LeafValue::text(NOT_STATED.to_string()))
             } else {
                 return None;
@@ -772,8 +803,25 @@ fn continuous_radius<'a>(
 /// The properties and fields measured in logical pixels (docs/archive/v0.8.0-spec.md
 /// §§2, 4-5; `PartStyle`, `TextStyle`, `IconStyle` and the widgets' metrics
 /// document each "in logical pixels"), by their last segment.
-const LENGTHS: [&str; 33] = [
+const LENGTHS: [&str; 57] = [
+    "arrow_room",
+    "step_column",
+    "arrow_column",
+    "label_inset",
+    "tick_length_above_only",
+    "icon_sizes",
+    "icon_inset",
+    "icon_room",
+    "icon_size",
+    "sort_arrow_gap",
+    "gap",
+    "min_height",
     "corners",
+    "check_column",
+    "submenu_offset",
+    "segment_gap",
+    "entrance_distance",
+    "room",
     "min_size",
     "max_size",
     "size",
@@ -806,11 +854,24 @@ const LENGTHS: [&str; 33] = [
     "arrow_area_width",
     "content_indent",
     "active_outward_corner_radius",
+    "cell_min_height",
+    "cell_extra_width",
+    "centre_baseline",
+    "row_inset",
+    "text_inset",
+    "label_end_inset",
+    "text_box_height",
 ];
 
 /// The properties and fields shown without a unit: an opacity, a weight or
-/// width class, a factor, a dots-per-inch count.
-const UNITLESS: [&str; 8] = [
+/// width class, a factor, a dots-per-inch count, a count of rows
+/// (`combo_box.max_rows`), of characters
+/// (`timings.tooltip_hide_per_char.after_chars`) or of a curve's steps
+/// (`Timing::Steps`), a timing curve's control points
+/// (`Timing::CubicBezier`, in its square of one by one), a share of a
+/// colour's alpha or of its brightest channel.
+const UNITLESS: [&str; 15] = [
+    "cubic_bezier",
     "opacity",
     "disabled_opacity",
     "border_opacity",
@@ -819,6 +880,12 @@ const UNITLESS: [&str; 8] = [
     "line_height_multiplier",
     "text_scale",
     "font_dpi",
+    "max_rows",
+    "after_chars",
+    "idle_line_weight",
+    "steps",
+    "checked_fill_alpha",
+    "dark_text_above",
 ];
 
 /// The unit a number at `segments` is shown in, by its property's kind: `ms`
@@ -826,14 +893,21 @@ const UNITLESS: [&str; 8] = [
 /// in the unit it names (`defined_size.pt`); `px` for an icon size
 /// (`icons.sizes.*`), a padding's or a margin's side, a stroke's width, a
 /// caret's width, the radius of corners in the serialised form's `{ radius,
-/// curve }` (`CornerRadius`, in logical pixels) and every name in
-/// `LENGTHS`; none for the names in `UNITLESS`. An error for any other name.
+/// curve }` (`CornerRadius`, in logical pixels), a shadow layer's offsets,
+/// blur and spread (`ShadowLayer`, in logical pixels) and every name in
+/// `LENGTHS`; `ms` for a tooltip's time per character
+/// (`TooltipCharTime::ms`); none for a mark's numbers (`MarkShape`, in a
+/// square of one by one) and the names in `UNITLESS`. An error for any other
+/// name.
 pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
     let named: Vec<&str> = segments
         .iter()
         .copied()
         .filter(|segment| segment.parse::<usize>().is_err())
         .collect();
+    if named.first() == Some(&"marks") {
+        return Ok(None);
+    }
     let (last, parent) = match named.as_slice() {
         [.., parent, last] => (*last, Some(*parent)),
         [last] => (*last, None),
@@ -842,10 +916,19 @@ pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
     Ok(match (parent, last) {
         (_, name) if name.ends_with("_ms") => Some("ms"),
         (_, name) if name.ends_with("_px") => Some("px"),
+        (Some("tooltip_hide_per_char"), "ms") => Some("ms"),
         (Some("defined_size"), "pt") => Some("pt"),
         (Some("defined_size"), "px") => Some("px"),
         (Some("sizes"), _) => Some("px"),
-        (Some("padding" | "margin"), "top" | "right" | "bottom" | "left") => Some("px"),
+        (
+            Some(
+                "padding" | "margin" | "row_padding" | "header_padding" | "footer_padding"
+                | "title_padding" | "highlight_margin" | "field_inset",
+            ),
+            "top" | "right" | "bottom" | "left",
+        ) => Some("px"),
+        (Some("swatch"), "radius") => Some("px"),
+        (Some("shadows"), "offset_x" | "offset_y" | "blur" | "spread") => Some("px"),
         (Some("stroke" | "caret"), "width") => Some("px"),
         (Some("corners"), "radius") => Some("px"),
         (_, name) if LENGTHS.contains(&name) => Some("px"),
@@ -1138,6 +1221,26 @@ impl<'a> Query<'a> {
             )?;
         }
         Ok(self.base().variant(variant))
+    }
+
+    fn status(&self) -> Result<StatusQuery, String> {
+        if self.shape.is_some() || self.alternate.is_some() {
+            return Err("a status widget's query has no axis but `variant`".to_owned());
+        }
+        let mut kind = StatusKind::default();
+        if let Some(v) = self.variant {
+            kind = named(
+                "variant",
+                v,
+                &[
+                    ("Error", StatusKind::Error),
+                    ("Warning", StatusKind::Warning),
+                    ("Success", StatusKind::Success),
+                    ("Information", StatusKind::Information),
+                ],
+            )?;
+        }
+        Ok(self.base().variant(kind))
     }
 }
 
@@ -1606,8 +1709,28 @@ mod tests {
                 "`{home}` evaluates"
             );
         }
-        assert_eq!(text(&r, &json, "tooltip.panel.shadows")?, NOT_STATED);
-        assert_eq!(text(&r, &json, "timings.tooltip_hide_ms")?, NOT_STATED);
+        assert_eq!(text(&r, &json, "tooltip.panel.margin.top")?, NOT_STATED);
+        assert_eq!(
+            text(&r, &json, "timings.scrollbar_auto_hide_ms")?,
+            NOT_STATED
+        );
+        // a side of a field the theme leaves unstated is not stated; a path past it, no home
+        let adwaita = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+        let adwaita_json = theme_json(&adwaita)?;
+        assert_eq!(adwaita.combo_box.row_padding, None);
+        assert_eq!(
+            text(&adwaita, &adwaita_json, "combo_box.row_padding.bottom")?,
+            NOT_STATED
+        );
+        assert!(
+            home_value(
+                "combo_box.row_padding.bottom.x",
+                &adwaita,
+                &adwaita_json,
+                &as_stated
+            )
+            .is_err()
+        );
         Ok(())
     }
 
@@ -1750,6 +1873,11 @@ mod tests {
             })
             .collect();
         assert!(unclassified.is_empty(), "{unclassified:#?}");
+        assert_eq!(unit_of(&["marks", "mixed", "corner_radius"]), Ok(None));
+        assert_eq!(
+            unit_of(&["timings", "tooltip_hide_per_char", "ms"]),
+            Ok(Some("ms"))
+        );
         Ok(())
     }
 }
