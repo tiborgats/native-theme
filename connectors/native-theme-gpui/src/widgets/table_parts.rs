@@ -12,7 +12,7 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window, canvas, div, prelude::FluentBuilder as _,
     px,
 };
-use gpui_base::Placement;
+use gpui_base::{LayoutDirection, Placement};
 use gpui_component::table::ColumnSort;
 use gpui_component::{ActiveTheme as _, Icon, IconName, Size};
 use native_theme::{
@@ -33,6 +33,12 @@ const ROW_GROUP: &str = "native-table-row";
 /// `table/state.rs`, `TableState::render_table_row`); the model states no
 /// width for the grid.
 const GRID_LINE: f32 = 1.0;
+
+/// How far right of its column a reversed `QHeaderView` draws a section,
+/// in pixels: qtbase v6.12.1 `qheaderview.cpp`, `QHeaderView::paintEvent`,
+/// `rtlHorizontalOffset` (kde-more.md K246 measured it: the separator in a
+/// section's second column).
+const RTL_SECTION_SHIFT: f32 = 1.0;
 
 /// `length` back from an edge: a child placed that far outside its parent,
 /// over the padding component's cell gives it.
@@ -588,7 +594,9 @@ impl TableParts {
     /// under the text in a [`super::TableLayer`]), at the state with
     /// `UNFOCUSED_VIEW` in a view without the focus; with `list.grid_shown`
     /// stated `true`, a line down its right edge in `list.grid_color`, or a
-    /// disabled view's, component's row line being its lower one. In a
+    /// disabled view's, component's row line being its lower one; right to
+    /// left down its left edge, as a reversed `QTableView` draws its grid
+    /// (kde-more.md K256). In a
     /// disabled view the other rows are lettered `list.item_label(DISABLED)`
     /// too.
     pub fn cell(&self, content: impl IntoElement, selected: bool) -> TableCell {
@@ -669,8 +677,9 @@ impl TableCell {
 }
 
 impl RenderOnce for TableCell {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let pad = self.paddings;
+        let rtl = LayoutDirection::global(cx).is_rtl();
         let cell = div().relative().size_full();
         let Some(look) = &self.look else {
             return cell.child(self.content);
@@ -689,7 +698,13 @@ impl RenderOnce for TableCell {
                         .absolute()
                         .top(back(pad.top))
                         .bottom(back(pad.bottom))
-                        .right(back(pad.right))
+                        .map(|line| {
+                            if rtl {
+                                line.left(back(pad.left))
+                            } else {
+                                line.right(back(pad.right))
+                            }
+                        })
                         .w(px(GRID_LINE))
                         .bg(look.grid_colour),
                 )
@@ -750,8 +765,18 @@ type OnSort = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// [`super::TableLayer`] the fill and the separator are painted in a layer
 /// of their own, over component's 1 px line at a resizable column's edge;
 /// on GPUI Fast in a table without component's border alone
-/// ([`super::TableLayer`]). Right to left the separator stays at the right
-/// edge, as component lays its columns from the left in both directions.
+/// ([`super::TableLayer`]).
+///
+/// Right to left the cell is drawn as a reversed `QHeaderView` draws a
+/// section under Breeze (kde-more.md K246): its separator and its content
+/// one pixel right of the column (qtbase v6.12.1 `qheaderview.cpp`,
+/// `QHeaderView::paintEvent`, `rtlHorizontalOffset`); the separator down
+/// its left edge, and none on the last section, laid at the left (breeze
+/// `breezestyle.cpp`, `Style::drawHeaderSectionControl`, and
+/// `initStyleOptionForIndex`'s `Beginning`); the sort arrow left of the
+/// title, `list.sort_arrow_gap` before it; `list.header_align`'s start at
+/// the right. The columns stand in that order with a
+/// [`super::TableMirror`].
 pub struct HeadCell {
     look: Option<Rc<TableLook>>,
     place: HeaderPlace,
@@ -872,8 +897,9 @@ impl HeadCell {
             .unwrap_or(cx.theme().secondary_foreground)
     }
 
-    /// The sort arrow, `None` on an unsorted column.
-    fn arrow(&self, cx: &App) -> Option<AnyElement> {
+    /// The sort arrow, `None` on an unsorted column: after the title, right
+    /// to left (`rtl`) before it and shifted with it.
+    fn arrow(&self, rtl: bool, cx: &App) -> Option<AnyElement> {
         let sort = self.sorted.filter(|s| *s != ColumnSort::Default)?;
         let look = self.look.as_ref();
         let own = look.and_then(|look| look.arrow.as_ref());
@@ -900,7 +926,13 @@ impl HeadCell {
                     .flex()
                     .flex_none()
                     .items_center()
-                    .when_some(gap, |arrow, gap| arrow.ml(gap))
+                    .when_some(
+                        gap,
+                        |arrow, gap| {
+                            if rtl { arrow.mr(gap) } else { arrow.ml(gap) }
+                        },
+                    )
+                    .when(rtl, |arrow| arrow.relative().left(px(RTL_SECTION_SHIFT)))
                     .child(arrow),
             )
             .into_any_element(),
@@ -911,7 +943,8 @@ impl HeadCell {
 impl RenderOnce for HeadCell {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let reach = self.reach();
-        let arrow = self.arrow(cx);
+        let rtl = LayoutDirection::global(cx).is_rtl();
+        let arrow = self.arrow(rtl, cx);
         let col_ix = self.col_ix;
         let look = self.look;
         let view = look.as_ref().map_or(WidgetState::NONE, |look| look.view);
@@ -957,7 +990,9 @@ impl RenderOnce for HeadCell {
                             let after = f32::from(span.header.right()) - f32::from(bounds.right());
                             after > 0.5
                         });
-                        if !last || goes_on {
+                        // Right to left the empty area beyond the last
+                        // section draws its own ([`super::TablePlace`]).
+                        if !last || (goes_on && !rtl) {
                             window.paint_quad(gpui::fill(bounds, fill));
                         }
                     },
@@ -965,7 +1000,13 @@ impl RenderOnce for HeadCell {
                 .absolute()
                 .top_0()
                 .bottom_0()
-                .right_0()
+                .map(|line| {
+                    if rtl {
+                        line.left(px(RTL_SECTION_SHIFT))
+                    } else {
+                        line.right_0()
+                    }
+                })
                 .w(width.max(device_pixel))
             });
         let (title, align) = look.as_ref().map_or((HeadTitle::default(), None), |look| {
@@ -982,12 +1023,15 @@ impl RenderOnce for HeadCell {
             .items_center()
             .when_some(title.colour, |c, text| c.text_color(text))
             .when_some(title.weight, |c, weight| c.font_weight(weight))
-            .map(|c| match align {
-                Some(TitleAlign::Start) => c.justify_start(),
-                Some(TitleAlign::Center) => c.justify_center().text_center(),
-                Some(TitleAlign::End) => c.justify_end(),
+            .map(|c| match (align, rtl) {
+                (Some(TitleAlign::Start), false) | (Some(TitleAlign::End), true) => {
+                    c.justify_start()
+                }
+                (Some(TitleAlign::Center), _) => c.justify_center().text_center(),
+                (Some(TitleAlign::End), false) | (Some(TitleAlign::Start), true) => c.justify_end(),
                 _ => c,
             })
+            .when(rtl, |c| c.relative().left(px(RTL_SECTION_SHIFT)))
             .child(self.content);
         let whole = |d: Div| {
             d.absolute()
@@ -1024,6 +1068,7 @@ impl RenderOnce for HeadCell {
             .debug_selector(move || format!("native-head-cell-{col_ix}"))
             .relative()
             .flex()
+            .when(rtl, |cell| cell.flex_row_reverse())
             .items_center()
             .size_full()
             .children(back_parts)

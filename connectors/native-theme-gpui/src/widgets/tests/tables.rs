@@ -819,39 +819,6 @@ fn the_last_section_has_no_separator(cx: &mut TestAppContext) {
     );
 }
 
-/// Right to left a header's separator stays at the cell's right edge: Breeze
-/// draws it at the section's left there (`drawHeaderSectionControl`,
-/// `reverseLayout`), as `QHeaderView` lays the sections from the right, and
-/// component's `DataTable` lays its columns from the left in both
-/// directions (`table/state.rs`, `TableState::render_table_header`, plain
-/// rows), so the right edge is the one between two sections. This test
-/// turns red when component mirrors its columns.
-#[gpui::test]
-fn right_to_left_the_separator_lies_between_the_sections(cx: &mut TestAppContext) {
-    let (r, cx) = parted_window(cx, |_| {}, sorting(None, false));
-    cx.update(|window, cx| {
-        gpui_base::LayoutDirection::Rtl.set_global(cx);
-        window.refresh();
-    });
-    redraw(cx);
-    redraw(cx);
-    let separator = stated_fill(
-        &r.list
-            .header_separator(table_query(native_theme::WidgetState::NONE)),
-        "list.header_separator",
-    );
-    let scale = cx.update(|window, _| window.scale_factor());
-    let [first, last] = PARTED_HEADS.map(|head| whole_cell(bounds(cx, head)));
-    let drawn = !lines_ending_at(cx, first, first.right().scale(scale), separator).is_empty();
-    cx.update(|_, cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
-    assert_eq!(
-        first.right(),
-        last.left(),
-        "component mirrors its columns now: the separator belongs at the left edge"
-    );
-    assert!(drawn, "no separator between the sections");
-}
-
 /// G7 review, must 3: a sort arrow takes `list.sort_arrow`'s colour, else
 /// the header's text colour, else component's own: under every preset that
 /// maps, and at least one falls back to the header's text.

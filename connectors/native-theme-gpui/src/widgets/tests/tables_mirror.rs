@@ -908,3 +908,327 @@ fn left_to_right_a_mirrored_table_draws_as_a_plain_one(base: &mut TestAppContext
     let plain: Vec<_> = cx.update(|window, _| scene_quads(window).iter().map(quad_look).collect());
     assert_eq!(mirrored, plain, "the scenes differ");
 }
+
+/// The debug selectors of the titles [`PartedThree`] lays.
+const TITLES: [&str; 3] = ["mirror-title-0", "mirror-title-1", "mirror-title-2"];
+
+/// [`Three`]'s columns drawn through [`TableParts`]: column 0 sorted
+/// ascending where `sorted`, the column `selected` selected, each title
+/// telling the weight it is laid in.
+struct PartedThree {
+    parts: TableParts,
+    sorted: bool,
+    selected: Option<usize>,
+    weights: Rc<RefCell<[Option<gpui::FontWeight>; 3]>>,
+}
+
+impl TableSource for PartedThree {
+    fn columns_count(&self, _: &App) -> usize {
+        WIDTHS.len()
+    }
+
+    fn rows_count(&self, _: &App) -> usize {
+        3
+    }
+
+    fn column(&self, col_ix: usize, _: &App) -> Column {
+        Column::new(format!("c{col_ix}"), format!("Column {col_ix}")).width(px(WIDTHS[col_ix]))
+    }
+
+    fn render_header(
+        &mut self,
+        _: &mut Window,
+        _: &mut TableCx<'_, Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        self.parts.header(div().id("header"))
+    }
+
+    fn render_th(
+        &mut self,
+        col_ix: usize,
+        _: &mut Window,
+        _: &mut TableCx<'_, Self>,
+    ) -> impl IntoElement {
+        let weights = self.weights.clone();
+        let title = div()
+            .debug_selector(move || TITLES[col_ix].into())
+            .child(gpui::canvas(
+                move |_, window, _| {
+                    weights.borrow_mut()[col_ix] = Some(window.text_style().font_weight);
+                },
+                |_, _, _, _| {},
+            ))
+            .child(format!("Column {col_ix}"));
+        self.parts
+            .head_cell(col_ix, title)
+            .sorted(
+                (self.sorted && col_ix == 0)
+                    .then_some(gpui_component::table::ColumnSort::Ascending),
+            )
+            .last(col_ix + 1 == WIDTHS.len())
+            .selected(self.selected == Some(col_ix))
+    }
+
+    fn render_tr(
+        &mut self,
+        row_ix: usize,
+        _: &mut Window,
+        _: &mut TableCx<'_, Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        self.parts.row(row_ix, div().id(("row", row_ix)), false)
+    }
+
+    fn render_td(
+        &mut self,
+        row_ix: usize,
+        col_ix: usize,
+        _: &mut Window,
+        _: &mut TableCx<'_, Self>,
+    ) -> impl IntoElement {
+        self.parts.cell(
+            div()
+                .when(row_ix == 0, |cell| {
+                    cell.debug_selector(move || CELLS[col_ix].into())
+                })
+                .size_full()
+                .child(format!("Cell {row_ix} {col_ix}")),
+            false,
+        )
+    }
+}
+
+/// A window under kde-breeze light, right to left where `rtl`, drawing
+/// [`PartedThree`] in a [`TablePlace`] 400 wide inside a [`TableLayer`];
+/// the titles' weights are told in `weights`.
+fn parted_three_window(
+    cx: &mut TestAppContext,
+    rtl: bool,
+    sorted: bool,
+    selected: Option<usize>,
+    weights: Rc<RefCell<[Option<gpui::FontWeight>; 3]>>,
+) -> &mut VisualTestContext {
+    let direction = if rtl {
+        gpui_base::LayoutDirection::Rtl
+    } else {
+        gpui_base::LayoutDirection::Ltr
+    };
+    cx.update(|cx| direction.set_global(cx));
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |window, cx| {
+            let parts = TableParts::of(cx, gpui_component::Size::default());
+            let weights = weights.clone();
+            let source_parts = parts.clone();
+            let state = window.use_keyed_state("parted-three", cx, |window, cx| {
+                let source = PartedThree {
+                    parts: source_parts,
+                    sorted,
+                    selected,
+                    weights,
+                };
+                TableMirror::state(source, window, cx)
+            });
+            let table = TableMirror::data_table(&state, cx);
+            div()
+                .debug_selector(|| ROOM.into())
+                .w(px(400.))
+                .h(px(200.))
+                .child(TableLayer::new(TablePlace::new(&state, &parts, table, cx)))
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    redraw(cx);
+    cx
+}
+
+/// kde-breeze's list query of a table at `state`.
+fn table_at(state: native_theme::WidgetState) -> native_theme::ListQuery {
+    native_theme::ListQuery::new(state).variant(native_theme::ListKind {
+        variant: native_theme::ListVariant::Table,
+        alternate: false,
+    })
+}
+
+/// `part`'s fill, which kde-breeze states for `what`.
+fn fill_stated(part: &native_theme::PartStyle, what: &'static str) -> gpui::Hsla {
+    crate::fill_of(part, what)
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| panic!("kde-breeze states {what}'s fill"))
+}
+
+/// The left edges of the quads filled `colour` at most two device pixels
+/// wide that cross the height `y` within `within`.
+fn lines_in(
+    cx: &mut VisualTestContext,
+    within: Bounds<Pixels>,
+    y: Pixels,
+    colour: gpui::Hsla,
+) -> Vec<Pixels> {
+    cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let (within, y) = (within.scale(scale), y.scale(scale));
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| {
+                q.background.as_solid() == Some(colour)
+                    && q.bounds.size.width.0 <= 2.0
+                    && q.bounds.top() <= y
+                    && q.bounds.bottom() >= y
+                    && q.bounds.left() >= within.left()
+                    && q.bounds.right() <= within.right()
+            })
+            .map(|q| px(q.bounds.left().0 / scale))
+            .collect()
+    })
+}
+
+/// The whole cell of the application's column `col` across the header
+/// and the first row, as wide as its first cell grown by component's
+/// padding.
+fn column_box(cx: &mut VisualTestContext, col: usize) -> Bounds<Pixels> {
+    let cell = bounds(cx, CELLS[col]);
+    let title = bounds(cx, TITLES[col]);
+    let pad = gpui_component::Size::default().table_cell_padding();
+    Bounds::from_corners(
+        point(cell.left() - pad.left, title.top() - pad.top),
+        point(cell.right() + pad.right, cell.bottom() + pad.bottom),
+    )
+}
+
+/// The ruling's test 7 (K246): right to left a header section is drawn one
+/// pixel right of its column, as a reversed `QHeaderView` draws it,
+/// against the same table left to right: the separator at the section's
+/// left edge plus one, none on the last column, one at the empty area's
+/// right end; the arrow's gap from the left edge one more than left to
+/// right from the right edge; the title's gap from the right edge one less
+/// than left to right from the left edge; a body cell's grid line at the
+/// cell's left edge.
+#[gpui::test]
+fn right_to_left_a_header_section_is_mirrored_one_pixel_in(base: &mut TestAppContext) {
+    use native_theme::WidgetState;
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let separator = fill_stated(
+        &r.list.header_separator(table_at(WidgetState::NONE)),
+        "list.header_separator",
+    );
+    let grid = crate::hsla(r.list.grid_color);
+    assert_eq!(
+        r.list.grid_shown,
+        Some(true),
+        "precondition: kde-breeze's grid"
+    );
+    let width = cx_width(&r);
+
+    let mut app = base.clone();
+    let cx = parted_three_window(&mut app, false, true, None, Rc::default());
+    let zero = column_box(cx, 0);
+    let title = bounds(cx, TITLES[0]);
+    let arrow = bounds(cx, "native-sort-arrow");
+    let cell = bounds(cx, CELLS[0]);
+    let ltr_separators = lines_in(cx, zero, title.center().y, separator);
+    let ltr_grid = lines_in(cx, zero, cell.center().y, grid);
+    let (ltr_arrow, ltr_title) = (zero.right() - arrow.right(), title.left() - zero.left());
+    assert_eq!(
+        ltr_separators,
+        vec![zero.right() - width],
+        "left to right the separator"
+    );
+    assert_eq!(
+        ltr_grid,
+        vec![zero.right() - px(1.)],
+        "left to right the grid line"
+    );
+
+    let mut app = base.clone();
+    let cx = parted_three_window(&mut app, true, true, None, Rc::default());
+    let [zero, two] = [column_box(cx, 0), column_box(cx, 2)];
+    let title = bounds(cx, TITLES[0]);
+    let arrow = bounds(cx, "native-sort-arrow");
+    let cell = bounds(cx, CELLS[0]);
+    assert_eq!(
+        lines_in(cx, zero, title.center().y, separator),
+        vec![zero.left() + px(1.)],
+        "the separator one pixel in from the left edge"
+    );
+    assert_eq!(
+        lines_in(cx, two, title.center().y, separator),
+        Vec::<Pixels>::new(),
+        "a separator on the last column"
+    );
+    let area = bounds(cx, "native-table-place-rest");
+    assert_eq!(
+        lines_in(cx, area, title.center().y, separator),
+        vec![area.right() - width],
+        "the empty area's separator"
+    );
+    assert_eq!(
+        arrow.left() - zero.left(),
+        ltr_arrow + px(1.),
+        "the arrow's gap"
+    );
+    assert_eq!(
+        zero.right() - title.right(),
+        ltr_title - px(1.),
+        "the title's gap"
+    );
+    assert_eq!(
+        lines_in(cx, zero, cell.center().y, grid),
+        vec![zero.left()],
+        "the grid line at the left edge"
+    );
+    cx.update(|_, cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+}
+
+/// The separator's width kde-breeze states, `separator.thickness`.
+fn cx_width(r: &native_theme::ResolvedTheme) -> Pixels {
+    match crate::widgets::length(r.separator.thickness) {
+        Some(width) => width,
+        None => panic!("kde-breeze states separator.thickness"),
+    }
+}
+
+/// The ruling's test 8 (K248): right to left the selected column's title,
+/// at the right, is laid in `list.header_label(SELECTED)`'s weight on
+/// `list.header(SELECTED)`'s fill, the others in the weight at rest.
+#[gpui::test]
+fn right_to_left_a_selected_columns_title_is_bold_at_its_place(cx: &mut TestAppContext) {
+    use native_theme::WidgetState;
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let weight = |state: WidgetState| {
+        gpui::FontWeight(f32::from(r.list.header_label(table_at(state)).weight))
+    };
+    let (bold, rest) = (weight(WidgetState::SELECTED), weight(WidgetState::NONE));
+    assert!(
+        bold.0 >= 700.0 && rest.0 < 700.0,
+        "precondition: K248's bold title"
+    );
+    let fill = fill_stated(
+        &r.list.header(table_at(WidgetState::SELECTED)),
+        "list.header(SELECTED)",
+    );
+    let weights: Rc<RefCell<[Option<gpui::FontWeight>; 3]>> = Rc::default();
+    let cx = parted_three_window(cx, true, false, Some(0), weights.clone());
+    let room = bounds(cx, ROOM);
+    let zero = column_box(cx, 0);
+    assert_eq!(zero.right(), room.right(), "column 0 at the right");
+    assert_eq!(
+        *weights.borrow(),
+        [Some(bold), Some(rest), Some(rest)],
+        "the titles' weights"
+    );
+    let centre = bounds(cx, TITLES[0]).center();
+    let filled = cx.update(|window, _| {
+        let centre = centre.scale(window.scale_factor());
+        scene_quads(window)
+            .iter()
+            .any(|q| q.background.as_solid() == Some(fill) && q.bounds.contains(&centre))
+    });
+    assert!(
+        filled,
+        "column 0's section not on list.header(SELECTED)'s fill"
+    );
+    cx.update(|_, cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+}
