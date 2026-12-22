@@ -8,7 +8,7 @@ use gpui::{
     RenderOnce, Styled as _, Window, canvas, div, prelude::FluentBuilder as _, px,
 };
 use gpui_base::FocusableExt as _;
-use gpui_component::table::{DataTable, TableDelegate as _, TableState};
+use gpui_component::table::{DataTable, TableDelegate as _, TableSelection, TableState};
 use gpui_component::{ActiveTheme as _, h_flex};
 
 use super::PartFrame;
@@ -220,8 +220,15 @@ type PlacedTable = Box<dyn FnOnce(Option<(bool, bool)>) -> AnyElement>;
 /// table scrolls. The box's width is the columns' rounded up to a whole
 /// device pixel, with a cell-selecting table's strip of row headers
 /// ([`TableMirror::cell_selectable`]).
+///
+/// Right to left, with a column or a cell selected, Home moves to the
+/// application's first column, at the right, and End to its last, at the
+/// left (kde-more.md K256); component's Left and Right already move to the
+/// column at that side on the screen.
 pub struct TablePlace {
     rtl: bool,
+    /// Whether Home and End move the current column or cell.
+    ends: bool,
     columns: Pixels,
     /// The cell padding of a cell-selecting table's row headers, where it
     /// shows them.
@@ -241,7 +248,14 @@ impl TablePlace {
         table: DataTable<TableMirror<S>>,
         cx: &App,
     ) -> Self {
-        let mirror = state.read(cx).delegate();
+        let table_state = state.read(cx);
+        // component's Home and End move a column or a cell where one is
+        // selected, else a row (`TableState::action_select_first_column`).
+        let ends = matches!(
+            table_state.selection(),
+            TableSelection::Column(_) | TableSelection::Cell(..)
+        );
+        let mirror = table_state.delegate();
         let size = mirror.source().size(cx);
         let groups = match mirror.group_headers(cx) {
             Some(rows) => rows.len(),
@@ -252,6 +266,7 @@ impl TablePlace {
             .unwrap_or_else(|| size.table_row_height());
         Self {
             rtl: mirror.right_to_left(),
+            ends,
             columns: mirror.columns_width(cx),
             row_header: mirror.row_header_shown().then(|| size.table_cell_padding()),
             header: row * (groups + 1) as f32,
@@ -282,6 +297,7 @@ impl RenderOnce for TablePlace {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let Self {
             rtl,
+            ends,
             columns,
             row_header,
             header,
@@ -292,6 +308,7 @@ impl RenderOnce for TablePlace {
         if !rtl {
             return table(bordered.map(|bordered| (bordered, true)));
         }
+        super::keys::claim(cx);
         let scale = window.scale_factor();
         // component's strip of row headers (`TableState::render_row_header_cell`):
         // `w_3`, but no narrower than its cell padding and its line on the
@@ -347,6 +364,7 @@ impl RenderOnce for TablePlace {
         };
         h_flex()
             .debug_selector(|| "native-table-place".into())
+            .when(ends, |room| room.key_context(super::keys::TABLE_ENDS))
             .size_full()
             .bg(theme.tokens.table)
             .when_some(ground, |room, ground| room.bg(ground))
