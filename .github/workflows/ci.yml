@@ -87,7 +87,7 @@ jobs:
       - name: Strict panic lints (native-theme)
         if: matrix.package == 'native-theme'
         run: |
-          bash scripts/check_strict_panic.sh -p native-theme --lib --features kde,portal,system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,toml,__reader-cases
+          bash scripts/check_strict_panic.sh -p native-theme --lib --features kde,portal,system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,text-width,toml,__reader-cases
           bash scripts/check_strict_panic.sh -p native-theme --lib --no-default-features
           bash scripts/check_strict_panic.sh -p native-theme-test-fixtures --lib
           bash scripts/check_strict_panic.sh -p native-theme-showcase-support --lib
@@ -99,9 +99,9 @@ jobs:
         if: matrix.package == 'native-theme'
         run: |
           rustup target add x86_64-apple-darwin x86_64-pc-windows-msvc
-          bash scripts/check_strict_panic.sh --target x86_64-apple-darwin -p native-theme --lib --features macos,system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,toml
+          bash scripts/check_strict_panic.sh --target x86_64-apple-darwin -p native-theme --lib --features macos,system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,text-width,toml
           bash scripts/check_strict_panic.sh --target x86_64-apple-darwin -p native-theme --lib --no-default-features
-          bash scripts/check_strict_panic.sh --target x86_64-pc-windows-msvc -p native-theme --lib --features windows,system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,toml
+          bash scripts/check_strict_panic.sh --target x86_64-pc-windows-msvc -p native-theme --lib --features windows,system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,text-width,toml
           bash scripts/check_strict_panic.sh --target x86_64-pc-windows-msvc -p native-theme --lib --no-default-features
           bash scripts/check_strict_panic.sh --target x86_64-apple-darwin -p native-theme-showcase-support --lib
           bash scripts/check_strict_panic.sh --target x86_64-pc-windows-msvc -p native-theme-showcase-support --lib
