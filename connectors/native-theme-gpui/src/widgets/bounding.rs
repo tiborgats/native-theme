@@ -147,11 +147,11 @@ fn shaped_in(face: &Kept, text: &str, language: harfrust::Language) -> Option<Ve
 /// How `text` ends, as the core's `qt_natural_width` takes it (kde-more.md
 /// K263), its `glyphs` shaped with their clusters ([`clustered`]): the first
 /// character of the last glyph's cluster where that cluster is one glyph or
-/// starts with white space as Qt counts it (`fonts::qt_is_space`). `None`
-/// where it is neither, and where the text's own last character joins the
-/// one before it, as Qt reads it from the text (`fonts::qt_text_end`).
+/// starts with white space as Qt counts it (`fonts::qt_is_space`), `None`
+/// where it is neither. The clusters, not the text's characters
+/// (`fonts::qt_text_end`), say where the last cluster starts: the shaper
+/// joins a combining mark or U+200D to the cluster before as it shapes it.
 fn text_end(text: &str, glyphs: &[(ShapedGlyph, u32)]) -> Option<char> {
-    native_theme::fonts::qt_text_end(text)?;
     let &(_, cluster) = glyphs.last()?;
     let first = text.get(usize::try_from(cluster).ok()?..)?.chars().next()?;
     let alone = glyphs
@@ -274,9 +274,11 @@ pub(super) mod tests {
     /// How a text ends (K263): the first character of its last cluster where
     /// that cluster is one glyph ("ffi" shaped to one glyph from its "f") or
     /// starts with white space as Qt counts it (a space, not a no-break
-    /// space), else none; none for no text, a text whose last cluster is two
-    /// glyphs, and one ending in a combining mark or U+200D, whatever the
-    /// shaper made of it.
+    /// space), else none; none for no text and a text whose last cluster is
+    /// two glyphs (a combining mark or U+200D shaped as a glyph of its own
+    /// in the cluster before), and the cluster's first character where the
+    /// shaper made one glyph of it ("e" with U+0301 composed), as the
+    /// clusters, not the text's characters, say how the text ends.
     #[test]
     fn a_text_ends_in_its_last_clusters_first_character() {
         let glyph = |glyph_id: u16, cluster: u32| {
@@ -298,7 +300,7 @@ pub(super) mod tests {
         assert_eq!(text_end("a ", &[glyph(1, 0), glyph(9, 1)]), Some(' '));
         assert_eq!(
             text_end("a \u{301}", &[glyph(1, 0), glyph(9, 1), glyph(10, 1)]),
-            None
+            Some(' ')
         );
         assert_eq!(
             text_end("ab", &[glyph(1, 0), glyph(2, 1), glyph(3, 1)]),
@@ -312,8 +314,9 @@ pub(super) mod tests {
             text_end("a\u{3000}", &[glyph(1, 0), glyph(9, 1), glyph(10, 1)]),
             Some('\u{3000}')
         );
-        assert_eq!(text_end("e\u{301}", &[glyph(6, 0)]), None);
-        assert_eq!(text_end("e\u{200d}", &[glyph(6, 0)]), None);
+        assert_eq!(text_end("e\u{301}", &[glyph(6, 0)]), Some('e'));
+        assert_eq!(text_end("e\u{301}", &[glyph(6, 0), glyph(7, 0)]), None);
+        assert_eq!(text_end("e\u{200d}", &[glyph(6, 0), glyph(8, 0)]), None);
         assert_eq!(text_end("", &[]), None);
     }
 
@@ -487,6 +490,36 @@ pub(super) mod tests {
                     );
                 }
             }
+        }
+    }
+
+    /// A label whose text ends in a character Qt lays out otherwise than its
+    /// glyph shows, U+0009 and U+000D, or a format character (general
+    /// category Cf: U+00AD, U+200B, U+2060), has no natural width: the core
+    /// refuses it, and the label keeps gpui's own layout. "First" alone is
+    /// K257's. Skipped where the face is not static Noto Sans Regular, its
+    /// reason printed after "K257 gpui check skipped:", on which
+    /// `scripts/check_release.sh` fails.
+    #[test]
+    fn a_label_ending_in_a_tab_a_return_or_a_format_character_is_refused() {
+        let family = match noto_sans() {
+            Ok(family) => family,
+            Err(reason) => {
+                println!("K257 gpui check skipped: {reason}");
+                return;
+            }
+        };
+        let asked = (&family, 400, FontStyle::Normal);
+        let size = 10.0 * 96.0 / 72.0;
+        let first = K257.iter().find(|(points, _, _)| *points == 10.0);
+        assert_eq!(
+            natural_width(asked, size, "First", 1.0),
+            first.map(|(_, [first, _, _], _)| *first),
+            "First at 10 pt"
+        );
+        for end in ['\u{9}', '\u{d}', '\u{ad}', '\u{200b}', '\u{2060}'] {
+            let text = format!("First{end}");
+            assert_eq!(natural_width(asked, size, &text, 1.0), None, "{text:?}");
         }
     }
 
