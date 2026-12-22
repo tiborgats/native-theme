@@ -25,8 +25,8 @@ use super::marks::{MarkShape, Marks};
 use super::motion::{DialogEntranceStyle, Timing, TooltipCharTime, Transition, UiTimings};
 use super::paint::{BlendMode, GradientStop, Paint, PaintLayer};
 use super::query::{
-    ButtonShape, ButtonVariant, ControlSize, GroupPosition, InputQuery, InputVariant, ListVariant,
-    Orientation, Surface, TabVariant, WidgetState,
+    ButtonShape, ButtonVariant, ControlSize, GroupPosition, InputVariant, ListVariant, Orientation,
+    Surface, TabVariant, WidgetState,
 };
 use super::required::RequiredValue;
 use super::roles::{
@@ -2149,16 +2149,12 @@ impl ColorPatch {
 }
 
 /// What one patch's walk over every part changes: the font families it
-/// replaces, each as (the family it replaces, the new one), and the scales;
-/// and the family a text that states none is drawn in, where it is not the
-/// body's (`unstated`).
-#[derive(Clone)]
+/// replaces, each as (the family it replaces, the new one), and the scales.
 struct Rescale {
     ui: Option<(Arc<str>, Arc<str>)>,
     mono: Option<(Arc<str>, Arc<str>)>,
     corner: Option<f32>,
     spacing: Option<f32>,
-    unstated: Option<Arc<str>>,
 }
 
 impl Rescale {
@@ -2178,7 +2174,6 @@ impl Rescale {
                 .map(|new| (typography.monospace.family.clone(), new)),
             corner: patch.corner_scale.map(clamped_scale),
             spacing: patch.spacing_scale.map(clamped_scale),
-            unstated: None,
         };
         let changes = rescale.ui.is_some()
             || rescale.mono.is_some()
@@ -2203,52 +2198,10 @@ impl Rescale {
         self.family(family).is_some_and(|new| new != family)
     }
 
-    /// Whether the walk gives a text that states no family another family:
-    /// the body's, or `unstated`.
+    /// Whether the walk gives a text that states no family, drawn in the
+    /// body's, another family.
     fn replaces_unstated(&self) -> bool {
-        match &self.unstated {
-            Some(family) => self.replaces(family),
-            None => self.ui.as_ref().is_some_and(|(old, new)| old != new),
-        }
-    }
-
-    /// The walk over a text field's placeholder where its field's text is
-    /// `text`: the placeholder is drawn in the text's face but for the parts
-    /// it states, so where it states no family, in `text`'s family where
-    /// `text` states one, else the body's.
-    fn under(&self, text: &TextStyle) -> Self {
-        Self {
-            unstated: text
-                .stated
-                .contains(TextStated::FAMILY)
-                .then(|| text.family.clone()),
-            ..self.clone()
-        }
-    }
-
-    /// The walk over a text field's placeholder, as [`rules`](Self::rules)
-    /// walks a text's rules but for the family a part that states none is
-    /// drawn in: the base's is that of `text`, the field's text before the
-    /// walk, at rest; each rule's that of `text` where the rule applies, in
-    /// its required states and its variant and other axes where it states
-    /// them.
-    fn placeholder(
-        &self,
-        placeholder: &mut RuleSet<TextStyle, TextProp, Option<InputVariant>>,
-        text: &RuleSet<TextStyle, TextProp, Option<InputVariant>>,
-    ) {
-        if !TextStyle::touched(self) {
-            return;
-        }
-        placeholder.retain_selected(|selector, base, own, prop| {
-            let rescale = self.under(&text.eval(&least_query(selector)));
-            TextStyle::kept(&rescale, base, own, prop)
-        });
-        let at_rest = self.under(&text.eval(&InputQuery::new(WidgetState::NONE)));
-        placeholder.edit(
-            |base| base.rescale(&at_rest),
-            |prop| TextStyle::rescale_prop(prop, self),
-        );
+        self.ui.as_ref().is_some_and(|(old, new)| old != new)
     }
 
     fn corners(&self, corners: &mut Corners) {
@@ -2314,7 +2267,8 @@ impl Rescale {
     /// face the walk replaces are taken out.
     fn rules<T: Rescaled, M: Clone>(&self, rules: &mut RuleSet<T, T::Prop, M>) {
         if T::touched(self) {
-            rules.retain(|base, own, prop| T::kept(self, base, own, prop));
+            let replaced = T::replaces_a_stated_family(self, rules.props());
+            rules.retain(|base, own, prop| T::kept(self, replaced, base, own, prop));
             rules.edit(
                 |base| base.rescale(self),
                 |prop| T::rescale_prop(prop, self),
@@ -2345,9 +2299,12 @@ impl Rescale {
     /// The walk over the whole theme: the typography slots (the body and the
     /// monospace slot take their own new family and never the other's, even
     /// where the UI and the monospace family are one), the layout's radii and
-    /// gaps, the widgets' parts (a text field's placeholder as drawn in its
-    /// text's family), `*_gap` metrics and the separator's margin, and the
-    /// window chrome.
+    /// gaps, the widgets' parts, `*_gap` metrics and the separator's margin,
+    /// and the window chrome. A text field's placeholder that states no
+    /// family is taken as drawn in the body's, as any other text; where it
+    /// is drawn in its text's other family, the step after the patch's rules
+    /// takes its offsets away as that family changes
+    /// ([`ResolvedTheme::apply_patch`], step 4).
     fn theme(&self, theme: &mut ResolvedTheme) {
         let typography = &mut theme.typography;
         for slot in [
@@ -2402,16 +2359,7 @@ impl Rescale {
         let list_container = theme.list.container.clone();
         // Its padding holds its frame's lines, and lines are not scaled (KDE spec §2).
         let year_popup_padding = theme.calendar.year_popup.padding;
-        let placeholders = [&theme.input, &theme.text_area]
-            .map(|field| (field.placeholder.clone(), field.text.clone()));
         for_each_widget!(rescale_each);
-        for (field, (placeholder, text)) in [&mut theme.input, &mut theme.text_area]
-            .into_iter()
-            .zip(placeholders)
-        {
-            field.placeholder = placeholder;
-            self.placeholder(&mut field.placeholder, &text);
-        }
         theme.list.container = list_container;
         self.frame(&mut theme.list.container);
         theme.calendar.year_popup.padding = year_popup_padding;
@@ -2476,9 +2424,23 @@ trait Rescaled {
 
     fn rescale_prop(prop: &mut Self::Prop, rescale: &Rescale);
 
+    /// Whether the walk replaces what one of `props`, the properties of a
+    /// rule set's rules, states.
+    fn replaces_a_stated_family(_rescale: &Rescale, _props: &[Self::Prop]) -> bool {
+        false
+    }
+
     /// Whether `prop`, a property of a rule of the properties `own` over the
-    /// base `base`, stays after the walk.
-    fn kept(_rescale: &Rescale, _base: &Self, _own: &[Self::Prop], _prop: &Self::Prop) -> bool {
+    /// base `base`, stays after the walk; `replaced` is whether the walk
+    /// replaces what a rule of the set states
+    /// ([`replaces_a_stated_family`](Self::replaces_a_stated_family)).
+    fn kept(
+        _rescale: &Rescale,
+        _replaced: bool,
+        _base: &Self,
+        _own: &[Self::Prop],
+        _prop: &Self::Prop,
+    ) -> bool {
         true
     }
 }
@@ -2516,9 +2478,11 @@ impl Rescaled for TextStyle {
     }
 
     /// The family, where it is stated and one the walk replaces. A text that
-    /// states none is drawn in the body's family, a text field's placeholder
-    /// in its text's: where the walk replaces that, the baseline offset and
-    /// the line gap, which belong to the old face, are cleared.
+    /// states none is taken as drawn in the body's family, a text field's
+    /// placeholder too (it is drawn in its text's, and where that is another,
+    /// this clears more than it needs to): where the walk replaces that, the
+    /// baseline offset and the line gap, which belong to the old face, are
+    /// cleared.
     fn rescale(&mut self, rescale: &Rescale) {
         if !self.stated.contains(TextStated::FAMILY) {
             if rescale.replaces_unstated() {
@@ -2544,29 +2508,44 @@ impl Rescaled for TextStyle {
         }
     }
 
+    /// Whether the walk replaces a family a rule of the set states.
+    fn replaces_a_stated_family(rescale: &Rescale, props: &[TextProp]) -> bool {
+        props
+            .iter()
+            .any(|prop| matches!(prop, TextProp::Family(family) if rescale.replaces(family)))
+    }
+
     /// A rule's baseline offset and line gap go where the walk replaces the
-    /// face they belong to: the rule's own family, else the base's, else the
-    /// one a text that states no family is drawn in (the body's, a text
-    /// field's placeholder's its text's).
-    fn kept(rescale: &Rescale, base: &Self, own: &[TextProp], prop: &TextProp) -> bool {
+    /// face they belong to: a rule that states its own family is drawn in it
+    /// wherever it applies, so its go where the walk replaces that family;
+    /// every other rule's where the walk replaces a family a rule of the set
+    /// states (`replaced`), as such a rule is drawn in that family where both
+    /// apply, else where it replaces the base's family, else the body's,
+    /// which a text that states no family is taken as drawn in.
+    fn kept(
+        rescale: &Rescale,
+        replaced: bool,
+        base: &Self,
+        own: &[TextProp],
+        prop: &TextProp,
+    ) -> bool {
         if !matches!(prop, TextProp::CentreBaseline(_) | TextProp::LineGap(_)) {
             return true;
         }
-        let family = own
-            .iter()
-            .rev()
-            .find_map(|prop| match prop {
-                TextProp::Family(family) => Some(family),
-                _ => None,
-            })
-            .or_else(|| {
-                base.stated
-                    .contains(TextStated::FAMILY)
-                    .then_some(&base.family)
-            });
-        let replaced = match family {
-            Some(family) => rescale.replaces(family),
-            None => rescale.replaces_unstated(),
+        let own_family = own.iter().rev().find_map(|prop| match prop {
+            TextProp::Family(family) => Some(family),
+            _ => None,
+        });
+        if let Some(family) = own_family {
+            return !rescale.replaces(family);
+        }
+        if replaced {
+            return false;
+        }
+        let replaced = if base.stated.contains(TextStated::FAMILY) {
+            rescale.replaces(&base.family)
+        } else {
+            rescale.replaces_unstated()
         };
         !replaced
     }
@@ -2614,15 +2593,13 @@ impl ResolvedTheme {
     ///    text's `centre_baseline` is; a length the patch states itself stays
     ///    as it states it. A text field's placeholder is drawn in the text's
     ///    face but for the parts of it the placeholder states: where the
-    ///    patch changes that face at rest, the placeholder's
-    ///    `centre_baseline` and `line_gap` are taken away too, and where it
-    ///    changes it where an earlier rule applies (the rule's required
-    ///    states, and its variant and other axes where it states them), so
-    ///    are those that rule restates without stating every part that
-    ///    changed; those the patch's own rules state stay. Of the lengths an
-    ///    earlier patch stated, a later one that changes the face takes a text
-    ///    field's `text_box_height` away and keeps an editable combo box's
-    ///    height, a calendar's `cell_min_height` and a tab's padding
+    ///    patch changes what the field's text states of its face, at rest or
+    ///    in any rule, every `centre_baseline` and `line_gap` the placeholder
+    ///    had is taken away; those the patch's own rules state stay. Of the
+    ///    lengths an earlier patch stated, a later one that changes the face
+    ///    takes a text field's `text_box_height` away and keeps an editable
+    ///    combo box's height, a calendar's `cell_min_height` and a tab's
+    ///    padding
     /// 5. `custom_colors` and `custom_metrics`
     ///
     /// Because scales run before widget rules, a patch's scales do not rescale
@@ -2887,21 +2864,6 @@ fn clamped_scale(scale: f32) -> f32 {
 /// `value` scaled by `k`, kept finite: clamped to `±f32::MAX`.
 fn scaled(value: f32, k: f32) -> f32 {
     (value * k).clamp(-f32::MAX, f32::MAX)
-}
-
-/// The least query a text field's rule of `selector` applies to: its
-/// required states, and each axis it states; the others as
-/// [`StyleQuery::new`](crate::query::StyleQuery::new) has them.
-fn least_query(selector: &RuleSelector<Option<InputVariant>>) -> InputQuery {
-    let query = InputQuery::new(selector.required_states);
-    InputQuery {
-        size: selector.size.unwrap_or(query.size),
-        surface: selector.surface.unwrap_or(query.surface),
-        position: selector.position.unwrap_or(query.position),
-        orientation: selector.orientation.unwrap_or(query.orientation),
-        variant: selector.matcher.unwrap_or(query.variant),
-        ..query
-    }
 }
 
 /// One shortcut per ruled widget: `ThemePatch::new().button(rule)` appends
