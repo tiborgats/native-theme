@@ -118,7 +118,10 @@ pub fn units_per_em(face: &[u8], index: u32) -> Option<u16> {
 /// 65,535 component records read for one glyph; a scaled component whose offset is
 /// scaled with it, `SCALED_COMPONENT_OFFSET`, whose arithmetic is not followed), or a
 /// composite that takes another glyph's advance (`USE_MY_METRICS`) of another length than its
-/// own; at a `scale` of `1`, a glyph with an advance not hinted as Latin (above); a sum beyond
+/// own, or with an outline whose `hmtx` left side bearing, or that of the glyph whose advance
+/// it takes, is not the `xMin` its `glyf` header states (FreeType moves the outline by the
+/// difference, `tt_loader_set_pp`); at a `scale` of `1`, a glyph with an advance not hinted as
+/// Latin (above); a sum beyond
 /// `i64` or a width beyond `u32`.
 ///
 /// This reads the face anew on each call, and at a `scale` of `1` files its glyphs anew: a
@@ -154,23 +157,24 @@ pub fn qt_bounding_width(
 /// sum rounded up to a whole pixel. The overhang is how far the right edge of the last glyph's
 /// box in whole pixels (its outline's control box scaled and widened outwards, as
 /// [`qt_bounding_width`] boxes it) stands past the glyph's own advance rounded to a whole pixel,
-/// halves up, without the shaper's adjustment; `0` where it stands within it, and for a glyph
-/// without an outline, as a space: Qt adds none after a text that ends in white space, and a
-/// space has no outline (a face whose white space has an outline reaching past its advance
-/// would come out wider here than in Qt). Glyphs the shaper sets on the one before, marks, add
-/// nothing. A text of no glyph is `0` wide (measured: `""` and `"&"`).
+/// halves up, without the shaper's adjustment; `0` where it stands within it, for a glyph
+/// without an outline, and where the text ends in white space: Qt adds none after white space,
+/// which it knows from the text, not the glyphs, so the caller says so: `ends_in_white_space`
+/// is `true` where the text's last character is white space as Qt counts it. Glyphs the shaper sets on the one before, marks, add nothing. A text
+/// of no glyph is `0` wide (measured: `""` and `"&"`).
 ///
 /// Hinting enters only the overhang: the advances are the linear ones at every `scale` (Qt reads
 /// the design metrics where it hints light or not at all), but the last glyph's box is the one
 /// FreeType loads, so at a `scale` of exactly `1` a text is refused whose last glyph has an
 /// outline that FreeType's auto-hinter does not file under a Latin script for certain
-/// ([`qt_bounding_width`]'s filing); the glyphs before it are not boxed, and their filing does
-/// not matter.
+/// ([`qt_bounding_width`]'s filing), where the text does not end in white space; the glyphs
+/// before it are not boxed, and their filing does not matter.
 ///
 /// `None` where [`qt_bounding_width`] refuses the face, the size or the `scale`, or a glyph of
 /// the text for any reason but its filing; at a `scale` of `1`, as above; a text whose last glyph
 /// has no advance (a mark: Qt then takes the overhang of its cluster's first glyph, which was
-/// not measured); a sum beyond `i64` or a width beyond `u32`.
+/// not measured), where it does not end in white space; a sum beyond `i64` or a width beyond
+/// `u32`.
 ///
 /// This reads the face anew on each call: a caller measuring more than one text in a face keeps a
 /// [`TextWidthFace`] for it.
@@ -181,8 +185,9 @@ pub fn qt_natural_width(
     size_px: f32,
     scale: f32,
     glyphs: impl IntoIterator<Item = ShapedGlyph>,
+    ends_in_white_space: bool,
 ) -> Option<u32> {
-    TextWidthFace::new(face, index)?.qt_natural_width(size_px, scale, glyphs)
+    TextWidthFace::new(face, index)?.qt_natural_width(size_px, scale, glyphs, ends_in_white_space)
 }
 
 /// The space's advance as KDE's Qt gives it, `QFontMetrics::horizontalAdvance(u' ')`, in whole
@@ -334,6 +339,7 @@ impl<D: AsRef<[u8]>> TextWidthFace<D> {
         size_px: f32,
         scale: f32,
         glyphs: impl IntoIterator<Item = ShapedGlyph>,
+        ends_in_white_space: bool,
     ) -> Option<u32> {
         let text = AtSize::new(self.data.as_ref(), self.index, size_px, load(scale)?)?;
         let (mut sum, mut end) = (0_i64, End::Nothing);
@@ -348,6 +354,7 @@ impl<D: AsRef<[u8]>> TextWidthFace<D> {
             end = End::Glyph(glyph.glyph_id, read);
         }
         let overhang = match end {
+            _ if ends_in_white_space => 0,
             End::Nothing => 0,
             End::Mark => return None,
             End::Glyph(id, read) => match read.extent {
@@ -355,9 +362,7 @@ impl<D: AsRef<[u8]>> TextWidthFace<D> {
                 Some(_) if !self.hinted_as_latin(&text, id) => return None,
                 Some(_) => {
                     let (_, right) = whole_pixels(read.extent)?;
-                    let own = mul_fix(read.own, text.scale.x_scale)?
-                        .checked_add(HALF_PIXEL)?
-                        .checked_div_euclid(PIXEL)?;
+                    let own = round_pixel(mul_fix(read.own, text.scale.x_scale)?)?;
                     right.checked_sub(own)?.max(0)
                 }
             },
@@ -374,12 +379,7 @@ impl<D: AsRef<[u8]>> TextWidthFace<D> {
         let text = AtSize::new(self.data.as_ref(), self.index, size_px, Load::Scaled)?;
         text.known(space)?;
         let (own, _) = text.own(space)?;
-        let advance = text
-            .scale
-            .advance(own)?
-            .checked_add(HALF_PIXEL)?
-            .checked_div_euclid(PIXEL)?;
-        u32::try_from(advance).ok()
+        u32::try_from(round_pixel(text.scale.advance(own)?)?).ok()
     }
 
     /// Whether `glyph` is boxed as the rule boxes it where `text` is loaded: at a device-pixel
@@ -444,14 +444,29 @@ impl<'a> AtSize<'a> {
     }
 
     /// The own advance of `glyph` in font units and its outline's extent in 1/64 px; `None`
-    /// where its advance is not in `hmtx`, its outline does not read as FreeType reads it, or it
-    /// takes another glyph's advance of another length than its own.
+    /// where its advance is not in `hmtx`, its outline does not read as FreeType reads it, it
+    /// takes another glyph's advance of another length than its own, or it has an outline and
+    /// the `hmtx` left side bearing of it, or of the glyph whose advance it takes, is not the
+    /// `xMin` its header states or that glyph has no contour: FreeType moves the outline by the
+    /// difference between the bearing and the box's left as it loads the glyph, 0 for a glyph
+    /// of no contour (`tt_loader_set_pp`, `TT_Load_Glyph`), which the extent does not follow.
+    /// The difference of the glyph whose advance it takes is that glyph's as loaded, its offset
+    /// as a component not in it (`load_truetype_glyph`), so where its bearing is the `xMin` of
+    /// its contours nothing moves the outline, whatever the offset.
     fn own(&self, glyph: u16) -> Option<(i64, Option<(i64, i64)>)> {
         let own = self.face.glyph_hor_advance(GlyphId(glyph))?;
         let outline = self.outlines.glyph(glyph, self.load, self.scale.x_scale)?;
         if outline.metrics != glyph && self.face.glyph_hor_advance(GlyphId(outline.metrics))? != own
         {
             return None;
+        }
+        if outline.extent.is_some() {
+            for read in [glyph, outline.metrics] {
+                let bearing = self.face.glyph_hor_side_bearing(GlyphId(read))?;
+                if self.outlines.x_min(read) != Some(bearing) {
+                    return None;
+                }
+            }
         }
         Some((i64::from(own), outline.extent))
     }
@@ -539,6 +554,11 @@ impl Scale {
             .checked_add(FIXED_HALF)?
             .checked_div_euclid(FIXED_ONE)
     }
+}
+
+/// `value` (26.6) rounded to whole pixels, halves up, in whole pixels.
+fn round_pixel(value: i64) -> Option<i64> {
+    value.checked_add(HALF_PIXEL)?.checked_div_euclid(PIXEL)
 }
 
 /// `value` (26.6) rounded up to a whole pixel.
@@ -1001,16 +1021,191 @@ mod tests {
     fn the_last_glyph_s_overhang_is_added() {
         let face = fira_mono();
         for scale in [1.25, 2.0] {
-            assert_eq!(qt_natural_width(&face, 0, 12.0, scale, [H, BOX]), Some(16));
+            assert_eq!(
+                qt_natural_width(&face, 0, 12.0, scale, [H, BOX], false),
+                Some(16)
+            );
         }
-        assert_eq!(qt_natural_width(&face, 0, 12.0, 1.0, [H, BOX]), None);
-        assert_eq!(qt_natural_width(&face, 0, 12.0, 1.0, [BOX, H]), Some(15));
+        assert_eq!(qt_natural_width(&face, 0, 12.0, 1.0, [H, BOX], false), None);
         assert_eq!(
-            qt_natural_width(&face, 0, 12.0, 1.0, [BOX, SPACE]),
+            qt_natural_width(&face, 0, 12.0, 1.0, [BOX, H], false),
             Some(15)
         );
-        assert_eq!(qt_natural_width(&face, 0, 12.0, 1.0, [SPACE]), Some(8));
-        assert_eq!(qt_natural_width(&face, 0, 12.0, 1.0, []), Some(0));
+        assert_eq!(
+            qt_natural_width(&face, 0, 12.0, 1.0, [BOX, SPACE], true),
+            Some(15)
+        );
+        assert_eq!(
+            qt_natural_width(&face, 0, 12.0, 1.0, [SPACE], true),
+            Some(8)
+        );
+        assert_eq!(qt_natural_width(&face, 0, 12.0, 1.0, [], false), Some(0));
+    }
+
+    /// Fira Mono's `hmtx` left side bearing of `glyph` set to `bearing` (each of its 1485
+    /// glyphs has its own metrics).
+    fn set_bearing(face: &mut [u8], glyph: usize, bearing: i16) {
+        let (at, _) = table(face, b"hmtx");
+        face[at + 4 * glyph + 2..at + 4 * glyph + 4].copy_from_slice(&bearing.to_be_bytes());
+    }
+
+    /// A glyph whose `hmtx` left side bearing is not its header's `xMin`, which FreeType moves
+    /// by the difference, is refused (the fonts review of round 6, must 2): "H" (`xMin` 71)
+    /// given a bearing of 21, in both widths; at its own bearing it reads.
+    #[test]
+    fn a_bearing_other_than_the_box_s_left_is_none() {
+        let mut face = fira_mono();
+        assert!(qt_bounding_width(&face, 0, 12.0, 2.0, [H]).is_some());
+        assert!(qt_natural_width(&face, 0, 12.0, 2.0, [H], false).is_some());
+        set_bearing(&mut face, 43, 21);
+        assert_eq!(qt_bounding_width(&face, 0, 12.0, 2.0, [H]), None);
+        assert_eq!(qt_natural_width(&face, 0, 12.0, 2.0, [H], false), None);
+        assert_eq!(
+            qt_natural_width(&face, 0, 12.0, 2.0, [SPACE, H], false),
+            None
+        );
+    }
+
+    /// Fira Mono with "H" made a composite of the one component "I" (glyph 46, its box 92..508
+    /// units, its bearing 92, its advance H's) moved `dx` units right and marked
+    /// `USE_MY_METRICS` (with `ARGS_ARE_WORDS` and `ARGS_ARE_XY_VALUES`, 0x0203), its header's
+    /// box I's moved by `dx`, and its `hmtx` bearing `bearing`.
+    fn h_of_i_moved(dx: i16, bearing: i16) -> Vec<u8> {
+        let mut face = fira_mono();
+        let (glyf, _) = table(&face, b"glyf");
+        let h = glyf + 2 * usize::from(loca(&face, 43));
+        let i = glyf + 2 * usize::from(loca(&face, 46));
+        assert_eq!(face[i + 2..i + 4], 92_i16.to_be_bytes());
+        assert_eq!(face[i + 6..i + 8], 508_i16.to_be_bytes());
+        let mut data = (-1_i16).to_be_bytes().to_vec();
+        data.extend((92 + dx).to_be_bytes());
+        data.extend_from_slice(&face[i + 4..i + 6]);
+        data.extend((508 + dx).to_be_bytes());
+        data.extend_from_slice(&face[i + 8..i + 10]);
+        data.extend(0x0203_u16.to_be_bytes());
+        data.extend(46_u16.to_be_bytes());
+        data.extend(dx.to_be_bytes());
+        data.extend(0_i16.to_be_bytes());
+        assert!(2 * usize::from(loca(&face, 44) - loca(&face, 43)) >= data.len());
+        face[h..h + data.len()].copy_from_slice(&data);
+        set_bearing(&mut face, 43, bearing);
+        face
+    }
+
+    /// A composite that takes a component's advance (`USE_MY_METRICS`) is drawn where the
+    /// component's offset puts it: FreeType takes the component's phantom points as it loaded
+    /// them, before the offset moves its points, so the offset is not in the shift (FreeType
+    /// 2.15.0 `ttgload.c` `load_truetype_glyph`, `TT_Process_Composite_Component`). Measured on
+    /// Qt 6.12.1, alike at scales 1, 1.25 and 2 (`use_my_metrics.py` in the 0.8.3 work folder's
+    /// `kde-measure/text-bounding-width/`): "H" as "I" moved 100 units right is 8, 7 and 8 px
+    /// wide at 15, 16 and 18 px, moved 150 left 5, 7 and 11 at 10, 16 and 23 px; unmoved, as a
+    /// shift by the offset would draw it, 7, 8 and 9, and 6, 8 and 10. With I's own bearing,
+    /// not its new box's left, it is refused.
+    #[test]
+    fn a_use_my_metrics_component_s_offset_moves_its_outline_alone() {
+        for (dx, sizes, widths) in [
+            (100, [15.0, 16.0, 18.0], [8, 7, 8]),
+            (-150, [10.0, 16.0, 23.0], [5, 7, 11]),
+        ] {
+            let face = h_of_i_moved(dx, 92 + dx);
+            for scale in [1.0, 1.25, 2.0] {
+                for (px, width) in sizes.into_iter().zip(widths) {
+                    assert_eq!(
+                        qt_bounding_width(&face, 0, px, scale, [H]),
+                        Some(width),
+                        "{dx} {scale} {px}"
+                    );
+                }
+            }
+            let face = h_of_i_moved(dx, 92);
+            assert_eq!(qt_bounding_width(&face, 0, 13.0, 2.0, [H]), None);
+        }
+    }
+
+    /// A glyph that takes another glyph's advance is refused where that glyph's `hmtx` bearing
+    /// is not its `xMin`, which FreeType's shift then holds (the fonts review of round 7, minor
+    /// 1): "H" as "I" unmoved (its bearing 92, its `xMin`) reads, and with I's bearing set to 50
+    /// it is refused, H's own bearing still its `xMin`.
+    #[test]
+    fn a_bearing_other_than_the_box_s_left_of_the_glyph_whose_advance_it_takes_is_none() {
+        let mut face = h_of_i_moved(0, 92);
+        assert!(qt_bounding_width(&face, 0, 13.0, 2.0, [H]).is_some());
+        assert!(qt_natural_width(&face, 0, 13.0, 2.0, [H], false).is_some());
+        set_bearing(&mut face, 46, 50);
+        assert_eq!(qt_bounding_width(&face, 0, 13.0, 2.0, [H]), None);
+        assert_eq!(qt_natural_width(&face, 0, 13.0, 2.0, [H], false), None);
+    }
+
+    /// A glyph that takes the advance of a component with a header and no contour is refused
+    /// (the fonts review of round 7, must 2): FreeType takes such a glyph's box as 0, so its
+    /// `hmtx` bearing alone shifts the outline (`load_truetype_glyph`, `tt_loader_set_pp`), and
+    /// its header's `xMin` is no box's left. "H" made a composite of glyph 44 cut to a header of
+    /// no contour, `xMin` 50, its bearing 50, marked `USE_MY_METRICS`, and of "I" (glyph 46),
+    /// H's header and bearing I's box's left, 92: FreeType draws I 50 units right.
+    #[test]
+    fn a_component_of_no_contour_whose_advance_a_glyph_takes_is_none() {
+        let mut face = fira_mono();
+        let (glyf, _) = table(&face, b"glyf");
+        let h = glyf + 2 * usize::from(loca(&face, 43));
+        let m = glyf + 2 * usize::from(loca(&face, 44));
+        let mut header = 0_i16.to_be_bytes().to_vec();
+        for value in [50_i16, 0, 50, 0] {
+            header.extend(value.to_be_bytes());
+        }
+        face[m..m + header.len()].copy_from_slice(&header);
+        set_bearing(&mut face, 44, 50);
+        let mut data = Vec::new();
+        for value in [-1_i16, 92, 0, 508, 690] {
+            data.extend(value.to_be_bytes());
+        }
+        for (flags, glyph) in [(0x0223_u16, 44_u16), (0x0003, 46)] {
+            data.extend(flags.to_be_bytes());
+            data.extend(glyph.to_be_bytes());
+            data.extend([0; 4]);
+        }
+        assert!(2 * usize::from(loca(&face, 44) - loca(&face, 43)) >= data.len());
+        face[h..h + data.len()].copy_from_slice(&data);
+        set_bearing(&mut face, 43, 92);
+        for scale in [1.0, 2.0] {
+            assert_eq!(qt_bounding_width(&face, 0, 13.0, scale, [H]), None);
+            assert_eq!(qt_natural_width(&face, 0, 13.0, scale, [H], false), None);
+        }
+    }
+
+    /// Qt adds no overhang after a text that ends in white space, which the caller says (the
+    /// fonts review of round 7, must 1): Fira Mono's space given the outline of "─" (and its
+    /// bearing, -5) reaches past its advance, so "H " ends at the advances' 15 where the caller
+    /// says it ends in white space, and at 16, the overhang added, where it says not; before the
+    /// end the space adds no overhang.
+    #[test]
+    fn white_space_at_the_end_adds_no_overhang() {
+        let mut face = fira_mono();
+        let (start, end) = (loca(&face, 1232), loca(&face, 1233));
+        set_loca(&mut face, 3, start);
+        set_loca(&mut face, 4, end);
+        set_bearing(&mut face, 3, -5);
+        assert_eq!(
+            qt_natural_width(&face, 0, 12.0, 2.0, [H, SPACE], true),
+            Some(15)
+        );
+        assert_eq!(
+            qt_natural_width(&face, 0, 12.0, 2.0, [H, SPACE], false),
+            Some(16)
+        );
+        assert_eq!(
+            qt_natural_width(&face, 0, 12.0, 2.0, [SPACE, H], false),
+            Some(15)
+        );
+    }
+
+    /// The half of a pixel rounds up (`(x + 32) >> 6`), below it down, from either side of 0.
+    #[test]
+    fn a_whole_pixel_rounds_halves_up() {
+        assert_eq!(round_pixel(31), Some(0));
+        assert_eq!(round_pixel(32), Some(1));
+        assert_eq!(round_pixel(96), Some(2));
+        assert_eq!(round_pixel(-32), Some(0));
+        assert_eq!(round_pixel(-33), Some(-1));
     }
 
     /// A text that ends in a mark is refused, its overhang not measured; a mark before the end
@@ -1019,24 +1214,28 @@ mod tests {
     #[test]
     fn a_natural_width_refuses_what_it_cannot_follow() {
         let face = fira_mono();
-        assert_eq!(qt_natural_width(&face, 0, 13.0, 2.0, [H, ACUTE]), None);
-        assert_eq!(qt_natural_width(&face, 0, 13.0, 2.0, [ACUTE]), None);
+        let natural = |size: f32, scale: f32, glyphs: &[ShapedGlyph]| {
+            qt_natural_width(&face, 0, size, scale, glyphs.iter().copied(), false)
+        };
+        assert_eq!(natural(13.0, 2.0, &[H, ACUTE]), None);
+        assert_eq!(natural(13.0, 2.0, &[ACUTE]), None);
+        assert_eq!(natural(13.0, 2.0, &[ACUTE, H]), natural(13.0, 2.0, &[H]));
         assert_eq!(
-            qt_natural_width(&face, 0, 13.0, 2.0, [ACUTE, H]),
-            qt_natural_width(&face, 0, 13.0, 2.0, [H])
+            qt_natural_width(b"not a face", 0, 13.0, 1.0, [H], false),
+            None
         );
-        assert_eq!(qt_natural_width(b"not a face", 0, 13.0, 1.0, [H]), None);
         let notdef = ShapedGlyph { glyph_id: 0, ..H };
-        assert_eq!(qt_natural_width(&face, 0, 13.0, 1.0, [notdef, H]), None);
+        assert_eq!(natural(13.0, 1.0, &[notdef, H]), None);
         let beyond = ShapedGlyph {
             glyph_id: 1485,
             ..H
         };
-        assert_eq!(qt_natural_width(&face, 0, 13.0, 1.0, [beyond]), None);
-        assert_eq!(qt_natural_width(&face, 0, 0.4, 1.0, [H]), None);
-        assert_eq!(qt_natural_width(&face, 0, 13.0, f32::NAN, [H]), None);
-        let kept = TextWidthFace::new(&face[..], 0).expect("the face");
-        assert_eq!(kept.qt_natural_width(13.0, 1.0, [H, SPACE]), Some(16));
+        assert_eq!(natural(13.0, 1.0, &[beyond]), None);
+        assert_eq!(natural(0.4, 1.0, &[H]), None);
+        assert_eq!(natural(13.0, f32::NAN, &[H]), None);
+        let kept = TextWidthFace::new(&face[..], 0)
+            .and_then(|kept| kept.qt_natural_width(13.0, 1.0, [H, SPACE], true));
+        assert_eq!(kept, Some(16));
     }
 
     /// The space's advance at 13 px: floor(MulDiv(600, 54526, 64) / 1024) = 499/64 px, 8 px

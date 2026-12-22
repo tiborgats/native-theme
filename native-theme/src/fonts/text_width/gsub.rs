@@ -27,7 +27,9 @@
 //! The closures are bounded by it too. One that applies the substitutions in HarfBuzz's rounds
 //! ([`Gsub::reached_at_least`]) takes the items each round walks, before the round runs, of an
 //! allowance of its own as large as the budget, and gives its seed alone (what it reaches at
-//! least for certain) where they pass it; the others ([`Gsub::reached_at_most`],
+//! least for certain) where they pass it: each lookup each time it is named, each of its
+//! subtables, and in each its pairs, its ligatures and their components, or a delta's ranges,
+//! in the face or past it, and its glyphs in the face. The others ([`Gsub::reached_at_most`],
 //! [`Gsub::outputs_at_most`]) and the check of HarfBuzz's limits visit each lookup and each
 //! subtable read once, however often it is named, which reading them has already paid for. So
 //! one closure walks at most about four times the budget's items, besides a few passes over
@@ -1429,7 +1431,8 @@ fn all_outputs(subtable: &Subtable, output: &mut impl FnMut(u16, u16)) {
 }
 
 /// The items one visit of `subtable` walks in [`Gsub::reached_at_least`] in a face of `face`
-/// glyphs: a delta's glyphs of the face, a pair, a ligature and each of its components.
+/// glyphs: the subtable itself, a delta's ranges, each compared whether it lies in the face,
+/// and its glyphs of the face, a pair, a ligature and each of its components.
 fn walked(subtable: &Subtable, face: u16) -> u64 {
     let items = match subtable {
         Subtable::Delta { ranges, .. } => ranges
@@ -1439,14 +1442,14 @@ fn walked(subtable: &Subtable, face: u16) -> u64 {
                 usize::from(last.min(face.saturating_sub(1)).saturating_sub(first))
                     .saturating_add(1)
             })
-            .fold(0, usize::saturating_add),
+            .fold(ranges.len(), usize::saturating_add),
         Subtable::Pairs(pairs) | Subtable::Reverse(pairs) => pairs.len(),
         Subtable::Ligatures {
             ligatures,
             components,
         } => ligatures.len().saturating_add(components.len()),
     };
-    u64::try_from(items).unwrap_or(u64::MAX)
+    u64::try_from(items).map_or(u64::MAX, |items| items.saturating_add(1))
 }
 
 /// How many glyphs `subtable` outputs at most, one for each of its substitutions.
@@ -2252,6 +2255,54 @@ mod tests {
         }
     }
 
+    /// Round 6's review, must 1: input A's 17 growing lookups in a face of 80 glyphs, and,
+    /// named 165 times, a delta whose coverage is 30,000 ranges of one glyph each, at glyphs
+    /// 80, 82, 84 and on, all past the face. A round walks the delta's ranges each time it is
+    /// named, though none lies in the face: about 4.95 million items, so the third round passes
+    /// the closure's allowance (64 for each of the table's about 180,800 bytes) and the closure
+    /// gives its seed, where charging only the glyphs in the face let all 18 rounds run.
+    #[test]
+    fn a_delta_s_ranges_past_the_face_are_charged_each_round() {
+        const SMALL: u16 = 17;
+        const NAMED: u16 = 165;
+        const RANGES: u16 = 30_000;
+        const FACE: u16 = 80;
+        let mut delta = words(&[1, 6, 1, 2, RANGES]);
+        delta.extend(words(
+            &(0..RANGES)
+                .flat_map(|index| [FACE + 2 * index, FACE + 2 * index, index])
+                .collect::<Vec<_>>(),
+        ));
+        let delta = lookup(1, &[delta]);
+        let small: Vec<Vec<u8>> = (0..SMALL)
+            .map(|index| lookup(1, &[single(&[(SMALL - index, SMALL + 1 - index)])]))
+            .collect();
+        let count = SMALL + NAMED;
+        let mut at = 2 + 2 * usize::from(count);
+        let mut offsets = Vec::new();
+        let mut bodies = Vec::new();
+        for body in small.iter().chain([&delta]) {
+            offsets.push(u16::try_from(at).unwrap());
+            bodies.extend_from_slice(body);
+            at += body.len();
+        }
+        let last = offsets.pop().unwrap();
+        offsets.extend(std::iter::repeat_n(last, usize::from(NAMED)));
+        let mut table = words(&[1, 0, 10, 12, 14, 0, 0, count]);
+        table.extend(words(&offsets));
+        table.extend(bodies);
+        let gsub = Gsub::parse(&table, FACE).unwrap();
+        let all: BTreeSet<u16> = (0..count).collect();
+        assert!(gsub.closure_completes(&all));
+        let mut seed = vec![false; usize::from(FACE)];
+        seed[1] = true;
+        let least = gsub.reached_at_least(&all, &seed);
+        let least: Vec<u16> = (0..FACE)
+            .filter(|&glyph| least[usize::from(glyph)])
+            .collect();
+        assert_eq!(least, [1]);
+    }
+
     /// Round 5's review, input B: the lookup list names 1,000 times one chained context of
     /// 16,000 lookup records, of lookups 0 to 15,999; the table padded to 256,000 bytes. Each
     /// closure and collection of outputs visits the context's records once, not once for each
@@ -2274,6 +2325,9 @@ mod tests {
         table.resize(256_000, 0);
         let gsub = Gsub::parse(&table, GLYPHS).unwrap();
         let all: BTreeSet<u16> = (0..NAMED).collect();
+        // the lookup and its context read once, and one lookup reached
+        assert_eq!((gsub.read.len(), gsub.parts.len()), (1, 1));
+        assert_eq!(gsub.reachable(&all).len(), 1);
         let start = std::time::Instant::now();
         for _ in 0..56 {
             assert_eq!(glyphs(&gsub.reached_at_least(&all, &set(&[1]))), [1]);

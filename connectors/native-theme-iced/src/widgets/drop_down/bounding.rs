@@ -220,7 +220,9 @@ pub(crate) fn natural_width<P: text::Paragraph + 'static>(
     scale: f32,
 ) -> Option<f32> {
     let line = Line::of(paragraph)?;
-    let width = line.face.qt_natural_width(line.size, scale, line.glyphs)?;
+    let width =
+        line.face
+            .qt_natural_width(line.size, scale, line.glyphs, line.ends_in_white_space)?;
     u16::try_from(width).ok().map(f32::from)
 }
 
@@ -311,6 +313,9 @@ struct Line {
     face: Face,
     glyphs: Vec<ShapedGlyph>,
     size: f32,
+    /// Whether the line's last character is white space, after which Qt
+    /// adds no overhang.
+    ends_in_white_space: bool,
 }
 
 impl Line {
@@ -390,6 +395,9 @@ impl Line {
             face,
             glyphs,
             size: buffer.metrics().font_size,
+            // Rust's white space until the core states Qt's
+            // (`fonts::qt_is_space`, core round 9).
+            ends_in_white_space: text.chars().next_back().is_some_and(char::is_whitespace),
         })
     }
 }

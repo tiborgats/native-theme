@@ -1172,7 +1172,6 @@ button_icons = false
 header_padding = { top = 1.0, right = 2.0, bottom = 3.0, left = 4.0 }
 footer_padding = { top = 4.0, right = 3.0, bottom = 2.0, left = 1.0 }
 header_footer_from_outer_edge = false
-footer_button_margin = { top = 2.0, right = 3.0, bottom = 2.0, left = 3.0 }
 area_line = { width = 1.0, color = "#00ff00" }
 close_button = false
 exit_transition = { duration_ms = 300, delay_ms = 0, timing = "quart_out" }
@@ -1224,6 +1223,8 @@ icon_room = 4.0
 sort_arrow_gap = 6.0
 header_align = "start"
 grid_color_disabled = "#ff0000"
+grid_line_after_last_column = false
+rows_end_at_last_column = false
 
 [[widgets.list.rules]]
 header_rest.fill = "#00ff00"
@@ -1397,10 +1398,6 @@ fn every_new_key_reads_and_applies() -> TestResult {
     );
     assert_eq!(dialog.close_button, Some(false));
     assert_eq!(dialog.header_footer_from_outer_edge, Some(false));
-    assert_eq!(
-        dialog.footer_button_margin,
-        Some(Edges::new(2.0, 3.0, 2.0, 3.0))
-    );
     let quart = Some(Transition {
         duration_ms: 300,
         delay_ms: 0,
@@ -1478,6 +1475,8 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.sidebar.icon_text_gap, Some(8.0));
     assert_eq!(resolved.sidebar.icon_room, Some(3.0));
     assert_eq!(resolved.list.header_align, Some(TitleAlign::Start));
+    assert_eq!(resolved.list.grid_line_after_last_column, Some(false));
+    assert_eq!(resolved.list.rows_end_at_last_column, Some(false));
     assert_eq!(
         resolved.combo_box.swatch,
         Some(ColorSwatch::new(
@@ -1627,7 +1626,6 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(dialog.area_line);
     differs_from_base!(dialog.close_button);
     differs_from_base!(dialog.header_footer_from_outer_edge);
-    differs_from_base!(dialog.footer_button_margin);
     differs_from_base!(dialog.exit_transition);
     differs_from_base!(dialog.window_margin);
     differs_from_base!(dialog.width_from_content);
@@ -1677,6 +1675,8 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(sidebar.icon_text_gap);
     differs_from_base!(sidebar.icon_room);
     differs_from_base!(list.header_align);
+    differs_from_base!(list.grid_line_after_last_column);
+    differs_from_base!(list.rows_end_at_last_column);
     differs_from_base!(combo_box.swatch);
     differs_from_base!(toolbar.button_takes_focus);
     differs_from_base!(toolbar.button_label_spaces);
@@ -1905,10 +1905,6 @@ fn the_new_keys_are_checked() -> TestResult {
         (
             "[widgets.toolbar]\nbutton_label_spaces = -2.0",
             "widgets.toolbar.button_label_spaces",
-        ),
-        (
-            "[widgets.dialog]\nfooter_button_margin = { top = 1.0, right = 1.0, bottom = -1.0, left = 1.0 }",
-            "widgets.dialog.footer_button_margin.bottom",
         ),
         (
             "[widgets.combo_box]\nedit_arrow_inset = -2.0",
