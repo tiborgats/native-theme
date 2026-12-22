@@ -1318,11 +1318,11 @@ fn mirrored_layout(layout: egui::Layout) -> egui::Layout {
 }
 
 /// A title whose section, label and arrow wait for the table's rectangle ([`Look::finish_titles`]):
-/// its reserved shape, its cell's outer rectangle, its section's fill, how far the section goes
-/// under the line under the header less than its box, whether it is the leftmost, the query of
-/// its parts, its label's colour, its text and its sort.
+/// its reserved shapes, one for each it draws, its cell's outer rectangle, its section's fill,
+/// how far the section goes under the line under the header less than its box, whether it is
+/// the leftmost, the query of its parts, its label's colour, its text and its sort.
 struct Titled {
-    slot: egui::layers::ShapeIdx,
+    slots: Vec<egui::layers::ShapeIdx>,
     outer: egui::Rect,
     fill: egui::Color32,
     under: f32,
@@ -1642,7 +1642,7 @@ impl Look {
     /// The title's section, label and arrow, painted once its cell answered with `response`, in
     /// the cell's `outer` rectangle as this pass laid it (the response's is the last pass's, a
     /// pass behind while the table moves), over the header's fill egui_extras paints as it adds
-    /// the cell, in a shape reserved now and set once the table is laid
+    /// the cell, in shapes reserved now and set once the table is laid
     /// ([`Look::finish_titles`]); and its line, but for the `first` column's. A `leftmost` section takes the
     /// table's top left corner. From right to left its label and arrow are the mirror image of
     /// their places from left to right, its line at its right.
@@ -1694,9 +1694,18 @@ impl Look {
         // the section's box holds the line under the header, which egui_extras draws after the
         // titles: the fill goes under it as far as the part's line says (kde-more.md K218:
         // kde-breeze's lies over the section's own fill); drawn once the table is laid
-        // ([`Look::finish_titles`]), in a shape reserved here, over the header's fill
+        // ([`Look::finish_titles`]), in shapes reserved here, over the header's fill
         self.titles.borrow_mut().push(Titled {
-            slot: themed.painter.add(egui::Shape::Noop),
+            // the section where it has a fill, the arrow where it is sorted, the label
+            slots: [
+                fill != egui::Color32::TRANSPARENT,
+                sorted.and_then(|s| turn_of(r, s)).is_some(),
+                true,
+            ]
+            .into_iter()
+            .filter(|&drawn| drawn)
+            .map(|_| themed.painter.add(egui::Shape::Noop))
+            .collect(),
             outer,
             fill,
             under: under_side_line(&part) * themed.header_line,
@@ -1795,7 +1804,10 @@ impl Look {
                 .intersect(themed.painter.clip_rect())
                 .intersect(inside);
             let painter = themed.painter.with_clip_rect(clip);
-            painter.set(title.slot, egui::Shape::Vec(shapes));
+            // each its own shape, as a cell's painter adds them
+            for (slot, shape) in title.slots.into_iter().zip(shapes) {
+                painter.set(slot, shape);
+            }
         }
     }
 
