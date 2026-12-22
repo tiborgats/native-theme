@@ -4,9 +4,13 @@
 //!   (`tests/fixtures/qt-bounding-width.txt`), in the system's face where it is the measured
 //!   release (the fixture's header names each face's `head` revision and checksum), and
 //!   otherwise skipped with a line that starts [`SKIPPED`];
-//! - 1960 strings in the repository's Fira Mono Medium, many of composite glyphs and combining
-//!   marks, at 11, 13 and 18 px at scales 1, 1.25 and 2
-//!   (`tests/fixtures/qt-bounding-width-fira.txt`), which need no system font.
+//! - 2778 strings in the repository's Fira Mono Medium, many of composite glyphs and combining
+//!   marks, 818 of characters FreeType's auto-hinter does not hint as Latin, at 11, 13 and 18 px
+//!   at scales 1, 1.25 and 2 (`tests/fixtures/qt-bounding-width-fira.txt`), which need no
+//!   system font;
+//!
+//! and the auto-hinter's filing of each glyph of those faces as FreeType 2.15.0 gives it
+//! (`tests/fixtures/autofit-*.txt`): at scale 1 a glyph it does not hint as Latin is refused.
 //!
 //! The glyphs and their advances are Qt's shaper's, kept in the fixtures, so no shaper runs
 //! here.
@@ -200,32 +204,192 @@ fn every_measured_noto_sans_string_is_as_wide_as_qt_measures_it() {
 
 /// Every row of the Fira Mono fixture at each of its three scales and three sizes, as Qt
 /// measured it: its composites put together as FreeType does at each scale, its combining
-/// marks taking no room.
+/// marks taking no room; at a scale of 1, a row holding a glyph FreeType's auto-hinter does not
+/// hint as Latin (`tests/fixtures/autofit-fira-mono.txt`) refused.
 #[test]
 fn every_measured_fira_mono_string_is_as_wide_as_qt_measures_it() {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures/fonts/FiraMono-Medium.ttf");
-    let face = std::fs::read(path).expect("the fixture face");
+    let face = fira_mono();
+    let styles = styles(FIRA_STYLES);
     let rows = rows(FIRA, 0, FIRA_COLUMNS.len());
-    assert_eq!(rows.len(), 1960);
+    assert_eq!(rows.len(), 2778);
     let mut misses = Vec::new();
-    let mut count = 0;
+    let (mut count, mut refused) = (0, 0);
     for row in &rows {
+        let not_latin = row.glyphs.iter().any(|glyph| {
+            glyph.x_advance != 0 && !hinted_as_latin(styles[usize::from(glyph.glyph_id)])
+        });
         for (&(scale, size), &qt) in FIRA_COLUMNS.iter().zip(&row.widths) {
             count += 1;
+            #[allow(clippy::float_cmp, reason = "the fixture's scales are exact")]
+            let expected = if not_latin && scale == 1.0 {
+                refused += 1;
+                None
+            } else {
+                Some(qt)
+            };
             let width = qt_bounding_width(&face, 0, size, scale, row.glyphs.clone());
-            if width != Some(qt) {
+            if width != expected {
                 misses.push(format!(
-                    "{:?} at {size} px, scale {scale}: {width:?}, Qt {qt}",
+                    "{:?} at {size} px, scale {scale}: {width:?}, expected {expected:?}, Qt {qt}",
                     row.text
                 ));
             }
         }
     }
-    assert_eq!(count, 17_640);
+    assert_eq!((count, refused), (25_002, 2_337));
     assert!(
         misses.is_empty(),
         "{} of {count}: {misses:#?}",
         misses.len()
     );
+    println!(
+        "K251 replay: Fira Mono: {} of {count} as Qt, {refused} refused at scale 1",
+        count - refused
+    );
+}
+
+/// Fira Mono's glyphs whose box Qt gives otherwise than the rule at a scale of 1
+/// (`tests/fixtures/qt-boxed-otherwise-fira.txt`: 49 simple glyphs and a composite at 11 px, 13
+/// at 13 px, 13 at 18 px), each alone at its size: refused.
+#[test]
+fn fira_mono_glyphs_qt_boxes_otherwise_at_scale_one_are_refused() {
+    let face = fira_mono();
+    let parsed = ttf_parser::Face::parse(&face, 0).expect("the face");
+    let mut counts = Vec::new();
+    for line in include_str!("fixtures/qt-boxed-otherwise-fira.txt")
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+    {
+        let (size, ids) = line.split_once('\t').expect("two fields");
+        let size: f32 = size.parse().expect("a size");
+        let ids: Vec<u16> = ids
+            .split(' ')
+            .map(|id| id.parse().expect("a glyph id"))
+            .collect();
+        for &glyph_id in &ids {
+            let advance = parsed
+                .glyph_hor_advance(ttf_parser::GlyphId(glyph_id))
+                .expect("an advance");
+            let glyph = ShapedGlyph {
+                glyph_id,
+                x_advance: i32::from(advance),
+                x_offset: 0,
+            };
+            let width = qt_bounding_width(&face, 0, size, 1.0, [glyph]);
+            assert_eq!(width, None, "glyph {glyph_id} at {size} px");
+        }
+        counts.push(ids.len());
+    }
+    assert_eq!(counts, [50, 13, 13]);
+}
+
+/// The repository's Fira Mono Medium.
+fn fira_mono() -> Vec<u8> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/fonts/FiraMono-Medium.ttf");
+    std::fs::read(path).expect("the fixture face")
+}
+
+const FIRA_STYLES: &str = include_str!("fixtures/autofit-fira-mono.txt");
+
+/// The first style of the auto-hinter not hinted as Latin, and the one of no script (the style
+/// fixtures' header).
+const NOT_LATIN_FROM: u16 = 82;
+const DUMMY_STYLE: u16 = 66;
+
+/// Whether the auto-hinter hints `style` as Latin.
+fn hinted_as_latin(style: u16) -> bool {
+    style < NOT_LATIN_FROM && style != DUMMY_STYLE
+}
+
+/// Each glyph's style in a fixture of the auto-hinter's styles, by glyph id.
+fn styles(fixture: &str) -> Vec<u16> {
+    fixture
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .enumerate()
+        .map(|(id, line)| {
+            let (glyph, style) = line.split_once('\t').expect("two fields");
+            assert_eq!(glyph.parse::<usize>().expect("a glyph id"), id, "{line:?}");
+            style.parse().expect("a style")
+        })
+        .collect()
+}
+
+/// At a scale of 1, each glyph of `face` with an advance alone at `size` px: a width where
+/// FreeType's auto-hinter files it under a style it hints as Latin (`styles`, FreeType's own
+/// filing), `None` where it does not. The counts of the glyphs of each kind.
+fn refuses_what_the_auto_hinter_hints_otherwise(
+    face: &[u8],
+    index: u32,
+    size: f32,
+    styles: &[u16],
+) -> (usize, usize) {
+    let parsed = ttf_parser::Face::parse(face, index).expect("the face");
+    assert_eq!(usize::from(parsed.number_of_glyphs()), styles.len());
+    let (mut latin, mut other, mut misses) = (0, 0, Vec::new());
+    for (id, &style) in styles.iter().enumerate().skip(1) {
+        let glyph_id = u16::try_from(id).expect("a glyph id");
+        let advance = parsed
+            .glyph_hor_advance(ttf_parser::GlyphId(glyph_id))
+            .expect("an advance");
+        if advance == 0 {
+            continue;
+        }
+        let glyph = ShapedGlyph {
+            glyph_id,
+            x_advance: i32::from(advance),
+            x_offset: 0,
+        };
+        let hinted_as_latin = hinted_as_latin(style);
+        if hinted_as_latin {
+            latin += 1;
+        } else {
+            other += 1;
+        }
+        let width = qt_bounding_width(face, index, size, 1.0, [glyph]);
+        if width.is_some() != hinted_as_latin {
+            misses.push(format!("glyph {id}, style {style}: {width:?}"));
+        }
+    }
+    assert!(
+        misses.is_empty(),
+        "{} of {}: {misses:#?}",
+        misses.len(),
+        latin + other
+    );
+    (latin, other)
+}
+
+/// Fira Mono's glyphs at a scale of 1 as FreeType 2.15.0's auto-hinter files them
+/// (`tests/fixtures/autofit-fira-mono.txt`): those of a Latin style measured, the others
+/// (arrows, box drawing, `≥`, glyphs no character and no substitution reaches) `None`.
+#[test]
+fn fira_mono_glyphs_the_auto_hinter_hints_otherwise_are_refused_at_scale_one() {
+    let face = fira_mono();
+    let styles = styles(FIRA_STYLES);
+    let counts = refuses_what_the_auto_hinter_hints_otherwise(&face, 0, 11.0, &styles);
+    assert_eq!(counts, (1169, 288));
+}
+
+/// Noto Sans Regular's and Bold's glyphs at a scale of 1 as FreeType 2.15.0's auto-hinter files
+/// them (`tests/fixtures/autofit-noto-sans-*.txt`), in the system's face where it is the
+/// measured release.
+#[test]
+fn noto_sans_glyphs_the_auto_hinter_hints_otherwise_are_refused_at_scale_one() {
+    for (weight, fixture) in [
+        (
+            "regular",
+            include_str!("fixtures/autofit-noto-sans-regular.txt"),
+        ),
+        ("bold", include_str!("fixtures/autofit-noto-sans-bold.txt")),
+    ] {
+        let Some(face) = noto_sans(weight) else {
+            continue;
+        };
+        let styles = styles(fixture);
+        let (latin, other) =
+            refuses_what_the_auto_hinter_hints_otherwise(&face.data, face.index, 13.0, &styles);
+        println!("Noto Sans {weight}: {latin} glyphs hinted as Latin, {other} refused");
+    }
 }

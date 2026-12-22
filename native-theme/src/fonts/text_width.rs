@@ -1,14 +1,17 @@
 //! The width KDE's Qt gives a text, `QFontMetrics::boundingRect(text).width()`, computed from a
 //! shaped text and the face it is drawn in (`docs/todo_v0.8.3_correct-values-facts/kde-more.md`
-//! K251; measured on Qt 6.12.1 against 21 600 strings in Noto Sans and 17 640 in Fira Mono).
+//! K251; measured on Qt 6.12.1 against 21 600 strings in Noto Sans and 25 002 in Fira Mono).
 //!
 //! All lengths are integers in 1/64 px (26.6 fixed point), each step rounded as FreeType and
 //! HarfBuzz round it.
 
+mod autofit;
 mod glyf;
+mod gsub;
 
 use ttf_parser::{Face, GlyphId, Tag};
 
+use autofit::Coverage;
 use glyf::{Load, Outlines};
 
 /// One 26.6 pixel.
@@ -76,9 +79,17 @@ pub fn units_per_em(face: &[u8], index: u32) -> Option<u16> {
 /// offset scaled on its own, so a composite's box can come out a pixel apart from the first
 /// way's (both measured: Fira Mono's composites at 11, 13 and 18 px and scales 1, 1.25 and 2).
 /// Light hinting moves no point sideways for the glyphs the auto-hinter files under a script
-/// it hints as Latin (Latin, Greek, Cyrillic, among others); where it files a glyph under none
-/// (symbols such as arrows and box drawing, which it hints as CJK), it may, and the box is then
-/// not this rule's: this function does not tell those glyphs apart. Under full hinting Qt also
+/// it hints as Latin (Latin, Greek, Cyrillic, among others); where it files a glyph under
+/// another (symbols such as arrows and box drawing, which no script's characters reach and it
+/// hints as CJK, and the Indic scripts it hints so), it may, and the box is then not this
+/// rule's. So at a `scale` of `1` a text is refused that holds a glyph with an advance the
+/// auto-hinter does not file under a Latin script for certain, filing the face's glyphs as
+/// FreeType 2.15.0 does with HarfBuzz in it: by the characters of each script that the face's
+/// Unicode charmap maps, then by the substitutions of each script's `GSUB` lookups, then the
+/// rest as CJK (measured: FreeType's own filing of every glyph of Fira Mono and Noto Sans). A
+/// glyph whose filing would take more than this reads (one only a substitution in a context
+/// reaches, a `GSUB` that does not read or that varies its features, a charmap subtable this
+/// cannot read where FreeType might take it) counts as not Latin. Under full hinting Qt also
 /// rounds each advance and adjustment to a whole pixel, which this rule does not (K251, tried
 /// on one font only).
 ///
@@ -97,7 +108,8 @@ pub fn units_per_em(face: &[u8], index: u32) -> Option<u16> {
 /// itself; more points or contours than FreeType holds; a scaled component whose offset is
 /// scaled with it, `SCALED_COMPONENT_OFFSET`, whose arithmetic is not followed), or a
 /// composite that takes another glyph's advance (`USE_MY_METRICS`) of another length than its
-/// own; a sum beyond `i64` or a width beyond `u32`.
+/// own; at a `scale` of `1`, a glyph with an advance not hinted as Latin (above); a sum beyond
+/// `i64` or a width beyond `u32`.
 #[must_use]
 pub fn qt_bounding_width(
     face: &[u8],
@@ -115,6 +127,7 @@ pub fn qt_bounding_width(
     let outlines = Outlines::new(&face)?;
     let scale = Scale::new(px, i64::from(face.units_per_em()))?;
     let count = face.number_of_glyphs();
+    let mut coverage = (load == Load::FontUnits).then(|| Coverage::new(&face));
 
     let (mut pen, mut left, mut right) = (0_i64, None::<i64>, 0_i64);
     for glyph in glyphs {
@@ -137,6 +150,12 @@ pub fn qt_bounding_width(
         let kerning = i64::from(glyph.x_advance).checked_sub(own)?;
         let advance = scale.advance(own)?.checked_add(scale.shaped(kerning)?)?;
         if advance != 0 {
+            if coverage
+                .as_mut()
+                .is_some_and(|coverage| !coverage.latin(glyph.glyph_id))
+            {
+                return None;
+            }
             let (low, high) = whole_pixels(outline.extent)?;
             let at = pen.checked_add(scale.shaped(i64::from(glyph.x_offset))?)?;
             let start = at.checked_add(low.checked_mul(PIXEL)?)?;
