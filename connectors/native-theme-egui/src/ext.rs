@@ -48,7 +48,14 @@ pub trait NativeThemeUiExt: sealed::Sealed {
     /// In `Role::Input` a focused text field (a `TextEdit`) inside it keeps the focus at Escape,
     /// with its text, cursor and selection, and the key passes on to what is around it, a
     /// dialog closing at it, as KDE's fields ignore Escape (kde-more.md K264); egui's own field
-    /// lets the focus go.
+    /// lets the focus go. A field in a `ScrollArea` inside the scope counts too. The focus is
+    /// kept, and an IME's composition goes on, but where the pass's input holds an arrow or Tab
+    /// as well, or the field got the focus in the pass before: there egui lets the focus go and
+    /// the field is given it again before the pass's widgets run, which interrupts the
+    /// composition (on Android the soft keyboard hides and shows again). This needs the
+    /// install plugin's `on_begin_pass`: an application that runs its passes with
+    /// `Context::begin_pass` rather than `Context::run_ui` gets none, and there its field lets
+    /// the focus go at Escape as egui's does.
     ///
     /// **Does not reach `Area`-based containers** (`Window`, `Popup`, `Tooltip`, `Modal`,
     /// menus, `ComboBox` popups) when wrapped around them: their content `Ui` is built from

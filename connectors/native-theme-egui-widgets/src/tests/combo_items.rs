@@ -340,6 +340,23 @@ fn escape_closes_the_list_as_it_was() -> TestResult {
     Ok(())
 }
 
+/// Escape on a closed editable drop-down passes on, and its field keeps the focus and its text,
+/// pressed once and again: the box hands the key to its line edit (K185), which ignores it
+/// (K264).
+#[test]
+fn escape_on_a_closed_editable_drop_down_passes_on() {
+    let mut combo = Combo::breeze(true).focused();
+    combo.frame(idle());
+    for press in ["once", "again"] {
+        combo.press(egui::Key::Escape);
+        assert!(combo.has_focus() && !combo.is_open(), "{press}");
+        assert_eq!(combo.passed, [egui::Key::Escape], "{press}");
+        assert_eq!((combo.text.as_str(), combo.changed), ("Banana", false));
+    }
+    combo.frame(idle());
+    assert!(combo.has_focus());
+}
+
 /// The program choosing another row, or giving other rows, while the list is open ends the place
 /// the keys had come to: the highlight is on the chosen row.
 #[test]

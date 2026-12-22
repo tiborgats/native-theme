@@ -279,14 +279,16 @@ pub(crate) fn mark_focused_field(ui: &egui::Ui) {
         return;
     }
     // the field's place as this pass registered it, read without `Context::read_response`,
-    // which lets go of a focus that a press elsewhere in the pass asks off
+    // which lets go of a focus that a press elsewhere in the pass asks off; its clipped
+    // rectangle, as a field in a scroll area reaches past the room the area allocated, and one
+    // that overlaps the scope, as the clip lies egui's `clip_rect_margin` outside that room; a
+    // field that only touches the scope's edge stands beside it
     let (layer, scope) = (ui.layer_id(), ui.min_rect());
     let inside = ctx.viewport(|viewport| {
-        viewport
-            .this_pass
-            .widgets
-            .get(id)
-            .is_some_and(|field| field.layer_id == layer && scope.contains_rect(field.rect))
+        viewport.this_pass.widgets.get(id).is_some_and(|field| {
+            let both = scope.intersect(field.interact_rect);
+            field.layer_id == layer && both.width() > 0.0 && both.height() > 0.0
+        })
     });
     if inside {
         let key = field_key_of(ctx.viewport_id());
@@ -304,6 +306,23 @@ fn is_escape(event: &egui::Event) -> bool {
             modifiers,
             ..
         } if !modifiers.any()
+    )
+}
+
+/// A press of a key egui's `Focus::begin_pass` moves the focus on where the focused widget's
+/// filter does not take it: an arrow or Tab (egui-0.38.0 `src/memory/mod.rs`).
+fn moves_focus(event: &egui::Event) -> bool {
+    matches!(
+        event,
+        egui::Event::Key {
+            key: egui::Key::ArrowUp
+                | egui::Key::ArrowDown
+                | egui::Key::ArrowLeft
+                | egui::Key::ArrowRight
+                | egui::Key::Tab,
+            pressed: true,
+            ..
+        }
     )
 }
 
@@ -967,7 +986,9 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     ///
     /// Then the text field a `Role::Input` scope held focused in the last pass, where the field
     /// still has the focus and the pass's input holds an Escape, which egui's `begin_pass` lets
-    /// go of the focus on: `on_begin_pass` gives it back (K264, [`mark_focused_field`]). The
+    /// go of the focus on: the field's focus filter takes the key, so egui keeps the focus, where
+    /// the input holds no arrow or Tab and egui lets the filter be set (the field had the focus
+    /// a pass before); else `on_begin_pass` gives it back (K264, [`mark_focused_field`]). The
     /// focus is read as egui's memory holds it, that of the last pass it ran.
     ///
     /// Last, the base styles become the pair of the window the pass is for, active where its
@@ -1027,6 +1048,22 @@ impl egui::plugin::Plugin for NativeThemePlugin {
         let escape = input.events.iter().any(is_escape);
         match field.filter(|id| escape && focused == Some(*id)) {
             Some(id) => {
+                // egui's `Focus::begin_pass` keeps a focus whose filter takes the key, and a
+                // focus kept is not given again, which would interrupt the IME's composition
+                // (`Memory::request_focus`); the filter's other keys move the focus in the same
+                // pass, so it is set only where the input holds none of them, and the field
+                // sets its own again when it is shown
+                if !input.events.iter().any(moves_focus) {
+                    ctx.memory_mut(|m| {
+                        m.set_focus_lock_filter(
+                            id,
+                            egui::EventFilter {
+                                escape: true,
+                                ..Default::default()
+                            },
+                        );
+                    });
+                }
                 self.escaped.insert(input.viewport_id, id);
             }
             None => {

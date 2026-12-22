@@ -708,6 +708,35 @@ fn the_month_menu_and_the_year_field_set_the_date() -> TestResult {
     Ok(())
 }
 
+/// Escape with the focus in the calendar's date field closes the calendar, and in its year's
+/// field the year's field, the date as it was: the field passes the key on (K264) to what it
+/// stands in, which closes at it (K241 for the year's).
+#[test]
+fn escape_in_the_date_or_the_year_field_closes_what_it_stands_in() -> TestResult {
+    let focused = |picker: &Picker| picker.ctx.memory(|m| m.focused().is_some());
+    let mut picker = Picker::open(&breeze(), egui::Theme::Light, TODAY);
+    picker.click_named("Date")?;
+    picker.type_text("1");
+    assert!(focused(&picker), "the date field has the focus");
+    picker.press(egui::Key::Escape);
+    assert!(!picker.is_open());
+    assert_eq!(picker.date, TODAY);
+    assert!(!picker.changed);
+
+    let mut picker = Picker::open(&breeze(), egui::Theme::Light, TODAY);
+    picker.click_named("2026")?;
+    picker.type_text("2030");
+    assert!(focused(&picker), "the year's field has the focus");
+    picker.press(egui::Key::Escape);
+    assert!(
+        picker.named("Select a year").is_err(),
+        "the year's field closed"
+    );
+    assert_eq!(picker.chosen().as_deref(), Some("2026-12-15"));
+    assert!(!picker.changed);
+    Ok(())
+}
+
 #[test]
 fn a_second_press_and_a_press_outside_close_the_calendar() {
     let mut picker = Picker::open(&breeze(), egui::Theme::Light, TODAY);
