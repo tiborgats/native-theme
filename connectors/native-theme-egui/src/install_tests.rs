@@ -3914,7 +3914,9 @@ mod t13_accessibility {
     /// height, `spacing.extra_text_line_spacing` (§6.15) and the `Role::Slider` cells' `expansion`
     /// (§6.6), and the `Role::Menu`, `Role::List` and `Role::Expander` cells' vertical
     /// `button_padding`, which a stated row or header height narrows at a text scale of 1 or
-    /// less and leaves the theme's above it (`style::roles::fit_row_padding`), the
+    /// less and leaves the theme's above it (`style::roles::fit_row_padding`), the `Role::Tab`
+    /// cells' vertical `button_padding`, which kde-breeze states as the room round the label's
+    /// text line in a tab max(30, F + 8) high (kde-more.md K252), the
     /// `Role::ComboBox` cells' `combo_height` and the `Role::ComboBoxList` cells'
     /// `interact_size.y`, which count a list's rows of Body text (`style::roles::list_row`), the
     /// width of the lines under composed text, which is the field's text's underline
@@ -3931,7 +3933,7 @@ mod t13_accessibility {
                 let is_slider = matches!(location, Location::Cell(_, Role::Slider, _));
                 let is_row = matches!(
                     location,
-                    Location::Cell(_, Role::Menu | Role::List | Role::Expander, _)
+                    Location::Cell(_, Role::Menu | Role::List | Role::Expander | Role::Tab, _)
                 );
                 let is_frame = matches!(location, Location::Frame(..));
                 let is_list_rows = match location {
