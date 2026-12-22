@@ -15,6 +15,7 @@ pub struct Item {
     pub(super) text: String,
     pub(super) enabled: bool,
     pub(super) color: Option<egui::Color32>,
+    id: Option<egui::Id>,
 }
 
 impl Item {
@@ -24,7 +25,26 @@ impl Item {
             text: text.into(),
             enabled: true,
             color: None,
+            id: None,
         }
+    }
+
+    /// What makes the row the same item from pass to pass, whatever its text, as a row whose
+    /// text is a live value: the place the keys came to in the open list stays with it, as
+    /// QMenu's current row stays with its action. Unset, the row's text, colour and whether it
+    /// is enabled.
+    #[must_use]
+    pub fn id(mut self, id: impl std::hash::Hash + std::fmt::Debug) -> Self {
+        self.id = Some(egui::Id::unique(id));
+        self
+    }
+
+    /// The row's [`Self::id`], else its text, colour and whether it is enabled.
+    fn key(&self) -> egui::Id {
+        self.id.unwrap_or_else(|| {
+            let color = self.color.map(|color| color.to_array());
+            egui::Id::unique((&self.text, color, self.enabled))
+        })
     }
 
     /// The row shows `color`, under its text where it has one: a row of a drop-down of colours.
@@ -317,18 +337,27 @@ pub(super) fn open_keys(
     let mut current: Current = ctx
         .data(|d| d.get_temp(key))
         .unwrap_or_else(Current::opened);
-    // a row's text may change from pass to pass, as a live value does: the place stays
-    let of = egui::Id::unique((selected, items.len()));
+    let of = egui::Id::unique(selected);
+    let keys: Vec<egui::Id> = items.iter().map(Item::key).collect();
     let (mut moved, mut done) = (false, Done::default());
-    let beyond = current.row.is_some_and(|row| row >= items.len());
-    if current.of != Some(of) || beyond {
-        // the program chose another row or gave another number of rows: the place the keys had
-        // come to ends
-        if current.of.is_some() || beyond {
-            current.row = None;
+    if current.of != Some(of) || current.items != keys {
+        let place = if current.of.is_some() && current.of != Some(of) {
+            // the program chose another row: the place the keys had come to ends
+            None
+        } else if current.items.is_empty() {
+            current.row.filter(|row| *row < items.len())
+        } else {
+            // other rows: the place stays with its item while that is among them, wherever it
+            // now stands, as QMenu's current row stays with its action
+            let item = current.row.and_then(|row| current.items.get(row));
+            item.and_then(|item| keys.iter().position(|key| key == item))
+        };
+        if place != current.row {
+            current.row = place;
             moved = true;
         }
         current.of = Some(of);
+        current.items = keys;
         ctx.data_mut(|d| d.insert_temp(key, current.clone()));
     }
     let mut row = current.row.or(selected);

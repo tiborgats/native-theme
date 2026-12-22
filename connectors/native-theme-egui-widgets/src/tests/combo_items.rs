@@ -381,6 +381,53 @@ fn a_live_rows_text_keeps_the_place_of_the_keys() -> TestResult {
     combo.rows[0] = Item::from("Battery 54%");
     combo.frame(idle());
     assert_eq!(combo.current()?, ["Cherry"]);
+    // the live row itself, the same item by the id the program gives it
+    combo.rows[0] = Item::from("Battery 54%").id("battery");
+    combo.frame(idle());
+    combo.press(egui::Key::Home);
+    for percent in 55..58 {
+        combo.rows[0] = Item::from(format!("Battery {percent}%").as_str()).id("battery");
+        combo.frame(idle());
+        assert_eq!(
+            combo.current()?,
+            [format!("Battery {percent}%")],
+            "{percent}"
+        );
+    }
+    Ok(())
+}
+
+/// As QMenu keeps its current row only while that same item is still in it, other rows of the
+/// same number end the place the keys came to; the same item, by its id or else its text, keeps
+/// it where it now stands.
+#[test]
+fn the_place_of_the_keys_stays_with_its_item() -> TestResult {
+    let mut combo = Combo::breeze(false).focused();
+    combo.open();
+    combo.press(egui::Key::End);
+    combo.frame(idle());
+    assert_eq!(combo.current()?, ["Banana split"]);
+    combo.rows = ["Fig", "Apple", "Banana", "Blueberry", "Banana split"]
+        .map(Item::from)
+        .to_vec();
+    combo.frame(idle());
+    combo.frame(idle());
+    assert_eq!(combo.current()?, ["Banana split"], "the same item");
+    combo.press(egui::Key::ArrowUp);
+    combo.frame(idle());
+    assert_eq!(combo.current()?, ["Blueberry"]);
+    combo.rows = ["Kiwi", "Fig", "Apple", "Banana", "Blueberry"]
+        .map(Item::from)
+        .to_vec();
+    combo.frame(idle());
+    combo.frame(idle());
+    assert_eq!(combo.current()?, ["Blueberry"], "where it now stands");
+    combo.rows = ["Fig", "Grape", "Kiwi", "Lemon", "Mango"]
+        .map(Item::from)
+        .to_vec();
+    combo.frame(idle());
+    combo.frame(idle());
+    assert_eq!(combo.current()?, ["Grape"], "other rows: the chosen one");
     Ok(())
 }
 

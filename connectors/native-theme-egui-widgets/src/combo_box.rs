@@ -825,8 +825,10 @@ struct Current {
     row: Option<usize>,
     /// The row that had the focus in the last pass.
     focused: Option<usize>,
-    /// The chosen row and the rows of a drop-down that knows them, in the last pass.
+    /// The chosen row of a drop-down that knows its rows, in the last pass.
     of: Option<egui::Id>,
+    /// Its rows in the last pass, each by what makes it the same item (`items::Item::id`).
+    items: Vec<egui::Id>,
     rows: Vec<egui::Id>,
     seen: Vec<egui::Id>,
     pass: u64,
