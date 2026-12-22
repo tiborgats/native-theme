@@ -458,7 +458,7 @@ fn filed_by_closures(characters: &[Option<u8>], gsub: &mut Gsub<'_>) -> Option<V
             continue;
         }
         let least = gsub.reached_at_least(&lookups, &least_seed);
-        let most = gsub.reached_at_most(&lookups, &filed);
+        let most = gsub.reached_at_most(&lookups, &filed)?;
         if style == DEFAULT_STYLE {
             let least_seed = least_seed
                 .iter()
@@ -479,7 +479,7 @@ fn filed_by_closures(characters: &[Option<u8>], gsub: &mut Gsub<'_>) -> Option<V
     let lookups = gsub.lookups(&[*b"latn", DFLT], None)?;
     if !lookups.is_empty() {
         let least = gsub.reached_at_least(&lookups, &least_seed);
-        let most = gsub.reached_at_most(&lookups, &most_seed);
+        let most = gsub.reached_at_most(&lookups, &most_seed)?;
         pass(&mut glyphs, &least, &most, true);
     }
     // the rest fall back to CJK
