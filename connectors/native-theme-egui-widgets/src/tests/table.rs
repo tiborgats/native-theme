@@ -2090,9 +2090,43 @@ fn titled(ui: &mut egui::Ui, columns: [tables::Column; 2]) -> [egui::Rect; 2] {
 /// [`titled`], and the columns' inner widths egui_extras laid them at, in the application's
 /// order.
 fn laid(ui: &mut egui::Ui, columns: [tables::Column; 2]) -> ([egui::Rect; 2], Vec<f32>) {
+    laid_as(ui, columns, Setup::default(), false)
+}
+
+/// What a test gives a [`Table`] beside its columns.
+#[derive(Clone, Copy, Debug, Default)]
+struct Setup {
+    /// [`Table::resizable`].
+    resizable: Option<bool>,
+    /// [`Table::id_salt`].
+    salt: Option<&'static str>,
+    /// Whether a label stands before the table.
+    label: bool,
+}
+
+/// [`laid`] with `setup`, its widths reset ([`Look::reset`]) where `reset` says so.
+fn laid_as(
+    ui: &mut egui::Ui,
+    columns: [tables::Column; 2],
+    setup: Setup,
+    reset: bool,
+) -> ([egui::Rect; 2], Vec<f32>) {
     let mut titles = [egui::Rect::NOTHING; 2];
     let mut widths = Vec::new();
-    Table::new(ui).show(|builder, look| {
+    if setup.label {
+        ui.label("before");
+    }
+    let mut table = Table::new(ui);
+    if let Some(resizable) = setup.resizable {
+        table = table.resizable(resizable);
+    }
+    if let Some(salt) = setup.salt {
+        table = table.id_salt(salt);
+    }
+    table.show(|builder, look| {
+        if reset {
+            look.reset(&builder);
+        }
         look.columns(builder.auto_shrink(false), columns)
             .header(look.header_height(), |mut row| {
                 look.each_col(&mut row, 2, |row, i| {
@@ -2129,6 +2163,9 @@ struct Mirrored {
     columns: [tables::Column; 2],
     /// The view's width, at the window's right edge; the window's where `None`.
     view: Option<f32>,
+    setup: std::cell::Cell<Setup>,
+    /// Whether the next pass resets the widths.
+    reset: std::cell::Cell<bool>,
 }
 
 impl Mirrored {
@@ -2166,23 +2203,47 @@ impl Mirrored {
         columns: [tables::Column; 2],
         view: Option<f32>,
     ) -> Self {
+        Self::set_up(theme, direction, columns, view, Setup::default())
+    }
+
+    /// [`Mirrored::themed`] with `setup`.
+    fn set_up(
+        theme: &NtTheme,
+        direction: native_theme_egui::native_theme::Direction,
+        columns: [tables::Column; 2],
+        view: Option<f32>,
+        setup: Setup,
+    ) -> Self {
         let ctx = installed_atlas(&atlas_of(theme, |c| c.with_direction(direction)));
-        let table = Self { ctx, columns, view };
+        let table = Self {
+            ctx,
+            columns,
+            view,
+            setup: std::cell::Cell::new(setup),
+            reset: std::cell::Cell::new(false),
+        };
         for _ in 0..3 {
             let _ = table.titles(idle());
         }
         table
     }
 
+    /// Reads kde-breeze in `direction` from the next pass.
+    fn turn(&self, direction: native_theme_egui::native_theme::Direction) {
+        let theme = NtTheme::preset(Preset::KdeBreeze);
+        atlas_of(&theme, |c| c.with_direction(direction)).install(&self.ctx);
+    }
+
     /// The table in `ui`, in its view.
     fn lay(&self, ui: &mut egui::Ui) -> ([egui::Rect; 2], Vec<f32>) {
+        let (setup, reset) = (self.setup.get(), self.reset.take());
         let Some(width) = self.view else {
-            return laid(ui, self.columns);
+            return laid_as(ui, self.columns, setup, reset);
         };
         let room = ui.available_rect_before_wrap();
         let view = egui::Rect::from_x_y_ranges(room.right() - width..=room.right(), room.y_range());
         ui.scope_builder(egui::UiBuilder::new().max_rect(view), |ui| {
-            laid(ui, self.columns)
+            laid_as(ui, self.columns, setup, reset)
         })
         .inner
     }
@@ -2513,7 +2574,8 @@ fn clicked_at(at: egui::Pos2, time: f64, pressed: bool) -> egui::RawInput {
 }
 
 /// From right to left a double-clicked handle sizes its column by its contents, as egui_extras
-/// sizes a column whose line is double-clicked from left to right.
+/// sizes a column whose line is double-clicked from left to right, and the table's right edge
+/// stays where it stood in every pass (review D minor).
 #[test]
 fn from_right_to_left_a_double_clicked_handle_fits_its_column() {
     use native_theme_egui::native_theme::Direction;
@@ -2527,20 +2589,128 @@ fn from_right_to_left_a_double_clicked_handle_fits_its_column() {
         } else {
             egui::pos2(0.5 * (first.right() + second.left()), first.center().y)
         };
-        let _ = table.titles(clicked_at(line, 1.0, true));
-        let _ = table.titles(clicked_at(line, 1.05, false));
-        let _ = table.titles(clicked_at(line, 1.1, true));
-        let _ = table.titles(clicked_at(line, 1.15, false));
+        let mut rights = Vec::new();
+        for (time, pressed) in [(1.0, true), (1.05, false), (1.1, true), (1.15, false)] {
+            rights.push(table.titles(clicked_at(line, time, pressed))[0].right());
+        }
         for _ in 0..4 {
-            let _ = table.titles(idle());
+            rights.push(table.titles(idle())[0].right());
         }
         let [fitted, _] = table.titles(idle());
-        (first.width(), fitted.width())
+        (first, fitted.width(), rights)
     };
-    let (before, ltr) = fitted(Direction::Ltr);
-    let (_, rtl) = fitted(Direction::Rtl);
-    assert!(ltr < before, "egui_extras fits it: {before} {ltr}");
+    let (before, ltr, _) = fitted(Direction::Ltr);
+    let (before_rtl, rtl, rights) = fitted(Direction::Rtl);
+    assert!(
+        ltr < before.width(),
+        "egui_extras fits it: {before:?} {ltr}"
+    );
     assert_eq!(rtl, ltr);
+    for right in rights {
+        assert_eq!(right, before_rtl.right(), "the right edge, each pass");
+    }
+}
+
+/// From right to left a table made resizable as a whole ([`Table::resizable`], egui_extras'
+/// `TableBuilder::resizable`) has a handle at each column that does not say, which resizes it
+/// with its right edge fixed; one that says it is not resizable has none (review D minor).
+#[test]
+fn from_right_to_left_a_table_resizable_as_a_whole_resizes_its_columns() {
+    use native_theme_egui::native_theme::Direction;
+    let setup = Setup {
+        resizable: Some(true),
+        ..Setup::default()
+    };
+    let column = tables::Column::initial(60.0);
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let table = Mirrored::set_up(&theme, Direction::Rtl, [column, column], None, setup);
+    let [first, second] = table.titles(idle());
+    let held = table.drag(first_handle([first, second]), -10.0);
+    for [one, _] in &held {
+        assert_eq!(one.right(), first.right(), "the first's right edge");
+        assert_eq!(one.width(), first.width() + 10.0, "the first, held");
+    }
+    let fixed = [column.resizable(false), column];
+    let table = Mirrored::set_up(&theme, Direction::Rtl, fixed, None, setup);
+    let [first, second] = table.titles(idle());
+    let (_, out) = table.pass(moved(first_handle([first, second])));
+    assert_ne!(
+        out.platform_output.cursor_icon,
+        egui::CursorIcon::ResizeColumn
+    );
+    let held = table.drag(first_handle([first, second]), -10.0);
+    assert!(held.iter().all(|[one, _]| *one == first), "{held:?}");
+}
+
+/// A table keeps its widths as egui_extras keys its own, by its `Ui`'s scope and its salt: a
+/// widget added before it leaves them, and [`Look::reset`] resets them with egui_extras' own,
+/// each resizable column as the application gives it again, its right edge where it stood
+/// (review D minor).
+#[test]
+fn a_table_keeps_its_widths_by_its_scope_and_salt() {
+    use native_theme_egui::native_theme::Direction;
+    let setup = Setup {
+        salt: Some("files"),
+        ..Setup::default()
+    };
+    let column = tables::Column::initial(60.0).resizable(true);
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let table = Mirrored::set_up(&theme, Direction::Rtl, [column, column], None, setup);
+    let [first, second] = table.titles(idle());
+    let _ = table.drag(first_handle([first, second]), -10.0);
+    let [wide, _] = table.titles(idle());
+    assert_eq!(wide.width(), first.width() + 10.0);
+    table.setup.set(Setup {
+        label: true,
+        ..setup
+    });
+    for _ in 0..3 {
+        let [kept, _] = table.titles(idle());
+        assert_eq!(kept.width(), wide.width(), "kept after a widget before it");
+    }
+    table.reset.set(true);
+    for _ in 0..4 {
+        let _ = table.titles(idle());
+    }
+    let [reset, _] = table.titles(idle());
+    assert_eq!(reset.width(), first.width(), "reset");
+    assert_eq!(reset.right(), first.right(), "its right edge");
+    // another salt keeps its own
+    table.setup.set(Setup {
+        salt: Some("other"),
+        ..setup
+    });
+    let _ = table.titles(idle());
+    let [other, _] = table.titles(idle());
+    assert_eq!(other.width(), first.width());
+}
+
+/// A column's width goes on where the reading direction turns, both ways (review D minor).
+#[test]
+fn a_tables_widths_go_on_where_the_direction_turns() {
+    use native_theme_egui::native_theme::Direction;
+    let column = tables::Column::initial(60.0).resizable(true);
+    let table = Mirrored::of([column, column]);
+    let [first, second] = table.titles(idle());
+    let _ = table.drag(first_handle([first, second]), -10.0);
+    let [_, second] = table.titles(idle());
+    let _ = table.drag(egui::pos2(second.left(), second.center().y), -20.0);
+    let (_, rtl) = table.laid(idle());
+    assert_eq!(
+        rtl.first().map(|first| first + 10.0),
+        rtl.get(1).copied(),
+        "{rtl:?}"
+    );
+    table.turn(Direction::Ltr);
+    for _ in 0..3 {
+        let (_, ltr) = table.laid(idle());
+        assert_eq!(ltr, rtl, "left to right");
+    }
+    table.turn(Direction::Rtl);
+    for _ in 0..3 {
+        let (_, back) = table.laid(idle());
+        assert_eq!(back, rtl, "right to left again");
+    }
 }
 
 /// A divider beside a right-to-left table, as a side panel's (egui-0.38.0

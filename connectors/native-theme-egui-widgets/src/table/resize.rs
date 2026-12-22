@@ -3,11 +3,15 @@
 //! edge fixed. egui_extras widens only the column left of a line, from its left edge, so from
 //! right to left the table keeps each resizable column's width itself, hands egui_extras that
 //! width, and senses and draws the handles as egui_extras does its own
-//! (egui_extras-0.38.0 `src/table.rs`, `Table::body`).
+//! (egui_extras-0.38.0 `src/table.rs`, `Table::body`). From left to right it reads the widths
+//! egui_extras laid, so that they go on in the other direction.
 
 use native_theme_egui::egui;
 
 use super::column::{Column, Initial};
+
+#[cfg(feature = "serde")]
+use serde::{Deserialize, Serialize};
 
 /// How much narrower than its cells used in the last pass a column without `clip` may be dragged
 /// in a pass: egui_extras' own allowance (egui_extras-0.38.0 `src/table.rs`, `Table::body`,
@@ -16,17 +20,33 @@ const MAX_SHRINKAGE_PER_FRAME: f32 = 8.0;
 
 /// What the table keeps of one resizable column from pass to pass.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 enum Own {
     /// Not laid yet: handed to egui_extras as the application gave it, its width read back.
     Unknown,
     /// Laid this inner width, handed as egui_extras' `Column::initial` of it.
     Laid(f32),
-    /// Double-clicked, or given `auto_size_this_frame`: handed as egui_extras' `Column::auto`
-    /// sized by its contents in this pass.
-    Fit,
-    /// Sized by its contents the pass before: handed as egui_extras' `Column::auto`, which lays
-    /// it that wide, its width read back.
+    /// Laid this inner width and double-clicked, or given `auto_size_this_frame`, its cells laid
+    /// by `Look::each_col`: handed so with `auto_size_this_frame`, so that egui_extras lays its
+    /// cells as wide as their contents, and laid as wide as they were in the next pass, the
+    /// columns' shift following it from right to left.
+    Fit(f32),
+    /// Double-clicked, or given `auto_size_this_frame`, but its cells not laid by
+    /// `Look::each_col` or its width not known: handed as egui_extras' `Column::auto` sized by
+    /// its contents in this pass.
+    Fitting,
+    /// Sized by egui_extras by its contents the pass before: handed as egui_extras'
+    /// `Column::auto`, which lays it that wide, its width read back.
     Fitted,
+}
+
+/// How a column is sized by its contents from `own`, whether its cells were measured
+/// (`measured`): by the table where they were and its width is known, else by egui_extras.
+fn fit(own: Own, measured: bool) -> Own {
+    match own {
+        Own::Laid(width) | Own::Fit(width) if measured => Own::Fit(width),
+        _ => Own::Fitting,
+    }
 }
 
 /// A drag of a handle: the column it resizes, and its width and the pointer's x where the drag
@@ -38,25 +58,49 @@ struct Drag {
     from: f32,
 }
 
-/// What a right-to-left table keeps of its columns from pass to pass, in the application's
-/// order.
+/// What a table keeps of its columns from pass to pass, in the application's order: with the
+/// `serde` feature saved as egui_extras' `serde` saves its widths (`TableState`), but for what
+/// it keeps of one pass for the next only.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub(super) struct Sizes {
     own: Vec<Own>,
-    /// The columns the application gave in the last pass.
+    /// Whether the last pass read from right to left.
+    rtl: Option<bool>,
+    /// Whether this pass reads in the other direction than the last.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    turned: bool,
+    /// Whether a column that does not say is resizable ([`super::Table::resizable`]).
+    #[cfg_attr(feature = "serde", serde(skip))]
+    resizable: bool,
+    /// The columns the application gave in the last pass, each resizable or not.
+    #[cfg_attr(feature = "serde", serde(skip))]
     given: Vec<Column>,
     /// How wide each column's cells laid by `Look::each_col` were in the last pass, their contents
-    /// without the cell margins, as egui_extras keeps its `max_used_widths`.
-    used: Vec<f32>,
+    /// without the cell margins, as egui_extras keeps its `max_used_widths`; none where no cell
+    /// was laid so.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    used: Vec<Option<f32>>,
     /// The same of this pass, while its cells are laid.
-    using: Vec<f32>,
+    #[cfg_attr(feature = "serde", serde(skip))]
+    using: Vec<Option<f32>>,
     /// The inner widths egui_extras laid the columns at in the last pass that did not measure
     /// them, in the application's order.
+    #[cfg_attr(feature = "serde", serde(skip))]
     laid: Vec<f32>,
     /// What egui_extras set aside beside the columns' inner widths in the last pass it shared out
     /// the room the others leave itself: the cell margins, the lines between the columns and
     /// the vertical scroll bar's allowance.
+    #[cfg_attr(feature = "serde", serde(skip))]
     besides: Option<f32>,
+    /// How much wider the columns are handed in the next pass than laid in this one, where
+    /// that was settled after they were laid: a fit, a reset.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pending: f32,
+    /// Whether the application reset the widths in this pass ([`super::Look::reset`]).
+    #[cfg_attr(feature = "serde", serde(skip))]
+    reset: bool,
+    #[cfg_attr(feature = "serde", serde(skip))]
     drag: Option<Drag>,
 }
 
@@ -123,11 +167,64 @@ impl Sizes {
 
     /// What the table `id` kept in its last pass; nothing where it kept nothing.
     pub(super) fn load(ctx: &egui::Context, id: egui::Id) -> Self {
-        ctx.data(|d| d.get_temp(Self::key(id))).unwrap_or_default()
+        #[cfg(feature = "serde")]
+        let kept = ctx.data_mut(|d| d.get_persisted(Self::key(id)));
+        #[cfg(not(feature = "serde"))]
+        let kept = ctx.data(|d| d.get_temp(Self::key(id)));
+        kept.unwrap_or_default()
     }
 
-    pub(super) fn store(self, ctx: &egui::Context, id: egui::Id) {
+    pub(super) fn store(mut self, ctx: &egui::Context, id: egui::Id) {
+        self.settle_reset();
+        #[cfg(feature = "serde")]
+        ctx.data_mut(|d| d.insert_persisted(Self::key(id), self));
+        #[cfg(not(feature = "serde"))]
         ctx.data_mut(|d| d.insert_temp(Self::key(id), self));
+    }
+
+    /// The table's place of the application's column `column`: from right to left the last is
+    /// laid first.
+    fn place(&self, column: usize) -> Option<usize> {
+        if self.rtl == Some(true) {
+            mirrored(self.given.len(), column)
+        } else {
+            Some(column)
+        }
+    }
+
+    /// Asks for the widths to be reset after this pass, as `TableBuilder::reset` resets
+    /// egui_extras' own.
+    pub(super) fn reset(&mut self) {
+        self.reset = true;
+    }
+
+    /// After a pass the application reset the widths in: each resizable column is as the
+    /// application gives it again, one of a given width that wide in the next pass, within its
+    /// range, the columns' shift following it from right to left; one sized by its contents as
+    /// egui_extras sizes it anew.
+    fn settle_reset(&mut self) {
+        if !std::mem::take(&mut self.reset) {
+            return;
+        }
+        let count = self.given.len();
+        let rtl = self.rtl == Some(true);
+        for (j, (given, own)) in self.given.iter().zip(self.own.iter_mut()).enumerate() {
+            if !resizes(given, j, count) {
+                continue;
+            }
+            let laid = self.laid.get(j).copied();
+            *own = match (given.initial, laid) {
+                (Initial::Width(width), Some(laid)) => {
+                    let width = given.within(width);
+                    if rtl {
+                        self.pending += width - laid;
+                    }
+                    Own::Laid(width)
+                }
+                _ => Own::Unknown,
+            };
+        }
+        self.drag = None;
     }
 
     /// Sizes the table `id`'s resizable columns for this pass, before it is laid, as egui_extras
@@ -147,7 +244,7 @@ impl Sizes {
         }
         let pointer = ctx.pointer_latest_pos();
         let count = self.given.len();
-        let mut grown = 0.0;
+        let mut grown = std::mem::take(&mut self.pending);
         for (j, (given, own)) in self.given.iter().zip(self.own.iter_mut()).enumerate() {
             let Own::Laid(width) = *own else {
                 continue;
@@ -155,7 +252,7 @@ impl Sizes {
             if !resizes(given, j, count) {
                 continue;
             }
-            let used = self.used.get(j).copied().filter(|_| !given.clip);
+            let used = self.used.get(j).copied().flatten().filter(|_| !given.clip);
             let wider = match (held == Some(j), pointer) {
                 (true, Some(pointer)) => {
                     let drag = match self.drag {
@@ -201,7 +298,7 @@ impl Sizes {
         for (j, (given, own)) in self.given.iter().zip(&self.own).enumerate() {
             let laid = self.laid.get(j).copied();
             if fills(given, j, count) {
-                let used = self.used.get(j).copied().filter(|_| !given.clip);
+                let used = self.used.get(j).copied().flatten().filter(|_| !given.clip);
                 let least = given.within(f32::NEG_INFINITY);
                 let least = used.map_or(least, |used| least.max(used));
                 sharing.push((j, least, used));
@@ -248,28 +345,89 @@ impl Sizes {
     /// Keeps that the application's column `column`'s cell laid this pass used `width`.
     pub(super) fn measured(&mut self, column: usize, width: f32) {
         if let Some(using) = self.using.get_mut(column) {
-            *using = using.max(width);
+            *using = Some(using.map_or(width, |used| used.max(width)));
         }
     }
 
-    /// The columns egui_extras takes for `columns`, the application's, in its order: each as
-    /// given and not resizable to egui_extras; a resizable one and one that takes the room the
-    /// others leave, once laid, at the width kept.
+    /// Takes whether this pass reads from right to left (`rtl`), before the table is laid;
+    /// whether that turned since the last pass, after which egui_extras' own widths, kept in the
+    /// other order, are to be reset (`TableBuilder::reset`). What one direction laid is not
+    /// the other's but for the resizable columns' widths, which go on.
+    pub(super) fn turn(&mut self, rtl: bool) -> bool {
+        self.turned = self.rtl.is_some_and(|was| was != rtl);
+        self.rtl = Some(rtl);
+        if self.turned {
+            let count = self.given.len();
+            for (j, (given, own)) in self.given.iter().zip(self.own.iter_mut()).enumerate() {
+                *own = match *own {
+                    Own::Laid(width) | Own::Fit(width) if resizes(given, j, count) => {
+                        Own::Laid(width)
+                    }
+                    _ => Own::Unknown,
+                };
+            }
+            self.used.clear();
+            self.laid.clear();
+            self.besides = None;
+            self.pending = 0.0;
+            self.drag = None;
+        }
+        self.turned
+    }
+
+    /// Sets whether a column that does not say is resizable ([`super::Table::resizable`]).
+    pub(super) fn resizable(&mut self, resizable: bool) {
+        self.resizable = resizable;
+    }
+
+    /// The columns egui_extras takes for `columns`, the application's, in its order, a column
+    /// that does not say resizable as [`Sizes::resizable`] says. From right to left each as
+    /// given and not resizable to egui_extras, a resizable one and one that takes the room the
+    /// others leave, once laid, at the width kept; from left to right each as given, but in the
+    /// pass the direction turned in ([`Sizes::turn`]) a resizable one at the width kept.
     pub(super) fn hand(&mut self, columns: Vec<Column>) -> Vec<egui_extras::Column> {
+        let rtl = self.rtl == Some(true);
+        let turned = self.turned;
         if columns.len() != self.own.len() {
             self.own = vec![Own::Unknown; columns.len()];
             self.used.clear();
             self.laid.clear();
             self.drag = None;
         }
-        self.given = columns;
+        let resizable = self.resizable;
+        self.given = columns
+            .iter()
+            .map(|given| match given.resizable {
+                Some(_) => *given,
+                None => given.resizable(resizable),
+            })
+            .collect();
         let count = self.given.len();
-        self.using = vec![0.0; count];
+        self.using = vec![None; count];
         let mut handed = Vec::with_capacity(count);
-        for (j, (given, own)) in self.given.iter().zip(self.own.iter_mut()).enumerate() {
+        for (j, ((given, own), asked)) in self
+            .given
+            .iter()
+            .zip(self.own.iter_mut())
+            .zip(&columns)
+            .enumerate()
+        {
             let resizes = resizes(given, j, count);
+            if !rtl {
+                let column = match *own {
+                    Own::Laid(width) if turned && resizes => Column {
+                        initial: Initial::Width(width),
+                        auto_size_this_frame: false,
+                        ..*asked
+                    },
+                    _ => *asked,
+                };
+                handed.push(column.extras());
+                continue;
+            }
             if resizes && given.auto_size_this_frame {
-                *own = Own::Fit;
+                let measured = self.used.get(j).copied().flatten().is_some();
+                *own = fit(*own, measured);
             }
             let column = match *own {
                 _ if !resizes && !fills(given, j, count) => *given,
@@ -279,7 +437,12 @@ impl Sizes {
                     auto_size_this_frame: false,
                     ..*given
                 },
-                Own::Fit => Column {
+                Own::Fit(width) => Column {
+                    initial: Initial::Width(width),
+                    auto_size_this_frame: true,
+                    ..*given
+                },
+                Own::Fitting => Column {
                     initial: Initial::Auto(None),
                     auto_size_this_frame: true,
                     ..*given
@@ -297,18 +460,20 @@ impl Sizes {
 
     /// Takes the widths egui_extras laid the columns at in `laid`, in a table `Ui` `width` wide,
     /// but in a pass that measured them, and how wide their cells were; a column sized by its
-    /// contents in this pass is laid so in the next. Where egui_extras shared out the room the
-    /// others leave itself, what it set aside beside the columns: the table's width less theirs.
-    /// Whether a column waits for the next pass.
+    /// contents in this pass is laid so in the next. From right to left, where egui_extras
+    /// shared out the room the others leave itself, what it set aside beside the columns: the
+    /// table's width less theirs. From left to right only the resizable columns' widths, which
+    /// go on where the direction turns. Whether a column waits for the next pass.
     pub(super) fn read(&mut self, laid: &Laid, width: f32) -> bool {
         let count = self.given.len();
         if laid.widths.len() != count {
             return false;
         }
+        let rtl = self.rtl == Some(true);
         self.used = std::mem::take(&mut self.using);
         if !laid.sizing {
             self.laid = (0..count)
-                .filter_map(|j| mirrored(count, j).and_then(|k| laid.widths.get(k)).copied())
+                .filter_map(|j| self.place(j).and_then(|k| laid.widths.get(k)).copied())
                 .collect();
             let filling = (0..count).filter(|&j| {
                 self.given
@@ -321,23 +486,38 @@ impl Sizes {
                 shared = true;
                 kept |= self.own.get(j) != Some(&Own::Unknown);
             }
-            if shared && !kept {
+            if rtl && shared && !kept {
                 self.besides = Some(width - laid.widths.iter().sum::<f32>());
             }
         }
         let mut waits = false;
-        for (j, (given, own)) in self.given.iter().zip(self.own.iter_mut()).enumerate() {
-            let width = mirrored(count, j).and_then(|k| laid.widths.get(k)).copied();
-            let sized = resizes(given, j, count) || fills(given, j, count);
+        for j in 0..count {
+            let width = self.place(j).and_then(|k| laid.widths.get(k)).copied();
+            let (Some(given), Some(own)) = (self.given.get(j), self.own.get(j).copied()) else {
+                continue;
+            };
+            let resizes = resizes(given, j, count);
+            let sized = resizes || rtl && fills(given, j, count);
             let (true, Some(width)) = (sized, width) else {
                 continue;
             };
-            *own = match *own {
-                Own::Fit => Own::Fitted,
-                own if laid.sizing => own,
-                Own::Unknown | Own::Laid(_) | Own::Fitted => Own::Laid(width),
+            let used = self.used.get(j).copied().flatten();
+            let next = match (own, used) {
+                (Own::Fit(was), Some(used)) => {
+                    let fitted = given.within(used);
+                    self.pending += fitted - was;
+                    waits = true;
+                    Own::Laid(fitted)
+                }
+                (Own::Fit(_), None) => Own::Fitting,
+                (Own::Fitting, _) => Own::Fitted,
+                (own, _) if laid.sizing => own,
+                (Own::Unknown | Own::Laid(_) | Own::Fitted, _) => Own::Laid(width),
             };
-            waits |= matches!(*own, Own::Fit | Own::Fitted);
+            waits |= matches!(next, Own::Fitting | Own::Fitted);
+            if let Some(own) = self.own.get_mut(j) {
+                *own = next;
+            }
         }
         waits
     }
@@ -381,10 +561,11 @@ pub(super) fn handles(
             let line = if k == 0 { left } else { start - 0.5 * gap };
             let rect = egui::Rect::from_x_y_ranges(line..=line, rows).expand(grab);
             let response = ui.interact(rect, handle_id(id, j), egui::Sense::click_and_drag());
+            let measured = sizes.used.get(j).copied().flatten().is_some();
             if response.double_clicked()
                 && let Some(own) = sizes.own.get_mut(j)
             {
-                *own = Own::Fit;
+                *own = fit(*own, measured);
                 waits = true;
             }
             let hover = response.hovered() && !busy;
@@ -406,4 +587,36 @@ pub(super) fn handles(
         start += width + laid.margin;
     }
     waits
+}
+
+#[cfg(all(test, feature = "serde"))]
+mod tests {
+    use super::{Own, Sizes};
+    use native_theme_egui::egui;
+
+    /// With the `serde` feature the widths a table keeps are egui's persisted data, as egui_extras
+    /// saves its own (egui_extras-0.38.0 `src/table.rs`, `TableState::store`): saved and read
+    /// back, the widths and the direction they were laid in stay, what one pass keeps for the
+    /// next does not.
+    #[test]
+    fn the_kept_widths_are_saved_with_egui_s_persisted_data() -> Result<(), serde_json::Error> {
+        let sizes = Sizes {
+            own: vec![Own::Laid(70.0), Own::Unknown],
+            rtl: Some(true),
+            used: vec![Some(12.0), None],
+            pending: 3.0,
+            ..Sizes::default()
+        };
+        let read: Sizes = serde_json::from_str(&serde_json::to_string(&sizes)?)?;
+        assert_eq!(read.own, sizes.own);
+        assert_eq!(read.rtl, sizes.rtl);
+        assert_eq!(read.used, Vec::new());
+        assert_eq!(read.pending, 0.0);
+        let ctx = egui::Context::default();
+        let id = egui::Id::unique("table");
+        sizes.clone().store(&ctx, id);
+        let kept = ctx.data_mut(|d| d.get_persisted::<Sizes>(Sizes::key(id)));
+        assert_eq!(kept.map(|kept| kept.own), Some(sizes.own));
+        Ok(())
+    }
 }

@@ -81,8 +81,8 @@ impl Column {
 
     /// Whether the column is resized by dragging its line (egui_extras' `Column::resizable`):
     /// left to right the line at its right, right to left the one at its left. Unset,
-    /// `TableBuilder::resizable` says, left to right; right to left the table cannot ask the
-    /// builder, and only a column set so is resizable.
+    /// `Table::resizable` says (egui_extras' `TableBuilder::resizable`, which the table cannot
+    /// ask the builder, from left to right only).
     #[inline]
     #[must_use]
     pub fn resizable(mut self, resizable: bool) -> Self {

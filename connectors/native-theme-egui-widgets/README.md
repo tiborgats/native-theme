@@ -185,7 +185,9 @@ Forwards all `native-theme-egui` features one to one, with the same defaults
 off by default: `tables`, which adds `table::Table` and re-exports
 `egui_extras` 0.38.0 (without its default features) as `table::egui_extras`,
 and `datepicker`, which adds `date_picker::DatePickerButton` and re-exports
-`jiff` 1 (without its default features).
+`jiff` 1 (without its default features). With `tables`, `serde` also saves
+the column widths a table keeps as egui's persisted data, and turns on
+`egui_extras`' own `serde`.
 
 ## Tables
 
@@ -215,8 +217,10 @@ the view the focus, unless `.focused(..)` leaves that to the application:
   back), in the order the theme reads them: left to right each egui_extras' own;
   right to left a resizable column's handle stands at its left edge and resizes
   it with its right edge fixed, within its range, in egui_extras' cursor and
-  line, a double-click sizing it by its contents (K246), the table keeping its
-  width; a column without `clip` is dragged no narrower than its cells used
+  line, a double-click sizing it by its contents with its right edge fixed
+  (K246), the table keeping its width, which goes on where the reading
+  direction turns (and with the `serde` feature is saved as egui_extras saves
+  its own); the line at rest is the column line alone; a column without `clip` is dragged no narrower than its cells used
   less egui_extras' 8 px a frame, and at rest is at least as wide as they, as
   egui_extras sizes one from left to right. A table wider than its view keeps
   its right edge at the view's and overflows it at the left, as it overflows
@@ -296,9 +300,12 @@ egui_extras' own `TableBuilder::striped`.
   `Look::each_col` (`DisabledRow::each_col`), and gives a cell layout of its own
   through `Look::cell_layout`: egui_extras 0.38's `StripLayout` lays the cells
   from the left in the order they are added, and its builder cannot be asked the
-  cell layout it was given. There a column is resizable where its
-  `table::Column::resizable(true)` says so: the table cannot ask the builder
-  for `TableBuilder::resizable`. A table whose columns leave room in its view,
+  cell layout it was given. The builder cannot be asked whether it is resizable,
+  its salt, or reset either: `Table::resizable`, `Table::id_salt` and
+  `Look::reset` take their place, and a table's resizable columns are resizable
+  from right to left where either says so. The widths a table keeps are keyed
+  as egui_extras keys its own, by the `Ui`'s scope and the salt, so two tables
+  in one `Ui` need salts of their own. A table whose columns leave room in its view,
   or lack it, stands at the right again a pass after the view's width or an
   automatic column's width changes; what a column's cells use is measured where
   they are laid through `Look::each_col`.

@@ -63,6 +63,8 @@ pub struct Table<'a> {
     focused: Option<bool>,
     striped: Option<bool>,
     backdrop: Option<egui::Color32>,
+    resizable: Option<bool>,
+    id_salt: Option<egui::IdSalt>,
 }
 
 impl<'a> Table<'a> {
@@ -73,7 +75,25 @@ impl<'a> Table<'a> {
             focused: None,
             striped: None,
             backdrop: None,
+            resizable: None,
+            id_salt: None,
         }
+    }
+
+    /// Whether a column that does not say (`Column::resizable`) is resizable, in place of
+    /// `TableBuilder::resizable`, which the table cannot read: handed to the builder, and from
+    /// right to left the table's own handles follow it. Unset, egui_extras' own: not resizable.
+    pub fn resizable(mut self, resizable: bool) -> Self {
+        self.resizable = Some(resizable);
+        self
+    }
+
+    /// The table's salt, in place of `TableBuilder::id_salt`, for two tables in one `Ui`:
+    /// handed to the builder, which keys its widths by it and the `Ui`'s scope id, and the
+    /// table keys what it keeps of its columns as egui_extras keys its own.
+    pub fn id_salt(mut self, id_salt: impl egui::AsIdSalt) -> Self {
+        self.id_salt = Some(egui::IdSalt::new(id_salt));
+        self
     }
 
     /// Whether the view holds the focus: its frame is `list.container(FOCUSED)`'s, and a
@@ -110,19 +130,58 @@ impl<'a> Table<'a> {
             focused,
             striped,
             backdrop,
+            resizable,
+            id_salt,
         } = self;
+        let given = Given {
+            striped,
+            resizable,
+            id_salt,
+        };
         let atlas =
             ThemeAtlas::from_ctx(ui.ctx()).filter(|atlas| atlas.resolved(ui.ctx()).is_some());
         let Some(atlas) = atlas else {
             let look = Look::egui(ui, striped);
-            return add(own_builder(ui, striped), &look);
+            return add(given.builder(ui, None), &look);
         };
         let backdrop = backdrop.unwrap_or_else(|| ui.stack().bg_color());
         let id = ui.next_auto_id().with("native_theme_table");
+        // what the table keeps of its columns, keyed as egui_extras keys its widths: by the
+        // scope id and the salt (`TableBuilder::reset`), so that it stays where widgets come and
+        // go before the table
+        let keep = ui.scope_id().with("native_theme_table").with(id_salt);
         let enabled = ui.is_enabled();
         scope::open(ui, Role::List, enabled, |ui| {
-            show_themed(ui, &atlas, id, (focused, striped, backdrop), add)
+            show_themed(ui, &atlas, (id, keep), (focused, given, backdrop), add)
         })
+    }
+}
+
+/// What the application gave a [`Table`] that its builder takes.
+#[derive(Clone, Copy)]
+struct Given {
+    striped: Option<bool>,
+    resizable: Option<bool>,
+    id_salt: Option<egui::IdSalt>,
+}
+
+impl Given {
+    /// egui_extras' builder in `ui` with what was given, its cells laid by `cells` where given.
+    fn builder(self, ui: &mut egui::Ui, cells: Option<egui::Layout>) -> TableBuilder<'_> {
+        let mut builder = TableBuilder::new(ui);
+        if let Some(striped) = self.striped {
+            builder = builder.striped(striped);
+        }
+        if let Some(resizable) = self.resizable {
+            builder = builder.resizable(resizable);
+        }
+        if let Some(salt) = self.id_salt {
+            builder = builder.id_salt(salt);
+        }
+        if let Some(layout) = cells {
+            builder = builder.cell_layout(layout);
+        }
+        builder
     }
 }
 
@@ -190,14 +249,16 @@ fn below_header(ui: &egui::Ui, first: egui::layers::ShapeIdx, header: egui::Rect
 }
 
 /// [`Table::show`] in the `Role::List` scope `ui` of the installed `atlas`; `id` keys what one
-/// pass leaves the next: the frame's rectangle and whether a row was selected.
+/// pass leaves the next: the frame's rectangle and whether a row was selected; `keep` what the
+/// table keeps of its columns.
 fn show_themed<R>(
     ui: &mut egui::Ui,
     atlas: &ThemeAtlas,
-    id: egui::Id,
-    (focused, striped, backdrop): (Option<bool>, Option<bool>, egui::Color32),
+    (id, keep): (egui::Id, egui::Id),
+    (focused, given, backdrop): (Option<bool>, Given, egui::Color32),
     add: impl FnOnce(TableBuilder<'_>, &Look) -> R,
 ) -> R {
+    let striped = given.striped;
     let ctx = ui.ctx().clone();
     let (before, selected_before) = ctx.data(|d| {
         (
@@ -219,7 +280,7 @@ fn show_themed<R>(
     }
     let Some(r) = atlas.resolved(&ctx) else {
         let look = Look::egui(ui, striped);
-        return add(own_builder(ui, striped), &look);
+        return add(given.builder(ui, None), &look);
     };
     let container = |state| r.list.container(query(state, false));
     let part = container(state);
@@ -309,22 +370,22 @@ fn show_themed<R>(
         // from right to left the table resizes its columns itself, a drag of a handle before
         // the table is laid
         let room = ui.available_rect_before_wrap();
-        let mut sizes = rtl.then(|| resize::Sizes::load(&ctx, id));
-        let grown = sizes
-            .as_mut()
-            .map(|sizes| sizes.follow(&ctx, id, room.width()));
+        let mut sizes = resize::Sizes::load(&ctx, keep);
+        let turned = sizes.turn(rtl);
+        sizes.resizable(given.resizable.unwrap_or_default());
+        let grown = rtl.then(|| sizes.follow(&ctx, id, room.width()));
         // from right to left the columns end at the view's right edge: they are laid that much
         // further right as the last pass left room beyond them, or further left as it lacked
         // room (none known, none lacked), less what the columns grew by since, so that the right
         // edge stays; where they lack room the table overflows the view at the left, as a
         // table overflows it at the right from left to right
+        let rest_id = keep.with("rest");
+        let kept_rest = ctx.data(|d| d.get_temp::<f32>(rest_id)).filter(|_| !turned);
         let rest = grown
-            .map(
-                |grown| match ctx.data(|d| d.get_temp::<f32>(id.with("rest"))) {
-                    Some(rest) => rest - grown,
-                    None => -grown,
-                },
-            )
+            .map(|grown| match kept_rest {
+                Some(rest) => rest - grown,
+                None => -grown,
+            })
             .filter(|rest| rest.is_finite() && *rest < room.width());
         let mut inside = room;
         if let Some(rest) = rest {
@@ -358,7 +419,7 @@ fn show_themed<R>(
             rtl,
             shifted: inside.left() > room.left(),
             current: Cell::new(None),
-            sizes: RefCell::new(sizes),
+            sizes: RefCell::new(Some(sizes)),
             laid: RefCell::new(None),
         };
         let bars = ScrollBars::begin(ui);
@@ -368,7 +429,18 @@ fn show_themed<R>(
         // in a scope of its own whether laid further right or not, so that its cells keep their
         // ids from one pass to the next
         let shifted = egui::UiBuilder::new().max_rect(inside).layout(*ui.layout());
-        let laid_out = ui.scope_builder(shifted, |ui| add(builder(ui, cells), &look));
+        // striped by the table's own rows, not egui_extras'
+        let given = Given {
+            striped: None,
+            ..given
+        };
+        let laid_out = ui.scope_builder(shifted, |ui| {
+            let builder = given.builder(ui, cells);
+            if turned {
+                builder.reset();
+            }
+            add(builder, &look)
+        });
         let out = laid_out.inner;
         let mut span = None;
         if let Some(mut sizes) = look.sizes.take() {
@@ -387,12 +459,14 @@ fn show_themed<R>(
                 // with `TableBuilder::edge_margin` off the edge cells' margins stick out of it
                 let left = laid.left.max(inside.left());
                 let mut waits = sizes.read(&laid, look.width);
-                waits |= resize::handles(ui, id, &mut sizes, &laid, (left, column), rows);
+                if rtl {
+                    waits |= resize::handles(ui, id, &mut sizes, &laid, (left, column), rows);
+                }
                 if waits {
                     ctx.request_repaint();
                 }
             }
-            sizes.store(&ctx, id);
+            sizes.store(&ctx, keep);
         }
         // the table's own rectangle from the room's left, the rest of its header in it
         ui.expand_to_include_x(room.left());
@@ -439,9 +513,9 @@ fn show_themed<R>(
             if free.is_finite() {
                 ctx.data_mut(|d| {
                     if rtl {
-                        d.insert_temp(id.with("rest"), free);
+                        d.insert_temp(rest_id, free);
                     } else {
-                        d.remove::<f32>(id.with("rest"));
+                        d.remove::<f32>(rest_id);
                     }
                 });
             }
@@ -589,15 +663,6 @@ fn disabled(visuals: &mut egui::Visuals, r: &ResolvedTheme) {
             table.row_stroke = table.column_stroke;
         }
         table.resize_stroke = Some(table.column_stroke);
-    }
-}
-
-/// egui_extras' own builder in `ui`, striped where `striped` says so.
-fn own_builder(ui: &mut egui::Ui, striped: Option<bool>) -> TableBuilder<'_> {
-    let builder = TableBuilder::new(ui);
-    match striped {
-        Some(striped) => builder.striped(striped),
-        None => builder,
     }
 }
 
@@ -882,20 +947,11 @@ pub struct Look {
     shifted: bool,
     /// The application's index of the cell [`Look::each_col`] lays now.
     current: Cell<Option<usize>>,
-    /// From right to left, the widths the table keeps of its columns, which
-    /// [`Look::columns`] hands egui_extras.
+    /// In a themed table, the widths the table keeps of its columns, which [`Look::columns`]
+    /// hands egui_extras.
     sizes: RefCell<Option<resize::Sizes>>,
-    /// From right to left, how egui_extras laid the body, which [`Look::body`] reads.
+    /// In a themed table, how egui_extras laid the body, which [`Look::body`] reads.
     laid: RefCell<Option<resize::Laid>>,
-}
-
-/// egui_extras' builder in `ui`, its cells laid by `cells` where given.
-fn builder(ui: &mut egui::Ui, cells: Option<egui::Layout>) -> TableBuilder<'_> {
-    let builder = TableBuilder::new(ui);
-    match cells {
-        Some(layout) => builder.cell_layout(layout),
-        None => builder,
-    }
 }
 
 /// The indices `0..count` in the order a row's cells are laid: from right to left (`rtl`) the
@@ -993,6 +1049,16 @@ impl Look {
         }
     }
 
+    /// Resets the columns' widths, in place of `TableBuilder::reset`, which resets only
+    /// egui_extras' own: resets `builder`'s, and the widths the table keeps, from the next pass,
+    /// each resizable column as the application gives it again.
+    pub fn reset(&self, builder: &TableBuilder<'_>) {
+        builder.reset();
+        if let Some(sizes) = self.sizes.borrow_mut().as_mut() {
+            sizes.reset();
+        }
+    }
+
     /// Whether the theme reads from right to left: [`Look::columns`] and [`Look::each_col`] then
     /// lay the last column first, at the left, and a cell's contents stand at its right.
     #[must_use]
@@ -1017,7 +1083,7 @@ impl Look {
     /// `builder` with `columns`, given in the application's order, in the order the theme reads
     /// them: as given from left to right, each egui_extras' own; from right to left the last
     /// first, so that the first stands at the right (kde-more.md K246), a resizable column
-    /// (`Column::resizable(true)`) resized by a handle at its left edge, its logical end, with
+    /// (`Column::resizable`, [`Table::resizable`]) resized by a handle at its left edge, its logical end, with
     /// its right edge fixed, within its range, double-clicked to size it by its contents, its
     /// width kept by the table. Lay each row's cells by [`Look::each_col`], so that each gets
     /// its column's width; `TableBody::widths` are in the laid order.
@@ -1396,7 +1462,9 @@ impl Look {
     pub fn body<'l>(&'l self, body: &mut TableBody<'_>) -> Rows<'l> {
         let columns = body.widths().len();
         let laid = self
-            .rtl
+            .sizes
+            .borrow()
+            .is_some()
             .then(|| (body.widths().to_vec(), body.max_rect().left()));
         let ui = body.ui_mut();
         if let Some((widths, left)) = laid {
