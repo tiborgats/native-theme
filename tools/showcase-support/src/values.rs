@@ -803,7 +803,7 @@ fn continuous_radius<'a>(
 /// The properties and fields measured in logical pixels (docs/archive/v0.8.0-spec.md
 /// §§2, 4-5; `PartStyle`, `TextStyle`, `IconStyle` and the widgets' metrics
 /// document each "in logical pixels"), by their last segment.
-const LENGTHS: [&str; 63] = [
+const LENGTHS: [&str; 64] = [
     "arrow_room",
     "step_column",
     "arrow_column",
@@ -866,6 +866,7 @@ const LENGTHS: [&str; 63] = [
     "mid_width",
     "text_end_room",
     "edit_arrow_inset",
+    "edit_height",
     "fill_corners",
 ];
 

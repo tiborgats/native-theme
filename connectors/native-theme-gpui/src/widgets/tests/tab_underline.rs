@@ -347,21 +347,20 @@ fn the_tabs_line_is_the_measured_one_at_scale_2(_: &mut TestAppContext) {
     assert_eq!(device, [227., 283., 51., 53.], "columns, then rows");
 }
 
-/// kde-more.md K252 at every measured size and at scales 1, 1.25 and 2: the
-/// tab is H = max(30, F + 8) high, F the font height, a device pixel off at
-/// 1.25 where gpui snaps it; the line's row Y is the tab's top plus the
-/// measured row (7 pt 24, 8 pt 25, 9 pt 26, 10 pt 26, 11 pt 28, 12 pt 28,
-/// 13.5 pt 31, 14 pt 32, which is ceil((H + L) / 2) + 2, L the text line),
-/// its columns x0 = floor(tx + (tw - W) / 2) to x1 = ceil(tx + (tw + W) /
-/// 2), tx the tab's x + 8, tw its width - 16, W the label's width; drawn on
-/// the device pixels whose centre lies inside [x0 - 0.5, x1 + 0.5] x
-/// [Y - 0.5, Y + 0.5] times the scale (K164's scale 2 rows 51 and 52,
-/// columns 227 to 282). Where the label's line the core states is not L,
-/// the row is the one the model's box gives, and the sizes are named.
+/// kde-more.md K252 at every measured size and at scales 1, 1.25, 1.5 and
+/// 2: the tab is H = max(30, F + 8) high, F the font height, a device pixel
+/// off at 1.25 and 1.5 where gpui snaps it; the line's row Y is the tab's
+/// top plus the measured row (7 pt 24, 8 pt 25, 9 pt 26, 10 pt 26, 11 pt
+/// 28, 12 pt 28, 13.5 pt 31, 14 pt 32, which is ceil((H + L) / 2) + 2, L
+/// the text line), its columns x0 = floor(tx + (tw - W) / 2) to x1 =
+/// ceil(tx + (tw + W) / 2), tx the tab's x + 8, tw its width - 16, W the
+/// label's width; drawn on the device pixels whose centre lies inside
+/// [x0 - 0.5, x1 + 0.5] x [Y - 0.5, Y + 0.5] times the scale (K164's scale
+/// 2 rows 51 and 52, columns 227 to 282).
 #[gpui::test]
 fn the_tabs_line_follows_k252_at_every_size(base: &mut TestAppContext) {
     use super::rounding::baselines::breeze_spaced;
-    let (mut off, mut gaps) = (Vec::new(), Vec::new());
+    let mut off = Vec::new();
     for (points, row) in [
         (7.0_f32, 24.0_f32),
         (8.0, 25.0),
@@ -375,14 +374,6 @@ fn the_tabs_line_follows_k252_at_every_size(base: &mut TestAppContext) {
         let r = breeze_spaced(points, 0);
         let font = r.input.text(WidgetState::NONE).line_height;
         let high = font.max(22.0) + 8.0;
-        let (text_line, laid) = (
-            r.typography.body.line_height,
-            r.tab.label(WidgetState::NONE).line_height,
-        );
-        let gap = ((high + text_line) / 2.0).ceil() - ((high + laid) / 2.0).ceil();
-        if gap != 0.0 {
-            gaps.push((points, gap, text_line, laid));
-        }
         let Some((_, Stroke::Uniform { color, .. })) = crate::widgets::part_focus(
             &r,
             &r.tab
@@ -414,7 +405,7 @@ fn the_tabs_line_follows_k252_at_every_size(base: &mut TestAppContext) {
         cx.simulate_keystrokes("right");
         redraw(cx);
         settle(cx);
-        for scale in [1.0_f32, 1.25, 2.0] {
+        for scale in [1.0_f32, 1.25, 1.5, 2.0] {
             cx.simulate_scale_factor_change(scale);
             redraw(cx);
             settle(cx);
@@ -436,7 +427,7 @@ fn the_tabs_line_follows_k252_at_every_size(base: &mut TestAppContext) {
                 (tx + (tw - width) / 2.0).floor(),
                 (tx + (tw + width) / 2.0).ceil(),
             );
-            let line = y + row - gap;
+            let line = y + row;
             let device = |logical: f32| ScaledPixels((logical * scale + 0.5).floor());
             let want = Bounds::from_corners(
                 point(device(x0 - 0.5), device(line - 0.5)),
@@ -461,15 +452,6 @@ fn the_tabs_line_follows_k252_at_every_size(base: &mut TestAppContext) {
         }
     }
     assert!(off.is_empty(), "{off:#?}");
-    // The model's box is the label's advance by its line height, and the
-    // core lays the label at the font height (K182), where Breeze's line
-    // follows a box of the text line: one row higher where the two differ
-    // by an odd sum. To go where the core states the label's text box.
-    assert_eq!(
-        gaps,
-        [(11.0, 1.0, 21.0, 20.0), (13.5, 1.0, 25.0, 24.0)],
-        "points, rows, text line, label's line"
-    );
 }
 
 /// The tab's indicator the tab bar cannot draw is named at its home: an

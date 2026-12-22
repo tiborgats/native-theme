@@ -1005,6 +1005,16 @@ impl LabelFont {
         }
     }
 
+    /// The line height in logical pixels, where the style states it.
+    fn line(&self) -> Option<f32> {
+        match self.line_height {
+            gpui::DefiniteLength::Absolute(gpui::AbsoluteLength::Pixels(line)) => {
+                Some(f32::from(line))
+            }
+            _ => None,
+        }
+    }
+
     /// The text of a label in this font, one line tall.
     fn text(&self) -> gpui::Div {
         let mut text = div()

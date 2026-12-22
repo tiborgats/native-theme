@@ -455,6 +455,39 @@ fn focus_stays_on_selected(r: &native_theme::ResolvedTheme) -> bool {
     indicated(WidgetState::SELECTED) && !indicated(WidgetState::NONE)
 }
 
+/// The label's bottom margin, in logical pixels, that makes a tab as high
+/// as its stated padding `[above, below]`, counted from its edges, and its
+/// label's `line` make it (kde-more.md K252: max(30, F + 8) where the
+/// padding is half of what the height leaves, 3.5 at 13.5 pt): gpui lays
+/// each length on a device pixel of `scale`, halves toward zero (gpui
+/// 0.3.0 and GPUI Fast `util.rs` `round_to_device_pixel`; a border at
+/// least one device pixel, `round_stroke_to_device_pixel`), so two
+/// paddings of 3.5 would leave a tab 31 high. `laid` is the top border,
+/// the label's top margin and the bottom border; the bottom margin takes
+/// what the rounding of the others lost.
+fn bottom_margin(padding: [f32; 2], line: f32, laid: [f32; 3], scale: f32) -> Pixels {
+    let device = |logical: f32| {
+        let v = logical * scale;
+        (v.abs() - 0.5).ceil().copysign(v)
+    };
+    let stroke = |logical: f32| {
+        if logical == 0.0 {
+            0.0
+        } else {
+            device(logical.max(0.0)).max(1.0)
+        }
+    };
+    let [above, below] = padding;
+    let [top, margin, under] = laid;
+    let whole = device(above + line + below);
+    let used = stroke(top) + device(margin) + device(line) + stroke(under);
+    if scale > 0.0 {
+        px((whole - used) / scale)
+    } else {
+        px(below - under)
+    }
+}
+
 /// The values [`TabLook::of`] builds the look from; the padding top,
 /// right, bottom, left.
 struct TabReads {
@@ -974,6 +1007,17 @@ impl RenderOnce for TabBar {
                 clear(pad_left, side_padding, left),
             ];
             let [margin_top, margin_right, margin_bottom, margin_left] = margins;
+            // The bottom margin laid: where the stated padding is no whole
+            // number of device pixels, what makes the tab as high as stated.
+            let laid_bottom = match (look.padding_top, look.padding_bottom, font.line()) {
+                (Some(above), Some(below), Some(line)) => bottom_margin(
+                    [above, below].map(f32::from),
+                    line,
+                    [top, margin_top, under].map(f32::from),
+                    scale,
+                ),
+                _ => margin_bottom,
+            };
             let room = [
                 (top, margin_top),
                 (right, margin_right),
@@ -1049,14 +1093,23 @@ impl RenderOnce for TabBar {
                 })
                 .child(
                     // The room the label's line is centred in: the tab's
-                    // least height inside its lines and the label's margins.
+                    // least height inside its lines and the label's margins,
+                    // and the line's own where that is more; told from the
+                    // tab's top, whose device pixel is whole where the top
+                    // padding is not (kde-more.md K252: 3.5 at 13.5 pt).
                     font.centred_text(
-                        f32::from(look.min_height) - f32::from(room[0]) - f32::from(room[2]),
+                        {
+                            let least = f32::from(look.min_height)
+                                - f32::from(room[0])
+                                - f32::from(room[2]);
+                            font.line()
+                                .map_or(least, |line| 2.0 * f32::from(room[0]) + least.max(line))
+                        },
                         scale,
                     )
                     .mt(margins[0])
                     .mr(margins[1])
-                    .mb(margins[2])
+                    .mb(laid_bottom)
                     .ml(margins[3])
                     .when_some(tab.selector.clone(), |label, selector| {
                         label.debug_selector(move || format!("{selector}-label"))
