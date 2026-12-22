@@ -941,6 +941,7 @@ fn close_button(
         .child(
             Button::new(id)
                 .toolbar()
+                .bare()
                 .takes_focus(takes_focus)
                 .icon(icon)
                 .accessibility_label(label.unwrap_or(CLOSE.into()))

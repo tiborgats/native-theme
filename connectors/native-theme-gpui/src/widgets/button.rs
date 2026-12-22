@@ -12,7 +12,9 @@ use gpui::{
 };
 use gpui_component::{Disableable as _, IconName, Selectable as _, Sizable as _, StyledExt as _};
 use native_theme::icons::{IconData, IconSet};
-use native_theme::{ButtonQuery, ButtonVariant, IconStated, PartStyle, ResolvedTheme, WidgetState};
+use native_theme::{
+    ButtonQuery, ButtonVariant, IconStated, PartStated, PartStyle, ResolvedTheme, WidgetState,
+};
 
 use super::frame::Fading;
 use super::own_icon::OwnIcon;
@@ -306,6 +308,52 @@ fn icon_at(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> native_theme
     }
 }
 
+/// A toolbar's button's room round its box, `toolbar.button(NONE).margin`,
+/// top, right, bottom, left, 0 on a side the theme leaves unstated: part of
+/// the button, as Qt counts a tool button's margin in its size
+/// (kde-more.md K149).
+///
+/// # Errors
+///
+/// [`Unmapped`](crate::Unmapped), naming the side, where the theme states a
+/// side that is not a finite length of 0 or more.
+fn tool_margin(r: &ResolvedTheme) -> Mapped<[f32; 4]> {
+    let part = r.toolbar.button(WidgetState::NONE);
+    let m = &part.margin;
+    let side = |bit: PartStated, v: f32, home: &'static str| {
+        if !part.stated.contains(bit) {
+            return Ok(0.0);
+        }
+        if v.is_finite() && v >= 0.0 {
+            Ok(v)
+        } else {
+            Err(crate::Unmapped(home))
+        }
+    };
+    Ok([
+        side(
+            PartStated::MARGIN_TOP,
+            m.top,
+            "toolbar.button(NONE).margin.top",
+        )?,
+        side(
+            PartStated::MARGIN_RIGHT,
+            m.right,
+            "toolbar.button(NONE).margin.right",
+        )?,
+        side(
+            PartStated::MARGIN_BOTTOM,
+            m.bottom,
+            "toolbar.button(NONE).margin.bottom",
+        )?,
+        side(
+            PartStated::MARGIN_LEFT,
+            m.left,
+            "toolbar.button(NONE).margin.left",
+        )?,
+    ])
+}
+
 /// How deep each side's line of `part`, top, right, bottom, left, lies
 /// inside its edge: its whole width, as `StrokeAlign` says only where the
 /// fill ends; `None` on a side that draws no line, and on every side where
@@ -366,6 +414,7 @@ pub struct Button {
     icon_size: Option<Pixels>,
     icon_last: bool,
     takes_focus: bool,
+    bare: bool,
     menu: Option<super::menu::Build>,
 }
 
@@ -394,8 +443,16 @@ impl Button {
             icon_size: None,
             icon_last: false,
             takes_focus: false,
+            bare: false,
             menu: None,
         }
+    }
+
+    /// A toolbar's button laid without `toolbar.button(NONE).margin`, for
+    /// one whose place its container states: a dialog's close button.
+    pub(super) fn bare(mut self) -> Self {
+        self.bare = true;
+        self
     }
 
     /// A toolbar's button that is a Tab stop and takes the focus whatever
@@ -741,6 +798,14 @@ impl Button {
             return Err(self.fallback(menu));
         };
         let rest = body_at(r, resting, toolbar);
+        let margin = if toolbar && !self.bare {
+            tool_margin(r)
+        } else {
+            Ok([0.0; 4])
+        };
+        let Ok([margin_top, margin_right, margin_bottom, margin_left]) = margin else {
+            return Err(self.fallback(menu));
+        };
         let inert = self.disabled || self.loading;
         // Down while its menu is open (`QPushButtonPrivate::styleButtonState`).
         let held = !inert && (open || focused && held_now);
@@ -945,11 +1010,20 @@ impl Button {
             .when(!height_stated && !labelled, |base| {
                 base.min_w(BUTTON_HEIGHT)
             })
-            .when_some(rest.min_size[1], |base, h| base.min_h(px(h)))
+            // A toolbar's button's margin is its own room, round its box: a
+            // press there presses it, as Qt counts the margin in the widget's
+            // size (kde-more.md K149).
+            .pt(px(margin_top))
+            .pr(px(margin_right))
+            .pb(px(margin_bottom))
+            .pl(px(margin_left))
+            .when_some(rest.min_size[1], |base, h| {
+                base.min_h(px(h + margin_top + margin_bottom))
+            })
             // An icon alone takes no least width, as Breeze gives one to a
             // button with text only.
             .when_some(rest.min_size[0].filter(|_| labelled), |base, w| {
-                base.min_w(px(w))
+                base.min_w(px(w + margin_left + margin_right))
             })
             .when_some(opacity, |base, opacity| base.opacity(opacity))
             .when_some(tooltip.filter(|_| !open), |base, text| {

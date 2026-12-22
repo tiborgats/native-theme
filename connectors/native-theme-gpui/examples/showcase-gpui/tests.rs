@@ -2072,6 +2072,42 @@ fn the_toolbar_is_the_models_toolbar(cx: &mut TestAppContext) {
     }
 }
 
+/// Under kde-breeze the tool bar is Breeze's: 6 + 34 + 5 + 1 = 46 high, its
+/// line on its last row (kde.md B21), its buttons 34 square, each with
+/// `toolbar.button(NONE).margin` 1 a side round its 32 px box, so 34 apart
+/// (kde-more.md K149), the first one 6 in.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_kde_toolbar_is_46_high_its_buttons_34_apart(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    let bar = bounds_of(&mut cx, CHROME_TOOLBAR);
+    assert_eq!(bar.size.height, px(46.), "kde.md B21: the bar's height");
+    let [first, second, third] = [
+        CHROME_TOOLBAR_PALETTE,
+        CHROME_TOOLBAR_RELOAD,
+        CHROME_TOOLBAR_PREFERENCES,
+    ]
+    .map(|selector| bounds_of(&mut cx, selector));
+    for button in [first, second, third] {
+        assert_eq!(
+            (button.size.width, button.size.height),
+            (px(34.), px(34.)),
+            "kde-more.md K149: a tool button's widget box"
+        );
+    }
+    assert_eq!(
+        (second.left() - first.left(), third.left() - second.left()),
+        (px(34.), px(34.)),
+        "kde-more.md K149: the buttons' pitch"
+    );
+    assert_eq!(
+        (first.left() - bar.left(), first.top() - bar.top()),
+        (px(6.), px(6.)),
+        "kde.md B21: the first button's place"
+    );
+}
+
 /// The toolbar holds the actions and nothing else (unstated-sizes spec §3.3): the Command
 /// Palette, Reload System Theme and Preferences buttons, in that order. The
 /// theme settings and the side-panel toggle are drawn elsewhere, clear of it,
@@ -28201,7 +28237,8 @@ fn a_tool_buttons_box_keeps_its_size_with_the_outline(cx: &mut TestAppContext) {
 /// A Basic icon button under the pointer is edged in the toolbar's outline,
 /// `toolbar.button(HOVER).stroke.color`, under kde-breeze light: with the
 /// pointer away no box over the Copy button is edged in it; hovered, the
-/// box over it is, and is not filled (the toolbar's hover fill,
+/// box over it, `toolbar.button(NONE).margin` inside the button's (kde-more.md
+/// K149: 1), is, and is not filled (the toolbar's hover fill,
 /// `toolbar.button(HOVER).fill`, is transparent).
 #[gpui::test]
 fn a_hovered_tool_button_takes_the_toolbars_outline(cx: &mut TestAppContext) {
@@ -28224,11 +28261,16 @@ fn a_hovered_tool_button_takes_the_toolbars_outline(cx: &mut TestAppContext) {
         drawn_state_fill(&r.toolbar.button(WidgetState::HOVER)).is_some_and(|fill| fill.a == 0.),
         "kde-breeze's toolbar hover fill is no longer transparent, which this test reads"
     );
+    let margin = r.toolbar.button(WidgetState::NONE).margin;
+    assert!(
+        margin == native_theme::Edges::all(1.0),
+        "kde-breeze's toolbar button margin is no longer 1 a side, which this test reads"
+    );
     let button = "basic-icon-copy";
     hover(&mut cx, point(px(4.), px(4.)));
     pass_transitions(&mut cx);
     let over_the_button = |cx: &mut VisualTestContext| {
-        let bounds = bounds_of(cx, button);
+        let bounds = bounds_of(cx, button).inset(px(margin.top));
         cx.update(|window, _cx| {
             let bounds = bounds.scale(window.scale_factor());
             scene_quads(window)
@@ -28248,9 +28290,10 @@ fn a_hovered_tool_button_takes_the_toolbars_outline(cx: &mut TestAppContext) {
     hover(&mut cx, at);
     pass_transitions(&mut cx);
     assert_eq!(
-        painted_edge(&mut cx, button),
-        Some(outline),
-        "a hovered tool button is not edged in toolbar.button(HOVER).stroke.color"
+        over_the_button(&mut cx),
+        1,
+        "a hovered tool button's box, its margin inside its own, is not edged in \
+         toolbar.button(HOVER).stroke.color"
     );
     assert_eq!(
         painted_fill(&mut cx, button),

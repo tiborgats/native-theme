@@ -874,6 +874,65 @@ fn a_toolbar_button_takes_no_focus_under_kde(cx: &mut TestAppContext) {
     assert_eq!(*clicks.borrow(), 1, "the press acts");
 }
 
+/// kde-more.md K149: under kde-breeze a toolbar's button is 34 square round
+/// its 22 px icon, `toolbar.button(NONE).margin` (1 a side) its own room, so
+/// two of them stand 34 apart, the icon 6 inside the widget's edge (the
+/// margin 1, the line 1, the padding 4), and a press on the margin acts, as
+/// Qt counts the margin in the widget's size.
+#[gpui::test]
+fn a_toolbar_button_keeps_its_margin_round_its_box(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let rest = r.toolbar.button(WidgetState::NONE);
+    assert_eq!(rest.margin, native_theme::Edges::all(1.0));
+    assert_eq!(r.toolbar.button_icon(WidgetState::NONE).size, 22.0);
+    let clicks: Rc<RefCell<usize>> = Rc::default();
+    let c = clicks.clone();
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |_, _| {
+            let c = c.clone();
+            div()
+                .flex()
+                .child(
+                    Button::new("t1")
+                        .toolbar()
+                        .icon(gpui_component::IconName::Close)
+                        .accessibility_label("T1")
+                        .on_click(move |_, _, _| *c.borrow_mut() += 1),
+                )
+                .child(
+                    Button::new("t2")
+                        .toolbar()
+                        .icon(gpui_component::IconName::Close)
+                        .accessibility_label("T2"),
+                )
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let (first, second) = (bounds(cx, "t1"), bounds(cx, "t2"));
+    assert_eq!(
+        (first.size.width, first.size.height),
+        (px(34.), px(34.)),
+        "the widget box"
+    );
+    assert_eq!(second.left() - first.left(), px(34.), "the pitch");
+    let icon = bounds(cx, "t1-icon");
+    assert_eq!(
+        (icon.left() - first.left(), icon.top() - first.top()),
+        (px(6.), px(6.)),
+        "the icon inside the margin, the line and the padding"
+    );
+    assert_eq!(icon.size.width, px(22.), "the icon");
+    cx.simulate_click(
+        point(first.left() + px(0.5), first.center().y),
+        Modifiers::default(),
+    );
+    redraw(cx);
+    assert_eq!(*clicks.borrow(), 1, "a press on the margin acts");
+}
+
 /// Keys and marks, item 8 (QAbstractButton's Space): under kde-breeze a
 /// button focused by Tab and held down by Space draws its pressed body,
 /// `button.body(FOCUS_VISIBLE | PRESSED)`, and acts once, at the release;

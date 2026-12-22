@@ -351,7 +351,8 @@ fn the_names_row_is_the_windows_over_a_line(cx: &mut TestAppContext) {
 /// or two above scale 1, by where the row lies); it and the names' ground
 /// end one device pixel before the row's right end; the names and the
 /// numbers are centred, to half a device pixel, in their cell less one at
-/// the right and the bottom.
+/// the right and the bottom, the one in the whole device pixels gpui lays it
+/// in.
 #[gpui::test]
 fn the_names_line_and_the_text_follow_kdes_cell_less_one(cx: &mut TestAppContext) {
     let r = kde();
@@ -401,10 +402,21 @@ fn the_names_line_and_the_text_follow_kdes_cell_less_one(cx: &mut TestAppContext
                     "native-calendar-name-text-0"
                 },
             );
-            let half = 0.5 / scale;
+            // half a device pixel, and the rounding of f32 logical pixels
+            let half = 0.5 / scale + 1e-3;
+            // gpui lays the 1 less in whole device pixels, a half rounded
+            // toward zero (gpui 0.3.0 `taffy.rs`, its pre-layout metric
+            // snapping): 1 at 1.25 and at 1.5.
+            let device = scale;
+            let snapped = if device - device.trunc() == 0.5 {
+                device.trunc()
+            } else {
+                device.round()
+            };
+            let less = snapped / scale;
             let (want_x, want_y) = (
-                f32::from(cell.left()) + (f32::from(cell.size.width) - 1.0) / 2.0,
-                f32::from(cell.top()) + (f32::from(cell.size.height) - 1.0) / 2.0,
+                f32::from(cell.left()) + (f32::from(cell.size.width) - less) / 2.0,
+                f32::from(cell.top()) + (f32::from(cell.size.height) - less) / 2.0,
             );
             assert!(
                 (f32::from(text.center().x) - want_x).abs() <= half
