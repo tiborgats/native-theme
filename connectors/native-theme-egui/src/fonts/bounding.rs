@@ -48,6 +48,14 @@ impl Face {
 /// its fonts changed.
 static FACES: Mutex<Vec<Face>> = Mutex::new(Vec::new());
 
+/// Drops the kept faces epaint holds no more ([`FACES`]): at the start of every pass the
+/// connector's plugin runs, so that a face is not held after the fonts changed until a text is
+/// measured again, which may never come.
+pub(crate) fn release_dropped_faces() {
+    let mut faces = FACES.lock().unwrap_or_else(PoisonError::into_inner);
+    faces.retain(Face::in_use);
+}
+
 /// The face `data` holds, kept for measuring ([`FACES`]).
 fn kept(data: &FontData) -> Kept {
     let mut faces = FACES.lock().unwrap_or_else(PoisonError::into_inner);
@@ -223,6 +231,33 @@ mod runs {
         let other = FontData::from_owned(data.bytes().to_vec());
         drop(data);
         let _ = kept(&other);
+        assert!(bytes.upgrade().is_none(), "a face epaint dropped is kept");
+        Ok(())
+    }
+
+    /// A face whose bytes nothing holds but the kept face is dropped at the start of the next
+    /// pass the connector's plugin runs, though no text is measured again (review E minor 3).
+    #[test]
+    fn a_dropped_face_is_released_at_the_next_pass() -> Result<(), &'static str> {
+        let defs = FontDefinitions::default();
+        let name = defs
+            .families
+            .get(&egui::FontFamily::Proportional)
+            .and_then(|chain| chain.first())
+            .ok_or("no face")?;
+        let own = defs.font_data.get(name).ok_or("no face's data")?;
+        let data = FontData::from_owned(own.bytes().to_vec());
+        let _ = kept(&data).ok_or("the face is not measured in")?;
+        let bytes = Arc::downgrade(&data.font);
+        drop(data);
+        assert!(bytes.upgrade().is_some(), "kept until released");
+        let ctx = egui::Context::default();
+        ctx.add_plugin(crate::plugin::NativeThemePlugin::default());
+        for _ in 0..2 {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |_| {});
+            // no renderer takes the font atlas's texture here
+            out.textures_delta.clear();
+        }
         assert!(bytes.upgrade().is_none(), "a face epaint dropped is kept");
         Ok(())
     }

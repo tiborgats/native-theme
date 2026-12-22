@@ -909,6 +909,8 @@ impl egui::plugin::Plugin for NativeThemePlugin {
         let ctx = ui.ctx().clone();
         let live: Vec<egui::ViewportId> = ctx.input(|i| i.raw.viewports.keys().copied().collect());
         crate::shadow::next_pass(ctx.viewport_id(), &live);
+        // after `begin_pass`, which drops the fonts a change of them replaced
+        crate::fonts::release_dropped_faces();
         let Some(atlas) = ThemeAtlas::from_ctx(&ctx) else {
             return;
         };
