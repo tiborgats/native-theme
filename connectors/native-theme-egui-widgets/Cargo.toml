@@ -33,7 +33,9 @@ system-fonts   = ["native-theme-egui/system-fonts"]
 native         = ["native-theme-egui/native"]
 watch          = ["native-theme-egui/watch"]
 # With `tables` it also saves what a table keeps of its columns as egui_extras' `serde` saves
-# its widths, and turns that on.
+# its widths, and turns that on. Without `tables` nothing uses `dep:serde`, but a Cargo feature
+# cannot ask for two others; the crate is in the graph through `native-theme/serde` then, so
+# nothing more is built.
 serde          = ["native-theme-egui/serde", "dep:serde", "egui_extras?/serde"]
 toml           = ["native-theme-egui/toml"]
 # The 0.8.3 spec, E7: `table::Table`, a layer over egui_extras' table; off by default.
