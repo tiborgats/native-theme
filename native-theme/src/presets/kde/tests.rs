@@ -1178,7 +1178,8 @@ fn ui_at_points(points: f32) -> ResolvedTheme {
 /// max(ceil(`QFontMetricsF::height()`) + 2, 20), plain or editable, the float font height rounded
 /// up being the text line (K173); a
 /// plain one's frame is that less 2, drawn 1 inside it, which the field states by its line, its
-/// padding round the label's line and its least height; an editable one's frame is the whole
+/// padding round the label's line and its least height, and by its margin of 1 on every side
+/// (K250: the visible frame the widget less 1 at each side); an editable one's frame is the whole
 /// widget, `edit_height`.
 #[test]
 fn a_combo_box_grows_with_the_font_as_k254() -> TestResult {
@@ -1203,6 +1204,13 @@ fn a_combo_box_grows_with_the_font_as_k254() -> TestResult {
         let least = field.min_size[1].ok_or("the field states no least height")?;
         let frame = (2.0 * stroke + field.padding.top + line + field.padding.bottom).max(least);
         assert_eq!(frame, high - 2.0, "{points} pt: the plain frame");
+        assert_eq!(
+            field.margin,
+            Edges::all(1.0),
+            "{points} pt: the frame inside the box"
+        );
+        let height = field.margin.top + frame + field.margin.bottom;
+        assert_eq!(height, high, "{points} pt: the plain box");
         assert_eq!(
             combo_box.edit_height,
             Some(high),

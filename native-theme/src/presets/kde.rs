@@ -3381,6 +3381,15 @@ const DIALOG_BORDER_WIDTH: f32 = 1.0;
 // the label's text line give it at every size
 const COMBO_BOX_MIN_HEIGHT: f32 = 30.0;
 
+/// The room round a combo box's frame, on every side, inside its box.
+// `combo_box.field` margin: kde-more.md K250 (measured 2026-12-16 at scales 1, 1.25 and 2): a
+// plain box's and a `KColorCombo`'s visible frame is the widget less 1 at each side; K254 (measured
+// 2026-12-22 at 7 to 14 pt): its outline covers rows 1 to h - 2 of a widget h high, the shadow row
+// h - 1 in an active window (breezestyle.cpp `drawComboBoxComplexControl`; breezehelper.cpp
+// `renderButtonFrame`, breezehelper.h `shadowedRect` at breeze v6.8.4); an editable box's frame is
+// the whole widget (`combo_box.edit_height`)
+const COMBO_BOX_MARGIN: f32 = 1.0;
+
 /// What Qt adds to a combo box's text line before Breeze's floor and frame.
 // `combo_box.edit_height`: kde-more.md K254: `qMax(qCeil(QFontMetricsF(fm).height()), 14) + 2`, the
 // float font height rounded up being the text line (K173) (qcombobox.cpp
@@ -10453,6 +10462,7 @@ fn combo_box(
                 direction,
             )),
             PartProp::MinSize([Some(COMBO_BOX_MIN_WIDTH), Some(COMBO_BOX_MIN_HEIGHT)]),
+            PartProp::Margin(Edges::all(COMBO_BOX_MARGIN)),
             // kde-more.md K197 (measured, design run 8), K50 corrected: a combo box that is not
             // editable has no fade, its hover line at once both ways; the press and the open list
             // at once too: `drawComboBoxComplexControl` calls the widget state engine's
