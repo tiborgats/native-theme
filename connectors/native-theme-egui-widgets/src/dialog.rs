@@ -1123,7 +1123,9 @@ pub fn buttons(
                 _ => ButtonKind::Push,
             };
             let shown = ui.add(button.kind(kind));
-            width += shown.rect.width() + if n > 0 { gap } else { 0.0 };
+            // unwrapped, as a stacked row wraps its labels
+            let own = shown.intrinsic_size().unwrap_or(shown.rect.size()).x;
+            width += own + if n > 0 { gap } else { 0.0 };
             if shown.clicked() {
                 choice = Some(this);
             }

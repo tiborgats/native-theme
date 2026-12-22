@@ -285,6 +285,61 @@ fn buttons_without_room_stand_in_a_row_each() -> TestResult {
     Ok(())
 }
 
+/// A label wider than the window keeps the buttons in a row each, pass after pass: the row is
+/// measured unwrapped, though a label wraps where the buttons are stacked.
+#[test]
+fn a_label_wider_than_the_window_keeps_the_buttons_stacked() -> TestResult {
+    const NAMES: [&str; 2] = ["Wwwwwwwwwwwwww Wwwwwwwwwwwwww", "No"];
+    for preset in [Preset::KdeBreeze, Preset::Adwaita, Preset::Windows11] {
+        let ctx = installed(&NtTheme::preset(preset));
+        let time = Cell::new(0.0);
+        let frame = |width: f32| {
+            time.set(time.get() + 0.5);
+            let input = egui::RawInput {
+                time: Some(time.get()),
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(width, 600.0),
+                )),
+                focused: true,
+                ..Default::default()
+            };
+            pass(&ctx, input, |ui| {
+                let _ = Dialog::new(egui::Id::unique("long")).title("T").show(
+                    ui.ctx(),
+                    |ui| ui.label("x"),
+                    |ui| buttons(ui, NAMES[0], NAMES[1]),
+                );
+            })
+        };
+        let beside = |out: &egui::FullOutput| -> Result<bool, String> {
+            let nodes = &out.platform_output.accesskit_update;
+            let nodes = &nodes.as_ref().ok_or("no nodes")?.nodes;
+            let [a, b] = NAMES.map(|name| {
+                nodes
+                    .iter()
+                    .find(|(_, node)| node.label() == Some(name))
+                    .and_then(|(_, node)| node.bounds())
+                    .map(|bounds| (bounds.y0, bounds.y1))
+                    .ok_or(format!("no button {name:?}"))
+            });
+            let (a, b) = (a?, b?);
+            Ok(a.0 < b.1 && b.0 < a.1)
+        };
+        for width in (16..64).map(|n| n as f32 * 10.0) {
+            for _ in 0..6 {
+                let _ = frame(width);
+            }
+            let seen = (0..6)
+                .map(|_| beside(&frame(width)))
+                .collect::<Result<Vec<_>, _>>()?;
+            let steady = seen.iter().all(|b| *b == seen[0]);
+            assert!(steady, "{preset:?}, {width}: {seen:?}");
+        }
+    }
+    Ok(())
+}
+
 /// The close button is the same widget in the pass that measures: it keeps the focus.
 #[test]
 fn the_close_button_keeps_the_focus_while_measured() -> TestResult {
