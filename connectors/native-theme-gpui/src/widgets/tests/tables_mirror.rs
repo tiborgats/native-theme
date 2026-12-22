@@ -794,7 +794,8 @@ fn a_change_of_direction_keeps_widths_selection_and_sort(cx: &mut TestAppContext
 }
 
 /// The ruling's test 10 (K246): right to left a column the application
-/// pins at the start stands at the right, before and after scrolling.
+/// pins at the start stands at the right, before and after scrolling; the
+/// table opens at the first column that scrolls, which stands against it.
 #[gpui::test]
 fn right_to_left_a_column_pinned_at_the_start_stays_at_the_right(cx: &mut TestAppContext) {
     let held = Held::default();
@@ -806,7 +807,14 @@ fn right_to_left_a_column_pinned_at_the_start_stays_at_the_right(cx: &mut TestAp
     redraw(cx);
     let room_bounds = bounds(cx, ROOM);
     assert_eq!(head(cx, 0).right(), room_bounds.right(), "before scrolling");
+    assert_eq!(
+        head(cx, 1).right(),
+        head(cx, 0).left(),
+        "at opening column 1 against column 0"
+    );
     let state = state_of(&held);
+    let opened = cx.update(|_, cx| state.read(cx).horizontal_scroll_handle.offset().x);
+    assert!(opened < px(0.), "the table opened unscrolled");
     cx.update(|_, cx| {
         state
             .read(cx)

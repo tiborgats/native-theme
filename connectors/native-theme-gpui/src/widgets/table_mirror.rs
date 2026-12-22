@@ -372,7 +372,8 @@ impl<S: TableSource> TableMirror<S> {
     }
 
     /// The table's state: `TableState::new` over the mirror of `source`;
-    /// right to left scrolled to the application's first column.
+    /// right to left scrolled to the application's first column that is not
+    /// pinned.
     pub fn state(source: S, window: &mut Window, cx: &mut TableCx<'_, S>) -> TableState<Self> {
         let mirror = Self::new(source, cx);
         let mut state = TableState::new(mirror, window, cx);
@@ -593,7 +594,7 @@ impl<S: TableSource> TableMirror<S> {
 
     /// Reads the layout direction again and lays the columns in it, the
     /// selection, the widths and the sort kept; a direction changed scrolls
-    /// to the application's first column. The mirror runs it itself in the
+    /// to the application's first column that is not pinned. The mirror runs it itself in the
     /// frame after a change it was not told of.
     pub fn redirect(table: &mut TableState<Self>, window: &mut Window, cx: &mut TableCx<'_, S>) {
         let _ = window;
@@ -636,12 +637,17 @@ impl<S: TableSource> TableMirror<S> {
         cx.notify();
     }
 
-    /// Scrolls to the application's first column.
+    /// Scrolls to the application's first column that scrolls: one pinned
+    /// stays in view by itself (`TableState::scroll_to_col`), and the
+    /// columns next to it would stay out of view.
     fn scroll_to_start(table: &mut TableState<Self>, cx: &mut TableCx<'_, S>) {
         let mirror = table.delegate();
         let count = mirror.source.columns_count(cx);
-        if count > 0 {
-            let laid = mirror.mapped(0, count);
+        let pinned = table.col_fixed;
+        let first =
+            (0..count).find(|&col| !pinned || mirror.source.column(col, cx).fixed.is_none());
+        if let Some(first) = first {
+            let laid = mirror.mapped(first, count);
             table.scroll_to_col(laid, cx);
         }
     }
