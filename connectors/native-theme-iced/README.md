@@ -414,7 +414,9 @@ let controls: Column<'_, Message> = column![
   `list.header_align` and the sort arrow `marks.arrow` at the chevron's size
   and stroke, turned by `list.ascending_arrow_up` (none where unstated);
   the cells highlighted one by one, square, the grid in `list.grid_color`
-  where `list.grid_shown` (iced's own 1 px grid where unstated), the stripes
+  where `list.grid_shown` (iced's own 1 px grid where unstated), its line
+  at the last column's far edge where `list.grid_line_after_last_column`
+  (else between two columns alone, as iced's own table), the stripes
   where `list.alternate_rows`; `grid` and `stripes` set both. The headers
   stay above the cells, which scroll both ways, and follow their horizontal
   scroll; a click on a header (pressed and released on it) sends
@@ -425,7 +427,8 @@ let controls: Column<'_, Message> = column![
   the columns leave free goes to the `Fill` columns; where there are none
   it stays free, as a `QTableView`'s header and iced's own table leave it,
   unless `stretch_last(true)` gives it to the last column, as a
-  `QTreeView`'s header does. The rows then end at the last column, and the
+  `QTreeView`'s header does. The rows then end at the last column (a theme
+  stating `list.rows_end_at_last_column` `false` is `Unmapped`), and the
   headers' row beyond it is `list.header_rest`, the last section keeping
   its line; columns that fill the view end at its edge.
 - `TabBar`, `SideBar`, `List` and `Table` each have `enabled(false)`: every

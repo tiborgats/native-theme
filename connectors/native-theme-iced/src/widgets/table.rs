@@ -215,6 +215,10 @@ pub(crate) struct TableLook {
     pub(crate) grid_width: f32,
     /// `list.grid_color`.
     pub(crate) grid_color: Color,
+    /// Whether the grid has its line at the last column's far edge too:
+    /// `list.grid_line_after_last_column`, else as iced's own table, which
+    /// draws its lines between two columns alone.
+    pub(crate) line_after_last: bool,
     /// Whether rows alternate: `list.alternate_rows`, else none.
     pub(crate) stripes: bool,
     /// Each header state of [`header_states`].
@@ -259,9 +263,15 @@ pub(crate) struct TableLook {
 /// [`crate::Unmapped`] where the theme states the frame, a cell, a header
 /// or the frame's focus in a form iced cannot draw; at `marks.arrow` or
 /// `combo_box.chevron(NONE).size` where the theme states which way the
-/// sort arrow points and leaves its shape or its size unstated.
+/// sort arrow points and leaves its shape or its size unstated; at
+/// `list.rows_end_at_last_column` where it states rows that run across the
+/// view (`false`): the table's rows end at its last column (K256), as iced's
+/// own table's, which is as wide as its columns.
 pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> {
     let l = &r.list;
+    if l.rows_end_at_last_column == Some(false) {
+        return Err(Unmapped("list.rows_end_at_last_column"));
+    }
     let always = asked(enabled);
     let q = |flags: WidgetState| table_query(flags, false);
     let (frame_homes, header_homes) = if enabled {
@@ -387,6 +397,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
             ICED_TABLE_SEPARATOR
         },
         grid_color: crate::to_color(grid_color),
+        line_after_last: l.grid_line_after_last_column.unwrap_or(false),
         stripes: l.alternate_rows.unwrap_or(false),
         headers,
         header_fades: FadedPart::of(
@@ -635,7 +646,10 @@ where
 /// The grid, where `list.grid_shown` (else, as iced's own table, shown;
 /// [`Table::grid`] sets it), is each cell's last column and last row in
 /// `list.grid_color`, `separator.thickness` wide where the theme states
-/// whether it is shown, else iced's 1 px. Every second row is striped where
+/// whether it is shown, else iced's 1 px; the last column's cells have
+/// their far line where `list.grid_line_after_last_column` (kde-breeze,
+/// K256), else, as iced's own table, the lines stand between two columns
+/// alone. Every second row is striped where
 /// `list.alternate_rows` (else none; [`Table::stripes`] sets it). The width
 /// the columns leave free goes to the `Fill` columns; where there are none
 /// it is left free, as a `QTableView` leaves it (its header does not
@@ -644,7 +658,8 @@ where
 /// keeps, where qtreeview.cpp `QTreeViewPrivate::initialize` sets it true,
 /// at qtbase v6.12.1) and iced's own table does; [`Table::stretch_last`]
 /// gives it to the last column. Each row then ends at the last column, the
-/// view beside it the frame's fill, and the headers' row beyond the last
+/// view beside it the frame's fill (`list.rows_end_at_last_column`; a theme
+/// that states `false` is `Unmapped`), and the headers' row beyond the last
 /// section is `list.header_rest`, the resting header's fill and stroke
 /// where it states none, the last section keeping its trailing line
 /// (K256, K227). From right to left the columns are mirrored, the first
@@ -682,8 +697,9 @@ where
     /// # Errors
     ///
     /// [`crate::Unmapped`] where the theme states the frame, a header, a row
-    /// or the scroll bar in a form iced cannot draw, or which way the sort
-    /// arrow points and not its shape or its size.
+    /// or the scroll bar in a form iced cannot draw, which way the sort
+    /// arrow points and not its shape or its size, or rows that run across
+    /// the view (`list.rows_end_at_last_column` `false`).
     pub fn new(
         r: &ResolvedTheme,
         columns: Vec<Column<'a, Message, Renderer>>,
@@ -1995,6 +2011,7 @@ where
             let shown = node.bounds().intersection(&clip).is_some();
             let alternate = self.stripes && r % 2 == 1;
             let mut cells = row.iter();
+            let last = node.children().count().saturating_sub(1);
             for (c, column) in node.children().enumerate() {
                 let content = cells.next().and_then(|cell| Some((cell, children.next()?)));
                 if !shown {
@@ -2046,13 +2063,14 @@ where
                     } else {
                         cell.x + cell.width - line
                     };
-                    for bounds in [
-                        Rectangle::new(Point::new(side, cell.y), Size::new(line, cell.height)),
-                        Rectangle::new(
-                            Point::new(cell.x, cell.y + cell.height - line),
-                            Size::new(cell.width, line),
-                        ),
-                    ] {
+                    let far = (c != last || look.line_after_last).then(|| {
+                        Rectangle::new(Point::new(side, cell.y), Size::new(line, cell.height))
+                    });
+                    let bottom = Rectangle::new(
+                        Point::new(cell.x, cell.y + cell.height - line),
+                        Size::new(cell.width, line),
+                    );
+                    for bounds in far.into_iter().chain([bottom]) {
                         fill_inside(
                             renderer,
                             bounds,

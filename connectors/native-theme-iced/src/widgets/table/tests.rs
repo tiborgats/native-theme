@@ -1475,6 +1475,65 @@ fn rows_and_grid_end_at_the_columns_both_ways() -> TestResult {
     Ok(())
 }
 
+/// `list.grid_line_after_last_column`: kde-breeze states it (K256), and the
+/// last column's cells have the grid's line at their far edge, as every
+/// other column's; where a theme leaves it unstated (adwaita), the lines
+/// stand between two columns alone, as iced's own table's, the last
+/// column's far edge the row's fill; both ways. A theme stating rows that
+/// run across the view (`list.rows_end_at_last_column` `false`) is
+/// `Unmapped`.
+#[test]
+fn the_last_columns_far_line_is_the_themes() -> TestResult {
+    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
+        let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
+        let stated = (preset == Preset::KdeBreeze).then_some(true);
+        assert_eq!(r.list.grid_line_after_last_column, stated, "{preset:?}");
+        assert_eq!(r.list.rows_end_at_last_column, stated, "{preset:?}");
+    }
+    for (direction, after_last) in [
+        (Direction::Ltr, Some(true)),
+        (Direction::Rtl, Some(true)),
+        (Direction::Ltr, None),
+        (Direction::Rtl, None),
+    ] {
+        let mut r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        r.list.grid_line_after_last_column = after_last;
+        let spec = Spec {
+            widths: vec![Length::Shrink; 3],
+            sorts: vec![None; 3],
+            ..Spec::default()
+        };
+        let (mut window, _) = table_of(&r, spec)?;
+        let (_, _, rows) = nodes(&window);
+        let grid = crate::to_color(r.list.grid_color);
+        let inside = fill(&r.list.container(q(WidgetState::NONE)))?;
+        let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+        let row = rows.first().ok_or("no rows")?;
+        let rtl = direction == Direction::Rtl;
+        for (c, cell) in row.iter().enumerate() {
+            let far = if rtl {
+                cell.x
+            } else {
+                cell.x + cell.width - 1.0
+            };
+            let lined = c + 1 < row.len() || after_last == Some(true);
+            let want = if lined { grid } else { inside };
+            assert!(
+                near(px(&window, &shot, far, cell.center_y()), want, 2.0),
+                "{direction:?}, {after_last:?}: column {c}'s far edge, lined {lined}"
+            );
+        }
+    }
+    let mut r = kde();
+    r.list.rows_end_at_last_column = Some(false);
+    assert_eq!(
+        table_look(&r, true).err(),
+        Some(Unmapped("list.rows_end_at_last_column"))
+    );
+    Ok(())
+}
+
 /// The headers' rest does not hang on how much of the table is shown: a
 /// kde-breeze table whose shown part ends on its last section's trailing
 /// pixel, as where an outer scrollable's edge falls there, still draws that
