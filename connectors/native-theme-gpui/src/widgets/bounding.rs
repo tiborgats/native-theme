@@ -89,13 +89,15 @@ pub(super) fn natural_width(
         return None;
     }
     let face = face(family, weight, style)?;
-    let glyphs = shaped(&face, text)?;
-    // White space as `char::is_whitespace` counts it, until the core's
-    // `fonts::qt_is_space`, Qt's own count, lands (core round 9).
-    let ends_in_white_space = text.chars().next_back().is_some_and(char::is_whitespace);
-    let width = face
-        .width
-        .qt_natural_width(size_px, scale, glyphs, ends_in_white_space)?;
+    let language = native_theme::fonts::qt_shaping_language().parse().ok()?;
+    let glyphs = clustered(&face, text, language)?;
+    let last = text_end(text, &glyphs);
+    let width = face.width.qt_natural_width(
+        size_px,
+        scale,
+        glyphs.into_iter().map(|(glyph, _)| glyph),
+        last,
+    )?;
     // a text's width in pixels lies far inside f32's exact integers
     #[allow(clippy::cast_precision_loss)]
     Some(width as f32)
@@ -134,6 +136,40 @@ fn shaped(face: &Kept, text: &str) -> Option<Vec<ShapedGlyph>> {
 
 /// [`shaped`] in `language`.
 fn shaped_in(face: &Kept, text: &str, language: harfrust::Language) -> Option<Vec<ShapedGlyph>> {
+    Some(
+        clustered(face, text, language)?
+            .into_iter()
+            .map(|(glyph, _)| glyph)
+            .collect(),
+    )
+}
+
+/// How `text` ends, as the core's `qt_natural_width` takes it (kde-more.md
+/// K263), its `glyphs` shaped with their clusters ([`clustered`]): the first
+/// character of the last glyph's cluster where that cluster is one glyph or
+/// starts with white space as Qt counts it (`fonts::qt_is_space`). `None`
+/// where it is neither, and where the text's own last character joins the
+/// one before it, as Qt reads it from the text (`fonts::qt_text_end`).
+fn text_end(text: &str, glyphs: &[(ShapedGlyph, u32)]) -> Option<char> {
+    native_theme::fonts::qt_text_end(text)?;
+    let &(_, cluster) = glyphs.last()?;
+    let first = text.get(usize::try_from(cluster).ok()?..)?.chars().next()?;
+    let alone = glyphs
+        .iter()
+        .rev()
+        .take_while(|(_, c)| *c == cluster)
+        .count()
+        == 1;
+    (alone || native_theme::fonts::qt_is_space(first)).then_some(first)
+}
+
+/// [`shaped_in`], each glyph with its cluster, the byte offset in `text` of
+/// the first character it was shaped from.
+fn clustered(
+    face: &Kept,
+    text: &str,
+    language: harfrust::Language,
+) -> Option<Vec<(ShapedGlyph, u32)>> {
     let font = FontRef::from_index(&face.data, face.index).ok()?;
     let shaper = face.shaping.shaper(&font).build();
     let mut buffer = UnicodeBuffer::new();
@@ -147,11 +183,12 @@ fn shaped_in(face: &Kept, text: &str, language: harfrust::Language) -> Option<Ve
         .iter()
         .zip(shaped.glyph_positions())
         .map(|(info, position)| {
-            Some(ShapedGlyph {
+            let glyph = ShapedGlyph {
                 glyph_id: u16::try_from(info.glyph_id).ok()?,
                 x_advance: position.x_advance,
                 x_offset: position.x_offset,
-            })
+            };
+            Some((glyph, info.cluster))
         })
         .collect()
 }
@@ -233,6 +270,52 @@ fn one_run(text: &str) -> bool {
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
+
+    /// How a text ends (K263): the first character of its last cluster where
+    /// that cluster is one glyph ("ffi" shaped to one glyph from its "f") or
+    /// starts with white space as Qt counts it (a space, not a no-break
+    /// space), else none; none for no text, a text whose last cluster is two
+    /// glyphs, and one ending in a combining mark or U+200D, whatever the
+    /// shaper made of it.
+    #[test]
+    fn a_text_ends_in_its_last_clusters_first_character() {
+        let glyph = |glyph_id: u16, cluster: u32| {
+            let glyph = ShapedGlyph {
+                glyph_id,
+                x_advance: 600,
+                x_offset: 0,
+            };
+            (glyph, cluster)
+        };
+        assert_eq!(
+            text_end(
+                "Wolf",
+                &[glyph(1, 0), glyph(2, 1), glyph(3, 2), glyph(4, 3)]
+            ),
+            Some('f')
+        );
+        assert_eq!(text_end("ffi", &[glyph(5, 0)]), Some('f'));
+        assert_eq!(text_end("a ", &[glyph(1, 0), glyph(9, 1)]), Some(' '));
+        assert_eq!(
+            text_end("a \u{301}", &[glyph(1, 0), glyph(9, 1), glyph(10, 1)]),
+            None
+        );
+        assert_eq!(
+            text_end("ab", &[glyph(1, 0), glyph(2, 1), glyph(3, 1)]),
+            None
+        );
+        assert_eq!(
+            text_end("a\u{a0}", &[glyph(1, 0), glyph(9, 1), glyph(10, 1)]),
+            None
+        );
+        assert_eq!(
+            text_end("a\u{3000}", &[glyph(1, 0), glyph(9, 1), glyph(10, 1)]),
+            Some('\u{3000}')
+        );
+        assert_eq!(text_end("e\u{301}", &[glyph(6, 0)]), None);
+        assert_eq!(text_end("e\u{200d}", &[glyph(6, 0)]), None);
+        assert_eq!(text_end("", &[]), None);
+    }
 
     /// Text K251 did not measure is refused before any face is read: more
     /// than one script, a right-to-left character, a bidi control. One
