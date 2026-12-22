@@ -3212,6 +3212,13 @@ const TOOLBAR_BUTTON_MARGIN: f32 = 1.0;
 // 4 px from the line to the 22 px icon (`docs/evidence/breeze-offscreen/2026-12-15/widgets_light.png`)
 const TOOLBAR_BUTTON_PADDING: f32 = 4.0;
 
+/// The room a text-only toolbar button keeps beside its label, in advances
+/// of the space.
+// `toolbar.button_label_spaces`: kde-more.md K258: `QToolButton::sizeHint` adds
+// 2 x `QFontMetrics::horizontalAdvance(u' ')` to a text-only label's natural width
+// (qtoolbutton.cpp `QToolButton::sizeHint` at qtbase v6.12.1; measured, 8100 of 8100 auto-raised)
+const TOOLBAR_BUTTON_LABEL_SPACES: f32 = 2.0;
+
 /// A hovered toolbar button's fill.
 // `toolbar.button_hover_background`: platform-facts.md (§2.13): a hovered flat button's fill is
 // alphaColor(Highlight, 0), nothing (breezehelper.cpp:688-691 at breeze f0b1d75); its hover
@@ -9838,6 +9845,7 @@ fn toolbar(
     // v6.33.0). Kirigami's tool buttons do take the focus (qquickabstractbutton.cpp at qtdeclarative
     // v6.12.1): the toolkits differ, the preset follows Qt Widgets (S §3.1).
     toolbar.button_takes_focus = Some(false);
+    toolbar.button_label_spaces = Some(TOOLBAR_BUTTON_LABEL_SPACES);
     toolbar
 }
 

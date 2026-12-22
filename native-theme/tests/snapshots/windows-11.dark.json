@@ -2456,6 +2456,7 @@
     "origin": "native",
     "item_gap": 0.0,
     "button_takes_focus": null,
+    "button_label_spaces": null,
     "bar": {
       "base": {
         "fill": "#202020",

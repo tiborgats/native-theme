@@ -877,8 +877,9 @@ const LENGTHS: [&str; 64] = [
 /// (`Timing::Steps`), a timing curve's control points
 /// (`Timing::CubicBezier`, in its square of one by one), a share of a
 /// colour's alpha or of its brightest channel, a width in advances of the
-/// body font's "x" (`calendar.year_field_chars`).
-const UNITLESS: [&str; 16] = [
+/// body font's "x" (`calendar.year_field_chars`) or of a label font's space
+/// (`toolbar.button_label_spaces`).
+const UNITLESS: [&str; 17] = [
     "cubic_bezier",
     "opacity",
     "disabled_opacity",
@@ -895,6 +896,7 @@ const UNITLESS: [&str; 16] = [
     "checked_fill_alpha",
     "dark_text_above",
     "year_field_chars",
+    "button_label_spaces",
 ];
 
 /// The unit a number at `segments` is shown in, by its property's kind: `ms`

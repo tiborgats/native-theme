@@ -1347,7 +1347,11 @@ widget_patch! {
             separator: PartPatch,
         }
         set {}
-        opt { item_gap: f32 => size, button_takes_focus: bool => none }
+        opt {
+            item_gap: f32 => size,
+            button_takes_focus: bool => none,
+            button_label_spaces: f32 => size,
+        }
     }
 }
 

@@ -18,6 +18,15 @@ pub struct ToolbarWidget {
     /// Whether a button takes the keyboard focus (is a Tab stop); `None`
     /// where no source states it.
     pub button_takes_focus: Option<bool>,
+    /// The room a text-only button keeps beside its label, in advances of
+    /// its label font's space, each rounded to a whole pixel, halves up: the
+    /// button's content is its label's width and this room, inside the
+    /// button's padding, line and margin. Under KDE the label's width is its
+    /// natural width (`fonts::qt_natural_width`) and the space's advance
+    /// `fonts::qt_space_advance` (feature `text-width`); a connector without
+    /// that face's reading takes its toolkit's own advance of the space.
+    /// `None` where no source states it (the label's width alone).
+    pub button_label_spaces: Option<f32>,
     pub(crate) bar: PartRules,
     pub(crate) button: PartRules,
     pub(crate) button_label: TextRules,
@@ -56,6 +65,7 @@ impl ToolbarWidget {
             origin,
             item_gap,
             button_takes_focus: None,
+            button_label_spaces: None,
             bar,
             button,
             button_label,

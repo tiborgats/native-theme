@@ -1242,6 +1242,7 @@ icon_room = 3.0
 
 [widgets.toolbar]
 button_takes_focus = true
+button_label_spaces = 3.0
 
 [widgets.combo_box]
 text_end_room = 33.0
@@ -1483,6 +1484,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
         ))
     );
     assert_eq!(resolved.toolbar.button_takes_focus, Some(true));
+    assert_eq!(resolved.toolbar.button_label_spaces, Some(3.0));
     assert_eq!(
         resolved.combo_box.row_padding,
         Some(Edges::new(2.0, 6.0, 2.0, 6.0))
@@ -1668,6 +1670,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(list.header_align);
     differs_from_base!(combo_box.swatch);
     differs_from_base!(toolbar.button_takes_focus);
+    differs_from_base!(toolbar.button_label_spaces);
     differs_from_base!(combo_box.row_padding);
     differs_from_base!(combo_box.max_rows);
     differs_from_base!(segmented_control.segment_gap);
@@ -1889,6 +1892,10 @@ fn the_new_keys_are_checked() -> TestResult {
         (
             "[widgets.combo_box]\ntext_end_room = -30.0",
             "widgets.combo_box.text_end_room",
+        ),
+        (
+            "[widgets.toolbar]\nbutton_label_spaces = -2.0",
+            "widgets.toolbar.button_label_spaces",
         ),
         (
             "[widgets.combo_box]\nedit_arrow_inset = -2.0",

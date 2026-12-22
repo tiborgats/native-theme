@@ -1949,6 +1949,44 @@ fn a_text_only_tab_is_its_label_s_natural_width_and_padding_or_80() {
     }
 }
 
+/// kde-more.md K258 (measured): a text-only auto-raised tool button is W + 2s
+/// + 12 wide, W its label's natural width and s the space's advance rounded
+/// (`fonts::qt_space_advance`), the same at scales 1, 1.25 and 2; the toolbar
+/// button states it by two spaces of room and 6 a side round its content (the
+/// margin 1, the resting line 1, the padding 4). The measured labels as the
+/// tab's above, with s 2 at 7 pt, 3 at 10 pt, 5 at 14 pt.
+#[test]
+fn a_text_only_toolbar_button_is_its_label_two_spaces_and_6_a_side() {
+    let measured = [
+        (20.0, 2.0, 36.0),
+        (27.0, 3.0, 45.0),
+        (39.0, 5.0, 61.0),
+        (31.0, 2.0, 47.0),
+        (45.0, 3.0, 63.0),
+        (66.0, 5.0, 88.0),
+        (92.0, 2.0, 108.0),
+        (133.0, 3.0, 151.0),
+        (195.0, 5.0, 217.0),
+    ];
+    for theme in both_schemes() {
+        let spaces = theme.toolbar.button_label_spaces.expect("a room");
+        assert_eq!(spaces, 2.0);
+        let button = theme.toolbar.button(WidgetState::NONE);
+        let Stroke::Uniform { width: line, .. } = button.stroke else {
+            panic!("a uniform resting line: {:?}", button.stroke);
+        };
+        let side = |left: bool| {
+            let pick = |edges: Edges| if left { edges.left } else { edges.right };
+            pick(button.margin) + line + pick(button.padding)
+        };
+        assert_eq!((side(true), side(false)), (6.0, 6.0));
+        for (label, space, width) in measured {
+            let content = label + spaces * space;
+            assert_eq!(content + side(true) + side(false), width, "W {label}");
+        }
+    }
+}
+
 /// kde-more.md K173, K174: every text part of every widget that states a
 /// size states a line height, a whole number of logical pixels, in both
 /// schemes and at text scale 2.

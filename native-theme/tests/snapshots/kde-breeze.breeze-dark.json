@@ -4971,6 +4971,7 @@
     "origin": "native",
     "item_gap": 0.0,
     "button_takes_focus": false,
+    "button_label_spaces": 2.0,
     "bar": {
       "base": {
         "fill": "#232629",
