@@ -1835,7 +1835,7 @@ fn list_page(list: &ListState<SampleListDelegate>, rows: usize) -> usize {
     let high = content / count;
     let (mut whole, mut used) = (0, high);
     while whole < rows && used <= view {
-        whole += 1;
+        whole = whole.saturating_add(1);
         used += high;
     }
     whole.max(1)
