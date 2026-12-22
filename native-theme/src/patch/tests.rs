@@ -1869,7 +1869,8 @@ fn a_placeholder_s_offsets_follow_its_field_s_text_family() -> Result<(), String
     let mono = base.typography.monospace.family.clone();
     assert_ne!(mono, base.typography.body.family);
     type Field = fn(&ResolvedTheme) -> &InputWidget;
-    let fields: [(fn(InputRule) -> ThemePatch, Field); 2] = [
+    type Patch = fn(InputRule) -> ThemePatch;
+    let fields: [(Patch, Field); 2] = [
         (|rule| ThemePatch::new().input(rule), |theme| &theme.input),
         (
             |rule| {
