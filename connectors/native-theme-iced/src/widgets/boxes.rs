@@ -207,7 +207,10 @@ where
 /// # Errors
 ///
 /// [`crate::Unmapped`] where the theme states the flat button in a form it
-/// cannot draw ([`Button::icon_only`]).
+/// cannot draw ([`Button::icon_only`]), and
+/// [`crate::Unmapped`]`("context.display_scale")` where the display's scale
+/// takes the icon size out of the whole pixels 1 to 65535 an icon is looked
+/// up at.
 pub fn close_button<'a, Message, Renderer>(
     r: &ResolvedTheme,
     on_press: Message,
@@ -230,7 +233,7 @@ where
     Message: Clone + 'a,
     Renderer: svg::Renderer + image::Renderer<Handle = image::Handle> + 'a,
 {
-    let size = crate::icons::on_display(r, kind.icon_size(r));
+    let size = crate::icons::on_display(r, kind.icon_size(r))?;
     let named = |name| crate::icons::named_icon_to_svg_handle(r, name, size);
     let (handle, over) = match (named("window-close-symbolic"), named("window-close")) {
         (Some(at_rest), Some(over)) => (at_rest, Some(Icon::in_own_colors(over))),

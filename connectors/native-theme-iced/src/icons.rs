@@ -236,14 +236,22 @@ pub(crate) fn asked_size(icon: &native_theme::IconStyle) -> Option<u32> {
 /// shown, not another one scaled; where `r` tells no scale, at scale 1, as
 /// [`crate::window_scale`] draws a window without one. `None`, the loader's
 /// own, where `size` is.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`]`("context.display_scale")` where the scale takes
+/// `size` out of the whole pixels 1 to 65535 an icon is looked up at.
 #[cfg(feature = "widgets")]
-pub(crate) fn on_display(r: &ResolvedTheme, size: Option<u32>) -> Option<u32> {
-    let Some(scale) = r.context.display_scale else {
-        return size;
+pub(crate) fn on_display(r: &ResolvedTheme, size: Option<u32>) -> crate::Mapped<Option<u32>> {
+    let (Some(scale), Some(size)) = (r.context.display_scale, size) else {
+        return Ok(size);
     };
-    size.map(|size| (f64::from(size) * f64::from(scale)).round())
-        .filter(|size| size.is_finite() && *size >= 1.0 && *size <= f64::from(u16::MAX))
-        .map(|size| size as u32)
+    let scaled = (f64::from(size) * f64::from(scale)).round();
+    if scaled.is_finite() && (1.0..=f64::from(u16::MAX)).contains(&scaled) {
+        Ok(Some(scaled as u32))
+    } else {
+        Err(crate::Unmapped("context.display_scale"))
+    }
 }
 
 /// The icon of `role` as [`role_icon_to_svg_handle`] loads it in the theme

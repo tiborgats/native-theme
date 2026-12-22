@@ -179,13 +179,15 @@ pub(crate) fn dialog_look(r: &ResolvedTheme) -> Mapped<DialogLook> {
 ///
 /// # Errors
 ///
-/// None now; the [`Mapped`] is that of the crate's other icons.
+/// [`crate::Unmapped`]`("context.display_scale")` where the display's scale
+/// takes the icon size out of the whole pixels 1 to 65535 an icon is looked
+/// up at.
 pub fn dialog_button_icon(r: &ResolvedTheme, accept: bool) -> Mapped<Option<svg::Handle>> {
     if r.dialog.button_icons != Some(true) || r.icons.set != IconSet::Freedesktop {
         return Ok(None);
     }
     let name = if accept { "dialog-ok" } else { "dialog-cancel" };
-    let size = crate::icons::on_display(r, ButtonKind::Plain.icon_size(r));
+    let size = crate::icons::on_display(r, ButtonKind::Plain.icon_size(r))?;
     Ok(crate::icons::named_icon_to_svg_handle(r, name, size))
 }
 

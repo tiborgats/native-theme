@@ -378,3 +378,33 @@ fn the_close_and_dialog_icons_are_looked_up_at_the_displays_pixels() -> TestResu
     })?;
     Ok(())
 }
+
+/// An icon size the display's scale takes out of the whole pixels 1 to
+/// 65535 is reported as `context.display_scale`, not dropped to the
+/// loader's own size: 16 at scale 0.02 (0.32) and at 5000 (80000); 16 at
+/// 0.05 is 0.8, which rounds to 1, the least size there is. The close
+/// button and the dialog buttons' icon report it too.
+#[test]
+fn an_icon_size_the_scale_takes_out_of_range_is_reported() -> TestResult {
+    let theme = |scale: f32| {
+        Model::preset(Preset::KdeBreeze).resolve(&ThemeContext::light().with_display_scale(scale))
+    };
+    let unmapped = Err(crate::Unmapped("context.display_scale"));
+    assert_eq!(
+        crate::icons::on_display(&theme(0.05), Some(16)),
+        Ok(Some(1))
+    );
+    for scale in [0.02, 5000.0] {
+        let r = theme(scale);
+        assert_eq!(crate::icons::on_display(&r, Some(16)), unmapped, "{scale}");
+        assert_eq!(crate::icons::on_display(&r, None), Ok(None), "{scale}");
+    }
+    let r = theme(0.001);
+    let close: Mapped<Option<El<'_>>> = close_button(&r, ());
+    assert_eq!(close.err(), unmapped.err());
+    assert_eq!(
+        crate::widgets::dialog_button_icon(&r, true).err(),
+        unmapped.err()
+    );
+    Ok(())
+}
