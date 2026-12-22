@@ -4855,6 +4855,11 @@ verdict  = "unmappable"
 sub_tag  = "egui-limited"
 upstream = "egui: one TextEdit style for the single- and the multi-line field; the 0.8.0 build draws egui's multi-line TextEdit from the input's homes and reads no text_area home (mapping::build)"
 
+["text_area.text(NONE).line_height"]
+verdict   = "derived"
+tested_by = "T18(b)"
+note      = "a home of the 0.8.0 model alone: the text area's own line box, in logical pixels, which text_area_line lays a Ui's text at in place of the single-line field's (input.text(NONE).line_height) that a Role::Input scope lays it at; Qt lays a QPlainTextEdit's blocks at the text line (kde-more.md K174)"
+
 ["text_area.text(NONE).size_px"]
 leaf    = "input.font.size"
 verdict  = "unmappable"

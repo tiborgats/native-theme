@@ -11,10 +11,10 @@ One row per 0.8.0 home (spec §5, §13.1), grouped by the home's first segment; 
 | Foundation (`colors`, `typography`, `layout`, `focus_ring`, `icons`, `caret`, `timings`, `motion_tokens`, `marks`) | 93 | 20 | 3 | 51 | 19 |
 | Surfaces (window, dialog, popover, card, group box, tooltip, menu, menu bar) | 188 | 8 | 73 | 47 | 60 |
 | Buttons (button, link, switch, checkbox, radio, segmented control) | 275 | 17 | 136 | 46 | 76 |
-| Inputs (input, text area, combo box, list) | 164 | 3 | 79 | 46 | 36 |
+| Inputs (input, text area, combo box, list) | 165 | 3 | 79 | 47 | 36 |
 | Indicators (scrollbar, slider, progress bar, splitter, separator, spinner) | 116 | 5 | 20 | 27 | 64 |
 | Chrome (tab, sidebar, toolbar, status bar, expander) | 162 | 0 | 85 | 38 | 39 |
-| **TOTAL** | **998** | **53** | **396** | **255** | **294** |
+| **TOTAL** | **999** | **53** | **396** | **256** | **294** |
 
 UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 193.
 
@@ -756,6 +756,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 1
 | `text_area.text(NONE).color` | `input.font.color` | UNMAPPABLE |  | `egui-limited`: egui: one TextEdit style for the single- and the multi-line field; the 0.8.0 build draws egui's multi-line TextEdit from the input's homes and reads no text_area home (mapping::build) |
 | `text_area.text(NONE).defined_size` | `input.font.defined_size` | UNMAPPABLE |  | `egui-limited`: egui: a stated-size unit beside FontId::size (§5.1) |
 | `text_area.text(NONE).family` | `input.font.family` | UNMAPPABLE |  | `egui-limited`: egui: one TextEdit style for the single- and the multi-line field; the 0.8.0 build draws egui's multi-line TextEdit from the input's homes and reads no text_area home (mapping::build) |
+| `text_area.text(NONE).line_height` | — (a home of the 0.8.0 model alone) | DERIVED | → T18(b) | a home of the 0.8.0 model alone: the text area's own line box, in logical pixels, which text_area_line lays a Ui's text at in place of the single-line field's (input.text(NONE).line_height) that a Role::Input scope lays it at; Qt lays a QPlainTextEdit's blocks at the text line (kde-more.md K174) |
 | `text_area.text(NONE).size_px` | `input.font.size` | UNMAPPABLE |  | `egui-limited`: egui: one TextEdit style for the single- and the multi-line field; the 0.8.0 build draws egui's multi-line TextEdit from the input's homes and reads no text_area home (mapping::build) |
 | `text_area.text(NONE).style` | `input.font.style` | UNMAPPABLE |  | `egui-limited`: egui: one TextEdit style for the single- and the multi-line field; the 0.8.0 build draws egui's multi-line TextEdit from the input's homes and reads no text_area home (mapping::build) |
 | `text_area.text(NONE).weight` | `input.font.weight` | UNMAPPABLE |  | `egui-limited`: egui: one TextEdit style for the single- and the multi-line field; the 0.8.0 build draws egui's multi-line TextEdit from the input's homes and reads no text_area home (mapping::build) |

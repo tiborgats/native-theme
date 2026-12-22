@@ -2824,6 +2824,52 @@ mod t18_accessors {
         Ok(())
     }
 
+    /// T18 (b), the multi-line field's line: in a `Role::Input` scope, which lays text at the
+    /// single-line field's line, `text_area_line` sets `extra_text_line_spacing` to
+    /// `text_area.text(NONE).line_height` less epaint's row of the scope's Body font, floored at
+    /// 0, where the theme states that line, and leaves the scope's where it states none; each
+    /// case on some preset.
+    #[test]
+    fn t18_b_text_area_line_is_the_text_areas() -> TestResult {
+        let (mut stated, mut unstated) = (0, 0);
+        for &preset in Preset::ALL {
+            let theme = Theme::preset(preset);
+            let [t, ..] = schemes(&theme);
+            let line = t.text_area.text(WidgetState::NONE);
+            let ctx = egui::Context::default();
+            theme_atlas(&theme)?.install(&ctx);
+            let mut got = None;
+            let _ = pass(&ctx, egui::RawInput::default(), |ui| {
+                ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
+                    let scope = ui.spacing().extra_text_line_spacing;
+                    let font = egui::TextStyle::Body.resolve(ui.style());
+                    let row = ui.ctx().fonts_mut(|f| f.row_height(&font));
+                    let done = crate::text_area_line(ui, &t);
+                    got = Some((scope, row, done, ui.spacing().extra_text_line_spacing));
+                });
+            });
+            let (scope, row, done, spacing) = got.ok_or("the pass ran")?;
+            done?;
+            if line.stated.contains(TextStated::LINE_HEIGHT) {
+                stated += 1;
+                assert_eq!(
+                    spacing,
+                    (line.line_height - row).max(0.0),
+                    "{preset:?}: line {}, row {row}",
+                    line.line_height
+                );
+            } else {
+                unstated += 1;
+                assert_eq!(spacing, scope, "{preset:?}: the scope's line");
+            }
+        }
+        assert!(
+            stated > 0 && unstated > 0,
+            "stated {stated}, unstated {unstated}: the test proves nothing"
+        );
+        Ok(())
+    }
+
     /// T18 (b): a stated side is the side plus the border's line width; `None` and `NaN` take
     /// the «input» cell's `spacing.button_padding` component as egui narrows it to a `Margin`,
     /// the padding egui's own `TextEdit` frame takes in that scope

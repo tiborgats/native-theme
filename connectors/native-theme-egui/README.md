@@ -369,7 +369,8 @@ fn form(ui: &mut egui::Ui, t: &ResolvedTheme, name: &mut String) {
 ```
 
 Free functions at the crate root expose tokens that don't fit in `egui::Style`:
-`input_frame` / `input_margin` / `text_area_frame` / `text_area_margin`,
+`input_frame` / `input_margin` / `text_area_frame` / `text_area_margin` /
+`text_area_line`,
 `expander_icon`, `text_role_font` / `text_role_line_height` /
 `text_role_weight`, `window_title_bar_font` / `window_title_bar_text_color`,
 `dialog_button_order`, `list_header_height` / `list_header_font` /
@@ -390,7 +391,12 @@ the theme states one on, over a box the application frames itself. A text
 field's line on some sides only is such a stroke: `input_frame` and
 `text_area_frame` then give a frame with no stroke, its margin holding each
 side's line, and the
-application paints the lines of the field's state over it. A line lies inside
+application paints the lines of the field's state over it. A `Role::Input`
+scope lays text at the single-line field's line (`input.text(NONE).line_height`,
+kde-breeze's font height, as Qt lays a line edit's text); call
+`text_area_line(ui, theme)` in a text area's scope, before its
+`TextEdit::multiline`, so that its lines are `text_area.text(NONE).line_height`
+apart, the text line Qt lays a plain text edit's blocks at. A line lies inside
 its box whatever its `StrokeAlign`, which says where the fill ends under it:
 `fill_insets_of` gives how far in, side by side, for a box the application
 fills itself. A side panel's

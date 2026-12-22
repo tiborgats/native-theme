@@ -75,6 +75,50 @@ fn a_text_field_is_qts_height_at_every_size() -> TestResult {
     Ok(())
 }
 
+/// A text area in a `Role::Input` scope, laid at its own line by
+/// `native_theme_egui::text_area_line`, has its lines `text_area.text(NONE).line_height` apart,
+/// the text line Qt lays a `QPlainTextEdit`'s blocks at (kde-more.md K174), not the single-line
+/// field's font height the scope lays text at, a pixel less at 10.5, 11 and 13.5 pt.
+#[test]
+fn a_text_areas_lines_are_its_own_line_apart() -> TestResult {
+    let mut wrong = Vec::new();
+    for points in [10.5, 11.0, 13.5] {
+        let theme = breeze(points);
+        let r = light(&theme);
+        let want = r.text_area.text(WidgetState::NONE).line_height;
+        let field = r.input.text(WidgetState::NONE).line_height;
+        assert!(
+            want > field,
+            "{points} pt: the text area's line {want} is no taller than the field's {field}, so \
+             this proves nothing"
+        );
+        for ppp in SCALES {
+            let words = "Hxg\nHxg";
+            let (out, _) = settled(&theme, ppp, |ui| {
+                let mut text = String::from(words);
+                ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
+                    match native_theme_egui::text_area_line(ui, &r) {
+                        Ok(()) => ui.add(egui::TextEdit::multiline(&mut text)),
+                        Err(_) => ui.label("no line"),
+                    }
+                })
+                .inner
+            });
+            let text = painted_text(&out, words)?;
+            let rows = &text.galley.rows;
+            let [first, second, ..] = rows.as_slice() else {
+                return Err(format!("{points} pt at {ppp}: {} rows", rows.len()).into());
+            };
+            let got = second.pos.y - first.pos.y;
+            if !near(got, want, ppp) {
+                wrong.push(format!("{points} pt at {ppp}: {got}, want {want}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
 /// The spin box is K253's `QSpinBox` height at 7 to 14 pt.
 #[test]
 fn a_spin_box_is_qts_height_at_every_size() -> TestResult {
