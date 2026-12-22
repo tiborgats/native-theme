@@ -543,6 +543,7 @@ fn replay_natural(
                 .is_some()
                 && !hinted_as_latin(styles[usize::from(last.glyph_id)])
         });
+        let ends_in_white_space = qt_strip_mnemonics(&row.text).ends_with(char::is_whitespace);
         for scale in NATURAL_SCALES {
             for (&points, &qt) in NATURAL_POINTS.iter().zip(&row.widths) {
                 count += 1;
@@ -553,7 +554,12 @@ fn replay_natural(
                 } else {
                     Some(qt)
                 };
-                let width = kept.qt_natural_width(pixels(points), scale, row.glyphs.clone());
+                let width = kept.qt_natural_width(
+                    pixels(points),
+                    scale,
+                    row.glyphs.clone(),
+                    ends_in_white_space,
+                );
                 if width != expected {
                     misses.push(format!(
                         "{:?} at {points} pt, scale {scale}: {width:?}, expected {expected:?}",
@@ -633,7 +639,7 @@ fn noto_sans_space_advance_is_qt_s() {
             assert_eq!(advance, Some(qt), "{weight} at {points} pt");
         }
         for scale in NATURAL_SCALES {
-            let width = qt_natural_width(&face.data, face.index, 13.0, scale, []);
+            let width = qt_natural_width(&face.data, face.index, 13.0, scale, [], false);
             assert_eq!(width, Some(0), "{weight}");
         }
     }
@@ -658,7 +664,7 @@ fn every_measured_fira_mono_natural_width_is_qt_s() {
         assert_eq!(advance, Some(qt), "{points} pt");
     }
     nothing_shown_is_zero_wide(NATURAL_FIRA, 1);
-    assert_eq!(qt_natural_width(&face, 0, 13.0, 1.0, []), Some(0));
+    assert_eq!(qt_natural_width(&face, 0, 13.0, 1.0, [], false), Some(0));
 }
 
 /// The mnemonics stripped as Qt shows a label (K257): each `&` dropped and the character after

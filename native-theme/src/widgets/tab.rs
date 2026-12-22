@@ -20,6 +20,12 @@ type TabMatcher = Option<TabVariant>;
 /// page, and a line along the bar's or the page's edge stops at them, with
 /// nothing between the two.
 ///
+/// Every tab keeps the room of the selected tab's line: a tab's padding, at
+/// rest and in every state, counts from the inner edge of
+/// `tab(SELECTED)`'s stroke, side by side, each side's own width (none where
+/// a side has no line), so a label does not move when its tab is chosen and
+/// the tab's box is the same in every state.
+///
 /// The indicator's corners are the tab's own: where one is rounder than the
 /// indicator is thick, the indicator is the tab's rounded outline cut off at
 /// its thickness, not a line whose radius is made smaller to fit it.
@@ -44,6 +50,17 @@ pub struct TabWidget {
     pub(crate) indicator: PartRules<TabMatcher>,
     pub(crate) close_button: PartRules<TabMatcher>,
     pub(crate) close_icon: IconRules<TabMatcher>,
+    /// Where the preset derives a tab's padding above and below its label
+    /// from the tab's height, which comes from the label's face (its font
+    /// height), and the label's text line: that height and the width the
+    /// padding above leaves out (the selected tab's line along its top), the
+    /// padding below half of what the line leaves of the height, the padding
+    /// above that less the width. A patch that changes the label's line alone
+    /// derives them again, one that changes its face takes them away
+    /// ([`ResolvedTheme::apply_patch`]).
+    ///
+    /// [`ResolvedTheme::apply_patch`]: crate::ResolvedTheme::apply_patch
+    pub(crate) padding_from_height: Option<[f32; 2]>,
 }
 
 /// The parts of a tab bar for one query.
@@ -93,6 +110,7 @@ impl TabWidget {
             indicator,
             close_button,
             close_icon,
+            padding_from_height: None,
         }
     }
 

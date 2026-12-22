@@ -574,14 +574,18 @@ half its descent (K188; measured on the button, the tab, the check box, the radi
 the spare pixel of a button's or a tab's text follows the face, not the box's parity: above the text in a button
 at Noto Sans 9 pt (9 and 8) and in a tab at 9, 11 and 13.5 pt (7 and 6, 5 and 4, 4 and 3), below it in a button at
 7 pt (8 and 9). A connector puts the baseline there; the line boxes of run 5 give the sizes, this gives the place.
-At a display scale s the same place is scaled before it is rounded: `floor(s x (H / 2 + centre_baseline) + 0.5)`.
+At a display scale D the place is counted in the window, scaled, and only then rounded (K259, measured on the tab
+at four scales and five places, 540 of 540): the baseline's device row is `floor(D x (y + H / 2 + centre_baseline)
++ 1/2)`, y the box's top in the window in logical pixels, a half going down the screen. Rounding D x y apart from
+the rest, as a box rounded on its own does, misses 57 of K259's 540 readings, at scales 1.25 and 1.5.
 
 A single-line field's text, a number field's and an editable combo box's follow another rule (K240): where
 `input.text_box_height` states F, the text stands in a box F high with its top at `T = ceil((H - F) / 2)`, a whole
-logical pixel, and the baseline is at `floor(s x (T + F / 2 + centre_baseline) + 0.5)`, with the field's own
-`centre_baseline`, which is counted from that box's centre; the placeholder's
-baseline follows the same formula with the placeholder's own `centre_baseline`, (a - d) / 2. The label of a plain
-combo box keeps the rule above.
+logical pixel, and the baseline's device row is `floor(D x (y + T + F / 2 + centre_baseline) + 1/2)`, y the
+field's top in the window, with the field's own `centre_baseline`, which is counted from that box's centre: rounded
+once, in the window, as above (K240's readings of a `QLineEdit` at window tops 20 to 23, 120 of 120 at scales 1,
+1.25 and 2; rounding D x y apart misses 6 of the 40 at 1.25). The placeholder's baseline follows the same formula
+with the placeholder's own `centre_baseline`, (a - d) / 2. The label of a plain combo box keeps the rule above.
 
 Each citation that says `(uncited)` in `presets/kde.rs` and each shared default used in a widget's
 function gets its source (C7, checks 2 and 3).
