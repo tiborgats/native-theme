@@ -1511,7 +1511,8 @@ fn the_editable_fields_arrow_is_in_its_middle(cx: &mut TestAppContext) {
 }
 
 /// The editable field is `input.field`'s frame with the arrow's column,
-/// `arrow_area_width` wide, at the line's inner edge (K45, K160).
+/// `arrow_area_width` wide, `edit_arrow_inset` from the trailing edge (K160,
+/// K250).
 #[gpui::test]
 fn the_editable_field_is_the_input_part_with_its_arrow(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
@@ -1532,12 +1533,120 @@ fn the_editable_field_is_the_input_part_with_its_arrow(cx: &mut TestAppContext) 
         Some(f32::from(arrow.size.width)),
         r.combo_box.arrow_area_width
     );
-    let band = crate::widgets::button::bands_inside(&rest, "input.field")[1].unwrap_or_default();
+    let inset = r.combo_box.edit_arrow_inset;
+    assert_eq!(inset, Some(2.0), "K250: kde-breeze's editable arrow column");
+    let (Some(inset), Some(column)) = (inset, r.combo_box.arrow_area_width) else {
+        return;
+    };
     assert_eq!(
         arrow.origin.x + arrow.size.width,
-        field.origin.x + field.size.width - px(band),
-        "the column at the line's inner edge"
+        field.origin.x + field.size.width - px(inset),
+        "the column edit_arrow_inset from the trailing edge"
     );
+    assert_eq!(
+        field.right() - arrow.center().x,
+        px(inset + column / 2.),
+        "the arrow's centre, 12 from the edge (K250)"
+    );
+}
+
+/// The advance of the widest of `titles` in `text`'s font.
+fn widest(cx: &mut VisualTestContext, text: &native_theme::TextStyle, titles: &[&str]) -> f32 {
+    let face = crate::uncoloured_font(text, "the rows' font");
+    assert!(face.is_ok(), "{:?}", face.as_ref().err());
+    let Ok(face) = face else {
+        return 0.;
+    };
+    cx.update(|window, _| {
+        let mut font = gpui::font(crate::font_family(face.family));
+        font.weight = gpui::FontWeight(f32::from(face.weight));
+        font.style = face.style;
+        titles
+            .iter()
+            .map(|title| {
+                let run = gpui::TextRun {
+                    font: font.clone(),
+                    ..window.text_style().to_run(title.len())
+                };
+                let shaped = window.text_system().shape_line(
+                    SharedString::from(title.to_string()),
+                    px(face.size),
+                    &[run],
+                    None,
+                );
+                f32::from(shaped.width)
+            })
+            .fold(0., f32::max)
+    })
+}
+
+/// K250: a drop-down the application gives no width is as wide as its
+/// field's line and padding on the leading side, its widest row's text in
+/// the label's font and `combo_box.text_end_room`, plain or editable, an
+/// editable one's line and padding `input.field`'s.
+#[gpui::test]
+fn a_drop_down_sizes_itself_to_its_rows(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(r.combo_box.text_end_room, Some(30.0), "K250");
+    let items: Vec<Item> = NAMES
+        .iter()
+        .map(|title| Item {
+            title: (*title).into(),
+            off: false,
+        })
+        .collect();
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |window, cx| {
+            let (one, two) = (items.clone(), items.clone());
+            let plain = window.use_keyed_state("sized-plain", cx, move |window, cx| {
+                DropDownState::new(SearchableVec::new(one), vec![], window, cx)
+            });
+            let edited = window.use_keyed_state("sized-edited", cx, move |window, cx| {
+                DropDownState::new(SearchableVec::new(two), vec![], window, cx)
+            });
+            let input = window.use_keyed_state("sized-input", cx, |window, cx| {
+                gpui_component::input::InputState::new(window, cx)
+            });
+            div()
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap(px(10.))
+                .p(px(20.))
+                .w(px(400.))
+                .child(DropDown::new(&plain).id("plain"))
+                .child(EditableDropDown::new(&edited, &input).id("edited"))
+                .into_any_element()
+        }),
+    );
+    settle(cx);
+    for (id, field, field_home, text) in [
+        (
+            "plain",
+            r.combo_box.field(WidgetState::NONE),
+            "combo_box.field",
+            r.combo_box.label(WidgetState::NONE),
+        ),
+        (
+            "edited",
+            r.input.field(WidgetState::NONE),
+            "input.field",
+            r.input.text(WidgetState::NONE),
+        ),
+    ] {
+        let lead = crate::padding_of(&field)[3].unwrap_or_default();
+        let band = crate::widgets::button::bands_inside(&field, field_home)[3].unwrap_or_default();
+        let text = widest(cx, &text, &NAMES);
+        assert!(text > 0., "{id}: the rows' text is measured");
+        let want = lead + band + text + 30.;
+        let drawn = f32::from(bounds(cx, id).size.width);
+        assert!(
+            (drawn - want).abs() < 0.01,
+            "{id}: {drawn} wide, {want} by its rows ({lead} + {band} + {text} + 30)"
+        );
+    }
 }
 
 /// K185, editable: Up, Down, Page Up and Page Down choose and set the text
@@ -1607,8 +1716,9 @@ fn the_editable_keys_are_qcomboboxs(cx: &mut TestAppContext) {
     assert_eq!(edited.opened.enters.get(), 2, "and reaches the parent");
 }
 
-/// Right to left the arrow's column is at the line's inner edge on the
-/// left, in a drop-down and in an editable combo box alike (K45).
+/// Right to left the arrow's column is on the left: in a drop-down at the
+/// line's inner edge (K45), in an editable combo box `edit_arrow_inset` from
+/// the edge (K250).
 #[gpui::test]
 fn right_to_left_the_arrow_is_at_the_left_edge(cx: &mut TestAppContext) {
     cx.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
@@ -1633,14 +1743,16 @@ fn right_to_left_the_arrow_is_at_the_left_edge(cx: &mut TestAppContext) {
     settle(v);
     let field = bounds(v, "ec");
     let arrow = bounds(v, "ec-arrow");
-    let band =
-        crate::widgets::button::bands_inside(&r.input.field(WidgetState::NONE), "input.field")[3]
-            .unwrap_or_default();
     assert_eq!(
         Some(f32::from(arrow.size.width)),
         r.combo_box.arrow_area_width
     );
-    assert_eq!(arrow.origin.x, field.origin.x + px(band), "editable");
+    let inset = r.combo_box.edit_arrow_inset.unwrap_or_default();
+    assert_eq!(
+        arrow.origin.x,
+        field.origin.x + px(inset),
+        "editable, edit_arrow_inset from the edge (K250)"
+    );
 }
 
 /// Three colours a colour field offers.

@@ -974,6 +974,29 @@ impl LabelFont {
         text.text_style().font_style = Some(self.style);
         text
     }
+
+    /// The advance of `text` in this font, its widest line's where it has
+    /// several; `None` for no text.
+    fn width(&self, text: &str, window: &Window) -> Option<f32> {
+        let mut font = gpui::font(self.family.clone());
+        font.weight = self.weight;
+        font.style = self.style;
+        text.split('\n')
+            .map(|line| {
+                let run = gpui::TextRun {
+                    font: font.clone(),
+                    ..window.text_style().to_run(line.len())
+                };
+                let shaped = window.text_system().shape_line(
+                    SharedString::from(line.to_owned()),
+                    self.size,
+                    &[run],
+                    None,
+                );
+                f32::from(shaped.width)
+            })
+            .reduce(f32::max)
+    }
 }
 
 // ---------------------------------------------------------------------------

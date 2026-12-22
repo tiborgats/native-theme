@@ -274,6 +274,9 @@ pub struct DropDownState<D: SearchableListDelegate> {
     /// An editable combo box's text ([`EditableDropDown`]), which a choice
     /// sets to its title.
     edit: Option<Entity<InputState>>,
+    /// The width by its rows ([`rows_width`]), measured while no search
+    /// filters them and kept through one.
+    sized: Cell<Option<Pixels>>,
 }
 
 /// What a [`DropDownState`] emits: the values chosen after each choice,
@@ -341,6 +344,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             watched: Vec::new(),
             subscriptions: Vec::new(),
             edit: None,
+            sized: Cell::default(),
         };
         state.watch(window, cx);
         state
@@ -658,6 +662,31 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         cx.emit(DropDownEvent::Change(values));
         cx.notify();
         false
+    }
+
+    /// The width the drop-down takes by its rows under `r` ([`rows_width`]),
+    /// `editable` or not: measured while no search filters the rows, the
+    /// last one so measured while one does.
+    fn sized(
+        &self,
+        r: &ResolvedTheme,
+        editable: bool,
+        window: &Window,
+        cx: &App,
+    ) -> Option<Pixels> {
+        let rows = self.list.read(cx).delegate();
+        if rows.query.is_empty() {
+            let delegate = &rows.delegate;
+            let titles: Vec<SharedString> = (0..delegate.sections_count(cx))
+                .flat_map(|section| {
+                    (0..delegate.items_count(section))
+                        .map(move |row| IndexPath::default().section(section).row(row))
+                })
+                .filter_map(|ix| delegate.item(ix).map(SearchableListItem::title))
+                .collect();
+            self.sized.set(rows_width(r, &titles, editable, window, cx));
+        }
+        self.sized.get()
     }
 
     /// Every row in order, and whether it is enabled.
@@ -1407,7 +1436,11 @@ pub(super) fn match_ranges(text: &str, query: &str) -> Vec<std::ops::Range<usize
 ///   its HOVER colour, centred in a column `combo_box.arrow_area_width` wide
 ///   at the line's inner edge (mirrored right to left), else component's
 ///   chevron; the theme's ring while it has the focus; a disabled one faded
-///   once by `combo_box.disabled_opacity`.
+///   once by `combo_box.disabled_opacity`. Where the application gives it no
+///   width and the theme states `combo_box.text_end_room`, as wide as the
+///   field's line and padding on the leading side, the widest row's text in
+///   the label's font and that room (K250), measured while no search filters
+///   the rows.
 /// * **Panel:** `combo_box.list`, else `popover.panel`, through a
 ///   [`PartFrame`] appearing by its transition, below the trigger at the
 ///   list's top margin (above at its bottom margin where there is no room
@@ -1556,6 +1589,53 @@ fn inside(part: &PartStyle, home: &'static str) -> [f32; 4] {
     super::button::bands_inside(part, home).map(Option::unwrap_or_default)
 }
 
+/// The width of a drop-down sized to rows of `titles`, where `r` states
+/// `combo_box.text_end_room` (kde-more.md K250): its field's line and
+/// padding on the leading side, the widest title and that room. The field
+/// is `combo_box.field` and the text `combo_box.label`'s, an `editable`
+/// one's `input.field` and `input.text`. `None` where the theme states no
+/// room or the font, or there is no row.
+fn rows_width(
+    r: &ResolvedTheme,
+    titles: &[SharedString],
+    editable: bool,
+    window: &Window,
+    cx: &App,
+) -> Option<Pixels> {
+    let room = r
+        .combo_box
+        .text_end_room
+        .filter(|room| room.is_finite() && *room >= 0.0)?;
+    let (field, home, text, text_home) = if editable {
+        (
+            r.input.field(WidgetState::NONE),
+            "input.field",
+            r.input.text(WidgetState::NONE),
+            "input.text",
+        )
+    } else {
+        (
+            r.combo_box.field(WidgetState::NONE),
+            "combo_box.field",
+            r.combo_box.label(WidgetState::NONE),
+            "combo_box.label",
+        )
+    };
+    let font = LabelFont::of(&text, r.typography.line_height_multiplier, text_home).ok()?;
+    let widest = titles
+        .iter()
+        .filter_map(|title| font.width(title, window))
+        .reduce(f32::max)?;
+    // The leading side: the left, the right right to left.
+    let side = if gpui_base::LayoutDirection::global(cx).is_rtl() {
+        1
+    } else {
+        3
+    };
+    let padding = crate::padding_of(&field)[side].unwrap_or_default();
+    Some(px(padding + inside(&field, home)[side] + widest + room))
+}
+
 impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let Self {
@@ -1676,8 +1756,10 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
         );
         let panel =
             share.map(|share| panel(&state, &id, theme, search_placeholder, (bounds, share), cx));
+        let width = theme.and_then(|r| state.read(cx).sized(r, false, window, cx));
         div()
             .relative()
+            .when_some(width, |d, width| d.w(width))
             .refine_style(&style)
             .child(trigger)
             .children(panel)
@@ -1691,8 +1773,13 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
 /// * **Field:** [`TextField::input`](super::TextField::input), so
 ///   `input.field`'s frame, letters and ring, the component's `Input` taking
 ///   `geometry::input`'s refinement; where `combo_box.arrow_area_width` is
-///   stated, the arrow's column lies at the line's inner edge, the field's
+///   stated, the arrow's column lies `combo_box.edit_arrow_inset` from the
+///   trailing edge (K250), else at the line's inner edge, the field's
 ///   trailing padding between it and the text (K45).
+/// * **Width:** where the application gives it none and the theme states
+///   `combo_box.text_end_room`, `input.field`'s line and padding on the
+///   leading side, the widest row's text in `input.text`'s font and that
+///   room (K250).
 /// * **Arrow:** `combo_box.edit_chevron` at the field's state, `HOVER` with
 ///   the pointer on the column alone; its colour, where unstated, the
 ///   field's text's (K160). `marks.arrow` at its size and stroke, else
@@ -1814,18 +1901,24 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
                 .arrow_area_width
                 .filter(|w| w.is_finite() && *w >= 0.0)
         });
-        // The trailing padding, and the line's part inside the field on the
-        // trailing side, which the frame lays out no room for.
+        // The trailing padding, and the column's distance from the trailing
+        // edge, which the frame lays out no room for: `edit_arrow_inset`
+        // (K250), else the line's part inside the field on that side.
         let (trail, band) = theme
             .map(|r| {
                 let rest = r.input.field(WidgetState::NONE);
                 let padding = crate::padding_of(&rest);
                 let bands = inside(&rest, "input.field");
-                if rtl {
+                let (trail, band) = if rtl {
                     (padding[3].unwrap_or_default(), bands[3])
                 } else {
                     (padding[1].unwrap_or_default(), bands[1])
-                }
+                };
+                let inset = r
+                    .combo_box
+                    .edit_arrow_inset
+                    .filter(|inset| inset.is_finite() && *inset >= 0.0);
+                (trail, inset.unwrap_or(band))
             })
             .unwrap_or_default();
         let toggle = state.clone();
@@ -1908,8 +2001,10 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
             })
             .child(field);
         let panel = share.map(|share| panel(&state, &id, theme, None, (bounds, share), cx));
+        let width = theme.and_then(|r| state.read(cx).sized(r, true, window, cx));
         div()
             .relative()
+            .when_some(width, |d, width| d.w(width))
             .refine_style(&style)
             .child(trigger)
             .children(panel)
