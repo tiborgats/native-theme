@@ -1,9 +1,10 @@
 //! The width KDE's Qt gives a text, `QFontMetrics::boundingRect(text).width()`, computed from the
 //! face epaint draws it in (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K251; measured on
 //! Qt 6.12.1 against 21 600 strings, the rule's description in
-//! `scratch-keep/todo_v0.8.3_correct-values/kde-measure/text-bounding-width/RESULT.md`). The
-//! text is shaped here, by epaint's own shaper; the rule is the core's,
-//! `native_theme::fonts::qt_bounding_width`.
+//! `scratch-keep/todo_v0.8.3_correct-values/kde-measure/text-bounding-width/RESULT.md`), and the
+//! natural width it sizes a label by, `QFontMetrics::size(Qt::TextShowMnemonic, text).width()`
+//! (K257). The text is shaped here, by epaint's own shaper in Qt's language (K260); the rules
+//! are the core's, `native_theme::fonts::qt_bounding_width` and `qt_natural_width`.
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -87,8 +88,11 @@ fn kept(data: &FontData) -> Kept {
 /// once and kept (`native_theme::fonts::TextWidthFace`) while epaint holds it.
 ///
 /// The text is shaped as epaint shapes a text laid from a `FontId` alone
-/// (`TextFormat::simple`): one run, at the start and the end of its text. A face with
-/// variation axes gives `None` from the core, so its coordinates take no part.
+/// (`TextFormat::simple`): one run, at the start and the end of its text; but in the language
+/// Qt shapes in, its locale's (`native_theme::fonts::qt_shaping_language`, K260), which epaint
+/// gives its shaper none of: under a Serbian or a Macedonian locale the width is of Noto Sans'
+/// local б, a little wider than the б epaint draws. A face with variation axes gives `None`
+/// from the core, so its coordinates take no part.
 ///
 /// `None` where the rule was not measured or cannot be followed: text of more than one script
 /// (Common and Inherited characters, such as spaces, digits and marks, belong to any), or with a
@@ -105,22 +109,65 @@ pub fn bounding_width(
     text: &str,
     scale: f32,
 ) -> Option<f32> {
+    let data = heading(defs, font)?;
+    let glyphs = shaped(data, text, native_theme::fonts::qt_shaping_language())?;
+    let width = kept(data)?.qt_bounding_width(font.size, scale, glyphs)?;
+    // a text's width in pixels lies far inside f32's exact integers
+    Some(width as f32)
+}
+
+/// The natural width of a label as Qt's `QFontMetrics::size(Qt::TextShowMnemonic, text)` gives
+/// it, in whole pixels (K257), where it is drawn at `scale` device pixels to a point
+/// (`pixels_per_point`): what a tab and a text tool button size their label by. `text` as the
+/// label is written, with mnemonics: each `&` is dropped and the character after it kept
+/// (`native_theme::fonts::qt_strip_mnemonics`), and the rest shaped and measured as
+/// [`bounding_width`] says, by the core's `native_theme::fonts::qt_natural_width`: the sum of the
+/// glyphs' advances, every space counted, trailing ones too, and the last glyph's overhang past
+/// its own advance, rounded up to a whole pixel (the core's documentation says how).
+///
+/// `None` where [`bounding_width`] would give none for the text left, and where the core's
+/// `qt_natural_width` refuses it: its last glyph a mark.
+pub fn natural_width(
+    defs: &FontDefinitions,
+    font: &egui::FontId,
+    text: &str,
+    scale: f32,
+) -> Option<f32> {
+    let data = heading(defs, font)?;
+    let shown = native_theme::fonts::qt_strip_mnemonics(text);
+    let glyphs = shaped(data, &shown, native_theme::fonts::qt_shaping_language())?;
+    let width = kept(data)?.qt_natural_width(font.size, scale, glyphs)?;
+    // a text's width in pixels lies far inside f32's exact integers
+    Some(width as f32)
+}
+
+/// The face that heads `font`'s family.
+fn heading<'a>(defs: &'a FontDefinitions, font: &egui::FontId) -> Option<&'a FontData> {
+    let name = defs.families.get(&font.family)?.first()?;
+    defs.font_data.get(name).map(|data| &**data)
+}
+
+/// `text` shaped in the face `data` holds as epaint shapes one run of it, but in `language`, a
+/// BCP 47 tag, as Qt shapes it in its locale's (K260; epaint gives its shaper none); `None`
+/// where it is not one run ([`one_run`]), the face does not parse, `language` is empty, or a
+/// glyph's id is beyond 16 bits.
+fn shaped(data: &FontData, text: &str, language: &str) -> Option<Vec<ShapedGlyph>> {
     if !one_run(text) {
         return None;
     }
-    let name = defs.families.get(&font.family)?.first()?;
-    let data = defs.font_data.get(name)?;
     let face = harfrust::Font::new(harfrust::font::Blob::from(data.font.clone()), data.index)?;
+    let language = language.parse::<harfrust::Language>().ok()?;
 
     let mut buffer = harfrust::Buffer::new();
     // epaint's flags for the one run of a text (`text_layout.rs`, `layout_section`)
     buffer.set_flags(harfrust::BufferFlags::BEGINNING_OF_TEXT | harfrust::BufferFlags::END_OF_TEXT);
     buffer.push_str(text);
+    buffer.set_language(Some(language));
     buffer.guess_segment_properties();
     let shaper = harfrust::ShaperFont::new(&face);
     harfrust::shape(&shaper, &mut buffer, harfrust::ShapeOptions::new()).ok()?;
 
-    let glyphs = buffer
+    buffer
         .glyph_infos()
         .iter()
         .zip(buffer.glyph_positions())
@@ -131,10 +178,7 @@ pub fn bounding_width(
                 x_offset: position.x_offset,
             })
         })
-        .collect::<Option<Vec<_>>>()?;
-    let width = kept(data)?.qt_bounding_width(font.size, scale, glyphs)?;
-    // a text's width in pixels lies far inside f32's exact integers
-    Some(width as f32)
+        .collect()
 }
 
 /// Whether `text` is one run as K251 measured it: of one script at most, Common and Inherited
@@ -198,6 +242,54 @@ mod runs {
             assert!(one_run(text), "{text:?}");
         }
         assert!(bounding_width(&defs, &font, "Wolf 12", 1.0).is_some());
+        for text in ["Wolf Привет", "&Wolf α", "שלום"] {
+            assert_eq!(natural_width(&defs, &font, text, 1.0), None, "{text:?}");
+        }
+    }
+
+    /// A label's natural width is of the text Qt shows: each `&` dropped and the character after
+    /// it kept (K257); a trailing space counts, where the bounding width ends at the last
+    /// glyph's box.
+    #[test]
+    fn a_label_is_measured_without_its_mnemonics() -> Result<(), &'static str> {
+        let defs = FontDefinitions::default();
+        let font = egui::FontId::proportional(13.0);
+        let natural = |text| natural_width(&defs, &font, text, 1.25);
+        let data = heading(&defs, &font).ok_or("no face")?;
+        let face = kept(data).ok_or("not measured in")?;
+        let language = native_theme::fonts::qt_shaping_language();
+        for (written, shown) in [
+            ("&File", "File"),
+            ("E&xit", "Exit"),
+            ("Save && Close", "Save & Close"),
+            ("Trailing&", "Trailing"),
+        ] {
+            let glyphs = shaped(data, shown, language).ok_or("not shaped")?;
+            let width = face.qt_natural_width(font.size, 1.25, glyphs);
+            assert!(width.is_some(), "{shown:?}");
+            assert_eq!(natural(written), width.map(|w| w as f32), "{written:?}");
+        }
+        assert_eq!(natural(""), Some(0.0));
+        assert_eq!(natural("&"), Some(0.0));
+        assert!(natural("Wolf ") > natural("Wolf"));
+        Ok(())
+    }
+
+    /// The text is shaped in the language given, as Qt shapes it in its locale's (K260): a
+    /// face's `locl` for that language takes part. egui's own face has a Serbian б of its own.
+    #[test]
+    fn a_text_is_shaped_in_the_language_given() -> Result<(), &'static str> {
+        let defs = FontDefinitions::default();
+        let font = egui::FontId::proportional(13.0);
+        let data = heading(&defs, &font).ok_or("no face")?;
+        let glyph = |language| -> Result<u16, &'static str> {
+            let glyphs = shaped(data, "б", language).ok_or("not shaped")?;
+            glyphs.first().map(|g| g.glyph_id).ok_or("no glyph")
+        };
+        assert_ne!(glyph("sr-RS")?, glyph("en-US")?);
+        assert_eq!(glyph("ru-RU")?, glyph("en-US")?);
+        assert_eq!(shaped(data, "б", ""), None, "no language");
+        Ok(())
     }
 
     /// Two texts measured in one face read it once: the second call is given the face the
@@ -267,26 +359,20 @@ mod runs {
 mod tests {
     use super::*;
 
-    /// K251's check: kde-breeze's body face from the system, where it is static Noto Sans
-    /// Regular as on the measured desktop, gives K250's six texts at 10 pt (13 px) the widths
-    /// Qt 6.12.1 gave them, "Echo" the worked example's 29 where its advance is 29.34, at the
-    /// scales 1 and 1.25 (K250 measured both). Another face was not measured: the test is
-    /// skipped there, its reason and widths printed.
-    #[test]
-    fn kde_s_texts_are_as_wide_as_qt_measures_them() -> Result<(), Box<dyn std::error::Error>> {
+    /// kde-breeze's body font from the system, and whether its face is static Noto Sans
+    /// Regular, revision `revision` where one is given; where not, why, printed.
+    fn kde_body(
+        revision: Option<u32>,
+    ) -> Result<(FontDefinitions, egui::FontId, bool), Box<dyn std::error::Error>> {
         use native_theme::{Preset, Theme, ThemeContext};
         use skrifa::MetadataProvider as _;
+        use skrifa::raw::TableProvider as _;
         use skrifa::string::StringId;
 
         let t = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
         let (defs, _) = crate::font_definitions(&t, &crate::font_plan_from_system(&t));
         let font = egui::FontId::proportional(crate::font_size(&t));
-        let name = defs
-            .families
-            .get(&font.family)
-            .and_then(|chain| chain.first())
-            .ok_or("no body face")?;
-        let data = defs.font_data.get(name).ok_or("no body face's data")?;
+        let data = heading(&defs, &font).ok_or("no body face")?;
         let face = skrifa::FontRef::from_index(data.bytes(), data.index)?;
         let named = |id| {
             let strings = face.localized_strings(id);
@@ -296,6 +382,98 @@ mod tests {
             named(StringId::FAMILY_NAME),
             named(StringId::SUBFAMILY_NAME),
         );
+        let own = face.head()?.font_revision().to_bits().cast_unsigned();
+        let measured = family.as_deref() == Some("Noto Sans")
+            && style.as_deref() == Some("Regular")
+            && face.axes().is_empty()
+            && revision.is_none_or(|revision| revision == own);
+        if !measured {
+            println!(
+                "skipped: the body face is {family:?} {style:?} revision {own:#010x} with {} \
+                 axes, not static Noto Sans Regular{}, which was measured",
+                face.axes().len(),
+                revision.map_or(String::new(), |r| format!(" revision {r:#010x}"))
+            );
+        }
+        Ok((defs, font, measured))
+    }
+
+    /// K257's check: kde-breeze's body face from the system, where it is static Noto Sans
+    /// Regular of the revision measured, gives labels at 10 pt (13 px) the natural widths Qt
+    /// 6.12.1 gave them (`native-theme/tests/fixtures/qt-natural-width.txt`, the same at the
+    /// scales 1, 1.25 and 2), mnemonics written as Qt was given them.
+    #[test]
+    fn kde_s_labels_are_as_wide_as_qt_sizes_them() -> Result<(), Box<dyn std::error::Error>> {
+        // the fixture's `face regular fontRevision`
+        let (defs, font, measured) = kde_body(Some(0x0002_03d7))?;
+        let labels = [
+            ("First", 27.0),
+            ("Second", 45.0),
+            ("Third", 32.0),
+            ("H", 10.0),
+            ("Echo", 30.0),
+            ("Wide item", 62.0),
+            ("A longer item, number 12", 157.0),
+            ("Wolf", 30.0),
+            ("jiffy", 23.0),
+            ("&File", 21.0),
+            ("E&xit", 23.0),
+            ("Save && Close", 78.0),
+            ("Trailing&", 45.0),
+            ("", 0.0),
+            ("&", 0.0),
+        ];
+        for scale in [1.0, 1.25, 2.0] {
+            for (label, qt) in labels {
+                let width = natural_width(&defs, &font, label, scale);
+                if measured {
+                    assert_eq!(
+                        width,
+                        Some(qt),
+                        "{label:?} at {} px, scale {scale}",
+                        font.size
+                    );
+                } else {
+                    println!("{label:?} at scale {scale}: {width:?}, Noto Sans {qt}");
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// K260's check: in kde-breeze's body face from the system, where it is static Noto Sans
+    /// Regular, б is glyph 2092 shaped in Serbian or Macedonian and 457 in English, Bulgarian
+    /// and Russian, as Qt 6.12.1 shaped it under those locales.
+    #[test]
+    fn kde_s_text_takes_the_locale_s_local_forms() -> Result<(), Box<dyn std::error::Error>> {
+        let (defs, font, measured) = kde_body(None)?;
+        let data = heading(&defs, &font).ok_or("no body face")?;
+        for (language, qt) in [
+            ("sr", 2092),
+            ("mk", 2092),
+            ("en", 457),
+            ("bg", 457),
+            ("ru", 457),
+        ] {
+            let glyphs = shaped(data, "б", language).ok_or("not shaped")?;
+            let glyph = glyphs.first().map(|g| g.glyph_id);
+            if measured {
+                assert_eq!(glyph, Some(qt), "{language}");
+            } else {
+                println!("б in {language}: {glyph:?}, Noto Sans {qt}");
+            }
+        }
+        Ok(())
+    }
+
+    /// K251's check: kde-breeze's body face from the system, where it is static Noto Sans
+    /// Regular as on the measured desktop, gives K250's six texts at 10 pt (13 px) the widths
+    /// Qt 6.12.1 gave them, "Echo" the worked example's 29 where its advance is 29.34, at the
+    /// scales 1 and 1.25 (K250 measured both). Another face was not measured: the test is
+    /// skipped there, its reason and widths printed.
+    #[test]
+    fn kde_s_texts_are_as_wide_as_qt_measures_them() -> Result<(), Box<dyn std::error::Error>> {
+        let (defs, font, measured) = kde_body(None)?;
         let texts = [
             ("H", 8.0),
             ("Echo", 29.0),
@@ -304,16 +482,6 @@ mod tests {
             ("Wolf", 30.0),
             ("jiffy", 24.0),
         ];
-        let measured = family.as_deref() == Some("Noto Sans")
-            && style.as_deref() == Some("Regular")
-            && face.axes().is_empty();
-        if !measured {
-            println!(
-                "skipped: the body face is {family:?} {style:?} with {} axes, not static Noto \
-                 Sans Regular, which K251 measured",
-                face.axes().len()
-            );
-        }
         for scale in [1.0, 1.25] {
             for (text, qt) in texts {
                 let width = bounding_width(&defs, &font, text, scale);
