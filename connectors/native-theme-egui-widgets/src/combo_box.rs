@@ -705,14 +705,14 @@ const EMPTY_TEXT: f32 = 7.0;
 
 /// The width a drop-down of `rows` in the role's `style` takes for the widest of them: where the
 /// theme states `combo_box.text_end_room` (`end`), the leading line and padding (`end`'s
-/// `leading`, else the theme's left padding and line as egui pads the button), the widest text's
-/// ink and that room, as Qt measures a row's text by its ink's box in whole pixels
-/// (`QFontMetrics::boundingRect`, the glyphs' raster box here, `Galley::mesh_bounds`) and takes
-/// [`EMPTY_TEXT`] advances of an "x" in whole pixels without a row
-/// (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K250); else as egui lays it
-/// (`egui-0.38.0/src/containers/combo_box.rs`, `combo_box_dyn`), the text in the theme's left
-/// padding on both sides and the arrow's box after it. No wider than `ui`; `None` without rows
-/// where the theme states no `text_end_room`.
+/// `leading`, else the theme's left padding and line as egui pads the button), the widest text
+/// and that room, as Qt measures a row's text (`QFontMetrics::boundingRect`,
+/// `native_theme_egui::fonts::bounding_width`, K251; by its advance where that rule does not
+/// reach the text's face, as a character the face lacks) and takes [`EMPTY_TEXT`] advances of an
+/// "x" in whole pixels without a row (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K250);
+/// else as egui lays it (`egui-0.38.0/src/containers/combo_box.rs`, `combo_box_dyn`), the text in
+/// the theme's left padding on both sides and the arrow's box after it. No wider than `ui`;
+/// `None` without rows where the theme states no `text_end_room`.
 fn rows_width(
     ui: &egui::Ui,
     style: &egui::Style,
@@ -727,15 +727,8 @@ fn rows_width(
     let widest = rows
         .iter()
         .map(|row| {
-            let galley = laid(row);
-            if end.is_none() {
-                galley.size().x
-            } else if galley.mesh_bounds.is_positive() {
-                galley.mesh_bounds.width().round()
-            } else {
-                // a text without ink
-                0.0
-            }
+            let measured = end.and_then(|_| bounding_width(ui.ctx(), &font, row));
+            measured.unwrap_or_else(|| laid(row).size().x)
         })
         .reduce(f32::max);
     let words = match (widest, end) {
@@ -761,6 +754,51 @@ fn rows_width(
         ui.max_rect().width()
     };
     Some(width.min(room).max(spacing.combo_width))
+}
+
+/// The widths [`bounding_width`] measured in the last pass and in this one, by face, size and
+/// text: a text measured in neither is shaped again, so the store holds the rows of two passes
+/// at most, as egui's own cache of laid texts.
+#[derive(Clone, Default)]
+struct Measured {
+    pass: u64,
+    now: std::collections::HashMap<egui::Id, Option<f32>>,
+    last: std::collections::HashMap<egui::Id, Option<f32>>,
+}
+
+/// `text` in `font` as Qt's `QFontMetrics::boundingRect` measures it
+/// (`native_theme_egui::fonts::bounding_width`), kept from pass to pass while it is asked for.
+fn bounding_width(ctx: &egui::Context, font: &egui::FontId, text: &str) -> Option<f32> {
+    let face = ctx.fonts(|f| {
+        let chain = f.definitions().families.get(&font.family)?;
+        chain.first().cloned()
+    })?;
+    let key = egui::Id::unique((face, font, text));
+    let store = egui::Id::unique("native_theme_egui_widgets::combo_box::Measured");
+    let pass = ctx.cumulative_pass_nr();
+    let known = ctx.data_mut(|d| {
+        let measured = d.get_temp_mut_or_default::<Measured>(store);
+        if measured.pass != pass {
+            measured.last = std::mem::take(&mut measured.now);
+            measured.pass = pass;
+        }
+        let known = measured.now.get(&key).copied();
+        known.or_else(|| {
+            let last = measured.last.remove(&key)?;
+            measured.now.insert(key, last);
+            Some(last)
+        })
+    });
+    if let Some(known) = known {
+        return known;
+    }
+    let width =
+        ctx.fonts(|f| native_theme_egui::fonts::bounding_width(f.definitions(), font, text));
+    ctx.data_mut(|d| {
+        let measured = d.get_temp_mut_or_default::<Measured>(store);
+        measured.now.insert(key, width);
+    });
+    width
 }
 
 /// What a drop-down sized to its rows takes beside its widest text where the theme states it.

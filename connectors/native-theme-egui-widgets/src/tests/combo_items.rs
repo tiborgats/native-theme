@@ -655,14 +655,30 @@ fn a_drop_down_is_as_wide_as_its_widest_row() -> TestResult {
         let color = egui::Color32::BLACK;
         ctx.fonts_mut(|fonts| fonts.layout_no_wrap(words.to_owned(), font, color))
     };
-    // a text by its ink's box in whole pixels, as Qt's `QFontMetrics::boundingRect`
-    let words = |words: &str| laid(words).mesh_bounds.width().round();
-    // K250: "H" is narrower by its ink than by its advance
+    // a text as Qt's `QFontMetrics::boundingRect` measures it (K251)
+    let qt = |words: &str| {
+        let style = ctx.style_of(egui::Theme::Light);
+        let font = crate::text::button_font(&style);
+        ctx.fonts(|f| native_theme_egui::fonts::bounding_width(f.definitions(), &font, words))
+    };
+    let words = |words: &str| qt(words).unwrap_or(f32::NAN);
+    // K250, K251: "H" is narrower than its advance, "Custom" wider than its ink's box in whole
+    // pixels
+    assert!(
+        qt("H").is_some() && qt("Custom").is_some(),
+        "the face is measured"
+    );
     let advance = laid("H").size().x;
     assert!(
         advance - words("H") > 0.5,
         "else this proves nothing: {advance} {}",
         words("H")
+    );
+    let ink = laid("Custom").mesh_bounds.width().round();
+    assert!(
+        words("Custom") - ink > 0.5,
+        "else this proves nothing: {} {ink}",
+        words("Custom")
     );
     // without a row, seven advances of an "x" in whole pixels (K250: 87 at 10 pt)
     let none = 7.0 * laid("x").size().x.round();

@@ -6101,6 +6101,7 @@ dependencies = [
  "egui_extras",
  "egui_kittest",
  "epaint_default_fonts",
+ "harfrust 0.15.0",
  "jiff 1.1.1",
  "libm",
  "muda",

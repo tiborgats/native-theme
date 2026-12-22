@@ -54,6 +54,11 @@ native-theme = { workspace = true }
 # epaint 0.38.0's own (`epaint-0.38.0/Cargo.toml:157-163`), so cargo resolves one
 # `skrifa` for both — checked by `cargo tree -d` (§13 T7).
 skrifa = { version = "0.49.0", default-features = false, features = ["std"] }
+# `fonts::bounding_width` shapes a text as epaint does, with the shaper epaint draws it with,
+# for the glyphs, the kerning and the ligatures Qt's measure counts (kde-more.md K251). The
+# requirement is epaint 0.38.0's own (`epaint-0.38.0/Cargo.toml`, `dependencies.harfrust`), so
+# cargo resolves one `harfrust` for both.
+harfrust = "0.15.0"
 # `erfc`, for the Gaussian of the shadows `shadow_shape` draws (0.8.3 spec E10) and of
 # their trial (`tests/shadow_trials.rs`, O2), at the version tools/test-fixtures and the
 # iced connector use.
