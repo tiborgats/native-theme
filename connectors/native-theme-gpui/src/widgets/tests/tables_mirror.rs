@@ -486,7 +486,8 @@ fn a_bordered_place_keeps_the_tables_rounded_line(base: &mut TestAppContext) {
 /// square: the box at its four corners, the header at its two top ones,
 /// the table's own quad, whose line lies there, left out of the header's.
 /// A line at most two device pixels across is left out too, as no radius
-/// rounds it.
+/// rounds it, so a section separator scrolled across a corner is not
+/// checked.
 #[track_caller]
 fn assert_round_corners(cx: &mut VisualTestContext, place: Bounds<Pixels>, line: f32, what: &str) {
     let corners = cx.update(|window, _| {

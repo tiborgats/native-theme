@@ -2,6 +2,9 @@
 //! paints a table in one layer, so a selected cell's text lies above the
 //! fill component lays over the cell.
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use gpui::{
     AnyElement, App, Bounds, Edges, Element, ElementId, Entity, Global, GlobalElementId,
     InspectorElementId, InteractiveElement as _, IntoElement, LayoutId, ParentElement as _, Pixels,
@@ -199,71 +202,6 @@ impl Element for Layered {
     }
 }
 
-/// The radius of the outer top corners of the header of the table being
-/// prepainted, in a bordered [`TablePlace`]: component's
-/// (`TableState::header_corner_radius`), its border's less 1 px, which the
-/// header's [`TableParts`] round their parts at those corners by.
-#[derive(Default)]
-pub(super) struct HeaderCorner(pub(super) Option<Pixels>);
-
-impl Global for HeaderCorner {}
-
-/// `child`, a table, prepainted with [`HeaderCorner`] at `radius`.
-struct Cornered {
-    radius: Option<Pixels>,
-    child: AnyElement,
-}
-
-impl Element for Cornered {
-    type RequestLayoutState = ();
-    type PrepaintState = ();
-
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
-
-    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
-        None
-    }
-
-    fn request_layout(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> (LayoutId, Self::RequestLayoutState) {
-        (self.child.request_layout(window, cx), ())
-    }
-
-    fn prepaint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        _: Bounds<Pixels>,
-        _: &mut Self::RequestLayoutState,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Self::PrepaintState {
-        let outer = std::mem::replace(&mut cx.default_global::<HeaderCorner>().0, self.radius);
-        self.child.prepaint(window, cx);
-        cx.default_global::<HeaderCorner>().0 = outer;
-    }
-
-    fn paint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        _: Bounds<Pixels>,
-        _: &mut Self::RequestLayoutState,
-        _: &mut Self::PrepaintState,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        self.child.paint(window, cx);
-    }
-}
-
 /// A table's place in its room (kde-more.md K246, K256): a box as wide as
 /// the table's columns at the room's left, right to left at its right, as
 /// a reversed `QHeaderView` lays its sections from the right (qtbase
@@ -325,6 +263,9 @@ pub struct TablePlace {
     /// The table, given its border.
     table: Box<dyn FnOnce(bool) -> AnyElement>,
     bordered: bool,
+    /// The radius of the table's header's outer top corners, its mirror's
+    /// ([`TableMirror::corner`]).
+    corner: Rc<Cell<Option<Pixels>>>,
 }
 
 impl TablePlace {
@@ -386,6 +327,7 @@ impl TablePlace {
             area,
             table: Box::new(move |bordered| table.bordered(bordered).into_any_element()),
             bordered: false,
+            corner: mirror.corner(),
         }
     }
 
@@ -423,6 +365,7 @@ impl RenderOnce for TablePlace {
             area,
             table,
             bordered,
+            corner,
         } = self;
         super::keys::claim(cx);
         let scale = window.scale_factor();
@@ -445,11 +388,8 @@ impl RenderOnce for TablePlace {
         let width = px((((f32::from(columns) + f32::from(strip)) * scale).ceil()
             + 2.0 * line * scale)
             / scale);
-        let corner = bordered.then(|| px((f32::from(cx.theme().radius) - 1.0).max(0.0)));
-        let table = Cornered {
-            radius: corner,
-            child: table(bordered),
-        };
+        corner.set(bordered.then(|| px((f32::from(cx.theme().radius) - 1.0).max(0.0))));
+        let table = table(bordered);
         let theme = cx.theme();
         let ground = area.as_ref().and_then(|area| area.ground);
         let empty = match &area {

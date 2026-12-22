@@ -538,6 +538,19 @@ impl PartFrame {
     /// top, left or right side, which would run square past a round corner
     /// or stand at the mask's edge in place of its own.
     pub(crate) fn within(mut self, within: Within) -> Mapped<Self> {
+        self.rounds_its_top()?;
+        self.within = Some(within);
+        Ok(self)
+    }
+
+    /// Whether it can be drawn inside a box whose top corners are round
+    /// ([`PartFrame::within`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Unmapped`] at the part's home where a look has a line along its
+    /// top, left or right side.
+    pub(crate) fn rounds_its_top(&self) -> Mapped<()> {
         let looks: Vec<&Look> = match &self.looks {
             Looks::One(look) => vec![look],
             Looks::Three {
@@ -547,11 +560,10 @@ impl PartFrame {
                 ..
             } => vec![rest, hovered, pressed],
         };
-        if let Some(look) = looks.into_iter().find(|look| !look.rounds_its_top()) {
-            return Err(Unmapped(look.home));
+        match looks.into_iter().find(|look| !look.rounds_its_top()) {
+            Some(look) => Err(Unmapped(look.home)),
+            None => Ok(()),
         }
-        self.within = Some(within);
-        Ok(self)
     }
 
     fn with(looks: Looks) -> Self {

@@ -32,6 +32,7 @@
 
 use std::cell::Cell;
 use std::ops::Range;
+use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, AppContext as _, Background, Context, Div, DragMoveEvent, Edges, Entity,
@@ -393,6 +394,9 @@ pub struct TableMirror<S: TableSource> {
     redirecting: bool,
     /// Whether a [`super::TablePlace`] holds the table.
     placed: Cell<bool>,
+    /// The radius of the header's outer top corners, which a bordered
+    /// [`super::TablePlace`] holding the table sets.
+    corner: Rc<Cell<Option<Pixels>>>,
     /// Whether the table's header was drawn, the scroll to the first
     /// column taken again then where the pinning changed
     /// ([`TableMirror::state`]).
@@ -414,6 +418,7 @@ impl<S: TableSource> TableMirror<S> {
             fitted: None,
             redirecting: false,
             placed: Cell::new(false),
+            corner: Rc::default(),
             drawn: false,
             start_pinned: None,
         }
@@ -475,9 +480,11 @@ impl<S: TableSource> TableMirror<S> {
 
     /// Scrolls `table` to the application's column `col`
     /// (`TableState::scroll_to_col` at [`TableMirror::column_at`]), and keeps
-    /// that scroll where it is made before the table's first frame: the
-    /// mirror then does not take its first column again
-    /// ([`TableMirror::state`]).
+    /// that scroll where it is made before the table's first frame and after
+    /// the pinning (`TableState::col_fixed`) is set: the mirror then does not
+    /// take its first column again ([`TableMirror::state`]). Where the
+    /// pinning is changed after the call and the source pins a column, the
+    /// scroll is replaced.
     pub fn scroll_to_column(table: &mut TableState<Self>, col: usize, cx: &mut TableCx<'_, S>) {
         let laid = table.delegate().column_at(col, cx);
         table.scroll_to_col(laid, cx);
@@ -489,6 +496,13 @@ impl<S: TableSource> TableMirror<S> {
     /// the last column, `placed`: the table then lays no box after it.
     pub(super) fn place(&self, placed: bool) {
         self.placed.set(placed);
+    }
+
+    /// Where the [`super::TablePlace`] holding the table sets the radius of
+    /// the header's outer top corners, which the header's
+    /// [`super::TableParts`] are rendered with.
+    pub(super) fn corner(&self) -> Rc<Cell<Option<Pixels>>> {
+        self.corner.clone()
     }
 
     /// The application's column component lays at `ix`, and component's
@@ -928,7 +942,9 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
                 }
             });
         }
-        self.source.render_header(window, cx)
+        super::table_parts::with_header_corner(self.corner.get(), || {
+            self.source.render_header(window, cx)
+        })
     }
 
     fn group_headers(&self, cx: &App) -> Option<Vec<Vec<ColumnGroup>>> {

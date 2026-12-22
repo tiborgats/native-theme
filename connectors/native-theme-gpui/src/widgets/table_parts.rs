@@ -21,9 +21,28 @@ use native_theme::{
 };
 
 use super::frame::{Fading, Group, Within, pixel_share};
-use super::table::{HeaderCorner, Layered};
+use super::table::Layered;
 use super::{FrameParts, Mark, PartFrame, ThemeSource};
 use crate::Mapped;
+
+thread_local! {
+    /// The radius of the outer top corners of the header being rendered,
+    /// in a bordered [`super::TablePlace`] ([`with_header_corner`]).
+    static HEADER_CORNER: Cell<Option<Pixels>> = const { Cell::new(None) };
+}
+
+/// `render`, the rendering of a table's header, with its outer top corners
+/// `corner` round: component's (`TableState::header_corner_radius`), its
+/// border's less 1 px, in a bordered [`super::TablePlace`], which the
+/// header's [`TableParts`] round their parts at those corners by. A table
+/// in one of its cells is rendered after `render` returns, and so keeps its
+/// own.
+pub(super) fn with_header_corner<T>(corner: Option<Pixels>, render: impl FnOnce() -> T) -> T {
+    let outer = HEADER_CORNER.replace(corner);
+    let header = render();
+    HEADER_CORNER.set(outer);
+    header
+}
 
 /// The group a table row names itself by, whose hover its outline follows.
 const ROW_GROUP: &str = "native-table-row";
@@ -161,8 +180,8 @@ impl TableLook {
                 FrameParts::of(state, part)
             };
             PartFrame::answering("table-parts", &parts, "list.header")
-                .and_then(|frame| frame.within(Rc::new(|| None)))
-                .map(|_| parts)
+                .and_then(|frame| frame.rounds_its_top())
+                .map(|()| parts)
         };
         let header = sections(view)?;
         let header_selected = sections(view | WidgetState::SELECTED)?;
@@ -204,7 +223,7 @@ impl TableLook {
             rest.stroke = header.rest.stroke.clone();
             rest.stated |= header.rest.stated & PartStated::STROKE;
         }
-        PartFrame::new(&rest, "list.header_rest")?.within(Rc::new(|| None))?;
+        PartFrame::new(&rest, "list.header_rest")?.rounds_its_top()?;
         // Each cell draws the grid's line on its own far edge, the last
         // column's too: a grid of lines between two columns alone is not
         // drawn.
@@ -262,7 +281,7 @@ struct HeaderSpan {
     header: Bounds<Pixels>,
     sections_end: Pixels,
     /// The radius of its outer top corners in a bordered
-    /// [`super::TablePlace`] ([`HeaderCorner`]).
+    /// [`super::TablePlace`] ([`with_header_corner`]).
     corner: Option<Pixels>,
 }
 
@@ -461,12 +480,13 @@ impl TableParts {
         // Known before the cells are built, its bounds before they paint.
         place.set(place.get().or(Some(HeaderSpan::default())));
         let ground = look.disabled.and_then(|rows| rows.ground);
+        let corner = HEADER_CORNER.get();
         let behind = canvas(
-            move |bounds, _, cx| {
+            move |bounds, _, _| {
                 place.set(Some(HeaderSpan {
                     header: bounds,
                     sections_end: bounds.left(),
-                    corner: cx.try_global::<HeaderCorner>().and_then(|corner| corner.0),
+                    corner,
                 }));
             },
             move |bounds, (), window, _| {
