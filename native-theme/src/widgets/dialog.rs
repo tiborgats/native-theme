@@ -48,11 +48,15 @@ pub struct DialogWidget {
     /// Where both it and [`footer_padding`](Self::footer_padding) are stated,
     /// `panel.padding` is the content's alone, and above a footer its lower
     /// side is not applied; where either is `None`, one `panel.padding` goes
-    /// round the whole dialog.
+    /// round the whole dialog. Whether it counts from the panel's outer edge
+    /// or from its line's inner edge:
+    /// [`header_footer_from_outer_edge`](Self::header_footer_from_outer_edge).
     pub header_padding: Option<Edges>,
     /// The padding of the footer, which holds the button row, in logical
-    /// pixels; as [`header_padding`](Self::header_padding). It reaches the
-    /// buttons' boxes, as [`button_gap`](Self::button_gap) does.
+    /// pixels; as [`header_padding`](Self::header_padding), from the edge
+    /// [`header_footer_from_outer_edge`](Self::header_footer_from_outer_edge)
+    /// names. It reaches the buttons' boxes, as
+    /// [`button_gap`](Self::button_gap) does.
     pub footer_padding: Option<Edges>,
     /// Whether [`header_padding`](Self::header_padding) and
     /// [`footer_padding`](Self::footer_padding) count from the panel's outer

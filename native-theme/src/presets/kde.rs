@@ -3224,11 +3224,15 @@ const TOOLBAR_BUTTON_MARGIN: f32 = 1.0;
 // 4 px from the line to the 22 px icon (`docs/evidence/breeze-offscreen/2026-12-15/widgets_light.png`)
 const TOOLBAR_BUTTON_PADDING: f32 = 4.0;
 
-/// The room a text-only toolbar button keeps beside its label, in advances
-/// of the space.
+/// The room a toolbar button keeps beside its label, in advances of the
+/// space.
 // `toolbar.button_label_spaces`: kde-more.md K258: `QToolButton::sizeHint` adds
 // 2 x `QFontMetrics::horizontalAdvance(u' ')` to a text-only label's natural width
-// (qtoolbutton.cpp `QToolButton::sizeHint` at qtbase v6.12.1; measured, 8100 of 8100 auto-raised)
+// (qtoolbutton.cpp `QToolButton::sizeHint` at qtbase v6.12.1; measured, 8100 of 8100 auto-raised);
+// the same `sizeHint` adds them to the text beside or under an icon too, measured 2026-12-22 with
+// K258's harness at 10 pt (`kde-measure/natural-width/` `beside.py`, `out_beside_x1.txt`: four
+// labels auto-raised, text only W + 2s + 12, beside a 16 px icon 16 + 4 + W + 2s + 12, under it
+// max(16, W + 2s) + 12)
 const TOOLBAR_BUTTON_LABEL_SPACES: f32 = 2.0;
 
 /// A hovered toolbar button's fill.

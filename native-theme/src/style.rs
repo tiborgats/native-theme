@@ -989,6 +989,12 @@ pub struct TextStyle {
     /// it with [`TextProp::CentreBaseline`] after such a prop, where the
     /// metrics of the face it names are measured.
     ///
+    /// The baseline is rounded once, in the window: for a box `H` high whose
+    /// top lies `y` logical pixels down the window, at a scale `D`, its
+    /// device row is `floor(D * (y + H / 2 + centre_baseline) + 1/2)`, a half
+    /// going down the screen. Rounding `D * y` apart from the rest, as a box
+    /// placed on its own device row does, can put it a row off.
+    ///
     /// Where a text field states the box its text stands in, the field's text
     /// and its placeholder each state their distance from that box's centre,
     /// the text's the ascent less half the box's height: see

@@ -110,7 +110,9 @@ pub struct ComboBoxWidget {
     /// widest row's text to the field's trailing edge, in logical pixels, the
     /// field's line and the arrow's area within it. The field's width is then
     /// its line and padding on the leading side, the widest text and this; an
-    /// editable one's padding is the text field's, its line too. It is not a
+    /// editable one's padding is the text field's, its line too. A plain
+    /// one's field then stands inside the field's margin; an editable one's
+    /// field is the whole widget, without that margin. It is not a
     /// padding: in a field of another width the text still runs to the
     /// arrow's area. `None` where no source states it (the toolkit's own
     /// width).
@@ -127,8 +129,10 @@ pub struct ComboBoxWidget {
     /// [`InputWidget::text_box_height`](crate::widgets::InputWidget::text_box_height)
     /// says. It is not the text field's own height, nor a plain combo box's
     /// field's, which its line, its padding round the label's line and its
-    /// least height give. `None` where no source states it: as high as the
-    /// text field. Where the preset derives it from the label's text line, a
+    /// least height give, inside the field's margin: the margin of
+    /// [`field`](Self::field) does not apply to an editable combo box, whose
+    /// field is the whole widget. `None` where no source states it: as high
+    /// as the text field. Where the preset derives it from the label's text line, a
     /// patch that changes that line derives it again
     /// ([`ResolvedTheme::apply_patch`](crate::ResolvedTheme::apply_patch)).
     pub edit_height: Option<f32>,

@@ -1044,7 +1044,6 @@ fn a_tab_s_label_and_focus_line_follow_k252() -> TestResult {
     Ok(())
 }
 
-/// The light kde-breeze theme under the preset's UI face at `points` pt.
 /// kde-more.md K259 (measured 2026-12-22, `kde-measure/tab-label-rows/`, 540 readings of 540):
 /// a tab's label is centred on the font's fractional ascent and descent, not on its text line,
 /// so its baseline's device row is floor(D x (y + (H + A - Ds) / 2) + 1/2), y the tab's top in the
@@ -1163,6 +1162,7 @@ fn a_tab_s_label_baseline_falls_on_qt_s_row() -> TestResult {
     Ok(())
 }
 
+/// The light kde-breeze theme under the preset's UI face at `points` pt.
 fn ui_at_points(points: f32) -> ResolvedTheme {
     light_with(SystemOverrides {
         ui_font: Some(OsFont::new(
@@ -1293,6 +1293,19 @@ fn a_combo_box_grows_with_the_font_as_k254() -> TestResult {
             combo_box.edit_height,
             Some(high),
             "{points} pt: the editable frame"
+        );
+        // The field's margin is not an editable box's: its frame is the whole widget, as high
+        // and, for the same text, as wide as a plain box with its margin (K250: the text + 38).
+        let room = combo_box.text_end_room.ok_or("no room after the text")?;
+        let edit = theme.input.field(WidgetState::NONE);
+        let edit_line = uniform_width(&edit.stroke).ok_or("the text field's line")?;
+        let plain_width =
+            field.margin.left + stroke + field.padding.left + room + field.margin.right;
+        let edit_width = edit_line + edit.padding.left + room;
+        assert_eq!(
+            (plain_width, edit_width),
+            (38.0, 38.0),
+            "{points} pt: the boxes beside a text 0 wide"
         );
     }
     Ok(())
@@ -6340,16 +6353,24 @@ fn a_dialog_s_header_and_footer_count_from_the_panel_s_outer_edge() -> TestResul
         assert_eq!(line, 1.0);
         let header = dialog.header_padding.ok_or("no header padding")?;
         let footer = dialog.footer_padding.ok_or("no footer padding")?;
+        let from_outer = dialog
+            .header_footer_from_outer_edge
+            .ok_or("no edge stated")?;
+        // From the panel's outer edge: where the paddings count from the line's inner edge, the
+        // line comes on top of them.
+        let outside = if from_outer { 0.0 } else { line };
         let button = 34.0;
-        assert_eq!(header.top + button + header.bottom, 51.0);
-        assert_eq!(footer.top + button + footer.bottom, 50.0);
+        assert_eq!(outside + header.top + button + header.bottom, 51.0);
+        assert_eq!(footer.top + button + footer.bottom + outside, 50.0);
         assert_eq!(
-            (header.top, header.right, footer.right, footer.bottom),
-            (8.0, 8.0, 8.0, 8.0)
-        );
-        assert!(
-            line < header.top.min(footer.bottom),
-            "the line inside the paddings"
+            (
+                outside + header.top,
+                outside + header.right,
+                footer.right + outside,
+                footer.bottom + outside
+            ),
+            (8.0, 8.0, 8.0, 8.0),
+            "the button from the outer edges"
         );
     }
     Ok(())

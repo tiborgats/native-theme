@@ -1125,10 +1125,21 @@ fn the_spacing_scale_scales_the_new_lengths_but_not_a_negative_padding() {
                         .footer_padding(padding),
                 )
                 .combo_box(ComboBoxPatch::new().row_padding(padding))
-                .menu(MenuPatch::new().check_column([20.0, 4.0])),
+                .menu(MenuPatch::new().check_column([20.0, 4.0]))
+                .toolbar(ToolbarPatch::new().button_label_spaces(2.0)),
         )
-        .combo_box(ComboBoxRule::new().list(PartPatch::new().padding(line)));
+        .combo_box(ComboBoxRule::new().list(PartPatch::new().padding(line)))
+        .button(ButtonRule::new().body(PartPatch::new().margin(padding)));
     let theme = patched([stated, ThemePatch::new().spacing_scale(SCALE)]);
+    // A count of spaces, not a length: not scaled.
+    assert_eq!(theme.toolbar.button_label_spaces, Some(2.0));
+    assert_eq!(
+        theme
+            .button
+            .body(ButtonQuery::new(WidgetState::NONE))
+            .margin,
+        scaled_edges(padding)
+    );
     assert_eq!(theme.dialog.header_padding, Some(scaled_edges(padding)));
     assert_eq!(theme.dialog.footer_padding, Some(scaled_edges(padding)));
     assert_eq!(theme.combo_box.row_padding, Some(scaled_edges(padding)));
