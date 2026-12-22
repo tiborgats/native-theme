@@ -21,8 +21,8 @@ use egui_extras::{TableBody, TableBuilder, TableRow};
 use native_theme_egui::convert::{to_corner_radius, to_margin};
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    Direction, IconStated, ListKind, ListQuery, ListVariant, PartStated, PartStyle, ResolvedTheme,
-    TextStated, TextStyle, TitleAlign, WidgetState,
+    Direction, IconStated, ListKind, ListQuery, ListVariant, PartStated, PartStyle, Preset,
+    ResolvedTheme, TextStated, TextStyle, TitleAlign, WidgetState,
 };
 use native_theme_egui::{
     NativeThemeUiExt as _, Role, RoleVariant, ScrollBars, ThemeAtlas, press_focuses_view,
@@ -467,13 +467,15 @@ fn show_themed<R>(
                 // the grid ends at the last column's far edge, where Breeze draws its line as on
                 // every column's (each column's right edge, from right to left its left edge),
                 // across the rows only; egui_extras draws only those between two columns
-                // (kde-more.md K256)
+                // (kde-more.md K256). A kde-breeze fact: the other presets' tables keep
+                // egui_extras' own, no line there, until their facts state where their grid
+                // ends (0.8.4)
                 let far = if rtl {
                     laid.left - 0.5 * column.width
                 } else {
                     laid.left + laid.span(column.width) + 0.5 * column.width
                 };
-                if !laid.widths.is_empty() && bottom > laid.top {
+                if r.preset == Preset::KdeBreeze && !laid.widths.is_empty() && bottom > laid.top {
                     ui.painter().with_clip_rect(laid.clip).line_segment(
                         [egui::pos2(far, laid.top), egui::pos2(far, bottom)],
                         look.column,

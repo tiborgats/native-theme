@@ -3116,13 +3116,14 @@ fn a_title_over_a_selected_cell_is_in_its_selected_face() -> TestResult {
 }
 
 /// A striped table of two columns 80 wide and three rows, the second selected, in a view
-/// `view` wide at the window's right edge, read in `direction`: its titles' rectangles in the
-/// application's order, the rows' rectangles, and the pass's shapes.
+/// `view` wide at the window's right edge, in `preset` read in `direction`: its titles'
+/// rectangles in the application's order, the rows' rectangles, and the pass's shapes.
 fn rows_in_view(
+    preset: Preset,
     direction: native_theme_egui::native_theme::Direction,
     view: f32,
 ) -> ([egui::Rect; 2], Vec<egui::Rect>, Vec<egui::Shape>) {
-    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let theme = NtTheme::preset(preset);
     let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
     let mut titles = [egui::Rect::NOTHING; 2];
     let mut rows = Vec::new();
@@ -3177,7 +3178,7 @@ fn rows_in_view(
 fn a_tables_rows_and_grid_end_at_its_last_column() {
     use native_theme_egui::native_theme::Direction;
     for direction in [Direction::Ltr, Direction::Rtl] {
-        let (titles, rows, shapes) = rows_in_view(direction, 400.0);
+        let (titles, rows, shapes) = rows_in_view(Preset::KdeBreeze, direction, 400.0);
         let [first, last] = titles;
         let span = first.union(last);
         assert!(span.width() < 400.0 - 1.0, "{direction:?}: {span:?}");
@@ -3238,5 +3239,50 @@ fn a_tables_rows_and_grid_end_at_its_last_column() {
         let mut want = vec![edge(first), edge(last)];
         want.sort_by(f32::total_cmp);
         assert_eq!(upright, want, "{direction:?}: the grid's upright lines");
+    }
+}
+
+/// K256's line at the last column's far edge is kde-breeze's: the other presets' tables keep
+/// what they drew before, the lines between two columns alone, until their own facts state
+/// where their grid ends.
+#[test]
+fn only_kde_breeze_draws_a_line_at_the_last_columns_far_edge() {
+    use native_theme_egui::native_theme::Direction;
+    for preset in [
+        Preset::Adwaita,
+        Preset::MacosTahoe,
+        Preset::Windows11,
+        Preset::Material3,
+    ] {
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            let (titles, rows, shapes) = rows_in_view(preset, direction, 400.0);
+            let [first, last] = titles;
+            let body = rows
+                .iter()
+                .fold(egui::Rect::NOTHING, |body, row| body.union(*row));
+            let rtl = direction == Direction::Rtl;
+            let (between, far) = if rtl {
+                (first.left(), last.left())
+            } else {
+                (first.right(), last.right())
+            };
+            let upright: Vec<f32> = shapes
+                .iter()
+                .filter_map(|shape| match shape {
+                    egui::Shape::LineSegment { points, .. }
+                        if points[0].x == points[1].x
+                            && points[1].y > body.top() + 1.0
+                            && points[0].y < body.bottom() - 1.0 =>
+                    {
+                        Some(points[0].x)
+                    }
+                    _ => None,
+                })
+                .collect();
+            assert!(
+                upright.iter().all(|x| (x - between).abs() < 1.5),
+                "{preset:?} {direction:?}: {upright:?}, between {between}, far {far}"
+            );
+        }
     }
 }
