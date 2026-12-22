@@ -11,7 +11,7 @@ use super::{
     claim, drawn_font, edge_claim, px_text, radius_of, state_stroke_color_of, stated, stated_claim,
     stroke_color_of, stroke_width_of,
 };
-use crate::demo::{BubbleKind, DataTableRow, ListRowState, inactive_selection_differs};
+use crate::demo::{BubbleKind, DataTableRow, HeadState, ListRowState, inactive_selection_differs};
 use crate::support::SampleIcon;
 
 /// A `DescriptionList` of `items` items, `columns` wide, bordered as upstream
@@ -628,67 +628,72 @@ pub fn native_table_frame(r: &NtTheme, rows: usize) -> WidgetInfo {
 
 /// The header row of the Basic page's table the showcase draws as the
 /// installed 0.8.0 theme `r` states a list (`demo::files_table`), reading
-/// `columns`. Its geometry line is recorded where `demo::files_table`
-/// applies `native_theme_gpui::geometry::list_header_height`.
-pub fn native_table_header(r: &NtTheme, columns: &str) -> WidgetInfo {
+/// `columns`, its sections at `head` (`demo::HeadState`). Its geometry
+/// line is recorded where `demo::files_table` applies
+/// `native_theme_gpui::geometry::list_header_height`.
+pub fn native_table_header(r: &NtTheme, columns: &str, head: HeadState) -> WidgetInfo {
+    let (homes, state) = (head.homes(), head.state());
     let info = WidgetInfo::new("Table header")
         .variant("drawn by the showcase")
         .colors(stated_claim(
             "bg",
-            "list.header(NONE).fill",
-            fill_of(&r.list.header(WidgetState::NONE), "list.header(NONE).fill"),
+            homes.fill,
+            fill_of(&r.list.header(state), homes.fill),
             "showcase",
         ))
         .colors(stated_claim(
             "text",
-            "list.header_label(NONE).color",
-            text_color_of(&r.list.header_label(WidgetState::NONE)),
+            homes.colour,
+            text_color_of(&r.list.header_label(state)),
             "showcase",
         ));
-    let hovered = state_fill_of(
-        &r.list.header(WidgetState::HOVER),
-        "list.header(HOVER).fill",
-    )
-    .is_ok_and(|fill| fill.is_some());
-    let pressed = state_fill_of(
-        &r.list.header(WidgetState::PRESSED),
-        "list.header(PRESSED).fill",
-    )
-    .is_ok_and(|fill| fill.is_some());
+    let hover_fill = state_fill_of(&r.list.header(state | WidgetState::HOVER), homes.hover);
+    let pressed_fill = state_fill_of(&r.list.header(state | WidgetState::PRESSED), homes.pressed);
+    let hovered = hover_fill.as_ref().is_ok_and(|fill| fill.is_some());
+    let pressed = pressed_fill.as_ref().is_ok_and(|fill| fill.is_some());
     let info = info
         .colors(stated_claim(
             "hovered section bg",
-            "list.header(HOVER).fill",
-            state_fill_of(
-                &r.list.header(WidgetState::HOVER),
-                "list.header(HOVER).fill",
-            ),
+            homes.hover,
+            hover_fill,
             "showcase",
         ))
         .colors(stated_claim(
             "pressed section bg",
-            "list.header(PRESSED).fill",
-            state_fill_of(
-                &r.list.header(WidgetState::PRESSED),
-                "list.header(PRESSED).fill",
-            ),
+            homes.pressed,
+            pressed_fill,
             "showcase",
         ));
     let info = if !pressed && hovered {
         info.config(
             "pressed section bg",
-            "the hovered section's fill, list.header(HOVER).fill: no rule states list.header(PRESSED).fill, and a pressed section is under the pointer",
+            format!(
+                "the hovered section's fill, {}: no rule states {}, and a pressed section is under the pointer",
+                homes.hover, homes.pressed
+            ),
         )
     } else {
         info
     };
     let sections = if hovered || pressed {
-        "each of the two is filled on its own while hovered (list.header(HOVER).fill) and while pressed (list.header(PRESSED).fill, else the hovered fill), rounded by the frame's inner radius where it meets the frame; gpui-component's own table header has no hover or pressed state (gpui-component/table/state.rs, render_th), so the showcase draws it"
+        format!(
+            "each of the two is filled on its own while hovered ({}) and while pressed ({}, else the hovered fill), rounded by the frame's inner radius where it meets the frame; gpui-component's own table header has no hover or pressed state (gpui-component/table/state.rs, render_th), so the showcase draws it",
+            homes.hover, homes.pressed
+        )
     } else {
-        "none hovered or pressed: no rule states list.header(HOVER).fill or list.header(PRESSED).fill, so a section keeps the header's fill, as gpui-component's own table header, which has no hover or pressed state, does (gpui-component/table/state.rs, render_th)"
+        format!(
+            "none hovered or pressed: no rule states {} or {}, so a section keeps the header's fill, as gpui-component's own table header, which has no hover or pressed state, does (gpui-component/table/state.rs, render_th)",
+            homes.hover, homes.pressed
+        )
+    };
+    let selected = match head {
+        HeadState::Selected => {
+            "SELECTED: a row is selected, so each section holds a selected cell, which a QTableView draws at its selected look (kde-more.md K248; qheaderview.cpp, initStyleOptionForIndex)"
+        }
+        HeadState::Rest => "at rest: no row is selected",
     };
     let lines = "a line inside its bottom edge, under the header, and one down the first column's right edge, laid over the header's and a section's fill; the second section, the last, has none of its own (platform-facts §2.15)";
-    let info = info.config("sections", sections);
+    let info = info.config("sections", sections).config("state", selected);
     let info = match fill_of(
         &r.list.header_separator(WidgetState::NONE),
         "list.header_separator(NONE).fill",
@@ -699,11 +704,9 @@ pub fn native_table_header(r: &NtTheme, columns: &str) -> WidgetInfo {
     info.config(
         "font",
         format!(
-            "list.header_label(NONE): {}",
-            drawn_font(
-                &r.list.header_label(WidgetState::NONE),
-                LINE_AT_THE_MULTIPLIER
-            )
+            "{}: {}",
+            homes.label,
+            drawn_font(&r.list.header_label(state), LINE_AT_THE_MULTIPLIER)
         ),
     )
     .instance("columns", columns.to_string())

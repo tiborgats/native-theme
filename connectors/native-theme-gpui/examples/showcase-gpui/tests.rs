@@ -1662,7 +1662,9 @@ fn an_all_gradient_fill_is_named_in_widget_info() {
         !frame.contains("bg: list.container(NONE).fill"),
         "a swatch of a fill gpui cannot paint: {frame}"
     );
-    let header = crate::info::data::native_table_header(&r, "Name, Size").to_text();
+    let header =
+        crate::info::data::native_table_header(&r, "Name, Size", crate::demo::HeadState::Selected)
+            .to_text();
     assert!(
         header.contains("gpui-component's own: the theme states no value gpui can take at list.header_separator(NONE).fill"),
         "{header}"
@@ -19146,22 +19148,25 @@ fn the_basic_tables_infos_report_what_it_draws(cx: &mut TestAppContext) {
     let header = settle_on(&mut cx, &showcase, "basic-table-header");
     assert!(header.is_some(), "the header shows no info");
     let Some(header) = header else { return };
+    // A row is selected, so each section holds a selected cell and is drawn
+    // at `SELECTED` (K248).
+    let selected_head = WidgetState::SELECTED;
     for (leaf, want) in [
         (
-            "list.header(NONE).fill",
-            drawn_fill(&l.header(WidgetState::NONE)),
+            "list.header(SELECTED).fill",
+            drawn_fill(&l.header(selected_head)),
         ),
         (
-            "list.header_label(NONE).color",
-            text_color_of(&l.header_label(WidgetState::NONE)),
+            "list.header_label(SELECTED).color",
+            text_color_of(&l.header_label(selected_head)),
         ),
         (
-            "list.header(HOVER).fill",
-            drawn_state_fill(&l.header(WidgetState::HOVER)),
+            "list.header(SELECTED|HOVER).fill",
+            drawn_state_fill(&l.header(selected_head | WidgetState::HOVER)),
         ),
         (
-            "list.header(PRESSED).fill",
-            drawn_state_fill(&l.header(WidgetState::PRESSED)),
+            "list.header(SELECTED|PRESSED).fill",
+            drawn_state_fill(&l.header(selected_head | WidgetState::PRESSED)),
         ),
         ("list.header_separator(NONE).fill", header_line),
         ("list.grid_color", None),
@@ -19172,6 +19177,16 @@ fn the_basic_tables_infos_report_what_it_draws(cx: &mut TestAppContext) {
             "the header's info does not claim {leaf}: {header:?}"
         );
     }
+    assert_ne!(
+        drawn_fill(&l.header(selected_head)),
+        drawn_fill(&l.header(WidgetState::NONE)),
+        "precondition: kde-breeze fills a selected section otherwise (K248)"
+    );
+    assert_eq!(
+        painted_fill(&mut cx, "basic-table-header"),
+        drawn_fill(&l.header(selected_head)),
+        "the header is not painted at list.header(SELECTED)"
+    );
     // The frame's own target: inside its edge, which no row reaches.
     let frame = bounds_of(&mut cx, "basic-table");
     let inside_edge = point(frame.left() + px(frame_width / 2.), frame.center().y);
@@ -19481,7 +19496,7 @@ fn an_unstroked_edge_is_claimed_by_no_native_info(cx: &mut TestAppContext) {
         "the table frame claims an edge at a 0 width: {frame:?}"
     );
     for info in [
-        native_table_header(&next, "Name, Size"),
+        native_table_header(&next, "Name, Size", crate::demo::HeadState::Selected),
         native_table_row(&next, &t, true, "b.png, 20 KB"),
         native_table_row(&next, &t, false, "a.txt, 1 KB"),
     ] {

@@ -7,7 +7,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AvailableSpace, Bounds, ClickEvent, ContentMask, Div, Edges, Hsla,
+    AnyElement, App, AvailableSpace, Bounds, ClickEvent, ContentMask, Div, Edges, FontWeight, Hsla,
     InteractiveElement as _, IntoElement, ParentElement as _, Pixels, RenderOnce, Stateful,
     StatefulInteractiveElement as _, Styled as _, Window, canvas, div, prelude::FluentBuilder as _,
     px,
@@ -17,7 +17,7 @@ use gpui_component::table::ColumnSort;
 use gpui_component::{ActiveTheme as _, Icon, IconName, Size};
 use native_theme::{
     IconStated, IconStyle, ListKind, ListQuery, ListVariant, MarkShape, PartStated, PartStyle,
-    ResolvedTheme, TitleAlign, WidgetState,
+    ResolvedTheme, TextStated, TextStyle, TitleAlign, WidgetState,
 };
 
 use super::frame::{Fading, Group, pixel_share};
@@ -83,6 +83,26 @@ pub(super) struct DisabledRows {
     hover_fill: Option<Hsla>,
 }
 
+/// A header section's title: `list.header_label`'s colour and weight,
+/// each where the theme states it.
+#[derive(Clone, Copy, Default)]
+struct HeadTitle {
+    colour: Option<Hsla>,
+    weight: Option<FontWeight>,
+}
+
+impl HeadTitle {
+    fn of(text: &TextStyle) -> Self {
+        Self {
+            colour: crate::text_color_of(text),
+            weight: text
+                .stated
+                .contains(TextStated::WEIGHT)
+                .then(|| FontWeight(f32::from(text.weight))),
+        }
+    }
+}
+
 /// What a table's parts paint under a 0.8.0 theme, in an enabled view or a
 /// disabled one.
 pub(super) struct TableLook {
@@ -98,6 +118,9 @@ pub(super) struct TableLook {
     header: FrameParts,
     header_selected: FrameParts,
     pub(super) header_text: Option<Hsla>,
+    /// `list.header_label`'s colour and weight where stated, at rest and in
+    /// a section that holds a selected cell (K248).
+    header_titles: [HeadTitle; 2],
     header_align: Option<TitleAlign>,
     /// `list.header_separator`'s fill and `separator.thickness`.
     separator: Option<(Hsla, Pixels)>,
@@ -180,6 +203,10 @@ impl TableLook {
             header,
             header_selected,
             header_text: crate::text_color_of(&l.header_label(table(view))),
+            header_titles: [
+                HeadTitle::of(&l.header_label(table(view))),
+                HeadTitle::of(&l.header_label(table(view | WidgetState::SELECTED))),
+            ],
             header_align: l.header_align,
             separator,
             arrow: sort_arrow(r, view),
@@ -912,15 +939,20 @@ impl RenderOnce for HeadCell {
                 .right_0()
                 .w(width.max(device_pixel))
             });
-        let (text, align) = look
-            .as_ref()
-            .map_or((None, None), |look| (look.header_text, look.header_align));
+        let (title, align) = look.as_ref().map_or((HeadTitle::default(), None), |look| {
+            let [rest, selected] = look.header_titles;
+            (
+                if self.selected { selected } else { rest },
+                look.header_align,
+            )
+        });
         let content = div()
             .flex()
             .flex_1()
             .min_w_0()
             .items_center()
-            .when_some(text, |c, text| c.text_color(text))
+            .when_some(title.colour, |c, text| c.text_color(text))
+            .when_some(title.weight, |c, weight| c.font_weight(weight))
             .map(|c| match align {
                 Some(TitleAlign::Start) => c.justify_start(),
                 Some(TitleAlign::Center) => c.justify_center().text_center(),

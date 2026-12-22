@@ -13779,6 +13779,55 @@ impl SectionFills {
     }
 }
 
+/// The state of [`files_table`]'s header sections: `Selected` where the
+/// table holds a selected row, so that every section holds a selected cell,
+/// which a `QTableView` draws at its selected look, bold (kde-more.md K248,
+/// `highlightSections`); else at rest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum HeadState {
+    Rest,
+    Selected,
+}
+
+/// The homes of the header's values at a [`HeadState`].
+pub(crate) struct HeadHomes {
+    pub fill: &'static str,
+    pub colour: &'static str,
+    pub label: &'static str,
+    pub hover: &'static str,
+    pub pressed: &'static str,
+}
+
+impl HeadState {
+    /// The state the header's parts are asked at.
+    pub(crate) fn state(self) -> WidgetState {
+        match self {
+            Self::Rest => WidgetState::NONE,
+            Self::Selected => WidgetState::SELECTED,
+        }
+    }
+
+    /// The homes of the values the header reads at this state.
+    pub(crate) fn homes(self) -> HeadHomes {
+        match self {
+            Self::Rest => HeadHomes {
+                fill: "list.header(NONE).fill",
+                colour: "list.header_label(NONE).color",
+                label: "list.header_label(NONE)",
+                hover: "list.header(HOVER).fill",
+                pressed: "list.header(PRESSED).fill",
+            },
+            Self::Selected => HeadHomes {
+                fill: "list.header(SELECTED).fill",
+                colour: "list.header_label(SELECTED).color",
+                label: "list.header_label(SELECTED)",
+                hover: "list.header(SELECTED|HOVER).fill",
+                pressed: "list.header(SELECTED|PRESSED).fill",
+            },
+        }
+    }
+}
+
 /// Which row of [`files_table`] is selected, and whether its window is
 /// active, which decides the selected row's pair (`selection_pair`).
 #[derive(Clone, Copy)]
@@ -13860,9 +13909,11 @@ struct TableLook<'a> {
     /// `native_theme_gpui::geometry::list_header_height`; where it gives none the header
     /// is as tall as a body row is.
     header_height: Option<Pixels>,
+    /// `list.header_label` at the header's state ([`HeadState`]).
     header_label: native_theme::TextStyle,
     item_label: native_theme::TextStyle,
-    /// `list.header(NONE).fill`, `list.header_label(NONE).color`.
+    /// `list.header`'s fill and `list.header_label`'s colour at the
+    /// header's state.
     header: (Hsla, Hsla),
     sections: SectionFills,
     /// `list.grid_color`.
@@ -13892,17 +13943,21 @@ struct TableLook<'a> {
 
 impl<'a> TableLook<'a> {
     /// The table's look under `r` in a window that is `window_active` or
-    /// not, or the home `r` leaves without a value gpui can take that it
-    /// needs.
-    fn of(r: &'a native_theme::ResolvedTheme, window_active: bool) -> Result<Self, &'static str> {
+    /// not, its header at `head`, or the home `r` leaves without a value
+    /// gpui can take that it needs.
+    fn of(
+        r: &'a native_theme::ResolvedTheme,
+        window_active: bool,
+        head: HeadState,
+    ) -> Result<Self, &'static str> {
         let l = &r.list;
-        let header_label = l.header_label(WidgetState::NONE);
+        let homes = head.homes();
+        let header_label = l.header_label(head.state());
         let item_label = l.item_label(WidgetState::NONE);
-        if let Some(unmapped) =
-            native_theme_gpui::label_font_unmapped(&header_label, "list.header_label(NONE)")
-                .or_else(|| {
-                    native_theme_gpui::label_font_unmapped(&item_label, "list.item_label(NONE)")
-                })
+        if let Some(unmapped) = native_theme_gpui::label_font_unmapped(&header_label, homes.label)
+            .or_else(|| {
+                native_theme_gpui::label_font_unmapped(&item_label, "list.item_label(NONE)")
+            })
         {
             return Err(unmapped.home());
         }
@@ -13911,8 +13966,8 @@ impl<'a> TableLook<'a> {
             .map_err(|unstated| unstated.home())?
             .padding;
         let section_hover = native_theme_gpui::state_fill_of(
-            &l.header(WidgetState::HOVER),
-            "list.header(HOVER).fill",
+            &l.header(head.state() | WidgetState::HOVER),
+            homes.hover,
         )
         .map_err(|unmapped| unmapped.home())?;
         let hovered = l.highlight(WidgetState::HOVER);
@@ -13926,17 +13981,16 @@ impl<'a> TableLook<'a> {
             header_height: native_theme_gpui::geometry::list_header_height(r)
                 .map_err(|unstated| unstated.home())?,
             header: (
-                native_theme_gpui::fill_of(&l.header(WidgetState::NONE), "list.header(NONE).fill")
+                native_theme_gpui::fill_of(&l.header(head.state()), homes.fill)
                     .map_err(|unmapped| unmapped.home())?
-                    .ok_or("list.header(NONE).fill")?,
-                native_theme_gpui::text_color_of(&header_label)
-                    .ok_or("list.header_label(NONE).color")?,
+                    .ok_or(homes.fill)?,
+                native_theme_gpui::text_color_of(&header_label).ok_or(homes.colour)?,
             ),
             sections: SectionFills::of(
                 section_hover,
                 native_theme_gpui::state_fill_of(
-                    &l.header(WidgetState::PRESSED),
-                    "list.header(PRESSED).fill",
+                    &l.header(head.state() | WidgetState::PRESSED),
+                    homes.pressed,
                 )
                 .map_err(|unmapped| unmapped.home())?,
             ),
@@ -13978,8 +14032,10 @@ impl<'a> TableLook<'a> {
 /// `list.row(NONE).min_size[1]` tall where the theme states it, else as
 /// tall as its cells, its padding and one line of its font (`text_in`);
 /// the header `native_theme_gpui::geometry::list_header_height` tall where that gives a
-/// height, else as a row is; the header in `list.header(NONE).fill` and
-/// `list.header_label(NONE)`, each of its two sections filled on its own
+/// height, else as a row is; the header in `list.header`'s fill and
+/// `list.header_label`, at `SELECTED` where a row is selected, so that each
+/// section holds a selected cell, as a `QTableView` draws it (K248), else
+/// at rest ([`HeadState`]), each of its two sections filled on its own
 /// under the pointer and pressed where the theme states those fills
 /// (`SectionFills`); the rows in `list.item_label(NONE)`, the row at
 /// `selected` in `selection_pair`'s fill and text colour, which follow the
@@ -14006,7 +14062,12 @@ pub(crate) fn files_table(
     selected: TableSelection,
     width: Pixels,
 ) -> Stateful<Div> {
-    let looked = resolved(cx).map(|r| (r, TableLook::of(r, selected.window_active)));
+    let head_state = if selected.row < rows.len() {
+        HeadState::Selected
+    } else {
+        HeadState::Rest
+    };
+    let looked = resolved(cx).map(|r| (r, TableLook::of(r, selected.window_active, head_state)));
     let (r, look) = match looked {
         Some((r, Ok(look))) => (r, look),
         unthemed => {
@@ -14090,7 +14151,8 @@ pub(crate) fn files_table(
                 })
         };
     let [first, second] = head;
-    let header_info = info::data::native_table_header(r, &format!("{}, {}", first.0, second.0));
+    let header_info =
+        info::data::native_table_header(r, &format!("{}, {}", first.0, second.0), head_state);
     let header_info = if look.header_height.is_some() {
         header_info.geometry("list_header_height")
     } else {
@@ -14101,7 +14163,7 @@ pub(crate) fn files_table(
         listed: [Some(first.1), Some(second.1)],
         cell_id: "table-head",
         font: &look.header_label,
-        font_home: "list.header_label(NONE)",
+        font_home: head_state.homes().label,
         text: look.header.1,
         fill: Some(look.header.0),
         line: look.header_line,

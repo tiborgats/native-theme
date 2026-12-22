@@ -1213,6 +1213,50 @@ fn a_hovered_rows_line_is_half_the_pen(cx: &mut TestAppContext) {
     }
 }
 
+/// K248: a section that holds a selected cell is titled in bold, as
+/// kde-breeze states `list.header_label(SELECTED)`; one that holds none in
+/// the weight at rest. GPUI Fast only.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn a_selected_columns_title_is_bold(base: &mut TestAppContext) {
+    use native_theme::WidgetState;
+    let bold = |r: &native_theme::ResolvedTheme, state: WidgetState| {
+        r.list.header_label(table_query(state)).weight >= 700
+    };
+    for selected in [true, false] {
+        let mut app = TestAppContext::build_with_text_system(
+            base.dispatcher.clone(),
+            None,
+            std::sync::Arc::new(scene_read::PaintedGlyphs),
+        );
+        let options = PartedOptions {
+            selected_head: selected,
+            ..PartedOptions::default()
+        };
+        let (r, cx) = parted_window(&mut app, |_| {}, options);
+        assert!(
+            bold(&r, WidgetState::SELECTED) && !bold(&r, WidgetState::NONE),
+            "precondition: kde-breeze's selected title is bold, the title at rest not (K248)"
+        );
+        for head in PARTED_HEADS {
+            let b = bounds(cx, head);
+            let glyphs = cx.update(|window, _| {
+                let area = b.scale(window.scale_factor());
+                scene_read::scene_glyphs(window)
+                    .into_iter()
+                    .filter(|(g, c)| area.contains(&g.center()) && c.a > 0.0)
+                    .map(|(g, _)| g.size.height > g.size.width)
+                    .collect::<Vec<_>>()
+            });
+            assert!(!glyphs.is_empty(), "{head} has a title");
+            assert!(
+                glyphs.iter().all(|&b| b == selected),
+                "{head}, selected {selected}: bold {glyphs:?}"
+            );
+        }
+    }
+}
+
 /// G7 review, should 10: a selected row's cells are lettered
 /// `list.item_label(SELECTED)`; the others keep the text colour the table
 /// gives them. GPUI Fast only.
