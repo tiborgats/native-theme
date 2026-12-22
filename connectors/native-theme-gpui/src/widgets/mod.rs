@@ -1251,6 +1251,7 @@ pub use diff::diff_sized;
 // List rows and tables (0.8.3 spec, the gpui part, G7).
 mod list_row;
 mod table;
+mod table_mirror;
 mod table_parts;
 mod view_frame;
 
@@ -1258,6 +1259,7 @@ pub use list_row::ListRow;
 #[cfg(test)]
 pub(crate) use list_row::ListRowLook;
 pub use table::TableLayer;
+pub use table_mirror::{TableCx, TableMirror, TableSource};
 pub use table_parts::{HeadCell, TableCell, TableParts};
 pub use view_frame::ViewFrame;
 

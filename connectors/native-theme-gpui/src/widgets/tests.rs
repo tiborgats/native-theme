@@ -56,6 +56,7 @@ mod splitter;
 mod status;
 mod tab_underline;
 mod tables;
+mod tables_mirror;
 mod text_fields;
 mod toggles;
 mod toolkit_trials;

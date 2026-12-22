@@ -1,0 +1,1002 @@
+//! A table laid in the layout direction: [`TableSource`], what an
+//! application's table answers by its own column indices, and
+//! [`TableMirror`], the `TableDelegate` that hands gpui-component's
+//! `DataTable` those columns. Right to left the application's first column
+//! stands at the right and a column resizes by its left edge, its right edge
+//! kept, as a reversed `QHeaderView` lays and resizes its sections
+//! (kde-more.md K246; qtbase v6.12.1 `qheaderview.cpp`,
+//! `QHeaderView::mouseMoveEvent` and `QHeaderViewPrivate::sectionHandleAt`).
+//! component lays its columns from the left in both directions
+//! (`table/state.rs`, `TableState::render_table_header`), so the mirror
+//! hands it the application's column `i` as its column `n - 1 - i`, keeps
+//! the widths, and draws the resize handles itself.
+//!
+//! Ported in part from gpui-component 1.0.0, Copyright 2024 - 2026
+//! Longbridge <https://longbridge.com>, licensed under the Apache License,
+//! Version 2.0 (<http://www.apache.org/licenses/LICENSE-2.0>): the defaults
+//! of `TableDelegate` (`table/delegate.rs`), and the resize handles, the fit
+//! and the resize of `TableState` (`table/state.rs`,
+//! `TableState::resize_handle_band`, `TableState::fit_col` and
+//! `TableState::resize_cols`). Changed: the methods are asked by the
+//! application's column indices; a handle resizes the column at its right
+//! from its left edge, the right edge kept by the scroll offset; a release
+//! anywhere ends a resize.
+
+use std::ops::Range;
+
+use gpui::{
+    AnyElement, App, AppContext as _, Background, Context, Div, DragMoveEvent, Edges, Entity,
+    EntityId, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent,
+    ParentElement as _, Pixels, Render, SharedString, Stateful, StatefulInteractiveElement as _,
+    Styled as _, Window, div, prelude::FluentBuilder as _, px,
+};
+use gpui_base::LayoutDirection;
+use gpui_component::menu::PopupMenu;
+use gpui_component::table::{
+    Column, ColumnFixed, ColumnGroup, ColumnSort, DataTable, TableDelegate, TableEvent,
+    TableSelection, TableState,
+};
+use gpui_component::{ActiveTheme as _, Icon, IconName, Sizable as _, Size, h_flex};
+
+/// The context a [`TableSource`] is called with: that of the table its
+/// [`TableMirror`] delegates.
+pub type TableCx<'a, S> = Context<'a, TableState<TableMirror<S>>>;
+
+/// The width of each half of a column's resize handle, on either side of
+/// its edge: component's (`table/state.rs`, `HANDLE_PADDING`).
+const HANDLE: Pixels = px(4.);
+
+/// `length` back from an edge: a child placed that far outside its parent.
+fn back(length: Pixels) -> Pixels {
+    px(-f32::from(length))
+}
+
+/// gpui-component's `TableDelegate` (1.0.0, `table/delegate.rs`), asked by
+/// the application's own column indices in both layout directions. Every
+/// method but the first four has component's default.
+///
+/// `TableDelegate::render_loading` is not among them: its default draws a
+/// type component does not export, so a loading table shows component's
+/// skeleton.
+#[allow(unused_variables)]
+pub trait TableSource: Sized + 'static {
+    /// The number of columns.
+    fn columns_count(&self, cx: &App) -> usize;
+
+    /// The number of rows.
+    fn rows_count(&self, cx: &App) -> usize;
+
+    /// Column `col_ix`.
+    fn column(&self, col_ix: usize, cx: &App) -> Column;
+
+    /// The content of the cell of row `row_ix` in column `col_ix`.
+    fn render_td(
+        &mut self,
+        row_ix: usize,
+        col_ix: usize,
+        window: &mut Window,
+        cx: &mut TableCx<'_, Self>,
+    ) -> impl IntoElement;
+
+    /// The size the table is drawn at (`DataTable::with_size`), whose cell
+    /// padding a resize handle reaches out by.
+    fn size(&self, cx: &App) -> Size {
+        Size::default()
+    }
+
+    /// Sorts the rows by column `col_ix`.
+    fn perform_sort(
+        &mut self,
+        col_ix: usize,
+        sort: ColumnSort,
+        window: &mut Window,
+        cx: &mut TableCx<'_, Self>,
+    ) {
+    }
+
+    /// Sorts the rows by several columns, by their keys.
+    fn perform_multi_sort(
+        &mut self,
+        columns: &[(SharedString, ColumnSort)],
+        window: &mut Window,
+        cx: &mut TableCx<'_, Self>,
+    ) {
+    }
+
+    /// The width of column `col_ix`'s content, for a fit; `None` for none.
+    fn fit_column(
+        &mut self,
+        col_ix: usize,
+        window: &mut Window,
+        cx: &mut TableCx<'_, Self>,
+    ) -> Option<Pixels> {
+        None
+    }
+
+    /// The header row.
+    fn render_header(&mut self, window: &mut Window, cx: &mut TableCx<'_, Self>) -> Stateful<Div> {
+        div().id("header")
+    }
+
+    /// The rows of column groups above the header, each from the first
+    /// column.
+    fn group_headers(&self, cx: &App) -> Option<Vec<Vec<ColumnGroup>>> {
+        None
+    }
+
+    /// A column group's header cell.
+    fn render_group_th(
+        &mut self,
+        label: &SharedString,
+        col_span: usize,
+        width: Pixels,
+        window: &mut Window,
+        cx: &mut TableCx<'_, Self>,
+    ) -> impl IntoElement {
+        div()
+            .w(width)
+            .h_full()
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .border_r_1()
+            .border_color(cx.theme().border)
+            .child(label.clone())
+    }
+
+    /// Column `col_ix`'s header background.
+    fn th_bg(&self, col_ix: usize, cx: &App) -> Option<Background> {
+        None
+    }
+
+    /// The content of column `col_ix`'s header cell.
+    fn render_th(
+        &mut self,
+        col_ix: usize,
+        window: &mut Window,
+        cx: &mut TableCx<'_, Self>,
+    ) -> impl IntoElement {
+        div().w_full().child(self.column(col_ix, cx).name)
+    }
+
+    /// Row `row_ix`.
+    fn render_tr(
+        &mut self,
+        row_ix: usize,
+        window: &mut Window,
+        cx: &mut TableCx<'_, Self>,
+    ) -> Stateful<Div> {
+        div().id(("row", row_ix))
+    }
+
+    /// Row `row_ix`'s context menu.
+    fn context_menu(
+        &mut self,
+        row_ix: usize,
+        menu: PopupMenu,
+        window: &mut Window,
+        cx: &mut TableCx<'_, Self>,
+    ) -> PopupMenu {
+        menu
+    }
+
+    /// The label assistive technology reads for a cell.
+    fn cell_label(&self, row_ix: usize, col_ix: usize, cx: &App) -> Option<SharedString> {
+        None
+    }
+
+    /// The label assistive technology reads for a row: its cells' labels
+    /// from the first column, joined.
+    fn row_label(&self, row_ix: usize, cx: &App) -> Option<SharedString> {
+        let mut label = String::new();
+        for text in (0..self.columns_count(cx))
+            .filter_map(|col_ix| self.cell_label(row_ix, col_ix, cx))
+            .filter(|text| !text.is_empty())
+        {
+            if !label.is_empty() {
+                label.push_str(", ");
+            }
+            label.push_str(&text);
+        }
+        (!label.is_empty()).then(|| label.into())
+    }
+
+    /// Moves column `col_ix` to `to_ix`.
+    fn move_column(
+        &mut self,
+        col_ix: usize,
+        to_ix: usize,
+        window: &mut Window,
+        cx: &mut TableCx<'_, Self>,
+    ) {
+    }
+
+    /// What an empty table shows.
+    fn render_empty(
+        &mut self,
+        window: &mut Window,
+        cx: &mut TableCx<'_, Self>,
+    ) -> impl IntoElement {
+        h_flex()
+            .size_full()
+            .justify_center()
+            .text_color(cx.theme().muted_foreground.opacity(0.6))
+            .child(Icon::new(IconName::Inbox).size_12())
+            .into_any_element()
+    }
+
+    /// Whether the table is loading.
+    fn loading(&self, cx: &App) -> bool {
+        false
+    }
+
+    /// Whether there are more rows to load.
+    fn has_more(&self, cx: &App) -> bool {
+        false
+    }
+
+    /// How many rows from the end loading more starts.
+    fn load_more_threshold(&self) -> usize {
+        20
+    }
+
+    /// Loads more rows.
+    fn load_more(&mut self, window: &mut Window, cx: &mut TableCx<'_, Self>) {}
+
+    /// The box after the last column, left to right.
+    fn render_last_empty_col(
+        &mut self,
+        window: &mut Window,
+        cx: &mut TableCx<'_, Self>,
+    ) -> impl IntoElement {
+        h_flex().w_3().h_full().flex_shrink_0()
+    }
+
+    /// The rows in view changed.
+    fn visible_rows_changed(
+        &mut self,
+        visible_range: Range<usize>,
+        window: &mut Window,
+        cx: &mut TableCx<'_, Self>,
+    ) {
+    }
+
+    /// The columns in view changed, by the application's indices.
+    fn visible_columns_changed(
+        &mut self,
+        visible_range: Range<usize>,
+        window: &mut Window,
+        cx: &mut TableCx<'_, Self>,
+    ) {
+    }
+
+    /// A cell's text, for copying.
+    fn cell_text(&self, row_ix: usize, col_ix: usize, cx: &App) -> String {
+        String::new()
+    }
+}
+
+/// A resize of the mirror's own handles, from its press.
+#[derive(Clone, Copy, Debug)]
+struct Press {
+    /// The application's column it resizes.
+    col: usize,
+    /// The pointer's x at the press.
+    x: Pixels,
+    /// The column's width at the press.
+    width: Pixels,
+    /// Whether a drag has moved it.
+    moved: bool,
+}
+
+/// What a drag of the mirror's own handles carries: the table and the
+/// application's column it resizes.
+#[derive(Clone, Copy, Debug)]
+struct MirrorResize {
+    table: EntityId,
+    col: usize,
+}
+
+impl Render for MirrorResize {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        gpui::Empty
+    }
+}
+
+/// Which edge of a header cell a resize handle lies at.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum HandleEdge {
+    /// The cell's left edge: its own column's handle.
+    Left,
+    /// The cell's right edge: the handle of the column at its right.
+    Right,
+}
+
+/// The `TableDelegate` that hands component's `DataTable` a
+/// [`TableSource`]'s columns in the layout direction
+/// (`gpui_base::LayoutDirection::global`, read when the table is made and
+/// when the direction changes, [`TableMirror::redirect`]).
+///
+/// Left to right it passes everything on unchanged. Right to left it shows
+/// the application's column `i` as component's column `n - 1 - i`: every
+/// method the source answers is asked by the application's index, a column
+/// pinned at the start (`ColumnFixed::Left`) stands at the right, and the
+/// column groups run from the right. Each column then resizes by its own
+/// handle at its left edge, its right edge kept, and a double click on it
+/// fits the column as component fits it; component's handles are off.
+///
+/// component's own calls and events (`TableState::selected_col`,
+/// `TableState::selection`, `TableEvent`) carry its laid indices:
+/// [`TableMirror::column_at`] and [`TableMirror::follow`] give the
+/// application's.
+pub struct TableMirror<S: TableSource> {
+    source: S,
+    rtl: bool,
+    /// The width of each of the application's columns a resize gave it.
+    widths: Vec<Option<Pixels>>,
+    /// The single sort last asked, by the application's column.
+    sort: Option<(usize, ColumnSort)>,
+    resizable: bool,
+    press: Option<Press>,
+    /// The column a double click fitted, which the drag after it leaves.
+    fitted: Option<usize>,
+    redirecting: bool,
+}
+
+impl<S: TableSource> TableMirror<S> {
+    /// The mirror of `source` in the current layout direction.
+    fn new(source: S, cx: &App) -> Self {
+        Self {
+            source,
+            rtl: LayoutDirection::global(cx).is_rtl(),
+            widths: Vec::new(),
+            sort: None,
+            resizable: true,
+            press: None,
+            fitted: None,
+            redirecting: false,
+        }
+    }
+
+    /// The table's state: `TableState::new` over the mirror of `source`;
+    /// right to left scrolled to the application's first column.
+    pub fn state(source: S, window: &mut Window, cx: &mut TableCx<'_, S>) -> TableState<Self> {
+        let mirror = Self::new(source, cx);
+        let mut state = TableState::new(mirror, window, cx);
+        Self::scroll_to_start(&mut state, cx);
+        state
+    }
+
+    /// `state` with its columns resizable or not
+    /// (`TableState::col_resizable`), which the mirror's own handles follow
+    /// right to left.
+    pub fn col_resizable(state: TableState<Self>, resizable: bool) -> TableState<Self> {
+        let mut state = state.col_resizable(resizable);
+        state.delegate_mut().resizable = resizable;
+        state
+    }
+
+    /// `DataTable::new(state)` at the source's size ([`TableSource::size`]).
+    pub fn data_table(state: &Entity<TableState<Self>>, cx: &App) -> DataTable<Self> {
+        let size = state.read(cx).delegate().source.size(cx);
+        DataTable::new(state).with_size(size)
+    }
+
+    /// The application's table.
+    pub fn source(&self) -> &S {
+        &self.source
+    }
+
+    /// The application's table, to change.
+    pub fn source_mut(&mut self) -> &mut S {
+        &mut self.source
+    }
+
+    /// Whether the columns are laid right to left.
+    pub fn right_to_left(&self) -> bool {
+        self.rtl
+    }
+
+    /// The application's column component lays at `ix`, and component's
+    /// place of the application's column `ix`: the mapping is its own
+    /// inverse. An index past the last column is given back as it is.
+    pub fn column_at(&self, ix: usize, cx: &App) -> usize {
+        self.mapped(ix, self.source.columns_count(cx))
+    }
+
+    fn mapped(&self, ix: usize, count: usize) -> usize {
+        if !self.rtl {
+            return ix;
+        }
+        count
+            .checked_sub(1)
+            .and_then(|last| last.checked_sub(ix))
+            .unwrap_or(ix)
+    }
+
+    /// `event` with the application's column indices, and the widths of
+    /// `TableEvent::ColumnWidthsChanged` in the application's order. Keeps
+    /// those widths, so that a refresh or a change of direction lays them
+    /// again.
+    pub fn follow(&mut self, event: &TableEvent, cx: &App) -> TableEvent {
+        let count = self.source.columns_count(cx);
+        let col = |ix| self.mapped(ix, count);
+        match event {
+            TableEvent::SelectColumn(c) => TableEvent::SelectColumn(col(*c)),
+            TableEvent::SelectCell(r, c) => TableEvent::SelectCell(*r, col(*c)),
+            TableEvent::DoubleClickedCell(r, c) => TableEvent::DoubleClickedCell(*r, col(*c)),
+            TableEvent::RightClickedCell(r, c) => TableEvent::RightClickedCell(*r, col(*c)),
+            TableEvent::MoveColumn(from, to) => TableEvent::MoveColumn(col(*from), col(*to)),
+            TableEvent::ColumnWidthsChanged(laid) => {
+                let mut widths = laid.clone();
+                if self.rtl {
+                    widths.reverse();
+                }
+                self.widths = widths.iter().copied().map(Some).collect();
+                TableEvent::ColumnWidthsChanged(widths)
+            }
+            other => other.clone(),
+        }
+    }
+
+    /// The width of all the columns as laid.
+    pub fn columns_width(&self, cx: &App) -> Pixels {
+        (0..self.source.columns_count(cx))
+            .map(|col| self.width(col, cx))
+            .fold(px(0.), |sum, width| sum + width)
+    }
+
+    /// The application's column `col`'s width: a resize's, else the
+    /// source's.
+    fn width(&self, col: usize, cx: &App) -> Pixels {
+        self.widths
+            .get(col)
+            .copied()
+            .flatten()
+            .unwrap_or_else(|| self.source.column(col, cx).width)
+    }
+
+    fn keep_width(&mut self, col: usize, width: Pixels, count: usize) {
+        if self.widths.len() < count {
+            self.widths.resize(count, None);
+        }
+        if let Some(kept) = self.widths.get_mut(col) {
+            *kept = Some(width);
+        }
+    }
+
+    /// Whether a handle may resize the application's column `col`: the
+    /// table's columns resize, the column does, and right to left it is not
+    /// pinned at the end, where it stands at the left and would grow away
+    /// from the pointer.
+    fn resizes(&self, col: usize, cx: &App) -> bool {
+        let column = self.source.column(col, cx);
+        self.resizable && column.resizable && column.fixed != Some(ColumnFixed::Right)
+    }
+
+    /// Fits the application's column `col_ix` as `TableState::fit_col`
+    /// does, in both directions: its content's width from
+    /// [`TableSource::fit_column`] and the cell's padding, each part rounded
+    /// up to a whole device pixel, within the column's least and largest
+    /// width. Right to left its right edge stays. Returns whether the source
+    /// gave a width.
+    pub fn fit_col(
+        table: &mut TableState<Self>,
+        col_ix: usize,
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) -> bool {
+        let mirror = table.delegate();
+        if !mirror.rtl {
+            let laid = mirror.column_at(col_ix, cx);
+            return table.fit_col(laid, window, cx);
+        }
+        if col_ix >= mirror.source.columns_count(cx) || !mirror.resizes(col_ix, cx) {
+            return false;
+        }
+        let column = mirror.source.column(col_ix, cx);
+        let size = mirror.source.size(cx);
+        let Some(content) = table.delegate_mut().source.fit_column(col_ix, window, cx) else {
+            return false;
+        };
+        let padding = column.paddings.unwrap_or_else(|| size.table_cell_padding());
+        let scale = window.scale_factor();
+        let device = |length: Pixels| (f32::from(length) * scale).ceil();
+        let mut content_pixels = device(content);
+        if px(content_pixels / scale) < content {
+            content_pixels += 1.;
+        }
+        let width = content_pixels + device(padding.left) + device(padding.right);
+        if Self::resize(table, col_ix, px(width / scale), cx) {
+            Self::widths_changed(table, cx);
+        }
+        true
+    }
+
+    /// Resizes the application's column `col` to `width` within its least
+    /// and largest width, its right edge kept where it scrolls; whether the
+    /// width changed.
+    fn resize(
+        table: &mut TableState<Self>,
+        col: usize,
+        width: Pixels,
+        cx: &mut TableCx<'_, S>,
+    ) -> bool {
+        let mirror = table.delegate();
+        let count = mirror.source.columns_count(cx);
+        let column = mirror.source.column(col, cx);
+        let laid = mirror.mapped(col, count);
+        let new = width.max(column.min_width).min(column.max_width);
+        let old = table.col_width(laid).unwrap_or(column.width);
+        if new == old {
+            return false;
+        }
+        table.delegate_mut().keep_width(col, new, count);
+        table.refresh(cx);
+        if column.fixed.is_none() {
+            let mut offset = table.horizontal_scroll_handle.offset();
+            offset.x -= new - old;
+            table.horizontal_scroll_handle.set_offset(offset);
+        }
+        cx.notify();
+        true
+    }
+
+    /// Emits component's `TableEvent::ColumnWidthsChanged`, in its order.
+    fn widths_changed(table: &TableState<Self>, cx: &mut TableCx<'_, S>) {
+        let count = table.delegate().source.columns_count(cx);
+        let widths = (0..count).map_while(|laid| table.col_width(laid)).collect();
+        cx.emit(TableEvent::ColumnWidthsChanged(widths));
+    }
+
+    /// Reads the layout direction again and lays the columns in it, the
+    /// selection, the widths and the sort kept; a direction changed scrolls
+    /// to the application's first column. The mirror runs it itself in the
+    /// frame after a change it was not told of.
+    pub fn redirect(table: &mut TableState<Self>, window: &mut Window, cx: &mut TableCx<'_, S>) {
+        let _ = window;
+        table.delegate_mut().redirecting = false;
+        let rtl = LayoutDirection::global(cx).is_rtl();
+        if table.delegate().rtl == rtl {
+            return;
+        }
+        let count = table.delegate().source.columns_count(cx);
+        let laid_widths: Vec<_> = (0..count).map_while(|laid| table.col_width(laid)).collect();
+        let mirror = table.delegate_mut();
+        for (laid, width) in laid_widths.into_iter().enumerate() {
+            let col = mirror.mapped(laid, count);
+            if width != mirror.source.column(col, cx).width {
+                mirror.keep_width(col, width, count);
+            }
+        }
+        let selection = match table.selection() {
+            TableSelection::Column(c) => TableSelection::Column(table.delegate().mapped(c, count)),
+            TableSelection::Cell(r, c) => {
+                TableSelection::Cell(r, table.delegate().mapped(c, count))
+            }
+            other => other,
+        };
+        let mirror = table.delegate_mut();
+        mirror.rtl = rtl;
+        mirror.press = None;
+        table.refresh(cx);
+        let selection = match selection {
+            TableSelection::Column(c) => TableSelection::Column(table.delegate().mapped(c, count)),
+            TableSelection::Cell(r, c) => {
+                TableSelection::Cell(r, table.delegate().mapped(c, count))
+            }
+            other => other,
+        };
+        if selection != TableSelection::None {
+            table.set_selection(selection, cx);
+        }
+        Self::scroll_to_start(table, cx);
+        cx.notify();
+    }
+
+    /// Scrolls to the application's first column.
+    fn scroll_to_start(table: &mut TableState<Self>, cx: &mut TableCx<'_, S>) {
+        let mirror = table.delegate();
+        let count = mirror.source.columns_count(cx);
+        if count > 0 {
+            let laid = mirror.mapped(0, count);
+            table.scroll_to_col(laid, cx);
+        }
+    }
+
+    /// The handle at `edge` of the application's column `col`'s header
+    /// cell, whose padding is `pad`: at its left edge its own, at its right
+    /// edge that of the column at its right (`col - 1`); `None` where it
+    /// resizes nothing.
+    fn handle(
+        &self,
+        col: usize,
+        edge: HandleEdge,
+        pad: Edges<Pixels>,
+        cx: &mut TableCx<'_, S>,
+    ) -> Option<AnyElement> {
+        let resized = match edge {
+            HandleEdge::Left => col,
+            HandleEdge::Right => col.checked_sub(1)?,
+        };
+        if !self.resizes(resized, cx) {
+            return None;
+        }
+        // The column at a pinned column's right grows under it: its edge
+        // would not follow the pointer, as component leaves no handle there
+        // (`TableState::render_leading_resize_handle`).
+        if edge == HandleEdge::Right
+            && self.source.column(col, cx).fixed.is_some()
+            && self.source.column(resized, cx).fixed.is_none()
+        {
+            return None;
+        }
+        let table = cx.entity_id();
+        let id = match edge {
+            HandleEdge::Left => ("native-table-resize", col),
+            HandleEdge::Right => ("native-table-resize-next", col),
+        };
+        let group = SharedString::from(format!("native-table-resize:{col}"));
+        let line = cx.theme().table_row_border;
+        let hovered = cx.theme().border;
+        let finish = |table: &mut TableState<Self>,
+                      _: &gpui::MouseUpEvent,
+                      _: &mut Window,
+                      cx: &mut TableCx<'_, S>| {
+            let Some(press) = table.delegate_mut().press.take() else {
+                return;
+            };
+            if press.moved {
+                Self::widths_changed(table, cx);
+                cx.notify();
+            }
+        };
+        Some(
+            div()
+                .id(id)
+                .debug_selector(move || match edge {
+                    HandleEdge::Left => format!("native-table-resize-{col}"),
+                    HandleEdge::Right => format!("native-table-resize-next-{col}"),
+                })
+                .occlude()
+                .cursor_col_resize()
+                .absolute()
+                .top(back(pad.top))
+                .bottom(back(pad.bottom))
+                .w(HANDLE)
+                .map(|band| match edge {
+                    HandleEdge::Left => band.left(back(pad.left)).group(group.clone()).child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .bottom_0()
+                            .left_0()
+                            .w(px(1.))
+                            .bg(line)
+                            .group_hover(group.clone(), |line| line.bg(hovered)),
+                    ),
+                    HandleEdge::Right => band.right(back(pad.right)),
+                })
+                .on_drag_move(
+                    cx.listener(move |table, e: &DragMoveEvent<MirrorResize>, _, cx| {
+                        let drag = *e.drag(cx);
+                        if drag.table != cx.entity_id() || drag.col != resized {
+                            return;
+                        }
+                        Self::drag_to(table, resized, e.event.position.x, cx);
+                    }),
+                )
+                .on_drag(
+                    MirrorResize {
+                        table,
+                        col: resized,
+                    },
+                    |drag, _, _, cx| {
+                        cx.stop_propagation();
+                        cx.new(|_| *drag)
+                    },
+                )
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |table, e: &MouseDownEvent, window, cx| {
+                        let mirror = table.delegate();
+                        let count = mirror.source.columns_count(cx);
+                        let laid = mirror.mapped(resized, count);
+                        let width = table
+                            .col_width(laid)
+                            .unwrap_or_else(|| table.delegate().width(resized, cx));
+                        table.delegate_mut().press = Some(Press {
+                            col: resized,
+                            x: e.position.x,
+                            width,
+                            moved: false,
+                        });
+                        if e.click_count == 1 {
+                            table.delegate_mut().fitted = None;
+                        } else if e.click_count == 2 && Self::fit_col(table, resized, window, cx) {
+                            table.delegate_mut().fitted = Some(resized);
+                        }
+                    }),
+                )
+                .on_mouse_up(MouseButton::Left, cx.listener(finish))
+                .on_mouse_up_out(MouseButton::Left, cx.listener(finish))
+                .into_any_element(),
+        )
+    }
+
+    /// A drag of the handle of the application's column `col` to `x`: the
+    /// width at the press grown by how far the pointer has moved left since,
+    /// as a reversed `QHeaderView` resizes (`firstPos - pos`).
+    fn drag_to(table: &mut TableState<Self>, col: usize, x: Pixels, cx: &mut TableCx<'_, S>) {
+        let mirror = table.delegate_mut();
+        if mirror.fitted == Some(col) {
+            return;
+        }
+        let Some(press) = mirror.press.as_mut().filter(|press| press.col == col) else {
+            return;
+        };
+        press.moved = true;
+        let width = press.width + (press.x - x);
+        Self::resize(table, col, width, cx);
+    }
+}
+
+impl<S: TableSource> TableDelegate for TableMirror<S> {
+    fn columns_count(&self, cx: &App) -> usize {
+        self.source.columns_count(cx)
+    }
+
+    fn rows_count(&self, cx: &App) -> usize {
+        self.source.rows_count(cx)
+    }
+
+    fn column(&self, col_ix: usize, cx: &App) -> Column {
+        let col = self.column_at(col_ix, cx);
+        let mut column = self.source.column(col, cx);
+        if let Some(width) = self.widths.get(col).copied().flatten() {
+            column.width = width;
+        }
+        if let (Some((sorted, sort)), Some(_)) = (self.sort, column.sort) {
+            column.sort = Some(if sorted == col {
+                sort
+            } else {
+                ColumnSort::Default
+            });
+        }
+        if self.rtl {
+            column.resizable = false;
+            column.fixed = column.fixed.map(|side| match side {
+                ColumnFixed::Left => ColumnFixed::Right,
+                ColumnFixed::Right => ColumnFixed::Left,
+            });
+        }
+        column
+    }
+
+    fn perform_sort(
+        &mut self,
+        col_ix: usize,
+        sort: ColumnSort,
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) {
+        let col = self.column_at(col_ix, cx);
+        self.sort = Some((col, sort));
+        self.source.perform_sort(col, sort, window, cx);
+    }
+
+    fn perform_multi_sort(
+        &mut self,
+        columns: &[(SharedString, ColumnSort)],
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) {
+        self.source.perform_multi_sort(columns, window, cx);
+    }
+
+    fn fit_column(
+        &mut self,
+        col_ix: usize,
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) -> Option<Pixels> {
+        let col = self.column_at(col_ix, cx);
+        self.source.fit_column(col, window, cx)
+    }
+
+    fn render_header(&mut self, window: &mut Window, cx: &mut TableCx<'_, S>) -> Stateful<Div> {
+        if !self.redirecting && LayoutDirection::global(cx).is_rtl() != self.rtl {
+            self.redirecting = true;
+            cx.defer_in(window, Self::redirect);
+        }
+        self.source.render_header(window, cx)
+    }
+
+    fn group_headers(&self, cx: &App) -> Option<Vec<Vec<ColumnGroup>>> {
+        let mut rows = self.source.group_headers(cx)?;
+        if self.rtl {
+            for row in &mut rows {
+                row.reverse();
+            }
+        }
+        Some(rows)
+    }
+
+    fn render_group_th(
+        &mut self,
+        label: &SharedString,
+        col_span: usize,
+        width: Pixels,
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) -> impl IntoElement {
+        self.source
+            .render_group_th(label, col_span, width, window, cx)
+    }
+
+    fn th_bg(&self, col_ix: usize, cx: &App) -> Option<Background> {
+        self.source.th_bg(self.column_at(col_ix, cx), cx)
+    }
+
+    fn render_th(
+        &mut self,
+        col_ix: usize,
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) -> impl IntoElement {
+        let col = self.column_at(col_ix, cx);
+        let content = self.source.render_th(col, window, cx).into_any_element();
+        if !self.rtl {
+            return content;
+        }
+        let pad = self
+            .source
+            .column(col, cx)
+            .paddings
+            .unwrap_or_else(|| self.source.size(cx).table_cell_padding());
+        let own = self.handle(col, HandleEdge::Left, pad, cx);
+        let next = self.handle(col, HandleEdge::Right, pad, cx);
+        h_flex()
+            .relative()
+            .size_full()
+            .child(content)
+            .children(own)
+            .children(next)
+            .into_any_element()
+    }
+
+    fn render_tr(
+        &mut self,
+        row_ix: usize,
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) -> Stateful<Div> {
+        self.source.render_tr(row_ix, window, cx)
+    }
+
+    fn context_menu(
+        &mut self,
+        row_ix: usize,
+        menu: PopupMenu,
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) -> PopupMenu {
+        self.source.context_menu(row_ix, menu, window, cx)
+    }
+
+    fn render_td(
+        &mut self,
+        row_ix: usize,
+        col_ix: usize,
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) -> impl IntoElement {
+        let col = self.column_at(col_ix, cx);
+        self.source.render_td(row_ix, col, window, cx)
+    }
+
+    fn cell_label(&self, row_ix: usize, col_ix: usize, cx: &App) -> Option<SharedString> {
+        self.source
+            .cell_label(row_ix, self.column_at(col_ix, cx), cx)
+    }
+
+    fn row_label(&self, row_ix: usize, cx: &App) -> Option<SharedString> {
+        self.source.row_label(row_ix, cx)
+    }
+
+    fn move_column(
+        &mut self,
+        col_ix: usize,
+        to_ix: usize,
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) {
+        let count = self.source.columns_count(cx);
+        let (from, to) = (self.mapped(col_ix, count), self.mapped(to_ix, count));
+        if self.widths.len() < count {
+            self.widths.resize(count, None);
+        }
+        if from < self.widths.len() && to < self.widths.len() {
+            let width = self.widths.remove(from);
+            self.widths.insert(to, width);
+        }
+        self.sort = self.sort.map(|(sorted, sort)| {
+            let moved = if sorted == from {
+                to
+            } else if from < sorted && sorted <= to {
+                sorted - 1
+            } else if to <= sorted && sorted < from {
+                sorted + 1
+            } else {
+                sorted
+            };
+            (moved, sort)
+        });
+        self.source.move_column(from, to, window, cx);
+    }
+
+    fn render_empty(&mut self, window: &mut Window, cx: &mut TableCx<'_, S>) -> impl IntoElement {
+        self.source.render_empty(window, cx)
+    }
+
+    fn loading(&self, cx: &App) -> bool {
+        self.source.loading(cx)
+    }
+
+    fn has_more(&self, cx: &App) -> bool {
+        self.source.has_more(cx)
+    }
+
+    fn load_more_threshold(&self) -> usize {
+        self.source.load_more_threshold()
+    }
+
+    fn load_more(&mut self, window: &mut Window, cx: &mut TableCx<'_, S>) {
+        self.source.load_more(window, cx);
+    }
+
+    /// The source's left to right; right to left none, where it would stand
+    /// after the application's first column.
+    fn render_last_empty_col(
+        &mut self,
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) -> impl IntoElement {
+        if self.rtl {
+            return div().flex_shrink_0().into_any_element();
+        }
+        self.source
+            .render_last_empty_col(window, cx)
+            .into_any_element()
+    }
+
+    fn visible_rows_changed(
+        &mut self,
+        visible_range: Range<usize>,
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) {
+        self.source.visible_rows_changed(visible_range, window, cx);
+    }
+
+    fn visible_columns_changed(
+        &mut self,
+        visible_range: Range<usize>,
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) {
+        let range = if self.rtl {
+            let count = self.source.columns_count(cx);
+            count.saturating_sub(visible_range.end)..count.saturating_sub(visible_range.start)
+        } else {
+            visible_range
+        };
+        self.source.visible_columns_changed(range, window, cx);
+    }
+
+    fn cell_text(&self, row_ix: usize, col_ix: usize, cx: &App) -> String {
+        self.source
+            .cell_text(row_ix, self.column_at(col_ix, cx), cx)
+    }
+}
