@@ -1,0 +1,192 @@
+# qt_shaping_language, the environment: on each line the BCP 47 name QLocale().bcp47Name() gives, then the
+# variables set, each NAME=value (an empty value is set and empty), all fields separated by tabs; every
+# locale variable not named (LC_ALL, LC_MESSAGES, LANG, LANGUAGE, LC_CTYPE, LC_NUMERIC, LC_TIME, ...) is unset.
+# Measured on Qt 6.12.1 (PySide6 6.12.1), each environment in a fresh process, with and without a QApplication
+# (the same); the 186 rows of the case table of prep/clean-room-qt-shaping-language.md (section 10a),
+# from kde-measure/shaping-language/probe/out_cases.jsonl.
+de	LANG=de_DE.UTF-8
+fr	LC_ALL=fr_FR.UTF-8	LANG=de_DE.UTF-8
+fr	LC_MESSAGES=fr_FR.UTF-8	LANG=de_DE.UTF-8
+de	LC_CTYPE=fr_FR.UTF-8	LANG=de_DE.UTF-8
+de	LC_NUMERIC=fr_FR.UTF-8	LANG=de_DE.UTF-8
+fr	LC_ALL=fr_FR	LC_MESSAGES=it_IT	LANG=de_DE
+de	LC_ALL=	LANG=de_DE
+pl	LC_ALL=	LC_MESSAGES=	LANG=pl_PL
+it	LC_MESSAGES=it_IT	LANG=
+en-POSIX
+en-POSIX	LANG=
+en-POSIX	LANG=	LANGUAGE=de
+en-POSIX	LANGUAGE=de
+en-POSIX	LC_TIME=de_DE
+en-POSIX	LANG=C
+en-POSIX	LANG=POSIX
+en-POSIX	LANG=C	LANGUAGE=de
+en-POSIX	LANG=POSIX	LANGUAGE=de
+en-POSIX	LANG=C.UTF-8
+de	LANG=C.UTF-8	LANGUAGE=de
+fr	LANG=c	LANGUAGE=fr
+en-POSIX	LANG=posix
+en-POSIX	LANG=en_POSIX
+en	LANG=en_US_POSIX
+en-POSIX	LANG=de_posix
+en-POSIX	LANG=en_Latn_POSIX
+en-POSIX	LC_ALL=C	LANG=de_DE
+en-POSIX	LC_ALL=C	LANGUAGE=de
+de	LC_ALL=C.UTF-8	LANGUAGE=de
+en-POSIX	LANG=C.UTF-8	LANGUAGE=xx
+en-POSIX	LC_ALL=C.UTF-8	LANG=de_DE.UTF-8
+de	LANG=de_DE.UTF-8	LANGUAGE=de
+de-AT	LANG=de_DE	LANGUAGE=de_AT
+de-AT	LANG=de_AT	LANGUAGE=de
+en-GB	LANG=en_US.UTF-8	LANGUAGE=en_GB:en_US:en
+fr	LANG=de_DE	LANGUAGE=fr:de
+de	LANG=de_DE	LANGUAGE=:fr
+en-POSIX	LANG=de_DE	LANGUAGE=xx:fr
+en-POSIX	LANG=de_DE	LANGUAGE=C
+en	LANG=de_DE	LANGUAGE=en
+sr	LANG=sr_RS	LANGUAGE=sr@latin
+zh-TW	LANG=zh_TW	LANGUAGE=zh_Hant
+zh-TW	LANG=zh_CN.UTF-8	LANGUAGE=zh_TW
+pt	LANG=pt_BR	LANGUAGE=pt
+pt-PT	LANG=pt_BR	LANGUAGE=pt_PT
+de	LC_ALL=fr_FR	LANGUAGE=de
+bn-IN	LANG=bn_IN	LANGUAGE=ben
+nb	LANG=nb_NO	LANGUAGE=no
+de	LANG=de_DE	LANGUAGE=de_DE.UTF-8
+de	LANG=xx_YY	LANGUAGE=de
+de	LANG=de_DE	LANGUAGE=de_Latn
+sr	LANG=de_DE	LANGUAGE=3r
+de	LANG=de_DE.UTF-8@euro
+de	LANG=de.UTF-8
+de	LANG=de@euro
+ca	LANG=ca_ES@valencia
+sr	LANG=sr_RS@latin
+sr	LANG=sr_RS.UTF-8@latin
+sr	LANG=sr@latin
+uz	LANG=uz_UZ@cyrillic
+be	LANG=be_BY@latin
+es-419	LANG=es.419
+de	LANG=de_DE.ISO-8859-1
+en-GB	LANG=en_GB.ISO-8859-15
+de	LANG=de__DE
+de	LANG=de_
+en-POSIX	LANG=_DE
+de	LANG=de-DE
+de	LANG=de.DE
+de	LANG=de@DE
+en-POSIX	LANG=dé_DE
+de	LANG=de_DÉ
+en-POSIX	LANG=d
+en-POSIX	LANG=deut_DE
+en-GB	LANG=en_GB_oed
+de	LANG=DE_de
+de-AT	LANG=dE-aT
+en-POSIX	LANG=de DE
+en-POSIX	LANG=de+DE
+sr-Latn	LANG=sr_Latn
+sr-Latn	LANG=sr_Latn_RS
+sr	LANG=sr_latn_RS
+sr	LANG=sr_LATN
+sr-ME	LANG=sr_Latn_ME
+sr-ME	LANG=sr_ME
+sr-Cyrl-ME	LANG=sr_Cyrl_ME
+sr	LANG=sr_Zzzz_RS
+zh-TW	LANG=zh_Hant
+zh-Hans-HK	LANG=zh_Hans_HK
+zh-TW	LANG=zh_Hant_CN
+pa-PK	LANG=pa_Arab
+uz-AF	LANG=uz_Arab
+de	LANG=de_Cyrl
+en-Dsrt	LANG=en_Dsrt
+en-Shaw	LANG=en_Shaw
+zh	LANG=zh_Bopo
+sr-Latn	LANG=sr_Latn_XX
+sr-Latn-BA	LANG=sr_Latn_BA
+zh-TW	LANG=zh_TW.UTF-8
+zh-HK	LANG=zh_HK.UTF-8
+zh-SG	LANG=zh_SG
+zh-MO	LANG=zh_MO
+zh-MY	LANG=zh_MY
+zh	LANG=zh_CN.UTF-8
+zh	LANG=zh_US
+ro-MD	LANG=ro_MD.UTF-8
+de	LANG=de_US
+fr	LANG=fr_US
+en-DE	LANG=en_DE
+en	LANG=en_XX
+de	LANG=de_ZZ
+es-419	LANG=es_419
+en-001	LANG=en_001
+en-150	LANG=en_150
+en	LANG=en_029
+de	LANG=de_DEU
+pt	LANG=pt
+pt-PT	LANG=pt_PT
+pt-AO	LANG=pt_AO
+en	LANG=en_US.UTF-8
+en-GB	LANG=en_GB.UTF-8
+fr-CA	LANG=fr_CA
+ar	LANG=ar_EG
+ar-SA	LANG=ar_SA
+de	LANG=de_de
+uz-AF	LANG=uz_AF
+pa-PK	LANG=pa_PK
+ha	LANG=ha_CM
+de	LANG=deu_DE
+de	LANG=ger
+fr	LANG=fre_FR
+sr	LANG=srp
+ro-MD	LANG=rum_MD
+zh-TW	LANG=chi_TW
+fil	LANG=fil_PH
+haw	LANG=haw
+ast	LANG=ast_ES
+en-POSIX	LANG=und
+en-POSIX	LANG=und_US
+en-POSIX	LANG=xyz
+en-POSIX	LANG=xx
+en-POSIX	LANG=akk
+en-POSIX	LANG=ay_BO
+nb	LANG=no_NO
+fil	LANG=tl_PH
+sr	LANG=sh
+sr	LANG=sh_RS
+he	LANG=iw_IL
+id	LANG=in
+yi	LANG=ji
+ro	LANG=mo
+ro-MD	LANG=mo_MD
+en-POSIX	LANG=nor
+nb	LANG=nob
+yi	LANG=yi
+sr	LANG=3r_RS
+ro-MD	LANG=2o_MD
+sr	LANG=32p
+sr	LANG=3h
+fil	LANG=4l
+pl	LANG=0l
+vi	LANG=6i
+uk	LANG=5K_UA
+en-POSIX	LANG=1t
+sr-Latn	LANG=3r_Latn
+yo	LANG=9o
+en-POSIX	LANG=00
+en-POSIX	LANG=d8u
+sr	LANG=3R_rs
+en-JP	LANG=en_Latn_JP
+az-Arab-TR	LANG=az_TR
+az-Arab-TR	LANG=az_Hant_TR
+ab	LANG=ab_AF
+ab	LANG=ab_Latn
+ab	LANG=ab_Latn_AF
+az-IR	LANG=az_Arab
+az-IR	LANG=az_IR
+sr	LANG=sr_RS.UTF-8
+mk	LANG=mk_MK.UTF-8
+bg	LANG=bg_BG.UTF-8
+ru	LANG=ru_RU.UTF-8
+en-POSIX	LANG=C.utf8
+en	LANG=en_US.utf8
+de	LC_MESSAGES=de_DE	LANG=C
+en-POSIX	LC_ALL=POSIX	LANG=de_DE
+en-POSIX	LC_MESSAGES=C	LANG=de_DE	LANGUAGE=fr
