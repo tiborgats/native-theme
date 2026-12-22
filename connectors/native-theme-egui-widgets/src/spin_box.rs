@@ -440,7 +440,8 @@ struct Wheel {
 
 /// The steps the wheel asks of the enabled field `id` in this pass, one a whole notch, the parts
 /// of one added up; `None` where it was not turned over the field. The page round the field does
-/// not scroll by it.
+/// not scroll by it. It is asked only while the field is enabled: a pass in which the field is
+/// disabled, as one without the field, drops the part of a notch turned before it.
 fn wheel_asked(ui: &egui::Ui, id: egui::Id) -> Option<f64> {
     let ctx = ui.ctx();
     let key = id.with("native_theme_egui_widgets::spin_box::wheel");
