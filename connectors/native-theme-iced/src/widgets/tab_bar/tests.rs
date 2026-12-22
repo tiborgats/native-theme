@@ -382,19 +382,42 @@ fn the_selected_tab_is_open_to_its_page() -> TestResult {
 /// at 1.25 and 1.5 (measured).
 #[test]
 fn a_fractional_scale_leaves_no_gap_at_a_tabs_sides() -> TestResult {
-    let r = kde();
+    let mut wrong = Vec::new();
+    for direction in [native_theme::Direction::Ltr, native_theme::Direction::Rtl] {
+        for selected in [0, 3] {
+            gaps_at_the_sides(direction, selected, &mut wrong)?;
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
+/// [`a_fractional_scale_leaves_no_gap_at_a_tabs_sides`] in `direction`, the
+/// tab at `selected` of four open, what differs pushed to `wrong`.
+fn gaps_at_the_sides(
+    direction: native_theme::Direction,
+    selected: usize,
+    wrong: &mut Vec<String>,
+) -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(direction));
     let of = |part: &native_theme::PartStyle| -> Result<Color, Box<dyn std::error::Error>> {
         Ok(crate::fill_of(part, "fill")?.ok_or("no fill")?)
     };
     let beside = of(&r.tab.tab(WidgetState::NONE))?;
     let fill = of(&r.tab.tab(WidgetState::SELECTED))?;
-    let mut wrong = Vec::new();
+    let case = format!("{direction:?}, tab {selected} open");
     for scale in [1.0_f32, 1.25, 1.5, 1.75, 2.0] {
         for off in 0..4_u8 {
             let labels = ["First", "Second", "Third", "Fourth"];
-            let bar = TabBar::new(&r, labels.iter().map(|text| label(text)).collect(), 0, drop)?
-                .width(Length::Fill)
-                .page_line(1.0);
+            let bar = TabBar::new(
+                &r,
+                labels.iter().map(|text| label(text)).collect(),
+                selected,
+                drop,
+            )?
+            .width(Length::Fill)
+            .page_line(1.0);
             let filled = |height: f32, color: Color| {
                 iced_widget::container(iced_widget::Space::new().height(height))
                     .width(Length::Fill)
@@ -414,7 +437,7 @@ fn a_fractional_scale_leaves_no_gap_at_a_tabs_sides() -> TestResult {
                 .children()
                 .map(|tab| tab.bounds())
                 .collect();
-            let (open, [.., third, fourth]) = (*tabs.first().ok_or("no tab")?, tabs.as_slice())
+            let (Some(open), [_, _, third, _]) = (tabs.get(selected).copied(), tabs.as_slice())
             else {
                 return Err("not four tabs".into());
             };
@@ -422,18 +445,32 @@ fn a_fractional_scale_leaves_no_gap_at_a_tabs_sides() -> TestResult {
             let device = |at: f32| (at * scale) as u32;
             // Inside the tabs' padding at the top, no label in the way.
             let y = device(third.y + 5.0);
-            let seam = device(fourth.x);
-            for x in seam - 2..=seam + 2 {
-                let found = window.pixel(&shot, scale, x, y);
-                if !near(found, beside, 1.0) {
-                    wrong.push(format!("{scale}, {off}: {found:?} at the seam"));
+            // Each two resting tabs side by side, where the right one begins.
+            for (i, pair) in tabs.windows(2).enumerate() {
+                let [one, other] = pair else {
+                    continue;
+                };
+                if i == selected || i + 1 == selected {
+                    continue;
+                }
+                let seam = device(one.x.max(other.x));
+                for x in seam - 2..=seam + 2 {
+                    let found = window.pixel(&shot, scale, x, y);
+                    if !near(found, beside, 1.0) {
+                        wrong.push(format!(
+                            "{case}, {scale}, {off}: {found:?} at the seam of {i} and {}",
+                            i + 1
+                        ));
+                    }
                 }
             }
             let foot = device(open.y + open.height);
             for y in foot - 3..=foot + 4 {
                 let found = window.pixel(&shot, scale, device(open.center_x()), y);
                 if !near(found, fill, 1.0) {
-                    wrong.push(format!("{scale}, {off}: {found:?} under the open tab"));
+                    wrong.push(format!(
+                        "{case}, {scale}, {off}: {found:?} under the open tab"
+                    ));
                 }
             }
             // Down from the resting tab: its fill up to the line's dark.
@@ -446,12 +483,13 @@ fn a_fractional_scale_leaves_no_gap_at_a_tabs_sides() -> TestResult {
                     break;
                 }
                 if !near(found, beside, 1.0) {
-                    wrong.push(format!("{scale}, {off}: {found:?} over the page's line"));
+                    wrong.push(format!(
+                        "{case}, {scale}, {off}: {found:?} over the page's line"
+                    ));
                 }
             }
         }
     }
-    assert!(wrong.is_empty(), "{wrong:#?}");
     Ok(())
 }
 

@@ -1187,7 +1187,13 @@ where
                     let touches = look.gap <= 0.0;
                     let bounds = footed(bounds, self.page_line > 0.0);
                     let last = count.saturating_sub(1);
-                    shared_sides(bounds, touches && i > 0, touches && i < last)
+                    // The sides towards the tab before it and the one after.
+                    let (before, after) = (touches && i > 0, touches && i < last);
+                    if look.rtl {
+                        shared_sides(bounds, after, before)
+                    } else {
+                        shared_sides(bounds, before, after)
+                    }
                 };
                 match (&look.fades, state.fades.get(i)) {
                     (Some(part), Some(fades)) => {
