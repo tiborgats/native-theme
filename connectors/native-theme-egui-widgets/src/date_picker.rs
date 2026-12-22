@@ -535,14 +535,35 @@ impl Parts<'_, '_> {
     }
 
     /// The icon `name` of the atlas's set, at the size of a button's, loaded white for the
-    /// button to tint ([`Button::image_tint_follows_icon_color`]).
+    /// button to tint ([`Button::image_tint_follows_icon_color`]): a freedesktop icon whose own
+    /// stylesheet sets its colour (Breeze's `current-color-scheme`) takes no tint as it is
+    /// loaded, so its `currentColor`, black and implicit fills are made white too
+    /// (`native_theme::icons::colorize_monochrome_svg`).
     fn icon(&self, ui: &egui::Ui, name: &'static str) -> Option<egui::Image<'static>> {
+        use native_theme_egui::icons::{custom_icon_to_image_source, to_image_source};
+        use native_theme_egui::native_theme::Color;
+        use native_theme_egui::native_theme::icons::{IconData, colorize_monochrome_svg};
         let (atlas, r) = self.themed?;
         let icon = r.button.icon(WidgetState::NONE);
         let size = dialog::stated_size(&icon).unwrap_or(ui.spacing().icon_width);
-        let key = IconKey::name(name, atlas.icon_set());
-        let white = egui::Color32::WHITE;
-        dialog::load(ui, atlas, &dialog::Named(name), key, (size, white))
+        let ctx = ui.ctx();
+        let mut key = IconKey::name(name, atlas.icon_set())
+            .size(size)
+            .tint(egui::Color32::WHITE);
+        if let Some(theme) = atlas.icon_theme(ctx.theme()) {
+            key = key.icon_theme(theme);
+        }
+        let source = match custom_icon_to_image_source(ctx, &dialog::Named(name), &key)? {
+            egui::ImageSource::Bytes { uri, bytes } if uri.ends_with(".svg") => {
+                let [red, green, blue, alpha] = egui::Color32::WHITE.to_srgba_unmultiplied();
+                let white = Color::from_srgb8(red, green, blue, alpha);
+                let svg = colorize_monochrome_svg(&bytes, white);
+                to_image_source(ctx, &key, &IconData::Svg(svg.into()))?
+            }
+            source => source,
+        };
+        let image = egui::Image::new(source).alt_text(name);
+        Some(image.fit_to_exact_size(egui::Vec2::splat(size)))
     }
 
     /// The button that makes `step`, an auto-raised tool button as `KDatePicker`'s (kde-more.md

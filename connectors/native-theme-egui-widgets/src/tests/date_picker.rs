@@ -958,6 +958,32 @@ fn the_navigation_buttons_are_tool_buttons() -> TestResult {
         }
         (tints, lines, fills)
     };
+    // the SVG documents of the images drawn in `rect`, read by the textures' names, the URIs
+    // they were loaded from
+    let documents = |picker: &Picker, rect: egui::Rect| -> Result<Vec<String>, String> {
+        let mut documents = Vec::new();
+        for shape in flat(&picker.out.shapes) {
+            let egui::Shape::Rect(shape) = shape else {
+                continue;
+            };
+            let Some(brush) = shape.brush.as_ref() else {
+                continue;
+            };
+            if !rect.expand(1.0).contains_rect(shape.rect) {
+                continue;
+            }
+            let texture = brush.fill_texture_id;
+            let manager = picker.ctx.tex_manager();
+            let uri = manager.read().meta(texture).map(|meta| meta.name.clone());
+            let uri = uri.ok_or("the image's texture")?;
+            let bytes = picker.ctx.try_load_bytes(&uri).map_err(|e| e.to_string())?;
+            let egui::load::BytesPoll::Ready { bytes, .. } = bytes else {
+                return Err(format!("{uri}: no bytes"));
+            };
+            documents.push(String::from_utf8_lossy(&bytes).into_owned());
+        }
+        Ok(documents)
+    };
     let names = ["Previous year", "Previous month", "December", "2026"];
     let names = names.into_iter().chain(["Next month", "Next year"]);
     for name in names {
@@ -967,6 +993,16 @@ fn the_navigation_buttons_are_tool_buttons() -> TestResult {
         ctx.add_image_loader(std::sync::Arc::new(Blank));
         let mut picker = Picker::of(ctx, TODAY, |picker| picker);
         let place = picker.named(name)?;
+        // the arrow's picture white, for the button to tint: Breeze's own stylesheet colour, a
+        // `currentColor`, would be multiplied by the tint
+        if arrow {
+            let documents = documents(&picker, place)?;
+            assert_eq!(documents.len(), 1, "{name}: one picture");
+            for svg in documents {
+                assert!(!svg.contains("currentColor"), "{name}: {svg}");
+                assert!(svg.contains("#ffffff"), "{name}: {svg}");
+            }
+        }
         let text = |picker: &Picker| -> Result<Option<egui::Color32>, String> {
             (!arrow)
                 .then(|| picker.text_in(place).map(|t| colour(&t)))
