@@ -930,6 +930,52 @@ fn the_placed_and_the_put_labels_do_not_overlap() -> Result<(), String> {
     Ok(())
 }
 
+/// The Containers page's side bar has its scroll bar drawn focused while it has the focus: a
+/// click on a row gives it the focus, which the next pass's `native_scroll` is asked with, and a
+/// Tab on takes it away.
+#[test]
+fn the_side_bars_scroll_bar_follows_its_focus() -> Result<(), String> {
+    let mut harness = open_page_under(Page::Containers, egui::Theme::Light, "kde-breeze");
+    // a window tall enough to show the page's layouts
+    harness.set_size(egui::vec2(crate::WINDOW_SIZE.x, 4.0 * crate::WINDOW_SIZE.y));
+    harness.run_steps(4);
+    assert!(!harness.state().demo_state.sidebar_focused, "at the start");
+    // the row's own words, as its node has no place of its own
+    let row = harness
+        .output()
+        .shapes
+        .iter()
+        .find_map(|clipped| match &clipped.shape {
+            egui::Shape::Text(text) if text.galley.job.text == "Documents" => {
+                Some(egui::Rect::from_min_size(text.pos, text.galley.size()).center())
+            }
+            _ => None,
+        })
+        .ok_or("no Documents painted")?;
+    harness.hover_at(row);
+    harness.step();
+    for pressed in [true, false] {
+        harness.event(egui::Event::PointerButton {
+            pos: row,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.step();
+    }
+    harness.run_steps(4);
+    let state = &harness.state().demo_state;
+    assert_eq!(state.sidebar_page, 1, "the row clicked is not chosen");
+    assert!(state.sidebar_focused, "after a click on a row");
+    harness.key_press(egui::Key::Tab);
+    harness.run_steps(4);
+    assert!(
+        !harness.state().demo_state.sidebar_focused,
+        "after a Tab on"
+    );
+    Ok(())
+}
+
 /// The page tabs' menu marks the page shown as a menu marks a checked item, by its check box,
 /// not by a fill (the comparison with Breeze, its layout part): under kde-breeze the current
 /// page's item is filled as another page's, every item is a check box item, and the page shown

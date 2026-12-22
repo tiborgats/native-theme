@@ -545,6 +545,30 @@ fn with_no_atlas_the_sidebar_is_eguis_selectable_rows() -> TestResult {
     Ok(())
 }
 
+/// A row's fill stated as gradients alone, which egui cannot paint as one colour, is noted in
+/// each combined state a row is drawn in: the selected row under the pointer, the selected row
+/// with a key's focus, and a row pressed under the pointer in a side bar without the focus.
+#[test]
+fn a_gradient_fill_of_a_combined_state_is_noted() {
+    let gradient = "{ kind = \"linear_gradient\", angle_deg = 0.0, stops = [{ offset = 0.0, color = \"#ff0000\" }, { offset = 1.0, color = \"#0000ff\" }] }";
+    let fill = native_theme_egui::Note::unmapped("sidebar.item.fill");
+    assert!(!crate::fills_unmapped(&resolved(egui::Theme::Light)).contains(&fill));
+    for states in [
+        "\"selected\", \"hover\"",
+        "\"selected\", \"focus_visible\"",
+        "\"hover\", \"pressed\", \"unfocused_view\"",
+    ] {
+        let theme = patched_theme(
+            Preset::KdeBreeze,
+            &format!("[[widgets.sidebar.rules]]\nstates = [{states}]\nitem.fill = {gradient}\n"),
+        );
+        assert!(
+            crate::fills_unmapped(&light(&theme)).contains(&fill),
+            "[{states}]"
+        );
+    }
+}
+
 /// A length stated as no finite length is noted and the rows are egui's own selectable buttons,
 /// not a length of 0.
 #[test]

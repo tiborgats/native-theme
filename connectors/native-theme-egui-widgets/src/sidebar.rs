@@ -12,15 +12,31 @@ use native_theme_egui::{Note, Role, ThemeAtlas, focus_by_key, padding_of, regist
 use crate::highlight::Highlight;
 use crate::{reads, scope, text};
 
-/// The states a side bar's item is asked for, for [`noted`].
-const STATES: &[WidgetState] = &[
-    WidgetState::NONE,
-    WidgetState::HOVER,
-    WidgetState::PRESSED,
-    WidgetState::SELECTED,
-    WidgetState::SELECTED.union(WidgetState::UNFOCUSED_VIEW),
-    WidgetState::DISABLED,
-];
+/// Every state a side bar's item is asked for ([`row_state`]), for [`noted`]: at rest, under the
+/// pointer, pressed or both; selected or not, in a side bar with the focus or without it, the
+/// selected row also with the focus a key gave the side bar; and disabled, selected or not.
+fn asked() -> impl Iterator<Item = WidgetState> {
+    let pointer = [
+        WidgetState::NONE,
+        WidgetState::HOVER,
+        WidgetState::PRESSED,
+        WidgetState::HOVER.union(WidgetState::PRESSED),
+    ];
+    let row = [
+        WidgetState::NONE,
+        WidgetState::UNFOCUSED_VIEW,
+        WidgetState::SELECTED,
+        WidgetState::SELECTED.union(WidgetState::UNFOCUSED_VIEW),
+        WidgetState::SELECTED.union(WidgetState::FOCUS_VISIBLE),
+    ];
+    pointer
+        .into_iter()
+        .flat_map(move |p| row.into_iter().map(move |q| p.union(q)))
+        .chain([
+            WidgetState::DISABLED,
+            WidgetState::DISABLED.union(WidgetState::SELECTED),
+        ])
+}
 
 /// An item of a [`Sidebar`].
 #[derive(Clone, Debug)]
@@ -656,7 +672,7 @@ fn speak(response: &egui::Response, words: &str, selected: bool) {
 /// [`Note::Unmapped`] at its home: a fill of gradients alone, and a length stated as no finite
 /// length, where the rows are egui's own.
 pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
-    for &q in STATES {
+    for q in asked() {
         let _ = reads::fill(&r.sidebar.item(q), "sidebar.item.fill", unmapped);
     }
     if let Err(home) = Lengths::of(r) {

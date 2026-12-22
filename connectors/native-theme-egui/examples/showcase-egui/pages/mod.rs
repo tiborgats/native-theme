@@ -106,6 +106,8 @@ pub(crate) struct DemoState {
     pub menu_choice: usize,
     /// The Containers page side bar's page, the first at start.
     pub sidebar_page: usize,
+    /// Whether the Containers page side bar had the keyboard focus in the last pass.
+    pub sidebar_focused: bool,
 }
 
 impl Default for DemoState {
@@ -175,6 +177,7 @@ impl Default for DemoState {
             menu_checked: true,
             menu_choice: 0,
             sidebar_page: 0,
+            sidebar_focused: false,
         }
     }
 }

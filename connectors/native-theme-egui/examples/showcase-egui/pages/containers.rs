@@ -464,11 +464,18 @@ fn side_bar(
             }
             bar = bar.item(item);
         }
-        // scrolled where the panel is shorter than its rows, which would grow the `Resize`
+        // scrolled where the panel is shorter than its rows, which would grow the `Resize`; its
+        // bar drawn focused while the side bar has the focus, as of the last pass
         let area = egui::ScrollArea::vertical().id_salt("containers/side-bar/scroll");
-        let shown = ui.native_scroll(area, false, |ui| bar.show(ui)).inner;
+        let shown = ui
+            .native_scroll(area, state.sidebar_focused, |ui| bar.show(ui))
+            .inner;
         if let Some(chosen) = shown.chosen {
             state.sidebar_page = chosen;
+        }
+        let focused = shown.response.has_focus();
+        if std::mem::replace(&mut state.sidebar_focused, focused) != focused {
+            ui.ctx().request_repaint();
         }
         if let Some(body) = body {
             body.record(reg, &shown.response, "Sidebar");

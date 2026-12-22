@@ -234,7 +234,9 @@ pub use native_theme_egui as connector;
 /// `group_box.title_align` this version does not know is noted: [`group_box::group_box`] then
 /// lays the title at the leading side. A [`sidebar::Sidebar`]'s row fill of gradients alone is
 /// noted, the row then unfilled, and a length of its rows stated as no finite length, where its
-/// rows are egui's own selectable buttons. Empty where every
+/// rows are egui's own selectable buttons. A side of `toolbar.button(NONE).margin` stated as no
+/// length egui's whole-point margin holds is noted: a tool button ([`button::ButtonKind::Tool`],
+/// [`button::in_tool_margin`]) then has no margin. Empty where every
 /// value they read is mapped. The switch's state glyphs are
 /// [`switch::Switch::glyphs_unmapped`]'s.
 #[must_use]

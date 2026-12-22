@@ -358,7 +358,7 @@ impl egui::Widget for Button<'_> {
             .flatten()
             .is_some();
         // a tool button's margin round its box; one the theme states in a form egui cannot lay
-        // out is none, egui's own, and `crate::install` reports it
+        // out is none, egui's own, and `crate::fills_unmapped` notes it (`Look::noted`)
         let margin = match kind {
             ButtonKind::Tool if !bare => tool_margin(r).unwrap_or(egui::Margin::ZERO),
             _ => egui::Margin::ZERO,
