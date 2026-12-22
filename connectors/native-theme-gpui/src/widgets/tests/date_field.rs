@@ -497,18 +497,23 @@ fn the_calendars_texts_stand_on_kdes_baseline_rows(base: &mut TestAppContext) {
     }
 }
 
-/// K265, `calendar.highlight_margin`'s contract: the chosen day's highlight
-/// lies the margin's left and top from the cell's left and top edges, its
-/// width the cell's less the left and right margins and its height the
-/// cell's less the top and bottom ones, each rounded to whole logical
-/// pixels, a half up; its fill is that box on gpui's device pixels, each
-/// edge rounded a half toward zero (gpui `Window::snap_bounds`). At scales
-/// 1, 1.25, 1.5 and 2 in calendars of three widths, among them cells whose
-/// width less the margins ends below a half, at or above one, and whole.
+/// K265, `calendar.highlight_margin`'s contract: a day's highlight, chosen
+/// or under the pointer, lies the margin's left and top from the cell's left
+/// and top edges, its width the column's (the days' width over seven, KDE's
+/// table's width over seven, not gpui's laid cell) less the left and right
+/// margins and its height the row's less the top and bottom ones, each
+/// rounded to whole logical pixels, a half up; its fill is that box on
+/// gpui's device pixels, each edge rounded a half toward zero (gpui
+/// `Window::snap_bounds`). At scales 1, 1.25, 1.5 and 2, every day of a
+/// week, in calendars of five widths, among them columns whose width less
+/// the margins ends below a half, at or above one, and whole, and at scale 1
+/// weeks whose laid cells differ in width, where KDE draws one size in all
+/// seven columns.
 #[gpui::test]
-fn the_highlight_is_the_cell_less_its_margin_made_whole(base: &mut TestAppContext) {
+fn the_highlight_is_the_column_less_its_margin_made_whole(base: &mut TestAppContext) {
     // Below a half, at or above one, whole.
     let mut seen = [false; 3];
+    let mut uneven = false;
     for extra in [2.0_f32, 14.3, 15.1, 16.7, 18.2] {
         let mut r = kde();
         r.calendar.cell_extra_width = Some(extra);
@@ -516,16 +521,27 @@ fn the_highlight_is_the_cell_less_its_margin_made_whole(base: &mut TestAppContex
             .calendar
             .highlight_margin
             .expect("kde-breeze states the margin");
-        let fill = highlight(&r, WidgetState::SELECTED);
-        assert!(fill.is_some(), "kde-breeze fills the chosen day");
+        let height = r
+            .calendar
+            .cell_min_height
+            .expect("kde-breeze states the row");
+        let colours = [
+            highlight(&r, WidgetState::SELECTED),
+            highlight(&r, WidgetState::SELECTED | WidgetState::HOVER),
+            highlight(&r, WidgetState::HOVER),
+        ];
+        assert!(
+            colours.iter().all(Option::is_some),
+            "kde-breeze fills the chosen and the hovered day"
+        );
         let mut app = base.clone();
         let (cx, _) = opened(&mut app, Some(&r), DateLocale::default());
         for scale in [1.0_f32, 1.25, 1.5, 2.0] {
             cx.simulate_scale_factor_change(scale);
             redraw(cx);
-            let cell = bounds(cx, "native-day-2020-12-16");
-            let across = f32::from(cell.size.width) - margin.left - margin.right;
-            let down = f32::from(cell.size.height) - margin.top - margin.bottom;
+            let column = f32::from(bounds(cx, "native-calendar-days").size.width) / 7.0;
+            let across = column - margin.left - margin.right;
+            let down = height - margin.top - margin.bottom;
             let part = across - across.floor();
             let at = if part.abs() < 1e-3 || part > 1.0 - 1e-3 {
                 2
@@ -542,30 +558,55 @@ fn the_highlight_is_the_cell_less_its_margin_made_whole(base: &mut TestAppContex
                 let d = logical * scale;
                 (d.abs() - 0.5).ceil().copysign(d) / scale
             };
-            let left = f32::from(cell.left()) + margin.left;
-            let top = f32::from(cell.top()) + margin.top;
-            let want = [
-                device(left),
-                device(top),
-                device(left + whole(across)),
-                device(top + whole(down)),
-            ];
-            let drawn = fills(cx)
-                .into_iter()
-                .filter(|(q, colour)| Some(*colour) == fill && cell.contains(&q.center()))
-                .map(|(q, _)| q)
-                .next_back();
-            let drawn = drawn.map(|q| [q.left(), q.top(), q.right(), q.bottom()].map(f32::from));
-            assert!(
-                drawn.is_some_and(|got| got.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-3)),
-                "extra {extra}, at {scale}: the highlight {drawn:?} in the cell {cell:?}, not {want:?}"
-            );
+            let mut widths = Vec::new();
+            let mut laid = Vec::new();
+            for day in 14..=20 {
+                let name: &'static str = format!("native-day-2020-12-{day}").leak();
+                let cell = bounds(cx, name);
+                laid.push(cell.size.width);
+                cx.simulate_mouse_move(cell.center(), None, Modifiers::default());
+                settle(cx);
+                let left = f32::from(cell.left()) + margin.left;
+                let top = f32::from(cell.top()) + margin.top;
+                let want = [
+                    device(left),
+                    device(top),
+                    device(left + whole(across)),
+                    device(top + whole(down)),
+                ];
+                let drawn = fills(cx)
+                    .into_iter()
+                    .filter(|(q, colour)| {
+                        colours.contains(&Some(*colour)) && cell.contains(&q.center())
+                    })
+                    .map(|(q, _)| q)
+                    .next_back();
+                let drawn =
+                    drawn.map(|q| [q.left(), q.top(), q.right(), q.bottom()].map(f32::from));
+                assert!(
+                    drawn
+                        .is_some_and(|got| got.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-3)),
+                    "extra {extra}, at {scale}, 2020-12-{day}: the highlight {drawn:?} in the cell {cell:?}, not {want:?}"
+                );
+                if let Some([left, _, right, _]) = drawn {
+                    widths.push(right - left);
+                }
+            }
+            if scale == 1.0 {
+                uneven |= laid.iter().any(|w| *w != laid[0]);
+                assert!(
+                    widths.iter().all(|w| (w - whole(across)).abs() < 1e-3),
+                    "extra {extra}: the highlights {widths:?} in cells {laid:?}, not all {}",
+                    whole(across)
+                );
+            }
         }
     }
     assert_eq!(
         seen, [true; 3],
-        "cells below a half, at or above one, and whole"
+        "columns below a half, at or above one, and whole"
     );
+    assert!(uneven, "a week whose laid cells differ in width");
 }
 
 /// The chosen day has the focused highlight whether the grid has the focus

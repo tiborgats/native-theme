@@ -49,12 +49,20 @@ const CELL_LESS: f32 = 1.0;
 
 /// The highlight's box in `cell` by `calendar.highlight_margin`'s contract,
 /// `margin` top, right, bottom and left: `left` and `top` from the cell's
-/// left and top edges, its width the cell's less `left` and `right` and its
-/// height the cell's less `top` and `bottom`, each rounded to whole logical
-/// pixels, a half up, and none below 0. KDE's date table draws it so, at
-/// the same place in a cell right to left (kde-more.md K242, K265:
-/// `x + 2` to `x + 2 + round(w - 5)` across, 1 to 22 down).
-fn highlight_box(cell: Bounds<Pixels>, [top, right, bottom, left]: [f32; 4]) -> Bounds<Pixels> {
+/// left and top edges, its width the column's less `left` and `right` and
+/// its height the row's less `top` and `bottom`, each rounded to whole
+/// logical pixels, a half up, and none below 0. KDE's date table draws it
+/// so, at the same place in a cell right to left, `w` the table's width over
+/// seven, so one size in every column (kde-more.md K242, K265: `x + 2` to
+/// `x + 2 + round(w - 5)` across, 1 to 22 down); gpui lays the cells of a
+/// width that is no whole number of device pixels a device pixel apart, so
+/// `column` is the days' width over seven and the row's stated height, not
+/// the laid cell's ([`Columns`]).
+fn highlight_box(
+    cell: Bounds<Pixels>,
+    column: gpui::Size<f32>,
+    [top, right, bottom, left]: [f32; 4],
+) -> Bounds<Pixels> {
     let whole = |length: f32| (length + 0.5).floor().max(0.0);
     Bounds::new(
         gpui::point(
@@ -62,11 +70,15 @@ fn highlight_box(cell: Bounds<Pixels>, [top, right, bottom, left]: [f32; 4]) -> 
             px(f32::from(cell.top()) + top),
         ),
         gpui::size(
-            px(whole(f32::from(cell.size.width) - left - right)),
-            px(whole(f32::from(cell.size.height) - top - bottom)),
+            px(whole(column.width - left - right)),
+            px(whole(column.height - top - bottom)),
         ),
     )
 }
+
+/// A day's column and row, the days' laid width over seven and a row's
+/// height, set as the days are prepainted, before their cells.
+type Columns = Rc<Cell<Option<gpui::Size<f32>>>>;
 
 /// `text`, one line, in its cell less `less` at the right and the bottom
 /// (kde-more.md K242): centred across, and down with its baseline on the
@@ -797,7 +809,7 @@ impl DateFieldState {
 enum Highlight {
     /// `list.highlight` of a day and of the chosen one, `margin` (top,
     /// right, bottom, left) inside the cell; where `whole`, at the margin's
-    /// left and top, its size the cell's less the margin made whole
+    /// left and top, its size the column's less the margin made whole
     /// ([`highlight_box`]).
     Parts {
         day: Box<FrameParts>,
@@ -1617,6 +1629,7 @@ fn grid(
                     .size_full(),
                 ),
         );
+    let columns = Columns::default();
     let weeks: Vec<_> = days
         .chunks(7)
         .map(|week| {
@@ -1634,11 +1647,22 @@ fn grid(
                         chosen: day == shown,
                         live: *free,
                     };
-                    this.drawn(cell().id(("day", this.number())), look, state, cx)
+                    this.drawn(cell().id(("day", this.number())), look, &columns, state, cx)
                         .into_any_element()
                 }))
         })
         .collect();
+    let measure = gpui::canvas(
+        move |days, _, _| {
+            columns.set(Some(gpui::size(
+                f32::from(days.size.width) / 7.0,
+                f32::from(height),
+            )));
+        },
+        |_, (), _, _| {},
+    )
+    .absolute()
+    .size_full();
     let keys = state.clone();
     div()
         .id("native-calendar-grid")
@@ -1656,9 +1680,11 @@ fn grid(
         .child(
             div()
                 .debug_selector(|| "native-calendar-days".into())
+                .relative()
                 .flex()
                 .flex_col()
                 .when_some(look.days_ground, |days, fill| days.bg(fill))
+                .child(measure)
                 .children(weeks),
         )
 }
@@ -1702,6 +1728,7 @@ impl Day {
         self,
         cell: gpui::Stateful<gpui::Div>,
         look: &CalendarLook,
+        columns: &Columns,
         state: &Entity<DateFieldState>,
         cx: &App,
     ) -> gpui::Stateful<gpui::Div> {
@@ -1740,12 +1767,18 @@ impl Day {
                             .left(left)
                             .into_any_element();
                     }
-                    // The size made whole needs the cell's laid width; the
+                    // The size made whole needs the column's width; the
                     // box goes on the device pixels before gpui's layout,
                     // which would round its lengths apart from its place.
+                    let columns = columns.clone();
                     gpui::canvas(
                         move |cell, window, cx| {
-                            let at = snapped(highlight_box(cell, margin), window.scale_factor());
+                            let column = columns.get().unwrap_or(gpui::size(
+                                f32::from(cell.size.width),
+                                f32::from(cell.size.height),
+                            ));
+                            let at = highlight_box(cell, column, margin);
+                            let at = snapped(at, window.scale_factor());
                             let mut frame = frame.size_full().into_any_element();
                             let room = at.size.map(gpui::AvailableSpace::Definite);
                             frame.layout_as_root(room, window, cx);
