@@ -604,7 +604,7 @@ pub struct ListWidget {
     pub grid_line_after_last_column: Option<bool>,
     /// Whether a table's rows end at the last column's far edge where the
     /// columns are narrower than the view: an alternate row's fill, a
-    /// selected or hovered row's highlight and the grid's lines reach no
+    /// selected row's highlight and the grid's lines reach no
     /// further, nor below the last row, and the rest of the view keeps the
     /// container's fill (`true`); or they run across the view (`false`).
     /// `None` where no source states it (the toolkit's own).
