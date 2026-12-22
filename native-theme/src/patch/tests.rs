@@ -3,7 +3,7 @@ use super::*;
 use crate::geometry::StrokeAlign;
 use crate::preset::{Preset, Theme};
 use crate::query::{ButtonQuery, ListQuery, StatusQuery, StyleQuery};
-use crate::style::{DecorationKind, FocusKind, PartStated};
+use crate::style::{DecorationKind, FACE_PROPS, FocusKind, PartStated};
 use crate::window::WindowState;
 
 const RED: Color = Color::rgb(1.0, 0.0, 0.0);
@@ -1741,4 +1741,119 @@ fn a_text_box_and_a_calendar_row_go_with_a_patched_face() {
     let theme = patched([stated, bigger]);
     assert_eq!(theme.calendar.cell_min_height, Some(28.0));
     assert_eq!(theme.input.text_box_height, None);
+}
+
+/// A text field's text patched at rest.
+fn field_text(text: TextPatch) -> ThemePatch {
+    ThemePatch::new().input(InputRule::new().text(text))
+}
+
+/// kde-more.md K240: a text field's placeholder states no face, so it is drawn in the text's, and
+/// its baseline offset belongs to that face: a patch that changes the text's family, size,
+/// weight, slant or width at rest takes it away, unstated, in every state, as it takes the
+/// text's; a colour, a line or the same family keeps it, and so does the placeholder's own offset
+/// stated by the patch.
+#[test]
+fn a_placeholder_s_baseline_offset_goes_with_a_patched_text_face() {
+    let base = breeze();
+    let rest = |theme: &ResolvedTheme| theme.input.placeholder(WidgetState::NONE);
+    assert!(rest(&base).centre_baseline.is_some());
+    assert!(!rest(&base).stated.intersects(FACE_PROPS));
+    for patch in [
+        field_text(TextPatch::new().family(Arc::from("Some Other Sans"))),
+        field_text(TextPatch::new().size_px(20.0)),
+        field_text(TextPatch::new().weight(700)),
+        field_text(TextPatch::new().style(FontStyle::Italic)),
+        field_text(TextPatch::new().width(FontWidth::new(3))),
+        ThemePatch::new().font_family("Some Other Sans"),
+    ] {
+        let theme = patched([patch.clone()]);
+        assert_eq!(theme.input.text(WidgetState::NONE).centre_baseline, None);
+        for state in [WidgetState::NONE, WidgetState::DISABLED] {
+            let placeholder = theme.input.placeholder(state);
+            assert_eq!(placeholder.centre_baseline, None, "{patch:?} {state:?}");
+            assert_eq!(placeholder.line_gap, None, "{patch:?} {state:?}");
+            assert_eq!(placeholder.color, base.input.placeholder(state).color);
+        }
+    }
+    for patch in [
+        field_text(TextPatch::new().color(RED)),
+        field_text(TextPatch::new().line_height(22.0)),
+        ThemePatch::new().font_family(base.typography.body.family.clone()),
+        ThemePatch::new().monospace_family("Patch Mono"),
+    ] {
+        assert_eq!(rest(&patched([patch.clone()])), rest(&base), "{patch:?}");
+    }
+    let own = ThemePatch::new().input(
+        InputRule::new()
+            .text(TextPatch::new().size_px(20.0))
+            .placeholder(TextPatch::new().centre_baseline(7.5)),
+    );
+    assert_eq!(rest(&patched([own])).centre_baseline, Some(7.5));
+}
+
+/// A rule of an earlier patch that restates the placeholder's baseline offset and line gap after a
+/// weight belongs to the text's face with that weight: a later patch of the text's size takes
+/// them away, one of the text's weight keeps them (the rule states its own).
+#[test]
+fn a_placeholder_rule_s_offset_goes_with_a_face_part_it_does_not_state() {
+    let earlier = ThemePatch::new().input(
+        InputRule::new().states(WidgetState::HOVER).placeholder(
+            TextPatch::new()
+                .weight(700)
+                .centre_baseline(4.25)
+                .line_gap(1.0),
+        ),
+    );
+    let hovered = |theme: &ResolvedTheme| {
+        let placeholder = theme.input.placeholder(WidgetState::HOVER);
+        (
+            placeholder.weight,
+            placeholder.centre_baseline,
+            placeholder.line_gap,
+        )
+    };
+    assert_eq!(
+        hovered(&patched([earlier.clone()])),
+        (700, Some(4.25), Some(1.0))
+    );
+    let sized = patched([earlier.clone(), field_text(TextPatch::new().size_px(20.0))]);
+    assert_eq!(hovered(&sized), (700, None, None));
+    let bold = patched([earlier.clone(), field_text(TextPatch::new().weight(600))]);
+    assert_eq!(hovered(&bold), (700, Some(4.25), Some(1.0)));
+    assert_eq!(
+        bold.input.placeholder(WidgetState::NONE).centre_baseline,
+        None
+    );
+}
+
+/// A multi-line field's text box and its placeholder's offsets, stated by a patch, go with a
+/// later patch of that field's text face as a single-line field's do; a patch of the single-line
+/// field's text leaves them.
+#[test]
+fn a_text_area_s_text_box_and_placeholder_offsets_go_with_its_patched_text_face() {
+    let area =
+        |patch: InputPatch| ThemePatch::new().widget_rules(WidgetPatchMap::new().text_area(patch));
+    let stated =
+        area(InputPatch::new().text_box_height(21.0).rule(
+            InputRule::new().placeholder(TextPatch::new().centre_baseline(5.0).line_gap(1.0)),
+        ));
+    let lengths = |theme: &ResolvedTheme| {
+        let placeholder = theme.text_area.placeholder(WidgetState::NONE);
+        (
+            theme.text_area.text_box_height,
+            placeholder.centre_baseline,
+            placeholder.line_gap,
+        )
+    };
+    let kept = (Some(21.0), Some(5.0), Some(1.0));
+    assert_eq!(lengths(&patched([stated.clone()])), kept);
+    let bigger =
+        area(InputPatch::new().rule(InputRule::new().text(TextPatch::new().size_px(20.0))));
+    assert_eq!(
+        lengths(&patched([stated.clone(), bigger])),
+        (None, None, None)
+    );
+    let single = field_text(TextPatch::new().size_px(20.0));
+    assert_eq!(lengths(&patched([stated, single])), kept);
 }

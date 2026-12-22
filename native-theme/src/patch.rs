@@ -2542,11 +2542,16 @@ impl ResolvedTheme {
     ///    tab's height from the face, a text field's `text_box_height`, a
     ///    calendar's `cell_min_height`) taken away, unstated, where the patch
     ///    changes the face's family, size, weight, slant or width, as a
-    ///    text's `centre_baseline` is; a length the patch
-    ///    states itself stays as it states it. Of the lengths an earlier
-    ///    patch stated, a later one that changes the face takes a text
-    ///    field's `text_box_height` away and keeps an editable combo box's
-    ///    height, a calendar's `cell_min_height` and a tab's padding
+    ///    text's `centre_baseline` is; a length the patch states itself stays
+    ///    as it states it. A text field's placeholder is drawn in the text's
+    ///    face but for the parts of it the placeholder states: where the
+    ///    patch changes that face, the placeholder's `centre_baseline` and
+    ///    `line_gap` are taken away too, and so are those an earlier rule
+    ///    restates without stating every part that changed; those the
+    ///    patch's own rules state stay. Of the lengths an earlier patch
+    ///    stated, a later one that changes the face takes a text field's
+    ///    `text_box_height` away and keeps an editable combo box's height, a
+    ///    calendar's `cell_min_height` and a tab's padding
     /// 5. `custom_colors` and `custom_metrics`
     ///
     /// Because scales run before widget rules, a patch's scales do not rescale

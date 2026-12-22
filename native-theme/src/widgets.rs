@@ -603,11 +603,17 @@ pub struct ListWidget {
     /// (the toolkit's own).
     pub grid_line_after_last_column: Option<bool>,
     /// Whether a table's rows end at the last column's far edge where the
-    /// columns are narrower than the view: an alternate row's fill, a
-    /// selected row's highlight and the grid's lines reach no
-    /// further, nor below the last row, and the rest of the view keeps the
-    /// container's fill (`true`); or they run across the view (`false`).
-    /// `None` where no source states it (the toolkit's own).
+    /// columns are narrower than the view. `true`: an alternate row's fill,
+    /// a selected row's highlight and the grid's lines between the rows
+    /// reach no further, and the rest of each row keeps the container's
+    /// fill. `false`: the alternate row's fill, the selected row's
+    /// highlight and the grid's lines between the rows run across the
+    /// view, to its far edge. In either case nothing of them is drawn below
+    /// the last row, where the view keeps the container's fill; the grid's
+    /// vertical lines are [`grid_line_after_last_column`]'s. `None` where no
+    /// source states it (the toolkit's own).
+    ///
+    /// [`grid_line_after_last_column`]: Self::grid_line_after_last_column
     pub rows_end_at_last_column: Option<bool>,
     pub(crate) container: PartRules<ListMatcher>,
     pub(crate) row: PartRules<ListMatcher>,
