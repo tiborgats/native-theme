@@ -10169,8 +10169,9 @@ fn the_dialog_follows_its_content_and_keeps_8_from_the_window_s_edge() {
 /// kde-more.md K133, K187 (measured, `kde-measure/design-run-6/` m2): `KDatePicker`'s month view:
 /// the days of rest #800000 in both schemes, none under high contrast; the month and the year 11
 /// pt at the default 10 pt, 15 px, laid at their text line 21 in the window's text; rows of 24,
-/// cells 2 wider than the widest weekday name, the chosen day's fill 1 inside the cell's top and
-/// 2 inside its bottom and its sides (K242, measured). A UI font of 13.5 pt gives a title of 15 pt (the whole points
+/// cells 2 wider than the widest weekday name, the chosen day's fill 1 inside the cell's top, 2
+/// inside its bottom and its left and 3 inside its right, its size made whole (K242, K265,
+/// measured). A UI font of 13.5 pt gives a title of 15 pt (the whole points
 /// + 1) and rows of round(ascent + descent + 6).
 #[test]
 fn the_calendar_is_kdatepicker_s() -> TestResult {
@@ -10196,7 +10197,7 @@ fn the_calendar_is_kdatepicker_s() -> TestResult {
         assert_eq!(calendar.cell_extra_width, Some(2.0));
         assert_eq!(
             calendar.highlight_margin,
-            Some(Edges::new(1.0, 2.0, 2.0, 2.0))
+            Some(Edges::new(1.0, 3.0, 2.0, 2.0))
         );
     }
     for contrast in [Contrast::Increased, Contrast::High] {

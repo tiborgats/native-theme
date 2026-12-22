@@ -188,6 +188,10 @@ impl ButtonWidget {
     }
 
     /// The body's style for `query`.
+    ///
+    /// Its `min_size[0]`, the least width, holds only where the button shows
+    /// text: a button that shows its icon alone takes no least width, and is
+    /// as wide as its icon, the padding and the lines; its least height holds.
     #[must_use]
     pub fn body(&self, query: impl Into<ButtonQuery>) -> PartStyle {
         self.body.eval(&query.into())
