@@ -562,10 +562,14 @@ impl<'a> Dialog<'a> {
             // egui centres an area by the size of the last pass, on the half point an odd spare
             // room leaves, rounded to the device pixel; Kirigami's panel stands on whole points,
             // the half rounded up, as wide as this pass lays it
-            let size = egui::vec2(wide.unwrap_or(before.x), before.y);
-            let content = ctx.content_rect();
-            let at = content.min + centred(content.size(), size);
-            let by = at - (content.center() - 0.5 * before);
+            let room = ctx.content_rect().size();
+            // on one axis: from where egui centres the last pass's size to the panel's place
+            let by =
+                |room: f32, size: f32, before: f32| half_up(room - size) - 0.5 * (room - before);
+            let by = egui::vec2(
+                by(room.x, wide.unwrap_or(before.x), before.x),
+                by(room.y, before.y, before.y),
+            );
             area = area.anchor(egui::Align2::CENTER_CENTER, by);
             if wide.is_some() {
                 area = area.constrain(false);
@@ -970,12 +974,6 @@ fn click_on(button: egui::Id) -> egui::Event {
 /// `Math.round`: −0.5 gives 0, 0.5 gives 1).
 fn half_up(spare: f32) -> f32 {
     (0.5 * spare + 0.5).floor()
-}
-
-/// Where a box of `size` stands in `room`, from its start, as Kirigami places its dialog's panel
-/// in its window: [`half_up`] of the room left on each axis (kde-more.md K269).
-fn centred(room: egui::Vec2, size: egui::Vec2) -> egui::Vec2 {
-    egui::vec2(half_up(room.x - size.x), half_up(room.y - size.y))
 }
 
 /// `title` in `dialog.title`: its size (the dialog cell's heading), face, colour and line.

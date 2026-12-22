@@ -671,9 +671,10 @@ fn in_tool_box<R>(
     let height = size.y - added;
     // a box laid otherwise than its height asks, or one that makes the row taller than the tool
     // boxes laid before it in this pass were grown to
+    // a part of a point that moves the box by less than half a device pixel moves nothing drawn
     let (asks, under_asked) = around(height);
-    let moves =
-        grown != asks || (under - under_asked).abs() > 0.001 || (row.now > 0.0 && height > tall);
+    let shifts = (under - under_asked).abs() * ctx.pixels_per_point() >= 0.5;
+    let moves = grown != asks || shifts || (row.now > 0.0 && height > tall);
     row.now = row.now.max(height);
     ctx.data_mut(|d| {
         d.insert_temp(row_key, row);

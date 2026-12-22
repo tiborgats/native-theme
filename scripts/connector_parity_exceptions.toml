@@ -291,9 +291,9 @@ reason = "egui caches an icon by URI in the `Context`, the loader caches and the
 
 [[exception]]
 connector = ["gpui", "iced"]
-name = "icons::custom_icon_to_gray_image"
+name = ["icons::custom_icon_to_gray_image", "icons::custom_icon_to_lightened_image"]
 kind = "absent"
-reason = "egui's widgets take an `egui::Image`, whose source is loaded and cached by then and which a tint, as it multiplies, cannot grey, so the application loads the disabled picture from the icon's key (the egui connector's `custom_icon_to_gray_image`'s doc). iced's and gpui's conversions take the icon's data, which `native_theme::icons::gray_icon` greys before them"
+reason = "egui's widgets take an `egui::Image`, whose source is loaded and cached by then and which a tint, as it multiplies, cannot grey or lighten, so the application loads the disabled and the hovered tool button's picture from the icon's key (the egui connector's `custom_icon_to_gray_image`'s and `custom_icon_to_lightened_image`'s docs). iced's and gpui's conversions take the icon's data, which `native_theme::icons::gray_icon` greys and `native_theme::icons::lightened_icon` lightens before them"
 
 [[exception]]
 connector = ["gpui", "iced"]
