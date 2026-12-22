@@ -836,10 +836,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   the model states it, and gpui-component's own extent where it does not.
 - **Date field:** its calendar follows KDE's date picker, measured at scales
   1, 1.25, 1.5 and 2: right to left its columns are mirrored, the highlight
-  and the number at the same place in a cell as left to right. The names'
-  line and ground end a device pixel before the right end at every width,
-  where at scale 1 KDE's run the whole width at some widths, the rule for
-  which is not known. The
+  and the number at the same place in a cell as left to right; the names'
+  line and ground end where KDE's do, above scale 1 a device pixel before
+  the right end and at scale 1 by the table's width and its left edge in
+  the panel. The
   language is the application's
   (`DateLocale`, with `DateWords` for what a screen reader says), English with
   the week from Monday by default.

@@ -316,9 +316,107 @@ fn two_fields_in_one_parent_open_on_their_own(cx: &mut TestAppContext) {
     assert!(shown(cx, "native-menu-panel-0"));
 }
 
+/// The right end of the names' row KDE's date table gives its ground and
+/// line at scale 1: the row's, or a pixel before it where
+/// `names_short_at_scale_one` says so of the row's width and its left edge
+/// from the panel's outer left (K265, K269).
+fn names_end_at_one(cx: &mut VisualTestContext) -> Pixels {
+    let names = bounds(cx, "native-calendar-names");
+    let panel = bounds(cx, "date-calendar");
+    let rtl = cx.update(|_, cx| gpui_base::LayoutDirection::global(cx).is_rtl());
+    let width = f64::from(f32::from(names.size.width));
+    let x0 = f64::from(f32::from(names.left() - panel.left()));
+    let short = crate::widgets::date_field::names_short_at_scale_one(width, x0, rtl);
+    names.right() - if short { px(1.) } else { px(0.) }
+}
+
+/// K265 (1) and K269 (1): at scale 1 KDE's date table ends the names'
+/// ground and line a pixel before its right end at these widths and left
+/// edges, and at the others runs them to it; every scale-1 row measured.
+#[test]
+fn the_names_end_at_scale_one_follows_k265_and_k269() {
+    use crate::widgets::date_field::names_short_at_scale_one;
+    // (width, x0, right to left, short)
+    let rows = [
+        // K265
+        (283.0, 0.0, false, false),
+        (284.0, 0.0, false, true),
+        (287.0, 0.0, false, false),
+        (290.0, 0.0, false, false),
+        (283.0, 1.0, true, false),
+        (284.0, 0.0, true, false),
+        (287.0, 0.0, true, false),
+        (290.0, 0.0, true, false),
+        // K269
+        (285.0, 0.0, false, false),
+        (286.0, 0.0, false, false),
+        (291.0, 0.0, false, true),
+        (298.0, 0.0, false, true),
+        (300.0, 0.0, false, true),
+        (286.0, 0.0, true, true),
+        (293.0, 0.0, true, true),
+        (285.0, 0.0, true, false),
+        (284.0, 240.0, false, false),
+        (286.0, 10.0, false, false),
+        (286.0, 11.0, false, true),
+        (289.0, 8.0, false, false),
+        (289.0, 9.0, false, true),
+    ];
+    for (width, x0, rtl, short) in rows {
+        assert_eq!(
+            names_short_at_scale_one(width, x0, rtl),
+            short,
+            "{width} wide at {x0}, right to left {rtl}"
+        );
+    }
+}
+
+/// At scale 1, in both directions and calendars of several widths, the
+/// names' ground and line end where KDE's do ([`names_end_at_one`]), among
+/// them one that ends short and one that does not.
+#[gpui::test]
+fn at_scale_one_the_names_end_where_kdes_do(base: &mut TestAppContext) {
+    let mut seen = [false; 2];
+    for extra in [2.0_f32, 2.4, 3.1, 3.6, 4.3, 5.0, 14.3, 15.1, 16.7, 18.2] {
+        for rtl in [false, true] {
+            let mut r = kde();
+            r.calendar.cell_extra_width = Some(extra);
+            let mut app = base.clone();
+            let (cx, _) = opened(&mut app, Some(&r), DateLocale::default());
+            if rtl {
+                cx.update(|_, cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+            }
+            cx.simulate_scale_factor_change(1.0);
+            redraw(cx);
+            let names = bounds(cx, "native-calendar-names");
+            let want = names_end_at_one(cx);
+            if let Some(seen) = seen.get_mut(usize::from(want < names.right())) {
+                *seen = true;
+            }
+            let colour = |c: Option<native_theme::Color>| c.map(crate::hsla);
+            for (what, fill) in [
+                ("ground", colour(r.colors.window.background)),
+                ("line", colour(r.colors.view.foreground)),
+            ] {
+                let drawn = fills(cx)
+                    .into_iter()
+                    .filter(|(q, c)| Some(*c) == fill && names.contains(&q.center()))
+                    .map(|(q, _)| q)
+                    .next_back();
+                assert_eq!(
+                    drawn.map(|q| (q.left(), q.right())),
+                    Some((names.left(), want)),
+                    "extra {extra}, right to left {rtl}: the {what} in {names:?}"
+                );
+            }
+        }
+    }
+    assert_eq!(seen, [true; 2], "a row that ends at its end and one short");
+}
+
 /// The names' row is filled as the window, the days as a view, and a line of
 /// the view's text colour lies, at scale 1, in the row's last pixel row,
-/// both a pixel short of the row's right end (K242).
+/// both ending where KDE's do (K242, K265, K269).
 #[gpui::test]
 fn the_names_row_is_the_windows_over_a_line(cx: &mut TestAppContext) {
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
@@ -330,9 +428,9 @@ fn the_names_row_is_the_windows_over_a_line(cx: &mut TestAppContext) {
         let line = bounds(cx, "native-calendar-line");
         let days = bounds(cx, "native-calendar-days");
         let colour = |c: Option<native_theme::Color>| c.map(crate::hsla);
-        let short = |b: Bounds<Pixels>| {
-            Bounds::new(b.origin, gpui::size(b.size.width - px(1.), b.size.height))
-        };
+        let end = names_end_at_one(cx);
+        let short =
+            |b: Bounds<Pixels>| Bounds::new(b.origin, gpui::size(end - b.left(), b.size.height));
         assert_eq!(
             fill_on(cx, short(names)),
             colour(r.colors.window.background)
@@ -349,8 +447,9 @@ fn the_names_row_is_the_windows_over_a_line(cx: &mut TestAppContext) {
 /// K242: the line under the names is a pen of 1 centred one above the
 /// names' row's bottom, on the device rows whose centre lies within it (one
 /// or two above scale 1, by where the row lies); it and the names' ground
-/// end one device pixel before the row's right end, the ground at the
-/// line's lower edge, the rows below it the view's ground (K265); the names
+/// end one device pixel before the row's right end above scale 1 and where
+/// KDE's do at 1 ([`names_end_at_one`]), the ground at the line's lower
+/// edge, the rows below it the view's ground (K265, K269); the names
 /// and the numbers are centred in their cell less one at the right and the
 /// bottom, across to half a device pixel and down to one.
 #[gpui::test]
@@ -378,7 +477,11 @@ fn the_names_line_and_the_text_follow_kdes_cell_less_one(cx: &mut TestAppContext
         let top = f32::from(names.top());
         let first = (scale * (top + 22.5) - 0.5).floor() + 1.0;
         let last = (scale * (top + 23.5) - 0.5).floor();
-        let right = (f32::from(names.right()) * scale).round() - 1.0;
+        let right = if scale == 1.0 {
+            f32::from(names_end_at_one(cx))
+        } else {
+            (f32::from(names.right()) * scale).round() - 1.0
+        };
         let drawn = on(line);
         assert!(drawn.is_some(), "at {scale}: no line");
         let Some(drawn) = drawn else { return };

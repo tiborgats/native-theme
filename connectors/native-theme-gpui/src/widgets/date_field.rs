@@ -28,7 +28,7 @@ use super::frame::{FramePointer, pointer_area, snapped};
 use super::list_row::margin_of;
 use super::menu::{ButtonMenu, ButtonState, MenuItem};
 use super::named_icon::{ByName, Named, icon_size, named_icon, on_a_button};
-use super::popup::{Close, Popup};
+use super::popup::{Close, PanelLeft, Popup};
 use super::{
     Button, ButtonIcon, DropDown, DropDownLook, DropDownState, FrameParts, LabelFont, Mark,
     PartFrame, TextField, ThemeSource, focus_seen,
@@ -129,6 +129,51 @@ fn short_by_a_device_pixel(b: Bounds<Pixels>, scale: f32) -> Bounds<Pixels> {
     let left = f32::from(b.left());
     let right = ((f32::from(b.right()) * scale).round() - 1.0) / scale;
     Bounds::from_corners(b.origin, gpui::point(px(right.max(left)), b.bottom()))
+}
+
+/// Whether at scale 1 KDE's date table ends the names' ground and line a
+/// pixel before its right end, in a table `width` wide whose left edge is
+/// `x0` from its window's (kde-more.md K265, K269). It draws each name's
+/// cell less one with a pen one pixel wide, which Qt's cosmetic stroker
+/// ends at the floor of the right cell's x plus the cell less one, a sum
+/// of doubles, the table's last pixel but where the sum falls a rounding
+/// error short of it: left to right the right cell's x is the cell added
+/// six times, right to left six times the cell (qtbase v6.12.1
+/// `qcosmeticstroker.cpp`; reviews/design-device-pixel-rules.md §1).
+pub(super) fn names_short_at_scale_one(width: f64, x0: f64, rtl: bool) -> bool {
+    let cell = width / 7.0;
+    let less = cell - 1.0;
+    let at = if rtl {
+        6.0 * cell
+    } else {
+        (0..6).fold(0.0, |at, _| at + cell)
+    };
+    less + (at + x0) < x0 + width - 1.0
+}
+
+/// `b`, the names' ground or their line as wide as the table, with its
+/// right end where KDE's date table ends them, in a panel whose outer left
+/// edge is `panel`: above scale 1 a device pixel before its own, a pen of
+/// one logical pixel centred on the cell less one ending half a logical
+/// pixel before it (K242, K265, K269: one device pixel short at 1.25, 1.5, 2
+/// and 3); at scale 1 a pixel before it where
+/// [`names_short_at_scale_one`] says so, the table's left edge counted from
+/// the panel's, as KDE's popup is a window of its own; where the panel's
+/// edge is not known, short.
+fn names_end(b: Bounds<Pixels>, panel: Option<Pixels>, rtl: bool, scale: f32) -> Bounds<Pixels> {
+    let whole = (scale - 1.0).abs() < f32::EPSILON;
+    match panel.filter(|_| whole) {
+        Some(panel) => {
+            let width = f64::from(f32::from(b.size.width));
+            let x0 = f64::from(f32::from(b.left()) - f32::from(panel));
+            if names_short_at_scale_one(width, x0, rtl) {
+                short_by_a_device_pixel(b, scale)
+            } else {
+                b
+            }
+        }
+        None => short_by_a_device_pixel(b, scale),
+    }
 }
 
 /// The line's box in the names' `row`, as the line's element lays it: a
@@ -1251,15 +1296,17 @@ impl RenderOnce for DateField {
                 });
             })
         };
+        let left = PanelLeft::default();
         let popup = Popup {
             id: (id.clone(), "calendar").into(),
             open,
             under: control.get(),
             close,
             own: None,
+            left: Some(left.clone()),
         }
         .drawn(
-            |window, cx| calendar(&state, &id, window, cx).into_any_element(),
+            |window, cx| calendar(&state, &id, &left, window, cx).into_any_element(),
             window,
             cx,
         );
@@ -1273,10 +1320,12 @@ impl RenderOnce for DateField {
 }
 
 /// The calendar of `state`'s popup, the popups of its own named after
-/// `field`, the id of the date field.
+/// `field`, the id of the date field, in a panel whose outer left edge is
+/// set in `panel`.
 fn calendar(
     state: &Entity<DateFieldState>,
     field: &ElementId,
+    panel: &PanelLeft,
     window: &mut Window,
     cx: &mut App,
 ) -> impl IntoElement + use<> {
@@ -1284,7 +1333,7 @@ fn calendar(
         .and_then(|t| t.look(CalendarLook::of))
         .unwrap_or_else(|| CalendarLook::upstream(window, cx));
     let navigation = navigation(state, field, &look, window, cx).into_any_element();
-    let grid = grid(state, &look, window, cx).into_any_element();
+    let grid = grid(state, &look, panel, window, cx).into_any_element();
     let bottom = bottom(state, window, cx).into_any_element();
     let inside = state.read(cx).inside.clone();
     div()
@@ -1442,6 +1491,7 @@ fn navigation(
                 under,
                 close,
                 own: Some(boxed.part.clone()),
+                left: None,
             }
             .drawn(
                 move |window, cx| boxed.field(&year, year_word, month_box.width, window, cx),
@@ -1457,6 +1507,7 @@ fn navigation(
             under: year_control.get(),
             close,
             own: None,
+            left: None,
         }
         .drawn(
             |_, _| {
@@ -1503,9 +1554,11 @@ fn navigation(
 fn grid(
     state: &Entity<DateFieldState>,
     look: &CalendarLook,
+    panel: &PanelLeft,
     window: &mut Window,
     cx: &mut App,
 ) -> impl IntoElement + use<> {
+    let rtl = LayoutDirection::global(cx).is_rtl();
     let s = state.read(cx);
     let shown = s.shown();
     let today = (s.today)();
@@ -1560,10 +1613,11 @@ fn grid(
             .justify_center()
     };
     // KDE fills the table with the view's ground and the names' row with the
-    // window's over it down to the line's lower edge, a device pixel short
-    // at the right (kde-more.md K242, K265: at scale 2 the device row under
+    // window's over it down to the line's lower edge, ending where the line
+    // does (kde-more.md K242, K265, K269: at scale 2 the device row under
     // the line and the last device column the view's).
     let (names_ground, days_ground) = (look.names_ground, look.days_ground);
+    let ground_panel = panel.clone();
     let ground = (names_ground.is_some() || days_ground.is_some()).then(|| {
         gpui::canvas(
             |_, _, _| {},
@@ -1577,7 +1631,8 @@ fn grid(
                     let below = on_device_rows(line, scale).bottom();
                     let row =
                         Bounds::from_corners(bounds.origin, gpui::point(bounds.right(), below));
-                    window.paint_quad(gpui::fill(short_by_a_device_pixel(row, scale), fill));
+                    let row = names_end(row, ground_panel.get(), rtl, scale);
+                    window.paint_quad(gpui::fill(row, fill));
                 }
             },
         )
@@ -1585,6 +1640,7 @@ fn grid(
         .size_full()
     });
     let line = look.line;
+    let panel = panel.clone();
     let head = div()
         .debug_selector(|| "native-calendar-names".into())
         .relative()
@@ -1622,7 +1678,8 @@ fn grid(
                         |_, _, _| {},
                         move |bounds, (), window, _| {
                             let scale = window.scale_factor();
-                            let at = short_by_a_device_pixel(on_device_rows(bounds, scale), scale);
+                            let at = on_device_rows(bounds, scale);
+                            let at = names_end(at, panel.get(), rtl, scale);
                             window.paint_quad(gpui::fill(at, line));
                         },
                     )

@@ -1,6 +1,7 @@
 //! What the date field opens: a popup in `menu.panel`'s frame, appearing and
 //! leaving as a menu does; and what draws a panel on its way out.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
@@ -89,7 +90,13 @@ pub(super) struct Popup {
     /// at once: its fill, corners and padding, the padding counted from the
     /// box's edge.
     pub(super) own: Option<PartStyle>,
+    /// Where the panel's outer left edge is set as it is prepainted, before
+    /// its content.
+    pub(super) left: Option<PanelLeft>,
 }
+
+/// A panel's outer left edge, in the window ([`Popup::left`]).
+pub(super) type PanelLeft = Rc<Cell<Option<Pixels>>>;
 
 /// `menu.panel`, or the popup's own box, and how it appears and leaves.
 struct PanelLook {
@@ -156,7 +163,18 @@ impl Popup {
             None => div().popover_style(cx).child(content).into_any_element(),
         };
         let name = self.id.clone();
-        let surface = div().id(self.id).debug_selector(move || format!("{name}"));
+        let left = self.left.map(|left| {
+            gpui::canvas(
+                move |bounds, _, _| left.set(Some(bounds.left())),
+                |_, (), _, _| {},
+            )
+            .absolute()
+            .size_full()
+        });
+        let surface = div()
+            .id(self.id)
+            .debug_selector(move || format!("{name}"))
+            .children(left);
         let surface = if self.open {
             let (outside, escape) = (self.close.clone(), self.close);
             surface
