@@ -722,7 +722,10 @@ impl ListWidget {
         self.header.eval(&query.into())
     }
 
-    /// A column header's text style for `query`.
+    /// A column header's text style for `query`, `SELECTED` where its section
+    /// holds at least one selected cell of a table; a tree's header is never
+    /// asked with it. A section is as wide as its title at the weight of
+    /// `SELECTED`, so a selection moves no section.
     #[must_use]
     pub fn header_label(&self, query: impl Into<ListQuery>) -> TextStyle {
         self.header_label.eval(&query.into())

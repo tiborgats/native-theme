@@ -7,6 +7,13 @@ use crate::style::PartStyle;
 /// A slider. The track's thickness is exact: `track.min_size` equals
 /// `max_size` across the slider's axis; the thumb's size likewise on
 /// `thumb`.
+///
+/// A horizontal slider follows
+/// [`ThemeContext::direction`](crate::ThemeContext::direction): from right to
+/// left its least value is at the right, the filled portion runs from the
+/// right end to the thumb, the Right key lowers the value and the Left key
+/// raises it; Up, Down, Page Up, Page Down, Home and End keep their sense
+/// (measured on KDE, kde-more.md K246).
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct SliderWidget {

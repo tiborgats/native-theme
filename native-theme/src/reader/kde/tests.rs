@@ -800,7 +800,7 @@ fn a_face_s_line_metrics_are_the_tables_qt_takes() {
             Some(&head_table(upem)),
             Some(&hhea_table(hhea[0], hhea[1], hhea[2])),
             Some(&os2),
-            false,
+            &EmbeddedBitmaps::Absent,
         )
     };
     let faces = [
@@ -838,7 +838,7 @@ fn a_face_s_line_metrics_are_the_tables_qt_takes() {
     for (face, found, (upem, ascent, descent)) in faces {
         assert_eq!(
             found,
-            Some(FaceLineMetrics::new(upem, ascent, descent)),
+            Ok(FaceLineMetrics::new(upem, ascent, descent)),
             "{face}"
         );
     }
@@ -851,83 +851,138 @@ fn a_face_s_line_metrics_are_the_tables_qt_takes() {
 fn a_face_s_line_gap_is_the_one_beside_the_pair_qt_takes() {
     let head = head_table(1000);
     let hhea = hhea_table(900, -300, 50);
-    let gap = |os2: Option<&[u8]>| {
-        qt_line_metrics(Some(&head), Some(&hhea), os2, false).map(|metrics| metrics.line_gap)
+    let read = |os2: Option<&[u8]>| {
+        qt_line_metrics(Some(&head), Some(&hhea), os2, &EmbeddedBitmaps::Absent)
     };
+    let gap = |os2: Option<&[u8]>| read(os2).map(|metrics| metrics.line_gap);
     let typo = os2_table(0x80, [792, -208, 200], [900, 300]);
     assert_eq!(
-        qt_line_metrics(Some(&head), Some(&hhea), Some(&typo), false),
-        Some(FaceLineMetrics::new(1000, 792, 208).with_line_gap(200))
+        read(Some(&typo)),
+        Ok(FaceLineMetrics::new(1000, 792, 208).with_line_gap(200))
     );
-    assert_eq!(gap(Some(&typo)), Some(200));
+    assert_eq!(gap(Some(&typo)), Ok(200));
     assert_eq!(
         gap(Some(&os2_table(0, [792, -208, 200], [900, 300]))),
-        Some(0)
+        Ok(0)
     );
-    assert_eq!(
-        gap(Some(&os2_table(0x80, [0, 0, 200], [900, 300]))),
-        Some(50)
-    );
-    assert_eq!(gap(None), Some(50));
+    assert_eq!(gap(Some(&os2_table(0x80, [0, 0, 200], [900, 300]))), Ok(50));
+    assert_eq!(gap(None), Ok(50));
 }
 
 /// Where Qt does not take the tables (`QFontEngine::initializeHeightMetrics`,
-/// `processHheaTable`, `processOS2Table` at qtbase v6.12.1): a face with
-/// embedded bitmaps keeps FreeType's metrics, a pair of 0 and 0 is skipped,
-/// an OS/2 table under 78 bytes is not read; and 0 units per em give no line.
+/// `processHheaTable`, `processOS2Table` at qtbase v6.12.1): a pair of 0 and
+/// 0 is skipped, an OS/2 table under 78 bytes is not read; and 0 units per
+/// em, no pair or one that sums to 0 give no line.
 #[test]
 fn a_face_s_line_metrics_where_qt_does_not_take_the_tables() {
+    const NO_UNITS: &str = "the face states no units per em";
+    const NO_PAIR: &str = "the face's tables state no ascent and descent";
     let head = head_table(1000);
     let hhea = hhea_table(1069, -293, 0);
     let typo = os2_table(0x80, [1100, -300, 0], [1200, 400]);
     let win = os2_table(0, [1100, -300, 0], [1200, 400]);
-    let expected = |ascent, descent| Some(FaceLineMetrics::new(1000, ascent, descent));
-    assert_eq!(
-        qt_line_metrics(Some(&head), Some(&hhea), Some(&typo), true),
-        None
-    );
-    assert_eq!(
-        qt_line_metrics(Some(&head_table(0)), Some(&hhea), None, false),
-        None
-    );
-    assert_eq!(qt_line_metrics(None, Some(&hhea), None, false), None);
-    assert_eq!(
-        qt_line_metrics(Some(&head), Some(&hhea), None, false),
-        expected(1069, 293)
-    );
-    assert_eq!(
-        qt_line_metrics(Some(&head), Some(&hhea), Some(&typo), false),
-        expected(1100, 300)
-    );
-    assert_eq!(
-        qt_line_metrics(Some(&head), Some(&hhea), Some(&win), false),
-        expected(1200, 400)
-    );
+    let read = |head: Option<&[u8]>, hhea: Option<&[u8]>, os2: Option<&[u8]>| {
+        qt_line_metrics(head, hhea, os2, &EmbeddedBitmaps::Absent)
+    };
+    let with_hhea = |os2: Option<&[u8]>| read(Some(&head), Some(&hhea), os2);
+    let expected = |ascent, descent| Ok(FaceLineMetrics::new(1000, ascent, descent));
+    assert_eq!(read(Some(&head_table(0)), Some(&hhea), None), Err(NO_UNITS));
+    assert_eq!(read(None, Some(&hhea), None), Err(NO_UNITS));
+    assert_eq!(with_hhea(None), expected(1069, 293));
+    assert_eq!(with_hhea(Some(&typo)), expected(1100, 300));
+    assert_eq!(with_hhea(Some(&win)), expected(1200, 400));
     // OS/2 under 78 bytes is not read.
-    assert_eq!(
-        qt_line_metrics(Some(&head), Some(&hhea), typo.get(..77), false),
-        expected(1069, 293)
-    );
+    assert_eq!(with_hhea(typo.get(..77)), expected(1069, 293));
     // A typo pair of 0 and 0 under the flag, a win pair of 0 and 0 without it: `hhea` stays.
     let zero_typo = os2_table(0x80, [0, 0, 0], [1200, 400]);
     let zero_win = os2_table(0, [1100, -300, 0], [0, 0]);
     for os2 in [&zero_typo, &zero_win] {
-        assert_eq!(
-            qt_line_metrics(Some(&head), Some(&hhea), Some(os2), false),
-            expected(1069, 293)
-        );
+        assert_eq!(with_hhea(Some(os2)), expected(1069, 293));
     }
     // `hhea` of 0 and 0 is skipped: OS/2's values, else none of Qt's tables.
     let zero_hhea = hhea_table(0, 0, 0);
     assert_eq!(
-        qt_line_metrics(Some(&head), Some(&zero_hhea), Some(&win), false),
+        read(Some(&head), Some(&zero_hhea), Some(&win)),
         expected(1200, 400)
     );
     assert_eq!(
-        qt_line_metrics(Some(&head), Some(&zero_hhea), Some(&zero_win), false),
-        None
+        read(Some(&head), Some(&zero_hhea), Some(&zero_win)),
+        Err(NO_PAIR)
     );
-    assert_eq!(qt_line_metrics(Some(&head), None, None, false), None);
+    assert_eq!(read(Some(&head), None, None), Err(NO_PAIR));
+    let flat_hhea = hhea_table(300, 300, 0);
+    assert_eq!(read(Some(&head), Some(&flat_hhea), None), Err(NO_PAIR));
+}
+
+/// An `EBLC` table of one `BitmapSize` record for each of `strikes`: the
+/// horizontal ascender and descender, and the sizes in x and y.
+fn eblc_table(strikes: &[(i8, i8, u8, u8)]) -> Result<Vec<u8>, std::num::TryFromIntError> {
+    let mut table = vec![0, 2, 0, 0];
+    table.extend(u32::try_from(strikes.len())?.to_be_bytes());
+    for (ascender, descender, ppem_x, ppem_y) in strikes {
+        let mut record = vec![0; 48];
+        record.splice(
+            16..18,
+            [ascender.cast_unsigned(), descender.cast_unsigned()],
+        );
+        record.splice(44..46, [*ppem_x, *ppem_y]);
+        table.extend(record);
+    }
+    Ok(table)
+}
+
+/// Design run 15, Q1: a face with an `EBLC` table gives `hhea`'s values, whatever pair its OS/2
+/// has without `USE_TYPO_METRICS` (AR PL New Sung: 1024; 900, -159, 6; win 900, 124), with the
+/// strikes of one size in both directions and a height.
+#[test]
+fn a_bitmap_face_gives_hheas_values_and_its_strikes() -> TestResult {
+    let head = head_table(1024);
+    let hhea = hhea_table(900, -159, 6);
+    let os2 = os2_table(0, [900, -124, 80], [900, 124]);
+    let eblc = eblc_table(&[(10, -3, 13, 13), (10, -3, 13, 14), (0, 0, 15, 15)])?;
+    let bitmaps = |eblc: &[u8]| embedded_bitmaps(|tag| (tag == b"EBLC").then_some(eblc));
+    let strike = StrikeLineMetrics::new(13, 10, 3);
+    let read = bitmaps(&eblc);
+    assert_eq!(read, EmbeddedBitmaps::Strikes(vec![strike]));
+    let hheas = FaceLineMetrics::new(1024, 900, 159).with_line_gap(6);
+    for os2 in [Some(os2.as_slice()), None] {
+        assert_eq!(
+            qt_line_metrics(Some(&head), Some(&hhea), os2, &read),
+            Ok(hheas.clone().with_freetype_strikes([strike]))
+        );
+    }
+    // More strikes counted than held, and a header cut short.
+    let mut short = eblc.clone();
+    short.truncate(8 + 48 + 47);
+    assert_eq!(bitmaps(&short), EmbeddedBitmaps::Strikes(vec![strike]));
+    let mut none = eblc;
+    none.truncate(6);
+    assert_eq!(bitmaps(&none), EmbeddedBitmaps::Strikes(Vec::new()));
+    assert_eq!(
+        qt_line_metrics(Some(&head), Some(&hhea), None, &bitmaps(&none)),
+        Ok(hheas.with_freetype_strikes([]))
+    );
+    Ok(())
+}
+
+/// Design run 15, Q1: what FreeType gives a bitmap face with `USE_TYPO_METRICS` or with another
+/// bitmap table was not measured, so such a face gives none, with the cause.
+#[test]
+fn an_unmeasured_bitmap_face_gives_no_line_metrics() {
+    let head = head_table(1024);
+    let hhea = hhea_table(900, -159, 6);
+    let typo = os2_table(0x80, [900, -124, 80], [900, 124]);
+    let read = |os2: Option<&[u8]>, bitmaps: &EmbeddedBitmaps| {
+        qt_line_metrics(Some(&head), Some(&hhea), os2, bitmaps)
+    };
+    assert_eq!(
+        read(Some(&typo), &EmbeddedBitmaps::Strikes(Vec::new())),
+        Err("the face has embedded bitmaps and takes OS/2's typo metrics")
+    );
+    assert_eq!(
+        read(None, &EmbeddedBitmaps::Unmeasured),
+        Err("the face has embedded bitmaps in a `CBLC` or `bdat` table")
+    );
 }
 
 /// A face has embedded bitmaps where its `EBLC`, `CBLC` or `bdat` table has
@@ -937,17 +992,24 @@ fn a_face_s_line_metrics_where_qt_does_not_take_the_tables() {
 fn an_empty_bitmap_table_is_no_embedded_bitmap() {
     let bytes: &[u8] = &[0, 2, 0, 0];
     let empty: &[u8] = &[];
-    for tag in [b"EBLC", b"CBLC", b"bdat"] {
-        assert!(
-            has_embedded_bitmaps(|t| (t == tag).then_some(bytes)),
-            "{tag:?}"
-        );
-        assert!(
-            !has_embedded_bitmaps(|t| (t == tag).then_some(empty)),
-            "{tag:?}"
-        );
+    for (tag, found) in [
+        (b"EBLC", EmbeddedBitmaps::Strikes(Vec::new())),
+        (b"CBLC", EmbeddedBitmaps::Unmeasured),
+        (b"bdat", EmbeddedBitmaps::Unmeasured),
+    ] {
+        let of = |bytes| embedded_bitmaps(|t| (t == tag).then_some(bytes));
+        assert_eq!(of(bytes), found, "{tag:?}");
+        assert_eq!(of(empty), EmbeddedBitmaps::Absent, "{tag:?}");
     }
-    assert!(!has_embedded_bitmaps(|t| (t == b"head").then_some(bytes)));
+    assert_eq!(
+        embedded_bitmaps(|t| (t == b"head").then_some(bytes)),
+        EmbeddedBitmaps::Absent
+    );
+    // Both kinds: which one FreeType takes was not measured.
+    assert_eq!(
+        embedded_bitmaps(|t| (t == b"EBLC" || t == b"CBLC").then_some(bytes)),
+        EmbeddedBitmaps::Unmeasured
+    );
 }
 
 /// S §3.3: each font the reader reads gets the line metrics of the face found
@@ -969,12 +1031,12 @@ fixed=Hack,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\nmenuFont=Unknown,10,-1,5,400,0,0,0
     measure_faces(&mut overrides, &|family: &str, weight, style| {
         assert_eq!(style, FontStyle::Normal, "{family}");
         match (family, weight) {
-            ("Noto Sans", 400) => Some(noto.clone()),
-            ("Noto Sans", 700) => Some(noto_bold.clone()),
+            ("Noto Sans", 400) => Ok(noto.clone()),
+            ("Noto Sans", 700) => Ok(noto_bold.clone()),
             // Found at every weight: the monospace font's bold is not asked for.
-            ("Hack", _) => Some(hack.clone()),
-            ("Unknown", 700) => Some(unknown_bold.clone()),
-            _ => None,
+            ("Hack", _) => Ok(hack.clone()),
+            ("Unknown", 700) => Ok(unknown_bold.clone()),
+            _ => Err("no face was found"),
         }
     });
     let metrics = |font: &Option<OsFont>| font.as_ref().map(|f| f.line_metrics.clone());
@@ -986,6 +1048,74 @@ fixed=Hack,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\nmenuFont=Unknown,10,-1,5,400,0,0,0
     assert_eq!(metrics(&overrides.menu_font), Some(None));
     assert_eq!(bold(&overrides.menu_font), Some(Some(unknown_bold)));
     assert_eq!(metrics(&overrides.toolbar_font), None);
+    assert_eq!(
+        overrides.diagnostics,
+        [DiagnosticEntry::new(
+            "font metrics",
+            "Unknown: no line metrics, no face was found".to_owned()
+        )]
+    );
+}
+
+/// Design run 15, Q1: each font left without line metrics is reported with the cause, the same
+/// one once, a bold face where only it is not read; a font of the family the preset has for the
+/// slot is not, its line metrics being the preset's, but one of another slot's family is.
+#[test]
+fn a_font_without_line_metrics_is_reported() {
+    let reported = |fonts: &str, metrics: &dyn Fn(u16) -> Result<FaceLineMetrics, &'static str>| {
+        let ini = parsed(&format!("[General]\n{fonts}"));
+        let mut overrides = overrides_from_kdeglobals(&ini, None, None);
+        measure_faces(&mut overrides, &|_: &str, weight, _| metrics(weight));
+        overrides
+            .diagnostics
+            .into_iter()
+            .map(|entry| {
+                assert_eq!(entry.source, "font metrics");
+                entry.message
+            })
+            .collect::<Vec<_>>()
+    };
+    let font = |family: &str| format!("{family},10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1");
+    let all = |family: &str| {
+        [
+            "font",
+            "fixed",
+            "smallestReadableFont",
+            "menuFont",
+            "toolBarFont",
+        ]
+        .map(|key| format!("{key}={}\n", font(family)))
+        .concat()
+    };
+    let unread = |_| Err("the cause");
+    assert_eq!(
+        reported(&all("Inter"), &unread),
+        ["Inter: no line metrics, the cause"]
+    );
+    assert_eq!(
+        reported(&all("Noto Sans"), &unread),
+        ["Noto Sans: no line metrics, the cause"],
+        "the monospace font's, whose preset family is Hack"
+    );
+    assert_eq!(
+        reported(
+            &format!("font={}\nfixed={}\n", font("Noto Sans"), font("Hack")),
+            &unread
+        ),
+        [""; 0]
+    );
+    let regular_only = |weight| {
+        if weight == 400 {
+            Ok(FaceLineMetrics::new(1000, 900, 250))
+        } else {
+            Err("the cause")
+        }
+    };
+    assert_eq!(
+        reported(&all("Inter"), &regular_only),
+        ["Inter, bold: no line metrics, the cause"]
+    );
+    assert_eq!(reported("", &unread), [""; 0]);
 }
 
 /// The scheme of a `[Colors:Window] BackgroundNormal` by the clean-room
