@@ -38,6 +38,7 @@ pub(crate) fn under_line(part: &PartStyle) -> f32 {
 
 /// [`under_line`] for a line `part` states on some of its sides alone, which its own `align`
 /// places; a line of every side as [`under_line`] reads it.
+#[cfg(feature = "tables")]
 pub(crate) fn under_side_line(part: &PartStyle) -> f32 {
     match &part.stroke {
         Stroke::Complex(sides) => share_under(sides.align),

@@ -2087,7 +2087,7 @@ fn from_right_to_left_a_held_resize_line_stays() -> TestResult {
     use native_theme_egui::native_theme::Direction;
     let theme = NtTheme::preset(Preset::KdeBreeze);
     let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(Direction::Rtl)));
-    let mut frame = |input: egui::RawInput| {
+    let frame = |input: egui::RawInput| {
         let mut titles = Vec::new();
         let _ = pass(&ctx, input, |ui| {
             Table::new(ui).show(|builder, look| {

@@ -8005,17 +8005,20 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
             ("basic.table.header.size", corners(0, table_inner, 0, 0)),
         ] {
             let place = places[id];
+            // the section reaches down through the header's line (kde-more.md K218)
+            let line = list_table(&harness)?.header_stroke.width;
+            let section = place.with_max_y(place.max.y + line);
             harness.hover_at(place.center());
             harness.run_steps(3);
             assert_eq!(
-                corners_of(&harness, place, Some(hovered)),
+                corners_of(&harness, section, Some(hovered)),
                 want,
                 "{preset}: the hovered {id}"
             );
             harness.drag_at(place.center());
             harness.run_steps(3);
             assert_eq!(
-                corners_of(&harness, place, Some(pressed)),
+                corners_of(&harness, section, Some(pressed)),
                 want,
                 "{preset}: the pressed {id}"
             );
@@ -10062,6 +10065,9 @@ fn a_header_section_takes_the_pressed_fill_else_the_hovered_one() -> Result<(), 
     }
     let mut harness = harness;
     let place = harness.state().registry.places()["basic.table.header.name"];
+    // the section fills its title's box down through the header's line, which lies over it
+    // (kde-more.md K218)
+    let place = place.with_max_y(place.max.y + list_table(&harness)?.header_stroke.width);
     let section = |harness: &Harness<'_, App>| -> Vec<egui::Color32> {
         flat_shapes(harness)
             .iter()
