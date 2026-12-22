@@ -2411,11 +2411,13 @@ const DIALOG_SHADOW: [ShadowLayer; 1] = [black_layer(0.0, 1.0, 5.1, 0.0, 0.3)];
 // qquickitem.cpp `Item::z` at qtdeclarative v6.12.1)
 const CARD_SHADOW: ShadowLayer = black_layer(0.0, 2.0, 10.7, 0.0, 0.05);
 
-/// A button's frame's least width, the box's less the margin.
+/// A button's frame's least width, the box's less the margin, where the button shows text.
 // `button.min_width`: platform-facts.md (§2.3): min_width, Button_MinWidth 80 plus the frame's 2 a
 // side less the 1 px shadow inset a side, the visible box (breezestyle.cpp:3555-3564,
 // breezehelper.cpp:670-671 at breeze f0b1d75); kde-more.md K262 (measured 2026-12-22 at 7 to 14
-// pt, scales 1 and 2): a short label's box 84 wide at every size, its frame 82, 1 inside
+// pt, scales 1 and 2): a short label's box 84 wide at every size, its frame 82, 1 inside. It holds
+// only where the button shows text: the least width stands under `hasText`, so a button with its
+// icon alone takes none (breezestyle.cpp `Style::pushButtonSizeFromContents` at breeze v6.8.4)
 const BUTTON_MIN_WIDTH: f32 = 82.0;
 
 /// The room round a push button's frame, on every side, inside its box.
