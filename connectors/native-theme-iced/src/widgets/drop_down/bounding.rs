@@ -225,42 +225,67 @@ pub(crate) fn natural_width<P: text::Paragraph + 'static>(
 }
 
 /// The advance of a space in the face and size the text of `paragraph` is
-/// drawn in, in logical pixels: K258's, `QFontMetrics::horizontalAdvance(u'
-/// ')` ([`native_theme::fonts::qt_space_advance`]) where its text is read
-/// as [`natural_width`] reads it and the core gives one; else the face's own
-/// advance of the space as iced's shaper gives it, in its first glyph's
-/// face. `None` where the paragraph is not iced's own or shows no glyph, or
-/// its face lacks the space.
+/// asked in, in logical pixels, whatever its text, as Qt takes the space
+/// from its font's own face (K258): the face cosmic-text puts first for
+/// the paragraph's family, weight, stretch and style, where the family has
+/// one; else the face its first glyph is drawn in. K258's,
+/// `QFontMetrics::horizontalAdvance(u' ')`
+/// ([`native_theme::fonts::qt_space_advance`]), where the face is the
+/// family's and the core gives one in it; else the face's own advance of
+/// the space as iced's shaper gives it. `None` where the paragraph is not
+/// iced's own or shows no glyph, or the face lacks the space.
 pub(crate) fn space_advance<P: text::Paragraph + 'static>(paragraph: &P) -> Option<Advance> {
-    if let Some(line) = Line::of(paragraph) {
-        let space = space_glyph(&line.font)?;
-        if let Some(advance) = line.face.qt_space_advance(line.size, space.glyph_id) {
-            return u16::try_from(advance)
-                .ok()
-                .map(|advance| Advance::Qt(f32::from(advance)));
-        }
-    }
     let any: &dyn Any = paragraph;
     let paragraph = any.downcast_ref::<graphics::Paragraph>()?;
     let buffer = paragraph.buffer();
-    let first = buffer
-        .lines
-        .first()?
+    let line = buffer.lines.first()?;
+    let first = line
         .shape_opt()?
         .spans
         .iter()
         .flat_map(|span| span.words.iter())
         .flat_map(|word| word.glyphs.iter())
         .next()?;
-    let (id, weight) = (first.font_id, first.font_weight);
-    let font = graphics::font_system()
+    let defaults = line.attrs_list().defaults();
+    let size = buffer.metrics().font_size;
+    let mut held = graphics::font_system()
         .write()
-        .unwrap_or_else(PoisonError::into_inner)
-        .raw()
-        .get_font(id, weight)?;
+        .unwrap_or_else(PoisonError::into_inner);
+    let version = held.version();
+    let system = held.raw();
+    // The face cosmic-text tries first for the family (its `get_font_matches`
+    // puts the database's answer to this query first).
+    let query = fontdb::Query {
+        families: &[defaults.family],
+        weight: defaults.weight,
+        stretch: defaults.stretch,
+        style: defaults.style,
+    };
+    let asked = system
+        .db()
+        .query(&query)
+        .and_then(|id| Some((id, system.db().face(id)?.index)));
+    let font = match asked {
+        Some((id, _)) => system.get_font(id, defaults.weight)?,
+        None => system.get_font(first.font_id, first.font_weight)?,
+    };
+    drop(held);
     let space = space_glyph(&font)?;
+    let qt = asked.and_then(|(id, index)| {
+        let face =
+            FACES
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .face(version, id, || Some((Arc::clone(&font), index)))?;
+        face.qt_space_advance(size, space.glyph_id)
+    });
+    if let Some(advance) = qt {
+        return u16::try_from(advance)
+            .ok()
+            .map(|advance| Advance::Qt(f32::from(advance)));
+    }
     let em = f32::from(font.metrics().units_per_em);
-    (em > 0.0).then(|| Advance::Own(space.x_advance as f32 / em * buffer.metrics().font_size))
+    (em > 0.0).then(|| Advance::Own(space.x_advance as f32 / em * size))
 }
 
 /// A space's advance in logical pixels: KDE's Qt's (K258), in whole pixels,
@@ -284,7 +309,6 @@ fn space_glyph(font: &cosmic_text::Font) -> Option<ShapedGlyph> {
 /// read once ([`FACES`]), the whole line shaped again in it, and its size.
 struct Line {
     face: Face,
-    font: Arc<cosmic_text::Font>,
     glyphs: Vec<ShapedGlyph>,
     size: f32,
 }
@@ -364,7 +388,6 @@ impl Line {
                 .face(version, id, || Some((Arc::clone(&font), index)))?;
         Some(Self {
             face,
-            font,
             glyphs,
             size: buffer.metrics().font_size,
         })
@@ -459,11 +482,9 @@ mod tests {
             println!("skipped: {reason}");
             return Ok(());
         }
-        let (paragraph, _) = noto_sans("\u{431}")?;
-        let line = Line::of(&paragraph).ok_or("not read")?;
+        let font = noto_sans_font()?;
         let glyph = |language: &str| -> Result<u16, Box<dyn std::error::Error>> {
-            let glyphs =
-                shape_in(&line.font, &[], "\u{431}", language.parse()?).ok_or("not shaped")?;
+            let glyphs = shape_in(&font, &[], "\u{431}", language.parse()?).ok_or("not shaped")?;
             match glyphs.as_slice() {
                 [one] => Ok(one.glyph_id),
                 other => Err(format!("{language}: {other:?}").into()),
@@ -475,14 +496,35 @@ mod tests {
         assert_eq!(glyph("mk")?, local, "mk's form");
         assert_eq!(glyph("bg")?, general, "bg's");
         assert_eq!(glyph("ru")?, general, "ru's");
-        let shaped = shape(&line.font, &[], "\u{431}").ok_or("not shaped")?;
+        let shaped = shape(&font, &[], "\u{431}").ok_or("not shaped")?;
         let ours = native_theme::fonts::qt_shaping_language().parse()?;
         assert_eq!(
             shaped,
-            shape_in(&line.font, &[], "\u{431}", ours).ok_or("not shaped")?,
+            shape_in(&font, &[], "\u{431}", ours).ok_or("not shaped")?,
             "the text is shaped in Qt's language"
         );
         Ok(())
+    }
+
+    /// The face iced's font system draws б in under Noto Sans.
+    fn noto_sans_font() -> Result<Arc<cosmic_text::Font>, Box<dyn std::error::Error>> {
+        let (paragraph, _) = noto_sans("\u{431}")?;
+        let glyph = paragraph
+            .buffer()
+            .layout_runs()
+            .find_map(|run| {
+                run.glyphs
+                    .first()
+                    .map(|glyph| (glyph.font_id, glyph.font_weight))
+            })
+            .ok_or("no glyph")?;
+        let font = graphics::font_system()
+            .write()
+            .map_err(|_| "no font system")?
+            .raw()
+            .get_font(glyph.0, glyph.1)
+            .ok_or("no font")?;
+        Ok(font)
     }
 
     /// A label's natural width and space are kept while its text, size,

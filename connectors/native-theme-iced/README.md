@@ -1315,10 +1315,12 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `typography.font_whole_pixels` (kde-breeze), a `TabBar`'s label and a
   text-only tool button's are as wide as Qt's natural width of their text
   (`QFontMetrics::size`, `fonts::qt_natural_width`), the tool button with
-  `toolbar.button_label_spaces` advances of the face's space beside it
+  `toolbar.button_label_spaces` advances of the space beside it, read in
+  the face the text is asked in whatever the text
   (`fonts::qt_space_advance`; K257, K258). Where that cannot be read, a
   text takes its advance (a tool button's rounded up to a whole pixel),
-  which can be a few pixels off Qt's: under a
+  and the space the face's own advance (rounded to a whole pixel, halves
+  up), which can be a few pixels off Qt's: under a
   renderer whose paragraph is not iced's own, for a text with a glyph from
   a fallback face (all of its glyphs too, as under a family that is not
   installed) or that runs right to left, in a face the rule

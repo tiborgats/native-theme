@@ -1356,6 +1356,46 @@ fn a_text_tool_button_is_k258s_width_from_7_to_14_pt() -> TestResult {
     Ok(())
 }
 
+/// K258's space does not depend on the text: a kde-breeze text-only tool
+/// button at 10 pt whose label Qt's rule does not read, Hebrew, right to
+/// left and drawn in a fallback face, keeps two of Noto Sans's space as Qt
+/// gives it, 3, beside its text's own width rounded up, and 6 a side; at
+/// scales 1, 1.25 and 2; skipped where the face is not static Noto Sans
+/// Regular.
+#[test]
+fn a_text_tool_buttons_space_is_k258s_whatever_its_text() -> TestResult {
+    if let Some(reason) = crate::widgets::drop_down::tests::not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    let r = crate::widgets::drop_down::tests::kde_at_points(10.0);
+    let style = r.toolbar.button_label(WidgetState::NONE);
+    for scale in [1.0_f32, 1.25, 2.0] {
+        let label = TextLine::new(&r, &style, "\u{5e9}\u{5dc}\u{5d5}\u{5dd}");
+        let button = Button::new(&r, ButtonKind::Toolbar, label)?.on_press_maybe(Some(()));
+        let window = Window::new(
+            crate::widgets::window_scale(Some(scale), framed(button)),
+            SIZE,
+        )?;
+        let button = Layout::new(&window.node)
+            .children()
+            .next()
+            .ok_or("no button")?;
+        let mut leaf = button;
+        while let Some(child) = leaf.children().next() {
+            leaf = child;
+        }
+        let text = leaf.bounds().width;
+        assert_eq!(text, text.ceil(), "at {scale}: the text's width whole");
+        assert_eq!(
+            button.bounds().width,
+            text + 2.0 * 3.0 + 12.0,
+            "at {scale}: {text} wide"
+        );
+    }
+    Ok(())
+}
+
 /// A kde-breeze tool button whose label is no text, an svg here, keeps
 /// the label's own box and draws it: the label, a leaf, is laid out and
 /// drawn where the button's content stands, 16 px square in red.

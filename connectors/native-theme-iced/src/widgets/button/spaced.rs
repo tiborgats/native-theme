@@ -15,11 +15,12 @@ use crate::widgets::drop_down::bounding::{Advance, NaturalWidths, label_paragrap
 /// advances of its font's space, as Qt's `QToolButton::sizeHint` sizes a
 /// tool button's text (kde-more.md K258): the text's natural width (K257)
 /// where it is read so, else its own width, rounded up to a whole pixel
-/// where `whole_pixels`; the space's advance as Qt gives it where the face
-/// is read so, else the face's own
-/// ([`crate::widgets::drop_down::bounding::space_advance`]). A label that is
-/// no [`crate::widgets::TextLine`] or iced `text`, or shows no glyph, keeps
-/// its own box.
+/// where `whole_pixels`; the space's advance in the face the text is asked
+/// in, whatever the text, as Qt gives it where the face is read so, else
+/// the face's own, rounded to a whole pixel, halves up, where
+/// `whole_pixels` ([`crate::widgets::drop_down::bounding::space_advance`]).
+/// A label that is no [`crate::widgets::TextLine`] or iced `text`, or shows
+/// no glyph, keeps its own box.
 pub(super) struct Spaced<'a, Message, Renderer> {
     pub(super) label: Element<'a, Message, Theme, Renderer>,
     pub(super) spaces: f32,
@@ -82,6 +83,7 @@ where
             return layout::Node::with_children(label.size(), vec![label]);
         };
         let space = match space {
+            Advance::Own(space) if self.whole_pixels => (space + 0.5).floor(),
             Advance::Qt(space) | Advance::Own(space) => space,
         };
         let Size { width, height } = label.size();
