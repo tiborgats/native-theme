@@ -183,12 +183,15 @@ pub(super) fn margin_of(part: &PartStyle) -> [f32; 4] {
 ///   larger of its line and the icon plus `list.icon_room`.
 ///
 /// - for the view's current row ([`ListRow::current`]) in a view with the
-///   focus, `list.item_focus` at the row's state with `FOCUSED`, after the
+///   focus, `list.item_focus` at the row's state with `FOCUSED`, at rest,
+///   under the pointer and pressed as the highlight is asked, after the
 ///   highlight (over a hover box): its fill and line in the row's rectangle
 ///   inset by its margin, with its corners; in a row with an icon the box
 ///   begins the row's leading padding before the text, the icon outside it
-///   (kde-more.md K267). The row does not know how the view took the
-///   focus, so it asks without `FOCUS_VISIBLE`.
+///   (kde-more.md K267), and where the row's or the caller's leading padding
+///   is a fraction of the row's width the frame is left out. The row does
+///   not know how the view took the focus, so it asks without
+///   `FOCUS_VISIBLE`.
 ///
 /// In a view without the focus ([`ListRow::view_focused`]) the row is drawn
 /// at its state with `UNFOCUSED_VIEW`, as Qt draws a view's rows from the
@@ -445,38 +448,52 @@ impl RenderOnce for ListRow {
         let [top, right, bottom, left] = look.margin.map(px);
         let rtl = LayoutDirection::global(cx).is_rtl();
         let icon_inset = with_icon.as_ref().and_then(|at| at.inset);
-        let mut asked = query;
-        asked.state |= WidgetState::FOCUSED;
+        // Asked with the flags the highlight is asked with, and `FOCUSED`.
+        let focused = query.state | WidgetState::FOCUSED;
         let focus = source
-            .look(|r| Ok(r.list.item_focus(asked)))
-            .filter(|part| {
+            .look(|r| {
+                let part = |s| {
+                    let mut asked = query;
+                    asked.state = s;
+                    r.list.item_focus(asked)
+                };
+                Ok(if focused.contains(WidgetState::DISABLED) {
+                    FrameParts::inert(focused, part)
+                } else {
+                    FrameParts::pointed(focused, part)
+                })
+            })
+            .filter(|parts| {
+                let drawn = |part: &PartStyle| {
+                    part.stated
+                        .intersects(PartStated::FILL | PartStated::STROKE)
+                };
                 self.current
                     && !self.unfocused
                     && !off
-                    && part
-                        .stated
-                        .intersects(PartStated::FILL | PartStated::STROKE)
+                    && (drawn(&parts.rest) || drawn(&parts.hovered) || drawn(&parts.pressed))
             });
-        let focus = match focus {
-            Some(part) => {
-                // In a row with an icon the box begins the row's leading
-                // padding before the text, the icon outside it.
-                let lead = match &with_icon {
-                    Some(at) => {
-                        let size = at.size.unwrap_or_else(|| BUTTON_ICON_SIZE.to_pixels(rem));
-                        let gap = at.gap.unwrap_or_else(|| ICON_GAP.to_pixels(rem));
-                        let Some(lead) = text_lead(&look.row, &self.style, icon_inset, rtl, rem)
-                        else {
-                            return self.fallback();
-                        };
-                        lead + f32::from(size) + f32::from(gap)
-                    }
-                    None => 0.0,
-                };
-                let Ok(frame) = PartFrame::new(&part, "list.item_focus") else {
+        // In a row with an icon the box begins the row's leading padding
+        // before the text, the icon outside it; where a padding is a
+        // fraction of the row's width that place is not known before the
+        // row is laid, and the frame alone is left out.
+        let lead = match &with_icon {
+            Some(at) => {
+                let size = at.size.unwrap_or_else(|| BUTTON_ICON_SIZE.to_pixels(rem));
+                let gap = at.gap.unwrap_or_else(|| ICON_GAP.to_pixels(rem));
+                text_lead(&look.row, &self.style, icon_inset, rtl, rem)
+                    .map(|lead| lead + f32::from(size) + f32::from(gap))
+            }
+            None => Some(0.0),
+        };
+        let focus = match focus.zip(lead) {
+            Some((parts, lead)) => {
+                let Ok(frame) =
+                    PartFrame::answering((self.id.clone(), "current"), &parts, "list.item_focus")
+                else {
                     return self.fallback();
                 };
-                let [top, right, bottom, left] = margin_of(&part);
+                let [top, right, bottom, left] = margin_of(&parts.rest);
                 let (left, right) = if rtl {
                     (left, right + lead)
                 } else {
@@ -485,6 +502,7 @@ impl RenderOnce for ListRow {
                 let [top, right, bottom, left] = [top, right, bottom, left].map(px);
                 Some(
                     frame
+                        .sharing(&pointer)
                         .absolute()
                         .top(top)
                         .right(right)

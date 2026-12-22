@@ -568,6 +568,37 @@ fn right_to_left_a_rows_content_runs_from_the_right(cx: &mut TestAppContext) {
     );
 }
 
+/// A current row with an icon whose leading padding is a fraction of its
+/// width, where its frame's place is not known, keeps its own look, its
+/// icon drawn by the connector: the frame alone is left out.
+#[gpui::test]
+fn a_current_row_padded_by_a_fraction_keeps_its_look(cx: &mut TestAppContext) {
+    use native_theme::icons::IconData;
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(|_, _| {
+            let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#d42235"/></svg>"##;
+            div()
+                .w(px(200.))
+                .child(
+                    ListRow::new("one")
+                        .current(true)
+                        .view_focused(true)
+                        .icon(IconData::Svg(svg.as_bytes().to_vec().into()))
+                        .pl(gpui::relative(0.1))
+                        .child("One"),
+                )
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    assert!(
+        cx.debug_bounds("native-list-row-icon").is_some(),
+        "the row is component's"
+    );
+}
+
 /// Without an installed theme a row is component's `ListItem`.
 #[gpui::test]
 fn without_a_theme_a_row_is_components(cx: &mut TestAppContext) {
@@ -602,7 +633,19 @@ fn current_row(
     pointer: Option<[f32; 2]>,
     row: impl Fn() -> ListRow + 'static,
 ) -> impl Fn(u32, u32) -> [u8; 3] {
-    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::dark());
+    current_row_in(|_| {}, false, high, pointer, row)
+}
+
+/// [`current_row`], the theme edited by `edit`, right to left where `rtl`.
+fn current_row_in(
+    edit: impl FnOnce(&mut native_theme::ResolvedTheme),
+    rtl: bool,
+    high: f32,
+    pointer: Option<[f32; 2]>,
+    row: impl Fn() -> ListRow + 'static,
+) -> impl Fn(u32, u32) -> [u8; 3] {
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::dark());
+    edit(&mut r);
     let base = crate::fill_of(&r.list.container(WidgetState::NONE), "list.container")
         .ok()
         .flatten()
@@ -616,7 +659,7 @@ fn current_row(
             .child(div().w(px(150.)).child(row().h(px(high))))
             .into_any_element()
     });
-    super::disabled::pixels(&r, false, pointer, build)
+    super::disabled::pixels(&r, rtl, pointer, build)
 }
 
 /// kde-more.md K267 (measured, dark, scale 1): a focused view's current,
@@ -703,13 +746,14 @@ fn a_current_rows_frame_begins_after_its_icon() {
         let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#d42235"/></svg>"##;
         IconData::Svg(svg.as_bytes().to_vec().into())
     };
-    let framed = current_row(26., None, move || {
+    let row = move || {
         ListRow::new("r")
             .current(true)
             .view_focused(true)
             .icon(square())
             .child("Item")
-    });
+    };
+    let framed = current_row(26., None, row);
     // The row is x 10 to 159, y 10 to 35.
     assert_close(framed(34, 23), line, "the leading side at the cell + 24");
     assert_close(framed(35, 23), base, "inside the leading side");
@@ -717,6 +761,60 @@ fn a_current_rows_frame_begins_after_its_icon() {
     assert_close(framed(157, 23), line, "the trailing side");
     assert_close(framed(85, 11), line, "the top");
     assert_close(framed(85, 34), line, "the bottom");
+    let framed = current_row_in(|_| {}, true, 26., None, row);
+    assert_close(
+        framed(135, 23),
+        line,
+        "right to left, the leading side at the cell's right − 24",
+    );
+    assert_close(
+        framed(134, 23),
+        base,
+        "right to left, inside the leading side",
+    );
+    assert_close(
+        framed(136, 23),
+        base,
+        "right to left, before the leading side",
+    );
+    assert_close(framed(12, 23), line, "right to left, the trailing side");
+    assert_close(
+        framed(13, 23),
+        base,
+        "right to left, inside the trailing side",
+    );
+    assert_close(framed(85, 11), line, "right to left, the top");
+}
+
+/// The current row's frame is asked with the flags its highlight is asked
+/// with: a theme whose `list.item_focus` is filled under the pointer alone
+/// has the frame filled with the pointer on the row and not without it.
+#[test]
+fn a_current_rows_frame_is_asked_under_the_pointer() {
+    use super::disabled::{assert_close, no_gpu};
+    use native_theme::{Color, ListRule, Paint, PartPatch, ThemePatch};
+    if no_gpu() {
+        return;
+    }
+    let (red, base) = (0xff0000, 0x141618);
+    let hovered_red = |r: &mut native_theme::ResolvedTheme| {
+        let fill = PartPatch::new().fill(Paint::Solid(Color::rgb(1.0, 0.0, 0.0)));
+        let rule = ListRule::new()
+            .states(WidgetState::FOCUSED | WidgetState::HOVER)
+            .item_focus(fill);
+        r.apply_patch(&ThemePatch::new().list(rule));
+    };
+    let row = || {
+        ListRow::new("r")
+            .current(true)
+            .view_focused(true)
+            .child("Item")
+    };
+    // The row is x 10 to 159, y 10 to 33; the box's inside is x 13 to 156.
+    let pointed = current_row_in(hovered_red, false, 24., Some([100., 22.]), row);
+    assert_close(pointed(40, 22), red, "under the pointer");
+    let resting = current_row_in(hovered_red, false, 24., None, row);
+    assert_close(resting(40, 22), base, "without the pointer");
 }
 
 /// A row given to a `ListItem` covers the item's own fills with

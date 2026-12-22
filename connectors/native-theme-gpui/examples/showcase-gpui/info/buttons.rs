@@ -2013,11 +2013,18 @@ pub fn toolbar(item_gap: Option<f32>, native: Option<&NtTheme>) -> WidgetInfo {
         .not_themeable(
             "items",
             "added with content(), not child(): child() would make a Button a compact ghost and wrap it in an input_h box, 1.5 rem at Small (toolbar.rs, ToolbarItem; button/button.rs, Button::prepare_for_toolbar; sizing.rs, input_h)",
-        )
-        .config(
+        );
+    let info = if cfg!(feature = "widgets") {
+        info.config(
             "item place",
             "each Button a native_theme_gpui::widgets::ToolbarItem in a group stretched to the row (self_stretch): the Button keeps its height, its top the row's top and half the spare room rounded down to a whole logical pixel, the odd pixel below at every scale, as Qt places a tool button in a QToolBar (kde-more.md K266; native-theme-gpui/widgets/toolbar_item.rs, ToolbarItem), where the Toolbar alone centres its items on the half pixel (gpui-component/toolbar.rs, RenderOnce for Toolbar, items_center)",
-        );
+        )
+    } else {
+        info.not_themeable(
+            "item place",
+            "centred in the row, half the spare room above and half below, so an odd spare pixel is split on the half pixel (gpui-component/toolbar.rs, RenderOnce for Toolbar, items_center): this build has no native_theme_gpui::widgets::ToolbarItem, which places a tool button as Qt does (kde-more.md K266)",
+        )
+    };
     let info = match native {
         Some(_) => info.config(
             "fill",

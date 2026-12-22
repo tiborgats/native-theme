@@ -21,9 +21,11 @@ use gpui::{
 /// below, which at scale 2 is a device pixel higher than KDE's.
 ///
 /// In a `ToolbarGroup` the group itself needs the row's height too
-/// (`.self_stretch()`), or it is centred in the row as an item would be.
-/// The item takes no press of its own: the room above and below its child
-/// is the bar's.
+/// (`.self_stretch()`), and so does each `ToolbarGroup` nested in it, or it
+/// is centred in its row as an item would be. Wrap each tool button, not a
+/// spacer or a field: the item does not grow along the row, so it would
+/// take a spacer's or a field's growth away. The item takes no press of its
+/// own: the room above and below its child is the bar's.
 pub struct ToolbarItem {
     child: AnyElement,
 }

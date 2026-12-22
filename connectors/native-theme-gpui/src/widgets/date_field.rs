@@ -1846,22 +1846,27 @@ impl Day {
                     // The size made whole needs the column's width; the
                     // box goes on the device pixels before gpui's layout,
                     // which would round its lengths apart from its place.
+                    // Without the column's width, which the grid's
+                    // measuring canvas sets before the cells are laid,
+                    // the highlight is not drawn rather than drawn at the
+                    // laid cell's.
                     let columns = columns.clone();
                     gpui::canvas(
                         move |cell, window, cx| {
-                            let column = columns.get().unwrap_or(gpui::size(
-                                f32::from(cell.size.width),
-                                f32::from(cell.size.height),
-                            ));
+                            let column = columns.get()?;
                             let at = highlight_box(cell, column, margin);
                             let at = snapped(at, window.scale_factor());
                             let mut frame = frame.size_full().into_any_element();
                             let room = at.size.map(gpui::AvailableSpace::Definite);
                             frame.layout_as_root(room, window, cx);
                             frame.prepaint_at(at.origin, window, cx);
-                            frame
+                            Some(frame)
                         },
-                        |_, mut frame, window, cx| frame.paint(window, cx),
+                        |_, frame, window, cx| {
+                            if let Some(mut frame) = frame {
+                                frame.paint(window, cx);
+                            }
+                        },
                     )
                     .absolute()
                     .size_full()

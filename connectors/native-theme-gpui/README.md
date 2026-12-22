@@ -347,8 +347,10 @@ unrelated colours:
   its hovered label among them. Add
   it with `Toolbar::content`, not `child` (which turns it into a compact
   ghost), refine it with `geometry::toolbar_button_rest`, and a checked one
-  after that with `geometry::toolbar_button_checked`. Wrap each item in a
-  `widgets::ToolbarItem` (a `ToolbarGroup` round them `.self_stretch()`): it
+  after that with `geometry::toolbar_button_checked`. Wrap each tool button
+  (not a spacer or a field, whose growth along the row the wrapper would
+  take away) in a `widgets::ToolbarItem`, and give each `ToolbarGroup` round
+  them, a nested one too, `.self_stretch()`: it
   places the item in the row as Qt places a tool button, its top half the
   spare room rounded down to a whole logical pixel, where the `Toolbar`
   alone centres it on the half pixel, a device pixel higher than KDE's at
@@ -914,12 +916,15 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   (`TableMirror::current`), its keys move it, and `TableParts` frames the
   current cell, unselected, in `list.item_focus` while the table has the
   focus. In a table that selects rows the current item is still a cell
-  (kde-more.md K274): a click makes its cell current, Control with Tab,
-  Left or Right selects as without it, Control and a press on a cell of the
-  selected row unselect it, and the frame stands only while its row is
-  unselected; Up and Down step over the rows `TableSource::row_disabled`
-  names, and a press on one gives the focus with nothing current or
-  selected. `widgets::TableParts` draws a `DataTable`'s header cells (`list.header`
+  (kde-more.md K274): a click makes its cell current, Control with Tab
+  selects as Tab does, Control and a press on a cell of the selected row
+  unselect it, and the frame stands only while its row is unselected; in
+  both kinds of table Control with Left or Right moves the current cell
+  and leaves the selection (K256). Up and Down step over the rows
+  `TableSource::row_disabled` names, and a press on one gives the focus
+  with nothing current or selected; the other keys past a disabled row, a
+  disabled first row on the focus and every row disabled are not measured,
+  and `row_disabled` changes no row's look: the application draws it. `widgets::TableParts` draws a `DataTable`'s header cells (`list.header`
   over the whole cell, hovered and pressed where the cell sorts, at
   `SELECTED` where `HeadCell::selected` says so; `list.header_separator`
   after every section but the one `HeadCell::last` marks; the sort arrow),
