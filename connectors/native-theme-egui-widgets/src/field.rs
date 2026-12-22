@@ -22,6 +22,8 @@ pub(crate) struct Field {
     pub(crate) trailing: f32,
     /// What it stands in instead of `input.field`'s frame.
     pub(crate) bare: Option<Bare>,
+    /// Escape passes on and leaves the focus in the field, where egui lets go of it.
+    pub(crate) escape: bool,
 }
 
 /// The ground of a field without a frame of its own.
@@ -110,12 +112,19 @@ impl Field {
                 .fold(0.0, f32::max);
             let fits = words + frame.total_margin().sum().x;
             let width = self.width.unwrap_or(fits);
-            let edit = egui::TextEdit::singleline(text)
+            let mut edit = egui::TextEdit::singleline(text)
                 .id(self.id)
                 .desired_width(width)
                 .min_size(egui::vec2(width, least))
                 .align(egui::Align2::LEFT_CENTER)
                 .frame(frame);
+            if self.escape {
+                let filter = edit.get_event_filter();
+                edit = edit.event_filter(egui::EventFilter {
+                    escape: true,
+                    ..filter
+                });
+            }
             let first = next_shape(ui);
             let out = edit.show(ui);
             let mut words = egui::Rect::from_min_size(out.galley_pos, out.galley.size());
@@ -190,6 +199,7 @@ pub(crate) fn single_line(
         enabled: true,
         trailing: 0.0,
         bare: None,
+        escape: false,
     };
     field.show(ui, text, &[], |_, _, _| {})
 }

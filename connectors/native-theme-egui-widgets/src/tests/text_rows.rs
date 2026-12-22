@@ -313,6 +313,7 @@ fn a_fields_text_is_on_its_row() -> TestResult {
             enabled: true,
             trailing: 0.0,
             bare: None,
+            escape: false,
         };
         let (response, _) = field.show(ui, text, &[], |_, _, _| {});
         response.request_focus();

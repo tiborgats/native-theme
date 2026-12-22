@@ -2675,8 +2675,8 @@ fn literals(code: &str) -> Vec<String> {
 /// egui's slider key step `1.0`, egui's combo-box arrow proportions `0.7` `0.45`, egui's radio
 /// dot divisor `3.0`, egui's collapsing-header arrow share `0.75` and egui's slider knob divisor
 /// `2.5`; and, each only as the value of its one named constant ([`NAMED_LITERALS`]), the
-/// calendar's, Qt's mitre limit `2.0`, egui's separator room `6.0`, the percent in a whole and the
-/// spin box's ten steps.
+/// calendar's, Qt's mitre limit `2.0`, egui's separator room `6.0`, the percent in a whole, the
+/// spin box's ten steps and its group separators' reach.
 #[test]
 fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
     let allowed = [
@@ -2711,9 +2711,10 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 /// The literals T6 allows only as the value of one named constant, each with its file, in that
 /// order: the calendar's gap, twelve months, bold weight, seven days and six weeks
 /// (`date_picker`), Qt's mitre limit (`marks::MITRE_LIMIT`), egui's separator room
-/// (`menu::EGUI_SEPARATOR_SPACING`), the percent in a whole (`progress_bar::WHOLE`) and the spin
-/// box's ten steps (`spin_box::PAGE`).
-const NAMED_LITERALS: [(&str, &str, &str); 9] = [
+/// (`menu::EGUI_SEPARATOR_SPACING`), the percent in a whole (`progress_bar::WHOLE`), the spin
+/// box's ten steps (`spin_box::PAGE`) and the reach from zero from which it reads group
+/// separators (`spin_box::numbers::GROUPED_FROM`).
+const NAMED_LITERALS: [(&str, &str, &str); 10] = [
     ("date_picker.rs", "GROUP_GAP: f32", "6.0"),
     ("date_picker.rs", "MONTHS: usize", "12"),
     ("date_picker/grid.rs", "BOLD: u16", "700"),
@@ -2723,6 +2724,7 @@ const NAMED_LITERALS: [(&str, &str, &str); 9] = [
     ("menu.rs", "EGUI_SEPARATOR_SPACING: f32", "6.0"),
     ("progress_bar.rs", "WHOLE: f32", "100.0"),
     ("spin_box.rs", "PAGE: f64", "10.0"),
+    ("spin_box/numbers.rs", "GROUPED_FROM: f64", "1000.0"),
 ];
 
 // ---- T7: the Tier P promotions are still justified --------------------------------------------

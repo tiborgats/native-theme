@@ -111,6 +111,7 @@ impl ComboBox {
             enabled: self.enabled,
             trailing: column.distance + column.width,
             bare: None,
+            escape: false,
         };
         let mut arrow = None;
         let mut show = || {
