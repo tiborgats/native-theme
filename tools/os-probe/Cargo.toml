@@ -8,7 +8,7 @@ repository.workspace = true
 publish = false
 description = "Dev-only probe that records what macOS and Windows report, for the platform-fidelity review"
 
-[dependencies]
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
 toml = { workspace = true, features = ["preserve_order"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -34,3 +34,6 @@ windows = { version = "0.62.2", default-features = false, features = [
     "Win32_UI_HiDpi",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+[dev-dependencies]
+toml = { workspace = true, features = ["preserve_order"] }
