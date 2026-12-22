@@ -20,8 +20,8 @@ use native_theme::{
     ResolvedTheme, TextStated, TextStyle, TitleAlign, WidgetState,
 };
 
-use super::frame::{Fading, Group, pixel_share};
-use super::table::Layered;
+use super::frame::{Fading, Group, Within, pixel_share};
+use super::table::{HeaderCorner, Layered};
 use super::{FrameParts, Mark, PartFrame, ThemeSource};
 use crate::Mapped;
 
@@ -160,7 +160,9 @@ impl TableLook {
             } else {
                 FrameParts::of(state, part)
             };
-            PartFrame::answering("table-parts", &parts, "list.header").map(|_| parts)
+            PartFrame::answering("table-parts", &parts, "list.header")
+                .and_then(|frame| frame.within(Rc::new(|| None)))
+                .map(|_| parts)
         };
         let header = sections(view)?;
         let header_selected = sections(view | WidgetState::SELECTED)?;
@@ -202,7 +204,7 @@ impl TableLook {
             rest.stroke = header.rest.stroke.clone();
             rest.stated |= header.rest.stated & PartStated::STROKE;
         }
-        PartFrame::new(&rest, "list.header_rest")?;
+        PartFrame::new(&rest, "list.header_rest")?.within(Rc::new(|| None))?;
         // Each cell draws the grid's line on its own far edge, the last
         // column's too: a grid of lines between two columns alone is not
         // drawn.
@@ -259,10 +261,23 @@ pub(super) struct EmptyArea {
 struct HeaderSpan {
     header: Bounds<Pixels>,
     sections_end: Pixels,
+    /// The radius of its outer top corners in a bordered
+    /// [`super::TablePlace`] ([`HeaderCorner`]).
+    corner: Option<Pixels>,
 }
 
 /// The span of the header [`TableParts::header`] draws, `None` without it.
 type HeaderPlace = Rc<Cell<Option<HeaderSpan>>>;
+
+/// The header of `place` as the box with round top corners its parts are
+/// drawn inside ([`PartFrame::within`]), where its corners are round.
+fn header_corners(place: &HeaderPlace) -> Within {
+    let place = place.clone();
+    Rc::new(move || {
+        let span = place.get()?;
+        Some((span.header, span.corner?))
+    })
+}
 
 /// What a `TableDelegate` hands component's `DataTable` for its header
 /// cells ([`TableParts::head_cell`]), its rows ([`TableParts::row`]) and its
@@ -311,7 +326,10 @@ impl TableParts {
     /// # Errors
     ///
     /// [`crate::Unmapped`] at the home `r` states in a form gpui cannot
-    /// draw: `list.header`, `list.header_rest` and `list.header_separator`.
+    /// draw: `list.header`, `list.header_rest` and `list.header_separator`;
+    /// a header or its rest with a line along its top, left or right side,
+    /// which a bordered [`super::TablePlace`]'s round corners would cut
+    /// ([`TableParts::header`]), among them.
     pub fn new(r: &ResolvedTheme, size: Size) -> Mapped<Self> {
         let enabled = Rc::new(TableLook::of(r, false)?);
         let disabled = Rc::new(TableLook::of(r, true)?);
@@ -425,7 +443,13 @@ impl TableParts {
     /// along the header, below cells it clips (`table/state.rs`,
     /// `TableState::render_table_header`), with `list.header`'s own up to
     /// the last section's end, so that the cells draw none. Its fill and
-    /// line lie over component's inside a [`super::TableLayer`] alone.
+    /// line lie over component's inside a [`super::TableLayer`] alone. In a
+    /// bordered [`super::TablePlace`] ([`super::TablePlace::bordered`]) it,
+    /// and a header cell ([`TableParts::head_cell`]) that reaches one of
+    /// the header's outer top corners where it shows, round that corner as
+    /// component rounds its header (`TableState::header_corner_radius`), a
+    /// cell scrolled partly out of view drawn up to the edge it shows at; a
+    /// `DataTable` bordered outside a place keeps them square.
     ///
     /// In a disabled view it paints `list.container(DISABLED)`'s fill below
     /// the header too, over component's own.
@@ -438,10 +462,11 @@ impl TableParts {
         place.set(place.get().or(Some(HeaderSpan::default())));
         let ground = look.disabled.and_then(|rows| rows.ground);
         let behind = canvas(
-            move |bounds, _, _| {
+            move |bounds, _, cx| {
                 place.set(Some(HeaderSpan {
                     header: bounds,
                     sections_end: bounds.left(),
+                    corner: cx.try_global::<HeaderCorner>().and_then(|corner| corner.0),
                 }));
             },
             move |bounds, (), window, _| {
@@ -459,8 +484,13 @@ impl TableParts {
             },
         )
         .size_full();
-        let rest = PartFrame::new(&look.rest, "list.header_rest").ok();
-        let sections = PartFrame::new(&look.header.rest, "list.header").ok();
+        let rounded = |frame: Mapped<PartFrame>| {
+            frame
+                .and_then(|frame| frame.within(header_corners(&self.place)))
+                .ok()
+        };
+        let rest = rounded(PartFrame::new(&look.rest, "list.header_rest"));
+        let sections = rounded(PartFrame::new(&look.header.rest, "list.header"));
         let place = self.place.clone();
         let sections = sections.map(|sections| {
             canvas(
@@ -988,7 +1018,7 @@ impl RenderOnce for HeadCell {
                 }
                 None => PartFrame::new(&parts.rest, "list.header").ok()?,
             };
-            Some(frame)
+            frame.within(header_corners(&self.place)).ok()
         });
         let device_pixel = px(1.0 / window.scale_factor());
         let separator = look

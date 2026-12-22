@@ -907,7 +907,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   the pointer, at the column's right edge after the cell; inside a
   `widgets::TableLayer` the header's separator is drawn over it, outside one
   under it. On GPUI Fast that holds only for a table without gpui-component's
-  border (`DataTable::bordered(false)`): a bordered one rounds its header's
+  border (`DataTable::bordered(false)`, as a `TablePlace` sets it unless
+  `TablePlace::bordered` asks for one): a bordered one rounds its header's
   clip, and GPUI Fast draws a rounded clip's content as a scene of its own,
   outside the layers open round it, so there the line lies over the
   separator. gpui-component lays a `DataTable`'s columns from the left under
@@ -918,7 +919,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `TableMirror::state`; `widgets::TablePlace` takes the `DataTable` and sets
   its border itself, none unless `TablePlace::bordered` asks for
   gpui-component's (which keeps its rounded line and header round the
-  table's own box, the box then as much wider), and, right to left, sets it
+  table's own box, the box then as much wider, and `TableParts` round the
+  header's fills at its outer top corners as gpui-component rounds its
+  header; a `DataTable` bordered outside a place keeps theirs square), and,
+  right to left, sets it
   at the room's right edge, as wide as its columns, with the header's empty
   area at its left; `TablePlace::around` lays an element of the
   application's own round the table in its box. Right to left the mirror resizes a column from its left edge,
@@ -937,7 +941,12 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   carry the indices component lays (`set_selected_col`, `selected_col`,
   `TableEvent::SelectColumn`, `MoveColumn`, `ColumnWidthsChanged` and the
   cells'): `TableMirror::column_at` maps one either way, and
-  `TableMirror::follow` maps an event and keeps the widths it reports. A
+  `TableMirror::follow` maps an event and keeps the widths it reports.
+  Right to left a table opens at the application's first column that is not
+  pinned; to open it elsewhere, scroll it with `TableMirror::scroll_to_column`
+  before its first frame: a `TableState::scroll_to_col` made then, after the
+  application turned the pinning off (`col_fixed`) in a table whose source
+  pins a column, is replaced by that first column. A
   screen reader is still told a column's index from the left, and a
   cell-selecting table's strip of row headers stays at the left
   (gpui-component's `TableState::a11y_cell`, `render_table_row`). It draws a 1 px

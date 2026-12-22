@@ -777,27 +777,39 @@ fn enter_in_a_dialogs_text_area_breaks_the_line(cx: &mut TestAppContext) {
 }
 
 /// A text field (K264's `QLineEdit`, "hello world") or a text area (its
-/// `QPlainTextEdit` and `QTextEdit`, a second line too), characters 2 to 7
-/// selected: the element, its focus and what it holds.
+/// `QPlainTextEdit` and `QTextEdit`, a second line too), with K264's
+/// selection, characters 2 to 7, or its cursor at 3 and nothing selected:
+/// the element, its focus and what it holds.
 struct Edit {
     element: Rc<dyn Fn() -> AnyElement>,
     focus: FocusHandle,
     held: Rc<dyn Fn(&App) -> Held>,
+    selection: std::ops::Range<usize>,
 }
 
 /// An [`Edit`]'s text and selection.
 type Held = (gpui::SharedString, std::ops::Range<usize>);
 
+/// K264's two cases: characters 2 to 7 selected, and the cursor at 3.
+const SELECTIONS: [std::ops::Range<usize>; 2] = [2..7, 3..3];
+
 impl Edit {
-    fn new(area: bool, window: &mut Window, cx: &mut App) -> Self {
+    fn new(
+        area: bool,
+        selection: std::ops::Range<usize>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self {
         use crate::widgets::TextField;
         use gpui_component::input::{Input, InputState, Textarea, TextareaState};
+        let selected = selection.clone();
         if area {
             let state = cx
                 .new(|cx| TextareaState::new(window, cx).default_value("hello world\nsecond line"));
-            state.update(cx, |state, cx| state.set_selected_range(2..7, cx));
+            state.update(cx, |state, cx| state.set_selected_range(selected, cx));
             let (drawn, read) = (state.clone(), state.clone());
             Self {
+                selection,
                 focus: gpui::Focusable::focus_handle(state.read(cx), cx),
                 element: Rc::new(move || {
                     TextField::area(&drawn, Textarea::new(&drawn)).into_any_element()
@@ -809,9 +821,10 @@ impl Edit {
             }
         } else {
             let state = cx.new(|cx| InputState::new(window, cx).default_value("hello world"));
-            state.update(cx, |state, cx| state.set_selected_range(2..7, cx));
+            state.update(cx, |state, cx| state.set_selected_range(selected, cx));
             let (drawn, read) = (state.clone(), state.clone());
             Self {
+                selection,
                 focus: gpui::Focusable::focus_handle(state.read(cx), cx),
                 element: Rc::new(move || {
                     TextField::input(&drawn, Input::new(&drawn)).into_any_element()
@@ -835,18 +848,21 @@ impl Edit {
         let held = cx.update(|_, cx| (self.held)(cx));
         assert_eq!(
             (held.0.as_ref(), held.1),
-            (text, 2..7),
-            "area {area}: {what}"
+            (text, self.selection.clone()),
+            "area {area}, {:?}: {what}",
+            self.selection
         );
     }
 }
 
 /// K264: Escape in a focused text field or text area alone in a window is
 /// not the field's: the key goes on to the window, and the field keeps the
-/// focus, its text and its selection, after one press and after a second.
+/// focus, its text and its selection, or its cursor where nothing is
+/// selected, after one press and after a second.
 #[gpui::test]
 fn escape_in_a_text_field_goes_on_and_leaves_it_as_it_is(base: &mut TestAppContext) {
-    for area in [false, true] {
+    let cases = [false, true].map(|area| SELECTIONS.map(|selection| (area, selection)));
+    for (area, selection) in cases.into_iter().flatten() {
         let mut app = base.clone();
         let made: Rc<RefCell<Option<Edit>>> = Rc::default();
         let escapes = Rc::new(Cell::new(0));
@@ -857,7 +873,8 @@ fn escape_in_a_text_field_goes_on_and_leaves_it_as_it_is(base: &mut TestAppConte
             Box::new(move |window, cx| {
                 let element = {
                     let mut slot = slot.borrow_mut();
-                    let edit = slot.get_or_insert_with(|| Edit::new(area, window, cx));
+                    let edit =
+                        slot.get_or_insert_with(|| Edit::new(area, selection.clone(), window, cx));
                     (edit.element)()
                 };
                 let escaped = escaped.clone();
@@ -896,14 +913,16 @@ fn escape_in_a_text_field_goes_on_and_leaves_it_as_it_is(base: &mut TestAppConte
 }
 
 /// K264: in a dialog, the first Escape in a focused text field or text area
-/// closes the dialog, the field's text and selection as they were.
+/// closes the dialog, the field's text and selection, or its cursor, as
+/// they were.
 #[gpui::test]
 fn escape_in_a_dialogs_text_field_closes_the_dialog_at_once(base: &mut TestAppContext) {
-    for area in [false, true] {
+    let cases = [false, true].map(|area| SELECTIONS.map(|selection| (area, selection)));
+    for (area, selection) in cases.into_iter().flatten() {
         let mut app = base.clone();
         let (mut cx, _) = themed(&mut app, &kde());
         let cx = &mut cx;
-        let edit = cx.update(|window, cx| Edit::new(area, window, cx));
+        let edit = cx.update(|window, cx| Edit::new(area, selection, window, cx));
         let element = edit.element.clone();
         open(cx, move |dialog| {
             dialog

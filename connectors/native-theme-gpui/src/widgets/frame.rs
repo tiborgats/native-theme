@@ -166,7 +166,15 @@ pub struct PartFrame {
     fading: Option<Fading>,
     /// The colour the content is lettered in ([`PartFrame::tinting`]).
     tint: Option<Tint>,
+    /// The box with round top corners it is drawn inside
+    /// ([`PartFrame::within`]).
+    within: Option<Within>,
 }
+
+/// A box whose top corners are round, and their radius, asked when a
+/// [`PartFrame`] inside it is painted ([`PartFrame::within`]); `None` while
+/// there is none.
+pub(crate) type Within = Rc<dyn Fn() -> Option<(Bounds<Pixels>, Pixels)>>;
 
 /// The pointer an answering [`PartFrame`] follows, shared with an element
 /// round it: the hitbox the frame answers and its press. The frame lays the
@@ -518,6 +526,34 @@ impl PartFrame {
         self
     }
 
+    /// Drawn inside the box `within` gives, whose top corners are round, as
+    /// it is painted: where the part of the frame shown (the content mask)
+    /// reaches one of those corners, its own corner there is as round, and
+    /// where the frame runs on past the mask at that corner's side it is
+    /// drawn up to the mask's edge.
+    ///
+    /// # Errors
+    ///
+    /// [`Unmapped`] at the part's home where a look has a line along its
+    /// top, left or right side, which would run square past a round corner
+    /// or stand at the mask's edge in place of its own.
+    pub(crate) fn within(mut self, within: Within) -> Mapped<Self> {
+        let looks: Vec<&Look> = match &self.looks {
+            Looks::One(look) => vec![look],
+            Looks::Three {
+                rest,
+                hovered,
+                pressed,
+                ..
+            } => vec![rest, hovered, pressed],
+        };
+        if let Some(look) = looks.into_iter().find(|look| !look.rounds_its_top()) {
+            return Err(Unmapped(look.home));
+        }
+        self.within = Some(within);
+        Ok(self)
+    }
+
     fn with(looks: Looks) -> Self {
         Self {
             looks,
@@ -532,6 +568,7 @@ impl PartFrame {
             passes: None,
             fading: None,
             tint: None,
+            within: None,
         }
     }
 
@@ -764,7 +801,14 @@ impl Element for PartFrame {
             }
             None => vec![look],
         };
-        for look in looks {
+        let (bounds, top) = match self.within.as_ref().and_then(|within| within()) {
+            Some((outer, radius)) => RoundTop::of(bounds, outer, radius, window),
+            None => (bounds, None),
+        };
+        for mut look in looks {
+            if let Some(top) = &top {
+                top.shape(&mut look);
+            }
             look.paint(bounds, laid.shown, window);
         }
         if let (Some(hitbox), Some(pressed)) = (self.hitbox.clone(), self.pressed.clone()) {
@@ -894,6 +938,13 @@ impl Look {
             fine: false,
             home,
         })
+    }
+
+    /// Whether its top corners can be drawn round and its sides cut
+    /// ([`PartFrame::within`]): no line along its top, left or right side.
+    fn rounds_its_top(&self) -> bool {
+        let [top, right, _, left] = self.sides;
+        top.is_none() && right.is_none() && left.is_none()
     }
 
     /// What a frame that draws no fades goes to this look by: the part's
@@ -1170,6 +1221,75 @@ impl Look {
             if let Some(band) = band {
                 window.paint_quad(gpui::fill(band, faded(partly(end))));
             }
+        }
+    }
+}
+
+/// How a [`PartFrame`] inside a box with round top corners is drawn
+/// ([`PartFrame::within`]): which of its top corners take the box's radius.
+struct RoundTop {
+    radius: f32,
+    /// Top left, top right.
+    round: [bool; 2],
+}
+
+impl RoundTop {
+    /// `bounds`, a frame's, as drawn inside `outer`, whose top corners are
+    /// `radius` round: where the part of it the content mask shows reaches
+    /// one of those corners (within half a device pixel), cut at the mask's
+    /// edge on that corner's side, with the corners it rounds; else as it
+    /// is.
+    fn of(
+        bounds: Bounds<Pixels>,
+        outer: Bounds<Pixels>,
+        radius: Pixels,
+        window: &Window,
+    ) -> (Bounds<Pixels>, Option<Self>) {
+        let scale = window.scale_factor();
+        let at = |a: Pixels, b: Pixels| (f32::from(a) - f32::from(b)).abs() * scale < 0.5;
+        let shown = bounds.intersect(&window.content_mask().bounds);
+        if shown.is_empty() || !at(shown.top(), outer.top()) {
+            return (bounds, None);
+        }
+        let round = [
+            at(shown.left(), outer.left()),
+            at(shown.right(), outer.right()),
+        ];
+        if round == [false, false] {
+            return (bounds, None);
+        }
+        let [left, right] = round;
+        let drawn = Bounds::from_corners(
+            point(
+                if left { shown.left() } else { bounds.left() },
+                bounds.top(),
+            ),
+            point(
+                if right { shown.right() } else { bounds.right() },
+                bounds.bottom(),
+            ),
+        );
+        let top = Self {
+            radius: f32::from(radius),
+            round,
+        };
+        (drawn, Some(top))
+    }
+
+    /// `look` with those corners rounded.
+    fn shape(&self, look: &mut Look) {
+        let [top_left, top_right] = self.round;
+        let raise = |radii: &mut [f32; 4]| {
+            if top_left {
+                radii[0] = radii[0].max(self.radius);
+            }
+            if top_right {
+                radii[1] = radii[1].max(self.radius);
+            }
+        };
+        raise(&mut look.radii);
+        if let Some(own) = look.fill_radii.as_mut() {
+            raise(own);
         }
     }
 }

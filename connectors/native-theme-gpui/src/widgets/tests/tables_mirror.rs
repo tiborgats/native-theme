@@ -219,6 +219,9 @@ struct Room {
     /// The application's column the application scrolls to itself once the
     /// state is made, before the first frame (`TableState::scroll_to_col`).
     scrolled_to: Option<usize>,
+    /// Whether that scroll goes through [`TableMirror::scroll_to_column`],
+    /// not `TableState::scroll_to_col`.
+    by_mirror: bool,
     /// Whether the window starts right to left.
     rtl: bool,
     /// The theme's preset, in its light scheme.
@@ -242,6 +245,7 @@ impl Room {
             padded: false,
             unpinned: false,
             scrolled_to: None,
+            by_mirror: false,
             rtl: true,
         }
     }
@@ -273,9 +277,15 @@ fn mirror_window_asked(
                 let mut state = state
                     .cell_selectable(room.cells)
                     .col_resizable(room.resizable);
-                if let Some(col) = room.scrolled_to {
-                    let laid = state.delegate().column_at(col, cx);
-                    state.scroll_to_col(laid, cx);
+                match room.scrolled_to {
+                    Some(col) if room.by_mirror => {
+                        TableMirror::scroll_to_column(&mut state, col, cx);
+                    }
+                    Some(col) => {
+                        let laid = state.delegate().column_at(col, cx);
+                        state.scroll_to_col(laid, cx);
+                    }
+                    None => {}
                 }
                 state
             });
@@ -426,9 +436,10 @@ fn a_placed_table_has_nothing_to_scroll(base: &mut TestAppContext) {
 
 /// A bordered place, in both directions and at scales 1, 1.5 and 2: the
 /// table keeps component's rounded line round its own box, so no quad
-/// within the box fills a corner square past the arc (the header rounds
-/// its top corners only in a bordered table,
-/// `TableState::header_corner_radius`), and the box fits the columns and
+/// within the box fills a corner square past the arc, and none at the
+/// header's top corners inside the line (the header rounds them only in a
+/// bordered table, `TableState::header_corner_radius`;
+/// [`assert_round_corners`]), and the box fits the columns and
 /// the line on each side, one device pixel at 1 and 1.5 and two at 2 (gpui
 /// `round_stroke_to_device_pixel`), with nothing to scroll.
 #[gpui::test]
@@ -450,56 +461,7 @@ fn a_bordered_place_keeps_the_tables_rounded_line(base: &mut TestAppContext) {
             let s = cx.update(|window, _| window.scale_factor());
             assert_eq!(s, scale, "{what}: the window took the scale");
             let place = bounds(cx, "native-table-place-box");
-            let corners = cx.update(|window, _| {
-                let b = place.scale(window.scale_factor());
-                let (l, t, r, btm) = (b.left().0, b.top().0, b.right().0, b.bottom().0);
-                let within = |q: &gpui::Quad| {
-                    q.bounds.left().0 >= l - 1e-3
-                        && q.bounds.top().0 >= t - 1e-3
-                        && q.bounds.right().0 <= r + 1e-3
-                        && q.bounds.bottom().0 <= btm + 1e-3
-                };
-                let holds = |q: &gpui::Quad, x: f32, y: f32| {
-                    q.bounds.left().0 <= x
-                        && x <= q.bounds.right().0
-                        && q.bounds.top().0 <= y
-                        && y <= q.bounds.bottom().0
-                };
-                let painted = |q: &gpui::Quad| {
-                    q.background.as_solid().is_some_and(|fill| fill.a > 0.)
-                        || (q.border_widths.top.0 > 0. && q.border_color.a > 0.)
-                };
-                let quads = scene_quads(window);
-                [
-                    ("top left", l + 0.5, t + 0.5),
-                    ("top right", r - 0.5, t + 0.5),
-                    ("bottom right", r - 0.5, btm - 0.5),
-                    ("bottom left", l + 0.5, btm - 0.5),
-                ]
-                .map(|(corner, x, y)| {
-                    let radii: Vec<f32> = quads
-                        .iter()
-                        .filter(|q| within(q) && painted(q) && holds(q, x, y))
-                        .map(|q| match corner {
-                            "top left" => q.corner_radii.top_left.0,
-                            "top right" => q.corner_radii.top_right.0,
-                            "bottom right" => q.corner_radii.bottom_right.0,
-                            _ => q.corner_radii.bottom_left.0,
-                        })
-                        .collect();
-                    (corner, radii)
-                })
-            });
-            for (corner, radii) in corners {
-                assert!(
-                    !radii.is_empty(),
-                    "{what}: nothing painted at the box's {corner} corner"
-                );
-                assert!(
-                    radii.iter().all(|&radius| radius > 0.),
-                    "{what}: a square fill at the box's {corner} corner, radii {radii:?}"
-                );
-            }
+            assert_round_corners(cx, place, line, &what);
             let state = held.borrow().clone().expect("the table was drawn");
             let most = cx.update(|_, cx| state.read(cx).horizontal_scroll_handle.max_offset());
             assert_eq!(most.x, px(0.), "{what}: the columns scroll");
@@ -514,6 +476,139 @@ fn a_bordered_place_keeps_the_tables_rounded_line(base: &mut TestAppContext) {
                 head(cx, last),
             );
         }
+    }
+}
+
+/// Asserts that a point half a device pixel in from one of the corners of
+/// `place`, a bordered table's box whose line is `line` device pixels wide,
+/// or from one of the header's top corners inside that line, lies past the
+/// arc of every quad painted within the box that holds it, so none fills it
+/// square: the box at its four corners, the header at its two top ones,
+/// the table's own quad, whose line lies there, left out of the header's.
+/// A line at most two device pixels across is left out too, as no radius
+/// rounds it.
+#[track_caller]
+fn assert_round_corners(cx: &mut VisualTestContext, place: Bounds<Pixels>, line: f32, what: &str) {
+    let corners = cx.update(|window, _| {
+        let b = place.scale(window.scale_factor());
+        let (l, t, r, btm) = (b.left().0, b.top().0, b.right().0, b.bottom().0);
+        // What the quad shows, within its content mask.
+        let shown = |q: &gpui::Quad| q.bounds.intersect(&q.content_mask.bounds);
+        let within = |q: &gpui::Quad| {
+            let s = shown(q);
+            s.left().0 >= l - 1e-3
+                && s.top().0 >= t - 1e-3
+                && s.right().0 <= r + 1e-3
+                && s.bottom().0 <= btm + 1e-3
+        };
+        let holds = |q: &gpui::Quad, x: f32, y: f32| {
+            let s = shown(q);
+            s.left().0 <= x && x <= s.right().0 && s.top().0 <= y && y <= s.bottom().0
+        };
+        let painted = |q: &gpui::Quad| {
+            q.background.as_solid().is_some_and(|fill| fill.a > 0.)
+                || (q.border_widths.top.0 > 0. && q.border_color.a > 0.)
+        };
+        // A line at most two device pixels across, which no radius rounds:
+        // component's at a resizable column's edge.
+        let line_across = |q: &gpui::Quad| q.bounds.size.width.0.min(q.bounds.size.height.0) <= 2.0;
+        let quads: Vec<_> = scene_quads(window)
+            .into_iter()
+            .filter(|q| !line_across(q))
+            .collect();
+        // Whether `q`'s rounded shape covers (x, y), near its `corner`.
+        let covers = |q: &gpui::Quad, corner: &str, x: f32, y: f32| {
+            let (ql, qt, qr, qb) = (
+                q.bounds.left().0,
+                q.bounds.top().0,
+                q.bounds.right().0,
+                q.bounds.bottom().0,
+            );
+            let half = (q.bounds.size.width.0 / 2.).min(q.bounds.size.height.0 / 2.);
+            let radius = match corner {
+                "top left" => q.corner_radii.top_left.0,
+                "top right" => q.corner_radii.top_right.0,
+                "bottom right" => q.corner_radii.bottom_right.0,
+                _ => q.corner_radii.bottom_left.0,
+            }
+            .min(half);
+            let (cx, cy) = match corner {
+                "top left" => (ql + radius, qt + radius),
+                "top right" => (qr - radius, qt + radius),
+                "bottom right" => (qr - radius, qb - radius),
+                _ => (ql + radius, qb - radius),
+            };
+            let beyond_x = if corner.ends_with("left") {
+                x < cx
+            } else {
+                x > cx
+            };
+            let beyond_y = if corner.starts_with("top") {
+                y < cy
+            } else {
+                y > cy
+            };
+            !(beyond_x && beyond_y && (x - cx).powi(2) + (y - cy).powi(2) > radius.powi(2))
+        };
+        // The table's own quad, its ground and its line, round the box.
+        let own = |q: &gpui::Quad| {
+            (q.bounds.left().0 - l).abs() < 1e-3
+                && (q.bounds.top().0 - t).abs() < 1e-3
+                && (q.bounds.right().0 - r).abs() < 1e-3
+        };
+        let inner = line + 0.5;
+        [
+            ("the box's top left", "top left", l + 0.5, t + 0.5, false),
+            ("the box's top right", "top right", r - 0.5, t + 0.5, false),
+            (
+                "the box's bottom right",
+                "bottom right",
+                r - 0.5,
+                btm - 0.5,
+                false,
+            ),
+            (
+                "the box's bottom left",
+                "bottom left",
+                l + 0.5,
+                btm - 0.5,
+                false,
+            ),
+            (
+                "the header's top left",
+                "top left",
+                l + inner,
+                t + inner,
+                true,
+            ),
+            (
+                "the header's top right",
+                "top right",
+                r - inner,
+                t + inner,
+                true,
+            ),
+        ]
+        .map(|(probe, corner, x, y, inside)| {
+            let held: Vec<&gpui::Quad> = quads
+                .iter()
+                .filter(|q| within(q) && painted(q) && holds(q, x, y))
+                .filter(|q| !(inside && own(q)))
+                .collect();
+            let square: Vec<_> = held
+                .iter()
+                .filter(|q| covers(q, corner, x, y))
+                .map(|q| (q.bounds, q.corner_radii))
+                .collect();
+            (probe, held.len(), square)
+        })
+    });
+    for (probe, held, square) in corners {
+        assert!(held > 0, "{what}: nothing painted round {probe}");
+        assert!(
+            square.is_empty(),
+            "{what}: a fill past the arc at {probe} corner: {square:?}"
+        );
     }
 }
 
@@ -1280,6 +1375,42 @@ fn right_to_left_a_table_the_application_scrolls_opens_where_it_says(cx: &mut Te
     );
 }
 
+/// A scroll the application sets before the first frame in a table whose
+/// pinning it turned off is kept: through [`TableMirror::scroll_to_column`]
+/// where the source pins a column, and through `TableState::scroll_to_col`
+/// itself where it pins none, the mirror then having nothing to choose
+/// again. Right to left the table opens at the application's column 2, at
+/// the room's left edge.
+#[gpui::test]
+fn right_to_left_an_unpinned_table_the_application_scrolls_opens_where_it_says(
+    base: &mut TestAppContext,
+) {
+    for (fixed, by_mirror) in [(true, true), (false, false)] {
+        let room = Room {
+            fixed,
+            unpinned: true,
+            scrolled_to: Some(2),
+            by_mirror,
+            ..Room::placed(250.)
+        };
+        let mut app = base.clone();
+        let cx = mirror_window(&mut app, room, Held::default());
+        redraw(cx);
+        redraw(cx);
+        let room_bounds = bounds(cx, ROOM);
+        assert_eq!(
+            head(cx, 2).left(),
+            room_bounds.left(),
+            "pinned {fixed}: column 2 in view"
+        );
+        assert!(
+            head(cx, 0).right() > room_bounds.right(),
+            "pinned {fixed}: column 0 not scrolled out at the right: {:?}",
+            head(cx, 0)
+        );
+    }
+}
+
 /// The columns in view are told as component tells them left to right,
 /// among the columns that scroll and by the application's order: with
 /// column 0 pinned at the start and columns 1 and 2 in view, `0..2` in
@@ -1593,6 +1724,18 @@ fn parted_three_window(
     sorted: bool,
     weights: Rc<RefCell<[Option<gpui::FontWeight>; 3]>>,
 ) -> (&mut VisualTestContext, PartedState) {
+    parted_window(cx, rtl, sorted, (false, 400.), weights)
+}
+
+/// [`parted_three_window`], the place bordered (`TablePlace::bordered`)
+/// where `bordered` says so, in a room `width` wide.
+fn parted_window(
+    cx: &mut TestAppContext,
+    rtl: bool,
+    sorted: bool,
+    (bordered, width): (bool, f32),
+    weights: Rc<RefCell<[Option<gpui::FontWeight>; 3]>>,
+) -> (&mut VisualTestContext, PartedState) {
     let held: Rc<RefCell<Option<PartedState>>> = Rc::default();
     let kept = held.clone();
     let direction = if rtl {
@@ -1619,11 +1762,12 @@ fn parted_three_window(
             });
             *kept.borrow_mut() = Some(state.clone());
             let table = TableMirror::data_table(&state, cx);
+            let place = TablePlace::new(&state, &parts, table, cx).bordered(bordered);
             div()
                 .debug_selector(|| ROOM.into())
-                .w(px(400.))
+                .w(px(width))
                 .h(px(200.))
-                .child(TableLayer::new(TablePlace::new(&state, &parts, table, cx)))
+                .child(TableLayer::new(place))
                 .into_any_element()
         }),
     );
@@ -1782,6 +1926,56 @@ fn right_to_left_a_header_section_is_mirrored_one_pixel_in(base: &mut TestAppCon
         "the grid line at the left edge"
     );
     cx.update(|_, cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+}
+
+/// A bordered place round a table drawn through [`TableParts`] under
+/// kde-breeze, whose header's parts and sections have square corners of
+/// their own, in both directions and at scales 1, 1.5 and 2: the parts
+/// round the header's outer top corners as component rounds its header
+/// (`TableState::header_corner_radius`), in a room wider than the columns,
+/// and in one narrower, the columns scrolled so that a section lies across
+/// each top corner ([`assert_round_corners`]).
+#[gpui::test]
+fn a_bordered_places_header_parts_round_its_top_corners(base: &mut TestAppContext) {
+    for rtl in [false, true] {
+        for (scale, line) in [(1.0_f32, 1.0_f32), (1.5, 1.0), (2.0, 2.0)] {
+            for (width, scrolled) in [(400., false), (200., true)] {
+                let mut app = base.clone();
+                let (cx, state) = parted_window(&mut app, rtl, false, (true, width), Rc::default());
+                cx.simulate_scale_factor_change(scale);
+                redraw(cx);
+                redraw(cx);
+                if scrolled {
+                    cx.update(|_, cx| {
+                        state
+                            .read(cx)
+                            .horizontal_scroll_handle
+                            .set_offset(point(px(-30.), px(0.)))
+                    });
+                    redraw(cx);
+                    redraw(cx);
+                }
+                let what = format!("rtl {rtl}, scale {scale}, room {width}");
+                let place = bounds(cx, "native-table-place-box");
+                if scrolled {
+                    let heads = [
+                        "native-head-cell-0",
+                        "native-head-cell-1",
+                        "native-head-cell-2",
+                    ]
+                    .map(|head| bounds(cx, head));
+                    for edge in [place.left(), place.right()] {
+                        assert!(
+                            heads.iter().any(|h| h.left() < edge && edge < h.right()),
+                            "{what}: no section across the box's edge at {edge:?}: {heads:?}"
+                        );
+                    }
+                }
+                assert_round_corners(cx, place, line, &what);
+            }
+        }
+    }
+    base.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
 }
 
 /// The separator's width kde-breeze states, `separator.thickness`.

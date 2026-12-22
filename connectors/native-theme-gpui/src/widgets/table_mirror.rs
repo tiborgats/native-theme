@@ -426,11 +426,14 @@ impl<S: TableSource> TableMirror<S> {
     /// round (`TableState::loop_selection`);
     /// right to left scrolled to the application's first column that is not
     /// pinned. Where the application turns the pinning off once the state
-    /// is made (`TableState::col_fixed`), the scroll is taken again after the
-    /// table is first drawn, so the table opens at its first column from the
-    /// frame after; where the pinning is the one the column was chosen
-    /// under, a scroll the application sets itself before then
-    /// (`TableState::scroll_to_col`) is kept.
+    /// is made (`TableState::col_fixed`) and the source pins a column, the
+    /// scroll is taken again after the table is first drawn, so the table
+    /// opens at its first column from the frame after. A scroll the
+    /// application sets itself before then is kept where it goes through
+    /// [`TableMirror::scroll_to_column`]; one through
+    /// `TableState::scroll_to_col` is kept where the pinning is the one the
+    /// column was chosen under or the source pins no column, and replaced
+    /// where the application turned the pinning off.
     pub fn state(source: S, window: &mut Window, cx: &mut TableCx<'_, S>) -> TableState<Self> {
         let mirror = Self::new(source, cx);
         let mut state = TableState::new(mirror, window, cx).loop_selection(false);
@@ -468,6 +471,18 @@ impl<S: TableSource> TableMirror<S> {
     /// Whether the columns are laid right to left.
     pub fn right_to_left(&self) -> bool {
         self.rtl
+    }
+
+    /// Scrolls `table` to the application's column `col`
+    /// (`TableState::scroll_to_col` at [`TableMirror::column_at`]), and keeps
+    /// that scroll where it is made before the table's first frame: the
+    /// mirror then does not take its first column again
+    /// ([`TableMirror::state`]).
+    pub fn scroll_to_column(table: &mut TableState<Self>, col: usize, cx: &mut TableCx<'_, S>) {
+        let laid = table.delegate().column_at(col, cx);
+        table.scroll_to_col(laid, cx);
+        let pinned = table.col_fixed;
+        table.delegate_mut().start_pinned = Some(pinned);
     }
 
     /// Marks the table as held by a [`super::TablePlace`] whose box ends at
@@ -899,12 +914,16 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         }
         // `state` chose the first column before the application could turn
         // the pinning off (`TableState::col_fixed`): chosen again where the
-        // table is drawn with another pinning, else a scroll the application
-        // set itself since is kept.
+        // table is drawn with another pinning and the source pins a column,
+        // else a scroll the application set itself since is kept. With no
+        // column pinned the first column is the same under either pinning.
         if !self.drawn {
             self.drawn = true;
             cx.defer_in(window, |table, _, cx| {
-                if table.delegate().start_pinned != Some(table.col_fixed) {
+                let mirror = table.delegate();
+                let pins = (0..mirror.source.columns_count(cx))
+                    .any(|col| mirror.source.column(col, cx).fixed.is_some());
+                if pins && mirror.start_pinned != Some(table.col_fixed) {
                     Self::scroll_to_start(table, cx);
                 }
             });

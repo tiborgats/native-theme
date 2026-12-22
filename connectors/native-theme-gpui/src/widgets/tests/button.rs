@@ -1589,7 +1589,7 @@ fn a_button_tells_whether_its_menu_is_open(cx: &mut TestAppContext) {
 /// tests a press against, and a press there does not reach it (README
 /// Limits).
 #[gpui::test]
-fn a_press_in_a_push_buttons_margin_presses_it(cx: &mut TestAppContext) {
+fn a_press_in_a_buttons_margin_presses_it(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
     assert_eq!(
         r.button.body(ButtonQuery::default()).margin,
