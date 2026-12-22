@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **native-theme-gpui**: `widgets::Part::TabSeen`, the part of each tab a `TabBar` shows inside its strip, handed to the bar's observer.
 - **native-theme**: `ListWidget::item_focus`, the frame round the current item, the one the keys act on, of a focused view, drawn over the row's highlight; presets other than kde-breeze leave it unstated.
 - **native-theme**: `IconRenderingMode::Lightened`, with `icons::lightened` and `icons::lightened_icon`: every colour of an icon lightened channel by channel, as KDE draws a hovered or pressed tool button's icon (each 8-bit value v to ⌊255 (v / 255)^(1 / 1.9)⌋, the alpha kept); an SVG stays an SVG, behind a filter.
+- **native-theme-gpui**: `widgets::TableMirror::scroll_to_column`, which scrolls a mirrored table to the application's column and keeps that scroll where it is made before the table's first frame.
+- **native-theme-gpui**: `widgets::ToolbarItem`, a tool bar's item placed in its row as Qt places a tool button in a `QToolBar` (K266): its top the row's top and half the spare room rounded down to a whole logical pixel, the odd pixel below at every scale, where gpui-component's `Toolbar` centres its items on the half pixel; put it in a `ToolbarGroup` stretched to the row (`self_stretch`).
+- **native-theme-gpui**: `widgets::ListRow::current`, the view's current row, the one the keys act on, which in a view with the focus takes `list.item_focus` over the highlight, in a row with an icon from the row's leading padding before the text (K267); gpui-component's `List` and `DataTable` draw their current item as the selected one.
+- **native-theme-gpui**: `widgets::RowIconPaint::lightened`, whether a menu row's icon in its own colours is drawn lightened.
 
 ### Changed
 
@@ -50,6 +54,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Development**: `scripts/check_release.sh` fails where the gpui connector's K251, K257 and K260 checks skip, as they do where the system's body face is not static Noto Sans Regular.
 - **native-theme**: kde-breeze states the current item's focus rectangle (`ListWidget::item_focus`): Breeze's 1 px line on an unselected current item of a focused view, 2 inside the item's box at the sides and 1 above and below, its corners 5, #23262a in dark; in light it is the view's Base, so nothing shows.
 - **native-theme**: kde-breeze's tool button draws its icon lightened under the pointer and pressed (`Lightened`, a one-colour icon #595d61 in light, #fdfdfd in dark, where it kept #232629 and #fcfcfc); disabled, the disabled icon as before; a push button, flat or not, keeps its icon.
+- **native-theme-gpui**: a bordered `widgets::TablePlace`'s header parts round its top corners, within the frame's inner radius; a `list.header` or `list.header_rest` that states a line on its top or on a side is reported (`Unmapped`), the bottom line alone drawn.
+- **native-theme-gpui**: the date field's calendar by K265 and K269: the highlight's box `calendar.highlight_margin` from the day's cell, its size the column's (the days' width over seven) and the row's less the margins made whole; the names' and the days' baselines on the device row KDE's date table puts them on; the names' ground down to the line's lower edge; at scale 1 the names' ground and line end a pixel before the table's right end only where Qt's cosmetic stroker ends them so, by the table's width and place, above it a device pixel short as before.
+- **native-theme-gpui**: a hovered or pressed tool button's icon follows `IconRenderingMode::Lightened` (K268): one of one colour in the stated colour, never lightened again, or in its label's lightened where none is stated; one in its own colours drawn through `icons::lightened_icon`, in `widgets::Button`, a widget icon, a named icon and a menu row's, as an icon in its greys is under `Grayscale`.
+- **Showcases (gpui)**: the Buttons page's tool bar places its buttons with `widgets::ToolbarItem` in stretched groups; the Data page's List, given the focus with no row chosen, frames its first row as the current one.
 
 ## [0.8.2] - 2026-12-13
 
