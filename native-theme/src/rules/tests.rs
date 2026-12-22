@@ -2301,3 +2301,15 @@ fn a_preset_s_placeholder_base_offsets_have_one_text_face() {
     )]);
     assert!(!base_offsets_have_one_face(&field));
 }
+
+/// `face_parts` gives one property of each part of a text's face that `FACE_PROPS` names and
+/// nothing else: `RuleSet::faces` and the patch layer's face read the face through it.
+#[test]
+fn face_parts_are_the_face_props() {
+    let mut style = TextStyle::default();
+    for prop in face_parts(&TextStyle::default()) {
+        assert_ne!(stated_by(&prop), TextStated::default(), "{prop:?}");
+        apply_text(&mut style, &prop, StateMark::Clear);
+    }
+    assert_eq!(style.stated, FACE_PROPS);
+}
