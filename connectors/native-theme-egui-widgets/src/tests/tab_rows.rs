@@ -296,3 +296,37 @@ fn a_text_tab_is_its_labels_natural_width_and_padding_wide() -> TestResult {
     assert!(wider > 0, "egui lays no label wider than W in a padded tab");
     Ok(())
 }
+
+/// A label's natural width the crate keeps from pass to pass (`text::qt_width`) is measured again
+/// where the application replaces the data of the face heading the label's family under the same
+/// name (`Context::set_fonts`), here with the monospace family's face: the new face's width, not
+/// the old one's.
+#[test]
+fn a_kept_width_follows_a_face_replaced_under_its_name() -> TestResult {
+    use crate::text::{QtWidth, qt_width};
+    let words = "tOsmK oqL19l; 7FEiKő";
+    let ctx = installed_still(&breeze(10.0));
+    let font = crate::text::button_font(&ctx.style_of(egui::Theme::Light));
+    let measured = |ctx: &egui::Context, time: f64| {
+        let mut width = None;
+        let _ = pass(ctx, at(time), |ui| {
+            width = qt_width(ui.ctx(), &font, words, QtWidth::Natural);
+        });
+        let fresh = ctx
+            .fonts(|f| native_theme_egui::fonts::natural_width(f.definitions(), &font, words, 1.0));
+        (width, fresh)
+    };
+    let (before, fresh) = measured(&ctx, 1.0);
+    assert!(before.is_some() && before == fresh, "{before:?} {fresh:?}");
+    let mut defs = ctx.fonts(|f| f.definitions().clone());
+    let face = defs.families[&font.family][0].clone();
+    let other = defs.families[&egui::FontFamily::Monospace][0].clone();
+    let data = defs.font_data[&other].clone();
+    defs.font_data.insert(face, data);
+    ctx.set_fonts(defs);
+    let _ = pass(&ctx, at(1.1), |_| {});
+    let (after, fresh) = measured(&ctx, 1.2);
+    assert_ne!(fresh, before, "the monospace face measures the label alike");
+    assert_eq!(after, fresh, "the old face's width kept");
+    Ok(())
+}

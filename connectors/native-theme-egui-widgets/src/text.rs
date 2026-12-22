@@ -194,9 +194,9 @@ pub(crate) enum QtWidth {
     Natural,
 }
 
-/// The widths [`qt_width`] measured in the last pass and in this one, by rule, face, size,
-/// scale and text: a text measured in neither is shaped again, so the store holds the texts of
-/// two passes at most, as egui's own cache of laid texts.
+/// The widths [`qt_width`] measured in the last pass and in this one, by rule, face (its name and
+/// its data), size, scale and text: a text measured in neither is shaped again, so the store
+/// holds the texts of two passes at most, as egui's own cache of laid texts.
 #[derive(Clone, Default)]
 struct Measured {
     pass: u64,
@@ -213,12 +213,15 @@ pub(crate) fn qt_width(
     text: &str,
     rule: QtWidth,
 ) -> Option<f32> {
-    let face = ctx.fonts(|f| {
-        let chain = f.definitions().families.get(&font.family)?;
-        chain.first().cloned()
+    // the face by its name and its data, which an application may replace under the same name
+    let (face, data) = ctx.fonts(|f| {
+        let defs = f.definitions();
+        let face = defs.families.get(&font.family)?.first()?;
+        let data = Arc::as_ptr(defs.font_data.get(face)?);
+        Some((face.clone(), data))
     })?;
     let scale = ctx.pixels_per_point();
-    let key = egui::Id::unique((rule, face, font, scale.to_bits(), text));
+    let key = egui::Id::unique((rule, face, data, font, scale.to_bits(), text));
     let store = egui::Id::unique("native_theme_egui_widgets::text::Measured");
     let pass = ctx.cumulative_pass_nr();
     let known = ctx.data_mut(|d| {
