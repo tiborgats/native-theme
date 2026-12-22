@@ -6230,6 +6230,14 @@ leaf    = "tab.font.family"
 verdict   = "derived"
 tested_by = "T6(f)"
 
+["tab.label(NONE).line_height"]
+verdict = "derived"
+sinks   = [
+  { path = "spacing.interact_size.y", scope = "tab", when = "the theme states the tab's padding above and below the label: the line and that padding, at least tab.tab(NONE).min_size[1] (style::roles::tab_height)" },
+  { path = "spacing.button_padding.y", scope = "tab", when = "the theme states the tab's padding above and below the label: the pair rule's padding half a point less, floored, so egui's whole-point margin and a text row on whole device pixels fit in the tab's height (style::roles::tab_height)" },
+]
+note    = "a home of the 0.8.0 model alone: the tab label's line box, in logical pixels, which with the padding above and below it gives the tab's height, the label centred in it; Breeze's tab is max(30, F + 8), F the font height (kde-more.md K182, K252)"
+
 ["tab.label(NONE).size_px"]
 leaf    = "tab.font.size"
 verdict = "scoped"
@@ -6326,7 +6334,10 @@ sinks   = [{ path = "spacing.interact_size.y", scope = "tab" }]
 ["tab.tab(NONE).padding.bottom"]
 leaf    = "tab.border.padding.bottom"
 verdict = "derived"
-sinks   = [{ path = "spacing.button_padding.y", scope = "tab" }]
+sinks   = [
+  { path = "spacing.button_padding.y", scope = "tab" },
+  { path = "spacing.interact_size.y", scope = "tab", when = "the theme states tab.label(NONE).line_height and the padding on the other side: the line and that padding, at least tab.tab(NONE).min_size[1] (style::roles::tab_height)" },
+]
 
 ["tab.tab(NONE).padding.left"]
 leaf    = "tab.border.padding.left"
@@ -6341,7 +6352,10 @@ sinks   = [{ path = "spacing.button_padding.x", scope = "tab" }]
 ["tab.tab(NONE).padding.top"]
 leaf    = "tab.border.padding.top"
 verdict = "derived"
-sinks   = [{ path = "spacing.button_padding.y", scope = "tab" }]
+sinks   = [
+  { path = "spacing.button_padding.y", scope = "tab" },
+  { path = "spacing.interact_size.y", scope = "tab", when = "the theme states tab.label(NONE).line_height and the padding on the other side: the line and that padding, at least tab.tab(NONE).min_size[1] (style::roles::tab_height)" },
+]
 
 ["tab.tab(NONE).shadows"]
 leaf    = "tab.border.shadow_enabled"
@@ -6361,6 +6375,7 @@ note    = "a home of the 0.8.0 model alone: the resting tab's line, which a tab'
 sinks   = [
   { path = "spacing.button_padding.x", scope = "tab", when = "a side of the pair is stated, §5 intro" },
   { path = "spacing.button_padding.y", scope = "tab", when = "a side of the pair is stated, §5 intro" },
+  { path = "spacing.interact_size.y", scope = "tab", when = "the theme states tab.label(NONE).line_height and the padding above and below it: the line and that padding, each from outside this line, at least tab.tab(NONE).min_size[1] (style::roles::tab_height)" },
 ]
 probe   = { width = 2.0, color = "#ff000080" }
 

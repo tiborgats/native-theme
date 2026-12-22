@@ -956,7 +956,38 @@ fn tab(
         own.spacing.button_padding,
         notes,
     );
+    tab_height(s, tb, notes);
     slot_size(s, TextStyle::Body, tb.size, own, cx, notes);
+}
+
+/// The tab's height where the theme states its label's line (`tab.label(NONE).line_height`) and
+/// the padding above and below it (`tab.tab(NONE).padding.top`, `.bottom`, counted from outside
+/// the resting line, §5's pair rule): the line and that padding, at least the least height
+/// `interact_size.y` already holds (kde-breeze: max(30, F + 8), F the font height, the label's
+/// line centred in it, kde-more.md K252). egui pads a button by whole points (`Margin::from`,
+/// epaint 0.38.0 `margin.rs`) and lays a text row on whole device pixels, up to a device pixel
+/// taller than its line, so the stated padding as it is would make the tab taller: the height is
+/// written as the tab's least one, which egui centres the label in (`AtomLayout`), and the
+/// vertical padding half a point less than the stated one, floored, which leaves that room. A
+/// stated line that is not finite is noted and leaves the padding as the pair rule wrote it.
+fn tab_height(s: &mut egui::Style, tb: &super::cells::TabCell, notes: &mut Vec<Note>) {
+    let Some((line, path)) = tb.line else {
+        return;
+    };
+    if !line.is_finite() {
+        push_note(notes, Note::ValueSanitised { path });
+        return;
+    }
+    let sides = match tb.rest_line {
+        Some(width) => padding_with_line(tb.padding.values, width),
+        None => tb.padding.values.map(|side| side.filter(|v| v.is_finite())),
+    };
+    let [Some(top), _, Some(bottom), _] = sides else {
+        return;
+    };
+    let height = clamp_length(line + top + bottom);
+    s.spacing.interact_size.y = s.spacing.interact_size.y.max(height);
+    s.spacing.button_padding.y = (s.spacing.button_padding.y - 0.5).floor().max(0.0);
 }
 
 /// A panel role's fill, text and separator line (§6.1), after `fill` writes its entries' fills.
@@ -2889,6 +2920,7 @@ mod tests {
     /// `selection.*` (§6.2), the bar on `panel_fill`.
     #[test]
     fn tab_cell_writes_its_rows() -> TestResult {
+        let mut lined = 0;
         for (preset, scheme) in every() {
             let at = format!("{preset:?} {scheme:?}");
             let r = resolved(preset, scheme);
@@ -2961,16 +2993,25 @@ mod tests {
                 fill_of(&tb.bar(S::NONE), "tab.bar(NONE).fill")?.unwrap_or(base.visuals.panel_fill),
                 "{at}"
             );
-            assert_eq!(
-                c.spacing.interact_size.y,
-                length_or(rest.min_size[1], base.spacing.interact_size.y),
-                "{at}"
-            );
-            assert_eq!(
-                c.spacing.button_padding,
-                padding_inside(&rest, &rest, base.spacing.button_padding),
-                "{at}"
-            );
+            // where the label's line and the padding above and below it are stated, the tab is
+            // the line and that padding high, at least its least height, and its vertical
+            // padding half a point less, floored (K252, `tab_height`)
+            let least = length_or(rest.min_size[1], base.spacing.interact_size.y);
+            let padding = padding_inside(&rest, &rest, base.spacing.button_padding);
+            let label = tb.label(S::NONE);
+            let sides = PartStated::PADDING_TOP | PartStated::PADDING_BOTTOM;
+            let (height, padding) =
+                if label.stated.contains(TextStated::LINE_HEIGHT) && rest.stated.contains(sides) {
+                    lined += 1;
+                    (
+                        least.max(label.line_height + 2.0 * padding.y),
+                        egui::vec2(padding.x, (padding.y - 0.5).floor().max(0.0)),
+                    )
+                } else {
+                    (least, padding)
+                };
+            assert_eq!(c.spacing.interact_size.y, height, "{at}");
+            assert_eq!(c.spacing.button_padding, padding, "{at}");
             assert_eq!(
                 c.spacing.item_spacing.x,
                 length_or(tb.item_gap, base.spacing.item_spacing.x),
@@ -2982,6 +3023,10 @@ mod tests {
                 "{at}"
             );
         }
+        assert!(
+            lined > 0,
+            "no preset states a tab's line: the K252 arm proves nothing"
+        );
         Ok(())
     }
 

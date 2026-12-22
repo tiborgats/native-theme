@@ -1103,6 +1103,23 @@ fn list_row(c: &Combination) -> Result<Option<f32>, String> {
     }))
 }
 
+/// A tab's height from its label's line (`tab.label(NONE).line_height`) and the padding above
+/// and below it, counted from outside its resting line (`style::roles::tab_height`); `None` where
+/// the theme states no finite line or either side.
+fn tab_height(c: &Combination) -> Result<Option<f32>, String> {
+    let line = number_at(c, "tab.label(NONE).line_height")?.filter(|l| l.is_finite());
+    let sides = with_line(
+        sides_at(c, "tab.tab(NONE)")?,
+        number_at(c, "tab.tab(NONE).stroke.width")?,
+    );
+    Ok(match (line, sides) {
+        (Some(line), [Some(top), _, Some(bottom), _]) => {
+            Some(convert::clamp_length(line + top + bottom))
+        }
+        _ => None,
+    })
+}
+
 /// The expander's line width as its padding counts it: its container's where the frame is drawn
 /// (`expander.frame_enabled`), else none (`mapping::build::cell_source`, `ExpanderCell::framed`).
 fn expander_line(c: &Combination) -> Result<Option<f32>, String> {
@@ -2296,6 +2313,36 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 }
                 _ => None,
             }
+        }
+        // ---- a tab's height from its label's line and the padding above and below it
+        // (`style::roles::tab_height`; kde-more.md K252): at least the least height, and the
+        // pair rule's vertical padding half a point less, floored, so the label fits in it ----
+        (Some("tab"), "normal", None, "spacing.interact_size.y") => {
+            let Val::F32(kept) = inherited else {
+                return Err("an f32 sink".to_owned());
+            };
+            let least = match number_at(c, "tab.tab(NONE).min_size[1]")? {
+                Some(h) if h.is_finite() => convert::clamp_length(h),
+                Some(_) => c.scheme.default_style().spacing.interact_size.y, // egui/src/memory/theme.rs:24-29
+                None => kept,
+            };
+            Some(Val::F32(match tab_height(c)? {
+                Some(h) => least.max(h),
+                None => least,
+            }))
+        }
+        (Some("tab"), "normal", None, "spacing.button_padding.y") => {
+            let (part, width) = padded_part(scope).ok_or("a padded part")?;
+            let y = convert::button_padding_outside(
+                inherited_style().spacing.button_padding,
+                with_line(sides_at(c, part)?, number_at(c, width)?),
+            )
+            .y;
+            Some(Val::F32(if tab_height(c)?.is_some() {
+                (y - 0.5).floor().max(0.0)
+            } else {
+                y
+            }))
         }
         (_, "normal", None, p @ ("spacing.button_padding.x" | "spacing.button_padding.y"))
             if padded_part(scope).is_some() =>

@@ -199,6 +199,9 @@ pub(crate) struct TabCell {
     pub item_gap: Read<f32>,
     pub padding: Sides,
     pub size: Read<f32>,
+    /// The label's line box (`tab.label(NONE).line_height`) where stated, which with the padding
+    /// above and below it gives the tab's height.
+    pub line: Read<f32>,
 }
 
 pub(crate) struct PanelCell {

@@ -103,8 +103,12 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 347, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 999, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 348, "the homes of the 0.8.0 model alone");
+    assert_eq!(
+        homes.len(),
+        1000,
+        "HOMES and MODEL_ONLY name each home once"
+    );
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -428,7 +432,7 @@ fn verdict_totals_match_the_specification() {
         [17, 136, 46, 76],
         [3, 79, 47, 36],
         [5, 20, 27, 64],
-        [0, 85, 38, 39],
+        [0, 85, 39, 39],
     ];
     assert_eq!(expected.len(), GROUPS.len());
     for ((title, _), (group, want)) in GROUPS.iter().zip(expected.iter().enumerate()) {
@@ -1819,4 +1823,7 @@ const MODEL_ONLY: &[&str] = &[
     "input.text(NONE).line_height",
     // a text area's own line box, the text line Qt lays its blocks at (kde-more.md K174)
     "text_area.text(NONE).line_height",
+    // a tab label's own line box, which with its padding gives the tab's height (kde-more.md
+    // K182, K252)
+    "tab.label(NONE).line_height",
 ];

@@ -1341,6 +1341,13 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                 ],
             ),
             size: size(&tb.label(S::NONE), "tab.label(NONE).size_px"),
+            line: {
+                let label = tb.label(S::NONE);
+                label
+                    .stated
+                    .contains(TextStated::LINE_HEIGHT)
+                    .then_some((label.line_height, "tab.label(NONE).line_height"))
+            },
         },
         sidebar: SidebarCell {
             panel: PanelCell {

@@ -2461,9 +2461,6 @@ pub(crate) struct TabLine {
 pub(crate) struct TabLook {
     /// The least tab width, which egui's `Button` never reads from the style.
     pub min_width: f32,
-    /// The tab's height where the theme states its label's line and the padding above and below
-    /// it ([`tab_height`]).
-    pub height: Option<f32>,
     /// What the row's Widget Info names for the gap where the theme states none.
     pub gap_unstated: Option<&'static str>,
     /// The selected tab's line, where the theme states one ([`tab_indicator`]).
@@ -2713,7 +2710,6 @@ impl TabLook {
             min_width: r
                 .and_then(|r| r.tab.tab(native_theme::WidgetState::NONE).min_size[0])
                 .unwrap_or_default(),
-            height: r.and_then(tab_height),
             gap_unstated: match r {
                 Some(r) if r.tab.item_gap.is_some() => None,
                 // the connector's base style spaces a row's widgets by the layout's gap
@@ -2734,32 +2730,6 @@ impl TabLook {
             one_stop: r.is_some_and(focus_on_selected),
         }
     }
-}
-
-/// The height of a tab of the 0.8.0 theme `r`: its label's line, `tab.label(NONE).line_height`,
-/// and the padding above and below it, `tab.tab(NONE).padding.top` and `.bottom`, at least
-/// `tab.tab(NONE).min_size[1]` where stated (kde-breeze: max(30, F + 8), F the font height, the
-/// label's text line centred in it, kde-more.md K252); `None` where the theme states no line or
-/// either padding, or none that is a finite length. egui pads a button by whole points
-/// (`Margin::from`, epaint 0.38.0 `margin.rs`) and lays a text row on whole device pixels, so a
-/// half point of padding or a row between two device pixels would make the tab another height;
-/// [`tab_bar`] lays it at this one.
-fn tab_height(r: &native_theme::ResolvedTheme) -> Option<f32> {
-    use native_theme::{PartStated, TextStated, WidgetState as S};
-    let label = r.tab.label(S::NONE);
-    let tab = r.tab.tab(S::NONE);
-    let stated = label.stated.contains(TextStated::LINE_HEIGHT)
-        && tab
-            .stated
-            .contains(PartStated::PADDING_TOP | PartStated::PADDING_BOTTOM);
-    let height = label.line_height + tab.padding.top + tab.padding.bottom;
-    let height = stated
-        .then_some(height)
-        .filter(|h| h.is_finite() && *h > 0.0)?;
-    Some(match tab.min_size[1].filter(|m| m.is_finite()) {
-        Some(least) => height.max(least),
-        None => height,
-    })
 }
 
 /// Whether the selected tab of the 0.8.0 theme `r` is open to its page: its stroke stated side by
@@ -3109,8 +3079,8 @@ fn step_tab(ui: &egui::Ui, tab: &egui::Response, index: usize) -> Option<usize> 
 /// the cell's `tab.tab(NONE).fill`, `tab.tab(SELECTED).fill` and `tab.label(SELECTED).color`,
 /// `tab.tab(HOVER).fill` (in place of the idle fill, over the strip) and
 /// `tab.label(HOVER).color`, `tab.tab(NONE).min_size[1]`, the tab's padding and font
-/// (`tab.tab(<state>)`, `tab.label(<state>)`), as high as `look`'s height where the theme states
-/// its line and padding ([`TabLook::height`]) — at least `look`'s least width wide
+/// (`tab.tab(<state>)`, `tab.label(<state>)`), as high as the scope lays a tab where the theme
+/// states its label's line and padding (kde-more.md K252) — at least `look`'s least width wide
 /// ([`TabLook::min_width`]), which egui's `Button` never reads from the style (connector spec
 /// §5.3, T18(a)), on a strip in `tab.bar(NONE).fill`, the tabs the scope's `item_spacing.x`
 /// apart (`tab.item_gap` where stated). `tab.tab(SELECTED).stroke` is the selected tab's (docs/platform-facts.md §2.11: KDE
@@ -3173,13 +3143,6 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                     ui.set_min_width(ui.available_width());
                 }
                 let mut tabs = |ui: &mut egui::Ui, reg: &mut Registry| {
-                    // The tab at the theme's height (`TabLook::height`), its label centred in it:
-                    // the padding down to whole points, which egui's margin holds, so the label
-                    // and it never make the tab taller.
-                    if look.height.is_some() {
-                        let padding = &mut ui.spacing_mut().button_padding.y;
-                        *padding = padding.floor();
-                    }
                     // The scope's `tab.tab(SELECTED).stroke` width and corners.
                     let idle = ui.visuals().widgets.inactive;
                     let top = egui::CornerRadius {
@@ -3220,7 +3183,7 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                             .selected(selected)
                             .min_size(egui::Vec2 {
                                 x: min_width,
-                                y: look.height.unwrap_or_default(),
+                                ..egui::Vec2::ZERO
                             })
                             .corner_radius(corners);
                         let fades = tab_fades(ui, (ui.next_auto_id(), among), selected);
