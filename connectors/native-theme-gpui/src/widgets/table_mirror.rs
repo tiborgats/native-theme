@@ -20,7 +20,15 @@
 //! `TableState::resize_cols`). Changed: the methods are asked by the
 //! application's column indices; a handle resizes the column at its right
 //! from its left edge, the right edge kept by the scroll offset; a release
-//! anywhere ends a resize.
+//! anywhere ends a resize. Not ported: `TableState::scroll_table_by_col_resizing`,
+//! which scrolls by a pixel a move while a resize drags past the table's
+//! left edge (its branch for the right edge follows a return on the same
+//! test and never runs): a reversed `QHeaderView` scrolls nothing while a
+//! section is resized, only while one is moved (qtbase v6.12.1
+//! `qheaderview.cpp`, `QHeaderView::mouseMoveEvent`, `startAutoScroll` in
+//! `MoveSection` alone), and the mirror keeps the resized column's right
+//! edge under the scroll offset. Left to right component's handles, with
+//! that scroll, stay.
 
 use std::cell::Cell;
 use std::ops::Range;
