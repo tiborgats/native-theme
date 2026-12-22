@@ -57,7 +57,10 @@ const CELL_LESS: f32 = 1.0;
 fn highlight_box(cell: Bounds<Pixels>, [top, right, bottom, left]: [f32; 4]) -> Bounds<Pixels> {
     let whole = |length: f32| (length + 0.5).floor().max(0.0);
     Bounds::new(
-        gpui::point(cell.left() + px(left), cell.top() + px(top)),
+        gpui::point(
+            px(f32::from(cell.left()) + left),
+            px(f32::from(cell.top()) + top),
+        ),
         gpui::size(
             px(whole(f32::from(cell.size.width) - left - right)),
             px(whole(f32::from(cell.size.height) - top - bottom)),

@@ -445,7 +445,7 @@ impl RenderOnce for TablePlace {
         let width = px((((f32::from(columns) + f32::from(strip)) * scale).ceil()
             + 2.0 * line * scale)
             / scale);
-        let corner = bordered.then(|| (cx.theme().radius - px(1.)).max(px(0.)));
+        let corner = bordered.then(|| px((f32::from(cx.theme().radius) - 1.0).max(0.0)));
         let table = Cornered {
             radius: corner,
             child: table(bordered),
