@@ -1664,25 +1664,35 @@ fn the_last_titles_section_follows_this_pass() -> TestResult {
     Ok(())
 }
 
-/// The last title's label stands as far from its section's shown edge with
-/// `TableBuilder::edge_margin` off as with it on: laid from the trimmed edge, not from its cell's,
-/// which sticks out of the table by its margin; end-aligned from left to right, at the leading
-/// side from right to left, where the last title laid is the first column's (review H minor 2).
+/// The last title's and the first title's label, and the sort arrow of the leftmost, stand as far
+/// from their section's shown edge with `TableBuilder::edge_margin` off as with it on: laid from
+/// the trimmed edge, not from their cell's, which sticks out of the table by its margin; the last
+/// title's end-aligned from left to right, at the leading side from right to left, where the last
+/// title laid is the first column's; the first title's at the leading side from left to right and
+/// end-aligned from right to left; the arrow of the leftmost from right to left, where it stands
+/// at its title's left (review H minor 2; review I should-fix 4).
 #[test]
 fn the_last_titles_label_keeps_its_padding_with_the_edge_margin_off() -> TestResult {
     use native_theme_egui::native_theme::Direction;
-    for (direction, align) in [(Direction::Ltr, "end"), (Direction::Rtl, "start")] {
+    let r = light(&NtTheme::preset(Preset::KdeBreeze));
+    let arrow = reads::icon(&r.list.sort_arrow(q(S::NONE, false))).ok_or("a stated colour")?;
+    // the direction, the titles' alignment, the title measured, whether its arrow is, and whether
+    // at its left edge
+    for (direction, align, text, sorted, left) in [
+        (Direction::Ltr, "end", "Size", false, false),
+        (Direction::Rtl, "start", "Name", false, false),
+        (Direction::Ltr, "start", "Name", false, true),
+        (Direction::Rtl, "end", "Size", false, true),
+        (Direction::Rtl, "start", "Size", true, true),
+    ] {
+        let case = format!("{direction:?}, {align}, {text}, arrow {sorted}");
         let theme = patched_theme(
             Preset::KdeBreeze,
             &format!("[widgets.list]\nheader_align = \"{align}\"\n"),
         );
         let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
-        let text = if direction == Direction::Rtl {
-            "Name"
-        } else {
-            "Size"
-        };
         let mut gaps = Vec::new();
+        let mut seen = Vec::new();
         for edge in [true, false] {
             let mut out = None;
             for _ in 0..3 {
@@ -1694,8 +1704,9 @@ fn the_last_titles_label_keeps_its_padding_with_the_edge_margin_off() -> TestRes
                         )
                         .header(look.header_height(), |mut row| {
                             look.each_col(&mut row, 2, |row, i| {
-                                let text = ["Name", "Size"].get(i).copied().unwrap_or_default();
-                                let _ = look.title(row, text, None);
+                                let title = ["Name", "Size"].get(i).copied().unwrap_or_default();
+                                let sort = (sorted && title == text).then_some(Sort::Ascending);
+                                let _ = look.title(row, title, sort);
                             });
                         })
                         .body(|mut body| {
@@ -1704,16 +1715,41 @@ fn the_last_titles_label_keeps_its_padding_with_the_edge_margin_off() -> TestRes
                     });
                 }));
             }
-            let drawn = texts_drawn(&out.ok_or("a pass")?);
-            let (_, rect, clip) = drawn
-                .iter()
-                .find(|(drawn, ..)| drawn == text)
-                .ok_or(format!("{direction:?}: {text} is not drawn"))?;
-            gaps.push(clip.right() - rect.right());
+            let out = out.ok_or("a pass")?;
+            let (rect, clip) = if sorted {
+                out.shapes
+                    .iter()
+                    .flat_map(|clipped| {
+                        let clip = clipped.clip_rect;
+                        flat_shape(clipped.shape.clone())
+                            .into_iter()
+                            .map(move |shape| (shape, clip))
+                    })
+                    .find_map(|(shape, clip)| match shape {
+                        egui::Shape::Mesh(m) if m.vertices.iter().any(|v| v.color == arrow) => {
+                            Some((m.calc_bounds(), clip))
+                        }
+                        _ => None,
+                    })
+                    .ok_or(format!("{case}: no arrow"))?
+            } else {
+                let drawn = texts_drawn(&out);
+                let (_, rect, clip) = drawn
+                    .into_iter()
+                    .find(|(drawn, ..)| drawn == text)
+                    .ok_or(format!("{case}: not drawn"))?;
+                (rect, clip)
+            };
+            gaps.push(if left {
+                rect.left() - clip.left()
+            } else {
+                clip.right() - rect.right()
+            });
+            seen.push((rect, clip));
         }
         assert!(
             (gaps[0] - gaps[1]).abs() < 1e-3,
-            "{direction:?}: edge margin on and off: {gaps:?}"
+            "{case}: edge margin on and off: {gaps:?} {seen:?}"
         );
     }
     Ok(())
@@ -1768,6 +1804,79 @@ fn a_frame_with_layers_keeps_them_at_the_corners() -> TestResult {
                 && (s.clip_rect.max - square.max).length() < 0.01
         });
         assert!(again, "the layers again in the corner {square:?}");
+    }
+    Ok(())
+}
+
+/// From right to left a table with `TableBuilder::edge_margin` off stands still from one pass to
+/// the next, shrunk to its columns or not, and where it does not shrink, its own right edge is the
+/// view's, its first column's cell sticking out beyond it by its margin, as the last column's at
+/// the left from left to right (it walked left by its two edge margins in every pass, found with
+/// review I should-fix 4).
+#[test]
+fn from_right_to_left_a_table_with_the_edge_margin_off_stands_still() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    use native_theme_egui::{NativeThemeUiExt as _, Role, RoleVariant};
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let settled = |shrink: bool, edge: bool| {
+        let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(Direction::Rtl)));
+        let mut passes = Vec::new();
+        let mut margin = 0.0;
+        for _ in 0..8 {
+            let mut titles = [egui::Rect::NOTHING; 2];
+            let _ = pass(&ctx, idle(), |ui| {
+                margin = ui
+                    .native_scope(Role::List, RoleVariant::Normal, |ui| {
+                        f32::from(ui.visuals().table.cell_margin.right)
+                    })
+                    .inner;
+                Table::new(ui).show(|builder, look| {
+                    let builder = builder.edge_margin(edge).auto_shrink(shrink);
+                    look.columns(builder, [tables::Column::initial(80.0); 2])
+                        .header(look.header_height(), |mut row| {
+                            look.each_col(&mut row, 2, |row, i| {
+                                let text = ["Name", "Size"].get(i).copied().unwrap_or_default();
+                                let rect = look.title(row, text, None).rect;
+                                if let Some(title) = titles.get_mut(i) {
+                                    *title = rect;
+                                }
+                            });
+                        })
+                        .body(|mut body| {
+                            let rows = look.body(&mut body);
+                            body.row(look.row_height(), |row| {
+                                let _ = rows.row(row, false, |row| {
+                                    look.each_col(row, 2, |row, _| {
+                                        row.col(|ui| {
+                                            ui.label("cell");
+                                        });
+                                    });
+                                });
+                            });
+                        });
+                });
+            });
+            passes.push(titles);
+        }
+        (passes, margin)
+    };
+    for shrink in [true, false] {
+        let (on, _) = settled(shrink, true);
+        let (off, margin) = settled(shrink, false);
+        for (edge, passes) in [(true, &on), (false, &off)] {
+            let rest = passes.get(3..).unwrap_or_default();
+            assert!(
+                rest.windows(2).all(|two| two[0] == two[1]),
+                "shrunk {shrink}, edge margin {edge}: {passes:?}"
+            );
+        }
+        if !shrink {
+            let (on, off) = (on.last().ok_or("a pass")?, off.last().ok_or("a pass")?);
+            assert!(
+                (off[0].right() - margin - on[0].right()).abs() < 1e-3,
+                "the right edge: {on:?} {off:?}, margin {margin}"
+            );
+        }
     }
     Ok(())
 }

@@ -571,7 +571,9 @@ fn show_themed<R>(
         let mut sizing = false;
         if let Some(mut sizes) = look.sizes.take() {
             if let Some(laid) = look.laid.take() {
-                span = Some(laid.span(column.width));
+                // the table's own width: with `TableBuilder::edge_margin` off the edge cells'
+                // margins stick out of it
+                span = Some(laid.span(column.width) - laid.out);
                 sizing = laid.sizing;
                 // the handles reach from the header's top to the last row's bottom, or the
                 // view's, as egui_extras' lines do
@@ -660,10 +662,16 @@ fn show_themed<R>(
         // the room the columns leave in the view, which the next pass lays them right of, less
         // where they overflow it, with a header or without; none known where neither the body
         // nor the header has a cell: the columns' width as the body lays them, else the header's
-        // as its cells were laid, both this pass's, and their right edge no further than the
-        // view's
+        // as its cells were laid less what they stick out of the table, both this pass's, and
+        // their right edge no further than the view's
         let mut first_over = None;
-        if let Some(wide) = span.or_else(|| look.header.get().map(|header| header.width())) {
+        let header_out = if look.sticks_out.get() > 0.0 {
+            ui.visuals().table.cell_margin.sum().x
+        } else {
+            0.0
+        };
+        let header_wide = look.header.get().map(|header| header.width() - header_out);
+        if let Some(wide) = span.or(header_wide) {
             let free =
                 ui.min_rect().right().min(room.right()) - look.bar.get() - room.left() - wide;
             if free.is_finite() {
@@ -1744,8 +1752,10 @@ impl Look {
 
     /// The sections, labels and arrows of this pass's titles ([`Look::paint_title`]), in the
     /// shapes they reserved, once the table is laid, `table` its own rectangle. The last title
-    /// laid, the rightmost, ends less what its cell sticks out of the table at the right, as
-    /// egui_extras trims the last column's fills (`StripLayout::add`), and its section takes the
+    /// laid, the rightmost, ends less what its cell sticks out of the table at the right, and the
+    /// leftmost begins no further left than the room inside the frame, as egui_extras trims the
+    /// edge columns' fills (`StripLayout::add`), their labels and arrows laid from there; the
+    /// rightmost's section takes the
     /// table's top right corner where its cell reaches the table's right edge. Each is cut to its
     /// cell and the line under it, as a cell's own painter would cut it to the cell
     /// (`StripLayout::cell`), and to the room inside the frame at the left and above, and at the
@@ -1773,7 +1783,11 @@ impl Look {
         );
         for (index, title) in titles.into_iter().enumerate() {
             let last = count.checked_sub(1) == Some(index);
-            let outer = title.outer;
+            let mut outer = title.outer;
+            // the leftmost cell sticks out of the room at the left as the last at the right
+            if title.leftmost {
+                outer.min.x = outer.min.x.max(self.inside.left());
+            }
             let end = if last {
                 outer.right() - self.sticks_out.get()
             } else {
