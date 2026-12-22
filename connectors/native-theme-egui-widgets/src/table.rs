@@ -621,10 +621,10 @@ fn show_themed<R>(
             header_rest(ui, r, header, look.bar.get(), inner);
         }
         // the room the columns leave in the view, which the next pass lays them right of, less
-        // where they overflow it, with a header or without; none known while neither the body nor
-        // the header's cells have answered in a pass yet
-        // the header's width the cells answered with is the last pass's: from right to left the
-        // columns' own of this pass, and their right edge no further than the view's
+        // where they overflow it, with a header or without; none known where neither the body
+        // nor the header has a cell: the columns' width as the body lays them, else the header's
+        // as its cells were laid, both this pass's, and their right edge no further than the
+        // view's
         let mut first_over = false;
         if let Some(wide) = span.or_else(|| look.header.get().map(|header| header.width())) {
             let free =
@@ -783,7 +783,7 @@ fn scroll_across(ui: &egui::Ui, by: f32) {
 /// separator before it.
 fn header_rest(ui: &egui::Ui, r: &ResolvedTheme, header: egui::Rect, bar: f32, radius: f32) {
     if !header.is_finite() {
-        // a header whose cells have answered in no pass yet
+        // a header laid in no rectangle
         return;
     }
     let table = ui.min_rect();
@@ -1481,6 +1481,7 @@ impl Look {
         let caller = self.caller;
         let theme = themed.theme();
         let width = self.title_width(text, sorted);
+        let mut outer = egui::Rect::NOTHING;
         let (_, response) = row.col(|ui| {
             let widgets = &mut ui.visuals_mut().widgets;
             (widgets.hovered.fg_stroke, widgets.active.fg_stroke) = caller;
@@ -1488,30 +1489,40 @@ impl Look {
             self.title_strokes
                 .borrow_mut()
                 .push((widgets.hovered.fg_stroke, widgets.active.fg_stroke));
+            let room = ui.max_rect() + ui.visuals().table.cell_margin;
             let height = ui.available_height();
             let _ = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
+            outer = room.union(ui.min_rect());
         });
         if let Some(r) = theme {
-            self.paint_title(r, themed, (&response, leftmost, first), text, sorted);
+            self.paint_title(
+                r,
+                themed,
+                (&response, outer),
+                (leftmost, first),
+                text,
+                sorted,
+            );
         }
         speak_title(&response, text, sorted);
         response
     }
 
-    /// The title's section, label and arrow, painted once its cell answered with `response`,
-    /// over the header's fill egui_extras paints as it adds the cell; and its line, but for the
-    /// `first` column's. A `leftmost` section takes the table's top left corner. From right to
-    /// left its label and arrow are the mirror image of their places from left to right, its
-    /// line at its right.
+    /// The title's section, label and arrow, painted once its cell answered with `response`, in
+    /// the cell's `outer` rectangle as this pass laid it (the response's is the last pass's, a
+    /// pass behind while the table moves), over the header's fill egui_extras paints as it adds
+    /// the cell; and its line, but for the `first` column's. A `leftmost` section takes the
+    /// table's top left corner. From right to left its label and arrow are the mirror image of
+    /// their places from left to right, its line at its right.
     fn paint_title(
         &self,
         r: &ResolvedTheme,
         themed: &Themed,
-        (response, leftmost, first): (&egui::Response, bool, bool),
+        (response, outer): (&egui::Response, egui::Rect),
+        (leftmost, first): (bool, bool),
         text: &str,
         sorted: Option<Sort>,
     ) {
-        let outer = response.rect;
         self.header
             .set(Some(self.header.get().map_or(outer, |h| h.union(outer))));
         let mut state = WidgetState::NONE;

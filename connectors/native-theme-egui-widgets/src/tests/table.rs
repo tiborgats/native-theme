@@ -2748,6 +2748,77 @@ fn a_title_scrolled_into_view_is_drawn() -> TestResult {
     Ok(())
 }
 
+/// A title is drawn where this pass lays its cell, not where the last pass laid it: while a
+/// column is dragged wider and while the horizontal `ScrollArea` the table stands in scrolls,
+/// the second title's label keeps its place beside the body cell below it in every pass, both
+/// ways (round G report: titles drawn from their responses lagged the body a pass).
+#[test]
+fn a_title_is_drawn_where_this_pass_lays_it() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let held = [tables::Column::initial(150.0).resizable(true); 2];
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let rtl = direction == Direction::Rtl;
+        let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+        let setup = Setup {
+            across: rtl,
+            ..Setup::default()
+        };
+        let lay =
+            |offset: Option<f32>, input| scrolled_in(&ctx, held, setup, (offset, 200.0), input);
+        // the label "Size" from the leading edge of the second column's body cell
+        let beside = |laid: &InView| -> Result<f32, String> {
+            let (_, text, _) = texts_drawn(&laid.out)
+                .into_iter()
+                .find(|(drawn, ..)| drawn == "Size")
+                .ok_or(format!("{direction:?}: Size is not drawn"))?;
+            let cell = laid.cells[1];
+            Ok(if rtl {
+                text.right() - cell.right()
+            } else {
+                text.left() - cell.left()
+            })
+        };
+        let mut laid = lay(None, idle());
+        for _ in 0..5 {
+            laid = lay(None, idle());
+        }
+        let at_rest = beside(&laid)?;
+        let mut seen = Vec::new();
+        // the first column dragged wider, which moves the second
+        let [first, second] = laid.titles;
+        let (line, by) = if rtl {
+            (first_handle(laid.titles), -5.0)
+        } else {
+            let x = 0.5 * (first.right() + second.left());
+            (egui::pos2(x, first.center().y), 5.0)
+        };
+        let _ = lay(None, moved(line));
+        seen.push(beside(&lay(None, pointer(line, true)))?);
+        for step in [1.0, 2.0, 3.0] {
+            seen.push(beside(&lay(
+                None,
+                moved(line + egui::vec2(by * step, 0.0)),
+            ))?);
+        }
+        seen.push(beside(&lay(
+            None,
+            pointer(line + egui::vec2(3.0 * by, 0.0), false),
+        ))?);
+        let [one, _] = lay(None, idle()).titles;
+        assert_eq!(one.width(), first.width() + 15.0, "{direction:?}: widened");
+        // the area scrolled a step further in each pass
+        for step in 0..5 {
+            seen.push(beside(&lay(Some(9.0 * step as f32), idle()))?);
+        }
+        assert!(
+            seen.iter().all(|gap| (gap - at_rest).abs() < 1e-3),
+            "{direction:?}: {seen:?}, at rest {at_rest}"
+        );
+    }
+    Ok(())
+}
+
 /// A table told it stands in a horizontal scroll area where it stands in none is laid as one not
 /// told so, overflowing its view at the left, and scrolls no scroll area laid after it (review F
 /// should-fix 3).
