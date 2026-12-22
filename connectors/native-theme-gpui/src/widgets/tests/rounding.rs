@@ -288,8 +288,9 @@ pub(super) mod baselines {
                 .child(content(window, cx))
                 .into_any_element()
         });
+        // As high as a tab 34 high 40 below the window's top.
         let handle = cx
-            .open_window(gpui::size(px(200.), px(60.)), move |_, cx| {
+            .open_window(gpui::size(px(200.), px(80.)), move |_, cx| {
                 cx.new(|_| Harness { build })
             })
             .expect("a headless window");
@@ -569,6 +570,163 @@ pub(super) mod baselines {
             |r| r.tab.label(WidgetState::NONE),
             |_, _| TabBar::new("t").child(Tab::new("L")).into_any_element(),
         ));
+    }
+
+    /// K259's baseline rows, measured (kde-measure/tab-label-rows,
+    /// `out_light_x{1,1.25,1.5,2}.txt`, the same for each of the three
+    /// tabs): at 7, 8, 9, 10, 10.5, 11, 12, 13.5 and 14 pt, at scales 1,
+    /// 1.25, 1.5 and 2 ([`SCALES`]), the device row of the label's baseline
+    /// with the tab's top at y 0, 37, 38, 39 and 40 of the window.
+    const K259: [(f32, [[f32; 5]; 4]); 9] = [
+        (
+            7.0,
+            [
+                [18., 55., 56., 57., 58.],
+                [23., 69., 71., 72., 73.],
+                [28., 83., 85., 86., 88.],
+                [37., 111., 113., 115., 117.],
+            ],
+        ),
+        (
+            8.0,
+            [
+                [19., 56., 57., 58., 59.],
+                [24., 70., 72., 73., 74.],
+                [29., 84., 86., 87., 89.],
+                [39., 113., 115., 117., 119.],
+            ],
+        ),
+        (
+            9.0,
+            [
+                [20., 57., 58., 59., 60.],
+                [25., 71., 72., 73., 75.],
+                [29., 85., 86., 88., 89.],
+                [39., 113., 115., 117., 119.],
+            ],
+        ),
+        (
+            10.0,
+            [
+                [20., 57., 58., 59., 60.],
+                [25., 71., 73., 74., 75.],
+                [30., 86., 87., 89., 90.],
+                [40., 114., 116., 118., 120.],
+            ],
+        ),
+        (
+            10.5,
+            [
+                [20., 57., 58., 59., 60.],
+                [26., 72., 73., 74., 76.],
+                [31., 86., 88., 89., 91.],
+                [41., 115., 117., 119., 121.],
+            ],
+        ),
+        (
+            11.0,
+            [
+                [21., 58., 59., 60., 61.],
+                [26., 72., 74., 75., 76.],
+                [31., 87., 88., 90., 91.],
+                [42., 116., 118., 120., 122.],
+            ],
+        ),
+        (
+            12.0,
+            [
+                [21., 58., 59., 60., 61.],
+                [27., 73., 74., 75., 77.],
+                [32., 87., 89., 90., 92.],
+                [42., 116., 118., 120., 122.],
+            ],
+        ),
+        (
+            13.5,
+            [
+                [23., 60., 61., 62., 63.],
+                [29., 75., 76., 77., 79.],
+                [34., 90., 91., 93., 94.],
+                [46., 120., 122., 124., 126.],
+            ],
+        ),
+        (
+            14.0,
+            [
+                [24., 61., 62., 63., 64.],
+                [30., 77., 78., 79., 80.],
+                [37., 92., 94., 95., 97.],
+                [49., 123., 125., 127., 129.],
+            ],
+        ),
+    ];
+
+    /// A tab bar of one tab whose top is `TOP` below the window's.
+    fn tab_at<const TOP: u8>(_: &mut Window, _: &mut App) -> AnyElement {
+        div()
+            .flex()
+            .flex_col()
+            .pt(px(f32::from(TOP)))
+            .child(TabBar::new("t").child(Tab::new("L")))
+            .into_any_element()
+    }
+
+    /// K259's baseline below the tab's top in logical pixels, (H + A - Ds) /
+    /// 2, at the points of [`K259`] (kde-measure/tab-label-rows, `table.txt`,
+    /// Qt's own metrics).
+    const K259_BELOW: [f32; 9] = [
+        18.492_188, 19.265_625, 19.648_438, 20.046_875, 20.429_688, 20.820_312, 21.203_125,
+        22.984_375, 24.367_188,
+    ];
+
+    /// K259: a kde-breeze tab's label stands on the device row Qt puts it on,
+    /// floor(D x (y + (H + A - Ds) / 2) + 1/2), y the tab's top in the window.
+    /// At 7 to 14 pt, scales 1, 1.25, 1.5 and 2 and the tab's top asked at y
+    /// 0, 37, 38, 39 and 40: the measured row where gpui lays the tab's top
+    /// there, D x y a whole device pixel, else the row of the rule at the top
+    /// gpui lays, D x y on the nearest device pixel, halves toward zero (see
+    /// `a_box_at_fractional_places_has_its_edges_on_device_pixels`); the rule
+    /// itself is checked to give each measured row at the top asked.
+    #[gpui::test]
+    fn a_tabs_label_stands_on_k259s_row(base: &mut TestAppContext) {
+        let tops: [(f32, Content); 5] = [
+            (0.0, tab_at::<0>),
+            (37.0, tab_at::<37>),
+            (38.0, tab_at::<38>),
+            (39.0, tab_at::<39>),
+            (40.0, tab_at::<40>),
+        ];
+        let rule = |top: f32, below: f32, scale: f32| (top + below * scale + 0.5).floor();
+        let mut off = Vec::new();
+        for ((points, rows), below) in K259.into_iter().zip(K259_BELOW) {
+            let r = breeze_at(points);
+            let colour = crate::to_hsla(r.tab.label(WidgetState::NONE).color);
+            for (at, (top, content)) in tops.into_iter().enumerate() {
+                let drawn = drawn(base, &r, colour, content);
+                for ((scale, (_, drawn)), rows) in SCALES.into_iter().zip(drawn).zip(rows) {
+                    let measured = rows.get(at).copied();
+                    let asked = top * scale;
+                    assert_eq!(
+                        Some(rule(asked, below, scale)),
+                        measured,
+                        "the rule at {points} pt, {scale}, top {top}"
+                    );
+                    let laid = (asked - 0.5).ceil();
+                    let row = if laid == asked {
+                        measured
+                    } else {
+                        Some(rule(laid, below, scale))
+                    };
+                    if row.is_none_or(|row| drawn != [row]) {
+                        off.push(format!(
+                            "{points} pt at {scale}, the tab's top {top}: row {drawn:?}, \
+                             {row:?} (measured {measured:?})"
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(off.is_empty(), "{off:#?}");
     }
 
     /// A drop-down's label stands on Qt's baseline (K188), also where the

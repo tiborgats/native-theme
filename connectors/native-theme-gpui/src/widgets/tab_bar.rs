@@ -1069,6 +1069,23 @@ impl RenderOnce for TabBar {
                 (left, margin_left),
             ]
             .map(|(line, margin)| px(f32::from(line) + f32::from(margin)));
+            // The room the label's line is centred in: the tab's least height
+            // inside its lines and the label's margins, and the line's own
+            // where that is more; told from the tab's top, whose device pixel
+            // is whole where the top padding is not (kde-more.md K252: 3.5 at
+            // 13.5 pt).
+            let held = {
+                let least = f32::from(look.min_height) - f32::from(room[0]) - f32::from(room[2]);
+                font.line()
+                    .map_or(least, |line| 2.0 * f32::from(room[0]) + least.max(line))
+            };
+            // Where the theme states the label's baseline, how far below the
+            // tab's top it stands (kde-more.md K259), and the tab's bounds
+            // the label reads it from.
+            let below_top = font
+                .centred
+                .map(|(line, baseline)| held.max(line) / 2.0 + baseline);
+            let edge_of = TabEdge::default();
             BaseTab::new(ix)
                 .relative()
                 .selected(is_selected)
@@ -1135,39 +1152,36 @@ impl RenderOnce for TabBar {
                         .border_color(transparent_black())
                     }
                 })
+                .when_some(
+                    below_top.is_some().then(|| edge_of.clone()),
+                    |tab, edge_of| {
+                        tab.child(outer_edge(top, bottom, move |b, _, _| edge_of.set(Some(b))))
+                    },
+                )
                 .child(
-                    // The room the label's line is centred in: the tab's
-                    // least height inside its lines and the label's margins,
-                    // and the line's own where that is more; told from the
-                    // tab's top, whose device pixel is whole where the top
-                    // padding is not (kde-more.md K252: 3.5 at 13.5 pt).
-                    font.centred_text(
-                        {
-                            let least = f32::from(look.min_height)
-                                - f32::from(room[0])
-                                - f32::from(room[2]);
-                            font.line()
-                                .map_or(least, |line| 2.0 * f32::from(room[0]) + least.max(line))
-                        },
-                        scale,
-                    )
-                    .mt(margins[0])
-                    .mr(margins[1])
-                    .mb(laid_bottom)
-                    .ml(margins[3])
-                    .when_some(natural_width, |label, width| {
-                        label.flex_none().w(px(width)).whitespace_nowrap()
-                    })
-                    .when_some(tab.selector.clone(), |label, selector| {
-                        label.debug_selector(move || format!("{selector}-label"))
-                    })
-                    .child(tab.label)
-                    .when(line.is_some(), |label| {
-                        label.relative().child(super::underline::text_box(
-                            label_box.clone(),
-                            TAB_FOCUS_UNDERLINE_SELECTOR,
-                        ))
-                    }),
+                    font.centred_text(held, scale)
+                        .mt(margins[0])
+                        .mr(margins[1])
+                        .mb(laid_bottom)
+                        .ml(margins[3])
+                        .when_some(natural_width, |label, width| {
+                            label.flex_none().w(px(width)).whitespace_nowrap()
+                        })
+                        .when_some(tab.selector.clone(), |label, selector| {
+                            label.debug_selector(move || format!("{selector}-label"))
+                        })
+                        .map(|label| match below_top {
+                            Some(below_top) => {
+                                label.child(OnQtRow::new(tab.label, edge_of, below_top))
+                            }
+                            None => label.child(tab.label),
+                        })
+                        .when(line.is_some(), |label| {
+                            label.relative().child(super::underline::text_box(
+                                label_box.clone(),
+                                TAB_FOCUS_UNDERLINE_SELECTOR,
+                            ))
+                        }),
                 )
                 .when_some(line, |tab, line| {
                     tab.child(line.centred_painter(label_box, [top, right, under, left], room))
@@ -1410,5 +1424,113 @@ fn keys_select(
         scroll.scroll_to_item(target);
         cx.notify(view);
         on_click(&target, window, cx);
+    }
+}
+
+/// A tab's outer bounds, recorded while the frame is laid out, before its
+/// label is.
+type TabEdge = Rc<Cell<Option<Bounds<Pixels>>>>;
+
+/// A tab's label whose baseline stands on the device row Qt puts it on
+/// (kde-more.md K259): floor(D x (y + `below_top`) + 1/2), y the tab's top in
+/// the window and D the scale, `below_top` half the room the line is centred
+/// in and the label's `centre_baseline`. gpui puts a glyph's origin on the
+/// nearest device row, halves up the page (gpui-pre 0.3.16 window.rs,
+/// `paint_glyph`; gpui-fast 0.1.23 fast/glyphs.rs, `quantize_axis`), its
+/// baseline where the line's ascent and descent centred in the line put it
+/// (text_system/line.rs, `paint_line`); the label is laid by the whole
+/// device pixels between the two rows.
+struct OnQtRow {
+    text: AnyElement,
+    shaped: gpui::TextLayout,
+    tab: TabEdge,
+    below_top: f32,
+}
+
+impl OnQtRow {
+    fn new(label: SharedString, tab: TabEdge, below_top: f32) -> Self {
+        let text = gpui::StyledText::new(label);
+        Self {
+            shaped: text.layout().clone(),
+            text: text.into_any_element(),
+            tab,
+            below_top,
+        }
+    }
+
+    /// The device rows from where gpui would put the baseline of the label,
+    /// laid in `bounds`, to Qt's row; `None` where nothing records the tab or
+    /// the label has no line.
+    fn shift(&self, bounds: Bounds<Pixels>, scale: f32) -> Option<f32> {
+        let tab = self.tab.get()?;
+        // Measured while the layout was computed, before any text is
+        // prepainted.
+        let line = self.shaped.line_layouts().first()?.clone();
+        let gpui::LineLayout {
+            ascent, descent, ..
+        } = *line.unwrapped_layout;
+        let [top, high, ascent, descent] =
+            [bounds.top(), self.shaped.line_height(), ascent, descent].map(f32::from);
+        let glyph = (top + (high - ascent - descent) / 2.0 + ascent) * scale;
+        let whole = glyph.floor();
+        let drawn = if glyph - whole > 0.5 {
+            whole + 1.0
+        } else {
+            whole
+        };
+        let qt = ((f32::from(tab.top()) + self.below_top) * scale + 0.5).floor();
+        Some(qt - drawn).filter(|rows| rows.is_finite() && *rows != 0.0)
+    }
+}
+
+impl gpui::Element for OnQtRow {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&gpui::GlobalElementId>,
+        _: Option<&gpui::InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (gpui::LayoutId, ()) {
+        (self.text.request_layout(window, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&gpui::GlobalElementId>,
+        _: Option<&gpui::InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let scale = window.scale_factor();
+        let rows = self.shift(bounds, scale).unwrap_or_default();
+        window.with_element_offset(point(px(0.), px(rows / scale)), |window| {
+            self.text.prepaint(window, cx);
+        });
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&gpui::GlobalElementId>,
+        _: Option<&gpui::InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.text.paint(window, cx);
     }
 }
