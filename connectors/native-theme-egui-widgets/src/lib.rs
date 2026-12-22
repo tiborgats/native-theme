@@ -60,6 +60,8 @@
 //!   `tab.label` stands on; egui centres a button's text line, not the font's ascent and
 //!   descent. [`tab::least_width`]: a text-only tab's least width, its label's natural width as
 //!   Qt sizes it in the tab's padding; egui's `Button` reads no least width from the style.
+//!   [`tab::label`]: its label at that natural width, where egui lays some texts a fraction of a
+//!   pixel wider.
 //! * `table::Table` (feature `tables`): egui_extras' table in the list's frame, with the
 //!   theme's titles, sort arrow, stripes and row highlights; egui_extras paints its rows'
 //!   fills in one look and its header in none of its states.
@@ -192,7 +194,7 @@ pub mod slider;
 pub mod spin_box; // Tier C: `SpinBox`
 pub mod spinner;
 pub mod switch;
-pub mod tab; // Tier W: `label_on_row`, `least_width`
+pub mod tab; // Tier W: `label_on_row`, `least_width`, `label`
 #[cfg(feature = "tables")]
 pub mod table;
 

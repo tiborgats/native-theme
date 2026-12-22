@@ -1,8 +1,10 @@
 //! [`label_on_row`]: a tab's label on the pixel row the theme's text stands on;
-//! [`least_width`]: the width a text-only tab takes.
+//! [`least_width`]: the width a text-only tab takes; [`label`]: its label, at its natural width.
+
+use std::sync::Arc;
 
 use native_theme_egui::ThemeAtlas;
-use native_theme_egui::egui;
+use native_theme_egui::egui::{self, AtomExt as _};
 use native_theme_egui::native_theme::WidgetState;
 
 use crate::{scope, text};
@@ -15,24 +17,51 @@ use crate::{scope, text};
 /// (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K257: max(80, W + 16) under kde-breeze).
 /// Call it in the tab's scope, whose padding and font it reads; egui lays `label` in the
 /// button's font unless it states its own. Every `&` of the label counts as egui draws it, not as
-/// a Qt mnemonic. Where egui lays the label wider than that, by a fraction of a pixel, the tab
-/// is egui's width, as its `Button` is never narrower than its text. `None` where no 0.8.0 theme
-/// is installed: the tab is egui's own.
+/// a Qt mnemonic. Show the label through [`label`], so that the tab is no wider where egui lays
+/// the text a fraction of a pixel wider than its natural width. `None` where no 0.8.0 theme is
+/// installed: the tab is egui's own.
 pub fn least_width(ui: &egui::Ui, label: impl Into<egui::WidgetText>) -> Option<f32> {
     let atlas = ThemeAtlas::from_ctx(ui.ctx())?;
-    let least = (atlas.resolved(ui.ctx()))
-        .and_then(|r| r.tab.tab(WidgetState::NONE).min_size[0])
-        .and_then(scope::length);
-    let galley = label.into().into_galley(
+    let r = atlas.resolved(ui.ctx())?;
+    let least = (r.tab.tab(WidgetState::NONE).min_size[0]).and_then(scope::length);
+    let (galley, natural) = natural(ui, label.into());
+    let margin = scope::button_margin(ui.style(), &ui.visuals().widgets.inactive);
+    let wide = natural.unwrap_or(galley.size().x) + margin.sum().x;
+    Some(least.map_or(wide, |least| least.max(wide)))
+}
+
+/// A text-only tab's label, `label` as the atom of an `egui::Button` in the connector's
+/// `Role::Tab` scope, given its natural width as Qt sizes a label
+/// (`native_theme_egui::fonts::natural_width`, `docs/todo_v0.8.3_correct-values-facts/kde-more.md`
+/// K257), so that the tab is [`least_width`] wide: egui lays some texts a fraction of a pixel
+/// wider than that, which would widen the tab and move every tab after it off the pixel grid; the
+/// text stands in the middle of the atom and runs that fraction into the padding. Call it in the
+/// tab's scope, as [`least_width`]. `label` as it is, egui's own width, where no 0.8.0 theme is
+/// installed or the rule does not reach the label's face or text.
+pub fn label(ui: &egui::Ui, label: impl Into<egui::WidgetText>) -> egui::Atom<'static> {
+    let label = label.into();
+    let themed =
+        ThemeAtlas::from_ctx(ui.ctx()).is_some_and(|atlas| atlas.resolved(ui.ctx()).is_some());
+    if !themed {
+        return label.into();
+    }
+    match natural(ui, label.clone()) {
+        (galley, Some(natural)) => label.atom_size(egui::vec2(natural, galley.size().y)),
+        (_, None) => label.into(),
+    }
+}
+
+/// `label` laid in one line as an `egui::Button` lays it in `ui`, and its natural width as Qt
+/// sizes a label (`text::natural_width`), `None` where that rule does not reach its face or text.
+fn natural(ui: &egui::Ui, label: egui::WidgetText) -> (Arc<egui::Galley>, Option<f32>) {
+    let galley = label.into_galley(
         ui,
         Some(egui::TextWrapMode::Extend),
         f32::INFINITY,
         text::button_font(ui.style()),
     );
     let natural = text::natural_width(ui.ctx(), &galley);
-    let margin = scope::button_margin(ui.style(), &ui.visuals().widgets.inactive);
-    let wide = natural.unwrap_or(galley.size().x) + margin.sum().x;
-    Some(least.map_or(wide, |least| least.max(wide)))
+    (galley, natural)
 }
 
 /// What `add` adds to `ui`, a tab, an `egui::Button` in the connector's `Role::Tab` scope as an

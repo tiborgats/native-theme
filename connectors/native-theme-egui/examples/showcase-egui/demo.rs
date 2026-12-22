@@ -3104,7 +3104,8 @@ fn step_tab(ui: &egui::Ui, tab: &egui::Response, index: usize) -> Option<usize> 
 /// least width and its label's natural width in its padding wide
 /// (`native_theme_egui_widgets::tab::least_width`, kde-more.md K257; [`TabLook::min_width`]
 /// without a 0.8.0 theme), which egui's `Button` never reads from the style (connector spec
-/// §5.3, T18(a)), on a strip in `tab.bar(NONE).fill`, the tabs the scope's `item_spacing.x`
+/// §5.3, T18(a)), its label at that natural width (`native_theme_egui_widgets::tab::label`),
+/// on a strip in `tab.bar(NONE).fill`, the tabs the scope's `item_spacing.x`
 /// apart (`tab.item_gap` where stated). `tab.tab(SELECTED).stroke` is the selected tab's (docs/platform-facts.md §2.11: KDE
 /// strokes the selected tab only, an unselected one with no pen; WinUI's selected tab alone has
 /// a border), so an unselected tab's stroke is set per call to the scope's width in no colour,
@@ -3204,6 +3205,7 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                         // its label's natural width in the tab's padding, at least the tab's
                         // least width (kde-more.md K257)
                         let least = native_theme_egui_widgets::tab::least_width(ui, words.clone());
+                        let words = native_theme_egui_widgets::tab::label(ui, words);
                         let button = egui::Button::new(words)
                             .sense(sense)
                             .selected(selected)

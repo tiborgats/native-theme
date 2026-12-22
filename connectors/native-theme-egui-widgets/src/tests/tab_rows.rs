@@ -6,7 +6,7 @@ use super::*;
 use native_theme_egui::native_theme::WidgetState;
 
 use super::rows::{breeze, row_of};
-use crate::tab::{label_on_row, least_width};
+use crate::tab::{label, label_on_row, least_width};
 
 /// The scales K259 measured at.
 const SCALES: [f32; 4] = [1.0, 1.25, 1.5, 2.0];
@@ -214,13 +214,12 @@ fn a_tabs_label_stands_on_qts_row() -> TestResult {
     Ok(())
 }
 
-/// A text-only tab, egui's `Button` in the `Role::Tab` scope at least [`least_width`] wide,
-/// under kde-breeze at 7, 10 and 14 pt (the sizes K257 measured) and scales 1, 1.25 and 2,
-/// selected or not, is max(80, W + 16) wide: Breeze's least tab width, and its label's natural
-/// width W as Qt sizes it (`native_theme_egui::fonts::natural_width`, K257), not egui's laid
-/// width, in its padding of 8 a side (no line at rest). An `&` counts as egui draws it. Where
-/// egui lays the label wider than W, by a fraction of a pixel, the tab is egui's: its `Button`
-/// is never narrower than its text.
+/// A text-only tab, egui's `Button` of [`label`] in the `Role::Tab` scope at least
+/// [`least_width`] wide, under kde-breeze at 7, 10 and 14 pt (the sizes K257 measured) and scales
+/// 1, 1.25 and 2, selected or not, is max(80, W + 16) wide: Breeze's least tab width, and its
+/// label's natural width W as Qt sizes it (`native_theme_egui::fonts::natural_width`, K257), not
+/// egui's laid width, in its padding of 8 a side (no line at rest), where egui lays the label a
+/// fraction of a pixel wider than W too. An `&` counts as egui draws it.
 #[test]
 fn a_text_tab_is_its_labels_natural_width_and_padding_wide() -> TestResult {
     let labels = ["One", "Second", "tOsmK oqL19l; 7FEiKő", "Save & Close"];
@@ -242,7 +241,7 @@ fn a_text_tab_is_its_labels_natural_width_and_padding_wide() -> TestResult {
                         ui.native_scope(Role::Tab, RoleVariant::Normal, |ui| {
                             ui.horizontal(|ui| {
                                 let wide = least_width(ui, words).unwrap_or_default();
-                                let button = egui::Button::new(words)
+                                let button = egui::Button::new(label(ui, words))
                                     .selected(selected)
                                     .min_size(egui::vec2(wide, 0.0));
                                 ui.add(button)
@@ -269,8 +268,8 @@ fn a_text_tab_is_its_labels_natural_width_and_padding_wide() -> TestResult {
                         .ok_or_else(|| format!("{words:?}: no natural width"))?;
                     let laid = text.galley.size().x;
                     unlike_eguis += usize::from((natural - laid).abs() > 0.01);
-                    wider += usize::from(laid > natural);
-                    let want = min_width.max(natural.max(laid) + sides);
+                    let want = min_width.max(natural + sides);
+                    wider += usize::from(want > min_width && laid > natural + 0.001);
                     if want == min_width {
                         least += 1;
                     } else {
@@ -293,9 +292,6 @@ fn a_text_tab_is_its_labels_natural_width_and_padding_wide() -> TestResult {
         unlike_eguis > 0,
         "the natural width is egui's own all along"
     );
-    assert!(
-        wider < unlike_eguis,
-        "egui's laid width wins wherever they differ: {wider}"
-    );
+    assert!(wider > 0, "egui lays no label wider than W in a padded tab");
     Ok(())
 }
