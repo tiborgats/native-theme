@@ -239,6 +239,54 @@ fn an_edited_text_stays_at_the_left() -> TestResult {
     Ok(())
 }
 
+/// From right to left a drop-down's text and arrow stand each as far from
+/// the other edge: the arrow to the pixel, the text's outer edge within one
+/// (its letters' edges fall on other shares of a pixel).
+#[test]
+fn a_drop_downs_text_and_arrow_are_mirrored() -> TestResult {
+    // The inked runs of columns inside the field's line, `(first, last)`
+    // from the field's left edge, a gap of at least 4 ending a run.
+    let runs = |direction| -> Result<(Vec<(u32, u32)>, u32), Box<dyn std::error::Error>> {
+        let r = theme(Preset::KdeBreeze, direction);
+        let drop_down = DropDown::new(&r, WORDS, WORDS.first(), |_| ())?.width(200.0);
+        let mut window = Window::new(framed(drop_down, None), SIZE)?;
+        let area = field(&window).ok_or("no field")?;
+        let pixels = shot(&mut window);
+        let at = |x: u32, y: u32| {
+            super::drop_down::tests::px(&pixels, area.x + x as f32, area.y + y as f32)
+        };
+        let ground = at(area.width as u32 / 2, area.height as u32 / 2);
+        let inked = |x: u32| (6..area.height as u32 - 6).any(|y| at(x, y) != ground);
+        let mut runs: Vec<(u32, u32)> = Vec::new();
+        for x in (3..area.width as u32 - 3).filter(|&x| inked(x)) {
+            match runs.last_mut() {
+                Some((_, last)) if x < *last + 4 => *last = x,
+                _ => runs.push((x, x)),
+            }
+        }
+        Ok((runs, area.width as u32 - 1))
+    };
+    let (ltr, edge) = runs(Direction::Ltr)?;
+    let (rtl, _) = runs(Direction::Rtl)?;
+    let (Some(&text), Some(&arrow)) = (ltr.first(), ltr.last()) else {
+        return Err(format!("no text and arrow from left to right: {ltr:?}").into());
+    };
+    let (Some(&turned_arrow), Some(&turned_text)) = (rtl.first(), rtl.last()) else {
+        return Err(format!("no text and arrow from right to left: {rtl:?}").into());
+    };
+    assert!(ltr.len() >= 2 && rtl.len() >= 2, "{ltr:?}, {rtl:?}");
+    assert_eq!(
+        turned_arrow,
+        (edge - arrow.1, edge - arrow.0),
+        "the arrow: {ltr:?}, {rtl:?}"
+    );
+    assert!(
+        (edge - text.0).abs_diff(turned_text.1) <= 1,
+        "the text: {ltr:?}, {rtl:?}"
+    );
+    Ok(())
+}
+
 /// From right to left a slider's Right key lowers and Left raises; Up and
 /// Down do as ever, and so does Right on a vertical slider.
 #[test]
