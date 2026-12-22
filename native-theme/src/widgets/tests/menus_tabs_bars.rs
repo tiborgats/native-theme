@@ -167,6 +167,7 @@ fn sidebar_getters_evaluate_their_rule_sets() {
         assert_eq!(sidebar.item_label(query), item_label.eval(&query));
         assert_eq!(sidebar.item_icon(query), item_icon.eval(&query));
         assert_eq!(sidebar.section_header(query), section_header.eval(&query));
+        assert_eq!(sidebar.item_focus(query), PartStyle::default());
         assert_eq!(
             sidebar.parts(query),
             SidebarParts {

@@ -828,6 +828,7 @@ fn ruled(
         ("sidebar", "item_label") => style(theme.sidebar.item_label(q.style()?)),
         ("sidebar", "item_icon") => style(theme.sidebar.item_icon(q.style()?)),
         ("sidebar", "section_header") => style(theme.sidebar.section_header(q.style()?)),
+        ("sidebar", "item_focus") => style(theme.sidebar.item_focus(q.style()?)),
         ("toolbar", "bar") => style(theme.toolbar.bar(q.style()?)),
         ("toolbar", "button") => style(theme.toolbar.button(q.style()?)),
         ("toolbar", "button_label") => style(theme.toolbar.button_label(q.style()?)),

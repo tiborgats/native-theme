@@ -431,6 +431,7 @@ pub fn ruled_style(
         ("sidebar", "item_label") => Styled::Text(theme.sidebar.item_label(q.style()?)),
         ("sidebar", "item_icon") => Styled::Icon(theme.sidebar.item_icon(q.style()?)),
         ("sidebar", "section_header") => Styled::Text(theme.sidebar.section_header(q.style()?)),
+        ("sidebar", "item_focus") => Styled::Part(theme.sidebar.item_focus(q.style()?)),
         ("toolbar", "bar") => Styled::Part(theme.toolbar.bar(q.style()?)),
         ("toolbar", "button") => Styled::Part(theme.toolbar.button(q.style()?)),
         ("toolbar", "button_label") => Styled::Text(theme.toolbar.button_label(q.style()?)),

@@ -1398,7 +1398,7 @@ ruled_widget! {
     }
     SidebarWidget {
         origin, item_gap, width, icon_inset, icon_text_gap, icon_room;
-        container, item, item_label, item_icon, section_header
+        container, item, item_label, item_icon, section_header, item_focus
     }
     ToolbarWidget {
         origin, item_gap, button_takes_focus, button_label_spaces;
