@@ -296,6 +296,9 @@ struct PartedOptions {
     header_row_height: Option<Pixels>,
     borderless: bool,
     boxed_head: bool,
+    /// Where given, the weight each header's text is laid in, as a probe in
+    /// it reads it.
+    head_weights: Option<Rc<RefCell<Vec<gpui::FontWeight>>>>,
 }
 
 /// A table of three rows of two columns 120 wide drawn through
@@ -335,6 +338,15 @@ impl TableDelegate for Parted {
                 col_ix,
                 div()
                     .children(o.boxed_head.then(|| div().size(px(6.)).bg(gpui::red())))
+                    .children(o.head_weights.clone().map(|seen| {
+                        gpui::canvas(
+                            move |_, window, _| {
+                                seen.borrow_mut().push(window.text_style().font_weight);
+                            },
+                            |_, _, _, _| {},
+                        )
+                        .size(px(1.))
+                    }))
                     .child(format!("Column {col_ix}")),
             )
             .sorted(o.sorted.filter(|_| col_ix == 0))
@@ -1254,6 +1266,40 @@ fn a_selected_columns_title_is_bold(base: &mut TestAppContext) {
                 "{head}, selected {selected}: bold {glyphs:?}"
             );
         }
+    }
+}
+
+/// K248 on either engine: a section that holds a selected cell lays its
+/// title in `list.header_label(SELECTED)`'s weight, bold under kde-breeze;
+/// one that holds none in the weight at rest.
+#[gpui::test]
+fn a_selected_columns_title_is_laid_bold(cx: &mut TestAppContext) {
+    use native_theme::WidgetState;
+    for selected in [true, false] {
+        let seen: Rc<RefCell<Vec<gpui::FontWeight>>> = Rc::default();
+        let options = PartedOptions {
+            selected_head: selected,
+            head_weights: Some(seen.clone()),
+            ..PartedOptions::default()
+        };
+        let mut app = cx.clone();
+        let (r, cx) = parted_window(&mut app, |_| {}, options);
+        let weight = |state: WidgetState| {
+            gpui::FontWeight(f32::from(r.list.header_label(table_query(state)).weight))
+        };
+        let (bold, rest) = (weight(WidgetState::SELECTED), weight(WidgetState::NONE));
+        assert!(
+            bold.0 >= 700.0 && rest.0 < 700.0,
+            "precondition: kde-breeze's selected title is bold, the title at rest not (K248)"
+        );
+        seen.borrow_mut().clear();
+        redraw(cx);
+        let laid = seen.borrow().clone();
+        let want = if selected { bold } else { rest };
+        assert!(
+            laid.len() >= PARTED_HEADS.len() && laid.iter().all(|w| *w == want),
+            "selected {selected}: {laid:?}, not {want:?}"
+        );
     }
 }
 

@@ -945,8 +945,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   gpui-component draws, and what an application puts into a `Link` or a
   `ListRow` itself, is laid by GPUI at one line height, without the gap.
   A text area (`TextField::area`) lays its lines at `text_area.text`'s line
-  height, but a `line_gap` below 0 between the wrapped lines of one
-  paragraph (KDE's, under a face with a negative leading) is not drawn:
+  height, but a `line_gap` other than 0 between the wrapped lines of one
+  paragraph (KDE's below 0, under a face with a negative leading) is not drawn:
   gpui-base lays every line of its editor one line height below the one
   before, wrapped or not, and has no setting for the space between them.
 - **Strokes, corners, fills:** GPUI paints a border over the fill inside its
