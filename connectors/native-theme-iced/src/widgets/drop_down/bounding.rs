@@ -220,9 +220,9 @@ pub(crate) fn natural_width<P: text::Paragraph + 'static>(
     scale: f32,
 ) -> Option<f32> {
     let line = Line::of(paragraph)?;
-    let width =
-        line.face
-            .qt_natural_width(line.size, scale, line.glyphs, line.ends_in_white_space)?;
+    let width = line
+        .face
+        .qt_natural_width(line.size, scale, line.glyphs, line.last)?;
     u16::try_from(width).ok().map(f32::from)
 }
 
@@ -313,9 +313,11 @@ struct Line {
     face: Face,
     glyphs: Vec<ShapedGlyph>,
     size: f32,
-    /// Whether the line's last character is white space, after which Qt
-    /// adds no overhang.
-    ends_in_white_space: bool,
+    /// The end of the line as Qt reads it for its overhang
+    /// ([`native_theme::fonts::qt_text_end`] of the text as drawn): its last
+    /// character, `None` where it joins the one before or the line is
+    /// empty.
+    last: Option<char>,
 }
 
 impl Line {
@@ -395,9 +397,7 @@ impl Line {
             face,
             glyphs,
             size: buffer.metrics().font_size,
-            // Rust's white space until the core states Qt's
-            // (`fonts::qt_is_space`, core round 9).
-            ends_in_white_space: text.chars().next_back().is_some_and(char::is_whitespace),
+            last: native_theme::fonts::qt_text_end(text),
         })
     }
 }
@@ -505,7 +505,9 @@ mod tests {
 
     /// K260: a text is shaped in the language KDE's Qt hands its shaper,
     /// read from the locale: under `LC_ALL=sr_RS.UTF-8`, with no
-    /// `LANGUAGE`, [`shape`] gives б (U+0431) Noto Sans's Serbian form, not
+    /// `LANGUAGE`, Qt's `sr` (as Qt 6.12.1 gives it,
+    /// `tests/fixtures/qt-shaping-language.txt` of the core), [`shape`]
+    /// gives б (U+0431) Noto Sans's Serbian form, not
     /// its general one. The language is read once a process, so the test
     /// runs itself again in a child process under that locale; skipped
     /// where the face is not static Noto Sans Regular.
@@ -517,7 +519,7 @@ mod tests {
         }
         if std::env::var_os(SERBIAN_CHILD).is_some() {
             let language = native_theme::fonts::qt_shaping_language();
-            assert_eq!(language.split('-').next(), Some("sr"), "{language}");
+            assert_eq!(language, "sr");
             let font = noto_sans_font()?;
             let shaped = shape(&font, &[], "\u{431}").ok_or("not shaped")?;
             let local = be_in(&font, "sr")?;
@@ -579,6 +581,25 @@ mod tests {
             .get_font(glyph.0, glyph.1)
             .ok_or("no font")?;
         Ok(font)
+    }
+
+    /// K263: a label's natural width reads the end of its text as Qt does
+    /// (`fonts::qt_text_end`): a text ending in a combining mark, whose
+    /// cluster starts before it, is read but refused by the core, where the
+    /// same text without it is measured; a no-break space, which Qt does
+    /// not count as white space, is the end handed on.
+    #[test]
+    fn a_labels_end_is_read_as_qt_reads_it() -> Result<(), Box<dyn std::error::Error>> {
+        let (plain, _) = noto_sans("Echo")?;
+        let (marked, _) = noto_sans("Echo\u{301}")?;
+        let (no_break, _) = noto_sans("Echo\u{a0}")?;
+        assert!(natural_width(&plain, 1.0).is_some(), "Echo measured");
+        let line = Line::of(&marked).ok_or("the marked line not read")?;
+        assert_eq!(line.last, None, "a mark at the end");
+        assert_eq!(natural_width(&marked, 1.0), None, "a mark at the end");
+        let line = Line::of(&no_break).ok_or("the no-break line not read")?;
+        assert_eq!(line.last, Some('\u{a0}'), "a no-break space at the end");
+        Ok(())
     }
 
     /// A label's natural width and space are kept while its text, size,
