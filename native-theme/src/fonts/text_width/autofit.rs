@@ -27,6 +27,8 @@
 //! is FreeType's with HarfBuzz present, which it looks for at run time: without it no
 //! substitution files a glyph, and the glyphs no character files are CJK's.
 
+use std::sync::OnceLock;
+
 use ttf_parser::{Face, Tag};
 
 use super::gsub::{Gsub, u16_at, u32_at};
@@ -209,38 +211,35 @@ const WINDOWS_UCS_4: u16 = 10;
 
 /// The auto-hinter's filing of a face's glyphs.
 #[derive(Debug)]
-pub(super) struct Coverage<'a> {
+pub(super) struct Coverage {
     /// The style a character files each glyph under (by the face's Unicode charmap), `None` for
     /// one no character files; empty where the face has no Unicode charmap this can read.
     characters: Vec<Option<u8>>,
-    /// The face's `GSUB` table.
-    gsub: Option<&'a [u8]>,
     /// The glyphs no character files that the closures file under a Latin style for certain,
     /// found when first asked.
-    closures: Option<Vec<bool>>,
+    closures: OnceLock<Vec<bool>>,
 }
 
-impl<'a> Coverage<'a> {
-    /// The filing of `face`'s glyphs.
-    pub(super) fn new(face: &Face<'a>) -> Self {
+impl Coverage {
+    /// The filing of `face`'s glyphs by their characters; the closures' wait for [`Self::latin`].
+    pub(super) fn new(face: &Face<'_>) -> Self {
         let count = face.number_of_glyphs();
         Self {
             characters: characters(face, count).unwrap_or_default(),
-            gsub: face.raw_face().table(Tag::from_bytes(b"GSUB")),
-            closures: None,
+            closures: OnceLock::new(),
         }
     }
 
     /// Whether the auto-hinter files `glyph` under a style of the Latin writing system for
-    /// certain.
-    pub(super) fn latin(&mut self, glyph: u16) -> bool {
+    /// certain; `gsub` is the face's `GSUB` table.
+    pub(super) fn latin(&self, glyph: u16, gsub: Option<&[u8]>) -> bool {
         match self.characters.get(usize::from(glyph)) {
             None => false,
             Some(Some(style)) => latin_style(*style),
             Some(None) => {
                 let closures = self
                     .closures
-                    .get_or_insert_with(|| closures(&self.characters, self.gsub));
+                    .get_or_init(|| closures(&self.characters, gsub));
                 closures.get(usize::from(glyph)) == Some(&true)
             }
         }
@@ -492,11 +491,16 @@ mod tests {
         assert_eq!(characters[glyph('ж')], Some(22));
         assert_eq!(characters[glyph('→')], None);
         assert_eq!(characters[0], None);
-        let mut coverage = Coverage::new(&face);
-        assert!(coverage.latin(face.glyph_index('A').unwrap().0));
-        assert!(!coverage.latin(face.glyph_index('→').unwrap().0));
-        assert!(!coverage.latin(0));
-        assert!(!coverage.latin(1485));
+        let coverage = Coverage::new(&face);
+        let gsub = face.raw_face().table(Tag::from_bytes(b"GSUB"));
+        let latin = |c: char| {
+            face.glyph_index(c)
+                .map(|glyph| coverage.latin(glyph.0, gsub))
+        };
+        assert_eq!(latin('A'), Some(true));
+        assert_eq!(latin('→'), Some(false));
+        assert!(!coverage.latin(0, gsub));
+        assert!(!coverage.latin(1485, gsub));
     }
 
     /// Glyphs 1 and 11 of Latin characters, 3 of a CJK one; under `latn`, 1 to 2 and 7, 1 to 6
