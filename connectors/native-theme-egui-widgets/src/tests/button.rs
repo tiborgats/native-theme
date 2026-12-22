@@ -1281,18 +1281,27 @@ fn a_wrapping_row_wraps_before_a_button() {
 /// each rounded to a whole point, its label in the middle (kde-more.md K258: an auto-raised
 /// `QToolButton` is W + 2s + 12 wide, s 2 at 7 pt, 3 at 10 pt, 5 at 14 pt): its frame, inside
 /// its margin of 1 a side, is the label, that room and its resting line and padding, 5 a side,
-/// at 7, 10 and 14 pt and scales 1, 1.25 and 2, for K258's three labels and one with an `&`,
+/// at 7, 10 and 14 pt, and with the label patched to 10.5 px, at scales 1, 1.25 and 2, for
+/// K258's three labels and one with an `&`,
 /// which counts as egui draws it. W is the label's natural width as Qt sizes it
 /// (`native_theme_egui::fonts::natural_width`, K257), not egui's laid width, which differs from
-/// it in some; the space is egui's own advance of its face's space, rounded, Qt's at 7 and 10 pt
-/// and a point less at 14 pt (egui's face is not Noto Sans here).
+/// it in some; the space is its advance as Qt gives it (`native_theme_egui::fonts::space_advance`,
+/// K258), not egui's own advance rounded, which differs from it at some sizes.
 #[test]
 fn a_text_only_tool_button_keeps_two_spaces_beside_its_label() -> TestResult {
     let labels = ["First", "Second", "tOsmK oqL19l; 7FEiKő", "Save & Close"];
     let mut wrong = Vec::new();
-    let (mut as_qts, mut unlike_eguis) = (0, 0);
-    for (points, qts) in [(7.0, 2.0), (10.0, 3.0), (14.0, 5.0)] {
-        let theme = super::rows::breeze(points);
+    let (mut unlike_spaces, mut unlike_eguis) = (0, 0);
+    // K258's sizes, and a tool button label of 10.5 pixels, where egui's own advance of its
+    // face's space, rounded, is 2 and Qt's, at the pixel size Qt takes, 3
+    let sizes = [(7.0, None), (10.0, None), (14.0, None), (10.0, Some(10.5))];
+    for (points, own) in sizes {
+        let mut theme = super::rows::breeze(points);
+        if let Some(own) = own {
+            use native_theme_egui::native_theme::{TextPatch, ThemePatch, ToolbarRule};
+            let label = ToolbarRule::new().button_label(TextPatch::new().size_px(own));
+            theme = theme.with_patch(ThemePatch::new().toolbar(label));
+        }
         let r = light(&theme);
         let spaces = r.toolbar.button_label_spaces.ok_or("no room stated")?;
         let part = r.toolbar.button(S::NONE);
@@ -1313,9 +1322,11 @@ fn a_text_only_tool_button_keeps_two_spaces_beside_its_label() -> TestResult {
                     .map(|section| section.format.font_id.clone())
                     .ok_or("no section")?;
                 let ctx = ctx.ok_or("no pass")?;
-                let advance = ctx.fonts_mut(|f| f.glyph_width(&font, ' '));
-                let space = (advance + 0.5).floor();
-                as_qts += usize::from(space == qts);
+                let space = ctx
+                    .fonts(|f| native_theme_egui::fonts::space_advance(f.definitions(), &font))
+                    .ok_or_else(|| format!("{points} pt: no space advance"))?;
+                let eguis = ctx.fonts_mut(|f| f.glyph_width(&font, ' '));
+                unlike_spaces += usize::from((eguis + 0.5).floor() != space);
                 let label = text.galley.size().x;
                 let shown = words.replace('&', "&&");
                 let natural = ctx
@@ -1343,7 +1354,7 @@ fn a_text_only_tool_button_keeps_two_spaces_beside_its_label() -> TestResult {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    assert!(as_qts > 0, "egui's space is Qt's at no size");
+    assert!(unlike_spaces > 0, "the space is egui's own all along");
     assert!(
         unlike_eguis > 0,
         "the natural width is egui's own all along"

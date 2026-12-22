@@ -6760,7 +6760,7 @@ sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "toolbar" 
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: the room a text-only tool button keeps beside its label, in advances of the space (kde-more.md K258)"
 sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: button::Button (ButtonKind::Tool, label_spaces, spaced_width): a text-only tool button at least its label's natural width (native_theme_egui::fonts::natural_width, K257), egui's own advance of the space rounded times it, and its frame margin wide; egui's Button is its content and padding"
+upstream = "native-theme-egui-widgets: button::Button (ButtonKind::Tool, label_spaces, spaced_width): a text-only tool button at least its label's natural width (native_theme_egui::fonts::natural_width, K257), the space's advance as Qt gives it (native_theme_egui::fonts::space_advance; egui's own, rounded, where that rule does not reach the face) times it, and its frame margin wide; egui's Button is its content and padding"
 
 ["toolbar.button_takes_focus"]
 verdict  = "unmappable"

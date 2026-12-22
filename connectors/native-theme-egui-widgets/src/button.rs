@@ -77,8 +77,10 @@ pub enum ButtonKind {
 /// `button.even_label_box`, the box round all lines of a text is even each way, but in a tool
 /// button and a [`Self::small`] one. A tool button that shows a text alone keeps
 /// `toolbar.button_label_spaces` advances of its font's space beside it, each rounded to a whole
-/// point, its label in the middle (kde-more.md K258: Qt's `QToolButton` adds two); egui's own
-/// advance of the space, and its label's width as egui lays it.
+/// point, its label in the middle (kde-more.md K258: Qt's `QToolButton` adds two); the label's
+/// natural width and the space's advance as Qt gives them in its face
+/// (`native_theme_egui::fonts::natural_width`, `native_theme_egui::fonts::space_advance`), and
+/// egui's own where those rules do not reach the face.
 ///
 /// A disabled button opens the role's `Disabled` scope and is faded by egui, the crate's default
 /// (see *Disabled* in the crate's documentation).
@@ -223,9 +225,10 @@ pub(crate) fn label_spaces(r: &NtResolvedTheme) -> Result<Option<f32>, &'static 
 /// adds two to a text-only label): egui's frame margin, each text at its natural width as Qt
 /// sizes a label (`native_theme_egui::fonts::natural_width`, K257; as egui lays it where that
 /// rule does not reach its face or text) and the gaps between them, and that room. `None` where
-/// `atoms` is no text alone, an icon among them or no text at all. The space's advance is egui's
-/// own of the text's face, which the model allows a connector without that face's reading
-/// (`ToolbarWidget::button_label_spaces`).
+/// `atoms` is no text alone, an icon among them or no text at all. The space's advance is Qt's in
+/// the text's face (`native_theme_egui::fonts::space_advance`, K258), and egui's own, rounded,
+/// where that rule does not reach the face, as the model allows a connector without that face's
+/// reading (`ToolbarWidget::button_label_spaces`).
 fn spaced_width(ui: &egui::Ui, atoms: &egui::Atoms<'_>, spaces: f32) -> Option<f32> {
     let pictured = atoms
         .iter()
@@ -259,8 +262,13 @@ fn spaced_width(ui: &egui::Ui, atoms: &egui::Atoms<'_>, spaces: f32) -> Option<f
         };
         wide += natural.unwrap_or(sized.size.x);
     }
-    let space = ui.fonts_mut(|fonts| fonts.glyph_width(&spaced.unwrap_or(font), ' '));
-    Some(wide + spaces * (space + 0.5).floor())
+    let font = spaced.unwrap_or(font);
+    let space = text::qt_width(ui.ctx(), &font, " ", text::QtWidth::Space).unwrap_or_else(|| {
+        // the toolkit's own advance where the rule does not reach the face
+        let own = ui.fonts_mut(|fonts| fonts.glyph_width(&font, ' '));
+        (own + 0.5).floor()
+    });
+    Some(wide + spaces * space)
 }
 
 /// Puts `atoms` in the order a widget shows them in from right to left, the first at the right;

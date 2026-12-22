@@ -192,6 +192,9 @@ pub(crate) enum QtWidth {
     /// `QFontMetrics::size(Qt::TextShowMnemonic, text).width()` (K257), what a tab and a text
     /// tool button size their label by (`native_theme_egui::fonts::natural_width`).
     Natural,
+    /// `QFontMetrics::horizontalAdvance(u' ')` (K258), the space a text tool button keeps two of
+    /// beside its label (`native_theme_egui::fonts::space_advance`), whatever the text.
+    Space,
 }
 
 /// The widths [`qt_width`] measured in the last pass and in this one, by rule, face (its name and
@@ -245,6 +248,7 @@ pub(crate) fn qt_width(
         match rule {
             QtWidth::Bounding => native_theme_egui::fonts::bounding_width(defs, font, text, scale),
             QtWidth::Natural => native_theme_egui::fonts::natural_width(defs, font, text, scale),
+            QtWidth::Space => native_theme_egui::fonts::space_advance(defs, font),
         }
     });
     ctx.data_mut(|d| {
