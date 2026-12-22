@@ -30,7 +30,9 @@ use width::{Needs, Width};
 /// room, and a footer for its buttons ([`buttons`]).
 ///
 /// **Tier C.** egui's `Modal`, centred over the window, behind it `colors.scrim`, in
-/// `dialog.panel`'s frame. Where the theme states both `dialog.header_padding` and
+/// `dialog.panel`'s frame; under a theme on whole points, half the room the window leaves on each
+/// axis with the half rounded up, as Kirigami places it (kde-more.md K269), where egui's own
+/// centring stands on the half point at scale 2. Where the theme states both `dialog.header_padding` and
 /// `dialog.footer_padding`, each area has its own padding, the header's and the footer's from the
 /// panel's outer edge, the panel's line inside them on their end and sides, where
 /// `dialog.header_footer_from_outer_edge` is `Some(true)`, as Kirigami lays them (kde-more.md
@@ -38,7 +40,8 @@ use width::{Needs, Width};
 /// the body `dialog.panel`'s, whose lower side is not applied above a footer; else one
 /// `dialog.panel` padding goes round the whole. The title is in `dialog.title`, cut off with an
 /// ellipsis; after it stands the close button, a tool button in `toolbar.button(NONE).margin`,
-/// where `dialog.close_button` is `Some(true)` and the dialog has an [`Self::on_close`]. While the body
+/// where `dialog.close_button` is `Some(true)` and the dialog has an [`Self::on_close`]; a title
+/// beside it is centred in the button's box with the odd point above (K269). While the body
 /// scrolls, `dialog.area_line` is drawn under the header and above the footer.
 ///
 /// **Size.** `dialog.panel`'s least and greatest size, and at most the window less
@@ -555,12 +558,18 @@ impl<'a> Dialog<'a> {
             .default_size(first)
             .sizing_pass(sizing);
         let before = egui::AreaState::load(ctx, self.id).and_then(|state| state.size);
-        if let Some((wide, before)) = wide.zip(before) {
-            // egui centres an area by the size of the last pass
-            let by = egui::vec2(0.5 * (before.x - wide), 0.0);
-            area = area
-                .anchor(egui::Align2::CENTER_CENTER, by)
-                .constrain(false);
+        if let Some(before) = before.filter(|_| r.is_some()) {
+            // egui centres an area by the size of the last pass, on the half point an odd spare
+            // room leaves, rounded to the device pixel; Kirigami's panel stands on whole points,
+            // the half rounded up, as wide as this pass lays it
+            let size = egui::vec2(wide.unwrap_or(before.x), before.y);
+            let content = ctx.content_rect();
+            let at = content.min + centred(content.size(), size);
+            let by = at - (content.center() - 0.5 * before);
+            area = area.anchor(egui::Align2::CENTER_CENTER, by);
+            if wide.is_some() {
+                area = area.constrain(false);
+            }
         }
         if let Some(title) = &self.title {
             area = area.accessible_name(title.clone());
@@ -955,6 +964,20 @@ fn click_on(button: egui::Id) -> egui::Event {
     })
 }
 
+/// Half of the room `spare` a box leaves, a whole number of points, the half rounded up, so the
+/// odd point goes before the box (above it, or left of it), never on the half: as Kirigami
+/// centres its dialog in its window and a title beside the close button (kde-more.md K269, JS
+/// `Math.round`: −0.5 gives 0, 0.5 gives 1).
+fn half_up(spare: f32) -> f32 {
+    (0.5 * spare + 0.5).floor()
+}
+
+/// Where a box of `size` stands in `room`, from its start, as Kirigami places its dialog's panel
+/// in its window: [`half_up`] of the room left on each axis (kde-more.md K269).
+fn centred(room: egui::Vec2, size: egui::Vec2) -> egui::Vec2 {
+    egui::vec2(half_up(room.x - size.x), half_up(room.y - size.y))
+}
+
 /// `title` in `dialog.title`: its size (the dialog cell's heading), face, colour and line.
 /// The label and its height.
 fn title_label(ui: &egui::Ui, title: &str) -> (egui::Label, f32) {
@@ -1002,12 +1025,33 @@ fn title_line(
     }
     let title = title.map(|(label, height)| {
         row.y = row.y.max(height);
-        label
+        (label, height)
     });
     ui.allocate_ui_with_layout(row, from_end, |ui| {
         let close = close.map(|(hot, name)| close_button(ui, hot, name));
-        let title = title.map(|title| {
-            let add = |ui: &mut egui::Ui| ui.with_layout(from_start, |ui| ui.add(title)).inner;
+        // the line as high as the close button's box makes it
+        let high = ui.min_rect().height().max(row.y);
+        let title = title.map(|(title, height)| {
+            // on the line's top and half the room it leaves below that, the odd point above, a
+            // whole point at every scale (kde-more.md K255, K269: Kirigami's title 25 high beside
+            // the 34 of the close button's box stands 5 below its top), where egui's centring
+            // puts it on the half; the casts saturate
+            let above = half_up(high - height).max(0.0);
+            let start =
+                egui::Layout::from_main_dir_and_cross_align(from_start.main_dir, egui::Align::Min);
+            let add = |ui: &mut egui::Ui| {
+                ui.with_layout(start, |ui| {
+                    let room = egui::Margin {
+                        top: above as i8,
+                        ..egui::Margin::ZERO
+                    };
+                    egui::Frame::NONE
+                        .inner_margin(room)
+                        .show(ui, |ui| ui.add(title))
+                        .inner
+                })
+                .inner
+            };
             let atlas = ThemeAtlas::from_ctx(ui.ctx());
             let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
             let shown = text::settled(ui, r.map(|r| &r.dialog.title), add);

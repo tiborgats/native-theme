@@ -197,8 +197,8 @@ fn close_to(a: f32, b: f32) -> bool {
 /// K135, K136, K142: the header's padding is 8, 8, 9, 8 and the footer's 8 from the panel's outer
 /// edge (K255), the body's 8 inside the line, with the footer's alone between the body and the
 /// buttons' boxes, each frame 1 inside its box (K261); the
-/// title's line is 25 (K173); the panel is centred, to the half point an odd height leaves on
-/// whole points, as wide as its widest area, in a 1 px line.
+/// title's line is 25 (K173); the panel is centred on whole points, the half an odd room leaves
+/// rounded up (K269), as wide as its widest area, in a 1 px line.
 #[test]
 fn the_three_areas_have_their_own_paddings() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
@@ -307,6 +307,48 @@ fn the_header_is_kirigamis_with_and_without_its_close_button() -> TestResult {
                 body.top() - panel.top(),
                 header + 8.0,
             );
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
+/// K269: the panel stands at half the room its window leaves on each axis rounded to a whole
+/// point, the half up (JS `Math.round`), never on the half: in windows 800 x 600, 801 x 601 and
+/// 799 x 599, with the close button and without, at scales 1 and 2; and the title beside the
+/// close button is centred in the button's 34 high box with the odd point above, 25 high 5 below
+/// the header's top where it is at the top with no button: its text 5 lower than without the
+/// button, at scale 2 too (10 device rows), where egui's centring puts it 4.5 lower.
+#[test]
+fn the_panel_and_the_title_stand_on_whole_points_the_half_up() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let mut wrong = Vec::new();
+    for ppp in [1.0, 2.0] {
+        for window in [(800.0, 600.0), (801.0, 601.0), (799.0, 599.0)] {
+            let mut tops = [0.0; 2];
+            for (closes, top) in [true, false].into_iter().zip(&mut tops) {
+                let at = format!("scale {ppp}, window {window:?}, close button {closes}");
+                let mut stage = Stage::of(&theme);
+                stage.ctx.set_pixels_per_point(ppp);
+                stage.window = egui::vec2(window.0, window.1);
+                stage.closes = closes;
+                let shown = stage.settled();
+                let panel = shown.place()?;
+                let title = shown.text("Title").ok_or("no title")?;
+                let spare = stage.window - panel.size();
+                let want = egui::pos2((0.5 * spare.x + 0.5).floor(), (0.5 * spare.y + 0.5).floor());
+                if panel.min != want {
+                    wrong.push(format!("{at}: the panel at {:?}, want {want:?}", panel.min));
+                }
+                *top = title.top() - panel.top();
+            }
+            let [with, without] = tops;
+            if !close_to(with - without, 5.0) {
+                wrong.push(format!(
+                    "scale {ppp}, window {window:?}: the title {with} below the panel's top with \
+                     the close button, {without} without it, want 5 more"
+                ));
+            }
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
