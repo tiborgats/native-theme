@@ -34194,16 +34194,26 @@ mod tests {
         Ok(())
     }
 
-    /// The Basic table's routes of `list.grid_line_after_last_column` and
-    /// `list.rows_end_at_last_column` say what `widgets::Table` draws of
-    /// them ([`list_layout_route`]): kde-breeze's line at the last column's
-    /// far edge and rows ending at the last column (K256); a theme stating
-    /// rows across the view and no far line, those.
+    /// The Basic table's Widget Info says what `widgets::Table` draws of
+    /// `list.grid_line_after_last_column` and `list.rows_end_at_last_column`
+    /// ([`list_layout_route`]): kde-breeze's line at the last column's far
+    /// edge and rows ending at the last column (K256); a theme stating rows
+    /// across the view and no far line, those.
     #[test]
     fn the_table_routes_name_the_last_column_fields() -> Result<(), String> {
         let mut state = page_state("kde-breeze", Tab::Basic);
+        let element =
+            elements::element("basic.table.frame").ok_or("basic.table.frame is not listed")?;
         let route = |state: &State, home: &str| {
-            list_layout_route(Shown::of(state), "basic.table.frame", home, true).unwrap_or_default()
+            element_info(state, element)
+                .rows
+                .into_iter()
+                .find(|row| row.leaf == home)
+                .map(|row| match row.how.strip_prefix("iced: ") {
+                    Some(line) => line.to_owned(),
+                    None => row.how,
+                })
+                .unwrap_or_default()
         };
         let mut faults = Vec::new();
         let mut expect = |state: &State, home: &str, part: &str| {
