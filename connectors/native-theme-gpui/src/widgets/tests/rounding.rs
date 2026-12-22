@@ -723,12 +723,15 @@ pub(super) mod baselines {
     /// Every single-line field is as high as Breeze's: the text's line and
     /// the padding and lines, 28 the least (kde-more.md K174, measured with
     /// Noto Sans; K253's corrected rule, max(font height, 14) + 14: 28 at
-    /// 7 pt, the font height 13, and 29 at 8 pt, 15). The combo box's frame is 2 less
-    /// than its widget, at least 30 (kde.md U80): the line and 12. At a
-    /// fractional scale gpui puts the height on a whole device pixel.
+    /// 7 pt, the font height 13, and 29 at 8 pt, 15). A combo box is
+    /// max(text line + 2, 20) + 12 high (K254: 32, 32, 32, 32, 34, 35, 36,
+    /// 39, 40 at 7, 8, 9, 10, 10.5, 11, 12, 13.5 and 14 pt): an editable
+    /// one's frame the whole widget, a plain one's 2 less, at least 30
+    /// (kde.md U80). At a fractional scale gpui puts the height on a whole
+    /// device pixel.
     #[gpui::test]
     fn the_fields_are_as_high_as_breezes(base: &mut TestAppContext) {
-        fn height(h: f32) -> (f32, [(&'static str, Content); 5]) {
+        fn height(h: f32) -> (f32, [(&'static str, Content); 4]) {
             (
                 h,
                 [
@@ -752,20 +755,6 @@ pub(super) mod baselines {
                         let state =
                             window.use_keyed_state("state", cx, gpui_base::TimeFieldState::new);
                         TextField::time(&state).into_any_element()
-                    }),
-                    ("editable", |window, cx| {
-                        let state = window.use_keyed_state("state", cx, |window, cx| {
-                            DropDownState::new(
-                                gpui_component::searchable_list::SearchableVec::new(vec!["L"]),
-                                vec![gpui_component::IndexPath::default()],
-                                window,
-                                cx,
-                            )
-                        });
-                        let input = window.use_keyed_state("input", cx, |window, cx| {
-                            gpui_component::input::InputState::new(window, cx).default_value("L")
-                        });
-                        EditableDropDown::new(&state, &input).into_any_element()
                     }),
                     ("kit's alone", |window, cx| {
                         let state = window.use_keyed_state("state", cx, |window, cx| {
@@ -804,16 +793,41 @@ pub(super) mod baselines {
                 }
             }
         }
-        for (points, high) in [
-            (9.0, 30.0),
-            (10.0, 30.0),
-            (10.5, 32.0),
-            (11.0, 33.0),
-            (12.0, 34.0),
-            (13.5, 37.0),
-            (14.0, 38.0),
+        for (points, widget) in [
+            (7.0, 32.0),
+            (8.0, 32.0),
+            (9.0, 32.0),
+            (10.0, 32.0),
+            (10.5, 34.0),
+            (11.0, 35.0),
+            (12.0, 36.0),
+            (13.5, 39.0),
+            (14.0, 40.0),
         ] {
             let r = breeze_at(points);
+            let editable: Content = |window, cx| {
+                let state = window.use_keyed_state("state", cx, |window, cx| {
+                    DropDownState::new(
+                        gpui_component::searchable_list::SearchableVec::new(vec!["L"]),
+                        vec![gpui_component::IndexPath::default()],
+                        window,
+                        cx,
+                    )
+                });
+                let input = window.use_keyed_state("input", cx, |window, cx| {
+                    gpui_component::input::InputState::new(window, cx).default_value("L")
+                });
+                EditableDropDown::new(&state, &input).into_any_element()
+            };
+            let colour = crate::to_hsla(r.input.text(WidgetState::NONE).color);
+            for (scale, (drawn, _)) in SCALES.into_iter().zip(drawn(base, &r, colour, editable)) {
+                if (drawn - widget).abs() * scale > 0.51 {
+                    off.push(format!(
+                        "editable, {points} pt at {scale}: {drawn}, Breeze's {widget}"
+                    ));
+                }
+            }
+            let high = widget - 2.0;
             let colour = crate::to_hsla(r.combo_box.label(WidgetState::NONE).color);
             let combos: [(&str, Content); 2] = [
                 ("drop-down", |window, cx| {

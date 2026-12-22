@@ -1894,7 +1894,9 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
 ///
 /// * **Field:** [`TextField::input`](super::TextField::input), so
 ///   `input.field`'s frame, letters and ring, the component's `Input` taking
-///   `geometry::input`'s refinement; where `combo_box.arrow_area_width` is
+///   `geometry::input`'s refinement, as high as `combo_box.edit_height`
+///   where the theme states it (K254), else as the text field; where
+///   `combo_box.arrow_area_width` is
 ///   stated, the arrow's column lies `combo_box.edit_arrow_inset` from the
 ///   trailing edge (K250), else at the line's inner edge, the field's
 ///   trailing padding between it and the text (K45).
@@ -2072,7 +2074,18 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
             })
             .child(arrow)
             .map(|s| if rtl { s.pl(px(band)) } else { s.pr(px(band)) });
-        let refinement = theme.and_then(|r| crate::geometry::input(r).ok());
+        // The text field's frame, as high as `combo_box.edit_height` where
+        // the theme states it: Breeze's editable combo box draws the line
+        // edit's frame over its whole widget (K254).
+        let refinement = theme.and_then(|r| {
+            let edit_height = r
+                .combo_box
+                .edit_height
+                .filter(|h| h.is_finite() && *h > 0.0);
+            crate::geometry::input(r).ok().map(|style| {
+                crate::toolkit::geometry::height_rule(style, edit_height, r.context.text_scale)
+            })
+        });
         let field = Input::new(&input).when_some(refinement.as_ref(), |mut input, style| {
             gpui::Refineable::refine(input.style(), style);
             input
