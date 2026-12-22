@@ -5107,11 +5107,11 @@ fn a_side_panel_side_the_theme_leaves_unstated_takes_the_container_margin() -> R
 /// panel's line, as the gpui showcase's `Dialog` draws, where egui's popup margin stood: the
 /// Overlays page's modal under [`UNSTATED_PRESET`], which states no dialog padding, and under
 /// kde-breeze, which states every side, each installed through the Theme row's path on any
-/// platform; under kde-breeze, whose header and footer have paddings of their own and whose
-/// header counts from the panel's outer edge (kde-more.md K255), the body and the buttons at the
-/// sides and the bottom, and the header from that edge, the title at its start and the close
-/// button's box, its frame in the tool button's margin, at its top and end. Under the first Widget Info names the padding on the modal's frame; under
-/// kde-breeze it does not. Under [`UNSTATED_PRESET`] with the padding patched to twice
+/// platform; under kde-breeze, whose header and footer have paddings of their own and count them
+/// from the panel's outer edge (kde-more.md K255), the body at the sides, and from that edge the
+/// buttons at the end and the bottom, the title at the header's start and the close button's
+/// box, its frame in the tool button's margin, at its top and end. Under the first Widget Info
+/// names the padding on the modal's frame; under kde-breeze it does not. Under [`UNSTATED_PRESET`] with the padding patched to twice
 /// gpui-component's on every side, which the unpatched preset leaves unstated, the body lies the
 /// patched padding inside the line and the info names no padding.
 #[test]
@@ -5144,12 +5144,17 @@ fn a_dialog_side_the_theme_leaves_unstated_is_gpui_components_padding() -> Resul
         let header = harness
             .query_all_by_role_and_label(Role::Button, "Close")
             .fold(title, |header, close| header.union(close.rect()));
-        // where the header and the footer have paddings of their own, the header's counts from
-        // the panel's outer edge (kde-more.md K255, which native-theme-egui-widgets' dialog tests
-        // hold): the body and the buttons are what the panel's padding sets, below the header
-        let split = r.dialog.header_padding.is_some() && r.dialog.footer_padding.is_some();
-        let lower = rect("modal body")?.union(rect("modal buttons")?);
-        let body = if split { lower } else { header.union(lower) };
+        // where the header and the footer have paddings of their own, they count from the
+        // panel's outer edge (kde-more.md K255, which native-theme-egui-widgets' dialog tests
+        // hold): the body's sides are what the panel's padding sets
+        let split = r.dialog.header_padding.zip(r.dialog.footer_padding);
+        let (body, buttons) = (rect("modal body")?, rect("modal buttons")?);
+        let body = if split.is_some() {
+            body
+        } else {
+            header.union(body).union(buttons)
+        };
+        let beside = ["right", "left"];
         let line = stroke_width_of(&r.dialog.panel)
             .ok_or(format!("{preset} states no dialog.panel stroke width"))?;
         let padding = padding_of(&r.dialog.panel);
@@ -5161,14 +5166,28 @@ fn a_dialog_side_the_theme_leaves_unstated_is_gpui_components_padding() -> Resul
             ("bottom", frame.bottom() - body.bottom(), bottom),
             ("left", body.left() - frame.left(), left),
         ];
-        for (what, distance, expected) in sides.into_iter().filter(|s| !split || s.0 != "top") {
+        let measured = sides
+            .into_iter()
+            .filter(|s| split.is_none() || beside.contains(&s.0));
+        for (what, distance, expected) in measured {
             assert!(
                 (distance - expected).abs() < 0.5,
                 "{preset}: the modal's content, its title to its buttons, is {distance} inside \
                  its frame at the {what}, not {expected}"
             );
         }
-        if let Some(own) = r.dialog.header_padding.filter(|_| split) {
+        if let Some((own, foot)) = split {
+            let footer = [
+                ("end", frame.right() - buttons.right(), foot.right),
+                ("bottom", frame.bottom() - buttons.bottom(), foot.bottom),
+            ];
+            for (what, distance, expected) in footer {
+                assert!(
+                    (distance - expected).abs() < 0.5,
+                    "{preset}: the modal's buttons are {distance} inside its outer edge at the \
+                     {what}, not {expected}"
+                );
+            }
             // the header from the panel's outer edge (K255): the title at its start, and the
             // close button's box, its frame inside `toolbar.button(NONE).margin` (K149)
             let tool = r.toolbar.button(native_theme::WidgetState::NONE);

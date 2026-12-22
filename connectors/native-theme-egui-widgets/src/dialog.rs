@@ -31,8 +31,9 @@ use width::{Needs, Width};
 ///
 /// **Tier C.** egui's `Modal`, centred over the window, behind it `colors.scrim`, in
 /// `dialog.panel`'s frame. Where the theme states both `dialog.header_padding` and
-/// `dialog.footer_padding`, each area has its own padding, the header's from the panel's outer
-/// edge, the panel's line inside it on its top and sides, as Kirigami lays it (kde-more.md K255),
+/// `dialog.footer_padding`, each area has its own padding, the header's and the footer's from the
+/// panel's outer edge, the panel's line inside them on their end and sides, as Kirigami lays them
+/// (kde-more.md K255),
 /// the body `dialog.panel`'s, whose lower side is not applied above a footer; else one
 /// `dialog.panel` padding goes round the whole. The title is in `dialog.title`, cut off with an
 /// ellipsis; after it stands the close button, a tool button in `toolbar.button(NONE).margin`,
@@ -280,29 +281,31 @@ impl Areas {
         };
         let panel = native_theme_egui::padding_of(&d.panel);
         Self {
-            header: from_outer_edge(margin(header), line),
+            header: from_outer_edge(margin(header), line, true),
             body: to_margin(egui::Margin::ZERO, panel),
-            footer: margin(footer),
+            footer: from_outer_edge(margin(footer), line, false),
             split: true,
             ..one
         }
     }
 }
 
-/// The header's padding `header` counted from the panel's outer edge, the panel's line of `width`
-/// inside it on the top and the two sides, as Kirigami lays a dialog's header (kde-more.md K255:
-/// the close button's box 8 below the outer top and 8 in from the outer end edge), where egui lays
-/// the areas inside the frame's line: each of those sides less the line, at least none.
-fn from_outer_edge(header: egui::Margin, width: f32) -> egui::Margin {
+/// The padding of an area at an end of the panel counted from the panel's outer edge, the panel's
+/// line of `width` inside it on the panel's end `top` names and the two sides, as Kirigami lays a
+/// dialog's header and footer (kde-more.md K255: the close button's box 8 below the outer top and
+/// 8 in from the outer end edge, the footer's buttons' boxes 8 above the outer bottom and 8 in
+/// from the outer trailing edge), where egui lays the areas inside the frame's line: each of those
+/// sides less the line, at least none.
+fn from_outer_edge(padding: egui::Margin, width: f32, top: bool) -> egui::Margin {
     let less = |side: i8| Some(clamp_length(f32::from(side) - width));
+    let (above, below) = if top {
+        (less(padding.top), None)
+    } else {
+        (None, less(padding.bottom))
+    };
     to_margin(
-        header,
-        [
-            less(header.top),
-            less(header.right),
-            None,
-            less(header.left),
-        ],
+        padding,
+        [above, less(padding.right), below, less(padding.left)],
     )
 }
 
