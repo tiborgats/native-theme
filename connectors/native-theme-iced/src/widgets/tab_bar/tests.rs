@@ -1341,7 +1341,7 @@ fn solid(color: native_theme::Color) -> native_theme::Paint {
 
 /// A patch that changes kde-breeze's tab label's face leaves the tab's
 /// padding above and below unstated (the core's `apply_patch`): the tab
-/// takes iced's button padding there, keeps its sides' 7 and the selected
+/// takes iced's button padding there, keeps its sides' 8 and the selected
 /// tab's line, and lays the label out inside that padding, the tab its
 /// label and that padding high, or its least height where that is more,
 /// resting and selected.
