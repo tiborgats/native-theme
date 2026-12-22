@@ -366,7 +366,7 @@ fn many_to_one(table: &[u8], count: u16) -> Option<Vec<Option<u8>>> {
     let length = usize::try_from(u32_at(table, 4)?).ok()?;
     let groups = usize::try_from(u32_at(table, 12)?).ok()?;
     let room = length.checked_sub(MANY_TO_ONE_HEADER)?;
-    if length > table.len() || room / MANY_TO_ONE_GROUP < groups {
+    if length > table.len() || room < groups.checked_mul(MANY_TO_ONE_GROUP)? {
         return None;
     }
     let mut styles = vec![None; usize::from(count)];
