@@ -585,3 +585,79 @@ fn a_row_from_right_to_left_is_mirrored() -> TestResult {
     assert_eq!(right - (text.x + text.width), 28.0, "the text");
     Ok(())
 }
+
+/// Every frame the side bar reads is `sidebar.item_focus` asked with the
+/// row's flags and `FOCUSED`, `FOCUS_VISIBLE` too for a focus a key gave;
+/// the disabled look, which draws a disabled row of an enabled side bar,
+/// asks each with `DISABLED` too, as a list's (F4).
+#[test]
+fn the_frames_are_asked_with_the_rows_flags() -> TestResult {
+    use crate::widgets::rows::{FOCUS, focus_frame, focus_index};
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let s = &r.sidebar;
+    for (enabled, always) in [(true, WidgetState::NONE), (false, WidgetState::DISABLED)] {
+        let look = side_bar_look(&r, enabled)?.view;
+        for (selected, chosen) in [(false, WidgetState::NONE), (true, WidgetState::SELECTED)] {
+            for (pointer, at) in POINTER.iter().enumerate() {
+                for (key, focus) in [false, true].into_iter().zip(FOCUS) {
+                    let i = focus_index(selected, pointer, key).ok_or("index")?;
+                    let want = focus_frame(&s.item_focus(chosen | *at | focus | always), "")?;
+                    assert_eq!(
+                        look.focus.get(i),
+                        Some(&want),
+                        "{enabled} {chosen:?} {at:?} {focus:?}"
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// K278, K275 (5): a focused kde-breeze side bar frames its current row,
+/// the chosen one, where it is unselected: a disabled chosen row, drawn
+/// unselected, takes `sidebar.item_focus` asked with `DISABLED`, 1 px
+/// #222528 in dark and #fafcfe in light, its leading line at the row's x 24
+/// past the 16 px icon and its trailing one at x 296 (the page list's
+/// `FlatList` rectangle, x 24 to 296, y 1 to 24 of a row 299 by 26); an
+/// enabled chosen row, selected, takes none, nor does a side bar without
+/// the focus.
+#[test]
+fn the_current_row_is_framed_where_it_is_unselected() -> TestResult {
+    let light = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let dark = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let away = mouse::Cursor::Unavailable;
+    let ring = |window: &Window<'_>, shot: &[u8], color| {
+        [(24.0, 12.0), (296.0, 12.0), (150.0, 1.0), (150.0, 24.0)]
+            .into_iter()
+            .all(|(x, y)| near(px(window, shot, x, y), color, 1.0))
+    };
+    for (r, color) in [
+        (dark, Color::from_rgb8(0x22, 0x25, 0x28)),
+        (light, Color::from_rgb8(0xfa, 0xfc, 0xfe)),
+    ] {
+        for (enabled, focused) in [(false, true), (true, true), (false, false)] {
+            let what = format!("{color:?}, row enabled {enabled}, focused {focused}");
+            let rows = vec![
+                ListRow::new(label("General"))
+                    .icon(Icon::in_text_color(square()))
+                    .enabled(enabled),
+                ListRow::new(label("Advanced")),
+            ];
+            let (mut window, _) = bar_of(&r, rows, 0, None)?;
+            if focused {
+                window.focus(ID);
+            }
+            let shot = shot_at(&mut window, away);
+            let framed = ring(&window, &shot, color);
+            assert_eq!(framed, !enabled && focused, "{what}");
+            if !enabled && focused {
+                for (x, y) in [(22.0, 12.0), (150.0, 12.0)] {
+                    let inside = px(&window, &shot, x, y);
+                    assert!(!near(inside, color, 1.0), "{what}: ({x}, {y}) {inside:?}");
+                }
+            }
+        }
+    }
+    Ok(())
+}

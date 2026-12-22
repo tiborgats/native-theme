@@ -23443,6 +23443,20 @@ fn side_bar_info(state: &State) -> String {
             "sidebar.item_label(SELECTED).color",
             label(selected),
         ),
+        // The current row is the chosen one: its frame is asked selected,
+        // where kde-breeze states none (K278: KDE frames an unselected
+        // current item alone).
+        Some(toggle_edge(
+            "current row's frame",
+            "SideBar",
+            "current row",
+            "sidebar.item_focus(SELECTED | FOCUSED).stroke",
+            &s.item_focus(selected | WidgetState::FOCUSED),
+            &stroke_zero(
+                &s.item_focus(selected | WidgetState::FOCUSED),
+                "sidebar.item_focus(SELECTED | FOCUSED)",
+            ),
+        )),
     ]
     .into_iter()
     .flatten()

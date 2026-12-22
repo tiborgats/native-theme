@@ -3019,6 +3019,18 @@ moves = [
   { row = "styles::aw::sidebar.tab_label_background", statuses = ["Active"] },
 ]
 
+[homes."sidebar.item_focus(FOCUSED).fill"]
+moves = [
+  { row = "crate::widgets::SideBar (current row)" },
+  { row = "crate::widgets::SideBar (disabled)" },
+]
+
+[homes."sidebar.item_focus(FOCUSED).stroke.color"]
+moves = [
+  { row = "crate::widgets::SideBar (current row)" },
+  { row = "crate::widgets::SideBar (disabled)" },
+]
+
 [homes."sidebar.item_label(NONE).color"]
 leaves = ["sidebar.font.color"]
 moves = [
@@ -4676,8 +4688,11 @@ homes = ["segmented_control.label(SELECTED).color", "segmented_control.segment(S
 [rows."crate::widgets::Segmented (ring)"]
 homes = ["focus_ring.stroke.color"]
 
+[rows."crate::widgets::SideBar (current row)"]
+homes = ["sidebar.item_focus(FOCUSED).fill", "sidebar.item_focus(FOCUSED).stroke.color"]
+
 [rows."crate::widgets::SideBar (disabled)"]
-homes = ["focus_ring.stroke.color", "sidebar.item(HOVER).fill", "sidebar.item(SELECTED).fill", "sidebar.item_label(SELECTED).color"]
+homes = ["focus_ring.stroke.color", "sidebar.item(HOVER).fill", "sidebar.item(SELECTED).fill", "sidebar.item_focus(FOCUSED).fill", "sidebar.item_focus(FOCUSED).stroke.color", "sidebar.item_label(SELECTED).color"]
 
 [rows."crate::widgets::SideBar (panel)"]
 homes = ["sidebar.container(NONE).fill", "sidebar.container(NONE).stroke.color"]

@@ -396,7 +396,14 @@ let controls: Column<'_, Message> = column![
   into view. Rows past the panel's end scroll in the crate's scroll area,
   inside the panel's line and padding. The rows are
   drawn unfocused while the bar lacks the focus, and the panel draws no
-  focus ring where the theme states none (kde-breeze).
+  focus ring where the theme states none (kde-breeze). While the bar holds
+  the focus its current row, the chosen one, is framed by
+  `sidebar.item_focus` as a list's current row is by `list.item_focus`, in
+  the row's state, `DISABLED` too on a disabled row; kde-breeze frames an
+  unselected current row alone (K278), so here a disabled chosen row
+  alone, drawn unselected, in dark a #222528 line, its leading side 24
+  from the row's edge past a 16 px icon (the list's colour, K275; a side bar's
+  disabled item not measured).
 - `widgets::List` (`ListRow`) — a list view as `list.*` states it: the
   frame `list.container`, its line turning `FOCUSED`'s with the focus and
   `HOVER`'s under the pointer (no ring where the theme states none,

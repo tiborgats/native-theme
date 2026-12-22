@@ -60,8 +60,10 @@ const CONTRACT_HOMES: &str = include_str!("../../contract-homes.toml");
 /// `widgets::Table` read since 0.8.3 (K267), and a disabled row's hovered
 /// fill, line and label, `list.highlight(HOVER|DISABLED)`'s and
 /// `list.item_label(HOVER|DISABLED)`'s, which the showcases list on the
-/// Basic list's disabled row since 0.8.3 (K275 (1)).
-const HOMES_LISTED: usize = 363;
+/// Basic list's disabled row since 0.8.3 (K275 (1)), and the side bar's
+/// current item's fill and line, `sidebar.item_focus(FOCUSED)`'s, which
+/// `widgets::SideBar` reads since 0.8.3 (K278).
+const HOMES_LISTED: usize = 365;
 
 /// The command that rewrites `contract-homes.toml`, which
 /// `every_colour_home_moves_a_row_or_is_named` names when the file is stale.
@@ -1023,8 +1025,9 @@ impl Reading {
             );
         }
         // What the side bar draws: the panel without the focus and with
-        // it, the rows' room and place, the ring, the headers' colour, and
-        // each row's highlight, label and icon paint by state.
+        // it, the rows' room and place, the ring, the headers' colour, the
+        // current row's frame, and each row's highlight, label and icon
+        // paint by state.
         x.accessor(
             "crate::widgets::SideBar (disabled)",
             crate::widgets::side_bar_look(r, false),
@@ -1064,6 +1067,10 @@ impl Reading {
         x.accessor(
             "crate::widgets::SideBar (section header)",
             side.as_ref().map(|look| look.view.header),
+        );
+        x.accessor(
+            "crate::widgets::SideBar (current row)",
+            side.as_ref().map(|look| look.view.focus.clone()),
         );
         for (i, (_, name)) in crate::widgets::side_row_states().into_iter().enumerate() {
             x.accessor(

@@ -8,10 +8,12 @@ use iced_core::{Element, Length, Padding, Theme, image, svg, text};
 use iced_widget::button::DEFAULT_PADDING;
 use native_theme::{Direction, IconStated, PartStated, ResolvedTheme, WidgetState};
 
-use super::list::frame_room;
+use super::list::{focus_states, frame_room};
 use super::mark::MarkPaint;
 use super::row::RowLook;
-use super::rows::{Keys, ListRow, POINTER, RowPaint, RowsLook, RowsView, STATES, VIEW};
+use super::rows::{
+    Keys, ListRow, POINTER, RowPaint, RowsLook, RowsView, STATES, VIEW, focus_frame, focus_homes,
+};
 use super::scroll::{DISABLED_VIEW, ScrollLook, asked, scroll_look, scroll_looks};
 use crate::{Mapped, RingHomes, part_ring_look, text_color_of};
 
@@ -71,13 +73,14 @@ pub(crate) struct SideBarLook {
 }
 
 /// The [`SideBarLook`] of `r`, every part drawn asked with `DISABLED` too
-/// where not `enabled`; the room it lays its rows in is the enabled side
-/// bar's.
+/// where not `enabled`, the current row's frame too, which a disabled row
+/// of an enabled side bar draws; the room it lays its rows in is the
+/// enabled side bar's.
 ///
 /// # Errors
 ///
-/// [`crate::Unmapped`] where the theme states the panel, a row or the
-/// panel's focus in a form iced cannot draw.
+/// [`crate::Unmapped`] where the theme states the panel, a row, the
+/// current row's frame or the panel's focus in a form iced cannot draw.
 pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarLook> {
     let s = &r.sidebar;
     let always = asked(enabled);
@@ -108,6 +111,16 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
             })
         })
         .collect::<Mapped<Vec<_>>>()?;
+    let focus_homes = if enabled {
+        focus_homes!("sidebar.item_focus", "")
+    } else {
+        focus_homes!("sidebar.item_focus", "|DISABLED")
+    };
+    let focus = focus_states()
+        .into_iter()
+        .zip(focus_homes)
+        .map(|(flags, home)| focus_frame(&s.item_focus(flags | always), home))
+        .collect::<Mapped<Vec<_>>>()?;
     let item = s.item(WidgetState::NONE);
     let side = |bit: PartStated, v: f32| if item.stated.contains(bit) { v } else { 0.0 };
     let m = &item.margin;
@@ -128,7 +141,7 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
             inset,
             inner_radius,
             rows,
-            focus: Vec::new(),
+            focus,
             content: Padding {
                 top: margin.top + padding.top,
                 right: margin.right + padding.right,
@@ -191,6 +204,20 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// `sidebar.container(FOCUSED)`'s ring round the panel where the theme
 /// states one, else the theme's `focus_ring` (none on KDE, whose item views
 /// draw none).
+///
+/// The current row, the one the keys act on, is the chosen one. While the
+/// side bar holds the focus it is asked `sidebar.item_focus` with its row's
+/// flags and `FOCUSED`, `FOCUS_VISIBLE` too where a key gave the focus,
+/// `DISABLED` too where the row is disabled, and the fill and line it
+/// states are drawn over the row's highlight, label and icon, in the
+/// item's box inset by the part's margin and rounded by its corners where
+/// stated: the row, its margin included, which with an icon begins the
+/// item's leading margin and padding before the label, the icon outside
+/// it, as a [`super::List`] frames its current row. KDE's page list draws
+/// that frame round an unselected current item alone (kde-more.md K278),
+/// and kde-breeze states none on a chosen one, so here it shows on a
+/// disabled chosen row alone, which is drawn unselected: #222528 in dark,
+/// the list's (K275 (5); a side bar's disabled item not measured).
 ///
 /// A section header is the caller's element, laid like a row without an
 /// icon, in `sidebar.section_header(NONE)`'s colour where the theme states
