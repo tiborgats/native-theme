@@ -1296,3 +1296,154 @@ fn replaced_rows_have_no_current_row() -> TestResult {
     }
     Ok(())
 }
+
+/// A list of five rows of `r`, row 1 disabled, the one at `selected`
+/// chosen, each choice pushed to `chosen`; the whole list disabled where
+/// not `enabled`, and no row disabled where not `off`.
+fn row_1_disabled(
+    r: &ResolvedTheme,
+    selected: Option<usize>,
+    chosen: &Chosen,
+    (enabled, off): (bool, bool),
+) -> Mapped<El<'static>> {
+    let push = Rc::clone(chosen);
+    let rows = (0..5).map(|i| ListRow::new(label("Row")).enabled(!(off && i == 1)));
+    Ok(
+        List::new(r, rows, selected, move |i| push.borrow_mut().push(i))?
+            .height(Length::Fill)
+            .enabled(enabled)
+            .id(widget::Id::new(ID))
+            .into(),
+    )
+}
+
+/// K274 (7): in a list whose row 1 is disabled, after Tab made row 0
+/// current, Down chooses row 2, past row 1, and Up from there row 0; after
+/// a press on row 2, Up chooses row 0 and a second Up does nothing, the
+/// list taking it.
+#[test]
+fn the_keys_pass_over_a_disabled_row() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let away = mouse::Cursor::Unavailable;
+    let key = |named| key_event(keyboard::Key::Named(named), None, false);
+    let (up, down) = (key::Named::ArrowUp, key::Named::ArrowDown);
+    let on = (true, true);
+    let chosen: Chosen = Rc::default();
+    let mut window = Window::new(row_1_disabled(&r, None, &chosen, on)?, SIZE)?;
+    tab_in(&mut window);
+    assert!(ringed_row(&mut window, 0)?, "row 0 current");
+    assert!(send(&mut window, key(down), away), "Down");
+    assert_eq!(*chosen.borrow(), vec![2], "Down");
+    window.rebuild(row_1_disabled(&r, Some(2), &chosen, on)?);
+    assert!(send(&mut window, key(up), away), "Up");
+    assert_eq!(*chosen.borrow(), vec![2, 0], "Up");
+    let chosen: Chosen = Rc::default();
+    let mut window = Window::new(row_1_disabled(&r, None, &chosen, on)?, SIZE)?;
+    let row = nodes(&window).1.get(2).ok_or("no row")?.bounds().center();
+    let _ = send(&mut window, press(), at(row));
+    let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+    let _ = send(&mut window, release, at(row));
+    assert_eq!(*chosen.borrow(), vec![2], "the press");
+    window.rebuild(row_1_disabled(&r, Some(2), &chosen, on)?);
+    assert!(send(&mut window, key(up), away), "Up after the press");
+    assert_eq!(*chosen.borrow(), vec![2, 0], "Up after the press");
+    window.rebuild(row_1_disabled(&r, Some(0), &chosen, on)?);
+    assert!(send(&mut window, key(up), away), "a second Up");
+    assert_eq!(*chosen.borrow(), vec![2, 0], "a second Up");
+    Ok(())
+}
+
+/// K274 (7): a press on a disabled row gives the list the focus with no
+/// row current and chooses nothing: kde-breeze dark rings no row.
+#[test]
+fn a_press_on_a_disabled_row_chooses_nothing() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let chosen: Chosen = Rc::default();
+    let mut window = Window::new(row_1_disabled(&r, None, &chosen, (true, true))?, SIZE)?;
+    let row = nodes(&window).1.get(1).ok_or("no row")?.bounds().center();
+    let _ = send(&mut window, press(), at(row));
+    let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+    let _ = send(&mut window, release, at(row));
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    assert!(chosen.borrow().is_empty(), "{:?}", chosen.borrow());
+    for i in 0..5 {
+        assert!(!ringed_row(&mut window, i)?, "row {i}");
+    }
+    Ok(())
+}
+
+/// A disabled row is drawn as a disabled list's rows are, its part,
+/// highlight and label asked with `DISABLED`: in kde-breeze dark the
+/// pixels inside row 1, 1 in from each side, are those of row 1 of the
+/// same list made `enabled(false)`, and not those of a list whose rows are
+/// all enabled.
+#[test]
+fn a_disabled_row_is_drawn_as_a_disabled_lists() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let away = mouse::Cursor::Unavailable;
+    let mut seen = Vec::new();
+    for looks in [(true, true), (false, true), (true, false)] {
+        let chosen: Chosen = Rc::default();
+        let mut window = Window::new(row_1_disabled(&r, None, &chosen, looks)?, SIZE)?;
+        let row = nodes(&window).1.get(1).ok_or("no row")?.bounds();
+        let shot = shot_at(&mut window, away);
+        let (x0, y0) = (row.x.ceil() as u32 + 1, row.y.ceil() as u32 + 1);
+        let (x1, y1) = (
+            (row.x + row.width).floor() as u32,
+            (row.y + row.height).floor() as u32,
+        );
+        let mut pixels = Vec::new();
+        for y in y0..y1.saturating_sub(1) {
+            for x in x0..x1.saturating_sub(1) {
+                pixels.push(px(&window, &shot, x as f32, y as f32));
+            }
+        }
+        seen.push(pixels);
+    }
+    let [off, disabled, enabled] = seen.as_slice() else {
+        return Err("three lists".into());
+    };
+    assert_same_ink(off, disabled, enabled)
+}
+
+/// The largest difference of a channel between two pixels.
+fn apart(a: Option<[u8; 3]>, b: Option<[u8; 3]>) -> u8 {
+    match (a, b) {
+        (Some(a), Some(b)) => (a.iter().zip(b))
+            .map(|(a, b)| a.abs_diff(b))
+            .max()
+            .unwrap_or_default(),
+        _ => u8::MAX,
+    }
+}
+
+/// That `off`'s ink, its pixels more than 24 off its first pixel (the
+/// view's ground behind the row), is `disabled`'s within 2 a channel, the
+/// ground a disabled view's own, and that `enabled`'s differs from it.
+pub(crate) fn assert_same_ink(
+    off: &[Option<[u8; 3]>],
+    disabled: &[Option<[u8; 3]>],
+    enabled: &[Option<[u8; 3]>],
+) -> TestResult {
+    let ground = off.first().copied().flatten();
+    let ink: Vec<usize> = (0..off.len())
+        .filter(|i| apart(off.get(*i).copied().flatten(), ground) > 24)
+        .collect();
+    assert!(!ink.is_empty(), "no ink");
+    let pixel = |of: &[Option<[u8; 3]>], i: usize| of.get(i).copied().flatten();
+    let unlike: Vec<usize> = (ink.iter().copied())
+        .filter(|i| apart(pixel(off, *i), pixel(disabled, *i)) > 2)
+        .collect();
+    assert!(
+        unlike.is_empty(),
+        "as a disabled view's: {} of {}",
+        unlike.len(),
+        ink.len()
+    );
+    assert!(
+        ink.iter()
+            .any(|i| apart(pixel(off, *i), pixel(enabled, *i)) > 2),
+        "not as an enabled row's"
+    );
+    Ok(())
+}

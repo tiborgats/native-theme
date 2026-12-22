@@ -259,7 +259,10 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// chooses the current row; with none current it is left to what is round
 /// the list (K271). Control with Space chooses the current row, and on the
 /// chosen row sends [`List::on_deselect`]'s message, the row staying
-/// current (K271, K273). Tab is not the list's: the focus moves on.
+/// current (K271, K273). Tab is not the list's: the focus moves on. A row
+/// [`ListRow::enabled`] makes disabled is drawn as a disabled list's rows
+/// are; a press on it gives the focus with no row current and chooses
+/// nothing, and the keys pass over it (K274 (7)).
 ///
 /// The list fills the width it is given; its height is `height()`, the
 /// rows' by default.
@@ -371,6 +374,7 @@ where
     Renderer: svg::Renderer + image::Renderer<Handle = image::Handle> + text::Renderer + 'a,
 {
     fn from(list: List<'a, Message, Renderer>) -> Self {
+        let off = Arc::clone(&list.disabled.0);
         let (look, scroll, unfocused) = if list.enabled {
             let [focused, unfocused] = list.scroll;
             (list.look, focused, Some(unfocused))
@@ -380,6 +384,7 @@ where
         };
         RowsView {
             look,
+            off,
             rows: list.rows,
             headers: Vec::new(),
             selected: list.selected,

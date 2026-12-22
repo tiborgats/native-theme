@@ -419,11 +419,11 @@ let controls: Column<'_, Message> = column![
   where it has an icon (kde-breeze dark: a #23262a line round an unselected
   current row). A table frames its current cell so, the cell's box without
   its grid lines, its column the one last pressed or moved to by a key
-  (Left and Right along the row, mirrored from right to left, Control or
-  Shift with them not measured and ignored; Home and End to its ends), or
-  the section a left press on the header fell on, whose first cell it
-  makes current (K273; the column is not chosen, as the table chooses rows
-  alone). A press
+  (Left and Right along the row, mirrored from right to left, Control
+  with them as without, Shift not measured and ignored; Home and End to
+  its ends); the table chooses rows, as a KDE table selecting rows (K274),
+  and a press on its header gives it the focus alone, no cell current and
+  nothing chosen (K274). A press
   chooses a row and takes the focus, and a press on the scroll bar takes
   the focus too, as on a Qt view (the table's likewise); Up, Down, Home, End, Page Up and Page
   Down move the selection from the current row and scroll it into view, a
@@ -433,10 +433,16 @@ let controls: Column<'_, Message> = column![
   row's choice and Control with a press on the chosen row clears it, the
   row staying current, through `List::on_deselect` and
   `Table::on_deselect`, the message of a cleared choice (without it they
-  leave the choice as it is; K271, K273). A table keeps Tab, as KDE's: Tab
-  and Shift+Tab move its current cell along the rows, wrapping round, and
-  choose its row, Control with them moving it alone (K271). A row with an icon on a theme that states no
+  leave the choice as it is; K271, K273); in a table Control with a press
+  on any cell of the chosen row clears it, the cell pressed made current
+  (K274). A table keeps Tab, as KDE's: Tab and Shift+Tab, Control with
+  them too, move its current cell along the rows, wrapping round, and
+  choose its row (K271, K274). A row with an icon on a theme that states no
   icon size or gap is reported (`Unmapped`), not drawn at a size of ours.
+  A row `ListRow::enabled(false)` disables (a table's, `Table::disabled_rows`)
+  is drawn as a disabled view's rows are, asked with `DISABLED`; a press on
+  it gives the focus with no row current and chooses nothing, and Up and
+  Down pass over it (K274).
 - `widgets::Table` (`Column`, `Sort`) — a table view as `list.*` states it
   for a table: the frame as `List`'s; the column headers in `list.header`
   by state (`SELECTED` over a selected row), their bottom line, a

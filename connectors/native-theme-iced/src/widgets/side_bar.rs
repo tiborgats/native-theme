@@ -297,6 +297,7 @@ where
     Renderer: svg::Renderer + image::Renderer<Handle = image::Handle> + text::Renderer + 'a,
 {
     fn from(bar: SideBar<'a, Message, Renderer>) -> Self {
+        let off = Arc::clone(&bar.disabled.0);
         let (look, scroll, unfocused) = if bar.enabled {
             let [focused, unfocused] = bar.scroll;
             (bar.look, focused, Some(unfocused))
@@ -306,6 +307,7 @@ where
         };
         RowsView {
             look,
+            off,
             rows: bar.rows,
             headers: bar.headers,
             selected: Some(bar.selected),

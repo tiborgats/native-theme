@@ -23,9 +23,9 @@ use super::list::{focus_states, frame_room, row_states as cell_row_states, row_u
 use super::mark::{MarkPaint, Turn, Unwritten, Written};
 use super::row::{Fitted, RowLook, fill_inside, inside, paint_row};
 use super::rows::{
-    Current, FOCUS_STATES, FrameLook, Keys, Move, RowPaint, STATES, focus_frame, focus_homes,
-    focus_index, index_of, is_control_space, is_space, key_move, paint_ring, span_of, toggled,
-    view_key,
+    Current, FOCUS_STATES, FrameLook, Keys, Move, RowPaint, STATES, first_enabled, focus_frame,
+    focus_homes, focus_index, index_of, is_control_space, is_disabled, is_space, key_move,
+    paint_ring, span_of, toggled, view_key,
 };
 use super::scroll::{
     DISABLED_VIEW, Scroll, ScrollLook, asked, offset_of, operate_disabled, reaches_disabled,
@@ -706,23 +706,24 @@ where
 /// (K256, K227). From right to left the columns are mirrored, the first
 /// at the view's right edge.
 ///
-/// A press on a cell chooses its row and gives the table the focus; with
-/// Control, on a cell of the chosen row, it sends [`Table::on_deselect`]'s
-/// message, the cell staying current (K271). A press of any mouse button on
-/// the headers gives it the focus, and a left press on a section makes
-/// the section's first cell current (K273): its column is not chosen, as
-/// this table chooses rows alone, and a chosen row stays chosen. While the
-/// table holds the focus the keys move the selection as a
-/// [`super::List`]'s, Control with Space too, and Left and Right move the
-/// current cell along its row, choosing the row, as the table stands from
-/// right to left too (Left to the next column there, K273), with Control or
-/// Shift held as without (not measured); Home and End move it to the row's
-/// first and last cell (K271). The table keeps Tab: Tab and Shift+Tab move
-/// the current cell to the next and the previous cell along the rows,
-/// from a row's last cell to the next row's first, from the last cell to
-/// the first and back, choosing its row; with Control they move it and
-/// choose nothing (K271), so the focus leaves the table by the pointer or
-/// the application alone, as KDE's.
+/// The table chooses rows, as a KDE table selecting rows does (K274). A
+/// press on a cell chooses its row, makes the cell current and gives the
+/// table the focus; with Control, on a cell of the chosen row, the current
+/// one or another, it sends [`Table::on_deselect`]'s message, the cell
+/// pressed made current (K271, K274 (2)). A press of any mouse button on
+/// the headers gives it the focus and nothing else: no cell is made
+/// current, nothing is chosen (K274 (3)). While the table holds the focus
+/// the keys move the selection as a [`super::List`]'s, Control with Space
+/// too, and Left and Right move the current cell along its row, choosing
+/// the row, as the table stands from right to left too (Left to the next
+/// column there, K273, K274 (4)), with Control held as without (K274) and
+/// Shift so too (not measured); Home and End move it to the row's first
+/// and last cell (K271). The table keeps Tab: Tab and Shift+Tab, with
+/// Control too, move the current cell to the next and the previous cell
+/// along the rows, from a row's last cell to the next row's first, from
+/// the last cell to the first and back, choosing its row (K271, K274 (1)),
+/// so the focus leaves the table by the pointer or the application alone,
+/// as KDE's.
 ///
 /// The current cell, the one the keys act on, stands in the current row,
 /// kept as a [`super::List`] keeps it (the first, unselected, where the
@@ -731,8 +732,10 @@ where
 /// rows changes, by a row added or removed too, K267, K271, K273), and in
 /// the column last pressed or
 /// moved to by a key, the first where none was; from no current cell every
-/// moving key makes the first cell current and chooses its row, Tab with
-/// Control choosing nothing. While the table holds the focus it is asked `list.item_focus` as a
+/// moving key makes the first cell current and chooses its row, and
+/// Space and Control with Space choose nothing and are left to what is
+/// round the table (K274 (5)). While the table
+/// holds the focus it is asked `list.item_focus` as a
 /// table, with its highlight's flags and `FOCUSED`, `FOCUS_VISIBLE` too
 /// where a key gave the focus, and the fill and line it states are drawn
 /// over the cell's highlight and content in the cell's box without its grid
@@ -754,6 +757,7 @@ pub struct Table<'a, Message, Renderer> {
     scroll: [ScrollLook; 2],
     disabled: (Arc<TableLook>, ScrollLook),
     enabled: bool,
+    disabled_rows: Vec<usize>,
 }
 
 impl<'a, Message, Renderer> Table<'a, Message, Renderer>
@@ -801,7 +805,23 @@ where
                 scroll_look(r, DISABLED_VIEW)?,
             ),
             enabled: true,
+            disabled_rows: Vec::new(),
         })
+    }
+
+    /// The rows at `rows` disabled, as rows whose items lack Qt's
+    /// `ItemIsEnabled` flag: each cell of one is drawn as a disabled
+    /// table's are, its row's part, highlight and label asked with
+    /// `DISABLED` too, the grid as the table's; a press on one chooses
+    /// nothing and gives the table the focus with no cell current, as a
+    /// press under the rows does, and the keys pass over its row, Up and
+    /// Down to the row beyond it (kde-more.md K274 (6)); a control in it
+    /// takes no press, no key and no focus. An index past the last row is
+    /// left out.
+    #[must_use]
+    pub fn disabled_rows(mut self, rows: impl IntoIterator<Item = usize>) -> Self {
+        self.disabled_rows.extend(rows);
+        self
     }
 
     /// Whether the table takes the pointer and the keys. A disabled one asks
@@ -909,6 +929,8 @@ struct Shared {
     current: Cell<Option<(usize, usize, bool)>>,
     /// The keyboard's modifiers, as the panel's [`State`] keeps them.
     modifiers: Cell<keyboard::Modifiers>,
+    /// Which rows are disabled, a flag a row.
+    disabled: Vec<bool>,
 }
 
 /// A copy of the list `cell` holds.
@@ -1020,15 +1042,24 @@ where
             scroll: [focused, unfocused],
             disabled,
             enabled,
+            disabled_rows,
         } = table;
+        let off = Arc::clone(&disabled.0);
         let (look, scroll, unfocused) = if enabled {
             (look, focused, Some(unfocused))
         } else {
             let (look, scroll) = disabled;
             (look, scroll, None)
         };
+        let mut flags = vec![false; rows.len()];
+        for row in disabled_rows {
+            if let Some(flag) = flags.get_mut(row) {
+                *flag = true;
+            }
+        }
         let shared = Rc::new(Shared {
             enabled,
+            disabled: flags,
             ..Shared::default()
         });
         let on_select: Rc<dyn Fn(usize) -> Message + 'a> = Rc::from(on_select);
@@ -1056,6 +1087,7 @@ where
             grid,
             stripes: stripes.unwrap_or(look.stripes),
             look: Arc::clone(&look),
+            off,
             shared: Rc::clone(&shared),
         };
         let tall = if height == Length::Shrink {
@@ -1183,24 +1215,19 @@ enum Step {
     Stay,
     /// The cell, row and column, made current, its row chosen.
     To(usize, usize),
-    /// The cell, row and column, made current, the choice left as it was.
-    Apart(usize, usize),
     /// The current row's choice toggled, the cell staying current.
     Toggle,
 }
 
-/// Whether `event` is a press of Tab, repeats too, with Shift (`back`) or
-/// without, and with Control or without: `(back, control)`; none with Alt
-/// or the logo key.
-fn tab_key(event: &Event) -> Option<(bool, bool)> {
+/// Whether `event` is a press of Tab, repeats too, with Control or without,
+/// with Shift (`true`) or without; none with Alt or the logo key.
+fn tab_key(event: &Event) -> Option<bool> {
     match event {
         Event::Keyboard(keyboard::Event::KeyPressed {
             key: keyboard::Key::Named(keyboard::key::Named::Tab),
             modifiers,
             ..
-        }) if !modifiers.alt() && !modifiers.logo() => {
-            Some((modifiers.shift(), modifiers.control()))
-        }
+        }) if !modifiers.alt() && !modifiers.logo() => Some(modifiers.shift()),
         _ => None,
     }
 }
@@ -1308,25 +1335,33 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
     /// where none was; none in a table of no columns.
     fn current(&self, state: &State) -> Option<(usize, usize)> {
         let last = self.headers.len().checked_sub(1)?;
-        let row = state.current.row(self.selected, self.count, &state.focus)?;
+        let row = state
+            .current
+            .row(self.selected, self.rows(), &state.focus)?;
         Some((row, state.column.min(last)))
+    }
+
+    /// The count of rows and the first not disabled.
+    fn rows(&self) -> (usize, Option<usize>) {
+        (self.count, first_enabled(self.count, &self.shared.disabled))
     }
 
     /// What `event` does to the current cell, at `from` (none where a press
     /// on no cell gave the focus, or the rows changed): with none, every
-    /// moving key makes the first cell current and chooses its row, Tab with
-    /// Control choosing nothing, and Space is not the table's (K271); from
-    /// one, Space chooses its row (K271) and Control with Space toggles its
-    /// row's choice (K271 (2), K273 (4)); Tab and Shift+Tab move to the
-    /// next and the previous cell along the rows, wrapping round, and choose
-    /// its row, with Control choosing nothing (K271 (5)); Left and Right
-    /// move to the cell beside it in its row as the table stands (from
-    /// right to left the table mirrored, so Left moves to the next column,
-    /// K246, K273 (3)), staying at the row's ends (K271: Left on the first
-    /// cell changes nothing), whatever modifier is held with them (not
-    /// measured); the other keys as [`key_move`] says, Home and End to the
-    /// row's first and last cell (QTableView::moveCursor; K271: End stays in
-    /// the row).
+    /// moving key makes the first cell current and chooses its row, and
+    /// Space and Control with Space are not the table's (K271, K274 (5));
+    /// from one, Space chooses its row (K271) and Control with Space toggles
+    /// its row's choice (K271 (2), K273 (4), K274); Tab and Shift+Tab move
+    /// to the next and the previous cell along the rows, wrapping round, and
+    /// choose its row, with Control too, as a table choosing rows does
+    /// (K271 (5), K274 (1): Shift+Tab from (0, 0) to the last cell, Ctrl+Tab
+    /// choosing); Left and Right move to the cell beside it in its row as
+    /// the table stands (from right to left the table mirrored, so Left
+    /// moves to the next column, K246, K273 (3), K274 (4)), staying at the
+    /// row's ends (K271: Left on the first cell changes nothing), with
+    /// Control as without (K274 (1)) and with Shift so too (not measured);
+    /// the other keys as [`key_move`] says, Home and End to the row's first
+    /// and last cell (QTableView::moveCursor; K271: End stays in the row).
     fn key_cell(&self, event: &Event, from: Option<(usize, usize)>, layout: Layout<'_>) -> Step {
         use iced_core::keyboard::key::Named;
         let Some(last_column) = self.headers.len().checked_sub(1) else {
@@ -1334,11 +1369,11 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
         };
         let tab = tab_key(event);
         let moving = side_key(event).is_some() || view_key(event).is_some() || tab.is_some();
+        let disabled = &self.shared.disabled;
         let Some((row, column)) = from else {
-            return match (moving && self.count > 0, tab) {
-                (true, Some((_, true))) => Step::Apart(0, 0),
-                (true, _) => Step::To(0, 0),
-                (false, _) => Step::Pass,
+            return match first_enabled(self.count, disabled) {
+                Some(first) if moving => Step::To(first, 0),
+                _ => Step::Pass,
             };
         };
         if is_space(event) {
@@ -1347,12 +1382,21 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
         if is_control_space(event) {
             return Step::Toggle;
         }
-        if let Some((back, control)) = tab {
-            let (row, column) = tab_cell((row, column), last_column, self.count, back);
-            return if control {
-                Step::Apart(row, column)
+        if let Some(back) = tab {
+            let mut cell = tab_cell((row, column), last_column, self.count, back);
+            // Past a disabled row's cells, to the next row's first or the
+            // row before's last.
+            for _ in 0..self.count {
+                if !is_disabled(disabled, cell.0) {
+                    break;
+                }
+                let end = if back { 0 } else { last_column };
+                cell = tab_cell((cell.0, end), last_column, self.count, back);
+            }
+            return if is_disabled(disabled, cell.0) {
+                Step::Stay
             } else {
-                Step::To(row, column)
+                Step::To(cell.0, cell.1)
             };
         }
         if let Some(right) = side_key(event) {
@@ -1377,7 +1421,14 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
             .unwrap_or_default();
         let grid = self.grid.unwrap_or_default();
         let moved = to_column != column;
-        match key_move(named, Keys::Table, Some(row), (&rows, page, grid), moved) {
+        match key_move(
+            named,
+            Keys::Table,
+            Some(row),
+            (&rows, page, grid),
+            disabled,
+            moved,
+        ) {
             Move::To(next) => Step::To(next, to_column),
             Move::Stay => Step::Stay,
             Move::Pass => Step::Pass,
@@ -1579,7 +1630,9 @@ where
             && let Some(state) = state_mut::<State>(tree)
         {
             operation.focusable(self.id.as_ref(), layout.bounds(), &mut state.focus);
-            (state.current).follow((self.selected, self.count), &state.focus, false, false);
+            let (count, first) = self.rows();
+            let rows = (self.selected, count, first);
+            (state.current).follow(rows, &state.focus, false, false);
         }
         operation.container(self.id.as_ref(), layout.bounds());
         let count = self.headers.len();
@@ -1701,11 +1754,10 @@ where
         let over = cursor.is_over(layout.bounds());
         let mut reveal = None;
         let pressed_cell = self.shared.pressed_cell.take();
-        // A press that gives the focus on no cell: on the header, under the
+        // A press that gives the focus on no cell: on the header, which in a
+        // table choosing rows makes no cell current (K274 (3)), under the
         // rows or on a scroll bar (K273 (2)).
         let mut empty_press = false;
-        // The section a press on the header fell on.
-        let mut section = None;
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
             | Event::Touch(touch::Event::FingerPressed { .. }) => {
@@ -1713,7 +1765,6 @@ where
                     state.pressed = Some(i);
                     state.focus.focus();
                     empty_press = true;
-                    section = Some(i);
                     shell.capture_event();
                 } else if !over {
                     state.focus.unfocus();
@@ -1753,15 +1804,9 @@ where
             state.current.set(row);
             state.column = column;
         }
-        // A press on a section makes its first cell current; the section's
-        // column is not chosen, as a table here chooses rows alone, and a
-        // chosen row stays chosen (K273 (1)).
-        if let Some(column) = section.filter(|_| self.count > 0) {
-            state.current.set_apart(0, self.selected);
-            state.column = column;
-        }
         let activated = matches!(event, Event::Window(window::Event::Focused));
-        let rows_now = (self.selected, self.count);
+        let (rows, first) = self.rows();
+        let rows_now = (self.selected, rows, first);
         (state.current).follow(rows_now, &state.focus, empty_press, activated);
         let held = state.focus.field && state.focus.window && !shell.is_event_captured();
         let step = if held {
@@ -1775,11 +1820,6 @@ where
                     shell.publish((self.on_select)(row));
                 }
                 state.current.set(row);
-                state.column = column;
-                reveal = Some(row);
-            }
-            Step::Apart(row, column) => {
-                state.current.set_apart(row, self.selected);
                 state.column = column;
                 reveal = Some(row);
             }
@@ -2044,6 +2084,8 @@ struct Body<'a, Message, Renderer> {
     grid: Option<f32>,
     stripes: bool,
     look: Arc<TableLook>,
+    /// The look of a disabled row's cells: a disabled table's.
+    off: Arc<TableLook>,
     shared: Rc<Shared>,
 }
 
@@ -2068,6 +2110,12 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
                     .map(|c| (r, c))
             })?
         })
+    }
+
+    /// The cell under `cursor` where its row is enabled.
+    fn enabled_cell_at(&self, layout: Layout<'_>, cursor: mouse::Cursor) -> Option<(usize, usize)> {
+        self.cell_at(layout, cursor)
+            .filter(|(row, _)| !is_disabled(&self.shared.disabled, *row))
     }
 
     /// The box of the cell laid out at `cell`: inside its grid lines, the
@@ -2286,14 +2334,22 @@ where
         operation: &mut dyn Operation,
     ) {
         let mut children = tree.children.iter_mut();
-        for (row, node) in self.rows.iter_mut().zip(layout.children()) {
+        for (r, (row, node)) in self.rows.iter_mut().zip(layout.children()).enumerate() {
+            let off = is_disabled(&self.shared.disabled, r);
             for (cell, column) in row.iter_mut().zip(node.children()) {
                 let (Some(child), Some(content)) = (children.next(), column.children().next())
                 else {
                     break;
                 };
-                cell.as_widget_mut()
-                    .operate(child, content, renderer, operation);
+                let mut operate = |operation: &mut dyn Operation| {
+                    cell.as_widget_mut()
+                        .operate(child, content, renderer, operation);
+                };
+                if off {
+                    operate_disabled(operation, operate);
+                } else {
+                    operate(operation);
+                }
             }
         }
     }
@@ -2310,18 +2366,23 @@ where
         viewport: &Rectangle,
     ) {
         let mut children = tree.children.iter_mut();
-        for (row, node) in self.rows.iter_mut().zip(layout.children()) {
+        for (r, (row, node)) in self.rows.iter_mut().zip(layout.children()).enumerate() {
+            let off = is_disabled(&self.shared.disabled, r) && !reaches_disabled(event);
             for (cell, column) in row.iter_mut().zip(node.children()) {
                 let (Some(child), Some(content)) = (children.next(), column.children().next())
                 else {
                     break;
                 };
-                cell.as_widget_mut().update(
-                    child, event, content, cursor, renderer, clipboard, shell, viewport,
-                );
+                if !off {
+                    cell.as_widget_mut().update(
+                        child, event, content, cursor, renderer, clipboard, shell, viewport,
+                    );
+                }
             }
         }
-        let hit = self.cell_at(layout, cursor);
+        let hovered = self.cell_at(layout, cursor);
+        // A press on a disabled row falls on no cell (K274 (6)).
+        let hit = self.enabled_cell_at(layout, cursor);
         let Some(state) = state_mut::<BodyState>(tree) else {
             return;
         };
@@ -2356,7 +2417,7 @@ where
                 _ => {}
             }
         }
-        let shown = (hit, state.pressed);
+        let shown = (hovered, state.pressed);
         if let Event::Window(window::Event::RedrawRequested(_)) = event {
             state.shown = Some(shown);
         } else if state.shown.is_some_and(|last| last != shown) {
@@ -2391,6 +2452,11 @@ where
         for (r, (row, node)) in self.rows.iter().zip(layout.children()).enumerate() {
             let shown = node.bounds().intersection(&clip).is_some();
             let alternate = self.stripes && r % 2 == 1;
+            let cells_look = if is_disabled(&self.shared.disabled, r) {
+                &self.off.cells
+            } else {
+                &look.cells
+            };
             let mut cells = row.iter();
             let last = node.children().count().saturating_sub(1);
             for (c, column) in node.children().enumerate() {
@@ -2407,7 +2473,7 @@ where
                     0
                 };
                 let Some(paint) = cell_index(alternate, self.selected == Some(r), pointer, view)
-                    .and_then(|i| look.cells.get(i))
+                    .and_then(|i| cells_look.get(i))
                 else {
                     continue;
                 };
@@ -2477,7 +2543,7 @@ where
                 .filter(|_| shown && look.rows_across)
                 .and_then(|cell| self.rest_of_row(cell.bounds(), frame));
             let paint = cell_index(alternate, self.selected == Some(r), 0, view)
-                .and_then(|i| look.cells.get(i));
+                .and_then(|i| cells_look.get(i));
             if let (Some(rest), Some(paint)) = (rest, paint) {
                 self.draw_rest(renderer, rest, clip, frame, paint);
             }
@@ -2492,7 +2558,7 @@ where
         _viewport: &Rectangle,
         _renderer: &Renderer,
     ) -> mouse::Interaction {
-        if self.shared.enabled && self.cell_at(layout, cursor).is_some() {
+        if self.shared.enabled && self.enabled_cell_at(layout, cursor).is_some() {
             mouse::Interaction::Pointer
         } else {
             mouse::Interaction::default()
