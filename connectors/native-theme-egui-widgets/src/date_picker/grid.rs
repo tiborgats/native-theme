@@ -323,17 +323,21 @@ impl Look {
         // what the names' ground and the line leave of the row is the view's ground, as the
         // days' (K265: the table's Base)
         painter.rect_filled(rect, none, self.ground);
-        // the ground and the line end one device pixel before the table's physical right edge,
-        // from right to left too, but at scale 1 from right to left, where they reach it; never
-        // short of its left edge (K242, K265)
         let ppp = ui.pixels_per_point();
-        let mut short = rect;
-        if !(self.rtl && (ppp - 1.0).abs() < f32::EPSILON) {
-            short.max.x -= 1.0 / ppp;
-        }
         // a pen round the middle of the row's last-but-one line: the rows of pixels whose middle
         // it covers, its lower edge included
         let on_pixel = |at: f32| (at * ppp + 0.5).floor() / ppp;
+        // the ground and the line end where the pen round the right edge less one ends, half a
+        // pen inside the table's physical right edge, both ways: above scale 1 on the device
+        // pixel nearest, one before the edge where it is whole (K242, K265); at scale 1 one
+        // device pixel before it from left to right and at it from right to left (K265 at 284);
+        // never short of its left edge
+        let mut short = rect;
+        if ppp > 1.0 {
+            short.max.x = on_pixel(rect.right() - 0.5 * PEN);
+        } else if !self.rtl {
+            short.max.x -= 1.0 / ppp;
+        }
         let (middle, half) = (rect.bottom() - PEN, 0.5 * PEN);
         let line = egui::Rect::from_min_max(
             egui::pos2(short.left(), on_pixel(middle - half)),

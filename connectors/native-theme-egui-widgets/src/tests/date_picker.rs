@@ -471,9 +471,11 @@ fn the_line_under_the_names_is_on_its_rows() -> TestResult {
     Ok(())
 }
 
-/// K242, K265: the names' ground and the line under them end one device pixel before the
-/// table's physical right edge, from right to left too, but at scale 1 from right to left,
-/// where they reach it, and never short of its left edge; the names' ground ends at the line's
+/// K242, K265: the names' ground and the line under them end half a pen inside the table's
+/// physical right edge, on the device pixel nearest, both ways above scale 1 (one device pixel
+/// before the edge where it is whole), one device pixel before it at scale 1 from left to right
+/// and at it from right to left, and never short of its left edge; the names' ground ends at the
+/// line's
 /// lower edge, and what the two leave of the names' row is the view's ground (at scale 2 the
 /// device row under the line and the table's last device column); both ways, at scales 1,
 /// 1.25, 1.5 and 2.
@@ -520,13 +522,17 @@ fn the_names_ground_and_line_end_where_kdes_do() -> TestResult {
                 find(ground, "ground")?,
                 find(view, "view")?,
             );
-            let short = if rtl && ppp == 1.0 { 0.0 } else { 1.0 / ppp };
+            let end = if ppp > 1.0 {
+                ((table.right() - 0.5) * ppp + 0.5).floor() / ppp
+            } else if rtl {
+                table.right()
+            } else {
+                table.right() - 1.0
+            };
             let case = format!("{rtl} at {ppp}");
             for (name, rect) in [("line", found), ("ground", names)] {
                 let ends = (rect.left(), rect.right());
-                if (ends.0 - table.left()).abs() > 0.01
-                    || (ends.1 - (table.right() - short)).abs() > 0.01
-                {
+                if (ends.0 - table.left()).abs() > 0.01 || (ends.1 - end).abs() > 0.01 {
                     wrong.push(format!("{case}: {name} {ends:?} in {table:?}"));
                 }
             }
