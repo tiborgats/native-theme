@@ -1387,6 +1387,23 @@ fn a_tool_buttons_label_that_is_no_text_is_drawn() -> TestResult {
     Ok(())
 }
 
+/// A count of spaces beside a tool button's label that is negative or no
+/// number maps to no button: `toolbar.button_label_spaces` unmapped.
+#[test]
+fn a_tool_buttons_label_spaces_out_of_range_are_unmapped() -> TestResult {
+    for spaces in [-1.0, f32::NAN, f32::INFINITY] {
+        let mut r = kde();
+        r.toolbar.button_label_spaces = Some(spaces);
+        let made =
+            Button::<(), iced::Renderer>::new(&r, ButtonKind::Toolbar, iced_widget::text("Label"));
+        assert!(
+            matches!(made, Err(crate::Unmapped("toolbar.button_label_spaces"))),
+            "{spaces}"
+        );
+    }
+    Ok(())
+}
+
 /// Every preset, light and dark, maps a tool button and its margin: the
 /// showcase's line naming an `Unmapped` in a tool button's place stands in
 /// no preset's tool bar.
