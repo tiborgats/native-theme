@@ -165,28 +165,34 @@ pub(crate) struct Bar {
     /// The outline's width and colour where it has one wider than nothing; `None`, egui's own
     /// bar, which has no outline.
     pub(crate) outline: Option<(f32, egui::Color32)>,
+    /// The fill's own line (`progress_bar.fill`'s stroke), its width and colour where it has
+    /// one wider than nothing; `None`, none.
+    pub(crate) fill_line: Option<(f32, egui::Color32)>,
 }
 
 impl Bar {
     /// What a progress bar of a 0.8.0 theme reads: `progress_bar.track(NONE)`'s minimum width,
-    /// its corners (a pill's on its minimum height) and its stroke, each where stated; a
-    /// stroke stated as none is no outline.
+    /// its corners (a pill's on its minimum height) and its stroke, and `progress_bar.fill(NONE)`'s
+    /// stroke, each where stated; a stroke stated as none is no line.
     pub(crate) fn of(r: &NtResolvedTheme) -> Self {
         Self::at(r, WidgetState::NONE)
     }
 
-    /// [`Self::of`], with the track queried in `state`.
+    /// [`Self::of`], with the track and the fill queried in `state`.
     fn at(r: &NtResolvedTheme, state: WidgetState) -> Self {
         let track = r.progress_bar.track(state);
         let [width, height] = track.min_size;
-        let outline = reads::stroke_width_of(&track)
-            .and_then(scope::length)
-            .filter(|w| *w > 0.0)
-            .zip(reads::stroke_color_of(&track));
+        let line = |part: &PartStyle| {
+            reads::stroke_width_of(part)
+                .and_then(scope::length)
+                .filter(|w| *w > 0.0)
+                .zip(reads::stroke_color_of(part))
+        };
         Self {
             min_width: width.and_then(scope::length),
             radius: reads::radius(&track, width, height).filter(|r| r.is_finite()),
-            outline,
+            outline: line(&track),
+            fill_line: line(&r.progress_bar.fill(state)),
         }
     }
 }
@@ -537,11 +543,19 @@ fn determinate(
         min_width,
         radius,
         outline,
+        fill_line,
     } = Bar::of(r);
     let rtl = r.context.direction == Direction::Rtl;
     let stated = radius.map(|r| to_corner_radius(egui::CornerRadius::default(), r));
+    let track = r.progress_bar.track(WidgetState::NONE);
+    let track_line =
+        outline.map(|(width, color)| (egui::Stroke::new(width, color), under_line(&track)));
+    let fill_line = fill_line.map(|(width, color)| {
+        let under = under_line(&r.progress_bar.fill(WidgetState::NONE));
+        (egui::Stroke::new(width, color), under)
+    });
     // The track where its stroke is stated per side and not reduced to one outline.
-    let sided = Some(r.progress_bar.track(WidgetState::NONE)).filter(sided);
+    let sided = Some(track).filter(sided);
     scope::open(ui, Role::ProgressBar, true, |ui| {
         let label = shown.and_then(|shown| Label::of(ui, atlas, r, shown.words(progress)));
         let bar = match stated {
@@ -604,9 +618,9 @@ fn determinate(
         let drawn = reached.max(rounded + rounded);
         let from_start = |width: f32| at_end(outer, 0.0, width, !rtl);
         let filled = from_start(reached);
+        let place = from_start(drawn);
+        let after_track = first.0.saturating_add(1);
         if ui.is_rect_visible(outer) && (rtl || reached < drawn) {
-            let place = from_start(drawn);
-            let after_track = first.0.saturating_add(1);
             // the turning arc in the fill's end, which egui draws where no radius is given
             let arc = rtl && animate && !still && progress < 1.0 && stated.is_none();
             ui.ctx().graphics_mut(|graphics| {
@@ -640,19 +654,67 @@ fn determinate(
         if !ui.is_rect_visible(outer) {
             return response;
         }
-        if let Some((width, color)) = outline {
-            ui.painter().rect_stroke(
-                outer,
-                radius,
-                egui::Stroke::new(width, color),
-                egui::StrokeKind::Inside,
-            );
-        } else if let Some(track) = sided {
+        let fill_at = egui::layers::ShapeIdx(after_track);
+        lay_lines(
+            ui,
+            radius,
+            &[(first, outer, track_line), (fill_at, place, fill_line)],
+        );
+        if let Some(track) = sided.filter(|_| outline.is_none()) {
             // A line on some sides only, which no one outline holds: each side as stated.
             native_theme_egui::paint_edges(ui.painter(), outer, &track);
         }
         response
     })
+}
+
+/// A part of a bar egui has painted: its fill's index, its box, and its line with the share of
+/// the line's width from its outer edge where the fill ends under it; `None`, no line.
+type Lined = (
+    egui::layers::ShapeIdx,
+    egui::Rect,
+    Option<(egui::Stroke, f32)>,
+);
+
+/// Lays the lines of a bar egui has painted, each over its own part as Breeze paints them
+/// (kde.md B1, B3): for each part, the fill egui painted at its index, its box and its line
+/// with the share of the line's width from its outer edge where the fill ends under it
+/// (kde-more.md K215), the line inside the box's edge at `corners`, and the fill ending there.
+/// The lines go through `ui`'s painter, so faded as egui fades the bar, and are then moved
+/// under what follows their fills.
+fn lay_lines(ui: &egui::Ui, corners: egui::CornerRadius, parts: &[Lined]) {
+    let painter = ui.painter();
+    let mut laid = Vec::new();
+    for &(at, rect, line) in parts {
+        let Some((line, under)) = line else {
+            continue;
+        };
+        let outline = Outline::Box(rect, corners).snapped(painter);
+        let drawn = outline.shapes(painter, None, line, under);
+        laid.push((
+            at,
+            outline,
+            under * line.width,
+            painter.add(egui::Shape::Vec(drawn)),
+        ));
+    }
+    let layer = ui.layer_id();
+    ui.ctx().graphics_mut(|graphics| {
+        let list = graphics.entry(layer);
+        for (at, outline, inset, drawn) in laid {
+            let mut line = egui::Shape::Noop;
+            list.mutate_shape(drawn, |c| {
+                line = std::mem::replace(&mut c.shape, egui::Shape::Noop);
+            });
+            list.mutate_shape(at, |c| {
+                let fill = match &c.shape {
+                    egui::Shape::Rect(fill) => outline.filled(inset, fill.fill),
+                    other => other.clone(),
+                };
+                c.shape = egui::Shape::Vec(vec![fill, line]);
+            });
+        }
+    });
 }
 
 /// `bar` as wide as `desired_width`, else as egui sizes it with `min_width` for its floor:

@@ -2248,10 +2248,20 @@ fn the_progress_bar_is_outlined_as_stated() -> TestResult {
         .into_iter()
         .filter(|r| r.stroke.width > 0.0)
         .collect();
-    assert_eq!(outline.len(), 1, "{outline:#?}");
-    let outline = outline.first().ok_or("no outline")?;
-    assert_eq!(outline.rect, bar.rect);
-    assert_eq!(outline.stroke, egui::Stroke::new(width, colour));
+    // the groove's line, and the fill's own (kde.md B3)
+    let (line_width, line) = Bar::of(&r)
+        .fill_line
+        .ok_or("kde-breeze's fill has no line")?;
+    assert_eq!(outline.len(), 2, "{outline:#?}");
+    let groove = outline.first().ok_or("no outline")?;
+    assert_eq!(groove.rect, bar.rect);
+    assert_eq!(groove.stroke, egui::Stroke::new(width, colour));
+    let filled = Parts::of(&bar)
+        .and_then(|parts| parts.get("fill"))
+        .ok_or("no fill part")?;
+    let lined = outline.get(1).ok_or("no fill line")?;
+    assert_eq!(lined.rect, filled);
+    assert_eq!(lined.stroke, egui::Stroke::new(line_width, line));
     assert!(rects(&out).iter().any(|r| r.fill == fill));
 
     let theme = NtTheme::preset(Preset::Adwaita);
@@ -2259,6 +2269,66 @@ fn the_progress_bar_is_outlined_as_stated() -> TestResult {
     let ctx = installed(&theme);
     let (out, _) = response(&ctx, at(0.0), add);
     assert!(rects(&out).iter().all(|r| r.stroke.width == 0.0));
+    Ok(())
+}
+
+/// kde.md B1, B3 on the screen: down a column of the bar, the groove's line and the fill's own
+/// over their fills in Breeze's colours, each fill to its line's centre (kde-more.md K215).
+#[test]
+fn the_progress_bar_draws_its_lines_as_breeze() -> TestResult {
+    use native_theme_egui::native_theme::WidgetState;
+    use pixels::Picture;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let fill_of = |part| native_theme_egui::fill_of(&part, "fill").ok().flatten();
+    let groove = fill_of(r.progress_bar.track(WidgetState::NONE)).ok_or("no groove fill")?;
+    let fill = fill_of(r.progress_bar.fill(WidgetState::NONE)).ok_or("no progress fill")?;
+    let ground = crate::reads::window_background(&r).ok_or("no window background")?;
+    let ctx = installed(&theme);
+    let mut got = None;
+    let out = pass(&ctx, at(0.0), |ui| {
+        got = Some(ui.add(ProgressBar::new(0.5).desired_width(200.0)));
+    });
+    let bar = got.ok_or("the pass ran")?;
+    let picture = Picture::of(&ctx, out.shapes);
+    let column = |x: f32| -> Vec<egui::Color32> {
+        let thin = egui::Rangef::new(x, x).expand(0.25);
+        let at = egui::Rect::from_x_y_ranges(thin, bar.rect.y_range());
+        picture
+            .centres(at)
+            .into_iter()
+            .map(|p| picture.at(ground, p))
+            .filter(|c| *c != ground)
+            .collect()
+    };
+    // compare-egui-2's report, its third part, Breeze 6.8 light: the line's rows over the
+    // groove's fill (kde.md B1) and over the progress fill (B3)
+    let (groove_line, fill_line) = (
+        egui::Color32::from_rgb(0xba, 0xbd, 0xbe),
+        egui::Color32::from_rgb(0x84, 0xbc, 0xd9),
+    );
+    let quarter = bar.rect.width() / 4.0;
+    // one step of rounding, the test's rasteriser's
+    let near = |a: &egui::Color32, b: &egui::Color32| {
+        a.to_array()
+            .iter()
+            .zip(b.to_array())
+            .all(|(a, b)| a.abs_diff(b) <= 1)
+    };
+    for (x, line, inside) in [
+        (bar.rect.left() + quarter, fill_line, fill),
+        (bar.rect.right() - quarter, groove_line, groove),
+    ] {
+        let got = column(x.floor() + 0.5);
+        let (first, last) = (got.first(), got.last());
+        let middle = got.get(1..got.len().saturating_sub(1)).unwrap_or_default();
+        let lined = first
+            .zip(last)
+            .is_some_and(|(a, b)| near(a, &line) && near(b, &line));
+        let filled = !middle.is_empty() && middle.iter().all(|c| near(c, &inside));
+        let hex: Vec<_> = got.iter().map(|c| c.to_hex()).collect();
+        assert!(lined && filled, "at {x}: {hex:?}");
+    }
     Ok(())
 }
 
@@ -2320,9 +2390,10 @@ fn the_animated_progress_bar_pulses_unless_motion_is_reduced() -> TestResult {
         let filled = Parts::of(&bar)
             .and_then(|parts| parts.get("fill"))
             .ok_or("no fill part")?;
+        // the fill, inside its part where it ends under its line (kde-more.md K215)
         let painted = rects(&out)
             .into_iter()
-            .find(|r| r.rect == filled)
+            .find(|r| filled.contains_rect(r.rect) && r.fill != egui::Color32::TRANSPARENT)
             .ok_or("the fill is not painted")?
             .fill;
         assert_eq!(painted != fill, pulses, "{animate} {motion}");
@@ -2382,7 +2453,12 @@ fn the_slider_paints_the_themes_knob() -> TestResult {
         .into_iter()
         .find(|s| s.fill == track)
         .ok_or("no rail")?;
-    assert_eq!(rail.rect.height(), rail_height);
+    // the fill ends under the rail's line where the theme's alignment puts it (kde-more.md K215)
+    let line = sl.track_line.ok_or("no rail line")?;
+    assert_eq!(
+        rail.rect.height(),
+        rail_height - 2.0 * line.under * line.line.width
+    );
     assert_ne!(thumb, track);
     let knob = circles(&out)
         .into_iter()
@@ -4823,6 +4899,10 @@ const WIDGET_READS: &[(&str, &[&str])] = &[
             "slider.thumb(NONE).stroke.color",
             "slider.thumb(HOVER).stroke.color",
             "slider.thumb(FOCUSED).stroke.color",
+            "slider.track(NONE).stroke.color",
+            "slider.active_track(NONE).stroke.color",
+            "slider.track(DISABLED).stroke.color",
+            "slider.active_track(DISABLED).stroke.color",
             "slider.tick(NONE).fill",
             "slider.tick(CHECKED).fill",
             "slider.tick(DISABLED).fill",
@@ -4842,7 +4922,13 @@ const WIDGET_READS: &[(&str, &[&str])] = &[
             "link.label(DISABLED).color",
         ],
     ),
-    ("ProgressBar", &["progress_bar.track(NONE).stroke.color"]),
+    (
+        "ProgressBar",
+        &[
+            "progress_bar.track(NONE).stroke.color",
+            "progress_bar.fill(NONE).stroke.color",
+        ],
+    ),
     ("RadioButton", &["colors.window.background"]),
     (
         "SegmentedControl",

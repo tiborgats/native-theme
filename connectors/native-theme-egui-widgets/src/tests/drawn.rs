@@ -934,6 +934,12 @@ fn a_short_progress_fill_is_clipped_to_its_value() -> TestResult {
     let patch = "[[widgets.progress_bar.rules]]\nstates = []\nfill.fill = \"#ff00ff\"\n";
     let magenta = egui::Color32::from_rgb(255, 0, 255);
     let ctx = patched_installed(Preset::KdeBreeze, patch)?;
+    // the fill ends under its line where the line's alignment puts it (kde-more.md K215)
+    let fill = patched(Preset::KdeBreeze, patch)?
+        .progress_bar
+        .fill(native_theme_egui::native_theme::WidgetState::NONE);
+    let width = native_theme_egui::stroke_width_of(&fill).ok_or("no fill line")?;
+    let inset = crate::indicator::under_line(&fill) * width;
     // the two ends of 3 px each take 6 px of the 200
     for (progress, drawn, shown) in [(0.0, 6.0, 0.0), (0.01, 6.0, 2.0), (0.5, 100.0, 100.0)] {
         let add = |ui: &mut egui::Ui| ui.add(ProgressBar::new(progress).desired_width(200.0));
@@ -942,14 +948,20 @@ fn a_short_progress_fill_is_clipped_to_its_value() -> TestResult {
         let (clip, rect) = out
             .shapes
             .iter()
-            .find_map(|s| match &s.shape {
-                egui::Shape::Rect(rect) if rect.fill == magenta => Some((s.clip_rect, rect.rect)),
-                _ => None,
+            .find_map(|s| {
+                flat(std::slice::from_ref(s))
+                    .into_iter()
+                    .find_map(|shape| match shape {
+                        egui::Shape::Rect(rect) if rect.fill == magenta => Some(rect.rect),
+                        _ => None,
+                    })
+                    .map(|rect| (s.clip_rect, rect))
             })
             .ok_or("no fill")?;
-        assert_eq!(rect.width(), drawn, "{progress}");
-        let seen = clip.intersect(rect).width();
-        assert!((seen - shown).abs() < 0.01, "{progress}: {seen}");
+        assert_eq!(rect.width(), drawn - 2.0 * inset, "{progress}");
+        let seen = clip.intersect(rect).width().max(0.0);
+        let want = (f32::min(shown, drawn - inset) - inset).max(0.0);
+        assert!((seen - want).abs() < 0.01, "{progress}: {seen}");
         let parts = Parts::of(&r).ok_or("no parts")?;
         let part = parts.get("fill").ok_or("no fill part")?.width();
         assert!((part - shown).abs() < 0.01, "{progress}: {part}");
@@ -1125,9 +1137,21 @@ fn a_slider_fill_egui_cannot_paint_is_egui_s_own() -> TestResult {
     let (rest, trailing) = own.get().ok_or("no scope")?;
     let parts = Parts::of(&r).ok_or("no parts")?;
     let shapes = flat(&out.shapes);
-    let rail = painted_rect(&shapes, parts.get("track").ok_or("no rail")?).ok_or("no rail")?;
+    // a part's fill, inside its rectangle: under kde-breeze's line it ends at the line's centre
+    // (kde-more.md K215)
+    let filled_in = |rect: egui::Rect| {
+        shapes.iter().find_map(|s| match s {
+            egui::Shape::Rect(r)
+                if rect.contains_rect(r.rect) && r.fill != egui::Color32::TRANSPARENT =>
+            {
+                Some(r.clone())
+            }
+            _ => None,
+        })
+    };
+    let rail = filled_in(parts.get("track").ok_or("no rail")?).ok_or("no rail")?;
     assert_eq!(rail.fill, rest);
-    let fill = painted_rect(&shapes, parts.get("fill").ok_or("no fill")?);
+    let fill = filled_in(parts.get("fill").ok_or("no fill")?).filter(|f| f.fill != rest);
     assert_eq!(fill.is_some(), trailing, "{fill:?}");
     let knob = shapes
         .iter()

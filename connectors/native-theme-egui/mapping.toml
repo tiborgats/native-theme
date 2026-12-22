@@ -4880,6 +4880,18 @@ leaf    = "progress_bar.fill_color"
 verdict = "scoped"
 sinks   = [{ path = "visuals.selection.bg_fill", scope = "progress_bar" }]
 
+["progress_bar.fill(NONE).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the fill's own line (kde.md B3), over the groove's, the fill under it to where its alignment puts it (kde-more.md K215)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: ProgressBar (lay_lines); egui's ProgressBar draws no line round its fill"
+
+["progress_bar.fill(NONE).stroke.width"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the width of the fill's own line (progress_bar.fill(NONE).stroke.color)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: ProgressBar (lay_lines); egui's ProgressBar draws no line round its fill"
+
 ["progress_bar.track(NONE).corners"]
 leaf    = "progress_bar.border.corner_radius"
 verdict   = "derived"
@@ -5244,6 +5256,12 @@ leaf    = "slider.disabled_fill_color"
 verdict = "scoped"
 sinks   = [{ path = "visuals.selection.bg_fill", scope = "slider", variant = "disabled", when = "stated; else the resting fill stays" }]
 
+["slider.active_track(DISABLED).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: a disabled slider's value line where a rule states it, else the resting line"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Slider and RangeSlider (paint_rail); egui's Slider draws no line round its rail or its trailing fill"
+
 ["slider.active_track(NONE).fill"]
 leaf    = "slider.fill_color"
 verdict = "scoped"
@@ -5252,6 +5270,18 @@ sinks   = [
   { path = "visuals.slider_trailing_fill", when = "never: written true in the base style, which every cell inherits, §5.9" },
   { path = "visuals.selection.bg_fill", scope = "slider", variant = "disabled", when = "no rule states the fill for DISABLED; else slider.active_track(DISABLED).fill" },
 ]
+
+["slider.active_track(NONE).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the line round the value's part of the rail (kde.md B2), the fill under it to where its alignment puts it (kde-more.md K215)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Slider and RangeSlider (paint_rail); egui's Slider draws no line round its rail or its trailing fill"
+
+["slider.active_track(NONE).stroke.width"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the width of the value line (slider.active_track(NONE).stroke.color)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Slider and RangeSlider (paint_rail); egui's Slider draws no line round its rail or its trailing fill"
 
 ["slider.disabled_opacity"]
 leaf    = "slider.disabled_opacity"
@@ -5449,6 +5479,12 @@ leaf    = "slider.disabled_track_color"
 verdict = "scoped"
 sinks   = [{ path = "visuals.widgets.inactive.bg_fill", scope = "slider", variant = "disabled", when = "stated; else the resting rail stays" }]
 
+["slider.track(DISABLED).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: a disabled slider's rail line where a rule states it, else the resting line"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Slider and RangeSlider (paint_rail); egui's Slider draws no line round its rail or its trailing fill"
+
 ["slider.track(NONE).fill"]
 leaf    = "slider.track_color"
 verdict = "scoped"
@@ -5457,6 +5493,18 @@ sinks   = [
   { path = "visuals.widgets.open.bg_fill", scope = "slider" },
   { path = "visuals.widgets.inactive.bg_fill", scope = "slider", variant = "disabled", when = "no rule states the fill for DISABLED; else slider.track(DISABLED).fill" },
 ]
+
+["slider.track(NONE).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the line round the rail (kde.md B1), the fill under it to where its alignment puts it (kde-more.md K215)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Slider and RangeSlider (paint_rail); egui's Slider draws no line round its rail or its trailing fill"
+
+["slider.track(NONE).stroke.width"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the width of the rail line (slider.track(NONE).stroke.color)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Slider and RangeSlider (paint_rail); egui's Slider draws no line round its rail or its trailing fill"
 
 ["slider.track(NONE; orientation=Horizontal).max_size[1]"]
 leaf    = "slider.track_height"

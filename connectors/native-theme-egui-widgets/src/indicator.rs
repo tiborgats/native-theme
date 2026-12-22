@@ -140,7 +140,7 @@ impl Outline {
 
     /// A box on the pixels egui's own would lie on
     /// (`TessellationOptions::round_rects_to_pixels`).
-    fn snapped(self, painter: &egui::Painter) -> Self {
+    pub(crate) fn snapped(self, painter: &egui::Painter) -> Self {
         use egui::emath::GuiRounding as _;
         if !painter
             .ctx()
