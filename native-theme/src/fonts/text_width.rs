@@ -34,14 +34,6 @@ const LINEAR_TO_26_6: i64 = 1_024;
 /// The steps Qt rounds a pixel size to before it rounds it to a whole pixel: hundredths
 /// (K251, measured: 12.4951 px is 13, 12.4949 px 12).
 const PIXEL_SIZE_STEPS: f64 = 100.0;
-/// The characters Unicode gives the `White_Space` property (`PropList.txt`): the tab to the
-/// carriage return, the space, U+0085, the no-break space, and the other space, line and
-/// paragraph separators.
-const WHITE_SPACE: [char; 25] = [
-    '\u{9}', '\u{A}', '\u{B}', '\u{C}', '\u{D}', ' ', '\u{85}', '\u{A0}', '\u{1680}', '\u{2000}',
-    '\u{2001}', '\u{2002}', '\u{2003}', '\u{2004}', '\u{2005}', '\u{2006}', '\u{2007}', '\u{2008}',
-    '\u{2009}', '\u{200A}', '\u{2028}', '\u{2029}', '\u{202F}', '\u{205F}', '\u{3000}',
-];
 
 /// One glyph of a shaped text as the shaper gives it, in the face's font units.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -165,25 +157,24 @@ pub fn qt_bounding_width(
 /// sum rounded up to a whole pixel. The overhang is how far the right edge of the last glyph's
 /// box in whole pixels (its outline's control box scaled and widened outwards, as
 /// [`qt_bounding_width`] boxes it) stands past the glyph's own advance rounded to a whole pixel,
-/// halves up, without the shaper's adjustment; `0` where it stands within it, and for a glyph
-/// without an outline, as a space: Qt adds none after a text that ends in white space, and a
-/// space has no outline. Glyphs the shaper sets on the one before, marks, add nothing. A text
+/// halves up, without the shaper's adjustment; `0` where it stands within it, for a glyph
+/// without an outline, and where the text ends in white space: Qt adds none after white space,
+/// which it knows from the text, not the glyphs, so the caller says so: `ends_in_white_space`
+/// is `true` where the text's last character is white space as Qt counts it. Glyphs the shaper sets on the one before, marks, add nothing. A text
 /// of no glyph is `0` wide (measured: `""` and `"&"`).
 ///
 /// Hinting enters only the overhang: the advances are the linear ones at every `scale` (Qt reads
 /// the design metrics where it hints light or not at all), but the last glyph's box is the one
 /// FreeType loads, so at a `scale` of exactly `1` a text is refused whose last glyph has an
 /// outline that FreeType's auto-hinter does not file under a Latin script for certain
-/// ([`qt_bounding_width`]'s filing); the glyphs before it are not boxed, and their filing does
-/// not matter.
+/// ([`qt_bounding_width`]'s filing), where the text does not end in white space; the glyphs
+/// before it are not boxed, and their filing does not matter.
 ///
 /// `None` where [`qt_bounding_width`] refuses the face, the size or the `scale`, or a glyph of
 /// the text for any reason but its filing; at a `scale` of `1`, as above; a text whose last glyph
 /// has no advance (a mark: Qt then takes the overhang of its cluster's first glyph, which was
-/// not measured); a text whose last glyph would add an overhang and is the glyph of a
-/// white-space character in the face's Unicode charmaps (Qt adds none after white space, but
-/// which glyph is white space Qt knows from the text, not the glyphs); a sum beyond `i64` or a
-/// width beyond `u32`.
+/// not measured), where it does not end in white space; a sum beyond `i64` or a width beyond
+/// `u32`.
 ///
 /// This reads the face anew on each call: a caller measuring more than one text in a face keeps a
 /// [`TextWidthFace`] for it.
@@ -194,8 +185,9 @@ pub fn qt_natural_width(
     size_px: f32,
     scale: f32,
     glyphs: impl IntoIterator<Item = ShapedGlyph>,
+    ends_in_white_space: bool,
 ) -> Option<u32> {
-    TextWidthFace::new(face, index)?.qt_natural_width(size_px, scale, glyphs)
+    TextWidthFace::new(face, index)?.qt_natural_width(size_px, scale, glyphs, ends_in_white_space)
 }
 
 /// The space's advance as KDE's Qt gives it, `QFontMetrics::horizontalAdvance(u' ')`, in whole
@@ -347,6 +339,7 @@ impl<D: AsRef<[u8]>> TextWidthFace<D> {
         size_px: f32,
         scale: f32,
         glyphs: impl IntoIterator<Item = ShapedGlyph>,
+        ends_in_white_space: bool,
     ) -> Option<u32> {
         let text = AtSize::new(self.data.as_ref(), self.index, size_px, load(scale)?)?;
         let (mut sum, mut end) = (0_i64, End::Nothing);
@@ -361,6 +354,7 @@ impl<D: AsRef<[u8]>> TextWidthFace<D> {
             end = End::Glyph(glyph.glyph_id, read);
         }
         let overhang = match end {
+            _ if ends_in_white_space => 0,
             End::Nothing => 0,
             End::Mark => return None,
             End::Glyph(id, read) => match read.extent {
@@ -369,11 +363,7 @@ impl<D: AsRef<[u8]>> TextWidthFace<D> {
                 Some(_) => {
                     let (_, right) = whole_pixels(read.extent)?;
                     let own = round_pixel(mul_fix(read.own, text.scale.x_scale)?)?;
-                    let overhang = right.checked_sub(own)?.max(0);
-                    if overhang > 0 && white_space(&text.face, id) {
-                        return None;
-                    }
-                    overhang
+                    right.checked_sub(own)?.max(0)
                 }
             },
         };
@@ -567,21 +557,6 @@ impl Scale {
 /// `value` (26.6) rounded to whole pixels, halves up, in whole pixels.
 fn round_pixel(value: i64) -> Option<i64> {
     value.checked_add(HALF_PIXEL)?.checked_div_euclid(PIXEL)
-}
-
-/// Whether `glyph` is the glyph of a white-space character in one of the Unicode subtables of
-/// `face`'s `cmap`: a character Unicode gives the `White_Space` property ([`WHITE_SPACE`]).
-fn white_space(face: &Face<'_>, glyph: u16) -> bool {
-    face.tables()
-        .cmap
-        .into_iter()
-        .flat_map(|cmap| cmap.subtables)
-        .filter(|subtable| subtable.is_unicode())
-        .any(|subtable| {
-            WHITE_SPACE
-                .iter()
-                .any(|&c| subtable.glyph_index(u32::from(c)) == Some(GlyphId(glyph)))
-        })
 }
 
 /// `value` (26.6) rounded up to a whole pixel.
@@ -1044,16 +1019,25 @@ mod tests {
     fn the_last_glyph_s_overhang_is_added() {
         let face = fira_mono();
         for scale in [1.25, 2.0] {
-            assert_eq!(qt_natural_width(&face, 0, 12.0, scale, [H, BOX]), Some(16));
+            assert_eq!(
+                qt_natural_width(&face, 0, 12.0, scale, [H, BOX], false),
+                Some(16)
+            );
         }
-        assert_eq!(qt_natural_width(&face, 0, 12.0, 1.0, [H, BOX]), None);
-        assert_eq!(qt_natural_width(&face, 0, 12.0, 1.0, [BOX, H]), Some(15));
+        assert_eq!(qt_natural_width(&face, 0, 12.0, 1.0, [H, BOX], false), None);
         assert_eq!(
-            qt_natural_width(&face, 0, 12.0, 1.0, [BOX, SPACE]),
+            qt_natural_width(&face, 0, 12.0, 1.0, [BOX, H], false),
             Some(15)
         );
-        assert_eq!(qt_natural_width(&face, 0, 12.0, 1.0, [SPACE]), Some(8));
-        assert_eq!(qt_natural_width(&face, 0, 12.0, 1.0, []), Some(0));
+        assert_eq!(
+            qt_natural_width(&face, 0, 12.0, 1.0, [BOX, SPACE], true),
+            Some(15)
+        );
+        assert_eq!(
+            qt_natural_width(&face, 0, 12.0, 1.0, [SPACE], true),
+            Some(8)
+        );
+        assert_eq!(qt_natural_width(&face, 0, 12.0, 1.0, [], false), Some(0));
     }
 
     /// Fira Mono's `hmtx` left side bearing of `glyph` set to `bearing` (each of its 1485
@@ -1070,11 +1054,14 @@ mod tests {
     fn a_bearing_other_than_the_box_s_left_is_none() {
         let mut face = fira_mono();
         assert!(qt_bounding_width(&face, 0, 12.0, 2.0, [H]).is_some());
-        assert!(qt_natural_width(&face, 0, 12.0, 2.0, [H]).is_some());
+        assert!(qt_natural_width(&face, 0, 12.0, 2.0, [H], false).is_some());
         set_bearing(&mut face, 43, 21);
         assert_eq!(qt_bounding_width(&face, 0, 12.0, 2.0, [H]), None);
-        assert_eq!(qt_natural_width(&face, 0, 12.0, 2.0, [H]), None);
-        assert_eq!(qt_natural_width(&face, 0, 12.0, 2.0, [SPACE, H]), None);
+        assert_eq!(qt_natural_width(&face, 0, 12.0, 2.0, [H], false), None);
+        assert_eq!(
+            qt_natural_width(&face, 0, 12.0, 2.0, [SPACE, H], false),
+            None
+        );
     }
 
     /// Fira Mono with "H" made a composite of the one component "I" (glyph 46, its box 92..508
@@ -1133,19 +1120,30 @@ mod tests {
         }
     }
 
-    /// A text that ends in white space with an outline reaching past its advance is refused
-    /// (the fonts review of round 6, should 6): Qt adds no overhang after white space. Fira
-    /// Mono's space given the outline of "─" (and its bearing, -5) ends "H " past its advance;
-    /// before the end it adds no overhang.
+    /// Qt adds no overhang after a text that ends in white space, which the caller says (the
+    /// fonts review of round 7, must 1): Fira Mono's space given the outline of "─" (and its
+    /// bearing, -5) reaches past its advance, so "H " ends at the advances' 15 where the caller
+    /// says it ends in white space, and at 16, the overhang added, where it says not; before the
+    /// end the space adds no overhang.
     #[test]
-    fn white_space_with_an_overhang_at_the_end_is_none() {
+    fn white_space_at_the_end_adds_no_overhang() {
         let mut face = fira_mono();
         let (start, end) = (loca(&face, 1232), loca(&face, 1233));
         set_loca(&mut face, 3, start);
         set_loca(&mut face, 4, end);
         set_bearing(&mut face, 3, -5);
-        assert_eq!(qt_natural_width(&face, 0, 12.0, 2.0, [H, SPACE]), None);
-        assert_eq!(qt_natural_width(&face, 0, 12.0, 2.0, [SPACE, H]), Some(15));
+        assert_eq!(
+            qt_natural_width(&face, 0, 12.0, 2.0, [H, SPACE], true),
+            Some(15)
+        );
+        assert_eq!(
+            qt_natural_width(&face, 0, 12.0, 2.0, [H, SPACE], false),
+            Some(16)
+        );
+        assert_eq!(
+            qt_natural_width(&face, 0, 12.0, 2.0, [SPACE, H], false),
+            Some(15)
+        );
     }
 
     /// The half of a pixel rounds up (`(x + 32) >> 6`), below it down, from either side of 0.
@@ -1164,24 +1162,28 @@ mod tests {
     #[test]
     fn a_natural_width_refuses_what_it_cannot_follow() {
         let face = fira_mono();
-        assert_eq!(qt_natural_width(&face, 0, 13.0, 2.0, [H, ACUTE]), None);
-        assert_eq!(qt_natural_width(&face, 0, 13.0, 2.0, [ACUTE]), None);
+        let natural = |size: f32, scale: f32, glyphs: &[ShapedGlyph]| {
+            qt_natural_width(&face, 0, size, scale, glyphs.iter().copied(), false)
+        };
+        assert_eq!(natural(13.0, 2.0, &[H, ACUTE]), None);
+        assert_eq!(natural(13.0, 2.0, &[ACUTE]), None);
+        assert_eq!(natural(13.0, 2.0, &[ACUTE, H]), natural(13.0, 2.0, &[H]));
         assert_eq!(
-            qt_natural_width(&face, 0, 13.0, 2.0, [ACUTE, H]),
-            qt_natural_width(&face, 0, 13.0, 2.0, [H])
+            qt_natural_width(b"not a face", 0, 13.0, 1.0, [H], false),
+            None
         );
-        assert_eq!(qt_natural_width(b"not a face", 0, 13.0, 1.0, [H]), None);
         let notdef = ShapedGlyph { glyph_id: 0, ..H };
-        assert_eq!(qt_natural_width(&face, 0, 13.0, 1.0, [notdef, H]), None);
+        assert_eq!(natural(13.0, 1.0, &[notdef, H]), None);
         let beyond = ShapedGlyph {
             glyph_id: 1485,
             ..H
         };
-        assert_eq!(qt_natural_width(&face, 0, 13.0, 1.0, [beyond]), None);
-        assert_eq!(qt_natural_width(&face, 0, 0.4, 1.0, [H]), None);
-        assert_eq!(qt_natural_width(&face, 0, 13.0, f32::NAN, [H]), None);
-        let kept = TextWidthFace::new(&face[..], 0).expect("the face");
-        assert_eq!(kept.qt_natural_width(13.0, 1.0, [H, SPACE]), Some(16));
+        assert_eq!(natural(13.0, 1.0, &[beyond]), None);
+        assert_eq!(natural(0.4, 1.0, &[H]), None);
+        assert_eq!(natural(13.0, f32::NAN, &[H]), None);
+        let kept = TextWidthFace::new(&face[..], 0)
+            .and_then(|kept| kept.qt_natural_width(13.0, 1.0, [H, SPACE], true));
+        assert_eq!(kept, Some(16));
     }
 
     /// The space's advance at 13 px: floor(MulDiv(600, 54526, 64) / 1024) = 499/64 px, 8 px
