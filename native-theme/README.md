@@ -333,7 +333,7 @@ Connectors provide playback helpers (see the `native-theme-gpui` and
 | `material-icons` / `lucide-icons` | no | Bundled Material Symbols and Lucide SVG icon sets |
 | `svg-rasterize` | no | Rasterize SVG icons to RGBA via `resvg` |
 | `system-fonts` | no | Resolve platform typeface bytes via `fontdb` (`fonts::system_face`) and Core Text on macOS |
-| `text-width` | no | The widths KDE's Qt gives a shaped text, `QFontMetrics::boundingRect` (`fonts::qt_bounding_width`) and the natural width a tab and a tool button size their label by (`fonts::qt_natural_width`, with `fonts::qt_strip_mnemonics` and the space's advance `fonts::qt_space_advance`; `fonts::TextWidthFace` for a face that measures more than one text), from the face's tables via `ttf-parser` |
+| `text-width` | no | The widths KDE's Qt gives a shaped text, `QFontMetrics::boundingRect` (`fonts::qt_bounding_width`) and the natural width a tab and a tool button size their label by (`fonts::qt_natural_width`, with `fonts::qt_strip_mnemonics` and the space's advance `fonts::qt_space_advance`; `fonts::TextWidthFace` for a face that measures more than one text; `fonts::qt_shaping_language` the language Qt shapes in), from the face's tables via `ttf-parser` |
 
 OS-specific dependencies are target-gated — enabling `native` on macOS pulls
 only macOS dependencies. The default build has a single unconditional dependency

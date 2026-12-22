@@ -17,7 +17,7 @@
 //! `qt_natural_width` the natural width a tab and a tool button size their
 //! label by, `qt_space_advance` the space's advance and `qt_strip_mnemonics`
 //! the text Qt shows of a label with mnemonics; `TextWidthFace` keeps a face
-//! read for them.
+//! read for them, and `qt_shaping_language` is the language Qt shapes in.
 
 use crate::FontStyle;
 
@@ -27,8 +27,12 @@ use crate::FontStyle;
 ))]
 mod fc_languages;
 #[cfg(feature = "text-width")]
+mod shaping_language;
+#[cfg(feature = "text-width")]
 mod text_width;
 
+#[cfg(feature = "text-width")]
+pub use shaping_language::qt_shaping_language;
 #[cfg(feature = "text-width")]
 pub use text_width::{
     ShapedGlyph, TextWidthFace, qt_bounding_width, qt_natural_width, qt_space_advance,
