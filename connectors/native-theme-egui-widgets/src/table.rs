@@ -416,13 +416,9 @@ fn show_themed<R>(
             table.column_stroke.color = egui::Color32::TRANSPARENT;
         }
         // where the rows run across the view (`list.rows_end_at_last_column` `Some(false)`) the
-        // lines between them are the table's own ([`Look::finish_rows`]): egui_extras draws its
-        // own in no colour, the gap's width kept
-        let row_line = table.row_stroke;
+        // lines egui_extras draws between them are drawn across it where they lie next to a row
+        // of [`Rows::row`] ([`Look::finish_rows`])
         let rows_across = r.list.rows_end_at_last_column == Some(false);
-        if rows_across {
-            table.row_stroke.color = egui::Color32::TRANSPARENT;
-        }
         // egui_extras draws the resize lines after the body from these two of the table's `Ui`
         // (`Ui::resize_line_stroke`): the splitter's, given back to the cells by `body` and
         // `title`
@@ -544,7 +540,6 @@ fn show_themed<R>(
             lines: RefCell::new(Vec::new()),
             bar: Cell::new(0.0),
             column,
-            row_line,
             rtl,
             shifted: inside.left() > room.left(),
             current: Cell::new(None),
@@ -1217,9 +1212,6 @@ pub struct Look {
     /// The scope's line between two columns, which `body` gives the rows back where the
     /// header's share is the line between two titles.
     column: egui::Stroke,
-    /// The scope's line between two rows, which [`Look::finish_rows`] draws itself where they
-    /// run across the view.
-    row_line: egui::Stroke,
     /// The table `Ui`'s painter, which lays out a title to measure it.
     measure: egui::Painter,
     /// The font of a label in the table's `Ui`: a title's without an atlas.
@@ -1352,8 +1344,10 @@ struct Titled {
 /// striped, selected and hovered.
 struct Pending {
     slot: egui::layers::ShapeIdx,
-    /// The shape reserved for the line above the row ([`Look::finish_rows`]).
-    line: egui::layers::ShapeIdx,
+    /// The shape drawn just before the row's, and the next drawn after it: where the row has one,
+    /// the line egui_extras draws in the gap above it, before it lays the row, and the one below
+    /// it, after (`TableBody::row`, `rows`, `heterogeneous_rows`; [`Look::finish_rows`]).
+    around: (Option<egui::layers::ShapeIdx>, egui::layers::ShapeIdx),
     rect: egui::Rect,
     query: ListQuery,
     striped: bool,
@@ -1394,7 +1388,6 @@ impl Look {
             lines: RefCell::new(Vec::new()),
             bar: Cell::new(0.0),
             column: v.table.column_stroke,
-            row_line: v.table.row_stroke,
             rtl: false,
             shifted: false,
             current: Cell::new(None),
@@ -1967,7 +1960,12 @@ impl Look {
         }
         self.body_painter.replace(Some(ui.painter().clone()));
         let at = egui::Rect::from_min_size(ui.cursor().min, egui::Vec2::ZERO);
+        let layer = ui.layer_id();
+        let start = ui
+            .ctx()
+            .graphics_mut(|graphics| graphics.entry(layer).next_idx());
         Rows {
+            start,
             look: self,
             painter: ui.painter().clone(),
             disabled: !ui.is_enabled(),
@@ -1983,22 +1981,15 @@ impl Look {
     /// The fills of the rows drawn this pass, in the slots they reserved, each row's cells cut
     /// to `table`, the table's own rectangle, as egui_extras trims the edge cells' fills with
     /// `TableBuilder::edge_margin` off (`StripLayout::add`); where given, each across `view` too,
-    /// and in the gap between two of them that follow each other the line egui_extras draws there
-    /// (`TableStyle::row_stroke`, which it draws in no colour then), across `view`, each one's
-    /// clip widened to it.
+    /// and the lines egui_extras draws in the gaps above and below them (`TableStyle::row_stroke`,
+    /// `StripLayout::add_row_line`), told by where they lie, across `view`, each one's clip
+    /// widened to it: a row it lays without [`Rows::row`] keeps its own after another, as a plain
+    /// table in a cell does.
     fn finish_rows(&self, r: &ResolvedTheme, table: egui::Rect, view: Option<egui::Rangef>) {
         let Some(painter) = self.body_painter.take() else {
             return;
         };
-        let widened = |slot| {
-            if let Some(view) = view {
-                painter.ctx().graphics_mut(|graphics| {
-                    let list = graphics.entry(painter.layer_id());
-                    list.mutate_shape(slot, |drawn| widen(&mut drawn.clip_rect, view));
-                });
-            }
-        };
-        let mut above: Option<egui::Rect> = None;
+        let layer = painter.layer_id();
         for row in self.pending.take() {
             let mut rect = row.rect;
             if let Some(view) = view {
@@ -2007,19 +1998,36 @@ impl Look {
             }
             let shapes = self.row_shapes(r, &row, rect.intersect(table));
             painter.set(row.slot, egui::Shape::Vec(shapes));
-            widened(row.slot);
-            let width = self.row_line.width;
-            if let Some(view) = view
-                && !self.row_line.is_empty()
-                && let Some(above) = above
-                && (row.rect.top() - above.bottom() - width).abs() < 0.5
-            {
-                // as egui_extras lays it (`StripLayout::add_row_line`)
-                let y = above.bottom() + 0.5 * width;
-                painter.set(row.line, egui::Shape::hline(view, y, self.row_line));
-                widened(row.line);
-            }
-            above = Some(row.rect);
+            let Some(view) = view else {
+                continue;
+            };
+            // the gap above the row ends at its top; the one below begins at its bottom, which a
+            // clipped cell taller than the row lays further down
+            let top = row.rect.top();
+            let (above, below) = row.around;
+            let lines = [above.map(|at| (at, true)), Some((below, false))];
+            painter.ctx().graphics_mut(|graphics| {
+                let list = graphics.entry(layer);
+                list.mutate_shape(row.slot, |drawn| widen(&mut drawn.clip_rect, view));
+                for (at, is_above) in lines.into_iter().flatten() {
+                    list.mutate_shape(at, |drawn| {
+                        let egui::Shape::LineSegment { points, stroke } = &drawn.shape else {
+                            return;
+                        };
+                        let ([from, to], stroke) = (*points, *stroke);
+                        let y = from.y;
+                        let in_gap = if is_above {
+                            y >= top - stroke.width - 0.5 && y <= top + 0.5
+                        } else {
+                            y > top + 0.5 && y <= row.rect.bottom() + stroke.width + 0.5
+                        };
+                        if from.y == to.y && from.x != to.x && in_gap {
+                            drawn.shape = egui::Shape::hline(view, y, stroke);
+                            widen(&mut drawn.clip_rect, view);
+                        }
+                    });
+                }
+            });
         }
     }
 
@@ -2120,6 +2128,8 @@ pub struct Rows<'l> {
     columns: usize,
     /// What a row of a table without columns answers: an empty place at the body's start.
     no_cell: egui::Response,
+    /// The first shape drawn in the body: the line under the header lies before it.
+    start: egui::layers::ShapeIdx,
 }
 
 impl Rows<'_> {
@@ -2189,7 +2199,12 @@ impl Rows<'_> {
         add: impl FnOnce(&mut TableRow<'_, '_>),
     ) -> egui::Response {
         let slot = self.painter.add(egui::Shape::Noop);
-        let line = self.painter.add(egui::Shape::Noop);
+        // drawn in the body, not under the header
+        let above = slot
+            .0
+            .checked_sub(1)
+            .filter(|&at| at >= self.start.0)
+            .map(egui::layers::ShapeIdx);
         // the odd rows: the second, the fourth and so on
         let striped = self.look.striped && row.index() & 1 == 1;
         let ctx = self.painter.ctx();
@@ -2241,9 +2256,10 @@ impl Rows<'_> {
                 state = state.union(WidgetState::UNFOCUSED_VIEW);
             }
         }
+        let below = ctx.graphics_mut(|graphics| graphics.entry(layer).next_idx());
         self.look.pending.borrow_mut().push(Pending {
             slot,
-            line,
+            around: (above, below),
             rect: laid,
             query: query(state, striped),
             striped,

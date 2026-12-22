@@ -4671,6 +4671,24 @@ fn rows_run_across_the_view_where_the_theme_says_so() -> TestResult {
         let drawn: Vec<egui::Shape> = shapes.iter().map(|(shape, _)| shape.clone()).collect();
         let below = below_the_rows(&drawn, body);
         assert!(below.is_empty(), "{case}: below the rows {below:?}");
+        // the line under the header is the header's, which its rest carries on
+        let under_header: Vec<&egui::Shape> = drawn
+            .iter()
+            .filter(|shape| match shape {
+                egui::Shape::LineSegment { points, .. } => {
+                    points[0].y == points[1].y
+                        && points[0].y >= span.bottom() - 0.01
+                        && points[0].y <= body.top() + 0.01
+                        && (points[0].x.min(points[1].x) < span.left() - 0.5
+                            || points[0].x.max(points[1].x) > span.right() + 0.5)
+                }
+                _ => false,
+            })
+            .collect();
+        assert!(
+            under_header.is_empty(),
+            "{case}: under the header {under_header:?}, the titles {span:?}"
+        );
         assert!(fills.len() >= 2, "{case}: the stripe and the highlight");
         assert!(!lines.is_empty(), "{case}: a line between two rows");
         let (across, _) = fills.first().copied().ok_or("a fill")?;
@@ -4706,5 +4724,294 @@ fn rows_run_across_the_view_where_the_theme_says_so() -> TestResult {
             );
         }
     }
+    Ok(())
+}
+
+/// What [`across_rows`] laid in its last pass.
+struct AcrossRows {
+    /// The shapes, each with the clip it is drawn in.
+    shapes: Clipped,
+    /// The rectangles `lay` gave of the rows it laid, as their responses hold them.
+    rows: Vec<egui::Rect>,
+}
+
+impl AcrossRows {
+    /// The horizontal lines drawn in the gap between `above` and `below`, each across its x-range,
+    /// with its colour and the clip it is drawn in.
+    fn lines_between(
+        &self,
+        above: egui::Rect,
+        below: egui::Rect,
+    ) -> Vec<(egui::Rangef, egui::Color32, egui::Rangef)> {
+        self.shapes
+            .iter()
+            .filter_map(|(shape, clip)| match shape {
+                egui::Shape::LineSegment { points, stroke }
+                    if points[0].y == points[1].y
+                        && points[0].y >= above.bottom() - 0.01
+                        && points[0].y <= below.top() + 0.01 =>
+                {
+                    let x = egui::Rangef::new(
+                        points[0].x.min(points[1].x),
+                        points[0].x.max(points[1].x),
+                    );
+                    Some((x, stroke.color, clip.x_range()))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The x-range of the stripe drawn under `row`, a striped row laid by [`Rows::row`].
+    fn stripe(&self, row: egui::Rect) -> Option<egui::Rangef> {
+        self.shapes.iter().find_map(|(shape, _)| match shape {
+            egui::Shape::Rect(r)
+                if r.fill.a() > 0
+                    && (r.rect.height() - row.height()).abs() < 1.0
+                    && (r.rect.center().y - row.center().y).abs() < 1.0 =>
+            {
+                Some(r.rect.x_range())
+            }
+            _ => None,
+        })
+    }
+}
+
+/// A striped kde-breeze table patched to run its rows across the view
+/// (`list.rows_end_at_last_column` `false`), of `columns`, in a view 400 wide at the window's
+/// right edge, its body `height` tall where given (`TableBuilder::max_scroll_height`, no least
+/// height) and laid by `lay`, which gives the rectangles of the rows it laid: after three passes.
+fn across_rows(
+    columns: [Column; 2],
+    height: Option<f32>,
+    lay: impl Fn(egui_extras::TableBody<'_>, &Rows<'_>, &tables::Look) -> Vec<egui::Rect>,
+) -> Option<AcrossRows> {
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[widgets.list]\nrows_end_at_last_column = false\n",
+    );
+    let ctx = installed(&theme);
+    let mut rows = Vec::new();
+    let mut out = None;
+    for _ in 0..3 {
+        out = Some(pass(&ctx, idle(), |ui| {
+            let room = ui.available_rect_before_wrap();
+            let at =
+                egui::Rect::from_x_y_ranges(room.right() - 400.0..=room.right(), room.y_range());
+            ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
+                Table::new(ui).striped(true).show(|builder, look| {
+                    let builder = match height {
+                        Some(height) => builder.max_scroll_height(height).min_scrolled_height(0.0),
+                        None => builder,
+                    };
+                    builder
+                        .auto_shrink(false)
+                        .column(columns[0])
+                        .column(columns[1])
+                        .body(|mut body| {
+                            let laid = look.body(&mut body);
+                            rows = lay(body, &laid, look);
+                        });
+                });
+            });
+        }));
+    }
+    let shapes = out?
+        .shapes
+        .into_iter()
+        .flat_map(|clipped| {
+            let clip = clipped.clip_rect;
+            flat_shape(clipped.shape)
+                .into_iter()
+                .map(move |shape| (shape, clip))
+        })
+        .collect();
+    Some(AcrossRows { shapes, rows })
+}
+
+/// Where a table's rows run across the view (`list.rows_end_at_last_column` `Some(false)`), the
+/// rows the application lays without [`Rows::row`] and a plain egui_extras table in a cell keep
+/// egui_extras' lines between their rows, and the line between a row of [`Rows::row`] and a plain
+/// row after it runs across the view as the line between two of its rows does (review I
+/// should-fix 2 and 3).
+#[test]
+fn with_rows_across_plain_rows_and_a_nested_table_keep_their_lines() -> TestResult {
+    let nested = std::cell::RefCell::new(Vec::new());
+    let across = across_rows([Column::exact(80.0); 2], None, |mut body, laid, look| {
+        let mut rows = Vec::new();
+        for index in 0..2 {
+            let tall = if index == 1 { 4.0 } else { 1.0 };
+            body.row(look.row_height() * tall, |row| {
+                let response = laid.row(row, false, |row| {
+                    row.col(|ui| {
+                        if index == 1 {
+                            egui_extras::TableBuilder::new(ui)
+                                .id_salt("nested")
+                                .vscroll(false)
+                                .column(Column::exact(60.0))
+                                .body(|mut body| {
+                                    let mut inner = nested.borrow_mut();
+                                    inner.clear();
+                                    for _ in 0..3 {
+                                        body.row(look.row_height(), |mut row| {
+                                            let (_, cell) = row.col(|ui| {
+                                                ui.label("nested");
+                                            });
+                                            inner.push(cell.rect);
+                                        });
+                                    }
+                                });
+                        } else {
+                            ui.label("cell");
+                        }
+                    });
+                    row.col(|ui| {
+                        ui.label("cell");
+                    });
+                });
+                rows.push(response.rect);
+            });
+        }
+        for _ in 0..2 {
+            body.row(look.row_height(), |mut row| {
+                let (_, cell) = row.col(|ui| {
+                    ui.label("plain");
+                });
+                rows.push(cell.rect);
+            });
+        }
+        rows
+    })
+    .ok_or("a pass")?;
+    let [first, second, plain, last] = across.rows[..] else {
+        return Err(format!("four rows: {:?}", across.rows).into());
+    };
+    let wide = across.stripe(second).ok_or("the second row's stripe")?;
+    for (above, below, case) in [
+        (first, second, "two rows of the table's own"),
+        (second, plain, "its own and a plain one"),
+    ] {
+        let lines = across.lines_between(above, below);
+        assert!(
+            lines.iter().any(|(x, colour, clip)| {
+                colour.a() > 0
+                    && (x.min - wide.min).abs() < 0.5
+                    && (x.max - wide.max).abs() < 0.5
+                    && clip.min <= wide.min + 0.5
+                    && clip.max >= wide.max - 0.5
+            }),
+            "{case}: {lines:?}, across {wide:?}"
+        );
+    }
+    let lines = across.lines_between(plain, last);
+    assert!(
+        lines.iter().any(|(_, colour, _)| colour.a() > 0),
+        "two plain rows: {lines:?}"
+    );
+    let inner = nested.take();
+    let [one, two, three] = inner[..] else {
+        return Err(format!("three nested rows: {inner:?}").into());
+    };
+    for (above, below) in [(one, two), (two, three)] {
+        let lines = across.lines_between(above, below);
+        assert!(
+            lines.iter().any(|(x, colour, _)| colour.a() > 0
+                && x.min >= one.left() - 0.5
+                && x.max <= one.right() + 0.5),
+            "the nested table: {lines:?} in {one:?}"
+        );
+    }
+    Ok(())
+}
+
+/// Where a table's rows run across the view (`list.rows_end_at_last_column` `Some(false)`) and its
+/// body's view ends in the gap below a row with more rows after it, which egui_extras' virtual rows
+/// do not lay (`TableBody::heterogeneous_rows`), the line in that gap runs across the view too
+/// (review I should-fix 3).
+#[test]
+fn with_rows_across_the_line_at_the_views_bottom_runs_across() -> TestResult {
+    let lay = |body: egui_extras::TableBody<'_>, laid: &Rows<'_>, look: &tables::Look| {
+        let mut rows = Vec::new();
+        let heights = std::iter::repeat_n(look.row_height(), 4);
+        body.heterogeneous_rows(heights, |row| {
+            let response = laid.row(row, false, |row| {
+                row.col(|ui| {
+                    ui.label("cell");
+                });
+                row.col(|ui| {
+                    ui.label("cell");
+                });
+            });
+            rows.push(response.rect);
+        });
+        rows
+    };
+    let columns = [Column::exact(80.0); 2];
+    let whole = across_rows(columns, None, lay).ok_or("a pass")?;
+    let [first, second, ..] = whole.rows[..] else {
+        return Err(format!("the rows: {:?}", whole.rows).into());
+    };
+    let gap = second.top() - first.bottom();
+    // the body's view ends in the middle of the gap below the second row
+    let height = second.bottom() - first.top() + 0.5 * gap;
+    let cut = across_rows(columns, Some(height), lay).ok_or("a pass")?;
+    assert_eq!(cut.rows, [first, second], "the rows laid");
+    let wide = cut.stripe(second).ok_or("the second row's stripe")?;
+    let next = second.translate(egui::vec2(0.0, second.height() + gap));
+    let lines = cut.lines_between(second, next);
+    assert!(
+        lines.iter().any(|(x, colour, clip)| {
+            colour.a() > 0
+                && (x.min - wide.min).abs() < 0.5
+                && (x.max - wide.max).abs() < 0.5
+                && clip.min <= wide.min + 0.5
+                && clip.max >= wide.max - 0.5
+        }),
+        "{lines:?}, across {wide:?}"
+    );
+    Ok(())
+}
+
+/// Where a table's rows run across the view (`list.rows_end_at_last_column` `Some(false)`), the
+/// line below a row whose clipped cell holds more than the row's height runs across the view as
+/// the others do (review I minor 3).
+#[test]
+fn with_rows_across_a_clipped_cell_taller_than_its_row_keeps_the_line_below() -> TestResult {
+    let columns = [Column::exact(80.0).clip(true), Column::exact(80.0)];
+    let across = across_rows(columns, None, |mut body, laid, look| {
+        let mut rows = Vec::new();
+        for index in 0..3 {
+            body.row(look.row_height(), |row| {
+                let response = laid.row(row, false, |row| {
+                    // a clipped cell truncates a label to one line: four labels
+                    row.col(|ui| {
+                        let lines = if index == 0 { 4 } else { 1 };
+                        for _ in 0..lines {
+                            ui.label("cell");
+                        }
+                    });
+                    row.col(|ui| {
+                        ui.label("cell");
+                    });
+                });
+                rows.push(response.rect);
+            });
+        }
+        rows
+    })
+    .ok_or("a pass")?;
+    let [_, second, third] = across.rows[..] else {
+        return Err(format!("three rows: {:?}", across.rows).into());
+    };
+    let gap = third.top() - second.bottom();
+    let first = second.translate(egui::vec2(0.0, -second.height() - gap));
+    let wide = across.stripe(second).ok_or("the second row's stripe")?;
+    let lines = across.lines_between(first, second);
+    assert!(
+        lines.iter().any(|(x, colour, _)| {
+            colour.a() > 0 && (x.min - wide.min).abs() < 0.5 && (x.max - wide.max).abs() < 0.5
+        }),
+        "{lines:?}, across {wide:?}"
+    );
     Ok(())
 }

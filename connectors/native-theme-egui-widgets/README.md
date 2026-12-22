@@ -222,8 +222,10 @@ the view the focus, unless `.focused(..)` leaves that to the application:
   direction turns (and with the `serde` feature is saved as egui_extras saves
   its own); the line at rest is the column line alone. A row's fill, its
   highlight and the grid end at the last column's far edge, and run across
-  the view where the theme states `list.rows_end_at_last_column` false, the
-  lines between the rows the table's own then; nothing is drawn below the
+  the view where the theme states `list.rows_end_at_last_column` false, with
+  egui_extras' lines above and below each row of `Rows::row`, told by where
+  they lie (a row laid without it and a plain table in a cell keep egui_extras'
+  own lines between them); nothing is drawn below the
   last row either way; the grid has a line at that edge where it states
   `list.grid_line_after_last_column` true, as kde-breeze does after Breeze's
   grid (K256; unstated, egui_extras' own, none); a column without `clip` is dragged
