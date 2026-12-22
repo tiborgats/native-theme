@@ -18527,10 +18527,20 @@ fn colour_combo_box_info(state: &State) -> String {
             "another drop-down's: combo_box.swatch unstated",
         ),
     };
+    let width = match next.combo_box.text_end_room {
+        Some(room) => format!(
+            "as its rows: the leading padding, the widest row's text and \
+             combo_box.text_end_room ({room:.0}px) after it"
+        ),
+        None => "as its rows, as iced's PickList: the widest row's text, the padding and \
+                 the arrow's column; combo_box.text_end_room unstated"
+            .to_owned(),
+    };
     widget_tooltip(
         "Colour combo box (DropDown::swatches)",
         &colours,
         &[
+            ("width", width.as_str()),
             (
                 "box in the field",
                 "the label's room moved in by combo_box.swatch.field_inset, its corners \
@@ -18785,6 +18795,15 @@ fn combo_box_info(state: &State) -> String {
     )
     .collect();
     let text = themed_font_row("input.text(NONE)", &next.input.text(none));
+    let column = match c.edit_arrow_inset {
+        Some(inset) => format!(
+            "combo_box.arrow_area_width wide, combo_box.edit_arrow_inset ({inset:.0}px) from \
+             the trailing edge; the text runs to it"
+        ),
+        None => "combo_box.arrow_area_width wide, where a drop-down's stands: \
+                 combo_box.edit_arrow_inset unstated"
+            .to_owned(),
+    };
     let rows = format!(
         "{:.0}px, {}'s size, in the field's font",
         label.size_px,
@@ -18800,6 +18819,7 @@ fn combo_box_info(state: &State) -> String {
         &[
             ("border-radius", &input_radius_s),
             ("text", text.as_str()),
+            ("arrow column", column.as_str()),
             ("list rows", rows.as_str()),
         ],
         &[(
