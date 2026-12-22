@@ -4126,6 +4126,22 @@ fn rows_in(
     Vec<egui::Shape>,
     egui::Rect,
 ) {
+    rows_shrunk(theme, direction, view, false)
+}
+
+/// [`rows_in`], the table shrunk to its columns where `shrink` says so (`TableBuilder::auto_shrink`,
+/// egui_extras' default), else as wide as the view.
+fn rows_shrunk(
+    theme: &NtTheme,
+    direction: native_theme_egui::native_theme::Direction,
+    view: f32,
+    shrink: bool,
+) -> (
+    [egui::Rect; 2],
+    Vec<egui::Rect>,
+    Vec<egui::Shape>,
+    egui::Rect,
+) {
     let ctx = installed_atlas(&atlas_of(theme, |c| c.with_direction(direction)));
     let mut titles = [egui::Rect::NOTHING; 2];
     let mut rows = Vec::new();
@@ -4141,7 +4157,12 @@ fn rows_in(
             seen = at;
             ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
                 Table::new(ui).striped(true).show(|builder, look| {
-                    look.columns(builder.auto_shrink(false), [column, column])
+                    let builder = if shrink {
+                        builder
+                    } else {
+                        builder.auto_shrink(false)
+                    };
+                    look.columns(builder, [column, column])
                         .header(look.header_height(), |mut row| {
                             look.each_col(&mut row, 2, |row, i| {
                                 let text = ["Name", "Size"].get(i).copied().unwrap_or_default();
@@ -4315,7 +4336,9 @@ fn a_line_at_the_last_columns_far_edge_is_the_themes() {
 /// Where the theme states `list.rows_end_at_last_column` `Some(false)`, a table's rows run
 /// across the view: the stripe, the selected row's highlight and the line between two rows reach
 /// from the room inside the frame's line and padding to its other side, before the vertical
-/// bar, both ways, past the last column's far edge, where kde-breeze's end (K256).
+/// bar, both ways, past the last column's far edge, where kde-breeze's end (K256). A table
+/// shrunk to its columns (egui_extras' default `auto_shrink`) has its frame end at them, and its
+/// rows' lines with its fills inside it (review H must-fix 3).
 #[test]
 fn rows_run_across_the_view_where_the_theme_says_so() -> TestResult {
     use native_theme_egui::native_theme::Direction;
@@ -4331,8 +4354,12 @@ fn rows_run_across_the_view_where_the_theme_says_so() -> TestResult {
         left.ok_or("the left padding")?,
         right.ok_or("the right padding")?,
     );
-    for direction in [Direction::Ltr, Direction::Rtl] {
-        let (titles, rows, shapes, view) = rows_in(&theme, direction, 400.0);
+    let cases =
+        [Direction::Ltr, Direction::Rtl].map(|direction| [(direction, false), (direction, true)]);
+    for (direction, shrink) in cases.into_iter().flatten() {
+        let (titles, rows, shapes, view) = rows_shrunk(&theme, direction, 400.0, shrink);
+        // shrunk, the frame ends at the last column
+        let ends = shrink;
         let span = titles[0].union(titles[1]);
         let body = rows
             .iter()
@@ -4346,11 +4373,11 @@ fn rows_run_across_the_view_where_the_theme_says_so() -> TestResult {
         let mut lines = Vec::new();
         for shape in &shapes {
             match shape {
-                // the view's own fill runs across the frame
+                // a row's fill is a row high; the view's own runs down the frame
                 egui::Shape::Rect(r)
                     if r.fill.a() > 0
                         && r.rect.intersects(band)
-                        && r.rect.width() < view.width() - 1.0 =>
+                        && r.rect.height() < body.height() - 1.0 =>
                 {
                     fills.push(r.rect.x_range());
                 }
@@ -4365,28 +4392,30 @@ fn rows_run_across_the_view_where_the_theme_says_so() -> TestResult {
                 _ => {}
             }
         }
-        assert!(
-            fills.len() >= 2,
-            "{direction:?}: the stripe and the highlight"
-        );
-        assert!(!lines.is_empty(), "{direction:?}: a line between two rows");
+        let case = format!("{direction:?}, shrunk {shrink}");
+        assert!(fills.len() >= 2, "{case}: the stripe and the highlight");
+        assert!(!lines.is_empty(), "{case}: a line between two rows");
         let across = fills.first().copied().ok_or("a fill")?;
-        assert!(
-            across.min <= span.left() - 100.0 || across.max >= span.right() + 100.0,
-            "{direction:?}: {across:?} ends near the columns {span:?}"
-        );
+        if ends {
+            assert!(
+                across.max < span.right() + 100.0,
+                "{case}: {across:?} runs past the columns {span:?}"
+            );
+        } else {
+            assert!(
+                across.min <= span.left() - 100.0 || across.max >= span.right() + 100.0,
+                "{case}: {across:?} ends near the columns {span:?}"
+            );
+        }
         assert!(
             (across.min - room.min).abs() < 0.5,
-            "{direction:?}: {across:?} {room:?}"
+            "{case}: {across:?} {room:?}"
         );
-        assert!(
-            across.max <= room.max + 0.5,
-            "{direction:?}: {across:?} {room:?}"
-        );
+        assert!(across.max <= room.max + 0.5, "{case}: {across:?} {room:?}");
         for x in fills.iter().chain(&lines) {
             assert!(
                 (x.min - across.min).abs() < 0.5 && (x.max - across.max).abs() < 0.5,
-                "{direction:?}: {x:?}, the rows {across:?}"
+                "{case}: {x:?}, the rows {across:?}"
             );
         }
     }

@@ -691,11 +691,12 @@ fn show_themed<R>(
         }
         // where the theme says a table's rows run across the view
         // (`list.rows_end_at_last_column` `Some(false)`), their fills and the lines between them
-        // reach from the room's left to the vertical bar, as far as the table's `Ui` shows; else,
-        // and unstated, egui_extras' own: they end at the last column's far edge (kde-more.md
-        // K256)
+        // reach across the table's own rectangle, from the room's left to the vertical bar, as
+        // far as the table's `Ui` shows; else, and unstated, egui_extras' own: they end at the
+        // last column's far edge (kde-more.md K256)
         let view = (r.list.rows_end_at_last_column == Some(false)).then(|| {
-            let across = egui::Rangef::new(room.left(), room.right() - look.bar.get());
+            let table = ui.min_rect();
+            let across = egui::Rangef::new(table.left(), table.right() - look.bar.get());
             across.intersection(ui.clip_rect().x_range())
         });
         if let Some(view) = view {
