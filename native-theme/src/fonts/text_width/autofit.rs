@@ -22,7 +22,8 @@
 //! of the closures ([`Gsub`]) show that the first style to take it is of the Latin system, and
 //! not Latin's otherwise, also where the face's charmap or `GSUB` does not read. Not followed:
 //! the checks FreeType makes of a charmap subtable before it takes it (`FT_VALIDATE_DEFAULT`;
-//! one it drops as broken that ttf-parser reads is taken here) and those HarfBuzz makes of the
+//! one it drops as broken that ttf-parser reads is taken here, but a format-13 one, read here,
+//! is checked as FreeType checks it) and those HarfBuzz makes of the
 //! `GSUB` table (`sanitize`; a part it would drop or zero that this reads is read). The filing
 //! is FreeType's with HarfBuzz present, which it looks for at run time: without it no
 //! substitution files a glyph, and the glyphs no character files are CJK's.
@@ -201,6 +202,10 @@ const RANGES: [(u32, u32, u8); 156] = [
 // The `cmap` subtable formats FreeType reads (`tt_cmap_classes`); and the one ttf-parser does not.
 const CMAP_FORMATS: [u16; 9] = [0, 2, 4, 6, 8, 10, 12, 13, 14];
 const CMAP_MIXED: u16 = 8;
+// The many-to-one format, read here: its header's bytes and a group's.
+const CMAP_MANY_TO_ONE: u16 = 13;
+const MANY_TO_ONE_HEADER: usize = 16;
+const MANY_TO_ONE_GROUP: usize = 12;
 // Platforms and encodings.
 const PLATFORM_UNICODE: u16 = 0;
 const PLATFORM_ISO: u16 = 2;
@@ -263,7 +268,8 @@ fn latin_style(style: u8) -> bool {
 /// As FreeType does (`af_face_globals_compute_style_coverage`), only the characters of the
 /// scripts' ranges are looked up, each through the charmap (`FT_Get_Char_Index` and
 /// `FT_Get_Next_Char`, which give a glyph only where it is not glyph 0): [`RANGES`]' 129,509
-/// characters, whatever the charmap's own ranges hold.
+/// characters, whatever the charmap's own ranges hold; a format-13 subtable, whose groups
+/// ttf-parser searches one by one, is read here instead ([`many_to_one`]).
 fn characters(data: &[u8], count: u16) -> Option<Vec<Option<u8>>> {
     let records = u16_at(data, 2)?;
     let mut unicode = Vec::new();
@@ -287,16 +293,19 @@ fn characters(data: &[u8], count: u16) -> Option<Vec<Option<u8>>> {
         if is_unicode && CMAP_FORMATS.contains(&format) {
             let ucs_4 = (platform == PLATFORM_WINDOWS && encoding == WINDOWS_UCS_4)
                 || (platform == PLATFORM_UNICODE && encoding == UNICODE_32);
-            unicode.push((index, ucs_4, format));
+            unicode.push((index, ucs_4, format, offset));
         }
     }
-    let &(index, _, format) = unicode
+    let &(index, _, format, offset) = unicode
         .iter()
         .rev()
-        .find(|&&(_, ucs_4, _)| ucs_4)
+        .find(|&&(_, ucs_4, _, _)| ucs_4)
         .or_else(|| unicode.last())?;
     if format == CMAP_MIXED {
         return None;
+    }
+    if format == CMAP_MANY_TO_ONE {
+        return many_to_one(data.get(offset..)?, count);
     }
     let subtable = cmap::Table::parse(data)?.subtables.get(index)?;
     let mut styles = vec![None; usize::from(count)];
@@ -313,6 +322,59 @@ fn characters(data: &[u8], count: u16) -> Option<Vec<Option<u8>>> {
                 let earliest = slot.map_or(style, |filed: u8| filed.min(style));
                 *slot = Some(earliest);
             }
+        }
+    }
+    Some(styles)
+}
+
+/// [`characters`] through the format-13 subtable `table`, read as FreeType 2.15.0 reads it
+/// (`ttcmap.c`): its length and groups checked as `tt_cmap13_validate` checks them, `None` where
+/// FreeType would drop it (a length short of its groups or past the table, a group that ends
+/// before it starts or does not start after the one before ends); each character of a group
+/// gives the group's glyph (`tt_cmap13_char_map_binary`, a binary search of the groups in
+/// order). So the groups are walked once, each with the scripts' ranges it meets, however many
+/// characters they hold.
+fn many_to_one(table: &[u8], count: u16) -> Option<Vec<Option<u8>>> {
+    if table.len() < MANY_TO_ONE_HEADER {
+        return None;
+    }
+    let length = usize::try_from(u32_at(table, 4)?).ok()?;
+    let groups = usize::try_from(u32_at(table, 12)?).ok()?;
+    let room = length.checked_sub(MANY_TO_ONE_HEADER)?;
+    if length > table.len() || room / MANY_TO_ONE_GROUP < groups {
+        return None;
+    }
+    let mut styles = vec![None; usize::from(count)];
+    let mut last = None;
+    for group in 0..groups {
+        let at = group
+            .checked_mul(MANY_TO_ONE_GROUP)?
+            .checked_add(MANY_TO_ONE_HEADER)?;
+        let first = u32_at(table, at)?;
+        let end = u32_at(table, at.checked_add(4)?)?;
+        let glyph = u32_at(table, at.checked_add(8)?)?;
+        if first > end || last.is_some_and(|last| first <= last) {
+            return None;
+        }
+        last = Some(end);
+        // glyph 0 is no glyph, and one past the face's none of its
+        if glyph == 0 {
+            continue;
+        }
+        let Some(slot) = usize::try_from(glyph)
+            .ok()
+            .and_then(|glyph| styles.get_mut(glyph))
+        else {
+            continue;
+        };
+        let from = RANGES.partition_point(|&(_, last, _)| last < first);
+        for &(_, _, style) in RANGES
+            .get(from..)
+            .unwrap_or_default()
+            .iter()
+            .take_while(|&&(start, _, _)| start <= end)
+        {
+            *slot = Some(slot.map_or(style, |filed: u8| filed.min(style)));
         }
     }
     Some(styles)
@@ -540,6 +602,100 @@ mod tests {
         // character 0xFFFF maps glyph 0x10000, past a 16-bit glyph id
         let wide = characters(&cmap, u16::MAX).unwrap();
         assert_eq!(wide.len(), usize::from(u16::MAX));
+    }
+
+    /// A `cmap` of one (3, 10) format-13 subtable of `groups`, each its first and last
+    /// character and its glyph.
+    fn format_13_cmap(groups: &[(u32, u32, u32)]) -> Vec<u8> {
+        let mut cmap = super::super::gsub::build::words(&[0, 1, 3, 10, 0, 12, 13, 0]);
+        let length = u32::try_from(16 + 12 * groups.len()).unwrap();
+        let count = u32::try_from(groups.len()).unwrap();
+        for word in [length, 0, count] {
+            cmap.extend(word.to_be_bytes());
+        }
+        for &(first, last, glyph) in groups {
+            for word in [first, last, glyph] {
+                cmap.extend(word.to_be_bytes());
+            }
+        }
+        cmap
+    }
+
+    /// A format-13 subtable maps each character of a group to the group's glyph, as FreeType
+    /// reads it: glyph 0 and a glyph past the face's file nothing; a group over the ranges of
+    /// two styles files its glyph under the first.
+    #[test]
+    fn a_format_13_charmap_files_each_group_s_glyph() {
+        let cmap = format_13_cmap(&[
+            (0x20, 0x20, 0),
+            (0x41, 0x43, 5),
+            (0xA0, 0xAB, 10),
+            (0xAA + 0x100, 0xAA + 0x100, 9),
+            (0x3B1, 0x3B1, 6),
+            (0x4E00, 0x4E00, 7),
+            (0xF_FFF0, 0xF_FFFF, 8),
+            (0x10_0000, 0x10_0000, 250),
+        ]);
+        let filed = characters(&cmap, 12).unwrap();
+        let mut expected = vec![None; 12];
+        expected[5] = Some(57);
+        expected[6] = Some(39);
+        expected[7] = Some(86);
+        expected[9] = Some(57);
+        expected[10] = Some(57);
+        assert_eq!(filed, expected);
+    }
+
+    /// The review's format-13 subtable of 1 MB, 87,381 groups that never match (each starts
+    /// after it ends), which FreeType drops as broken, gives `None` at once; 1 MB of groups in
+    /// order, a character every other code point, is read once, as a character-by-character
+    /// reading files it.
+    #[test]
+    fn a_format_13_charmap_of_a_megabyte_reads_at_once() {
+        const GROUPS: u32 = 87_381;
+        let backwards = format_13_cmap(&vec![(2, 1, 5); 87_381]);
+        let start = std::time::Instant::now();
+        assert_eq!(characters(&backwards, 200), None);
+        println!(
+            "{} bytes of groups that never match: {:?}",
+            backwards.len(),
+            start.elapsed()
+        );
+        let glyph = |group: u32| 1 + group % 199;
+        let groups: Vec<_> = (0..GROUPS)
+            .map(|group| (2 * group, 2 * group, glyph(group)))
+            .collect();
+        let ordered = format_13_cmap(&groups);
+        let start = std::time::Instant::now();
+        let filed = characters(&ordered, 200).unwrap();
+        println!(
+            "{} bytes of groups in order: {:?}",
+            ordered.len(),
+            start.elapsed()
+        );
+        let mut expected = vec![None; 200];
+        for &(first, last, style) in &RANGES {
+            for c in (first..=last).filter(|c| c % 2 == 0 && c / 2 < GROUPS) {
+                let slot: &mut Option<u8> = &mut expected[usize::try_from(glyph(c / 2)).unwrap()];
+                *slot = Some(slot.map_or(style, |filed| filed.min(style)));
+            }
+        }
+        assert_eq!(filed, expected);
+    }
+
+    /// FreeType's checks of a format-13 subtable (`tt_cmap13_validate`): groups that overlap or
+    /// run backwards, and a length past the table or short of the groups, give `None`.
+    #[test]
+    fn a_format_13_charmap_freetype_drops_gives_none() {
+        assert!(characters(&format_13_cmap(&[(0x41, 0x42, 5), (0x50, 0x50, 6)]), 12).is_some());
+        assert!(characters(&format_13_cmap(&[(0x41, 0x42, 5), (0x42, 0x50, 6)]), 12).is_none());
+        assert!(characters(&format_13_cmap(&[(0x50, 0x50, 5), (0x41, 0x42, 6)]), 12).is_none());
+        let mut long = format_13_cmap(&[(0x41, 0x42, 5)]);
+        long[19] += 1;
+        assert!(characters(&long, 12).is_none());
+        let mut short = format_13_cmap(&[(0x41, 0x42, 5)]);
+        short[19] -= 1;
+        assert!(characters(&short, 12).is_none());
     }
 
     /// A character mapped to glyph 0 files nothing, as FreeType takes glyph 0 for no glyph: a
