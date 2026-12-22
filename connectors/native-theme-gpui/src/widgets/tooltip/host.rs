@@ -489,9 +489,10 @@ fn tips(window: &Window, cx: &App) -> Option<Entity<Tips>> {
 /// `tooltip_show_ms`, or after `tooltip_reshow_delay_ms` while less than
 /// `tooltip_reshow_ms` have passed since the last one was shown. It stays
 /// `tooltip_linger_ms` after the pointer has left, and `tooltip_hide_ms` at
-/// most, a long text longer by `tooltip_hide_per_char`; a press, a key, the wheel or a change of focus or of window takes
-/// it away and ends the shorter delay. It fades in over `tooltip.panel`'s `transition`
-/// and out over `tooltip.exit_transition`, and goes from one control to the
+/// most, a long text longer by `tooltip_hide_per_char`; a press, a key, the
+/// wheel or a change of focus or of window takes it away and ends the shorter
+/// delay. It fades in over `tooltip.panel`'s `transition` and out over
+/// `tooltip.exit_transition`, and goes from one control to the
 /// next without either. Where the theme states no time, gpui-base's
 /// `TooltipDefaults` hold.
 ///

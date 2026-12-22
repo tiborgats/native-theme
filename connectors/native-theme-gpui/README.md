@@ -952,8 +952,11 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   where they do not.
   Every other painter fills a part under the whole of its line: every widget
   gpui-component draws, and in `widgets` a selected tab that curves out at its
-  feet (`tab.active_outward_corner_radius`) or whose line differs from side to
-  side, a quad with its border. Under an opaque line that shows on the pixels
+  feet (`tab.active_outward_corner_radius`) or whose line `PartFrame` cannot
+  draw (kde-breeze's, open at its bottom beside its round upper corners,
+  K249), a quad with its border, and a slider's handle that is disabled or
+  whose theme states no fades for it, a disc of the line's colour with the
+  fill inside it. Under an opaque line that shows on the pixels
   the line covers partly, the rim of a round corner, where Breeze shows what
   lies behind the part (kde-more.md K215): a button up to 20 steps of 255 on 56
   pixels, a selected row 83 on 64, a pressed menu item 71 on 64, a text field 7
