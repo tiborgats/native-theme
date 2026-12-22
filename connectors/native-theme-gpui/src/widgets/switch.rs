@@ -1095,7 +1095,8 @@ impl Switch {
                     .map(|(fill, line)| {
                         let fill = fill.absolute().top_0().h_full().inset_s(px(0.), cx);
                         [
-                            fill.w(thumb_left + look.thumb).into_any_element(),
+                            fill.w(px(f32::from(thumb_left) + f32::from(look.thumb)))
+                                .into_any_element(),
                             line.absolute()
                                 .top_0()
                                 .left_0()

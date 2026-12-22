@@ -1629,11 +1629,11 @@ impl RowsRoom {
         };
         let font = LabelFont::of(&text, r.typography.line_height_multiplier, text_home).ok()?;
         // The leading side: the left, the right right to left.
-        let side = if rtl { 1 } else { 3 };
-        let padding = crate::padding_of(&field)[side].unwrap_or_default();
+        let leading = |[_, right, _, left]: [f32; 4]| if rtl { right } else { left };
+        let padding = leading(crate::padding_of(&field).map(Option::unwrap_or_default));
         Some(Self {
             font,
-            around: padding + inside(&field, home)[side] + room,
+            around: padding + leading(inside(&field, home)) + room,
         })
     }
 }
