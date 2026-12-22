@@ -3028,18 +3028,7 @@ mod tests {
             let least = length_or(rest.min_size[1], base.spacing.interact_size.y);
             // every tab's padding counts from the inner edge of the selected tab's line, each
             // side with that line's own width (S §2, `TabWidget`)
-            let selected = tb.tab(S::SELECTED);
-            let line = match &selected.stroke {
-                _ if !selected.stated.contains(PartStated::STROKE) => [0.0; 4],
-                native_theme::Stroke::None => [0.0; 4],
-                native_theme::Stroke::Uniform { width, .. } => [*width; 4],
-                native_theme::Stroke::Complex(sides) => [
-                    sides.top.width,
-                    sides.right.width,
-                    sides.bottom.width,
-                    sides.left.width,
-                ],
-            };
+            let line = crate::convert::line_widths(&tb.tab(S::SELECTED));
             let padding = button_padding_outside(
                 base.spacing.button_padding,
                 padding_with_lines(sides_of(&rest), line),

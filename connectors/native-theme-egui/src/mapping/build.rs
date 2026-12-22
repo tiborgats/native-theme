@@ -730,25 +730,6 @@ fn outline(part: &PartStyle, paths: [&'static str; 2], notes: &mut Vec<Note>) ->
     Outline { edge, paths, align }
 }
 
-/// `part`'s line width on each side, top, right, bottom, left, as the theme states them: one
-/// stroke's width on every side, a per-side stroke's each side's own, none `0`; `0` on every
-/// side where the theme states no stroke.
-fn line_widths(part: &PartStyle) -> [f32; 4] {
-    if !part.stated.contains(PartStated::STROKE) {
-        return [0.0; 4];
-    }
-    match &part.stroke {
-        Stroke::None => [0.0; 4],
-        Stroke::Uniform { width, .. } => [*width; 4],
-        Stroke::Complex(sides) => [
-            sides.top.width,
-            sides.right.width,
-            sides.bottom.width,
-            sides.left.width,
-        ],
-    }
-}
-
 /// The selected tab's outline: [`outline`] of the tab as a tab bar draws it ([`drawn_tab`]).
 fn tab_outline(part: &PartStyle, paths: [&'static str; 2], notes: &mut Vec<Note>) -> Outline {
     outline(&drawn_tab(part), paths, notes)
@@ -1348,7 +1329,7 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                 ],
                 notes,
             ),
-            selected_line: line_widths(&tb.tab(S::SELECTED)),
+            selected_line: crate::convert::line_widths(&tb.tab(S::SELECTED)),
             state_border: [
                 state_line(&tb.tab(S::HOVER), "tab.tab(HOVER).stroke.width", notes),
                 state_line(&tb.tab(S::PRESSED), "tab.tab(PRESSED).stroke.width", notes),

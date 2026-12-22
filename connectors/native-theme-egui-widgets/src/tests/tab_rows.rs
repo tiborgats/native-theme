@@ -3,7 +3,7 @@
 
 use super::*;
 
-use native_theme_egui::native_theme::{PartStated, ResolvedTheme, Stroke, WidgetState};
+use native_theme_egui::native_theme::{ResolvedTheme, WidgetState};
 
 use super::rows::{breeze, row_of};
 use crate::tab::{label, label_on_row, least_width};
@@ -12,18 +12,7 @@ use crate::tab::{label, label_on_row, least_width};
 /// side, the width of the selected tab's line, whose room every tab keeps (S §2, `TabWidget`).
 fn room(r: &ResolvedTheme) -> [f32; 4] {
     let padding = r.tab.tab(WidgetState::NONE).padding;
-    let selected = r.tab.tab(WidgetState::SELECTED);
-    let line = match &selected.stroke {
-        _ if !selected.stated.contains(PartStated::STROKE) => [0.0; 4],
-        Stroke::None => [0.0; 4],
-        Stroke::Uniform { width, .. } => [*width; 4],
-        Stroke::Complex(sides) => [
-            sides.top.width,
-            sides.right.width,
-            sides.bottom.width,
-            sides.left.width,
-        ],
-    };
+    let line = native_theme_egui::convert::line_widths(&r.tab.tab(WidgetState::SELECTED));
     let [top, right, bottom, left] = line;
     [
         padding.top + top,

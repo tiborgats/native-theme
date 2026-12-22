@@ -1038,21 +1038,35 @@ fn rest_outline(scope: Option<&str>) -> Option<&'static str> {
     })
 }
 
-/// The part whose padding the pair rule makes `scope`'s `button_padding` of, and the home of the
-/// line width it counts (§5's pair rule, `style::base::button_padding_of`).
-fn padded_part(scope: Option<&str>) -> Option<(&'static str, &'static str)> {
+/// The line a padded part's padding is counted from ([`padded_part`]).
+#[derive(Clone, Copy)]
+enum PaddedLine {
+    /// One line width, at this home, on every side (§5's pair rule,
+    /// `style::base::button_padding_of`).
+    Own(&'static str),
+    /// The selected tab's line, each side its own width (S §2, `TabWidget`).
+    SelectedTab,
+}
+
+/// The part whose padding the pair rule makes `scope`'s `button_padding` of, and the line it
+/// counts that padding from.
+fn padded_part(scope: Option<&str>) -> Option<(&'static str, PaddedLine)> {
+    use PaddedLine::{Own, SelectedTab};
     Some(match scope {
-        None | Some("button") => ("button.body(NONE)", "button.body(NONE).stroke.width"),
+        None | Some("button") => ("button.body(NONE)", Own("button.body(NONE).stroke.width")),
         Some("combo_box") => (
             "combo_box.field(NONE)",
-            "combo_box.field(NONE).stroke.width",
+            Own("combo_box.field(NONE).stroke.width"),
         ),
-        Some("input") => ("input.field(NONE)", "input.field(NONE).stroke.width"),
-        Some("tab") => ("tab.tab(NONE)", "tab.tab(SELECTED).stroke.width"),
-        Some("toolbar") => ("toolbar.button(NONE)", "toolbar.button(NONE).stroke.width"),
+        Some("input") => ("input.field(NONE)", Own("input.field(NONE).stroke.width")),
+        Some("tab") => ("tab.tab(NONE)", SelectedTab),
+        Some("toolbar") => (
+            "toolbar.button(NONE)",
+            Own("toolbar.button(NONE).stroke.width"),
+        ),
         Some("segmented_control") => (
             "segmented_control.segment(NONE)",
-            "segmented_control.track(NONE).stroke.width",
+            Own("segmented_control.track(NONE).stroke.width"),
         ),
         _ => return None,
     })
@@ -1080,32 +1094,27 @@ fn with_line(sides: [Option<f32>; 4], width: Option<f32>) -> [Option<f32>; 4] {
 /// `TabWidget`: every tab keeps that line's room), any other part's from the outside of its own
 /// line ([`with_line`]).
 fn padded(c: &Combination, scope: Option<&str>) -> Result<[Option<f32>; 4], String> {
-    let (part, width) = padded_part(scope).ok_or("a padded part")?;
+    let (part, line) = padded_part(scope).ok_or("a padded part")?;
     let sides = sides_at(c, part)?;
-    if scope != Some("tab") {
-        return Ok(with_line(sides, number_at(c, width)?));
-    }
-    // the stroke as the theme states it, not as a tab bar draws it ([`styled_at`])
-    let styled =
-        native_theme_showcase_support::values::ruled_style(&c.resolved, "tab", "tab", "SELECTED")?;
-    let Some((Styled::Part(selected), _)) = styled else {
-        return Err("no selected tab".to_owned());
-    };
-    let widths = if selected.stated.contains(PartStated::STROKE) {
-        match &selected.stroke {
-            native_theme::Stroke::None => [0.0; 4],
-            native_theme::Stroke::Uniform { width, .. } => [*width; 4],
-            native_theme::Stroke::Complex(line) => [
-                line.top.width,
-                line.right.width,
-                line.bottom.width,
-                line.left.width,
-            ],
+    match line {
+        PaddedLine::Own(width) => Ok(with_line(sides, number_at(c, width)?)),
+        PaddedLine::SelectedTab => {
+            // the stroke as the theme states it, not as a tab bar draws it ([`styled_at`])
+            let styled = native_theme_showcase_support::values::ruled_style(
+                &c.resolved,
+                "tab",
+                "tab",
+                "SELECTED",
+            )?;
+            let Some((Styled::Part(selected), _)) = styled else {
+                return Err("no selected tab".to_owned());
+            };
+            Ok(convert::padding_with_lines(
+                sides,
+                convert::line_widths(&selected),
+            ))
         }
-    } else {
-        [0.0; 4]
-    };
-    Ok(convert::padding_with_lines(sides, widths))
+    }
 }
 
 /// The padding of a row of the drop-down's open list, each side: `combo_box.row_padding` where

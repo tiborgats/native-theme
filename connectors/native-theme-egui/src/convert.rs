@@ -330,6 +330,30 @@ pub(crate) fn padding_with_lines(
     sides
 }
 
+/// `part`'s line width on each side, top, right, bottom, left, as the theme states them, in the
+/// order [`padding_with_lines`] takes them: one stroke's width on every side, a per-side stroke's
+/// each side's own, `0` where the theme states the stroke as none or states no stroke. The
+/// stroke's alignment changes none of them: in every `StrokeAlign` the line lies inside the
+/// part's outline, the whole of its width, and the alignment says only where the fill under it
+/// ends. A width is passed on as stated, not finite included, for the caller to sanitise.
+#[must_use]
+pub fn line_widths(part: &native_theme::PartStyle) -> [f32; 4] {
+    use native_theme::{PartStated, Stroke};
+    if !part.stated.contains(PartStated::STROKE) {
+        return [0.0; 4];
+    }
+    match &part.stroke {
+        Stroke::None => [0.0; 4],
+        Stroke::Uniform { width, .. } => [*width; 4],
+        Stroke::Complex(sides) => [
+            sides.top.width,
+            sides.right.width,
+            sides.bottom.width,
+            sides.left.width,
+        ],
+    }
+}
+
 /// `Spacing::button_padding` from a widget's padding (top, right, bottom, left) already
 /// measured from the outside of its border ([`padding_with_line`]), under spec §5's pair rule.
 ///
@@ -530,6 +554,43 @@ mod tests {
             [f32::NAN, 1.0, 1.0, -2.0],
         );
         assert_eq!(p, [Some(3.0), None, None, Some(7.0)]);
+    }
+
+    /// `line_widths` gives kde-breeze's selected tab its line at the top, the right and the left
+    /// and none at the bottom (K249), the same in every alignment of the line; a stroke stated as
+    /// none and one not stated give none.
+    #[test]
+    fn line_widths_are_each_sides_whatever_the_alignment() {
+        use native_theme::{
+            PartStated, Preset, Stroke, StrokeAlign, Theme, ThemeContext, WidgetState,
+        };
+        let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        let selected = r.tab.tab(WidgetState::SELECTED);
+        let Stroke::Complex(sides) = &selected.stroke else {
+            panic!("the premise: a per-side line, {:?}", selected.stroke);
+        };
+        let width = sides.top.width;
+        assert!(width > 0.0, "the premise: a line, {width}");
+        assert_eq!(line_widths(&selected), [width, width, 0.0, width]);
+        for align in [
+            StrokeAlign::Inside,
+            StrokeAlign::Center,
+            StrokeAlign::Outside,
+        ] {
+            let mut part = selected.clone();
+            part.stroke = Stroke::sides(
+                sides.top.clone(),
+                sides.right.clone(),
+                sides.bottom.clone(),
+                sides.left.clone(),
+                align,
+            );
+            assert_eq!(line_widths(&part), [width, width, 0.0, width], "{align:?}");
+        }
+        assert_eq!(line_widths(&r.tab.tab(WidgetState::NONE)), [0.0; 4]);
+        let mut unstated = selected.clone();
+        unstated.stated = unstated.stated.difference(PartStated::STROKE);
+        assert_eq!(line_widths(&unstated), [0.0; 4]);
     }
 
     /// T17: `to_color32` premultiplies in gamma space with no transfer function.

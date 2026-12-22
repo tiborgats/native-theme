@@ -15,8 +15,8 @@ use super::{push_note, saturates_i8};
 use crate::Note;
 use crate::convert::{
     Rgba, button_padding_outside, clamp_length, finite_or, i8_from_f32_saturating,
-    padding_with_line, padding_with_lines, to_color32, to_corner_radius, to_margin,
-    u8_from_f32_saturating, unit_interval,
+    padding_with_lines, to_color32, to_corner_radius, to_margin, u8_from_f32_saturating,
+    unit_interval,
 };
 
 /// A length sink: the non-finite rule with egui's own value, reported, then `clamp_length`
@@ -102,16 +102,11 @@ pub(crate) fn button_padding_of(
     own: egui::Vec2,
     notes: &mut Vec<Note>,
 ) -> egui::Vec2 {
-    for (side, path) in sides.into_iter().zip(paths) {
-        if side.is_some_and(|v| !v.is_finite()) {
-            push_note(notes, Note::ValueSanitised { path });
-        }
-    }
-    let outside = match line_width {
-        Some(width) => padding_with_line(sides, width),
-        None => padding_with_line(sides, 0.0),
+    let widths = match line_width {
+        Some(width) => [width; 4],
+        None => [0.0; 4],
     };
-    button_padding_outside(own, outside)
+    button_padding_of_lines(paths, sides, widths, own, notes)
 }
 
 /// [`button_padding_of`] with a line of its own width on each side, `line_widths` top, right,

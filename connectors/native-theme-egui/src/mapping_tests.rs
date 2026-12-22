@@ -387,15 +387,12 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 
 /// §5.7: the verdicts per group of homes (`mapping_doc::GROUPS`, by the home's first segment),
 /// as the rows held them when they were re-keyed from the 0.7.2 leaves to the 0.8.0 homes, with
-/// the 306 rows of [`MODEL_ONLY`] (Foundation 1 DIRECT, 8 DERIVED and 8 UNMAPPABLE, Surfaces 12 SCOPED,
-/// 1 DERIVED and 50 UNMAPPABLE, Buttons 3 DIRECT, 71 SCOPED and 27 UNMAPPABLE, Inputs 32 SCOPED, 6
-/// DERIVED and 10 UNMAPPABLE, Indicators 4 SCOPED, 11 DERIVED
-/// and 33 UNMAPPABLE, Chrome 26 SCOPED and 3 UNMAPPABLE), the homes the 0.8.0 build reads not
-/// UNMAPPABLE (the text area's, the
-/// size bounds, the other coincidence rows, the menu bar's fill, the open combo box's outline
+/// the rows of [`MODEL_ONLY`], the homes the 0.8.0 build reads not UNMAPPABLE (the text area's,
+/// the size bounds, the other coincidence rows, the menu bar's fill, the open combo box's outline
 /// width and the hovered open combo box's fill and outline colour, egui-limited), and the
-/// sub-tags (158 widgets-crate, 97 egui-limited, 2 source-void, no source-side gap; the
-/// twenty widget text families DERIVED since the atlas draws each in a face of its own, E2,
+/// sub-tags, each count as the assertions below and `mapping.md`'s totals hold it (no
+/// source-side gap; the twenty widget text families DERIVED since the atlas draws each in a face
+/// of its own, E2,
 /// the text area's egui-limited as its sizes are; the
 /// expander's shadows widgets-crate since the widget casts them, M5 B8; the ten widget parts'
 /// shadows egui-limited, as egui's widgets cast none; the card's, the three panel parts' and the
