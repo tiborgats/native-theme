@@ -2682,6 +2682,67 @@ fn from_right_to_left_a_scrolled_table_keeps_its_right_edge_in_every_pass() {
     );
 }
 
+/// The texts drawn in `out`, each with its visual rectangle and the clip it is drawn in.
+fn texts_drawn(out: &egui::FullOutput) -> Vec<(String, egui::Rect, egui::Rect)> {
+    let mut texts = Vec::new();
+    for clipped in &out.shapes {
+        for shape in flat_shape(clipped.shape.clone()) {
+            if let egui::Shape::Text(text) = shape {
+                let rect = text.visual_bounding_rect();
+                texts.push((text.galley.text().to_owned(), rect, clipped.clip_rect));
+            }
+        }
+    }
+    texts
+}
+
+/// A title that scrolling brings into the view of the horizontal `ScrollArea` the table overflows
+/// is drawn whole, in a clip that holds it: from right to left the first column's, which the
+/// area is scrolled to, left to right the last column's, scrolled to the area's end (review F
+/// must-fix 1).
+#[test]
+fn a_title_scrolled_into_view_is_drawn() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let wide = [tables::Column::initial(150.0); 2];
+    for direction in [Direction::Rtl, Direction::Ltr] {
+        let rtl = direction == Direction::Rtl;
+        let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+        let setup = Setup {
+            across: rtl,
+            ..Setup::default()
+        };
+        // left to right scrolled once as far as the area lets it, in the third pass
+        let mut laid = scrolled_in(&ctx, wide, setup, (None, 200.0), idle());
+        for n in 0..5 {
+            let offset = (!rtl && n == 1).then_some(10_000.0);
+            laid = scrolled_in(&ctx, wide, setup, (offset, 200.0), idle());
+        }
+        let InView {
+            titles, view, out, ..
+        } = laid;
+        let (text, title) = if rtl {
+            ("Name", titles[0])
+        } else {
+            ("Size", titles[1])
+        };
+        assert!(
+            view.contains_rect(title.shrink2(egui::vec2(0.0, 1.0))),
+            "{direction:?}: {title:?} in {view:?}"
+        );
+        let drawn = texts_drawn(&out);
+        let (_, rect, clip) = drawn
+            .iter()
+            .find(|(drawn, ..)| drawn == text)
+            .ok_or(format!("{direction:?}: {text} is not drawn"))?;
+        assert!(
+            clip.contains_rect(*rect),
+            "{direction:?}: {text} at {rect:?} cut to {clip:?}"
+        );
+    }
+    Ok(())
+}
+
 /// A table told it stands in a horizontal scroll area where it stands in none is laid as one not
 /// told so, overflowing its view at the left, and scrolls no scroll area laid after it (review F
 /// should-fix 3).

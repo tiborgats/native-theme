@@ -462,6 +462,7 @@ fn show_themed<R>(
             // the view's, as from left to right, where the columns are laid further left or right
             width: room.width(),
             inside,
+            open_right: !rtl || across,
             header_before,
             pending: RefCell::new(Vec::new()),
             body_painter: RefCell::new(None),
@@ -1126,10 +1127,15 @@ pub struct Look {
     own_font: egui::FontId,
     /// The view's available width: inside the frame, before the scroll bar.
     width: f32,
-    /// The room inside the frame, its line and its padding, as the table began: its left, right
-    /// and top cut the titles (`TableBuilder::edge_margin` off lets the edge cells' margins stick
-    /// out of it).
+    /// The room inside the frame, its line and its padding, as the table began: its left and top
+    /// cut the titles, and its right where the table cannot overflow at the right
+    /// (`TableBuilder::edge_margin` off lets the edge cells' margins stick out of it).
     inside: egui::Rect,
+    /// Whether the table may overflow its view at the right, where a scroll area may reach it:
+    /// from left to right, and from right to left in a scroll area that scrolls across
+    /// ([`Table::in_horizontal_scroll_area`]). Its titles are then not cut at the right of
+    /// [`Look::inside`], but by their cells and the scroll area.
+    open_right: bool,
     /// The header's rectangle the table's last pass drew: its right edge is the last title's.
     header_before: Option<egui::Rect>,
     /// The rows drawn this pass, filled once the table's rectangle is known.
@@ -1219,6 +1225,7 @@ impl Look {
             own_font: egui::FontSelection::Default.resolve(ui.style()),
             width: ui.available_rect_before_wrap().width(),
             inside: ui.available_rect_before_wrap(),
+            open_right: true,
             header_before: None,
             pending: RefCell::new(Vec::new()),
             body_painter: RefCell::new(None),
@@ -1623,11 +1630,18 @@ impl Look {
             }
         }
         // cut to the cell and the line under it, as a cell's own painter would cut it to the cell
-        // (`StripLayout::cell`), and to the room inside the frame across and above: the section
-        // over the header's fill, the label
-        // and the arrow over it
-        let inside =
-            egui::Rect::from_x_y_ranges(self.inside.x_range(), self.inside.top()..=f32::INFINITY);
+        // (`StripLayout::cell`), and to the room inside the frame at the left and above, and at
+        // the right where the table cannot overflow there: the section over the header's fill,
+        // the label and the arrow over it
+        let right = if self.open_right {
+            f32::INFINITY
+        } else {
+            self.inside.right()
+        };
+        let inside = egui::Rect::from_x_y_ranges(
+            self.inside.left()..=right,
+            self.inside.top()..=f32::INFINITY,
+        );
         let clip = boxed
             .intersect(themed.painter.clip_rect())
             .intersect(inside);
