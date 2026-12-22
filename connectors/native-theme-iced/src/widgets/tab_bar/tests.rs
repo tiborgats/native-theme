@@ -736,6 +736,124 @@ fn the_focus_line_lies_under_the_label() -> TestResult {
     Ok(())
 }
 
+/// K252, measured at 7 to 14 pt (kde-measure/tab-underline-field-8pt,
+/// `table.txt`): a kde-breeze tab of "First" in the theme's tab label at
+/// each size is H = max(30, F + 8) high (30 up to 12 pt, 32 at 13.5, 34 at
+/// 14) and its focus line's row Y lies ceil((H + L) / 2) + 2 below its top
+/// (24, 25, 26, 26, 28, 28, 31, 32 at 7, 8, 9, 10, 11, 12, 13.5, 14 pt; F
+/// the font height, L the text line); its columns run from x0 =
+/// floor(c - W / 2) to x1 = ceil(c + W / 2), c the tab's centre, W the
+/// label's width. At scales 1 and 1.25 the line is the device pixels whose
+/// centre lies in [x0 - 0.5, x1 + 0.5] x [Y - 0.5, Y + 0.5] times the scale,
+/// the left and top edges out, the right and bottom ones in (at 1: row Y,
+/// columns x0 to x1), and no pixel beside them. Checked at 7 to 10 pt: at
+/// 11 to 14 pt the theme's tab label stands on the font height where K252's
+/// box is the text line (20 for 21 at 11 pt, 24 for 25 at 13.5), and its
+/// tab's padding, 4 from the selected tab's line, lays the label 5 in where
+/// Qt's text rectangle is the tab inset 4 (a tab 32 high at 12 pt for 30),
+/// which are the core's values.
+#[test]
+fn the_focus_line_follows_k252_from_7_to_10_pt() -> TestResult {
+    use native_theme::{FontSize, OsFont, SystemOverrides};
+    let at_points = |points: f32| {
+        let mut system = SystemOverrides::default();
+        system.ui_font = Some(OsFont::new(
+            None,
+            Some(FontSize::Pt(points)),
+            None,
+            None,
+            None,
+        ));
+        native_theme::Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(system)
+            .resolve(&ThemeContext::light())
+    };
+    let readings = [
+        (7.0, 30.0, 24.0),
+        (8.0, 30.0, 25.0),
+        (9.0, 30.0, 26.0),
+        (10.0, 30.0, 26.0),
+    ];
+    let mut wrong = Vec::new();
+    for (points, high, row) in readings {
+        let r = at_points(points);
+        let style = r.tab.label(WidgetState::NONE);
+        let labels: Vec<El<'static>> = LABELS
+            .iter()
+            .map(|text| crate::widgets::TextLine::new(&r, &style, *text).into())
+            .collect();
+        let (mut window, _) = bar_of(&r, labels, 0, Length::Fixed(400.0), None)?;
+        let tab = Layout::new(&window.node)
+            .children()
+            .next()
+            .and_then(|bar| bar.children().next())
+            .ok_or("no tab")?;
+        let label = tab.children().next().ok_or("no label")?.bounds();
+        let tab = tab.bounds();
+        if tab.height != high {
+            wrong.push(format!(
+                "{points} pt: the tab {} high, not {high}",
+                tab.height
+            ));
+        }
+        let blue = match &r
+            .tab
+            .tab(WidgetState::SELECTED | WidgetState::FOCUSED)
+            .focus
+        {
+            Some(f) => match &f.stroke {
+                Stroke::Uniform { color, .. } => crate::to_color(*color),
+                _ => return Err("no line colour".into()),
+            },
+            None => return Err("no focus indicator".into()),
+        };
+        focus_by_key(&mut window);
+        let y = tab.y + row;
+        let x0 = (tab.center_x() - label.width / 2.0).floor();
+        let x1 = (tab.center_x() + label.width / 2.0).ceil();
+        for scale in [1.0_f32, 1.25] {
+            let shot = crate::scale::with_scale(Some(scale), || window.shot(scale));
+            // The device pixels whose centre lies in (from, to] times the
+            // scale.
+            let inside = |from: f32, to: f32| {
+                let first = (from * scale - 0.5).floor() as i64 + 1;
+                let last = (to * scale - 0.5).floor() as i64;
+                first..=last
+            };
+            let (xs, ys) = (inside(x0 - 0.5, x1 + 0.5), inside(y - 0.5, y + 0.5));
+            let is_blue =
+                |x: i64, y: i64| near(window.pixel(&shot, scale, x as u32, y as u32), blue, 2.0);
+            let mut off = Vec::new();
+            for x in xs.clone() {
+                for y in ys.clone() {
+                    if !is_blue(x, y) {
+                        off.push((x, y));
+                    }
+                }
+            }
+            let (middle_x, middle_y) = ((xs.start() + xs.end()) / 2, *ys.start());
+            for (x, y) in [
+                (xs.start() - 1, middle_y),
+                (xs.end() + 1, middle_y),
+                (middle_x, ys.start() - 1),
+                (middle_x, ys.end() + 1),
+            ] {
+                if is_blue(x, y) {
+                    off.push((x, y));
+                }
+            }
+            if !off.is_empty() {
+                wrong.push(format!(
+                    "{points} pt at {scale}: the tab {tab:?}, the label {label:?}, the line \
+                     {xs:?} x {ys:?}: wrong at {off:?}"
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
 /// A theme whose tab states no focus of its own (adwaita) rings the
 /// selected tab with the global ring, inside the tab: the focus changes
 /// the tab's edge and nothing round it.
