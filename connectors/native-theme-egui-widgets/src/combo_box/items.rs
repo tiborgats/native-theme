@@ -31,19 +31,21 @@ impl Item {
 
     /// What makes the row the same item from pass to pass, whatever its text, as a row whose
     /// text is a live value: the place the keys came to in the open list stays with it, as
-    /// QMenu's current row stays with its action. Unset, the row's text, colour and whether it
-    /// is enabled.
+    /// QMenu's current row stays with its action. Unset, the row's text and colour, and among
+    /// rows alike in both its place among them: the second of two rows "A" stays the second.
+    /// Whether the row is enabled is not part of it: a row that turns disabled keeps the place,
+    /// as QMenu keeps its current action while the action is in the menu.
     #[must_use]
     pub fn id(mut self, id: impl std::hash::Hash + std::fmt::Debug) -> Self {
         self.id = Some(egui::Id::unique(id));
         self
     }
 
-    /// The row's [`Self::id`], else its text, colour and whether it is enabled.
+    /// The row's [`Self::id`], else its text and colour.
     fn key(&self) -> egui::Id {
         self.id.unwrap_or_else(|| {
             let color = self.color.map(|color| color.to_array());
-            egui::Id::unique((&self.text, color, self.enabled))
+            egui::Id::unique((&self.text, color))
         })
     }
 
@@ -348,9 +350,22 @@ pub(super) fn open_keys(
             current.row.filter(|row| *row < items.len())
         } else {
             // other rows: the place stays with its item while that is among them, wherever it
-            // now stands, as QMenu's current row stays with its action
-            let item = current.row.and_then(|row| current.items.get(row));
-            item.and_then(|item| keys.iter().position(|key| key == item))
+            // now stands, as QMenu's current row stays with its action; among rows alike, the
+            // n-th of them stays the n-th
+            current.row.and_then(|row| {
+                let item = current.items.get(row)?;
+                let nth = current
+                    .items
+                    .iter()
+                    .take(row)
+                    .filter(|key| *key == item)
+                    .count();
+                keys.iter()
+                    .enumerate()
+                    .filter(|(_, key)| *key == item)
+                    .nth(nth)
+                    .map(|(at, _)| at)
+            })
         };
         if place != current.row {
             current.row = place;

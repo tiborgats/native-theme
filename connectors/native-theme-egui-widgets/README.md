@@ -21,7 +21,7 @@ that no `Style` reaches, this crate draws it:
 | `segmented_control::SegmentedControl` | Joined segmented control (egui has none) |
 | `links::link`, `links::hyperlink` | Theme hover, pressed, disabled, and visited link colours |
 | `combo_box::ComboBox` | Theme height, side padding, and the theme's arrow, else a stroked open chevron (egui uses a filled triangle in a square box) |
-| `combo_box::ComboBox::show_index` | A drop-down that knows its rows, with the platform's keys: the arrows, Home, End and a letter choose without opening it, and move the highlight of the open list, which stays with its item while the rows change (`Item::id` for a row whose text is a live value; else its text) |
+| `combo_box::ComboBox::show_index` | A drop-down that knows its rows, with the platform's keys: the arrows, Home, End and a letter choose without opening it, and move the highlight of the open list, which stays with its item while the rows change (`Item::id` for a row whose text is a live value; else its text, the n-th of rows alike staying the n-th) |
 | `combo_box::ComboBox::show_editable` | A drop-down whose text can be typed, which egui does not have |
 | `combo_box::row` | The open list's one current row, the row the pointer was on last or the focus has come to, the chosen one until then, in `combo_box.item`'s look (egui highlights the hovered row and the chosen one apart) |
 | `combo_box::ComboBox::selected_color`, `combo_box::color_row`, `color_text_row` | A drop-down of colours, which egui does not have: the colour as a box in the field and in each row; `Item::color` gives the same to `show_index` |

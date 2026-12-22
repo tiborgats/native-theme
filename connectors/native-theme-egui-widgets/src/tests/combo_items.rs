@@ -431,6 +431,53 @@ fn the_place_of_the_keys_stays_with_its_item() -> TestResult {
     Ok(())
 }
 
+/// Rows without an id and of the same text keep the place of the keys by their place among
+/// those alike: the second "Apple" stays the second when another row changes.
+#[test]
+fn the_place_of_the_keys_stays_with_the_nth_of_rows_alike() -> TestResult {
+    let mut combo = Combo::breeze(false).focused();
+    combo.rows = ["Apple", "Apple", "Live 1", "Cherry"]
+        .map(Item::from)
+        .to_vec();
+    combo.selected = 0;
+    combo.frame(idle());
+    combo.open();
+    combo.press(egui::Key::Home);
+    combo.press(egui::Key::ArrowDown);
+    combo.frame(idle());
+    assert_eq!(combo.current()?, ["Apple"]);
+    combo.rows[2] = Item::from("Live 2");
+    combo.frame(idle());
+    combo.frame(idle());
+    combo.press(egui::Key::ArrowDown);
+    combo.frame(idle());
+    assert_eq!(combo.current()?, ["Live 2"], "from the second Apple");
+    Ok(())
+}
+
+/// A row that turns disabled keeps the place of the keys, as QMenu keeps its current action
+/// while the action is in the menu; the keys then go on from it.
+#[test]
+fn a_row_that_turns_disabled_keeps_the_place_of_the_keys() -> TestResult {
+    let mut combo = Combo::breeze(false).focused();
+    combo.open();
+    combo.press(egui::Key::End);
+    combo.press(egui::Key::ArrowUp);
+    combo.frame(idle());
+    assert_eq!(combo.current()?, ["Cherry"]);
+    combo.rows[3] = Item::new("Cherry").enabled(false);
+    combo.frame(idle());
+    combo.frame(idle());
+    combo.press(egui::Key::ArrowDown);
+    combo.frame(idle());
+    assert_eq!(
+        combo.current()?,
+        ["Banana split"],
+        "from the disabled Cherry"
+    );
+    Ok(())
+}
+
 #[test]
 fn a_resting_pointer_does_not_take_the_highlight_back() -> TestResult {
     let mut combo = Combo::breeze(false).focused();
