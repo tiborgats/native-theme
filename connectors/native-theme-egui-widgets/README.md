@@ -285,8 +285,13 @@ egui_extras' own `TableBuilder::striped`.
   through `Look::cell_layout`: egui_extras 0.38's `StripLayout` lays the cells
   from the left in the order they are added, and its builder cannot be asked the
   cell layout it was given. Its resize handles
-  stay at each column's right edge, and a table whose columns leave room in its
-  view stands at the right a pass after that room changes.
+  stay at each column's right edge and resize the column at their left, as
+  egui_extras' do, where Breeze's mirrored header resizes the one at their right
+  (K246): egui_extras widens only the column left of a line, from its left
+  edge, and its builder and columns cannot be asked their widths and limits.
+  While a handle is dragged the columns stay where they stand; a table whose
+  columns leave room in its view stands at the right again a pass after the
+  drag ends or that room changes.
 - A disabled row of a table that senses clicks is still a stop of the Tab key:
   egui_extras gives the cells of all rows one `Sense`.
 - `CheckBox` and a `menu` row's box draw corners of any stated radius

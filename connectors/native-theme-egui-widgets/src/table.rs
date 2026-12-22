@@ -183,6 +183,21 @@ fn below_header(ui: &egui::Ui, first: egui::layers::ShapeIdx, header: egui::Rect
     });
 }
 
+/// Whether a resize line of the table whose last pass drew `header` is being dragged: the
+/// dragged widget lies on `ui`'s layer from the header's top on past its bottom, as egui_extras
+/// lays its resize lines over the header and the rows (egui_extras-0.38.0 `src/table.rs`,
+/// `Table::body`), which no cell and no scroll bar of it does.
+fn resizing(ui: &egui::Ui, header: Option<egui::Rect>) -> bool {
+    let (Some(header), Some(id)) = (header, ui.ctx().dragged_id()) else {
+        return false;
+    };
+    ui.ctx().read_response(id).is_some_and(|line| {
+        line.layer_id == ui.layer_id()
+            && line.rect.top() <= header.top() + 0.5
+            && line.rect.bottom() > header.bottom() + 0.5
+    })
+}
+
 /// [`Table::show`] in the `Role::List` scope `ui` of the installed `atlas`; `id` keys what one
 /// pass leaves the next: the frame's rectangle and whether a row was selected.
 fn show_themed<R>(
@@ -310,6 +325,10 @@ fn show_themed<R>(
         if let Some(rest) = rest {
             inside.min.x += rest;
         }
+        // while a resize line is dragged the columns stay where they stand: egui_extras widens
+        // a column by how far the pointer is from its line, which laying them further left as
+        // they grow would keep putting back
+        let frozen = resizing(ui, header_before);
         let look = Look {
             measure: ui.painter().clone(),
             own_font: egui::FontSelection::Default.resolve(ui.style()),
@@ -386,7 +405,7 @@ fn show_themed<R>(
             // the room the columns leave in the view, which the next pass lays them right of;
             // none known while the header's cells have answered in no pass yet
             let free = ui.min_rect().right() - look.bar.get() - room.left() - header.width();
-            if free.is_finite() {
+            if free.is_finite() && !frozen {
                 ctx.data_mut(|d| {
                     if rtl && free > 0.5 {
                         d.insert_temp(id.with("rest"), free);

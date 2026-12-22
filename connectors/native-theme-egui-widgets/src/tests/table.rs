@@ -2080,6 +2080,69 @@ fn from_right_to_left_the_first_column_stands_at_the_right() -> TestResult {
     Ok(())
 }
 
+/// From right to left a resize line dragged and held still leaves its column as wide as the drag
+/// made it, pass after pass: the columns do not move left under it while it is held.
+#[test]
+fn from_right_to_left_a_held_resize_line_stays() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(Direction::Rtl)));
+    let mut frame = |input: egui::RawInput| {
+        let mut titles = Vec::new();
+        let _ = pass(&ctx, input, |ui| {
+            Table::new(ui).show(|builder, look| {
+                let column = Column::initial(60.0).resizable(true);
+                look.columns(builder.auto_shrink(false), [column, column])
+                    .header(look.header_height(), |mut row| {
+                        look.each_col(&mut row, 2, |row, i| {
+                            let text = ["Name", "Size"].get(i).copied().unwrap_or_default();
+                            titles.push(look.title(row, text, None).rect);
+                        });
+                    })
+                    .body(|mut body| {
+                        let rows = look.body(&mut body);
+                        body.row(look.row_height(), |row| {
+                            let _ = rows.row(row, false, |row| {
+                                look.each_col(row, 2, |row, _| {
+                                    row.col(|ui| {
+                                        ui.label("cell");
+                                    });
+                                });
+                            });
+                        });
+                    });
+            });
+        });
+        titles
+    };
+    for _ in 0..3 {
+        let _ = frame(idle());
+    }
+    let laid = frame(idle());
+    let [left, _] = laid.as_slice() else {
+        return Err("two titles".into());
+    };
+    let line = egui::pos2(left.right(), left.center().y);
+    let _ = frame(pointer(line, false));
+    let _ = frame(pointer(line, true));
+    let to = line + egui::vec2(10.0, 0.0);
+    for _ in 0..3 {
+        let _ = frame(egui::RawInput {
+            events: vec![egui::Event::PointerMoved(to)],
+            focused: true,
+            ..Default::default()
+        });
+    }
+    let held: Vec<Vec<f32>> = (0..5)
+        .map(|_| frame(idle()).iter().map(egui::Rect::width).collect())
+        .collect();
+    assert!(
+        held.windows(2).all(|w| w.first() == w.get(1)),
+        "the widths while held: {held:?}"
+    );
+    Ok(())
+}
+
 /// A cell layout the application gives through `Look::cell_layout` is mirrored from right to
 /// left too: a cell's text laid from the left stands at its cell's right (kde-more.md K246).
 #[test]
