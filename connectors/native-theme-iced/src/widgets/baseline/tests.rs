@@ -247,6 +247,44 @@ fn a_patched_field_face_leaves_the_text_where_the_renderer_centres_it() -> TestR
     Ok(())
 }
 
+/// A theme that states the placeholder's `centre_baseline` and not the
+/// text's places the placeholder by it, the text where the renderer
+/// centres it: here a patch changes the text's size, which takes the
+/// text's baseline away, and states the placeholder's in its own rule,
+/// which stays (the core's `apply_patch`).
+#[test]
+fn a_placeholder_s_own_baseline_places_it_without_the_text_s() -> TestResult {
+    let patch = ThemePatch::new().input(
+        InputRule::new()
+            .text(TextPatch::new().size_px(20.0))
+            .placeholder(TextPatch::new().centre_baseline(5.0)),
+    );
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    let text = r.input.text(WidgetState::NONE);
+    assert_eq!(text.centre_baseline, None);
+    let place = FieldText::of(&r.input).ok_or("no size")?;
+    let own = Baseline {
+        in_box: 5.0,
+        in_line: 5.0,
+    };
+    assert_eq!((place.text, place.placeholder), (None, Some(own)));
+    let line = crate::stated_line(&text).ok_or("no line")?;
+    for scale in [1.0_f32, 1.25, 2.0] {
+        let (placeholder, typed) = with_scale(Some(scale), || {
+            (
+                place.top(place.size, true, 0.0, 16.5, line),
+                place.top(place.size, false, 0.0, 16.5, line),
+            )
+        });
+        let placed = with_scale(Some(scale), || line_top(Some(own), 16.5, line));
+        assert_eq!(placeholder, placed, "the placeholder at {scale}");
+        assert_eq!(typed, 16.5 - line / 2.0, "the text at {scale}");
+    }
+    Ok(())
+}
+
 /// Nothing moves without a stated scale, at another size than the theme's
 /// or where the theme states no baseline.
 #[test]
