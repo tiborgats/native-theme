@@ -1980,9 +1980,10 @@ pub(crate) struct ToolItem {
 ///
 /// Every item goes in through `content()`: `child()` would make a Button a
 /// compact ghost and wrap it in an `input_h` box (toolbar.rs, `ToolbarItem`;
-/// button/button.rs, `Button::prepare_for_toolbar`). Each Button is a
-/// `widgets::ToolbarItem`, placed in the row as KDE places a tool button
-/// (kde-more.md K266), in a group stretched to the row (`self_stretch`).
+/// button/button.rs, `Button::prepare_for_toolbar`). With `widgets`, each
+/// Button is a `widgets::ToolbarItem`, placed in the row as KDE places a
+/// tool button (kde-more.md K266), in a group stretched to the row
+/// (`self_stretch`).
 pub(crate) fn component_toolbar(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -1992,13 +1993,18 @@ pub(crate) fn component_toolbar(
 ) -> Stateful<Div> {
     let item_gap = value(cx, |r| r.toolbar.item_gap).flatten();
     let group = |id: &'static str, label: &'static str, items: Vec<ToolItem>| {
-        let group = ToolbarGroup::new(id).label(label).self_stretch();
+        let group = ToolbarGroup::new(id).label(label);
+        #[cfg(feature = "widgets")]
+        let group = group.self_stretch();
         let group = match item_gap {
             Some(gap) => group.gap(px(gap)),
             None => group.gap_1(),
         };
         items.into_iter().fold(group, |group, item| {
-            group.content(widgets::ToolbarItem::new(toolbar_item(ui, cx, set, item)))
+            let button = toolbar_item(ui, cx, set, item);
+            #[cfg(feature = "widgets")]
+            let button = widgets::ToolbarItem::new(button);
+            group.content(button)
         })
     };
     let refined_by = resolved(cx).filter(|r| native_theme_gpui::geometry::toolbar(r).is_ok());
