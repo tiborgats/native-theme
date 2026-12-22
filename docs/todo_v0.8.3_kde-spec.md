@@ -727,7 +727,9 @@ same `opacity`. What the part does not state is the toolkit's own.
 root, a style sheet that could reach its group or that selects the root's children as such); a connector
 then greys the drawn pixels, which is exact.
 kde-breeze states it for `DISABLED` on these six parts (K224), and `Lightened` for `HOVER` and `PRESSED` on
-`toolbar.button_icon` (K268); `lightened_icon` refuses the SVGs `gray_icon` refuses, for the same reasons.
+`toolbar.button_icon` (K268); `lightened_icon` refuses the SVGs `gray_icon` refuses, for the same reasons, and a connector
+then lightens the drawn pixels' straight colour, which is exact on opaque pixels and on translucent ones as exact as their
+rounding allows (`lightened_icon`'s rustdoc).
 
 ## 4. Shadows (C11)
 
