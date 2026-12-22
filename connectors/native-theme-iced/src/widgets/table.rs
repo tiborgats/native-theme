@@ -14,7 +14,8 @@ use iced_core::{
     Vector, mouse, renderer, svg, text, touch, window,
 };
 use native_theme::{
-    Direction, ListKind, ListQuery, ListVariant, ResolvedTheme, TitleAlign, WidgetState,
+    Direction, ListKind, ListQuery, ListVariant, ListWidget, PartStated, PartStyle, ResolvedTheme,
+    TitleAlign, WidgetState,
 };
 
 use super::drop_down::{Reveal, moved};
@@ -231,6 +232,9 @@ pub(crate) struct TableLook {
     /// The line between two titles: `list.header_separator(NONE)`'s fill,
     /// where stated, `separator.thickness` wide.
     pub(crate) section_line: Option<(Color, f32)>,
+    /// The headers' row beyond the last section: `list.header_rest`, the
+    /// header's fill and stroke at rest where it states none.
+    pub(crate) rest: Fitted,
     /// The sort arrows, where `list.ascending_arrow_up` states their way.
     pub(crate) arrows: Option<SortArrows>,
     /// `list.sort_arrow_gap`, none where unstated.
@@ -402,6 +406,14 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         min_header: header.min_size[1],
         section_line: fill_of(&separator, separator_home)?
             .map(|color| (color, r.separator.thickness)),
+        rest: Fitted::of(
+            &header_rest(l, q(always)),
+            if enabled {
+                "list.header_rest(NONE; table)"
+            } else {
+                "list.header_rest(DISABLED; table)"
+            },
+        )?,
         arrows,
         arrow_gap: l.sort_arrow_gap.unwrap_or_default(),
         align: l.header_align,
@@ -411,6 +423,22 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         ),
         rtl: r.context.direction == Direction::Rtl,
     })
+}
+
+/// `list.header_rest` at `query`, with the header's fill and stroke at
+/// `query` where it states none, as the model reads it.
+fn header_rest(l: &ListWidget, query: ListQuery) -> PartStyle {
+    let mut rest = l.header_rest(query);
+    let header = l.header(query);
+    if !rest.stated.contains(PartStated::FILL) && header.stated.contains(PartStated::FILL) {
+        rest.fill = header.fill;
+        rest.stated |= PartStated::FILL;
+    }
+    if !rest.stated.contains(PartStated::STROKE) && header.stated.contains(PartStated::STROKE) {
+        rest.stroke = header.stroke;
+        rest.stated |= PartStated::STROKE;
+    }
+    rest
 }
 
 /// A column of a [`Table`]: its header, its width and its sort.
@@ -609,10 +637,18 @@ where
 /// `list.grid_color`, `separator.thickness` wide where the theme states
 /// whether it is shown, else iced's 1 px. Every second row is striped where
 /// `list.alternate_rows` (else none; [`Table::stripes`] sets it). The width
-/// the columns leave free goes to the `Fill` columns, else to the last, so
-/// the headers reach the view's end and `list.header_rest`, a header row's
-/// part beyond its last section, has no place in it.
-/// From right to left the columns are mirrored.
+/// the columns leave free goes to the `Fill` columns; where there are none
+/// it is left free, as a `QTableView` leaves it (its header does not
+/// stretch its last section: qheaderview.cpp `stretchLastSection`, "The
+/// default value is false", which qtableview.cpp `QTableViewPrivate::init`
+/// keeps, where qtreeview.cpp `QTreeViewPrivate::initialize` sets it true,
+/// at qtbase v6.12.1) and iced's own table does; [`Table::stretch_last`]
+/// gives it to the last column. Each row then ends at the last column, the
+/// view beside it the frame's fill, and the headers' row beyond the last
+/// section is `list.header_rest`, the resting header's fill and stroke
+/// where it states none, the last section keeping its trailing line
+/// (K256, K227). From right to left the columns are mirrored, the first
+/// at the view's right edge.
 ///
 /// A press on a cell chooses its row and gives the table the focus; a press
 /// of any mouse button on the headers gives it the focus alone. While it
@@ -625,6 +661,7 @@ pub struct Table<'a, Message, Renderer> {
     on_sort: Option<Box<dyn Fn(usize) -> Message + 'a>>,
     grid: Option<bool>,
     stripes: Option<bool>,
+    stretch_last: bool,
     height: Length,
     id: Option<widget::Id>,
     look: Arc<TableLook>,
@@ -667,6 +704,7 @@ where
             on_sort: None,
             grid: None,
             stripes: None,
+            stretch_last: false,
             height: Length::Shrink,
             id: None,
             look: Arc::new(table_look(r, true)?),
@@ -715,6 +753,18 @@ where
         self
     }
 
+    /// Whether the last column takes the width the columns leave free of
+    /// the view where none is `Fill` or `FillPortion`, as a `QTreeView`'s
+    /// header stretches its last section. By default it does not, as a
+    /// `QTableView`'s header and iced's own table do not: the columns then
+    /// end before a view wider than they are, and the header's row beyond
+    /// them is `list.header_rest`.
+    #[must_use]
+    pub fn stretch_last(mut self, stretched: bool) -> Self {
+        self.stretch_last = stretched;
+        self
+    }
+
     /// The table's height: its rows' and header's by default.
     #[must_use]
     pub fn height(mut self, height: impl Into<Length>) -> Self {
@@ -744,6 +794,9 @@ struct Shared {
     natural: Cell<Vec<f32>>,
     /// Each column's width as laid out; empty while the panel measures.
     widths: Cell<Vec<f32>>,
+    /// From right to left, the view's width the columns leave free, by
+    /// which they stand from its left edge; else none.
+    lead: Cell<f32>,
     /// The frame's inside in the window at the last draw, where the cells'
     /// corners round.
     frame: Rc<Cell<Rectangle>>,
@@ -762,11 +815,11 @@ fn read(cell: &Cell<Vec<f32>>) -> Vec<f32> {
 /// The columns' widths: a `Fixed` column's own, every other's `natural`
 /// rounded up to a whole logical pixel, as Qt's sections are whole; then
 /// the width they leave free of `view` shared by the `Fill` and
-/// `FillPortion` columns by their portions, else given to the last; each
-/// column's edges rounded to whole logical pixels, so that the grid's
-/// lines stay sharp, but the last edge of columns that fit, which ends at
-/// the view.
-fn widths(lengths: &[Length], natural: &[f32], view: f32) -> Vec<f32> {
+/// `FillPortion` columns by their portions, else given to the last where
+/// `stretch_last`, else left free; each column's edges rounded to whole
+/// logical pixels, so that the grid's lines stay sharp, but the last edge
+/// of columns that were given the free width, which ends at the view.
+fn widths(lengths: &[Length], natural: &[f32], view: f32, stretch_last: bool) -> Vec<f32> {
     let mut widths: Vec<f32> = lengths
         .iter()
         .zip(natural)
@@ -776,17 +829,18 @@ fn widths(lengths: &[Length], natural: &[f32], view: f32) -> Vec<f32> {
         })
         .collect();
     let free = view - widths.iter().sum::<f32>();
+    let portions: Vec<f32> = lengths
+        .iter()
+        .map(|length| f32::from(length.fill_factor()))
+        .collect();
+    let total: f32 = portions.iter().sum();
+    let filled = total > 0.0 || stretch_last;
     if free > 0.0 {
-        let portions: Vec<f32> = lengths
-            .iter()
-            .map(|length| f32::from(length.fill_factor()))
-            .collect();
-        let total: f32 = portions.iter().sum();
         if total > 0.0 {
             for (width, portion) in widths.iter_mut().zip(portions) {
                 *width += free * portion / total;
             }
-        } else if let Some(last) = widths.last_mut() {
+        } else if stretch_last && let Some(last) = widths.last_mut() {
             *last += free;
         }
     }
@@ -798,9 +852,11 @@ fn widths(lengths: &[Length], natural: &[f32], view: f32) -> Vec<f32> {
         *width = next - edge;
         edge = next;
     }
-    // Columns that fit end at the view's edge, which may lie inside a
-    // pixel: rounded past it they would overflow it and call for a bar.
+    // Columns that fit and were given the free width end at the view's
+    // edge, which may lie inside a pixel, as do others rounded past it:
+    // past it they would overflow it and call for a bar.
     if free >= 0.0
+        && (filled || edge > view)
         && let Some(last) = widths.last_mut()
     {
         *last += view - edge;
@@ -849,6 +905,7 @@ where
             on_sort,
             grid,
             stripes,
+            stretch_last,
             height,
             id,
             look,
@@ -919,6 +976,7 @@ where
             selected,
             on_select,
             on_sort: on_sort.map(Rc::from),
+            stretch_last,
             height,
             id,
             look,
@@ -939,6 +997,8 @@ struct Panel<'a, Message, Renderer> {
     selected: Option<usize>,
     on_select: Rc<dyn Fn(usize) -> Message + 'a>,
     on_sort: Option<Rc<dyn Fn(usize) -> Message + 'a>>,
+    /// Whether the last column takes the width the others leave.
+    stretch_last: bool,
     height: Length,
     id: Option<widget::Id>,
     look: Arc<TableLook>,
@@ -1007,6 +1067,31 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
             Point::new(view.x, first.y),
             Size::new(view.width, first.height),
         ))
+    }
+
+    /// The headers' row beyond the last section in `layout`, in the
+    /// headers' own coordinates, where the sections end before `view`, the
+    /// strip moved by the cells' scroll, does: at the right of the last
+    /// section, from right to left at its left.
+    fn rest(&self, layout: Layout<'_>, view: Rectangle) -> Option<Rectangle> {
+        let sections: Vec<Rectangle> = layout
+            .children()
+            .take(self.headers.len())
+            .map(|section| section.bounds())
+            .collect();
+        let first = sections.first()?;
+        let start = sections.iter().map(|s| s.x).fold(f32::INFINITY, f32::min);
+        let end = sections
+            .iter()
+            .map(|s| s.x + s.width)
+            .fold(f32::NEG_INFINITY, f32::max);
+        let (x, right) = if self.look.rtl {
+            (view.x, start)
+        } else {
+            (end, view.x + view.width)
+        };
+        (right > x)
+            .then(|| Rectangle::new(Point::new(x, first.y), Size::new(right - x, first.height)))
     }
 
     /// The header under `cursor` in `layout`, the cells scrolled by
@@ -1120,6 +1205,7 @@ where
         };
         let inner = limits.shrink(Size::new(left + right, top + bottom + header_height));
         self.shared.widths.set(Vec::new());
+        self.shared.lead.set(0.0);
         let measured = self
             .area
             .as_widget_mut()
@@ -1134,8 +1220,17 @@ where
             .enumerate()
             .map(|(i, header)| header.max(cells.get(i).copied().unwrap_or_default()))
             .collect();
-        let widths = widths(&self.lengths, &natural, view);
+        let widths = widths(&self.lengths, &natural, view, self.stretch_last);
+        let total: f32 = widths.iter().sum();
+        // From right to left the first column stands at the view's right
+        // edge, the width left free at its left (K256).
+        let lead = if look.rtl {
+            (view - total).max(0.0)
+        } else {
+            0.0
+        };
         self.shared.widths.set(widths.clone());
+        self.shared.lead.set(lead);
         let area = self
             .area
             .as_widget_mut()
@@ -1144,7 +1239,6 @@ where
         let Some(view) = area.children().first().map(layout::Node::bounds) else {
             return layout::Node::new(limits.resolve(Length::Fill, self.height, Size::ZERO));
         };
-        let total: f32 = widths.iter().sum();
         let mut nodes = Vec::with_capacity(count.saturating_add(1));
         let mut x = 0.0;
         for (((header, child), width), sort) in self
@@ -1172,7 +1266,11 @@ where
                 start
             };
             let y = hp.top + (header_height - hp.y() - size.height) / 2.0;
-            let at = if look.rtl { total - x - width } else { x };
+            let at = if look.rtl {
+                lead + total - x - width
+            } else {
+                x
+            };
             nodes.push(
                 layout::Node::with_children(
                     Size::new(*width, header_height),
@@ -1479,8 +1577,13 @@ where
             let moved = cursor.position().map_or(cursor, |p| {
                 mouse::Cursor::Available(Point::new(p.x + scrolled, p.y))
             });
+            let rest = self.rest(layout, clip);
             renderer.with_layer(strip, |renderer| {
                 renderer.with_translation(Vector::new(-scrolled, 0.0), |renderer| {
+                    if let Some(rest) = rest {
+                        look.rest
+                            .paint(renderer, rest, clip, frame, look.inner_radius);
+                    }
                     for (i, ((header, child), node)) in self
                         .headers
                         .iter()
@@ -1508,7 +1611,7 @@ where
                         };
                         part.paint(renderer, section, clip, frame, look.inner_radius);
                         if let Some((color, width)) = look.section_line
-                            && i.saturating_add(1) < count
+                            && (i.saturating_add(1) < count || rest.is_some())
                         {
                             let x = if look.rtl {
                                 section.x
@@ -1687,7 +1790,8 @@ where
     /// One node per row, as wide as the columns, holding one node per
     /// column, each its cell's node inside it where the row has one; the
     /// columns' widths the panel's, else the cells' own, which the panel
-    /// reads.
+    /// reads. From right to left a row also holds the panel's lead before
+    /// its last column, so that its first ends at the view's right edge.
     fn layout(
         &mut self,
         tree: &mut Tree,
@@ -1716,7 +1820,13 @@ where
         } else {
             natural
         };
-        let total: f32 = widths.iter().sum();
+        let lead = if look.rtl {
+            self.shared.lead.get()
+        } else {
+            0.0
+        };
+        let columns: f32 = widths.iter().sum();
+        let total = lead + columns;
         let mut starts = Vec::with_capacity(widths.len());
         let mut x = 0.0;
         for width in &widths {

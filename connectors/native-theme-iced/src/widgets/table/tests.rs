@@ -45,6 +45,7 @@ struct Spec {
     stripes: Option<bool>,
     height: Length,
     enabled: bool,
+    stretch_last: bool,
 }
 
 impl Default for Spec {
@@ -59,6 +60,7 @@ impl Default for Spec {
             stripes: None,
             height: Length::Shrink,
             enabled: true,
+            stretch_last: false,
         }
     }
 }
@@ -91,6 +93,7 @@ fn table_of(
     .on_sort(move |i| sort.borrow_mut().push(Sent::Sort(i)))
     .height(spec.height)
     .enabled(spec.enabled)
+    .stretch_last(spec.stretch_last)
     .id(widget::Id::new(ID));
     if let Some(grid) = spec.grid {
         table = table.grid(grid);
@@ -167,8 +170,9 @@ fn q(flags: WidgetState) -> ListQuery {
 
 /// kde-breeze's table (K152, K75, D42): the header and the cells start 2
 /// inside the frame's edge; each row 30 high, its last pixel row and each
-/// cell's last column the grid in `list.grid_color`; the last column takes
-/// the width the others leave.
+/// cell's last column the grid in `list.grid_color`; the columns end
+/// before the view does, as a `QTableView`'s, whose header stretches no
+/// section.
 #[test]
 fn kde_rows_are_30_with_the_grid_in_their_last_pixel_row() -> TestResult {
     let r = kde();
@@ -184,10 +188,9 @@ fn kde_rows_are_30_with_the_grid_in_their_last_pixel_row() -> TestResult {
     };
     assert_eq!(cell.height, 30.0);
     assert_eq!(cell.y, header.y + header.height, "below the header");
-    assert_eq!(
-        end.x + end.width,
-        table.x + table.width - 2.0,
-        "the last column takes the rest"
+    assert!(
+        end.x + end.width < table.x + table.width - 2.0,
+        "the last column takes no rest"
     );
     let grid = crate::to_color(r.list.grid_color);
     let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
@@ -872,29 +875,55 @@ fn headers_and_cells_are_rounded_only_at_the_frames_corners() -> TestResult {
     Ok(())
 }
 
-/// Columns that fit a view of a fractional width end at its edge: no
+/// Columns that fill a view of a fractional width end at its edge: no
 /// column rounds past it and no horizontal bar shows (the I11 review).
+/// Columns that do not take the free width keep their whole widths, but
+/// where rounded past the view.
 #[test]
 fn columns_end_at_a_fractional_views_edge() {
     let view = 296.6;
-    for lengths in [
-        vec![Length::Shrink, Length::Shrink],
-        vec![Length::Fill, Length::FillPortion(2)],
+    for (lengths, stretch_last) in [
+        (vec![Length::Shrink, Length::Shrink], true),
+        (vec![Length::Fill, Length::FillPortion(2)], false),
+        (vec![Length::Fill, Length::FillPortion(2)], true),
     ] {
-        let widths = widths(&lengths, &[40.2, 61.7], view);
+        let widths = widths(&lengths, &[40.2, 61.7], view, stretch_last);
         let total: f32 = widths.iter().sum();
         assert!((total - view).abs() < 1e-3, "{widths:?} in {view}");
     }
-    let wide = widths(
-        &[Length::Fixed(200.0), Length::Fixed(200.0)],
-        &[0.0, 0.0],
-        view,
+    assert_eq!(
+        widths(
+            &[Length::Shrink, Length::Shrink],
+            &[40.2, 61.7],
+            view,
+            false
+        ),
+        vec![41.0, 62.0],
+        "the free width left"
     );
     assert_eq!(
-        wide,
-        vec![200.0, 200.0],
-        "columns past the view keep theirs"
+        widths(
+            &[Length::Fixed(100.0), Length::Fixed(196.55)],
+            &[0.0, 0.0],
+            view,
+            false
+        ),
+        vec![100.0, 196.6],
+        "an edge rounded past the view ends at it"
     );
+    for stretch_last in [false, true] {
+        let wide = widths(
+            &[Length::Fixed(200.0), Length::Fixed(200.0)],
+            &[0.0, 0.0],
+            view,
+            stretch_last,
+        );
+        assert_eq!(
+            wide,
+            vec![200.0, 200.0],
+            "columns past the view keep theirs"
+        );
+    }
 }
 
 /// A table in a frame of a fractional width shows no horizontal bar: its
@@ -1282,12 +1311,23 @@ fn the_columns_from_right_to_left_are_mirrored() -> TestResult {
 /// the grid; the grid's vertical line stands on each column's right edge
 /// left to right and on its left edge right to left, none on the other;
 /// the horizontal lines span the columns; below the last row the view is
-/// the frame's fill, no stripe and no line. The columns reach the view's
-/// end (the last takes the rest), so the last column's far edge is the
-/// view's.
+/// the frame's fill, no stripe and no line. The first column stands at the
+/// view's near edge, at its right right to left. As a `QTableView`'s, the
+/// columns end before the view does: beside the last one each row is the
+/// frame's fill, and the headers' row is `list.header_rest`, the resting
+/// header's fill over K227's paler line (#e6e6e6), however the sections
+/// over the selected row are drawn, the last section keeping its
+/// trailing separator. Where the last column takes the rest, its far edge
+/// is the view's and no separator follows it.
 #[test]
 fn rows_and_grid_end_at_the_columns_both_ways() -> TestResult {
-    for direction in [Direction::Ltr, Direction::Rtl] {
+    const REST_LINE: Color = Color::from_rgb8(0xe6, 0xe6, 0xe6);
+    for (direction, stretch_last) in [
+        (Direction::Ltr, false),
+        (Direction::Rtl, false),
+        (Direction::Ltr, true),
+        (Direction::Rtl, true),
+    ] {
         let r = native_theme::Theme::preset(Preset::KdeBreeze)
             .resolve(&ThemeContext::light().with_direction(direction));
         let spec = Spec {
@@ -1296,19 +1336,66 @@ fn rows_and_grid_end_at_the_columns_both_ways() -> TestResult {
             selected: Some(1),
             stripes: Some(true),
             height: Length::Fixed(190.0),
+            stretch_last,
             ..Spec::default()
         };
         let (mut window, _) = table_of(&r, spec)?;
         window.focus(ID);
-        let (table, _, rows) = nodes(&window);
+        let (table, headers, rows) = nodes(&window);
         let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
         let grid = crate::to_color(r.list.grid_color);
         let inside = fill(&r.list.container(q(WidgetState::NONE)))?;
         let stripe = fill(&r.list.row(table_query(WidgetState::NONE, true)))?;
         let selected = fill(&r.list.highlight(q(WidgetState::SELECTED)))?;
+        let rest_fill = fill(&r.list.header_rest(q(WidgetState::NONE)))?;
+        assert_eq!(rest_fill, fill(&r.list.header(q(WidgetState::NONE)))?);
+        let section_line = over(
+            fill(&r.list.header(q(WidgetState::SELECTED)))?,
+            fill(&r.list.header_separator(q(WidgetState::NONE)))?,
+        );
         let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
         let rtl = direction == Direction::Rtl;
-        let what = |at: &str| format!("{direction:?}: {at}");
+        let what = |at: &str| format!("{direction:?}, stretched {stretch_last}: {at}");
+        let last = headers.last().ok_or("no headers")?;
+        let (trailing, rest) = if rtl {
+            (last.x, Some((view.x, last.x)))
+        } else {
+            (
+                last.x + last.width - 1.0,
+                Some((last.x + last.width, view.x + view.width)),
+            )
+        };
+        let rest = rest.filter(|_| !stretch_last);
+        let middle = last.center_y();
+        let foot = last.y + last.height - 1.0;
+        assert_eq!(
+            near(px(&window, &shot, trailing, middle), section_line, 2.0),
+            !stretch_last,
+            "{}",
+            what("the last section's trailing separator")
+        );
+        match rest {
+            Some((from, to)) => {
+                assert!(to - from > 20.0, "{}", what("a rest"));
+                let x = (from + to) / 2.0;
+                assert!(
+                    near(px(&window, &shot, x, middle), rest_fill, 2.0),
+                    "{}",
+                    what("the rest's fill")
+                );
+                assert!(
+                    near(px(&window, &shot, x, foot), REST_LINE, 2.0),
+                    "{}",
+                    what("the rest's line")
+                );
+            }
+            None => assert_eq!(
+                if rtl { last.x } else { last.x + last.width },
+                if rtl { view.x } else { view.x + view.width },
+                "{}",
+                what("the last section ends at the view")
+            ),
+        }
         for (i, row) in rows.iter().enumerate() {
             let own = match i {
                 1 => selected,
@@ -1342,12 +1429,31 @@ fn rows_and_grid_end_at_the_columns_both_ways() -> TestResult {
                 (first.x, last.x + last.width)
             };
             let (from, to) = (near_end.min(far_end), near_end.max(far_end));
-            assert_eq!(
-                (from, to),
-                (view.x, view.x + view.width),
-                "{}",
-                what("the row")
-            );
+            let near_edge = if rtl { view.x + view.width } else { view.x };
+            assert_eq!(near_end, near_edge, "{}", what("the first column"));
+            match rest {
+                None => assert_eq!(
+                    (from, to),
+                    (view.x, view.x + view.width),
+                    "{}",
+                    what("the row")
+                ),
+                Some((rest_from, rest_to)) => {
+                    assert_eq!(
+                        if rtl { from } else { to },
+                        if rtl { rest_to } else { rest_from },
+                        "{}",
+                        what("the row ends where the header's rest starts")
+                    );
+                    let x = (rest_from + rest_to) / 2.0;
+                    let y = first.center_y();
+                    assert!(
+                        near(px(&window, &shot, x, y), inside, 2.0),
+                        "{}",
+                        what(&format!("row {i} beside the last column"))
+                    );
+                }
+            }
         }
         let last = rows.last().and_then(|row| row.first()).ok_or("no rows")?;
         let below = last.y + last.height + 4.0;

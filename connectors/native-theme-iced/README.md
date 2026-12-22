@@ -422,8 +422,12 @@ let controls: Column<'_, Message> = column![
   focus. From right to left a table wider than its view opens on its
   first column, at the right. Home and End alone leave the row, Control
   with them chooses the first or the last (`QTableView`'s keys). The width
-  the columns leave free goes to the `Fill` columns, else to the last, and
-  columns that fit end at the view's edge.
+  the columns leave free goes to the `Fill` columns; where there are none
+  it stays free, as a `QTableView`'s header and iced's own table leave it,
+  unless `stretch_last(true)` gives it to the last column, as a
+  `QTreeView`'s header does. The rows then end at the last column, and the
+  headers' row beyond it is `list.header_rest`, the last section keeping
+  its line; columns that fill the view end at its edge.
 - `TabBar`, `SideBar`, `List` and `Table` each have `enabled(false)`: every
   part, the scroll bars, the table's headers and its grid among them, is
   drawn as the theme states it with `DISABLED`, the chosen and the hovered
