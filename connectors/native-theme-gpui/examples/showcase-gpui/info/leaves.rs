@@ -2051,6 +2051,16 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
         "gpui: list.header_separator(NONE).fill, the header's line on the first section's trailing edge and along its bottom, laid over the header's and a section's fill; list.grid_color where unstated (demo::files_table, TableLook)",
     ),
     (
+        "basic.table.frame",
+        &["list.rows_end_at_last_column"],
+        "gpui: nothing to place here: demo::files_table's two columns each take half the width inside the frame, so no part of the view lies beside the last column, where the rows would end or run on; the Data page's table takes it, native_theme_gpui::widgets::TablePlace's box ending at the last column where it is true, its rows running across the room after it, as gpui-component lays them, where it is false or unstated, and at the last column right to left whatever it says (native-theme-gpui README, Limits)",
+    ),
+    (
+        "basic.table.frame",
+        &["list.grid_line_after_last_column"],
+        "gpui: nothing to place here: demo::files_table's two columns fill the width inside the frame, its one column line between them, so no last column ends short of the view; on the Data page native_theme_gpui::widgets::TableParts draws the grid's line on each column's far edge, the last one's too, true and unstated alike, and where the grid is shown and it is false the table look is not mapped (TableLook::of)",
+    ),
+    (
         "basic.table.",
         &["colors.selection.unfocused_background"],
         "gpui: colors.selection.unfocused_background, demo::files_table's selected row's fill while the window is not active, where it differs from colors.selection.background (selection_pair, inactive_selection_differs)",

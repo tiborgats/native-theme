@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **native-theme-gpui**: a label's natural width tells the core how its text ends (`fonts::qt_text_end`, `fonts::qt_is_space`, K263).
 - **Showcases (gpui)**: the page row's rule opens under the part of the selected tab the strip shows (K249), not under the page menu where the tab is scrolled beneath it.
 - **Showcases (gpui)**: the Data page's and the Layout page's disabled tables are laid through `TableMirror` and `TablePlace`; the disabled table's columns take gpui-component's default width, 100, as Qt's default header section.
+- **Showcases (gpui)**: the Basic table's Widget Info names its routes of `list.rows_end_at_last_column` and `list.grid_line_after_last_column` (K256): its two columns fill the frame, so neither has a place there, and the Data page's `TablePlace` and `TableParts` take them.
 - **Development**: `scripts/check_release.sh` fails where the gpui connector's K251, K257 and K260 checks skip, as they do where the system's body face is not static Noto Sans Regular.
 
 ## [0.8.2] - 2026-12-13
