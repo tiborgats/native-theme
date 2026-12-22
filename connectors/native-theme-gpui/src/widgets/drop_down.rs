@@ -2601,7 +2601,16 @@ fn themed(
     let resting = r.combo_box.field(WidgetState::NONE);
     let bands = inside(&resting, "combo_box.field");
     let [top, right, bottom, left] = crate::padding_of(&resting).map(Option::unwrap_or_default);
-    let label = look.font.text().flex_1().min_w_0().child(label).map(|l| {
+    // The room the label's line is centred in: the field's least height
+    // inside its paddings and lines; none stated, the line's own.
+    let least =
+        crate::mapping::builders::least_height(&resting, &r.combo_box.label(WidgetState::NONE));
+    let room = match least {
+        Some(least) => least - top - bottom - bands[0] - bands[2],
+        None => f32::default(),
+    };
+    let centred = look.font.centred_text(room, window.scale_factor());
+    let label = centred.flex_1().min_w_0().child(label).map(|l| {
         if titled {
             let hover = look.hover_label;
             l.text_color(look.label)
@@ -2671,10 +2680,7 @@ fn themed(
             crate::radius_of(&r.combo_box.field(at | shown)),
             |f, radius| f.rounded(px(radius.max(0.0))),
         )
-        .when_some(
-            crate::mapping::builders::least_height(&resting, &r.combo_box.label(WidgetState::NONE)),
-            |f, h| f.min_h(px(h)),
-        )
+        .when_some(least, |f, h| f.min_h(px(h)))
         .child(label)
         .when(look.column.is_some(), |f| {
             f.child(div().flex_none().w(px(trail)))

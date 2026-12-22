@@ -929,6 +929,24 @@ fn rgba(c: native_theme::Color) -> Rgba {
     c.to_srgb8()
 }
 
+/// The device pixel, in logical pixels, by which a centred line's baseline
+/// lies lower on the platform than gpui puts it: a line `line` high in a
+/// room `room` high, its baseline `baseline` below the middle before
+/// rounding. The platform rounds that place (kde-more.md K188); gpui first
+/// lays the line's box on a device pixel, the upper one where the spare room
+/// is odd (gpui 0.3.0 taffy.rs, `layout_bounds`), and loses the half pixel
+/// with which the platform would have rounded the baseline down the page.
+/// `None` where the two agree, and where the room or the line is no whole
+/// number of device pixels.
+fn baseline_drop(room: f32, line: f32, baseline: f32, scale: f32) -> Option<Pixels> {
+    let (room, line) = (room * scale, line * scale);
+    let whole = room.fract() == 0.0 && line.fract() == 0.0;
+    // A whole spare room is odd where its half has a half pixel.
+    let odd = room > line && ((room - line) / 2.0).fract() == 0.5;
+    let place = room / 2.0 + baseline * scale;
+    (whole && odd && place - place.floor() >= 0.5).then(|| px(scale.recip()))
+}
+
 /// The font a widget letters its label in: its family, size, weight and
 /// style (gpui's of the same name), and the line box the model states.
 #[derive(Clone, Debug, PartialEq)]
@@ -942,6 +960,9 @@ struct LabelFont {
     line_height: gpui::DefiniteLength,
     /// What the style puts between two lines ([`paragraph::paragraph`]).
     line_gap: Option<Pixels>,
+    /// Where the style states both its line and its baseline
+    /// (`TextStyle::centre_baseline`), the two in logical pixels.
+    centred: Option<(f32, f32)>,
 }
 
 impl LabelFont {
@@ -961,7 +982,23 @@ impl LabelFont {
                 .line
                 .map_or_else(|| relative(line_height), |line| px(line).into()),
             line_gap: paragraph::line_gap(text),
+            centred: font.line.zip(text.centre_baseline),
         })
+    }
+
+    /// [`LabelFont::text`] centred by its parent in a room at least `least`
+    /// logical pixels high, and as high as the line where that is more, at
+    /// the scale factor `scale`: one device pixel lower where the platform's
+    /// baseline is ([`baseline_drop`]).
+    fn centred_text(&self, least: f32, scale: f32) -> gpui::Div {
+        let text = self.text();
+        match self
+            .centred
+            .and_then(|(line, baseline)| baseline_drop(least.max(line), line, baseline, scale))
+        {
+            Some(drop) => text.relative().top(drop),
+            None => text,
+        }
     }
 
     /// The text of a label in this font, one line tall.

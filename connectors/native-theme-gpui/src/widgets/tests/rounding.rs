@@ -559,6 +559,39 @@ pub(super) mod baselines {
         ));
     }
 
+    /// A tab's label stands on Qt's baseline (K188), also where the spare
+    /// height round its line is an odd number of device pixels (9 pt at
+    /// scale 1: a line of 17 in a tab of 30).
+    #[gpui::test]
+    fn the_tabs_labels_baseline_is_qts(base: &mut TestAppContext) {
+        on_qts(&rows(
+            base,
+            |r| r.tab.label(WidgetState::NONE),
+            |_, _| TabBar::new("t").child(Tab::new("L")).into_any_element(),
+        ));
+    }
+
+    /// A drop-down's label stands on Qt's baseline (K188), also where the
+    /// spare height round its line is an odd number of device pixels.
+    #[gpui::test]
+    fn the_drop_downs_labels_baseline_is_qts(base: &mut TestAppContext) {
+        on_qts(&rows(
+            base,
+            |r| r.combo_box.label(WidgetState::NONE),
+            |window, cx| {
+                let state = window.use_keyed_state("state", cx, |window, cx| {
+                    DropDownState::new(
+                        gpui_component::searchable_list::SearchableVec::new(vec!["L"]),
+                        vec![gpui_component::IndexPath::default()],
+                        window,
+                        cx,
+                    )
+                });
+                DropDown::new(&state).into_any_element()
+            },
+        ));
+    }
+
     /// kde-more.md K182 (measured): a tab is `max(font height + 8, 30)`
     /// high, 30 up to 12 pt, 32 at 13.5 and 34 at 14, the selected one,
     /// which alone has an outline, as the others; the label's line stands

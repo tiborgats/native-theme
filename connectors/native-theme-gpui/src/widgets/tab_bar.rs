@@ -929,6 +929,7 @@ impl RenderOnce for TabBar {
             (look.padding_left, look.padding_right)
         };
         let side_padding = TAB_PADDING.to_pixels(window.rem_size());
+        let scale = window.scale_factor();
         let total = self.tabs.len();
         let selected = self.selected;
         let observer = self.observer.clone();
@@ -1028,22 +1029,31 @@ impl RenderOnce for TabBar {
                     }
                 })
                 .child(
-                    font.text()
-                        .mt(clear(look.padding_top, px(0.), top))
-                        .mr(clear(pad_right, side_padding, right))
-                        // The label stays where the bottom edge held it.
-                        .mb(clear(look.padding_bottom, less(edge, under), under))
-                        .ml(clear(pad_left, side_padding, left))
-                        .when_some(tab.selector.clone(), |label, selector| {
-                            label.debug_selector(move || format!("{selector}-label"))
-                        })
-                        .child(tab.label)
-                        .when(line.is_some(), |label| {
-                            label.relative().child(super::underline::text_box(
-                                label_box.clone(),
-                                TAB_FOCUS_UNDERLINE_SELECTOR,
-                            ))
-                        }),
+                    // The room the label's line is centred in: the tab's
+                    // least height inside its lines and the label's margins.
+                    font.centred_text(
+                        f32::from(look.min_height)
+                            - f32::from(top)
+                            - f32::from(under)
+                            - f32::from(clear(look.padding_top, px(0.), top))
+                            - f32::from(clear(look.padding_bottom, less(edge, under), under)),
+                        scale,
+                    )
+                    .mt(clear(look.padding_top, px(0.), top))
+                    .mr(clear(pad_right, side_padding, right))
+                    // The label stays where the bottom edge held it.
+                    .mb(clear(look.padding_bottom, less(edge, under), under))
+                    .ml(clear(pad_left, side_padding, left))
+                    .when_some(tab.selector.clone(), |label, selector| {
+                        label.debug_selector(move || format!("{selector}-label"))
+                    })
+                    .child(tab.label)
+                    .when(line.is_some(), |label| {
+                        label.relative().child(super::underline::text_box(
+                            label_box.clone(),
+                            TAB_FOCUS_UNDERLINE_SELECTOR,
+                        ))
+                    }),
                 )
                 .when_some(line, |tab, line| {
                     tab.child(line.painter(label_box, [top, right, under, left]))
