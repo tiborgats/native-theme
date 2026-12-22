@@ -27,28 +27,70 @@ fn bar(
     Vec<egui::Rect>,
     egui::Response,
 ) {
+    bar_in(ctx, input, selected, icons, true)
+}
+
+/// [`bar`], the side bar in a `Ui` that is `enabled` or, where not, in `add_enabled_ui(false, ..)`.
+fn bar_in(
+    ctx: &egui::Context,
+    input: egui::RawInput,
+    selected: Option<usize>,
+    icons: bool,
+    enabled: bool,
+) -> (
+    egui::FullOutput,
+    SidebarResponse,
+    Vec<egui::Rect>,
+    egui::Response,
+) {
     let mut got = None;
     let out = pass(ctx, input, |ui| {
         ui.set_max_width(200.0);
-        let mut side = Sidebar::new("pages");
-        for (i, page) in PAGES.into_iter().enumerate() {
-            let mut item = SidebarItem::new(page).selected(selected == Some(i));
-            if icons {
-                let sized = egui::load::SizedTexture::new(ICON, [16.0, 16.0]);
-                item = item.icon(egui::Image::from_texture(sized));
+        let show = |ui: &mut egui::Ui| {
+            let mut side = Sidebar::new("pages");
+            for (i, page) in PAGES.into_iter().enumerate() {
+                let mut item = SidebarItem::new(page).selected(selected == Some(i));
+                if icons {
+                    let sized = egui::load::SizedTexture::new(ICON, [16.0, 16.0]);
+                    item = item.icon(egui::Image::from_texture(sized));
+                }
+                side = side.item(item);
             }
-            side = side.item(item);
-        }
-        let shown = side.show(ui);
-        let id = ui.make_persistent_id(egui::IdSalt::new("pages"));
-        let rows = (0..PAGES.len())
-            .filter_map(|i| ui.ctx().read_response(id.with(i)).map(|r| r.rect))
-            .collect();
+            let shown = side.show(ui);
+            let id = ui.make_persistent_id(egui::IdSalt::new("pages"));
+            let rows: Vec<egui::Rect> = (0..PAGES.len())
+                .filter_map(|i| ui.ctx().read_response(id.with(i)).map(|r| r.rect))
+                .collect();
+            (shown, rows)
+        };
+        let (shown, rows) = if enabled {
+            show(ui)
+        } else {
+            ui.add_enabled_ui(false, show).inner
+        };
         let button = ui.button("After");
         got = Some((shown, rows, button));
     });
     let (shown, rows, button) = got.unwrap();
     (out, shown, rows, button)
+}
+
+/// kde-breeze's atlas, each of its four resolved themes passed through `adjust`, installed.
+fn adjusted(adjust: impl Fn(&mut Resolved)) -> Result<egui::Context, native_theme_egui::Unmapped> {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let [light, light_inactive, dark, dark_inactive] = [
+        ThemeContext::light(),
+        ThemeContext::light().with_window_active(false),
+        ThemeContext::dark(),
+        ThemeContext::dark().with_window_active(false),
+    ]
+    .map(|c| {
+        let mut r = theme.resolve(&c);
+        adjust(&mut r);
+        r
+    });
+    let atlas = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive).build()?;
+    Ok(installed_atlas(&atlas))
 }
 
 /// The icons' rectangles a pass painted, in order.
@@ -153,6 +195,42 @@ fn text_colour(out: &egui::FullOutput, words: &str) -> Result<egui::Color32, Str
         .map_or(shape.fallback_color, |s| s.format.color))
 }
 
+/// That the row `words` stands in, at `row`, was drawn in `r`'s `sidebar.item(q)` fill and line
+/// (none where it states no fill) and lettered in `sidebar.item_label(q)`'s colour.
+fn row_look(
+    out: &egui::FullOutput,
+    r: &Resolved,
+    (row, words): (egui::Rect, &str),
+    q: WidgetState,
+) -> TestResult {
+    let s = &r.sidebar;
+    let part = s.item(q);
+    let fill = native_theme_egui::fill_of(&part, "sidebar.item.fill")?;
+    let name = format!("{:?} {q:?}", r.context.scheme);
+    match row_box(out, row) {
+        Some(drawn) => {
+            assert_eq!(Some(drawn.fill), fill, "{name}");
+            let width = native_theme_egui::stroke_width_of(&part);
+            // a line in the fill's own colour is drawn as one shape with it (`Outline::shapes`)
+            match width.zip(native_theme_egui::stroke_color_of(&part)) {
+                Some((width, color)) if width > 0.0 && fill != Some(color) => {
+                    assert_eq!(drawn.stroke.width, width, "{name}");
+                    let over = native_theme_egui::stroke_color_over(&part, color, fill);
+                    assert_eq!(drawn.stroke.color, over, "{name}");
+                }
+                _ => assert_eq!(drawn.stroke.width, 0.0, "{name}"),
+            }
+        }
+        None => assert_eq!(fill, None, "{name}: no box under {words}"),
+    }
+    assert_eq!(
+        Some(text_colour(out, words)?),
+        native_theme_egui::text_color_of(&s.item_label(q)),
+        "{name}"
+    );
+    Ok(())
+}
+
 /// A row's looks: hovered (its fill and outline), selected in a focused side bar, selected in one
 /// without the focus, each `sidebar.item(q)`'s fill and line and `sidebar.item_label(q)`'s colour;
 /// K167 measured the selected row without the focus #c2e0f5 / #1b4155.
@@ -163,28 +241,8 @@ fn a_sidebar_row_takes_its_state_looks() -> TestResult {
         let r = resolved(scheme);
         let ctx = installed(&theme);
         ctx.set_theme(scheme);
-        let s = &r.sidebar;
         let check = |out: &egui::FullOutput, row: egui::Rect, words: &str, q: WidgetState| {
-            let part = s.item(q);
-            let drawn = row_box(out, row).ok_or(format!("{q:?}: no box under {words}"))?;
-            let fill = native_theme_egui::fill_of(&part, "sidebar.item.fill")?;
-            assert_eq!(Some(drawn.fill), fill, "{scheme:?} {q:?}");
-            let width = native_theme_egui::stroke_width_of(&part);
-            // a line in the fill's own colour is drawn as one shape with it (`Outline::shapes`)
-            match width.zip(native_theme_egui::stroke_color_of(&part)) {
-                Some((width, color)) if width > 0.0 && fill != Some(color) => {
-                    assert_eq!(drawn.stroke.width, width, "{scheme:?} {q:?}");
-                    let over = native_theme_egui::stroke_color_over(&part, color, fill);
-                    assert_eq!(drawn.stroke.color, over, "{scheme:?} {q:?}");
-                }
-                _ => assert_eq!(drawn.stroke.width, 0.0, "{scheme:?} {q:?}"),
-            }
-            assert_eq!(
-                Some(text_colour(out, words)?),
-                native_theme_egui::text_color_of(&s.item_label(q)),
-                "{scheme:?} {q:?}"
-            );
-            Ok::<_, Box<dyn std::error::Error>>(())
+            row_look(out, &r, (row, words), q)
         };
         // without the focus
         let _ = bar(&ctx, idle(), Some(0), true);
@@ -491,20 +549,8 @@ fn with_no_atlas_the_sidebar_is_eguis_selectable_rows() -> TestResult {
 /// not a length of 0.
 #[test]
 fn a_length_that_is_not_finite_gives_eguis_own_rows() -> TestResult {
-    let theme = NtTheme::preset(Preset::KdeBreeze);
-    let [light, light_inactive, dark, dark_inactive] = [
-        ThemeContext::light(),
-        ThemeContext::light().with_window_active(false),
-        ThemeContext::dark(),
-        ThemeContext::dark().with_window_active(false),
-    ]
-    .map(|c| {
-        let mut r = theme.resolve(&c);
-        r.sidebar.icon_inset = Some(f32::INFINITY);
-        r
-    });
-    let atlas = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive).build()?;
-    let ctx = installed_atlas(&atlas);
+    let endless = |r: &mut Resolved| r.sidebar.icon_inset = Some(f32::INFINITY);
+    let ctx = adjusted(endless)?;
     let _ = bar(&ctx, idle(), Some(0), true);
     let (out, _, _, _) = bar(&ctx, idle(), Some(0), true);
     // egui's selectable button is as wide as its contents, not as the `Ui`
@@ -515,9 +561,126 @@ fn a_length_that_is_not_finite_gives_eguis_own_rows() -> TestResult {
         .ok_or("no box under the selected row")?;
     assert!(selected.rect.width() < 200.0, "{selected:?}");
     assert_eq!(icons(&out).len(), 4);
+    let mut light = resolved(egui::Theme::Light);
+    endless(&mut light);
     assert!(
         crate::fills_unmapped(&light)
             .contains(&native_theme_egui::Note::unmapped("sidebar.icon_inset"))
     );
+    Ok(())
+}
+
+/// In a disabled `Ui` a row is drawn `sidebar.item(DISABLED)`, the selected one with `SELECTED`
+/// (K222), the pointer over it or not, and lettered in `sidebar.item_label` of those states.
+#[test]
+fn a_disabled_sidebar_takes_the_disabled_looks() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+        let r = resolved(scheme);
+        let label = |q| native_theme_egui::text_color_of(&r.sidebar.item_label(q));
+        assert_ne!(
+            label(WidgetState::DISABLED),
+            label(WidgetState::NONE),
+            "{scheme:?}: or the check proves nothing"
+        );
+        let ctx = installed(&theme);
+        ctx.set_theme(scheme);
+        let _ = bar_in(&ctx, idle(), Some(0), true, false);
+        let (out, _, rows, _) = bar_in(&ctx, idle(), Some(0), true, false);
+        let selected = WidgetState::SELECTED | WidgetState::DISABLED;
+        row_look(&out, &r, (rows[0], "General"), selected)?;
+        row_look(&out, &r, (rows[2], "Display"), WidgetState::DISABLED)?;
+        let over = egui::RawInput {
+            events: vec![egui::Event::PointerMoved(rows[2].center())],
+            focused: true,
+            ..Default::default()
+        };
+        let _ = bar_in(&ctx, over, Some(0), true, false);
+        let (out, _, _, _) = bar_in(&ctx, idle(), Some(0), true, false);
+        row_look(&out, &r, (rows[0], "General"), selected)?;
+        row_look(&out, &r, (rows[2], "Display"), WidgetState::DISABLED)?;
+    }
+    Ok(())
+}
+
+/// The selected row of a side bar a key focused is drawn `SELECTED | FOCUS_VISIBLE`, of one a
+/// click focused `SELECTED` alone: a look of its own for the first, which kde-breeze does not
+/// state and a patch does, shows after Tab and not after a click.
+#[test]
+fn the_selected_row_shows_a_key_focus_after_tab_only() -> TestResult {
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[[widgets.sidebar.rules]]\nstates = [\"selected\", \"focus_visible\"]\n\
+         item.fill = \"#ff00ff\"\n",
+    );
+    let magenta = egui::Color32::from_rgb(255, 0, 255);
+    let first_fill = |out: &egui::FullOutput, rows: &[egui::Rect]| {
+        rows.first()
+            .and_then(|row| row_box(out, *row))
+            .map(|b| b.fill)
+    };
+    let clicked = installed(&theme);
+    let (_, _, rows, _) = bar(&clicked, idle(), Some(0), false);
+    let (out, _, _, _) = bar(&clicked, idle(), Some(0), false);
+    assert_ne!(first_fill(&out, &rows), Some(magenta), "at rest");
+    let at = rows[0].center();
+    let _ = bar(&clicked, pointer(at, true), Some(0), false);
+    let _ = bar(&clicked, pointer(at, false), Some(0), false);
+    let (out, shown, _, _) = bar(&clicked, idle(), Some(0), false);
+    assert!(shown.response.has_focus(), "the click focuses the side bar");
+    assert_ne!(first_fill(&out, &rows), Some(magenta), "focused by a click");
+    let keyed = installed(&theme);
+    let _ = bar(&keyed, idle(), Some(0), false);
+    let _ = bar(&keyed, tab(), Some(0), false);
+    let (out, shown, rows, _) = bar(&keyed, idle(), Some(0), false);
+    assert!(shown.response.has_focus(), "Tab focuses the side bar");
+    assert_eq!(first_fill(&out, &rows), Some(magenta), "focused by Tab");
+    Ok(())
+}
+
+/// The height of the rows a pass laid, the first's, and the space between the first two.
+fn row_height_and_gap(ctx: &egui::Context, icons: bool) -> Result<(f32, f32), &'static str> {
+    let _ = bar(ctx, idle(), Some(0), icons);
+    let (_, _, rows, _) = bar(ctx, idle(), Some(0), icons);
+    match rows.as_slice() {
+        [first, second, ..] => Ok((first.height(), second.top() - first.bottom())),
+        _ => Err("two rows"),
+    }
+}
+
+/// `sidebar.icon_room` adds its length to a row with an icon and nothing to one without:
+/// two rooms 10 apart, each more than the least height leaves, give rows 10 apart in height.
+#[test]
+fn the_icon_room_adds_to_a_row_with_an_icon() -> TestResult {
+    let stated = resolved(egui::Theme::Light)
+        .sidebar
+        .icon_room
+        .ok_or("kde-breeze states an icon room")?;
+    let rooms = [stated + 10.0, stated + 20.0];
+    let mut heights = Vec::new();
+    for room in rooms {
+        let ctx = adjusted(|r| r.sidebar.icon_room = Some(room))?;
+        heights.push((
+            row_height_and_gap(&ctx, true)?.0,
+            row_height_and_gap(&ctx, false)?.0,
+        ));
+    }
+    let [(icon_a, bare_a), (icon_b, bare_b)] = heights[..] else {
+        return Err("two heights".into());
+    };
+    assert!(close(icon_b - icon_a, rooms[1] - rooms[0]), "{heights:?}");
+    assert!(close(bare_a, bare_b), "{heights:?}");
+    Ok(())
+}
+
+/// `sidebar.item_gap` stands between two rows (kde-breeze states 0, K167; a gap of 7 here).
+#[test]
+fn the_item_gap_stands_between_rows() -> TestResult {
+    let gap = 7.0;
+    let ctx = adjusted(|r| r.sidebar.item_gap = Some(gap))?;
+    for icons in [true, false] {
+        let (_, between) = row_height_and_gap(&ctx, icons)?;
+        assert!(close(between, gap), "icons {icons}: {between}");
+    }
     Ok(())
 }
