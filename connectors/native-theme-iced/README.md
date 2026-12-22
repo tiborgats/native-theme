@@ -471,7 +471,8 @@ let controls: Column<'_, Message> = column![
   `button.body` draws its frame inside the body's margin at rest, its box
   that much larger, as Breeze draws its frame 1 inside the box Qt sizes (K262: a
   box at least 84 wide round a frame of 82), so a dialog's footer padding
-  and button gap reach the boxes (K261). A tool button pads its
+  and button gap reach the boxes (K261); `widgets::button_margin` lays an
+  application's own iced `button` in that margin alike. A tool button pads its
   content by `toolbar.button(NONE).padding` inside its line and draws its
   box inside `toolbar.button(NONE).margin`, which takes the pointer, as
   Breeze's 34 x 34 tool button draws a 32 x 32 frame (K149), so a
@@ -715,11 +716,14 @@ their boxes.
   `Button::height` would make the button exactly that tall: a single-line
   control reaches its minimum height through `control_line_height`, and a
   button its minimum size through `at_least` + `button_content_min_size`, a
-  floor under its label:
+  floor under its label, and its box through `widgets::button_margin`, the
+  room round its frame (`button.body(NONE).margin`: Breeze's frame stands 1
+  inside its box, K262):
 
 ```rust,no_run
-use iced::widget::{Column, button, column, pick_list, text, text_input};
+use iced::widget::{Column, button, column, container, pick_list, text, text_input};
 use native_theme_iced::native_theme::{ResolvedTheme, WidgetState};
+use native_theme_iced::widgets::button_margin;
 use native_theme_iced::{
     Mapped, at_least, button_content_min_size, button_padding, combo_box_padding,
     control_line_height, input_padding, pick_list_handle, styles,
@@ -740,10 +744,13 @@ if let Some(min) = r.input.field(WidgetState::NONE).min_size[1] {
 }
 let [width, height] = button_content_min_size(r)?;
 let floor = iced::Size::new(width.unwrap_or(0.0), height.unwrap_or(0.0));
-let save = button(at_least(text("Save"), floor))
-    .on_press(Message::Save)
-    .padding(button_padding(r)?)
-    .style(styles::button(r)?);
+let save = container(
+    button(at_least(text("Save"), floor))
+        .on_press(Message::Save)
+        .padding(button_padding(r)?)
+        .style(styles::button(r)?),
+)
+.padding(button_margin(r)?);
 let combo_size = r.combo_box.label(WidgetState::NONE).size_px;
 let combo_padding = combo_box_padding(r)?;
 let mut choice = pick_list(options, selected, Message::Choose)

@@ -1591,3 +1591,29 @@ fn every_preset_maps_a_tool_button_and_its_margin() -> TestResult {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     Ok(())
 }
+
+/// Every preset, light and dark, maps a push button's margin for iced's own
+/// `button` ([`button_margin`]), and it is the margin a
+/// [`ButtonKind::Plain`] button lays its frame in: kde-breeze's 1 on every
+/// side (K262).
+#[test]
+fn every_preset_maps_a_push_button_margin_as_the_plain_buttons() -> TestResult {
+    let mut wrong = Vec::new();
+    for &preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(preset).resolve(&ctx);
+            let ours: Ours = Button::new(&r, ButtonKind::Plain, iced_widget::text("A"))?;
+            match button_margin(&r) {
+                Ok(margin) if margin == ours.margin => {}
+                Ok(margin) => wrong.push(format!(
+                    "{preset:?}: {margin:?}, the button's {:?}",
+                    ours.margin
+                )),
+                Err(unmapped) => wrong.push(format!("{preset:?}: {unmapped}")),
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert_eq!(button_margin(&kde())?, Padding::new(1.0));
+    Ok(())
+}

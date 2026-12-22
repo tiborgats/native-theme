@@ -354,6 +354,27 @@ pub fn tool_button_margin(r: &ResolvedTheme) -> Mapped<Padding> {
     tool_margin(r)
 }
 
+/// The room round a push button an application draws with iced's own
+/// `button` ([`crate::button_padding`]), for the `container` it lays the
+/// button in, so the two stand in one row as a [`ButtonKind::Plain`]
+/// button stands: `button.body(NONE).margin` on each side the theme
+/// states, none on a side it leaves unstated (kde-more.md K262: Breeze
+/// draws the frame 1 inside the box Qt sizes, a box at least 84 wide round
+/// a frame of 82). Unlike the crate's button, whose margin takes the
+/// pointer as Qt's widget box does, iced's `button` is hovered inside the
+/// margin alone.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] naming the side where a stated side is not a length
+/// of 0 or more.
+pub fn button_margin(r: &ResolvedTheme) -> Mapped<Padding> {
+    margin_of(
+        &r.button.body(WidgetState::NONE),
+        ButtonKind::Plain.homes().margin,
+    )
+}
+
 /// A tool button's margin, `toolbar.button(NONE).margin`: the room round
 /// the box it draws, inside its widget's box, as Breeze draws a tool
 /// button's frame 1 inside its 34 x 34 widget (kde-more.md K149). Each side
