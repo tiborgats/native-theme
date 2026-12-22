@@ -22,25 +22,35 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-/// HarfBuzz's limit on the scripts one feature collection visits (`HB_MAX_SCRIPTS`).
+/// HarfBuzz's limit on the scripts one feature collection visits (`HB_MAX_SCRIPTS`, HarfBuzz
+/// 15.2.0 `hb-limits.hh`, checked in `hb-ot-layout.cc`'s `hb_collect_features_context_t`).
 const MAX_SCRIPTS: u32 = 500;
-/// HarfBuzz's limit on the language systems one feature collection visits (`HB_MAX_LANGSYS`).
+/// HarfBuzz's limit on the language systems one feature collection visits (`HB_MAX_LANGSYS`,
+/// HarfBuzz 15.2.0 `hb-limits.hh`, checked as `MAX_SCRIPTS`).
 const MAX_LANGSYS: u32 = 2_000;
 /// HarfBuzz's limit on the feature indices one feature collection adds
-/// (`HB_MAX_FEATURE_INDICES`).
+/// (`HB_MAX_FEATURE_INDICES`, HarfBuzz 15.2.0 `hb-limits.hh`, checked as `MAX_SCRIPTS`).
 const MAX_FEATURE_INDICES: u64 = 8_000;
-/// HarfBuzz's limit on the lookups one round of a closure visits
-/// (`HB_MAX_LOOKUP_VISIT_COUNT`).
-const MAX_LOOKUP_VISITS: usize = 35_000;
+/// HarfBuzz's limit on the lookups one round of a closure visits, a recursion of a rule's
+/// lookup record a visit too (`HB_MAX_LOOKUP_VISIT_COUNT`, HarfBuzz 15.2.0 `hb-limits.hh`;
+/// counted in `hb-ot-layout-gsubgpos.hh`'s `hb_closure_context_t::should_visit_lookup`, which
+/// both `SubstLookup::closure` and `SubstLookup::dispatch_closure_recurse_func` ask, and reset
+/// each round). HarfBuzz refuses a visit once the count before it is over the limit, so it
+/// makes one more; the one more is not taken here.
+const MAX_LOOKUP_VISITS: u64 = 35_000;
 /// The rounds of one closure: HarfBuzz goes on while the glyphs grow and the rounds before
-/// the one just done number at most `HB_CLOSURE_MAX_STAGES`, 16.
+/// the one just done number at most `HB_CLOSURE_MAX_STAGES`, 16 (HarfBuzz 15.2.0
+/// `hb-limits.hh`; `hb-ot-layout.cc`'s `hb_ot_layout_lookups_substitute_closure`, `while
+/// (iteration_count++ <= HB_CLOSURE_MAX_STAGES && …)`: rounds 0 to 17).
 const CLOSURE_ROUNDS: u64 = 18;
-/// HarfBuzz's budget of one closure, in records walked (`HB_BUDGET_LAYOUT_CLOSURE`, 2^28).
+/// HarfBuzz's budget of one closure, in records walked, spent across its rounds
+/// (`HB_BUDGET_LAYOUT_CLOSURE`, 2^28, HarfBuzz 15.2.0 `hb-limits.hh`; `HB_BUDGET_1` is 1).
 const CLOSURE_BUDGET: u64 = 1 << 28;
 /// The most glyphs a glyph set holds (glyph ids are 16-bit).
 const GLYPH_IDS: u64 = 65_536;
-/// A coverage of this many glyphs gives no single substitution of the first format
-/// (HarfBuzz's `single_subst_closure`: the population against the 16-bit mask).
+/// A coverage of this many glyphs gives no single substitution of the first format in a
+/// closure (HarfBuzz 15.2.0 `OT/Layout/GSUB/SingleSubstFormat1.hh`, `single_subst_closure`:
+/// `pop >= mask`, the 16-bit mask).
 const SINGLE_DELTA_MASK: usize = 0xFFFF;
 /// `LangSys.requiredFeatureIndex` where there is none.
 const NO_REQUIRED_FEATURE: u16 = 0xFFFF;
@@ -493,14 +503,14 @@ impl<'a> Gsub<'a> {
     }
 
     /// Whether HarfBuzz's closure of `lookups` runs to its end: one round visits no more
-    /// lookups than its limit, no rule recurses into a lookup that recurses again, and every
-    /// round together spends no more than its budget (bounded from above: each visit's walk,
-    /// and for each recursion the glyphs it charges and the walk of the lookup it enters).
+    /// lookups than its limit (each lookup of `lookups`, a null one too, and each recursion of
+    /// a rule's lookup record, as HarfBuzz counts both), no rule recurses into a lookup that
+    /// recurses again, and every round together spends no more than its budget (bounded from
+    /// above: each visit's walk, and for each recursion the glyphs it charges and the walk of
+    /// the lookup it enters).
     fn closure_completes(&self, lookups: &BTreeSet<u16>) -> bool {
-        if lookups.len() > MAX_LOOKUP_VISITS {
-            return false;
-        }
         let glyphs = u64::try_from(self.glyphs).unwrap_or(u64::MAX);
+        let mut visits = u64::try_from(lookups.len()).unwrap_or(u64::MAX);
         let mut round: u64 = 0;
         for &index in lookups {
             let Some(lookup) = self.lookup_of(index) else {
@@ -510,6 +520,7 @@ impl<'a> Gsub<'a> {
             if !lookup.contextual {
                 continue;
             }
+            visits = visits.saturating_add(lookup.records);
             let (mut walk, mut output) = (0_u64, 0_u64);
             for &nested in &lookup.nested {
                 let Some(nested) = self.lookup_of(nested) else {
@@ -526,7 +537,7 @@ impl<'a> Gsub<'a> {
                 .saturating_add(walk);
             round = round.saturating_add(lookup.records.saturating_mul(recursion));
         }
-        round.saturating_mul(CLOSURE_ROUNDS) <= CLOSURE_BUDGET
+        visits <= MAX_LOOKUP_VISITS && round.saturating_mul(CLOSURE_ROUNDS) <= CLOSURE_BUDGET
     }
 
     /// The script of tag `tag`, found as HarfBuzz finds it (a binary search of the script
@@ -1491,6 +1502,38 @@ mod tests {
             "1000 x 1000 context rules, {} bytes: {:?}",
             table.len(),
             start.elapsed()
+        );
+    }
+
+    /// Lookup 0 substitutes 1 by 2; lookup 1 names `named` times one chained context of two
+    /// lookup records, each of lookup 0.
+    fn recursing(named: u16) -> Vec<u8> {
+        let mut context = words(&[3, 0, 1, 20, 0, 2, 0, 0, 0, 0]);
+        context.extend(words(&[1, 1, 1]));
+        let mut recursing = words(&[6, 0, named]);
+        recursing.extend(words(&vec![6 + 2 * named; usize::from(named)]));
+        recursing.extend(context);
+        gsub(&[], &[], &[lookup(1, &[single(&[(1, 2)])]), recursing])
+    }
+
+    /// HarfBuzz counts a recursion into a rule's lookup as a visit, and a lookup past the list
+    /// too: 35,000 visits in a round complete, 35,001 may not.
+    #[test]
+    fn a_closure_of_more_visits_than_harfbuzz_makes_reaches_its_seed_at_least() {
+        let table = recursing(17_499);
+        let gsub = Gsub::parse(&table, GLYPHS).unwrap();
+        assert_eq!(gsub.lookup_of(1).map(|lookup| lookup.records), Some(34_998));
+        assert_eq!(
+            glyphs(&gsub.reached_at_least(&lookups(&[0, 1]), &set(&[1]))),
+            [1, 2]
+        );
+        assert_eq!(
+            glyphs(&gsub.reached_at_least(&lookups(&[0, 1, 7]), &set(&[1]))),
+            [1]
+        );
+        assert_eq!(
+            glyphs(&gsub.reached_at_most(&lookups(&[0, 1, 7]), &set(&[1]))),
+            [1, 2]
         );
     }
 
