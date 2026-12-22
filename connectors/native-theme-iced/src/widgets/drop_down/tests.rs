@@ -1990,7 +1990,7 @@ fn shaped_at(
 /// the core's worked example skips: the face iced's font system draws
 /// "Echo" in under Noto Sans is not static Noto Sans Regular; `None` where
 /// it is.
-fn not_static_noto_sans() -> Result<Option<String>, Box<dyn std::error::Error>> {
+pub(crate) fn not_static_noto_sans() -> Result<Option<String>, Box<dyn std::error::Error>> {
     use iced_widget::graphics::text as graphics;
     use iced_widget::graphics::text::cosmic_text::skrifa::string::StringId;
     use iced_widget::graphics::text::cosmic_text::skrifa::{FontRef, MetadataProvider as _};

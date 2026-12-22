@@ -5,16 +5,90 @@
 //! cosmic-text drew iced's own paragraph in, on iced's font system, and the
 //! glyphs are its whole line shaped in that face by harfrust, cosmic-text's
 //! shaper, as Qt shapes a line whole, where cosmic-text shapes each word
-//! apart.
+//! apart. The natural width a tab and a tool button size their label by
+//! (K257), and the space's advance (K258), are read the same way.
 
 use std::any::Any;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
-use iced_core::text;
+use iced_core::text::{self, Paragraph as _, paragraph};
+use iced_core::widget::Tree;
 use iced_widget::graphics::text::cosmic_text::{fontdb, harfrust};
 use iced_widget::graphics::text::{self as graphics, Version, cosmic_text};
 use native_theme::fonts::{ShapedGlyph, TextWidthFace};
+
+use crate::widgets::row::Label;
+use crate::widgets::state_of;
+
+/// The paragraph a label element shows, read from its tree: a
+/// [`crate::widgets::TextLine`]'s or iced's own `text`'s, on iced's own
+/// renderers; `None` for any other element.
+pub(crate) fn label_paragraph(tree: &Tree) -> Option<&graphics::Paragraph> {
+    if let Some(label) = state_of::<Label<graphics::Paragraph>>(tree) {
+        return Some(label.paragraph());
+    }
+    state_of::<paragraph::Plain<graphics::Paragraph>>(tree).map(paragraph::Plain::raw)
+}
+
+/// What a label's natural width was measured for: its text, size and font
+/// and the scale.
+#[derive(Debug, PartialEq)]
+struct Measured {
+    text: String,
+    size: f32,
+    font: iced_core::Font,
+    scale: f32,
+}
+
+/// The natural widths ([`natural_width`]) of a widget's labels, each kept
+/// while its text, size, font and the scale stay, so that a layout shapes
+/// a label again only where one of them changed; `None` inside where the
+/// label is not read so.
+#[derive(Debug, Default)]
+pub(crate) struct NaturalWidths(Vec<Option<(Measured, Option<f32>)>>);
+
+impl NaturalWidths {
+    /// The natural width of label `i`, which shows `paragraph`, at
+    /// `scale`: the one kept where it was measured for the same, else
+    /// measured now and kept.
+    pub(crate) fn width(
+        &mut self,
+        i: usize,
+        paragraph: &graphics::Paragraph,
+        scale: f32,
+    ) -> Option<f32> {
+        let measured = Measured {
+            text: paragraph
+                .buffer()
+                .lines
+                .iter()
+                .map(cosmic_text::BufferLine::text)
+                .collect::<Vec<_>>()
+                .join("\n"),
+            size: paragraph.size().0,
+            font: paragraph.font(),
+            scale,
+        };
+        if self.0.len() <= i {
+            self.0.resize_with(i.saturating_add(1), || None);
+        }
+        let kept = self.0.get_mut(i)?;
+        match kept {
+            Some((what, width)) if *what == measured => *width,
+            _ => {
+                let width = natural_width(paragraph, scale);
+                *kept = Some((measured, width));
+                width
+            }
+        }
+    }
+
+    /// Drops what is kept for labels from `count` on.
+    pub(crate) fn truncate(&mut self, count: usize) {
+        self.0.truncate(count);
+    }
+}
 
 /// A face's bytes as cosmic-text holds them, shared, not copied.
 #[derive(Debug)]
@@ -86,74 +160,163 @@ static FACES: LazyLock<Mutex<Faces>> = LazyLock::new(Mutex::default);
 /// script, a size or a width beyond what it holds) or a width beyond 65535
 /// pixels.
 pub(crate) fn text_width<P: text::Paragraph + 'static>(paragraph: &P, scale: f32) -> Option<f32> {
+    let line = Line::of(paragraph)?;
+    let width = line.face.qt_bounding_width(line.size, scale, line.glyphs)?;
+    u16::try_from(width).ok().map(f32::from)
+}
+
+/// The natural width K257 gives the text of `paragraph` drawn at the
+/// device-pixel ratio `scale`, in whole logical pixels: Qt's
+/// `QFontMetrics::size(Qt::TextShowMnemonic, text).width()`, by which a tab
+/// and a tool button size their label
+/// ([`native_theme::fonts::qt_natural_width`]). The text is measured as it
+/// is drawn: iced shows no mnemonics, so no `&` is taken out. `None` where
+/// [`text_width`] gives none for any reason but the core's, and where the
+/// core gives none.
+pub(crate) fn natural_width<P: text::Paragraph + 'static>(
+    paragraph: &P,
+    scale: f32,
+) -> Option<f32> {
+    let line = Line::of(paragraph)?;
+    let width = line.face.qt_natural_width(line.size, scale, line.glyphs)?;
+    u16::try_from(width).ok().map(f32::from)
+}
+
+/// The advance of a space in the face and size the text of `paragraph` is
+/// drawn in, in logical pixels: K258's, `QFontMetrics::horizontalAdvance(u'
+/// ')` ([`native_theme::fonts::qt_space_advance`]) where its text is read
+/// as [`natural_width`] reads it and the core gives one; else the face's own
+/// advance of the space as iced's shaper gives it, in its first glyph's
+/// face. `None` where the paragraph is not iced's own or shows no glyph, or
+/// its face lacks the space.
+pub(crate) fn space_advance<P: text::Paragraph + 'static>(paragraph: &P) -> Option<f32> {
+    if let Some(line) = Line::of(paragraph) {
+        let space = space_glyph(&line.font)?;
+        if let Some(advance) = line.face.qt_space_advance(line.size, space.glyph_id) {
+            return u16::try_from(advance).ok().map(f32::from);
+        }
+    }
     let any: &dyn Any = paragraph;
     let paragraph = any.downcast_ref::<graphics::Paragraph>()?;
     let buffer = paragraph.buffer();
-    let [line] = buffer.lines.as_slice() else {
-        return None;
-    };
-    let shaped = line.shape_opt()?;
-    if shaped.rtl || shaped.spans.iter().any(|span| span.level.is_rtl()) {
-        return None;
-    }
-    let attrs = line.attrs_list();
-    let defaults = attrs.defaults();
-    if attrs.spans_iter().next().is_some() || defaults.letter_spacing_opt.is_some() {
-        return None;
-    }
-    let glyphs: Vec<&cosmic_text::ShapeGlyph> = shaped
+    let first = buffer
+        .lines
+        .first()?
+        .shape_opt()?
         .spans
         .iter()
         .flat_map(|span| span.words.iter())
         .flat_map(|word| word.glyphs.iter())
-        .collect();
-    let first = glyphs.first()?;
+        .next()?;
     let (id, weight) = (first.font_id, first.font_weight);
-    if glyphs.iter().any(|glyph| {
-        glyph.font_id != id || glyph.font_weight != weight || glyph.metrics_opt.is_some()
-    }) {
-        return None;
-    }
-    let text = line.text();
-    if !of_one_script(text) {
-        return None;
-    }
-    let mut held = graphics::font_system()
+    let font = graphics::font_system()
         .write()
-        .unwrap_or_else(PoisonError::into_inner);
-    let version = held.version();
-    let system = held.raw();
-    // A face of the asked family, as cosmic-text picks one before it falls
-    // back: a fallback face is not the face the text was asked in.
-    let db = system.db();
-    let info = db.face(id)?;
-    let family = db.family_name(&defaults.family);
-    if !info.families.iter().any(|(name, _)| name == family) {
-        return None;
-    }
-    let index = info.index;
-    let font = system.get_font(id, weight)?;
-    drop(held);
-    let features: Vec<harfrust::Feature> = defaults
-        .font_features
-        .features
-        .iter()
-        .map(|feature| {
-            harfrust::Feature::new(
-                harfrust::Tag::new(feature.tag.as_bytes()),
-                feature.value,
-                0..usize::MAX,
-            )
-        })
-        .collect();
-    let glyphs = shape(&font, &features, text)?;
-    let face = FACES
-        .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .face(version, id, || Some((font, index)))?;
-    let size = buffer.metrics().font_size;
-    let width = face.qt_bounding_width(size, scale, glyphs)?;
-    u16::try_from(width).ok().map(f32::from)
+        .raw()
+        .get_font(id, weight)?;
+    let space = space_glyph(&font)?;
+    let em = f32::from(font.metrics().units_per_em);
+    (em > 0.0).then(|| space.x_advance as f32 / em * buffer.metrics().font_size)
+}
+
+/// The space's glyph in `font`, as its shaper gives it; `None` where the
+/// face has none.
+fn space_glyph(font: &cosmic_text::Font) -> Option<ShapedGlyph> {
+    match shape(font, &[], " ")?.as_slice() {
+        [space] if space.glyph_id != 0 => Some(*space),
+        _ => None,
+    }
+}
+
+/// A paragraph's one line as K251's and K257's rules read it: its face,
+/// read once ([`FACES`]), the whole line shaped again in it, and its size.
+struct Line {
+    face: Face,
+    font: Arc<cosmic_text::Font>,
+    glyphs: Vec<ShapedGlyph>,
+    size: f32,
+}
+
+impl Line {
+    /// `paragraph`'s line, where [`text_width`] reads it.
+    fn of<P: text::Paragraph + 'static>(paragraph: &P) -> Option<Self> {
+        let any: &dyn Any = paragraph;
+        let paragraph = any.downcast_ref::<graphics::Paragraph>()?;
+        Self::read(paragraph)
+    }
+
+    fn read(paragraph: &graphics::Paragraph) -> Option<Self> {
+        let buffer = paragraph.buffer();
+        let [line] = buffer.lines.as_slice() else {
+            return None;
+        };
+        let shaped = line.shape_opt()?;
+        if shaped.rtl || shaped.spans.iter().any(|span| span.level.is_rtl()) {
+            return None;
+        }
+        let attrs = line.attrs_list();
+        let defaults = attrs.defaults();
+        if attrs.spans_iter().next().is_some() || defaults.letter_spacing_opt.is_some() {
+            return None;
+        }
+        let glyphs: Vec<&cosmic_text::ShapeGlyph> = shaped
+            .spans
+            .iter()
+            .flat_map(|span| span.words.iter())
+            .flat_map(|word| word.glyphs.iter())
+            .collect();
+        let first = glyphs.first()?;
+        let (id, weight) = (first.font_id, first.font_weight);
+        if glyphs.iter().any(|glyph| {
+            glyph.font_id != id || glyph.font_weight != weight || glyph.metrics_opt.is_some()
+        }) {
+            return None;
+        }
+        let text = line.text();
+        if !of_one_script(text) {
+            return None;
+        }
+        let mut held = graphics::font_system()
+            .write()
+            .unwrap_or_else(PoisonError::into_inner);
+        let version = held.version();
+        let system = held.raw();
+        // A face of the asked family, as cosmic-text picks one before it falls
+        // back: a fallback face is not the face the text was asked in.
+        let db = system.db();
+        let info = db.face(id)?;
+        let family = db.family_name(&defaults.family);
+        if !info.families.iter().any(|(name, _)| name == family) {
+            return None;
+        }
+        let index = info.index;
+        let font = system.get_font(id, weight)?;
+        drop(held);
+        let features: Vec<harfrust::Feature> = defaults
+            .font_features
+            .features
+            .iter()
+            .map(|feature| {
+                harfrust::Feature::new(
+                    harfrust::Tag::new(feature.tag.as_bytes()),
+                    feature.value,
+                    0..usize::MAX,
+                )
+            })
+            .collect();
+        let glyphs = shape(&font, &features, text)?;
+        let face =
+            FACES
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .face(version, id, || Some((Arc::clone(&font), index)))?;
+        Some(Self {
+            face,
+            font,
+            glyphs,
+            size: buffer.metrics().font_size,
+        })
+    }
 }
 
 /// Whether the characters of `text` that belong to a script, as harfrust

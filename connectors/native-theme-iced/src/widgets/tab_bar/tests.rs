@@ -788,10 +788,12 @@ fn the_focus_line_lies_under_the_label() -> TestResult {
 /// whose centre lies in [x0 - 0.5, x1 + 0.5] x [Y - 0.5, Y + 0.5] times the
 /// scale, the left and top edges out, the right and bottom ones in (at 1:
 /// row Y, columns x0 to x1; at 2 rows 2Y - 1 and 2Y), and no pixel beside
-/// them. W is iced's width of the
-/// label, not Qt's natural width, which adds the last glyph's overhang
-/// (`QFontMetrics::rightBearing` below 0: 19.2 for 18.27 at 7 pt): the
-/// columns are not checked against Qt's.
+/// them. W is the label's box, Qt's natural width rounded up where the
+/// face is Noto Sans ([`a_tabs_label_is_qts_natural_width_from_7_to_14_pt`]):
+/// in a tab whose centre stands on a whole pixel, x1 - x0 is W rounded up
+/// to an even number, as Qt's rule gives with the fractional natural width
+/// (K252's spans 21, 23, 27, 27 at 7 to 10 pt are a tab 255 wide, its
+/// centre on a half pixel).
 #[test]
 fn the_focus_line_follows_k252_from_7_to_14_pt() -> TestResult {
     use native_theme::{FontSize, OsFont, SystemOverrides};
@@ -818,6 +820,7 @@ fn the_focus_line_follows_k252_from_7_to_14_pt() -> TestResult {
         (13.5, 32.0, 31.0),
         (14.0, 34.0, 32.0),
     ];
+    let noto = crate::widgets::drop_down::tests::not_static_noto_sans()?.is_none();
     let mut wrong = Vec::new();
     for (points, high, row) in readings {
         let r = at_points(points);
@@ -855,6 +858,15 @@ fn the_focus_line_follows_k252_from_7_to_14_pt() -> TestResult {
         let y = tab.y + row;
         let x0 = (tab.center_x() - label.width / 2.0).floor();
         let x1 = (tab.center_x() + label.width / 2.0).ceil();
+        let qt = K257
+            .iter()
+            .find(|(at, _)| *at == points)
+            .map(|(_, [first, _, _])| 2.0 * (first / 2.0).ceil());
+        if noto && (tab.center_x().fract() != 0.0 || Some(x1 - x0) != qt) {
+            wrong.push(format!(
+                "{points} pt: the tab {tab:?}, the line {x0}..{x1}; Qt's rule {qt:?} wide"
+            ));
+        }
         for scale in [1.0_f32, 1.25, 1.5, 2.0] {
             let shot = crate::scale::with_scale(Some(scale), || window.shot(scale));
             // The device pixels whose centre lies in (from, to] times the
@@ -890,6 +902,77 @@ fn the_focus_line_follows_k252_from_7_to_14_pt() -> TestResult {
                 wrong.push(format!(
                     "{points} pt at {scale}: the tab {tab:?}, the label {label:?}, the line \
                      {xs:?} x {ys:?}: wrong at {off:?}"
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// K257's natural widths W, in px, of "First", "Second" and "Third" in
+/// Noto Sans Regular at 7, 8, 9, 10, 10.5, 11, 12, 13.5 and 14 pt, the same
+/// at scales 1, 1.25 and 2: Qt's `QFontMetrics::size(Qt::TextShowMnemonic,
+/// text).width()` (the core's `tests/fixtures/qt-natural-width.txt`, from
+/// kde-measure/natural-width).
+pub(crate) const K257: [(f32, [f32; 3]); 9] = [
+    (7.0, [20.0, 31.0, 22.0]),
+    (8.0, [23.0, 38.0, 27.0]),
+    (9.0, [26.0, 42.0, 30.0]),
+    (10.0, [27.0, 45.0, 32.0]),
+    (10.5, [29.0, 48.0, 35.0]),
+    (11.0, [32.0, 52.0, 37.0]),
+    (12.0, [33.0, 55.0, 39.0]),
+    (13.5, [37.0, 62.0, 44.0]),
+    (14.0, [39.0, 66.0, 47.0]),
+];
+
+/// K257: a kde-breeze tab's label is as wide as Qt's natural width of its
+/// text, W, and a text-only tab max(80, W + 16) wide (80 for "First",
+/// "Second" and "Third" up to 13.5 pt, "Second" 82 at 14), at 7 to 14 pt
+/// and scales 1, 1.25 and 2, the bar laid out under a
+/// [`crate::widgets::window_scale`]; skipped where the face is not static
+/// Noto Sans Regular.
+#[test]
+fn a_tabs_label_is_qts_natural_width_from_7_to_14_pt() -> TestResult {
+    if let Some(reason) = crate::widgets::drop_down::tests::not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    let mut wrong = Vec::new();
+    for (points, widths) in K257 {
+        let r = crate::widgets::drop_down::tests::kde_at_points(points);
+        let style = r.tab.label(WidgetState::NONE);
+        for scale in [1.0_f32, 1.25, 2.0] {
+            let labels: Vec<El<'static>> = LABELS
+                .iter()
+                .map(|text| crate::widgets::TextLine::new(&r, &style, *text).into())
+                .collect();
+            let bar = TabBar::new(&r, labels, 0, |_| ())?.width(Length::Fixed(400.0));
+            let window = Window::new(
+                crate::widgets::window_scale(Some(scale), framed(bar, None)),
+                SIZE,
+            )?;
+            let (_, tabs) = nodes(&window);
+            let found: Vec<(f32, f32)> = Layout::new(&window.node)
+                .children()
+                .next()
+                .map(|bar| {
+                    bar.children()
+                        .map(|tab| {
+                            let label = tab.children().next().map(|l| l.bounds().width);
+                            (label.unwrap_or_default(), tab.bounds().width)
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let want: Vec<(f32, f32)> = widths
+                .iter()
+                .map(|w| (*w, 80.0_f32.max(w + 16.0)))
+                .collect();
+            if found != want {
+                wrong.push(format!(
+                    "{points} pt at {scale}: (label, tab) {found:?}, Qt {want:?} ({tabs:?})"
                 ));
             }
         }

@@ -14,6 +14,7 @@ use iced_core::{
 use iced_widget::button;
 use native_theme::{Direction, FocusKind, Preset, ResolvedTheme, WidgetState};
 
+use super::drop_down::bounding::{NaturalWidths, label_paragraph};
 use super::scroll::{asked, reaches_disabled};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{FadedPart, Fades, faded_focus, frame_parts};
@@ -140,8 +141,11 @@ pub(crate) struct TabBarLook {
     /// The context's direction is right to left: the first tab stands
     /// right-most.
     pub(crate) rtl: bool,
-    /// `typography.font_whole_pixels`: a label is as wide as its advance
-    /// rounded up to a whole pixel, as Qt's font metrics give it (K180).
+    /// `typography.font_whole_pixels`: a label is as wide as Qt's font
+    /// metrics give it (K180), its text's natural width (K257,
+    /// [`super::drop_down::bounding::natural_width`]) where it is a
+    /// [`super::TextLine`] or iced's `text` read so, else its advance
+    /// rounded up to a whole pixel.
     pub(crate) whole_pixels: bool,
 }
 
@@ -557,7 +561,8 @@ where
 /// selection, room and tab widths it was last revealed for, the pixels a touchpad has
 /// moved the strip by since the last tab it scrolled, the wheel's lines
 /// since the last step it took, the strip's view in the bar's coordinates,
-/// what was shown at the last redraw, and each tab's fades.
+/// what was shown at the last redraw, each tab's fades, and the labels'
+/// natural widths.
 struct State {
     focus: Focus,
     pressed: Option<usize>,
@@ -569,6 +574,7 @@ struct State {
     view: Rectangle,
     shown: Option<Shown>,
     fades: Vec<Fades>,
+    natural: NaturalWidths,
 }
 
 /// What a redraw showed: the tab hovered, the tab pressed, the focus.
@@ -790,6 +796,7 @@ where
             view: Rectangle::default(),
             shown: None,
             fades: Vec::new(),
+            natural: NaturalWidths::default(),
         })
     }
 
@@ -834,11 +841,37 @@ where
             .shrink(pad);
         let split = count.min(tree.children.len());
         let (label_trees, trailing_tree) = tree.children.split_at_mut(split);
+        let mut natural = match &mut tree.state {
+            tree::State::Some(state) => state
+                .downcast_mut::<State>()
+                .map(|state| &mut state.natural),
+            tree::State::None => None,
+        }
+        .filter(|_| look.whole_pixels);
+        if let Some(natural) = natural.as_deref_mut() {
+            natural.truncate(count);
+        }
+        let scale = scale::current();
         let nodes: Vec<layout::Node> = self
             .labels
             .iter_mut()
             .zip(label_trees.iter_mut())
-            .map(|(label, child)| label.as_widget_mut().layout(child, renderer, &inner))
+            .enumerate()
+            .map(|(i, (label, child))| {
+                let node = label.as_widget_mut().layout(child, renderer, &inner);
+                // Qt's natural width of the label's text (K257), where it
+                // is read so.
+                let width = natural
+                    .as_deref_mut()
+                    .and_then(|natural| natural.width(i, label_paragraph(child)?, scale));
+                match width {
+                    Some(width) => layout::Node::with_children(
+                        Size::new(width, node.size().height),
+                        node.children().to_vec(),
+                    ),
+                    None => node,
+                }
+            })
             .collect();
         let trailing = match (&mut self.trailing, trailing_tree.first_mut()) {
             (Some(element), Some(child)) => Some(element.as_widget_mut().layout(
@@ -1427,4 +1460,4 @@ where
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

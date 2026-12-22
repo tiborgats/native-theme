@@ -1306,6 +1306,56 @@ fn kde_breezes_tool_bar_is_46_high_its_buttons_34_apart() -> TestResult {
     Ok(())
 }
 
+/// K258: a kde-breeze text-only tool button, auto-raised as a tool bar's
+/// are, is W + 2s + 12 wide: Qt's natural width of its text (K257), two of
+/// the space's advance s (2, 3, 3, 3, 4, 4, 4, 5, 5 at 7, 8, 9, 10, 10.5,
+/// 11, 12, 13.5, 14 pt) and 6 a side (`toolbar.button_label_spaces` 2,
+/// the margin 1, the line 1, the padding 4): at 10 pt "First", "Second"
+/// and "Third" 45, 63 and 50; at 7 to 14 pt and scales 1, 1.25 and 2,
+/// laid out under a [`crate::widgets::window_scale`]; skipped where the
+/// face is not static Noto Sans Regular.
+#[test]
+fn a_text_tool_button_is_k258s_width_from_7_to_14_pt() -> TestResult {
+    use crate::widgets::tab_bar::tests::K257;
+    if let Some(reason) = crate::widgets::drop_down::tests::not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    let spaces = [2.0, 3.0, 3.0, 3.0, 4.0, 4.0, 4.0, 5.0, 5.0];
+    let mut wrong = Vec::new();
+    for ((points, widths), s) in K257.into_iter().zip(spaces) {
+        let r = crate::widgets::drop_down::tests::kde_at_points(points);
+        assert_eq!(r.toolbar.button_label_spaces, Some(2.0));
+        let style = r.toolbar.button_label(WidgetState::NONE);
+        for scale in [1.0_f32, 1.25, 2.0] {
+            for (text, w) in ["First", "Second", "Third"].into_iter().zip(widths) {
+                let button = Button::new(&r, ButtonKind::Toolbar, TextLine::new(&r, &style, text))?
+                    .on_press_maybe(Some(()));
+                let window = Window::new(
+                    crate::widgets::window_scale(Some(scale), framed(button)),
+                    SIZE,
+                )?;
+                let found = Layout::new(&window.node)
+                    .children()
+                    .next()
+                    .map(|b| b.bounds().width);
+                let want = w + 2.0 * s + 12.0;
+                if found != Some(want) {
+                    wrong.push(format!(
+                        "{text:?} at {points} pt, {scale}: {found:?}, Qt {want}"
+                    ));
+                }
+            }
+        }
+        if points == 10.0 {
+            let at_ten: Vec<f32> = widths.iter().map(|w| w + 2.0 * s + 12.0).collect();
+            assert_eq!(at_ten, [45.0, 63.0, 50.0], "K258's figures at 10 pt");
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
 /// Every preset, light and dark, maps a tool button and its margin: the
 /// showcase's line naming an `Unmapped` in a tool button's place stands in
 /// no preset's tool bar.

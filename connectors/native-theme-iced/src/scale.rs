@@ -164,9 +164,10 @@ pub fn window_scale_changes() -> Subscription<window::Id> {
 /// logical pixels on another.
 ///
 /// The wrapper is transparent: its tree, layout and events are
-/// `content`'s. It states the scale while it draws `content` and each of
-/// its overlays, nested ones too, and while they take an event, and
-/// restores the one stated before after it. Where a press of another button
+/// `content`'s. It states the scale while it lays out and draws `content`
+/// and each of its overlays, nested ones too, and while they take an event,
+/// and restores the one stated before after it: a label measured as Qt
+/// measures it at a scale (K251, K257) is measured at the window's. Where a press of another button
 /// than the left gives a widget the focus, as one on a
 /// [`crate::widgets::Table`]'s header does, or the wheel does, as over a
 /// [`crate::widgets::NumberField`], it takes the focus from the widget that
@@ -291,7 +292,9 @@ where
         renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
-        self.content.as_widget_mut().layout(tree, renderer, limits)
+        with_scale(self.scale, || {
+            self.content.as_widget_mut().layout(tree, renderer, limits)
+        })
     }
 
     fn draw(
@@ -410,7 +413,9 @@ where
     Renderer: iced_core::Renderer,
 {
     fn layout(&mut self, renderer: &Renderer, bounds: Size) -> layout::Node {
-        self.content.as_overlay_mut().layout(renderer, bounds)
+        with_scale(self.scale, || {
+            self.content.as_overlay_mut().layout(renderer, bounds)
+        })
     }
 
     fn draw(
@@ -490,5 +495,60 @@ where
 
     fn index(&self) -> f32 {
         self.content.as_overlay().index()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::rc::Rc;
+
+    use super::*;
+
+    /// A widget that keeps the scale stated while it is laid out.
+    struct Probe(Rc<Cell<Option<f32>>>);
+
+    impl<Message, Renderer> iced_core::Widget<Message, Theme, Renderer> for Probe
+    where
+        Renderer: iced_core::Renderer,
+    {
+        fn size(&self) -> Size<Length> {
+            Size::new(Length::Shrink, Length::Shrink)
+        }
+
+        fn layout(
+            &mut self,
+            _tree: &mut Tree,
+            _renderer: &Renderer,
+            _limits: &layout::Limits,
+        ) -> layout::Node {
+            self.0.set(stated());
+            layout::Node::new(Size::ZERO)
+        }
+
+        fn draw(
+            &self,
+            _tree: &Tree,
+            _renderer: &mut Renderer,
+            _theme: &Theme,
+            _style: &renderer::Style,
+            _layout: Layout<'_>,
+            _cursor: mouse::Cursor,
+            _viewport: &Rectangle,
+        ) {
+        }
+    }
+
+    /// A widget inside a [`window_scale`] is laid out at its scale, which
+    /// is no longer stated after it.
+    #[test]
+    fn a_layout_inside_hears_the_scale() {
+        let seen = Rc::new(Cell::new(None));
+        let probe: Element<'_, (), Theme, ()> = Element::new(Probe(Rc::clone(&seen)));
+        let mut element = window_scale(Some(1.25), probe);
+        let mut tree = Tree::new(&element);
+        let limits = layout::Limits::new(Size::ZERO, Size::new(10.0, 10.0));
+        let _ = element.as_widget_mut().layout(&mut tree, &(), &limits);
+        assert_eq!(seen.get(), Some(1.25));
+        assert_eq!(stated(), None);
     }
 }

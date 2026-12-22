@@ -4,6 +4,7 @@
 //! [`own_colors_icon`], one in its own.
 
 mod even;
+mod spaced;
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -647,7 +648,10 @@ where
 /// padding is [`crate::button_padding`] (a flat or toolbar button's own
 /// part's stated sides, iced's button padding where it states none), and
 /// the content is at least as large as the part's `min_size` leaves inside
-/// it ([`crate::button_content_min_size`]).
+/// it ([`crate::button_content_min_size`]). A toolbar button that shows its
+/// label alone keeps `toolbar.button_label_spaces` advances of its font's
+/// space beside it, its label's text as wide as Qt's natural width where
+/// the label is a [`super::TextLine`] or iced's `text` (K258, K257).
 ///
 /// Requires the `widgets` feature (on by default) and a renderer that draws
 /// svgs and images (iced's `svg` and `image` features).
@@ -682,6 +686,10 @@ pub struct Button<'a, Message, Renderer> {
     /// The context's direction is right to left: the content is mirrored,
     /// the icon after the label, an expander's arrow at the other end.
     rtl: bool,
+    /// A toolbar button's `toolbar.button_label_spaces`, where stated, and
+    /// `typography.font_whole_pixels`: the room a label shown without an
+    /// icon keeps beside it ([`spaced::Spaced`]).
+    label_spaces: Option<(f32, bool)>,
 }
 
 impl<'a, Message, Renderer> Button<'a, Message, Renderer>
@@ -794,6 +802,16 @@ where
         // (`Style::pushButtonSizeFromContents`, Breeze 6.8.4).
         let [width, height] = rest.min_size;
         let min = [width.filter(|_| label.is_some()), height];
+        // Qt's tool button keeps two spaces beside its text (K258).
+        let label_spaces = match (kind, r.toolbar.button_label_spaces) {
+            (ButtonKind::Toolbar, Some(spaces)) if spaces.is_finite() && spaces >= 0.0 => {
+                Some((spaces, r.typography.font_whole_pixels == Some(true)))
+            }
+            (ButtonKind::Toolbar, Some(_)) => {
+                return Err(crate::Unmapped("toolbar.button_label_spaces"));
+            }
+            _ => None,
+        };
         Ok(Self {
             kind,
             label,
@@ -813,6 +831,7 @@ where
             arrow: None,
             expanded: false,
             rtl: r.context.direction == native_theme::Direction::Rtl,
+            label_spaces,
         })
     }
 
@@ -844,6 +863,7 @@ where
             arrow: None,
             expanded: false,
             rtl: false,
+            label_spaces: None,
         }
     }
 
@@ -1585,7 +1605,14 @@ where
                     }
                 }
                 (Some(icon), None, None) => icon,
-                (None, Some(label), None) => label,
+                (None, Some(label), None) => match button.label_spaces {
+                    Some((spaces, whole_pixels)) => Element::new(spaced::Spaced {
+                        label,
+                        spaces,
+                        whole_pixels,
+                    }),
+                    None => label,
+                },
                 (None, None, None) => iced_widget::Space::new().into(),
             };
         let enabled = button.enabled.unwrap_or(button.on_press.is_some());
