@@ -7509,6 +7509,55 @@ fn the_basic_tabs_are_as_high_as_breezes_at_each_text_scale() -> Result<(), Stri
     Ok(())
 }
 
+/// Breeze joins its unselected tabs into one bar, round only at its outer ends (compare-egui-2's
+/// report, row 8): under kde-breeze the Basic page's last tab, unselected, keeps its upper right
+/// corner and squares the one it meets the first tab with, and the page tabs' second, between two
+/// others, is square, in both schemes.
+#[test]
+fn unselected_tabs_are_round_only_at_the_bars_ends() -> Result<(), String> {
+    use native_theme::WidgetState;
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        let harness = open_page_under(Page::Basic, theme, "kde-breeze");
+        let r = harness
+            .state()
+            .atlas
+            .resolved(theme)
+            .cloned()
+            .ok_or("kde-breeze's 0.8.0 theme is installed")?;
+        let rest = r.tab.tab(WidgetState::NONE);
+        let fill = native_theme_egui::fill_of(&rest, "tab.tab(NONE).fill")
+            .map_err(|e| format!("{e:?}"))?
+            .ok_or("no stated fill")?;
+        let corners_at = |element: &str| -> Result<Vec<egui::CornerRadius>, String> {
+            let place = element_rect(&harness, element)?;
+            Ok(harness
+                .output()
+                .shapes
+                .iter()
+                .filter_map(|clipped| match &clipped.shape {
+                    egui::Shape::Rect(rect) if rect.fill == fill && near_rect(rect.rect, place) => {
+                        Some(rect.corner_radius)
+                    }
+                    _ => None,
+                })
+                .collect())
+        };
+        let last = corners_at("basic.tabs.two")?;
+        let middle = corners_at("chrome.page_tabs.buttons")?;
+        let [last] = last.as_slice() else {
+            return Err(format!("{theme:?}: the last tab's fills {last:?}"));
+        };
+        assert!(last.ne > 0, "{theme:?}: the bar's end is round: {last:?}");
+        assert_eq!(
+            (last.nw, last.sw, last.se),
+            (0, 0, 0),
+            "{theme:?}: {last:?}"
+        );
+        assert_eq!(middle, [egui::CornerRadius::ZERO], "{theme:?}");
+    }
+    Ok(())
+}
+
 /// The Basic page's selected tab is rounded on its two top corners by the radius kde-breeze
 /// states for `tab.tab(SELECTED)`, in both schemes: the one filled rectangle at its place in the
 /// selected tab's fill; and its line along the top keeps to those corners: the tab's own

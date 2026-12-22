@@ -2705,6 +2705,23 @@ fn open_to_page(r: &native_theme::ResolvedTheme) -> bool {
     }
 }
 
+/// An unselected tab's corners: `top`'s on the side where the tab ends the bar, square where it
+/// meets another tab, as Breeze joins its tabs into one bar round only at its outer ends
+/// (compare-egui-2's report, row 8, from Breeze's own picture). `ends` says whether the tab is
+/// the first and the last of the bar in its order, which `rtl` lays from the right.
+pub(crate) fn outer_ends(
+    top: egui::CornerRadius,
+    (first, last): (bool, bool),
+    rtl: bool,
+) -> egui::CornerRadius {
+    let (left, right) = if rtl { (last, first) } else { (first, last) };
+    egui::CornerRadius {
+        nw: if left { top.nw } else { 0 },
+        ne: if right { top.ne } else { 0 },
+        ..top
+    }
+}
+
 /// The selected tab's outline `stroke` on its top and its two sides, as egui's `Button` lays it
 /// inside `rect`, rounded by `corners`: the closed outline of a rectangle reaching below `rect`,
 /// clipped at `rect`'s bottom, so the line stops there and the tab is open to its page.
@@ -3031,7 +3048,7 @@ fn step_tab(ui: &egui::Ui, tab: &egui::Response, index: usize) -> Option<usize> 
 /// which keeps every tab the size its padding gives; and a tab is rounded on its two top corners
 /// only, as both platforms that state a tab radius round it (Breeze `CornersTop`, WinUI
 /// `TopCornerRadiusFilterConverter`, §2.11), the model's one `tab.tab(SELECTED).corners` on
-/// each. The selected tab carries the line the theme states for it ([`tab_indicator`]); the
+/// each, an unselected tab only at the bar's outer ends ([`outer_ends`]). The selected tab carries the line the theme states for it ([`tab_indicator`]); the
 /// theme states no line under the row, so none is drawn there. Where the theme states
 /// `tab.active_outward_corner_radius` ([`TabLook::flare`]), the selected tab's bottom corners
 /// curve out into the bar, WinUI 3's folder tabs ([`tab_flares`]): its bottom edge is covered and
@@ -3114,6 +3131,12 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                         } else {
                             egui::Sense::click()
                         };
+                        let corners = if selected {
+                            top
+                        } else {
+                            let ends = (index == 0, index + 1 == bar.tabs.len());
+                            outer_ends(top, ends, ui.layout().prefer_right_to_left())
+                        };
                         let button = egui::Button::new((look.label)(ui, label))
                             .sense(sense)
                             .selected(selected)
@@ -3121,7 +3144,7 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                                 x: min_width,
                                 ..egui::Vec2::ZERO
                             })
-                            .corner_radius(top);
+                            .corner_radius(corners);
                         let fades = tab_fades(ui, (ui.next_auto_id(), among), selected);
                         let over = off
                             && ui
