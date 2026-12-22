@@ -368,10 +368,8 @@ impl egui::Widget for Button<'_> {
             scope::open_selected(ui, role, on, enabled, |ui| {
                 if kind == ButtonKind::Tool {
                     // The toolbar cell's `interact_size.y` is the bar's height
-                    // (`toolbar.bar(NONE).min_size[1]`), not its buttons': a tool button and its
-                    // margin are as tall as the calling `Ui` makes a button, as an `egui::Button`
-                    // added there is.
-                    ui.spacing_mut().interact_size.y = (row - margin.sum().y).max(0.0);
+                    // (`toolbar.bar(NONE).min_size[1]`), not its buttons' ([`tool_row`]).
+                    ui.spacing_mut().interact_size.y = tool_row(row, margin);
                 }
                 // The id egui's `Button::atom_ui` styles the button by: the scope's next.
                 let id = ui.next_auto_id();
@@ -482,23 +480,35 @@ impl egui::Widget for Button<'_> {
 /// is 1 wider a side than the frame it draws), the button and its margin as tall as the calling
 /// `Ui` makes a button (`interact_size.y`): the `Ui` handed to `add` makes one that much less
 /// the margin, so open a role scope, which sets a style of its own, round this call, not inside
-/// `add`. No margin where no atlas is installed or the theme states none, as egui's button has
-/// none, nor where it states one egui's whole-point margin cannot hold, which
-/// [`crate::fills_unmapped`] notes.
+/// `add`. No margin where the theme states none, as egui's button has none, nor where it states
+/// one egui's whole-point margin cannot hold, which [`crate::fills_unmapped`] notes; the button is
+/// then its own height, its content and padding, not the row's ([`tool_row`]). Without an
+/// installed atlas, `add` alone, as the tool button is egui's button there.
 pub fn in_tool_margin<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
-    let margin = atlas
-        .as_ref()
-        .and_then(|atlas| atlas.resolved(ui.ctx()))
-        .and_then(|r| tool_margin(r).ok())
-        .unwrap_or(egui::Margin::ZERO);
+    let Some(r) = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx())) else {
+        return add(ui);
+    };
+    let margin = tool_margin(r).unwrap_or(egui::Margin::ZERO);
     let row = ui.spacing().interact_size.y;
     in_margin(ui, margin, |ui| {
-        if margin != egui::Margin::ZERO {
-            ui.spacing_mut().interact_size.y = (row - margin.sum().y).max(0.0);
-        }
+        ui.spacing_mut().interact_size.y = tool_row(row, margin);
         add(ui)
     })
+}
+
+/// The least height a tool button inside `margin` takes in a row that makes a button `row` tall
+/// (`interact_size.y`; a tool bar's is the bar's, `toolbar.bar(NONE).min_size[1]`): where the
+/// theme states a margin, the row less it, so the button and its margin are as tall as the row
+/// (kde-more.md K149: Breeze's tool button fills its bar but the 1 a side it keeps); where it
+/// states none, none, so the button is its content and padding alone, centred in the row, as
+/// gpui's tool bar lays its buttons (`h_flex`, each its own height).
+fn tool_row(row: f32, margin: egui::Margin) -> f32 {
+    if margin == egui::Margin::ZERO {
+        0.0
+    } else {
+        (row - margin.sum().y).max(0.0)
+    }
 }
 
 /// `add` laid out inside `margin`: the room round it is the widget's own, as Qt counts a tool

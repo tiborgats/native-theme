@@ -354,6 +354,72 @@ fn an_egui_button_in_a_tool_margin_matches_a_tool_button() -> TestResult {
     Ok(())
 }
 
+/// Where the theme states no `toolbar.button(NONE).margin` (windows-11, material-3,
+/// macos-monterey), a tool button is its own height, its icon (`toolbar.button_icon(NONE).size`)
+/// and the padding egui frames it in, not the row's, as gpui's tool bar (`h_flex`) lays its
+/// buttons: in a `Role::Toolbar` row that makes a button 48 tall, as a bar whose height the theme
+/// states can, it is the icon, the scope's `button_padding.y` and its resting border at each side
+/// (as `egui::Button` frames it, `Frame::apply_stroke_and_expansion_without_layout_shift`), as
+/// tall as in a row that makes one no height, and centred in the row. So is an application's own
+/// `egui::Button` in `button::in_tool_margin` beside it.
+#[test]
+fn a_tool_button_with_no_margin_is_its_own_height() -> TestResult {
+    for preset in [Preset::Windows11, Preset::Material3, Preset::MacosMonterey] {
+        let theme = NtTheme::preset(preset);
+        let r = light(&theme);
+        let m = crate::button::tool_margin(&r)
+            .map_err(|home| format!("{preset:?}: {home} is not a length"))?;
+        assert_eq!(
+            m,
+            egui::Margin::ZERO,
+            "{preset:?} states a tool button margin, so this proves nothing"
+        );
+        let size = r.toolbar.button_icon(S::NONE).size;
+        let sized = egui::load::SizedTexture::new(egui::TextureId::User(3), [size, size]);
+        let icon = || egui::Image::from_texture(sized);
+        let ctx = installed(&theme);
+        let mut got = Vec::new();
+        let mut framed = 0.0;
+        for _ in 0..2 {
+            got.clear();
+            let _ = pass(&ctx, idle(), |ui| {
+                ui.native_scope(Role::Toolbar, RoleVariant::Normal, |ui| {
+                    let padding = ui.spacing().button_padding.y;
+                    let border = ui.visuals().widgets.inactive.bg_stroke.width;
+                    framed = size + 2.0 * (padding.round() + (-border).round() + border);
+                    for row in [48.0, 0.0] {
+                        ui.spacing_mut().interact_size.y = row;
+                        let pair = ui.horizontal(|ui| {
+                            let tool = ui.add(Button::new(icon()).kind(ButtonKind::Tool));
+                            let own = crate::button::in_tool_margin(ui, |ui| {
+                                ui.add(egui::Button::new(icon()))
+                            });
+                            (tool.rect, own.rect)
+                        });
+                        got.push((row, pair.response.rect, pair.inner));
+                    }
+                });
+            });
+        }
+        let [(_, bar, (tool, own)), (_, _, (alone, _))] = got.as_slice() else {
+            return Err(format!("{preset:?}: two rows, got {got:?}").into());
+        };
+        assert_eq!(tool.height(), framed, "{preset:?}: {tool:?}, icon {size}");
+        assert_eq!(
+            tool.height(),
+            alone.height(),
+            "{preset:?}: {tool:?} {alone:?}"
+        );
+        assert_eq!(own.height(), tool.height(), "{preset:?}: {own:?} {tool:?}");
+        assert_eq!(bar.height(), 48.0, "{preset:?}: {bar:?}");
+        assert!(
+            (tool.center().y - bar.center().y).abs() <= 0.5,
+            "{preset:?}: {tool:?} centred in {bar:?}"
+        );
+    }
+    Ok(())
+}
+
 /// A button focused by the program (`Response::request_focus`), with no key, asks `FOCUSED`,
 /// for which kde-breeze states no outline: it is drawn in the scope's own resting outline, the
 /// `inactive` entry (a focus is no press; egui would draw it in its pressed `active` entry), not
@@ -699,12 +765,13 @@ fn a_button_with_no_checked_rule_is_eguis_selected_button() -> TestResult {
     Ok(())
 }
 
-/// A tool button is as tall as the calling `Ui` makes an `egui::Button`: under windows-11,
-/// which states the toolbar's height (`toolbar.bar(NONE).min_size[1]`, the toolbar cell's
-/// `interact_size.y`), in a toolbar scope as the scope has it, and in one whose row has no
-/// minimum height, its content and padding alone, never the bar's height there.
+/// A tool button with no stated margin is never the bar's height: under windows-11, which states
+/// the toolbar's height (`toolbar.bar(NONE).min_size[1]`, the toolbar cell's `interact_size.y`)
+/// and no tool button margin, in a toolbar scope as the scope has it, it is its content and
+/// padding alone, as an `egui::Button` is in a row with no minimum height, and shorter than the
+/// one the scope's row makes.
 #[test]
-fn a_tool_button_is_as_tall_as_the_calling_ui_makes_a_button() -> TestResult {
+fn a_tool_button_is_never_the_bars_height() -> TestResult {
     let theme = NtTheme::preset(Preset::Windows11);
     let ctx = installed(&theme);
     let mut heights = Vec::new();
@@ -723,11 +790,11 @@ fn a_tool_button_is_as_tall_as_the_calling_ui_makes_a_button() -> TestResult {
     let [(bar, bar_own), (row, row_own)] = heights[..] else {
         return Err("two passes".into());
     };
-    assert_eq!(bar, bar_own, "in the toolbar scope");
+    assert_eq!(bar, row_own, "in the toolbar scope");
     assert_eq!(row, row_own, "in a row with no minimum height");
     assert!(
-        row < bar,
-        "the bar's height {bar} is no taller, so this proves nothing"
+        row < bar_own,
+        "the bar's height {bar_own} is no taller, so this proves nothing"
     );
     Ok(())
 }

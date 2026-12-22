@@ -1078,69 +1078,84 @@ fn a_press_on_the_side_bars_scroll_bar_focuses_it() -> Result<(), String> {
 }
 
 /// The showcase's toolbar buttons (`demo::toolbar_button`, `demo::disabled_toolbar_button`) in
-/// `in_tool_margin` keep the height `in_tool_margin` leaves them: in a `Role::Toolbar` row that
-/// makes a button 48 tall under kde-breeze, more than a label and its padding need, each is as
-/// tall as the widgets crate's tool button beside it, and with its margin, a side above and
-/// below as far as it stands below the row's top, as tall as the row, where `demo::tool_button`'s
-/// height of none made it its label and padding alone.
+/// `in_tool_margin` keep the height `in_tool_margin` leaves them, each as tall as the widgets
+/// crate's tool button beside it, an icon of `toolbar.button_icon(NONE).size` in each, in a
+/// `Role::Toolbar` row that makes a button 48 tall, more than an icon and its padding need: under
+/// kde-breeze, which states a tool button margin, with its margin, a side above and below as far
+/// as it stands below the row's top, as tall as the row (kde-more.md K149); under windows-11,
+/// material-3 and macos-monterey, which state none, its own height, the icon, the scope's
+/// `button_padding.y` and its resting border at each side, as egui frames a button, centred in the
+/// row, as gpui's tool bar (`h_flex`) lays its buttons, not the row's height.
 #[test]
 fn a_showcase_toolbar_button_keeps_its_tool_margins_height() -> Result<(), String> {
     use native_theme_egui::{Role, RoleVariant};
     use native_theme_egui_widgets::button::{Button, ButtonKind, in_tool_margin};
-    let harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
-    let atlas = harness.state().atlas.clone();
-    let r = atlas
-        .resolved(egui::Theme::Light)
-        .ok_or("no 0.8.0 theme installed")?;
-    let ctx = egui::Context::default();
-    atlas.install(&ctx);
-    ctx.set_theme(egui::Theme::Light);
-    let row = 48.0;
-    let mut got = Vec::new();
-    let mut reg = crate::demo::Registry::default();
-    // the second pass, whose layout the first settled
-    for _ in 0..2 {
-        got.clear();
-        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-            for variant in [RoleVariant::Normal, RoleVariant::Disabled] {
-                let mut rects = None;
-                crate::demo::scoped(&mut reg, ui, Role::Toolbar, variant, "bar", |ui| {
-                    ui.spacing_mut().interact_size.y = row;
-                    let bar = ui.horizontal(|ui| {
-                        let own = in_tool_margin(ui, |ui| {
-                            if variant == RoleVariant::Normal {
-                                crate::demo::toolbar_button(ui, Some(r));
-                            } else {
-                                crate::demo::disabled_toolbar_button(ui, Some(r));
-                            }
-                            ui.add(egui::Button::new("Bold").frame_when_inactive(false))
+    for preset in ["kde-breeze", "windows-11", "material-3", "macos-monterey"] {
+        let harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
+        let atlas = harness.state().atlas.clone();
+        let r = atlas
+            .resolved(egui::Theme::Light)
+            .ok_or("no 0.8.0 theme installed")?;
+        let size = crate::demo::tool_icon_size(Some(r)).ok_or("no toolbar icon size")?;
+        let sized = egui::load::SizedTexture::new(egui::TextureId::User(3), [size, size]);
+        let icon = || egui::Image::from_texture(sized);
+        let ctx = egui::Context::default();
+        atlas.install(&ctx);
+        ctx.set_theme(egui::Theme::Light);
+        let row = 48.0;
+        let mut got = Vec::new();
+        let mut framed = 0.0;
+        let mut reg = crate::demo::Registry::default();
+        // the second pass, whose layout the first settled
+        for _ in 0..2 {
+            got.clear();
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                for variant in [RoleVariant::Normal, RoleVariant::Disabled] {
+                    let mut rects = None;
+                    crate::demo::scoped(&mut reg, ui, Role::Toolbar, variant, "bar", |ui| {
+                        let padding = ui.spacing().button_padding.y;
+                        let border = ui.visuals().widgets.inactive.bg_stroke.width;
+                        framed = size + 2.0 * (padding.round() + (-border).round() + border);
+                        ui.spacing_mut().interact_size.y = row;
+                        let bar = ui.horizontal(|ui| {
+                            let own = in_tool_margin(ui, |ui| {
+                                if variant == RoleVariant::Normal {
+                                    crate::demo::toolbar_button(ui, Some(r));
+                                } else {
+                                    crate::demo::disabled_toolbar_button(ui, Some(r));
+                                }
+                                ui.add(egui::Button::new(icon()).frame_when_inactive(false))
+                            });
+                            let tool = ui.add(Button::new(icon()).kind(ButtonKind::Tool));
+                            (own.rect, tool.rect)
                         });
-                        let tool = ui.add(Button::new("Bold").kind(ButtonKind::Tool));
-                        (own.rect, tool.rect)
+                        rects = Some((bar.response.rect, bar.inner));
+                        bar.response
                     });
-                    rects = Some((bar.response.rect, bar.inner));
-                    bar.response
-                });
-                if let Some((bar, inner)) = rects {
-                    got.push((variant, bar, inner));
+                    if let Some((bar, inner)) = rects {
+                        got.push((variant, bar, inner));
+                    }
                 }
+            });
+            out.textures_delta.clear();
+        }
+        assert_eq!(got.len(), 2, "{preset}: both rows drawn");
+        for (variant, bar, (own, tool)) in got {
+            let at = format!("{preset}, {variant:?}: {own:?} {tool:?} {bar:?}");
+            assert_eq!(own.height(), tool.height(), "{at}");
+            assert_eq!(bar.height(), row, "{at}");
+            let margin = own.top() - bar.top();
+            if preset == "kde-breeze" {
+                assert!(margin > 0.0, "{at}: kde-breeze states a tool button margin");
+                assert_eq!(own.height() + 2.0 * margin, row, "{at}");
+            } else {
+                assert_eq!(own.height(), framed, "{at}: icon {size}");
+                assert!(
+                    (own.center().y - bar.center().y).abs() <= 0.5,
+                    "{at}: centred"
+                );
             }
-        });
-        out.textures_delta.clear();
-    }
-    assert_eq!(got.len(), 2, "both rows drawn");
-    for (variant, bar, (own, tool)) in got {
-        assert_eq!(own.height(), tool.height(), "{variant:?}: {own:?} {tool:?}");
-        let margin = own.top() - bar.top();
-        assert!(
-            margin > 0.0,
-            "{variant:?}: kde-breeze states a tool button margin"
-        );
-        assert_eq!(
-            own.height() + 2.0 * margin,
-            row,
-            "{variant:?}: {own:?} {bar:?}"
-        );
+        }
     }
     Ok(())
 }

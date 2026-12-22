@@ -680,8 +680,9 @@ fn ghost_kind(drawn: bool, selected: bool) -> &'static str {
 /// bar's padding where the theme states a bar height (connector spec §6.10), less `shrink`, the
 /// room the panel's margin grew by in [`chrome_bar`]. Each is a toolbar button
 /// (`demo::toolbar_button`) inside `toolbar.button(NONE).margin`, with it as tall as the row
-/// makes a button (`native_theme_egui_widgets::button::in_tool_margin`, as the widgets crate's
-/// tool button): filled at rest in `toolbar.button(NONE).fill` where the theme states it, else
+/// makes a button, and where the theme states no margin its own height, centred in the row
+/// (`native_theme_egui_widgets::button::in_tool_margin`, as the widgets crate's tool button):
+/// filled at rest in `toolbar.button(NONE).fill` where the theme states it, else
 /// Ghost, transparent at rest, padded by `button.body(NONE).padding`, and
 /// hovered and pressed in the scope's own fills and outlines.
 /// The icons are gpui's: `SquareTerminal` and `RotateCw` by their names in the chosen set,
