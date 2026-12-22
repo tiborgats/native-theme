@@ -101,8 +101,8 @@ impl Element for Paragraph {
     ) -> (LayoutId, Pixels) {
         let style = window.text_style();
         let size = style.font_size.to_pixels(window.rem_size());
-        let line = style.line_height.to_pixels(size.into(), window.rem_size());
-        let line = f32::from(window.pixel_snap(line));
+        let stated = style.line_height.to_pixels(size.into(), window.rem_size());
+        let line = f32::from(window.pixel_snap(stated));
         let gap = f32::from(self.gap);
         let pitch = TextStyleRefinement {
             line_height: Some(px(line + gap).into()),
@@ -124,8 +124,12 @@ impl Element for Paragraph {
         let mut all = column();
         let mut drop = px(0.);
         if self.even {
+            // The box from the stated line, as the line put on a device pixel
+            // may pass it by up to one; the text, laid by that line, centred
+            // in it.
             let extent = self.extent(line, window, cx);
-            let height = even_up(extent.height);
+            let lines = self.text.split('\n').count() as f32;
+            let height = even_up(extent.height - (line - f32::from(stated)) * lines);
             all.size.width = px(even_up(extent.width)).into();
             all.size.height = px(height).into();
             drop = px((height - extent.height) / 2.);

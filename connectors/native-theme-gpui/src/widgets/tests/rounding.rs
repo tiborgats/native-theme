@@ -414,6 +414,36 @@ mod baselines {
         }
     }
 
+    /// The even box is counted from the stated line, not from the line gpui
+    /// puts on a device pixel: at scales 1.1 and 1.2 the line of 18 at 10 pt
+    /// snaps to more than 18 logical pixels, and the box stays 18 (K180).
+    #[gpui::test]
+    fn a_push_buttons_even_box_follows_the_stated_line_at_fractional_scales(
+        base: &mut TestAppContext,
+    ) {
+        let r = breeze_at(10.0);
+        let cx = window_with_preset_resolved(
+            base,
+            &r,
+            Box::new(|_, _| {
+                div()
+                    .flex()
+                    .items_start()
+                    .child(Button::new("one").label("abc"))
+                    .into_any_element()
+            }),
+        );
+        for scale in [1.1, 1.2] {
+            cx.simulate_scale_factor_change(scale);
+            redraw(cx);
+            let high = f32::from(bounds(cx, "one-label").size.height);
+            assert!(
+                (high - 18.0).abs() < 0.5,
+                "at {scale}: the box {high} high, not 18"
+            );
+        }
+    }
+
     /// `line_gap`: lines of a label of ours follow each other at the line
     /// and the gap, 3 or -1, the label as high as the lines and the gaps
     /// between them; a push button's box is the next even number, and the
