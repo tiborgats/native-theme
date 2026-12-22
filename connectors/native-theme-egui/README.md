@@ -691,6 +691,15 @@ fn save_icons(ui: &egui::Ui, atlas: &ThemeAtlas, side: f32) -> [Option<egui::Ima
 An SVG that cannot be greyed as an SVG (`native_theme::icons::gray_icon` says
 which) is rasterised with the `svg-rasterize` feature and is `None` without it.
 
+A hovered or pressed tool button's icon is drawn with its colours lightened
+where the theme says so (`IconRenderingMode::Lightened`), as KDE draws an
+auto-raised tool button's: an icon of one colour takes the colour the theme
+states, lightened already, and one in its own colours is the picture
+`icons::custom_icon_to_lightened_image` loads from the same key
+(`native_theme::icons::lightened_icon`), for the widgets crate's
+`button::Button::image_lightened`, rasterised as the grey picture is where the
+SVG cannot be lightened as an SVG.
+
 ### Animated spinners
 
 `native_theme_egui_widgets::spinner::Spinner` draws the theme's spinner: KDE's

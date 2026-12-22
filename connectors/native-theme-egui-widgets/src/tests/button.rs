@@ -552,7 +552,7 @@ fn a_scrolled_tool_row_is_laid_without_a_discard() -> TestResult {
     let ctx = installed(&rows::breeze(10.0));
     let mut discarded = Vec::new();
     let mut tops = Vec::new();
-    let mut lay = |offset: f32, discarded: &mut Vec<(f32, bool)>| {
+    let lay = |offset: f32, discarded: &mut Vec<(f32, bool)>| {
         let mut row = egui::Rect::NOTHING;
         let mut save = egui::Rect::NOTHING;
         let _ = pass(&ctx, idle(), |ui| {
@@ -1111,6 +1111,78 @@ fn a_disabled_buttons_own_picture_is_at_the_stated_opacity() -> TestResult {
             assert_eq!(painted, Some(want), "{kind:?}, {enabled}");
         }
     }
+    Ok(())
+}
+
+/// K268: under kde-breeze a hovered or pressed tool button draws an image in its own colours as
+/// the lightened picture the caller gives (`toolbar.button_icon(HOVER / PRESSED)`'s
+/// `IconRenderingMode::Lightened`), at rest, focused and on a push button its own; an image of
+/// one colour loaded white whose tint follows the icon colour takes the colour the theme states,
+/// as stated, not lightened again.
+#[test]
+fn a_hovered_tool_buttons_own_picture_is_the_lightened_one() -> TestResult {
+    use native_theme_egui::native_theme::{IconRenderingMode, IconStated};
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let image = |id: u64| {
+        let texture = egui::TextureId::User(id);
+        let sized = egui::load::SizedTexture::new(texture, [16.0, 16.0]);
+        egui::Image::from_texture(sized)
+    };
+    let user = |out: &egui::FullOutput| {
+        rects(out).into_iter().find_map(|r| {
+            let texture = r.brush.as_ref()?.fill_texture_id;
+            matches!(texture, egui::TextureId::User(_)).then_some((texture, r.fill))
+        })
+    };
+    let white = egui::Color32::WHITE;
+    let mut wrong = Vec::new();
+    for (kind, drive, state, want) in [
+        (ButtonKind::Tool, Drive::Rest, S::NONE, 1),
+        (ButtonKind::Tool, Drive::Hovered, S::HOVER, 2),
+        (ButtonKind::Tool, Drive::Pressed, S::PRESSED, 2),
+        (ButtonKind::Tool, Drive::Focused, S::NONE, 1),
+        (ButtonKind::Push, Drive::Hovered, S::HOVER, 1),
+    ] {
+        if kind == ButtonKind::Tool && want == 2 {
+            let icon = r.toolbar.button_icon(state);
+            assert!(
+                icon.stated.contains(IconStated::RENDERING_MODE)
+                    && icon.rendering_mode == IconRenderingMode::Lightened,
+                "the premise: {state:?} {icon:?}"
+            );
+        }
+        let ctx = installed(&theme);
+        let (out, _) = driven(&ctx, drive, |ui| {
+            ui.native_scope(Role::Toolbar, RoleVariant::Normal, |ui| {
+                ui.add(Button::new(image(1)).kind(kind).image_lightened(image(2)))
+            })
+            .inner
+        });
+        let got = user(&out);
+        if got.map(|(texture, _)| texture) != Some(egui::TextureId::User(want)) {
+            wrong.push(format!("{kind:?} {drive:?}: {got:?}, want texture {want}"));
+        }
+        if kind == ButtonKind::Tool && want == 2 {
+            let (out, _) = driven(&ctx, drive, |ui| {
+                ui.native_scope(Role::Toolbar, RoleVariant::Normal, |ui| {
+                    ui.add(
+                        Button::new(image(1).tint(white))
+                            .kind(kind)
+                            .image_tint_follows_icon_color(true)
+                            .image_lightened(image(2)),
+                    )
+                })
+                .inner
+            });
+            let stated = native_theme_egui::to_color32(r.toolbar.button_icon(state).color);
+            let got = user(&out);
+            if got != Some((egui::TextureId::User(1), stated)) {
+                wrong.push(format!("{drive:?}, one colour: {got:?}, want {stated:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
     Ok(())
 }
 

@@ -147,12 +147,27 @@ pub(crate) fn at_icon_opacity(color: Color32, i: &IconStyle) -> Color32 {
 }
 
 /// A caller's `image` as the theme draws an icon of the style `i`: at its opacity, and where the
-/// theme draws it in greys, the `grey` picture where the caller gives one (egui's tint, which
-/// multiplies, makes no greys).
-pub(crate) fn picture<'a>(image: Image<'a>, grey: Option<Image<'a>>, i: &IconStyle) -> Image<'a> {
-    let image = grey.filter(|_| is_grayscale(i)).unwrap_or(image);
+/// theme draws it in greys, the `grey` picture where the caller gives one, where it draws it
+/// lightened, the `lit` one (egui's tint, which multiplies, makes neither).
+pub(crate) fn picture<'a>(
+    image: Image<'a>,
+    (grey, lit): (Option<Image<'a>>, Option<Image<'a>>),
+    i: &IconStyle,
+) -> Image<'a> {
+    let image = match rendering_mode(i) {
+        Some(IconRenderingMode::Grayscale) => grey.unwrap_or(image),
+        Some(IconRenderingMode::Lightened) => lit.unwrap_or(image),
+        _ => image,
+    };
     let tint = image.image_options().tint;
     image.tint(at_icon_opacity(tint, i))
+}
+
+/// The rendering mode of the icon, where stated.
+fn rendering_mode(i: &IconStyle) -> Option<IconRenderingMode> {
+    i.stated
+        .contains(IconStated::RENDERING_MODE)
+        .then_some(i.rendering_mode)
 }
 
 /// The window's background, `colors.window.background`, where stated: the ground a disabled

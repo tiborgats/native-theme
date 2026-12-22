@@ -1153,7 +1153,7 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
     };
     if let Some(picture) = picture {
         let icon = menu.icon(q);
-        let picture = reads::picture(picture, icon_disabled.filter(|_| !enabled), &icon);
+        let picture = reads::picture(picture, (icon_disabled.filter(|_| !enabled), None), &icon);
         let tint = picture.image_options().tint;
         let picture = picture.tint(dim(own_icon, tint));
         let picture = match icon_size(&icon) {

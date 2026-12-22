@@ -275,13 +275,13 @@ struct LoadedIcon {
     size: Option<u32>,
     color: Option<Rgba>,
     colors: Option<IconColors>,
-    gray: Option<Grays>,
+    filtered: Option<Filtered>,
     icon: Arc<IconData>,
 }
 
 /// The named icons [`custom_icon_to_image_source`] loaded, by the provider's name; stored
 /// under `loaded_key()`, dropped by `forget_icons`. It grows by one entry per distinct name,
-/// set, icon theme, size, colour, colours of the scheme and greys until then, as the URI registry
+/// set, icon theme, size, colour, colours of the scheme and filter until then, as the URI registry
 /// does: a colour that changes every frame adds an entry every frame.
 #[derive(Clone, Default)]
 pub(crate) struct LoadedIcons {
@@ -290,14 +290,14 @@ pub(crate) struct LoadedIcons {
 
 impl LoadedIcons {
     /// The icon `name` loaded from `set` in this icon theme, at this size, in this colour and
-    /// these colours of the scheme, or in its greys.
+    /// these colours of the scheme, or in its greys or lightened.
     fn get(
         &self,
         name: &str,
         set: IconSet,
         icon_theme: Option<&str>,
         size: Option<u32>,
-        (color, colors, gray): (Option<Rgba>, Option<IconColors>, Option<Grays>),
+        (color, colors, filtered): (Option<Rgba>, Option<IconColors>, Option<Filtered>),
     ) -> Option<Arc<IconData>> {
         self.by_name
             .get(name)?
@@ -308,7 +308,7 @@ impl LoadedIcons {
                     && kept.size == size
                     && kept.color == color
                     && kept.colors == colors
-                    && kept.gray == gray
+                    && kept.filtered == filtered
             })
             .map(|kept| Arc::clone(&kept.icon))
     }
@@ -573,12 +573,13 @@ pub fn custom_icon_to_image_source(
     custom_icon_source(ctx, provider, key, None)
 }
 
-/// [`custom_icon_to_image_source`], the icon in the greys of its colours where `gray` asks for them.
+/// [`custom_icon_to_image_source`], the icon in the greys of its colours or lightened where
+/// `filtered` asks for it.
 fn custom_icon_source(
     ctx: &egui::Context,
     provider: &dyn IconProvider,
     key: &IconKey,
-    gray: Option<Grays>,
+    filtered: Option<Filtered>,
 ) -> Option<egui::ImageSource<'static>> {
     let color = match key.set {
         IconSet::Freedesktop | IconSet::SfSymbols | IconSet::SegoeFluent => load_color(ctx, key),
@@ -603,8 +604,8 @@ fn custom_icon_source(
             color.map(Into::into),
             key.size,
         )?;
-        match gray {
-            Some(grays) => in_grays(&icon, grays),
+        match filtered {
+            Some(filtered) => in_filter(&icon, filtered),
             None => Some(icon),
         }
     };
@@ -615,7 +616,7 @@ fn custom_icon_source(
                 key.set,
                 icon_theme,
                 key.size,
-                (color, colors, gray),
+                (color, colors, filtered),
             )
         });
         kept.or_else(|| {
@@ -626,7 +627,7 @@ fn custom_icon_source(
                 size: key.size,
                 color,
                 colors,
-                gray,
+                filtered,
                 icon: Arc::clone(&icon),
             };
             ctx.data_mut(|d| {
@@ -716,37 +717,83 @@ pub fn custom_icon_to_gray_image(
     provider: &dyn IconProvider,
     key: &IconKey,
 ) -> Option<egui::Image<'static>> {
+    filtered_image(ctx, provider, key, Filter::Gray)
+}
+
+/// [`custom_icon_to_image`] with every colour of the icon lightened
+/// (`native_theme::icons::lightened_icon`), each pixel as opaque as it was: the picture of a
+/// hovered or pressed tool button where the theme draws its icon so
+/// (`IconRenderingMode::Lightened`, as KDE does on an auto-raised tool button, kde-more.md K268),
+/// for the widgets crate's `Button::image_lightened`, which adds the opacity the theme states.
+/// For an icon in its own colours: an icon of one colour takes the colour the theme states,
+/// which is lightened already. Kept as that function keeps an icon.
+///
+/// An SVG that has no lightened form as an SVG (`lightened_icon`'s errors) is rasterised at the
+/// key's size in this window's pixels and those are lightened, with this crate's `svg-rasterize`
+/// feature. `None` without it or without a size ([`IconKey::size`]), and where
+/// [`custom_icon_to_image`] gives `None`: never the icon in its own colours.
+#[must_use]
+pub fn custom_icon_to_lightened_image(
+    ctx: &egui::Context,
+    provider: &dyn IconProvider,
+    key: &IconKey,
+) -> Option<egui::Image<'static>> {
+    filtered_image(ctx, provider, key, Filter::Lightened)
+}
+
+/// [`custom_icon_to_image`] through `filter`, an SVG the filter has no SVG form for rasterised at
+/// the key's size in this window's pixels.
+fn filtered_image(
+    ctx: &egui::Context,
+    provider: &dyn IconProvider,
+    key: &IconKey,
+    filter: Filter,
+) -> Option<egui::Image<'static>> {
     let ppp = f64::from(ctx.pixels_per_point());
     // The float-to-int `as` cast saturates (§7.1).
     let side = key
         .size
         .map(|points| (f64::from(points) * ppp).round() as u32);
-    let source = custom_icon_source(ctx, provider, key, Some(Grays { side }))?;
+    let source = custom_icon_source(ctx, provider, key, Some(Filtered { filter, side }))?;
     Some(egui::Image::new(source).alt_text(key.alt_text()))
 }
 
-/// An icon is wanted in the greys of its colours.
+/// What an icon's colours are made into.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Filter {
+    /// Their greys (`native_theme::icons::gray_icon`).
+    Gray,
+    /// Each lightened (`native_theme::icons::lightened_icon`).
+    Lightened,
+}
+
+/// An icon is wanted with its colours made into others.
 #[derive(Clone, Copy, PartialEq, Eq)]
-struct Grays {
-    /// The physical side an SVG that has no grey as an SVG is rasterised at.
+struct Filtered {
+    filter: Filter,
+    /// The physical side an SVG that has no filtered form as an SVG is rasterised at.
     side: Option<u32>,
 }
 
-/// `icon` in the greys of its colours; an SVG that has none as an SVG rasterised first, where
+/// `icon` through its filter; an SVG that has no filtered form as an SVG rasterised first, where
 /// this crate is built to and the side is told.
-fn in_grays(icon: &IconData, grays: Grays) -> Option<IconData> {
-    let gray = native_theme::icons::gray_icon(icon).ok();
+fn in_filter(icon: &IconData, filtered: Filtered) -> Option<IconData> {
+    let apply = |icon: &IconData| match filtered.filter {
+        Filter::Gray => native_theme::icons::gray_icon(icon).ok(),
+        Filter::Lightened => native_theme::icons::lightened_icon(icon).ok(),
+    };
+    let made = apply(icon);
     #[cfg(feature = "svg-rasterize")]
-    let gray = gray.or_else(|| {
+    let made = made.or_else(|| {
         let IconData::Svg(svg) = icon else {
             return None;
         };
-        let raster = native_theme::rasterize::rasterize_svg(svg, grays.side?).ok()?;
-        native_theme::icons::gray_icon(&raster).ok()
+        let raster = native_theme::rasterize::rasterize_svg(svg, filtered.side?).ok()?;
+        apply(&raster)
     });
     #[cfg(not(feature = "svg-rasterize"))]
-    let Grays { side: _ } = grays;
-    gray
+    let Filtered { side: _, .. } = filtered;
+    made
 }
 
 /// Drop every icon this crate cached in `ctx`, leaving unrelated application images alone;
@@ -1314,13 +1361,73 @@ mod tests {
                 return Err("not a raster".into());
             };
             assert_eq!(texture.size, egui::vec2(24.0, 24.0), "16 points at 1.5");
-            let grays = Grays { side: Some(24) };
-            let raster = in_grays(&svg(STYLED), grays).ok_or("a raster")?;
+            let grays = Filtered {
+                filter: Filter::Gray,
+                side: Some(24),
+            };
+            let raster = in_filter(&svg(STYLED), grays).ok_or("a raster")?;
             let pixel = raster.bytes().get(..4).ok_or("a pixel")?;
             assert_eq!(pixel, [98, 98, 98, 255], "the grey of #d42235");
         }
         #[cfg(not(feature = "svg-rasterize"))]
         assert!(gray.is_none());
+        Ok(())
+    }
+
+    /// A hovered tool button's picture where the theme draws its icon lightened (K268) is the
+    /// icon with its colours lightened, under a URI of its own, neither the plain nor the grey
+    /// one; one that has no lightened form as an SVG (a rule for `*`) is its lightened pixels at
+    /// the size it is drawn at, each `icons::lightened` of the icon's colour, or nothing without
+    /// the rasteriser, never in its colours.
+    #[test]
+    fn a_lightened_image_is_the_icons_colours_lightened() -> Result<(), Box<dyn std::error::Error>>
+    {
+        const RED: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#d42235" d="M0 0h16v16H0z"/></svg>"##;
+        const STYLED: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><style>* { opacity: 1 }</style><path fill="#d42235" d="M0 0h16v16H0z"/></svg>"##;
+        let ctx = egui::Context::default();
+        ctx.set_zoom_factor(1.5);
+        let mut out = ctx.run_ui(egui::RawInput::default(), |_| {});
+        out.textures_delta.clear();
+        let own = |svg| Provider {
+            name: None,
+            svg: Some(svg),
+        };
+        let key = IconKey::name("red", IconSet::Material).size(16.0);
+        let plain = custom_icon_to_image_source(&ctx, &own(RED), &key).ok_or("the icon")?;
+        let gray = custom_icon_to_gray_image(&ctx, &own(RED), &key).ok_or("its greys")?;
+        let light =
+            custom_icon_to_lightened_image(&ctx, &own(RED), &key).ok_or("its lightened colours")?;
+        let (uri, bytes) = bytes_of(&light.source(&ctx));
+        let want = native_theme::icons::lightened_icon(&svg(RED))?;
+        assert_eq!(bytes, want.bytes());
+        assert_ne!(uri, bytes_of(&plain).0);
+        assert_ne!(uri, bytes_of(&gray.source(&ctx)).0);
+
+        assert!(
+            native_theme::icons::lightened_icon(&svg(STYLED)).is_err(),
+            "the premise"
+        );
+        let light = custom_icon_to_lightened_image(&ctx, &own(STYLED), &key);
+        #[cfg(feature = "svg-rasterize")]
+        {
+            let light = light.ok_or("its lightened pixels")?;
+            let egui::ImageSource::Texture(texture) = light.source(&ctx) else {
+                return Err("not a raster".into());
+            };
+            assert_eq!(texture.size, egui::vec2(24.0, 24.0), "16 points at 1.5");
+            let lit = Filtered {
+                filter: Filter::Lightened,
+                side: Some(24),
+            };
+            let raster = in_filter(&svg(STYLED), lit).ok_or("a raster")?;
+            let pixel = raster.bytes().get(..4).ok_or("a pixel")?;
+            let red = native_theme::Color::from_srgb8(0xd4, 0x22, 0x35, 0xff);
+            let want = native_theme::icons::lightened(red).to_srgb8();
+            assert_eq!(pixel, want, "#d42235 lightened");
+            assert_ne!(want, red.to_srgb8(), "the premise");
+        }
+        #[cfg(not(feature = "svg-rasterize"))]
+        assert!(light.is_none());
         Ok(())
     }
 

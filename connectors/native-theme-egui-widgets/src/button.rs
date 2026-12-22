@@ -94,6 +94,7 @@ pub struct Button<'a> {
     small: bool,
     min_size: egui::Vec2,
     image_disabled: Option<egui::Image<'a>>,
+    image_lightened: Option<egui::Image<'a>>,
     image_tint_follows_icon_color: bool,
     tab_stop: bool,
 }
@@ -110,6 +111,7 @@ impl<'a> Button<'a> {
             small: false,
             min_size: egui::Vec2::ZERO,
             image_disabled: None,
+            image_lightened: None,
             image_tint_follows_icon_color: false,
             tab_stop: false,
         }
@@ -159,6 +161,18 @@ impl<'a> Button<'a> {
     /// an icon in its own colours, without [`Self::image_tint_follows_icon_color`].
     pub fn image_disabled(mut self, image: egui::Image<'a>) -> Self {
         self.image_disabled = Some(image);
+        self
+    }
+
+    /// The picture drawn in place of the button's first image in an enabled state where the
+    /// theme draws the icon with its colours lightened (`IconRenderingMode::Lightened`, kde-breeze's
+    /// hovered and pressed tool button, kde-more.md K268): `native_theme::icons::lightened_icon`
+    /// of the icon's data (the connector's `icons::custom_icon_to_lightened_image`), which egui's
+    /// tint cannot make. For an icon in its own colours, without
+    /// [`Self::image_tint_follows_icon_color`]: an icon of one colour takes the colour the theme
+    /// states, lightened already.
+    pub fn image_lightened(mut self, image: egui::Image<'a>) -> Self {
+        self.image_lightened = Some(image);
         self
     }
 
@@ -386,6 +400,7 @@ impl egui::Widget for Button<'_> {
             small,
             min_size,
             image_disabled,
+            image_lightened,
             image_tint_follows_icon_color,
             tab_stop,
         } = self;
@@ -479,14 +494,16 @@ impl egui::Widget for Button<'_> {
                         let label = look.label.filter(|_| faded)?;
                         Some(reads::at_icon_opacity(label, &icon))
                     });
-                    let mut grey = image_disabled.filter(|_| state.contains(WidgetState::DISABLED));
+                    let disabled = state.contains(WidgetState::DISABLED);
+                    let mut grey = image_disabled.filter(|_| disabled);
+                    let mut lit = image_lightened.filter(|_| !disabled);
                     atoms.map_images(|image| {
                         let follows =
                             image_tint_follows_icon_color && image.image_options().tint == white;
                         match ink {
                             Some(ink) if follows => image.tint(ink),
                             None if follows => image,
-                            _ => reads::picture(image, grey.take(), &icon),
+                            _ => reads::picture(image, (grey.take(), lit.take()), &icon),
                         }
                     });
                     if r.context.direction == Direction::Rtl {

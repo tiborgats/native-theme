@@ -650,7 +650,7 @@ fn list_row<'a>(
         look.lay(ui.visuals_mut());
         let icon = r.list.item_icon(state);
         let mut atoms = atoms.into_atoms();
-        atoms.map_images(|image| reads::picture(image, None, &icon));
+        atoms.map_images(|image| reads::picture(image, (None, None), &icon));
         if rtl {
             button::from_right(&mut atoms);
         }
