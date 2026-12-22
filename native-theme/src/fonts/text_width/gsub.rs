@@ -845,7 +845,9 @@ impl<'a> Gsub<'a> {
         let kind = u16_at(self.data, at)?;
         let flag = u16_at(self.data, at.checked_add(2)?)?;
         let count = u16_at(self.data, at.checked_add(4)?)?;
-        // each subtable offset read, a null one or an extension skipped too
+        // each subtable offset read, a null one or an extension skipped too (kept though
+        // `MAX_SUBTABLES` bounds these offsets under the least budget: the spend is the
+        // budget's rule, which every item read follows)
         self.spend(u64::from(count))?;
         if flag & USE_MARK_FILTERING_SET != 0 {
             u16_at(self.data, record(at.checked_add(4)?, 2, count)?)?;
@@ -2327,7 +2329,11 @@ mod tests {
     }
 
     /// The review's lookup list: 10,900 lookups, 7,000 of them distinct, each an extension of
-    /// 65,535 subtables whose offsets are null or name no extension of the first format.
+    /// 65,535 subtables whose offsets are null or name no extension of the first format. The
+    /// first lookup's subtables pass the subtables HarfBuzz checks ([`MAX_SUBTABLES`]), which
+    /// refuses the table before any lookup is read; the spend on each subtable offset a lookup
+    /// reads no longer decides alone (the offsets read under that limit are fewer than the least
+    /// budget).
     #[test]
     fn a_lookup_list_of_null_offsets_past_its_size_does_not_read() {
         const NAMED: u16 = 10_900;
