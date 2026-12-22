@@ -1,0 +1,628 @@
+//! Which glyphs of a face FreeType's auto-hinter hints as Latin (K251): at a device-pixel ratio
+//! of 1 Qt loads outlines through the auto-hinter in light mode, which moves no point sideways
+//! in a glyph it files under a script of the Latin writing system, and may in any other.
+//! Written from FreeType 2.15.0's behaviour (`afglobal.c`
+//! `af_face_globals_compute_style_coverage`, `afshaper.c` `af_shaper_get_coverage`,
+//! `afstyles.h`, `afscript.h`, `afranges.c`, `aflatin.c` `af_latin_hints_init`, `afcjk.c`
+//! `af_cjk_hints_init`, `afindic.c`, `afdummy.c`; `ftobjs.c` `find_unicode_charmap`, `sfobjs.c`
+//! `sfnt_find_encoding`, `ttcmap.c` `tt_face_build_cmaps`) with HarfBuzz 15.2.0 in it, as Qt
+//! 6.12.1 runs on the measured system; no code taken from either.
+//!
+//! The auto-hinter files each glyph under one style, a script and a feature, once per face:
+//! first, style by style in its order, each glyph the face's Unicode charmap gives a character
+//! of the style's script (by the script's character ranges) and no style has yet; between them,
+//! each style of a feature (small capitals, superscripts and the like) the glyphs that feature's
+//! substitutions output; then, style by style again, the glyphs the closure of the script's
+//! substitutions reaches from the glyphs already filed under the style; then the same for the
+//! default script, Latin, with the lookups of the `DFLT` script added; and every glyph still
+//! without one the fallback style, CJK. A glyph a character files under a script of the Latin
+//! writing system is Latin's whatever comes after (each feature's style is of that system too);
+//! one a character files under another stays there, or a feature's style takes it first, which
+//! is not told apart here (not Latin's). A glyph no character files is Latin's where the bounds
+//! of the closures ([`Gsub`]) show that the first style to take it is of the Latin system, and
+//! not Latin's otherwise, also where the face's charmap or `GSUB` does not read. Not followed:
+//! the checks FreeType makes of a charmap subtable before it takes it (`FT_VALIDATE_DEFAULT`;
+//! one it drops as broken that ttf-parser reads is taken here) and those HarfBuzz makes of the
+//! `GSUB` table (`sanitize`; a part it would drop or zero that this reads is read). The filing
+//! is FreeType's with HarfBuzz present, which it looks for at run time: without it no
+//! substitution files a glyph, and the glyphs no character files are CJK's.
+
+use std::sync::OnceLock;
+
+use ttf_parser::{Face, Tag, cmap};
+
+use super::gsub::{Gsub, u16_at, u32_at};
+
+/// A style's script: its OpenType tags, as HarfBuzz gives them for the script (none for the
+/// auto-hinter's own scripts), and the feature the style covers, `None` for its default
+/// coverage; in the auto-hinter's order (`afstyles.h`, the tags measured from HarfBuzz 15.2.0's
+/// `hb_ot_tags_from_script_and_language`: the K251 measurement harness, `coverage.py`).
+type Style = (&'static [[u8; 4]], Option<[u8; 4]>);
+
+const CYRL: &[[u8; 4]] = &[*b"cyrl"];
+const GREK: &[[u8; 4]] = &[*b"grek"];
+const LATN: &[[u8; 4]] = &[*b"latn"];
+const SCRIPT_OWN: &[[u8; 4]] = &[];
+
+/// The auto-hinter's 87 styles.
+const STYLES: [Style; 87] = [
+    (&[*b"adlm"], None),
+    (&[*b"arab"], None),
+    (&[*b"armn"], None),
+    (&[*b"avst"], None),
+    (&[*b"bamu"], None),
+    (&[*b"bng3", *b"bng2", *b"beng"], None),
+    (&[*b"buhd"], None),
+    (&[*b"cakm"], None),
+    (&[*b"cans"], None),
+    (&[*b"cari"], None),
+    (&[*b"cher"], None),
+    (&[*b"copt"], None),
+    (&[*b"cprt"], None),
+    (CYRL, Some(*b"c2cp")),
+    (CYRL, Some(*b"c2sc")),
+    (CYRL, Some(*b"ordn")),
+    (CYRL, Some(*b"pcap")),
+    (CYRL, Some(*b"sinf")),
+    (CYRL, Some(*b"smcp")),
+    (CYRL, Some(*b"subs")),
+    (CYRL, Some(*b"sups")),
+    (CYRL, Some(*b"titl")),
+    (CYRL, None),
+    (&[*b"dev3", *b"dev2", *b"deva"], None),
+    (&[*b"dsrt"], None),
+    (&[*b"ethi"], None),
+    (&[*b"geor"], None),
+    // geok
+    (SCRIPT_OWN, None),
+    (&[*b"glag"], None),
+    (&[*b"goth"], None),
+    (GREK, Some(*b"c2cp")),
+    (GREK, Some(*b"c2sc")),
+    (GREK, Some(*b"ordn")),
+    (GREK, Some(*b"pcap")),
+    (GREK, Some(*b"sinf")),
+    (GREK, Some(*b"smcp")),
+    (GREK, Some(*b"subs")),
+    (GREK, Some(*b"sups")),
+    (GREK, Some(*b"titl")),
+    (GREK, None),
+    (&[*b"gjr3", *b"gjr2", *b"gujr"], None),
+    (&[*b"gur3", *b"gur2", *b"guru"], None),
+    (&[*b"hebr"], None),
+    (&[*b"kali"], None),
+    (&[*b"khmr"], None),
+    // khms
+    (SCRIPT_OWN, None),
+    (&[*b"knd3", *b"knd2", *b"knda"], None),
+    (&[*b"lao "], None),
+    (LATN, Some(*b"c2cp")),
+    (LATN, Some(*b"c2sc")),
+    (LATN, Some(*b"ordn")),
+    (LATN, Some(*b"pcap")),
+    (LATN, Some(*b"sinf")),
+    (LATN, Some(*b"smcp")),
+    (LATN, Some(*b"subs")),
+    (LATN, Some(*b"sups")),
+    (LATN, Some(*b"titl")),
+    (LATN, None),
+    // latb, latp
+    (SCRIPT_OWN, None),
+    (SCRIPT_OWN, None),
+    (&[*b"lisu"], None),
+    (&[*b"mlm3", *b"mlm2", *b"mlym"], None),
+    (&[*b"medf"], None),
+    (&[*b"mong"], None),
+    (&[*b"mym2", *b"mymr"], None),
+    (&[*b"nko "], None),
+    // none
+    (SCRIPT_OWN, None),
+    (&[*b"olck"], None),
+    (&[*b"orkh"], None),
+    (&[*b"osge"], None),
+    (&[*b"osma"], None),
+    (&[*b"rohg"], None),
+    (&[*b"saur"], None),
+    (&[*b"shaw"], None),
+    (&[*b"sinh"], None),
+    (&[*b"sund"], None),
+    (&[*b"tml3", *b"tml2", *b"taml"], None),
+    (&[*b"tavt"], None),
+    (&[*b"tel3", *b"tel2", *b"telu"], None),
+    (&[*b"tfng"], None),
+    (&[*b"thai"], None),
+    (&[*b"vai "], None),
+    (&[*b"limb"], None),
+    (&[*b"ory3", *b"ory2", *b"orya"], None),
+    (&[*b"sylo"], None),
+    (&[*b"tibt"], None),
+    (&[*b"hani"], None),
+];
+
+/// The default script's style, Latin's default coverage (`latn_dflt`; FreeType's default script
+/// `AF_SCRIPT_DFLT`, `afglobal.h`).
+const DEFAULT_STYLE: u8 = 57;
+/// The first style not of the Latin writing system: the Indic ones (`limb`, `orya`, `sylo`,
+/// `tibt`, hinted as CJK) and the fallback, CJK's `hani`.
+const NOT_LATIN_FROM: u8 = 82;
+/// The style of no script (`none_dflt`), whose writing system hints in its own way.
+const DUMMY_STYLE: u8 = 66;
+/// The `DFLT` script tag, added to the default script's tags in its last pass.
+const DFLT: [u8; 4] = *b"DFLT";
+
+/// The characters of each style's script, by the first style whose script's ranges hold them:
+/// FreeType 2.15.0's `afranges.c` in the style order of `afstyles.h`, each character under the
+/// first style whose script lists it (the ranges of the scripts' non-base characters are within
+/// them), checked against FreeType 2.15.0 itself, all characters up to U+3FFFF (the K251
+/// measurement harness, `coverage.py`). First character, last character, style.
+#[rustfmt::skip]
+const RANGES: [(u32, u32, u8); 156] = [
+    (0x00020, 0x0007F, 57), (0x000A0, 0x000A9, 57), (0x000AA, 0x000AA, 59), (0x000AB, 0x000B1, 57),
+    (0x000B2, 0x000B3, 59), (0x000B4, 0x000B8, 57), (0x000B9, 0x000BA, 59), (0x000BB, 0x002AF, 57),
+    (0x002B0, 0x002B8, 59), (0x002B9, 0x002DF, 57), (0x002E0, 0x002E4, 59), (0x002E5, 0x0036F, 57),
+    (0x00370, 0x003FF, 39), (0x00400, 0x0052F, 22), (0x00530, 0x0058F, 2), (0x00590, 0x005FF, 42),
+    (0x00600, 0x006FF, 1), (0x00750, 0x007FF, 1), (0x00870, 0x008FF, 1), (0x00900, 0x0093B, 23),
+    (0x0093D, 0x00950, 23), (0x00953, 0x00963, 23), (0x00966, 0x0097F, 23), (0x00980, 0x009FF, 5),
+    (0x00A00, 0x00A7F, 41), (0x00A80, 0x00AFF, 40), (0x00B00, 0x00B7F, 83), (0x00B80, 0x00BFF, 76),
+    (0x00C00, 0x00C7F, 78), (0x00C80, 0x00CFF, 46), (0x00D00, 0x00D7F, 61), (0x00D80, 0x00DFF, 74),
+    (0x00E00, 0x00E7F, 80), (0x00E80, 0x00EFF, 47), (0x00F00, 0x00FFF, 85), (0x01000, 0x0109F, 64),
+    (0x010A0, 0x010CD, 27), (0x010D0, 0x010FF, 26), (0x01100, 0x011FF, 86), (0x01200, 0x0139F, 25),
+    (0x013A0, 0x013FF, 10), (0x01400, 0x0167F, 8), (0x01740, 0x0175F, 6), (0x01780, 0x017FF, 44),
+    (0x01800, 0x018AF, 63), (0x018B0, 0x018FF, 8), (0x01900, 0x0194F, 82), (0x019E0, 0x019FF, 45),
+    (0x01AB0, 0x01ABE, 57), (0x01B80, 0x01BBF, 75), (0x01C50, 0x01C7F, 67), (0x01C80, 0x01C8F, 22),
+    (0x01C90, 0x01CBF, 26), (0x01CC0, 0x01CCF, 75), (0x01D00, 0x01D2B, 57), (0x01D2C, 0x01D61, 59),
+    (0x01D62, 0x01D6A, 58), (0x01D6B, 0x01D77, 57), (0x01D78, 0x01D78, 59), (0x01D79, 0x01D9A, 57),
+    (0x01D9B, 0x01DBF, 59), (0x01DC0, 0x01EFF, 57), (0x01F00, 0x01FFF, 39), (0x02000, 0x0206F, 57),
+    (0x02070, 0x0207F, 59), (0x02080, 0x0209C, 58), (0x020A0, 0x020B8, 57), (0x020B9, 0x020B9, 23),
+    (0x020BA, 0x020CF, 57), (0x02150, 0x0218F, 57), (0x02C00, 0x02C5F, 28), (0x02C60, 0x02C7B, 57),
+    (0x02C7C, 0x02C7C, 58), (0x02C7D, 0x02C7D, 59), (0x02C7E, 0x02C7F, 57), (0x02C80, 0x02CFF, 11),
+    (0x02D00, 0x02D2D, 27), (0x02D30, 0x02D7F, 79), (0x02D80, 0x02DDF, 25), (0x02DE0, 0x02DFF, 22),
+    (0x02E00, 0x02E7F, 57), (0x02E80, 0x02FDF, 86), (0x02FF0, 0x031FF, 86), (0x03300, 0x09FFF, 86),
+    (0x0A4D0, 0x0A4FF, 60), (0x0A500, 0x0A63F, 81), (0x0A640, 0x0A69F, 22), (0x0A6A0, 0x0A6FF, 4),
+    (0x0A720, 0x0A76F, 57), (0x0A770, 0x0A770, 59), (0x0A771, 0x0A7F0, 57), (0x0A7F1, 0x0A7F1, 59),
+    (0x0A7F2, 0x0A7F7, 57), (0x0A7F8, 0x0A7F9, 59), (0x0A7FA, 0x0A7FF, 57), (0x0A800, 0x0A82F, 84),
+    (0x0A880, 0x0A8DF, 72), (0x0A8E0, 0x0A8FF, 23), (0x0A900, 0x0A92F, 43), (0x0A960, 0x0A97F, 86),
+    (0x0A9E0, 0x0A9FF, 64), (0x0AA60, 0x0AA7F, 64), (0x0AA80, 0x0AADF, 77), (0x0AB00, 0x0AB2F, 25),
+    (0x0AB30, 0x0AB5B, 57), (0x0AB5C, 0x0AB5F, 59), (0x0AB60, 0x0AB68, 57), (0x0AB69, 0x0AB69, 59),
+    (0x0AB6A, 0x0AB6F, 57), (0x0AB70, 0x0ABBF, 10), (0x0AC00, 0x0D7FF, 86), (0x0F900, 0x0FAFF, 86),
+    (0x0FB00, 0x0FB06, 57), (0x0FB13, 0x0FB17, 2), (0x0FB1D, 0x0FB4F, 42), (0x0FB50, 0x0FDFF, 1),
+    (0x0FE10, 0x0FE1F, 86), (0x0FE30, 0x0FE4F, 86), (0x0FE70, 0x0FEFF, 1), (0x0FF00, 0x0FFEF, 86),
+    (0x102A0, 0x102DF, 9), (0x10330, 0x1034F, 29), (0x10400, 0x1044F, 24), (0x10450, 0x1047F, 73),
+    (0x10480, 0x104AF, 70), (0x104B0, 0x104FF, 69), (0x10780, 0x107BF, 59), (0x10800, 0x1083F, 12),
+    (0x10B00, 0x10B3F, 3), (0x10C00, 0x10C4F, 68), (0x10D00, 0x10D3F, 71), (0x10EC0, 0x10EFF, 1),
+    (0x11100, 0x1114F, 7), (0x11660, 0x1167F, 63), (0x116D0, 0x116FF, 64), (0x11AB0, 0x11ABF, 8),
+    (0x11B00, 0x11B5F, 23), (0x11DF0, 0x11DFF, 5), (0x11FB0, 0x11FBF, 60), (0x11FC0, 0x11FFF, 76),
+    (0x16E40, 0x16E9F, 62), (0x1AFF0, 0x1B16F, 86), (0x1D300, 0x1D35F, 86), (0x1D400, 0x1D7FF, 57),
+    (0x1DF00, 0x1DFCC, 57), (0x1DFCD, 0x1DFFF, 59), (0x1E000, 0x1E02F, 28), (0x1E030, 0x1E08F, 22),
+    (0x1E7E0, 0x1E7FF, 25), (0x1E900, 0x1E95F, 0), (0x1EE00, 0x1EEFF, 1), (0x20000, 0x2A6DF, 86),
+    (0x2A700, 0x2EE5D, 86), (0x2F800, 0x2FA1F, 86), (0x30000, 0x3134A, 86), (0x31350, 0x33479, 86),
+];
+
+// The `cmap` subtable formats FreeType reads (`tt_cmap_classes`); and the one ttf-parser does not.
+const CMAP_FORMATS: [u16; 9] = [0, 2, 4, 6, 8, 10, 12, 13, 14];
+const CMAP_MIXED: u16 = 8;
+// Platforms and encodings.
+const PLATFORM_UNICODE: u16 = 0;
+const PLATFORM_ISO: u16 = 2;
+const PLATFORM_WINDOWS: u16 = 3;
+const UNICODE_32: u16 = 4;
+const WINDOWS_UNICODE: u16 = 1;
+const WINDOWS_UCS_4: u16 = 10;
+
+/// The auto-hinter's filing of a face's glyphs.
+#[derive(Debug)]
+pub(super) struct Coverage {
+    /// The style a character files each glyph under (by the face's Unicode charmap), `None` for
+    /// one no character files; empty where the face has no Unicode charmap this can read.
+    characters: Vec<Option<u8>>,
+    /// The glyphs no character files that the closures file under a Latin style for certain,
+    /// found when first asked.
+    closures: OnceLock<Vec<bool>>,
+}
+
+impl Coverage {
+    /// The filing of `face`'s glyphs by their characters; the closures' wait for [`Self::latin`].
+    pub(super) fn new(face: &Face<'_>) -> Self {
+        let count = face.number_of_glyphs();
+        let cmap = face.raw_face().table(Tag::from_bytes(b"cmap"));
+        Self {
+            characters: cmap
+                .and_then(|cmap| characters(cmap, count))
+                .unwrap_or_default(),
+            closures: OnceLock::new(),
+        }
+    }
+
+    /// Whether the auto-hinter files `glyph` under a style of the Latin writing system for
+    /// certain; `gsub` is the face's `GSUB` table.
+    pub(super) fn latin(&self, glyph: u16, gsub: Option<&[u8]>) -> bool {
+        match self.characters.get(usize::from(glyph)) {
+            None => false,
+            Some(Some(style)) => latin_style(*style),
+            Some(None) => {
+                let closures = self
+                    .closures
+                    .get_or_init(|| closures(&self.characters, gsub));
+                closures.get(usize::from(glyph)) == Some(&true)
+            }
+        }
+    }
+}
+
+/// Whether the auto-hinter hints `style` as Latin, moving no point sideways in light mode.
+fn latin_style(style: u8) -> bool {
+    style < NOT_LATIN_FROM && style != DUMMY_STYLE
+}
+
+/// The style a character files each of a face's `count` glyphs under, through the Unicode
+/// charmap of its `cmap` table `data` that FreeType chooses (`find_unicode_charmap`: from the
+/// last subtable back, the first of UCS-4, else the first of any Unicode encoding); `None`
+/// where the face has none or it does not read, or a subtable FreeType might take does not
+/// read.
+///
+/// As FreeType does (`af_face_globals_compute_style_coverage`), only the characters of the
+/// scripts' ranges are looked up, each through the charmap (`FT_Get_Char_Index` and
+/// `FT_Get_Next_Char`, which give a glyph only where it is not glyph 0): [`RANGES`]' 129,509
+/// characters, whatever the charmap's own ranges hold.
+fn characters(data: &[u8], count: u16) -> Option<Vec<Option<u8>>> {
+    let records = u16_at(data, 2)?;
+    let mut unicode = Vec::new();
+    for index in 0..records {
+        let at = usize::from(index).checked_mul(8)?.checked_add(4)?;
+        if at.checked_add(8)? > data.len() {
+            break;
+        }
+        let platform = u16_at(data, at)?;
+        let encoding = u16_at(data, at.checked_add(2)?)?;
+        let offset = usize::try_from(u32_at(data, at.checked_add(4)?)?).ok()?;
+        if offset == 0 || offset > data.len().checked_sub(2)? {
+            continue;
+        }
+        let format = u16_at(data, offset)?;
+        let is_unicode = match platform {
+            PLATFORM_UNICODE | PLATFORM_ISO => true,
+            PLATFORM_WINDOWS => encoding == WINDOWS_UNICODE || encoding == WINDOWS_UCS_4,
+            _ => false,
+        };
+        if is_unicode && CMAP_FORMATS.contains(&format) {
+            let ucs_4 = (platform == PLATFORM_WINDOWS && encoding == WINDOWS_UCS_4)
+                || (platform == PLATFORM_UNICODE && encoding == UNICODE_32);
+            unicode.push((index, ucs_4, format));
+        }
+    }
+    let &(index, _, format) = unicode
+        .iter()
+        .rev()
+        .find(|&&(_, ucs_4, _)| ucs_4)
+        .or_else(|| unicode.last())?;
+    if format == CMAP_MIXED {
+        return None;
+    }
+    let subtable = cmap::Table::parse(data)?.subtables.get(index)?;
+    let mut styles = vec![None; usize::from(count)];
+    for &(first, last, style) in &RANGES {
+        for c in first..=last {
+            let Some(glyph) = subtable.glyph_index(c) else {
+                continue;
+            };
+            // glyph 0 is no glyph, and one past the face's none of its
+            if glyph.0 == 0 {
+                continue;
+            }
+            if let Some(slot) = styles.get_mut(usize::from(glyph.0)) {
+                let earliest = slot.map_or(style, |filed: u8| filed.min(style));
+                *slot = Some(earliest);
+            }
+        }
+    }
+    Some(styles)
+}
+
+/// The glyphs no character files that the auto-hinter files under a Latin style for certain:
+/// those the bounds of each pass's closure show to be first taken by a Latin style, the passes
+/// in the auto-hinter's order. A glyph a pass reaches at most but not for certain may be taken
+/// there, or later; it counts for certain only where every style that may take it is Latin.
+fn closures(characters: &[Option<u8>], gsub: Option<&[u8]>) -> Vec<bool> {
+    let count = characters.len();
+    let refused = vec![false; count];
+    let Some(gsub) = gsub.and_then(|data| Gsub::parse(data, u16::try_from(count).ok()?)) else {
+        return refused;
+    };
+    filed_by_closures(characters, &gsub).unwrap_or(refused)
+}
+
+/// Where a glyph no character files stands in the passes that come after the characters'.
+#[derive(Clone, Copy, Debug, Default)]
+struct Unfiled {
+    /// A pass has taken it for certain, if no pass before it has.
+    taken: bool,
+    /// A pass before may have taken it.
+    maybe_taken: bool,
+    /// A style not of the Latin system may have taken it.
+    maybe_not_latin: bool,
+}
+
+/// [`closures`] for a `GSUB` that reads; `None` where a pass's lookups do not.
+fn filed_by_closures(characters: &[Option<u8>], gsub: &Gsub<'_>) -> Option<Vec<bool>> {
+    // what each feature's style may take, at most: all it may output
+    let mut features = Vec::new();
+    for (style, &(tags, feature)) in STYLES.iter().enumerate() {
+        let Some(feature) = feature else {
+            continue;
+        };
+        let lookups = gsub.lookups(tags, Some(feature))?;
+        if !lookups.is_empty() {
+            features.push((style, gsub.outputs_at_most(&lookups)));
+        }
+    }
+    let mut glyphs: Vec<Option<Unfiled>> = characters
+        .iter()
+        .enumerate()
+        .map(|(glyph, filed)| {
+            filed.is_none().then(|| Unfiled {
+                maybe_taken: features
+                    .iter()
+                    .any(|(_, outputs)| outputs.get(glyph) == Some(&true)),
+                ..Unfiled::default()
+            })
+        })
+        .collect();
+
+    // the default coverage of each script in order, then the default script's again
+    let mut default_seeds = None;
+    for (style, &(tags, feature)) in STYLES.iter().enumerate() {
+        let style = u8::try_from(style).ok()?;
+        if feature.is_some() {
+            continue;
+        }
+        let lookups = gsub.lookups(tags, None)?;
+        if lookups.is_empty() && style != DEFAULT_STYLE {
+            continue;
+        }
+        let filed: Vec<bool> = characters.iter().map(|&c| c == Some(style)).collect();
+        // a feature's style before this one may have taken a glyph of its characters
+        let least_seed: Vec<bool> = filed
+            .iter()
+            .enumerate()
+            .map(|(glyph, &filed)| {
+                filed
+                    && !features.iter().any(|(feature, outputs)| {
+                        *feature < usize::from(style) && outputs.get(glyph) != Some(&false)
+                    })
+            })
+            .collect();
+        if lookups.is_empty() {
+            default_seeds = Some((least_seed, filed));
+            continue;
+        }
+        let least = gsub.reached_at_least(&lookups, &least_seed);
+        let most = gsub.reached_at_most(&lookups, &filed);
+        if style == DEFAULT_STYLE {
+            let least_seed = least_seed
+                .iter()
+                .zip(&least)
+                .zip(&glyphs)
+                .map(|((&seed, &reached), glyph)| {
+                    seed || (reached
+                        && glyph.is_some_and(|glyph| !glyph.taken && !glyph.maybe_taken))
+                })
+                .collect();
+            let most_seed = filed.iter().zip(&most).map(|(&a, &b)| a || b).collect();
+            default_seeds = Some((least_seed, most_seed));
+        }
+        pass(&mut glyphs, &least, &most, latin_style(style));
+    }
+
+    let (least_seed, most_seed) = default_seeds?;
+    let lookups = gsub.lookups(&[*b"latn", DFLT], None)?;
+    if !lookups.is_empty() {
+        let least = gsub.reached_at_least(&lookups, &least_seed);
+        let most = gsub.reached_at_most(&lookups, &most_seed);
+        pass(&mut glyphs, &least, &most, true);
+    }
+    // the rest fall back to CJK
+    Some(
+        glyphs
+            .iter()
+            .map(|glyph| glyph.is_some_and(|glyph| glyph.taken && !glyph.maybe_not_latin))
+            .collect(),
+    )
+}
+
+/// One pass of a style, Latin's or not, over the glyphs no character files: one in `least`
+/// taken for certain unless a pass before took it, one in `most` alone perhaps.
+fn pass(glyphs: &mut [Option<Unfiled>], least: &[bool], most: &[bool], latin: bool) {
+    for ((glyph, &least), &most) in glyphs.iter_mut().zip(least).zip(most) {
+        let Some(glyph) = glyph.as_mut() else {
+            continue;
+        };
+        if glyph.taken || !most {
+            continue;
+        }
+        glyph.maybe_not_latin |= !latin;
+        if least {
+            glyph.taken = true;
+        } else {
+            glyph.maybe_taken = true;
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    reason = "a test fails by panicking"
+)]
+mod tests {
+    use super::super::gsub::build::{chained, gsub, lookup, single};
+    use super::*;
+
+    /// The style of character `c`: the first whose script's ranges hold it.
+    fn character_style(c: u32) -> Option<u8> {
+        let at = RANGES.partition_point(|&(_, last, _)| last < c);
+        match RANGES.get(at) {
+            Some(&(first, _, style)) if first <= c => Some(style),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn a_character_s_style_is_the_first_whose_script_holds_it() {
+        for (c, style) in [
+            ('A', Some(57)),
+            ('\u{AA}', Some(59)),
+            ('α', Some(39)),
+            ('Ж', Some(22)),
+            ('\u{B05}', Some(83)),
+            ('中', Some(86)),
+            ('→', None),
+            ('≥', None),
+            ('─', None),
+            ('\u{33479}', Some(86)),
+            ('\u{3347A}', None),
+            ('\u{10FFFF}', None),
+        ] {
+            assert_eq!(character_style(u32::from(c)), style, "{c:?}");
+        }
+        assert!(latin_style(57) && latin_style(59) && latin_style(81));
+        assert!(!latin_style(66) && !latin_style(82) && !latin_style(86));
+    }
+
+    #[test]
+    fn the_charmap_files_fira_mono_s_glyphs_by_their_characters() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/fonts/FiraMono-Medium.ttf");
+        let data = std::fs::read(path).expect("the fixture face");
+        let face = Face::parse(&data, 0).unwrap();
+        let cmap = face.raw_face().table(Tag::from_bytes(b"cmap")).unwrap();
+        let characters = characters(cmap, face.number_of_glyphs()).unwrap();
+        assert_eq!(characters.len(), 1485);
+        let glyph = |c: char| usize::from(face.glyph_index(c).unwrap().0);
+        assert_eq!(characters[glyph('A')], Some(57));
+        assert_eq!(characters[glyph('ж')], Some(22));
+        assert_eq!(characters[glyph('→')], None);
+        assert_eq!(characters[0], None);
+        let coverage = Coverage::new(&face);
+        let gsub = face.raw_face().table(Tag::from_bytes(b"GSUB"));
+        let latin = |c: char| {
+            face.glyph_index(c)
+                .map(|glyph| coverage.latin(glyph.0, gsub))
+        };
+        assert_eq!(latin('A'), Some(true));
+        assert_eq!(latin('→'), Some(false));
+        assert!(!coverage.latin(0, gsub));
+        assert!(!coverage.latin(1485, gsub));
+    }
+
+    /// Only the scripts' characters are looked up, 129,509 of them, however many the charmap
+    /// maps: a format-12 group of every 32-bit code point, from glyph 1 up, files glyph `c + 1`
+    /// under the style of character `c` and is read at once; glyph 0 is no glyph.
+    #[test]
+    fn only_the_scripts_characters_are_looked_up() {
+        let characters_in_ranges: u32 = RANGES
+            .iter()
+            .map(|&(first, last, _)| last - first + 1)
+            .sum();
+        assert_eq!(characters_in_ranges, 129_509);
+        let mut cmap = super::super::gsub::build::words(&[0, 1, 3, 10, 0, 12, 12, 0, 0, 28]);
+        cmap.extend([0, 0, 0, 0, 0, 0, 0, 1]);
+        cmap.extend([0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 1]);
+        let start = std::time::Instant::now();
+        let filed = characters(&cmap, 200).unwrap();
+        println!("a cmap of every code point read in {:?}", start.elapsed());
+        assert_eq!(filed[0x21], Some(57));
+        assert_eq!(filed[0xAB], Some(59));
+        assert_eq!(filed[0x20], None);
+        assert_eq!(filed[0], None);
+        // character 0xFFFF maps glyph 0x10000, past a 16-bit glyph id
+        let wide = characters(&cmap, u16::MAX).unwrap();
+        assert_eq!(wide.len(), usize::from(u16::MAX));
+    }
+
+    /// A character mapped to glyph 0 files nothing, as FreeType takes glyph 0 for no glyph: a
+    /// format-4 segment of `A` to `C` whose delta maps `A` to glyph 0.
+    #[test]
+    fn a_character_of_glyph_zero_files_nothing() {
+        // segments A..C (delta 0xFFBF: A -> 0, B -> 1, C -> 2) and the closing 0xFFFF
+        let format_4 = [
+            4, 32, 0, 4, 4, 1, 0, 0x43, 0xFFFF, 0, 0x41, 0xFFFF, 0xFFBF, 1, 0, 0,
+        ];
+        let mut cmap = super::super::gsub::build::words(&[0, 1, 3, 1, 0, 12]);
+        cmap.extend(super::super::gsub::build::words(&format_4));
+        let filed = characters(&cmap, 3).unwrap();
+        assert_eq!(filed, [None, Some(57), Some(57)]);
+    }
+
+    /// Glyphs 1 and 11 of Latin characters, 3 of a CJK one; under `latn`, 1 to 2 and 7, 1 to 6
+    /// in a context; under `hani`, 3 to 4, 6 and 7; under `DFLT`, 11 to 10.
+    fn table() -> Vec<u8> {
+        gsub(
+            &[(*b"DFLT", &[2]), (*b"hani", &[1]), (*b"latn", &[0])],
+            &[
+                (*b"liga", &[0, 1, 2]),
+                (*b"ccmp", &[3, 6, 7]),
+                (*b"locl", &[5]),
+            ],
+            &[
+                lookup(1, &[single(&[(1, 2)])]),
+                lookup(6, &[chained(&[1], 4)]),
+                lookup(1, &[single(&[(1, 7)])]),
+                lookup(1, &[single(&[(3, 4)])]),
+                lookup(1, &[single(&[(1, 6)])]),
+                lookup(1, &[single(&[(11, 10)])]),
+                lookup(1, &[single(&[(3, 6)])]),
+                lookup(1, &[single(&[(3, 7)])]),
+            ],
+        )
+    }
+
+    fn filed(characters: &[Option<u8>], table: Option<&[u8]>) -> Vec<usize> {
+        closures(characters, table)
+            .iter()
+            .enumerate()
+            .filter_map(|(glyph, &latin)| latin.then_some(glyph))
+            .collect()
+    }
+
+    #[test]
+    fn the_closures_file_a_glyph_as_latin_where_a_latin_style_takes_it_first_for_certain() {
+        let mut characters = vec![None; 12];
+        characters[1] = Some(57);
+        characters[11] = Some(57);
+        characters[3] = Some(86);
+        let table = table();
+        // 2 and 7 Latin's for certain, 10 the default script's; 4 CJK's; 6, reached by Latin's
+        // only in a context, CJK's for certain; 5 reached by none, the fallback's
+        assert_eq!(filed(&characters, Some(&table)), [2, 7, 10]);
+        assert_eq!(filed(&characters, None), [0_usize; 0]);
+        assert_eq!(filed(&characters, Some(&table[..20])), [0_usize; 0]);
+    }
+
+    #[test]
+    fn a_glyph_a_feature_s_style_may_take_first_seeds_nothing_for_certain() {
+        // Cyrillic small capitals (style 18, before Latin's 57) output glyph 1: Latin's closure
+        // then reaches 2 and 7 at most, the default script's too, and only 10 stays certain
+        let mut characters = vec![None; 12];
+        characters[1] = Some(57);
+        characters[11] = Some(57);
+        characters[9] = Some(22);
+        let table = gsub(
+            &[(*b"DFLT", &[2]), (*b"cyrl", &[3]), (*b"latn", &[0])],
+            &[
+                (*b"liga", &[0]),
+                (*b"ccmp", &[]),
+                (*b"locl", &[1]),
+                (*b"smcp", &[2]),
+            ],
+            &[
+                lookup(1, &[single(&[(1, 2)])]),
+                lookup(1, &[single(&[(11, 10)])]),
+                lookup(1, &[single(&[(9, 1)])]),
+            ],
+        );
+        assert_eq!(filed(&characters, Some(&table)), [10]);
+    }
+}

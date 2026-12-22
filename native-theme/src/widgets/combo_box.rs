@@ -121,6 +121,15 @@ pub struct ComboBoxWidget {
     /// line within it. `None` where no source states it: at the line's inner
     /// edge, where a plain combo box's arrow area ends.
     pub edit_arrow_inset: Option<f32>,
+    /// The height of an editable combo box's field, its line within it, in
+    /// logical pixels: the whole widget, the field's line and padding the
+    /// text field's, its text's box centred in it as
+    /// [`InputWidget::text_box_height`](crate::widgets::InputWidget::text_box_height)
+    /// says. It is not the text field's own height, nor a plain combo box's
+    /// field's, which its line, its padding round the label's line and its
+    /// least height give. `None` where no source states it: as high as the
+    /// text field.
+    pub edit_height: Option<f32>,
     /// The opacity of the whole disabled combo box drawn as one group;
     /// `None` where no source states it.
     pub disabled_opacity: Option<f32>,
@@ -195,6 +204,7 @@ impl ComboBoxWidget {
             arrow_area_width,
             text_end_room: None,
             edit_arrow_inset: None,
+            edit_height: None,
             disabled_opacity,
             row_padding: None,
             max_rows: None,

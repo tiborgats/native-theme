@@ -3025,9 +3025,9 @@
         "stroke": "none",
         "shadows": "none",
         "padding": {
-          "top": 4.0,
+          "top": 6.0,
           "right": 8.0,
-          "bottom": 4.0,
+          "bottom": 6.0,
           "left": 8.0
         },
         "min_size": [
@@ -5271,6 +5271,7 @@
     "arrow_area_width": 20.0,
     "text_end_room": 30.0,
     "edit_arrow_inset": 2.0,
+    "edit_height": 32.0,
     "disabled_opacity": 1.0,
     "row_padding": {
       "top": 6.0,

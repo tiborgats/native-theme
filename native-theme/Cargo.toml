@@ -62,6 +62,9 @@ svg-rasterize = ["dep:resvg"]
 # `fonts::system_face`: the platform's own typeface for a family, from the
 # system font database; on macOS the system UI font's file through Core Text.
 system-fonts = ["dep:fontdb", "dep:objc2-core-text", "dep:objc2-core-foundation", "dep:ttf-parser"]
+# `fonts::qt_bounding_width`: the width Qt's `QFontMetrics::boundingRect`
+# gives a shaped text, from the face's own tables through ttf-parser.
+text-width = ["dep:ttf-parser"]
 # The platform icon sets: freedesktop icon themes (Linux), SF Symbols (macOS),
 # Segoe Fluent Icons and stock icons (Windows); also enables `material-icons`.
 system-icons = [
@@ -84,6 +87,10 @@ fontdb = { version = "0.23", optional = true, default-features = false, features
 resvg = { version = "0.50.0", optional = true, default-features = false }
 serde = { workspace = true, optional = true }
 toml = { workspace = true, optional = true }
+# The KDE reader's font style names, a face's `name` and `fvar` tables
+# (`fonts::face_by_style_name`, Linux), and `text-width`'s reading of a face,
+# varied faces included; already in the tree through fontdb.
+ttf-parser = { version = "0.25", optional = true, default-features = false, features = ["std", "variable-fonts"] }
 unicase = "2.9"
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -146,9 +153,6 @@ png = { version = "0.18.1", optional = true, default-features = false }
 # other reader awaits one.
 pollster = { version = "1.0", optional = true }
 zbus = { version = "5.19.0", optional = true, default-features = false }
-# The KDE reader's font style names: a face's `name` and `fvar` tables
-# (`fonts::face_by_style_name`); already in the tree through fontdb.
-ttf-parser = { version = "0.25", optional = true, default-features = false, features = ["std"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { version = "0.62.2", optional = true, default-features = false, features = [
@@ -186,3 +190,9 @@ harness = false
 [[test]]
 name = "icon_sources"
 required-features = ["toml"]
+
+# K251's replays: Qt's measured widths against `fonts::qt_bounding_width` in
+# the system's Noto Sans and the repository's Fira Mono.
+[[test]]
+name = "text_width"
+required-features = ["text-width", "system-fonts"]

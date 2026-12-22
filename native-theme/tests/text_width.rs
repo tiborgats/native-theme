@@ -1,0 +1,473 @@
+//! The replays of K251's measurement: `fonts::qt_bounding_width` against the widths Qt 6.12.1
+//! gave
+//! - 1198 strings in Noto Sans Regular and Bold at 12, 13 and 18 px at scale 1
+//!   (`tests/fixtures/qt-bounding-width.txt`), in the system's face where it is the measured
+//!   release (the fixture's header names each face's `head` revision and checksum), and
+//!   otherwise skipped with a line that starts [`SKIPPED`];
+//! - 2778 strings in the repository's Fira Mono Medium, many of composite glyphs and combining
+//!   marks, 818 of characters FreeType's auto-hinter does not hint as Latin, at 11, 13 and 18 px
+//!   at scales 1, 1.25 and 2 (`tests/fixtures/qt-bounding-width-fira.txt`), which need no
+//!   system font;
+//!
+//! and the auto-hinter's filing of each glyph of those faces as FreeType 2.15.0 gives it
+//! (`tests/fixtures/autofit-*.txt`): at scale 1 a glyph it does not hint as Latin is refused.
+//!
+//! The glyphs and their advances are Qt's shaper's, kept in the fixtures, so no shaper runs
+//! here.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    reason = "a test fails by panicking"
+)]
+
+use native_theme::FontStyle;
+use native_theme::fonts::{ShapedGlyph, SystemFace, TextWidthFace, qt_bounding_width, system_face};
+
+/// The start of the line a Noto Sans replay prints where it skips, which
+/// `scripts/check_release.sh` fails on.
+const SKIPPED: &str = "K251 replay skipped:";
+
+/// The pixel sizes of the Noto Sans fixture's three width columns: 9, 10 and 13.5 pt at 96 dpi.
+const NOTO_SIZES: [f32; 3] = [12.0, 13.0, 18.0];
+
+/// The scales and pixel sizes of the Fira Mono fixture's nine width columns, in their order.
+const FIRA_COLUMNS: [(f32, f32); 9] = [
+    (1.0, 11.0),
+    (1.0, 13.0),
+    (1.0, 18.0),
+    (1.25, 11.0),
+    (1.25, 13.0),
+    (1.25, 18.0),
+    (2.0, 11.0),
+    (2.0, 13.0),
+    (2.0, 18.0),
+];
+
+/// One row of a fixture: its first fields, Qt's widths at its columns, the shaped glyphs and
+/// the text.
+struct Row {
+    fields: Vec<String>,
+    widths: Vec<u32>,
+    glyphs: Vec<ShapedGlyph>,
+    text: String,
+}
+
+/// The rows of `fixture` whose lines hold `labels` fields, then `widths` widths, the glyphs and
+/// the text.
+fn rows(fixture: &str, labels: usize, widths: usize) -> Vec<Row> {
+    fixture
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .map(|line| {
+            let fields: Vec<&str> = line.splitn(labels + widths + 2, '\t').collect();
+            assert_eq!(fields.len(), labels + widths + 2, "{line:?}");
+            let glyphs = fields[labels + widths]
+                .split(' ')
+                .map(|glyph| {
+                    let parts: Vec<i32> = glyph
+                        .split(',')
+                        .map(|part| part.parse().expect("a number"))
+                        .collect();
+                    assert_eq!(parts.len(), 3, "{glyph:?}");
+                    ShapedGlyph {
+                        glyph_id: u16::try_from(parts[0]).expect("a glyph id"),
+                        x_advance: parts[1],
+                        x_offset: parts[2],
+                    }
+                })
+                .collect();
+            Row {
+                fields: fields[..labels].iter().map(|&f| f.to_owned()).collect(),
+                widths: fields[labels..labels + widths]
+                    .iter()
+                    .map(|field| field.parse().expect("a width"))
+                    .collect(),
+                glyphs,
+                text: fields[labels + widths + 1].to_owned(),
+            }
+        })
+        .collect()
+}
+
+const NOTO: &str = include_str!("fixtures/qt-bounding-width.txt");
+const FIRA: &str = include_str!("fixtures/qt-bounding-width-fira.txt");
+
+/// The `head` revision and checksum (`fontRevision`, `checkSumAdjustment`) the Noto Sans
+/// fixture's header gives the face of `weight`.
+fn measured_head(weight: &str) -> (u32, u32) {
+    let line = NOTO
+        .lines()
+        .find(|line| line.starts_with(&format!("# face\t{weight}\t")))
+        .expect("the face's line in the header");
+    let hex = |name: &str| {
+        let field = line
+            .split('\t')
+            .find_map(|field| field.strip_prefix(name))
+            .expect("the field");
+        u32::from_str_radix(field.trim_start_matches(" 0x"), 16).expect("a hexadecimal number")
+    };
+    (hex("fontRevision"), hex("checkSumAdjustment"))
+}
+
+/// The system's Noto Sans of `weight` (`"regular"` or `"bold"`), where it is the measured
+/// face: of the weight asked, and of the `head` revision and checksum the fixture records.
+fn noto_sans(weight: &str) -> Option<SystemFace> {
+    let asked = match weight {
+        "regular" => 400,
+        "bold" => 700,
+        other => panic!("a weight the fixture does not use: {other}"),
+    };
+    let Some(system) = system_face("Noto Sans", asked, FontStyle::Normal) else {
+        println!("{SKIPPED} no Noto Sans");
+        return None;
+    };
+    let face = ttf_parser::Face::parse(&system.data, system.index).expect("the system face");
+    let head = face
+        .raw_face()
+        .table(ttf_parser::Tag::from_bytes(b"head"))
+        .expect("a head table");
+    let number = |at: usize| u32::from_be_bytes(head[at..at + 4].try_into().expect("4 bytes"));
+    let found = (number(4), number(8));
+    let measured = measured_head(weight);
+    if found == measured && system.weight == asked {
+        Some(system)
+    } else {
+        println!(
+            "{SKIPPED} the system's Noto Sans for {weight} (weight {}) has fontRevision \
+             {:#010x} and checkSumAdjustment {:#010x}, not the measured {:#010x} and {:#010x}",
+            system.weight, found.0, found.1, measured.0, measured.1
+        );
+        None
+    }
+}
+
+/// K250's six texts at 10 pt (13 px) in Noto Sans Regular: 8, 29, 62, 156, 30 and 24 px, as
+/// Qt measured them, both in the fixture and from the face.
+#[test]
+fn kde_s_six_texts_are_as_wide_as_qt_measures_them() {
+    let six = [
+        ("H", 8),
+        ("Echo", 29),
+        ("Wide item", 62),
+        ("A longer item, number 12", 156),
+        ("Wolf", 30),
+        ("jiffy", 24),
+    ];
+    let rows = rows(NOTO, 1, 3);
+    let face = noto_sans("regular");
+    for (text, qt) in six {
+        let row = rows
+            .iter()
+            .find(|row| row.fields[0] == "regular" && row.text == text)
+            .expect("the text's row");
+        assert_eq!(row.widths[1], qt, "{text:?} in the fixture");
+        if let Some(face) = &face {
+            let width = qt_bounding_width(&face.data, face.index, 13.0, 1.0, row.glyphs.clone());
+            assert_eq!(width, Some(qt), "{text:?}");
+        }
+    }
+}
+
+/// The cost of one call at a scale of 1, printed: "A longer item, number 12" in the system's
+/// Noto Sans Regular at 13 px, 1000 times in a kept [`TextWidthFace`] (the first call, which
+/// files the face's glyphs by their characters, apart), and 20 times through
+/// `qt_bounding_width`, which reads the face anew each time; then a glyph no character maps,
+/// which the closures file, the same ways.
+#[test]
+fn the_cost_of_a_call_at_scale_one() {
+    let Some(face) = noto_sans("regular") else {
+        return;
+    };
+    let rows = rows(NOTO, 1, 3);
+    let row = rows
+        .iter()
+        .find(|row| row.fields[0] == "regular" && row.text == "A longer item, number 12")
+        .expect("the text's row");
+    let unmapped = unmapped_latin_glyph(
+        &face.data,
+        face.index,
+        include_str!("fixtures/autofit-noto-sans-regular.txt"),
+    );
+    let alone = qt_bounding_width(&face.data, face.index, 13.0, 1.0, [unmapped]);
+    assert!(alone.is_some());
+    for (label, glyphs, width) in [
+        ("the text", row.glyphs.clone(), Some(156)),
+        ("the unmapped glyph", vec![unmapped], alone),
+    ] {
+        let start = std::time::Instant::now();
+        let kept = TextWidthFace::new(&face.data[..], face.index).expect("a face");
+        assert_eq!(kept.qt_bounding_width(13.0, 1.0, glyphs.clone()), width);
+        let first = start.elapsed();
+        let start = std::time::Instant::now();
+        for _ in 0..1000 {
+            assert_eq!(kept.qt_bounding_width(13.0, 1.0, glyphs.clone()), width);
+        }
+        let kept_call = start.elapsed() / 1000;
+        let start = std::time::Instant::now();
+        for _ in 0..20 {
+            let anew = qt_bounding_width(&face.data, face.index, 13.0, 1.0, glyphs.clone());
+            assert_eq!(anew, width);
+        }
+        println!(
+            "K251 cost of {label}: a kept face's first call {first:?}, then {kept_call:?} a \
+             call; qt_bounding_width {:?} a call",
+            start.elapsed() / 20
+        );
+    }
+}
+
+/// The first glyph of `face` with an advance that no character of its charmap maps and that
+/// the auto-hinter files under a Latin style (`styles`, FreeType's own filing).
+fn unmapped_latin_glyph(face: &[u8], index: u32, styles: &str) -> ShapedGlyph {
+    let parsed = ttf_parser::Face::parse(face, index).expect("the face");
+    let mut mapped = vec![false; usize::from(parsed.number_of_glyphs())];
+    for subtable in parsed.tables().cmap.expect("a cmap").subtables {
+        subtable.codepoints(|c| {
+            if let Some(glyph) = subtable.glyph_index(c) {
+                mapped[usize::from(glyph.0)] = true;
+            }
+        });
+    }
+    let styles = self::styles(styles);
+    (1..parsed.number_of_glyphs())
+        .find_map(|glyph_id| {
+            let advance = parsed.glyph_hor_advance(ttf_parser::GlyphId(glyph_id))?;
+            (advance != 0
+                && !mapped[usize::from(glyph_id)]
+                && hinted_as_latin(styles[usize::from(glyph_id)]))
+            .then_some(ShapedGlyph {
+                glyph_id,
+                x_advance: i32::from(advance),
+                x_offset: 0,
+            })
+        })
+        .expect("a glyph no character maps")
+}
+
+/// Every row of the Noto Sans fixture at each of its three sizes, as Qt measured it.
+#[test]
+fn every_measured_noto_sans_string_is_as_wide_as_qt_measures_it() {
+    let rows = rows(NOTO, 1, 3);
+    assert_eq!(rows.len(), 2396);
+    for weight in ["regular", "bold"] {
+        let Some(face) = noto_sans(weight) else {
+            continue;
+        };
+        let kept = TextWidthFace::new(&face.data[..], face.index).expect("a face");
+        let mut misses = Vec::new();
+        let mut count = 0;
+        for row in rows.iter().filter(|row| row.fields[0] == weight) {
+            for (size, &qt) in NOTO_SIZES.iter().zip(&row.widths) {
+                count += 1;
+                let width = kept.qt_bounding_width(*size, 1.0, row.glyphs.clone());
+                if width != Some(qt) {
+                    misses.push(format!("{:?} at {size} px: {width:?}, Qt {qt}", row.text));
+                }
+            }
+        }
+        assert_eq!(count, 3594, "{weight}");
+        assert!(
+            misses.is_empty(),
+            "{weight}: {} of {count}: {misses:#?}",
+            misses.len()
+        );
+        println!("K251 replay: Noto Sans {weight}: {count} of {count} as Qt");
+    }
+}
+
+/// Every row of the Fira Mono fixture at each of its three scales and three sizes, as Qt
+/// measured it: its composites put together as FreeType does at each scale, its combining
+/// marks taking no room; at a scale of 1, a row holding a glyph FreeType's auto-hinter does not
+/// hint as Latin (`tests/fixtures/autofit-fira-mono.txt`) refused.
+#[test]
+fn every_measured_fira_mono_string_is_as_wide_as_qt_measures_it() {
+    let face = fira_mono();
+    let styles = styles(FIRA_STYLES);
+    let rows = rows(FIRA, 0, FIRA_COLUMNS.len());
+    assert_eq!(rows.len(), 2778);
+    let kept = TextWidthFace::new(&face[..], 0).expect("the face");
+    let mut misses = Vec::new();
+    let (mut count, mut refused) = (0, 0);
+    for row in &rows {
+        let not_latin = row.glyphs.iter().any(|glyph| {
+            glyph.x_advance != 0 && !hinted_as_latin(styles[usize::from(glyph.glyph_id)])
+        });
+        for (&(scale, size), &qt) in FIRA_COLUMNS.iter().zip(&row.widths) {
+            count += 1;
+            #[allow(clippy::float_cmp, reason = "the fixture's scales are exact")]
+            let expected = if not_latin && scale == 1.0 {
+                refused += 1;
+                None
+            } else {
+                Some(qt)
+            };
+            let width = kept.qt_bounding_width(size, scale, row.glyphs.clone());
+            if width != expected {
+                misses.push(format!(
+                    "{:?} at {size} px, scale {scale}: {width:?}, expected {expected:?}, Qt {qt}",
+                    row.text
+                ));
+            }
+        }
+    }
+    assert_eq!((count, refused), (25_002, 2_337));
+    assert!(
+        misses.is_empty(),
+        "{} of {count}: {misses:#?}",
+        misses.len()
+    );
+    println!(
+        "K251 replay: Fira Mono: {} of {count} as Qt, {refused} refused at scale 1",
+        count - refused
+    );
+}
+
+/// Fira Mono's glyphs whose box Qt gives otherwise than the rule at a scale of 1
+/// (`tests/fixtures/qt-boxed-otherwise-fira.txt`: 49 simple glyphs and a composite at 11 px, 13
+/// at 13 px, 13 at 18 px), each alone at its size: refused.
+#[test]
+fn fira_mono_glyphs_qt_boxes_otherwise_at_scale_one_are_refused() {
+    let face = fira_mono();
+    let parsed = ttf_parser::Face::parse(&face, 0).expect("the face");
+    let mut counts = Vec::new();
+    for line in include_str!("fixtures/qt-boxed-otherwise-fira.txt")
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+    {
+        let (size, ids) = line.split_once('\t').expect("two fields");
+        let size: f32 = size.parse().expect("a size");
+        let ids: Vec<u16> = ids
+            .split(' ')
+            .map(|id| id.parse().expect("a glyph id"))
+            .collect();
+        for &glyph_id in &ids {
+            let advance = parsed
+                .glyph_hor_advance(ttf_parser::GlyphId(glyph_id))
+                .expect("an advance");
+            let glyph = ShapedGlyph {
+                glyph_id,
+                x_advance: i32::from(advance),
+                x_offset: 0,
+            };
+            let width = qt_bounding_width(&face, 0, size, 1.0, [glyph]);
+            assert_eq!(width, None, "glyph {glyph_id} at {size} px");
+        }
+        counts.push(ids.len());
+    }
+    assert_eq!(counts, [50, 13, 13]);
+}
+
+/// The repository's Fira Mono Medium.
+fn fira_mono() -> Vec<u8> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/fonts/FiraMono-Medium.ttf");
+    std::fs::read(path).expect("the fixture face")
+}
+
+const FIRA_STYLES: &str = include_str!("fixtures/autofit-fira-mono.txt");
+
+/// The first style of the auto-hinter not hinted as Latin, and the one of no script (the style
+/// fixtures' header).
+const NOT_LATIN_FROM: u16 = 82;
+const DUMMY_STYLE: u16 = 66;
+
+/// Whether the auto-hinter hints `style` as Latin.
+fn hinted_as_latin(style: u16) -> bool {
+    style < NOT_LATIN_FROM && style != DUMMY_STYLE
+}
+
+/// Each glyph's style in a fixture of the auto-hinter's styles, by glyph id.
+fn styles(fixture: &str) -> Vec<u16> {
+    fixture
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .enumerate()
+        .map(|(id, line)| {
+            let (glyph, style) = line.split_once('\t').expect("two fields");
+            assert_eq!(glyph.parse::<usize>().expect("a glyph id"), id, "{line:?}");
+            style.parse().expect("a style")
+        })
+        .collect()
+}
+
+/// At a scale of 1, each glyph of `face` with an advance alone at `size` px: a width where
+/// FreeType's auto-hinter files it under a style it hints as Latin (`styles`, FreeType's own
+/// filing), `None` where it does not. The counts of the glyphs of each kind.
+fn refuses_what_the_auto_hinter_hints_otherwise(
+    face: &[u8],
+    index: u32,
+    size: f32,
+    styles: &[u16],
+) -> (usize, usize) {
+    let parsed = ttf_parser::Face::parse(face, index).expect("the face");
+    assert_eq!(usize::from(parsed.number_of_glyphs()), styles.len());
+    let kept = TextWidthFace::new(face, index).expect("the face");
+    let (mut latin, mut other, mut misses) = (0, 0, Vec::new());
+    for (id, &style) in styles.iter().enumerate().skip(1) {
+        let glyph_id = u16::try_from(id).expect("a glyph id");
+        let advance = parsed
+            .glyph_hor_advance(ttf_parser::GlyphId(glyph_id))
+            .expect("an advance");
+        if advance == 0 {
+            continue;
+        }
+        let glyph = ShapedGlyph {
+            glyph_id,
+            x_advance: i32::from(advance),
+            x_offset: 0,
+        };
+        let hinted_as_latin = hinted_as_latin(style);
+        if hinted_as_latin {
+            latin += 1;
+        } else {
+            other += 1;
+        }
+        let width = kept.qt_bounding_width(size, 1.0, [glyph]);
+        if width.is_some() != hinted_as_latin {
+            misses.push(format!("glyph {id}, style {style}: {width:?}"));
+        }
+    }
+    assert!(
+        misses.is_empty(),
+        "{} of {}: {misses:#?}",
+        misses.len(),
+        latin + other
+    );
+    (latin, other)
+}
+
+/// Fira Mono's glyphs at a scale of 1 as FreeType 2.15.0's auto-hinter files them
+/// (`tests/fixtures/autofit-fira-mono.txt`): those of a Latin style measured, the others
+/// (arrows, box drawing, `≥`, glyphs no character and no substitution reaches) `None`.
+#[test]
+fn fira_mono_glyphs_the_auto_hinter_hints_otherwise_are_refused_at_scale_one() {
+    let face = fira_mono();
+    let styles = styles(FIRA_STYLES);
+    let counts = refuses_what_the_auto_hinter_hints_otherwise(&face, 0, 11.0, &styles);
+    assert_eq!(counts, (1169, 288));
+}
+
+/// Noto Sans Regular's and Bold's glyphs at a scale of 1 as FreeType 2.15.0's auto-hinter files
+/// them (`tests/fixtures/autofit-noto-sans-*.txt`), in the system's face where it is the
+/// measured release.
+#[test]
+fn noto_sans_glyphs_the_auto_hinter_hints_otherwise_are_refused_at_scale_one() {
+    for (weight, fixture) in [
+        (
+            "regular",
+            include_str!("fixtures/autofit-noto-sans-regular.txt"),
+        ),
+        ("bold", include_str!("fixtures/autofit-noto-sans-bold.txt")),
+    ] {
+        let Some(face) = noto_sans(weight) else {
+            continue;
+        };
+        let styles = styles(fixture);
+        let (latin, other) =
+            refuses_what_the_auto_hinter_hints_otherwise(&face.data, face.index, 13.0, &styles);
+        println!("Noto Sans {weight}: {latin} glyphs hinted as Latin, {other} refused");
+    }
+}
