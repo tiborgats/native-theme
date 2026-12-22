@@ -365,6 +365,25 @@ fn the_place_of_the_keys_goes_with_the_choice_and_the_rows() -> TestResult {
     Ok(())
 }
 
+/// A row whose text changes every pass, as a live value does, leaves the place the keys came to
+/// where it is.
+#[test]
+fn a_live_rows_text_keeps_the_place_of_the_keys() -> TestResult {
+    let mut combo = Combo::breeze(false).focused();
+    combo.open();
+    combo.press(egui::Key::ArrowDown);
+    for percent in 50..54 {
+        combo.rows[0] = Item::from(format!("Battery {percent}%").as_str());
+        combo.frame(idle());
+        assert_eq!(combo.current()?, ["Blueberry"], "{percent}");
+    }
+    combo.press(egui::Key::ArrowDown);
+    combo.rows[0] = Item::from("Battery 54%");
+    combo.frame(idle());
+    assert_eq!(combo.current()?, ["Cherry"]);
+    Ok(())
+}
+
 #[test]
 fn a_resting_pointer_does_not_take_the_highlight_back() -> TestResult {
     let mut combo = Combo::breeze(false).focused();

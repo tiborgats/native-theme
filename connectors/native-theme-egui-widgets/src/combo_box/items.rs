@@ -317,12 +317,14 @@ pub(super) fn open_keys(
     let mut current: Current = ctx
         .data(|d| d.get_temp(key))
         .unwrap_or_else(Current::opened);
-    let texts: Vec<&str> = items.iter().map(|item| item.text.as_str()).collect();
-    let of = egui::Id::unique((selected, texts));
+    // a row's text may change from pass to pass, as a live value does: the place stays
+    let of = egui::Id::unique((selected, items.len()));
     let (mut moved, mut done) = (false, Done::default());
-    if current.of != Some(of) {
-        // the program chose another row or gave other rows: the place the keys had come to ends
-        if current.of.is_some() {
+    let beyond = current.row.is_some_and(|row| row >= items.len());
+    if current.of != Some(of) || beyond {
+        // the program chose another row or gave another number of rows: the place the keys had
+        // come to ends
+        if current.of.is_some() || beyond {
             current.row = None;
             moved = true;
         }
