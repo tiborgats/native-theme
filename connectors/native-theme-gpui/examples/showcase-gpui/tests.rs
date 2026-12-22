@@ -32283,11 +32283,11 @@ fn the_page_rule_is_open_under_the_selected_tab(cx: &mut TestAppContext) {
         drawn.get("chrome.page_tabs.basic").copied(),
         drawn.get("chrome.page_tabs.buttons").copied(),
     );
+    assert!(
+        parts.0.is_some() && parts.1.is_some() && parts.2.is_some(),
+        "the page row's rule and its first two tabs are not recorded: {parts:?}"
+    );
     let (Some(rule), Some(tab), Some(other)) = parts else {
-        assert!(
-            false,
-            "the page row's rule and its first two tabs are not recorded: {parts:?}"
-        );
         return;
     };
     let top_at = |cx: &mut VisualTestContext, x: Pixels| {
