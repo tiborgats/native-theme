@@ -41,8 +41,10 @@ use width::{Needs, Width};
 /// `dialog.panel` padding goes round the whole. The title is in `dialog.title`, cut off with an
 /// ellipsis; after it stands the close button, a tool button in `toolbar.button(NONE).margin`,
 /// where `dialog.close_button` is `Some(true)` and the dialog has an [`Self::on_close`]; a title
-/// beside it is centred in the button's box with the odd point above (K269). While the body
-/// scrolls, `dialog.area_line` is drawn under the header and above the footer.
+/// beside it is centred in the button's box with the odd point above (K269). These two
+/// Kirigami rules hold under every preset, as the tool row's do; the rules of the other
+/// platforms are 0.8.4's. While the body scrolls, `dialog.area_line` is drawn under the header
+/// and above the footer.
 ///
 /// **Size.** `dialog.panel`'s least and greatest size, and at most the window less
 /// `dialog.window_margin` on each side. With `dialog.width_from_content` `Some(true)` it is as

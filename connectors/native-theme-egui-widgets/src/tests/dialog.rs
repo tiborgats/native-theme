@@ -589,6 +589,11 @@ fn the_dialog_rises_and_fades_in() -> TestResult {
         (200.0, 1.0),
     ] {
         let shown = stage.pass(ms, vec![]);
+        // at no opacity the layer paints nothing (`draw_layer_at`)
+        if s == 0.0 {
+            assert_eq!(shown.drawn(), None, "{ms}: unseen");
+            continue;
+        }
         let (alpha, down) = shown.drawn().ok_or("no panel")?;
         assert!((alpha - s).abs() <= 1.0 / 255.0, "{ms}: {alpha}");
         assert!(close_to(down, 36.0 * (1.0 - s)), "{ms}: {down}");
@@ -688,10 +693,10 @@ fn no_motion_and_a_fade_alone() -> TestResult {
         let _ = stage.pass(0.0, vec![]);
         assert_eq!(stage.pass(0.0, vec![]).drawn(), Some((1.0, 0.0)));
         stage.open.set(false);
-        assert_eq!(
-            stage.pass(10.0, vec![]).drawn().map(|(alpha, _)| alpha),
-            Some(0.0)
-        );
+        // the hidden pass lays it out and paints nothing (`draw_layer_at` at no opacity)
+        let hidden = stage.pass(10.0, vec![]);
+        assert!(hidden.panel.is_some(), "laid out once more");
+        assert_eq!(hidden.drawn(), None, "unseen");
         assert!(stage.pass(10.0, vec![]).panel.is_none());
     }
     let scaled = patched_theme(

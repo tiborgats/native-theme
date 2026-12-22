@@ -54,8 +54,10 @@ pub trait NativeThemeUiExt: sealed::Sealed {
     /// its text with the focus, as KDE's `QSpinBox` and `QDoubleSpinBox` ignore Escape
     /// (kde-more.md K270), where egui's own goes back to its number and, with
     /// `update_while_editing(false)`, drops the typed text; that text is set as the focus
-    /// leaves, a Tab or a dialog closing at the Escape (with keyboard tracking off, K270's
-    /// `QSpinBox` sets it so). The focus is
+    /// leaves, at a Tab, or as a `native-theme-egui-widgets` `Dialog` closes at the Escape, which
+    /// lays its body out once more for it (with keyboard tracking off, K270's `QSpinBox` sets it
+    /// so); egui's own `Modal` or `Window` closed at the Escape is no longer shown, and the text
+    /// is dropped. The focus is
     /// kept, and an IME's composition goes on, but where the pass's input holds an arrow or Tab
     /// as well, or the field got the focus in the pass before: there egui lets the focus go and
     /// the field is given it again before the pass's widgets run, which interrupts the
@@ -182,9 +184,9 @@ impl NativeThemeUiExt for egui::Ui {
             // A child `Ui` of this pass: no earlier record holds its id.
             record_scope(child.ctx(), child.unique_id(), look, false);
             register_popup(child, role);
-            let first = crate::plugin::widgets_laid(child);
+            let first = (role == Role::Input).then(|| crate::plugin::widgets_laid(child));
             let inner = add_contents(child);
-            if role == Role::Input {
+            if let Some(first) = first {
                 crate::plugin::mark_focused_field(child, first);
             }
             inner

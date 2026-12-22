@@ -567,6 +567,47 @@ fn a_window_enters_as_the_dialog_does() -> TestResult {
     Ok(())
 }
 
+/// A layer drawn at no opacity paints nothing from the shape it names on, a custom paint
+/// callback neither, which keeps its own opacity at any other.
+#[test]
+fn a_layer_at_no_opacity_paints_nothing() -> TestResult {
+    let ctx = settled(MotionPreference::Full)?;
+    let callback = |ui: &egui::Ui| {
+        let rect = Rect::from_min_size(pos2(10.0, 10.0), Vec2::splat(20.0));
+        let callback = egui::epaint::PaintCallback {
+            rect,
+            callback: std::sync::Arc::new(()),
+        };
+        ui.painter().add(callback);
+    };
+    let callbacks = |drawn: &Pass| {
+        drawn
+            .shapes
+            .iter()
+            .filter(|s| matches!(s.shape, egui::Shape::Callback(_)))
+            .count()
+    };
+    for (opacity, painted) in [(0.0, false), (0.5, true)] {
+        let drawn = pass(&ctx, 1000.0, |ui| {
+            mark(ui, OTHER);
+            let layer = ui.layer_id();
+            let from = ui.ctx().graphics_mut(|g| g.entry(layer).next_idx());
+            super::draw_layer_at(ui.ctx(), layer, from, opacity, Vec2::ZERO);
+            mark(ui, MARK);
+            callback(ui);
+        });
+        assert_eq!(
+            callbacks(&drawn),
+            usize::from(painted),
+            "{opacity}: the callback"
+        );
+        // (a rectangle painted clear counts as any colour's)
+        assert_eq!(drawn.rects(MARK).len(), usize::from(painted), "{opacity}");
+        assert_eq!(drawn.rects(OTHER).len(), 1, "{opacity}: the shape before");
+    }
+    Ok(())
+}
+
 /// What a caller asks of a layer is done to its shapes from the one it names on, and to no
 /// other.
 #[test]

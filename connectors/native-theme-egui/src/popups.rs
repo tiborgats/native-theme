@@ -88,12 +88,19 @@ fn dim(shape: &mut Shape, opacity: f32) {
     }
 }
 
-/// Dims the shapes of `layer` from `from` on.
+/// Dims the shapes of `layer` from `from` on; at no opacity none is painted, a custom paint
+/// callback neither (a dialog's hidden pass after it closed).
 fn dim_layer(ctx: &Context, layer: LayerId, from: ShapeIdx, opacity: f32) {
     ctx.graphics_mut(|graphics| {
         if let Some(list) = graphics.get_mut(layer) {
             for at in from.0..list.next_idx().0 {
-                list.mutate_shape(ShapeIdx(at), |shape| dim(&mut shape.shape, opacity));
+                list.mutate_shape(ShapeIdx(at), |shape| {
+                    if opacity > 0.0 {
+                        dim(&mut shape.shape, opacity);
+                    } else {
+                        shape.shape = Shape::Noop;
+                    }
+                });
             }
         }
     });
