@@ -194,7 +194,8 @@ impl egui::Widget for Item<'_> {
 /// the row is asked with `OPEN` (and `HOVER`: the item whose submenu shows stays highlighted),
 /// but not while the submenu waits to close, as a menu has one highlighted row (K225).
 /// egui opens a submenu as soon as the pointer is on its row; this one waits
-/// `timings.menu_hover_open_ms` there, and opens at once for a click, a key, or where it is open.
+/// `timings.menu_hover_open_ms` there, and opens at once for a click, a key that opens a submenu
+/// (Right, Left from right to left, Enter and Space), or where it is open.
 /// egui closes it as soon as the pointer is on another row and does not move towards it, and keeps
 /// it while the pointer is out of the menu; this one stays open `timings.menu_hover_close_ms` from
 /// where the pointer left its row or the submenu, wherever it goes, until another submenu opens in
@@ -242,13 +243,23 @@ impl<'a> SubMenu<'a> {
             handed.interact_rect = handed.interact_rect.translate(egui::vec2(0.0, down + lift));
         }
         let rested = hovered_long_enough(ui, &response, r.timings.menu_hover_open_ms);
-        // a click and a key are egui's in the pass they come in; the focus the moving pointer
-        // brings opens nothing before the wait
+        // a click and a key that opens a submenu (Right, Left from right to left, Enter and
+        // Space) are egui's in the pass they come in; the focus the moving pointer brings opens
+        // nothing before the wait, nor does another key
+        let into = if r.context.direction == Direction::Rtl {
+            egui::Key::ArrowLeft
+        } else {
+            egui::Key::ArrowRight
+        };
         let keyed = native_theme_egui::focus_by_key(ui.ctx(), response.id)
             || ui.input(|i| {
-                i.events
-                    .iter()
-                    .any(|event| matches!(event, egui::Event::Key { pressed: true, .. }))
+                i.events.iter().any(|event| {
+                    matches!(
+                        event,
+                        egui::Event::Key { key, pressed: true, .. }
+                            if [into, egui::Key::Enter, egui::Key::Space].contains(key)
+                    )
+                })
             });
         let (clicked, focused) = (response.clicked(), response.has_focus() && keyed);
         let mut call = open || clicked || focused || rested;
