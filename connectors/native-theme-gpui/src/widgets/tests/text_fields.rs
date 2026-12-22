@@ -589,9 +589,11 @@ fn right_to_left_the_step_column_stands_at_the_left(cx: &mut TestAppContext) {
 
 /// K246: a line edit's and a spin box's text stands at the side of its own
 /// direction, by its first strong letter, in either layout direction: Latin
-/// and an empty field at the left, Hebrew at the right, an empty field's
-/// Hebrew placeholder at the right; a text area's (`QPlainTextEdit`) at the
-/// left, Hebrew too.
+/// and an empty field at the left, Hebrew at the right; an empty field's
+/// caret at the left whatever its placeholder, the field drawing a Hebrew
+/// placeholder at the right itself
+/// ([`an_empty_fields_hebrew_placeholder_stands_where_hebrew_text_does`]);
+/// a text area's (`QPlainTextEdit`) at the left, Hebrew too.
 #[gpui::test]
 fn the_text_keeps_to_its_own_direction(cx: &mut TestAppContext) {
     use gpui::TextAlign;
@@ -601,7 +603,7 @@ fn the_text_keeps_to_its_own_direction(cx: &mut TestAppContext) {
         ("Latin", "", false, TextAlign::Left),
         (HEBREW, "", false, TextAlign::Right),
         ("", "Latin", false, TextAlign::Left),
-        ("", HEBREW, false, TextAlign::Right),
+        ("", HEBREW, false, TextAlign::Left),
         ("42", "", false, TextAlign::Left),
         (HEBREW, "", true, TextAlign::Left),
     ];
@@ -635,7 +637,7 @@ fn the_text_keeps_to_its_own_direction(cx: &mut TestAppContext) {
                             .default_value(text)
                     });
                     keep.set(Some(state.read(cx).presentation().text_align()));
-                    TextField::input(&state, Input::new(&state)).into_any_element()
+                    TextField::input(&state, refined_input(&state, cx)).into_any_element()
                 }),
             );
             redraw(vcx);
@@ -649,6 +651,115 @@ fn the_text_keeps_to_its_own_direction(cx: &mut TestAppContext) {
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// component's `Input` over `state` with `geometry::input`'s refinement, as
+/// `TextField` asks for it, under the installed 0.8.0 theme.
+fn refined_input(state: &Entity<InputState>, cx: &App) -> Input {
+    let mut input = Input::new(state);
+    if let Some(ThemeSource::Next(r)) = ThemeSource::of(cx) {
+        let style = crate::geometry::input(r);
+        assert!(style.is_ok(), "the field maps: {style:?}");
+        if let Ok(style) = style {
+            gpui::Refineable::refine(input.style(), &style);
+        }
+    }
+    input
+}
+
+/// K246: an empty field's Hebrew placeholder stands at the right, where the
+/// same word as the field's text stands, as Qt's line edit draws its
+/// placeholder by its own direction (qtbase v6.12.1 `qlineedit.cpp`,
+/// `QLineEdit::paintEvent`), in `input.placeholder`'s colour; gpui-base
+/// draws none of its own in the field, whose caret stays at the left. Read
+/// from the glyphs, GPUI Fast only, in both layout directions.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn an_empty_fields_hebrew_placeholder_stands_where_hebrew_text_does(base: &mut TestAppContext) {
+    const HEBREW: &str = "\u{05e9}\u{05dc}\u{05d5}\u{05dd}";
+    const SHOWN: &str = "placeholder-shown";
+    const TYPED: &str = "text-typed";
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let (Some(placeholder), Some(text)) = (
+        crate::text_color_of(&r.input.placeholder(WidgetState::NONE)),
+        crate::text_color_of(&r.input.text(WidgetState::NONE)),
+    ) else {
+        panic!("kde-breeze states the field's text and placeholder colours");
+    };
+    assert!(!same(placeholder, text), "precondition: two colours");
+    for rtl in [false, true] {
+        let mut app = TestAppContext::build_with_text_system(
+            base.dispatcher.clone(),
+            None,
+            std::sync::Arc::new(PaintedGlyphs),
+        );
+        app.update(|cx| {
+            let direction = if rtl {
+                gpui_base::LayoutDirection::Rtl
+            } else {
+                gpui_base::LayoutDirection::Ltr
+            };
+            direction.set_global(cx);
+        });
+        let cx = window_with(
+            &mut app,
+            Some((Preset::KdeBreeze, ThemeContext::light())),
+            Box::new(|window, cx| {
+                let shown = window.use_keyed_state("shown", cx, |window, cx| {
+                    InputState::new(window, cx).placeholder(HEBREW)
+                });
+                let typed = window.use_keyed_state("typed", cx, |window, cx| {
+                    InputState::new(window, cx).default_value(HEBREW)
+                });
+                div()
+                    .flex()
+                    .flex_col()
+                    .w(px(200.))
+                    .child(
+                        div()
+                            .debug_selector(|| SHOWN.into())
+                            .child(TextField::input(&shown, refined_input(&shown, cx))),
+                    )
+                    .child(
+                        div()
+                            .debug_selector(|| TYPED.into())
+                            .child(TextField::input(&typed, refined_input(&typed, cx))),
+                    )
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        redraw(cx);
+        let glyphs = |cx: &mut VisualTestContext, field: &'static str| {
+            let field = bounds(cx, field);
+            cx.update(|window, _| {
+                let s = window.scale_factor();
+                let b = field.scale(s);
+                scene_read::scene_glyphs(window)
+                    .into_iter()
+                    .filter(|(g, c)| c.a > 0.0 && b.contains(&g.center()))
+                    .map(|(g, c)| ((g.origin.x - b.origin.x).0, (g.origin.y - b.origin.y).0, c))
+                    .collect::<Vec<_>>()
+            })
+        };
+        let (shown, typed) = (glyphs(cx, SHOWN), glyphs(cx, TYPED));
+        assert!(
+            !typed.is_empty() && typed.iter().all(|&(_, _, c)| same(c, text)),
+            "rtl {rtl}: the typed word in the text's colour: {typed:?}"
+        );
+        assert!(
+            shown.iter().all(|&(_, _, c)| same(c, placeholder)),
+            "rtl {rtl}: the placeholder in its colour, and nothing else: {shown:?}"
+        );
+        let place = |glyphs: &[(f32, f32, Hsla)]| -> Vec<(f32, f32)> {
+            glyphs.iter().map(|&(x, y, _)| (x, y)).collect()
+        };
+        assert_eq!(
+            place(&shown),
+            place(&typed),
+            "rtl {rtl}: the placeholder's glyphs where the typed word's are"
+        );
+    }
 }
 
 /// The step column's place under kde-breeze, at the trailing end: the

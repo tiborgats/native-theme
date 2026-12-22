@@ -41,7 +41,11 @@ use super::{
 ///   before the field in the same box: the placeholder in
 ///   `input.placeholder`, the caret in `colors.caret`, a misspelled word's
 ///   wave in `colors.spelling_error` where stated. The entered text takes
-///   `input.text`.
+///   `input.text`. A single line stands at its own direction's side, an
+///   empty one's caret at the left; an empty field's placeholder that reads
+///   right to left is drawn by the field itself at the right where the
+///   `Input` takes `geometry::input`'s refinement, gpui-base laying the
+///   placeholder and the caret with one alignment (kde-more.md K246).
 /// * **The text's row** in a single-line, a number and a time field: where
 ///   the theme states `input.text_box_height` and the text's
 ///   `centre_baseline`, the baseline they give, the placeholder's by its
@@ -225,6 +229,8 @@ trait FieldState: 'static + Sized {
     fn selected(&self) -> std::ops::Range<usize>;
     /// Whether the field is empty, so that its placeholder is drawn.
     fn shows_placeholder(&self) -> bool;
+    /// The placeholder the field draws itself ([`placeholder_apart`]).
+    fn placeholder_apart(&self) -> Option<SharedString>;
     /// Whether the field masks its text and the whole of it is selected.
     fn masked_all_selected(&self) -> bool;
     fn restyle(&mut self, style: InputEditorStyle);
@@ -259,6 +265,9 @@ impl FieldState for InputState {
     fn shows_placeholder(&self) -> bool {
         self.text().len() == 0
     }
+    fn placeholder_apart(&self) -> Option<SharedString> {
+        placeholder_apart(self)
+    }
     fn masked_all_selected(&self) -> bool {
         let range = self.selected_range();
         self.presentation().is_masked() && range.start == 0 && range.end == self.text().len()
@@ -291,6 +300,10 @@ impl FieldState for TextareaState {
     }
     fn shows_placeholder(&self) -> bool {
         self.text().len() == 0
+    }
+    /// None: a text area keeps its text at the left, Hebrew too (K246).
+    fn placeholder_apart(&self) -> Option<SharedString> {
+        None
     }
     fn masked_all_selected(&self) -> bool {
         let range = self.selected_range();
@@ -398,6 +411,9 @@ struct Letters {
     selected: Hsla,
     caret: Hsla,
     spelling: Option<Hsla>,
+    /// The placeholder the field draws itself and its colour, as gpui-base
+    /// would draw it ([`placeholder_apart`]).
+    apart: Option<(SharedString, Hsla)>,
 }
 
 impl Letters {
@@ -416,6 +432,7 @@ impl Letters {
             selected: shown(crate::hsla(r.colors.text_selection.foreground)),
             caret: crate::hsla(r.colors.caret),
             spelling: r.colors.spelling_error.map(crate::hsla),
+            apart: None,
         }
     }
 
@@ -657,13 +674,14 @@ impl RenderOnce for TextField {
         match field {
             Field::Time(state) => time_field(&state, disabled, window, cx),
             Field::Input(state, input) => {
-                let input = input
+                let mut input = input
                     .bordered(false)
                     .focus_bordered(false)
                     .disabled(disabled);
                 let rtl = LayoutDirection::global(cx).is_rtl();
-                let side = own_side(&state, cx);
-                layered(&state, Kind::Line, own, window, cx, |letters| {
+                let apart = states_font(input.style());
+                let side = own_side(&state, apart, cx);
+                layered(&state, Kind::Line, own, apart, window, cx, |letters| {
                     let mut input = input
                         .bg(gpui::transparent_black())
                         .border_color(gpui::transparent_black())
@@ -676,6 +694,8 @@ impl RenderOnce for TextField {
                     let style = input.style().clone();
                     let row = letters.and_then(|l| l.row);
                     let input = on_row(input, &style, Laid::Editor, row);
+                    let apart = letters.and_then(|l| l.apart.clone());
+                    let input = with_placeholder_apart(input, &state, &style, apart);
                     match trailing.filter(|_| letters.is_some()) {
                         Some(trailing) => div()
                             .flex()
@@ -693,7 +713,7 @@ impl RenderOnce for TextField {
                     .with_size(Size::XSmall)
                     .bordered(false)
                     .disabled(disabled);
-                layered(&state, Kind::Area, own, window, cx, |letters| {
+                layered(&state, Kind::Area, own, false, window, cx, |letters| {
                     area.bg(gpui::transparent_black())
                         .border_color(gpui::transparent_black())
                         .when_some(letters.and_then(|l| l.text), |area, colour| {
@@ -712,31 +732,121 @@ impl RenderOnce for TextField {
     }
 }
 
-/// The side the text of the field over `state` stands at: its own
-/// direction's, by the Unicode bidirectional class of its first strong
-/// letter, and where the field is empty its placeholder's; the left where
-/// neither has a strong letter. Qt's line edit takes its direction from its
-/// text, not from the layout, so Latin and figures stay at the left from
-/// right to left too (kde-more.md K246).
-fn own_side(state: &Entity<InputState>, cx: &App) -> gpui::TextAlign {
-    use unicode_bidi::{BidiClass, bidi_class};
+/// The side the text of the field over `state` and its caret stand at: the
+/// text's own direction's ([`reads_right_to_left`]); the left where it has
+/// no strong letter, an empty field's too. Qt's line edit takes its
+/// direction from its text, not from the layout, so Latin and figures stay
+/// at the left from right to left too, and so does an empty field's caret,
+/// as the placeholder is no text of the line's: `QLineEdit::paintEvent`
+/// draws it apart, by its own direction (qtbase v6.12.1 `qlineedit.cpp`;
+/// kde-more.md K246), and so does the field where it can (`apart`,
+/// [`placeholder_apart`]). Where it cannot, an empty field stands at its
+/// placeholder's side, the caret with it.
+fn own_side(state: &Entity<InputState>, apart: bool, cx: &App) -> gpui::TextAlign {
     let state = state.read(cx);
     let text = state.value();
-    let shown = if text.is_empty() {
-        state.presentation().placeholder().clone()
+    let right = if text.is_empty() && !apart {
+        reads_right_to_left(state.presentation().placeholder())
     } else {
-        text
+        reads_right_to_left(&text)
     };
-    let right = shown.chars().find_map(|c| match bidi_class(c) {
-        BidiClass::L => Some(false),
-        BidiClass::R | BidiClass::AL => Some(true),
-        _ => None,
-    });
-    if right == Some(true) {
+    if right {
         gpui::TextAlign::Right
     } else {
         gpui::TextAlign::Left
     }
+}
+
+/// Whether `style`, a field's, states the size and the line of its text, as
+/// `geometry::input`'s does: the field can then draw its placeholder in the
+/// font gpui-base lays its text in, which it cannot read otherwise
+/// (component's `Input::render` sizes the text by the field's own `Size`).
+fn states_font(style: &gpui::StyleRefinement) -> bool {
+    style.text.font_size.is_some() && style.text.line_height.is_some()
+}
+
+/// Whether `text` reads right to left: the Unicode bidirectional class of
+/// its first strong letter is right to left, as `QString::isRightToLeft`
+/// tells it.
+fn reads_right_to_left(text: &str) -> bool {
+    use unicode_bidi::{BidiClass, bidi_class};
+    let first = text.chars().find_map(|c| match bidi_class(c) {
+        BidiClass::L => Some(false),
+        BidiClass::R | BidiClass::AL => Some(true),
+        _ => None,
+    });
+    first == Some(true)
+}
+
+/// The placeholder of the empty field over `state` where it reads right to
+/// left, which the field draws itself at the right end of the text's box
+/// ([`with_placeholder_apart`]): gpui-base lays a single line's placeholder
+/// and its caret with one alignment (`input/base/element.rs`,
+/// `TextElement::prepaint`, each line's `align` the state's `text_align`),
+/// where Qt draws the placeholder by its own direction and the caret by the
+/// empty line's (K246).
+fn placeholder_apart(state: &InputState) -> Option<SharedString> {
+    if state.text().len() != 0 {
+        return None;
+    }
+    let placeholder = state.presentation().placeholder().clone();
+    reads_right_to_left(&placeholder).then_some(placeholder)
+}
+
+/// `field`, the field over `state` laid with the style `style`, and over
+/// it, where the field draws its placeholder itself (`apart`), that text in
+/// its colour, ended at the right end of the box gpui-base lays the field's
+/// text in (`InputState::text_bounds`), on that box's line in the field's
+/// text style, as gpui-base lays a line aligned to the right
+/// (`input/base/element.rs`, `TextElement::paint`).
+fn with_placeholder_apart(
+    field: AnyElement,
+    state: &Entity<InputState>,
+    style: &gpui::StyleRefinement,
+    apart: Option<(SharedString, Hsla)>,
+) -> AnyElement {
+    let Some((placeholder, colour)) = apart else {
+        return field;
+    };
+    let state = state.clone();
+    let text = gpui::StyleRefinement {
+        text: style.text.clone(),
+        ..gpui::StyleRefinement::default()
+    };
+    div()
+        .relative()
+        .size_full()
+        .child(field)
+        .child(
+            canvas(
+                // After the field, whose text's box this frame laid.
+                move |_, window, cx| {
+                    let text_box = state.read(cx).text_bounds()?;
+                    let mut line = div();
+                    line.style().refine(&text);
+                    let mut line = line
+                        .w(text_box.size.width)
+                        .whitespace_nowrap()
+                        .text_right()
+                        .text_color(colour)
+                        .child(placeholder.clone())
+                        .into_any_element();
+                    line.layout_as_root(text_box.size.map(Into::into), window, cx);
+                    line.prepaint_at(text_box.origin, window, cx);
+                    Some((line, text_box))
+                },
+                // Cut to the text's box, as gpui-base's own text is.
+                |_, line, window, cx| {
+                    if let Some((mut line, text_box)) = line {
+                        let mask = gpui::ContentMask { bounds: text_box };
+                        window.with_content_mask(Some(mask), |window| line.paint(window, cx));
+                    }
+                },
+            )
+            .absolute()
+            .size_0(),
+        )
+        .into_any_element()
 }
 
 /// The number field over `state`, its steps and wheel taken by `spin`
@@ -777,11 +887,12 @@ fn number_field(
     });
     let field = state.clone();
     let rtl = LayoutDirection::global(cx).is_rtl();
-    let side = own_side(state, cx);
+    let apart = refinement.as_ref().is_some_and(states_font);
+    let side = own_side(state, apart, cx);
     if spin.is_some() {
         super::keys::claim(cx);
     }
-    layered(state, Kind::Line, own, window, cx, move |letters| {
+    layered(state, Kind::Line, own, apart, window, cx, move |letters| {
         let mut input = Input::new(&field)
             .appearance(false)
             .h_full()
@@ -801,6 +912,8 @@ fn number_field(
         let style = input.style().clone();
         let row = letters.and_then(|l| l.row);
         let input = on_row(input, &style, Laid::Editor, row);
+        let apart = letters.and_then(|l| l.apart.clone());
+        let input = with_placeholder_apart(input, &field, &style, apart);
         let spin_steps = spin.clone().map(|spin| {
             move |action: gpui_base::StepAction, window: &mut Window, cx: &mut App| {
                 let count = NumberFieldState::steps_with(&window.modifiers(), cx);
@@ -1305,11 +1418,13 @@ mod field_menu {
 /// The field `build` gives, over `state`, framed and ringed as `kind`'s
 /// part at its state, its editor's style and decorations set by a `canvas`
 /// before it. `build` is handed the colours to letter the field with, or
-/// `None` where it is drawn as component's own.
+/// `None` where it is drawn as component's own; where `apart`, the
+/// placeholder the field draws itself ([`placeholder_apart`]).
 fn layered<S: FieldState>(
     state: &Entity<S>,
     kind: Kind,
     own: Own,
+    apart: bool,
     window: &mut Window,
     cx: &mut App,
     build: impl FnOnce(Option<&Letters>) -> AnyElement,
@@ -1369,7 +1484,16 @@ fn layered<S: FieldState>(
     if masked_all {
         letters.text = Some(letters.selected);
     }
-    let style = letters.style(cx);
+    let mut style = letters.style(cx);
+    // gpui-base draws its placeholder in the style's muted colour, halved
+    // in a disabled field (`input/base/element.rs`, `TextElement::prepaint`):
+    // the field draws it there itself, and gpui-base none.
+    let drawn_apart = state.read(cx).placeholder_apart().filter(|_| apart);
+    letters.apart = drawn_apart.map(|placeholder| {
+        let colour = style.muted_foreground;
+        style.muted_foreground = gpui::transparent_black();
+        (placeholder, if off { colour.opacity(0.5) } else { colour })
+    });
     let selected = letters.selected;
     let field = build(Some(&letters));
     let state = state.clone();
