@@ -511,6 +511,49 @@ mod icons {
     }
 }
 
+/// K220: under kde-breeze a message's fill is rounded by
+/// `message.fill_corners`, 3, not by its box's corners, at each kind.
+#[gpui::test]
+fn a_messages_fill_has_its_stated_corners(cx: &mut TestAppContext) {
+    use native_theme::CornerRadius;
+    let r = kde(&ThemeContext::light());
+    let stated = r.message.fill_corners.map(|c| c.radius);
+    assert_eq!(
+        stated,
+        Some(CornerRadius::Uniform(3.0)),
+        "kde-breeze states a message's fill corners (K220)"
+    );
+    let Some(CornerRadius::Uniform(radius)) = stated else {
+        return;
+    };
+    for kind in [
+        StatusKind::Information,
+        StatusKind::Success,
+        StatusKind::Warning,
+        StatusKind::Error,
+    ] {
+        let fill = crate::fill_of(&r.message.container(kind), "message.container")
+            .ok()
+            .flatten();
+        assert!(fill.is_some(), "{kind:?}: kde-breeze fills a message");
+        let r = r.clone();
+        let cx = window_with_preset_resolved(
+            cx,
+            &r,
+            Box::new(move |_, _| Message::new("m", kind, "Text").into_any_element()),
+        );
+        let radii: Vec<f32> = cx.update(|window, _| {
+            let scale = window.scale_factor();
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| q.background.as_solid() == fill)
+                .map(|q| q.corner_radii.top_left.0 / scale)
+                .collect()
+        });
+        assert_eq!(radii, [radius], "{kind:?}: the fill's corners");
+    }
+}
+
 /// A message's title stands above its text, and its close button, a Tab
 /// stop, says what it does and runs the handler.
 #[gpui::test]
