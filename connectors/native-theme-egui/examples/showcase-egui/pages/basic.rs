@@ -533,12 +533,12 @@ fn text_button(
     text: &str,
     add: impl FnOnce(&mut egui::Ui, egui::RichText) -> egui::Response,
 ) -> egui::Response {
-    wrap_before(ui, id);
     let mut label = None;
+    // `demo::scoped` wraps the row before the button where it does not fit
     let response = demo::scoped(reg, ui, Role::Button, variant, kind, |ui| {
         // The label on one line, as the other two showcases set it: in a wrapping row egui
         // would wrap it to the room left (`TextWrapMode::Wrap`), where the row wraps before the
-        // button instead (`wrap_before`).
+        // button instead (`demo::wrap_before`).
         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
         let text = demo::lined(ui, text, egui::TextStyle::Button);
         let r = add(ui, text.clone());
@@ -546,43 +546,20 @@ fn text_button(
         r
     });
     reg.tag(id, &response);
-    remember_width(ui, id, response.rect);
     if let Some(label) = label {
         reg.place(ui, &format!("{id}.label"), label);
     }
     response
 }
 
-/// In a wrapping row (`Ui::horizontal_wrapped`), starts a new line before the item `key` where
-/// the width it took in the last pass no longer fits beside what the line holds. An item added
-/// through a scope — every role scope, `Ui::scope` — is allocated after it is laid out and
-/// never wraps by itself (`egui/src/ui.rs:2203-2215`, `scope_dyn`: the child takes the room
-/// before the wrap, and the row only advances past it); a first pass, with no width yet, lays
-/// the line out as it comes.
+/// [`demo::wrap_before`] for the item `key` of this page added through a scope of its own.
 fn wrap_before(ui: &mut egui::Ui, key: &str) {
-    let id = egui::Id::unique(("basic wrap", key));
-    let Some(width) = ui.ctx().data(|d| d.get_temp::<f32>(id)) else {
-        return;
-    };
-    let line_start = ui.max_rect().left();
-    let at = ui.cursor().left();
-    if at > line_start + 0.5 && at + width > ui.max_rect().right() + 1e-3 {
-        // A new line `item_spacing.y` under this one and as tall, inside the row's room: `end_row`
-        // opens it with no height below the room so far (`egui/src/layout.rs:769-778`), and a
-        // scope takes the room between the line's top and the room's bottom
-        // (`available_from_cursor_max_rect`, `:446-450`), which would lift its item.
-        let height = ui.cursor().height();
-        ui.end_row();
-        ui.set_row_height(height);
-        let bottom = ui.cursor().bottom();
-        ui.expand_to_include_y(bottom);
-    }
+    demo::wrap_before(ui, egui::Id::unique(("basic wrap", key)));
 }
 
-/// The width of the item `key`, laid out at `rect`, for [`wrap_before`] in the next pass.
+/// [`demo::remember_width`] for the item `key` of this page.
 fn remember_width(ui: &egui::Ui, key: &str, rect: egui::Rect) {
-    let id = egui::Id::unique(("basic wrap", key));
-    ui.ctx().data_mut(|d| d.insert_temp(id, rect.width()));
+    demo::remember_width(ui, egui::Id::unique(("basic wrap", key)), rect);
 }
 
 /// Buttons (the toggle buttons and a dialog's default button their third row), check boxes,

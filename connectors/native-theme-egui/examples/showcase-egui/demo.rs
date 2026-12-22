@@ -469,18 +469,54 @@ pub(crate) fn scoped(
     kind: &'static str,
     add: impl FnOnce(&mut egui::Ui) -> egui::Response,
 ) -> egui::Response {
+    let wrap = ui.next_auto_id().with("showcase wrap");
+    wrap_before(ui, wrap);
     let response = ui
         .native_scope(role, variant, |ui| {
             grow_rows(ui, role);
             add(ui)
         })
         .inner;
+    remember_width(ui, wrap, response.rect);
     reg.record(
         &response,
         info(kind, vec![Seam::Role(role, variant)]),
         false,
     );
     response
+}
+
+/// In a wrapping row (`Ui::horizontal_wrapped`), starts a new line before the item `id` where
+/// the width it took in the last pass no longer fits beside what the line holds. An item added
+/// through a scope — every role scope, `Ui::scope` — is allocated after it is laid out and
+/// never wraps by itself (`egui/src/ui.rs:2203-2215`, `scope_dyn`: the child takes the room
+/// before the wrap, and the row only advances past it); a first pass, with no width yet, lays
+/// the line out as it comes. Nothing in a layout that does not wrap.
+pub(crate) fn wrap_before(ui: &mut egui::Ui, id: egui::Id) {
+    if !ui.layout().main_wrap {
+        return;
+    }
+    let Some(width) = ui.ctx().data(|d| d.get_temp::<f32>(id)) else {
+        return;
+    };
+    let line_start = ui.max_rect().left();
+    let at = ui.cursor().left();
+    if at > line_start + 0.5 && at + width > ui.max_rect().right() + 1e-3 {
+        // A new line `item_spacing.y` under this one and as tall, inside the row's room: `end_row`
+        // opens it with no height below the room so far (`egui/src/layout.rs:769-778`), and a
+        // scope takes the room between the line's top and the room's bottom
+        // (`available_from_cursor_max_rect`, `:446-450`), which would lift its item.
+        let height = ui.cursor().height();
+        ui.end_row();
+        ui.set_row_height(height);
+        let bottom = ui.cursor().bottom();
+        ui.expand_to_include_y(bottom);
+    }
+}
+
+/// The width of the item `id`, laid out at `rect`, for [`wrap_before`] in the next pass.
+pub(crate) fn remember_width(ui: &egui::Ui, id: egui::Id, rect: egui::Rect) {
+    ui.ctx().data_mut(|d| d.insert_temp(id, rect.width()));
 }
 
 /// In `role`'s scope, where it is `Role::Menu` or `Role::Expander`: a stated

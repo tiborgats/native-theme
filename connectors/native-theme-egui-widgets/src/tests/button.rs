@@ -1028,3 +1028,36 @@ fn a_button_reports_its_state() {
     assert!(off.is_disabled());
     assert_eq!(plain.toggled(), None);
 }
+
+/// In a wrapping row the crate's widgets wrap as egui's own do: a button that does not fit
+/// beside what its line holds starts the next line, under each theme's button width.
+#[test]
+fn a_wrapping_row_wraps_before_a_button() {
+    for preset in [Preset::KdeBreeze, Preset::Adwaita, Preset::Windows11] {
+        let ctx = installed(&NtTheme::preset(preset));
+        let mut seen = Vec::new();
+        let mut room = egui::Rect::NOTHING;
+        for at_time in [1.0, 2.0, 3.0] {
+            let _ = pass(&ctx, at(at_time), |ui| {
+                ui.set_max_width(220.0);
+                room = ui.max_rect();
+                let row = ui.horizontal_wrapped(|ui| {
+                    ["Open the file", "Save it", "Close the window", "Quit"]
+                        .map(|text| ui.add(Button::new(text)).rect)
+                });
+                seen = row.inner.to_vec();
+            });
+        }
+        let mut lines: Vec<f32> = Vec::new();
+        for rect in &seen {
+            if !lines.iter().any(|top| (top - rect.top()).abs() < 0.5) {
+                lines.push(rect.top());
+            }
+            assert!(
+                rect.right() <= room.right() + 0.5,
+                "{preset:?}: {rect:?} past {room:?}"
+            );
+        }
+        assert!(lines.len() > 1, "{preset:?}: one line {seen:?}");
+    }
+}

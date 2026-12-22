@@ -255,6 +255,10 @@ egui_extras' own `TableBuilder::striped`.
 - Existing calls to built-in `egui` widgets are unchanged; opt in per call site
   with `ui.add(..)`.
 - Third-party egui widget crates are unaffected.
+- Every widget lays itself out in its role's scope, which egui does not wrap: in a
+  wrapping row (`Ui::horizontal_wrapped`) a widget starts the next line by the
+  width it took in the pass before, so in its very first pass it may run past the
+  row's end.
 - Bare `links::link` has no visited colour (`egui::Link` carries no URL), and
   egui always underlines links on hover or focus.
 - On macOS, `Spinner` renders an arc rather than discrete radial fins (the theme

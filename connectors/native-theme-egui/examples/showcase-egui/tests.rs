@@ -4990,6 +4990,46 @@ fn the_rows_fit_the_content() -> Result<(), String> {
     Ok(())
 }
 
+/// At the window size `main` opens, under every preset this platform offers, without the
+/// system's fonts, no push button of a wrapping row runs past the page's right edge: a row wraps
+/// before a button that does not fit beside what its line holds.
+#[test]
+fn the_wrapping_rows_wrap_before_a_button() -> Result<(), String> {
+    for preset in native_theme::Preset::list_for_platform() {
+        let key = preset.as_str();
+        for page in [Page::Basic, Page::Buttons] {
+            let mut harness = open(
+                egui::Theme::Light,
+                cli(&[("--theme", key), ("--tab", page.key())]),
+            );
+            for share in [1.0, 0.85, 0.7, 0.6] {
+                let window = crate::WINDOW_SIZE;
+                harness.set_size(egui::vec2(window.x * share, window.y));
+                harness.run_steps(6);
+                let records = harness.state().registry.records();
+                let content = records
+                    .iter()
+                    .find(|r| r.info.kind == "Central panel")
+                    .map(|r| r.rect)
+                    .ok_or_else(|| format!("{key}: no central panel"))?;
+                let edge = content.right();
+                let cut: Vec<(&str, egui::Rect)> = records
+                    .iter()
+                    .filter(|r| r.info.kind.starts_with("button") && !r.container)
+                    .filter(|r| content.y_range().contains(r.whole.center().y))
+                    .filter(|r| r.whole.right() > edge + 0.5)
+                    .map(|r| (r.info.kind, r.whole))
+                    .collect();
+                assert!(
+                    cut.is_empty(),
+                    "{key}, {page:?}, {share}: past {edge}: {cut:?}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Parity item 23: the Icons page's sections are the gpui showcase's, the Icon Sizes cells in
 /// its order with their names on one line, every role's cell named by the role.
 #[test]

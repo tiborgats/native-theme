@@ -69,7 +69,8 @@ pub(crate) fn open_faded_with<R>(
         (true, true) => RoleVariant::Selected,
         (true, false) => RoleVariant::Normal,
     };
-    ui.native_scope(role, variant, |ui| {
+    let wrap = wrap_before(ui);
+    let shown = ui.native_scope(role, variant, |ui| {
         prepare(ui, !(enabled && outer));
         if !enabled && outer {
             match ground {
@@ -80,8 +81,42 @@ pub(crate) fn open_faded_with<R>(
             crate::fade::fade_as_one_under(ui, ground, under);
         }
         add(ui)
-    })
-    .inner
+    });
+    if let Some(wrap) = wrap {
+        let width = shown.response.rect.width();
+        ui.ctx().data_mut(|d| d.insert_temp(wrap, width));
+    }
+    shown.inner
+}
+
+/// In a wrapping layout (`Ui::horizontal_wrapped`), starts a new line before the scope that
+/// comes next where the width it took in the last pass no longer fits beside what the line
+/// holds, as egui wraps a widget it allocates itself: a scope is laid out at the cursor and
+/// allocated after (`egui-0.38.0/src/ui.rs`, `Ui::scope_dyn`), so it never wraps by itself. The
+/// key its width is kept under; `None` in a layout that does not wrap. A first pass, with no
+/// width yet, lays the line out as it comes.
+fn wrap_before(ui: &mut egui::Ui) -> Option<egui::Id> {
+    if !ui.layout().main_wrap {
+        return None;
+    }
+    let key = ui.next_auto_id().with("native_theme_egui_widgets::wrap");
+    let width = ui.ctx().data(|d| d.get_temp::<f32>(key));
+    let at = ui.cursor().left();
+    let room = ui.max_rect();
+    if let Some(width) = width
+        && at > room.left() + 0.5
+        && at + width > room.right() + 0.5 / ui.pixels_per_point()
+    {
+        // the next line as high as this one, `item_spacing.y` under it (`Layout::end_row`),
+        // inside the row's room: a scope takes the room between the line's top and the room's
+        // bottom (`Layout::available_from_cursor_max_rect`), which would lift what it holds
+        let height = ui.cursor().height();
+        ui.end_row();
+        ui.set_row_height(height);
+        let bottom = ui.cursor().bottom();
+        ui.expand_to_include_y(bottom);
+    }
+    Some(key)
 }
 
 /// The room the frame of an egui button in `style` takes in the look `look`: `ButtonStyle`'s frame
