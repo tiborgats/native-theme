@@ -217,7 +217,10 @@ type HeaderPlace = Rc<Cell<Option<HeaderSpan>>>;
 ///
 /// In a disabled view ([`TableParts::disabled`]) every part is asked with
 /// `DISABLED`.
-#[derive(Clone)]
+///
+/// A clone is the parts of another table: it knows its own header's place,
+/// so that two tables laid out before either paints do not take each
+/// other's. The header and the cells of one table come from one value.
 pub struct TableParts {
     /// The looks in an enabled view and in a disabled one.
     looks: Option<[Rc<TableLook>; 2]>,
@@ -228,6 +231,20 @@ pub struct TableParts {
     /// Whether the table stripes its rows, where the application says so.
     striped: Option<bool>,
     place: HeaderPlace,
+}
+
+impl Clone for TableParts {
+    fn clone(&self) -> Self {
+        Self {
+            looks: self.looks.clone(),
+            padding: self.padding,
+            header_row_height: self.header_row_height,
+            unfocused: self.unfocused,
+            disabled: self.disabled,
+            striped: self.striped,
+            place: HeaderPlace::default(),
+        }
+    }
 }
 
 impl TableParts {
@@ -959,5 +976,22 @@ impl RenderOnce for HeadCell {
                     },
                 ))
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two tables given clones of one `TableParts` each know their own
+    /// header's place: both lay out before either paints, and the first
+    /// would else draw its section line to the second's end.
+    #[test]
+    fn a_clone_knows_its_own_headers_place() {
+        let parts = TableParts::upstream(Size::default());
+        let other = parts.clone();
+        assert!(!Rc::ptr_eq(&parts.place, &other.place));
+        other.place.set(Some(HeaderSpan::default()));
+        assert!(parts.place.get().is_none(), "the first's place unset");
     }
 }
