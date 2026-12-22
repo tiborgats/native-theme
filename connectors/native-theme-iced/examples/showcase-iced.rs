@@ -25778,17 +25778,23 @@ mod tests {
 
     /// Picks row `nth` of the connector's drop-down or combo box tagged
     /// `id` by its keys, in one simulator as [`pick_option`]: a click on the
-    /// field (`column` false, a `DropDown`) or on its arrow's column at the
-    /// field's end (`column` true, a `ComboBox`, whose text takes a click
-    /// elsewhere) opens the list; Home, or from no current row the first
-    /// Down, takes the first row; Down moves on; Enter takes the row.
-    fn pick_ours(ui: &mut Simulator<'_, Message>, id: &'static str, nth: usize, column: bool) {
+    /// field (`column` `None`, a `DropDown`) or on its arrow's column at the
+    /// field's end, `column` in from its trailing edge (a `ComboBox`, whose
+    /// text takes a click elsewhere), opens the list; Home, or from no
+    /// current row the first Down, takes the first row; Down moves on;
+    /// Enter takes the row.
+    fn pick_ours(
+        ui: &mut Simulator<'_, Message>,
+        id: &'static str,
+        nth: usize,
+        column: Option<f32>,
+    ) {
         let field = probe_bounds(ui, id);
-        let at = if column {
-            Point::new(field.x + field.width - 2.0, field.center_y())
-        } else {
-            field.center()
+        let at = match column {
+            Some(column) => Point::new(field.x + field.width - column, field.center_y()),
+            None => field.center(),
         };
+        let column = column.is_some();
         ui.point_at(at);
         let _ = ui.simulate([Event::Mouse(mouse::Event::CursorMoved { position: at })]);
         let _ = ui.simulate(iced_test::simulator::click());
@@ -26777,7 +26783,18 @@ mod tests {
         );
 
         assert_eq!(state.combo_selected, None);
-        let messages = drive(&mut state, |ui| pick_ours(ui, probes::COMBO_BOX, 1, true));
+        // In the middle of the arrow's column: `combo_box.edit_arrow_inset`
+        // in from the field's trailing edge, or where the theme states no
+        // inset, inside the field's trailing padding as a drop-down's.
+        let parts = drop_down_parts(state.shown());
+        let inset = match state.shown().combo_box.edit_arrow_inset {
+            Some(inset) => inset,
+            None => parts.padding.right,
+        };
+        let column = inset + parts.column / 2.0;
+        let messages = drive(&mut state, |ui| {
+            pick_ours(ui, probes::COMBO_BOX, 1, Some(column))
+        });
         let picked = match messages.as_slice() {
             [Message::ComboBoxSelected(value)] => value.clone(),
             other => panic!("combo_box: {other:?}"),
@@ -27056,7 +27073,7 @@ mod tests {
             None => panic!("{wanted} is not offered by the colour mode picker"),
         };
         // The connector's drop-down ([`setting_picker`]), by its keys.
-        let messages = drive(state, |ui| pick_ours(ui, probes::COLOR_MODE, nth, false));
+        let messages = drive(state, |ui| pick_ours(ui, probes::COLOR_MODE, nth, None));
         assert!(
             matches!(messages.as_slice(), [Message::ColorModeSelected(mode)] if *mode == wanted),
             "colour mode: {messages:?}"
