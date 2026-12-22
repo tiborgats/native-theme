@@ -593,3 +593,34 @@ fn without_a_theme_a_row_is_components(cx: &mut TestAppContext) {
         "the selected row is not filled in component's list_active"
     );
 }
+
+/// A row given to a `ListItem` covers the item's own fills with
+/// `list.container`'s fill at the row's state: every bundled preset states
+/// one at every state a row is drawn at, light and dark, so gpui-component's
+/// accent shows under none of their rows; a theme that states none leaves
+/// gpui-component's own fills, as an unstated colour does everywhere.
+#[test]
+fn every_preset_states_the_ground_a_row_covers_an_item_with() {
+    use native_theme::Theme as NtTheme;
+    let states = [
+        WidgetState::NONE,
+        WidgetState::HOVER,
+        WidgetState::SELECTED,
+        WidgetState::SELECTED | WidgetState::HOVER,
+        WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW,
+        WidgetState::DISABLED,
+    ];
+    for preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = NtTheme::preset(*preset).resolve(&ctx);
+            for state in states {
+                let ground = crate::fill_of(&r.list.container(state), "list.container");
+                assert!(
+                    matches!(ground, Ok(Some(_))),
+                    "{preset:?} {:?} {state:?}: {ground:?}",
+                    ctx.scheme
+                );
+            }
+        }
+    }
+}
