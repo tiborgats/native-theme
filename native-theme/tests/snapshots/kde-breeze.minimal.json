@@ -4960,6 +4960,7 @@
     "origin": "native",
     "item_gap": 0.0,
     "button_takes_focus": false,
+    "button_label_spaces": 2.0,
     "bar": {
       "base": {
         "fill": "#31363b",
@@ -5334,6 +5335,12 @@
           "right": 0.0,
           "bottom": 5.0,
           "left": 5.0
+        },
+        "margin": {
+          "top": 1.0,
+          "right": 1.0,
+          "bottom": 1.0,
+          "left": 1.0
         },
         "min_size": [
           0.0,
@@ -6288,6 +6295,13 @@
       "right": 8.0,
       "bottom": 8.0,
       "left": 8.0
+    },
+    "header_footer_from_outer_edge": true,
+    "footer_button_margin": {
+      "top": 1.0,
+      "right": 1.0,
+      "bottom": 1.0,
+      "left": 1.0
     },
     "area_line": {
       "width": 1.0,
