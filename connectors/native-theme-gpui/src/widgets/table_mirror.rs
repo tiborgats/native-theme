@@ -940,10 +940,10 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         // component ends the content that much short of a column's own
         // paddings, for its sort icon (`TableState::render_th`, `offset_pr`).
         let short = column.paddings.map_or(px(0.), |own| {
-            (size.table_cell_padding().right - own.right).max(px(0.))
+            px((f32::from(size.table_cell_padding().right) - f32::from(own.right)).max(0.0))
         });
         let next_pad = Edges {
-            right: pad.right + short,
+            right: px(f32::from(pad.right) + f32::from(short)),
             ..pad
         };
         let table = cx.entity();

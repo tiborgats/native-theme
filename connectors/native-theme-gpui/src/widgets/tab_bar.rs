@@ -1073,7 +1073,7 @@ impl RenderOnce for TabBar {
             // its lines and its padding.
             let laid_bottom = match (look.padding_top, look.padding_bottom, font.line()) {
                 (Some(above), Some(below), Some(line)) => bottom_margin(
-                    [above + top, below + edge].map(f32::from),
+                    [(above, top), (below, edge)].map(|(a, b)| f32::from(a) + f32::from(b)),
                     line,
                     [top, margin_top, under].map(f32::from),
                     scale,
