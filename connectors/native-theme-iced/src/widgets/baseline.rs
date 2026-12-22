@@ -93,7 +93,10 @@ impl FieldText {
     /// size says nothing here). The text's `centre_baseline` is counted from
     /// the middle of the text box, so where the box is stated the line's own
     /// comes from the placeholder; without one the text is the renderer's to
-    /// centre.
+    /// centre. A placeholder of no size of its own is drawn in the text's
+    /// face, so its `centre_baseline` counts only beside the text's own:
+    /// where a patch changed the text's face, taking the text's away, the
+    /// placeholder's belongs to the face before it.
     pub(crate) fn of(input: &InputWidget) -> Option<Self> {
         let text = input.text(WidgetState::NONE);
         let size = text_size(&text)?;
@@ -101,11 +104,12 @@ impl FieldText {
             .text_box_height
             .filter(|height| height.is_finite() && *height > 0.0);
         let placeholder = input.placeholder(WidgetState::NONE);
+        let text = Baseline::of(&text);
         let placeholder = match text_size(&placeholder) {
             Some(own) if own != size => None,
-            _ => Baseline::stated(&placeholder),
+            Some(_) => Baseline::stated(&placeholder),
+            None => text.and_then(|_| Baseline::stated(&placeholder)),
         };
-        let text = Baseline::of(&text);
         Some(Self {
             size,
             height,

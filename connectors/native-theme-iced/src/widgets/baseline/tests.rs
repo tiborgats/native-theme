@@ -209,6 +209,51 @@ fn breeze_s_field_at_two_sizes() -> TestResult {
     Ok(())
 }
 
+/// A patch that changes kde-breeze's field text's face, its size or the
+/// family, takes `input.text_box_height` and the text's `centre_baseline`
+/// away (the core's `apply_patch`): the field's text and its placeholder,
+/// which iced draws in the text's face, then stand where the renderer
+/// centres them, on the field's middle, at every scale, though a size
+/// patch leaves the placeholder the `centre_baseline` of the face before
+/// it.
+#[test]
+fn a_patched_field_face_leaves_the_text_where_the_renderer_centres_it() -> TestResult {
+    for (patch, stale) in [
+        (
+            ThemePatch::new().input(InputRule::new().text(TextPatch::new().size_px(20.0))),
+            true,
+        ),
+        (ThemePatch::new().font_family("Some Other Sans"), false),
+    ] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .with_patch(patch)
+            .resolve(&ThemeContext::light());
+        assert_eq!(r.input.text_box_height, None);
+        let text = r.input.text(WidgetState::NONE);
+        assert_eq!(text.centre_baseline, None);
+        let shown = r.input.placeholder(WidgetState::NONE);
+        assert_eq!(shown.centre_baseline.is_some(), stale);
+        let place = FieldText::of(&r.input).ok_or("no size")?;
+        assert_eq!(
+            (place.height, place.text, place.placeholder),
+            (None, None, None)
+        );
+        let line = crate::stated_line(&text).ok_or("no line")?;
+        for scale in [1.0_f32, 1.25, 2.0] {
+            for empty in [false, true] {
+                let top = with_scale(Some(scale), || {
+                    place.top(place.size, empty, 0.0, 16.5, line)
+                });
+                assert_eq!(top, 16.5 - line / 2.0, "at {scale}, empty {empty}");
+            }
+        }
+        let field = TextField::new(&r, "", "Text")?;
+        let window = Window::new(window_scale(Some(1.0), framed(field, None)), SIZE)?;
+        assert!(window.node.size().height > 0.0);
+    }
+    Ok(())
+}
+
 /// Nothing moves without a stated scale, at another size than the theme's
 /// or where the theme states no baseline.
 #[test]

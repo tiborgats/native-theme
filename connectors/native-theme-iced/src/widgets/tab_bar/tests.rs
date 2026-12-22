@@ -1339,6 +1339,54 @@ fn solid(color: native_theme::Color) -> native_theme::Paint {
     native_theme::Paint::solid(color)
 }
 
+/// A patch that changes kde-breeze's tab label's face leaves the tab's
+/// padding above and below unstated (the core's `apply_patch`): the tab
+/// takes iced's button padding there, keeps its sides' 7 and the selected
+/// tab's line, and lays the label out inside that padding, the tab at least
+/// its least height, resting and selected.
+#[test]
+fn a_patched_label_face_leaves_the_tab_iceds_padding_above_and_below() -> TestResult {
+    use native_theme::{TabRule, TextPatch, ThemePatch};
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(ThemePatch::new().tab(TabRule::new().label(TextPatch::new().size_px(20.0))))
+        .resolve(&ThemeContext::light());
+    let rest = r.tab.tab(WidgetState::NONE);
+    assert!(
+        !rest
+            .stated
+            .intersects(PartStated::PADDING_TOP | PartStated::PADDING_BOTTOM)
+    );
+    let d = button::DEFAULT_PADDING;
+    let padding = tab_bar_look(&r, true)?.padding;
+    assert_eq!(
+        [padding.top, padding.right, padding.bottom, padding.left],
+        [d.top, 8.0, d.bottom, 8.0]
+    );
+    let style = r.tab.label(WidgetState::NONE);
+    let labels: Vec<El<'static>> = LABELS
+        .iter()
+        .map(|text| crate::widgets::TextLine::new(&r, &style, *text).into())
+        .collect();
+    let (window, _) = bar_of(&r, labels, 0, Length::Fixed(400.0), None)?;
+    let bar = Layout::new(&window.node)
+        .children()
+        .next()
+        .ok_or("no bar")?;
+    for (i, tab) in bar.children().take(2).enumerate() {
+        let label = tab.children().next().ok_or("no label")?.bounds();
+        let tab = tab.bounds();
+        let what = format!("tab {i}: {tab:?}, the label {label:?}");
+        assert!(tab.height >= 30.0, "{what}");
+        assert!(label.y - tab.y >= d.top - 0.01, "{what}");
+        assert!(
+            tab.y + tab.height - label.y - label.height >= d.bottom - 0.01,
+            "{what}"
+        );
+        assert!((label.x - tab.x - 8.0) >= -0.01, "{what}");
+    }
+    Ok(())
+}
+
 /// An unselected tab under the pointer takes `tab.tab(HOVER)`, one the
 /// pointer holds pressed `tab.tab(PRESSED)`, under a theme whose rules for
 /// the two differ (kde-breeze, both patched).
