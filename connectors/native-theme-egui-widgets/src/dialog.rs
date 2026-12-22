@@ -1,12 +1,13 @@
 //! [`Dialog`]: egui's modal in the theme's three areas, with its way in and out, and
 //! [`buttons`], its button row (the 0.8.3 spec, E16; kde-more.md K62, K63, K66, K67, K135, K136,
-//! K189).
+//! K189, K255).
 
 use std::borrow::Cow;
 use std::hash::{Hash, Hasher as _};
 
 use native_theme_egui::convert::{clamp_length, to_margin};
 use native_theme_egui::egui;
+use native_theme_egui::egui::AtomExt as _;
 use native_theme_egui::icons::{IconContext, IconKey, custom_icon_to_image};
 use native_theme_egui::native_theme::{
     DialogButtonOrder, DialogEntranceStyle, Direction, Edges, IconStated, IconStyle, ResolvedTheme,
@@ -17,7 +18,7 @@ use native_theme_egui::{
     ThemeAtlas, draw_layer_at, fade, icon_size,
 };
 
-use crate::button::{Button, ButtonKind};
+use crate::button::{Button, ButtonKind, tool_margin};
 use crate::{keys, popups, reads, scope, text};
 
 mod stack;
@@ -30,10 +31,14 @@ use width::{Needs, Width};
 ///
 /// **Tier C.** egui's `Modal`, centred over the window, behind it `colors.scrim`, in
 /// `dialog.panel`'s frame. Where the theme states both `dialog.header_padding` and
-/// `dialog.footer_padding`, each area has its own padding, the body `dialog.panel`'s, whose lower
-/// side is not applied above a footer; else one `dialog.panel` padding goes round the whole. The
-/// title is in `dialog.title`, cut off with an ellipsis; after it stands the close button where
-/// `dialog.close_button` is `Some(true)` and the dialog has an [`Self::on_close`]. While the body
+/// `dialog.footer_padding`, each area has its own padding, the header's and the footer's from the
+/// panel's outer edge, the panel's line inside them on their end and sides, where
+/// `dialog.header_footer_from_outer_edge` is `Some(true)`, as Kirigami lays them (kde-more.md
+/// K255), else from the line's inner edge,
+/// the body `dialog.panel`'s, whose lower side is not applied above a footer; else one
+/// `dialog.panel` padding goes round the whole. The title is in `dialog.title`, cut off with an
+/// ellipsis; after it stands the close button, a tool button in `toolbar.button(NONE).margin`,
+/// where `dialog.close_button` is `Some(true)` and the dialog has an [`Self::on_close`]. While the body
 /// scrolls, `dialog.area_line` is drawn under the header and above the footer.
 ///
 /// **Size.** `dialog.panel`'s least and greatest size, and at most the window less
@@ -253,16 +258,17 @@ struct Areas {
 }
 
 impl Areas {
-    fn of(r: &ResolvedTheme) -> Self {
+    /// The areas of `r`'s dialog in a panel whose frame's line is `line` wide.
+    fn of(r: &ResolvedTheme, line: f32) -> Self {
         let d = &r.dialog;
-        let line = match d.area_line.as_ref().map(Stroke::prevailing) {
+        let area_line = match d.area_line.as_ref().map(Stroke::prevailing) {
             Some(Stroke::Uniform { width, color, .. }) => {
                 scope::length(width).map(|width| egui::Stroke::new(width, reads::to_color32(color)))
             }
             _ => None,
         };
         let one = Self {
-            line,
+            line: area_line,
             close: d.close_button == Some(true),
             rtl: r.context.direction == Direction::Rtl,
             ..Self::default()
@@ -275,14 +281,44 @@ impl Areas {
             to_margin(egui::Margin::ZERO, sides.map(Some))
         };
         let panel = native_theme_egui::padding_of(&d.panel);
+        let (mut header, mut footer) = (margin(header), margin(footer));
+        if d.header_footer_from_outer_edge == Some(true) {
+            header = from_outer_edge(header, line, End::Top);
+            footer = from_outer_edge(footer, line, End::Bottom);
+        }
         Self {
-            header: margin(header),
+            header,
             body: to_margin(egui::Margin::ZERO, panel),
-            footer: margin(footer),
+            footer,
             split: true,
             ..one
         }
     }
+}
+
+/// The end of the panel an area stands at, the header's or the footer's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum End {
+    Top,
+    Bottom,
+}
+
+/// The padding of an area at the panel's `end` counted from the panel's outer edge, the panel's
+/// line of `width` inside it on that end and the two sides, as Kirigami lays a
+/// dialog's header and footer (kde-more.md K255: the close button's box 8 below the outer top and
+/// 8 in from the outer end edge, the footer's buttons' boxes 8 above the outer bottom and 8 in
+/// from the outer trailing edge), where egui lays the areas inside the frame's line: each of those
+/// sides less the line, at least none.
+fn from_outer_edge(padding: egui::Margin, width: f32, end: End) -> egui::Margin {
+    let less = |side: i8| Some(clamp_length(f32::from(side) - width));
+    let (above, below) = match end {
+        End::Top => (less(padding.top), None),
+        End::Bottom => (None, less(padding.bottom)),
+    };
+    to_margin(
+        padding,
+        [above, less(padding.right), below, less(padding.left)],
+    )
 }
 
 /// How the dialog enters and leaves: the distance it rises, and its two motions; `None` where
@@ -542,9 +578,10 @@ impl<'a> Dialog<'a> {
         let mut close_button = None;
         let popup_open = popups::any_open(ctx);
         let mut response = modal.show(ctx, |ui| {
+            let frame = frame.unwrap_or_else(|| ui.native_frame(Surface::Dialog));
             let mut panel = Panel {
                 key,
-                areas: r.map(Areas::of).unwrap_or_default(),
+                areas: r.map_or_else(Areas::default, |r| Areas::of(r, frame.stroke.width)),
                 least,
                 most,
                 across: scroll_body && (!from_content || (!sizing && wide == Some(most.x))),
@@ -555,7 +592,6 @@ impl<'a> Dialog<'a> {
                 close,
                 close_button: &mut close_button,
             };
-            let frame = frame.unwrap_or_else(|| ui.native_frame(Surface::Dialog));
             let mut place = egui::UiBuilder::new();
             if again {
                 // not `Area::sizing_pass`, whose `Ui` takes no focus and no key
@@ -966,7 +1002,8 @@ fn title_line(
             let shown = text::settled(ui, r.map(|r| &r.dialog.title), add);
             shown.intrinsic_size().unwrap_or(shown.rect.size()).x
         });
-        let button = close.as_ref().map(|close| close.rect.width());
+        let button = close.as_ref().map(|(_, wide)| *wide);
+        let close = close.map(|(close, _)| close);
         let gap = button.zip(title).map(|_| ui.spacing().item_spacing.x);
         let natural = button.into_iter().chain(gap).chain(title).sum();
         (close, natural)
@@ -977,10 +1014,18 @@ fn title_line(
 /// The flat tool button that closes a dialog (K136), in the Tab order whatever a tool bar's
 /// buttons are: `window-close-symbolic` at rest,
 /// `window-close` while it is `hot`, of a freedesktop icon theme that has them, else the icon
-/// set's `IconRole::WindowClose` in both, else a cross as egui's `Window` closes by.
-fn close_button(ui: &mut egui::Ui, hot: bool, name: &str) -> egui::Response {
+/// set's `IconRole::WindowClose` in both, else a cross as egui's `Window` closes by. A tool button
+/// in its margin (kde-more.md K255: Kirigami's close button is K149's 34 x 34 tool button box),
+/// its content the icon's side, the tool button icon's, the image or the cross, whether the image
+/// has loaded yet or not. The button's answer, and the width of its box, the margin with it.
+fn close_button(ui: &mut egui::Ui, hot: bool, name: &str) -> (egui::Response, f32) {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
-    let image = atlas.as_ref().and_then(|atlas| {
+    // the margin `Button` lays a tool button in; one egui cannot lay out is none there too
+    let margin = (atlas.as_ref())
+        .and_then(|atlas| atlas.resolved(ui.ctx()))
+        .and_then(|r| tool_margin(r).ok())
+        .unwrap_or(egui::Margin::ZERO);
+    let shown = atlas.as_ref().and_then(|atlas| {
         let r = atlas.resolved(ui.ctx())?;
         let (named, state) = if hot {
             (Named("window-close"), WidgetState::HOVER)
@@ -994,12 +1039,14 @@ fn close_button(ui: &mut egui::Ui, hot: bool, name: &str) -> egui::Response {
         let color = reads::icon_ink(&r.toolbar.button_icon(state));
         let look = (size, color.unwrap_or_else(|| ui.visuals().text_color()));
         let (role, set) = (IconRole::WindowClose, atlas.icon_set());
-        load(ui, atlas, &named, IconKey::name(named.0, set), look)
-            .or_else(|| load(ui, atlas, &role, IconKey::role(role, set), look))
+        let image = load(ui, atlas, &named, IconKey::name(named.0, set), look)
+            .or_else(|| load(ui, atlas, &role, IconKey::role(role, set), look));
+        Some((image, egui::Vec2::splat(size)))
     });
-    let crossed = image.is_none();
-    let button = match image {
-        Some(image) => Button::new(image),
+    let crossed = !matches!(shown, Some((Some(_), _)));
+    let button = match shown {
+        Some((Some(image), side)) => Button::new(egui::Atom::from(image).atom_size(side)),
+        Some((None, side)) => Button::new(egui::Atom::default().atom_size(side)),
         None => Button::new(()).min_size(egui::Vec2::splat(ui.spacing().interact_size.y)),
     };
     let response = ui.add(button.kind(ButtonKind::Tool).tab_stop());
@@ -1013,7 +1060,8 @@ fn close_button(ui: &mut egui::Ui, hot: bool, name: &str) -> egui::Response {
     }
     let enabled = ui.is_enabled();
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, name));
-    response
+    let wide = response.rect.width() + margin.sum().x;
+    (response, wide)
 }
 
 /// An icon by its freedesktop name alone: in another icon set it is none, as no other stands for
@@ -1134,9 +1182,13 @@ pub fn buttons(
                 Some(default) if default == this => ButtonKind::Default,
                 _ => ButtonKind::Push,
             };
-            let shown = ui.add(button.kind(kind));
+            // the box the frame stands in, its margin round it, which the footer's padding and
+            // the gap reach (K261)
+            let laid = ui.scope(|ui| ui.add(button.kind(kind)));
+            let (shown, room) = (laid.inner, laid.response.rect.width());
             // unwrapped, as a stacked row wraps its labels
-            let own = shown.intrinsic_size().unwrap_or(shown.rect.size()).x;
+            let own =
+                shown.intrinsic_size().unwrap_or(shown.rect.size()).x + room - shown.rect.width();
             width += own + if n > 0 { gap } else { 0.0 };
             if shown.clicked() {
                 choice = Some(this);

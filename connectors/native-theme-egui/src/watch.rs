@@ -37,11 +37,19 @@ impl Handoff {
         }
     }
 
-    pub(crate) fn take(&self) -> Option<ThemeAtlas> {
-        self.pending
+    /// The pending atlas, taken: it keeps egui's click limit where the atlas installed in `ctx`
+    /// now does ([`Builder::keep_click_limit`](crate::Builder::keep_click_limit)), one installed
+    /// after the rebuild ran included.
+    pub(crate) fn take(&self, ctx: &egui::Context) -> Option<ThemeAtlas> {
+        let atlas = self
+            .pending
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .take()
+            .take()?;
+        if ThemeAtlas::from_ctx(ctx).is_some_and(|installed| installed.keeps_click_limit()) {
+            atlas.keep_click_limit();
+        }
+        Some(atlas)
     }
 
     pub(crate) fn last_error(&self) -> Option<String> {
@@ -100,6 +108,8 @@ impl From<crate::Unmapped> for RebuildError {
 #[must_use = "dropping the watcher stops it immediately"]
 pub struct ThemeWatcher {
     handoff: Arc<Handoff>,
+    /// The `Context` watched for, whose installed atlas [`ThemeWatcher::take`] reads.
+    ctx: egui::Context,
     _subscription: native_theme::watch::ThemeSubscription,
 }
 
@@ -122,7 +132,10 @@ impl ThemeWatcher {
     /// returns the atlas to hand over: [`ThemeWatcher::system_rebuild`] for an application on
     /// the OS theme, else a closure that builds exactly what the application built at start-up,
     /// every builder input included, after `native_theme::detect::invalidate_caches()`
-    /// (`native-theme/src/detect.rs:230`) when it reads the OS (spec §10.2).
+    /// (`native-theme/src/detect.rs:230`) when it reads the OS (spec §10.2). The one input
+    /// carried for it: where the atlas installed when [`take`](Self::take) hands one over was
+    /// built with [`Builder::keep_click_limit`](crate::Builder::keep_click_limit), the atlas
+    /// handed over keeps the limit too.
     ///
     /// Bind the result: dropping it stops the watch and joins the thread
     /// (`native-theme/src/watch/mod.rs:201-222`). `Send` but not `Sync`, like native-theme's
@@ -140,11 +153,13 @@ impl ThemeWatcher {
     ) -> native_theme::Result<ThemeWatcher> {
         let handoff = Arc::new(Handoff::default());
         let worker = Arc::clone(&handoff);
-        let ctx = ctx.clone();
-        let subscription =
-            native_theme::watch::on_theme_change(move |_event| worker.on_change(&ctx, &rebuild))?;
+        let woken = ctx.clone();
+        let subscription = native_theme::watch::on_theme_change(move |_event| {
+            worker.on_change(&woken, &rebuild);
+        })?;
         Ok(Self {
             handoff,
+            ctx: ctx.clone(),
             _subscription: subscription,
         })
     }
@@ -201,10 +216,11 @@ impl ThemeWatcher {
     /// `None` on the overwhelming majority of frames. Install the result; `install` flushes
     /// the icon cache and requests the repaint (spec §10.3), unless `rebuild` returned the atlas
     /// already installed, whose install restores the base styles alone
-    /// ([`ThemeAtlas::install`]).
+    /// ([`ThemeAtlas::install`]). It keeps egui's click limit where the atlas installed when it
+    /// is taken was built with [`Builder::keep_click_limit`](crate::Builder::keep_click_limit).
     #[must_use]
     pub fn take(&self) -> Option<ThemeAtlas> {
-        self.handoff.take()
+        self.handoff.take(&self.ctx)
     }
 
     /// The most recent `rebuild`'s error, as text — a `String`, not an [`Error`](crate::Error), because
@@ -279,10 +295,10 @@ mod tests {
             .resolve(&ThemeContext::light())
             .name;
         assert_eq!(
-            handoff.take().map(|a| a.name().to_owned()),
+            handoff.take(&ctx).map(|a| a.name().to_owned()),
             Some(expected.to_string())
         );
-        assert!(handoff.take().is_none());
+        assert!(handoff.take(&ctx).is_none());
         assert_eq!(runs.load(Ordering::SeqCst), 1);
         assert_eq!(repaints.load(Ordering::SeqCst), 1);
         assert!(ctx.has_requested_repaint());
@@ -314,15 +330,57 @@ mod tests {
             "the failure woke the UI"
         );
         assert!(ctx.has_requested_repaint());
-        assert!(handoff.take().is_none());
+        assert!(handoff.take(&ctx).is_none());
         assert!(
             handoff
                 .last_error()
                 .is_some_and(|m| m.contains("native-theme-egui test"))
         );
         handoff.on_change(&ctx, &adwaita);
-        assert!(handoff.take().is_some());
+        assert!(handoff.take(&ctx).is_some());
         assert!(handoff.last_error().is_none());
+        Ok(())
+    }
+
+    /// A rebuilt atlas keeps egui's click limit where the atlas installed when it is taken was
+    /// built with `Builder::keep_click_limit`, though the rebuild did not ask for it, installed
+    /// before the rebuild ran or between it and the take; else it lifts it.
+    #[test]
+    fn a_rebuilt_atlas_keeps_the_installed_click_limit() -> TestResult {
+        let theme = Theme::preset(Preset::Adwaita);
+        let [light, light_inactive, dark, dark_inactive] = [
+            ThemeContext::light(),
+            ThemeContext::light().with_window_active(false),
+            ThemeContext::dark(),
+            ThemeContext::dark().with_window_active(false),
+        ]
+        .map(|ctx| theme.resolve(&ctx));
+        let builder = || ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive);
+        let rebuild = || builder().build();
+        for (keep, between) in [(false, false), (true, false), (false, true), (true, true)] {
+            let ctx = egui::Context::default();
+            let installed = if keep {
+                builder().keep_click_limit().build()?
+            } else {
+                builder().build()?
+            };
+            let handoff = Handoff::default();
+            if between {
+                builder().build()?.install(&ctx);
+                handoff.on_change(&ctx, &rebuild);
+                installed.install(&ctx);
+            } else {
+                installed.install(&ctx);
+                handoff.on_change(&ctx, &rebuild);
+            }
+            let rebuilt = handoff.take(&ctx).ok_or("handed over")?;
+            assert!(!rebuilt.is(&installed));
+            assert_eq!(
+                rebuilt.keeps_click_limit(),
+                keep,
+                "installed keeps: {keep}, between: {between}"
+            );
+        }
         Ok(())
     }
 

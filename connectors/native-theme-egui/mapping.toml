@@ -516,7 +516,7 @@ sinks   = [
   { path = "spacing.interact_size.y", scope = "combo_box.list", when = "the list states its rows' top or bottom padding (style::roles::list_row)" },
   { path = "spacing.combo_height", scope = "combo_box", when = "combo_box.max_rows is stated (style::roles::list_row)" },
 ]
-note    = "a home of the 0.8.0 model alone: 0.7.2 had the multiplier only; the body's line box as it is stated, in logical pixels, in place of typography.line_height_multiplier times the size (the 0.8.3 spec's S §3.1, the text line); egui has one extra_text_line_spacing for every text, so the body's line is every text's"
+note    = "a home of the 0.8.0 model alone: 0.7.2 had the multiplier only; the body's line box as it is stated, in logical pixels, in place of typography.line_height_multiplier times the size (the 0.8.3 spec's S §3.1, the text line); egui has one extra_text_line_spacing for every text in a scope, so the body's line is every text's but a field's (input.text(NONE).line_height)"
 
 ["typography.body.size_px"]
 leaf    = "defaults.font.size"
@@ -641,7 +641,18 @@ tested_by = "T6(d)"
 ["typography.monospace.size_px"]
 leaf    = "defaults.mono_font.size"
 verdict = "direct"
-sinks   = [{ path = "text_styles[Monospace].size" }]
+sinks   = [
+  { path = "text_styles[Monospace].size" },
+  { path = "visuals.code.bg_color", when = "never: transparent in the base style, so code is the monospace text alone on the ground: no theme states a fill, a line, a corner or a margin for code, and Breeze's rich text draws none (kde-more.md K192)" },
+  { path = "visuals.code.stroke.width", when = "never: 0 in the base style, as visuals.code.bg_color" },
+  { path = "visuals.code.stroke.color", when = "never: transparent in the base style, as visuals.code.bg_color" },
+  { path = "visuals.code.corner_radius", when = "never: 0 in the base style, as visuals.code.bg_color" },
+  { path = "visuals.code.margin.left", when = "never: 0 in the base style, as visuals.code.bg_color" },
+  { path = "visuals.code.margin.right", when = "never: 0 in the base style, as visuals.code.bg_color" },
+  { path = "visuals.code.margin.top", when = "never: 0 in the base style, as visuals.code.bg_color" },
+  { path = "visuals.code.margin.bottom", when = "never: 0 in the base style, as visuals.code.bg_color" },
+  { path = "visuals.code.text_color", when = "never: None in the base style, so code takes the text's own colour, as Breeze's rich text (kde-more.md K192); a colour here would be the code's in every Ui, over the text colour of the Ui it stands in (egui-0.38.0/src/widget_text.rs:524-525)" },
+]
 
 ["typography.monospace.style"]
 leaf    = "defaults.mono_font.style"
@@ -825,6 +836,12 @@ verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has one padding round the whole; the footer's own, where dialog.header_padding is stated too"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: dialog::Dialog (the 0.8.3 spec's E16); egui's Modal has one area"
+
+["dialog.header_footer_from_outer_edge"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has one padding round the whole; whether the header's and the footer's paddings count from the panel's outer edge, its line inside them (kde-more.md K255)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: dialog::Dialog (the 0.8.3 spec's E16; K255); egui's Modal has one area"
 
 ["dialog.header_padding"]
 verdict  = "unmappable"
@@ -1991,6 +2008,30 @@ sinks   = [
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "button", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "button", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
 ]
+
+["button.body(NONE).margin.bottom"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the room below a push button's frame inside its box (kde-more.md K180, K261, K262)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: button::Button (box_margin) round egui's Button, the dialog's footer padding and button gap reaching the boxes; egui's Button has no margin"
+
+["button.body(NONE).margin.left"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the room left of a push button's frame inside its box (kde-more.md K180, K261, K262)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: button::Button (box_margin) round egui's Button, the dialog's footer padding and button gap reaching the boxes; egui's Button has no margin"
+
+["button.body(NONE).margin.right"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the room right of a push button's frame inside its box (kde-more.md K180, K261, K262)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: button::Button (box_margin) round egui's Button, the dialog's footer padding and button gap reaching the boxes; egui's Button has no margin"
+
+["button.body(NONE).margin.top"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the room above a push button's frame inside its box (kde-more.md K180, K261, K262)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: button::Button (box_margin) round egui's Button, the dialog's footer padding and button gap reaching the boxes; egui's Button has no margin"
 
 ["button.body(NONE).min_size[0]"]
 leaf    = "button.min_width"
@@ -3907,6 +3948,30 @@ sinks   = [
   { path = "visuals.widgets.open.bg_stroke.color", scope = "combo_box", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
 ]
 
+["combo_box.field(NONE).margin.bottom"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the room below a drop-down's frame inside its box (kde-more.md K250, K254)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::ComboBox (field_margin) round egui's ComboBox; egui's ComboBox has no margin"
+
+["combo_box.field(NONE).margin.left"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the room left of a drop-down's frame inside its box (kde-more.md K250, K254)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::ComboBox (field_margin) round egui's ComboBox; egui's ComboBox has no margin"
+
+["combo_box.field(NONE).margin.right"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the room right of a drop-down's frame inside its box (kde-more.md K250, K254)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::ComboBox (field_margin) round egui's ComboBox; egui's ComboBox has no margin"
+
+["combo_box.field(NONE).margin.top"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the room above a drop-down's frame inside its box (kde-more.md K250, K254)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::ComboBox (field_margin) round egui's ComboBox; egui's ComboBox has no margin"
+
 ["combo_box.field(NONE).min_size[0]"]
 leaf    = "combo_box.min_width"
 verdict = "direct"
@@ -4111,6 +4176,11 @@ sinks   = [{ path = "visuals.widgets.active.bg_stroke.color", scope = "combo_box
 verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; the current row pressed (the 0.8.3 spec's E3)"
 sinks   = [{ path = "visuals.widgets.active.bg_stroke.width", scope = "combo_box.list" }]
+
+["combo_box.item_label(SELECTED).color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; the chosen row's text in the open list (kde-more.md K132: #232629 on #bcdff1), which egui's selected Button letters in selection.stroke (egui-0.38.0 style/mod.rs, Style::interact_selectable); its line there is the state's bg_stroke, which egui does not take from the selection, so a chosen row at rest has no line of its own (the drop-down's current row with its line is native-theme-egui-widgets' combo_box::row)"
+sinks   = [{ path = "visuals.selection.stroke.color", scope = "combo_box.list" }]
 
 ["combo_box.list(NONE).corners"]
 verdict = "scoped"
@@ -4412,11 +4482,19 @@ leaf    = "input.font.family"
 verdict   = "derived"
 tested_by = "T6(f)"
 
+["input.text(NONE).line_height"]
+verdict = "derived"
+sinks   = [
+  { path = "spacing.extra_text_line_spacing", scope = "input", when = "the field's line box is taller than epaint's row of the field's font, §6.15 (style::roles::field_line)" },
+]
+note    = "a home of the 0.8.0 model alone: the field's own line box, in logical pixels, in place of the body's text line; Qt lays a QLineEdit's and a QSpinBox's text at the font height (kde-more.md K174, K253)"
+
 ["input.text(NONE).size_px"]
 leaf    = "input.font.size"
 verdict = "scoped"
 sinks   = [
   { path = "text_styles[Body].size", scope = "input" },
+  { path = "spacing.extra_text_line_spacing", scope = "input", when = "the theme states input.text(NONE).line_height, which is taller than epaint's row of the field's font at this size, §6.15 (style::roles::field_line)" },
   { path = "visuals.ime_composition.active_underline_stroke.width", when = "the theme states typography.composition_underline as an Underline without a thickness, and the underline of the face the field's text is drawn in is another width at this size, rounded to a whole point (style::base::compose_lines)" },
   { path = "visuals.ime_composition.inactive_underline_stroke.width", when = "the theme states typography.composition_underline as an Underline without a thickness, and the underline of the face the field's text is drawn in is another width at this size, rounded to a whole point (style::base::compose_lines)" },
 ]
@@ -4843,6 +4921,11 @@ verdict  = "unmappable"
 sub_tag  = "egui-limited"
 upstream = "egui: one TextEdit style for the single- and the multi-line field; the 0.8.0 build draws egui's multi-line TextEdit from the input's homes and reads no text_area home (mapping::build)"
 
+["text_area.text(NONE).line_height"]
+verdict   = "derived"
+tested_by = "T18(b)"
+note      = "a home of the 0.8.0 model alone: the text area's own line box, in logical pixels, which text_area_line lays a Ui's text at in place of the single-line field's (input.text(NONE).line_height) that a Role::Input scope lays it at; Qt lays a QPlainTextEdit's blocks at the text line (kde-more.md K174)"
+
 ["text_area.text(NONE).size_px"]
 leaf    = "input.font.size"
 verdict  = "unmappable"
@@ -4891,6 +4974,18 @@ upstream = "native-theme-egui-widgets: ProgressBar::busy (the 0.8.3 spec's E21)"
 leaf    = "progress_bar.fill_color"
 verdict = "scoped"
 sinks   = [{ path = "visuals.selection.bg_fill", scope = "progress_bar" }]
+
+["progress_bar.fill(NONE).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the fill's own line (kde.md B3), over the groove's, the fill under it to where its alignment puts it (kde-more.md K215)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: ProgressBar (lay_lines); egui's ProgressBar draws no line round its fill"
+
+["progress_bar.fill(NONE).stroke.width"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the width of the fill's own line (progress_bar.fill(NONE).stroke.color)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: ProgressBar (lay_lines); egui's ProgressBar draws no line round its fill"
 
 ["progress_bar.track(NONE).corners"]
 leaf    = "progress_bar.border.corner_radius"
@@ -5256,6 +5351,12 @@ leaf    = "slider.disabled_fill_color"
 verdict = "scoped"
 sinks   = [{ path = "visuals.selection.bg_fill", scope = "slider", variant = "disabled", when = "stated; else the resting fill stays" }]
 
+["slider.active_track(DISABLED).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: a disabled slider's value line where a rule states it, else the resting line"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Slider and RangeSlider (paint_rail); egui's Slider draws no line round its rail or its trailing fill"
+
 ["slider.active_track(NONE).fill"]
 leaf    = "slider.fill_color"
 verdict = "scoped"
@@ -5264,6 +5365,18 @@ sinks   = [
   { path = "visuals.slider_trailing_fill", when = "never: written true in the base style, which every cell inherits, §5.9" },
   { path = "visuals.selection.bg_fill", scope = "slider", variant = "disabled", when = "no rule states the fill for DISABLED; else slider.active_track(DISABLED).fill" },
 ]
+
+["slider.active_track(NONE).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the line round the value's part of the rail (kde.md B2), the fill under it to where its alignment puts it (kde-more.md K215)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Slider and RangeSlider (paint_rail); egui's Slider draws no line round its rail or its trailing fill"
+
+["slider.active_track(NONE).stroke.width"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the width of the value line (slider.active_track(NONE).stroke.color)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Slider and RangeSlider (paint_rail); egui's Slider draws no line round its rail or its trailing fill"
 
 ["slider.disabled_opacity"]
 leaf    = "slider.disabled_opacity"
@@ -5461,6 +5574,12 @@ leaf    = "slider.disabled_track_color"
 verdict = "scoped"
 sinks   = [{ path = "visuals.widgets.inactive.bg_fill", scope = "slider", variant = "disabled", when = "stated; else the resting rail stays" }]
 
+["slider.track(DISABLED).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: a disabled slider's rail line where a rule states it, else the resting line"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Slider and RangeSlider (paint_rail); egui's Slider draws no line round its rail or its trailing fill"
+
 ["slider.track(NONE).fill"]
 leaf    = "slider.track_color"
 verdict = "scoped"
@@ -5469,6 +5588,18 @@ sinks   = [
   { path = "visuals.widgets.open.bg_fill", scope = "slider" },
   { path = "visuals.widgets.inactive.bg_fill", scope = "slider", variant = "disabled", when = "no rule states the fill for DISABLED; else slider.track(DISABLED).fill" },
 ]
+
+["slider.track(NONE).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the line round the rail (kde.md B1), the fill under it to where its alignment puts it (kde-more.md K215)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Slider and RangeSlider (paint_rail); egui's Slider draws no line round its rail or its trailing fill"
+
+["slider.track(NONE).stroke.width"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the width of the rail line (slider.track(NONE).stroke.color)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Slider and RangeSlider (paint_rail); egui's Slider draws no line round its rail or its trailing fill"
 
 ["slider.track(NONE; orientation=Horizontal).max_size[1]"]
 leaf    = "slider.track_height"
@@ -5836,10 +5967,100 @@ verdict = "scoped"
 note    = "one stroke on every side (or one Stroke::prevailing reduces to), or a line stated on the right or left side alone, the edge facing the content that egui paints the panel's separator on (mapping::build::panel_edge, facing_line); a line on no side is none (width 0); a line on another side alone, or lines on several sides that do not reduce to one, keep egui's own and is noted Unmapped at the width's home"
 sinks   = [{ path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "sidebar" }]
 
+["sidebar.icon_inset"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a row's icon stands from its fill's leading edge"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui has no list of rows that takes the focus as one, and its selectable_label places its icon by button_padding and icon_spacing"
+
+["sidebar.icon_room"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; the height an icon adds to its row"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's selectable_label is as high as its atoms and button_padding"
+
+["sidebar.icon_text_gap"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; between a row's icon and its text"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's icon_spacing is every widget's in the scope, the check box's and radio button's too"
+
 ["sidebar.item(HOVER).fill"]
 leaf    = "sidebar.hover_background"
 verdict = "scoped"
 sinks   = [{ path = "visuals.widgets.hovered.weak_bg_fill", scope = "sidebar" }]
+
+["sidebar.item(HOVER).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; the hovered row's outline, a translucent one composited over its fill"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's hovered bg_stroke is the scope's every widget's"
+
+["sidebar.item(HOVER).stroke.width"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; the hovered row's outline"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's hovered bg_stroke is the scope's every widget's"
+
+["sidebar.item(NONE).corners"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; a row's fill and outline"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's selectable_label rounds by the scope's widgets' corner_radius"
+
+["sidebar.item(NONE).margin.bottom"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; round a row's fill, unstated none"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's selectable_label fills its whole rect"
+
+["sidebar.item(NONE).margin.left"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; round a row's fill, unstated none"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's selectable_label fills its whole rect"
+
+["sidebar.item(NONE).margin.right"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; round a row's fill, unstated none"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's selectable_label fills its whole rect"
+
+["sidebar.item(NONE).margin.top"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; round a row's fill, unstated none"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's selectable_label fills its whole rect"
+
+["sidebar.item(NONE).min_size[1]"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; a row's least height, its margin not counted, unstated none"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's interact_size.y is the scope's every widget's"
+
+["sidebar.item(NONE).padding.bottom"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; from a row's fill to its contents, unstated egui's button_padding"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's button_padding is one value for both sides of every button in the scope"
+
+["sidebar.item(NONE).padding.left"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; from a row's fill to its contents, unstated egui's button_padding"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's button_padding is one value for both sides of every button in the scope"
+
+["sidebar.item(NONE).padding.right"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; from a row's fill to its contents, unstated egui's button_padding"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's button_padding is one value for both sides of every button in the scope"
+
+["sidebar.item(NONE).padding.top"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; from a row's fill to its contents, unstated egui's button_padding"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's button_padding is one value for both sides of every button in the scope"
 
 ["sidebar.item(PRESSED).fill"]
 verdict = "scoped"
@@ -5850,6 +6071,24 @@ sinks   = [{ path = "visuals.widgets.active.weak_bg_fill", scope = "sidebar", wh
 leaf    = "sidebar.selection_background"
 verdict = "scoped"
 sinks   = [{ path = "visuals.selection.bg_fill", scope = "sidebar" }]
+
+["sidebar.item(SELECTED|UNFOCUSED_VIEW).fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; the selected row of a side bar without the focus (kde-more.md K167)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's selection.bg_fill is one colour for a view with and without the focus"
+
+["sidebar.item_gap"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; between two rows, unstated egui's item_spacing"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's item_spacing is every widget's in the scope"
+
+["sidebar.item_icon(NONE).size"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; a row's icon, unstated egui's icon_width"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui sizes an image atom by the image itself"
 
 ["sidebar.item_label(HOVER).color"]
 verdict = "scoped"
@@ -6057,6 +6296,14 @@ leaf    = "tab.font.family"
 verdict   = "derived"
 tested_by = "T6(f)"
 
+["tab.label(NONE).line_height"]
+verdict = "derived"
+sinks   = [
+  { path = "spacing.interact_size.y", scope = "tab", when = "the theme states the tab's padding above and below the label: the line and that padding, at least tab.tab(NONE).min_size[1] (style::roles::tab_height)" },
+  { path = "spacing.button_padding.y", scope = "tab", when = "the theme states the tab's padding above and below the label: the pair rule's padding half a point less, floored, so egui's whole-point margin and a text row on whole device pixels fit in the tab's height (style::roles::tab_height)" },
+]
+note    = "a home of the 0.8.0 model alone: the tab label's line box, in logical pixels, which with the padding above and below it gives the tab's height, the label centred in it; Breeze's tab is max(30, F + 8), F the font height (kde-more.md K182, K252)"
+
 ["tab.label(NONE).size_px"]
 leaf    = "tab.font.size"
 verdict = "scoped"
@@ -6153,7 +6400,10 @@ sinks   = [{ path = "spacing.interact_size.y", scope = "tab" }]
 ["tab.tab(NONE).padding.bottom"]
 leaf    = "tab.border.padding.bottom"
 verdict = "derived"
-sinks   = [{ path = "spacing.button_padding.y", scope = "tab" }]
+sinks   = [
+  { path = "spacing.button_padding.y", scope = "tab" },
+  { path = "spacing.interact_size.y", scope = "tab", when = "the theme states tab.label(NONE).line_height and the padding on the other side: the line and that padding, at least tab.tab(NONE).min_size[1] (style::roles::tab_height)" },
+]
 
 ["tab.tab(NONE).padding.left"]
 leaf    = "tab.border.padding.left"
@@ -6168,7 +6418,10 @@ sinks   = [{ path = "spacing.button_padding.x", scope = "tab" }]
 ["tab.tab(NONE).padding.top"]
 leaf    = "tab.border.padding.top"
 verdict = "derived"
-sinks   = [{ path = "spacing.button_padding.y", scope = "tab" }]
+sinks   = [
+  { path = "spacing.button_padding.y", scope = "tab" },
+  { path = "spacing.interact_size.y", scope = "tab", when = "the theme states tab.label(NONE).line_height and the padding on the other side: the line and that padding, at least tab.tab(NONE).min_size[1] (style::roles::tab_height)" },
+]
 
 ["tab.tab(NONE).shadows"]
 leaf    = "tab.border.shadow_enabled"
@@ -6179,17 +6432,14 @@ upstream = "egui: a widget shadow; WidgetVisuals holds none and no stock widget 
 ["tab.tab(NONE).stroke.color"]
 verdict  = "unmappable"
 sub_tag  = "egui-limited"
-note     = "a home of the 0.8.0 model alone: the resting tab's line colour; its width sizes the tab (tab.tab(NONE).stroke.width)"
+note     = "a home of the 0.8.0 model alone: the resting tab's line colour"
 upstream = "egui: an outline of an unselected tab apart from the selected one's; a selected Button takes the WidgetVisuals of its state as an unselected one does (egui-0.38.0 style/mod.rs, Style::interact_selectable), so Role::Tab's scope holds one outline, the selected tab's (tab.tab(SELECTED).stroke)"
 
 ["tab.tab(NONE).stroke.width"]
-verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: the resting tab's line, which a tab's size counts, as S §2's sizes from rest; a selected tab's own outline adds nothing to it (kde-more.md K182: 30 at 12 pt) (mapping::build::cell_source, TabCell::rest_line; style::roles::tab)"
-sinks   = [
-  { path = "spacing.button_padding.x", scope = "tab", when = "a side of the pair is stated, §5 intro" },
-  { path = "spacing.button_padding.y", scope = "tab", when = "a side of the pair is stated, §5 intro" },
-]
-probe   = { width = 2.0, color = "#ff000080" }
+verdict  = "unmappable"
+sub_tag  = "egui-limited"
+note     = "a home of the 0.8.0 model alone: the resting tab's line; a tab's size counts the selected tab's line, not this one (S §2, TabWidget: every tab keeps the room of tab.tab(SELECTED).stroke)"
+upstream = "egui: an outline of an unselected tab apart from the selected one's; a selected Button takes the WidgetVisuals of its state as an unselected one does (egui-0.38.0 style/mod.rs, Style::interact_selectable), so Role::Tab's scope holds one outline, the selected tab's (tab.tab(SELECTED).stroke)"
 
 ["tab.tab(SELECTED).corners"]
 leaf    = "tab.border.corner_radius"
@@ -6227,8 +6477,11 @@ probe   = "#ff000080"
 ["tab.tab(SELECTED).stroke.width"]
 leaf    = "tab.border.line_width"
 verdict = "scoped"
-note    = "a tab open to its page, its bottom without a line and its lower corners square, is read as its one line and its upper radius (mapping::build::drawn_tab; kde-more.md K249); the showcase's tab bar leaves the bottom open and the lower corners square, egui's Button in the scope draws a closed outline"
+note    = "a tab open to its page, its bottom without a line and its lower corners square, is read as its one line and its upper radius (mapping::build::drawn_tab; kde-more.md K249); the showcase's tab bar leaves the bottom open and the lower corners square, egui's Button in the scope draws a closed outline; every tab's padding counts from this line's inner edge, each side's own width added to that side (S §2, TabWidget; kde-more.md K252: 8 from the sides under kde-breeze) (mapping::build::cell_source, TabCell::selected_line; style::roles::tab)"
 sinks   = [
+  { path = "spacing.button_padding.x", scope = "tab", when = "a side of the pair is stated, §5 intro" },
+  { path = "spacing.button_padding.y", scope = "tab", when = "a side of the pair is stated, §5 intro" },
+  { path = "spacing.interact_size.y", scope = "tab", when = "the theme states tab.label(NONE).line_height and the padding above and below it: the line and that padding, each from this line's inner edge, at least tab.tab(NONE).min_size[1] (style::roles::tab_height)" },
   { path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "tab" },
   { path = "visuals.widgets.inactive.bg_stroke.width", scope = "tab" },
   { path = "visuals.widgets.open.bg_stroke.width", scope = "tab" },
@@ -6363,6 +6616,30 @@ verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has its hovered, pressed and checked fills and none at rest; where stated, egui fills a resting Button from inactive's weak_bg_fill (style::roles, the toolbar cell)"
 sinks   = [{ path = "visuals.widgets.inactive.weak_bg_fill", scope = "toolbar" }]
 
+["toolbar.button(NONE).margin.bottom"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the room below a tool button's box (kde-more.md K149)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: button::Button (ButtonKind::Tool, tool_margin), and button::in_tool_margin round an application's own egui Button; egui's Button has no margin"
+
+["toolbar.button(NONE).margin.left"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the room left of a tool button's box (kde-more.md K149)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: button::Button (ButtonKind::Tool, tool_margin), and button::in_tool_margin round an application's own egui Button; egui's Button has no margin"
+
+["toolbar.button(NONE).margin.right"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the room right of a tool button's box (kde-more.md K149)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: button::Button (ButtonKind::Tool, tool_margin), and button::in_tool_margin round an application's own egui Button; egui's Button has no margin"
+
+["toolbar.button(NONE).margin.top"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the room above a tool button's box (kde-more.md K149)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: button::Button (ButtonKind::Tool, tool_margin), and button::in_tool_margin round an application's own egui Button; egui's Button has no margin"
+
 ["toolbar.button(NONE).padding.bottom"]
 verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has no padding of its buttons; where stated, a tool button's padding inside its line, the pair rule over the scope's own (§5 intro; style::roles, the toolbar cell)"
@@ -6491,6 +6768,12 @@ verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for PRESSED, the pressed tool button's label (mapping::build::cell_source, ToolbarCell::button_text; style::states::write_states_with); with none, egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "toolbar" }]
 
+["toolbar.button_label_spaces"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the room a text-only tool button keeps beside its label, in advances of the space (kde-more.md K258)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: button::Button (ButtonKind::Tool, label_spaces, spaced_width): a text-only tool button at least its label's natural width (native_theme_egui::fonts::natural_width, K257), the space's advance as Qt gives it (native_theme_egui::fonts::space_advance; egui's own, rounded, where that rule does not reach the face) times it, and its frame margin wide; egui's Button is its content and padding"
+
 ["toolbar.button_takes_focus"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has no Tab order of its buttons; whether a tool button takes the keyboard focus"
@@ -6561,15 +6844,6 @@ upstream = "native-theme-egui has no cell for it: egui's Separator takes the sco
 "visuals.text_options.subpixel_binning" = "fractional glyph positions, with no native leaf (§5.10)"
 "visuals.weak_text_alpha" = "read only where visuals.weak_text_color is None (egui/src/style.rs:1141-1143), which colors.window.foreground_muted writes where stated (§5.9)"
 "visuals.ime_composition.legacy_visuals" = "a winit workaround, platform behaviour rather than theme data (§5.10)"
-"visuals.code.bg_color" = "ResolvedTheme has no inline-code look (§5.10)"
-"visuals.code.stroke.width" = "as visuals.code.bg_color"
-"visuals.code.stroke.color" = "as visuals.code.bg_color"
-"visuals.code.corner_radius" = "as visuals.code.bg_color"
-"visuals.code.margin.left" = "as visuals.code.bg_color"
-"visuals.code.margin.right" = "as visuals.code.bg_color"
-"visuals.code.margin.top" = "as visuals.code.bg_color"
-"visuals.code.margin.bottom" = "as visuals.code.bg_color"
-"visuals.code.text_color" = "unwritten, code takes the text's own colour; written, it would override every other text colour of the Ui (egui-0.38.0/src/widget_text.rs:524-525)"
 "visuals.grid.striped" = "striping is the caller's (`Grid::striped`)"
 "visuals.grid.stripe_fill" = "unwritten it is visuals.faint_bg_color (egui-0.38.0/src/style/visuals.rs, `Visuals::grid_stripe_fill`), which carries list.row(NONE; alternate=true).fill"
 "visuals.table.outer_stroke.width" = "egui_extras draws the outline round the cells and leaves the table's own scroll bar outside it (egui_extras-0.38.0/src/table.rs:698-701, :961-971), so the list's frame is drawn per table from list.container(NONE): by native-theme-egui-widgets' table::Table (0.8.3, E7), else by the application"

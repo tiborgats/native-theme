@@ -593,24 +593,27 @@ impl Parts<'_, '_> {
         let mut sum = GROUP_GAP + GROUP_GAP;
         self.row(ui, width, |ui| {
             ui.add_space((0.5 * (width - taken)).max(0.0));
+            // each button measured by the box it takes, its margin round its frame
             let mut step = |ui: &mut egui::Ui, step: Step, name: &str| {
-                if let Some(button) = self.step(ui, step, name) {
+                let laid = ui.scope(|ui| self.step(ui, step, name));
+                if let Some(button) = laid.inner {
                     if button.clicked() {
                         to = step.from(date);
                     }
-                    sum += button.rect.width();
+                    sum += laid.response.rect.width();
                 }
             };
             step(ui, Step::YearBack, &labels.previous_year);
             step(ui, Step::MonthBack, &labels.previous_month);
             ui.add_space(GROUP_GAP);
-            let (chosen, months) = self.months(ui, date, state);
-            let (entered, year) = self.years(ui, date, months.y, state);
+            let months = ui.scope(|ui| self.months(ui, date, state));
+            let (chosen, drop) = months.inner;
+            let years = ui.scope(|ui| self.years(ui, date, drop, state));
             ui.add_space(GROUP_GAP);
             step(ui, Step::MonthOn, &labels.next_month);
             step(ui, Step::YearOn, &labels.next_year);
-            sum += months.x + year;
-            to = to.or(chosen).or(entered);
+            sum += months.response.rect.width() + years.response.rect.width();
+            to = to.or(chosen).or(years.inner);
         });
         state.widths.navigation = sum;
         to
@@ -624,13 +627,8 @@ impl Parts<'_, '_> {
     }
 
     /// The month of `date` and, where it is open, the menu of the months over it: the date with
-    /// the month chosen, and the button's size.
-    fn months(
-        &self,
-        ui: &mut egui::Ui,
-        date: Date,
-        state: &mut State,
-    ) -> (Option<Date>, egui::Vec2) {
+    /// the month chosen, and the height of the button's frame.
+    fn months(&self, ui: &mut egui::Ui, date: Date, state: &mut State) -> (Option<Date>, f32) {
         let picker = self.picker;
         let title = self.title(ui);
         let current = usize::try_from(date.month().saturating_sub(1)).ok();
@@ -648,13 +646,13 @@ impl Parts<'_, '_> {
         let button = text::settled(ui, title.style.as_ref(), |ui| ui.add(button));
         button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), name));
         let button = button.on_native_hover_text(&picker.labels.month);
-        let size = button.rect.size();
+        let height = button.rect.height();
         let fresh = button.clicked() && !state.month_open;
         if button.clicked() {
             state.month_open = fresh;
         }
         if !state.month_open {
-            return (None, size);
+            return (None, height);
         }
         // the current month over the button (`QMenu::exec` at the active action)
         let (x, align) = if self.look.rtl() {
@@ -703,20 +701,13 @@ impl Parts<'_, '_> {
                 .checked_sub(i64::try_from(from).ok()?)?;
             months_on(date, months)
         });
-        (to, size)
+        (to, height)
     }
 
     /// The year of `date` and, where it is open, the field that takes another: the date in that
-    /// year, and the button's width. The field stands under the button in a menu's panel, or in
-    /// the theme's raised box as far under the button's top as the month's button, `drop`, is
-    /// high (K241).
-    fn years(
-        &self,
-        ui: &mut egui::Ui,
-        date: Date,
-        drop: f32,
-        state: &mut State,
-    ) -> (Option<Date>, f32) {
+    /// year. The field stands under the button in a menu's panel, or in the theme's raised box as
+    /// far under the button's top as the month's button, `drop`, is high (K241).
+    fn years(&self, ui: &mut egui::Ui, date: Date, drop: f32, state: &mut State) -> Option<Date> {
         let title = self.title(ui);
         let year = date.year().to_string();
         let button = Button::new(title.rich(year.as_str()))
@@ -729,9 +720,7 @@ impl Parts<'_, '_> {
         if button.clicked() {
             state.year = fresh.then(|| year.clone());
         }
-        let Some(mut text) = state.year.take() else {
-            return (None, width);
-        };
+        let mut text = state.year.take()?;
         let id = self.id.with("year");
         let mut open = true;
         let mut to = None;
@@ -778,7 +767,7 @@ impl Parts<'_, '_> {
             state.year = Some(text);
         }
         keep(ui.ctx(), popup, state.year.is_some());
-        (to, width)
+        to
     }
 
     /// The row under the days: the date its button, its typed text or its weeks go to from
@@ -795,10 +784,12 @@ impl Parts<'_, '_> {
         let (mut to, mut taken) = (None, None);
         state.widths.jump = 0.0;
         self.row(ui, width, |ui| {
+            // the button and the drop-down measured by the boxes they take, each frame's margin
+            // round it
             if let Some(icon) = self.icon(ui, "go-jump-today") {
-                let button = named(ui.add(Button::new(icon)), &picker.labels.today);
-                state.widths.jump = button.rect.width();
-                if button.clicked() {
+                let laid = ui.scope(|ui| named(ui.add(Button::new(icon)), &picker.labels.today));
+                state.widths.jump = laid.response.rect.width();
+                if laid.inner.clicked() {
                     to = self.today;
                 }
             }
@@ -828,9 +819,10 @@ impl Parts<'_, '_> {
                 state.typed = None;
                 ui.ctx().request_repaint();
             }
-            let (week, response) = self.weeks(ui, date);
+            let laid = ui.scope(|ui| self.weeks(ui, date));
+            let (week, response) = laid.inner;
             to = to.or(week);
-            state.widths.weeks = response.rect.width();
+            state.widths.weeks = laid.response.rect.width();
             state.weeks = Some(response.id);
         });
         (to, taken)

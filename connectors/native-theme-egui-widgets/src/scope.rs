@@ -58,6 +58,36 @@ pub(crate) fn open_faded_with<R>(
     prepare: impl FnOnce(&mut egui::Ui, bool),
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
+    in_row(ui, Room::Row, |ui| {
+        let shown = scoped(ui, role, (selected, enabled), ground, prepare, add);
+        (shown.inner, shown.response.rect.width())
+    })
+}
+
+/// [`open`] for a widget that fills the room left on its line, as its egui counterpart does
+/// (`ProgressBar` and `CollapsingHeader` by `Ui::available_size_before_wrap`): in a wrapping row
+/// its scope is laid in that room ([`Room::Line`]).
+pub(crate) fn open_in_line<R>(
+    ui: &mut egui::Ui,
+    role: Role,
+    enabled: bool,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    in_row(ui, Room::Line, |ui| {
+        let shown = scoped(ui, role, (false, enabled), None, |_, _| {}, add);
+        (shown.inner, shown.response.rect.width())
+    })
+}
+
+/// `role`'s scope as [`open_faded_with`] opens it, `add` run in it, laid where the cursor stands.
+fn scoped<R>(
+    ui: &mut egui::Ui,
+    role: Role,
+    (selected, enabled): (bool, bool),
+    ground: Option<egui::Color32>,
+    prepare: impl FnOnce(&mut egui::Ui, bool),
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<R> {
     // A disabled calling `Ui` has faded its painter already, and `Ui::disable` multiplies the
     // opacity again on every call (`egui/src/ui.rs:497-502`), so only an enabled one is
     // disabled here.
@@ -69,8 +99,7 @@ pub(crate) fn open_faded_with<R>(
         (true, true) => RoleVariant::Selected,
         (true, false) => RoleVariant::Normal,
     };
-    let wrap = wrap_before(ui);
-    let shown = ui.native_scope(role, variant, |ui| {
+    ui.native_scope(role, variant, |ui| {
         prepare(ui, !(enabled && outer));
         if !enabled && outer {
             match ground {
@@ -81,19 +110,67 @@ pub(crate) fn open_faded_with<R>(
             crate::fade::fade_as_one_under(ui, ground, under);
         }
         add(ui)
-    });
-    if let Some(wrap) = wrap {
-        let width = shown.response.rect.width();
+    })
+}
+
+/// The room a scope or margin box is laid in, in a wrapping row: the room its egui counterpart
+/// measures in, added to the row itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Room {
+    /// The row's whole width from the cursor, mirrored right to left: what `Ui::available_size`
+    /// gives in a wrapping row (`egui-0.38.0/src/layout.rs`, `Layout::available_size`), which
+    /// egui's widgets sized by their content measure in (`Button` and `Checkbox` by their
+    /// atoms, `TextEdit` by `Ui::available_width`). A text is then wrapped to the row, never to
+    /// what the line leaves, and a widget that does not fit beside what the line holds starts
+    /// the next one ([`wrap_before`]).
+    Row,
+    /// The room left on the line, `Ui::available_rect_before_wrap`, which egui's widgets that
+    /// fill the line take (`ProgressBar`, `CollapsingHeader`).
+    Line,
+}
+
+/// `add`, which hands back what it returns and the width it took, laid at the cursor: in a row
+/// that wraps, after [`wrap_before`], in `room`, and allocated in the row after; its width kept
+/// for the next pass, and a pass that finds it another width than the last one (the first, one
+/// after its label or font changed, or one whose key another widget held) discarded, so the pass
+/// shown wraps by the width it takes. Elsewhere `add` alone.
+pub(crate) fn in_row<R>(
+    ui: &mut egui::Ui,
+    room: Room,
+    add: impl FnOnce(&mut egui::Ui) -> (R, f32),
+) -> R {
+    let Some(wrap) = wrap_before(ui) else {
+        return add(ui).0;
+    };
+    let (inner, width) = match room {
+        Room::Row => {
+            let row = ui.max_rect().width();
+            let mut rect = ui.available_rect_before_wrap();
+            if ui.layout().main_dir == egui::Direction::RightToLeft {
+                rect.min.x = rect.max.x - row;
+            } else {
+                rect.max.x = rect.min.x + row;
+            }
+            ui.scope_builder(egui::UiBuilder::new().max_rect(rect), add)
+                .inner
+        }
+        Room::Line => add(ui),
+    };
+    let before = ui.ctx().data(|d| d.get_temp::<f32>(wrap));
+    if before != Some(width) {
         ui.ctx().data_mut(|d| d.insert_temp(wrap, width));
+        ui.ctx()
+            .request_discard("a widget is wrapped in a row by its width");
     }
-    shown.inner
+    inner
 }
 
 /// In a row that wraps (`Ui::horizontal_wrapped`, or a right-to-left layout with `main_wrap`),
-/// starts a new line before the scope that comes next where the width it took in the last pass
-/// no longer fits beside what the line holds, as egui wraps a widget it allocates itself: a scope
-/// is laid out at the cursor and allocated after (`egui-0.38.0/src/ui.rs`, `Ui::scope_dyn`), so
-/// it never wraps by itself. The key its width is kept under; `None` in a layout that is no
+/// starts a new line before the scope (or margin box, `button::in_margin`) that comes next where
+/// the width it took in the last pass no longer fits beside what the line holds, as egui wraps a
+/// widget it allocates itself: a scope is laid out at the cursor and allocated after
+/// (`egui-0.38.0/src/ui.rs`, `Ui::scope_dyn`), so it never wraps by itself. The key its width is
+/// kept under ([`in_row`]); `None` in a layout that is no
 /// wrapping row, a column that wraps (top-down or bottom-up) among them, which is left as egui
 /// lays it. A first pass, with no width yet, lays the line out as it comes.
 fn wrap_before(ui: &mut egui::Ui) -> Option<egui::Id> {

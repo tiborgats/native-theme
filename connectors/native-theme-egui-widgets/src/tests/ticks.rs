@@ -403,13 +403,16 @@ fn range_handles_take_the_thumbs_fill_and_outline_by_state() -> TestResult {
     let fill = parts.get("fill").ok_or("no fill")?;
     assert!((fill.left() - a.center.x).abs() < 1e-4 && (fill.right() - b.center.x).abs() < 1e-4);
     let active = sl.fill_color.ok_or("no active track")?;
+    // the fill ends under its line where the theme's alignment puts it (kde-more.md K215)
+    let line = sl.fill_line.ok_or("no active track line")?;
+    let inset = line.under * line.line.width;
     let (out, _) = response(&ctx, at(0.0), |ui| {
         ui.add(RangeSlider::new(&mut low, &mut high, 0.0..=100.0))
     });
     assert!(
         rects(&out)
             .iter()
-            .any(|s| s.fill == active && (s.rect.left() - a.center.x).abs() < 1e-4),
+            .any(|s| s.fill == active && (s.rect.left() - inset - a.center.x).abs() < 1e-4),
         "the fill between the knobs"
     );
     let ([on, off], _) = range_knobs(&ctx, moved(a.center), (&mut low, &mut high), true)?;
@@ -635,5 +638,119 @@ fn each_range_handle_takes_keys_and_set_value() -> TestResult {
     assert_eq!(v.0, 90.0, "the low knob stops at the high one");
     let _ = show(set(low_id, 5.0), &mut v);
     assert_eq!(v.0, 5.0);
+    Ok(())
+}
+
+/// kde.md B1, B2 on the screen: down a column of the groove, its line's first and last rows
+/// over its fill, where the value has filled it and where not, in Breeze's own colours, the
+/// fill to the line's centre (kde-more.md K215).
+#[test]
+fn the_groove_and_its_fill_draw_their_lines_as_breeze() -> TestResult {
+    use super::pixels::Picture;
+    let theme = kde(false);
+    let (sl, _, _) = kde_parts(&theme)?;
+    let ctx = installed(&theme);
+    let ground = sl.background.ok_or("no window background")?;
+    let (track, fill) = (
+        sl.track_color.ok_or("no groove fill")?,
+        sl.fill_color.ok_or("no value fill")?,
+    );
+    let mut value = 50.0;
+    let mut got = None;
+    let out = pass(&ctx, at(0.0), |ui| {
+        got = Some(ui.add(Slider::new(&mut value, 0.0..=100.0)));
+    });
+    let r = got.ok_or("the pass ran")?;
+    let parts = Parts::of(&r).ok_or("no parts")?;
+    let groove = parts.get("track").ok_or("no groove")?;
+    let picture = Picture::of(&ctx, out.shapes);
+    let column = |x: f32| -> Vec<egui::Color32> {
+        let thin = egui::Rangef::new(x, x).expand(0.25);
+        let at = egui::Rect::from_x_y_ranges(thin, r.rect.y_range());
+        picture
+            .centres(at)
+            .into_iter()
+            .map(|p| picture.at(ground, p))
+            .filter(|c| *c != ground)
+            .collect()
+    };
+    let hex = |c: &[egui::Color32]| c.iter().map(|c| c.to_hex()).collect::<Vec<_>>();
+    // compare-egui-2's report, row 7, Breeze 6.8 light: the groove's 6 rows, its first and last
+    // the line's, over the groove's fill (kde.md B1) and over the value's (B2)
+    let (groove_line, fill_line) = (
+        egui::Color32::from_rgb(0xba, 0xbd, 0xbe),
+        egui::Color32::from_rgb(0x84, 0xbc, 0xd9),
+    );
+    let quarter = groove.width() / 4.0;
+    for (x, line, inside) in [
+        (groove.left() + quarter, fill_line, fill),
+        (groove.right() - quarter, groove_line, track),
+    ] {
+        let want = [line, inside, inside, inside, inside, line];
+        let got = column(x.floor() + 0.5);
+        // one step of rounding, the test's rasteriser's
+        let near = |a: &egui::Color32, b: &egui::Color32| {
+            a.to_array()
+                .iter()
+                .zip(b.to_array())
+                .all(|(a, b)| a.abs_diff(b) <= 1)
+        };
+        let alike = got.len() == want.len() && got.iter().zip(&want).all(|(a, b)| near(a, b));
+        assert!(alike, "at {x}: {:?}, Breeze {:?}", hex(&got), hex(&want));
+    }
+    Ok(())
+}
+
+/// kde-more.md K130 on the screen, wherever the slider stands: down the column of a mark the
+/// groove's rows, one free row, and the mark's 9 rows whole, each in the mark's fill, below
+/// the groove and, with marks on both sides, above it too; at a place a quarter, a half and
+/// three quarters of a pixel down as at a whole one.
+#[test]
+fn a_mark_is_nine_whole_rows_one_free_row_from_the_groove() -> TestResult {
+    use super::pixels::Picture;
+    let theme = kde(false);
+    let (sl, _, t) = kde_parts(&theme)?;
+    let ctx = installed(&theme);
+    let ground = sl.background.ok_or("no window background")?;
+    let mark = sl.tick_color.ok_or("no mark fill")?;
+    for down in [0.0, 0.25, 0.5, 0.75] {
+        for side in [TickSide::Below, TickSide::Both] {
+            let mut value = 0.0;
+            let mut got = None;
+            let out = pass(&ctx, at(0.0), |ui| {
+                ui.add_space(down);
+                got = Some(ui.add(Slider::new(&mut value, 0.0..=100.0).ticks([100.0], side)));
+            });
+            let r = got.ok_or("the pass ran")?;
+            let x = marks(&out, t)
+                .first()
+                .map(|m| m.rect.center().x)
+                .ok_or("no mark")?;
+            let picture = Picture::of(&ctx, out.shapes);
+            // the pixel column a mark one pixel wide is painted in: of the two its centre lies
+            // between, the one with the mark's fill
+            let column = |x: f32| -> String {
+                let thin = egui::Rangef::new(x, x).expand(0.25);
+                let at = egui::Rect::from_x_y_ranges(thin, r.rect.y_range().expand(2.0));
+                picture
+                    .centres(at)
+                    .into_iter()
+                    .map(|p| match picture.at(ground, p) {
+                        c if c == mark => 'M',
+                        c if c == ground => '.',
+                        _ => 'G',
+                    })
+                    .collect()
+            };
+            let (left, right) = (column(x - 0.5), column(x + 0.5));
+            let rows = if left.contains('M') { left } else { right };
+            let trimmed = rows.trim_matches('.');
+            let want = match side {
+                TickSide::Both => "MMMMMMMMM.GGGGGG.MMMMMMMMM",
+                _ => "GGGGGG.MMMMMMMMM",
+            };
+            assert_eq!(trimmed, want, "{side:?} {down} down: {rows}");
+        }
+    }
     Ok(())
 }

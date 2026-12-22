@@ -901,6 +901,326 @@ fn the_page_menu_lists_and_shows_every_page() {
     assert_eq!(harness.state().settings.page, Page::ThemeMap);
 }
 
+/// The Containers page's `ui.place` and `ui.put` labels each stand in a room as wide as they
+/// are: their texts do not overlap.
+#[test]
+fn the_placed_and_the_put_labels_do_not_overlap() -> Result<(), String> {
+    let mut harness = open_page_under(Page::Containers, egui::Theme::Light, "kde-breeze");
+    // a window tall enough to show the page's layouts
+    harness.set_size(egui::vec2(crate::WINDOW_SIZE.x, 4.0 * crate::WINDOW_SIZE.y));
+    harness.run_steps(4);
+    let text_at = |words: &str| -> Result<egui::Rect, String> {
+        harness
+            .output()
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) if text.galley.job.text == words => {
+                    Some(egui::Rect::from_min_size(text.pos, text.galley.size()))
+                }
+                _ => None,
+            })
+            .ok_or_else(|| format!("no {words} painted"))
+    };
+    let (placed, put) = (text_at("ui.place")?, text_at("ui.put")?);
+    assert!(
+        !placed.intersects(put),
+        "ui.place {placed:?} overlaps ui.put {put:?}"
+    );
+    Ok(())
+}
+
+/// The Containers page's side bar, shorter than its rows, opened under kde-breeze light, whose
+/// scroll bar handle is another in a view without the focus, and the centre of its `Documents`
+/// row's words (its node has no place of its own) and the side bar's width.
+fn side_bar_harness() -> Result<(Harness<'static, App>, egui::Pos2, f32), String> {
+    let mut harness = open_page_under(Page::Containers, egui::Theme::Light, "kde-breeze");
+    // a window tall enough to show the page's layouts
+    harness.set_size(egui::vec2(crate::WINDOW_SIZE.x, 4.0 * crate::WINDOW_SIZE.y));
+    harness.run_steps(SETTLE);
+    let row = harness
+        .output()
+        .shapes
+        .iter()
+        .find_map(|clipped| match &clipped.shape {
+            egui::Shape::Text(text) if text.galley.job.text == "Documents" => {
+                Some(egui::Rect::from_min_size(text.pos, text.galley.size()).center())
+            }
+            _ => None,
+        })
+        .ok_or("no Documents painted")?;
+    let width = harness
+        .state()
+        .atlas
+        .resolved(egui::Theme::Light)
+        .and_then(|r| r.sidebar.width)
+        .ok_or("kde-breeze states no side bar width")?;
+    Ok((harness, row, width))
+}
+
+/// The side bar's scroll bar as drawn: the groove and the handle `native_scroll` paints in the
+/// side bar, beside `row` and less than `width` right of it, and the handle's fill.
+fn side_bar_scroll_bar(
+    harness: &Harness<'_, App>,
+    row: egui::Pos2,
+    width: f32,
+) -> Result<(egui::Rect, egui::Color32), String> {
+    let found: Vec<(egui::Rect, egui::Color32)> = box_pairs(harness)
+        .filter(|[(groove, _), (thumb, _)]| {
+            groove.left() > row.x
+                && groove.left() < row.x + width
+                && groove.y_range().contains(row.y)
+                && groove.contains_rect(*thumb)
+                && thumb.height() < groove.height()
+        })
+        .map(|[(groove, _), (_, fill)]| (groove, fill))
+        .collect();
+    match found.as_slice() {
+        [one] => Ok(*one),
+        _ => Err(format!("the side bar's scroll bars are {found:?}")),
+    }
+}
+
+/// The Containers page's side bar has its scroll bar drawn focused while it has the focus: its
+/// handle is drawn in `scrollbar.thumb`'s fill of a view without the focus at the start, in
+/// that of a view with it after a click on a row gives the side bar the focus, and without it
+/// again after a Tab on takes it away.
+#[test]
+fn the_side_bars_scroll_bar_follows_its_focus() -> Result<(), String> {
+    use native_theme::WidgetState;
+    let (mut harness, row, width) = side_bar_harness()?;
+    let r = harness
+        .state()
+        .atlas
+        .resolved(egui::Theme::Light)
+        .ok_or("no 0.8.0 theme installed")?;
+    let thumb = |state| {
+        let query =
+            native_theme::StyleQuery::new(state).orientation(native_theme::Orientation::Vertical);
+        crate::demo::drawn_fill(&r.scrollbar.thumb(query))
+            .ok_or_else(|| format!("no thumb fill in {state:?}"))
+    };
+    let (focused, unfocused) = (
+        thumb(WidgetState::NONE)?,
+        thumb(WidgetState::UNFOCUSED_VIEW)?,
+    );
+    assert_ne!(focused, unfocused, "or the test proves nothing");
+    // the handle's colours fade as the theme states
+    const FADED: usize = 60;
+    assert!(!harness.state().demo_state.sidebar_focused, "at the start");
+    assert_eq!(
+        side_bar_scroll_bar(&harness, row, width)?.1,
+        unfocused,
+        "at the start"
+    );
+    harness.hover_at(row);
+    harness.step();
+    for pressed in [true, false] {
+        harness.event(egui::Event::PointerButton {
+            pos: row,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.step();
+    }
+    harness.run_steps(FADED);
+    let state = &harness.state().demo_state;
+    assert_eq!(state.sidebar_page, 1, "the row clicked is not chosen");
+    assert!(state.sidebar_focused, "after a click on a row");
+    assert_eq!(
+        side_bar_scroll_bar(&harness, row, width)?.1,
+        focused,
+        "after a click on a row"
+    );
+    harness.key_press(egui::Key::Tab);
+    harness.run_steps(FADED);
+    assert!(
+        !harness.state().demo_state.sidebar_focused,
+        "after a Tab on"
+    );
+    assert_eq!(
+        side_bar_scroll_bar(&harness, row, width)?.1,
+        unfocused,
+        "after a Tab on"
+    );
+    Ok(())
+}
+
+/// A press on the Containers page side bar's scroll bar gives the side bar the focus, as one on
+/// the Basic list's does (`native_theme_egui::scroll_bar_focuses_view`, kde-more.md K212), and
+/// the side bar keeps it through the release; the page shown stays the first.
+#[test]
+fn a_press_on_the_side_bars_scroll_bar_focuses_it() -> Result<(), String> {
+    let (mut harness, row, width) = side_bar_harness()?;
+    let (groove, _) = side_bar_scroll_bar(&harness, row, width)?;
+    let at = egui::pos2(groove.center().x, groove.bottom() - 1.0);
+    harness.hover_at(at);
+    harness.step();
+    for pressed in [true, false] {
+        harness.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.step();
+        assert!(
+            harness.state().demo_state.sidebar_focused,
+            "pressed {pressed}"
+        );
+    }
+    harness.run_steps(SETTLE);
+    let state = &harness.state().demo_state;
+    assert!(state.sidebar_focused, "after the release");
+    assert_eq!(state.sidebar_page, 0, "a press on the bar chooses no row");
+    Ok(())
+}
+
+/// The showcase's toolbar buttons (`demo::toolbar_button`, `demo::disabled_toolbar_button`) in
+/// `in_tool_margin` keep the height `in_tool_margin` leaves them, each as tall as the widgets
+/// crate's tool button beside it, an icon of `toolbar.button_icon(NONE).size` in each, in a
+/// `Role::Toolbar` row that makes a button 48 tall, more than an icon and its padding need: under
+/// kde-breeze, which states a tool button margin, with its margin, a side above and below as far
+/// as it stands below the row's top, as tall as the row (kde-more.md K149); under windows-11,
+/// material-3 and macos-monterey, which state none, its own height, the icon, the scope's
+/// `button_padding.y` and its resting border at each side, as egui frames a button, centred in the
+/// row, as gpui's tool bar (`h_flex`) lays its buttons, not the row's height.
+#[test]
+fn a_showcase_toolbar_button_keeps_its_tool_margins_height() -> Result<(), String> {
+    use native_theme_egui::{Role, RoleVariant};
+    use native_theme_egui_widgets::button::{Button, ButtonKind, in_tool_margin};
+    for preset in ["kde-breeze", "windows-11", "material-3", "macos-monterey"] {
+        let harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
+        let atlas = harness.state().atlas.clone();
+        let r = atlas
+            .resolved(egui::Theme::Light)
+            .ok_or("no 0.8.0 theme installed")?;
+        let size = crate::demo::tool_icon_size(Some(r)).ok_or("no toolbar icon size")?;
+        let sized = egui::load::SizedTexture::new(egui::TextureId::User(3), [size, size]);
+        let icon = || egui::Image::from_texture(sized);
+        let ctx = egui::Context::default();
+        atlas.install(&ctx);
+        ctx.set_theme(egui::Theme::Light);
+        let row = 48.0;
+        let mut got = Vec::new();
+        let mut framed = 0.0;
+        let mut reg = crate::demo::Registry::default();
+        // the second pass, whose layout the first settled
+        for _ in 0..2 {
+            got.clear();
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                for variant in [RoleVariant::Normal, RoleVariant::Disabled] {
+                    let mut rects = None;
+                    crate::demo::scoped(&mut reg, ui, Role::Toolbar, variant, "bar", |ui| {
+                        let padding = ui.spacing().button_padding.y;
+                        let border = ui.visuals().widgets.inactive.bg_stroke.width;
+                        framed = size + 2.0 * (padding.round() + (-border).round() + border);
+                        ui.spacing_mut().interact_size.y = row;
+                        let bar = ui.horizontal(|ui| {
+                            let own = in_tool_margin(ui, |ui| {
+                                if variant == RoleVariant::Normal {
+                                    crate::demo::toolbar_button(ui, Some(r));
+                                } else {
+                                    crate::demo::disabled_toolbar_button(ui, Some(r));
+                                }
+                                ui.add(egui::Button::new(icon()).frame_when_inactive(false))
+                            });
+                            let tool = ui.add(Button::new(icon()).kind(ButtonKind::Tool));
+                            (own.rect, tool.rect)
+                        });
+                        rects = Some((bar.response.rect, bar.inner));
+                        bar.response
+                    });
+                    if let Some((bar, inner)) = rects {
+                        got.push((variant, bar, inner));
+                    }
+                }
+            });
+            out.textures_delta.clear();
+        }
+        assert_eq!(got.len(), 2, "{preset}: both rows drawn");
+        for (variant, bar, (own, tool)) in got {
+            let at = format!("{preset}, {variant:?}: {own:?} {tool:?} {bar:?}");
+            assert_eq!(own.height(), tool.height(), "{at}");
+            assert_eq!(bar.height(), row, "{at}");
+            let margin = own.top() - bar.top();
+            if preset == "kde-breeze" {
+                assert!(margin > 0.0, "{at}: kde-breeze states a tool button margin");
+                assert_eq!(own.height() + 2.0 * margin, row, "{at}");
+            } else {
+                assert_eq!(own.height(), framed, "{at}: icon {size}");
+                assert!(
+                    (own.center().y - bar.center().y).abs() <= 0.5,
+                    "{at}: centred"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The page tabs' menu marks the page shown as a menu marks a checked item, by its check box,
+/// not by a fill (the comparison with Breeze, its layout part): under kde-breeze the current
+/// page's item is filled as another page's, every item is a check box item, and the page shown
+/// is the one checked.
+#[test]
+fn the_page_menu_checks_the_page_shown() -> Result<(), String> {
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
+    harness.run_steps(SETTLE);
+    harness.get_by_role_and_label(Role::Button, "Pages").click();
+    harness.run_steps(SETTLE);
+    // the items in `Page::ALL`'s order
+    let item_rect = |page: Page| -> Result<egui::Rect, String> {
+        let at = Page::ALL.iter().position(|p| *p == page).ok_or("no page")?;
+        harness
+            .state()
+            .registry
+            .records()
+            .iter()
+            .filter(|r| r.info.kind == "Menu item · Pages")
+            .nth(at)
+            .map(|r| r.rect)
+            .ok_or_else(|| format!("no item {}", page.label()))
+    };
+    let fills = |rect: egui::Rect| -> Vec<egui::Color32> {
+        harness
+            .output()
+            .shapes
+            .iter()
+            .filter_map(|c| match &c.shape {
+                egui::Shape::Rect(r) if near_rect(r.rect, rect) => Some(r.fill),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(
+        fills(item_rect(Page::Basic)?),
+        fills(item_rect(Page::Buttons)?),
+        "the page shown is filled as another"
+    );
+    // each item a check box item, the page shown the one checked
+    let checked: Vec<(String, bool)> = harness
+        .query_all(By::new().role(egui::accesskit::Role::MenuItemCheckBox))
+        .filter_map(|n| {
+            let node = n.accesskit_node();
+            let on = node.toggled() == Some(egui::accesskit::Toggled::True);
+            node.label().map(|label| (label, on))
+        })
+        .collect();
+    assert_eq!(checked.len(), Page::ALL.len(), "{checked:?}");
+    assert_eq!(
+        checked
+            .iter()
+            .filter(|(_, on)| *on)
+            .map(|(label, _)| label.as_str())
+            .collect::<Vec<_>>(),
+        [Page::Basic.label()],
+        "{checked:?}"
+    );
+    Ok(())
+}
+
 /// The side-panel toggle while the panel is open is checked (0.8.0 spec §10, rule 0a): under
 /// kde-breeze, which states the flat button's checked fill, it is painted in
 /// `button.body(CHECKED; variant=Flat).fill`, not in the flat button's pressed fill, and its
@@ -3880,12 +4200,23 @@ fn the_text_scaling_field_steps_in_its_range_and_installs_on_release() {
     harness.hover_at(at);
     harness.step();
     harness.drag_at(at);
-    // Held past egui's click duration, a press is a drag before the pointer moves
-    // (`InputState::max_click_duration`, `egui/src/input_state/mod.rs:73`, `:114`).
     harness.run_steps(4);
+    // A press held still is no drag however long it is held (the install plugin sets
+    // `InputOptions::max_click_duration` aside for the mouse): it is one once the pointer moves farther than a
+    // click may (`InputOptions::max_click_dist`), here as far right as down, which a
+    // `DragValue` reads as no change (`egui/src/widgets/drag_value.rs`: `x - y`).
+    let click_dist = ctx.options(|o| o.input_options.max_click_dist);
+    let from = at + egui::vec2(click_dist, click_dist);
+    harness.hover_at(from);
+    harness.step();
+    assert_eq!(
+        chosen(&harness).unwrap_or(before),
+        before,
+        "a drag of no change"
+    );
     let mut seen = Vec::new();
     for dx in [1.0, 2.0, 3.0, 400.0] {
-        harness.hover_at(at + egui::vec2(dx, 0.0));
+        harness.hover_at(from + egui::vec2(dx, 0.0));
         harness.step();
         let factor = chosen(&harness).unwrap_or(before);
         assert!(
@@ -4064,6 +4395,57 @@ fn the_code_view_follows_the_scheme() -> Result<(), String> {
     Ok(())
 }
 
+/// The Text page's `ui.code` is the monospace text on the ground and nothing else, as Breeze's
+/// rich text draws code (kde-more.md K192): under kde-breeze light and dark every vertex of its
+/// galley is a glyph's (`RowVisuals::glyph_vertex_range`), where egui's own `visuals.code` adds
+/// a grey fill, rounded, before the glyphs.
+#[test]
+fn ui_code_draws_its_text_alone() -> Result<(), String> {
+    const KIND: &str = "ui.code";
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        let mut harness = open_page_under(Page::Text, theme, "kde-breeze");
+        harness.run_steps(4);
+        let rect = harness
+            .state()
+            .registry
+            .records()
+            .iter()
+            .find(|r| r.info.kind == KIND)
+            .map(|r| r.rect)
+            .ok_or_else(|| format!("{theme:?}: no {KIND} record"))?;
+        let galleys: Vec<std::sync::Arc<egui::Galley>> = harness
+            .output()
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                // a label in a wrapping row is placed at the row's start, its text indented
+                // in the galley (`egui/src/widgets/label.rs`, `Label::layout_in_ui`)
+                egui::Shape::Text(t)
+                    if t.galley.text() == KIND && rect.intersects(t.visual_bounding_rect()) =>
+                {
+                    Some(t.galley.clone())
+                }
+                _ => None,
+            })
+            .collect();
+        let [galley] = galleys.as_slice() else {
+            return Err(format!(
+                "{theme:?}: {} texts {KIND:?} at {rect:?}, not one",
+                galleys.len()
+            ));
+        };
+        for row in &galley.rows {
+            let visuals = &row.row.visuals;
+            assert_eq!(
+                visuals.glyph_vertex_range,
+                0..visuals.mesh.vertices.len(),
+                "{theme:?}: {KIND} paints more than its glyphs"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// The Containers page's nested `Panel::right` and `CentralPanel` set their own clip rects
 /// (`egui/src/containers/panel.rs:824`, `:1241`), so they must never lie where the page is not
 /// shown: at the window size `main` opens, and with the page scrolled to its end, they stay
@@ -4164,6 +4546,9 @@ fn the_status_bar_is_one_line_and_its_padding_tall() -> Result<(), String> {
         _ => native_theme_egui::stroke_width_of(&r.status_bar.bar),
     }
     .ok_or("kde-breeze states no status_bar.bar stroke width")?;
+    // The toggle's frame stands inside its box by the flat button's margin (K180, K262).
+    let margin = r.button.body(native_theme::ButtonQuery::flat()).margin;
+    let toggle = toggle + margin.top + margin.bottom;
     let content = line.max(toggle);
     let expected = rule + top + content + bottom;
     assert!(
@@ -4725,8 +5110,11 @@ fn a_side_panel_side_the_theme_leaves_unstated_takes_the_container_margin() -> R
 /// panel's line, as the gpui showcase's `Dialog` draws, where egui's popup margin stood: the
 /// Overlays page's modal under [`UNSTATED_PRESET`], which states no dialog padding, and under
 /// kde-breeze, which states every side, each installed through the Theme row's path on any
-/// platform. Under the first Widget Info names the padding on the modal's frame; under
-/// kde-breeze it does not. Under [`UNSTATED_PRESET`] with the padding patched to twice
+/// platform; under kde-breeze, whose header and footer have paddings of their own and count them
+/// from the panel's outer edge (kde-more.md K255), the body at the sides, and from that edge the
+/// buttons at the end and the bottom, the title at the header's start and the close button's
+/// box, its frame in the tool button's margin, at its top and end. Under the first Widget Info
+/// names the padding on the modal's frame; under kde-breeze it does not. Under [`UNSTATED_PRESET`] with the padding patched to twice
 /// gpui-component's on every side, which the unpatched preset leaves unstated, the body lies the
 /// patched padding inside the line and the info names no padding.
 #[test]
@@ -4759,25 +5147,98 @@ fn a_dialog_side_the_theme_leaves_unstated_is_gpui_components_padding() -> Resul
         let header = harness
             .query_all_by_role_and_label(Role::Button, "Close")
             .fold(title, |header, close| header.union(close.rect()));
-        let body = header
-            .union(rect("modal body")?)
-            .union(rect("modal buttons")?);
+        // where the header and the footer have paddings of their own, they count from the
+        // panel's outer edge (kde-more.md K255, which native-theme-egui-widgets' dialog tests
+        // hold): the body's sides are what the panel's padding sets
+        let split = r.dialog.header_padding.zip(r.dialog.footer_padding);
+        let (body, buttons) = (rect("modal body")?, rect("modal buttons")?);
+        let body = if split.is_some() {
+            body
+        } else {
+            header.union(body).union(buttons)
+        };
+        let beside = ["right", "left"];
         let line = stroke_width_of(&r.dialog.panel)
             .ok_or(format!("{preset} states no dialog.panel stroke width"))?;
         let padding = padding_of(&r.dialog.panel);
         let [top, right, bottom, left] =
             padding.map(|stated| stated.unwrap_or(DIALOG_PADDING_PX) + line);
-        for (what, distance, expected) in [
+        let sides = [
             ("top", body.top() - frame.top(), top),
             ("right", frame.right() - body.right(), right),
             ("bottom", frame.bottom() - body.bottom(), bottom),
             ("left", body.left() - frame.left(), left),
-        ] {
+        ];
+        let measured = sides
+            .into_iter()
+            .filter(|s| split.is_none() || beside.contains(&s.0));
+        for (what, distance, expected) in measured {
             assert!(
                 (distance - expected).abs() < 0.5,
                 "{preset}: the modal's content, its title to its buttons, is {distance} inside \
                  its frame at the {what}, not {expected}"
             );
+        }
+        if let Some((own, foot)) = split {
+            // from the outer edge where the theme says so, else from the line's inner edge
+            let inside = if r.dialog.header_footer_from_outer_edge == Some(true) {
+                0.0
+            } else {
+                line
+            };
+            let footer = [
+                ("end", frame.right() - buttons.right(), foot.right + inside),
+                (
+                    "bottom",
+                    frame.bottom() - buttons.bottom(),
+                    foot.bottom + inside,
+                ),
+            ];
+            for (what, distance, expected) in footer {
+                assert!(
+                    (distance - expected).abs() < 0.5,
+                    "{preset}: the modal's buttons are {distance} inside its outer edge at the \
+                     {what}, not {expected}"
+                );
+            }
+            // the header from the same edge (K255): the title at its start, and the close
+            // button's box, its frame inside `toolbar.button(NONE).margin` (K149)
+            let tool = r.toolbar.button(native_theme::WidgetState::NONE);
+            let stated = [
+                native_theme::PartStated::MARGIN_TOP,
+                native_theme::PartStated::MARGIN_RIGHT,
+            ];
+            if !stated.into_iter().all(|side| tool.stated.contains(side)) {
+                return Err(format!("{preset} states no tool button margin"));
+            }
+            let close = harness
+                .query_all_by_role_and_label(Role::Button, "Close")
+                .next()
+                .map(|close| close.rect())
+                .ok_or(format!("{preset}: no close button"))?;
+            let header = [
+                (
+                    "the title's start",
+                    title.left() - frame.left(),
+                    own.left + inside,
+                ),
+                (
+                    "the close button's top",
+                    close.top() - frame.top(),
+                    own.top + inside + tool.margin.top,
+                ),
+                (
+                    "the close button's end",
+                    frame.right() - close.right(),
+                    own.right + inside + tool.margin.right,
+                ),
+            ];
+            for (what, distance, expected) in header {
+                assert!(
+                    (distance - expected).abs() < 0.5,
+                    "{preset}: {what} is {distance} inside the modal's outer edge, not {expected}"
+                );
+            }
         }
         hover_and_settle(harness, frame.left_top() + egui::vec2(2.0, 2.0));
         let shown = harness
@@ -5057,14 +5518,93 @@ fn wrap_before_wraps_rows_only() {
     assert!(size.is_finite(), "{size:?}");
 }
 
+/// `demo::in_row` lays an item in the row's width, as egui's own widgets measure in a wrapping
+/// row, so a label the line leaves more room than its widest word but less than its whole text
+/// is not wrapped to that room but starts the next line on one line, both ways, from the first
+/// frame shown: its first pass is discarded.
+#[test]
+fn an_item_in_a_row_is_laid_in_the_row_s_width() {
+    let text = "Close the window";
+    let measured = |text: &str| {
+        let ctx = egui::Context::default();
+        let mut size = egui::Vec2::ZERO;
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let layout = egui::Layout::left_to_right(egui::Align::Min);
+            size = ui
+                .with_layout(layout, |ui| ui.label(text))
+                .inner
+                .rect
+                .size();
+        });
+        out.textures_delta.clear();
+        size
+    };
+    let line = measured(text);
+    let widest = text
+        .split(' ')
+        .map(|word| measured(word).x)
+        .fold(0.0, f32::max);
+    for dir in [egui::Direction::LeftToRight, egui::Direction::RightToLeft] {
+        let ctx = egui::Context::default();
+        let mut seen = Vec::new();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let first = 60.0;
+            let spacing = ui.spacing().item_spacing.x;
+            ui.set_max_width(first + spacing + 0.5 * (widest + line.x));
+            let layout = egui::Layout::from_main_dir_and_cross_align(dir, egui::Align::Min)
+                .with_main_wrap(true);
+            seen = ui
+                .with_layout(layout, |ui| {
+                    // a line as tall as `Ui::horizontal_wrapped` opens it
+                    ui.set_row_height(ui.spacing().interact_size.y);
+                    let first =
+                        ui.allocate_exact_size(egui::vec2(first, 10.0), egui::Sense::hover());
+                    let id = egui::Id::unique("label");
+                    let label = crate::demo::in_row(ui, id, |ui| ui.scope(|ui| ui.label(text)));
+                    [first.0, label.inner.rect]
+                })
+                .inner
+                .to_vec();
+        });
+        out.textures_delta.clear();
+        let [first, label] = [seen[0], seen[1]];
+        assert!(label.top() > first.bottom(), "{dir:?}: one line {seen:?}");
+        // on one line: as wide as its whole text, each edge on egui's rounding
+        assert!(
+            (label.width() - line.x).abs() < 1.0,
+            "{dir:?}: {label:?} not {line:?}"
+        );
+    }
+}
+
 /// At the window size `main` opens, under every preset this platform offers, without the
-/// system's fonts, no push button of a wrapping row runs past the page's right edge: a row wraps
-/// before a button that does not fit beside what its line holds, at the same place from one pass
-/// to the next.
+/// system's fonts, no push button of a wrapping row runs past the page's right edge, nor the box
+/// of a tool button of the Basic tool bar, its frame and `toolbar.button(NONE).margin` round it:
+/// a row wraps before a button that does not fit beside what its line holds, at the same place
+/// from one pass to the next.
 #[test]
 fn the_wrapping_rows_wrap_before_a_button() -> Result<(), String> {
+    use native_theme::{PartStated, WidgetState};
+    let wraps = |kind: &str| kind.starts_with("button") || kind.starts_with("icon button");
     for preset in native_theme::Preset::list_for_platform() {
         let key = preset.as_str();
+        let r = native_theme::Theme::preset(preset).resolve(&native_theme::ThemeContext::light());
+        let part = r.toolbar.button(WidgetState::NONE);
+        let side = |bit: PartStated, v: f32| if part.stated.contains(bit) { v } else { 0.0 };
+        let (left, right) = (
+            side(PartStated::MARGIN_LEFT, part.margin.left),
+            side(PartStated::MARGIN_RIGHT, part.margin.right),
+        );
+        let boxed = |kind: &str, frame: egui::Rect| {
+            if kind.starts_with("icon button") {
+                egui::Rect::from_x_y_ranges(
+                    frame.left() - left..=frame.right() + right,
+                    frame.y_range(),
+                )
+            } else {
+                frame
+            }
+        };
         for page in [Page::Basic, Page::Buttons] {
             let mut harness = open(
                 egui::Theme::Light,
@@ -5076,7 +5616,7 @@ fn the_wrapping_rows_wrap_before_a_button() -> Result<(), String> {
                 harness.run_steps(6);
                 let buttons = |harness: &Harness<'_, App>| -> Vec<egui::Rect> {
                     let records = harness.state().registry.records();
-                    let buttons = records.iter().filter(|r| r.info.kind.starts_with("button"));
+                    let buttons = records.iter().filter(|r| wraps(r.info.kind));
                     buttons.map(|r| r.whole).collect()
                 };
                 let settled = buttons(&harness);
@@ -5095,11 +5635,17 @@ fn the_wrapping_rows_wrap_before_a_button() -> Result<(), String> {
                 let edge = content.right();
                 let cut: Vec<(&str, egui::Rect)> = records
                     .iter()
-                    .filter(|r| r.info.kind.starts_with("button") && !r.container)
+                    .filter(|r| wraps(r.info.kind) && !r.container)
                     .filter(|r| content.y_range().contains(r.whole.center().y))
-                    .filter(|r| r.whole.right() > edge + 0.5)
-                    .map(|r| (r.info.kind, r.whole))
+                    .map(|r| (r.info.kind, boxed(r.info.kind, r.whole)))
+                    .filter(|(_, rect)| rect.right() > edge + 1e-3)
                     .collect();
+                let tools = records
+                    .iter()
+                    .filter(|r| r.info.kind.starts_with("icon button"));
+                if page == Page::Basic && tools.count() < 5 {
+                    return Err(format!("{key}, {share}: the premise: the tool bar's five"));
+                }
                 assert!(
                     cut.is_empty(),
                     "{key}, {page:?}, {share}: past {edge}: {cut:?}"
@@ -7562,7 +8108,7 @@ fn the_basic_list_labels_are_placed_as_painted_centred_down_their_rows() {
 
 /// The Basic page's tabs under kde-breeze are as high as Breeze's at each text scale: the larger
 /// of the font's height and 8, and 30 (kde-more.md K182: 30 at 12 pt, 32 at 13.5 pt), the
-/// selected one too, whose outline adds nothing to its size (S §2, sizes from rest).
+/// selected one too, every tab keeping the room of the selected tab's line (S §2).
 #[test]
 fn the_basic_tabs_are_as_high_as_breezes_at_each_text_scale() -> Result<(), String> {
     for (factor, want) in [(1.0, 30.0), (1.2, 30.0), (1.35, 32.0), (1.4, 34.0)] {
@@ -7574,6 +8120,295 @@ fn the_basic_tabs_are_as_high_as_breezes_at_each_text_scale() -> Result<(), Stri
                 "{tab} at {factor}: {height}, Breeze's {want}"
             );
         }
+    }
+    Ok(())
+}
+
+/// The Basic page's tab labels under kde-breeze stand on Qt's baseline row at each text scale:
+/// `tab.label(NONE).centre_baseline` below the tab's middle, floor(D × (y + H / 2 +
+/// `centre_baseline`) + ½), y the tab's top as its frame is painted (kde-more.md K259), as `native_theme_egui_widgets::tab::label_on_row`
+/// lays them, not on the row egui's centred text line gives.
+#[test]
+fn the_basic_tab_labels_stand_on_qts_baseline_row() -> Result<(), String> {
+    use native_theme::WidgetState as S;
+    let mut wrong = Vec::new();
+    for factor in [0.7_f32, 0.9, 1.0, 1.05, 1.1, 1.35, 1.4] {
+        let harness = open_page_scaled(Page::Basic, "kde-breeze", factor);
+        let r = harness
+            .state()
+            .atlas
+            .resolved(egui::Theme::Light)
+            .ok_or("no 0.8.0 theme installed")?
+            .clone();
+        let below = (r.tab.label(S::NONE).centre_baseline).ok_or("no baseline offset")?;
+        let ppp = harness.ctx.pixels_per_point();
+        let shapes = flat_shapes(&harness);
+        for tab in ["basic.tabs.one", "basic.tabs.two"] {
+            let rect = element_rect(&harness, tab)?;
+            let text = shapes
+                .iter()
+                .find_map(|s| match s {
+                    egui::Shape::Text(t)
+                        if rect.contains_rect(t.galley.rect.translate(t.pos.to_vec2())) =>
+                    {
+                        Some(t.clone())
+                    }
+                    _ => None,
+                })
+                .ok_or_else(|| format!("{tab} at {factor}: no label painted in {rect:?}"))?;
+            let row = text.galley.rows.first().ok_or("no row")?;
+            let glyph = row.glyphs.first().ok_or("no glyph")?;
+            let baseline = (text.pos.y * ppp).round() + (row.pos.y + glyph.pos.y) * ppp;
+            // from the top the tab's frame is painted at, the nearest whole pixel
+            let top = (rect.top() * ppp).round() / ppp;
+            let want = (ppp * (top + 0.5 * rect.height() + below) + 0.5).floor();
+            if (baseline - want).abs() > 0.01 {
+                wrong.push(format!("{tab} at {factor}: on row {baseline}, not {want}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
+/// The Basic page's text area under kde-breeze at 10.5, 11 and 13.5 pt (the text scales of the
+/// showcase's 10 pt body) has its lines `text_area.text(NONE).line_height` apart, the text line
+/// Qt lays a `QPlainTextEdit`'s blocks at (kde-more.md K174), as
+/// `native_theme_egui::text_area_line` lays them, not the line box of
+/// `typography.line_height_multiplier`; and its text's place, `basic.text_area.field.text`, is
+/// its three lines high.
+#[test]
+fn the_basic_text_area_is_laid_at_its_own_line() -> Result<(), String> {
+    use native_theme::WidgetState as S;
+    let mut wrong = Vec::new();
+    for points in [10.5_f32, 11.0, 13.5] {
+        let harness = open_page_scaled(Page::Basic, "kde-breeze", points / 10.0);
+        let r = harness
+            .state()
+            .atlas
+            .resolved(egui::Theme::Light)
+            .ok_or("no 0.8.0 theme installed")?
+            .clone();
+        let line = r.text_area.text(S::NONE);
+        assert!(
+            line.stated.contains(native_theme::TextStated::LINE_HEIGHT),
+            "{points} pt: kde-breeze states the text area's line"
+        );
+        let want = line.line_height;
+        let galley = flat_shapes(&harness)
+            .into_iter()
+            .find_map(|s| match s {
+                egui::Shape::Text(t) if t.galley.text() == crate::pages::basic::AREA_TEXT => {
+                    Some(t.galley)
+                }
+                _ => None,
+            })
+            .ok_or_else(|| format!("{points} pt: no text area text painted"))?;
+        let ys: Vec<f32> = galley.rows.iter().map(|row| row.pos.y).collect();
+        let apart: Vec<f32> = ys.windows(2).map(|w| w[1] - w[0]).collect();
+        if apart.len() != 2 || apart.iter().any(|d| *d != want) {
+            wrong.push(format!("{points} pt: rows {apart:?} apart, want {want}"));
+        }
+        let place = place_of(&harness, "basic.text_area.field.text");
+        if place.height() != 3.0 * want {
+            wrong.push(format!(
+                "{points} pt: the text placed {} high, want {}",
+                place.height(),
+                3.0 * want
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
+/// The Basic page's single-line fields under kde-breeze at the sizes K253 measured, 7 to 14 pt
+/// (text scales of the showcase's 10 pt body; 10.5, 11 and 13.5 pt among them), lay their text,
+/// the hint's too, at the line the `Role::Input` scope sets for a field
+/// (`style::roles::field_line`; kde-more.md K253): `input.text(NONE).line_height`, or the
+/// font's own row where that is taller, as the scope's spacing is at least none (at 13.5 pt
+/// the row is 25 where the line is 24); not the line box of `typography.line_height_multiplier`
+/// (`line_box_rows`, gone), which was 12 at 7 pt and 16 at 9 pt where the field's line is 13 and
+/// 17. Each text's place, `basic.text_inputs.<field>.text`, is that line high.
+#[test]
+fn the_basic_fields_are_laid_at_the_fields_line() -> Result<(), String> {
+    use native_theme::WidgetState as S;
+    let fields = [
+        ("placeholder", "Placeholder"),
+        ("filled", "Text"),
+        ("disabled", "Disabled"),
+        ("focused", "Focused"),
+    ];
+    let mut wrong = Vec::new();
+    for points in [7.0_f32, 8.0, 9.0, 10.0, 10.5, 11.0, 12.0, 13.5, 14.0] {
+        let harness = open_page_scaled(Page::Basic, "kde-breeze", points / 10.0);
+        let r = harness
+            .state()
+            .atlas
+            .resolved(egui::Theme::Light)
+            .ok_or("no 0.8.0 theme installed")?
+            .clone();
+        let line = r.input.text(S::NONE);
+        assert!(
+            line.stated.contains(native_theme::TextStated::LINE_HEIGHT),
+            "{points} pt: kde-breeze states a field's line"
+        );
+        let shapes = flat_shapes(&harness);
+        for (field, shown) in fields {
+            let id = format!("basic.text_inputs.{field}");
+            let at = element_rect(&harness, &id)?;
+            let galley = shapes
+                .iter()
+                .find_map(|s| match s {
+                    egui::Shape::Text(t)
+                        if t.galley.text() == shown
+                            && at.contains(t.pos + egui::vec2(1.0, 1.0)) =>
+                    {
+                        Some(t.galley.clone())
+                    }
+                    _ => None,
+                })
+                .ok_or_else(|| format!("{points} pt: no {field} text painted"))?;
+            let font = (galley.job.sections.first())
+                .map(|section| section.format.font_id.clone())
+                .ok_or_else(|| format!("{points} pt: {field}'s text has no font"))?;
+            // the row epaint lays the text in without a line of its own
+            let row = harness.ctx.fonts_mut(|f| {
+                let plain = f.layout_no_wrap(shown.to_owned(), font, egui::Color32::BLACK);
+                plain.size().y
+            });
+            let want = line.line_height.max(row);
+            let high = galley.size().y;
+            if high != want {
+                wrong.push(format!("{points} pt: {field}'s line {high}, want {want}"));
+            }
+            let place = place_of(&harness, &format!("{id}.text"));
+            if place.height() != want {
+                wrong.push(format!(
+                    "{points} pt: {field}'s text placed {} high, want {want}",
+                    place.height()
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
+/// Every element of `docs/showcase-elements.toml` the showcase places, and every instance it
+/// records, on every page under every bundled preset in both schemes, has a size of no less than
+/// zero: a negative height or width is no element's. An instance wholly outside its clip, a row
+/// scrolled out of view, was recorded inside out (`demo::visible_part`): 2032 instances in light
+/// alone, page tabs past the bar's end, rows of scroll areas below their view (the review saw
+/// material-3's `basic.tabs.one` -26 high).
+#[test]
+fn every_element_of_every_preset_has_a_size_of_no_less_than_zero() {
+    let mut faults = Vec::new();
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        for (page, scheme) in Page::ALL
+            .into_iter()
+            .flat_map(|page| [egui::Theme::Light, egui::Theme::Dark].map(|s| (page, s)))
+        {
+            let harness = open_page_under(page, scheme, preset);
+            let registry = &harness.state().registry;
+            let placed = registry
+                .places()
+                .iter()
+                .map(|(id, rect)| (id.clone(), *rect));
+            let recorded = registry.records().iter().map(|record| {
+                let id = record.info.element.clone();
+                (
+                    id.unwrap_or_else(|| record.info.kind.to_string()),
+                    record.rect,
+                )
+            });
+            for (id, rect) in placed.chain(recorded) {
+                let size = rect.size();
+                if !(size.x >= 0.0 && size.y >= 0.0) {
+                    faults.push(format!("{preset} {scheme:?} {page:?}: {id} is {size:?}"));
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// The side panel's Widget Info hint is wrapped at the panel's width, as gpui's panel wraps it,
+/// not cut at its edge: the whole text is laid out no wider than the pickers above it, which
+/// are as wide as the panel.
+#[test]
+fn the_widget_info_hint_wraps_in_the_panel() -> Result<(), String> {
+    let harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
+    let panel = element_rect(&harness, "chrome.side_panel.settings.theme")?;
+    let hint = harness
+        .output()
+        .shapes
+        .iter()
+        .find_map(|clipped| match &clipped.shape {
+            egui::Shape::Text(text) if text.galley.job.text == crate::info::INFO_HINT => {
+                Some((text.pos, text.galley.clone(), clipped.clip_rect))
+            }
+            _ => None,
+        })
+        .ok_or("no hint painted")?;
+    let (pos, galley, clip) = hint;
+    let laid = egui::Rect::from_min_size(pos, galley.size());
+    assert!(
+        laid.right() <= panel.right() + 0.5,
+        "the hint {laid:?} runs past the panel {panel:?}"
+    );
+    assert!(
+        clip.contains_rect(laid),
+        "the hint {laid:?} is cut by {clip:?}"
+    );
+    Ok(())
+}
+
+/// Breeze joins its unselected tabs into one bar, round only at its outer ends (compare-egui-2's
+/// report, row 8): under kde-breeze the Basic page's last tab, unselected, keeps its upper right
+/// corner and squares the one it meets the first tab with, and the page tabs' second, between two
+/// others, is square, in both schemes.
+#[test]
+fn unselected_tabs_are_round_only_at_the_bars_ends() -> Result<(), String> {
+    use native_theme::WidgetState;
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        let harness = open_page_under(Page::Basic, theme, "kde-breeze");
+        let r = harness
+            .state()
+            .atlas
+            .resolved(theme)
+            .cloned()
+            .ok_or("kde-breeze's 0.8.0 theme is installed")?;
+        let rest = r.tab.tab(WidgetState::NONE);
+        let fill = native_theme_egui::fill_of(&rest, "tab.tab(NONE).fill")
+            .map_err(|e| format!("{e:?}"))?
+            .ok_or("no stated fill")?;
+        let corners_at = |element: &str| -> Result<Vec<egui::CornerRadius>, String> {
+            let place = element_rect(&harness, element)?;
+            Ok(harness
+                .output()
+                .shapes
+                .iter()
+                .filter_map(|clipped| match &clipped.shape {
+                    egui::Shape::Rect(rect) if rect.fill == fill && near_rect(rect.rect, place) => {
+                        Some(rect.corner_radius)
+                    }
+                    _ => None,
+                })
+                .collect())
+        };
+        let last = corners_at("basic.tabs.two")?;
+        let middle = corners_at("chrome.page_tabs.buttons")?;
+        let [last] = last.as_slice() else {
+            return Err(format!("{theme:?}: the last tab's fills {last:?}"));
+        };
+        assert!(last.ne > 0, "{theme:?}: the bar's end is round: {last:?}");
+        assert_eq!(
+            (last.nw, last.sw, last.se),
+            (0, 0, 0),
+            "{theme:?}: {last:?}"
+        );
+        assert_eq!(middle, [egui::CornerRadius::ZERO], "{theme:?}");
     }
     Ok(())
 }
@@ -10184,7 +11019,12 @@ fn a_list_row_is_filled_in_its_stated_fill_under_its_highlight() -> Result<(), S
             "{id}: not filled in the row's fill across its place"
         );
         if selected {
-            let q = ListQuery::new(WidgetState::SELECTED).variant(ListKind {
+            // the table's row was clicked: the table holds the focus, the list lacks it (D38)
+            let view = match variant {
+                ListVariant::Table => WidgetState::NONE,
+                _ => WidgetState::UNFOCUSED_VIEW,
+            };
+            let q = ListQuery::new(WidgetState::SELECTED.union(view)).variant(ListKind {
                 variant,
                 alternate: false,
             });
@@ -10209,8 +11049,10 @@ fn a_list_row_is_filled_in_its_stated_fill_under_its_highlight() -> Result<(), S
 /// egui_kittest otherwise keeps true, paints the table's and the list's selected rows under
 /// kde-breeze light in `list.highlight(SELECTED | UNFOCUSED_VIEW).fill` lettered
 /// `list.item_label(SELECTED | UNFOCUSED_VIEW).color`, which differ from the focused pair; a
-/// focused pass again in `SELECTED`'s, each of the list's or the table's variant. Each fill is
-/// the one filled rectangle inside its row's place, the highlight inset by its margin.
+/// focused pass again in `SELECTED`'s, each of the list's or the table's variant, only in the
+/// view whose row was clicked last: the other lacks the focus, and its selected row keeps the
+/// unfocused pair (D38). Each fill is the one filled rectangle inside its row's place, the
+/// highlight inset by its margin.
 #[test]
 fn a_selected_row_takes_the_unfocused_pair_while_the_window_is_not_active() {
     use crate::demo::drawn_state_fill;
@@ -10289,29 +11131,35 @@ fn a_selected_row_takes_the_unfocused_pair_while_the_window_is_not_active() {
             .collect();
         (fills, inks)
     };
-    let row = place_of(&harness, &format!("basic.table.row_{}", TABLE_SELECTED + 1));
-    click_row(&mut harness, row);
-    for focused in [false, true] {
-        harness.input_mut().focused = focused;
-        harness.run_steps(3);
-        for (id, variant) in &rows {
-            let state = if focused {
-                WidgetState::SELECTED
-            } else {
-                unfocused
-            };
-            let (fill, ink) = pair(*variant, state);
-            let (fills, inks) = painted(&harness, id);
-            assert_eq!(
-                fills,
-                Vec::from_iter(fill),
-                "{id}, focused {focused}: its fill"
-            );
-            let ink = ink.unwrap_or_default();
-            assert!(
-                !inks.is_empty() && inks.iter().all(|c| *c == ink),
-                "{id}, focused {focused}: its text {inks:?}"
-            );
+    // the table's row clicked, then the list's selected one: the view clicked holds the focus,
+    // and only its selected row is lit in an active window (D38)
+    for holder in 0..rows.len() {
+        let row = place_of(&harness, &rows[holder].0);
+        click_row(&mut harness, row);
+        for focused in [false, true] {
+            harness.input_mut().focused = focused;
+            harness.run_steps(3);
+            for (n, (id, variant)) in rows.iter().enumerate() {
+                let state = if focused && n == holder {
+                    WidgetState::SELECTED
+                } else {
+                    unfocused
+                };
+                let (fill, ink) = pair(*variant, state);
+                let (fills, inks) = painted(&harness, id);
+                assert_eq!(
+                    fills,
+                    Vec::from_iter(fill),
+                    "{id}, focused {focused}, {} clicked: its fill",
+                    rows[holder].0
+                );
+                let ink = ink.unwrap_or_default();
+                assert!(
+                    !inks.is_empty() && inks.iter().all(|c| *c == ink),
+                    "{id}, focused {focused}, {} clicked: its text {inks:?}",
+                    rows[holder].0
+                );
+            }
         }
     }
 }
@@ -10691,6 +11539,99 @@ fn tab_to(harness: &mut Harness<'static, App>, kind: &str) -> Result<egui::Rect,
         .find(|r| Some(r.id) == focused && r.id == id)
         .map(|r| r.whole)
         .ok_or_else(|| format!("{kind}: not focused after its scroll"))
+}
+
+/// kde-more.md K252: the selected tab under kde-breeze at 7, 8, 9, 10, 10.5, 11, 12, 13.5 and 14
+/// pt (the text scales of the showcase's 10 pt body) and at 1 and 1.25 pixels per point is
+/// Breeze's height, H = max(30, F + 8) with F the font height, and its focus line lies where
+/// Breeze draws it, from the label's text box: with H the tab's height, L the
+/// text line and W the label's advance, in logical pixels from the tab's top left, the row
+/// Y = ceil((H + L) / 2) + 2 and the columns x0 = floor((w - W) / 2) to x1 = ceil((w + W) / 2),
+/// drawn on the device pixels whose centres lie in [x0 - 0.5, x1 + 0.5] x [Y - 0.5, Y + 0.5].
+#[test]
+fn a_tabs_focus_line_follows_its_text_box_at_every_size() -> Result<(), String> {
+    use native_theme::WidgetState as S;
+    let mut wrong = Vec::new();
+    for points in [7.0_f32, 8.0, 9.0, 10.0, 10.5, 11.0, 12.0, 13.5, 14.0] {
+        for ppp in [1.0, 1.25] {
+            let at = format!("{points} pt at {ppp}");
+            let mut harness = open_page_scaled(Page::Basic, "kde-breeze", points / 10.0);
+            harness.set_pixels_per_point(ppp);
+            harness.run_steps(SETTLE);
+            let tab = tab_to(&mut harness, "Tab · Basic")?;
+            let r = harness
+                .state()
+                .atlas
+                .resolved(egui::Theme::Light)
+                .ok_or("no 0.8.0 theme installed")?
+                .clone();
+            let visible = S::FOCUSED | S::FOCUS_VISIBLE;
+            if native_theme_egui::focus_underline_of(&r.tab.tab(visible)).is_none() {
+                harness.key_press(egui::Key::Space);
+                harness.run_steps(SETTLE);
+            }
+            let line = native_theme_egui::focus_underline_of(&r.tab.tab(visible | S::SELECTED))
+                .ok_or("kde-breeze states a focus line on a tab")?;
+            let shapes = flat_shapes(&harness);
+            let width = shapes
+                .iter()
+                .find_map(|s| match s {
+                    egui::Shape::Text(t) if tab.contains_rect(t.visual_bounding_rect()) => {
+                        Some(t.galley.size().x)
+                    }
+                    _ => None,
+                })
+                .ok_or_else(|| format!("{at}: no label in the tab"))?;
+            // the tab's font is the body's, whose text line the theme states (K173)
+            assert_eq!(
+                r.tab.label(S::NONE).size_px,
+                r.typography.body.size_px,
+                "{at}"
+            );
+            let text_line = r.typography.body.line_height;
+            // the tab is Breeze's H = max(30, F + 8), F the font height, the line kde-breeze
+            // states for a field's text (K253)
+            let font_height = r.input.text(S::NONE).line_height;
+            let high = (font_height + 8.0).max(30.0);
+            if tab.height() != high {
+                wrong.push(format!(
+                    "{at}: the tab {} high, want {high} (F {font_height})",
+                    tab.height()
+                ));
+            }
+            let row = ((tab.height() + text_line) / 2.0).ceil() + 2.0;
+            let x0 = ((tab.width() - width) / 2.0).floor();
+            let x1 = ((tab.width() + width) / 2.0).ceil();
+            // counted from the device pixel egui paints the tab from
+            let device = |v: f32| (v * ppp + 0.5).floor() / ppp;
+            let (left, top) = (device(tab.left()), device(tab.top()));
+            let want = egui::Rect::from_min_max(
+                egui::pos2(device(left + x0 - 0.5), device(top + row - 0.5)),
+                egui::pos2(device(left + x1 + 0.5), device(top + row + 0.5)),
+            );
+            let drawn: Vec<egui::Rect> = shapes
+                .iter()
+                .filter_map(|s| match s {
+                    egui::Shape::Rect(rect)
+                        if rect.fill == line.color
+                            && tab.contains_rect(rect.rect)
+                            && rect.rect != tab =>
+                    {
+                        Some(rect.rect)
+                    }
+                    _ => None,
+                })
+                .collect();
+            if drawn != vec![want] {
+                wrong.push(format!(
+                    "{at}: {drawn:?}, want {want:?} in {tab:?} (H {}, L {text_line}, W {width})",
+                    tab.height()
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
 }
 
 /// Under kde-breeze the selected tab reached by Tab shows the focus line under its label (K164,
@@ -13266,127 +14207,94 @@ fn a_held_pointer_hovers_and_presses_the_control_under_it() -> Result<(), String
     Ok(())
 }
 
-/// The Basic page's dialog default button is drawn in the state of its previous response
-/// (`default_button`'s per-state looks): under kde-breeze light, hovered, its frame is
-/// `hover_stroke` over its own `fill`; pressed, its frame is `hover_stroke` over the button
-/// role's pressed fill (`button.body(PRESSED).fill`), never its own. Under a patched hover frame
-/// (`button.body(HOVER).stroke`, 3 px magenta), `hover_stroke` is that frame, not
-/// `focus_stroke`, and the hovered button is drawn in it. Under adwaita light, whose 0.8.0 theme
-/// gives the default button no look of its own, it is the selected (primary) button, filled with
-/// the primary button's fill at rest. The presets are installed by the test, since `--theme`
+/// The Basic page's plain buttons are the widgets crate's, as the toggle pair beside them (the
+/// comparison with Breeze, row 11): under kde-breeze light, whose push button casts a shadow row
+/// below it (kde-more.md K7), the plain, tooltip and dialog default buttons each paint as many
+/// shapes reaching past their box as the toggle that is off, which paints some.
+#[test]
+fn the_basic_plain_buttons_cast_the_toggles_shadow() -> Result<(), String> {
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
+    harness.run_steps(4);
+    let places = harness.state().registry.places();
+    let outer = |id: &str| -> Result<usize, String> {
+        let rect = places
+            .get(id)
+            .copied()
+            .ok_or_else(|| format!("{id} is not placed"))?;
+        Ok(harness
+            .output()
+            .shapes
+            .iter()
+            .filter(|c| !matches!(c.shape, egui::Shape::Text(_)))
+            .map(|c| c.shape.visual_bounding_rect())
+            .filter(|b| b.intersects(rect) && !rect.expand(0.5).contains_rect(*b))
+            .filter(|b| b.width() < 2.0 * rect.width())
+            .count())
+    };
+    let off = outer("basic.buttons.toggle_off")?;
+    assert!(
+        off > 0,
+        "the toggle casts no shadow, so this proves nothing"
+    );
+    for id in [
+        "basic.buttons.default",
+        "basic.buttons.tooltip",
+        "basic.buttons.dialog_default",
+    ] {
+        assert_eq!(outer(id)?, off, "{id} is not drawn as the toggle beside it");
+    }
+    Ok(())
+}
+
+/// The Basic page's dialog default button is the widgets crate's: under kde-breeze light, which
+/// gives it a look of its own, the default kind, filled at rest in its own fill
+/// (`default_button`'s, `button.body(DEFAULT).fill`), not the push button's; under adwaita
+/// light, whose 0.8.0 theme gives it none, the primary kind, filled with the primary button's
+/// fill at rest, as the gpui showcase's. The presets are installed by the test, since `--theme`
 /// takes only the platform's presets.
 #[test]
 fn the_dialog_default_button_is_drawn_in_its_state() -> Result<(), String> {
-    use native_theme::{
-        ButtonQuery, ButtonRule, PartPatch, Stroke, StrokeAlign, ThemePatch, WidgetState,
-    };
+    use native_theme::{ButtonQuery, WidgetState};
     const KIND: &str = "button (dialog default)";
-    let args = [("--theme", TEST_PRESET), ("--tab", "basic")];
-    let mut probe = open(egui::Theme::Light, cli(&args));
-    install_under(&mut probe, egui::Theme::Light, "kde-breeze");
-    let Some(rect) = probe
-        .state()
-        .registry
-        .records()
-        .iter()
-        .find(|r| r.info.kind == KIND)
-        .map(|r| r.rect)
-    else {
-        panic!("no {KIND} record");
-    };
-    // The button's frame as egui painted it: the `Shape::Rect` at the button's place.
-    let drawn = |harness: &Harness<'_, App>| {
-        harness
+    // The fill painted at the button's place, egui's `Shape::Rect` there.
+    let painted = |harness: &Harness<'_, App>| -> Result<Option<egui::Color32>, String> {
+        let rect = harness
+            .state()
+            .registry
+            .records()
+            .iter()
+            .find(|r| r.info.kind == KIND)
+            .map(|r| r.rect)
+            .ok_or_else(|| format!("no {KIND} record"))?;
+        Ok(harness
             .output()
             .shapes
             .iter()
             .find_map(|clipped| match &clipped.shape {
-                egui::Shape::Rect(r) if r.rect == rect => Some((r.fill, r.stroke)),
+                egui::Shape::Rect(r) if r.rect == rect => Some(r.fill),
                 _ => None,
-            })
+            }))
     };
-    // The pointer held over the button under kde-breeze, with `patch` over its 0.8.0 themes
-    // where given (`OldAtlas::patched`), pressed or not.
-    let held = |press: bool, patch: Option<&native_theme::ThemePatch>| {
-        let mut args = cli(&args);
-        args.pointer = Some((rect.center().x as u16, rect.center().y as u16));
-        args.press = press;
-        let mut harness = open(egui::Theme::Light, args);
-        install_under(&mut harness, egui::Theme::Light, "kde-breeze");
-        if let Some(patch) = patch {
-            let patched = harness.state().atlas.patched(patch)?;
-            let ctx = harness.ctx.clone();
-            harness.state_mut().adopt_pair(&ctx, patched);
-        }
-        for _ in 0..16u32 {
-            let ctx = harness.ctx.clone();
-            let mut input = std::mem::take(harness.input_mut());
-            input.time = Some(held_step_time(&ctx));
-            eframe::App::raw_input_hook(harness.state_mut(), &ctx, &mut input);
-            *harness.input_mut() = input;
-            harness.step();
-        }
-        Ok::<_, String>(harness)
-    };
-    let look = |harness: &Harness<'_, App>| {
-        harness
-            .state()
-            .atlas
-            .resolved(egui::Theme::Light)
-            .and_then(|r| native_theme_egui::default_button(r).ok().flatten())
-    };
-
-    let hovered = held(false, None)?;
-    let d = look(&hovered).ok_or("kde-breeze light gives the default button no look of its own")?;
-    assert_ne!(
-        d.stroke, d.hover_stroke,
-        "the hovered frame is not told apart"
-    );
-    assert_eq!(
-        drawn(&hovered),
-        Some((d.fill, d.hover_stroke)),
-        "hovered: the default button's fill and hover frame"
-    );
-
-    let pressed = held(true, None)?;
-    let active = pressed
+    let mut breeze = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
+    breeze.run_steps(4);
+    let r = breeze
         .state()
         .atlas
         .resolved(egui::Theme::Light)
-        .and_then(|r| crate::demo::drawn_state_fill(&r.button.body(WidgetState::PRESSED)))
-        .ok_or("kde-breeze light states no button.body(PRESSED).fill")?;
-    assert_ne!(active, d.fill, "the pressed fill is not told apart");
-    assert_eq!(
-        drawn(&pressed),
-        Some((active, d.hover_stroke)),
-        "pressed: the button role's pressed fill under the hover frame"
-    );
-
-    // A hover frame patched into the 0.8.0 theme: the hovered button is drawn in it, not in the
-    // focus frame.
-    let magenta = native_theme::Color::from_srgb8(255, 0, 255, 255);
-    let patch = ThemePatch::new().button(ButtonRule::new().states(WidgetState::HOVER).body(
-        PartPatch::new().stroke(Stroke::Uniform {
-            width: 3.0,
-            color: magenta,
-            align: StrokeAlign::Inside,
-        }),
-    ));
-    let patched = held(false, Some(&patch))?;
-    let d = look(&patched).ok_or("the patched kde-breeze gives no default button")?;
-    assert_eq!(
-        d.hover_stroke,
-        egui::Stroke::new(3.0, egui::Color32::from_rgb(255, 0, 255)),
-        "the patched hover frame"
-    );
+        .ok_or("kde-breeze: no 0.8.0 theme installed")?;
+    let d = native_theme_egui::default_button(r)
+        .ok()
+        .flatten()
+        .ok_or("kde-breeze light gives the default button no look of its own")?;
     assert_ne!(
-        d.hover_stroke, d.focus_stroke,
-        "the hover frame is not told apart from the focus frame"
+        Some(d.fill),
+        crate::demo::drawn_fill(&r.button.body(WidgetState::NONE)),
+        "the default fill is not told apart"
     );
     assert_eq!(
-        drawn(&patched).map(|(_, stroke)| stroke),
-        Some(d.hover_stroke),
-        "hovered: the patched hover frame, not the focus frame"
+        painted(&breeze)?,
+        Some(d.fill),
+        "kde-breeze: the default button's own fill"
     );
 
     let mut adwaita = open_page_under(Page::Basic, egui::Theme::Light, "adwaita");
@@ -15471,51 +16379,6 @@ fn the_model_only_button_homes_name_the_call_that_draws_them() -> Result<(), Str
             "toolbar.button_icon(PRESSED).color",
             i::EDIT_ICON_PRESSED,
         ),
-        (
-            "basic.buttons.dialog_default",
-            "button.body(NONE; variant=Primary).stroke.color",
-            i::DIALOG_DEFAULT_OUTLINE,
-        ),
-        (
-            "basic.buttons.dialog_default",
-            "button.body(NONE; variant=Primary).stroke.width",
-            i::DIALOG_DEFAULT_OUTLINE,
-        ),
-        (
-            "basic.buttons.dialog_default",
-            "button.body(HOVER; variant=Primary).stroke.color",
-            i::DIALOG_DEFAULT_OUTLINE,
-        ),
-        (
-            "basic.buttons.dialog_default",
-            "button.body(HOVER; variant=Primary).stroke.width",
-            i::DIALOG_DEFAULT_OUTLINE,
-        ),
-        (
-            "basic.buttons.dialog_default",
-            "button.body(PRESSED; variant=Primary).stroke.color",
-            i::DIALOG_DEFAULT_OUTLINE,
-        ),
-        (
-            "basic.buttons.dialog_default",
-            "button.body(PRESSED; variant=Primary).stroke.width",
-            i::DIALOG_DEFAULT_OUTLINE,
-        ),
-        (
-            "basic.buttons.dialog_default",
-            "button.body(FOCUS_VISIBLE; variant=Primary).stroke.color",
-            i::DIALOG_DEFAULT_OUTLINE,
-        ),
-        (
-            "basic.buttons.dialog_default",
-            "button.body(FOCUS_VISIBLE; variant=Primary).stroke.width",
-            i::DIALOG_DEFAULT_OUTLINE,
-        ),
-        (
-            "basic.buttons.dialog_default",
-            "button.body(NONE; variant=Primary).corners",
-            i::DIALOG_DEFAULT_CORNERS,
-        ),
     ];
     // The routes of every tool button and its icon.
     let tool: &[(&str, &str)] = &[
@@ -15747,7 +16610,7 @@ fn the_model_only_button_homes_name_the_call_that_draws_them() -> Result<(), Str
         }
     }
     for element in [
-        "basic.buttons.default",
+        "chrome.toolbar.command_palette",
         "chrome.page_tabs.menu",
         "basic.icons.copy",
     ] {
@@ -18264,6 +19127,98 @@ fn an_os_icon_on_the_disabled_tool_button_takes_the_stated_disabled_look() -> st
     )
 }
 
+/// The edit-mode switch's OS icon, whose own stylesheet colours it (Breeze's
+/// `current-color-scheme`), is loaded white and so takes the switch's tint once: its texture is
+/// the icon coloured white (`demo::role_image_in`), not the icon in its stylesheet's colour,
+/// which the tint would multiply a second time. The theme is a fixture in a child process.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+#[test]
+fn a_coloured_os_icon_on_the_edit_switch_is_tinted_once() -> std::io::Result<()> {
+    const NAME: &str = "tests::a_coloured_os_icon_on_the_edit_switch_is_tinted_once";
+    const STYLED: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22"><style id="current-color-scheme">.ColorScheme-Text { color:#232629; }</style><path class="ColorScheme-Text" fill="currentColor" d="M3 3h16v16H3z"/></svg>"##;
+    if native_theme_test_fixtures::in_child() {
+        return edit_os_icon_tinted_once().map_err(std::io::Error::other);
+    }
+    native_theme_test_fixtures::run(
+        NAME,
+        native_theme_test_fixtures::Child::kde("styled"),
+        |icons| {
+            native_theme_test_fixtures::write_scalable_theme(
+                icons,
+                "styled",
+                &[("document-edit", STYLED)],
+            )
+        },
+    )
+}
+
+/// The child's part of [`a_coloured_os_icon_on_the_edit_switch_is_tinted_once`].
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+fn edit_os_icon_tinted_once() -> Result<(), String> {
+    use native_theme::icons::{IconRole, IconSet};
+    const ID: &str = "basic.icons.edit";
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
+    harness.state_mut().settings.icon = IconSetChoice::Freedesktop("styled".into());
+    harness.run_steps(SETTLE);
+    harness.remove_cursor();
+    harness.run_steps(3);
+    let r = harness
+        .state()
+        .atlas
+        .shown(&harness.ctx)
+        .cloned()
+        .ok_or("no 0.8.0 theme installed")?;
+    let size = crate::demo::tool_icon_size(Some(&r)).ok_or("no toolbar icon size")?;
+    let place = place_of(&harness, ID);
+    let painted: Vec<_> = harness
+        .output()
+        .shapes
+        .iter()
+        .filter_map(|clipped| match &clipped.shape {
+            egui::Shape::Rect(r) if place.expand(1.0).contains_rect(r.rect) => {
+                r.brush.as_ref().map(|b| b.fill_texture_id)
+            }
+            _ => None,
+        })
+        .collect();
+    let [texture] = painted[..] else {
+        return Err(format!("Edit's icon is not painted once: {painted:?}"));
+    };
+    // the texture's name is the URI it was loaded from, read before a pass that paints no
+    // Edit lets egui's loader free it
+    let painted = harness
+        .ctx
+        .tex_manager()
+        .read()
+        .meta(texture)
+        .map(|meta| meta.name.clone())
+        .ok_or("Edit's icon has no texture")?;
+    let role = IconRole::ActionEdit;
+    let mut white = None;
+    let mut out = harness.ctx.run_ui(egui::RawInput::default(), |ui| {
+        white = crate::demo::role_image_in(
+            ui,
+            (role, IconSet::Freedesktop),
+            Some("styled"),
+            size,
+            egui::Color32::WHITE,
+        );
+    });
+    // The font atlas's upload, which no renderer takes here.
+    out.textures_delta.clear();
+    let white = white.ok_or("the fixture has no Edit icon")?;
+    let white = white.source(&harness.ctx).clone();
+    let egui::ImageSource::Bytes { uri, bytes } = &white else {
+        return Err(format!("the white Edit icon is no SVG: {white:?}"));
+    };
+    let text = String::from_utf8_lossy(bytes);
+    if !text.contains("#ffffff") || text.contains("currentColor") {
+        return Err(format!("the Edit icon is not coloured white: {text}"));
+    }
+    assert_eq!(painted, *uri, "Edit's icon is not loaded white");
+    Ok(())
+}
+
 /// The child's part of [`an_os_icon_on_the_disabled_tool_button_takes_the_stated_disabled_look`].
 #[cfg(all(target_os = "linux", feature = "system-icons"))]
 fn disabled_os_icon_in_the_label() -> Result<(), String> {
@@ -18418,7 +19373,8 @@ fn disabled_os_icon_in_the_label() -> Result<(), String> {
 }
 
 /// The Basic page's icon buttons on the 0.8.0 model, under every bundled preset in light: Copy,
-/// Paste and Delete stand the toolbar scope's item gap apart, `toolbar.item_gap` where the theme
+/// Paste and Delete stand their margins (`toolbar.button(NONE).margin`) and the toolbar scope's
+/// item gap apart, `toolbar.item_gap` where the theme
 /// states it, else `layout.widget_gap`, which the connector's base style carries, and so no
 /// gap of the showcase's own is needed (the 0.7.2 `demo::toolbar_gap`). Copy's label, in place
 /// of an icon the chosen set lacks, sits each stated side of `button.body(NONE).padding` in from
@@ -18473,10 +19429,18 @@ fn the_basic_icon_buttons_are_the_toolbars_gap_apart_and_outlined_on_hover() -> 
             copy.is_positive() && paste.is_positive() && delete.is_positive(),
             "{preset}: an icon button is not placed"
         );
+        // and the room of each one's margin between them (kde-more.md K149)
+        let part = r.toolbar.button(WidgetState::NONE);
+        let margin = |bit: native_theme::PartStated, v: f32| {
+            if part.stated.contains(bit) { v } else { 0.0 }
+        };
+        let between = margin(native_theme::PartStated::MARGIN_RIGHT, part.margin.right)
+            + margin(native_theme::PartStated::MARGIN_LEFT, part.margin.left);
         if near(copy.top(), paste.top()) {
             assert!(
-                near(paste.left() - copy.right(), gap),
-                "{preset}: Copy and Paste {} apart, the toolbar's gap is {gap}",
+                near(paste.left() - copy.right(), gap + between),
+                "{preset}: Copy and Paste {} apart, the toolbar's gap is {gap} and the margins \
+                 {between}",
                 paste.left() - copy.right()
             );
         }

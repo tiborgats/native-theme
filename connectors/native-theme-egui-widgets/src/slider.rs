@@ -7,10 +7,12 @@ use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui::emath::Numeric as _;
 use native_theme_egui::egui::{self, accesskit};
 use native_theme_egui::native_theme::{
-    Direction, Orientation, PartStated, ResolvedTheme as NtResolvedTheme, StyleQuery, WidgetState,
+    Direction, Orientation, PartStated, PartStyle, ResolvedTheme as NtResolvedTheme, StyleQuery,
+    WidgetState,
 };
 use native_theme_egui::{
     NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas, register_focus_shape,
+    stroke_width_of,
 };
 
 use crate::indicator::{Outline, under_line};
@@ -353,6 +355,15 @@ pub(crate) struct Look {
     pub(crate) thumb_border_color: Option<egui::Color32>,
     pub(crate) thumb_hover_border_color: Option<egui::Color32>,
     pub(crate) thumb_focus_border_color: Option<egui::Color32>,
+    /// The rail's line (`slider.track(NONE)`'s stroke); `None`, none: egui draws none.
+    pub(crate) track_line: Option<GrooveLine>,
+    /// The trailing fill's line (`slider.active_track(NONE)`'s stroke); `None`, none.
+    pub(crate) fill_line: Option<GrooveLine>,
+    /// A disabled slider's rail line where a rule states the stroke for `DISABLED`, `Some(None)`
+    /// for none; `None`, the rail's own.
+    pub(crate) disabled_track_line: Option<Option<GrooveLine>>,
+    /// A disabled slider's trailing fill's line, as [`Self::disabled_track_line`].
+    pub(crate) disabled_fill_line: Option<Option<GrooveLine>>,
     /// A tick mark not passed (`slider.tick(NONE)`); `None`, no mark: egui draws none.
     pub(crate) tick_color: Option<egui::Color32>,
     /// A passed tick mark (`slider.tick(CHECKED)`); `None`, no mark.
@@ -427,6 +438,26 @@ impl Look {
             thumb_border_color: reads::stroke_color_of(&rest),
             thumb_hover_border_color: reads::ruled_stroke(&hover, &hover),
             thumb_focus_border_color: reads::ruled_stroke(&focus, &focus),
+            track_line: GrooveLine::of(
+                &sl.track(WidgetState::NONE),
+                "slider.track(NONE).stroke.width",
+                unmapped,
+            ),
+            fill_line: GrooveLine::of(
+                &sl.active_track(WidgetState::NONE),
+                "slider.active_track(NONE).stroke.width",
+                unmapped,
+            ),
+            disabled_track_line: GrooveLine::ruled(
+                &track_off,
+                "slider.track(DISABLED).stroke.width",
+                unmapped,
+            ),
+            disabled_fill_line: GrooveLine::ruled(
+                &active_off,
+                "slider.active_track(DISABLED).stroke.width",
+                unmapped,
+            ),
             tick_color: reads::fill(
                 &sl.tick(WidgetState::NONE),
                 "slider.tick(NONE).fill",
@@ -445,6 +476,43 @@ impl Look {
             ),
             background: reads::window_background(r),
         }
+    }
+}
+
+/// The line round a slider's rail or its trailing fill: the line inside the part's edge, and
+/// where the fill ends under it ([`under_line`], kde-more.md K215).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct GrooveLine {
+    pub(crate) line: egui::Stroke,
+    pub(crate) under: f32,
+}
+
+impl GrooveLine {
+    /// The line `part` states; `None` where it states none, no width, or no colour, and where
+    /// its width is no finite length, which is noted [`Note::Unmapped`] at `home`.
+    fn of(part: &PartStyle, home: &'static str, unmapped: &mut Vec<Note>) -> Option<Self> {
+        let width = stroke_width_of(part)?;
+        let Some(width) = scope::length(width) else {
+            unmapped.push(Note::unmapped(home));
+            return None;
+        };
+        let color = reads::stroke_color_of(part)?;
+        (width > 0.0).then(|| Self {
+            line: egui::Stroke::new(width, color),
+            under: under_line(part),
+        })
+    }
+
+    /// [`Self::of`] `part` where a rule states its stroke for the state's flag; `None` where none
+    /// does.
+    fn ruled(
+        part: &PartStyle,
+        home: &'static str,
+        unmapped: &mut Vec<Note>,
+    ) -> Option<Option<Self>> {
+        part.from_state
+            .contains(PartStated::STROKE)
+            .then(|| Self::of(part, home, unmapped))
     }
 }
 
@@ -1043,7 +1111,9 @@ fn slider_ui(
     );
     parts.store(ui.ctx(), response.id);
     if ui.is_rect_visible(rect) {
-        paint_rail(ui, rail, span, p.axis, rail_colours(ui, p.sl, p.fade));
+        let colours = rail_colours(ui, p.sl, p.fade);
+        let lines = rail_lines(ui, p.sl, p.fade);
+        paint_rail(ui, rail, span, p.axis, colours, lines);
         if let Some(marks) = p.marks {
             let reached = fraction(current, range);
             paint_ticks(ui, p, marks, rail, &track, |v| {
@@ -1080,22 +1150,7 @@ fn rail_colours(
     sl: &Look,
     fade: Option<Fade>,
 ) -> (egui::Color32, Option<egui::Color32>) {
-    let own = fade.map_or(ui.visuals().widgets.inactive, |f| f.before);
-    let visuals = ui.visuals();
-    let rest_track = sl.track_color.unwrap_or(own.bg_fill);
-    let rest_fill = sl.fill_color.or_else(|| {
-        visuals
-            .slider_trailing_fill
-            .then_some(visuals.selection.bg_fill)
-    });
-    let (track, fill) = if ui.is_enabled() {
-        (rest_track, rest_fill)
-    } else {
-        (
-            sl.disabled_track_color.unwrap_or(rest_track),
-            sl.disabled_fill_color.or(rest_fill),
-        )
-    };
+    let (track, fill) = rail_fills(ui, sl, fade);
     match fade {
         Some(f) => (
             f.over(f.ground, track),
@@ -1105,20 +1160,83 @@ fn rail_colours(
     }
 }
 
+/// [`rail_colours`] before the fade.
+fn rail_fills(
+    ui: &egui::Ui,
+    sl: &Look,
+    fade: Option<Fade>,
+) -> (egui::Color32, Option<egui::Color32>) {
+    let own = fade.map_or(ui.visuals().widgets.inactive, |f| f.before);
+    let visuals = ui.visuals();
+    let rest_track = sl.track_color.unwrap_or(own.bg_fill);
+    let rest_fill = sl.fill_color.or_else(|| {
+        visuals
+            .slider_trailing_fill
+            .then_some(visuals.selection.bg_fill)
+    });
+    if ui.is_enabled() {
+        (rest_track, rest_fill)
+    } else {
+        (
+            sl.disabled_track_color.unwrap_or(rest_track),
+            sl.disabled_fill_color.or(rest_fill),
+        )
+    }
+}
+
+/// The lines of a slider's rail and trailing fill for this pass of `ui`: the theme's at the
+/// state, none where it states none; faded as one where the slider is, each over what it lies
+/// on before the fade: the rail's line over the rail, the fill's over the fill.
+fn rail_lines(
+    ui: &egui::Ui,
+    sl: &Look,
+    fade: Option<Fade>,
+) -> (Option<GrooveLine>, Option<GrooveLine>) {
+    let (track_line, fill_line) = if ui.is_enabled() {
+        (sl.track_line, sl.fill_line)
+    } else {
+        (
+            sl.disabled_track_line.unwrap_or(sl.track_line),
+            sl.disabled_fill_line.unwrap_or(sl.fill_line),
+        )
+    };
+    let Some(f) = fade else {
+        return (track_line, fill_line);
+    };
+    let faded = |line: Option<GrooveLine>, under: egui::Color32| {
+        line.map(|l| GrooveLine {
+            line: egui::Stroke::new(l.line.width, f.over(under, l.line.color)),
+            ..l
+        })
+    };
+    let (track, fill) = rail_fills(ui, sl, fade);
+    let rail = f.ground.blend(track);
+    let filled = fill.map_or(rail, |fill| rail.blend(fill));
+    (faded(track_line, rail), faded(fill_line, filled))
+}
+
 /// Paint the rail `rail` in `track`, and the part of it across `span` in `fill` where there is
-/// one, at the slider scope's `widgets.inactive.corner_radius` (egui's own rail radius).
+/// one, at the slider scope's `widgets.inactive.corner_radius` (egui's own rail radius), each
+/// with its line inside its edge where the theme states one, its fill ending under the line
+/// where the theme's alignment puts it ([`Outline::paint`]; kde.md B1, B2, kde-more.md K215).
 fn paint_rail(
     ui: &egui::Ui,
     rail: egui::Rect,
     span: egui::Rangef,
     axis: Axis,
     (track, fill): (egui::Color32, Option<egui::Color32>),
+    (track_line, fill_line): (Option<GrooveLine>, Option<GrooveLine>),
 ) {
     let radius = ui.visuals().widgets.inactive.corner_radius;
     let painter = ui.painter();
-    painter.rect_filled(rail, radius, track);
+    // no line: the fill under the whole edge, as egui's own rail
+    let line = |l: Option<GrooveLine>| l.map_or((egui::Stroke::NONE, 1.0), |l| (l.line, l.under));
+    let (line_of_track, under) = line(track_line);
+    Outline::Box(rail, radius).paint(painter, Some(track), line_of_track, under);
     if let Some(fill) = fill {
-        painter.rect_filled(axis.rect(span, axis.across(rail)), radius, fill);
+        let (line_of_fill, under) = line(fill_line);
+        let filled = axis.rect(span, axis.across(rail));
+        Outline::Box(filled, radius).paint(painter, Some(fill), line_of_fill, under);
     }
 }
 
@@ -1144,7 +1262,9 @@ fn paint_ticks(
     track: &Track,
     passed: impl Fn(f64) -> bool,
 ) {
+    use egui::emath::GuiRounding as _;
     let enabled = ui.is_enabled();
+    let ppp = ui.pixels_per_point();
     let sl = p.sl;
     let painter = ui.painter();
     for v in p.ticks.inside(&track.range) {
@@ -1160,15 +1280,21 @@ fn paint_ticks(
             track.position_of(v) - 0.5 * t.width,
             track.position_of(v) + 0.5 * t.width,
         );
-        let across = p.axis.across(rail);
+        // from the rows the groove is painted on, each mark on whole pixels: epaint rounds the
+        // groove's edges to the nearest pixel, and a mark laid from its unrounded edge took one
+        // row more or one less
+        let across = p.axis.across(rail.round_to_pixels(ppp));
+        let whole = |y: egui::Rangef| {
+            egui::Rangef::new(y.min.round_to_pixels(ppp), y.max.round_to_pixels(ppp))
+        };
         if side.above() {
             let end = across.min - t.near;
-            let y = egui::Rangef::new(end - t.before(side), end);
+            let y = whole(egui::Rangef::new(end - t.before(side), end));
             painter.rect_filled(p.axis.rect(along, y), 0.0, colour);
         }
         if side.below() {
             let start = across.max + t.near;
-            let y = egui::Rangef::new(start, start + t.length);
+            let y = whole(egui::Rangef::new(start, start + t.length));
             painter.rect_filled(p.axis.rect(along, y), 0.0, colour);
         }
     }
@@ -1620,7 +1746,9 @@ fn range_ui(
     parts.push("thumb_high", knob_rect(high));
     parts.store(ui.ctx(), response.id);
     if ui.is_rect_visible(rect) {
-        paint_rail(ui, rail, span, p.axis, rail_colours(ui, p.sl, p.fade));
+        let colours = rail_colours(ui, p.sl, p.fade);
+        let lines = rail_lines(ui, p.sl, p.fade);
+        paint_rail(ui, rail, span, p.axis, colours, lines);
         if let Some(marks) = p.marks {
             let (from, to) = (fraction(low, range), fraction(high, range));
             let (from, to) = (from.min(to), from.max(to));

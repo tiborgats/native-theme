@@ -15,9 +15,9 @@ use native_theme::icons::IconSet;
 use native_theme::{ListKind, ListQuery, ListVariant, PartStated, ResolvedTheme};
 use native_theme_egui::convert::{to_corner_radius, to_margin};
 use native_theme_egui::{NativeThemeUiExt as _, Role, RoleVariant, Surface, TextRole};
-use native_theme_egui_widgets::button::{Button as ThemedButton, ButtonKind};
+use native_theme_egui_widgets::button::{Button as ThemedButton, ButtonKind, in_tool_margin};
 use native_theme_egui_widgets::check_box::CheckBox;
-use native_theme_egui_widgets::combo_box::ComboBox;
+use native_theme_egui_widgets::combo_box::{self, ComboBox};
 use native_theme_egui_widgets::expander::Expander;
 use native_theme_egui_widgets::links;
 use native_theme_egui_widgets::parts::Parts;
@@ -552,14 +552,13 @@ fn text_button(
     response
 }
 
-/// [`demo::wrap_before`] for the item `key` of this page added through a scope of its own.
-fn wrap_before(ui: &mut egui::Ui, key: &str) {
-    demo::wrap_before(ui, egui::Id::unique(("basic wrap", key)));
-}
-
-/// [`demo::remember_width`] for the item `key` of this page.
-fn remember_width(ui: &egui::Ui, key: &str, rect: egui::Rect) {
-    demo::remember_width(ui, egui::Id::unique(("basic wrap", key)), rect);
+/// [`demo::in_row`] for the item `key` of this page added through a scope of its own.
+fn in_row<R>(
+    ui: &mut egui::Ui,
+    key: &str,
+    add: impl FnOnce(&mut egui::Ui) -> egui::InnerResponse<R>,
+) -> egui::InnerResponse<R> {
+    demo::in_row(ui, egui::Id::unique(("basic wrap", key)), add)
 }
 
 /// Buttons (the toggle buttons and a dialog's default button their third row), check boxes,
@@ -575,7 +574,10 @@ fn buttons(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
     // application's, per call (connector spec §5.3, `Button::min_size`); egui's own, none, where
     // the theme states none.
     let min = button_min_size(r);
-    let plain = |ui: &mut egui::Ui, text: egui::RichText| ui.add(Button::new(text).min_size(min));
+    // The plain buttons: the widgets crate's push button, as the toggle pair beside them, so
+    // the group is drawn alike (its outer shadow, which egui's own button cannot draw).
+    let plain =
+        |ui: &mut egui::Ui, text: egui::RichText| ui.add(ThemedButton::new(text).min_size(min));
     // The primary button: the widgets crate's button of the primary kind, in the theme's
     // `button.body(<state>; variant=Primary)`, `.label` and `.icon` of the state it is drawn in.
     let primary = |ui: &mut egui::Ui, text: egui::RichText| {
@@ -600,7 +602,7 @@ fn buttons(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
             RoleVariant::Disabled,
         );
         text_button(reg, ui, kind, "Disabled", |ui, text| {
-            ui.add_enabled(false, Button::new(text).min_size(min))
+            ui.add(ThemedButton::new(text).enabled(false).min_size(min))
         });
         let kind = ("basic.buttons.tooltip", "tooltip button", normal);
         let owner = text_button(reg, ui, kind, "Tooltip", plain);
@@ -635,16 +637,19 @@ fn buttons(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
     // in, and heard as a toggle (`Button::selected`).
     let on = toggle_on_at(r, native_theme::ButtonQuery::new(NtState::CHECKED));
     // A dialog's default button, the one Enter activates: where the theme gives it a look of its
-    // own, per call, since `Button::fill` and `Button::stroke` override egui's on-hover effects,
-    // in the state of its previous response, kept in the page's memory (focus before hover, as
-    // egui's `Widgets::style` tests them); pressed, no fill and no label colour, so the button
-    // role's pressed pair shows. Where the theme gives it none, the primary button.
-    let state_key = egui::Id::unique(("basic state", "basic.buttons.dialog_default"));
-    let was = demo::previous_state(ui, state_key);
-    let (hovered, pressed, focused) = was;
-    // `None`, the primary button, also where the theme states the look in a form egui cannot
-    // draw (`native_theme_egui::Unmapped`).
-    let look = r.and_then(|r| native_theme_egui::default_button(r).ok().flatten());
+    // own (a rule stating `button.body(DEFAULT).fill`), the widgets crate's default button, the
+    // push button's parts asked with `DEFAULT` in the state it is drawn in; else, also where the
+    // theme states that look in a form egui cannot draw (`native_theme_egui::Unmapped`), the
+    // primary button, as the gpui showcase's (`demo::dialog_default_button`).
+    let own_look = r.is_some_and(|r| matches!(native_theme_egui::default_button(r), Ok(Some(_))));
+    let default_kind = if own_look {
+        ButtonKind::Default
+    } else {
+        ButtonKind::Primary
+    };
+    let default = |ui: &mut egui::Ui, text: egui::RichText| {
+        ui.add(ThemedButton::new(text).kind(default_kind).min_size(min))
+    };
     ui.horizontal_wrapped(|ui| {
         let held = |on: bool| {
             move |ui: &mut egui::Ui, text: egui::RichText| {
@@ -660,28 +665,7 @@ fn buttons(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
             "button (dialog default)",
             normal,
         );
-        let response = match look {
-            Some(d) => {
-                let own = move |ui: &mut egui::Ui, text: egui::RichText| {
-                    let button = if pressed {
-                        Button::new(text).stroke(d.hover_stroke)
-                    } else {
-                        let stroke = if focused {
-                            d.focus_stroke
-                        } else if hovered {
-                            d.hover_stroke
-                        } else {
-                            d.stroke
-                        };
-                        Button::new(text.color(d.text)).fill(d.fill).stroke(stroke)
-                    };
-                    ui.add(button.min_size(min))
-                };
-                text_button(reg, ui, kind, "OK", own)
-            }
-            None => text_button(reg, ui, kind, "OK", primary),
-        };
-        demo::remember_state(ui, state_key, was, &response);
+        text_button(reg, ui, kind, "OK", default);
     });
     // Where the theme states no checked colour, what the toggle is drawn in instead.
     let unstated = [
@@ -951,20 +935,12 @@ fn field<'a>(
         .framed(frame)
 }
 
-/// A `TextEdit` of `ui` lays each row out `row_height + extra_text_line_spacing` tall
-/// (`egui/src/widgets/text_edit/builder.rs:488-490`, `:512-514`); the connector writes the
-/// spacing only where the line box, the font's size times the installed 0.8.0 theme's line
-/// height (`native_theme_egui::line_height`), is taller than the font's own row (§6.15). Where the row is
-/// taller — a face whose row exceeds the theme's line box — the spacing is the negative
-/// difference, written per field, so each row is one line box tall, as a label's is
-/// (`demo::lined`). Without an installed 0.8.0 theme, egui's own spacing.
-fn line_box_rows(ui: &mut egui::Ui) {
-    let Some(line_height) = demo::value(ui, native_theme_egui::line_height) else {
-        return;
-    };
+/// `text` in rows as tall as a `TextEdit` of `ui` lays them, its font's row and the `Ui`'s
+/// `extra_text_line_spacing` (`egui/src/widgets/text_edit/builder.rs`), whatever set that.
+fn edit_rows(ui: &egui::Ui, text: &str) -> egui::RichText {
     let font = egui::FontSelection::Default.resolve(ui.style());
     let row = ui.fonts_mut(|f| f.row_height(&font));
-    ui.spacing_mut().extra_text_line_spacing = font.size * line_height - row;
+    egui::RichText::new(text).line_height(Some(row + ui.spacing().extra_text_line_spacing))
 }
 
 /// The frame a `TextEdit` of `ui` draws in: `frame` where the page hands it one, else egui's own,
@@ -987,21 +963,18 @@ fn drawn_frame(ui: &egui::Ui, frame: Option<egui::Frame>) -> egui::Frame {
 
 /// Where a `TextEdit` of `ui` laid `text` out: at the start of its frame's content, on the
 /// row's centre line for a single-line field, at its top for a multi-line one
-/// (`egui/src/widgets/text_edit/builder.rs`), in the field's font, each row one line box tall
-/// (`line_box_rows`).
+/// (`egui/src/widgets/text_edit/builder.rs`), in the field's font, each row as tall as `text`
+/// gives it, the rows the `TextEdit` lays ([`edit_rows`]): a single-line field's at the field's
+/// line the `Role::Input` scope sets, a text area's at its own.
 fn field_text(
     ui: &egui::Ui,
     field: &egui::Response,
     frame: &egui::Frame,
-    text: &str,
+    text: egui::RichText,
     centred: bool,
 ) -> egui::Rect {
     let inner = inside(field.rect, frame.total_margin());
-    let size = text_size(
-        ui,
-        demo::lined(ui, text, egui::TextStyle::Body),
-        egui::FontSelection::Default,
-    );
+    let size = text_size(ui, text, egui::FontSelection::Default);
     let top = if centred {
         inner.center().y - 0.5 * size.y
     } else {
@@ -1025,12 +998,12 @@ fn text_field(
     let edit_id = ui.make_persistent_id(id);
     let mut text = None;
     let response = demo::scoped(reg, ui, Role::Input, variant, kind, |ui| {
-        line_box_rows(ui);
+        // the scope lays the field's text at the field's line (K253)
         let frame = field_frame(ui, edit_id, r, native_theme_egui::input_frame);
         let field = add(ui, edit_id, frame).accessible_name(kind);
         paint_field_edges(ui, &field, r, (Field::Input, frame.is_some()));
         let frame = drawn_frame(ui, frame);
-        text = Some(field_text(ui, &field, &frame, shown, true));
+        text = Some(field_text(ui, &field, &frame, edit_rows(ui, shown), true));
         field
     });
     reg.tag(id, &response);
@@ -1049,7 +1022,7 @@ fn text_inputs(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: 
     heading(reg, ui, "basic.text_inputs.heading", "Text inputs");
     let kind = ("basic.text_inputs.placeholder", "TextEdit (hint)", normal);
     text_field(reg, ui, kind, r, "Placeholder", |ui, id, frame| {
-        let hint = demo::lined(ui, "Placeholder", egui::TextStyle::Body);
+        let hint = edit_rows(ui, "Placeholder");
         ui.add(field(&mut state.basic_hint, id, r, frame).hint_text(hint))
     });
     let kind = ("basic.text_inputs.filled", "TextEdit (single line)", normal);
@@ -1079,8 +1052,9 @@ fn text_inputs(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: 
 }
 
 /// The Text area group: its frame `native_theme_egui::text_area_frame` of the installed 0.8.0 theme
-/// ([`text_area_frame`]), egui's own where the theme states none egui can take, its notes under
-/// *Not themeable*.
+/// ([`text_area_frame`]), egui's own where the theme states none egui can take, its lines at the
+/// text area's own line (`native_theme_egui::text_area_line`, `text_area.text(NONE).line_height`
+/// where stated), its notes under *Not themeable*.
 fn text_area(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
     let r = atlas.shown(ui.ctx());
     let normal = RoleVariant::Normal;
@@ -1090,9 +1064,12 @@ fn text_area(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &m
     let mut notes = Vec::new();
     let kind = "TextEdit (multiline)";
     let area = demo::scoped(reg, ui, Role::Input, normal, kind, |ui| {
-        line_box_rows(ui);
+        // the scope lays a single-line field's text at the field's line; a text area's lines
+        // are its own, the line Qt lays a `QPlainTextEdit`'s blocks at (K174)
+        let line = r.and_then(|r| native_theme_egui::text_area_line(ui, r).err());
         let frame;
         (frame, notes) = text_area_frame(ui, id, r);
+        notes.extend(line.map(|e| native_theme_egui::Note::unmapped(e.home())));
         let field = ui
             .add(
                 egui::TextEdit::multiline(&mut state.basic_area)
@@ -1104,7 +1081,13 @@ fn text_area(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &m
             .accessible_name(kind);
         paint_field_edges(ui, &field, r, (Field::TextArea, frame.is_some()));
         let frame = drawn_frame(ui, frame);
-        text = Some(field_text(ui, &field, &frame, AREA_TEXT, false));
+        text = Some(field_text(
+            ui,
+            &field,
+            &frame,
+            edit_rows(ui, AREA_TEXT),
+            false,
+        ));
         field
     });
     reg.notes_last("frame", &notes);
@@ -1158,7 +1141,8 @@ fn combo_min_width(r: Option<&native_theme::ResolvedTheme>) -> Option<f32> {
 
 /// The Drop-down group: the companion crate's drop-down (docs/archive/todo_egui-widgets-spec.md §4.6),
 /// egui's own `ComboBox` in the combo-box scope, as tall as its text and padding make it, at
-/// least `combo_box.field(NONE).min_size[1]`, where egui's square arrow box would make it taller.
+/// least `combo_box.field(NONE).min_size[1]`, where egui's square arrow box would make it taller;
+/// its rows `combo_box::row`, the list's one current row with its line (kde-more.md K132).
 fn drop_down(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
     let r = atlas.shown(ui.ctx());
     let normal = RoleVariant::Normal;
@@ -1186,7 +1170,13 @@ fn drop_down(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &m
                 .show_ui(ui, |ui| {
                     for (i, fruit) in FRUITS.into_iter().enumerate() {
                         row.add(reg, ui, "ComboBox row", |ui| {
-                            ui.selectable_value(&mut state.basic_combo, i, fruit)
+                            let chosen = state.basic_combo == i;
+                            let mut picked = combo_box::row(ui, chosen, fruit);
+                            if picked.clicked() && !chosen {
+                                state.basic_combo = i;
+                                picked.mark_changed();
+                            }
+                            picked
                         });
                     }
                 })
@@ -1486,33 +1476,42 @@ fn icon_buttons(
                     let key = egui::Id::unique(("basic state", id));
                     let was = demo::previous_state(ui, key);
                     let (mut drawn, mut filled) = (false, false);
-                    wrap_before(ui, id);
-                    let response = ui
-                        .scope(|ui| {
-                            // One line, as `text_button`'s label.
-                            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                            filled = demo::toolbar_button(ui, r);
-                            let tint = demo::tool_icon_color(r, was, false);
-                            let image = demo::loaded_in(ui, tint, |ui| image_at(ui, role));
-                            drawn = image.is_some();
-                            bar.add(reg, ui, "icon button", |ui| {
-                                let button = match image {
-                                    Some(image) => Button::image(image),
-                                    None => Button::new(label),
-                                };
-                                let r = ui.add(button);
-                                r.widget_info(|| {
-                                    egui::WidgetInfo::labeled(egui::Role::Button, true, label)
-                                });
-                                r
+                    // measured by the box it takes, its margin round its frame
+                    let laid = in_row(ui, id, |ui| {
+                        ui.scope(|ui| {
+                            in_tool_margin(ui, |ui| {
+                                ui.scope(|ui| {
+                                    // One line, as `text_button`'s label.
+                                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                                    filled = demo::toolbar_button(ui, r);
+                                    let tint = demo::tool_icon_color(r, was, false);
+                                    let image = demo::loaded_in(ui, tint, |ui| image_at(ui, role));
+                                    drawn = image.is_some();
+                                    bar.add(reg, ui, "icon button", |ui| {
+                                        let button = match image {
+                                            Some(image) => Button::image(image),
+                                            None => Button::new(label),
+                                        };
+                                        let r = ui.add(button);
+                                        r.widget_info(|| {
+                                            egui::WidgetInfo::labeled(
+                                                egui::Role::Button,
+                                                true,
+                                                label,
+                                            )
+                                        });
+                                        r
+                                    })
+                                })
+                                .inner
                             })
                         })
-                        .inner;
+                    });
+                    let response = laid.inner;
                     demo::remember_state(ui, key, was, &response);
                     reg.tool_rest_last(filled);
                     unsized_note(reg);
                     reg.tag(id, &response);
-                    remember_width(ui, id, response.rect);
                     if let Some(size) = size.filter(|_| drawn) {
                         crate::chrome::place_icon(reg, ui, id, &response, size);
                     }
@@ -1522,12 +1521,19 @@ fn icon_buttons(
                 let on = state.basic_edit;
                 let key = egui::Id::unique(("basic state", id));
                 let was: (bool, bool) = demo::previous_state(ui, key);
-                wrap_before(ui, id);
                 // The icon loaded white and tinted by the switch: in the colour the theme states
                 // for the icon at the state it is drawn in, else the one it letters a label in
-                // there (`Button::image_tint_follows_icon_color`).
-                let image = demo::loaded_in(ui, Some(egui::Color32::WHITE), |ui| {
-                    image_at(ui, IconRole::ActionEdit)
+                // there (`Button::image_tint_follows_icon_color`). White in its bytes too, as an
+                // icon whose own stylesheet colours it takes no tint where it is loaded
+                // (`demo::role_image_in`), and the switch's tint multiplies.
+                let image = size.and_then(|size| {
+                    demo::role_image_in(
+                        ui,
+                        (IconRole::ActionEdit, *set),
+                        icon_theme.as_deref(),
+                        size,
+                        egui::Color32::WHITE,
+                    )
                 });
                 let drawn = image.is_some();
                 let kind = if on {
@@ -1535,22 +1541,27 @@ fn icon_buttons(
                 } else {
                     "icon button"
                 };
-                let response = bar.add(reg, ui, kind, |ui| {
-                    let atoms = match image {
-                        Some(image) => image.into_atoms(),
-                        None => "Edit".into_atoms(),
-                    };
-                    let r = ui.add(
-                        ThemedButton::new(atoms)
-                            .kind(ButtonKind::Tool)
-                            .selected(on)
-                            .image_tint_follows_icon_color(true),
-                    );
-                    r.widget_info(|| {
-                        egui::WidgetInfo::selected(egui::Role::Button, true, on, "Edit")
-                    });
-                    r
+                let laid = in_row(ui, id, |ui| {
+                    ui.scope(|ui| {
+                        bar.add(reg, ui, kind, |ui| {
+                            let atoms = match image {
+                                Some(image) => image.into_atoms(),
+                                None => "Edit".into_atoms(),
+                            };
+                            let r = ui.add(
+                                ThemedButton::new(atoms)
+                                    .kind(ButtonKind::Tool)
+                                    .selected(on)
+                                    .image_tint_follows_icon_color(true),
+                            );
+                            r.widget_info(|| {
+                                egui::WidgetInfo::selected(egui::Role::Button, true, on, "Edit")
+                            });
+                            r
+                        })
+                    })
                 });
+                let response = laid.inner;
                 demo::remember_state(ui, key, was, &response);
                 if response.clicked() {
                     state.basic_edit = !on;
@@ -1578,7 +1589,6 @@ fn icon_buttons(
                     }
                 }
                 reg.tag(id, &response);
-                remember_width(ui, id, response.rect);
                 if let Some(size) = size.filter(|_| drawn) {
                     crate::chrome::place_icon(reg, ui, id, &response, size);
                 }
@@ -1588,7 +1598,8 @@ fn icon_buttons(
                 // which egui draws in its resting entry, faded by the cell's `disabled_alpha`.
                 let id = "basic.icons.save";
                 let (mut drawn, mut filled) = (false, false);
-                wrap_before(ui, id);
+                // the margin inside the cell, whose style sets the row a button's margin counts in;
+                // `demo::scoped` wraps the row before it by the box it takes
                 let response = demo::scoped(
                     reg,
                     ui,
@@ -1596,40 +1607,52 @@ fn icon_buttons(
                     RoleVariant::Disabled,
                     "icon button, disabled",
                     |ui| {
-                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                        filled = demo::disabled_toolbar_button(ui, r);
-                        let tint = r.and_then(demo::disabled_tool_icon_color);
-                        // An OS icon theme's icon in the disabled colour the theme states, over
-                        // a colour its own stylesheet sets (`demo::disabled_tool_tint`).
-                        let os_tint = r
-                            .and_then(demo::disabled_tool_tint)
-                            .filter(|_| *set == IconSet::Freedesktop);
-                        // In its greys where the theme draws a disabled icon so.
-                        let save = (IconRole::ActionSave, *set);
-                        let grey = r.zip(size).and_then(|(r, size)| {
-                            demo::disabled_tool_gray_image(ui, r, save, icon_theme.as_deref(), size)
-                        });
-                        let image = match (os_tint, size) {
-                            _ if grey.is_some() => grey,
-                            (Some(colour), Some(size)) => demo::role_image_in(
-                                ui,
-                                (IconRole::ActionSave, *set),
-                                icon_theme.as_deref(),
-                                size,
-                                colour,
-                            ),
-                            _ => demo::loaded_in(ui, tint, |ui| image_at(ui, IconRole::ActionSave)),
-                        };
-                        drawn = image.is_some();
-                        let button = match image {
-                            Some(image) => Button::image(image),
-                            None => Button::new("Save"),
-                        };
-                        let r = ui.add_enabled(false, button);
-                        r.widget_info(|| {
-                            egui::WidgetInfo::labeled(egui::Role::Button, false, "Save")
-                        });
-                        r
+                        // the cell sets the bar's row again, which the row's buttons are not
+                        ui.spacing_mut().interact_size.y = 0.0;
+                        in_tool_margin(ui, |ui| {
+                            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                            filled = demo::disabled_toolbar_button(ui, r);
+                            let tint = r.and_then(demo::disabled_tool_icon_color);
+                            // An OS icon theme's icon in the disabled colour the theme states, over
+                            // a colour its own stylesheet sets (`demo::disabled_tool_tint`).
+                            let os_tint = r
+                                .and_then(demo::disabled_tool_tint)
+                                .filter(|_| *set == IconSet::Freedesktop);
+                            // In its greys where the theme draws a disabled icon so.
+                            let save = (IconRole::ActionSave, *set);
+                            let grey = r.zip(size).and_then(|(r, size)| {
+                                demo::disabled_tool_gray_image(
+                                    ui,
+                                    r,
+                                    save,
+                                    icon_theme.as_deref(),
+                                    size,
+                                )
+                            });
+                            let image = match (os_tint, size) {
+                                _ if grey.is_some() => grey,
+                                (Some(colour), Some(size)) => demo::role_image_in(
+                                    ui,
+                                    (IconRole::ActionSave, *set),
+                                    icon_theme.as_deref(),
+                                    size,
+                                    colour,
+                                ),
+                                _ => demo::loaded_in(ui, tint, |ui| {
+                                    image_at(ui, IconRole::ActionSave)
+                                }),
+                            };
+                            drawn = image.is_some();
+                            let button = match image {
+                                Some(image) => Button::image(image),
+                                None => Button::new("Save"),
+                            };
+                            let r = ui.add_enabled(false, button);
+                            r.widget_info(|| {
+                                egui::WidgetInfo::labeled(egui::Role::Button, false, "Save")
+                            });
+                            r
+                        })
                     },
                 );
                 if filled {
@@ -1643,7 +1666,6 @@ fn icon_buttons(
                 }
                 unsized_note(reg);
                 reg.tag(id, &response);
-                remember_width(ui, id, response.rect);
                 if let Some(size) = size.filter(|_| drawn) {
                     crate::chrome::place_icon(reg, ui, id, &response, size);
                 }
@@ -1715,17 +1737,16 @@ fn icons(
                 else {
                     continue;
                 };
-                wrap_before(ui, id);
                 // Drawn in the base style it is recorded with: the row's own height above is
                 // the row's alone, not the icon's.
-                let icon = ui
-                    .scope(|ui| {
+                let icon = in_row(ui, id, |ui| {
+                    ui.scope(|ui| {
                         *ui.style_mut() = ui.ctx().global_style().as_ref().clone();
                         demo::base(reg, ui, "Image · icon", |ui| ui.add(image))
                     })
-                    .inner;
+                })
+                .inner;
                 reg.tag(id, &icon);
-                remember_width(ui, id, icon.rect);
             }
         });
     });
@@ -2061,7 +2082,8 @@ impl RowLook {
     /// `list.item_label(<state>).color` where a rule states them for the state (0.8.0 spec §2,
     /// `from_state`; the state `SELECTED` while `selected`, `HOVER` too while `response` is
     /// hovered, `UNFOCUSED_VIEW` too while the window is not active, egui's
-    /// `InputState::focused`, as every view of an inactive window lacks the keyboard focus,
+    /// `InputState::focused`, as every view of an inactive window lacks the keyboard focus, and
+    /// on the selected row while the list lacks it, `focused` false, as the table's (D38),
     /// `DISABLED` too in a disabled `ui`),
     /// each one left unstated egui's own selectable row's ([`own_row`]) where egui changes it
     /// from its row at rest, else the row's at rest ([`in_state`]); the margin and corners of
@@ -2070,7 +2092,7 @@ impl RowLook {
         ui: &egui::Ui,
         r: Option<&ResolvedTheme>,
         variant: ListVariant,
-        selected: bool,
+        (selected, focused): (bool, bool),
         response: Option<&egui::Response>,
     ) -> Self {
         let rest = own_row(ui, false, None);
@@ -2100,6 +2122,9 @@ impl RowLook {
         let mut state = view;
         if selected {
             state = state.union(NtState::SELECTED);
+            if !focused {
+                state = state.union(NtState::UNFOCUSED_VIEW);
+            }
         }
         if hovered {
             state = state.union(NtState::HOVER);
@@ -2263,6 +2288,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                             for i in 0..LIST_ROWS {
                                 let text = format!("Item {}", i.saturating_add(1));
                                 let selected = state.basic_list == i;
+                                let focused = state.basic_list_focused;
                                 let mut note = None;
                                 let row = rows.add(reg, ui, "List row", |ui| {
                                     let (row, label, own) = list_row(
@@ -2270,7 +2296,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                         r,
                                         (edges, inner_radius),
                                         &text,
-                                        selected,
+                                        (selected, focused),
                                         (row_height, inset, line),
                                         &font,
                                     );
@@ -2280,6 +2306,10 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                 });
                                 if let Some(note) = note {
                                     reg.note_last(OWN_ROW, &note);
+                                }
+                                // a press on a row gives the list the focus, as the table's does
+                                if row.is_pointer_button_down_on() || row.clicked() {
+                                    row.request_focus();
                                 }
                                 if row.clicked() {
                                     state.basic_list = i;
@@ -2422,21 +2452,28 @@ fn in_view(
 /// highlight's margin ([`RowLook::highlight_box`]); where the highlight's corners are stated,
 /// the whole box is filled and outlined, rounded by them, and the scroll area's clip, the view,
 /// cuts it, as Breeze clips a row to the view; elsewhere what the view shows of the box is
-/// ([`in_view`]). Its response, its text's rectangle, and its *Not themeable* line where egui's
-/// own row gives it a property.
+/// ([`in_view`]). `focused`: whether the list held the keyboard focus in the last pass. Its
+/// response, its text's rectangle, and its *Not themeable* line where egui's own row gives it a
+/// property.
 fn list_row(
     ui: &mut egui::Ui,
     r: Option<&ResolvedTheme>,
     (edges, inner): (egui::Rect, f32),
     text: &str,
-    selected: bool,
+    (selected, focused): (bool, bool),
     (height, inset, line): (f32, f32, f32),
     font: &egui::FontId,
 ) -> (egui::Response, egui::Rect, Option<String>) {
     let size = egui::vec2(ui.available_width(), height);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, text));
-    let look = RowLook::of(ui, r, ListVariant::Plain, selected, Some(&response));
+    let look = RowLook::of(
+        ui,
+        r,
+        ListVariant::Plain,
+        (selected, focused),
+        Some(&response),
+    );
     // The row first, square across its whole rectangle as Breeze paints it, then its highlight.
     if let Some(fill) = look.row
         && let Some((shown, corners)) = in_view(ui, rect, (edges, inner))

@@ -1,0 +1,683 @@
+//! The rows of a side bar: a list of pages or places beside an application's content (the 0.8.3
+//! spec, E22; `docs/todo_v0.8.3_correct-values-facts/kde-more.md` K167).
+
+use std::sync::Arc;
+
+use native_theme_egui::egui;
+use native_theme_egui::native_theme::{
+    Direction, IconStated, PartStated, ResolvedTheme, TextStated, TextStyle, WidgetState,
+};
+use native_theme_egui::{Note, Role, ThemeAtlas, focus_by_key, padding_of, register_focus_shape};
+
+use crate::highlight::Highlight;
+use crate::{reads, scope, text};
+
+/// Every state a side bar's item is asked for ([`row_state`]), for [`noted`]: at rest, under the
+/// pointer, pressed or both; selected or not, in a side bar with the focus or without it, the
+/// selected row also with the focus a key gave the side bar; and disabled, selected or not.
+fn asked() -> impl Iterator<Item = WidgetState> {
+    let pointer = [
+        WidgetState::NONE,
+        WidgetState::HOVER,
+        WidgetState::PRESSED,
+        WidgetState::HOVER.union(WidgetState::PRESSED),
+    ];
+    let row = [
+        WidgetState::NONE,
+        WidgetState::UNFOCUSED_VIEW,
+        WidgetState::SELECTED,
+        WidgetState::SELECTED.union(WidgetState::UNFOCUSED_VIEW),
+        WidgetState::SELECTED.union(WidgetState::FOCUS_VISIBLE),
+    ];
+    pointer
+        .into_iter()
+        .flat_map(move |p| row.into_iter().map(move |q| p.union(q)))
+        .chain([
+            WidgetState::DISABLED,
+            WidgetState::DISABLED.union(WidgetState::SELECTED),
+        ])
+}
+
+/// An item of a [`Sidebar`].
+#[derive(Clone, Debug)]
+pub struct SidebarItem<'a> {
+    text: String,
+    icon: Option<egui::Image<'a>>,
+    selected: bool,
+}
+
+impl<'a> SidebarItem<'a> {
+    /// An item showing `text`.
+    pub fn new(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            icon: None,
+            selected: false,
+        }
+    }
+
+    /// The icon before the text, in `sidebar.item_icon`'s size where the theme states one, and its
+    /// colour as egui's tint where it states one.
+    #[must_use]
+    pub fn icon(mut self, icon: egui::Image<'a>) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// Whether this is the page the application shows.
+    #[must_use]
+    pub fn selected(mut self, selected: bool) -> Self {
+        self.selected = selected;
+        self
+    }
+}
+
+/// What a [`Sidebar`] holds, in order.
+#[derive(Clone, Debug)]
+enum Entry<'a> {
+    Item(SidebarItem<'a>),
+    Section(String),
+}
+
+/// What a [`Sidebar`] answers.
+#[derive(Clone, Debug)]
+pub struct SidebarResponse {
+    /// The item chosen in this pass, by its place among the items (the sections not counted): one
+    /// clicked, or one Up, Down, Home or End moved to, or the selected one at Enter or Space.
+    pub chosen: Option<usize>,
+    /// The whole side bar, which holds the keyboard focus.
+    pub response: egui::Response,
+}
+
+/// The rows of a side bar.
+///
+/// **Tier P.** egui has no list of items that takes the focus as one: its `selectable_label` is
+/// a button, as wide as its text, with the button's padding. These rows are allocated, sensed and
+/// painted here. The widget draws the rows alone: the side bar's fill, line and padding are its
+/// panel's, which egui draws of the connector's `Surface::Panel` frame, so put it in one; a
+/// resizable panel lights its line under the pointer, as egui's resize handle, so a side bar's
+/// panel that keeps its line in every state is not resizable:
+///
+/// ```rust,no_run
+/// use native_theme_egui_widgets::connector::{NativeThemeUiExt as _, PanelSide, Surface, egui};
+/// use native_theme_egui_widgets::sidebar::{Sidebar, SidebarItem};
+///
+/// fn pages(ui: &mut egui::Ui, shown: &mut usize) {
+///     let frame = ui.native_frame(Surface::Panel(PanelSide::Left));
+///     egui::Panel::left("pages").resizable(false).frame(frame).show(ui, |ui| {
+///         let mut bar = Sidebar::new("pages").section("Settings");
+///         for (i, name) in ["General", "Network"].into_iter().enumerate() {
+///             bar = bar.item(SidebarItem::new(name).selected(i == *shown));
+///         }
+///         if let Some(chosen) = bar.show(ui).chosen {
+///             *shown = chosen;
+///         }
+///     });
+/// }
+/// ```
+///
+/// - *A row* is as wide as the `Ui`; `sidebar.item`'s margin lies round its fill, its padding
+///   between the fill and the contents, which are as high as the larger of the text's line box
+///   and the icon (with an icon `sidebar.icon_room` more), the whole at least the resting item's
+///   least height; the rows are `sidebar.item_gap` apart. The fill, line and corners are
+///   `sidebar.item(q)`'s, the text `sidebar.item_label(q)`'s, in `q` `SELECTED`, `HOVER`,
+///   `PRESSED`, `FOCUS_VISIBLE` (the selected row of a side bar a key focused) and
+///   `UNFOCUSED_VIEW` while the side bar or its window lacks the focus; in a disabled `Ui`
+///   `DISABLED`, and `SELECTED` with it. Its height is the resting item's in every state. A
+///   margin, a least height or an icon room the theme leaves unstated adds nothing; an unstated
+///   padding is egui's `button_padding`, an unstated gap egui's `item_spacing`.
+/// - *The icon* stands `sidebar.icon_inset` from the fill's leading edge (the padding where
+///   unstated), in `sidebar.item_icon`'s size (egui's `icon_width` where unstated), the text
+///   `sidebar.icon_text_gap` after it (egui's `icon_spacing` where unstated). From right to left
+///   (`ThemeContext::direction`) the row is mirrored.
+/// - *A section* ([`Sidebar::section`]) is a heading in `sidebar.section_header`, else in the
+///   resting item's text style; it takes no pointer and is never chosen.
+/// - *Keys:* the side bar is one Tab stop. Up, Down, Home and End move from the selected item and
+///   answer the item they reach as chosen, Enter and Space the selected one; with no item
+///   selected, Up and Down reach the first. A focus ring surrounds the side bar unless
+///   `sidebar.container` states none.
+///
+/// AccessKit sees a list of list items, each selected or not. Where the theme states neither
+/// `sidebar.item` nor `sidebar.container`, or no atlas is installed, each row is egui's own
+/// selectable `Button` (in the `Role::Sidebar` scope), the keys as above; so too where the theme
+/// states one of the lengths above as no finite length, which [`crate::fills_unmapped`] notes.
+#[derive(Clone, Debug)]
+#[must_use = "You should show this side bar with `Sidebar::show`"]
+pub struct Sidebar<'a> {
+    id_salt: egui::IdSalt,
+    entries: Vec<Entry<'a>>,
+}
+
+impl<'a> Sidebar<'a> {
+    /// An empty side bar; `id_salt` tells it from another in the same `Ui`.
+    pub fn new(id_salt: impl egui::AsIdSalt) -> Self {
+        Self {
+            id_salt: egui::IdSalt::new(id_salt),
+            entries: Vec::new(),
+        }
+    }
+
+    /// Adds `item` after what the side bar holds.
+    pub fn item(mut self, item: SidebarItem<'a>) -> Self {
+        self.entries.push(Entry::Item(item));
+        self
+    }
+
+    /// Adds a heading over the items that follow.
+    pub fn section(mut self, text: impl Into<String>) -> Self {
+        self.entries.push(Entry::Section(text.into()));
+        self
+    }
+
+    /// Draws the side bar's rows.
+    pub fn show(self, ui: &mut egui::Ui) -> SidebarResponse {
+        let atlas = ThemeAtlas::from_ctx(ui.ctx());
+        let r = atlas.as_ref().and_then(|a| a.resolved(ui.ctx()));
+        let id = ui.make_persistent_id(self.id_salt);
+        let selected: Vec<bool> = self
+            .entries
+            .iter()
+            .filter_map(|entry| match entry {
+                Entry::Item(item) => Some(item.selected),
+                Entry::Section(_) => None,
+            })
+            .collect();
+        let moved = walk(ui, id, &selected);
+        let lengths = r.filter(|r| drawn(r)).map(Lengths::of);
+        let (rect, clicked) = match (atlas.as_ref(), r, lengths) {
+            (Some(atlas), Some(r), Some(Ok(lengths))) => {
+                scope::open_in_line(ui, Role::Sidebar, true, |ui| {
+                    let metrics = Metrics::of(ui, &lengths, r);
+                    self.painted(ui, id, (atlas, r), &metrics, moved)
+                })
+            }
+            (_, Some(_), _) => {
+                scope::open_in_line(ui, Role::Sidebar, true, |ui| self.stock(ui, moved))
+            }
+            (_, None, _) => self.stock(ui, moved),
+        };
+        let response = ui.interact(rect, id, egui::Sense::focusable_noninteractive());
+        if clicked.is_some() {
+            response.request_focus();
+        }
+        if response.has_focus() {
+            let arrows = egui::EventFilter {
+                vertical_arrows: true,
+                ..Default::default()
+            };
+            ui.memory_mut(|m| m.set_focus_lock_filter(id, arrows));
+        }
+        let no_ring = r.is_some_and(|r| {
+            let part = r.sidebar.container(WidgetState::FOCUS_VISIBLE);
+            part.stated.contains(PartStated::FOCUS) && part.focus.is_none()
+        });
+        if no_ring {
+            // the stop of a whole view, which has no ring (`register_focus_shape`)
+            register_focus_shape(ui.ctx(), id, egui::Rect::NOTHING, egui::CornerRadius::ZERO);
+        }
+        let _ = ui.ctx().accesskit_node_builder(id, |node| {
+            node.set_role(egui::accesskit::Role::List);
+        });
+        SidebarResponse {
+            chosen: clicked.or(moved),
+            response,
+        }
+    }
+
+    /// The rows in the theme `r`, laid by `metrics`: their rectangle, and the item clicked.
+    fn painted(
+        self,
+        ui: &mut egui::Ui,
+        id: egui::Id,
+        (atlas, r): (&ThemeAtlas, &ResolvedTheme),
+        metrics: &Metrics,
+        moved: Option<usize>,
+    ) -> (egui::Rect, Option<usize>) {
+        let focused = ui.ctx().input(|i| i.focused) && ui.ctx().memory(|m| m.has_focus(id));
+        let view = View {
+            focused,
+            by_key: focused && focus_by_key(ui.ctx(), id),
+        };
+        let spacing = ui.spacing().item_spacing.y;
+        let gap = metrics.gap;
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let mut all: Option<egui::Rect> = None;
+        let mut clicked = None;
+        let mut index: usize = 0;
+        for (n, entry) in self.entries.into_iter().enumerate() {
+            if n > 0 {
+                ui.add_space(gap);
+            }
+            let rect = match entry {
+                Entry::Section(words) => metrics.section(ui, (atlas, r), &words),
+                Entry::Item(item) => {
+                    let response = metrics.item(ui, (atlas, r), id.with(index), item, view);
+                    if response.clicked() {
+                        clicked = Some(index);
+                    }
+                    if moved == Some(index) {
+                        response.scroll_to_me(None);
+                    }
+                    index = index.saturating_add(1);
+                    response.rect
+                }
+            };
+            all = Some(all.map_or(rect, |all| all.union(rect)));
+        }
+        ui.spacing_mut().item_spacing.y = spacing;
+        let empty = egui::Rect::from_min_size(ui.cursor().min, egui::Vec2::ZERO);
+        (all.unwrap_or(empty), clicked)
+    }
+
+    /// The rows as egui's own selectable `Button`s and its `Label` in the heading's place: their
+    /// rectangle, and the item clicked.
+    fn stock(self, ui: &mut egui::Ui, moved: Option<usize>) -> (egui::Rect, Option<usize>) {
+        let mut clicked = None;
+        let mut index: usize = 0;
+        let mut all: Option<egui::Rect> = None;
+        for entry in self.entries {
+            let rect = match entry {
+                Entry::Section(words) => ui.label(words).rect,
+                Entry::Item(item) => {
+                    let mut atoms = egui::Atoms::new(item.text.clone());
+                    if let Some(icon) = item.icon {
+                        atoms.push_left(icon);
+                    }
+                    let row = egui::Button::selectable(item.selected, atoms);
+                    // the side bar is the Tab stop, not its rows
+                    let response = ui.add(row.sense(egui::Sense::CLICK));
+                    speak(&response, &item.text, item.selected);
+                    if response.clicked() {
+                        clicked = Some(index);
+                    }
+                    if moved == Some(index) {
+                        response.scroll_to_me(None);
+                    }
+                    index = index.saturating_add(1);
+                    response.rect
+                }
+            };
+            all = Some(all.map_or(rect, |all| all.union(rect)));
+        }
+        let empty = egui::Rect::from_min_size(ui.cursor().min, egui::Vec2::ZERO);
+        (all.unwrap_or(empty), clicked)
+    }
+}
+
+/// Whether the theme `r` states anything of a side bar's rows or their container.
+fn drawn(r: &ResolvedTheme) -> bool {
+    let none = PartStated::default();
+    r.sidebar.item(WidgetState::NONE).stated != none
+        || r.sidebar.container(WidgetState::NONE).stated != none
+}
+
+/// The item the keys of this pass choose in the side bar `id`, `selected` telling which are:
+/// `None` where it has no focus or no such key was pressed. The keys are used.
+fn walk(ui: &egui::Ui, id: egui::Id, selected: &[bool]) -> Option<usize> {
+    if !ui.is_enabled() || !ui.memory(|m| m.has_focus(id)) || selected.is_empty() {
+        return None;
+    }
+    let last = selected.len().saturating_sub(1);
+    let mut at = selected.iter().position(|s| *s);
+    // the index of the first item, no theme value: Up and Down go to it while none is selected
+    let first = 0;
+    let (up, down) = match at {
+        Some(at) => (at.saturating_sub(1), at.saturating_add(1).min(last)),
+        None => (first, first),
+    };
+    let mut chosen = None;
+    ui.input_mut(|i| {
+        let mut pressed = |key| i.consume_key(egui::Modifiers::NONE, key);
+        for (key, to) in [
+            (egui::Key::ArrowUp, up),
+            (egui::Key::ArrowDown, down),
+            (egui::Key::Home, first),
+            (egui::Key::End, last),
+        ] {
+            if pressed(key) {
+                at = Some(to);
+                chosen = at;
+            }
+        }
+        let enter = pressed(egui::Key::Enter);
+        if pressed(egui::Key::Space) || enter {
+            chosen = at;
+        }
+    });
+    chosen
+}
+
+/// A length of the side bar where the theme states it: `Ok(None)` where it states none, and
+/// `Err(home)` where it states one egui cannot take, not finite.
+fn stated_length(v: Option<f32>, home: &'static str) -> Result<Option<f32>, &'static str> {
+    match v {
+        None => Ok(None),
+        Some(v) => scope::length(v).map(Some).ok_or(home),
+    }
+}
+
+/// A length on each side of a box.
+#[derive(Clone, Copy, Debug)]
+struct Sides<T> {
+    top: T,
+    right: T,
+    bottom: T,
+    left: T,
+}
+
+impl<T> Sides<T> {
+    fn map<U>(self, f: impl Fn(T) -> U) -> Sides<U> {
+        Sides {
+            top: f(self.top),
+            right: f(self.right),
+            bottom: f(self.bottom),
+            left: f(self.left),
+        }
+    }
+}
+
+/// The lengths of the theme a side bar's rows are laid by, each `None` where unstated.
+struct Lengths {
+    /// Round the resting item's fill.
+    margin: Sides<Option<f32>>,
+    /// From the resting item's fill to its contents.
+    padding: Sides<Option<f32>>,
+    /// The resting item's least height, its margin not counted.
+    least: Option<f32>,
+    icon_size: Option<f32>,
+    icon_room: Option<f32>,
+    icon_inset: Option<f32>,
+    icon_text_gap: Option<f32>,
+    item_gap: Option<f32>,
+}
+
+impl Lengths {
+    /// The lengths of the theme `r`, or the home of the first it states as no finite length.
+    fn of(r: &ResolvedTheme) -> Result<Self, &'static str> {
+        let s = &r.sidebar;
+        let part = s.item(WidgetState::NONE);
+        let side = |bit: PartStated, v: f32| part.stated.contains(bit).then_some(v);
+        let m = &part.margin;
+        let [pt, pr, pb, pl] = padding_of(&part);
+        let icon = s.item_icon(WidgetState::NONE);
+        let icon_size = icon.stated.contains(IconStated::SIZE).then_some(icon.size);
+        Ok(Self {
+            margin: Sides {
+                top: stated_length(
+                    side(PartStated::MARGIN_TOP, m.top),
+                    "sidebar.item(NONE).margin.top",
+                )?,
+                right: stated_length(
+                    side(PartStated::MARGIN_RIGHT, m.right),
+                    "sidebar.item(NONE).margin.right",
+                )?,
+                bottom: stated_length(
+                    side(PartStated::MARGIN_BOTTOM, m.bottom),
+                    "sidebar.item(NONE).margin.bottom",
+                )?,
+                left: stated_length(
+                    side(PartStated::MARGIN_LEFT, m.left),
+                    "sidebar.item(NONE).margin.left",
+                )?,
+            },
+            padding: Sides {
+                top: stated_length(pt, "sidebar.item(NONE).padding.top")?,
+                right: stated_length(pr, "sidebar.item(NONE).padding.right")?,
+                bottom: stated_length(pb, "sidebar.item(NONE).padding.bottom")?,
+                left: stated_length(pl, "sidebar.item(NONE).padding.left")?,
+            },
+            least: stated_length(part.min_size[1], "sidebar.item(NONE).min_size[1]")?,
+            icon_size: stated_length(icon_size, "sidebar.item_icon(NONE).size")?,
+            icon_room: stated_length(s.icon_room, "sidebar.icon_room")?,
+            icon_inset: stated_length(s.icon_inset, "sidebar.icon_inset")?,
+            icon_text_gap: stated_length(s.icon_text_gap, "sidebar.icon_text_gap")?,
+            item_gap: stated_length(s.item_gap, "sidebar.item_gap")?,
+        })
+    }
+}
+
+/// The side bar's view in this pass: whether it holds the keyboard focus in an active window, and
+/// whether that focus followed a key.
+#[derive(Clone, Copy, Debug)]
+struct View {
+    focused: bool,
+    by_key: bool,
+}
+
+/// What every row of a side bar is laid by: the resting item's.
+struct Metrics {
+    /// Round the fill.
+    margin: Sides<f32>,
+    /// From the fill to the contents.
+    padding: Sides<f32>,
+    /// The resting item's least height, its margin not counted.
+    least: f32,
+    icon_size: f32,
+    icon_room: f32,
+    /// From the fill's leading edge, where stated.
+    icon_inset: Option<f32>,
+    icon_text_gap: f32,
+    /// Between two rows.
+    gap: f32,
+    rtl: bool,
+}
+
+impl Metrics {
+    /// `lengths` in `ui`: an unstated margin, least height or icon room adds nothing; an unstated
+    /// padding, icon size, icon gap or gap between rows is egui's own.
+    fn of(ui: &egui::Ui, lengths: &Lengths, r: &ResolvedTheme) -> Self {
+        let own = ui.spacing();
+        let p = lengths.padding;
+        Self {
+            margin: lengths.margin.map(Option::unwrap_or_default),
+            padding: Sides {
+                top: p.top.unwrap_or(own.button_padding.y),
+                right: p.right.unwrap_or(own.button_padding.x),
+                bottom: p.bottom.unwrap_or(own.button_padding.y),
+                left: p.left.unwrap_or(own.button_padding.x),
+            },
+            least: lengths.least.unwrap_or_default(),
+            icon_size: lengths.icon_size.unwrap_or(own.icon_width),
+            icon_room: lengths.icon_room.unwrap_or_default(),
+            icon_inset: lengths.icon_inset,
+            icon_text_gap: lengths.icon_text_gap.unwrap_or(own.icon_spacing),
+            gap: lengths.item_gap.unwrap_or(own.item_spacing.y),
+            rtl: r.context.direction == Direction::Rtl,
+        }
+    }
+
+    /// A row's place, as wide as the `Ui`, its contents `height` high and at least `width` wide,
+    /// and its fill's rectangle.
+    fn place(&self, ui: &mut egui::Ui, width: f32, height: f32) -> (egui::Rect, egui::Rect) {
+        let Sides {
+            top: mt,
+            right: mr,
+            bottom: mb,
+            left: ml,
+        } = self.margin;
+        let Sides {
+            top: pt,
+            right: pr,
+            bottom: pb,
+            left: pl,
+        } = self.padding;
+        let inner = (pt + height + pb).max(self.least);
+        let least = ml + pl + width + pr + mr;
+        let wide = if ui.is_sizing_pass() {
+            least
+        } else {
+            ui.available_width().max(least)
+        };
+        let (_, rect) = ui.allocate_space(egui::vec2(wide, mt + inner + mb));
+        let fill = egui::Rect::from_min_max(
+            egui::pos2(rect.min.x + ml, rect.min.y + mt),
+            egui::pos2(rect.max.x - mr, rect.max.y - mb),
+        );
+        (rect, fill)
+    }
+
+    /// `galley` in `style` from `lead` after the fill's leading edge, centred in the contents'
+    /// height.
+    fn letter(
+        &self,
+        ui: &egui::Ui,
+        (fill, lead): (egui::Rect, f32),
+        galley: Arc<egui::Galley>,
+        style: &TextStyle,
+    ) {
+        let width = galley.size().x;
+        let x = if self.rtl {
+            fill.right() - lead - width
+        } else {
+            fill.left() + lead
+        };
+        let y = text::centred(ui.ctx(), &galley, self.middle(fill), Some(style));
+        let color = ui.visuals().text_color();
+        ui.painter().galley(egui::pos2(x, y), galley, color);
+    }
+
+    /// The middle of the contents' height in `fill`.
+    fn middle(&self, fill: egui::Rect) -> f32 {
+        let p = self.padding;
+        0.5 * (fill.top() + p.top + fill.bottom() - p.bottom)
+    }
+
+    /// The fill's leading padding, and its trailing one.
+    fn ends(&self) -> (f32, f32) {
+        let p = self.padding;
+        if self.rtl {
+            (p.right, p.left)
+        } else {
+            (p.left, p.right)
+        }
+    }
+
+    /// A section's heading.
+    fn section(
+        &self,
+        ui: &mut egui::Ui,
+        (atlas, r): (&ThemeAtlas, &ResolvedTheme),
+        words: &str,
+    ) -> egui::Rect {
+        let mut style = r.sidebar.section_header(WidgetState::NONE);
+        if style.stated == TextStated::default() {
+            style = r.sidebar.item_label(WidgetState::NONE);
+        }
+        let (lead, trail) = self.ends();
+        let m = self.margin;
+        let room = (ui.available_width() - m.left - m.right - lead - trail).max(0.0);
+        let galley = text::line(ui, text::rich(ui, atlas, &style, words), room);
+        let size = galley.size();
+        let (rect, fill) = self.place(ui, size.x, size.y);
+        self.letter(ui, (fill, lead), galley, &style);
+        let response = ui.interact(rect, ui.next_auto_id(), egui::Sense::hover());
+        ui.skip_ahead_auto_ids(1);
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, words));
+        rect
+    }
+
+    /// The item `item`, the row `id` in the side bar's `view`.
+    fn item(
+        &self,
+        ui: &mut egui::Ui,
+        (atlas, r): (&ThemeAtlas, &ResolvedTheme),
+        id: egui::Id,
+        item: SidebarItem<'_>,
+        view: View,
+    ) -> egui::Response {
+        let q = row_state(ui, id, item.selected, view);
+        let s = &r.sidebar;
+        let side = item.icon.as_ref().map(|_| self.icon_size);
+        let (lead, trail) = self.ends();
+        let inset = self.icon_inset.unwrap_or(lead);
+        let from = side.map_or(lead, |side| inset + side + self.icon_text_gap);
+        let m = self.margin;
+        let room = (ui.available_width() - m.left - m.right - from - trail).max(0.0);
+        let style = s.item_label(q);
+        let galley = text::line(ui, text::rich(ui, atlas, &style, &*item.text), room);
+        let size = galley.size();
+        let height = side.map_or(size.y, |side| size.y.max(side) + self.icon_room);
+        let (rect, fill) = self.place(ui, from - lead + size.x, height);
+        let response = ui.interact(rect, id, egui::Sense::CLICK);
+        if ui.is_rect_visible(rect) {
+            let square = Highlight {
+                fill: None,
+                line: egui::Stroke::NONE,
+                corners: egui::CornerRadius::ZERO,
+                under_line: 0.0,
+            };
+            Highlight::of_at(
+                Some(&s.item(q)),
+                square,
+                "sidebar.item.fill",
+                &mut Vec::new(),
+            )
+            .paint(ui, fill);
+            if let Some((icon, side)) = item.icon.zip(side) {
+                let x = if self.rtl {
+                    fill.right() - inset - 0.5 * side
+                } else {
+                    fill.left() + inset + 0.5 * side
+                };
+                let at = egui::Rect::from_center_size(
+                    egui::pos2(x, self.middle(fill)),
+                    egui::Vec2::splat(side),
+                );
+                match reads::icon(&s.item_icon(q)) {
+                    Some(color) => icon.tint(color).paint_at(ui, at),
+                    None => icon.paint_at(ui, at),
+                }
+            }
+            self.letter(ui, (fill, from), galley, &style);
+        }
+        speak(&response, &item.text, item.selected);
+        response
+    }
+}
+
+/// The state the row `id` is drawn in, `selected` or not, in the side bar's `view`: `HOVER` under
+/// the pointer and `PRESSED` while a pointer button is down on it, as its previous response says;
+/// `SELECTED`, with `FOCUS_VISIBLE` where a key focused the side bar; `UNFOCUSED_VIEW` while the
+/// side bar or its window lacks the focus. In a disabled `Ui` `DISABLED`, and `SELECTED` with it.
+fn row_state(ui: &egui::Ui, id: egui::Id, selected: bool, view: View) -> WidgetState {
+    // a row takes no focus: the side bar does
+    let mut q = crate::look::pass_state(ui, id);
+    if selected {
+        q = q.union(WidgetState::SELECTED);
+    }
+    if !ui.is_enabled() {
+        return q;
+    }
+    if selected && view.by_key {
+        q = q.union(WidgetState::FOCUS_VISIBLE);
+    }
+    if !view.focused {
+        q = q.union(WidgetState::UNFOCUSED_VIEW);
+    }
+    q
+}
+
+/// A row's AccessKit node: a list item, selected or not.
+fn speak(response: &egui::Response, words: &str, selected: bool) {
+    let disabled = !response.enabled();
+    let _ = response.ctx.accesskit_node_builder(response.id, |node| {
+        node.set_role(egui::accesskit::Role::ListItem);
+        node.set_label(words);
+        node.set_selected(selected);
+        if disabled {
+            node.set_disabled();
+        }
+    });
+}
+
+/// What the side bar's rows read of the theme `r` that egui cannot paint or take, each a
+/// [`Note::Unmapped`] at its home: a fill of gradients alone, and a length stated as no finite
+/// length, where the rows are egui's own.
+pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
+    for q in asked() {
+        let _ = reads::fill(&r.sidebar.item(q), "sidebar.item.fill", unmapped);
+    }
+    if let Err(home) = Lengths::of(r) {
+        unmapped.push(Note::unmapped(home));
+    }
+}

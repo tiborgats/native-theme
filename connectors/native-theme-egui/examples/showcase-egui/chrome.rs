@@ -6,8 +6,8 @@ use native_theme::icons::{IconRole, IconSetChoice};
 use native_theme::{IconStated, PartStated, StatusKind, WidgetState};
 use native_theme_egui::convert::{to_corner_radius, to_margin};
 use native_theme_egui::{NativeThemeUiExt as _, PanelSide, Role, RoleVariant, Surface};
-use native_theme_egui_widgets::button::{Button as ThemedButton, ButtonKind};
-use native_theme_egui_widgets::combo_box::ComboBox;
+use native_theme_egui_widgets::button::{Button as ThemedButton, ButtonKind, in_tool_margin};
+use native_theme_egui_widgets::combo_box::{self, ComboBox};
 use native_theme_egui_widgets::dialog::Dialog;
 use native_theme_egui_widgets::menu;
 use native_theme_egui_widgets::switch::Switch;
@@ -679,8 +679,11 @@ fn ghost_kind(drawn: bool, selected: bool) -> &'static str {
 /// row as tall as the scope's `interact_size.y` — `toolbar.bar(NONE).min_size[1]` less the
 /// bar's padding where the theme states a bar height (connector spec §6.10), less `shrink`, the
 /// room the panel's margin grew by in [`chrome_bar`]. Each is a toolbar button
-/// (`demo::toolbar_button`): filled at rest in `toolbar.button(NONE).fill` where the theme
-/// states it, else Ghost, transparent at rest, padded by `button.body(NONE).padding`, and
+/// (`demo::toolbar_button`) inside `toolbar.button(NONE).margin`, with it as tall as the row
+/// makes a button, and where the theme states no margin its own height, centred in the row
+/// (`native_theme_egui_widgets::button::in_tool_margin`, as the widgets crate's tool button):
+/// filled at rest in `toolbar.button(NONE).fill` where the theme states it, else
+/// Ghost, transparent at rest, padded by `button.body(NONE).padding`, and
 /// hovered and pressed in the scope's own fills and outlines.
 /// The icons are gpui's: `SquareTerminal` and `RotateCw` by their names in the chosen set,
 /// Settings by its role, loaded as the Icons page loads them — a freedesktop icon from the
@@ -730,8 +733,8 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui, shrink: f32) {
                 let key = egui::Id::unique(("chrome state", id));
                 let was = demo::previous_state(ui, key);
                 let (mut drawn, mut filled) = (None, false);
-                let response = ui
-                    .scope(|ui| {
+                let response = in_tool_margin(ui, |ui| {
+                    ui.scope(|ui| {
                         filled = demo::toolbar_button(ui, r);
                         let tint = demo::tool_icon_color(r, was, false);
                         let image = demo::loaded_in(ui, tint, |ui| {
@@ -751,7 +754,8 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui, shrink: f32) {
                             r
                         })
                     })
-                    .inner;
+                    .inner
+                });
                 demo::remember_state(ui, key, was, &response);
                 registry.tool_rest_last(filled);
                 if icon_size.is_none() {
@@ -1523,7 +1527,8 @@ struct Setting<'a, T> {
 
 /// A theme setting: its label, then the companion crate's drop-down (egui's `ComboBox` as tall
 /// as `combo_box.*` states it, docs/archive/todo_egui-widgets-spec.md §4.6) as wide as the panel in
-/// `Role::ComboBox`, its popup through `popup_style` (§10.4), a `selectable_label` per row.
+/// `Role::ComboBox`, its popup through `popup_style` (§10.4), a `combo_box::row` per row: the
+/// list's one current row with its line, as KDE's (kde-more.md K132).
 /// Returns the row picked.
 fn setting<T: Clone + PartialEq>(
     registry: &mut Registry,
@@ -1560,15 +1565,15 @@ fn setting<T: Clone + PartialEq>(
             }
             let combo = combo
                 .show_ui(ui, |ui| {
+                    // Truncated to the drop-down's width, the whole text on hover: a longer
+                    // row, an installed icon theme's name, would widen the popup past the
+                    // window.
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
                     for (value, text) in setting.rows {
                         let selected = value == setting.current;
                         if row
                             .add(registry, ui, setting.row_kind, |ui| {
-                                // Truncated to the drop-down's width, the whole text on
-                                // hover: a longer row, an installed icon theme's name, would
-                                // widen the popup past the window.
-                                ui.add(egui::Button::selectable(selected, text).truncate())
-                                    .on_hover_text(text)
+                                combo_box::row(ui, selected, text).on_hover_text(text)
                             })
                             .clicked()
                         {
@@ -1719,7 +1724,9 @@ pub(crate) fn page_tabs(app: &mut App, ui: &mut egui::Ui) {
                 (Role::Menu, RoleVariant::Normal),
                 |ui, item, registry| {
                     for page in Page::ALL {
-                        let button = egui::Button::new(page.label()).selected(page == current);
+                        // the page shown a checked item, as a menu marks the one it shows
+                        let label = demo::lined(ui, page.label(), egui::TextStyle::Button);
+                        let button = menu::Item::new(label).checked(page == current);
                         if item
                             .add(registry, ui, "Menu item · Pages", |ui| ui.add(button))
                             .clicked()

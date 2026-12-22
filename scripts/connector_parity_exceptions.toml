@@ -195,6 +195,12 @@ name = "native_tooltip"
 kind = "absent"
 reason = "egui shows a tooltip through `egui::Tooltip`, which a function can hand out configured: this one in the theme's frame, style and times (connectors/native-theme-egui/src/tooltip.rs, its doc; docs/todo_v0.8.3_kde-spec-egui.md E3). Neither sibling's toolkit takes a tooltip so, and their specifications make it a widget type, not a function: gpui's `widgets::Tooltip` for gpui's `.tooltip()` (docs/todo_v0.8.3_kde-spec-gpui.md G1), timed by the host's `TooltipOverlay` (G15); iced's `Tooltip` wrapper, whose overlay runs the theme's times (docs/todo_v0.8.3_kde-spec-iced.md I15). None of them is built yet"
 
+[[exception]]
+connector = ["iced", "gpui"]
+name = "text_area_line"
+kind = "absent"
+reason = "egui lays every text of a scope at one `Spacing::extra_text_line_spacing`, which the `Role::Input` cell sets to the single-line field's line (`input.text(NONE).line_height`), so a text area in that scope takes its own line, `text_area.text(NONE).line_height`, by this call (connectors/native-theme-egui/src/mapping.rs, `text_area_line`'s doc). No scope sets a sibling's text area's line: gpui sets it on the widget with its frame (connectors/native-theme-gpui/src/toolkit/geometry.rs, `text_area_from`'s `line_height`), and iced's `TextEditor` takes its own (`TextEditor::line_height`, iced_widget 0.14.2 `src/text_editor.rs`)"
+
 # ── icons: one conversion per toolkit type ──────────────────────────────────
 # Each connector converts an `IconData` into its toolkit's image type and is
 # named after it: iced has two widgets, `Image` with an `image::Handle` and

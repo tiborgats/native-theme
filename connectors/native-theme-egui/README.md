@@ -42,7 +42,8 @@ or the API reference on docs.rs):
 | `colors.window.foreground`, `.foreground_muted` | `visuals.widgets.*.fg_stroke`, `visuals.weak_text_color` |
 | `button.body` (rest, hover, pressed) | `visuals.widgets.{inactive,hovered,active,open}`, `spacing.button_padding`, `spacing.interact_size.y` |
 | `colors.{selection,link,warning,error}` | `visuals.{selection,hyperlink_color,warn_fg_color,error_fg_color}` |
-| `typography.body.line_height` where stated (a line box in logical pixels, as kde-breeze states Qt's text line), else `typography.line_height_multiplier` times the body's size | `spacing.extra_text_line_spacing`, less epaint's row of the body's face: egui has one spacing for every text, so every line is the body's, and epaint puts each row on whole physical pixels, so the line is exact at one pixel per point |
+| `typography.body.line_height` where stated (a line box in logical pixels, as kde-breeze states Qt's text line), else `typography.line_height_multiplier` times the body's size | `spacing.extra_text_line_spacing`, less epaint's row of the body's face: egui has one spacing for every text in a scope, so every line is the body's but a field's, which `input.text(NONE).line_height` sets where stated (kde-breeze's font height, as Qt lays a line edit's text), and epaint puts each row on whole physical pixels, so the line is exact at one pixel per point |
+| `tab.label(NONE).line_height` with the padding above and below it in `tab.tab(NONE)` (kde-breeze: Breeze's tab, max(30, F + 8) high, F the font height) | the `Role::Tab` scope's `spacing.interact_size.y`, the line and that padding, each side counted from the inner edge of the selected tab's line there (`tab.tab(SELECTED).stroke`, whose room every tab keeps: S §2; kde-breeze's padding 7 inside its line 1 puts the label 8 from the sides), at least `tab.tab(NONE).min_size[1]`, and its `spacing.button_padding.y`, half a point less than the stated padding, floored, so that egui's whole-point margin and a text row on whole device pixels never make a tab taller; egui centres the label in it in a row of tabs (`ui.horizontal`) |
 | `window.frame(normal)` corners and shadow | `visuals.{window_corner_radius,window_shadow}` |
 | `colors.window.border` at `layout.border_width`, `layout.corner_radius_lg` | `visuals.{window_stroke,menu_corner_radius}` |
 | `menu.panel(NONE)` shadow (else `popover.panel`'s), where `layout.shadow_enabled` | `visuals.popup_shadow` |
@@ -248,6 +249,18 @@ transparent (`windows-11`'s sidebar) lies over that colour, so return the base
 style's `panel_fill`, the theme's `colors.window.background`, from
 `clear_color`, as the Quick start's `MyApp` does.
 
+### A long press
+
+A mouse press clicks at its release however long it was held, and the widget
+stays pressed, as a Qt button does. egui ends a click after
+`InputOptions::max_click_duration` (0.8 s); while an atlas is installed, the
+connector sets that limit aside for every pass in which no finger touches the
+window and puts it back at the pass's end. A touch keeps it: held still that
+long it is egui's long touch (a context menu), not a click. A mouse press
+already held when a finger touches stays a click; where the integration makes a
+press of the touch, as egui-winit does, the press is then the finger's. To keep
+the limit for the mouse too, build the atlas with `keep_click_limit()`.
+
 ## Core concepts
 
 - **`Role` & `RoleVariant`** — precompiled `Arc<egui::Style>`s per widget kind
@@ -357,7 +370,8 @@ fn form(ui: &mut egui::Ui, t: &ResolvedTheme, name: &mut String) {
 ```
 
 Free functions at the crate root expose tokens that don't fit in `egui::Style`:
-`input_frame` / `input_margin` / `text_area_frame` / `text_area_margin`,
+`input_frame` / `input_margin` / `text_area_frame` / `text_area_margin` /
+`text_area_line`,
 `expander_icon`, `text_role_font` / `text_role_line_height` /
 `text_role_weight`, `window_title_bar_font` / `window_title_bar_text_color`,
 `dialog_button_order`, `list_header_height` / `list_header_font` /
@@ -378,7 +392,12 @@ the theme states one on, over a box the application frames itself. A text
 field's line on some sides only is such a stroke: `input_frame` and
 `text_area_frame` then give a frame with no stroke, its margin holding each
 side's line, and the
-application paints the lines of the field's state over it. A line lies inside
+application paints the lines of the field's state over it. A `Role::Input`
+scope lays text at the single-line field's line (`input.text(NONE).line_height`,
+kde-breeze's font height, as Qt lays a line edit's text); call
+`text_area_line(ui, theme)` in a text area's scope, before its
+`TextEdit::multiline`, so that its lines are `text_area.text(NONE).line_height`
+apart, the text line Qt lays a plain text edit's blocks at. A line lies inside
 its box whatever its `StrokeAlign`, which says where the fill ends under it:
 `fill_insets_of` gives how far in, side by side, for a box the application
 fills itself. A side panel's
@@ -418,6 +437,12 @@ fn sidebar(ui: &mut egui::Ui, t: &ResolvedTheme, filter: &mut String) {
     });
 }
 ```
+
+A side bar's rows, a list of pages each in `sidebar.item`'s look of its state
+and one Tab stop for the keys, are `native-theme-egui-widgets`'
+`sidebar::Sidebar`, shown inside such a panel framed by
+`Surface::Panel(PanelSide::Left)`; the panel draws the side bar's fill and
+line, the rows draw none of them.
 
 A button in `Role::Toolbar` is a flat tool button: make it flat with
 `Button::frame_when_inactive(false)`, or in a scope whose resting fill and
@@ -924,6 +949,16 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   knob's outline is drawn by `native-theme-egui-widgets`' `Slider`, which with
   its `Switch` and `SegmentedControl` covers what egui's own widgets cannot
   show.
+- **Drop-down lists:** in egui's own `ComboBox` given
+  `role_modifier(ui, Role::ComboBoxList, …)` for its `popup_style`, the chosen
+  row is filled and lettered as the list states (`combo_box.item(HOVER)`,
+  `combo_box.item_label(SELECTED)`), but with the pointer elsewhere it is
+  outlined in the resting `bg_stroke`, not the list's line: egui takes a
+  selected `Button`'s fill and text from `visuals.selection` and its outline
+  from its state (`Style::interact_selectable`), where KDE outlines the list's
+  one current row (`combo_box.item(HOVER)`). `native-theme-egui-widgets`'
+  `combo_box::row` draws that row with its line, and keeps the row the pointer
+  was on last.
 
 ## Semver
 

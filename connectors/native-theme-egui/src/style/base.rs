@@ -15,7 +15,7 @@ use super::{push_note, saturates_i8};
 use crate::Note;
 use crate::convert::{
     Rgba, button_padding_outside, clamp_length, finite_or, i8_from_f32_saturating,
-    padding_with_line, to_color32, to_corner_radius, to_margin, u8_from_f32_saturating,
+    padding_with_lines, to_color32, to_corner_radius, to_margin, u8_from_f32_saturating,
     unit_interval,
 };
 
@@ -102,16 +102,28 @@ pub(crate) fn button_padding_of(
     own: egui::Vec2,
     notes: &mut Vec<Note>,
 ) -> egui::Vec2 {
+    let widths = match line_width {
+        Some(width) => [width; 4],
+        None => [0.0; 4],
+    };
+    button_padding_of_lines(paths, sides, widths, own, notes)
+}
+
+/// [`button_padding_of`] with a line of its own width on each side, `line_widths` top, right,
+/// bottom, left, as `convert::padding_with_lines` adds them.
+pub(crate) fn button_padding_of_lines(
+    paths: [&'static str; 4],
+    sides: [Option<f32>; 4],
+    line_widths: [f32; 4],
+    own: egui::Vec2,
+    notes: &mut Vec<Note>,
+) -> egui::Vec2 {
     for (side, path) in sides.into_iter().zip(paths) {
         if side.is_some_and(|v| !v.is_finite()) {
             push_note(notes, Note::ValueSanitised { path });
         }
     }
-    let outside = match line_width {
-        Some(width) => padding_with_line(sides, width),
-        None => padding_with_line(sides, 0.0),
-    };
-    button_padding_outside(own, outside)
+    button_padding_outside(own, padding_with_lines(sides, line_widths))
 }
 
 /// §6.15: the theme's line box less epaint's row, floored at egui's `0.0`
@@ -466,6 +478,16 @@ pub(crate) fn base_style_from(
     if src.hinting == Some(FontHinting::None) {
         v.text_options.font_hinting = false;
     }
+    // code is the monospace text alone, on the ground and in the text's colour: no theme states
+    // a fill, a line, a corner or a margin for it, and Breeze's rich text draws none
+    // (kde-more.md K192), where egui's own `CodeVisuals` boxes it
+    v.code = egui::style::CodeVisuals {
+        bg_color: egui::Color32::TRANSPARENT,
+        stroke: egui::Stroke::NONE,
+        text_color: None,
+        corner_radius: egui::CornerRadius::ZERO,
+        margin: egui::Margin::ZERO,
+    };
     // the caret's blink, the theme's milliseconds as egui's seconds; a theme that states no blink
     // keeps egui's own whole, and egui has no time-out, so `caret.blink_timeout_ms` has no sink
     // (the caret blink's rationale, B5)
@@ -1018,10 +1040,21 @@ mod tests {
                 "no row height: egui's 0.0 (§6.15)"
             );
 
+            assert_eq!(
+                v.code,
+                egui::style::CodeVisuals {
+                    bg_color: egui::Color32::TRANSPARENT,
+                    stroke: egui::Stroke::NONE,
+                    text_color: None,
+                    corner_radius: egui::CornerRadius::ZERO,
+                    margin: egui::Margin::ZERO,
+                },
+                "{preset:?}: code is its text alone, no box (kde-more.md K192)"
+            );
+
             // untouched: egui's own (§3.4)
             assert_eq!(v.dark_mode, own.visuals.dark_mode);
             assert_eq!(v.text_options, own.visuals.text_options);
-            assert_eq!(v.code, own.visuals.code);
             assert_eq!(v.grid, own.visuals.grid);
             assert_eq!(v.table, own.visuals.table);
             assert_eq!(s.hover_highlight, own.hover_highlight);

@@ -268,6 +268,211 @@ fn a_button_that_is_on_takes_each_states_look() -> TestResult {
     Ok(())
 }
 
+/// Tool buttons keep `toolbar.button(NONE).margin` round their boxes (kde-more.md K149: Breeze's
+/// is 1 a side): in a row with no gap between items the first stands its left margin in from
+/// the row's edge, the next its right and left margins from it, and the row is as tall as a
+/// button and its top and bottom margins.
+#[test]
+fn tool_buttons_keep_their_margin() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let m = crate::button::tool_margin(&r).map_err(|home| format!("{home} is not a length"))?;
+    assert!(
+        m.left > 0 && m.right > 0 && m.top > 0 && m.bottom > 0,
+        "kde-breeze states no tool button margin, so this proves nothing: {m:?}"
+    );
+    let ctx = installed(&theme);
+    let mut got = None;
+    for _ in 0..2 {
+        let _ = pass(&ctx, idle(), |ui| {
+            let row = ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                let tool = || Button::new("Bold").kind(ButtonKind::Tool);
+                [ui.add(tool()), ui.add(tool())]
+            });
+            got = Some((ui.min_rect().left(), row.response.rect, row.inner));
+        });
+    }
+    let (left, row, [first, second]) = got.ok_or("no pass")?;
+    assert_eq!(first.rect.left() - left, f32::from(m.left), "{first:?}");
+    assert_eq!(
+        second.rect.left() - first.rect.right(),
+        f32::from(m.right + m.left),
+        "{first:?} {second:?}"
+    );
+    assert_eq!(
+        row.height(),
+        first.rect.height() + f32::from(m.top + m.bottom),
+        "{row:?} {first:?}"
+    );
+    Ok(())
+}
+
+/// Push buttons keep `button.body(NONE).margin` round their frames, every kind of them
+/// (kde-more.md K180, K261, K262: Breeze's box is 1 a side larger than the frame it draws): in a
+/// row with no gap between items the first frame stands 1 in from the row's edge, the next 2 from
+/// it, and the row is as tall as a frame and 2; a short label's box is 84 wide, its frame 82, at
+/// 7, 10 and 14 pt, with an icon too.
+#[test]
+fn push_buttons_keep_their_margin_round_their_frames() -> TestResult {
+    let sized = egui::load::SizedTexture::new(egui::TextureId::User(3), [16.0, 16.0]);
+    let icon = || egui::Image::from_texture(sized).alt_text("Open");
+    for points in [7.0, 10.0, 14.0] {
+        let theme = rows::breeze(points);
+        let r = light(&theme);
+        let m = r.button.body(S::NONE).margin;
+        assert_eq!(
+            (m.top, m.right, m.bottom, m.left),
+            (1.0, 1.0, 1.0, 1.0),
+            "{points} pt: kde-breeze's button margin (K261)"
+        );
+        let ctx = installed(&theme);
+        for kind in [
+            ButtonKind::Push,
+            ButtonKind::Default,
+            ButtonKind::Primary,
+            ButtonKind::Flat,
+        ] {
+            for pictured in [false, true] {
+                let button = || match pictured {
+                    true => Button::new((icon(), "OK")).kind(kind),
+                    false => Button::new("OK").kind(kind),
+                };
+                let mut got = None;
+                for _ in 0..2 {
+                    let _ = pass(&ctx, idle(), |ui| {
+                        let row = ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 0.0;
+                            [ui.add(button()), ui.add(button())]
+                        });
+                        got = Some((ui.min_rect().left(), row.response.rect, row.inner));
+                    });
+                }
+                let at = format!("{points} pt, {kind:?}, icon {pictured}");
+                let (left, row, [first, second]) = got.ok_or("no pass")?;
+                let frame = first.rect;
+                assert_eq!(frame.left() - left, 1.0, "{at}: {frame:?}");
+                assert_eq!(second.rect.left() - frame.right(), 2.0, "{at}");
+                assert_eq!(row.height(), frame.height() + 2.0, "{at}: {row:?}");
+                assert_eq!((frame.width(), row.width()), (82.0, 2.0 * 84.0), "{at}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// An application's own `egui::Button` in `button::in_tool_margin` stands in a tool bar (a
+/// `Role::Toolbar` scope's row, as the showcase's) as the crate's tool button does: as tall, in
+/// the same margin, the two with their margins as tall as the row makes a button. The row makes
+/// a button 48 tall, as a bar whose height the theme states can, more than the label and padding
+/// need (28 under kde-breeze), so the row, not they, decides.
+#[test]
+fn an_egui_button_in_a_tool_margin_matches_a_tool_button() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let m = crate::button::tool_margin(&light(&theme))
+        .map_err(|home| format!("{home} is not a length"))?;
+    assert!(
+        m.top > 0 && m.bottom > 0,
+        "kde-breeze states no tool button margin, so this proves nothing: {m:?}"
+    );
+    let ctx = installed(&theme);
+    let mut got = None;
+    for _ in 0..2 {
+        let _ = pass(&ctx, idle(), |ui| {
+            let row = 48.0;
+            let bar = ui.native_scope(Role::Toolbar, RoleVariant::Normal, |ui| {
+                ui.spacing_mut().interact_size.y = row;
+                let pair = ui.horizontal(|ui| {
+                    let own = crate::button::in_tool_margin(ui, |ui| ui.button("Bold"));
+                    let tool = ui.add(Button::new("Bold").kind(ButtonKind::Tool));
+                    (own, tool)
+                });
+                (row, pair.response.rect, pair.inner)
+            });
+            got = Some(bar.inner);
+        });
+    }
+    let (row, bar, (own, tool)) = got.ok_or("no pass")?;
+    assert_eq!(own.rect.height(), tool.rect.height(), "{own:?} {tool:?}");
+    assert_eq!(
+        own.rect.top() - bar.top(),
+        f32::from(m.top),
+        "{own:?} {bar:?}"
+    );
+    assert_eq!(
+        own.rect.height() + f32::from(m.top + m.bottom),
+        row,
+        "{own:?}"
+    );
+    Ok(())
+}
+
+/// Where the theme states no `toolbar.button(NONE).margin` (windows-11, material-3,
+/// macos-monterey), a tool button is its own height, its icon (`toolbar.button_icon(NONE).size`)
+/// and the padding egui frames it in, not the row's, as gpui's tool bar (`h_flex`) lays its
+/// buttons: in a `Role::Toolbar` row that makes a button 48 tall, as a bar whose height the theme
+/// states can, it is the icon, the scope's `button_padding.y` and its resting border at each side
+/// (as `egui::Button` frames it, `Frame::apply_stroke_and_expansion_without_layout_shift`), as
+/// tall as in a row that makes one no height, and centred in the row. So is an application's own
+/// `egui::Button` in `button::in_tool_margin` beside it.
+#[test]
+fn a_tool_button_with_no_margin_is_its_own_height() -> TestResult {
+    for preset in [Preset::Windows11, Preset::Material3, Preset::MacosMonterey] {
+        let theme = NtTheme::preset(preset);
+        let r = light(&theme);
+        let m = crate::button::tool_margin(&r)
+            .map_err(|home| format!("{preset:?}: {home} is not a length"))?;
+        assert_eq!(
+            m,
+            egui::Margin::ZERO,
+            "{preset:?} states a tool button margin, so this proves nothing"
+        );
+        let size = r.toolbar.button_icon(S::NONE).size;
+        let sized = egui::load::SizedTexture::new(egui::TextureId::User(3), [size, size]);
+        let icon = || egui::Image::from_texture(sized);
+        let ctx = installed(&theme);
+        let mut got = Vec::new();
+        let mut framed = 0.0;
+        for _ in 0..2 {
+            got.clear();
+            let _ = pass(&ctx, idle(), |ui| {
+                ui.native_scope(Role::Toolbar, RoleVariant::Normal, |ui| {
+                    let padding = ui.spacing().button_padding.y;
+                    let border = ui.visuals().widgets.inactive.bg_stroke.width;
+                    framed = size + 2.0 * (padding.round() + (-border).round() + border);
+                    for row in [48.0, 0.0] {
+                        ui.spacing_mut().interact_size.y = row;
+                        let pair = ui.horizontal(|ui| {
+                            let tool = ui.add(Button::new(icon()).kind(ButtonKind::Tool));
+                            let own = crate::button::in_tool_margin(ui, |ui| {
+                                ui.add(egui::Button::new(icon()))
+                            });
+                            (tool.rect, own.rect)
+                        });
+                        got.push((row, pair.response.rect, pair.inner));
+                    }
+                });
+            });
+        }
+        let [(_, bar, (tool, own)), (_, _, (alone, _))] = got.as_slice() else {
+            return Err(format!("{preset:?}: two rows, got {got:?}").into());
+        };
+        assert_eq!(tool.height(), framed, "{preset:?}: {tool:?}, icon {size}");
+        assert_eq!(
+            tool.height(),
+            alone.height(),
+            "{preset:?}: {tool:?} {alone:?}"
+        );
+        assert_eq!(own.height(), tool.height(), "{preset:?}: {own:?} {tool:?}");
+        assert_eq!(bar.height(), 48.0, "{preset:?}: {bar:?}");
+        assert!(
+            (tool.center().y - bar.center().y).abs() <= 0.5,
+            "{preset:?}: {tool:?} centred in {bar:?}"
+        );
+    }
+    Ok(())
+}
+
 /// A button focused by the program (`Response::request_focus`), with no key, asks `FOCUSED`,
 /// for which kde-breeze states no outline: it is drawn in the scope's own resting outline, the
 /// `inactive` entry (a focus is no press; egui would draw it in its pressed `active` entry), not
@@ -613,12 +818,13 @@ fn a_button_with_no_checked_rule_is_eguis_selected_button() -> TestResult {
     Ok(())
 }
 
-/// A tool button is as tall as the calling `Ui` makes an `egui::Button`: under windows-11,
-/// which states the toolbar's height (`toolbar.bar(NONE).min_size[1]`, the toolbar cell's
-/// `interact_size.y`), in a toolbar scope as the scope has it, and in one whose row has no
-/// minimum height, its content and padding alone, never the bar's height there.
+/// A tool button with no stated margin is never the bar's height: under windows-11, which states
+/// the toolbar's height (`toolbar.bar(NONE).min_size[1]`, the toolbar cell's `interact_size.y`)
+/// and no tool button margin, in a toolbar scope as the scope has it, it is its content and
+/// padding alone, as an `egui::Button` is in a row with no minimum height, and shorter than the
+/// one the scope's row makes.
 #[test]
-fn a_tool_button_is_as_tall_as_the_calling_ui_makes_a_button() -> TestResult {
+fn a_tool_button_is_never_the_bars_height() -> TestResult {
     let theme = NtTheme::preset(Preset::Windows11);
     let ctx = installed(&theme);
     let mut heights = Vec::new();
@@ -637,11 +843,11 @@ fn a_tool_button_is_as_tall_as_the_calling_ui_makes_a_button() -> TestResult {
     let [(bar, bar_own), (row, row_own)] = heights[..] else {
         return Err("two passes".into());
     };
-    assert_eq!(bar, bar_own, "in the toolbar scope");
+    assert_eq!(bar, row_own, "in the toolbar scope");
     assert_eq!(row, row_own, "in a row with no minimum height");
     assert!(
-        row < bar,
-        "the bar's height {bar} is no taller, so this proves nothing"
+        row < bar_own,
+        "the bar's height {bar_own} is no taller, so this proves nothing"
     );
     Ok(())
 }
@@ -1069,6 +1275,282 @@ fn a_wrapping_row_wraps_before_a_button() {
             assert!(lines.len() > 1, "{preset:?}, {rtl}: one line {seen:?}");
         }
     }
+}
+
+/// A push button in its margin (kde-breeze's `button.body(NONE).margin` 1) in a wrapping row is
+/// as high as a button of one line and inside the row's room from the first pass shown on, and
+/// so stays where the theme's font grows between two passes: its box takes the room its label
+/// needs, never the size an earlier pass or another box left.
+#[test]
+fn a_wrapping_row_lays_each_box_on_one_line_from_the_first_pass() {
+    for rtl in [false, true] {
+        for grown in [None, Some(14.0)] {
+            let ctx = installed(&super::rows::breeze(10.0));
+            let mut wrong = Vec::new();
+            let mut heights = Vec::new();
+            for (frame, at_time) in [1.0, 2.0, 3.0, 4.0, 5.0].into_iter().enumerate() {
+                if let (Some(points), 2) = (grown, frame) {
+                    atlas_of(&super::rows::breeze(points), |ctx| ctx).install(&ctx);
+                }
+                let mut one_line = 0.0;
+                let mut room = egui::Rect::NOTHING;
+                let mut seen = Vec::new();
+                let _ = pass(&ctx, at(at_time), |ui| {
+                    ui.set_max_width(220.0);
+                    one_line = ui.add(Button::new("Quit")).rect.height();
+                    room = ui.max_rect();
+                    let layout = if rtl {
+                        egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true)
+                    } else {
+                        egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true)
+                    };
+                    let row = ui.with_layout(layout, |ui| {
+                        ["Open the file", "Save it", "Close the window", "Quit"]
+                            .map(|text| ui.add(Button::new(text)).rect)
+                    });
+                    seen = row.inner.to_vec();
+                });
+                heights.push(one_line);
+                for rect in &seen {
+                    if (rect.height() - one_line).abs() > 0.01 {
+                        wrong.push(format!(
+                            "{rtl}, {grown:?}, frame {frame}: {rect:?} not {one_line} high"
+                        ));
+                    }
+                    if rect.right() > room.right() + 0.5 || rect.left() < room.left() - 0.5 {
+                        wrong.push(format!(
+                            "{rtl}, {grown:?}, frame {frame}: {rect:?} past {room:?}"
+                        ));
+                    }
+                }
+            }
+            assert!(wrong.is_empty(), "{wrong:#?}");
+            let grew = heights.first() < heights.last();
+            assert_eq!(grew, grown.is_some(), "the premise: {heights:?}");
+        }
+    }
+}
+
+/// A push button in its margin (kde-breeze's `button.body(NONE).margin` 1) and a check box in a
+/// wrapping row whose line leaves the second widget more room than its widest word needs but
+/// less than its natural width move it to the next line, one line high, as egui's own widgets
+/// do, from the first pass shown on, and so where the theme's font grows between two passes:
+/// the box and the scope are laid in the row's width, the room egui's own widgets measure in,
+/// not in the room the line leaves, so a pass never keeps a label wrapped to that room. The
+/// row's width comes from widgets measured alone, with the font of the last pass: the first
+/// box, the spacing between, and halfway between the second's widest word and its natural
+/// width.
+#[test]
+fn a_widget_the_line_leaves_too_little_room_for_starts_the_next_one() -> TestResult {
+    type Add = fn(&mut egui::Ui, &str) -> egui::Rect;
+    let button: Add = |ui, text| ui.add(Button::new(text)).rect;
+    let check: Add = |ui, text| {
+        ui.add(crate::check_box::CheckBox::new(&mut false, text))
+            .rect
+    };
+    let (first, second) = ("Open the file", "Close the window");
+    for (kind, add) in [("button", button), ("check box", check)] {
+        for rtl in [false, true] {
+            for grown in [None, Some(14.0)] {
+                let last = super::rows::breeze(grown.unwrap_or(10.0));
+                let margin = match kind {
+                    "button" => {
+                        crate::button::box_margin(&light(&last), ButtonKind::Push)
+                            .map_err(|home| format!("{home} not laid out"))?
+                            .sum()
+                            .x
+                    }
+                    _ => 0.0,
+                };
+                let mut spacing = 0.0;
+                let mut alone = |text: &str| {
+                    let ctx = installed(&last);
+                    let mut width = 0.0;
+                    for at_time in [1.0, 2.0] {
+                        let _ = pass(&ctx, at(at_time), |ui| {
+                            spacing = ui.spacing().item_spacing.x;
+                            width = add(ui, text).width() + margin;
+                        });
+                    }
+                    width
+                };
+                let widest = second.split(' ').map(&mut alone).fold(0.0, f32::max);
+                let natural = alone(second);
+                let row = alone(first) + spacing + 0.5 * (widest + natural);
+                assert!(
+                    widest < natural,
+                    "the premise: {widest} not below {natural}"
+                );
+                let ctx = installed(&super::rows::breeze(10.0));
+                let mut wrong = Vec::new();
+                for (frame, at_time) in [1.0, 2.0, 3.0, 4.0, 5.0].into_iter().enumerate() {
+                    if let (Some(points), 2) = (grown, frame) {
+                        atlas_of(&super::rows::breeze(points), |ctx| ctx).install(&ctx);
+                    }
+                    let mut one_line = 0.0;
+                    let mut room = egui::Rect::NOTHING;
+                    let mut seen = Vec::new();
+                    let _ = pass(&ctx, at(at_time), |ui| {
+                        ui.set_max_width(row);
+                        one_line = add(ui, "Quit").height();
+                        let layout = if rtl {
+                            egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true)
+                        } else {
+                            egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true)
+                        };
+                        let laid = ui.with_layout(layout, |ui| {
+                            room = ui.max_rect();
+                            [first, second].map(|text| add(ui, text))
+                        });
+                        seen = laid.inner.to_vec();
+                    });
+                    let lines = seen.windows(2).all(|two| match two {
+                        [a, b] => b.top() > a.bottom(),
+                        _ => true,
+                    });
+                    for rect in &seen {
+                        if (rect.height() - one_line).abs() > 0.01 {
+                            wrong.push(format!("frame {frame}: {rect:?} not {one_line} high"));
+                        }
+                        if rect.right() > room.right() + 0.5 || rect.left() < room.left() - 0.5 {
+                            wrong.push(format!("frame {frame}: {rect:?} past {room:?}"));
+                        }
+                    }
+                    // in the font the row was measured in: before it grows both may fit
+                    let measured = grown.is_none() || frame >= 2;
+                    if measured && !lines {
+                        wrong.push(format!("frame {frame}: one line {seen:?} in {room:?}"));
+                    }
+                }
+                assert!(wrong.is_empty(), "{kind}, {rtl}, {grown:?}: {wrong:#?}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A progress bar in a wrapping row fills the room its line leaves, as egui's own does
+/// (`ProgressBar` by `Ui::available_size_before_wrap`), on the line of the button before it, both
+/// ways: its scope is laid in that room, not in the row's width.
+#[test]
+fn a_progress_bar_in_a_wrapping_row_fills_its_line() {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    for rtl in [false, true] {
+        let mut shown = (egui::Rect::NOTHING, egui::Rect::NOTHING);
+        let mut room = egui::Rect::NOTHING;
+        for at_time in [1.0, 2.0, 3.0] {
+            let _ = pass(&ctx, at(at_time), |ui| {
+                ui.set_max_width(400.0);
+                let layout = if rtl {
+                    egui::Layout::right_to_left(egui::Align::Min).with_main_wrap(true)
+                } else {
+                    egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true)
+                };
+                ui.with_layout(layout, |ui| {
+                    room = ui.max_rect();
+                    let button = ui.add(Button::new("Open")).rect;
+                    let bar = ui.add(ProgressBar::new(0.5)).rect;
+                    shown = (button, bar);
+                });
+            });
+        }
+        let (button, bar) = shown;
+        assert!(
+            (bar.top() - button.top()).abs() < 2.0,
+            "{rtl}: {bar:?} not on the line of {button:?}"
+        );
+        let end = if rtl {
+            bar.left() - room.left()
+        } else {
+            room.right() - bar.right()
+        };
+        assert!(end.abs() < 0.5, "{rtl}: {bar:?} not to the end of {room:?}");
+    }
+}
+
+/// A text-only tool button under kde-breeze keeps two advances of the space beside its label,
+/// each rounded to a whole point, its label in the middle (kde-more.md K258: an auto-raised
+/// `QToolButton` is W + 2s + 12 wide, s 2 at 7 pt, 3 at 10 pt, 5 at 14 pt): its frame, inside
+/// its margin of 1 a side, is the label, that room and its resting line and padding, 5 a side,
+/// at 7, 10 and 14 pt, and with the label patched to 10.5 px, at scales 1, 1.25 and 2, for
+/// K258's three labels and one with an `&`,
+/// which counts as egui draws it. W is the label's natural width as Qt sizes it
+/// (`native_theme_egui::fonts::natural_width`, K257), not egui's laid width, which differs from
+/// it in some; the space is its advance as Qt gives it (`native_theme_egui::fonts::space_advance`,
+/// K258), not egui's own advance rounded, which differs from it at some sizes.
+#[test]
+fn a_text_only_tool_button_keeps_two_spaces_beside_its_label() -> TestResult {
+    let labels = ["First", "Second", "tOsmK oqL19l; 7FEiKő", "Save & Close"];
+    let mut wrong = Vec::new();
+    let (mut unlike_spaces, mut unlike_eguis) = (0, 0);
+    // K258's sizes, and a tool button label of 10.5 pixels, where egui's own advance of its
+    // face's space, rounded, is 2 and Qt's, at the pixel size Qt takes, 3
+    let sizes = [(7.0, None), (10.0, None), (14.0, None), (10.0, Some(10.5))];
+    for (points, own) in sizes {
+        let mut theme = super::rows::breeze(points);
+        if let Some(own) = own {
+            use native_theme_egui::native_theme::{TextPatch, ThemePatch, ToolbarRule};
+            let label = ToolbarRule::new().button_label(TextPatch::new().size_px(own));
+            theme = theme.with_patch(ThemePatch::new().toolbar(label));
+        }
+        let r = light(&theme);
+        let spaces = r.toolbar.button_label_spaces.ok_or("no room stated")?;
+        let part = r.toolbar.button(S::NONE);
+        let line = match part.stroke {
+            native_theme_egui::native_theme::Stroke::Uniform { width, .. } => width,
+            other => return Err(format!("no uniform resting line: {other:?}").into()),
+        };
+        let sides = 2.0 * line + part.padding.left + part.padding.right;
+        for ppp in [1.0, 1.25, 2.0] {
+            for words in labels {
+                let mut ctx = None;
+                let (out, tool) = super::rows::settled(&theme, ppp, |ui| {
+                    ctx = Some(ui.ctx().clone());
+                    ui.add(Button::new(words).kind(ButtonKind::Tool))
+                });
+                let text = painted_text(&out, words)?;
+                let font = (text.galley.job.sections.first())
+                    .map(|section| section.format.font_id.clone())
+                    .ok_or("no section")?;
+                let ctx = ctx.ok_or("no pass")?;
+                let space = ctx
+                    .fonts(|f| native_theme_egui::fonts::space_advance(f.definitions(), &font))
+                    .ok_or_else(|| format!("{points} pt: no space advance"))?;
+                let eguis = ctx.fonts_mut(|f| f.glyph_width(&font, ' '));
+                unlike_spaces += usize::from((eguis + 0.5).floor() != space);
+                let label = text.galley.size().x;
+                let shown = words.replace('&', "&&");
+                let natural = ctx
+                    .fonts(|f| {
+                        native_theme_egui::fonts::natural_width(f.definitions(), &font, &shown, ppp)
+                    })
+                    .ok_or_else(|| format!("{words:?}: no natural width"))?;
+                unlike_eguis += usize::from((natural - label).abs() > 0.01);
+                let want = natural + spaces * space + sides;
+                let width = tool.rect.width();
+                if (width - want).abs() > 0.001 {
+                    wrong.push(format!(
+                        "{points} pt at {ppp}, {words:?}: {width} wide, want {want} (W {label})"
+                    ));
+                }
+                let middle = text.pos.x + 0.5 * label;
+                if (middle - tool.rect.center().x).abs() * ppp > 1.0 {
+                    wrong.push(format!(
+                        "{points} pt at {ppp}, {words:?}: the label's middle {middle}, the \
+                         button's {}",
+                        tool.rect.center().x
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(unlike_spaces > 0, "the space is egui's own all along");
+    assert!(
+        unlike_eguis > 0,
+        "the natural width is egui's own all along"
+    );
+    Ok(())
 }
 
 /// A layout that wraps into columns is left as egui lays it: the widgets wrap a row only, and

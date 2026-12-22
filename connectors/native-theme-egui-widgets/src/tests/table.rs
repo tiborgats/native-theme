@@ -4787,6 +4787,58 @@ fn a_line_at_the_last_columns_far_edge_is_the_themes() {
     }
 }
 
+/// The line at the last column's far edge follows `list.grid_line_after_last_column` against
+/// the preset (K256): adwaita told to draw it draws it, kde-breeze told not to draws the line
+/// between the two columns alone, each column's line once, from left to right and from right to
+/// left.
+#[test]
+fn a_patched_far_line_is_drawn_or_left_against_the_preset() {
+    use native_theme_egui::native_theme::Direction;
+    for (preset, drawn) in [(Preset::Adwaita, true), (Preset::KdeBreeze, false)] {
+        let patch = format!("[widgets.list]\ngrid_line_after_last_column = {drawn}\n");
+        let theme = patched_theme(preset, &patch);
+        assert_eq!(light(&theme).list.grid_line_after_last_column, Some(drawn));
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            let (titles, rows, shapes, _) = rows_in(&theme, direction, 400.0);
+            let body = rows
+                .iter()
+                .fold(egui::Rect::NOTHING, |body, row| body.union(*row));
+            let mut upright: Vec<f32> = shapes
+                .iter()
+                .filter_map(|shape| match shape {
+                    egui::Shape::LineSegment { points, .. }
+                        if points[0].x == points[1].x
+                            && points[1].y > body.top() + 1.0
+                            && points[0].y < body.bottom() - 1.0 =>
+                    {
+                        Some(points[0].x)
+                    }
+                    _ => None,
+                })
+                .collect();
+            upright.sort_by(f32::total_cmp);
+            upright.dedup();
+            // each column's line: its left edge from right to left, its right edge left to right
+            let edge = |title: egui::Rect| {
+                if direction == Direction::Rtl {
+                    title.left() - 0.5
+                } else {
+                    title.right() + 0.5
+                }
+            };
+            let [first, last] = titles;
+            let mut want = vec![edge(first)];
+            if drawn {
+                want.push(edge(last));
+            }
+            want.sort_by(f32::total_cmp);
+            let near = upright.len() == want.len()
+                && upright.iter().zip(&want).all(|(x, w)| (x - w).abs() < 1.5);
+            assert!(near, "{preset:?} {direction:?}: {upright:?}, want {want:?}");
+        }
+    }
+}
+
 /// Where the theme states `list.rows_end_at_last_column` `Some(false)`, only the lines between the
 /// table's own rows run across the view: a line the application draws in a cell in the rows' own
 /// stroke keeps its length (review H should-fix 4; seen failing where every level line a row

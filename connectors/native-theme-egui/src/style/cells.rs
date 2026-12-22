@@ -86,6 +86,8 @@ pub(crate) struct ComboBoxListCell {
     pub hovered: RowLook,
     /// The current row pressed: `combo_box.item(HOVER|PRESSED)`.
     pub pressed: RowLook,
+    /// The chosen row's text: `combo_box.item_label(SELECTED)`'s colour where a rule states it.
+    pub selection_text: Option<Rgba>,
     /// From a row's outer edge to its text: `combo_box.row_padding`, else `list.row(NONE)`'s
     /// padding, each side.
     pub padding: Sides,
@@ -104,6 +106,8 @@ pub(crate) struct InputCell {
     pub selection_text: Option<Rgba>,
     pub padding: Sides,
     pub size: Read<f32>,
+    /// The field's own line box, in logical pixels, where the theme states one.
+    pub line: Read<f32>,
     pub disabled_opacity: Read<f32>,
 }
 
@@ -184,8 +188,10 @@ pub(crate) struct TabCell {
     /// The label at rest, hovered and pressed.
     pub text: [Option<Rgba>; 3],
     pub outline: Outline,
-    /// The resting tab's line width, which its padding counts, where stated.
-    pub rest_line: Option<f32>,
+    /// The selected tab's line width on each side, top, right, bottom, left, which every tab's
+    /// padding counts from (S §2, `TabWidget`); 0 on a side it states none on, and on every side
+    /// where the theme states no stroke for it.
+    pub selected_line: [f32; 4],
     /// The hovered and pressed tab's outline where stated.
     pub state_border: [Option<StateLine>; 2],
     pub selected_fill: Option<Rgba>,
@@ -195,6 +201,9 @@ pub(crate) struct TabCell {
     pub item_gap: Read<f32>,
     pub padding: Sides,
     pub size: Read<f32>,
+    /// The label's line box (`tab.label(NONE).line_height`) where stated, which with the padding
+    /// above and below it gives the tab's height.
+    pub line: Read<f32>,
 }
 
 pub(crate) struct PanelCell {

@@ -152,6 +152,14 @@ impl Frame {
         })
     }
 
+    /// Whether the text `text` was cut off with an ellipsis.
+    fn elided(&self, text: &str) -> Option<bool> {
+        flat(&self.out.shapes).into_iter().find_map(|s| match s {
+            egui::Shape::Text(t) if t.galley.text() == text => Some(t.galley.elided),
+            _ => None,
+        })
+    }
+
     /// The accessible widget `name`, its role and its place.
     fn named(&self, name: &str) -> Option<(egui::accesskit::Role, egui::Rect)> {
         let update = self.out.platform_output.accesskit_update.as_ref()?;
@@ -186,9 +194,11 @@ fn close_to(a: f32, b: f32) -> bool {
     (a - b).abs() < 0.01
 }
 
-/// K135, K136, K142: the header's padding is 8, 8, 9, 8, the body's and the footer's 8, with the
-/// footer's alone between the body and the buttons; the title's line is 25 (K173); the panel is
-/// centred, as wide as its widest area, in a 1 px line.
+/// K135, K136, K142: the header's padding is 8, 8, 9, 8 and the footer's 8 from the panel's outer
+/// edge (K255), the body's 8 inside the line, with the footer's alone between the body and the
+/// buttons' boxes, each frame 1 inside its box (K261); the
+/// title's line is 25 (K173); the panel is centred, to the half point an odd height leaves on
+/// whole points, as wide as its widest area, in a 1 px line.
 #[test]
 fn the_three_areas_have_their_own_paddings() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
@@ -200,14 +210,15 @@ fn the_three_areas_have_their_own_paddings() -> TestResult {
     let title = shown.text("Title").ok_or("no title")?;
     let yes = shown.button("Yes")?;
     let no = shown.button("No")?;
-    assert_eq!(panel.center(), egui::pos2(400.0, 300.0));
+    assert_eq!(panel.center().x, 400.0);
+    assert!((panel.center().y - 300.0).abs() <= 0.5, "{panel:?}");
     assert_eq!(panel.width(), 1.0 + 8.0 + 300.0 + 8.0 + 1.0);
     assert!(
-        close_to(title.left(), panel.left() + 9.0),
+        close_to(title.left(), panel.left() + 8.0),
         "{title:?} {panel:?}"
     );
     assert!(
-        close_to(title.top(), panel.top() + 9.0),
+        close_to(title.top(), panel.top() + 8.0),
         "{title:?} {panel:?}"
     );
     assert!(close_to(title.height(), 25.0), "{title:?}");
@@ -219,17 +230,197 @@ fn the_three_areas_have_their_own_paddings() -> TestResult {
         close_to(body.left(), panel.left() + 9.0),
         "{body:?} {panel:?}"
     );
-    assert!(close_to(yes.top(), body.bottom() + 8.0), "{yes:?} {body:?}");
+    assert!(close_to(yes.top(), body.bottom() + 9.0), "{yes:?} {body:?}");
     assert!(
         close_to(panel.bottom(), yes.bottom() + 9.0),
         "{yes:?} {panel:?}"
     );
-    // K66: OK left of Cancel at the right end, 6 between them
-    assert!(close_to(no.left(), yes.right() + 6.0), "{yes:?} {no:?}");
+    // K66: OK left of Cancel at the right end, 6 between their boxes, 8 between their frames
+    assert!(close_to(no.left(), yes.right() + 8.0), "{yes:?} {no:?}");
     assert!(
         close_to(no.right(), panel.right() - 9.0),
         "{no:?} {panel:?}"
     );
+    Ok(())
+}
+
+/// K255: Kirigami's header counts its padding from the panel's outer edge, the panel's 1 px line
+/// inside it: kde-breeze's close button, a flat tool button whose box is 34 x 34 (K149: its frame
+/// 32 x 32, 1 in from the box a side), stands 8 below the panel's outer top and 8 in from its
+/// outer end edge, the icon or the cross alike, the title 8 in from the outer start edge,
+/// and the header is 8 + 34 + 9 = 51 high, the body's own 8 under it; with no close button, the
+/// title's line 25 high, the header is 8 + 25 + 9 = 42; left to right and right to left.
+#[test]
+fn the_header_is_kirigamis_with_and_without_its_close_button() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let mut wrong = Vec::new();
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let atlas = atlas_of(&theme, |ctx| ctx.with_direction(direction));
+        for closes in [true, false] {
+            let at = format!("{direction:?}, close button {closes}");
+            let mut stage = Stage::on(installed_atlas(&atlas));
+            stage.closes = closes;
+            let shown = stage.settled();
+            let panel = shown.place()?;
+            let body = stage.body_at.get();
+            let title = shown.text("Title").ok_or("no title")?;
+            let rtl = direction == Direction::Rtl;
+            // from the panel's outer start and end edges
+            let start = |rect: egui::Rect| {
+                if rtl {
+                    panel.right() - rect.right()
+                } else {
+                    rect.left() - panel.left()
+                }
+            };
+            let end = |rect: egui::Rect| {
+                if rtl {
+                    rect.left() - panel.left()
+                } else {
+                    panel.right() - rect.right()
+                }
+            };
+            let mut check = |what: &str, got: f32, want: f32| {
+                if !close_to(got, want) {
+                    wrong.push(format!("{at}: {what} {got}, want {want}"));
+                }
+            };
+            check("the title from the start edge", start(title), 8.0);
+            let header = if closes {
+                // the button's own rectangle is its visible frame, 32 x 32, 1 in from its box on
+                // each side (K149)
+                let close = shown.button("Close")?;
+                check("the close button's width", close.width(), 32.0);
+                check("the close button's height", close.height(), 32.0);
+                check(
+                    "the close button from the top",
+                    close.top() - panel.top(),
+                    8.0 + 1.0,
+                );
+                check("the close button from the end edge", end(close), 8.0 + 1.0);
+                51.0
+            } else {
+                42.0
+            };
+            check(
+                "the body from the top",
+                body.top() - panel.top(),
+                header + 8.0,
+            );
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
+/// K255: Kirigami's footer counts its padding from the panel's outer edge too, the panel's 1 px
+/// line inside it, and reaches the buttons' boxes, each frame 1 inside its box (`button.body`'s
+/// margin, K261): kde-breeze's buttons' frames stand 9 above the outer bottom and 9 in from the
+/// outer trailing edge, 8 apart (the gap 6 between the boxes), the footer their boxes' height and
+/// 8 above and below them, left to right and right to left; a dialog whose button row is its
+/// widest area is the row's boxes and 8 a side wide.
+#[test]
+fn the_footer_counts_from_the_outer_edge() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let mut wrong = Vec::new();
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let atlas = atlas_of(&theme, |ctx| ctx.with_direction(direction));
+        let mut stage = Stage::on(installed_atlas(&atlas));
+        stage.title = None;
+        stage.closes = false;
+        stage.body = egui::vec2(20.0, 20.0);
+        let shown = stage.settled();
+        let panel = shown.place()?;
+        let body = stage.body_at.get();
+        let [yes, no] = [shown.button("Yes")?, shown.button("No")?];
+        let row = yes.union(no);
+        let trailing = if direction == Direction::Rtl {
+            row.left() - panel.left()
+        } else {
+            panel.right() - row.right()
+        };
+        let leading = if direction == Direction::Rtl {
+            panel.right() - row.right()
+        } else {
+            row.left() - panel.left()
+        };
+        let mut check = |what: &str, got: f32, want: f32| {
+            if !close_to(got, want) {
+                wrong.push(format!("{direction:?}: {what} {got}, want {want}"));
+            }
+        };
+        check("the frames from the trailing edge", trailing, 9.0);
+        check("the frames from the leading edge", leading, 9.0);
+        check(
+            "the frames from the bottom",
+            panel.bottom() - row.bottom(),
+            9.0,
+        );
+        let apart = yes.left().max(no.left()) - yes.right().min(no.right());
+        check("the frames apart", apart, 8.0);
+        check(
+            "the footer",
+            panel.bottom() - body.bottom(),
+            9.0 + row.height() + 9.0,
+        );
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
+/// Where the theme says the header's and the footer's paddings do not count from the panel's
+/// outer edge (`dialog.header_footer_from_outer_edge` `Some(false)`; unstated likewise), they
+/// count from the line's inner edge: under kde-breeze so patched the title and the buttons' boxes
+/// stand 8 inside the 1 px line, 9 from the outer edge, the buttons' frames 10, and the close
+/// button's box 9 below the outer top.
+#[test]
+fn paddings_from_the_lines_inner_edge_where_the_theme_says_so() -> TestResult {
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[widgets.dialog]\nheader_footer_from_outer_edge = false\n",
+    );
+    assert_eq!(
+        light(&theme).dialog.header_footer_from_outer_edge,
+        Some(false)
+    );
+    let stage = Stage::of(&theme);
+    let shown = stage.settled();
+    let panel = shown.place()?;
+    let title = shown.text("Title").ok_or("no title")?;
+    let close = shown.button("Close")?;
+    let no = shown.button("No")?;
+    assert!(close_to(title.left(), panel.left() + 9.0), "{title:?}");
+    assert!(close_to(close.top(), panel.top() + 9.0 + 1.0), "{close:?}");
+    assert!(
+        close_to(close.right(), panel.right() - 9.0 - 1.0),
+        "{close:?}"
+    );
+    assert!(close_to(no.right(), panel.right() - 10.0), "{no:?}");
+    assert!(close_to(panel.bottom(), no.bottom() + 10.0), "{no:?}");
+    Ok(())
+}
+
+/// A dialog as wide as its content whose title is its widest area is wide enough for the title
+/// and the close button's whole box, its margin with it (K149, K255): under kde-breeze the title
+/// is drawn whole, and the box stands 8 from the outer end edge, its frame 1 in from it.
+#[test]
+fn a_long_title_and_the_close_button_fit() -> TestResult {
+    const TITLE: &str = "A title that is wider than the body and the two buttons";
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    assert_eq!(light(&theme).dialog.width_from_content, Some(true));
+    let mut stage = Stage::of(&theme);
+    stage.title = Some(TITLE);
+    stage.body = egui::vec2(40.0, 20.0);
+    let shown = stage.settled();
+    let panel = shown.place()?;
+    let title = shown.text(TITLE).ok_or("no title")?;
+    let close = shown.button("Close")?;
+    assert_eq!(shown.elided(TITLE), Some(false), "{title:?} {panel:?}");
+    assert!(
+        close_to(close.right(), panel.right() - 8.0 - 1.0),
+        "{close:?} {panel:?}"
+    );
+    assert!(title.right() <= close.left() - 1.0, "{title:?} {close:?}");
     Ok(())
 }
 
@@ -305,10 +496,12 @@ fn a_tall_body_scrolls_between_two_lines() -> TestResult {
         }
         if let [under, over] = drawn.as_slice() {
             let yes = shown.button("Yes")?;
-            assert!(close_to(over.top(), yes.top() - 8.0), "{over:?} {yes:?}");
+            // the footer's padding to the button's box, its frame 1 inside (K261)
+            assert!(close_to(over.top(), yes.top() - 9.0), "{over:?} {yes:?}");
             let title = shown.text("Title").ok_or("no title")?;
             let close = shown.button("Close")?;
-            assert!(close_to(under.bottom(), title.bottom() + 9.0), "{under:?}");
+            // the header's last row: 8 + 34 + 9 = 51 from the panel's outer top (K255)
+            assert!(close_to(under.bottom(), panel.top() + 51.0), "{under:?}");
             assert!((close.center().y - title.center().y).abs() <= 0.5);
             assert_eq!(panel.height(), 600.0 - 16.0, "8 to each edge");
         }
@@ -615,14 +808,21 @@ fn the_buttons_mirror_right_to_left() -> TestResult {
     let shown = stage.settled();
     let panel = shown.place()?;
     let [yes, no] = [shown.button("Yes")?, shown.button("No")?];
+    // the footer's padding from the panel's outer edge (K255) and the gap reach the buttons'
+    // boxes, each frame 1 inside its box (K261)
     assert!(close_to(no.left(), panel.left() + 9.0), "{no:?} {panel:?}");
-    assert!(close_to(yes.left(), no.right() + 6.0), "{yes:?} {no:?}");
+    assert!(close_to(yes.left(), no.right() + 8.0), "{yes:?} {no:?}");
     let title = shown.text("Title").ok_or("no title")?;
+    // the header's padding from the panel's outer edge (K255); the close button's frame 1 in
+    // from its box (K149)
     assert!(
-        close_to(title.right(), panel.right() - 9.0),
+        close_to(title.right(), panel.right() - 8.0),
         "{title:?} {panel:?}"
     );
-    assert!(close_to(shown.button("Close")?.left(), panel.left() + 9.0));
+    assert!(close_to(
+        shown.button("Close")?.left(),
+        panel.left() + 8.0 + 1.0
+    ));
     Ok(())
 }
 

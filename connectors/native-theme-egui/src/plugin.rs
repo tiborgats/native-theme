@@ -696,8 +696,9 @@ pub fn focus_by_key(ctx: &Context, id: Id) -> bool {
 /// registration (egui keeps the first plugin of a type, `egui/src/context.rs:2045`,
 /// `egui/src/plugin.rs:206-210`) — only its own bookkeeping: which viewports' input it filled
 /// this pass, the last window theme it sent per viewport, what each viewport's focus followed
-/// ([`FocusOrigin`]), the cap inputs of each pass in progress, and whether it has adopted the
-/// focus entries written before it was registered.
+/// ([`FocusOrigin`]), the cap inputs of each pass in progress, whether it has adopted the
+/// focus entries written before it was registered, and the click limit it set aside for the
+/// pass in progress.
 #[derive(Default)]
 pub(crate) struct NativeThemePlugin {
     /// Per viewport whose input this plugin saw, whether it filled the scheme in its latest
@@ -716,6 +717,12 @@ pub(crate) struct NativeThemePlugin {
     /// Whether the viewports of the focus entries written before this plugin saw their input
     /// have joined `filled`, at the first root pass it sees.
     adopted: bool,
+    /// `InputOptions::max_click_duration` as the application has it, while a pass runs with
+    /// it set aside (`input_hook`, K193); `None` between passes.
+    click_limit: Option<f64>,
+    /// Per viewport whose input this plugin saw, whether its latest pass ran with the click
+    /// limit set aside (`input_hook`, K193).
+    lifted: egui::ViewportIdMap<bool>,
     /// The font provider `setup` registered, kept here so that an install after the
     /// application reset egui's memory, where the `Context`'s data no longer holds it, hands
     /// its names to the provider egui asks ([`crate::fonts::ThemeFonts::of`]).
@@ -775,6 +782,7 @@ impl NativeThemePlugin {
         for viewport in &closed {
             self.last_sent.remove(viewport);
             self.focus_origin.remove(viewport);
+            self.lifted.remove(viewport);
             self.popups.remove(viewport);
         }
         ctx.data_mut(|data| {
@@ -782,6 +790,59 @@ impl NativeThemePlugin {
                 data.remove::<FocusEntry>(focus_key_of(viewport));
             }
         });
+    }
+
+    /// The click limit of the pass `input` begins (K193). A mouse press clicks at its release
+    /// however long it was held, as Qt's `QAbstractButton::mouseReleaseEvent` asks no time
+    /// (qtbase v6.12.1 `qabstractbutton.cpp`); egui ends a click after
+    /// `InputOptions::max_click_duration`, which `Context::begin_pass` copies into the pass's
+    /// input state after this hook (egui 0.38.0 `src/context.rs`), so a limit written here
+    /// governs the pass. While an atlas without [`Builder::keep_click_limit`] is installed and
+    /// no finger touches the viewport — a touch event in the input, or one still down from its
+    /// last pass (`InputState::any_touches`; touches are each viewport's own) — the limit is
+    /// `f64::INFINITY`; otherwise it is the application's. A touch keeps the limit, as egui's
+    /// long touch (`InputState::is_long_touch`) opens a context menu after it.
+    ///
+    /// A press that began with the limit set aside keeps it set aside while a button is still
+    /// down from the viewport's last pass and no new press begins in this one, a finger's touch
+    /// or not: the press stays a click and egui reports no long touch for it. egui-winit makes a
+    /// press of a finger's first touch (egui-winit 0.38.0 `src/lib.rs`, `State::on_touch`), and
+    /// that press is the finger's.
+    ///
+    /// The application's limit is the option where it is finite, so a limit the application
+    /// wrote during a pass in progress (in which an immediate viewport's pass runs) or after a
+    /// pass that never reached `output_hook` is the one kept; else the one the pass in progress
+    /// set aside; where it is neither the option is left as it is. `output_hook` puts it back.
+    ///
+    /// [`Builder::keep_click_limit`]: crate::Builder::keep_click_limit
+    fn set_click_limit(
+        &mut self,
+        ctx: &Context,
+        input: &egui::RawInput,
+        atlas: Option<&ThemeAtlas>,
+    ) {
+        let viewport = input.viewport_id;
+        let touch = input
+            .events
+            .iter()
+            .any(|event| matches!(event, egui::Event::Touch { .. }))
+            || ctx.input_for(viewport, |i| i.any_touches());
+        let pressed = input
+            .events
+            .iter()
+            .any(|event| matches!(event, egui::Event::PointerButton { pressed: true, .. }));
+        let held = self.lifted.get(&viewport) == Some(&true)
+            && !pressed
+            && ctx.input_for(viewport, |i| i.pointer.any_down());
+        let lift = atlas.is_some_and(|atlas| !atlas.keeps_click_limit()) && (held || !touch);
+        self.lifted.insert(viewport, lift);
+        let set = ctx.options(|o| o.input_options.max_click_duration);
+        let Some(own) = set.is_finite().then_some(set).or(self.click_limit) else {
+            return;
+        };
+        self.click_limit = Some(own);
+        let limit = if lift { f64::INFINITY } else { own };
+        ctx.options_mut(|o| o.input_options.max_click_duration = limit);
     }
 }
 
@@ -846,6 +907,8 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     /// `native_pixels_per_point` (`1.0` where none is given) × `zoom_factor`
     /// (`egui/src/context.rs:451-455`).
     ///
+    /// Then egui's click limit for the pass (K193, `NativeThemePlugin::set_click_limit`).
+    ///
     /// Last, the base styles become the pair of the window the pass is for, active where its
     /// `RawInput::focused` holds (E9), where they are still the atlas's own.
     fn input_hook(&mut self, ctx: &Context, input: &mut egui::RawInput) {
@@ -892,6 +955,7 @@ impl egui::plugin::Plugin for NativeThemePlugin {
             input.focused,
         ));
         self.forget_closed_viewports(ctx, input.viewport_id);
+        self.set_click_limit(ctx, input, atlas.as_ref());
         if let Some(atlas) = atlas {
             cap_text_sizes(ctx, &atlas, max_texture_side, pixels_per_point);
             follow_window(ctx, &atlas, input.focused);
@@ -965,7 +1029,20 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     /// larger cap, which the parent's role scopes after it in the same pass would otherwise read;
     /// and the base styles become the pair of the parent's window again (E9), where they are
     /// still the atlas's own.
+    ///
+    /// Before all that, the click limit `input_hook` set aside is put back (K193): egui calls
+    /// this hook at every pass's end (`Context::end_pass`, egui 0.38.0 `src/context.rs`), and
+    /// `Options` is persisted with `Memory`, so no `f64::INFINITY` is left where it can be saved.
+    /// A finite limit the application wrote during the pass stays.
     fn output_hook(&mut self, ctx: &Context, output: &mut egui::FullOutput) {
+        if let Some(own) = self.click_limit.take() {
+            ctx.options_mut(|o| {
+                let limit = &mut o.input_options.max_click_duration;
+                if limit.is_infinite() {
+                    *limit = own;
+                }
+            });
+        }
         if let (Some(&(_, _, _, focused)), Some(atlas)) =
             (self.passes.last(), ThemeAtlas::from_ctx(ctx))
         {

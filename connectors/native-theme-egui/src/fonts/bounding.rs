@@ -132,13 +132,13 @@ pub fn bounding_width(
 ///
 /// `None` where [`bounding_width`] would give none for the text left, where its last cluster is
 /// more than one glyph and does not start with white space (a letter and a mark of glyphs of
-/// their own), and where the core's `qt_natural_width` refuses it: the text left ends in a
-/// character that joins the one before it (a combining mark, U+200D) or in one where Qt ends the
-/// line (U+000A, U+2028), its last glyph a mark; in U+000C or U+2029, which Qt gives no width,
-/// shaped to a glyph with an advance; in a tab, a carriage return or a format
-/// character (Unicode's Cf: the soft hyphen U+00AD, U+200B, U+2060, U+FEFF among them), whose
-/// width the glyphs do not show as Qt lays them out; or in a character Unicode 16.0.0 does not
-/// assign.
+/// their own), and where the core's `qt_natural_width` refuses it (its documentation lists each
+/// case): the text left ends in U+0009 or U+000D, which Qt lays out as the space, or in U+000C or
+/// U+2029, which it gives no width, whatever their glyphs; in a character that joins the one
+/// before it (a combining mark, U+200D) or in one where Qt ends the line (U+000A, U+2028), its
+/// last glyph a mark; in a format character (Unicode's Cf: the soft hyphen U+00AD, U+200B,
+/// U+2060, U+FEFF among them), whose width the glyphs do not show as Qt lays them out; or in a
+/// character Unicode 16.0.0 does not assign.
 pub fn natural_width(
     defs: &FontDefinitions,
     font: &egui::FontId,
@@ -352,7 +352,8 @@ mod runs {
         assert_eq!(natural("e\u{301}"), width.map(|w| w as f32));
         assert!(natural("Wolf ") > natural("Wolf"));
         // a label ending in a format character (Cf), a tab or a carriage return, which the glyphs
-        // do not show as Qt lays them out (the core's `qt_natural_width`)
+        // do not show as Qt lays them out, or in U+000C or U+2029, which Qt gives no width,
+        // whatever their glyphs (the core's `qt_natural_width`)
         for text in [
             "Wolf\u{ad}",
             "Wolf\u{200b}",
@@ -360,6 +361,8 @@ mod runs {
             "Wolf\u{feff}",
             "Wolf\t",
             "Wolf\r",
+            "Wolf\u{c}",
+            "Wolf\u{2029}",
         ] {
             assert_eq!(natural(text), None, "{text:?}");
         }

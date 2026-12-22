@@ -247,6 +247,12 @@ fn read_style(style: &Style, path: &str) -> Option<Val> {
         ["visuals", "text_cursor", "stroke", "color"] => Val::Color(v.text_cursor.stroke.color),
         ["visuals", "text_cursor", "stroke", "width"] => Val::F32(v.text_cursor.stroke.width),
         ["visuals", "text_options", "font_hinting"] => Val::Bool(v.text_options.font_hinting),
+        ["visuals", "code", "bg_color"] => Val::Color(v.code.bg_color),
+        ["visuals", "code", "stroke", "width"] => Val::F32(v.code.stroke.width),
+        ["visuals", "code", "stroke", "color"] => Val::Color(v.code.stroke.color),
+        ["visuals", "code", "text_color"] => Val::OptColor(v.code.text_color),
+        ["visuals", "code", "corner_radius"] => Val::Radius(v.code.corner_radius),
+        ["visuals", "code", "margin", side] => margin_side(v.code.margin, side)?,
         ["visuals", "ime_composition", stroke, field] => {
             let stroke = match *stroke {
                 "active_underline_stroke" => v.ime_composition.active_underline_stroke,
@@ -1032,21 +1038,35 @@ fn rest_outline(scope: Option<&str>) -> Option<&'static str> {
     })
 }
 
-/// The part whose padding the pair rule makes `scope`'s `button_padding` of, and the home of the
-/// line width it counts (§5's pair rule, `style::base::button_padding_of`).
-fn padded_part(scope: Option<&str>) -> Option<(&'static str, &'static str)> {
+/// The line a padded part's padding is counted from ([`padded_part`]).
+#[derive(Clone, Copy)]
+enum PaddedLine {
+    /// One line width, at this home, on every side (§5's pair rule,
+    /// `style::base::button_padding_of`).
+    Own(&'static str),
+    /// The selected tab's line, each side its own width (S §2, `TabWidget`).
+    SelectedTab,
+}
+
+/// The part whose padding the pair rule makes `scope`'s `button_padding` of, and the line it
+/// counts that padding from.
+fn padded_part(scope: Option<&str>) -> Option<(&'static str, PaddedLine)> {
+    use PaddedLine::{Own, SelectedTab};
     Some(match scope {
-        None | Some("button") => ("button.body(NONE)", "button.body(NONE).stroke.width"),
+        None | Some("button") => ("button.body(NONE)", Own("button.body(NONE).stroke.width")),
         Some("combo_box") => (
             "combo_box.field(NONE)",
-            "combo_box.field(NONE).stroke.width",
+            Own("combo_box.field(NONE).stroke.width"),
         ),
-        Some("input") => ("input.field(NONE)", "input.field(NONE).stroke.width"),
-        Some("tab") => ("tab.tab(NONE)", "tab.tab(NONE).stroke.width"),
-        Some("toolbar") => ("toolbar.button(NONE)", "toolbar.button(NONE).stroke.width"),
+        Some("input") => ("input.field(NONE)", Own("input.field(NONE).stroke.width")),
+        Some("tab") => ("tab.tab(NONE)", SelectedTab),
+        Some("toolbar") => (
+            "toolbar.button(NONE)",
+            Own("toolbar.button(NONE).stroke.width"),
+        ),
         Some("segmented_control") => (
             "segmented_control.segment(NONE)",
-            "segmented_control.track(NONE).stroke.width",
+            Own("segmented_control.track(NONE).stroke.width"),
         ),
         _ => return None,
     })
@@ -1066,6 +1086,34 @@ fn with_line(sides: [Option<f32>; 4], width: Option<f32>) -> [Option<f32>; 4] {
     match width {
         Some(width) => convert::padding_with_line(sides, width),
         None => sides.map(|side| side.filter(|v| v.is_finite())),
+    }
+}
+
+/// The padding of `scope`'s padded part ([`padded_part`]) counted from its edge: a tab's from
+/// the inner edge of the selected tab's line, each side with that line's width on it (S §2,
+/// `TabWidget`: every tab keeps that line's room), any other part's from the outside of its own
+/// line ([`with_line`]).
+fn padded(c: &Combination, scope: Option<&str>) -> Result<[Option<f32>; 4], String> {
+    let (part, line) = padded_part(scope).ok_or("a padded part")?;
+    let sides = sides_at(c, part)?;
+    match line {
+        PaddedLine::Own(width) => Ok(with_line(sides, number_at(c, width)?)),
+        PaddedLine::SelectedTab => {
+            // the stroke as the theme states it, not as a tab bar draws it ([`styled_at`])
+            let styled = native_theme_showcase_support::values::ruled_style(
+                &c.resolved,
+                "tab",
+                "tab",
+                "SELECTED",
+            )?;
+            let Some((Styled::Part(selected), _)) = styled else {
+                return Err("no selected tab".to_owned());
+            };
+            Ok(convert::padding_with_lines(
+                sides,
+                convert::part_line_widths(&selected),
+            ))
+        }
     }
 }
 
@@ -1095,6 +1143,21 @@ fn list_row(c: &Combination) -> Result<Option<f32>, String> {
     } else {
         row.max(base.spacing.interact_size.y)
     }))
+}
+
+/// A tab's height from its label's line (`tab.label(NONE).line_height`) and the padding above
+/// and below it, each counted from the inner edge of the selected tab's line on its side
+/// (`style::roles::tab_height`, [`padded`]); `None` where the theme states no finite line or
+/// either side.
+fn tab_height(c: &Combination) -> Result<Option<f32>, String> {
+    let line = number_at(c, "tab.label(NONE).line_height")?.filter(|l| l.is_finite());
+    let sides = padded(c, Some("tab"))?;
+    Ok(match (line, sides) {
+        (Some(line), [Some(top), _, Some(bottom), _]) => {
+            Some(convert::clamp_length(line + top + bottom))
+        }
+        _ => None,
+    })
 }
 
 /// The expander's line width as its padding counts it: its container's where the frame is drawn
@@ -1873,6 +1936,23 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         (_, _, None, "visuals.handle_shape") => Some(Val::Handle(egui::style::HandleShape::Circle)),
         // §5.5, §5.9: the scroll handle reads `bg_fill`, never `fg_stroke`.
         (None, _, None, "spacing.scroll.foreground_color") => Some(Val::Bool(false)),
+        // kde-more.md K192: code is its text alone, no fill, line, corner or margin, in the
+        // text's own colour.
+        (None, _, None, "visuals.code.bg_color" | "visuals.code.stroke.color") => {
+            Some(Val::Color(Color32::TRANSPARENT))
+        }
+        (
+            None,
+            _,
+            None,
+            "visuals.code.stroke.width"
+            | "visuals.code.margin.left"
+            | "visuals.code.margin.right"
+            | "visuals.code.margin.top"
+            | "visuals.code.margin.bottom",
+        ) => Some(Val::F32(0.0)),
+        (None, _, None, "visuals.code.corner_radius") => Some(Val::Radius(CornerRadius::ZERO)),
+        (None, _, None, "visuals.code.text_color") => Some(Val::OptColor(None)),
         // §6.1: the expander's hover fill lies in the collapsing-header frame.
         (Some("expander"), _, None, "visuals.collapsing_header_frame") => Some(Val::Bool(true)),
         // ---- §6.5 D1: the scroll fields, from the vertical bar's groove and thumb widths and
@@ -2274,19 +2354,67 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 _ => None,
             }
         }
+        // ---- a tab's height from its label's line and the padding above and below it
+        // (`style::roles::tab_height`; kde-more.md K252): at least the least height, and the
+        // pair rule's vertical padding half a point less, floored, so the label fits in it ----
+        (Some("tab"), "normal", None, "spacing.interact_size.y") => {
+            let Val::F32(kept) = inherited else {
+                return Err("an f32 sink".to_owned());
+            };
+            let least = match number_at(c, "tab.tab(NONE).min_size[1]")? {
+                Some(h) if h.is_finite() => convert::clamp_length(h),
+                Some(_) => c.scheme.default_style().spacing.interact_size.y, // egui/src/memory/theme.rs:24-29
+                None => kept,
+            };
+            Some(Val::F32(match tab_height(c)? {
+                Some(h) => least.max(h),
+                None => least,
+            }))
+        }
+        (Some("tab"), "normal", None, "spacing.button_padding.y") => {
+            let y = convert::button_padding_outside(
+                inherited_style().spacing.button_padding,
+                padded(c, scope)?,
+            )
+            .y;
+            Some(Val::F32(if tab_height(c)?.is_some() {
+                (y - 0.5).floor().max(0.0)
+            } else {
+                y
+            }))
+        }
         (_, "normal", None, p @ ("spacing.button_padding.x" | "spacing.button_padding.y"))
             if padded_part(scope).is_some() =>
         {
-            let (part, width) = padded_part(scope).ok_or("a padded part")?;
             let padding = convert::button_padding_outside(
                 inherited_style().spacing.button_padding,
-                with_line(sides_at(c, part)?, number_at(c, width)?),
+                padded(c, scope)?,
             );
             Some(Val::F32(if p.ends_with(".x") {
                 padding.x
             } else {
                 padding.y
             }))
+        }
+        // ---- a field's own line box (`style::roles::field_line`; kde-more.md K253), over the
+        // row of the field's font; the body's where the field states none ----
+        (Some("input"), _, None, "spacing.extra_text_line_spacing") => {
+            let text = r.input.text(S::NONE);
+            let row = cell()
+                .ok_or("a scoped sink")?
+                .text_styles
+                .get(&egui::TextStyle::Body)
+                .and_then(|font| c.row_height_at(font.size));
+            match row {
+                Some(row) if text.stated.contains(native_theme::TextStated::LINE_HEIGHT) => {
+                    Some(Val::F32(if text.line_height.is_finite() {
+                        convert::clamp_length(text.line_height - row)
+                    } else {
+                        0.0
+                    }))
+                }
+                _ => None,
+            }
         }
         // ---- §6.15: the line spacing, from the row height the build measured ----
         // 0.8.3 (S §3.1): a body that states its line box gets it as it is

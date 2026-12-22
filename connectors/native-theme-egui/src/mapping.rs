@@ -1790,6 +1790,11 @@ pub fn input_frame(ui: &egui::Ui, id: egui::Id, r: &ResolvedTheme) -> Mapped<egu
 /// by corner or are concentric, which keep the scope's radius
 /// ([`radius_of`]).
 ///
+/// The `Role::Input` scope lays text at the single-line field's line
+/// (`input.text(NONE).line_height`, where the theme states one); call
+/// [`text_area_line`] in the text area's scope so that its lines are the text
+/// area's own.
+///
 /// Where `text_area.field(NONE)` states a line on some sides only, which no
 /// one `egui::Stroke` holds ([`edge_strokes_of`]), the frame strokes no side,
 /// as [`input_frame`]'s: its margin is [`text_area_margin`], each stated
@@ -1844,6 +1849,35 @@ pub fn text_area_frame(
         },
     );
     Ok((frame, notes))
+}
+
+/// Lay the rest of `ui` at the text area's line, `text_area.text(NONE).line_height`
+/// of `r` where the theme states one (kde-breeze's text line: Qt lays a
+/// `QPlainTextEdit`'s blocks at it, kde-more.md K174), in place of the
+/// single-line field's that a `Role::Input` scope lays text at
+/// ([`text_area_frame`]): `Spacing::extra_text_line_spacing` is that line less
+/// epaint's row of the font a `TextEdit` in `ui` is drawn in, floored at `0.0`
+/// (spec §6.15). Call it in the text area's scope, before the
+/// `TextEdit::multiline`. Where the theme states no such line, `ui` keeps the
+/// line its scope lays text at.
+///
+/// # Errors
+///
+/// [`Unmapped`] at `text_area.text(NONE).line_height` where the stated line
+/// is not finite; `ui` then keeps its scope's line.
+pub fn text_area_line(ui: &mut egui::Ui, r: &ResolvedTheme) -> Mapped<()> {
+    let text = r.text_area.text(WidgetState::NONE);
+    if !text.stated.contains(TextStated::LINE_HEIGHT) {
+        return Ok(());
+    }
+    if !text.line_height.is_finite() {
+        return Err(Unmapped("text_area.text(NONE).line_height"));
+    }
+    let font = egui::FontSelection::default().resolve(ui.style());
+    let row = ui.ctx().fonts_mut(|f| f.row_height(&font));
+    ui.spacing_mut().extra_text_line_spacing =
+        crate::style::base::line_spacing(text.line_height, 1.0, Some(row));
+    Ok(())
 }
 
 /// The arrow's colour [`expander_icon`] paints in,

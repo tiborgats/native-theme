@@ -11,6 +11,7 @@ use native_theme_egui::{
     NativeThemeUiExt as _, Note, Role, RoleVariant, Surface, ThemeAtlas, icons, menu_bar_modifier,
     role_modifier,
 };
+use native_theme_egui_widgets::tab::label_on_row;
 use native_theme_showcase_support::DIALOG_PADDING_PX;
 use native_theme_showcase_support::status::DrawnFamily;
 use native_theme_showcase_support::values::StatedFont;
@@ -46,14 +47,23 @@ pub(crate) struct Record {
     #[cfg(test)]
     pub container: bool,
     /// The instance's whole rectangle (`Response::rect`), where `rect` is the part its clip
-    /// leaves (`interact_rect`, egui 0.36.2 `src/ui.rs:926`): a cell cut short by its view's
-    /// edge has a whole rectangle past it.
+    /// leaves ([`visible_part`]): a cell cut short by its view's edge has a whole rectangle past
+    /// it.
     #[cfg(test)]
     pub whole: egui::Rect,
     /// `Response::contains_pointer` (`egui/src/response.rs:333`) when recorded.
     pub contains_pointer: bool,
     /// Whether Widget Info may show it: every instance but a layout box (`Registry::untarget`).
     pub target: bool,
+}
+
+/// The part of a widget its clip leaves, from `Response::interact_rect`, which egui takes as the
+/// clip's `Rect::intersect` with the widget's rectangle (egui 0.38.0 `src/ui.rs`, `Ui::interact`)
+/// and so leaves inside out, of a negative height or width, where the widget lies wholly outside
+/// its clip (a row scrolled out of view): there no part is left, a rectangle of no height or no
+/// width at the corner `interact_rect` starts from.
+pub(crate) fn visible_part(interact_rect: egui::Rect) -> egui::Rect {
+    egui::Rect::from_min_max(interact_rect.min, interact_rect.min.max(interact_rect.max))
 }
 
 /// The instance Widget Info shows.
@@ -156,7 +166,7 @@ impl Registry {
         }
         self.records.push(Record {
             id: response.id,
-            rect: response.interact_rect,
+            rect: visible_part(response.interact_rect),
             layer: response.layer_id,
             info,
             #[cfg(test)]
@@ -469,21 +479,59 @@ pub(crate) fn scoped(
     kind: &'static str,
     add: impl FnOnce(&mut egui::Ui) -> egui::Response,
 ) -> egui::Response {
+    // in a wrapping row, wrapped before by the box the scope takes ([`in_row`]), a button's
+    // margin round its frame with it
     let wrap = ui.next_auto_id().with("showcase wrap");
-    wrap_before(ui, wrap);
-    let response = ui
-        .native_scope(role, variant, |ui| {
+    let shown = in_row(ui, wrap, |ui| {
+        ui.native_scope(role, variant, |ui| {
             grow_rows(ui, role);
             add(ui)
         })
-        .inner;
-    remember_width(ui, wrap, response.rect);
+    });
+    let response = shown.inner;
     reg.record(
         &response,
         info(kind, vec![Seam::Role(role, variant)]),
         false,
     );
     response
+}
+
+/// `add`, an item added through a scope of its own, laid at the cursor: in a wrapping row
+/// (`Ui::horizontal_wrapped`, or right to left with `main_wrap`), after [`wrap_before`] for the
+/// key `id`, in the row's whole width from the cursor, mirrored right to left, the room
+/// `Ui::available_size` gives there (`egui/src/layout.rs`, `Layout::available_size`) and egui's
+/// own button measures its label in, so a label is wrapped to the row, never to what the line
+/// leaves; then allocated in the row. Its width is kept for the next pass ([`remember_width`]),
+/// and a pass that finds it another width than the last one is discarded, so the pass shown
+/// wraps by the width it takes, as the widgets crate lays its own scopes. Elsewhere `add` alone.
+pub(crate) fn in_row<R>(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    add: impl FnOnce(&mut egui::Ui) -> egui::InnerResponse<R>,
+) -> egui::InnerResponse<R> {
+    let layout = *ui.layout();
+    if !layout.main_wrap || !layout.is_horizontal() {
+        return add(ui);
+    }
+    wrap_before(ui, id);
+    let row = ui.max_rect().width();
+    let mut rect = ui.available_rect_before_wrap();
+    if layout.main_dir == egui::Direction::RightToLeft {
+        rect.min.x = rect.max.x - row;
+    } else {
+        rect.max.x = rect.min.x + row;
+    }
+    let shown = ui
+        .scope_builder(egui::UiBuilder::new().max_rect(rect), add)
+        .inner;
+    let width = shown.response.rect.width();
+    if ui.ctx().data(|d| d.get_temp::<f32>(id)) != Some(width) {
+        remember_width(ui, id, shown.response.rect);
+        ui.ctx()
+            .request_discard("a showcase item is wrapped in a row by its width");
+    }
+    shown
 }
 
 /// In a wrapping row (`Ui::horizontal_wrapped`, or right to left with `main_wrap`), starts a new
@@ -503,13 +551,16 @@ pub(crate) fn wrap_before(ui: &mut egui::Ui, id: egui::Id) {
         return;
     };
     let room = ui.max_rect();
+    // what the widgets crate's own wrap lets a box overrun, half a physical pixel
+    // (`native_theme_egui_widgets`' `scope::wrap_before`), so the two decide alike
+    let slack = 0.5 / ui.pixels_per_point();
     // from right to left a line grows from the room's right edge
     let (begun, past) = if layout.main_dir == egui::Direction::RightToLeft {
         let at = ui.cursor().right();
-        (at < room.right() - 0.5, at - width < room.left() - 1e-3)
+        (at < room.right() - 0.5, at - width < room.left() - slack)
     } else {
         let at = ui.cursor().left();
-        (at > room.left() + 0.5, at + width > room.right() + 1e-3)
+        (at > room.left() + 0.5, at + width > room.right() + slack)
     };
     if begun && past {
         // A new line `item_spacing.y` under this one and as tall, inside the row's room: `end_row`
@@ -2103,6 +2154,8 @@ pub(crate) fn metric(
 /// while pressed is the scope's: in a «toolbar» scope the connector writes
 /// `toolbar.button(HOVER)` and `toolbar.button(PRESSED)`'s stroke where a rule states it, and
 /// leaves the scope's own hovered and pressed button's where none does (0.8.0 spec §10, rule 0).
+/// A toolbar's buttons, inside `native_theme_egui_widgets::button::in_tool_margin`, are padded
+/// alike but keep the height it leaves them ([`toolbar_button`]).
 pub(crate) fn tool_button(ui: &mut egui::Ui) {
     ghost(ui);
     ui.spacing_mut().interact_size.y = 0.0;
@@ -2137,14 +2190,18 @@ pub(crate) fn tool_separator(ui: &mut egui::Ui, items: egui::Rangef) -> egui::Re
     response
 }
 
-/// Make the rest of `ui`, a «toolbar» scope, a toolbar button's: a tool button
-/// ([`tool_button`]) filled at rest in `toolbar.button(NONE).fill` where the installed 0.8.0
+/// Make the rest of `ui`, a «toolbar» scope inside
+/// `native_theme_egui_widgets::button::in_tool_margin`, a toolbar button's: Ghost ([`ghost`]),
+/// as tall as `in_tool_margin` left the row (its `interact_size.y`: the row less
+/// `toolbar.button(NONE).margin` where the theme states one, else none, so the button is its
+/// content and padding, centred in the bar, as gpui's tool bar lays it), padded as a tool button
+/// ([`tool_button`]), filled at rest in `toolbar.button(NONE).fill` where the installed 0.8.0
 /// theme `r` states it ([`drawn_fill`]), as the connector's toolbar cell fills the scope's resting
-/// entry, and Ghost, transparent, where it states none. Returns whether it is filled at rest, so
+/// entry, and transparent where it states none. Returns whether it is filled at rest, so
 /// that a `Button::frame_when_inactive(false)` is framed at rest there. Its corners are the
 /// scope's, `toolbar.button(NONE).corners` where stated.
 pub(crate) fn toolbar_button(ui: &mut egui::Ui, r: Option<&native_theme::ResolvedTheme>) -> bool {
-    tool_button(ui);
+    ghost(ui);
     let rest = r.and_then(|r| drawn_fill(&r.toolbar.button(native_theme::WidgetState::NONE)));
     if let Some(fill) = rest {
         ui.visuals_mut().widgets.inactive.weak_bg_fill = fill;
@@ -2152,9 +2209,11 @@ pub(crate) fn toolbar_button(ui: &mut egui::Ui, r: Option<&native_theme::Resolve
     rest.is_some()
 }
 
-/// Make the rest of `ui`, a «toolbar» scope in `RoleVariant::Disabled`, a disabled toolbar
-/// button's: a tool button ([`tool_button`]) that keeps the fill the connector's Disabled
-/// toolbar cell gives the scope's resting entry, which egui draws a disabled button in,
+/// Make the rest of `ui`, a «toolbar» scope in `RoleVariant::Disabled` inside
+/// `native_theme_egui_widgets::button::in_tool_margin`, a disabled toolbar button's: Ghost
+/// ([`ghost`]), as tall as `in_tool_margin` left the row ([`toolbar_button`]), padded as a tool
+/// button ([`tool_button`]), that keeps the fill the connector's Disabled toolbar cell gives the
+/// scope's resting entry, which egui draws a disabled button in,
 /// `toolbar.button(DISABLED).fill` where a rule states it for the state, else the Normal cell's
 /// `toolbar.button(NONE).fill`, wherever the installed 0.8.0 theme `r` states a fill for
 /// `DISABLED` ([`drawn_fill`]), and Ghost, transparent, where it states none. Returns whether it
@@ -2166,7 +2225,7 @@ pub(crate) fn disabled_toolbar_button(
     r: Option<&native_theme::ResolvedTheme>,
 ) -> bool {
     let cell = ui.visuals().widgets.inactive.weak_bg_fill;
-    tool_button(ui);
+    ghost(ui);
     let filled = r
         .and_then(|r| drawn_fill(&r.toolbar.button(native_theme::WidgetState::DISABLED)))
         .is_some();
@@ -2617,12 +2676,44 @@ fn lay_tab_fill(ui: &mut egui::Ui, fades: &native_theme_egui::FlagFades) {
     }
 }
 
+/// The text line of a label in `style` of the 0.8.0 theme `r`, the height of the box Qt finds
+/// for its text (`QTextLine::height()`, kde-more.md K173, K252): the body's line where the body
+/// states one and `style` is the body's size; `None` otherwise. Not `style`'s own
+/// `line_height`, which a widget states for its size rule (a tab's is the font height, K182).
+pub(crate) fn text_line(
+    r: &native_theme::ResolvedTheme,
+    style: &native_theme::TextStyle,
+) -> Option<f32> {
+    let body = &r.typography.body;
+    (body.stated.contains(native_theme::TextStated::LINE_HEIGHT) && style.size_px == body.size_px)
+        .then_some(body.line_height)
+}
+
+/// A label's text box in the tab `tab`, as Breeze finds it (kde-more.md K252): `size`, the
+/// label's advance by its text line, centred in the tab, each edge moved outward to a whole
+/// logical pixel counted from the tab's top left corner, which is taken on the device pixel
+/// egui paints it from at `pixels_per_point`.
+pub(crate) fn text_box(tab: egui::Rect, size: egui::Vec2, pixels_per_point: f32) -> egui::Rect {
+    let ppp = pixels_per_point;
+    let device = |v: f32| (v * ppp + 0.5).floor() / ppp;
+    let origin = egui::pos2(device(tab.left()), device(tab.top()));
+    let text = egui::Rect::from_center_size(tab.center(), size);
+    egui::Rect::from_min_max(
+        egui::pos2(
+            origin.x + (text.min.x - tab.min.x).floor(),
+            origin.y + (text.min.y - tab.min.y).floor(),
+        ),
+        egui::pos2(
+            origin.x + (text.max.x - tab.min.x).ceil(),
+            origin.y + (text.max.y - tab.min.y).ceil(),
+        ),
+    )
+}
+
 /// A tab's focus line ([`TabLook::focus`]) under its label, its colour by the tab's `fades`
-/// ([`tab_fades`]), laid out as egui's `Button` lays it: the label's advance by its line box,
-/// centred in the tab inside its padding (the tab scope's `button_padding`, which the connector
-/// writes from `tab.tab`'s), each edge moved outward to a whole logical pixel
-/// (`FocusKind::Underline`), the line's device rectangle
-/// `native_theme_egui::focus_underline_rect`'s.
+/// ([`tab_fades`]): under the label's text box in the tab ([`text_box`]), the label's advance
+/// by its text line ([`text_line`], else the line egui lays it in), the line's device rectangle
+/// `native_theme_egui::focus_underline_rect`'s (`FocusKind::Underline`).
 fn tab_focus_line(
     ui: &egui::Ui,
     look: &TabLook,
@@ -2655,9 +2746,15 @@ fn tab_focus_line(
         f32::INFINITY,
         egui::TextStyle::Button,
     );
-    let room = tab.rect.shrink2(ui.spacing().button_padding);
-    let text = egui::Rect::from_center_size(room.center(), galley.size());
-    let text = egui::Rect::from_min_max(text.min.floor(), text.max.ceil());
+    let size = galley.size();
+    let line_box = value(ui, |r| text_line(r, &r.tab.label(S::NONE)))
+        .flatten()
+        .unwrap_or(size.y);
+    let text = text_box(
+        tab.rect,
+        egui::vec2(size.x, line_box),
+        ui.pixels_per_point(),
+    );
     if let Some(rect) =
         native_theme_egui::focus_underline_rect(text, &line, tab.rect, ui.pixels_per_point())
     {
@@ -2712,6 +2809,23 @@ fn open_to_page(r: &native_theme::ResolvedTheme) -> bool {
             sides.bottom.width == 0.0 || matches!(sides.bottom.paint, native_theme::Paint::None)
         }
         _ => false,
+    }
+}
+
+/// An unselected tab's corners: `top`'s on the side where the tab ends the bar, square where it
+/// meets another tab, as Breeze joins its tabs into one bar round only at its outer ends
+/// (compare-egui-2's report, row 8, from Breeze's own picture). `ends` says whether the tab is
+/// the first and the last of the bar in its order, which `rtl` lays from the right.
+pub(crate) fn outer_ends(
+    top: egui::CornerRadius,
+    (first, last): (bool, bool),
+    rtl: bool,
+) -> egui::CornerRadius {
+    let (left, right) = if rtl { (last, first) } else { (first, last) };
+    egui::CornerRadius {
+        nw: if left { top.nw } else { 0 },
+        ne: if right { top.ne } else { 0 },
+        ..top
     }
 }
 
@@ -3032,16 +3146,20 @@ fn step_tab(ui: &egui::Ui, tab: &egui::Response, index: usize) -> Option<usize> 
 /// the cell's `tab.tab(NONE).fill`, `tab.tab(SELECTED).fill` and `tab.label(SELECTED).color`,
 /// `tab.tab(HOVER).fill` (in place of the idle fill, over the strip) and
 /// `tab.label(HOVER).color`, `tab.tab(NONE).min_size[1]`, the tab's padding and font
-/// (`tab.tab(<state>)`, `tab.label(<state>)`) — at least `look`'s least width wide
-/// ([`TabLook::min_width`]), which egui's `Button` never reads from the style (connector spec
-/// §5.3, T18(a)), on a strip in `tab.bar(NONE).fill`, the tabs the scope's `item_spacing.x`
+/// (`tab.tab(<state>)`, `tab.label(<state>)`), as high as the scope lays a tab where the theme
+/// states its label's line and padding (kde-more.md K252) — at least the larger of the tab's
+/// least width and its label's natural width in its padding wide
+/// (`native_theme_egui_widgets::tab::least_width`, kde-more.md K257; [`TabLook::min_width`]
+/// without a 0.8.0 theme), which egui's `Button` never reads from the style (connector spec
+/// §5.3, T18(a)), its label at that natural width (`native_theme_egui_widgets::tab::label`),
+/// on a strip in `tab.bar(NONE).fill`, the tabs the scope's `item_spacing.x`
 /// apart (`tab.item_gap` where stated). `tab.tab(SELECTED).stroke` is the selected tab's (docs/platform-facts.md §2.11: KDE
 /// strokes the selected tab only, an unselected one with no pen; WinUI's selected tab alone has
 /// a border), so an unselected tab's stroke is set per call to the scope's width in no colour,
 /// which keeps every tab the size its padding gives; and a tab is rounded on its two top corners
 /// only, as both platforms that state a tab radius round it (Breeze `CornersTop`, WinUI
 /// `TopCornerRadiusFilterConverter`, §2.11), the model's one `tab.tab(SELECTED).corners` on
-/// each. The selected tab carries the line the theme states for it ([`tab_indicator`]); the
+/// each, an unselected tab only at the bar's outer ends ([`outer_ends`]). The selected tab carries the line the theme states for it ([`tab_indicator`]); the
 /// theme states no line under the row, so none is drawn there. Where the theme states
 /// `tab.active_outward_corner_radius` ([`TabLook::flare`]), the selected tab's bottom corners
 /// curve out into the bar, WinUI 3's folder tabs ([`tab_flares`]): its bottom edge is covered and
@@ -3124,14 +3242,26 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                         } else {
                             egui::Sense::click()
                         };
-                        let button = egui::Button::new((look.label)(ui, label))
+                        let corners = if selected {
+                            top
+                        } else {
+                            let last = index.checked_add(1) == Some(bar.tabs.len());
+                            let ends = (index == 0, last);
+                            outer_ends(top, ends, ui.layout().prefer_right_to_left())
+                        };
+                        let words = (look.label)(ui, label);
+                        // its label's natural width in the tab's padding, at least the tab's
+                        // least width (kde-more.md K257)
+                        let least = native_theme_egui_widgets::tab::least_width(ui, words.clone());
+                        let words = native_theme_egui_widgets::tab::label(ui, words);
+                        let button = egui::Button::new(words)
                             .sense(sense)
                             .selected(selected)
                             .min_size(egui::Vec2 {
-                                x: min_width,
+                                x: least.unwrap_or(min_width),
                                 ..egui::Vec2::ZERO
                             })
-                            .corner_radius(top);
+                            .corner_radius(corners);
                         let fades = tab_fades(ui, (ui.next_auto_id(), among), selected);
                         let over = off
                             && ui
@@ -3142,43 +3272,46 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                         if over {
                             lay_disabled_tabs(ui, native_theme::WidgetState::HOVER);
                         }
+                        // the label on Qt's baseline row (kde-more.md K259)
                         let r = tab.add(reg, ui, bar.tab_kind, |ui| {
-                            if selected && look.open {
-                                // egui's frame in no pen, at the state's width, so the tab
-                                // keeps its size; the outline open at the bottom over it
+                            label_on_row(ui, selected, |ui: &mut egui::Ui| {
+                                if selected && look.open {
+                                    // egui's frame in no pen, at the state's width, so the tab
+                                    // keeps its size; the outline open at the bottom over it
+                                    let kept = ui.visuals().widgets.clone();
+                                    let w = &mut ui.visuals_mut().widgets;
+                                    for state in [&mut w.inactive, &mut w.hovered, &mut w.active] {
+                                        state.bg_stroke.color = egui::Color32::TRANSPARENT;
+                                    }
+                                    let response = ui.add(button);
+                                    ui.visuals_mut().widgets = kept;
+                                    let stroke = ui.style().interact_selectable(&response, true);
+                                    open_outline(ui, response.rect, stroke.bg_stroke, top);
+                                    return response;
+                                }
+                                if selected {
+                                    return ui.add(button);
+                                }
+                                // An unselected tab's outline in no pen, each state's at its own
+                                // width: egui's frame takes each state's width out of its inner
+                                // margin (`Frame::apply_stroke_and_expansion_without_layout_shift`,
+                                // egui 0.38.0 `containers/frame.rs`, called by
+                                // `theme/default_style.rs`, `StyleProvider<ButtonStyle>`), which
+                                // `Button::stroke` does not put back (`widgets/button.rs`,
+                                // `Button::atom_ui`, `Frame::stroke` alone), so one pen for every
+                                // state would size the tab by the state's width.
                                 let kept = ui.visuals().widgets.clone();
                                 let w = &mut ui.visuals_mut().widgets;
                                 for state in [&mut w.inactive, &mut w.hovered, &mut w.active] {
                                     state.bg_stroke.color = egui::Color32::TRANSPARENT;
                                 }
+                                if let Some(fades) = fades.as_ref().filter(|f| f.is_drawn()) {
+                                    lay_tab_fill(ui, fades);
+                                }
                                 let response = ui.add(button);
                                 ui.visuals_mut().widgets = kept;
-                                let stroke = ui.style().interact_selectable(&response, true);
-                                open_outline(ui, response.rect, stroke.bg_stroke, top);
-                                return response;
-                            }
-                            if selected {
-                                return ui.add(button);
-                            }
-                            // An unselected tab's outline in no pen, each state's at its own
-                            // width: egui's frame takes each state's width out of its inner
-                            // margin (`Frame::apply_stroke_and_expansion_without_layout_shift`,
-                            // egui 0.38.0 `containers/frame.rs`, called by
-                            // `theme/default_style.rs`, `StyleProvider<ButtonStyle>`), which
-                            // `Button::stroke` does not put back (`widgets/button.rs`,
-                            // `Button::atom_ui`, `Frame::stroke` alone), so one pen for every
-                            // state would size the tab by the state's width.
-                            let kept = ui.visuals().widgets.clone();
-                            let w = &mut ui.visuals_mut().widgets;
-                            for state in [&mut w.inactive, &mut w.hovered, &mut w.active] {
-                                state.bg_stroke.color = egui::Color32::TRANSPARENT;
-                            }
-                            if let Some(fades) = fades.as_ref().filter(|f| f.is_drawn()) {
-                                lay_tab_fill(ui, fades);
-                            }
-                            let response = ui.add(button);
-                            ui.visuals_mut().widgets = kept;
-                            response
+                                response
+                            })
                         });
                         if let Some(rest) = rest {
                             *ui.visuals_mut() = rest;

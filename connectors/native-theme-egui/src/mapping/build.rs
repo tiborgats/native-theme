@@ -903,6 +903,7 @@ fn combo_box_list(r: &ResolvedTheme, notes: &mut Vec<Note>) -> ComboBoxListCell 
         frame,
         hovered,
         pressed,
+        selection_text: state_text_color(&cb.item_label(S::SELECTED)),
         padding,
         max_rows: cb.max_rows,
     }
@@ -1196,6 +1197,12 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                 ],
             ),
             size: size(&i.text(S::NONE), "input.text(NONE).size_px"),
+            line: {
+                let text = i.text(S::NONE);
+                text.stated
+                    .contains(TextStated::LINE_HEIGHT)
+                    .then_some((text.line_height, "input.text(NONE).line_height"))
+            },
             disabled_opacity: opacity_at(i.disabled_opacity, "input.disabled_opacity"),
         },
         checkbox: CheckboxCell {
@@ -1322,7 +1329,7 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                 ],
                 notes,
             ),
-            rest_line: stroke_width_of(&tab),
+            selected_line: crate::convert::part_line_widths(&tb.tab(S::SELECTED)),
             state_border: [
                 state_line(&tb.tab(S::HOVER), "tab.tab(HOVER).stroke.width", notes),
                 state_line(&tb.tab(S::PRESSED), "tab.tab(PRESSED).stroke.width", notes),
@@ -1342,6 +1349,13 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                 ],
             ),
             size: size(&tb.label(S::NONE), "tab.label(NONE).size_px"),
+            line: {
+                let label = tb.label(S::NONE);
+                label
+                    .stated
+                    .contains(TextStated::LINE_HEIGHT)
+                    .then_some((label.line_height, "tab.label(NONE).line_height"))
+            },
         },
         sidebar: SidebarCell {
             panel: PanelCell {

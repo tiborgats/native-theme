@@ -52,8 +52,16 @@
 //!   both sides and draws a menu-bar title from the pointer alone.
 //! * [`group_box::group_box`]: a frame round related controls in the theme's group box, its title
 //!   inside it where the theme lays it; egui's `Ui::group` is a frame with no title.
+//! * [`sidebar::Sidebar`]: a side bar's rows in the theme's look of each state, one Tab stop;
+//!   egui's `selectable_label` is a button as wide as its text.
 //! * [`spin_box::SpinBox`]: a number in the theme's field with an arrow up and one down; egui's
 //!   `DragValue` is a number dragged in a button.
+//! * [`tab::label_on_row`]: a tab's label with its baseline on the pixel row the theme's
+//!   `tab.label` stands on; egui centres a button's text line, not the font's ascent and
+//!   descent. [`tab::least_width`]: a text-only tab's least width, its label's natural width as
+//!   Qt sizes it in the tab's padding; egui's `Button` reads no least width from the style.
+//!   [`tab::label`]: its label at that natural width, where egui lays some texts a fraction of a
+//!   pixel wider.
 //! * `table::Table` (feature `tables`): egui_extras' table in the list's frame, with the
 //!   theme's titles, sort arrow, stripes and row highlights; egui_extras paints its rows'
 //!   fills in one look and its header in none of its states.
@@ -83,7 +91,8 @@
 //! [`progress_bar::ProgressBar`] as `egui::ProgressBar`, [`dialog::Dialog`] as `egui::Modal`
 //! with its title and buttons as egui's own,
 //! [`expander::Expander`] as `egui::CollapsingHeader`, [`group_box::group_box`] as `Ui::group`
-//! with its title as a label, [`spin_box::SpinBox`] as `egui::DragValue`, the [`menu`] rows as
+//! with its title as a label, [`spin_box::SpinBox`] as `egui::DragValue`, the
+//! [`sidebar::Sidebar`]'s rows as selectable `egui::Button`s, the [`menu`] rows as
 //! egui's own
 //! `Button`, `Checkbox`, `RadioButton`, `SubMenuButton`, `MenuButton` and `Ui::separator`.
 //!
@@ -180,10 +189,12 @@ pub mod parts;
 pub mod progress_bar;
 pub mod radio_button;
 pub mod segmented_control;
+pub mod sidebar; // Tier P: `Sidebar`, `SidebarItem`
 pub mod slider;
 pub mod spin_box; // Tier C: `SpinBox`
 pub mod spinner;
 pub mod switch;
+pub mod tab; // Tier W: `label_on_row`, `least_width`, `label`
 #[cfg(feature = "tables")]
 pub mod table;
 
@@ -228,7 +239,11 @@ pub use native_theme_egui as connector;
 /// `transition`, or one of its `fades`, whose timing draws no curve is noted, and a part's
 /// `fades` that name a property other than its fill and line: there the look changes at once. A
 /// `group_box.title_align` this version does not know is noted: [`group_box::group_box`] then
-/// lays the title at the leading side. Empty where every
+/// lays the title at the leading side. A [`sidebar::Sidebar`]'s row fill of gradients alone is
+/// noted, the row then unfilled, and a length of its rows stated as no finite length, where its
+/// rows are egui's own selectable buttons. A side of `toolbar.button(NONE).margin` stated as no
+/// length egui's whole-point margin holds is noted: a tool button ([`button::ButtonKind::Tool`],
+/// [`button::in_tool_margin`]) then has no margin. Empty where every
 /// value they read is mapped. The switch's state glyphs are
 /// [`switch::Switch::glyphs_unmapped`]'s.
 #[must_use]
@@ -248,6 +263,7 @@ pub fn fills_unmapped(r: &connector::native_theme::ResolvedTheme) -> Vec<connect
     motion::noted(r, &mut unmapped);
     group_box::noted(r, &mut unmapped);
     spin_box::noted(r, &mut unmapped);
+    sidebar::noted(r, &mut unmapped);
     #[cfg(feature = "datepicker")]
     date_picker::noted(r, &mut unmapped);
     unmapped

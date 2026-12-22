@@ -103,8 +103,12 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 316, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 968, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 360, "the homes of the 0.8.0 model alone");
+    assert_eq!(
+        homes.len(),
+        1012,
+        "HOMES and MODEL_ONLY name each home once"
+    );
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -383,15 +387,12 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 
 /// §5.7: the verdicts per group of homes (`mapping_doc::GROUPS`, by the home's first segment),
 /// as the rows held them when they were re-keyed from the 0.7.2 leaves to the 0.8.0 homes, with
-/// the 306 rows of [`MODEL_ONLY`] (Foundation 1 DIRECT, 8 DERIVED and 8 UNMAPPABLE, Surfaces 12 SCOPED,
-/// 1 DERIVED and 50 UNMAPPABLE, Buttons 3 DIRECT, 71 SCOPED and 27 UNMAPPABLE, Inputs 32 SCOPED, 6
-/// DERIVED and 10 UNMAPPABLE, Indicators 4 SCOPED, 11 DERIVED
-/// and 33 UNMAPPABLE, Chrome 26 SCOPED and 3 UNMAPPABLE), the homes the 0.8.0 build reads not
-/// UNMAPPABLE (the text area's, the
-/// size bounds, the other coincidence rows, the menu bar's fill, the open combo box's outline
+/// the rows of [`MODEL_ONLY`], the homes the 0.8.0 build reads not UNMAPPABLE (the text area's,
+/// the size bounds, the other coincidence rows, the menu bar's fill, the open combo box's outline
 /// width and the hovered open combo box's fill and outline colour, egui-limited), and the
-/// sub-tags (158 widgets-crate, 97 egui-limited, 2 source-void, no source-side gap; the
-/// twenty widget text families DERIVED since the atlas draws each in a face of its own, E2,
+/// sub-tags, each count as the assertions below and `mapping.md`'s totals hold it (no
+/// source-side gap; the twenty widget text families DERIVED since the atlas draws each in a face
+/// of its own, E2,
 /// the text area's egui-limited as its sizes are; the
 /// expander's shadows widgets-crate since the widget casts them, M5 B8; the ten widget parts'
 /// shadows egui-limited, as egui's widgets cast none; the card's, the three panel parts' and the
@@ -424,11 +425,11 @@ fn verdict_totals_match_the_specification() {
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
         [20, 3, 51, 19],
-        [8, 73, 47, 60],
-        [17, 136, 46, 76],
-        [3, 78, 45, 38],
-        [5, 20, 27, 56],
-        [0, 85, 38, 17],
+        [8, 73, 47, 61],
+        [17, 136, 46, 80],
+        [3, 79, 47, 42],
+        [5, 20, 27, 64],
+        [0, 84, 39, 41],
     ];
     assert_eq!(expected.len(), GROUPS.len());
     for ((title, _), (group, want)) in GROUPS.iter().zip(expected.iter().enumerate()) {
@@ -440,8 +441,8 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(165));
-    assert_eq!(tags.get("egui-limited").copied(), Some(99));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(205));
+    assert_eq!(tags.get("egui-limited").copied(), Some(100));
     assert_eq!(
         tags.get("source-void").copied(),
         Some(2),
@@ -1444,7 +1445,17 @@ const HOMES: &[&str] = &[
 /// disabled view, a short header, a submenu, an Enter in an open list, a row's image and a tool
 /// bar's groups take, unmappable, read by the companion crate and the showcase; and the resting
 /// tab's line, whose width a tab's padding counts and whose colour egui cannot draw apart from
-/// the selected tab's. Each row has no `leaf` and notes why.
+/// the selected tab's; and the eighteen of a side bar's rows (the 0.8.3 spec's E22, K167): their
+/// margin, padding, least height and corners at rest, the hovered outline, the selected fill
+/// without the focus, the icon's size, inset and room, the gap to the text and between rows,
+/// unmappable widgets-crate, egui having no such rows; and the six of the lines round a slider's
+/// rail and its value (kde.md B1, B2) and the two of a progress bar's fill's own line (B3),
+/// unmappable widgets-crate, egui's Slider and ProgressBar drawing none; and the four of a tool
+/// button's margin (kde-more.md K149) and the four of a drop-down's round its frame (K250, K254),
+/// unmappable widgets-crate, egui's button and drop-down having none; and whether a dialog's
+/// header and footer count from the panel's outer edge (K255) and the room a text-only tool
+/// button keeps beside its label (K258), unmappable widgets-crate. Each
+/// row has no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
     "button.body(DISABLED).stroke.width",
@@ -1604,6 +1615,7 @@ const MODEL_ONLY: &[&str] = &[
     "toolbar.button_label(DISABLED).color",
     "toolbar.button_label(HOVER).color",
     "toolbar.button_label(PRESSED).color",
+    "toolbar.button_label_spaces",
     "toolbar.button_takes_focus",
     "toolbar.separator(NONE).fill",
     "expander.container(NONE).fill",
@@ -1639,6 +1651,7 @@ const MODEL_ONLY: &[&str] = &[
     "combo_box.item(HOVER|PRESSED).fill",
     "combo_box.item(HOVER|PRESSED).stroke.color",
     "combo_box.item(HOVER|PRESSED).stroke.width",
+    "combo_box.item_label(SELECTED).color",
     "combo_box.list(NONE).corners",
     "combo_box.list(NONE).fill",
     "combo_box.list(NONE).padding.bottom",
@@ -1749,6 +1762,7 @@ const MODEL_ONLY: &[&str] = &[
     "dialog.entrance_transition",
     "dialog.exit_transition",
     "dialog.footer_padding",
+    "dialog.header_footer_from_outer_edge",
     "dialog.header_padding",
     "dialog.width_from_content",
     "dialog.window_margin",
@@ -1773,7 +1787,58 @@ const MODEL_ONLY: &[&str] = &[
     "caret.width",
     "typography.composition_underline",
     "typography.rendering.hinting",
-    // a tab's size from its resting line (K182), and the line's colour
+    // the resting tab's line and its colour (a tab's size counts the selected tab's line, S §2)
     "tab.tab(NONE).stroke.color",
     "tab.tab(NONE).stroke.width",
+    // E22: the side bar's rows (K167)
+    "sidebar.icon_inset",
+    "sidebar.icon_room",
+    "sidebar.icon_text_gap",
+    "sidebar.item(HOVER).stroke.color",
+    "sidebar.item(HOVER).stroke.width",
+    "sidebar.item(NONE).corners",
+    "sidebar.item(NONE).margin.bottom",
+    "sidebar.item(NONE).margin.left",
+    "sidebar.item(NONE).margin.right",
+    "sidebar.item(NONE).margin.top",
+    "sidebar.item(NONE).min_size[1]",
+    "sidebar.item(NONE).padding.bottom",
+    "sidebar.item(NONE).padding.left",
+    "sidebar.item(NONE).padding.right",
+    "sidebar.item(NONE).padding.top",
+    "sidebar.item(SELECTED|UNFOCUSED_VIEW).fill",
+    "sidebar.item_gap",
+    "sidebar.item_icon(NONE).size",
+    // the lines round a slider's rail and its value (kde.md B1, B2; kde-more.md K215), and a
+    // progress bar's fill's own (B3)
+    "progress_bar.fill(NONE).stroke.color",
+    "progress_bar.fill(NONE).stroke.width",
+    "slider.active_track(DISABLED).stroke.color",
+    "slider.active_track(NONE).stroke.color",
+    "slider.active_track(NONE).stroke.width",
+    "slider.track(DISABLED).stroke.color",
+    "slider.track(NONE).stroke.color",
+    "slider.track(NONE).stroke.width",
+    // a drop-down's margin round its frame (kde-more.md K250, K254)
+    "combo_box.field(NONE).margin.bottom",
+    "combo_box.field(NONE).margin.left",
+    "combo_box.field(NONE).margin.right",
+    "combo_box.field(NONE).margin.top",
+    // a push button's margin round its frame, inside its box (kde-more.md K180, K261, K262)
+    "button.body(NONE).margin.bottom",
+    "button.body(NONE).margin.left",
+    "button.body(NONE).margin.right",
+    "button.body(NONE).margin.top",
+    // a tool button's margin round its box (kde-more.md K149)
+    "toolbar.button(NONE).margin.bottom",
+    "toolbar.button(NONE).margin.left",
+    "toolbar.button(NONE).margin.right",
+    "toolbar.button(NONE).margin.top",
+    // a field's own line box, the font height Qt lays its text at (kde-more.md K174, K253)
+    "input.text(NONE).line_height",
+    // a text area's own line box, the text line Qt lays its blocks at (kde-more.md K174)
+    "text_area.text(NONE).line_height",
+    // a tab label's own line box, which with its padding gives the tab's height (kde-more.md
+    // K182, K252)
+    "tab.label(NONE).line_height",
 ];

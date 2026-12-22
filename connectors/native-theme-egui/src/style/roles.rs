@@ -4,7 +4,8 @@ use egui::style::Widgets;
 use egui::{FontFamily, FontId, TextStyle};
 
 use super::base::{
-    Read, Sides, button_padding_of, length, margin_of, opacity, radius, sanitised_size, stroke,
+    Read, Sides, button_padding_of, button_padding_of_lines, length, line_spacing, margin_of,
+    opacity, radius, sanitised_size, stroke,
 };
 use super::cells::{CellSource, CheckboxCell, ComboBoxListCell, Outline, PanelEdge, RowLook, Text};
 use super::frames::SurfaceSource;
@@ -14,7 +15,9 @@ use super::states::{
     TextSource, Unstated, state_borders, write_states_with,
 };
 use super::variants::mark_widths;
-use crate::convert::{Rgba, button_padding_outside, clamp_length, padding_with_line, to_color32};
+use crate::convert::{
+    Rgba, button_padding_outside, clamp_length, padding_with_line, padding_with_lines, to_color32,
+};
 use crate::fonts::FontFamilies;
 use crate::{Note, Role};
 
@@ -631,7 +634,32 @@ fn input_role(
     set_selection(s, i.selection, i.selection_text);
     s.spacing.button_padding = padding_of(&i.padding, &i.outline, own, notes);
     slot_size(s, TextStyle::Body, i.size, own, cx, notes);
+    field_line(s, i.line, cx, notes);
     set_opacity(s, i.disabled_opacity, own, notes);
+}
+
+/// The field's own line box where the theme states one (`input.text(NONE).line_height`), in
+/// place of the body's: Qt lays a `QLineEdit`'s and a `QSpinBox`'s text at the font height, not
+/// the text line (kde-more.md K174, K253), so its height follows the field's line. Written as the
+/// base writes the body's (§6.15), the line less epaint's row of the cell's Body font, floored at
+/// `0.0`; a stated line that is not finite writes `0.0`, as the base style does for the body's,
+/// and is noted (`Note::ValueSanitised`). The body's spacing stays where the theme states no
+/// field line or no row is measured.
+fn field_line(s: &mut egui::Style, line: Read<f32>, cx: &Cx<'_>, notes: &mut Vec<Note>) {
+    let (Some((line, path)), Some(defs)) = (line, cx.defs) else {
+        return;
+    };
+    let Some(row) = s
+        .text_styles
+        .get(&TextStyle::Body)
+        .and_then(|font| FontFamilies::row_height(cx.families, defs, font))
+    else {
+        return;
+    };
+    if !line.is_finite() {
+        push_note(notes, Note::ValueSanitised { path });
+    }
+    s.spacing.extra_text_line_spacing = line_spacing(line, 1.0, Some(row));
 }
 
 /// The check box's cell, and the radio button's: egui draws the circle from the fields it draws
@@ -921,16 +949,46 @@ fn tab(
         own.spacing.item_spacing.x,
         notes,
     );
-    // a tab's size counts its resting line: the selected tab's outline adds nothing to it (S §2,
-    // sizes from rest; kde-more.md K182)
-    s.spacing.button_padding = button_padding_of(
+    // every tab keeps the room of the selected tab's line: its padding counts from that line's
+    // inner edge, side by side, so a label does not move when its tab is chosen (S §2,
+    // `TabWidget`; kde-more.md K252: 8 from the sides under kde-breeze)
+    s.spacing.button_padding = button_padding_of_lines(
         tb.padding.paths,
         tb.padding.values,
-        tb.rest_line,
+        tb.selected_line,
         own.spacing.button_padding,
         notes,
     );
+    tab_height(s, tb, notes);
     slot_size(s, TextStyle::Body, tb.size, own, cx, notes);
+}
+
+/// The tab's height where the theme states its label's line (`tab.label(NONE).line_height`) and
+/// the padding above and below it (`tab.tab(NONE).padding.top`, `.bottom`, each counted from the
+/// inner edge of the selected tab's line on its side, S §2): the line and that room, at least the
+/// least height
+/// `interact_size.y` already holds (kde-breeze: max(30, F + 8), F the font height, the label's
+/// line centred in it, kde-more.md K252). egui pads a button by whole points (`Margin::from`,
+/// epaint 0.38.0 `margin.rs`) and lays a text row on whole device pixels, up to a device pixel
+/// taller than its line, so the stated padding as it is would make the tab taller: the height is
+/// written as the tab's least one, which egui centres the label in (`AtomLayout`), and the
+/// vertical padding half a point less than the stated one, floored, which leaves that room. A
+/// stated line that is not finite is noted and leaves the padding as the pair rule wrote it.
+fn tab_height(s: &mut egui::Style, tb: &super::cells::TabCell, notes: &mut Vec<Note>) {
+    let Some((line, path)) = tb.line else {
+        return;
+    };
+    if !line.is_finite() {
+        push_note(notes, Note::ValueSanitised { path });
+        return;
+    }
+    let [Some(top), _, Some(bottom), _] = padding_with_lines(tb.padding.values, tb.selected_line)
+    else {
+        return;
+    };
+    let height = clamp_length(line + top + bottom);
+    s.spacing.interact_size.y = s.spacing.interact_size.y.max(height);
+    s.spacing.button_padding.y = (s.spacing.button_padding.y - 0.5).floor().max(0.0);
 }
 
 /// A panel role's fill, text and separator line (§6.1), after `fill` writes its entries' fills.
@@ -1373,6 +1431,8 @@ fn combo_box_list(
     if let Some((fill, _)) = c.hovered.fill {
         s.visuals.selection.bg_fill = to_color32(fill);
     }
+    // egui letters a chosen row in the selection's stroke (`Style::interact_selectable`)
+    set_color(&mut s.visuals.selection.stroke.color, c.selection_text);
 }
 
 /// One state of a list's row ([`RowLook`]) into its entry: the fill into both fills, the line
@@ -2889,6 +2949,7 @@ mod tests {
     /// `selection.*` (§6.2), the bar on `panel_fill`.
     #[test]
     fn tab_cell_writes_its_rows() -> TestResult {
+        let mut lined = 0;
         for (preset, scheme) in every() {
             let at = format!("{preset:?} {scheme:?}");
             let r = resolved(preset, scheme);
@@ -2961,16 +3022,31 @@ mod tests {
                 fill_of(&tb.bar(S::NONE), "tab.bar(NONE).fill")?.unwrap_or(base.visuals.panel_fill),
                 "{at}"
             );
-            assert_eq!(
-                c.spacing.interact_size.y,
-                length_or(rest.min_size[1], base.spacing.interact_size.y),
-                "{at}"
+            // where the label's line and the padding above and below it are stated, the tab is
+            // the line and that padding high, at least its least height, and its vertical
+            // padding half a point less, floored (K252, `tab_height`)
+            let least = length_or(rest.min_size[1], base.spacing.interact_size.y);
+            // every tab's padding counts from the inner edge of the selected tab's line, each
+            // side with that line's own width (S §2, `TabWidget`)
+            let line = crate::convert::part_line_widths(&tb.tab(S::SELECTED));
+            let padding = button_padding_outside(
+                base.spacing.button_padding,
+                padding_with_lines(sides_of(&rest), line),
             );
-            assert_eq!(
-                c.spacing.button_padding,
-                padding_inside(&rest, &rest, base.spacing.button_padding),
-                "{at}"
-            );
+            let label = tb.label(S::NONE);
+            let sides = PartStated::PADDING_TOP | PartStated::PADDING_BOTTOM;
+            let (height, padding) =
+                if label.stated.contains(TextStated::LINE_HEIGHT) && rest.stated.contains(sides) {
+                    lined += 1;
+                    (
+                        least.max(label.line_height + 2.0 * padding.y),
+                        egui::vec2(padding.x, (padding.y - 0.5).floor().max(0.0)),
+                    )
+                } else {
+                    (least, padding)
+                };
+            assert_eq!(c.spacing.interact_size.y, height, "{at}");
+            assert_eq!(c.spacing.button_padding, padding, "{at}");
             assert_eq!(
                 c.spacing.item_spacing.x,
                 length_or(tb.item_gap, base.spacing.item_spacing.x),
@@ -2982,6 +3058,10 @@ mod tests {
                 "{at}"
             );
         }
+        assert!(
+            lined > 0,
+            "no preset states a tab's line: the K252 arm proves nothing"
+        );
         Ok(())
     }
 

@@ -47,8 +47,12 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
     let id = ui.make_persistent_id("inputs/multiline");
     let mut notes = Vec::new();
     demo::scoped(reg, ui, Role::Input, normal, "TextEdit (multiline)", |ui| {
+        // the scope lays a single-line field's text at the field's line; a text area's lines
+        // are its own, the line Qt lays a `QPlainTextEdit`'s blocks at (K174)
+        let line = r.and_then(|r| native_theme_egui::text_area_line(ui, r).err());
         let frame;
         (frame, notes) = text_area_frame(ui, id, r);
+        notes.extend(line.map(|e| native_theme_egui::Note::unmapped(e.home())));
         let field = ui
             .add(
                 egui::TextEdit::multiline(&mut state.multiline)
