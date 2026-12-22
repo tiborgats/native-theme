@@ -489,7 +489,7 @@ struct Drawn {
 /// What a drawing is loaded for: the name's asset path, its logical and its
 /// device size, the table it comes from (its load number, which names the
 /// set, the icon theme, the colours and the load), and whether it is on a
-/// selected row and in its greys.
+/// selected row, in its greys and lightened.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct DrawnKey {
     name: SharedString,
@@ -498,30 +498,50 @@ struct DrawnKey {
     table: usize,
     selected: bool,
     gray: bool,
+    lightened: bool,
 }
 
 /// How a part's icon is drawn where it keeps colours of its own (kde-more.md
-/// K224); one of a single colour is painted in the part's
+/// K224, K268); one of a single colour is painted in the part's
 /// (`mapping::icon_color`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct OwnColours {
     /// In the grey of each of its colours
     /// (`IconRenderingMode::Grayscale`).
     pub(crate) gray: bool,
+    /// Each of its colours lightened (`IconRenderingMode::Lightened`).
+    pub(crate) lightened: bool,
     /// At this opacity, where stated.
     pub(crate) opacity: Option<f32>,
 }
 
-#[cfg(feature = "widgets")]
 impl OwnColours {
     /// What `icon` states.
+    #[cfg(feature = "widgets")]
     pub(crate) fn of(icon: &native_theme::IconStyle) -> Self {
         use native_theme::{IconRenderingMode, IconStated};
+        let mode = icon
+            .stated
+            .contains(IconStated::RENDERING_MODE)
+            .then_some(icon.rendering_mode);
         Self {
-            gray: icon.stated.contains(IconStated::RENDERING_MODE)
-                && icon.rendering_mode == IconRenderingMode::Grayscale,
+            gray: mode == Some(IconRenderingMode::Grayscale),
+            lightened: mode == Some(IconRenderingMode::Lightened),
             opacity: (icon.stated.contains(IconStated::OPACITY) && icon.opacity.is_finite())
                 .then_some(icon.opacity),
+        }
+    }
+
+    /// `data` in the colours these say, drawn `side` device pixels wide:
+    /// in its greys ([`greyed`]), lightened ([`lightened`]) or as it is.
+    /// `None` where the file cannot be read so.
+    pub(crate) fn recoloured(self, data: IconData, side: u32) -> Option<IconData> {
+        if self.gray {
+            greyed(&data, side)
+        } else if self.lightened {
+            lightened(&data, side)
+        } else {
+            Some(data)
         }
     }
 }
@@ -539,6 +559,21 @@ pub(crate) fn greyed(data: &IconData, side: u32) -> Option<IconData> {
         return None;
     };
     gray_icon(&native_theme::rasterize::rasterize_svg(svg, side).ok()?).ok()
+}
+
+/// `data` lightened, drawn `side` device pixels wide: the same document
+/// behind a filter (`icons::lightened_icon`), or, where that refuses an
+/// SVG, its pixels at that size, each lightened. `None` where the file
+/// cannot be read, of which nothing is drawn in colour either.
+pub(crate) fn lightened(data: &IconData, side: u32) -> Option<IconData> {
+    use native_theme::icons::lightened_icon;
+    if let Ok(lightened) = lightened_icon(data) {
+        return Some(lightened);
+    }
+    let IconData::Svg(svg) = data else {
+        return None;
+    };
+    lightened_icon(&native_theme::rasterize::rasterize_svg(svg, side).ok()?).ok()
 }
 
 /// How [`WidgetIcon`] draws a name.
@@ -1333,6 +1368,7 @@ impl WidgetIcons {
             table: table.id,
             selected: icon.selected,
             gray: icon.own.gray,
+            lightened: icon.own.lightened,
         };
         if let Some(drawing) = self.shared.drawn().drawings.get(&key) {
             return Some(drawing.clone());
@@ -1350,11 +1386,7 @@ impl WidgetIcons {
             load_gpui_icon_with(icon.name.clone(), set, theme, size, None, colors, usage)
         };
         let image = |data: IconData| {
-            let data = if icon.own.gray {
-                greyed(&data, device)
-            } else {
-                Some(data)
-            };
+            let data = icon.own.recoloured(data, device);
             image_of(data.and_then(|data| super::into_image_source(data, None, Some(device))))
         };
         let mut mask_bytes = None;

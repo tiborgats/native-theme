@@ -14,7 +14,7 @@ use native_theme::icons::{IconProvider, IconRole, IconSet};
 
 use super::{BUTTON_ICON_SIZE, ButtonLook, ThemeSource};
 use crate::ActiveNativeTheme as _;
-use crate::icons::{OwnColours, greyed, into_image_source, themed_icon_data, themed_role_data};
+use crate::icons::{OwnColours, into_image_source, themed_icon_data, themed_role_data};
 
 /// The icon file a freedesktop theme calls by this name; no other set has
 /// it, and no other icon is taken in its place.
@@ -42,7 +42,7 @@ pub(super) enum Named {
 
 /// A drawing kept from one frame to the next, and what it was loaded for:
 /// the theme shown, the logical and the device size, and whether in its
-/// greys.
+/// greys and lightened.
 #[derive(Default)]
 struct Kept(Option<(Wanted, Option<ImageSource>)>);
 
@@ -53,6 +53,7 @@ struct Wanted {
     logical: u32,
     device: u32,
     gray: bool,
+    lightened: bool,
 }
 
 /// `icon` at `size` as the installed theme's set draws it, in the theme's
@@ -77,6 +78,7 @@ pub(super) fn named_icon(
         logical: whole(f32::from(size)),
         device: whole(f32::from(size) * window.scale_factor()),
         gray: own.gray,
+        lightened: own.lightened,
     };
     let name = match icon {
         Named::File(file) => file.0,
@@ -96,10 +98,7 @@ pub(super) fn named_icon(
                 Named::File(file) => themed_icon_data(r, &file, Some(wanted.logical)),
                 Named::Role(role) => themed_role_data(r, role, Some(wanted.logical)),
             }
-            .and_then(|data| match own.gray {
-                true => greyed(&data, wanted.device),
-                false => Some(data),
-            })
+            .and_then(|data| own.recoloured(data, wanted.device))
             .and_then(|data| into_image_source(data, None, Some(wanted.device)));
             kept.update(cx, |kept, _| kept.0 = Some((wanted, source.clone())));
             source
@@ -123,8 +122,8 @@ pub(super) fn icon_size(toolbar: bool, window: &Window, cx: &App) -> Pixels {
 }
 
 /// Whether a named icon on a button of `query`, a toolbar's or another's, is
-/// drawn in its greys: the opacity the [`Button`](super::Button) gives what
-/// it shows itself.
+/// drawn in its greys or lightened: the opacity the [`Button`](super::Button)
+/// gives what it shows itself.
 pub(super) fn on_a_button(query: ButtonQuery, toolbar: bool, cx: &App) -> OwnColours {
     let Some(ThemeSource::Next(r)) = ThemeSource::of(cx) else {
         return OwnColours::default();
@@ -135,7 +134,7 @@ pub(super) fn on_a_button(query: ButtonQuery, toolbar: bool, cx: &App) -> OwnCol
         r.button.icon(query)
     };
     OwnColours {
-        gray: OwnColours::of(&icon).gray,
         opacity: None,
+        ..OwnColours::of(&icon)
     }
 }

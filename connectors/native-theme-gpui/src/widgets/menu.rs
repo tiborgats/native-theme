@@ -67,6 +67,10 @@ pub struct RowIconPaint {
     /// Whether an icon in its own colours is drawn in its greys (the icon
     /// states `Grayscale`, as kde-breeze's disabled row does, K224).
     pub gray: bool,
+    /// Whether an icon in its own colours is drawn lightened, each colour
+    /// as `native_theme::icons::lightened` gives it (the icon states
+    /// `Lightened`, K268).
+    pub lightened: bool,
     /// The opacity an icon in its own colours is drawn at, where stated.
     pub opacity: Option<f32>,
     /// `menu.icon` at the row's state; the default style without a theme.
@@ -84,6 +88,7 @@ impl RowIconPaint {
             size,
             colour,
             gray: own.gray,
+            lightened: own.lightened,
             opacity: own.opacity,
             style,
         }
@@ -179,7 +184,8 @@ impl MenuItem {
     /// Shows what `draw` gives before the label, handed how the row's icon
     /// is painted at its state ([`RowIconPaint`]): an icon that is not an
     /// svg [`Icon`], such as an icon theme's raster image, which draws itself
-    /// in its greys where `gray` and at `opacity`.
+    /// in its greys where `gray`, lightened where `lightened`, and at
+    /// `opacity`.
     #[must_use]
     pub fn icon_drawn(mut self, draw: impl Fn(&RowIconPaint) -> AnyElement + 'static) -> Self {
         self.icon = Some(RowIcon::Drawn(Rc::new(draw)));

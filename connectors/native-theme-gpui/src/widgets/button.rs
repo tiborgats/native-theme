@@ -60,10 +60,12 @@ pub(super) const GROUP: &str = "native-button";
 /// colours; or any element, in a square of the icon's size.
 ///
 /// What keeps colours of its own follows the part's icon too: its opacity,
-/// and where that states `Grayscale`, as `kde-breeze` does of a disabled
-/// control's, each of its colours in its grey. An element the connector
-/// cannot draw anew takes the opacity alone: give a picture as [`IconData`]
-/// instead.
+/// where that states `Grayscale`, as `kde-breeze` does of a disabled
+/// control's, each of its colours in its grey, and where it states
+/// `Lightened` under the pointer or pressed, as `kde-breeze` does of a tool
+/// button's, each of its colours lightened in that state. An element the
+/// connector cannot draw anew takes the opacity alone: give a picture as
+/// [`IconData`] instead.
 pub struct ButtonIcon {
     source: IconSource,
 }
@@ -143,6 +145,71 @@ impl ButtonIcon {
         }
     }
 
+    /// The icon at `size`, what keeps colours of its own drawn as `own` says
+    /// at rest, under the pointer and pressed: where those differ, a drawing
+    /// for each, the one of the button's state shown (its group's hover and
+    /// press), as KDE lightens a hovered or pressed tool button's icon
+    /// (kde-more.md K268); pressed where `held`, at rest where `still`. An
+    /// element the connector cannot draw anew is drawn at rest.
+    pub(super) fn drawn_in_states(
+        self,
+        size: Pixels,
+        [rest, hovered, pressed]: [OwnColours; 3],
+        held: bool,
+        still: bool,
+    ) -> AnyElement {
+        if held {
+            return self.drawn_as(size, pressed, false);
+        }
+        if still || (hovered == rest && pressed == rest) {
+            return self.drawn_as(size, rest, false);
+        }
+        let draw = |own: OwnColours| match &self.source {
+            IconSource::Named(name) => {
+                Some(ButtonIcon::from(name.clone()).drawn_as(size, own, false))
+            }
+            IconSource::Data(data) => {
+                Some(ButtonIcon::from(data.clone()).drawn_as(size, own, false))
+            }
+            IconSource::Icon(_) | IconSource::Element(_) => None,
+        };
+        let (Some(at_rest), Some(under), Some(down)) = (draw(rest), draw(hovered), draw(pressed))
+        else {
+            return self.drawn_as(size, rest, false);
+        };
+        let layer = |id: &'static str, drawing: AnyElement| {
+            div()
+                .id(id)
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(drawing)
+        };
+        div()
+            .relative()
+            .flex_none()
+            .size(size)
+            .child(
+                layer("rest", at_rest)
+                    .group_hover(GROUP, |s| s.opacity(0.0))
+                    .group_active(GROUP, |s| s.opacity(0.0)),
+            )
+            .child(
+                layer("hovered", under)
+                    .opacity(0.0)
+                    .group_hover(GROUP, |s| s.opacity(1.0))
+                    .group_active(GROUP, |s| s.opacity(0.0)),
+            )
+            .child(
+                layer("pressed", down)
+                    .opacity(0.0)
+                    .group_active(GROUP, |s| s.opacity(1.0)),
+            )
+            .into_any_element()
+    }
+
     /// The icon as gpui-component's button takes it, or the element its
     /// button shows as a child.
     pub(super) fn upstream(self) -> Result<gpui_component::Icon, AnyElement> {
@@ -194,8 +261,9 @@ pub struct ButtonLook {
     /// unstated: gpui-component dims a disabled button by its colours alone.
     pub disabled_opacity: Option<f32>,
     font: LabelFont,
-    /// How an icon in its own colours is drawn at the state.
-    own: OwnColours,
+    /// How an icon in its own colours is drawn at the state, with HOVER and
+    /// PRESSED added.
+    own: [OwnColours; 3],
 }
 
 /// The homes of a button's parts.
@@ -273,7 +341,11 @@ impl ButtonLook {
                 .disabled_opacity
                 .filter(|opacity| opacity.is_finite()),
             font,
-            own: OwnColours::of(&rest_icon),
+            own: [
+                OwnColours::of(&rest_icon),
+                OwnColours::of(&icon(WidgetState::HOVER)),
+                OwnColours::of(&icon(WidgetState::PRESSED)),
+            ],
         })
     }
 }
@@ -944,7 +1016,7 @@ impl Button {
                     .into_any_element(),
             )
         } else {
-            icon.map(|icon| icon.drawn_as(icon_size, look.own, false))
+            icon.map(|icon| icon.drawn_in_states(icon_size, look.own, held, inert))
         };
         let icon = icon.map(|icon| {
             colours(

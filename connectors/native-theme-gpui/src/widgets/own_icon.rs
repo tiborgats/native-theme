@@ -1,13 +1,14 @@
 //! A picture in its own colours, as an icon of a widget's part: drawn as it
-//! is, or where the part's icon states `Grayscale` in its greys, at the
-//! icon's opacity (kde-more.md K224).
+//! is, or where the part's icon states `Grayscale` in its greys, where it
+//! states `Lightened` lightened, at the icon's opacity (kde-more.md K224,
+//! K268).
 
 use gpui::{
     App, ImageSource, IntoElement, Pixels, RenderOnce, Styled as _, Window, div, img, prelude::*,
 };
 use native_theme::icons::IconData;
 
-use crate::icons::{OwnColours, greyed, into_image_source};
+use crate::icons::{OwnColours, into_image_source};
 
 /// The picture `data` as an icon `size` across.
 pub(super) struct OwnIcon {
@@ -17,9 +18,9 @@ pub(super) struct OwnIcon {
 }
 
 /// The drawing made of a picture, kept from one frame to the next: the
-/// picture, its device size and whether it is in its greys.
+/// picture, its device size and whether it is in its greys and lightened.
 #[derive(Default)]
-struct Kept(Option<(IconData, u32, bool, Option<ImageSource>)>);
+struct Kept(Option<(IconData, u32, [bool; 2], Option<ImageSource>)>);
 
 into_element!(OwnIcon);
 
@@ -28,28 +29,26 @@ impl RenderOnce for OwnIcon {
         let Self {
             data,
             size,
-            colours: OwnColours { gray, opacity },
+            colours,
         } = self;
         let side = (f32::from(size) * window.scale_factor()).ceil().max(1.0) as u32;
+        let how = [colours.gray, colours.lightened];
         let kept = window.use_keyed_state("native-own-icon", cx, |_, _| Kept::default());
         let held = match &kept.read(cx).0 {
-            Some((was, at, grayed, source)) if *at == side && *grayed == gray && *was == data => {
+            Some((was, at, drawn, source)) if *at == side && *drawn == how && *was == data => {
                 Some(source.clone())
             }
             _ => None,
         };
         let source = held.unwrap_or_else(|| {
-            let drawn = if gray {
-                greyed(&data, side)
-            } else {
-                Some(data.clone())
-            };
+            let drawn = colours.recoloured(data.clone(), side);
             let source = drawn.and_then(|drawn| into_image_source(drawn, None, Some(side)));
             kept.update(cx, |kept, _| {
-                kept.0 = Some((data, side, gray, source.clone()));
+                kept.0 = Some((data, side, how, source.clone()));
             });
             source
         });
+        let opacity = colours.opacity;
         div()
             .flex_none()
             .size(size)

@@ -1446,29 +1446,37 @@ pub fn icon_sizes(r: &ResolvedTheme) -> &IconSizes {
 }
 
 /// The stated colour of `icon` as an icon of one colour is painted: in its
-/// grey where the icon states `Grayscale`, at the icon's opacity.
+/// grey where the icon states `Grayscale`, as stated where it states
+/// `Lightened` (the lightened colour already), at the icon's opacity.
 pub(crate) fn icon_color(icon: &native_theme::IconStyle) -> Hsla {
-    painted_in(icon, icon.color)
+    painted_in(icon, icon.color, true)
 }
 
 /// What an icon of one colour is painted in where `icon` states no colour
 /// and it takes `colour`, its label's: in the grey of it where the icon
-/// states `Grayscale`, at the icon's opacity.
+/// states `Grayscale`, lightened where it states `Lightened`, at the icon's
+/// opacity.
 #[cfg(feature = "widgets")]
 pub(crate) fn at_icon_opacity(icon: &native_theme::IconStyle, colour: Hsla) -> Hsla {
     let gpui::Rgba { r, g, b, a } = colour.to_rgb();
-    painted_in(icon, Color::new(r, g, b, a))
+    painted_in(icon, Color::new(r, g, b, a), false)
 }
 
-/// `colour` as `icon` paints it: its grey under `Grayscale`, its alpha times
-/// the icon's opacity where that is stated.
-fn painted_in(icon: &native_theme::IconStyle, colour: Color) -> Hsla {
+/// `colour` as `icon` paints it, `stated` where it is the icon's own: its
+/// grey under `Grayscale`, lightened under `Lightened` where it is not
+/// stated, its alpha times the icon's opacity where that is stated.
+fn painted_in(icon: &native_theme::IconStyle, colour: Color, stated: bool) -> Hsla {
     use native_theme::{IconRenderingMode, IconStated, icons};
-    let greyed = icon.stated.contains(IconStated::RENDERING_MODE)
-        && icon.rendering_mode == IconRenderingMode::Grayscale;
-    let painted = hsla(if greyed { icons::gray(colour) } else { colour });
-    let stated = icon.stated.contains(IconStated::OPACITY);
-    if stated && icon.opacity.is_finite() {
+    let mode = icon
+        .stated
+        .contains(IconStated::RENDERING_MODE)
+        .then_some(icon.rendering_mode);
+    let painted = hsla(match mode {
+        Some(IconRenderingMode::Grayscale) => icons::gray(colour),
+        Some(IconRenderingMode::Lightened) if !stated => icons::lightened(colour),
+        _ => colour,
+    });
+    if icon.stated.contains(IconStated::OPACITY) && icon.opacity.is_finite() {
         painted.opacity(icon.opacity)
     } else {
         painted

@@ -539,7 +539,7 @@ What the handle leaves as it is:
 
 | Feature | Default | Enables |
 |---|---|---|
-| `widgets` | yes | Theme-drawn controls in `widgets::*`; implies `svg-rasterize`, for the greys of a disabled widget's icon |
+| `widgets` | yes | Theme-drawn controls in `widgets::*`; implies `svg-rasterize`, for the greys of a disabled widget's icon and the lightened colours of a hovered tool button's |
 | `material-icons`, `lucide-icons` | yes | Bundled Material Symbols and Lucide sets |
 | `system-icons` | yes | Platform icons (freedesktop, SF Symbols, Segoe Fluent; implies `material-icons`) |
 | `svg-rasterize` | yes | In-process SVG rasterization (`resvg`) and `icons::WidgetIcons` |
@@ -1081,7 +1081,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   tint of the state its button is built in
   (`geometry::toolbar_button_icon_color`, `ghost_button_icon_color`), and
   keeps it under the pointer and pressed; an untinted one takes the button's
-  text colour, so under the pointer it follows the hovered label.
+  text colour, so under the pointer it follows the hovered label. The
+  lightened icon `kde-breeze` states for a hovered or pressed tool button
+  (`IconRenderingMode::Lightened`) is drawn by `widgets::Button`, in one
+  colour or its own.
   `geometry::button` and `geometry::toolbar_button_rest` lay the theme's margin
   round the frame (KDE's 1 a side) as gpui's margin, outside the Button's own
   box, which gpui tests a press against, so a press in the margin does not

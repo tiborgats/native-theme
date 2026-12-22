@@ -135,6 +135,8 @@ use std::time::Duration;
 
 #[cfg(feature = "svg-rasterize")]
 mod widget;
+#[cfg(feature = "widgets")]
+pub(crate) use widget::OwnColours;
 #[cfg(feature = "svg-rasterize")]
 pub(crate) use widget::tell_installed;
 #[cfg(feature = "svg-rasterize")]
@@ -142,8 +144,6 @@ pub use widget::{
     ESSENTIAL_ICONS, IconAnswer, LoadedSet, ModeIcons, ThemeIcons, WidgetIcon, WidgetIconAssets,
     WidgetIcons, WidgetIconsReport,
 };
-#[cfg(feature = "widgets")]
-pub(crate) use widget::{OwnColours, greyed};
 
 /// Converted animation frames with timing metadata.
 ///

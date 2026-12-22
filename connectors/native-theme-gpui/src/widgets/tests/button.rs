@@ -741,6 +741,136 @@ fn a_disabled_buttons_icon_is_grey_at_half_its_alpha(cx: &mut TestAppContext) {
     }
 }
 
+/// kde-more.md K268 (measured): KDE draws a hovered or pressed tool
+/// button's one-colour icon lightened, #232629 as #595d61 in light and
+/// #fcfcfc as #fdfdfd in dark; kde-breeze states that colour with
+/// `Lightened`, and it is painted as stated, not lightened again. Under the
+/// pointer, the colour the icon is drawn in, read while it is painted.
+#[gpui::test]
+fn a_hovered_tool_buttons_icon_takes_its_lightened_colour(cx: &mut TestAppContext) {
+    let rgb8 = |c: gpui::Hsla| {
+        let c = c.to_rgb();
+        [c.r, c.g, c.b].map(|v| (v * 255.0).round() as u8)
+    };
+    for (ctx, rest, lit) in [
+        (
+            ThemeContext::light(),
+            [0x23, 0x26, 0x29],
+            [0x59, 0x5d, 0x61],
+        ),
+        (ThemeContext::dark(), [0xfc, 0xfc, 0xfc], [0xfd, 0xfd, 0xfd]),
+    ] {
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        let look = ButtonLook::of(&r, ButtonQuery::default(), true).expect("a look");
+        assert_eq!(rgb8(look.icon.rest), rest, "{ctx:?}: at rest");
+        assert_eq!(rgb8(look.icon.hovered), lit, "{ctx:?}: under the pointer");
+        assert_eq!(rgb8(look.icon.pressed), lit, "{ctx:?}: pressed");
+        let drawn = Rc::new(std::cell::Cell::new(None));
+        let seen = drawn.clone();
+        let cx = window_with(
+            cx,
+            Some((Preset::KdeBreeze, ctx.clone())),
+            Box::new(move |_, _| {
+                let seen = seen.clone();
+                let icon = gpui::canvas(
+                    |_, _, _| {},
+                    move |_, (), window, _| seen.set(Some(window.text_style().color)),
+                )
+                .size_full();
+                // Away from the window's corner, where the pointer starts.
+                div()
+                    .p(px(50.))
+                    .child(
+                        Button::new("b")
+                            .toolbar()
+                            .icon(icon.into_any_element())
+                            .accessibility_label("New"),
+                    )
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        let painted = drawn.get().expect("the icon is painted");
+        assert_eq!(rgb8(painted), rest, "{ctx:?}: painted at rest");
+        let middle = bounds(cx, "b").center();
+        cx.simulate_mouse_move(middle, None, Modifiers::default());
+        redraw(cx);
+        let painted = drawn.get().expect("the icon is painted");
+        assert_eq!(rgb8(painted), lit, "{ctx:?}: painted under the pointer");
+    }
+}
+
+/// `IconRenderingMode::Lightened`'s contract: an icon of one colour whose
+/// style states no colour takes its label's lightened, one whose style
+/// states its colour takes it as stated, and either at the stated opacity.
+#[test]
+fn a_one_colour_icon_is_lightened_where_its_colour_is_the_labels() {
+    use native_theme::{Color, IconRenderingMode, IconStated, IconStyle};
+    let rgb8 = |c: gpui::Hsla| {
+        let c = c.to_rgb();
+        ([c.r, c.g, c.b].map(|v| (v * 255.0).round() as u8), c.a)
+    };
+    let mut icon = IconStyle::default();
+    icon.rendering_mode = IconRenderingMode::Lightened;
+    icon.opacity = 0.5;
+    icon.stated |= IconStated::RENDERING_MODE | IconStated::OPACITY;
+    let label = Color::from_srgb8(0x23, 0x26, 0x29, 0xff);
+    let drawn = crate::at_icon_opacity(&icon, crate::hsla(label));
+    assert_eq!(
+        rgb8(drawn),
+        ([0x59, 0x5d, 0x61], 0.5),
+        "the label's, lightened"
+    );
+    icon.color = Color::from_srgb8(0x59, 0x5d, 0x61, 0xff);
+    icon.stated |= IconStated::COLOR;
+    let drawn = crate::icon_color(&icon);
+    assert_eq!(
+        rgb8(drawn),
+        ([0x59, 0x5d, 0x61], 0.5),
+        "the stated, as it is"
+    );
+}
+
+/// K268 (measured): KDE lightens each channel of a hovered tool button's
+/// icon in its own colours, ⌊255 (v / 255)^(1 / 1.9)⌋: #f67400 as #faa800,
+/// #232629 as #595d61. A picture on a kde-breeze tool button is drawn so
+/// under the pointer (`icons::lightened_icon`), also where the file is one
+/// that refuses (a style sheet that could select the group it adds), and as
+/// it is at rest.
+#[test]
+fn a_pictures_colours_are_lightened_on_a_hovered_tool_button() {
+    use super::disabled::{assert_close, no_gpu, pixels};
+    use native_theme::icons::IconData;
+    if no_gpu() {
+        return;
+    }
+    let square = |colour: &str, more: &str| {
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">{more}<rect width="16" height="16" fill="{colour}"/></svg>"#
+        );
+        IconData::Svg(svg.into_bytes().into())
+    };
+    let refused = "<style>*{stroke:none}</style>";
+    assert!(native_theme::icons::lightened_icon(&square("#f67400", refused)).is_err());
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for (colour, rest, lit) in [
+        ("#f67400", 0xf67400, 0xfaa800),
+        ("#232629", 0x232629, 0x595d61),
+    ] {
+        for more in ["", refused] {
+            for (pointer, want) in [(None, rest), (Some([14.0, 16.0]), lit)] {
+                let icon = square(colour, more);
+                let build: Build = Box::new(move |_, _| {
+                    let button = Button::new("b").toolbar().icon(icon.clone());
+                    div().w(px(40.)).h(px(40.)).child(button).into_any_element()
+                });
+                let at = pixels(&r, false, pointer, build);
+                assert_close(at(14, 16), want, &format!("{colour} {more} {pointer:?}"));
+            }
+        }
+    }
+}
+
 /// The node the button `button` writes as it renders, theme-drawn.
 fn node_of(button: Button, window: &mut Window, cx: &mut gpui::App) -> accesskit::Node {
     let built = button.built(None, window, cx).ok();
