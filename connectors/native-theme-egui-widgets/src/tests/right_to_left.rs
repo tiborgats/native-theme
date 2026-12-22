@@ -38,7 +38,8 @@ fn ink(shape: &egui::Shape) -> Option<(String, egui::Rect)> {
     seen.then(|| (name.to_owned(), rect))
 }
 
-/// The third pass of `add` alone in a window `direction` reads, under `theme`.
+/// The fourth pass of `add` alone in a window `direction` reads, under `theme`: a table laid
+/// further right by the room its last pass left knows where its titles stand a pass later.
 fn drawn(
     theme: &NtTheme,
     direction: Direction,
@@ -47,7 +48,7 @@ fn drawn(
     let ctx = installed_atlas(&atlas_of(theme, |c| c.with_direction(direction)));
     ctx.all_styles_mut(|style| style.animation_time = 0.0);
     let mut last = None;
-    for at_time in [1.0, 2.0, 3.0] {
+    for at_time in [1.0, 2.0, 3.0, 4.0] {
         last = Some(response(&ctx, at(at_time), |ui| {
             ui.set_max_width(300.0);
             add(ui)
@@ -197,35 +198,9 @@ fn each() -> Vec<(&'static str, Add)> {
             shown.unwrap().response
         }),
         #[cfg(feature = "tables")]
-        row("table", |ui| {
-            use crate::table::Table;
-            use egui_extras::Column;
-            ui.scope(|ui| {
-                Table::new(ui).show(|builder, look| {
-                    builder
-                        .column(Column::exact(80.0))
-                        .column(Column::exact(80.0))
-                        .header(look.header_height(), |mut row| {
-                            let _ = look.title(&mut row, "Name", None);
-                            let _ = look.title(&mut row, "Size", None);
-                        })
-                        .body(|mut body| {
-                            let drawn = look.body(&mut body);
-                            body.row(look.row_height(), |row| {
-                                let _ = drawn.row(row, false, |row| {
-                                    row.col(|ui| {
-                                        ui.label("Apple");
-                                    });
-                                    row.col(|ui| {
-                                        ui.label("3");
-                                    });
-                                });
-                            });
-                        });
-                });
-            })
-            .response
-        }),
+        row("table", |ui| table(ui, false)),
+        #[cfg(feature = "tables")]
+        row("table wider than its columns", |ui| table(ui, true)),
         row("check box", |ui| ui.add(CheckBox::new(&mut true, "Agree"))),
         row("radio button", |ui| ui.add(RadioButton::new(true, "One"))),
         row("menu item", |ui| in_a_menu(ui, Item::new("Open"))),
@@ -233,6 +208,42 @@ fn each() -> Vec<(&'static str, Add)> {
             in_a_menu(ui, Item::new("Open").shortcut("Ctrl+O"))
         }),
     ]
+}
+
+/// A table of two columns, the first sorted, one row selected; as wide as the room where `wide`,
+/// its columns then leaving room beside them.
+#[cfg(feature = "tables")]
+fn table(ui: &mut egui::Ui, wide: bool) -> egui::Response {
+    use crate::table::{Sort, Table};
+    use egui_extras::Column;
+    ui.scope(|ui| {
+        Table::new(ui).show(|builder, look| {
+            let columns = [Column::exact(60.0), Column::exact(100.0)];
+            let titles = [("Name", Some(Sort::Ascending)), ("Size", None)];
+            look.columns(builder.auto_shrink(!wide), columns)
+                .header(look.header_height(), |mut row| {
+                    look.each_col(&mut row, 2, |row, i| {
+                        if let Some(&(text, sorted)) = titles.get(i) {
+                            let _ = look.title(row, text, sorted);
+                        }
+                    });
+                })
+                .body(|mut body| {
+                    let drawn = look.body(&mut body);
+                    body.row(look.row_height(), |row| {
+                        let _ = drawn.row(row, true, |row| {
+                            look.each_col(row, 2, |row, i| {
+                                let text = ["Apple", "3"].get(i).copied();
+                                row.col(|ui| {
+                                    ui.label(text.unwrap_or_default());
+                                });
+                            });
+                        });
+                    });
+                });
+        });
+    })
+    .response
 }
 
 /// `item` across its `Ui`, as a menu's rows are laid.
@@ -247,11 +258,6 @@ fn in_a_menu(ui: &mut egui::Ui, item: Item<'_>) -> egui::Response {
 /// in the middle.
 const EVEN: [&str; 1] = ["group box"];
 
-/// The widgets that are not mirrored yet; one that is leaves the list. The table's columns stand
-/// in the order egui_extras lays them, from the left (`StripLayout`), which `table::Table` does
-/// not reach.
-const NOT_YET: [&str; 1] = ["table"];
-
 #[test]
 fn every_widget_is_mirrored_from_right_to_left() {
     let theme = NtTheme::preset(Preset::KdeBreeze);
@@ -262,9 +268,7 @@ fn every_widget_is_mirrored_from_right_to_left() {
             Ok(moved) if moved == EVEN.contains(&name) => {
                 wrong.push(format!("{name}: moved {moved}, {ltr:?}"));
             }
-            Ok(_) if NOT_YET.contains(&name) => wrong.push(format!("{name}: mirrored now")),
             Ok(_) => {}
-            Err(_) if NOT_YET.contains(&name) => {}
             Err(error) => wrong.push(format!("{name}: {error}")),
         }
     }

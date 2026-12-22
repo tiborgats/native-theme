@@ -1947,3 +1947,76 @@ fn without_an_atlas_the_table_is_egui_extras_own() {
     };
     assert_eq!(draw(true), draw(false));
 }
+
+/// From right to left (kde-more.md K246) the application's first column stands at the right as
+/// wide as it gave it, `each_col` hands it its own indices, a cell's text stands at its cell's
+/// right, and a sorted title's arrow at its section's left.
+#[test]
+fn from_right_to_left_the_first_column_stands_at_the_right() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+        let mut laid = Vec::new();
+        let mut out = None;
+        for _ in 0..3 {
+            laid.clear();
+            out = Some(pass(&ctx, idle(), |ui| {
+                Table::new(ui).show(|builder, look| {
+                    let names = ["Name", "Size"];
+                    look.columns(builder, [Column::exact(60.0), Column::exact(100.0)])
+                        .header(look.header_height(), |mut row| {
+                            look.each_col(&mut row, 2, |row, i| {
+                                let text = names.get(i).copied().unwrap_or_default();
+                                let sorted = (i == 0).then_some(Sort::Ascending);
+                                let title = look.title(row, text, sorted);
+                                laid.push((i, title.rect));
+                            });
+                        })
+                        .body(|mut body| {
+                            let rows = look.body(&mut body);
+                            body.row(look.row_height(), |row| {
+                                let _ = rows.row(row, false, |row| {
+                                    look.each_col(row, 2, |row, i| {
+                                        row.col(|ui| {
+                                            ui.label(format!("cell {i}"));
+                                        });
+                                    });
+                                });
+                            });
+                        });
+                });
+            }));
+        }
+        let out = out.ok_or("no pass")?;
+        let rtl = direction == Direction::Rtl;
+        let order: Vec<usize> = laid.iter().map(|(i, _)| *i).collect();
+        assert_eq!(order, if rtl { [1, 0] } else { [0, 1] }, "{direction:?}");
+        let place = |index: usize| {
+            laid.iter()
+                .find(|(i, _)| *i == index)
+                .map(|(_, rect)| *rect)
+                .ok_or(format!("no title {index}"))
+        };
+        let (first, second) = (place(0)?, place(1)?);
+        assert_eq!(first.center().x > second.center().x, rtl, "{direction:?}");
+        assert!(
+            first.width() < second.width(),
+            "{direction:?}: {first:?} {second:?}"
+        );
+        // the cell's text at its leading side
+        let text = painted_text(&out, "cell 0")?;
+        let at = text.galley.rect.translate(text.pos.to_vec2());
+        let near_right = first.right() - at.right() < at.left() - first.left();
+        assert_eq!(near_right, rtl, "{direction:?}: {at:?} in {first:?}");
+        // the arrow at the section's trailing side, left of its middle from right to left
+        let arrow = flat(&out.shapes)
+            .into_iter()
+            .filter(|s| !matches!(s, egui::Shape::Text(_) | egui::Shape::Rect(_)))
+            .map(|s| s.visual_bounding_rect())
+            .find(|rect| rect.is_positive() && first.contains_rect(*rect))
+            .ok_or(format!("{direction:?}: no arrow"))?;
+        assert_eq!(arrow.center().x < first.center().x, rtl, "{direction:?}");
+    }
+    Ok(())
+}

@@ -15,8 +15,8 @@ use egui_extras::{TableBody, TableBuilder, TableRow};
 use native_theme_egui::convert::{to_corner_radius, to_margin};
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    IconStated, ListKind, ListQuery, ListVariant, PartStated, PartStyle, ResolvedTheme, TextStated,
-    TextStyle, TitleAlign, WidgetState,
+    Direction, IconStated, ListKind, ListQuery, ListVariant, PartStated, PartStyle, ResolvedTheme,
+    TextStated, TextStyle, TitleAlign, WidgetState,
 };
 use native_theme_egui::{
     NativeThemeUiExt as _, Role, RoleVariant, ScrollBars, ThemeAtlas, press_focuses_view,
@@ -47,8 +47,10 @@ pub enum Sort {
 /// row. The resize lines take `splitter.handle`'s colours. In a disabled `Ui` every part is asked
 /// with `DISABLED`, the grid's lines in `list.grid_color_disabled`. Where the columns end before
 /// the view (`TableBuilder::auto_shrink(false)`), the row of the titles goes on to its edge in
-/// `list.header_rest`, in the header's look where unstated. With no atlas installed, the builder
-/// is egui_extras' own in the calling `Ui` and the look egui's.
+/// `list.header_rest`, in the header's look where unstated. From right to left
+/// (`ThemeContext::direction`) the table is mirrored where its columns come through
+/// [`Look::columns`] and its cells through [`Look::each_col`] (kde-more.md K246). With no atlas
+/// installed, the builder is egui_extras' own in the calling `Ui` and the look egui's.
 #[must_use = "You should call `.show(..)`"]
 pub struct Table<'a> {
     ui: &'a mut egui::Ui,
@@ -255,6 +257,13 @@ fn show_themed<R>(
         {
             table.corner_radius.ne = 0;
         }
+        // from right to left, where the columns stand at the right with room before them
+        if header_before
+            .zip(table_before)
+            .is_some_and(|(header, table)| header.left() > table.left() + 0.5)
+        {
+            table.corner_radius.nw = 0;
+        }
         table.stripe_fill = Some(egui::Color32::TRANSPARENT);
         table.hovered_row_fill = Some(egui::Color32::TRANSPARENT);
         table.selected_row_fill = Some(egui::Color32::TRANSPARENT);
@@ -290,11 +299,22 @@ fn show_themed<R>(
         widgets.active.fg_stroke = splitter[1];
         let strip = ui.painter().add(egui::Shape::Noop);
         let header = header_height(ui, r);
+        let rtl = r.context.direction == Direction::Rtl;
+        // from right to left the columns end at the view's right edge: they are laid that much
+        // further right as the last pass left room beyond them
+        let room = ui.available_rect_before_wrap();
+        let rest = ctx
+            .data(|d| d.get_temp::<f32>(id.with("rest")))
+            .filter(|rest| rtl && *rest > 0.0 && *rest < room.width());
+        let mut inside = room;
+        if let Some(rest) = rest {
+            inside.min.x += rest;
+        }
         let look = Look {
             measure: ui.painter().clone(),
             own_font: egui::FontSelection::Default.resolve(ui.style()),
-            width: ui.available_rect_before_wrap().width(),
-            inside: ui.available_rect_before_wrap(),
+            width: inside.width(),
+            inside,
             header_before,
             pending: RefCell::new(Vec::new()),
             body_painter: RefCell::new(None),
@@ -315,10 +335,22 @@ fn show_themed<R>(
             lines: RefCell::new(Vec::new()),
             bar: Cell::new(0.0),
             column,
+            rtl,
+            shifted: rest.is_some(),
+            current: Cell::new(None),
         };
         let bars = ScrollBars::begin(ui);
         let first = ctx.graphics_mut(|graphics| graphics.entry(ui.layer_id()).next_idx());
-        let out = add(TableBuilder::new(ui), &look);
+        // a cell's contents from its right edge, as the cells' order from the table's
+        let cells = rtl.then(|| mirrored_layout(*ui.layout()));
+        // in a scope of its own whether laid further right or not, so that its cells keep their
+        // ids from one pass to the next
+        let shifted = egui::UiBuilder::new().max_rect(inside).layout(*ui.layout());
+        let out = ui
+            .scope_builder(shifted, |ui| add(builder(ui, cells), &look))
+            .inner;
+        // the table's own rectangle from the room's left, the rest of its header in it
+        ui.expand_to_include_x(room.left());
         if let Some(header) = look.header.get().filter(|_| lined) {
             below_header(
                 ui,
@@ -351,6 +383,18 @@ fn show_themed<R>(
         }
         if let Some(header) = look.header.get() {
             header_rest(ui, r, header, look.bar.get(), inner);
+            // the room the columns leave in the view, which the next pass lays them right of;
+            // none known while the header's cells have answered in no pass yet
+            let free = ui.min_rect().right() - look.bar.get() - room.left() - header.width();
+            if free.is_finite() {
+                ctx.data_mut(|d| {
+                    if rtl && free > 0.5 {
+                        d.insert_temp(id.with("rest"), free);
+                    } else {
+                        d.remove::<f32>(id.with("rest"));
+                    }
+                });
+            }
         }
         // the lines between titles over the column lines egui_extras draws after the body
         for (rect, colour) in look.lines.take() {
@@ -394,11 +438,40 @@ fn show_themed<R>(
 /// where unstated, its corner the table's `radius` where it meets that; and the last title's own
 /// separator before it.
 fn header_rest(ui: &egui::Ui, r: &ResolvedTheme, header: egui::Rect, bar: f32, radius: f32) {
-    let table = ui.min_rect().right();
-    let end = table - bar;
-    if end <= header.right() + 0.5 {
+    if !header.is_finite() {
+        // a header whose cells have answered in no pass yet
         return;
     }
+    let table = ui.min_rect();
+    let end = table.right() - bar;
+    let round = to_corner_radius(egui::CornerRadius::ZERO, radius);
+    if end > header.right() + 0.5 {
+        let mut corners = egui::CornerRadius::ZERO;
+        if end >= table.right() - 0.5 {
+            corners.ne = round.ne;
+        }
+        let rest = header.right()..=end;
+        rest_of_header(ui, r, header, (rest, corners, header.right()));
+    }
+    // from right to left the columns stand at the view's right edge, the rest before them
+    if header.left() > table.left() + 0.5 {
+        let corners = egui::CornerRadius {
+            nw: round.nw,
+            ..egui::CornerRadius::ZERO
+        };
+        let rest = table.left()..=header.left();
+        rest_of_header(ui, r, header, (rest, corners, header.left()));
+    }
+}
+
+/// [`header_rest`] across `rest` beside `header`, with `corners`, and the line of the title at
+/// `edge` beside it, inside the rest.
+fn rest_of_header(
+    ui: &egui::Ui,
+    r: &ResolvedTheme,
+    header: egui::Rect,
+    (rest, corners, edge): (std::ops::RangeInclusive<f32>, egui::CornerRadius, f32),
+) {
     let state = if ui.is_enabled() {
         WidgetState::NONE
     } else {
@@ -407,13 +480,10 @@ fn header_rest(ui: &egui::Ui, r: &ResolvedTheme, header: egui::Rect, bar: f32, r
     let q = query(state, false);
     let part = r.list.header_rest(q);
     let own = ui.visuals().table;
-    let mut rest = header;
-    rest.min.x = header.right();
-    rest.max = egui::pos2(end, header.bottom() + own.header_stroke.width);
-    let mut corners = egui::CornerRadius::ZERO;
-    if end >= table - 0.5 {
-        corners.ne = to_corner_radius(corners, radius).ne;
-    }
+    let rest = egui::Rect::from_x_y_ranges(
+        rest,
+        header.top()..=header.bottom() + own.header_stroke.width,
+    );
     let painter = ui.painter();
     let fill = reads::fill_of(&part, "list.header_rest(NONE).fill");
     let fill = fill.ok().flatten().unwrap_or(own.header_fill);
@@ -434,8 +504,12 @@ fn header_rest(ui: &egui::Ui, r: &ResolvedTheme, header: egui::Rect, bar: f32, r
     if let Some(width) = scope::length(r.separator.thickness)
         && let Some(fill) = separator.ok().flatten()
     {
-        let to = (header.right() + width).min(end);
-        let line = egui::Rect::from_x_y_ranges(header.right()..=to, header.y_range());
+        let x = if edge <= rest.left() {
+            edge..=(edge + width).min(rest.right())
+        } else {
+            (edge - width).max(rest.left())..=edge
+        };
+        let line = egui::Rect::from_x_y_ranges(x, header.y_range());
         painter.rect_filled(line, egui::CornerRadius::ZERO, fill);
     }
 }
@@ -740,6 +814,50 @@ pub struct Look {
     /// The hovered and active strokes each title's cell was given, for the tests.
     #[cfg(test)]
     pub(crate) title_strokes: RefCell<Vec<(egui::Stroke, egui::Stroke)>>,
+    /// Whether the theme reads from right to left.
+    rtl: bool,
+    /// Whether the columns are laid right of room the header's rest fills, from right to left.
+    shifted: bool,
+    /// The application's index of the cell [`Look::each_col`] lays now.
+    current: Cell<Option<usize>>,
+}
+
+/// egui_extras' builder in `ui`, its cells laid by `cells` where given.
+fn builder(ui: &mut egui::Ui, cells: Option<egui::Layout>) -> TableBuilder<'_> {
+    let builder = TableBuilder::new(ui);
+    match cells {
+        Some(layout) => builder.cell_layout(layout),
+        None => builder,
+    }
+}
+
+/// The indices `0..count` in the order a row's cells are laid: from right to left (`rtl`) the
+/// last first.
+fn order(rtl: bool, count: usize) -> Box<dyn Iterator<Item = usize>> {
+    if rtl {
+        Box::new((0..count).rev())
+    } else {
+        Box::new(0..count)
+    }
+}
+
+/// `layout` mirrored: from right to left where it runs from left to right and the other way, its
+/// widgets at its right where they stood at its left.
+fn mirrored_layout(layout: egui::Layout) -> egui::Layout {
+    let flip = |align| match align {
+        egui::Align::Min => egui::Align::Max,
+        egui::Align::Max => egui::Align::Min,
+        egui::Align::Center => egui::Align::Center,
+    };
+    let mut mirrored = layout;
+    match layout.main_dir {
+        egui::Direction::LeftToRight => mirrored.main_dir = egui::Direction::RightToLeft,
+        egui::Direction::RightToLeft => mirrored.main_dir = egui::Direction::LeftToRight,
+        egui::Direction::TopDown | egui::Direction::BottomUp => {
+            mirrored.cross_align = flip(layout.cross_align);
+        }
+    }
+    mirrored
 }
 
 /// A body row whose fills wait for the table's rectangle: its reserved shape, its cells'
@@ -783,7 +901,53 @@ impl Look {
             lines: RefCell::new(Vec::new()),
             bar: Cell::new(0.0),
             column: v.table.column_stroke,
+            rtl: false,
+            shifted: false,
+            current: Cell::new(None),
         }
+    }
+
+    /// Whether the theme reads from right to left: [`Look::columns`] and [`Look::each_col`] then
+    /// lay the last column first, at the left, and a cell's contents stand at its right.
+    #[must_use]
+    pub fn right_to_left(&self) -> bool {
+        self.rtl
+    }
+
+    /// `builder` with `columns`, given in the application's order, in the order the theme reads
+    /// them: as given from left to right; from right to left the last first, so that the first
+    /// stands at the right (kde-more.md K246). Lay each row's cells by [`Look::each_col`], so that
+    /// each gets its column's width; `TableBody::widths` are in the laid order.
+    #[must_use]
+    pub fn columns<'b>(
+        &self,
+        builder: TableBuilder<'b>,
+        columns: impl IntoIterator<Item = egui_extras::Column>,
+    ) -> TableBuilder<'b> {
+        let mut columns: Vec<_> = columns.into_iter().collect();
+        if self.rtl {
+            columns.reverse();
+        }
+        columns
+            .into_iter()
+            .fold(builder, |builder, column| builder.column(column))
+    }
+
+    /// The `count` cells of `row`, a header's or a body row's, each laid by `add` with the row
+    /// and its column's index in the application's order (`TableRow::col`, [`Look::title`]): in
+    /// the order of [`Look::columns`], from right to left the last first. A title laid here
+    /// knows which is the first column, which has no line before it.
+    pub fn each_col<'r, 'b>(
+        &self,
+        row: &mut TableRow<'r, 'b>,
+        count: usize,
+        mut add: impl FnMut(&mut TableRow<'r, 'b>, usize),
+    ) {
+        for index in order(self.rtl, count) {
+            self.current.set(Some(index));
+            add(row, index);
+        }
+        self.current.set(None);
     }
 
     /// The width the table's columns share with their cell margins, the lines between them and
@@ -879,7 +1043,9 @@ impl Look {
             speak_title(&response, text, sorted);
             return response;
         };
-        let first = row.col_index() == 0;
+        let leftmost = row.col_index() == 0;
+        // the application's first column: laid by `each_col`, its index 0; else the first laid
+        let first = self.current.get().map_or(leftmost, |index| index == 0);
         let caller = self.caller;
         let theme = themed.theme();
         let width = self.title_width(text, sorted);
@@ -894,19 +1060,22 @@ impl Look {
             let _ = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
         });
         if let Some(r) = theme {
-            self.paint_title(r, themed, (&response, first), text, sorted);
+            self.paint_title(r, themed, (&response, leftmost, first), text, sorted);
         }
         speak_title(&response, text, sorted);
         response
     }
 
     /// The title's section, label and arrow, painted once its cell answered with `response`,
-    /// over the header's fill egui_extras paints as it adds the cell; and its line.
+    /// over the header's fill egui_extras paints as it adds the cell; and its line, but for the
+    /// `first` column's. A `leftmost` section takes the table's top left corner. From right to
+    /// left its label and arrow are the mirror image of their places from left to right, its
+    /// line at its right.
     fn paint_title(
         &self,
         r: &ResolvedTheme,
         themed: &Themed,
-        (response, first): (&egui::Response, bool),
+        (response, leftmost, first): (&egui::Response, bool, bool),
         text: &str,
         sorted: Option<Sort>,
     ) {
@@ -956,7 +1125,11 @@ impl Look {
                 .header_before
                 .is_some_and(|h| outer.right() >= h.right() - 0.5);
             let corners = egui::CornerRadius {
-                nw: if first { themed.corners.nw } else { 0 },
+                nw: if leftmost && !self.shifted {
+                    themed.corners.nw
+                } else {
+                    0
+                },
                 ne: if last { themed.corners.ne } else { 0 },
                 sw: 0,
                 se: 0,
@@ -964,6 +1137,13 @@ impl Look {
             shapes.push(egui::Shape::rect_filled(outer, corners, fill));
         }
         let [top, right, bottom, left] = native_theme_egui::padding_of(&part);
+        // from right to left the theme states the sides for the mirror image, which is laid
+        // from the left here with them swapped, then mirrored
+        let (left, right) = if self.rtl {
+            (right, left)
+        } else {
+            (left, right)
+        };
         let m = themed.margin;
         let side = |v: Option<f32>, own: i8| v.and_then(scope::length).unwrap_or(f32::from(own));
         let content = egui::Rect::from_min_max(
@@ -1007,6 +1187,19 @@ impl Look {
         let top = text::centred(&themed.ctx, &galley, content.center().y, Some(&label));
         let at = egui::pos2(x.max(room.min), top);
         over.push(egui::Shape::galley(at, galley, colour));
+        if self.rtl {
+            let ppp = themed.ctx.pixels_per_point();
+            for shape in &mut over {
+                let place = match &*shape {
+                    egui::Shape::Text(text) => text.galley.rect.translate(text.pos.to_vec2()),
+                    shape => shape.visual_bounding_rect(),
+                };
+                if place.is_finite() {
+                    let by = crate::parts::across(place, outer, ppp);
+                    shape.translate(egui::vec2(by, 0.0));
+                }
+            }
+        }
         // cut to the cell, as a cell's own painter would be (`StripLayout::cell`), and to the
         // room inside the frame across and above: the section over the header's fill, the label
         // and the arrow over it
@@ -1028,8 +1221,13 @@ impl Look {
             .ok()
             .flatten()
         {
-            let line =
-                egui::Rect::from_x_y_ranges(outer.left() - width..=outer.left(), outer.y_range());
+            // the title before stands at its left, from right to left at its right
+            let x = if self.rtl {
+                outer.right()..=outer.right() + width
+            } else {
+                outer.left() - width..=outer.left()
+            };
+            let line = egui::Rect::from_x_y_ranges(x, outer.y_range());
             self.lines.borrow_mut().push((line, fill));
         }
     }
@@ -1235,7 +1433,10 @@ impl Rows<'_> {
         let text = r.and_then(|r| {
             reads::text_color_of(&r.list.item_label(query(WidgetState::DISABLED, false)))
         });
-        let mut response = self.lay(row, false, true, |row| add(&mut DisabledRow { row, text }));
+        let rtl = self.look.rtl;
+        let mut response = self.lay(row, false, true, |row| {
+            add(&mut DisabledRow { row, text, rtl });
+        });
         for flag in [
             Flags::ENABLED,
             Flags::HOVERED,
@@ -1326,9 +1527,19 @@ pub struct DisabledRow<'r, 'a, 'b> {
     row: &'r mut TableRow<'a, 'b>,
     /// `list.item_label(DISABLED)`'s colour, where stated.
     text: Option<egui::Color32>,
+    /// Whether the theme reads from right to left.
+    rtl: bool,
 }
 
 impl DisabledRow<'_, '_, '_> {
+    /// The row's `count` cells, each laid by `add` with its column's index in the application's
+    /// order, as [`Look::each_col`] lays them.
+    pub fn each_col(&mut self, count: usize, mut add: impl FnMut(&mut Self, usize)) {
+        for index in order(self.rtl, count) {
+            add(self, index);
+        }
+    }
+
     /// The next cell, as `TableRow::col`, `add`'s widgets disabled and its text in
     /// `list.item_label(DISABLED)`'s colour.
     pub fn col(&mut self, add: impl FnOnce(&mut egui::Ui)) -> (egui::Rect, egui::Response) {

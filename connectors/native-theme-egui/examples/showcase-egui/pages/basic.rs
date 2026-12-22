@@ -2541,20 +2541,24 @@ fn table(reg: &mut Registry, ui: &mut egui::Ui) {
                         .id_salt("basic/table")
                         .vscroll(false)
                         .sense(egui::Sense::click())
-                        .cell_layout(super::data::centred_cells())
+                        .cell_layout(super::data::cells_of(look))
                         .columns(Column::exact(half), TABLE_HEADER.len())
                         .header(look.header_height(), |mut header| {
                             let mut whole: Option<egui::Rect> = None;
-                            for (text, id) in TABLE_HEADER
+                            let titles: Vec<_> = TABLE_HEADER
                                 .into_iter()
                                 .zip(["basic.table.header.name", "basic.table.header.size"])
-                            {
-                                let title = look.title(&mut header, text, None);
+                                .collect();
+                            look.each_col(&mut header, titles.len(), |header, i| {
+                                let Some(&(text, id)) = titles.get(i) else {
+                                    return;
+                                };
+                                let title = look.title(header, text, None);
                                 list.record(reg, &title, "table header");
                                 let cell = title.rect;
                                 whole = Some(whole.map_or(cell, |w| w.union(cell)));
                                 places.push((id.to_string(), cell));
-                            }
+                            });
                             if let Some(whole) = whole {
                                 places.push(("basic.table.header".to_string(), whole));
                             }
@@ -2564,13 +2568,16 @@ fn table(reg: &mut Registry, ui: &mut egui::Ui) {
                             for (i, cells) in TABLE_ROWS.iter().enumerate() {
                                 body.row(look.row_height(), |row| {
                                     let row = rows.row(row, i == TABLE_SELECTED, |row| {
-                                        for text in cells {
+                                        look.each_col(row, cells.len(), |row, i| {
+                                            let Some(text) = cells.get(i) else {
+                                                return;
+                                            };
                                             row.col(|ui| {
                                                 list.add(reg, ui, "table cell", |ui| {
                                                     ui.label(*text)
                                                 });
                                             });
-                                        }
+                                        });
                                     });
                                     let id = format!("basic.table.row_{}", i.saturating_add(1));
                                     places.push((id, row.rect));

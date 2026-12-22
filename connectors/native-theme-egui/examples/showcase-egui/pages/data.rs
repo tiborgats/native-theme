@@ -166,24 +166,27 @@ fn table(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui, enabled: 
                 Table::new(ui).striped(true).show(|builder, look| {
                     overrun.set(look.header_overrun());
                     let theme_column = texts.max(look.title_width(TITLES[0], None));
-                    builder
+                    let builder = builder
                         .id_salt(id)
                         .resizable(true)
                         .vscroll(false)
                         .sense(egui::Sense::click())
-                        .cell_layout(centred_cells())
-                        .column(
-                            Column::auto()
-                                .resizable(true)
-                                .clip(true)
-                                .at_least(theme_column),
-                        )
-                        .column(Column::remainder().clip(true))
+                        .cell_layout(cells_of(look));
+                    let columns = [
+                        Column::auto()
+                            .resizable(true)
+                            .clip(true)
+                            .at_least(theme_column),
+                        Column::remainder().clip(true),
+                    ];
+                    look.columns(builder, columns)
                         .header(look.header_height(), |mut header| {
-                            for title in TITLES {
-                                let response = look.title(&mut header, title, None);
-                                list.record(reg, &response, parts.0);
-                            }
+                            look.each_col(&mut header, TITLES.len(), |header, i| {
+                                if let Some(title) = TITLES.get(i) {
+                                    let response = look.title(header, title, None);
+                                    list.record(reg, &response, parts.0);
+                                }
+                            });
                         })
                         .body(|mut body| {
                             let rows = look.body(&mut body);
@@ -194,11 +197,13 @@ fn table(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui, enabled: 
                                 };
                                 let selected = state.table_selected == Some(i);
                                 let response = rows.row(row, selected, |row| {
-                                    for text in [theme, platform] {
+                                    let texts = [theme, platform];
+                                    look.each_col(row, texts.len(), |row, i| {
+                                        let text = texts.get(i).copied().unwrap_or_default();
                                         row.col(|ui| {
                                             list.add(reg, ui, parts.1, |ui| ui.label(text));
                                         });
-                                    }
+                                    });
                                 });
                                 if response.clicked() {
                                     state.table_selected = Some(i);
@@ -262,6 +267,16 @@ pub(crate) fn one_line_cells(ui: &mut egui::Ui) {
 /// and leaves a stated `list.row(NONE).min_size[1]` taller than the line blank below it.
 pub(crate) fn centred_cells() -> egui::Layout {
     egui::Layout::left_to_right(egui::Align::Center)
+}
+
+/// [`centred_cells`] in a table of `look`: from right to left each cell's contents from its right
+/// edge (kde-more.md K246).
+pub(crate) fn cells_of(look: &native_theme_egui_widgets::table::Look) -> egui::Layout {
+    if look.right_to_left() {
+        egui::Layout::right_to_left(egui::Align::Center)
+    } else {
+        centred_cells()
+    }
 }
 
 /// The grids' cells, each recorded with the grid's seam.
