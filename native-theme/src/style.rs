@@ -997,7 +997,11 @@ pub struct TextStyle {
     ///
     /// Where a text field states the box its text stands in, the field's text
     /// and its placeholder each state their distance from that box's centre,
-    /// the text's the ascent less half the box's height: see
+    /// the text's the ascent less half the box's height, and the box's centre
+    /// takes the place of the field's: the device row is
+    /// `floor(D * (y + T + F / 2 + centre_baseline) + 1/2)`, `y` the field's
+    /// top in the window, `T` the box's top in the field and `F` its height,
+    /// rounded once in the window as above: see
     /// [`InputWidget::text_box_height`](crate::widgets::InputWidget::text_box_height).
     ///
     /// [`TextProp::CentreBaseline`]: crate::TextProp::CentreBaseline

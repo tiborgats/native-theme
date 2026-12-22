@@ -37,7 +37,11 @@ pub struct InputWidget {
     /// `ceil((H - text_box_height) / 2)`, and the text's baseline half the
     /// box's height plus the text's
     /// [`centre_baseline`](TextStyle::centre_baseline) below that top; only
-    /// then is the baseline scaled and rounded to a device pixel. The two are
+    /// then is the baseline scaled and rounded to a device pixel, once, in
+    /// the window: at a scale `D`, for a field whose top lies `y` logical
+    /// pixels down the window, its device row is
+    /// `floor(D * (y + top + text_box_height / 2 + centre_baseline) + 1/2)`,
+    /// the field's own place rounded with the rest. The two are
     /// read together: where the text states no `centre_baseline`, the box
     /// says nothing, and the toolkit centres the text its own way. The box
     /// takes no part in the field's height, which comes from the text's

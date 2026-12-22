@@ -1827,6 +1827,133 @@ fn a_field_s_baseline_is_qt_s_at_every_measured_font_and_scale() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K240 (`kde-measure/field-baseline/`, `wx_x1.txt`, `wx_x1.25.txt`, `wx_x2.txt`;
+/// `check_window.py`, `out_check_window.txt`): a `QLineEdit` at its natural height with its top
+/// 20, 21, 22 and 23 logical pixels down the window, at each font and scale of K240's run, has
+/// its baseline on the device row the field's text states when the baseline is rounded once, in
+/// the window: floor(D x (y + T + F / 2 + centre_baseline) + 1/2). Rounding D x y apart from the
+/// rest misses 6 of the 40 readings at scale 1.25.
+#[test]
+fn a_field_s_baseline_is_rounded_in_the_window() -> TestResult {
+    type Font = (&'static str, f32, [[f32; 4]; 3]);
+    const MEASURED: [Font; 10] = [
+        (
+            FONT_FAMILY,
+            9.0,
+            [
+                [38.0, 39.0, 40.0, 41.0],
+                [47.0, 48.0, 50.0, 51.0],
+                [75.0, 77.0, 79.0, 81.0],
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            11.0,
+            [
+                [39.0, 40.0, 41.0, 42.0],
+                [48.0, 50.0, 51.0, 52.0],
+                [78.0, 80.0, 82.0, 84.0],
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            12.0,
+            [
+                [40.0, 41.0, 42.0, 43.0],
+                [50.0, 51.0, 52.0, 54.0],
+                [80.0, 82.0, 84.0, 86.0],
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            13.0,
+            [
+                [41.0, 42.0, 43.0, 44.0],
+                [51.0, 52.0, 54.0, 55.0],
+                [82.0, 84.0, 86.0, 88.0],
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            14.0,
+            [
+                [42.0, 43.0, 44.0, 45.0],
+                [52.0, 54.0, 55.0, 56.0],
+                [84.0, 86.0, 88.0, 90.0],
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            15.0,
+            [
+                [43.0, 44.0, 45.0, 46.0],
+                [54.0, 55.0, 56.0, 58.0],
+                [86.0, 88.0, 90.0, 92.0],
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            16.0,
+            [
+                [44.0, 45.0, 46.0, 47.0],
+                [55.0, 56.0, 58.0, 59.0],
+                [88.0, 90.0, 92.0, 94.0],
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            18.0,
+            [
+                [46.0, 47.0, 48.0, 49.0],
+                [58.0, 59.0, 60.0, 62.0],
+                [92.0, 94.0, 96.0, 98.0],
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            19.0,
+            [
+                [47.0, 48.0, 49.0, 50.0],
+                [59.0, 60.0, 62.0, 63.0],
+                [95.0, 97.0, 99.0, 101.0],
+            ],
+        ),
+        (
+            MONO_FAMILY,
+            13.0,
+            [
+                [39.0, 40.0, 41.0, 42.0],
+                [49.0, 50.0, 51.0, 53.0],
+                [78.0, 80.0, 82.0, 84.0],
+            ],
+        ),
+    ];
+    let rest = WidgetState::NONE;
+    let tops = [20.0_f32, 21.0, 22.0, 23.0];
+    let mut apart_misses = 0;
+    for (family, px, by_scale) in MEASURED {
+        let theme = with_ui_font(family, px);
+        let at = format!("{family} {px}");
+        let (field, text) = (theme.input.field(rest), theme.input.text(rest));
+        let content = text.line_height + field.padding.top + field.padding.bottom + 2.0;
+        let [_, least] = field.min_size;
+        let height = content.max(least.ok_or("no least height")?);
+        let text_box = theme.input.text_box_height.ok_or("no text box")?;
+        let offset = text.centre_baseline.ok_or("no baseline offset")?;
+        let below = ((height - text_box) / 2.0).ceil() + text_box / 2.0 + offset;
+        for (scale, rows) in [1.0_f32, 1.25, 2.0].into_iter().zip(by_scale) {
+            for (top, row) in tops.into_iter().zip(rows) {
+                let drawn = (scale * (top + below) + 0.5).floor();
+                assert_eq!(drawn, row, "{at}, scale {scale}, top {top}");
+                let apart = (scale * top + 0.5).floor() + (scale * below + 0.5).floor();
+                apart_misses += usize::from(apart != row);
+            }
+        }
+    }
+    assert_eq!(apart_misses, 6);
+    Ok(())
+}
+
 /// kde-more.md K240 (`kde-measure/field-baseline/out_check_placeholder.txt`, 410 of 410 readings by
 /// this rule): the placeholder stands in the text's box, at its own `centre_baseline` from the
 /// box's centre. Each font: its size in px, then the height and the baseline's row at scales 1,

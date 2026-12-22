@@ -581,10 +581,11 @@ the rest, as a box rounded on its own does, misses 57 of K259's 540 readings, at
 
 A single-line field's text, a number field's and an editable combo box's follow another rule (K240): where
 `input.text_box_height` states F, the text stands in a box F high with its top at `T = ceil((H - F) / 2)`, a whole
-logical pixel, and the baseline is at `floor(s x (T + F / 2 + centre_baseline) + 0.5)`, with the field's own
-`centre_baseline`, which is counted from that box's centre; the placeholder's
-baseline follows the same formula with the placeholder's own `centre_baseline`, (a - d) / 2. The label of a plain
-combo box keeps the rule above.
+logical pixel, and the baseline's device row is `floor(D x (y + T + F / 2 + centre_baseline) + 1/2)`, y the
+field's top in the window, with the field's own `centre_baseline`, which is counted from that box's centre: rounded
+once, in the window, as above (K240's readings of a `QLineEdit` at window tops 20 to 23, 120 of 120 at scales 1,
+1.25 and 2; rounding D x y apart misses 6 of the 40 at 1.25). The placeholder's baseline follows the same formula
+with the placeholder's own `centre_baseline`, (a - d) / 2. The label of a plain combo box keeps the rule above.
 
 Each citation that says `(uncited)` in `presets/kde.rs` and each shared default used in a widget's
 function gets its source (C7, checks 2 and 3).
