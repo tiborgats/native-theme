@@ -269,13 +269,16 @@ let controls: Column<'_, Message> = column![
   under `window_scale` gives the field the focus, taking it from another
   widget; without `window_scale` it gives none. A step, and each event of
   the wheel, a part of a notch too, selects the number. Typing is checked as
-  Qt's spin box checks it: text no further typing makes a number of the
-  range (a letter, `+`, an exponent, a `-` the range has no room for, a
-  number beyond its end, a digit past the decimals) is refused; a number of
-  the range is sent as it is typed; other text stays in the field, changes
-  nothing, and gives way to the last number at Enter or the loss of the
-  focus. `decimal_separator` sets the separator shown and read, `.` where
-  unset.
+  Qt's spin box checks it: white space typed at either end is dropped, and
+  the decimal separator typed on the separator steps over it; text no
+  further typing makes a number of the range (a letter, an exponent, a space
+  inside, a sign the range has no room for, a number beyond its end, a digit
+  past the decimals) is refused; a number of the range is sent as it is
+  typed; other text stays in the field, changes nothing, and gives way to
+  the last number at Enter or the loss of the focus. `decimal_separator`
+  sets the separator shown and read, `.` where unset; `group_separator` the
+  one read between groups of digits where the range reaches 1000 from zero,
+  `,` where unset.
 - `widgets::number_arrows` (feature `iced_aw`) — for an application that has
   `iced_aw`'s `NumberInput`; `widgets::NumberField` is the platform's whole.
   `iced_aw`'s cannot repeat a held arrow, sum a wheel's parts, take the focus
@@ -1126,9 +1129,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `ignore_buttons(true)` on a number input drawn with `number_arrows`.
   A held key steps a `widgets::NumberField` at each of the keyboard's own
   repeats, where Qt steps every 30 ms by a timer of its own; the theme carries
-  no number locale, so a number is read and written with `.` unless the
-  application gives `NumberField::decimal_separator`, and group separators
-  are not read; without `window_scale` the wheel steps a `NumberField` and
+  no number locale, so a number is read and written with `.` and its digits'
+  groups read with `,` unless the application gives
+  `NumberField::decimal_separator` and `group_separator`; without `window_scale` the wheel steps a `NumberField` and
   gives it no focus; a held arrow the pointer leaves stops, also before its
   first repeat, where Qt goes on repeating while the pointer rests (kde-more.md K243).
   iced's `ComboBox` does not expose `Focusable` to `focus_ring` and its

@@ -76,11 +76,15 @@ const WIDEST: usize = 18;
 /// selects the number. Each event of the wheel, a part of a notch too,
 /// selects the number and takes what was typed.
 ///
-/// Typing is checked as Qt's spin box checks it: text that no further
-/// typing makes a number of the range (a letter, a space, `+`, an exponent,
-/// a `-` where the range has no number below zero, a number beyond the
-/// range's end on its side of zero, a digit past the decimals) is refused,
-/// and the field keeps its text. A number of the range is the value as soon
+/// Typing is checked as Qt's spin box checks it. White space typed at
+/// either end is dropped, and the decimal separator typed on the separator
+/// steps over it. Text that no further typing makes a number of the range
+/// (a letter, an exponent, a space inside, a `-` where the range has no
+/// number below zero, in a float none at or below zero, a `+` where it has
+/// none at or above zero, a number beyond the range's end on its side of
+/// zero, a digit past the decimals) is refused, and the field keeps its
+/// text; the group separator ([`Self::group_separator`]) is read where the
+/// range reaches 1000 from zero. A number of the range is the value as soon
 /// as it is typed. Text that further typing can still make one stays in the
 /// field and changes nothing; Enter and the loss of the focus put the last
 /// number back for it (Qt's `CorrectToPreviousValue`). Enter goes on to the
@@ -103,6 +107,7 @@ where
     step: T,
     decimals: Option<usize>,
     separator: char,
+    group: char,
     on_change: Box<dyn Fn(T) -> Message + 'a>,
     enabled: bool,
     width: Length,
@@ -173,6 +178,7 @@ where
             step: T::ONE,
             decimals: None,
             separator: '.',
+            group: ',',
             on_change: Box::new(on_change),
             enabled: true,
             width: Length::Shrink,
@@ -224,6 +230,18 @@ where
         self
     }
 
+    /// The character between groups of a number's digits that typed text
+    /// may hold, read where the range reaches 1000 from zero, as Qt's spin
+    /// boxes read it: the application's locale's, which the theme does not
+    /// carry (KDE's Qt reads it from the widget's `QLocale`). It is never shown, and
+    /// the same character as [`Self::decimal_separator`] is no group
+    /// separator. Unset, `,`, the C locale's, as `.` is its decimal one.
+    #[must_use]
+    pub fn group_separator(mut self, group: char) -> Self {
+        self.group = group;
+        self
+    }
+
     /// Whether the field takes input; a disabled one is drawn so.
     #[must_use]
     pub fn enabled(mut self, enabled: bool) -> Self {
@@ -267,7 +285,8 @@ where
             self.step,
             self.decimals,
             self.separator,
-        );
+        )
+        .grouped(self.group);
         let mut field = self.field;
         if self.enabled {
             field = field.on_input(Typed);
@@ -832,7 +851,15 @@ where
                 viewport,
             );
             hand_on(&inner, shell);
-            if let Some(Typed(text)) = typed.pop() {
+            if let Some(Typed(typed)) = typed.pop() {
+                let edited = text_input::Value::new(&typed);
+                let at = match input_of::<Renderer::Paragraph>(field)
+                    .map(|(_, after)| after.state(&edited))
+                {
+                    Some(cursor::State::Index(at) | cursor::State::Selection { end: at, .. }) => at,
+                    None => edited.len(),
+                };
+                let (text, at) = self.numbers.tidied(&typed, at);
                 match self.numbers.read(&text) {
                     Reading::Refused => {
                         self.field.set_value(&shown.to_string());
@@ -844,6 +871,11 @@ where
                     }
                     reading => {
                         self.field.set_value(&text);
+                        if text != typed
+                            && let Some(input) = input_mut::<Renderer::Paragraph>(field)
+                        {
+                            input.move_cursor_to(at);
+                        }
                         state.draft = Some(text);
                         if let Reading::Number(number) = reading
                             && number != self.value

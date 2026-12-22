@@ -772,7 +772,9 @@ fn typing_sends_numbers_and_keeps_the_rest() -> TestResult {
         ("5", "5", vec![], "20"),
         ("012", "012", vec![12], "12"),
         ("1e1", "11", vec![11], "11"),
-        ("+5", "5", vec![], "20"),
+        ("+5", "+5", vec![], "20"),
+        ("+50", "+50", vec![50], "50"),
+        (" 42 ", "42", vec![42], "42"),
         ("inf", "", vec![], "20"),
         ("4.5", "45", vec![45], "45"),
     ] {
@@ -951,6 +953,55 @@ fn the_application_s_decimal_separator_is_shown_and_read() -> TestResult {
     assert_eq!(app.value, 0.45);
     let _ = app.key(Named::Enter)?;
     assert_eq!(app.shown(), ("0,45".into(), true));
+    Ok(())
+}
+
+/// The decimal separator typed just before the separator steps over it,
+/// the caret then after it; white space typed at the ends is dropped.
+#[test]
+fn the_separator_typed_on_the_separator_steps_over_it() -> TestResult {
+    let r = kde();
+    let field: Change<f64> = |field| field.step(0.1).decimals(3).decimal_separator(',');
+    let mut app = App::new(&r, 0.3, 0.0..=1.0, field)?;
+    app.cleared()?;
+    app.typed("0,45")?;
+    for _ in 0..3 {
+        let _ = app.key(Named::ArrowLeft)?;
+    }
+    app.typed(",")?;
+    assert_eq!(app.shown().0, "0,45");
+    app.typed("1")?;
+    assert_eq!(app.shown().0, "0,145");
+    assert_eq!(app.value, 0.145);
+    app.typed(" ")?;
+    assert_eq!(app.shown().0, "0,145");
+    Ok(())
+}
+
+/// The group separator, `,` unset, is read where the range reaches 1000
+/// from zero and refused where it does not; the one the application gives
+/// is read in its place.
+#[test]
+fn the_group_separator_is_read_in_a_range_of_thousands() -> TestResult {
+    let r = kde();
+    let mut app = App::new(&r, 20, 0..=5000, |field| field)?;
+    app.cleared()?;
+    app.typed("1,000")?;
+    assert_eq!(app.shown().0, "1,000");
+    assert_eq!(app.value, 1000);
+    let _ = app.key(Named::Enter)?;
+    assert_eq!(app.shown(), ("1000".into(), true));
+    let mut app = App::new(&r, 20, 0..=999, |field| field)?;
+    app.cleared()?;
+    app.typed("1,")?;
+    assert_eq!(app.shown().0, "1");
+    let mut app = App::new(&r, 20, 0..=5000, |field| field.group_separator('.'))?;
+    app.cleared()?;
+    app.typed("2.500")?;
+    assert_eq!(app.value, 2500);
+    app.cleared()?;
+    app.typed("2,")?;
+    assert_eq!(app.shown().0, "2");
     Ok(())
 }
 

@@ -22,10 +22,20 @@ pub trait Counted: Copy + PartialOrd + Display + FromStr {
 
     fn is_finite(self) -> bool;
 
+    /// Whether this is [`GROUPED_FROM`] or more, and whether it is
+    /// -[`GROUPED_FROM`] or less.
+    fn past_grouped(self) -> (bool, bool);
+
     /// `count` steps of `step` up or down from here, no further than the
     /// type goes; steps the type cannot hold together are its greatest.
     fn moved(self, step: Self, up: bool, count: u32) -> Self;
 }
+
+/// How far from zero a range reaches where Qt's spin box reads typed text
+/// with group separators in it (`QSpinBoxPrivate::validateAndInterpret`,
+/// `QDoubleSpinBoxPrivate::validateAndInterpret`, qtbase v6.12.1, read for
+/// behaviour alone).
+pub(super) const GROUPED_FROM: i16 = 1000;
 
 macro_rules! integers {
     ($($number:ty)*) => {$(
@@ -40,6 +50,13 @@ macro_rules! integers {
 
             fn is_finite(self) -> bool {
                 true
+            }
+
+            fn past_grouped(self) -> (bool, bool) {
+                (
+                    Self::try_from(GROUPED_FROM).is_ok_and(|from| self >= from),
+                    Self::try_from(-GROUPED_FROM).is_ok_and(|from| self <= from),
+                )
             }
 
             fn moved(self, step: Self, up: bool, count: u32) -> Self {
@@ -70,6 +87,11 @@ macro_rules! floats {
                 <$number>::is_finite(self)
             }
 
+            fn past_grouped(self) -> (bool, bool) {
+                let from = <$number>::from(GROUPED_FROM);
+                (self >= from, self <= -from)
+            }
+
             fn moved(self, step: Self, up: bool, count: u32) -> Self {
                 let by = step * count as Self;
                 if up { self + by } else { self - by }
@@ -82,13 +104,15 @@ integers!(i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize);
 floats!(f32 f64);
 
 /// A range of `T` gone through by a step, its numbers written with
-/// `decimals` digits after `separator`, as `T` writes itself where `None`.
+/// `decimals` digits after `separator`, as `T` writes itself where `None`,
+/// and read with `group` between groups of digits where it has one.
 pub(super) struct Numbers<T> {
     low: T,
     high: T,
     step: T,
     decimals: Option<usize>,
     separator: char,
+    group: Option<char>,
 }
 
 /// What typed text is to the range, as Qt's validator judges it.
@@ -117,10 +141,18 @@ impl<T: FieldNumber> Numbers<T> {
             step,
             decimals,
             separator,
+            group: None,
         };
         numbers.low = numbers.clamped(numbers.rounded(low));
         numbers.high = numbers.clamped(numbers.rounded(high));
         numbers
+    }
+
+    /// These numbers read with `group` between groups of digits; none
+    /// where it is the decimal separator.
+    pub(super) fn grouped(mut self, group: char) -> Self {
+        self.group = (group != self.separator).then_some(group);
+        self
     }
 
     /// The range's ends, the lower one first.
@@ -169,63 +201,161 @@ impl<T: FieldNumber> Numbers<T> {
         }
     }
 
-    /// What `text`, typed, is to the range. Digits are taken, a `-` before
-    /// them where the range has numbers below zero, and in a float one
-    /// separator with no more digits after it than the decimals; anything
-    /// else is refused (a letter, a space, `+`, an exponent). A number of
-    /// the range is one; a number beyond the end on its side of zero is
-    /// refused; text with no digit yet, or a number that more digits can
-    /// still bring into the range, is unfinished.
+    /// `text` as an edit left it with the caret at `caret` (in characters),
+    /// as the field takes it before judging it ([`Self::read`]): its white
+    /// space at both ends dropped, the caret moved back by what was dropped
+    /// before it; and in a float, where the separator was typed just before
+    /// another (the caret between the two), the second removed, so typing
+    /// the separator on the separator steps over it. The text and the caret.
+    pub(super) fn tidied(&self, text: &str, caret: usize) -> (String, usize) {
+        let dropped = text.chars().take_while(|c| c.is_whitespace()).count();
+        let chars: Vec<char> = text.trim().chars().collect();
+        let caret = caret.saturating_sub(dropped).min(chars.len());
+        let d = self.separator;
+        let typed_on = !T::WHOLE
+            && caret
+                .checked_sub(1)
+                .and_then(|first| chars.get(first..=caret))
+                .is_some_and(|pair| pair == [d, d]);
+        let kept = chars
+            .into_iter()
+            .enumerate()
+            .filter(|(at, _)| !(typed_on && *at == caret))
+            .map(|(_, c)| c);
+        (kept.collect(), caret)
+    }
+
+    /// What `text`, typed, is to the range, as Qt's spin box's validator
+    /// judges it: a number of the range, unfinished (further typing can
+    /// still make one), or refused. Whole numbers as `QSpinBox`'s, floats as
+    /// `QDoubleSpinBox`'s; the group separator is read where the range
+    /// reaches [`GROUPED_FROM`] from zero.
     pub(super) fn read(&self, text: &str) -> Reading<T> {
-        let (negative, digits) = match text.strip_prefix('-') {
-            Some(digits) => (true, digits),
+        if T::WHOLE {
+            self.read_whole(text)
+        } else {
+            self.read_decimal(text)
+        }
+    }
+
+    /// Whether the range reaches [`GROUPED_FROM`] from zero.
+    fn grouped_range(&self) -> bool {
+        self.high.past_grouped().0 || self.low.past_grouped().1
+    }
+
+    fn read_whole(&self, text: &str) -> Reading<T> {
+        let open = self.low < self.high;
+        let below = self.low < T::ZERO;
+        let starts = (text == "-" && below) || (text == "+" && self.high >= T::ZERO);
+        if open && (text.is_empty() || starts) {
+            return Reading::Unfinished;
+        }
+        if text.starts_with('-') && !below {
+            return Reading::Refused;
+        }
+        let number = whole::<T>(text).or_else(|| {
+            let group = self
+                .group
+                .filter(|group| self.grouped_range() && text.contains(*group))
+                .filter(|group| !doubled(text, *group))?;
+            whole::<T>(&without(text, group))
+        });
+        match number {
+            Some(number) => self.ranged(number),
+            None => Reading::Refused,
+        }
+    }
+
+    fn read_decimal(&self, text: &str) -> Reading<T> {
+        let open = self.low < self.high;
+        let d = self.separator;
+        let sign =
+            |c: char| (c == '+' && self.high >= T::ZERO) || (c == '-' && self.low <= T::ZERO);
+        let chars: Vec<char> = text.chars().collect();
+        match chars.as_slice() {
+            [] if open => return Reading::Unfinished,
+            [] => return Reading::Refused,
+            [c] if *c == d || sign(*c) => return Reading::Unfinished,
+            [s, c] if sign(*s) && *c == d => return Reading::Unfinished,
+            _ => {}
+        }
+        let group = |c: char| Some(c) == self.group;
+        if chars.first().is_some_and(|c| group(*c)) {
+            return Reading::Refused;
+        }
+        let gap = |c: char| c.is_whitespace() || group(c);
+        match text.split_once(d) {
+            Some((_, after)) => {
+                let digits = after.chars().filter(char::is_ascii_digit).count();
+                if self.decimals.is_some_and(|most| digits > most) || after.chars().any(gap) {
+                    return Reading::Refused;
+                }
+            }
+            None => {
+                let mut back = chars.iter().rev();
+                if let (Some(last), Some(before)) = (back.next(), back.next())
+                    && gap(*last)
+                    && gap(*before)
+                {
+                    return Reading::Refused;
+                }
+            }
+        }
+        let number = match self.decimal(text) {
+            Some(number) => number,
+            None => {
+                let Some(g) = self.group.filter(|g| text.contains(*g)) else {
+                    return Reading::Refused;
+                };
+                if !self.grouped_range() || doubled(text, g) {
+                    return Reading::Refused;
+                }
+                match self.decimal(&without(text, g)) {
+                    Some(number) => number,
+                    None => return Reading::Refused,
+                }
+            }
+        };
+        self.ranged(number)
+    }
+
+    /// `text` read as a decimal number: an optional `+` or `-`, digits,
+    /// and the separator with digits after it, a digit at least.
+    fn decimal(&self, text: &str) -> Option<T> {
+        let (negative, rest) = match text.strip_prefix(['+', '-']) {
+            Some(rest) => (text.starts_with('-'), rest),
             None => (false, text),
         };
-        if negative && self.low >= T::ZERO {
-            return Reading::Refused;
+        let (whole, part) = match rest.split_once(self.separator) {
+            Some((whole, part)) => (whole, Some(part)),
+            None => (rest, None),
+        };
+        let digits = |s: &str| s.chars().all(|c| c.is_ascii_digit());
+        let fraction = part.unwrap_or_default();
+        if !digits(whole) || !digits(fraction) || (whole.is_empty() && fraction.is_empty()) {
+            return None;
         }
         let mut written = String::with_capacity(text.len());
         if negative {
             written.push('-');
         }
-        let open = self.low < self.high;
-        let mut after = None::<usize>;
-        let mut any = false;
-        for c in digits.chars() {
-            if c.is_ascii_digit() {
-                written.push(c);
-                any = true;
-                if let Some(after) = &mut after {
-                    *after = after.saturating_add(1);
-                }
-            } else if c == self.separator && !T::WHOLE && after.is_none() {
-                written.push('.');
-                after = Some(0);
-            } else {
-                return Reading::Refused;
-            }
+        written.push_str(whole);
+        if part.is_some() {
+            written.push('.');
+            written.push_str(fraction);
         }
-        if after
-            .zip(self.decimals)
-            .is_some_and(|(after, most)| after > most)
-        {
-            return Reading::Refused;
-        }
-        if !any {
-            return if open {
-                Reading::Unfinished
-            } else {
-                Reading::Refused
-            };
-        }
-        let Some(number) = written.parse::<T>().ok().filter(|n| n.is_finite()) else {
-            return Reading::Refused;
-        };
+        written.parse::<T>().ok().filter(|n| n.is_finite())
+    }
+
+    /// What `number`, read from typed text, is to the range: one of it; or
+    /// refused where no further typing brings it in (beyond the end on its
+    /// side of zero, or a range of one number); else unfinished.
+    fn ranged(&self, number: T) -> Reading<T> {
         // No sign before a zero.
         let number = if number == T::ZERO { T::ZERO } else { number };
         if self.holds(number) {
             Reading::Number(number)
-        } else if !open
+        } else if self.low >= self.high
             || (number >= T::ZERO && number > self.high)
             || (number < T::ZERO && number < self.low)
         {
@@ -260,6 +390,27 @@ impl<T: FieldNumber> Numbers<T> {
         let moved = self.clamped(value.moved(self.step, up, count));
         self.clamped(self.rounded(moved))
     }
+}
+
+/// `text` read as a whole number: an optional `+` or `-`, then digits.
+fn whole<T: FieldNumber>(text: &str) -> Option<T> {
+    let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
+    if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    text.parse::<T>().ok()
+}
+
+/// Whether `group` stands twice in a row in `text`.
+fn doubled(text: &str, group: char) -> bool {
+    text.chars()
+        .zip(text.chars().skip(1))
+        .any(|pair| pair == (group, group))
+}
+
+/// `text` with every `group` taken out.
+fn without(text: &str, group: char) -> String {
+    text.chars().filter(|c| *c != group).collect()
 }
 
 #[cfg(test)]
@@ -320,7 +471,7 @@ mod tests {
     fn typed_text_is_judged_as_qt_judges_it() {
         let numbers = Numbers::new((0.0_f64, 10.0), 1.0, None, '.');
         for text in [
-            "x", "inf", "NaN", "1e5", "+5", "-", "-0", "1,5", " 2", "2 ", "1.2.", "11", "1e999",
+            "x", "inf", "NaN", "1e5", "1,5", " 2", "2 ", "1 2", "1.2.", "11", "1e999",
         ] {
             assert_eq!(numbers.read(text), Reading::Refused, "{text:?}");
         }
@@ -330,11 +481,14 @@ mod tests {
             ("0", 0.0),
             (".5", 0.5),
             ("3.", 3.0),
+            ("+5", 5.0),
+            ("-0", 0.0),
         ] {
             assert_eq!(numbers.read(text), Reading::Number(number), "{text:?}");
         }
-        assert_eq!(numbers.read(""), Reading::Unfinished);
-        assert_eq!(numbers.read("."), Reading::Unfinished);
+        for text in ["", ".", "+", "-", "+.", "-."] {
+            assert_eq!(numbers.read(text), Reading::Unfinished, "{text:?}");
+        }
 
         let above = Numbers::new((10, 90), 1, None, '.');
         for (text, reading) in [
@@ -344,6 +498,8 @@ mod tests {
             ("-5", Reading::Refused),
             ("5.", Reading::Refused),
             ("99999999999999999999", Reading::Refused),
+            ("+", Reading::Unfinished),
+            ("-", Reading::Refused),
         ] {
             assert_eq!(above.read(text), reading, "{text:?}");
         }
@@ -355,6 +511,7 @@ mod tests {
             ("-500", Reading::Refused),
             ("5", Reading::Refused),
             ("-0", Reading::Refused),
+            ("+", Reading::Refused),
         ] {
             assert_eq!(below.read(text), reading, "{text:?}");
         }
@@ -373,6 +530,101 @@ mod tests {
             assert!(!none.steps(5.0, true), "{step}");
             assert_eq!(none.moved(5.0, true, 1), 5.0);
         }
+    }
+
+    /// The signs alone: `+` is unfinished where the range has a number at or
+    /// above zero and refused where it has none; `-` alone at a least of
+    /// exactly zero is refused for whole numbers (`QSpinBox`) and unfinished
+    /// for floats (`QDoubleSpinBox`, whose `-` stands where the least is at
+    /// most zero).
+    #[test]
+    fn a_sign_alone_is_judged_by_the_range() {
+        assert_eq!(
+            Numbers::new((0, 10), 1, None, '.').read("+"),
+            Reading::Unfinished
+        );
+        assert_eq!(
+            Numbers::new((-10, -1), 1, None, '.').read("+"),
+            Reading::Refused
+        );
+        let floats = Numbers::new((0.0_f64, 10.0), 1.0, None, '.');
+        assert_eq!(floats.read("+"), Reading::Unfinished);
+        assert_eq!(
+            Numbers::new((-10.0_f64, -1.0), 1.0, None, '.').read("+"),
+            Reading::Refused
+        );
+        assert_eq!(
+            Numbers::new((0, 10), 1, None, '.').read("-"),
+            Reading::Refused
+        );
+        assert_eq!(floats.read("-"), Reading::Unfinished);
+        assert_eq!(
+            Numbers::new((1.0_f64, 10.0), 1.0, None, '.').read("-"),
+            Reading::Refused
+        );
+    }
+
+    /// White space typed at either end is dropped from the text itself, the
+    /// caret moving back by what was dropped before it; typing the decimal
+    /// separator on the separator steps over it, in a float alone.
+    #[test]
+    fn white_space_is_dropped_and_the_separator_typed_on_itself_steps_over() {
+        let floats = Numbers::new((0.0_f64, 10.0), 1.0, Some(2), '.');
+        assert_eq!(floats.tidied(" 5", 1), ("5".to_owned(), 0));
+        assert_eq!(floats.tidied("5 ", 2), ("5".to_owned(), 1));
+        assert_eq!(floats.tidied("  5 ", 2), ("5".to_owned(), 0));
+        assert_eq!(floats.read(&floats.tidied(" 5", 1).0), Reading::Number(5.0));
+        let whole = Numbers::new((0, 10), 1, None, '.');
+        assert_eq!(whole.tidied("5 ", 2), ("5".to_owned(), 1));
+        // "1.5" with the caret after the point, a point typed: "1..5".
+        assert_eq!(floats.tidied("1..5", 2), ("1.5".to_owned(), 2));
+        assert_eq!(floats.tidied("1..5", 3), ("1..5".to_owned(), 3));
+        let comma = Numbers::new((0.0_f64, 10.0), 1.0, Some(2), ',');
+        assert_eq!(comma.tidied("1,,5", 2), ("1,5".to_owned(), 2));
+        assert_eq!(whole.tidied("1..5", 2), ("1..5".to_owned(), 2));
+    }
+
+    /// The group separator is read where the range reaches 1000 from zero
+    /// and refused where it does not, twice in a row, at a float's start,
+    /// after its decimal separator and doubled at its end; a digit past the
+    /// decimals is refused; a group separator that is the decimal one is
+    /// none.
+    #[test]
+    fn group_separators_are_read_as_qt_reads_them() {
+        let wide = Numbers::new((0, 5000), 1, None, '.').grouped(',');
+        assert_eq!(wide.read("1,000"), Reading::Number(1000));
+        assert_eq!(wide.read("1,,000"), Reading::Refused);
+        let low = Numbers::new((-5000, 0), 1, None, '.').grouped(',');
+        assert_eq!(low.read("-1,000"), Reading::Number(-1000));
+        let narrow = Numbers::new((0, 999), 1, None, '.').grouped(',');
+        assert_eq!(narrow.read("1,000"), Reading::Refused);
+        assert_eq!(narrow.read("1,0"), Reading::Refused);
+
+        let floats = Numbers::new((0.0_f64, 5000.0), 1.0, Some(1), '.').grouped(',');
+        assert_eq!(floats.read("1,000"), Reading::Number(1000.0));
+        assert_eq!(floats.read("1,000.5"), Reading::Number(1000.5));
+        for text in ["1,,000", ",5", "1.5,0", "1.5 ", "12,,", "1 ,", "0.25"] {
+            assert_eq!(floats.read(text), Reading::Refused, "{text:?}");
+        }
+        let small = Numbers::new((0.0_f64, 999.0), 1.0, Some(1), '.').grouped(',');
+        assert_eq!(small.read("1,000"), Reading::Refused);
+        assert_eq!(small.read("1,5"), Reading::Refused);
+
+        let same = Numbers::new((0.0_f64, 5000.0), 1.0, Some(2), ',').grouped(',');
+        assert_eq!(same.read("1,5"), Reading::Number(1.5));
+        assert_eq!(same.read("1,,5"), Reading::Refused);
+    }
+
+    /// A number short of the range's least on its side of zero is
+    /// unfinished, one beyond its greatest refused.
+    #[test]
+    fn a_number_short_of_the_range_is_unfinished() {
+        let numbers = Numbers::new((10, 100), 1, None, '.');
+        assert_eq!(numbers.read("5"), Reading::Unfinished);
+        assert_eq!(numbers.read("500"), Reading::Refused);
+        let floats = Numbers::new((10.0_f64, 100.0), 1.0, Some(1), '.');
+        assert_eq!(floats.read("5"), Reading::Unfinished);
+        assert_eq!(floats.read("500"), Reading::Refused);
     }
 
     /// A separator of the application's is written and read in place of the
