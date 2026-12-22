@@ -19,6 +19,11 @@ const CELLS: [&str; 3] = ["mirror-cell-0", "mirror-cell-1", "mirror-cell-2"];
 /// The debug selector of the room the table is laid in.
 const ROOM: &str = "mirror-room";
 
+/// The paddings a column with its own lays on each side, less than
+/// component's at the default size, which then ends the column's content
+/// short of them for its sort icon (`TableState::render_th`, `offset_pr`).
+const OWN_PADDING: f32 = 2.;
+
 /// The width of every column's content a fit asks: one that no whole
 /// device pixel holds.
 const FIT: f32 = 57.3;
@@ -56,6 +61,11 @@ impl TableSource for Three {
             Column::new(format!("c{col_ix}"), format!("Column {col_ix}")).width(px(WIDTHS[col_ix]));
         let column = if self.room.sortable {
             column.sortable()
+        } else {
+            column
+        };
+        let column = if self.room.padded && col_ix == 1 {
+            column.paddings(gpui::Edges::all(px(OWN_PADDING)))
         } else {
             column
         };
@@ -201,6 +211,8 @@ struct Room {
     grouped: bool,
     /// Whether the grouped columns are the first two alone, under "A".
     partly: bool,
+    /// Whether column 1 lays its own paddings, [`OWN_PADDING`] a side.
+    padded: bool,
     /// Whether the window starts right to left.
     rtl: bool,
     /// The theme's preset, in its light scheme.
@@ -221,6 +233,7 @@ impl Room {
             fixed: false,
             grouped: false,
             partly: false,
+            padded: false,
             rtl: true,
         }
     }
@@ -587,6 +600,10 @@ fn right_to_left_a_boundary_resizes_the_column_at_its_right(cx: &mut TestAppCont
 /// beside a sort icon, which ends the cell there, and its own handle at
 /// its right still resizes the column; a table made with component's
 /// `TableState::col_resizable(false)` lays no handle and resizes nothing.
+/// A column with paddings of its own, less than component's, whose content
+/// component ends short of them for its sort icon, keeps the handle at its
+/// right edge on the boundary with the column at its right, and a drag of
+/// it widens that column.
 #[gpui::test]
 fn right_to_left_the_handles_follow_the_sort_icons_and_the_table(base: &mut TestAppContext) {
     let mut app = base.clone();
@@ -632,6 +649,28 @@ fn right_to_left_the_handles_follow_the_sort_icons_and_the_table(base: &mut Test
         head(cx, 0).size.width,
         px(WIDTHS[0]),
         "a column of a table whose columns do not resize resized"
+    );
+
+    let mut app = base.clone();
+    let padded = Room {
+        padded: true,
+        ..Room::placed(400.)
+    };
+    let cx = mirror_window(&mut app, padded, Held::default());
+    redraw(cx);
+    let boundary = head(cx, 0).left();
+    let band = bounds(cx, "native-table-resize-next-1");
+    assert_eq!(
+        band.right(),
+        boundary,
+        "own paddings, the band at column 1's right edge"
+    );
+    let grip = point(band.right() - px(2.), band.center().y);
+    drag(cx, grip, grip.x - px(30.));
+    assert_eq!(
+        head(cx, 0).size.width,
+        px(WIDTHS[0] + 30.),
+        "own paddings, column 0 widened by the band at column 1's right edge"
     );
 }
 
