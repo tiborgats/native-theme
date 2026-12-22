@@ -634,6 +634,57 @@ fn a_number_inputs_buttons_stand_in_the_step_column() -> TestResult {
     Ok(())
 }
 
+/// K270: iced_aw's number input in [`number_arrows`] ignores Escape as Qt's
+/// spin box does, with Escape's own text (winit's `"\u{1b}"`) and without
+/// it: the key is left to what is round it, the number sent nothing, the
+/// text kept and the focus with it, after a first press and a second.
+#[cfg(feature = "iced_aw")]
+#[test]
+fn a_number_input_leaves_escape_as_it_is() -> TestResult {
+    use crate::widgets::drop_down::tests::{key_event, send_told};
+    use iced_aw::widget::NumberInput;
+    use iced_core::keyboard::{self, key::Named};
+    use iced_core::widget::{self, Operation, operation};
+
+    /// The text of the text input an operation meets.
+    #[derive(Default)]
+    struct Shown(String);
+
+    impl Operation for Shown {
+        fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+            operate(self);
+        }
+
+        fn text_input(
+            &mut self,
+            _: Option<&widget::Id>,
+            _: Rectangle,
+            state: &mut dyn operation::TextInput,
+        ) {
+            state.text().clone_into(&mut self.0);
+        }
+    }
+
+    let r = kde();
+    for text in [None, Some("\u{1b}")] {
+        let input = NumberInput::new(&5_i32, 0..=100, |_| ()).id("number");
+        let mut window = Window::new(number_arrows(&r, input)?, Size::new(240.0, 60.0))?;
+        window.focus("number");
+        for press in 1..=2 {
+            let escape = key_event(keyboard::Key::Named(Named::Escape), text, false);
+            let (captured, sent) = send_told(&mut window, escape, mouse::Cursor::Unavailable);
+            let what = format!("press {press}, Escape's text {text:?}");
+            assert!(!captured, "{what}: left to what is round it");
+            assert_eq!(sent, 0, "{what}: nothing sent");
+            assert_eq!(window.focused(), Some(widget::Id::new("number")), "{what}");
+            let mut shown = Shown::default();
+            window.operate(&mut shown);
+            assert_eq!(shown.0, "5", "{what}: the text kept");
+        }
+    }
+    Ok(())
+}
+
 /// A number longer than its field is cut where the step column starts: the
 /// column looks as beside a short one, in both directions.
 #[cfg(feature = "iced_aw")]

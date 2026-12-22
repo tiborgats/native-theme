@@ -284,7 +284,10 @@ let controls: Column<'_, Message> = column![
   that is a digit, a sign, `e` or `E`, and a decimal separator that is white
   space, is refused: the field keeps the one it had, and
   `NumberField::fault` reports it (`NumberFieldFault::Separator`), as the
-  egui connector's spin box does.
+  egui connector's spin box does. Escape is left to what is round it, as
+  Qt's spin box leaves it (K270): the text, the number and the focus stay,
+  and a `Dialog` round it closes at the first press, the number typed or
+  stepped to already sent.
 - `widgets::number_arrows` (feature `iced_aw`) — for an application that has
   `iced_aw`'s `NumberInput`; `widgets::NumberField` is the platform's whole.
   `iced_aw`'s cannot repeat a held arrow, sum a wheel's parts, take the focus
@@ -297,7 +300,10 @@ let controls: Column<'_, Message> = column![
   field's text colour where the theme leaves it unstated; the buttons stand
   in `input.step_column`, at the field's left from right to left, where the
   theme states one, a long number cut where it starts, else where `iced_aw`
-  puts them.
+  puts them. Escape is left to what is round it, as Qt's spin box leaves it
+  (K270): the text, the number and the focus stay, and a `Dialog` round it
+  closes at the first press, where `iced_aw`'s takes the key when it carries
+  its text.
 - `widgets::menu` (feature `iced_aw`: `Entry`, `CheckKind`, `separator`,
   `section`, `panel`, `bar`, `bar_disabled`, `style`) — `iced_aw`'s `Menu` and `MenuBar`
   with rows, separators and headings of the connector's own: a row draws

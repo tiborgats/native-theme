@@ -29,6 +29,8 @@ enum Msg {
     Picked(String),
     /// An edit, move or scroll in the text area.
     Edited,
+    /// A number the number field sent.
+    Number(i32),
 }
 
 /// The application: what its view shows and what it was sent.
@@ -47,6 +49,8 @@ struct App {
     opener: bool,
     size: Size,
     log: Vec<Msg>,
+    /// The number field's number.
+    number: i32,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -59,6 +63,11 @@ enum Content {
     List,
     /// A text area.
     Area,
+    /// A [`crate::widgets::NumberField`] of 0 to 100.
+    Number,
+    /// iced_aw's number input of 0 to 100 in [`crate::widgets::number_arrows`].
+    #[cfg(feature = "iced_aw")]
+    AwNumber,
 }
 
 impl App {
@@ -75,6 +84,7 @@ impl App {
             opener: true,
             size: Size::new(400.0, 300.0),
             log: Vec::new(),
+            number: 5,
         }
     }
 
@@ -83,6 +93,7 @@ impl App {
             Msg::Opener => self.open = true,
             Msg::Ok | Msg::Cancel | Msg::Away => self.open = self.stays,
             Msg::Typed(text) => self.typed.clone_from(text),
+            Msg::Number(number) => self.number = *number,
             Msg::Inner | Msg::Submitted | Msg::Picked(_) | Msg::Edited => {}
         }
         self.log.push(message);
@@ -138,6 +149,17 @@ impl App {
                 .width(120.0)
                 .height(Length::Fixed(60.0))
                 .into(),
+            Content::Number => {
+                crate::widgets::NumberField::new(r, self.number, 0..=100, Msg::Number)?
+                    .id("number")
+                    .into()
+            }
+            #[cfg(feature = "iced_aw")]
+            Content::AwNumber => {
+                let input = iced_aw::widget::NumberInput::new(&self.number, 0..=100, Msg::Number)
+                    .id("number");
+                crate::widgets::number_arrows(r, input)?
+            }
         })
     }
 
@@ -923,6 +945,48 @@ fn the_panel_and_its_title_stand_as_kirigamis() -> TestResult {
         }
     }
     assert_eq!(odd, [true; 2], "an odd room each way");
+    Ok(())
+}
+
+/// K270: a spin box with the focus in a dialog leaves Escape to it, after a
+/// typed change and after an Up: the first press closes the dialog, and the
+/// number changed stays, 42 typed or 6 stepped from 5, with nothing more sent
+/// as it closes; with Escape's own text (winit's `"\u{1b}"`) and without
+/// it; the crate's number field and iced_aw's in `number_arrows`.
+#[test]
+fn escape_in_a_number_field_closes_the_dialog_and_keeps_the_number() -> TestResult {
+    let contents = [
+        (Content::Number, "NumberField"),
+        #[cfg(feature = "iced_aw")]
+        (Content::AwNumber, "iced_aw's"),
+    ];
+    let escapes = [None, Some("\u{1b}")];
+    for (content, name) in contents {
+        for text in escapes {
+            for typing in [true, false] {
+                let mut stage = Stage::settled(App::new(kde(), content))?;
+                stage.focus("number")?;
+                let what = format!("{name}, typing {typing}, Escape's text {text:?}");
+                if typing {
+                    stage.operate(operation::text_input::select_all(widget::Id::new("number")))?;
+                    stage.send(&[typed("4")])?;
+                    stage.send(&[typed("2")])?;
+                } else {
+                    stage.key(Named::ArrowUp)?;
+                }
+                let number = if typing { 42 } else { 6 };
+                assert_eq!(stage.app.number, number, "{what}");
+                let _ = stage.log();
+                let escape = key_event(keyboard::Key::Named(Named::Escape), text, false);
+                stage.send(&[escape])?;
+                assert_eq!(stage.log(), [Msg::Away], "{what}");
+                assert!(!stage.app.open, "{what}: closed at the first press");
+                stage.frame(2000)?;
+                assert_eq!(stage.log(), [], "{what}: nothing more as it closes");
+                assert_eq!(stage.app.number, number, "{what}");
+            }
+        }
+    }
     Ok(())
 }
 

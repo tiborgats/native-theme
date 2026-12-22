@@ -12,7 +12,7 @@ use iced_core::layout::{self, Layout};
 use iced_core::widget::{Operation, Tree, tree};
 use iced_core::{
     Clipboard, Color, Element, Event, Length, Point, Rectangle, Shell, Size, Theme, Vector, Widget,
-    mouse, overlay, renderer, svg, text, window,
+    keyboard, mouse, overlay, renderer, svg, text, window,
 };
 use iced_widget::text_input;
 use native_theme::{ResolvedTheme, WidgetState};
@@ -244,6 +244,15 @@ where
         let Some(child) = tree.children.first_mut() else {
             return;
         };
+        // iced_aw's input takes Escape where it carries its text ("\u{1b}",
+        // as winit gives it), and keeps the key from a dialog; Qt's spin box
+        // ignores it, which then closes the dialog (kde-more.md K270).
+        let escape = keyboard::Key::Named(keyboard::key::Named::Escape);
+        if let Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) = event
+            && *key == escape
+        {
+            return;
+        }
         self.input.as_widget_mut().update(
             child, event, layout, cursor, renderer, clipboard, shell, viewport,
         );
@@ -386,6 +395,10 @@ where
 /// text that is no number of the range on the way to one cannot be typed,
 /// and its number may stand a pixel above Breeze's row (README, "Where a
 /// text's baseline falls").
+///
+/// Escape is left to what is round the input, as Qt's spin box leaves it
+/// (kde-more.md K270): the text, the number and the focus stay, and a
+/// [`crate::widgets::Dialog`] round it closes at the first press.
 ///
 /// Where the theme states no arrow, or no size or stroke width for it, or
 /// the arrow is a shape this version cannot draw, iced_aw's letters stay,
