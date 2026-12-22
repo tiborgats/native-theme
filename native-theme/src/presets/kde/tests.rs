@@ -8332,6 +8332,54 @@ fn one_rule_draws_both_kinds_of_disabled_rows() {
     }
 }
 
+/// The pointer on a disabled row of an enabled view, focused or not, shows the
+/// measured pixels over the view's Base, each within a step (kde-more.md K275
+/// (1)): the hovered row's fill and line in a list, `[light, dark]`, and the
+/// hovered cell's fill and half pen in a table, each line's measured pixels.
+#[test]
+fn a_hovered_disabled_row_shows_k275_s_pixels() -> TestResult {
+    let hovered = WidgetState::DISABLED | WidgetState::HOVER;
+    for (theme, (fill_px, list_px, table_px)) in both_schemes().iter().zip([
+        (0xf6f7f7, &[0xe8e9eb][..], &[0xeff0f1, 0xefeff0][..]),
+        (
+            0x17191c,
+            &[0x1c2022, 0x1d2022][..],
+            &[0x1a1c1f, 0x1a1d20][..],
+        ),
+    ]) {
+        let scheme = theme.context.scheme;
+        let base = theme.colors.view.background.ok_or("no view")?;
+        for state in [hovered, hovered | WidgetState::UNFOCUSED_VIEW] {
+            for (variant, measured) in [
+                (ListVariant::Plain, list_px),
+                (ListVariant::Table, table_px),
+            ] {
+                let part = theme.list.highlight(ListQuery::from(variant).state(state));
+                let fill = solid(&part.fill).ok_or("no solid fill")?;
+                let line = outline_color(&part.stroke).ok_or("no uniform line")?;
+                let align = uniform_align(&part.stroke).ok_or("no uniform line")?;
+                let width = uniform_width(&part.stroke).ok_or("no uniform line")?;
+                let pen = line.with_alpha(line.a * width.min(1.0));
+                let pixel = fill.composite_over(base);
+                assert!(
+                    near_pixel(pixel, fill_px),
+                    "{scheme:?} {variant:?} {state:?} fill: {:?}, measured {fill_px:06x}",
+                    pixel.to_srgb8()
+                );
+                let pixel = edge(base, fill, pen, fill_share(align));
+                for &want in measured {
+                    assert!(
+                        near_pixel(pixel, want),
+                        "{scheme:?} {variant:?} {state:?} line: {:?}, measured {want:06x}",
+                        pixel.to_srgb8()
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// A field's helper text is the window's inactive text, the Disabled group's
 /// in a disabled field; its size is not measured and stays unstated
 /// (kde-more.md K229, measured).
@@ -11954,6 +12002,57 @@ fn the_current_item_s_focus_rectangle_is_breeze_s() {
         let line = outline_color(&item_focus(&light, WidgetState::FOCUSED).stroke);
         assert_eq!(line, solid(&light.list.container(variant).fill));
         assert_eq!(line, Some(hex(0xffffff)));
+    }
+}
+
+/// The focus rectangle on a disabled current item (kde-more.md K275 (1), (5), measured): in a
+/// focused view, on an unselected disabled item, K267's line in the Disabled group's
+/// Window.lighter(110), #222528 in dark and #fafcfe in light, in a list and a table alike; with
+/// `SELECTED`, or without the focus, none; an enabled item's line unchanged.
+#[test]
+fn a_disabled_current_item_s_focus_rectangle_is_breeze_s() {
+    // The line is the held `list_selected_disabled_hover`, lightened by the hover's factor.
+    assert_eq!(LIST_ITEM_FOCUS_LIGHTER, LIST_SELECTED_HOVER_LIGHTER);
+    let disabled = WidgetState::DISABLED;
+    for (theme, [enabled, measured]) in both_schemes()
+        .iter()
+        .zip([[0xffffff, 0xfafcfe], [0x23262a, 0x222528]])
+    {
+        let scheme = theme.context.scheme;
+        for variant in [ListVariant::Plain, ListVariant::Table] {
+            let item_focus = |state| theme.list.item_focus(ListQuery::from(variant).state(state));
+            let shown = item_focus(WidgetState::FOCUSED);
+            assert_eq!(shown.stroke, pen_line(1.0, hex(enabled)), "{scheme:?}");
+            let part = item_focus(WidgetState::FOCUSED | disabled);
+            let line = pen_line(1.0, hex(measured));
+            assert_eq!(part.stroke, line, "{scheme:?} {variant:?}");
+            assert_eq!(
+                part,
+                PartStyle {
+                    stroke: line,
+                    ..shown
+                },
+                "{scheme:?} {variant:?}"
+            );
+            for state in [
+                WidgetState::FOCUS_VISIBLE | disabled,
+                WidgetState::FOCUSED | disabled | WidgetState::HOVER,
+            ] {
+                assert_eq!(item_focus(state), part, "{scheme:?} {variant:?} {state:?}");
+            }
+            for state in [
+                WidgetState::FOCUSED | disabled | WidgetState::SELECTED,
+                disabled,
+            ] {
+                let none = item_focus(state);
+                assert_eq!(
+                    none.stroke,
+                    Stroke::None,
+                    "{scheme:?} {variant:?} {state:?}"
+                );
+                assert!(none.stated.contains(PartStated::STROKE));
+            }
+        }
     }
 }
 
