@@ -4,6 +4,8 @@
 //! state.
 
 use std::cell::Cell;
+use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -125,54 +127,146 @@ pub(crate) fn focus_frame(
     }
 }
 
+/// What a view tells its [`Current`] of its rows: their count, which are
+/// disabled, a flag a row, and the rows' keys where every row has one and
+/// no two are equal ([`distinct`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RowSet<'r> {
+    pub(crate) count: usize,
+    pub(crate) disabled: &'r [bool],
+    pub(crate) keys: Option<&'r [u64]>,
+}
+
+impl RowSet<'_> {
+    /// The first row not disabled.
+    pub(crate) fn first(&self) -> Option<usize> {
+        first_enabled(self.count, self.disabled)
+    }
+
+    /// Whether `row` is one of the rows and not disabled.
+    pub(crate) fn enabled(&self, row: usize) -> bool {
+        row < self.count && !is_disabled(self.disabled, row)
+    }
+}
+
+/// The key a row is found by: `key`'s hash.
+pub(crate) fn key_of(key: &impl Hash) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    key.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// `keys` where no two are equal; none where two are.
+pub(crate) fn distinct(keys: Vec<u64>) -> Option<Vec<u64>> {
+    let mut sorted = keys.clone();
+    sorted.sort_unstable();
+    sorted.dedup();
+    (sorted.len() == keys.len()).then_some(keys)
+}
+
+/// Where the row last current stands among the rows a view now has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Found {
+    /// At that row; none where none was current, or where its number lies
+    /// past the last row.
+    Kept(Option<usize>),
+    /// Its row removed while other rows were kept: the first kept row not
+    /// disabled of those that followed it, else the nearest of those that
+    /// came before it; none where there is none.
+    Removed(Option<usize>),
+    /// None of the rows was kept.
+    Replaced,
+}
+
 /// The current row a list or a table keeps, as Qt's item views keep their
 /// current index (kde-more.md K267, K271): the chosen row while one is
 /// chosen, and the row last current while none is, kept while the
-/// selection is cleared and while the focus is away. A view given the
-/// focus with none current makes its first row current, unselected (the
-/// first not disabled, K274), whatever gave the focus (a key, Shift+Tab
-/// too, the application, the window's activation), but a press that falls
-/// on no row (under the rows, on the scroll bar, K273 (2); on a disabled
-/// row, K274 (6)), which leaves none current until a key or the window's
-/// activation. Where the count of rows changes, whether the
-/// application replaces them or adds or removes a row, none is current,
-/// and none is made current while the view keeps the focus, until a key
-/// (K273 (5), for replaced rows: a count is all the view is told, so a row
-/// added, where Qt keeps the current index, is taken as a replacement).
-#[derive(Clone, Copy, Debug, Default)]
+/// selection is cleared, while the focus is away and while its row is
+/// disabled (K275 (5)); a disabled row named as chosen is not made current
+/// (K275 (1)). A view given the focus with none current makes its first
+/// row not disabled current, unselected (K275 (2): KDE's list; KDE's table
+/// makes none current there, a defect not copied), whatever gave the focus
+/// (a key, Shift+Tab too, the application, the window's activation), but a
+/// press that falls on no row (under the rows, on the scroll bar, K273 (2);
+/// on a disabled row, K274 (6)), which leaves none current until a key or
+/// the window's activation; with a row current such a press keeps it
+/// (K276 (3) to (5)).
+///
+/// Where every row has a key and no two are equal, the current row is
+/// found again by its key when the rows change, as Qt's current index
+/// moves with its item where rows are inserted or removed before it and
+/// stays where they are inserted or removed after it (K275 (7); a reorder
+/// was not measured); where its own row is removed, the first row not
+/// disabled after it is made current and chosen, and where no row follows
+/// it the new last row (K275 (7), K277; where every row after it is
+/// disabled, the nearest before it, not measured), and where none of the
+/// rows is kept
+/// none is current, and none is made current while the view keeps the
+/// focus, until a key (K273 (5)). Without keys the current row keeps its
+/// number, and where that lies past the last row none is current, as
+/// after replaced rows.
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Current {
     /// The row last current.
     row: Option<usize>,
     /// Whether a press on no row, or a change of the rows, left the view
     /// that holds the focus with no row current.
     bare: bool,
-    /// The count of rows the last [`Self::follow`] saw; none before it.
-    count: Option<usize>,
+    /// The rows' keys the last [`Self::follow`] saw, where it saw keys.
+    keys: Option<Vec<u64>>,
+    /// The row made current where the current row was removed, which the
+    /// view is still to choose.
+    chosen: Option<usize>,
 }
 
 impl Current {
-    /// The current row of a view of `count` rows whose first not disabled
-    /// is `first`, the one at `selected` chosen, with the focus `focus`:
-    /// the chosen row, else the row last current, else `first` where the
-    /// view holds the focus (also before [`Self::follow`] has seen the
-    /// focus an operation gave); none in a view of no rows, in one a press
-    /// on no row gave the focus with none current, and, but the chosen row,
-    /// where the count of rows is not the one [`Self::follow`] saw last.
+    /// Where the row last current stands among `rows`.
+    fn found(&self, rows: RowSet<'_>) -> Found {
+        let Some(row) = self.row else {
+            return Found::Kept(None);
+        };
+        let kept = Found::Kept(Some(row).filter(|row| *row < rows.count));
+        let (Some(old), Some(new)) = (self.keys.as_deref(), rows.keys) else {
+            return kept;
+        };
+        let Some(key) = old.get(row).filter(|_| old != new) else {
+            return kept;
+        };
+        let places: HashMap<u64, usize> = new.iter().enumerate().map(|(i, k)| (*k, i)).collect();
+        if let Some(at) = places.get(key) {
+            return Found::Kept(Some(*at));
+        }
+        if !old.iter().any(|key| places.contains_key(key)) {
+            return Found::Replaced;
+        }
+        let kept = |key: &u64| places.get(key).copied().filter(|at| rows.enabled(*at));
+        let mut after = old.iter().skip(row.saturating_add(1));
+        let mut before = old.iter().take(row).rev();
+        Found::Removed(after.find_map(kept).or_else(|| before.find_map(kept)))
+    }
+
+    /// The current row of a view of `rows`, the one at `selected` chosen,
+    /// with the focus `focus`: the chosen row where it is not disabled,
+    /// else the row last current where it is still there, else the first
+    /// row not disabled where the view holds the focus (also before
+    /// [`Self::follow`] has seen the focus an operation gave); none in a
+    /// view of no rows or of disabled rows alone, in one a press on no row
+    /// gave the focus with none current, and, but the chosen row, where the
+    /// rows were replaced or the row last current is no longer there.
     pub(crate) fn row(
         &self,
         selected: Option<usize>,
-        (count, first): (usize, Option<usize>),
+        rows: RowSet<'_>,
         focus: &Focus,
     ) -> Option<usize> {
-        let valid = |row: &usize| *row < count;
-        let chosen = selected.filter(valid);
-        if self.count.is_some_and(|seen| seen != count) {
-            return chosen;
-        }
-        let held = focus.field && focus.window && !self.bare;
-        chosen
-            .or(self.row.filter(valid))
-            .or_else(|| first.filter(|_| held).filter(valid))
+        let chosen = selected.filter(|row| rows.enabled(*row));
+        let kept = match self.found(rows) {
+            Found::Kept(row) | Found::Removed(row) => row,
+            Found::Replaced => None,
+        };
+        let lost = self.row.is_some() && kept.is_none();
+        let held = focus.field && focus.window && !self.bare && !lost;
+        chosen.or(kept).or_else(|| rows.first().filter(|_| held))
     }
 
     /// `row` made current.
@@ -181,33 +275,77 @@ impl Current {
         self.bare = false;
     }
 
+    /// The row made current where the current row was removed, which the
+    /// view is to choose, taken: once.
+    pub(crate) fn take_chosen(&mut self) -> Option<usize> {
+        self.chosen.take()
+    }
+
     /// The current row after an event, the one at `selected` chosen among
-    /// `count`, the first not disabled `first`, with the view's focus
-    /// `focus` after it: `empty_press` where the event was a press on no
-    /// row, `activated` where it was the window's activation.
+    /// `rows`, with the view's focus `focus` after it: `empty_press` where
+    /// the event was a press on no row, `activated` where it was the
+    /// window's activation.
     pub(crate) fn follow(
         &mut self,
-        (selected, count, first): (Option<usize>, usize, Option<usize>),
+        selected: Option<usize>,
+        rows: RowSet<'_>,
         focus: &Focus,
-        empty_press: bool,
-        activated: bool,
+        (empty_press, activated): (bool, bool),
     ) {
-        if self.count.is_some_and(|seen| seen != count) {
-            self.row = None;
-            self.bare = true;
+        match self.found(rows) {
+            Found::Kept(row) => {
+                if self.row.is_some() && row.is_none() {
+                    self.bare = true;
+                }
+                self.row = row;
+            }
+            Found::Removed(row) => {
+                self.row = row;
+                self.bare = row.is_none();
+                self.chosen = row.filter(|row| rows.enabled(*row));
+            }
+            Found::Replaced => {
+                self.row = None;
+                self.bare = true;
+            }
         }
-        self.count = Some(count);
-        if let Some(row) = selected.filter(|row| *row < count) {
+        if self.keys.as_deref() != rows.keys {
+            self.keys = rows.keys.map(<[u64]>::to_vec);
+        }
+        if let Some(row) = selected.filter(|row| rows.enabled(*row)) {
             self.set(row);
         }
-        self.row = self.row.filter(|row| *row < count);
         if !focus.field || activated {
             self.bare = false;
         }
         if empty_press && self.row.is_none() {
             self.bare = true;
         }
-        self.row = self.row(selected, (count, first), focus);
+        self.row = self.row(selected, rows, focus);
+    }
+}
+
+/// The message a key that makes row `next` current sends in a view of one
+/// chosen row, the one at `selected` chosen, with Control held where
+/// `control`: `next` chosen where it is not the chosen row; with Control
+/// on the chosen row, its choice cleared (none where the view has no
+/// `on_deselect`), as Control turns the target's row over in KDE's views
+/// selecting one row (kde-more.md K274 (1), K275 (6): Ctrl+Left from a cell
+/// of the chosen row deselects it); none where `next` is the chosen row and
+/// Control is not held.
+pub(crate) fn moved_to<Message>(
+    next: usize,
+    selected: Option<usize>,
+    control: bool,
+    on_select: &dyn Fn(usize) -> Message,
+    on_deselect: Option<&dyn Fn() -> Message>,
+) -> Option<Message> {
+    if selected != Some(next) {
+        Some(on_select(next))
+    } else if control {
+        on_deselect.map(|deselect| deselect())
+    } else {
+        None
     }
 }
 
@@ -229,10 +367,12 @@ pub(crate) enum Move {
 /// press under the rows gave it the focus), among the rows at `rows`, those
 /// `disabled` passed over ([`enabled_target`]), as [`key_target`] says:
 /// from no current row every moving key makes the first row not disabled
-/// current and chosen (K271: Down, Up, Home, End and Page Down alike); from
-/// one, the row it moves to, or nothing where that is the current row
-/// itself or no row past a disabled one is left. `moved` says whether the
-/// key moves the current cell along its row, as a table's Home and End do.
+/// current and chosen (K271: Down, Up, Home, End and Page Down alike; the
+/// first not disabled, not measured where row 0 is disabled); from one,
+/// the row it moves to, or nothing where that is the current row itself or
+/// no row not disabled is left on its way. `moved` says whether the key
+/// moves the current cell along its row, as a table's Home and End do,
+/// which in a disabled row does nothing (not measured).
 pub(crate) fn key_move(
     key: (keyboard::key::Named, bool),
     keys: Keys,
@@ -248,9 +388,8 @@ pub(crate) fn key_move(
     let Some(next) = key_target(key, keys, Some(at), rows, page, grid) else {
         return Move::Pass;
     };
-    match enabled_target(key.0, next, count, disabled) {
+    match enabled_target(key.0, next, Some(at), count, disabled) {
         Some(next) if next != at || moved => Move::To(next),
-        None if moved => Move::To(at),
         _ => Move::Stay,
     }
 }
@@ -426,16 +565,38 @@ pub struct ListRow<'a, Message, Renderer> {
     pub(crate) label: Element<'a, Message, Theme, Renderer>,
     pub(crate) icon: Option<Icon>,
     pub(crate) enabled: bool,
+    pub(crate) key: Option<u64>,
 }
 
 impl<'a, Message, Renderer> ListRow<'a, Message, Renderer> {
-    /// A row of `label`, with no icon, enabled.
+    /// A row of `label`, with no icon, enabled, with no key.
     pub fn new(label: impl Into<Element<'a, Message, Theme, Renderer>>) -> Self {
         Self {
             label: label.into(),
             icon: None,
             enabled: true,
+            key: None,
         }
+    }
+
+    /// The row's key, which tells a [`super::List`] that rows were added or
+    /// removed: where every row of the list has one and no two are equal,
+    /// the list finds its current row again by its key when its rows
+    /// change, as a KDE list's current row moves with its item where rows
+    /// are added or removed before it and stays where they are added or
+    /// removed after it (kde-more.md K275 (7)). Where the current row's own
+    /// row is gone and other rows are kept, the first row not disabled
+    /// after it, else, where no row follows, the new last row, is made
+    /// current, scrolled into view and, where the application names no
+    /// chosen row, chosen (K275 (7), K277; where every row after it is
+    /// disabled, the nearest before it, not measured);
+    /// where none of the rows is kept, none is current until a key (K273
+    /// (5)). Without keys the current row keeps its number. A side bar's
+    /// current row is its chosen one, and its rows' keys tell it nothing.
+    #[must_use]
+    pub fn key(mut self, key: impl Hash) -> Self {
+        self.key = Some(key_of(&key));
+        self
     }
 
     /// The row with `icon` before its label: in the row's icon colour, the
@@ -448,13 +609,28 @@ impl<'a, Message, Renderer> ListRow<'a, Message, Renderer> {
     }
 
     /// Whether the row can be chosen, as a Qt item's `ItemIsEnabled` flag
-    /// says. A disabled row is drawn as a disabled view's rows are, its
-    /// part, highlight, label and icon asked with `DISABLED` too; a press
-    /// on it chooses nothing and gives the view the focus with no row
-    /// current, as a press under the rows does, and the keys pass over it,
-    /// Up and Down to the row beyond it (kde-more.md K274 (6), (7), KDE's
-    /// list and table; a side bar's alike, not measured); a control in it
-    /// takes no press, no key and no focus.
+    /// says. A disabled row of an enabled view has its part, highlight,
+    /// label and icon asked with `DISABLED` too, never with `SELECTED`,
+    /// with `HOVER` under the pointer; the view's frame is asked as the
+    /// view is (kde-more.md K275 (1): KDE's disabled row keeps the view's
+    /// ground, with no line, its text in the disabled colour, grey under
+    /// the pointer, never drawn selected; its icon not measured). A press
+    /// on it chooses nothing and makes no row current: it gives the view
+    /// the focus, and the current row stays as it was (K274 (6), (7), K276
+    /// (3)). Up and Down pass over it to the row beyond; Home, End, Page Up
+    /// and Page Down, where their row is disabled, go to the nearest row
+    /// not disabled from there back toward the current row (K275 (2), KDE's
+    /// table; KDE's list does nothing there, a defect not copied). The
+    /// focus with no row current makes the first row not disabled current
+    /// (K275 (2)). A current row disabled later stays current, ringed
+    /// while the view holds the focus by `list.item_focus` asked with
+    /// `DISABLED` too, and Space and Control with Space on it choose
+    /// nothing (K275 (5)); the other keys go on from it (K275 (5), K277: a
+    /// list's Down, Home, End and page keys; Up not measured). A side bar's
+    /// disabled
+    /// row is drawn and passed over alike (not measured). A control in it
+    /// takes no press, no key and no focus, and one that held the focus
+    /// loses it.
     #[must_use]
     pub fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
@@ -473,25 +649,42 @@ pub(crate) fn first_enabled(count: usize, disabled: &[bool]) -> Option<usize> {
     (0..count).find(|row| !is_disabled(disabled, *row))
 }
 
-/// The row a key `named` whose target is `target` makes current among
-/// `count` rows, those `disabled` passed over: `target` where it is not
-/// disabled, else the nearest row past it in the key's way that is not,
-/// down for Down, Page Down and Home, up for Up, Page Up and End (K274 (6):
-/// Down from row 0 to row 2 past a disabled row 1, Up back to row 0); none
-/// where there is none.
+/// The row a key `named` whose target is `target` makes current from row
+/// `from` among `count` rows, those `disabled` passed over: `target` where
+/// it is not disabled; else for Down and Up the nearest row past it in the
+/// key's way that is not (K274 (6), K275 (2): Down from row 0 to row 2 past
+/// a disabled row 1, Up back to row 0); for the other keys, Home, End and
+/// the page keys, the nearest row from the target back toward `from` that
+/// is not (K275 (2), KDE's table: Page Up from row 8 to row 4 where rows 0
+/// to 3 are disabled; KDE's list does nothing there, a defect not copied);
+/// none where there is none. With no row current, Home and Page Up search
+/// down from their target and End and Page Down up.
 pub(crate) fn enabled_target(
     named: keyboard::key::Named,
     target: usize,
+    from: Option<usize>,
     count: usize,
     disabled: &[bool],
 ) -> Option<usize> {
     use keyboard::key::Named;
     let last = count.checked_sub(1)?;
+    let target = target.min(last);
     let enabled = |row: &usize| !is_disabled(disabled, *row);
-    if matches!(named, Named::ArrowDown | Named::PageDown | Named::Home) {
-        (target..=last).find(enabled)
-    } else {
-        (0..=target.min(last)).rev().find(enabled)
+    let from = from.map_or_else(
+        || {
+            if matches!(named, Named::End | Named::PageDown) {
+                0
+            } else {
+                last
+            }
+        },
+        |from| from.min(last),
+    );
+    match named {
+        Named::ArrowDown => (target..=last).find(enabled),
+        Named::ArrowUp => (0..=target).rev().find(enabled),
+        _ if target <= from => (target..=from).find(enabled),
+        _ => (from..=target).rev().find(enabled),
     }
 }
 
@@ -550,8 +743,10 @@ pub(crate) struct RowsLook {
     /// Each row state, by [`index_of`].
     pub(crate) rows: Vec<RowPaint>,
     /// The current row's frame while the view holds the focus, by
-    /// [`focus_index`], where the theme states a fill or a line; empty in a
-    /// view that never holds the focus.
+    /// [`focus_index`], where the theme states a fill or a line; in a
+    /// disabled view's look, which draws a disabled row of an enabled view,
+    /// asked with `DISABLED` too; empty in a view that never holds the
+    /// focus.
     pub(crate) focus: Vec<Option<RowLook>>,
     /// The room between a row's edge and its content.
     pub(crate) content: Padding,
@@ -628,6 +823,11 @@ where
         } = view;
         let shared = Rc::new(View {
             disabled: rows.iter().map(|row| !row.enabled).collect(),
+            keys: rows
+                .iter()
+                .map(|row| row.key)
+                .collect::<Option<Vec<u64>>>()
+                .and_then(distinct),
             ..View::default()
         });
         let on_select: Rc<dyn Fn(usize) -> Message + 'a> = Rc::from(on_select);
@@ -686,7 +886,8 @@ where
 /// scroll translation, and the current row while the view holds the focus,
 /// with whether a key gave it; the row the last press fell on; the
 /// keyboard's modifiers, as the panel's [`State`] keeps them; which rows
-/// are disabled, a flag a row.
+/// are disabled, a flag a row; the rows' keys, where every row has one and
+/// no two are equal.
 #[derive(Debug, Default)]
 struct View {
     focused: Rc<Cell<bool>>,
@@ -697,6 +898,7 @@ struct View {
     current: Cell<Option<(usize, bool)>>,
     modifiers: Cell<keyboard::Modifiers>,
     disabled: Vec<bool>,
+    keys: Option<Vec<u64>>,
 }
 
 /// The view as drawn: the frame, its focus and keys, round the scroll area
@@ -852,9 +1054,13 @@ pub(crate) fn span_of(content: Rectangle, row: Rectangle) -> (f32, f32) {
 }
 
 impl<Message, Renderer> Panel<'_, Message, Renderer> {
-    /// The count of rows and the first not disabled.
-    fn rows(&self) -> (usize, Option<usize>) {
-        (self.count, first_enabled(self.count, &self.view.disabled))
+    /// What the view's [`Current`] is told of its rows.
+    fn rows(&self) -> RowSet<'_> {
+        RowSet {
+            count: self.count,
+            disabled: &self.view.disabled,
+            keys: self.view.keys.as_deref(),
+        }
     }
 
     /// The current row of the view in `state`: a list's [`Current`]; a
@@ -935,9 +1141,8 @@ where
             && let Some(state) = state_mut::<State>(tree)
         {
             operation.focusable(self.id.as_ref(), layout.bounds(), &mut state.focus);
-            let (count, first) = self.rows();
-            let rows = (self.selected, count, first);
-            (state.current).follow(rows, &state.focus, false, false);
+            let rows = self.rows();
+            (state.current).follow(self.selected, rows, &state.focus, (false, false));
         }
         operation.container(self.id.as_ref(), layout.bounds());
         operation.traverse(&mut |operation| {
@@ -1032,25 +1237,40 @@ where
             state.current.set(row);
         }
         let activated = matches!(event, Event::Window(window::Event::Focused));
-        let (count, first) = self.rows();
-        let rows_now = (self.selected, count, first);
-        (state.current).follow(rows_now, &state.focus, empty_press, activated);
+        let list = self.look.keys == Keys::List;
+        if list {
+            let rows = self.rows();
+            (state.current).follow(self.selected, rows, &state.focus, (empty_press, activated));
+            if let Some(row) = state.current.take_chosen() {
+                // The row made current in place of a removed one is chosen
+                // and shown (K275 (7), K277).
+                if !self.selected.is_some_and(|chosen| rows.enabled(chosen)) {
+                    shell.publish((self.on_select)(row));
+                }
+                reveal = Some(row);
+            }
+        }
         let held = state.focus.field && state.focus.window && !shell.is_event_captured();
-        if held && self.look.keys == Keys::List && is_space(event) {
-            // Space chooses the current row (K271); with none current it
-            // does nothing.
+        let disabled = &self.view.disabled;
+        if held && list && is_space(event) {
+            // Space chooses the current row (K271), and on a disabled one
+            // nothing (K275 (5)); with none current it does nothing.
             if let Some(row) = self.current(state) {
-                if Some(row) != self.selected {
+                if Some(row) != self.selected && !is_disabled(disabled, row) {
                     shell.publish((self.on_select)(row));
                 }
                 shell.capture_event();
             }
-        } else if held && self.look.keys == Keys::List && is_control_space(event) {
+        } else if held && list && is_control_space(event) {
             // Ctrl+Space toggles the current row's choice, leaving it
-            // current; with none current it does nothing, as Space.
+            // current, and on a disabled one does nothing (K275 (5)); with
+            // none current it does nothing, as Space.
             if let Some(row) = self.current(state) {
                 let on_deselect = self.on_deselect.as_deref();
-                if let Some(message) = toggled(row, self.selected, &*self.on_select, on_deselect) {
+                if !is_disabled(disabled, row)
+                    && let Some(message) =
+                        toggled(row, self.selected, &*self.on_select, on_deselect)
+                {
                     shell.publish(message);
                 }
                 shell.capture_event();
@@ -1071,21 +1291,25 @@ where
                 })
                 .unwrap_or_default();
             let from = self.current(state);
-            let disabled = &self.view.disabled;
-            let moved = if self.look.keys == Keys::List {
+            let moved = if list {
                 key_move(named, Keys::List, from, (&rows, page, 0.0), disabled, false)
             } else {
                 key_target(named, self.look.keys, from, &rows, page, 0.0).map_or(
                     Move::Pass,
                     |next| {
-                        enabled_target(named.0, next, rows.len(), disabled)
+                        enabled_target(named.0, next, from, rows.len(), disabled)
                             .map_or(Move::Stay, Move::To)
                     },
                 )
             };
             if let Move::To(next) = moved {
-                if Some(next) != self.selected {
-                    shell.publish((self.on_select)(next));
+                // Control with the key turns the target's choice over (the
+                // ruling on K275 (6); in a list not measured).
+                let on_deselect = self.on_deselect.as_deref();
+                let control = named.1 && list;
+                let message = moved_to(next, self.selected, control, &*self.on_select, on_deselect);
+                if let Some(message) = message {
+                    shell.publish(message);
                 }
                 state.current.set(next);
                 reveal = Some(next);
@@ -1234,18 +1458,23 @@ impl<Message, Renderer> Rows<'_, Message, Renderer> {
         }
     }
 
+    /// The look of row `i` and whether it is drawn chosen: a disabled
+    /// view's look where the row is disabled, never chosen (K275 (1)).
+    fn look_of(&self, i: usize) -> (&RowsLook, bool) {
+        if is_disabled(&self.view.disabled, i) {
+            (&self.off, false)
+        } else {
+            (&self.look, self.selected == Some(i))
+        }
+    }
+
     /// The paint of row `i` in `state`, with the pointer over row `hovered`;
     /// a disabled view's where the row is not enabled.
     fn row_paint(&self, state: &RowsState, i: usize, hovered: Option<usize>) -> Option<&RowPaint> {
         let pointer = Self::pointer_on(state, i, hovered);
         let view = usize::from(!self.view.focused.get());
-        let look = if is_disabled(&self.view.disabled, i) {
-            &self.off
-        } else {
-            &self.look
-        };
-        look.rows
-            .get(index_of(self.selected == Some(i), pointer, view)?)
+        let (look, selected) = self.look_of(i);
+        look.rows.get(index_of(selected, pointer, view)?)
     }
 
     /// The row under `cursor` where it is enabled.
@@ -1256,16 +1485,17 @@ impl<Message, Renderer> Rows<'_, Message, Renderer> {
 
     /// The frame of row `i` in `state`, with the pointer over row
     /// `hovered`, where it is the current row of a view that holds the
-    /// focus and the theme states one.
+    /// focus and the theme states one: a disabled row's asked with
+    /// `DISABLED` too (K275 (1), (5)).
     fn focus_frame(&self, state: &RowsState, i: usize, hovered: Option<usize>) -> Option<&RowLook> {
         let (current, key) = self.view.current.get()?;
         if current != i {
             return None;
         }
         let pointer = Self::pointer_on(state, i, hovered);
-        self.look
-            .focus
-            .get(focus_index(self.selected == Some(i), pointer, key)?)?
+        let (look, selected) = self.look_of(i);
+        look.focus
+            .get(focus_index(selected, pointer, key)?)?
             .as_ref()
     }
 }

@@ -1111,27 +1111,30 @@ fn with_an_icon_the_ring_begins_after_it() -> TestResult {
 }
 
 /// Every frame the list reads is `list.item_focus` asked with the row's
-/// flags and `FOCUSED`, `FOCUS_VISIBLE` too for a focus a key gave; a
-/// disabled list, which never holds the focus, reads none.
+/// flags and `FOCUSED`, `FOCUS_VISIBLE` too for a focus a key gave; the
+/// disabled look, which draws a disabled row of an enabled list, asks each
+/// with `DISABLED` too (F4).
 #[test]
 fn the_frames_are_asked_with_the_rows_flags() -> TestResult {
     let r = kde_dark(Direction::Ltr);
-    let look = list_look(&r, true)?;
     let l = &r.list;
-    for (selected, chosen) in [(false, WidgetState::NONE), (true, WidgetState::SELECTED)] {
-        for (pointer, at) in POINTER.iter().enumerate() {
-            for (key, focus) in [false, true].into_iter().zip(FOCUS) {
-                let i = super::super::rows::focus_index(selected, pointer, key).ok_or("index")?;
-                let want = focus_frame(&l.item_focus(chosen | *at | focus), "")?;
-                assert_eq!(
-                    look.focus.get(i),
-                    Some(&want),
-                    "{chosen:?} {at:?} {focus:?}"
-                );
+    for (enabled, always) in [(true, WidgetState::NONE), (false, WidgetState::DISABLED)] {
+        let look = list_look(&r, enabled)?;
+        for (selected, chosen) in [(false, WidgetState::NONE), (true, WidgetState::SELECTED)] {
+            for (pointer, at) in POINTER.iter().enumerate() {
+                for (key, focus) in [false, true].into_iter().zip(FOCUS) {
+                    let i =
+                        super::super::rows::focus_index(selected, pointer, key).ok_or("index")?;
+                    let want = focus_frame(&l.item_focus(chosen | *at | focus | always), "")?;
+                    assert_eq!(
+                        look.focus.get(i),
+                        Some(&want),
+                        "{enabled} {chosen:?} {at:?} {focus:?}"
+                    );
+                }
             }
         }
     }
-    assert!(list_look(&r, false)?.focus.is_empty());
     Ok(())
 }
 
@@ -1273,9 +1276,62 @@ fn a_press_on_the_bar_makes_no_row_current() -> TestResult {
     Ok(())
 }
 
-/// K273 (5): where the application replaces the rows (their count changes)
-/// no row is current, none ringed, whether one was chosen or Tab made the
-/// first current, and none comes back while the list keeps the focus;
+/// A list of `r` of a row for each of `keys`, keyed by it where `keyed`,
+/// those whose key is in `off` disabled, filling the window, the one at
+/// `selected` chosen, each choice pushed to `chosen`, its cleared choice a
+/// message of its own.
+fn keyed(
+    r: &ResolvedTheme,
+    (keys, off, keyed): (&[u32], &[u32], bool),
+    selected: Option<usize>,
+    chosen: &Chosen,
+) -> Mapped<El<'static>> {
+    let push = Rc::clone(chosen);
+    let rows = keys.iter().map(|key| {
+        let row = ListRow::new(label("Row")).enabled(!off.contains(key));
+        if keyed { row.key(*key) } else { row }
+    });
+    Ok(
+        List::new(r, rows, selected, move |i| push.borrow_mut().push(i))?
+            .height(Length::Fill)
+            .on_deselect(())
+            .id(widget::Id::new(ID))
+            .into(),
+    )
+}
+
+/// The press of `named` with Control.
+fn control_key(named: key::Named) -> Event {
+    crate::widgets::drop_down::tests::held_key(
+        keyboard::Key::Named(named),
+        None,
+        false,
+        keyboard::Modifiers::CTRL,
+    )
+}
+
+/// The list of [`keyed`] with `keys` and `off`, keyed, given the focus by
+/// Tab with the row at `current` chosen, then its choice cleared by
+/// Ctrl+Space where `cleared`: `current` current, chosen or not.
+fn current_at(
+    r: &ResolvedTheme,
+    (keys, off): (&[u32], &[u32]),
+    current: usize,
+    cleared: bool,
+) -> Result<(Window<'static>, Chosen), Box<dyn std::error::Error>> {
+    let chosen: Chosen = Rc::default();
+    let mut window = Window::new(keyed(r, (keys, off, true), Some(current), &chosen)?, SIZE)?;
+    tab_in(&mut window);
+    if cleared {
+        let _ = send(&mut window, control_space(), mouse::Cursor::Unavailable);
+        window.rebuild(keyed(r, (keys, off, true), None, &chosen)?);
+    }
+    Ok((window, chosen))
+}
+
+/// K273 (5): where the application replaces the rows, none of their keys
+/// kept, no row is current, none ringed, whether one was chosen or Tab made
+/// the first current, and none comes back while the list keeps the focus;
 /// Down then chooses the first.
 #[test]
 fn replaced_rows_have_no_current_row() -> TestResult {
@@ -1283,9 +1339,10 @@ fn replaced_rows_have_no_current_row() -> TestResult {
     let away = mouse::Cursor::Unavailable;
     for selected in [None, Some(2)] {
         let chosen: Chosen = Rc::default();
-        let mut window = Window::new(deselecting(&r, 3, selected, &chosen, false)?, SIZE)?;
+        let mut window = Window::new(keyed(&r, (&[0, 1, 2], &[], true), selected, &chosen)?, SIZE)?;
         tab_in(&mut window);
-        window.rebuild(deselecting(&r, 4, None, &chosen, false)?);
+        let replaced = keyed(&r, (&[10, 11, 12, 13], &[], true), None, &chosen)?;
+        window.rebuild(replaced);
         assert_eq!(window.focused(), Some(widget::Id::new(ID)));
         for i in 0..4 {
             assert!(!ringed_row(&mut window, i)?, "{selected:?}: row {i}");
@@ -1293,6 +1350,282 @@ fn replaced_rows_have_no_current_row() -> TestResult {
         let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
         assert!(send(&mut window, down, away), "{selected:?}");
         assert_eq!(*chosen.borrow(), vec![0], "{selected:?}");
+    }
+    Ok(())
+}
+
+/// Without keys the current row keeps its number where the rows change:
+/// Tab made row 0 current, and with a row added it stays ringed, Down then
+/// choosing row 1; a chosen row 2 whose number lies past the last of two
+/// rows leaves none current and none ringed while the list keeps the
+/// focus, and Down then chooses the first.
+#[test]
+fn without_keys_the_current_row_keeps_its_number() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let away = mouse::Cursor::Unavailable;
+    let down = || key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+    let chosen: Chosen = Rc::default();
+    let mut window = Window::new(keyed(&r, (&[0, 1, 2], &[], false), None, &chosen)?, SIZE)?;
+    tab_in(&mut window);
+    window.rebuild(keyed(&r, (&[9, 0, 1, 2], &[], false), None, &chosen)?);
+    assert!(ringed_row(&mut window, 0)?, "row 0 kept");
+    assert!(send(&mut window, down(), away));
+    assert_eq!(*chosen.borrow(), vec![1], "Down from row 0");
+    let chosen: Chosen = Rc::default();
+    let mut window = Window::new(keyed(&r, (&[0, 1, 2], &[], false), Some(2), &chosen)?, SIZE)?;
+    tab_in(&mut window);
+    window.rebuild(keyed(&r, (&[0, 1], &[], false), None, &chosen)?);
+    for i in 0..2 {
+        assert!(!ringed_row(&mut window, i)?, "row {i}");
+    }
+    assert!(send(&mut window, down(), away));
+    assert_eq!(*chosen.borrow(), vec![0], "Down from none");
+    Ok(())
+}
+
+/// K275 (7): with keys, the current row, unselected after Ctrl+Space,
+/// moves with its row where rows are added or removed before it and stays
+/// where one is added after it, ringed in its place; nothing is chosen;
+/// Down then chooses the row after it.
+#[test]
+fn with_keys_the_current_row_moves_with_its_row() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let away = mouse::Cursor::Unavailable;
+    let (mut window, chosen) = current_at(&r, (&[0, 1, 2, 3, 4, 5], &[]), 3, true)?;
+    assert!(ringed_row(&mut window, 3)?, "row 3 current");
+    for (keys, at) in [
+        (&[0, 9, 1, 2, 3, 4, 5][..], 4),
+        (&[1, 2, 3, 4, 5][..], 2),
+        (&[1, 2, 3, 8, 4, 5][..], 2),
+    ] {
+        window.rebuild(keyed(&r, (keys, &[], true), None, &chosen)?);
+        let _ = window.redraw_at(iced_core::time::Instant::now());
+        for i in 0..keys.len() {
+            assert_eq!(ringed_row(&mut window, i)?, i == at, "{keys:?}: row {i}");
+        }
+    }
+    assert!(chosen.borrow().is_empty(), "{:?}", chosen.borrow());
+    let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+    assert!(send(&mut window, down, away));
+    assert_eq!(*chosen.borrow(), vec![3], "Down");
+    Ok(())
+}
+
+/// K275 (7), K277: with keys, removing the current row makes the first row
+/// not disabled after it current and chooses it, chosen or not before;
+/// where no row follows, the new last row; where the application names a
+/// chosen row of its own, that one is current and nothing is sent.
+#[test]
+fn removing_the_current_row_chooses_the_next() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let now = iced_core::time::Instant::now;
+    for cleared in [false, true] {
+        let (mut window, chosen) = current_at(&r, (&[0, 1, 2, 3, 4], &[]), 2, cleared)?;
+        window.rebuild(keyed(&r, (&[0, 1, 3, 4], &[3], true), None, &chosen)?);
+        let _ = window.redraw_at(now());
+        assert_eq!(*chosen.borrow(), vec![3], "past disabled row 2, {cleared}");
+        let _ = window.redraw_at(now());
+        assert_eq!(*chosen.borrow(), vec![3], "once, {cleared}");
+    }
+    let (mut window, chosen) = current_at(&r, (&[0, 1, 2], &[]), 2, true)?;
+    window.rebuild(keyed(&r, (&[0, 1], &[], true), None, &chosen)?);
+    let _ = window.redraw_at(now());
+    assert_eq!(*chosen.borrow(), vec![1], "the new last row");
+    let (mut window, chosen) = current_at(&r, (&[0, 1, 2, 3, 4], &[]), 2, false)?;
+    window.rebuild(keyed(&r, (&[0, 1, 3, 4], &[], true), Some(0), &chosen)?);
+    let _ = window.redraw_at(now());
+    assert!(chosen.borrow().is_empty(), "the application's choice");
+    Ok(())
+}
+
+/// The colour of kde-breeze's ring round a disabled current item:
+/// `list.item_focus` asked with `FOCUSED` and `DISABLED`, the Disabled
+/// group's Window lightened by 110 (kde-more.md K275 (1), (5)).
+const DISABLED_FOCUS_DARK: Color = Color::from_rgb8(0x22, 0x25, 0x28);
+const DISABLED_FOCUS_LIGHT: Color = Color::from_rgb8(0xfa, 0xfc, 0xfe);
+
+/// K275 (5): a current row disabled later stays current, ringed in
+/// `list.item_focus` asked with `DISABLED` (kde-breeze #222528 dark,
+/// #fafcfe light), whether it was chosen or its choice cleared; Space and
+/// Ctrl+Space on it send nothing, the list taking them, and Down chooses
+/// the row after it.
+#[test]
+fn a_current_row_disabled_later_stays_current() -> TestResult {
+    let light = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let away = mouse::Cursor::Unavailable;
+    let keys = [0, 1, 2, 3, 4];
+    for (r, ring) in [
+        (kde_dark(Direction::Ltr), DISABLED_FOCUS_DARK),
+        (light, DISABLED_FOCUS_LIGHT),
+    ] {
+        for cleared in [false, true] {
+            let what = format!("{ring:?}, cleared {cleared}");
+            let (mut window, chosen) = current_at(&r, (&keys, &[]), 2, cleared)?;
+            let selected = (!cleared).then_some(2);
+            window.rebuild(keyed(&r, (&keys, &[2], true), selected, &chosen)?);
+            let row = nodes(&window).1.get(2).ok_or("no row")?.bounds();
+            let shot = shot_at(&mut window, away);
+            let at = px(&window, &shot, row.x + 2.0, row.center_y());
+            assert!(near(at, ring, 1.0), "{what}: {at:?}");
+            assert_eq!(
+                send_told(&mut window, press_space(), away),
+                (true, 0),
+                "{what}"
+            );
+            assert_eq!(
+                send_told(&mut window, control_space(), away),
+                (true, 0),
+                "{what}"
+            );
+            let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+            assert!(send(&mut window, down, away), "{what}");
+            assert_eq!(*chosen.borrow(), vec![3], "{what}");
+        }
+    }
+    Ok(())
+}
+
+/// The press of Space.
+fn press_space() -> Event {
+    key_event(keyboard::Key::Named(key::Named::Space), Some(" "), false)
+}
+
+/// K275 (1): a disabled row named as chosen is neither drawn chosen nor
+/// made current: Tab makes row 0 current and rings it, and row 1 is drawn
+/// as with nothing chosen.
+#[test]
+fn a_disabled_row_named_chosen_is_not_drawn_so() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let away = mouse::Cursor::Unavailable;
+    let mut pixels = Vec::new();
+    for selected in [Some(1), None] {
+        let chosen: Chosen = Rc::default();
+        let el = keyed(&r, (&[0, 1, 2], &[1], true), selected, &chosen)?;
+        let mut window = Window::new(el, SIZE)?;
+        tab_in(&mut window);
+        assert!(ringed_row(&mut window, 0)?, "{selected:?}");
+        let row = nodes(&window).1.get(1).ok_or("no row")?.bounds();
+        let shot = shot_at(&mut window, away);
+        pixels.push(px(&window, &shot, row.x + 6.0, row.center_y()));
+    }
+    assert_eq!(pixels.first(), pixels.get(1));
+    Ok(())
+}
+
+/// K275 (2), the ruling's L2 (KDE's list does nothing here, a defect not
+/// copied): with rows 0 to 3 and 11 disabled, from row 8 in a list 160
+/// high (6.5 rows in view), Page Up and Home choose row 4, the nearest row
+/// not disabled from their target back toward row 8, End and Page Down row
+/// 10.
+#[test]
+fn home_end_and_page_keys_stop_short_of_disabled_rows() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let keys: Vec<u32> = (0..12).collect();
+    let off = [0, 1, 2, 3, 11];
+    for (named, want) in [
+        (key::Named::PageUp, 4),
+        (key::Named::Home, 4),
+        (key::Named::End, 10),
+        (key::Named::PageDown, 10),
+    ] {
+        let chosen: Chosen = Rc::default();
+        let push = Rc::clone(&chosen);
+        let rows = keys
+            .iter()
+            .map(|key| ListRow::new(label("Row")).enabled(!off.contains(key)));
+        let list = List::new(&r, rows, Some(8), move |i| push.borrow_mut().push(i))?
+            .height(Length::Fixed(160.0))
+            .id(widget::Id::new(ID));
+        let mut window = Window::new(list.into(), SIZE)?;
+        window.focus(ID);
+        let key = key_event(keyboard::Key::Named(named), None, false);
+        assert!(
+            send(&mut window, key, mouse::Cursor::Unavailable),
+            "{named:?}"
+        );
+        assert_eq!(*chosen.borrow(), vec![want], "{named:?}");
+    }
+    Ok(())
+}
+
+/// K277: after a press on a disabled row 0 with no row current, Down, Up
+/// and Home each make row 1, the first not disabled, current and choose
+/// it.
+#[test]
+fn from_no_current_row_a_key_skips_a_disabled_first_row() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    for named in [key::Named::ArrowDown, key::Named::ArrowUp, key::Named::Home] {
+        let chosen: Chosen = Rc::default();
+        let mut window = Window::new(keyed(&r, (&[0, 1, 2], &[0], true), None, &chosen)?, SIZE)?;
+        let row = nodes(&window).1.first().ok_or("no row")?.bounds().center();
+        let _ = send(&mut window, press(), at(row));
+        let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+        let _ = send(&mut window, release, at(row));
+        assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{named:?}");
+        let key = key_event(keyboard::Key::Named(named), None, false);
+        assert!(
+            send(&mut window, key, mouse::Cursor::Unavailable),
+            "{named:?}"
+        );
+        assert_eq!(*chosen.borrow(), vec![1], "{named:?}");
+    }
+    Ok(())
+}
+
+/// K276 (3) to (5): with row 1 current, chosen or not, a press on a
+/// disabled row, on the scroll bar or under the rows changes nothing: no
+/// message, the unchosen row still ringed where in view, and Down then
+/// chooses row 2.
+#[test]
+fn a_press_on_no_row_keeps_the_current_row() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let away = mouse::Cursor::Unavailable;
+    let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+    let down = || key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+    let many: Vec<u32> = (0..20).collect();
+    for place in ["disabled row", "bar", "under the rows"] {
+        for cleared in [false, true] {
+            let what = format!("{place}, cleared {cleared}");
+            let keys: &[u32] = if place == "under the rows" {
+                &[0, 1, 2]
+            } else {
+                &many
+            };
+            let (mut window, chosen) = current_at(&r, (keys, &[3]), 1, cleared)?;
+            let (list, rows) = nodes(&window);
+            let point = match place {
+                "disabled row" => rows.get(3).ok_or("no row")?.bounds().center(),
+                "bar" => Point::new(list.x + list.width - 4.0, list.center_y()),
+                _ => {
+                    let last = rows.get(2).ok_or("no row")?.bounds();
+                    Point::new(last.center_x(), last.y + last.height + 10.0)
+                }
+            };
+            assert_eq!(send_told(&mut window, press(), at(point)).1, 0, "{what}");
+            let _ = send(&mut window, release.clone(), at(point));
+            assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{what}");
+            assert!(chosen.borrow().is_empty(), "{what}");
+            // The bar's jump scrolls row 1 out of view (K276 (4)).
+            if cleared && place != "bar" {
+                assert!(ringed_row(&mut window, 1)?, "{what}: ringed");
+            }
+            assert!(send(&mut window, down(), away), "{what}");
+            assert_eq!(*chosen.borrow(), vec![2], "{what}");
+        }
+    }
+    Ok(())
+}
+
+/// K277: Control with Down or Up chooses the row it reaches, as without
+/// (the ruling's L4).
+#[test]
+fn control_with_down_or_up_chooses_the_row() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    for (named, want) in [(key::Named::ArrowDown, 3), (key::Named::ArrowUp, 1)] {
+        let (mut window, chosen) = current_at(&r, (&[0, 1, 2, 3], &[]), 2, false)?;
+        let away = mouse::Cursor::Unavailable;
+        assert_eq!(send_told(&mut window, control_key(named), away), (true, 1));
+        assert_eq!(*chosen.borrow(), vec![want], "{named:?}");
     }
     Ok(())
 }

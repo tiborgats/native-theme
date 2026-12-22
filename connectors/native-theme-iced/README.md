@@ -409,21 +409,31 @@ let controls: Column<'_, Message> = column![
   act on, is the chosen one, else the one last current, kept where the
   application clears the choice and while the focus is away; where none is
   current and the list gains the focus (Tab, Shift+Tab, the application,
-  the window's activation) the first, unselected, and none after a press
-  on no row, under the rows or on the scroll bar, nor where the count of
-  rows changes, by a row added or removed too (K267, K271, K273; see
-  Limits); while the list holds the focus it
+  the window's activation) the first not disabled, unselected, and none
+  after a press on no row, under the rows or on the scroll bar; with a row
+  current such a press keeps it (K267, K271, K273, K275, K276). With
+  `ListRow::key` (a table's `Table::row_keys`) the current row moves with
+  its row where rows are added or removed before it, stays where they are
+  added or removed after it, and where its own row is removed the first
+  row not disabled after it, else the new last row, is made current and
+  chosen; where none of the rows is kept none is current until a key
+  (K273, K275, K277); without keys it keeps its number (see Limits);
+  while the list holds the focus it
   is framed by `list.item_focus` in the row's state and `FOCUSED`
   (`FOCUS_VISIBLE` after a key), over its highlight, in the row inset by
   the part's margin, beginning the row's leading padding before the label
   where it has an icon (kde-breeze dark: a #23262a line round an unselected
   current row). A table frames its current cell so, the cell's box without
   its grid lines, its column the one last pressed or moved to by a key
-  (Left and Right along the row, mirrored from right to left, Control
-  with them as without, Shift not measured and ignored; Home and End to
-  its ends); the table chooses rows, as a KDE table selecting rows (K274),
-  and a press on its header gives it the focus alone, no cell current and
-  nothing chosen (K274). A press
+  (Left and Right along the row, mirrored from right to left, Shift not
+  measured and ignored; Home and End to its ends); the table chooses rows,
+  as a KDE table selecting rows (K274), and a press on its header gives it
+  the focus and changes nothing else, the current cell and the choice kept
+  (K274, K276). A key with Control turns the row of the cell it reaches
+  over, clearing the choice where that row is chosen and choosing it where
+  not (K274, K275, K277; Ctrl+Page Up and Ctrl+Page Down not measured); a
+  list's Control with Down and Up chooses as without (K277; with Home, End
+  and the page keys not measured). A press
   chooses a row and takes the focus, and a press on the scroll bar takes
   the focus too, as on a Qt view (the table's likewise); Up, Down, Home, End, Page Up and Page
   Down move the selection from the current row and scroll it into view, a
@@ -437,12 +447,21 @@ let controls: Column<'_, Message> = column![
   on any cell of the chosen row clears it, the cell pressed made current
   (K274). A table keeps Tab, as KDE's: Tab and Shift+Tab, Control with
   them too, move its current cell along the rows, wrapping round, and
-  choose its row (K271, K274). A row with an icon on a theme that states no
+  choose its row (K271, K274), passing over a disabled row's cells; a wrap
+  onto a disabled row leaves Tab to what is round the table (K275, K277).
+  A row with an icon on a theme that states no
   icon size or gap is reported (`Unmapped`), not drawn at a size of ours.
   A row `ListRow::enabled(false)` disables (a table's, `Table::disabled_rows`)
-  is drawn as a disabled view's rows are, asked with `DISABLED`; a press on
-  it gives the focus with no row current and chooses nothing, and Up and
-  Down pass over it (K274).
+  keeps the view's ground and line, its parts asked with `DISABLED`, never
+  `SELECTED`, `HOVER` under the pointer (a table's on the hovered cell
+  alone), the grid round it the view's (K275); a press on it chooses
+  nothing and keeps the current row; Up and Down pass over it, and Home,
+  End, the page keys and a table's Control with Home and End stop at the
+  nearest row not disabled short of their target (K274, K275; see Limits).
+  A current row disabled later stays current, ringed in `list.item_focus`
+  asked with `DISABLED` (kde-breeze dark #222528), Space and Control with
+  Space choosing nothing on it, a table's Left, Right, Home and End doing
+  nothing (K275, K277).
 - `widgets::Table` (`Column`, `Sort`) — a table view as `list.*` states it
   for a table: the frame as `List`'s; the column headers in `list.header`
   by state (`SELECTED` over a selected row), their bottom line, a
@@ -1275,12 +1294,25 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   colour all round: a per-side ring stroke that `Stroke::prevailing` does not
   reduce, a line on one edge among them, is drawn all round in its widest
   painted side's width and colour, which `focus_ring_width` gives too.
-- **A view's current row after its rows change:** a `widgets::List` or
-  `widgets::Table` is given its rows anew at each `view`, with nothing
-  that tells a row added or removed from rows replaced, so where their
-  count changes no row is current until a key, as in KDE's views after
-  their rows are replaced (kde-more.md K273); KDE's keep the current row
-  where a row is added.
+- **A view's current row after its rows change:** without row keys a
+  `widgets::List` or `widgets::Table` is told only its rows as they are
+  now: its current row keeps its number where rows are added, removed or
+  replaced (KDE's moves with its item and is dropped where the rows are
+  replaced, kde-more.md K275 (7), K273 (5)); with `ListRow::key` or
+  `Table::row_keys` it does as KDE's.
+- **Keys onto a disabled row:** a list's Home, End, Page Up and Page Down
+  where the row they would reach is disabled: KDE's list does nothing,
+  even with enabled rows on the way (kde-more.md K275 (2), (3)), while
+  KDE's table goes to the nearest enabled row short of it. The list's is
+  taken for a KDE defect and not copied: both views go to the nearest
+  enabled row short of the key's target.
+- **A disabled first row:** a table taking the focus while its first row
+  is disabled: KDE's table makes no cell current, and Down, Up and Space
+  then do nothing, so the keyboard reaches no row (kde-more.md K275 (2));
+  KDE's list makes its first enabled row current. The table's is taken for
+  a KDE defect and not copied: the table makes the first enabled row's
+  first cell current, unselected, and with none current a moving key makes
+  it current and selected.
 - **Scrollbars, lists, menus, icons:** iced's own `Scrollable`
   (`styles::scrollable`, `styles::scrollbar`) cannot draw a line on one edge
   of the groove, tell the pointer on the groove from the pointer on the

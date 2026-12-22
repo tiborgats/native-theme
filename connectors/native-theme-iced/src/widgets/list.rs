@@ -117,8 +117,9 @@ pub(crate) fn frame_room(
 }
 
 /// What a [`List`] reads of the theme, once, every part drawn asked with
-/// `DISABLED` too where not `enabled`; the room it lays its rows in is the
-/// enabled list's.
+/// `DISABLED` too where not `enabled`, the current row's frame too, which a
+/// disabled row of an enabled list draws; the room it lays its rows in is
+/// the enabled list's.
 ///
 /// # Errors
 ///
@@ -163,15 +164,16 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
             })
         })
         .collect::<Mapped<Vec<_>>>()?;
-    let focus = if enabled {
-        focus_states()
-            .into_iter()
-            .zip(focus_homes!("list.item_focus", ""))
-            .map(|(flags, home)| focus_frame(&l.item_focus(flags), home))
-            .collect::<Mapped<Vec<_>>>()?
+    let focus_homes = if enabled {
+        focus_homes!("list.item_focus", "")
     } else {
-        Vec::new()
+        focus_homes!("list.item_focus", "|DISABLED")
     };
+    let focus = focus_states()
+        .into_iter()
+        .zip(focus_homes)
+        .map(|(flags, home)| focus_frame(&l.item_focus(flags | always), home))
+        .collect::<Mapped<Vec<_>>>()?;
     let row = l.row(WidgetState::NONE);
     let ring = |flags: WidgetState| part_ring_look(r, &l.container(flags), RingHomes::LIST, radius);
     Ok(RowsLook {
@@ -232,14 +234,15 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// one last current: it stays current, unselected, where the application
 /// clears the choice and while the focus is away, as a KDE list keeps it
 /// (K271). Where none is current and the list gains the focus (Tab,
-/// Shift+Tab, the application, the window's activation), the first row is
-/// made current, unselected (K267, K271); a press on no row, under the
-/// rows or on the scroll bar, gives the focus with none current (K271,
-/// K273). Where the count of rows changes, whether the application
-/// replaces them or adds or removes a row, none is current and none is
-/// made current while the list keeps the focus (K273, for replaced rows;
-/// KDE's list keeps its current row where a row is added, which this list
-/// cannot tell from a replacement). While the list holds
+/// Shift+Tab, the application, the window's activation), the first row not
+/// disabled is made current, unselected (K267, K271, K275 (2)); a press on
+/// no row, under the rows, on the scroll bar or on a disabled row, gives
+/// the focus with none current (K271, K273), and with a row current keeps
+/// it, chosen or not (K276 (3) to (5)). Where the rows change, the current
+/// row is found again by its key where the rows have keys
+/// ([`ListRow::key`], K275 (7), K277), and keeps its number where they have
+/// none, none being current where that lies past the last row. While the
+/// list holds
 /// the focus its current row is asked `list.item_focus` with its
 /// highlight's flags and `FOCUSED`, `FOCUS_VISIBLE` too where a key gave
 /// the focus, and the fill and line it states are drawn over the row's
@@ -259,10 +262,15 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// chooses the current row; with none current it is left to what is round
 /// the list (K271). Control with Space chooses the current row, and on the
 /// chosen row sends [`List::on_deselect`]'s message, the row staying
-/// current (K271, K273). Tab is not the list's: the focus moves on. A row
-/// [`ListRow::enabled`] makes disabled is drawn as a disabled list's rows
-/// are; a press on it gives the focus with no row current and chooses
-/// nothing, and the keys pass over it (K274 (7)).
+/// current (K271, K273). Control with Down and Up chooses as without
+/// (K277); with the other keys it turns the reached row's choice over, as
+/// a KDE table's (not measured in a list). Tab is not the list's: the focus
+/// moves on. A row [`ListRow::enabled`] makes disabled keeps the view's
+/// ground, its parts asked with `DISABLED`, never chosen; a press on it
+/// chooses nothing; Up and Down pass over it, and Home, End, Page Up and
+/// Page Down stop at the nearest row not disabled short of their target
+/// (K274 (7), K275 (2); KDE's list does nothing there, a defect not
+/// copied).
 ///
 /// The list fills the width it is given; its height is `height()`, the
 /// rows' by default.
