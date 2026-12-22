@@ -404,18 +404,28 @@ impl Fading {
     }
 
     /// Leaves this part, laid out with `pointer` and `clocks`, in its group,
-    /// where it has one, until the group's first is painted.
+    /// where it has one, until the group's first is painted; in place of
+    /// what the same part, of the same `clocks`, left in a frame that laid it
+    /// out and painted nothing of the group (a hidden bar's).
     pub(super) fn wait(&self, pointer: FramePointer, clocks: &Clocks) {
         let Some(Group(shared)) = &self.group else {
             return;
         };
-        shared.waiting.borrow_mut().push(Waiting {
+        let part = Waiting {
             runs: self.runs.clone(),
             state: self.state,
             holds_hover: self.holds_hover,
             pointer,
             clocks: clocks.clone(),
-        });
+        };
+        let mut waiting = shared.waiting.borrow_mut();
+        match waiting
+            .iter_mut()
+            .find(|left| Rc::ptr_eq(&left.clocks.0, &clocks.0))
+        {
+            Some(left) => *left = part,
+            None => waiting.push(part),
+        }
     }
 
     /// `look`, the one at this part's state with `pointer` added, as its
@@ -674,6 +684,29 @@ mod tests {
         };
         part.stated |= PartStated::STROKE;
         (Look::of(&part, "lined").expect("a look"), bare)
+    }
+
+    /// A part laid out frame after frame while nothing of its group is
+    /// painted (a tab bar in a hidden parent) leaves one entry, not one a
+    /// frame; another part of the group leaves its own.
+    #[test]
+    fn a_part_laid_out_again_before_a_paint_waits_once() {
+        let group = Group::default();
+        let fading = Fading {
+            part: Rc::new(|_, _| PartStyle::default()),
+            state: WidgetState::NONE,
+            runs: Runs::of(&[]),
+            line: Line::Part,
+            group: Some(group.clone()),
+            holds_hover: false,
+        };
+        let (one, two) = (Clocks::default(), Clocks::default());
+        for _ in 0..3 {
+            fading.wait(FramePointer::default(), &one);
+        }
+        assert_eq!(group.0.waiting.borrow().len(), 1);
+        fading.wait(FramePointer::default(), &two);
+        assert_eq!(group.0.waiting.borrow().len(), 2);
     }
 
     /// A line that one end lacks keeps its width and fades by its alpha.
