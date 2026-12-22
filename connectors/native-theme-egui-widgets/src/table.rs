@@ -21,8 +21,8 @@ use egui_extras::{TableBody, TableBuilder, TableRow};
 use native_theme_egui::convert::{to_corner_radius, to_margin};
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    Direction, IconStated, ListKind, ListQuery, ListVariant, PartStated, PartStyle, Preset,
-    ResolvedTheme, TextStated, TextStyle, TitleAlign, WidgetState,
+    Direction, IconStated, ListKind, ListQuery, ListVariant, PartStated, PartStyle, ResolvedTheme,
+    TextStated, TextStyle, TitleAlign, WidgetState,
 };
 use native_theme_egui::{
     NativeThemeUiExt as _, Role, RoleVariant, ScrollBars, ThemeAtlas, press_focuses_view,
@@ -569,12 +569,10 @@ fn show_themed<R>(
                     .fold(laid.top, f32::max)
                     .min(laid_out.response.rect.bottom());
                 let rows = egui::Rangef::new(inside.top(), bottom);
-                // the grid ends at the last column's far edge, where Breeze draws its line as on
-                // every column's (each column's right edge, from right to left its left edge),
-                // across the rows only; egui_extras draws only those between two columns
-                // (kde-more.md K256). A kde-breeze fact: the other presets' tables keep
-                // egui_extras' own, no line there, until their facts state where their grid
-                // ends (0.8.4)
+                // where the theme says so (`list.grid_line_after_last_column`), the grid has a
+                // line at the last column's far edge as on every column's (each column's right
+                // edge, from right to left its left edge), across the rows only, as Breeze's
+                // (kde-more.md K256); unstated, egui_extras' own: only those between two columns
                 let far = if rtl {
                     laid.left - 0.5 * column.width
                 } else {
@@ -583,7 +581,7 @@ fn show_themed<R>(
                 // from left to right egui_extras draws a last resizable column's resize line at
                 // the far edge in its place, as it draws one between two columns in place of the
                 // column line; from right to left the table's own handle stands on it
-                let far_line = r.preset == Preset::KdeBreeze
+                let far_line = r.list.grid_line_after_last_column == Some(true)
                     && !laid.widths.is_empty()
                     && bottom > laid.top
                     && (rtl || !sizes.last_resizes(laid.widths.len()));
@@ -690,9 +688,21 @@ fn show_themed<R>(
         for (rect, colour) in look.lines.take() {
             painter.rect_filled(rect, egui::CornerRadius::ZERO, colour);
         }
+        // where the theme says a table's rows run across the view
+        // (`list.rows_end_at_last_column` `Some(false)`), their fills and the lines between them
+        // reach from the room's left to the vertical bar, as far as the table's `Ui` shows; else,
+        // and unstated, egui_extras' own: they end at the last column's far edge (kde-more.md
+        // K256)
+        let view = (r.list.rows_end_at_last_column == Some(false)).then(|| {
+            let across = egui::Rangef::new(room.left(), room.right() - look.bar.get());
+            across.intersection(ui.clip_rect().x_range())
+        });
+        if let Some(view) = view {
+            look.lines_across(ui, first, view);
+        }
         // the rows' fills, now that the table's own rectangle is known: with
         // `TableBuilder::edge_margin` off the edge cells' margins stick out of it
-        look.finish_rows(r, ui.min_rect());
+        look.finish_rows(r, ui.min_rect(), view);
         let table = ui.min_rect();
         if own_focus {
             let top = egui::Rect::from_x_y_ranges(table.x_range(), table.top()..=table.top());
@@ -798,6 +808,12 @@ impl Scrolled {
         };
         Self { over, unmade, seen }
     }
+}
+
+/// `clip` widened across `x`.
+fn widen(clip: &mut egui::Rect, x: egui::Rangef) {
+    clip.min.x = clip.min.x.min(x.min);
+    clip.max.x = clip.max.x.max(x.max);
 }
 
 /// Scrolls the scroll area round `ui` that scrolls across by `by` further to the right, at once,
@@ -1825,15 +1841,68 @@ impl Look {
 
     /// The fills of the rows drawn this pass, in the slots they reserved, each row's cells cut
     /// to `table`, the table's own rectangle, as egui_extras trims the edge cells' fills with
-    /// `TableBuilder::edge_margin` off (`StripLayout::add`).
-    fn finish_rows(&self, r: &ResolvedTheme, table: egui::Rect) {
+    /// `TableBuilder::edge_margin` off (`StripLayout::add`); where given, each across `view` too,
+    /// its clip widened to it.
+    fn finish_rows(&self, r: &ResolvedTheme, table: egui::Rect, view: Option<egui::Rangef>) {
         let Some(painter) = self.body_painter.take() else {
             return;
         };
         for row in self.pending.take() {
-            let shapes = self.row_shapes(r, &row, row.rect.intersect(table));
+            let mut rect = row.rect;
+            if let Some(view) = view {
+                rect.min.x = rect.min.x.min(view.min);
+                rect.max.x = rect.max.x.max(view.max);
+            }
+            let shapes = self.row_shapes(r, &row, rect.intersect(table));
             painter.set(row.slot, egui::Shape::Vec(shapes));
+            if let Some(view) = view {
+                painter.ctx().graphics_mut(|graphics| {
+                    let list = graphics.entry(painter.layer_id());
+                    list.mutate_shape(row.slot, |drawn| widen(&mut drawn.clip_rect, view));
+                });
+            }
         }
+    }
+
+    /// The lines egui_extras drew between two of this pass's rows in the shapes of `ui`'s layer
+    /// from `first` on, in the rows' line (`TableStyle::row_stroke`), laid across `view` too,
+    /// their clip widened to it.
+    fn lines_across(&self, ui: &egui::Ui, first: egui::layers::ShapeIdx, view: egui::Rangef) {
+        let stroke = ui.visuals().table.row_stroke;
+        let rows = self
+            .pending
+            .borrow()
+            .iter()
+            .map(|row| row.rect.y_range())
+            .reduce(|all, row| all.union(row));
+        let Some(rows) = rows.filter(|_| !stroke.is_empty()) else {
+            return;
+        };
+        ui.ctx().graphics_mut(|graphics| {
+            let list = graphics.entry(ui.layer_id());
+            for i in first.0..list.next_idx().0 {
+                list.mutate_shape(egui::layers::ShapeIdx(i), |drawn| {
+                    if let egui::Shape::LineSegment {
+                        points,
+                        stroke: line,
+                    } = &mut drawn.shape
+                    {
+                        let [from, to] = points;
+                        let y = from.y;
+                        if to.y == y && *line == stroke && y > rows.min && y < rows.max {
+                            let (left, right) = if from.x <= to.x {
+                                (from, to)
+                            } else {
+                                (to, from)
+                            };
+                            left.x = left.x.min(view.min);
+                            right.x = right.x.max(view.max);
+                            widen(&mut drawn.clip_rect, view);
+                        }
+                    }
+                });
+            }
+        });
     }
 
     /// The fills of the body row `row` across `rect`: `list.row`'s fill of its state where

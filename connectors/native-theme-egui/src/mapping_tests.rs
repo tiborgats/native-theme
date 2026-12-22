@@ -103,8 +103,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 314, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 966, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 316, "the homes of the 0.8.0 model alone");
+    assert_eq!(homes.len(), 968, "HOMES and MODEL_ONLY name each home once");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -426,7 +426,7 @@ fn verdict_totals_match_the_specification() {
         [20, 3, 51, 19],
         [8, 73, 47, 60],
         [17, 136, 46, 76],
-        [3, 78, 45, 36],
+        [3, 78, 45, 38],
         [5, 20, 27, 56],
         [0, 85, 38, 17],
     ];
@@ -440,7 +440,7 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(163));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(165));
     assert_eq!(tags.get("egui-limited").copied(), Some(99));
     assert_eq!(
         tags.get("source-void").copied(),
@@ -1723,6 +1723,9 @@ const MODEL_ONLY: &[&str] = &[
     // E7: a table's grid and stripes
     "list.grid_shown",
     "list.grid_color_disabled",
+    // K256: where a table's grid and rows end
+    "list.grid_line_after_last_column",
+    "list.rows_end_at_last_column",
     "list.header_rest(NONE).fill",
     "list.item_icon(NONE).opacity",
     "list.alternate_rows",

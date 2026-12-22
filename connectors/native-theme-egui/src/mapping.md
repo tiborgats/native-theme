@@ -11,12 +11,12 @@ One row per 0.8.0 home (spec §5, §13.1), grouped by the home's first segment; 
 | Foundation (`colors`, `typography`, `layout`, `focus_ring`, `icons`, `caret`, `timings`, `motion_tokens`, `marks`) | 93 | 20 | 3 | 51 | 19 |
 | Surfaces (window, dialog, popover, card, group box, tooltip, menu, menu bar) | 188 | 8 | 73 | 47 | 60 |
 | Buttons (button, link, switch, checkbox, radio, segmented control) | 275 | 17 | 136 | 46 | 76 |
-| Inputs (input, text area, combo box, list) | 162 | 3 | 78 | 45 | 36 |
+| Inputs (input, text area, combo box, list) | 164 | 3 | 78 | 45 | 38 |
 | Indicators (scrollbar, slider, progress bar, splitter, separator, spinner) | 108 | 5 | 20 | 27 | 56 |
 | Chrome (tab, sidebar, toolbar, status bar, expander) | 140 | 0 | 85 | 38 | 17 |
-| **TOTAL** | **966** | **53** | **395** | **254** | **264** |
+| **TOTAL** | **968** | **53** | **395** | **254** | **266** |
 
-UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 163.
+UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 165.
 
 ## Rows
 
@@ -699,6 +699,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 1
 | `list.container(NONE).stroke.width` | `list.border.line_width` | SCOPED | «list» `visuals.widgets.noninteractive.bg_stroke.width` |  |
 | `list.grid_color` | `list.grid_color` | SCOPED | «list» `visuals.widgets.noninteractive.bg_stroke.color`; «list» `visuals.table.column_stroke.color`; «list» `visuals.table.resize_stroke.color`; «list» `visuals.table.header_stroke.color` (when: the theme states no list.header_separator(NONE).fill); «list» `visuals.table.row_stroke.color` (when: list.grid_shown is Some(true) (0.8.3, E7): the row lines are the column lines) |  |
 | `list.grid_color_disabled` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: table::Table, in a disabled Ui; egui has one column stroke and one row stroke, whether a table is enabled or not; a home of the 0.8.0 model alone: 0.7.2's \[list\] has one grid colour; the grid lines of a disabled view |
+| `list.grid_line_after_last_column` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: table::Table draws the line where it is Some(true); egui_extras draws column lines between two columns alone, its own where unstated; a home of the 0.8.0 model alone: 0.7.2's \[list\] says nothing of where the grid ends; whether a table's grid has a line at its last column's far edge (kde-more.md K256) |
 | `list.grid_shown` | — (a home of the 0.8.0 model alone) | SCOPED | «list» `visuals.table.row_stroke.width` (when: Some(true): the column line's width, separator.thickness (0.8.3, E7)); «list» `visuals.table.row_stroke.color` (when: Some(true): list.grid_color); «list» `visuals.table.column_stroke.width` (when: Some(false): none, and so the resize line at rest); «list» `visuals.table.column_stroke.color` (when: Some(false)); «list» `visuals.table.resize_stroke.width` (when: Some(false)); «list» `visuals.table.resize_stroke.color` (when: Some(false)) | a home of the 0.8.0 model alone: 0.7.2 had no grid switch (kde-more.md K75); unstated, egui's own row line and the column line as list.grid_color and separator.thickness write it; probe `false` |
 | `list.header(HOVER).fill` | `list.header_hover_background` | DERIVED | → T18(a) | hovered and pressed: egui_extras' header row has no such state (egui_extras-0.37.0/src/table.rs:490-506, hovered: false), so native-theme-egui-widgets' table::Look::title draws a title's section in its state over the header fill |
 | `list.header(NONE).fill` | `list.header_background` | SCOPED | «list» `visuals.table.header_fill` |  |
@@ -736,6 +737,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 1
 | `list.row(NONE).padding.right` | `list.border.padding.right` | SCOPED | «list» `visuals.table.cell_margin.right`; «combo_box.list» `spacing.button_padding.x` (when: combo_box.row_padding is unstated (mapping::build::combo_box_list), by the pair rule) | not on `kde-breeze` |
 | `list.row(NONE).padding.top` | `list.border.padding.top` | SCOPED | «list» `visuals.table.cell_margin.top`; «combo_box.list» `spacing.button_padding.y` (when: combo_box.row_padding is unstated (mapping::build::combo_box_list), by the pair rule); «combo_box.list» `spacing.interact_size.y` (when: combo_box.row_padding is unstated: a row as tall as its padding and its Body text (style::roles::list_row)); «combo_box» `spacing.combo_height` (when: combo_box.max_rows is stated and combo_box.row_padding is not (style::roles::list_row)) | not on `kde-breeze` |
 | `list.row(NONE; alternate=true).fill` | `list.alternate_row_background` | DIRECT | `visuals.faint_bg_color`; «list» `visuals.table.stripe_fill` |  |
+| `list.rows_end_at_last_column` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: table::Table lays them across the view where it is Some(false); egui_extras ends them at the last column, its own where unstated; a home of the 0.8.0 model alone: 0.7.2's \[list\] says nothing of where the rows end; whether a table's rows, their fills and the lines between them end at the last column's far edge or run across the view (kde-more.md K256) |
 | `text_area.disabled_opacity` | `input.disabled_opacity` | UNMAPPABLE |  | `egui-limited`: egui: one TextEdit style for the single- and the multi-line field; the 0.8.0 build draws egui's multi-line TextEdit from the input's homes and reads no text_area home (mapping::build) |
 | `text_area.field(DISABLED).fill` | `input.disabled_background` | UNMAPPABLE |  | `egui-limited`: egui: one TextEdit style for the single- and the multi-line field; the 0.8.0 build draws egui's multi-line TextEdit from the input's homes and reads no text_area home (mapping::build) |
 | `text_area.field(FOCUSED).stroke.color` | `input.focus_border_color` | DERIVED | → T18(h) |  |

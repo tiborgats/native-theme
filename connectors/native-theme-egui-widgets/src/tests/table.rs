@@ -3890,10 +3890,25 @@ fn rows_in_view(
     direction: native_theme_egui::native_theme::Direction,
     view: f32,
 ) -> ([egui::Rect; 2], Vec<egui::Rect>, Vec<egui::Shape>) {
-    let theme = NtTheme::preset(preset);
-    let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+    let (titles, rows, shapes, _) = rows_in(&NtTheme::preset(preset), direction, view);
+    (titles, rows, shapes)
+}
+
+/// [`rows_in_view`] in `theme`, and the view's rectangle.
+fn rows_in(
+    theme: &NtTheme,
+    direction: native_theme_egui::native_theme::Direction,
+    view: f32,
+) -> (
+    [egui::Rect; 2],
+    Vec<egui::Rect>,
+    Vec<egui::Shape>,
+    egui::Rect,
+) {
+    let ctx = installed_atlas(&atlas_of(theme, |c| c.with_direction(direction)));
     let mut titles = [egui::Rect::NOTHING; 2];
     let mut rows = Vec::new();
+    let mut seen = egui::Rect::NOTHING;
     let column = tables::Column::initial(80.0);
     let mut out = None;
     for _ in 0..3 {
@@ -3902,6 +3917,7 @@ fn rows_in_view(
             let room = ui.available_rect_before_wrap();
             let at =
                 egui::Rect::from_x_y_ranges(room.right() - view..=room.right(), room.y_range());
+            seen = at;
             ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
                 Table::new(ui).striped(true).show(|builder, look| {
                     look.columns(builder.auto_shrink(false), [column, column])
@@ -3934,7 +3950,7 @@ fn rows_in_view(
         }));
     }
     let shapes = out.map(|out| flat(&out.shapes)).unwrap_or_default();
-    (titles, rows, shapes)
+    (titles, rows, shapes, seen)
 }
 
 /// K256: a row's fill, an alternate row's and the selected row's highlight, and the grid, end
@@ -4009,20 +4025,35 @@ fn a_tables_rows_and_grid_end_at_its_last_column() {
     }
 }
 
-/// K256's line at the last column's far edge is kde-breeze's: the other presets' tables keep
-/// what they drew before, the lines between two columns alone, until their own facts state
-/// where their grid ends.
+/// K256's line at the last column's far edge is drawn where the theme states
+/// `list.grid_line_after_last_column` `Some(true)`, as kde-breeze does: a theme that leaves it
+/// unstated, as the other presets do, or states `false` keeps egui_extras' own, the lines
+/// between two columns alone; adwaita patched to state `true` draws it.
 #[test]
-fn only_kde_breeze_draws_a_line_at_the_last_columns_far_edge() {
+fn a_line_at_the_last_columns_far_edge_is_the_themes() {
     use native_theme_egui::native_theme::Direction;
-    for preset in [
+    let stated = |preset, line: bool| {
+        let patch = format!("[widgets.list]\ngrid_line_after_last_column = {line}\n");
+        (
+            format!("{preset:?}, {line}"),
+            patched_theme(preset, &patch),
+            line,
+        )
+    };
+    let mut themes: Vec<(String, NtTheme, bool)> = [
         Preset::Adwaita,
         Preset::MacosTahoe,
         Preset::Windows11,
         Preset::Material3,
-    ] {
+    ]
+    .into_iter()
+    .map(|preset| (format!("{preset:?}"), NtTheme::preset(preset), false))
+    .collect();
+    themes.push(stated(Preset::KdeBreeze, false));
+    themes.push(stated(Preset::Adwaita, true));
+    for (name, theme, line) in &themes {
         for direction in [Direction::Ltr, Direction::Rtl] {
-            let (titles, rows, shapes) = rows_in_view(preset, direction, 400.0);
+            let (titles, rows, shapes, _) = rows_in(theme, direction, 400.0);
             let [first, last] = titles;
             let body = rows
                 .iter()
@@ -4046,11 +4077,97 @@ fn only_kde_breeze_draws_a_line_at_the_last_columns_far_edge() {
                     _ => None,
                 })
                 .collect();
-            let at_between = |x: &f32| (x - between).abs() < 1.5;
+            let at = |edge: f32| move |x: &f32| (x - edge).abs() < 1.5;
+            let at_either = |x: &f32| at(between)(x) || at(far)(x);
             assert!(
-                upright.iter().any(at_between) && upright.iter().all(at_between),
-                "{preset:?} {direction:?}: {upright:?}, between {between}, far {far}"
+                upright.iter().any(at(between)) && upright.iter().any(at(far)) == *line,
+                "{name} {direction:?}: {upright:?}, between {between}, far {far}"
+            );
+            assert!(
+                upright.iter().all(at_either),
+                "{name} {direction:?}: {upright:?}, between {between}, far {far}"
             );
         }
     }
+}
+
+/// Where the theme states `list.rows_end_at_last_column` `Some(false)`, a table's rows run
+/// across the view: the stripe, the selected row's highlight and the line between two rows reach
+/// from the room inside the frame's line and padding to its other side, before the vertical
+/// bar, both ways, past the last column's far edge, where kde-breeze's end (K256).
+#[test]
+fn rows_run_across_the_view_where_the_theme_says_so() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[widgets.list]\nrows_end_at_last_column = false\n",
+    );
+    let r = light(&theme);
+    let container = r.list.container(q(S::NONE, false));
+    let line = reads::stroke_width_of(&container).ok_or("the container's line")?;
+    let [_, right, _, left] = native_theme_egui::padding_of(&container);
+    let (left, right) = (
+        left.ok_or("the left padding")?,
+        right.ok_or("the right padding")?,
+    );
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let (titles, rows, shapes, view) = rows_in(&theme, direction, 400.0);
+        let span = titles[0].union(titles[1]);
+        let body = rows
+            .iter()
+            .fold(egui::Rect::NOTHING, |body, row| body.union(*row));
+        let band = egui::Rect::from_x_y_ranges(
+            f32::NEG_INFINITY..=f32::INFINITY,
+            body.top() + 1.0..=body.bottom() - 1.0,
+        );
+        let room = egui::Rangef::new(view.left() + line + left, view.right() - line - right);
+        let mut fills = Vec::new();
+        let mut lines = Vec::new();
+        for shape in &shapes {
+            match shape {
+                // the view's own fill runs across the frame
+                egui::Shape::Rect(r)
+                    if r.fill.a() > 0
+                        && r.rect.intersects(band)
+                        && r.rect.width() < view.width() - 1.0 =>
+                {
+                    fills.push(r.rect.x_range());
+                }
+                egui::Shape::LineSegment { points, .. }
+                    if points[0].y == points[1].y && band.contains(points[0]) =>
+                {
+                    lines.push(egui::Rangef::new(
+                        points[0].x.min(points[1].x),
+                        points[0].x.max(points[1].x),
+                    ));
+                }
+                _ => {}
+            }
+        }
+        assert!(
+            fills.len() >= 2,
+            "{direction:?}: the stripe and the highlight"
+        );
+        assert!(!lines.is_empty(), "{direction:?}: a line between two rows");
+        let across = fills.first().copied().ok_or("a fill")?;
+        assert!(
+            across.min <= span.left() - 100.0 || across.max >= span.right() + 100.0,
+            "{direction:?}: {across:?} ends near the columns {span:?}"
+        );
+        assert!(
+            (across.min - room.min).abs() < 0.5,
+            "{direction:?}: {across:?} {room:?}"
+        );
+        assert!(
+            across.max <= room.max + 0.5,
+            "{direction:?}: {across:?} {room:?}"
+        );
+        for x in fills.iter().chain(&lines) {
+            assert!(
+                (x.min - across.min).abs() < 0.5 && (x.max - across.max).abs() < 0.5,
+                "{direction:?}: {x:?}, the rows {across:?}"
+            );
+        }
+    }
+    Ok(())
 }
