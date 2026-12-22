@@ -10897,6 +10897,46 @@ fn list_layout_route(shown: Shown<'_>, id: &str, home: &str, table: bool) -> Opt
             "not drawn: {widget}'s lines are the theme's own, the frame's \
              list.container(NONE).stroke.width, a row's list.highlight({name}).stroke.width"
         ),
+        "list.grid_line_after_last_column" | "list.rows_end_at_last_column" if !table => {
+            "not drawn: widgets::List has no columns".to_owned()
+        }
+        "list.grid_line_after_last_column" if header => {
+            "not drawn: widgets::Table's grid stands in the rows; the headers' row keeps the \
+             last section's line"
+                .to_owned()
+        }
+        "list.grid_line_after_last_column" if l.grid_shown == Some(false) => {
+            "not drawn: list.grid_shown is false, so widgets::Table draws no grid".to_owned()
+        }
+        "list.grid_line_after_last_column" => match l.grid_line_after_last_column {
+            Some(true) => format!(
+                "widgets::Table: the grid's line at the last column's far edge too, {home} true"
+            ),
+            Some(false) => {
+                format!("widgets::Table: the grid's lines between two columns alone, {home} false")
+            }
+            None => format!(
+                "not drawn: {home} is unstated; widgets::Table draws the grid's lines between \
+                 two columns alone, as iced's own table"
+            ),
+        },
+        "list.rows_end_at_last_column" if header => {
+            "not drawn: the headers' row beyond the last section is list.header_rest's".to_owned()
+        }
+        "list.rows_end_at_last_column" => match l.rows_end_at_last_column {
+            Some(false) => format!(
+                "widgets::Table: each row runs on beside the last column to the view's far \
+                 edge, its stripe, its highlight and the grid's line at its foot, {home} false"
+            ),
+            Some(true) => format!(
+                "widgets::Table: each row ends at the last column, the view beside it the \
+                 frame's fill, {home} true"
+            ),
+            None => format!(
+                "not drawn: {home} is unstated; widgets::Table ends each row at the last \
+                 column, as iced's own table"
+            ),
+        },
         _ => return None,
     })
 }
@@ -17271,6 +17311,58 @@ fn button_min_size_row(r: &native_theme::ResolvedTheme) -> String {
     )
 }
 
+/// The minimum size a push button of the Buttons page is laid out at on the
+/// installed 0.8.0 theme, the connector's `widgets::Button`
+/// ([`themed_button`]): its frame at least `button.body(NONE).min_size`,
+/// each axis "unstated" where the theme states no least size on it, inside
+/// its margin ([`button_margin_row`]).
+fn push_button_min_size_row(r: &native_theme::ResolvedTheme) -> String {
+    let axis = |v: Option<f32>| v.map_or_else(|| "unstated".to_owned(), |v| format!("{v:.0}px"));
+    let [width, height] = r.button.body(WidgetState::NONE).min_size;
+    format!(
+        "{} x {}, button.body(NONE).min_size: widgets::Button's frame, its padded label at \
+         least that size, inside its margin; no least size on an unstated axis",
+        axis(width),
+        axis(height)
+    )
+}
+
+/// The room round a push button's frame inside its box on the installed
+/// 0.8.0 theme, `button.body(NONE).margin`, each side the theme states, top,
+/// right, bottom and left, and none on another, as `drawn` lays the frame in
+/// it (`native_theme_iced::widgets::button_margin`, K262); "none" where the
+/// theme states no side, and "not drawn" where it states one iced cannot
+/// hold.
+fn button_margin_row(r: &native_theme::ResolvedTheme, drawn: &str) -> String {
+    let body = r.button.body(WidgetState::NONE);
+    let stated = [
+        PartStated::MARGIN_TOP,
+        PartStated::MARGIN_RIGHT,
+        PartStated::MARGIN_BOTTOM,
+        PartStated::MARGIN_LEFT,
+    ]
+    .into_iter()
+    .any(|side| body.stated.contains(side));
+    match native_theme_iced::widgets::button_margin(r) {
+        Err(unmapped) => format!("not drawn: {unmapped}"),
+        Ok(_) if !stated => "none: button.body(NONE).margin unstated".to_owned(),
+        Ok(m) => format!(
+            "{} / {} / {} / {}px, button.body(NONE).margin: {drawn}, the frame inside it, the \
+             box that much larger; none on an unstated side",
+            m.top, m.right, m.bottom, m.left
+        ),
+    }
+}
+
+/// What lays the Buttons page's push buttons' frames in their margin, for
+/// [`button_margin_row`].
+const MARGIN_OF_BUTTON: &str = "widgets::Button";
+
+/// What lays the iced `button`s of the Display, Layout and Extra pages in
+/// their margin, for [`button_margin_row`].
+const MARGIN_OF_ICED_BUTTON: &str = "in_button_margin, iced's button in a container padded by \
+                                     widgets::button_margin";
+
 /// The Widget Info of the Buttons page's primary row: the primary button at
 /// rest and under the pointer.
 fn button_info(state: &State) -> String {
@@ -17289,10 +17381,12 @@ fn button_info(state: &State) -> String {
     };
     let radius_s = corners_row(&body, home, drawn.border.radius.top_left, primary().err());
     let label = themed_font_row("button.label(NONE)", &next.button.label(WidgetState::NONE));
-    let min_size = button_min_size_row(next);
+    let min_size = push_button_min_size_row(next);
+    let margin = button_margin_row(next, MARGIN_OF_BUTTON);
     let config = [
         ("border-radius", radius_s.as_str()),
         ("min size", min_size.as_str()),
+        ("margin", margin.as_str()),
         (
             "padding",
             "button_padding — the padding inside button.body(NONE)'s border, \
@@ -17432,13 +17526,15 @@ fn disabled_buttons_info(state: &State) -> String {
                 "faded as iced fades a disabled button: button.disabled_opacity unstated".to_owned(),
         }
     );
-    let min_size = button_min_size_row(next);
+    let min_size = push_button_min_size_row(next);
+    let margin = button_margin_row(next, MARGIN_OF_BUTTON);
     widget_tooltip(
         "Disabled Buttons",
         &colours,
         &[
             ("disabled pair", pair.as_str()),
             ("min size", min_size.as_str()),
+            ("margin", margin.as_str()),
         ],
         &[("cursor", "not interactive")],
     )
@@ -19995,9 +20091,11 @@ fn tooltip_info(state: &State) -> String {
     let gap_s = tooltip_gap_text(state);
     let label_s = themed_font_row("tooltip.text", &next.tooltip.text);
     let buttons_min = button_min_size_row(next);
+    let buttons_margin = button_margin_row(next, MARGIN_OF_ICED_BUTTON);
     let mut config = vec![
         ("positions", "Top / Bottom / Left / Right"),
         ("buttons' min size", buttons_min.as_str()),
+        ("buttons' margin", buttons_margin.as_str()),
         ("border-radius", tip_radius_s.as_str()),
         ("label", label_s.as_str()),
     ];
@@ -20781,6 +20879,7 @@ fn pane_grid_info(state: &State) -> String {
     let title_s = themed_font_row("typography.body", &next.typography.body);
     let controls_s = themed_font_row("button.label(NONE)", &next.button.label(WidgetState::NONE));
     let controls_min_s = button_min_size_row(next);
+    let controls_margin_s = button_margin_row(next, MARGIN_OF_ICED_BUTTON);
     let split_rest_s = match native_theme_iced::fill_of(
         &next.splitter.handle(WidgetState::NONE),
         "splitter.handle(NONE).fill",
@@ -20826,6 +20925,7 @@ fn pane_grid_info(state: &State) -> String {
             ("title", title_s.as_str()),
             ("controls", controls_s.as_str()),
             ("controls' min size", controls_min_s.as_str()),
+            ("controls' margin", controls_margin_s.as_str()),
         ],
         &[
             (
@@ -22397,6 +22497,10 @@ fn aw_card_info(state: &State) -> String {
                     .as_str(),
             ),
             ("buttons' min size", button_min_size_row(next).as_str()),
+            (
+                "buttons' margin",
+                button_margin_row(next, MARGIN_OF_ICED_BUTTON).as_str(),
+            ),
         ],
         &[(
             "close icon",
@@ -34032,6 +34136,113 @@ mod tests {
             }
         }
         Ok(())
+    }
+
+    /// The Widget Info names the room round a push button's frame,
+    /// `button.body(NONE).margin` ([`button_margin_row`]): the Buttons page's
+    /// two infos by `widgets::Button`, the Tooltip, PaneGrid and Card infos
+    /// by [`in_button_margin`]; kde-breeze's 1 on every side (K262), and
+    /// "none" where a theme states no side (adwaita).
+    #[test]
+    fn the_button_infos_name_the_margin() -> Result<(), String> {
+        for (preset, stated) in [("kde-breeze", true), ("adwaita", false)] {
+            let mut state = loaded(preset, false);
+            let next = state.shown().clone();
+            let ours = button_margin_row(&next, MARGIN_OF_BUTTON);
+            let iced = button_margin_row(&next, MARGIN_OF_ICED_BUTTON);
+            let want_start = if stated {
+                "1 / 1 / 1 / 1px, button.body(NONE).margin"
+            } else {
+                "none: button.body(NONE).margin unstated"
+            };
+            for row in [&ours, &iced] {
+                if !row.starts_with(want_start) {
+                    return Err(format!("{preset}, stated {stated}: {row:?}"));
+                }
+            }
+            state.aw_card_open = true;
+            for (what, info, want) in [
+                ("Buttons", button_info(&state), format!("margin: {ours}")),
+                (
+                    "Disabled Buttons",
+                    disabled_buttons_info(&state),
+                    format!("margin: {ours}"),
+                ),
+                (
+                    "Tooltip",
+                    tooltip_info(&state),
+                    format!("buttons' margin: {iced}"),
+                ),
+                (
+                    "PaneGrid",
+                    pane_grid_info(&state),
+                    format!("controls' margin: {iced}"),
+                ),
+                (
+                    "Card",
+                    aw_card_info(&state),
+                    format!("buttons' margin: {iced}"),
+                ),
+            ] {
+                if !info.lines().any(|line| line.trim() == want) {
+                    return Err(format!(
+                        "{preset}, stated {stated}: the {what} info does not say {want:?}:\n{info}"
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The Basic table's routes of `list.grid_line_after_last_column` and
+    /// `list.rows_end_at_last_column` say what `widgets::Table` draws of
+    /// them ([`list_layout_route`]): kde-breeze's line at the last column's
+    /// far edge and rows ending at the last column (K256); a theme stating
+    /// rows across the view and no far line, those.
+    #[test]
+    fn the_table_routes_name_the_last_column_fields() -> Result<(), String> {
+        let mut state = page_state("kde-breeze", Tab::Basic);
+        let route = |state: &State, home: &str| {
+            list_layout_route(Shown::of(state), "basic.table.frame", home, true).unwrap_or_default()
+        };
+        let mut faults = Vec::new();
+        let mut expect = |state: &State, home: &str, part: &str| {
+            let line = route(state, home);
+            if !line.starts_with("widgets::Table") && !line.starts_with("not drawn")
+                || !line.contains(part)
+            {
+                faults.push(format!("{home}: {line:?}, not naming {part:?}"));
+            }
+        };
+        expect(
+            &state,
+            "list.grid_line_after_last_column",
+            "the last column's far edge too",
+        );
+        expect(
+            &state,
+            "list.rows_end_at_last_column",
+            "ends at the last column",
+        );
+        splice_next(&mut state, |r| {
+            r.list.grid_line_after_last_column = None;
+            r.list.rows_end_at_last_column = Some(false);
+        });
+        expect(
+            &state,
+            "list.grid_line_after_last_column",
+            "is unstated; widgets::Table draws the grid's lines between two columns alone",
+        );
+        expect(
+            &state,
+            "list.rows_end_at_last_column",
+            "runs on beside the last column",
+        );
+        if faults.is_empty() {
+            Ok(())
+        } else {
+            Err(format!("{faults:#?}"))
+        }
     }
 
     /// The Buttons page lays itself out on the installed 0.8.0 theme alone
