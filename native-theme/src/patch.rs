@@ -2267,7 +2267,7 @@ impl Rescale {
     /// face the walk replaces are taken out.
     fn rules<T: Rescaled, M: Clone>(&self, rules: &mut RuleSet<T, T::Prop, M>) {
         if T::touched(self) {
-            let replaced = T::replaces_a_rule_s(self, rules.props());
+            let replaced = T::replaces_a_stated_family(self, rules.props());
             rules.retain(|base, own, prop| T::kept(self, replaced, base, own, prop));
             rules.edit(
                 |base| base.rescale(self),
@@ -2426,14 +2426,14 @@ trait Rescaled {
 
     /// Whether the walk replaces what one of `props`, the properties of a
     /// rule set's rules, states.
-    fn replaces_a_rule_s(_rescale: &Rescale, _props: &[Self::Prop]) -> bool {
+    fn replaces_a_stated_family(_rescale: &Rescale, _props: &[Self::Prop]) -> bool {
         false
     }
 
     /// Whether `prop`, a property of a rule of the properties `own` over the
     /// base `base`, stays after the walk; `replaced` is whether the walk
     /// replaces what a rule of the set states
-    /// ([`replaces_a_rule_s`](Self::replaces_a_rule_s)).
+    /// ([`replaces_a_stated_family`](Self::replaces_a_stated_family)).
     fn kept(
         _rescale: &Rescale,
         _replaced: bool,
@@ -2509,7 +2509,7 @@ impl Rescaled for TextStyle {
     }
 
     /// Whether the walk replaces a family a rule of the set states.
-    fn replaces_a_rule_s(rescale: &Rescale, props: &[TextProp]) -> bool {
+    fn replaces_a_stated_family(rescale: &Rescale, props: &[TextProp]) -> bool {
         props
             .iter()
             .any(|prop| matches!(prop, TextProp::Family(family) if rescale.replaces(family)))
