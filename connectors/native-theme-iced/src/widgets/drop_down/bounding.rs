@@ -8,12 +8,63 @@
 //! apart.
 
 use std::any::Any;
-use std::sync::PoisonError;
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use iced_core::text;
-use iced_widget::graphics::text::cosmic_text::harfrust;
-use iced_widget::graphics::text::{self as graphics, cosmic_text};
-use native_theme::fonts::{ShapedGlyph, qt_bounding_width};
+use iced_widget::graphics::text::cosmic_text::{fontdb, harfrust};
+use iced_widget::graphics::text::{self as graphics, Version, cosmic_text};
+use native_theme::fonts::{ShapedGlyph, TextWidthFace};
+
+/// A face's bytes as cosmic-text holds them, shared, not copied.
+#[derive(Debug)]
+struct Bytes(Arc<cosmic_text::Font>);
+
+impl AsRef<[u8]> for Bytes {
+    fn as_ref(&self) -> &[u8] {
+        self.0.data()
+    }
+}
+
+/// A face read once for K251's rule.
+type Face = Arc<TextWidthFace<Bytes>>;
+
+/// The faces texts were measured in, one per face of iced's font system
+/// (`None` for one K251's rule cannot measure in), so that a face is read,
+/// and the auto-hinter's filing of its glyphs computed, once; all dropped
+/// when the font system's version changes, as a font loaded since may have
+/// changed what a face id names.
+#[derive(Debug, Default)]
+struct Faces {
+    version: Option<Version>,
+    faces: HashMap<fontdb::ID, Option<Face>>,
+}
+
+impl Faces {
+    /// The face `id` of the font system at `version`, read from what `font`
+    /// gives (its bytes and its index in them) where it is not kept yet.
+    fn face(
+        &mut self,
+        version: Version,
+        id: fontdb::ID,
+        font: impl FnOnce() -> Option<(Arc<cosmic_text::Font>, u32)>,
+    ) -> Option<Face> {
+        if self.version != Some(version) {
+            self.faces.clear();
+            self.version = Some(version);
+        }
+        self.faces
+            .entry(id)
+            .or_insert_with(|| {
+                let (font, index) = font()?;
+                TextWidthFace::new(Bytes(font), index).map(Arc::new)
+            })
+            .clone()
+    }
+}
+
+/// The faces of [`text_width`].
+static FACES: LazyLock<Mutex<Faces>> = LazyLock::new(Mutex::default);
 
 /// The width K251 gives the text of `paragraph` drawn at the device-pixel
 /// ratio `scale`, in whole logical pixels: its line shaped whole, so a pair
@@ -29,7 +80,7 @@ use native_theme::fonts::{ShapedGlyph, qt_bounding_width};
 /// attributes of their own or a letter spacing, or holds characters of
 /// more than one script, which Qt shapes in runs of one script each, not
 /// measured; where the face's bytes cannot be read; and where the core
-/// gives none ([`qt_bounding_width`]: a face it cannot follow the rule in, a
+/// gives none ([`TextWidthFace`]: a face it cannot follow the rule in, a
 /// face with variation axes among them, a glyph the face lacks, at a
 /// `scale` of 1 a glyph FreeType's auto-hinter does not file under a Latin
 /// script, a size or a width beyond what it holds) or a width beyond 65535
@@ -67,10 +118,11 @@ pub(crate) fn text_width<P: text::Paragraph + 'static>(paragraph: &P, scale: f32
     if !of_one_script(text) {
         return None;
     }
-    let mut system = graphics::font_system()
+    let mut held = graphics::font_system()
         .write()
         .unwrap_or_else(PoisonError::into_inner);
-    let system = system.raw();
+    let version = held.version();
+    let system = held.raw();
     // A face of the asked family, as cosmic-text picks one before it falls
     // back: a fallback face is not the face the text was asked in.
     let db = system.db();
@@ -94,8 +146,13 @@ pub(crate) fn text_width<P: text::Paragraph + 'static>(paragraph: &P, scale: f32
         })
         .collect();
     let glyphs = shape(&font, &features, text)?;
+    drop(held);
+    let face = FACES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .face(version, id, || Some((font, index)))?;
     let size = buffer.metrics().font_size;
-    let width = qt_bounding_width(font.data(), index, size, scale, glyphs)?;
+    let width = face.qt_bounding_width(size, scale, glyphs)?;
     u16::try_from(width).ok().map(f32::from)
 }
 
@@ -151,4 +208,49 @@ fn shape(
             })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two measures on one face read it once, the second taking the face
+    /// the first read; once the font system's version is another, it is
+    /// read again.
+    #[test]
+    fn a_face_is_read_once_while_the_version_stays() -> Result<(), Box<dyn std::error::Error>> {
+        let mut held = graphics::font_system()
+            .write()
+            .map_err(|_| "no font system")?;
+        let version = held.version();
+        let system = held.raw();
+        let ids: Vec<(fontdb::ID, u32, fontdb::Weight)> = system
+            .db()
+            .faces()
+            .map(|face| (face.id, face.index, face.weight))
+            .collect();
+        let found = ids.into_iter().find_map(|(id, index, weight)| {
+            let font = system.get_font(id, weight)?;
+            TextWidthFace::new(Bytes(Arc::clone(&font)), index).map(|_| (id, index, font))
+        });
+        drop(held);
+        let (id, index, font) = found.ok_or("no face K251's rule measures in")?;
+        let mut faces = Faces::default();
+        let mut read = 0;
+        let mut measure = |faces: &mut Faces, version| {
+            faces.face(version, id, || {
+                read += 1;
+                Some((Arc::clone(&font), index))
+            })
+        };
+        let first = measure(&mut faces, version).ok_or("not read")?;
+        let second = measure(&mut faces, version).ok_or("not kept")?;
+        assert!(Arc::ptr_eq(&first, &second), "the face kept");
+        // What another version does: the kept faces are dropped.
+        faces.version = None;
+        let third = measure(&mut faces, version).ok_or("not read again")?;
+        assert!(!Arc::ptr_eq(&first, &third), "read again");
+        assert_eq!(read, 2, "once a version");
+        Ok(())
+    }
 }
