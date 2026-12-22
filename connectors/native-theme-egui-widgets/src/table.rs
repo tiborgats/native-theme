@@ -1319,15 +1319,18 @@ fn mirrored_layout(layout: egui::Layout) -> egui::Layout {
 
 /// A title whose section, label and arrow wait for the table's rectangle ([`Look::finish_titles`]):
 /// its reserved shape, its cell's outer rectangle, its section's fill, how far the section goes
-/// under the line under the header less than its box, whether it is the leftmost, and its label
-/// and arrow.
+/// under the line under the header less than its box, whether it is the leftmost, the query of
+/// its parts, its label's colour, its text and its sort.
 struct Titled {
     slot: egui::layers::ShapeIdx,
     outer: egui::Rect,
     fill: egui::Color32,
     under: f32,
     leftmost: bool,
-    over: Vec<egui::Shape>,
+    query: ListQuery,
+    colour: egui::Color32,
+    text: String,
+    sorted: Option<Sort>,
 }
 
 /// A body row whose fills wait for the table's rectangle: its reserved shape, its cells'
@@ -1688,75 +1691,6 @@ impl Look {
         let parts = (&r.list.header(query(WidgetState::NONE, false)), &part);
         let key = (response.id, Some(themed.id));
         let ((fill, _), _) = motion::shown(&themed.ctx, key, r, parts, state, section);
-        let [top, right, bottom, left] = native_theme_egui::padding_of(&part);
-        // from right to left the theme states the sides for the mirror image, which is laid
-        // from the left here with them swapped, then mirrored
-        let (left, right) = if self.rtl {
-            (right, left)
-        } else {
-            (left, right)
-        };
-        let m = themed.margin;
-        let side = |v: Option<f32>, own: i8| v.and_then(scope::length).unwrap_or(f32::from(own));
-        let content = egui::Rect::from_min_max(
-            egui::pos2(
-                outer.left() + side(left, m.left),
-                outer.top() + side(top, m.top),
-            ),
-            egui::pos2(
-                outer.right() - side(right, m.right),
-                outer.bottom() - side(bottom, m.bottom),
-            ),
-        );
-        let font = if self.selected_before {
-            themed.selected_font.clone()
-        } else {
-            themed.font.clone()
-        };
-        let galley = themed
-            .painter
-            .layout_no_wrap(text.to_string(), font, colour);
-        let size = galley.size();
-        let mut room = content.x_range();
-        let mut over = Vec::new();
-        if let Some(turn) = sorted.and_then(|s| turn_of(r, s)) {
-            let side = themed.arrow_size.unwrap_or(themed.icon_width);
-            let arrow = egui::Rect::from_center_size(
-                egui::pos2(content.right() - 0.5 * side, content.center().y),
-                egui::Vec2::splat(side),
-            );
-            room.max = arrow.left();
-            if let Some(gap) = r.list.sort_arrow_gap.and_then(scope::length) {
-                room.max -= gap;
-            }
-            let pen = reads::icon(&r.list.sort_arrow(q)).unwrap_or(colour);
-            let stroke = egui::Stroke::new(themed.pen, pen);
-            over.push(themed.arrow.shape(&themed.ctx, arrow, turn, stroke));
-        }
-        let x = match r.list.header_align {
-            Some(TitleAlign::Center) => room.center() - 0.5 * size.x,
-            Some(TitleAlign::End) => room.max - size.x,
-            // `TitleAlign` is non-exhaustive: an alignment this version does not know is the
-            // unstated one
-            _ => room.min,
-        };
-        let label = r.list.header_label(q);
-        let top = text::centred(&themed.ctx, &galley, content.center().y, Some(&label));
-        let at = egui::pos2(x.max(room.min), top);
-        over.push(egui::Shape::galley(at, galley, colour));
-        if self.rtl {
-            let ppp = themed.ctx.pixels_per_point();
-            for shape in &mut over {
-                let place = match &*shape {
-                    egui::Shape::Text(text) => text.galley.rect.translate(text.pos.to_vec2()),
-                    shape => shape.visual_bounding_rect(),
-                };
-                if place.is_finite() {
-                    let by = crate::parts::across(place, outer, ppp);
-                    shape.translate(egui::vec2(by, 0.0));
-                }
-            }
-        }
         // the section's box holds the line under the header, which egui_extras draws after the
         // titles: the fill goes under it as far as the part's line says (kde-more.md K218:
         // kde-breeze's lies over the section's own fill); drawn once the table is laid
@@ -1767,7 +1701,10 @@ impl Look {
             fill,
             under: under_side_line(&part) * themed.header_line,
             leftmost,
-            over,
+            query: q,
+            colour,
+            text: text.to_owned(),
+            sorted,
         });
         if !first
             && let Some(width) = themed.separator
@@ -1800,7 +1737,11 @@ impl Look {
     /// and the arrow over it.
     fn finish_titles(&self, table: egui::Rect) {
         let titles = self.titles.take();
-        let Some(themed) = &self.themed else {
+        let Some((themed, r)) = self
+            .themed
+            .as_ref()
+            .and_then(|themed| themed.theme().map(|r| (themed, r)))
+        else {
             return;
         };
         let count = titles.len();
@@ -1847,13 +1788,99 @@ impl Look {
                 };
                 shapes.push(egui::Shape::rect_filled(filled, corners, title.fill));
             }
-            shapes.extend(title.over);
+            // the label and the arrow laid inside the section as it shows
+            let shown = egui::Rect::from_min_max(outer.min, egui::pos2(end, outer.bottom()));
+            shapes.extend(self.title_shapes(r, themed, shown, &title));
             let clip = boxed
                 .intersect(themed.painter.clip_rect())
                 .intersect(inside);
             let painter = themed.painter.with_clip_rect(clip);
             painter.set(title.slot, egui::Shape::Vec(shapes));
         }
+    }
+
+    /// `title`'s label and arrow, laid in `outer` by `list.header`'s padding from its edges on
+    /// all four sides ([`Look::title`]); from right to left the mirror image of their places
+    /// from left to right.
+    fn title_shapes(
+        &self,
+        r: &ResolvedTheme,
+        themed: &Themed,
+        outer: egui::Rect,
+        title: &Titled,
+    ) -> Vec<egui::Shape> {
+        let (q, colour) = (title.query, title.colour);
+        let part = r.list.header(q);
+        let [top, right, bottom, left] = native_theme_egui::padding_of(&part);
+        // from right to left the theme states the sides for the mirror image, which is laid
+        // from the left here with them swapped, then mirrored
+        let (left, right) = if self.rtl {
+            (right, left)
+        } else {
+            (left, right)
+        };
+        let m = themed.margin;
+        let side = |v: Option<f32>, own: i8| v.and_then(scope::length).unwrap_or(f32::from(own));
+        let content = egui::Rect::from_min_max(
+            egui::pos2(
+                outer.left() + side(left, m.left),
+                outer.top() + side(top, m.top),
+            ),
+            egui::pos2(
+                outer.right() - side(right, m.right),
+                outer.bottom() - side(bottom, m.bottom),
+            ),
+        );
+        let font = if self.selected_before {
+            themed.selected_font.clone()
+        } else {
+            themed.font.clone()
+        };
+        let galley = themed
+            .painter
+            .layout_no_wrap(title.text.clone(), font, colour);
+        let size = galley.size();
+        let mut room = content.x_range();
+        let mut over = Vec::new();
+        if let Some(turn) = title.sorted.and_then(|s| turn_of(r, s)) {
+            let side = themed.arrow_size.unwrap_or(themed.icon_width);
+            let arrow = egui::Rect::from_center_size(
+                egui::pos2(content.right() - 0.5 * side, content.center().y),
+                egui::Vec2::splat(side),
+            );
+            room.max = arrow.left();
+            if let Some(gap) = r.list.sort_arrow_gap.and_then(scope::length) {
+                room.max -= gap;
+            }
+            let pen = reads::icon(&r.list.sort_arrow(q)).unwrap_or(colour);
+            let stroke = egui::Stroke::new(themed.pen, pen);
+            over.push(themed.arrow.shape(&themed.ctx, arrow, turn, stroke));
+        }
+        let x = match r.list.header_align {
+            Some(TitleAlign::Center) => room.center() - 0.5 * size.x,
+            Some(TitleAlign::End) => room.max - size.x,
+            // `TitleAlign` is non-exhaustive: an alignment this version does not know is the
+            // unstated one
+            _ => room.min,
+        };
+        let label = r.list.header_label(q);
+        let top = text::centred(&themed.ctx, &galley, content.center().y, Some(&label));
+        let at = egui::pos2(x.max(room.min), top);
+        over.push(egui::Shape::galley(at, galley, colour));
+        if self.rtl {
+            let ppp = themed.ctx.pixels_per_point();
+            for shape in &mut over {
+                let place = match &*shape {
+                    egui::Shape::Text(text) => text.galley.rect.translate(text.pos.to_vec2()),
+                    shape => shape.visual_bounding_rect(),
+                };
+                if place.is_finite() {
+                    let by = crate::parts::across(place, outer, ppp);
+                    shape.translate(egui::vec2(by, 0.0));
+                }
+            }
+        }
+        over
     }
 
     /// The body's [`Rows`], called once, before the first row: gives the rows the scope's line

@@ -1664,6 +1664,61 @@ fn the_last_titles_section_follows_this_pass() -> TestResult {
     Ok(())
 }
 
+/// The last title's label stands as far from its section's shown edge with
+/// `TableBuilder::edge_margin` off as with it on: laid from the trimmed edge, not from its cell's,
+/// which sticks out of the table by its margin; end-aligned from left to right, at the leading
+/// side from right to left, where the last title laid is the first column's (review H minor 2).
+#[test]
+fn the_last_titles_label_keeps_its_padding_with_the_edge_margin_off() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    for (direction, align) in [(Direction::Ltr, "end"), (Direction::Rtl, "start")] {
+        let theme = patched_theme(
+            Preset::KdeBreeze,
+            &format!("[widgets.list]\nheader_align = \"{align}\"\n"),
+        );
+        let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+        let text = if direction == Direction::Rtl {
+            "Name"
+        } else {
+            "Size"
+        };
+        let mut gaps = Vec::new();
+        for edge in [true, false] {
+            let mut out = None;
+            for _ in 0..3 {
+                out = Some(pass(&ctx, idle(), |ui| {
+                    Table::new(ui).show(|builder, look| {
+                        look.columns(
+                            builder.edge_margin(edge),
+                            [tables::Column::initial(80.0); 2],
+                        )
+                        .header(look.header_height(), |mut row| {
+                            look.each_col(&mut row, 2, |row, i| {
+                                let text = ["Name", "Size"].get(i).copied().unwrap_or_default();
+                                let _ = look.title(row, text, None);
+                            });
+                        })
+                        .body(|mut body| {
+                            let _ = look.body(&mut body);
+                        });
+                    });
+                }));
+            }
+            let drawn = texts_drawn(&out.ok_or("a pass")?);
+            let (_, rect, clip) = drawn
+                .iter()
+                .find(|(drawn, ..)| drawn == text)
+                .ok_or(format!("{direction:?}: {text} is not drawn"))?;
+            gaps.push(clip.right() - rect.right());
+        }
+        assert!(
+            (gaps[0] - gaps[1]).abs() < 1e-3,
+            "{direction:?}: edge margin on and off: {gaps:?}"
+        );
+    }
+    Ok(())
+}
+
 /// A container stating shadow layers keeps them at its corners: after the backdrop laid over
 /// each corner, the layers are drawn again cut to each corner's square, under the frame's line.
 #[test]
