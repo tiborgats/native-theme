@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.3] - unreleased
+
+### Added
+
+- **native-theme**: the `text-width` feature: `fonts::qt_bounding_width`, the width KDE's Qt gives a shaped text (`QFontMetrics::boundingRect(text).width()`), from the face's tables; `fonts::TextWidthFace`, a face kept to measure more than one text, which files its glyphs for FreeType's auto-hinter once; `fonts::ShapedGlyph` and `fonts::units_per_em` to pass a shaper's glyphs. A text the rule cannot follow, among them one holding a glyph the auto-hinter may not hint as Latin at a device-pixel ratio of 1, is `None`.
+- **native-theme**: under `text-width`, `fonts::qt_natural_width` (and `TextWidthFace::qt_natural_width`), the natural width KDE's Qt gives a label's text where a tab or a tool button sizes itself (`QFontMetrics::size`), the advances and the last glyph's overhang; `fonts::qt_space_advance` (and `TextWidthFace::qt_space_advance`), the advance of the space rounded to a whole pixel; `fonts::qt_strip_mnemonics`, the text Qt shows of a label with `&` mnemonics; `fonts::qt_shaping_language`, the BCP 47 language Qt hands its shaper on Unix, from the locale's environment, to give a shaper's buffer.
+- **native-theme**: `ToolbarWidget::button_label_spaces`, the room a text-only toolbar button keeps beside its label in advances of the space (kde-breeze 2); `DialogWidget::header_footer_from_outer_edge`, whether the dialog's header and footer paddings count from the panel's outer edge (kde-breeze `true`); `DialogWidget::footer_button_margin`, the room round each footer button's frame inside its box (kde-breeze 1).
+
+### Changed
+
+- **native-theme**: kde-breeze's combo box field states a margin of 1 on every side: its frame is drawn 1 inside the box Qt sizes, so a connector that lays the box at Qt's height draws the frame at Qt's place.
+- **native-theme**: under `text-width`, a face whose table directory is out of order, or whose chosen charmap FreeType would drop as broken, gives `None`, as does a text whose substitutions would take more work than the face's size allows.
+
 ## [0.8.2] - 2026-12-13
 
 ### Added

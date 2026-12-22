@@ -3070,7 +3070,9 @@ const MENU_BAR_ITEM_RADIUS: f32 = 4.5;
 
 /// A tab's least width.
 // `tab.min_width`: kde.md U64: 80 (breezemetrics.h:131, breezestyle.cpp:3848 at breeze v6.8.2;
-// measured)
+// measured); kde-more.md K257: a text-only tab is max(`TabBar_TabMinWidth` 80, its label's natural
+// width + `PM_TabBarTabHSpace` 2 x 8) wide (qtabbar.cpp `QTabBar::tabSizeHint` at qtbase v6.12.1;
+// breezestyle.cpp `tabBarTabSizeFromContents` at breeze v6.8.4; measured, 8100 of 8100)
 const TAB_MIN_WIDTH: f32 = 80.0;
 
 /// A tab's least height.
@@ -3210,6 +3212,13 @@ const TOOLBAR_BUTTON_MARGIN: f32 = 1.0;
 // 4 px from the line to the 22 px icon (`docs/evidence/breeze-offscreen/2026-12-15/widgets_light.png`)
 const TOOLBAR_BUTTON_PADDING: f32 = 4.0;
 
+/// The room a text-only toolbar button keeps beside its label, in advances
+/// of the space.
+// `toolbar.button_label_spaces`: kde-more.md K258: `QToolButton::sizeHint` adds
+// 2 x `QFontMetrics::horizontalAdvance(u' ')` to a text-only label's natural width
+// (qtoolbutton.cpp `QToolButton::sizeHint` at qtbase v6.12.1; measured, 8100 of 8100 auto-raised)
+const TOOLBAR_BUTTON_LABEL_SPACES: f32 = 2.0;
+
 /// A hovered toolbar button's fill.
 // `toolbar.button_hover_background`: platform-facts.md (§2.13): a hovered flat button's fill is
 // alphaColor(Highlight, 0), nothing (breezehelper.cpp:688-691 at breeze f0b1d75); its hover
@@ -3343,6 +3352,13 @@ const DIALOG_HEADER_PADDING: Edges = Edges::new(8.0, 8.0, 9.0, 8.0);
 // (Dialog.qml at kirigami v6.33.0)
 const DIALOG_FOOTER_PADDING: f32 = 8.0;
 
+/// A dialog footer button's frame inside the box the footer lays it in, on every side.
+// `dialog.footer_button_margin`: kde-more.md K261 (measured 2026-12-22 at 7 to 14 pt, scales 1,
+// 1.25 and 2): the footer's buttons are the push button's own box, its frame 1 inside on every
+// side (K180), the footer's padding 8 and the gap 6 counted from the boxes (K255's image: Cancel's
+// box x 404 to 487 and rows 318 to 351, its line at x 405 and 486 and rows 319 and 350)
+const DIALOG_FOOTER_BUTTON_MARGIN: f32 = 1.0;
+
 /// A dialog's least distance from the window's edge: `largeSpacing` 8.
 // `dialog.window_margin`: kde-more.md K136, K189: `absoluteMaximumWidth` and
 // `absoluteMaximumHeight`, the window's width and height less `Platform.Units.largeSpacing * 2`
@@ -3371,6 +3387,15 @@ const DIALOG_BORDER_WIDTH: f32 = 1.0;
 // a widget h = max(text line + 2, 20) + 12, so this floor and the field's line and padding round
 // the label's text line give it at every size
 const COMBO_BOX_MIN_HEIGHT: f32 = 30.0;
+
+/// The room round a combo box's frame, on every side, inside its box.
+// `combo_box.field` margin: kde-more.md K250 (measured 2026-12-16 at scales 1, 1.25 and 2): a
+// plain box's and a `KColorCombo`'s visible frame is the widget less 1 at each side; K254 (measured
+// 2026-12-22 at 7 to 14 pt): its outline covers rows 1 to h - 2 of a widget h high, the shadow row
+// h - 1 in an active window (breezestyle.cpp `drawComboBoxComplexControl`; breezehelper.cpp
+// `renderButtonFrame`, breezehelper.h `shadowedRect` at breeze v6.8.4); an editable box's frame is
+// the whole widget (`combo_box.edit_height`)
+const COMBO_BOX_MARGIN: f32 = 1.0;
 
 /// What Qt adds to a combo box's text line before Breeze's floor and frame.
 // `combo_box.edit_height`: kde-more.md K254: `qMax(qCeil(QFontMetricsF(fm).height()), 14) + 2`, the
@@ -9477,6 +9502,10 @@ fn tab(
     // `QTabBar::tabSizeHint` at qtbase v6.12.1; breezestyle.cpp `tabBarTabSizeFromContents`,
     // `drawTabBarTabLabelControl` at breeze v6.8.4): so the room above and below it is half of
     // what the height leaves, at 13.5 pt less than the inset (the line 25 in a tab of 32).
+    // kde-more.md K259 (measured, `kde-measure/tab-label-rows/`: 540 readings of 540): the label's
+    // baseline is centred on the unrounded ascent and descent, not on that line: the body's
+    // `centre_baseline` below the box's centre, the tab's centre (qpainter.cpp `qt_format_text`,
+    // qpaintengine_raster.cpp `drawCachedGlyphs` at qtbase v6.12.1).
     let height = TAB_MIN_HEIGHT.max(font_height + 2.0 * TAB_PADDING_VERTICAL);
     let room = (height - typography.body.line_height) / 2.0;
     let padding = Edges::symmetric(room, TAB_PADDING_HORIZONTAL);
@@ -9836,6 +9865,7 @@ fn toolbar(
     // v6.33.0). Kirigami's tool buttons do take the focus (qquickabstractbutton.cpp at qtdeclarative
     // v6.12.1): the toolkits differ, the preset follows Qt Widgets (S §3.1).
     toolbar.button_takes_focus = Some(false);
+    toolbar.button_label_spaces = Some(TOOLBAR_BUTTON_LABEL_SPACES);
     toolbar
 }
 
@@ -10378,6 +10408,12 @@ fn dialog(
     dialog.button_icons = Some(true);
     dialog.header_padding = Some(DIALOG_HEADER_PADDING);
     dialog.footer_padding = Some(Edges::all(DIALOG_FOOTER_PADDING));
+    // kde-more.md K255 (measured): the header, the footer and the panel's background, a
+    // `ShadowedRectangle` with a border of 1, share the panel's outer box, so the header's and the
+    // footer's paddings count from the outer edge, the 1 px line inside them (a header 51 high
+    // with its close button, the button 8 below the outer top and 8 in from the outer right edge)
+    dialog.header_footer_from_outer_edge = Some(true);
+    dialog.footer_button_margin = Some(Edges::all(DIALOG_FOOTER_BUTTON_MARGIN));
     dialog.area_line = Some(Stroke::uniform(DIALOG_AREA_LINE_WIDTH, c.popover_border));
     // kde-more.md K136: a flat tool button, `window-close-symbolic`, at the title's right, shown
     // by default (DialogHeaderTopContent.qml at kirigami v6.33.0)
@@ -10434,6 +10470,7 @@ fn combo_box(
                 direction,
             )),
             PartProp::MinSize([Some(COMBO_BOX_MIN_WIDTH), Some(COMBO_BOX_MIN_HEIGHT)]),
+            PartProp::Margin(Edges::all(COMBO_BOX_MARGIN)),
             // kde-more.md K197 (measured, design run 8), K50 corrected: a combo box that is not
             // editable has no fade, its hover line at once both ways; the press and the open list
             // at once too: `drawComboBoxComplexControl` calls the widget state engine's

@@ -38,9 +38,12 @@ const NESTING_MAX: usize = 100;
 /// The most component records this reads for one glyph, a nested composite's read each time it
 /// is met: this reader's own bound on the work a malformed face can ask for, past which it
 /// gives `None`; FreeType has none. Set at the most points FreeType 2.15.0 holds in one outline
-/// (`FT_OUTLINE_POINTS_MAX`, `USHRT_MAX`), as a record whose component brings points brings at
-/// least one: a glyph past it has records that bring no point, which no face made to be drawn
-/// needs.
+/// (`FT_OUTLINE_POINTS_MAX`, `USHRT_MAX`): a record of a simple glyph that brings points brings
+/// at least one, but the records of nested composites bring none of their own (a chain of 100
+/// nested records brings the one point at its end), so a glyph past it may hold no more points
+/// than FreeType holds and still be refused here, as one of over 65,535 records that bring at
+/// most 65,535 points, many of them nested composites or empty glyphs, which no face made to be
+/// drawn needs.
 const COMPONENTS_MAX: u32 = 65_535;
 
 // A simple glyph's point flags.

@@ -62,8 +62,9 @@ svg-rasterize = ["dep:resvg"]
 # `fonts::system_face`: the platform's own typeface for a family, from the
 # system font database; on macOS the system UI font's file through Core Text.
 system-fonts = ["dep:fontdb", "dep:objc2-core-text", "dep:objc2-core-foundation", "dep:ttf-parser"]
-# `fonts::qt_bounding_width`: the width Qt's `QFontMetrics::boundingRect`
-# gives a shaped text, from the face's own tables through ttf-parser.
+# `fonts::qt_bounding_width`, `fonts::qt_natural_width`: the widths Qt's
+# `QFontMetrics::boundingRect` and `QFontMetrics::size` give a shaped text, and
+# `fonts::qt_space_advance`, from the face's own tables through ttf-parser.
 text-width = ["dep:ttf-parser"]
 # The platform icon sets: freedesktop icon themes (Linux), SF Symbols (macOS),
 # Segoe Fluent Icons and stock icons (Windows); also enables `material-icons`.
@@ -191,8 +192,9 @@ harness = false
 name = "icon_sources"
 required-features = ["toml"]
 
-# K251's replays: Qt's measured widths against `fonts::qt_bounding_width` in
-# the system's Noto Sans and the repository's Fira Mono.
+# K251's and K257's replays: Qt's measured widths against
+# `fonts::qt_bounding_width` and `fonts::qt_natural_width` in the system's Noto
+# Sans and the repository's Fira Mono.
 [[test]]
 name = "text_width"
 required-features = ["text-width", "system-fonts"]

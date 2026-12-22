@@ -12,6 +12,14 @@
 //! and the auto-hinter's filing of each glyph of those faces as FreeType 2.15.0 gives it
 //! (`tests/fixtures/autofit-*.txt`): at scale 1 a glyph it does not hint as Latin is refused.
 //!
+//! The replays of K257's and K258's measurement: `fonts::qt_natural_width` and
+//! `fonts::qt_space_advance` against the widths and the space's advances Qt 6.12.1 gave
+//! - 1198 strings in Noto Sans Regular and Bold at 7, 8, 9, 10, 10.5, 11, 12, 13.5 and 14 pt at
+//!   scales 1, 1.25 and 2 (`tests/fixtures/qt-natural-width.txt`), in the system's face where
+//!   it is the measured release, skipped as K251's otherwise;
+//! - 300 of those strings in the repository's Fira Mono Medium at the same sizes and scales
+//!   (`tests/fixtures/qt-natural-width-fira.txt`), which need no system font.
+//!
 //! The glyphs and their advances are Qt's shaper's, kept in the fixtures, so no shaper runs
 //! here.
 
@@ -24,7 +32,10 @@
 )]
 
 use native_theme::FontStyle;
-use native_theme::fonts::{ShapedGlyph, SystemFace, TextWidthFace, qt_bounding_width, system_face};
+use native_theme::fonts::{
+    ShapedGlyph, SystemFace, TextWidthFace, qt_bounding_width, qt_natural_width, qt_space_advance,
+    qt_strip_mnemonics, system_face,
+};
 
 /// The start of the line a Noto Sans replay prints where it skips, which
 /// `scripts/check_release.sh` fails on.
@@ -469,5 +480,211 @@ fn noto_sans_glyphs_the_auto_hinter_hints_otherwise_are_refused_at_scale_one() {
         let (latin, other) =
             refuses_what_the_auto_hinter_hints_otherwise(&face.data, face.index, 13.0, &styles);
         println!("Noto Sans {weight}: {latin} glyphs hinted as Latin, {other} refused");
+    }
+}
+
+const NATURAL: &str = include_str!("fixtures/qt-natural-width.txt");
+const NATURAL_FIRA: &str = include_str!("fixtures/qt-natural-width-fira.txt");
+
+/// The sizes of the natural-width fixtures' nine width columns, in points at 96 dpi.
+const NATURAL_POINTS: [f32; 9] = [7.0, 8.0, 9.0, 10.0, 10.5, 11.0, 12.0, 13.5, 14.0];
+
+/// The scales the natural-width fixtures were measured at, each giving their widths.
+const NATURAL_SCALES: [f32; 3] = [1.0, 1.25, 2.0];
+
+/// The pixel size of `points` at 96 dpi, as a connector hands it over.
+fn pixels(points: f32) -> f32 {
+    points * 96.0 / 72.0
+}
+
+/// The fields after `# <kind>\t<face>\t` of a natural-width fixture's header line.
+fn header<'a>(fixture: &'a str, kind: &str, face: &str) -> Vec<&'a str> {
+    fixture
+        .lines()
+        .find_map(|line| line.strip_prefix(&format!("# {kind}\t{face}\t")))
+        .expect("the header line")
+        .split('\t')
+        .collect()
+}
+
+/// The space's glyph and Qt's advance of it at the nine sizes, from a natural-width fixture.
+fn space(fixture: &str, face: &str) -> (u16, Vec<u32>) {
+    let fields = header(fixture, "space", face);
+    let glyph = fields[0]
+        .strip_prefix("glyph ")
+        .expect("the glyph")
+        .parse()
+        .expect("a glyph id");
+    let advances = fields[1]
+        .split(' ')
+        .map(|advance| advance.parse().expect("an advance"))
+        .collect();
+    (glyph, advances)
+}
+
+/// Every row of a natural-width fixture of `face` at each size and scale: the text's width as
+/// Qt measured it, but `None` at a scale of 1 where the text's last glyph has an outline
+/// FreeType's auto-hinter does not hint as Latin (`styles`), whose overhang that would move.
+/// The counts of the widths compared and refused.
+fn replay_natural(
+    face: &[u8],
+    index: u32,
+    rows: &[&Row],
+    styles: Option<&[u16]>,
+) -> (usize, usize) {
+    let parsed = ttf_parser::Face::parse(face, index).expect("the face");
+    let kept = TextWidthFace::new(face, index).expect("a face");
+    let (mut count, mut refused, mut misses) = (0, 0, Vec::new());
+    for row in rows {
+        let last = row.glyphs.last().expect("a glyph");
+        let not_latin = styles.is_some_and(|styles| {
+            parsed
+                .glyph_bounding_box(ttf_parser::GlyphId(last.glyph_id))
+                .is_some()
+                && !hinted_as_latin(styles[usize::from(last.glyph_id)])
+        });
+        for scale in NATURAL_SCALES {
+            for (&points, &qt) in NATURAL_POINTS.iter().zip(&row.widths) {
+                count += 1;
+                #[allow(clippy::float_cmp, reason = "the fixture's scales are exact")]
+                let expected = if not_latin && scale == 1.0 {
+                    refused += 1;
+                    None
+                } else {
+                    Some(qt)
+                };
+                let width = kept.qt_natural_width(pixels(points), scale, row.glyphs.clone());
+                if width != expected {
+                    misses.push(format!(
+                        "{:?} at {points} pt, scale {scale}: {width:?}, expected {expected:?}",
+                        row.text
+                    ));
+                }
+            }
+        }
+    }
+    assert!(
+        misses.is_empty(),
+        "{} of {count}: {misses:#?}",
+        misses.len()
+    );
+    (count, refused)
+}
+
+/// Every row of the Noto Sans natural-width fixture at each of its nine sizes and three scales,
+/// as Qt measured it (K257).
+#[test]
+fn every_measured_noto_sans_natural_width_is_qt_s() {
+    for weight in ["regular", "bold"] {
+        assert_eq!(
+            header(NATURAL, "face", weight),
+            header(NOTO, "face", weight),
+            "the face K251 measured"
+        );
+    }
+    let rows = rows(NATURAL, 1, NATURAL_POINTS.len());
+    assert_eq!(rows.len(), 2396);
+    for (weight, styles) in [
+        (
+            "regular",
+            include_str!("fixtures/autofit-noto-sans-regular.txt"),
+        ),
+        ("bold", include_str!("fixtures/autofit-noto-sans-bold.txt")),
+    ] {
+        let Some(face) = noto_sans(weight) else {
+            continue;
+        };
+        let rows: Vec<&Row> = rows.iter().filter(|row| row.fields[0] == weight).collect();
+        let styles = self::styles(styles);
+        let (count, refused) = replay_natural(&face.data, face.index, &rows, Some(&styles));
+        assert_eq!((count, refused), (32_346, 0), "{weight}");
+        println!("K257 replay: Noto Sans {weight}: {count} of {count} as Qt");
+    }
+}
+
+/// The texts that show nothing, `""` and `"&"`, of each face of a natural-width fixture: Qt
+/// measured them 0 wide at every size.
+fn nothing_shown_is_zero_wide(fixture: &str, faces: usize) {
+    let lines: Vec<Vec<&str>> = fixture
+        .lines()
+        .filter_map(|line| line.strip_prefix("# text\t"))
+        .map(|line| line.split('\t').collect())
+        .collect();
+    assert_eq!(lines.len(), 2 * faces);
+    for line in lines {
+        assert!(["''", "'&'"].contains(&line[1]), "{line:?}");
+        assert_eq!(line[2], "0 0 0 0 0 0 0 0 0", "{line:?}");
+    }
+}
+
+/// The Noto Sans space's advance at the nine sizes, as Qt gives it (K258: 2, 3, 3, 3, 4, 4, 4,
+/// 5 and 5 in Regular), and what a text that shows nothing measures: 0.
+#[test]
+fn noto_sans_space_advance_is_qt_s() {
+    assert_eq!(space(NATURAL, "regular").1, [2, 3, 3, 3, 4, 4, 4, 5, 5]);
+    nothing_shown_is_zero_wide(NATURAL, 2);
+    for weight in ["regular", "bold"] {
+        let Some(face) = noto_sans(weight) else {
+            continue;
+        };
+        let (glyph, advances) = space(NATURAL, weight);
+        for (&points, &qt) in NATURAL_POINTS.iter().zip(&advances) {
+            let advance = qt_space_advance(&face.data, face.index, pixels(points), glyph);
+            assert_eq!(advance, Some(qt), "{weight} at {points} pt");
+        }
+        for scale in NATURAL_SCALES {
+            let width = qt_natural_width(&face.data, face.index, 13.0, scale, []);
+            assert_eq!(width, Some(0), "{weight}");
+        }
+    }
+}
+
+/// Every row of the Fira Mono natural-width fixture at each of its nine sizes and three scales,
+/// as Qt measured it (K257), and its space's advance (K258).
+#[test]
+fn every_measured_fira_mono_natural_width_is_qt_s() {
+    let face = fira_mono();
+    let styles = styles(FIRA_STYLES);
+    let rows = rows(NATURAL_FIRA, 1, NATURAL_POINTS.len());
+    assert_eq!(rows.len(), 300);
+    let rows: Vec<&Row> = rows.iter().collect();
+    let (count, refused) = replay_natural(&face, 0, &rows, Some(&styles));
+    assert_eq!((count, refused), (8_100, 0));
+    println!("K257 replay: Fira Mono: {count} of {count} as Qt");
+
+    let (glyph, advances) = space(NATURAL_FIRA, "medium");
+    for (&points, &qt) in NATURAL_POINTS.iter().zip(&advances) {
+        let advance = qt_space_advance(&face, 0, pixels(points), glyph);
+        assert_eq!(advance, Some(qt), "{points} pt");
+    }
+    nothing_shown_is_zero_wide(NATURAL_FIRA, 1);
+    assert_eq!(qt_natural_width(&face, 0, 13.0, 1.0, []), Some(0));
+}
+
+/// The mnemonics stripped as Qt shows a label (K257): each `&` dropped and the character after
+/// it kept, a final `&` dropped; the measured strings that hold one.
+#[test]
+fn mnemonics_are_stripped_as_qt_shows_them() {
+    for (text, shown) in [
+        ("&File", "File"),
+        ("E&xit", "Exit"),
+        ("Save && Close", "Save & Close"),
+        ("Trailing&", "Trailing"),
+        ("&&", "&"),
+        ("Tab &1", "Tab 1"),
+        ("&", ""),
+        ("", ""),
+        ("Wolf", "Wolf"),
+    ] {
+        assert_eq!(qt_strip_mnemonics(text), shown, "{text:?}");
+    }
+    let rows = rows(NATURAL, 1, NATURAL_POINTS.len());
+    for (text, glyphs) in [("&File", 4), ("Save && Close", 12), ("&&", 1)] {
+        let row = rows
+            .iter()
+            .find(|row| row.fields[0] == "regular" && row.text == text)
+            .expect("the text's row");
+        assert_eq!(row.glyphs.len(), glyphs, "{text:?}");
+        assert_eq!(qt_strip_mnemonics(text).chars().count(), glyphs, "{text:?}");
     }
 }
