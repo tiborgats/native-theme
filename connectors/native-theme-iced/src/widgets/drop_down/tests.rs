@@ -1813,6 +1813,14 @@ fn a_kde_drop_down_counts_no_rows_and_its_placeholder_as_k250_says() -> TestResu
 /// size, 10 pt, laid out as the drop-down lays its texts, and the families
 /// of the faces its glyphs come from.
 fn noto_sans(text: &str) -> Result<(Paragraph, Vec<String>), Box<dyn std::error::Error>> {
+    shaped_in(text, "Noto Sans")
+}
+
+/// [`noto_sans`] in the family `family`.
+fn shaped_in(
+    text: &str,
+    family: &'static str,
+) -> Result<(Paragraph, Vec<String>), Box<dyn std::error::Error>> {
     use iced_widget::graphics::text as graphics;
     let look = drop_down_look(&kde())?;
     let size = look.text_size.ok_or("no label size")?;
@@ -1820,7 +1828,7 @@ fn noto_sans(text: &str) -> Result<(Paragraph, Vec<String>), Box<dyn std::error:
         text,
         size,
         look.line_box(size),
-        iced_core::Font::with_name("Noto Sans"),
+        iced_core::Font::with_name(family),
     ));
     let mut system = graphics::font_system()
         .write()
@@ -1846,6 +1854,27 @@ fn echo_is_29_wide_as_k251_works_it_out() -> TestResult {
         "{families:?}"
     );
     assert_eq!(bounding::text_width(&paragraph), Some(29.0));
+    Ok(())
+}
+
+/// A text drawn wholly in a face of another family than the one asked
+/// for, a fallback face, is not measured by K251's rule, which was measured
+/// in the asked face alone: `None`, and the drop-down keeps its advance. A
+/// family no face of the font system has falls back for every glyph; so
+/// does a CJK word in Noto Sans, which has no CJK glyphs, where the
+/// machine's fonts give them.
+#[test]
+fn a_text_wholly_in_a_fallback_face_is_not_measured_by_k251s_rule() -> TestResult {
+    let absent = "No Such Family";
+    let (paragraph, families) = shaped_in("Echo", absent)?;
+    assert!(
+        !families.is_empty() && families.iter().all(|family| family != absent),
+        "{families:?}"
+    );
+    assert_eq!(bounding::text_width(&paragraph), None, "in {families:?}");
+    let (paragraph, families) = noto_sans("日本語")?;
+    println!("the CJK word's glyphs come from {families:?}");
+    assert_eq!(bounding::text_width(&paragraph), None, "in {families:?}");
     Ok(())
 }
 

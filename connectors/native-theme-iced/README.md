@@ -1298,8 +1298,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   in 1/64 px, read from the font by
   `native_theme::fonts::qt_bounding_width`). Where that cannot be read, it
   takes the text's advance, which can be a few pixels off Qt's: under a
-  renderer whose paragraph is not iced's own, for a text whose glyphs come
-  from a fallback face or that runs right to left, in a face the rule
+  renderer whose paragraph is not iced's own, for a text with a glyph from
+  a fallback face (all of its glyphs too, as under a family that is not
+  installed) or that runs right to left, in a face the rule
   cannot be followed in (one without `glyf` outlines, a CFF font), and for
   a glyph the face lacks.
 - **Lines of a paragraph:** what a font asks for between two lines of a

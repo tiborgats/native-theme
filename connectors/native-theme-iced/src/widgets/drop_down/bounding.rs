@@ -16,8 +16,10 @@ use native_theme::fonts::{ShapedGlyph, qt_bounding_width, units_per_em};
 /// where it cannot be read so, and the caller keeps the text's advance:
 /// where the paragraph is not iced's own (`iced_graphics`'), whose shaped
 /// line this reads, or is not one shaped line; where a glyph comes from
-/// another face than the first's (a fallback face), runs right to left or
-/// carries a size of its own; where the line has no glyph; where the face's
+/// another face than the first's, runs right to left or carries a size of
+/// its own; where the glyphs come from a face that is not of the asked
+/// family (a fallback face, the whole text's included, as for a family
+/// not installed); where the line has no glyph; where the face's
 /// bytes cannot be read; and where the core gives none
 /// ([`qt_bounding_width`]: a face it cannot follow the rule in, a glyph the
 /// face lacks, a size or a width beyond what it holds) or a width beyond
@@ -51,7 +53,16 @@ pub(crate) fn text_width<P: text::Paragraph + 'static>(paragraph: &P) -> Option<
         .write()
         .unwrap_or_else(PoisonError::into_inner);
     let system = system.raw();
-    let index = system.db().face(id)?.index;
+    // A face of the asked family, as cosmic-text picks one before it falls
+    // back: a fallback face is not the face the text was asked in.
+    let asked = line.attrs_list().defaults().family;
+    let db = system.db();
+    let info = db.face(id)?;
+    let family = db.family_name(&asked);
+    if !info.families.iter().any(|(name, _)| name == family) {
+        return None;
+    }
+    let index = info.index;
     let font = system.get_font(id, weight)?;
     let face = font.data();
     let upem = f32::from(units_per_em(face, index)?);
