@@ -273,13 +273,10 @@ fn mirror_window_asked(
             *held.borrow_mut() = Some(state.clone());
             let table = TableMirror::data_table(&state, cx);
             let table = if room.placed {
-                use gpui_base::FocusableExt as _;
                 let parts = TableParts::of(cx, gpui_component::Size::default());
-                // The table has no border of its own; the place draws one
-                // round the room where asked.
-                let framed = room.bordered == Some(true);
-                let table = table.bordered(false).focus_ring(!framed);
-                let place = TablePlace::new(&state, &parts, table, cx);
+                // The place gives the table its border where asked, the
+                // table's own `true` taken back where not.
+                let place = TablePlace::new(&state, &parts, table.bordered(true), cx);
                 match room.bordered {
                     Some(bordered) => place.bordered(bordered).into_any_element(),
                     None => place.into_any_element(),
@@ -378,17 +375,13 @@ fn right_to_left_the_first_column_stands_at_the_right(cx: &mut TestAppContext) {
 
 /// The ruling's test 11: a placed table whose columns are narrower than
 /// its room has nothing to scroll, and right to left its first column,
-/// left to right its last, ends at its box's right edge, with no border,
-/// with the place's border and selecting cells, whose strip of row headers
-/// the box makes room for.
+/// left to right its last, ends at its box's right edge, with no border
+/// and selecting cells, whose strip of row headers the box makes room for
+/// (with a border: [`a_bordered_place_keeps_the_tables_rounded_line`]).
 #[gpui::test]
 fn a_placed_table_has_nothing_to_scroll(base: &mut TestAppContext) {
     let rooms = [
         Room::placed(400.),
-        Room {
-            bordered: Some(true),
-            ..Room::placed(400.)
-        },
         Room {
             cells: true,
             ..Room::placed(400.)
@@ -419,6 +412,99 @@ fn a_placed_table_has_nothing_to_scroll(base: &mut TestAppContext) {
             place.right(),
             "room {ix}: column {right} not at the box's right edge"
         );
+    }
+}
+
+/// A bordered place, in both directions and at scales 1, 1.5 and 2: the
+/// table keeps component's rounded line round its own box, so no quad
+/// within the box fills a corner square past the arc (the header rounds
+/// its top corners only in a bordered table,
+/// `TableState::header_corner_radius`), and the box fits the columns and
+/// the line on each side, one device pixel at 1 and 1.5 and two at 2 (gpui
+/// `round_stroke_to_device_pixel`), with nothing to scroll.
+#[gpui::test]
+fn a_bordered_place_keeps_the_tables_rounded_line(base: &mut TestAppContext) {
+    for rtl in [false, true] {
+        for (scale, line) in [(1.0_f32, 1.0_f32), (1.5, 1.0), (2.0, 2.0)] {
+            let room = Room {
+                bordered: Some(true),
+                rtl,
+                ..Room::placed(400.)
+            };
+            let held = Held::default();
+            let mut app = base.clone();
+            let cx = mirror_window(&mut app, room, held.clone());
+            cx.simulate_scale_factor_change(scale);
+            redraw(cx);
+            redraw(cx);
+            let what = format!("rtl {rtl}, scale {scale}");
+            let s = cx.update(|window, _| window.scale_factor());
+            assert_eq!(s, scale, "{what}: the window took the scale");
+            let place = bounds(cx, "native-table-place-box");
+            let corners = cx.update(|window, _| {
+                let b = place.scale(window.scale_factor());
+                let (l, t, r, btm) = (b.left().0, b.top().0, b.right().0, b.bottom().0);
+                let within = |q: &gpui::Quad| {
+                    q.bounds.left().0 >= l - 1e-3
+                        && q.bounds.top().0 >= t - 1e-3
+                        && q.bounds.right().0 <= r + 1e-3
+                        && q.bounds.bottom().0 <= btm + 1e-3
+                };
+                let holds = |q: &gpui::Quad, x: f32, y: f32| {
+                    q.bounds.left().0 <= x
+                        && x <= q.bounds.right().0
+                        && q.bounds.top().0 <= y
+                        && y <= q.bounds.bottom().0
+                };
+                let painted = |q: &gpui::Quad| {
+                    q.background.as_solid().is_some_and(|fill| fill.a > 0.)
+                        || (q.border_widths.top.0 > 0. && q.border_color.a > 0.)
+                };
+                let quads = scene_quads(window);
+                [
+                    ("top left", l + 0.5, t + 0.5),
+                    ("top right", r - 0.5, t + 0.5),
+                    ("bottom right", r - 0.5, btm - 0.5),
+                    ("bottom left", l + 0.5, btm - 0.5),
+                ]
+                .map(|(corner, x, y)| {
+                    let radii: Vec<f32> = quads
+                        .iter()
+                        .filter(|q| within(q) && painted(q) && holds(q, x, y))
+                        .map(|q| match corner {
+                            "top left" => q.corner_radii.top_left.0,
+                            "top right" => q.corner_radii.top_right.0,
+                            "bottom right" => q.corner_radii.bottom_right.0,
+                            _ => q.corner_radii.bottom_left.0,
+                        })
+                        .collect();
+                    (corner, radii)
+                })
+            });
+            for (corner, radii) in corners {
+                assert!(
+                    !radii.is_empty(),
+                    "{what}: nothing painted at the box's {corner} corner"
+                );
+                assert!(
+                    radii.iter().all(|&radius| radius > 0.),
+                    "{what}: a square fill at the box's {corner} corner, radii {radii:?}"
+                );
+            }
+            let state = held.borrow().clone().expect("the table was drawn");
+            let most = cx.update(|_, cx| state.read(cx).horizontal_scroll_handle.max_offset());
+            assert_eq!(most.x, px(0.), "{what}: the columns scroll");
+            let (first, last) = if rtl { (2, 0) } else { (0, 2) };
+            let device = |at: Pixels| f32::from(at) * s;
+            assert!(
+                (device(head(cx, first).left() - place.left()) - line).abs() < 1e-3
+                    && (device(place.right() - head(cx, last).right()) - line).abs() < 1e-3,
+                "{what}: the box {place:?} does not fit the columns and a {line} device px \
+                 line: {:?} to {:?}",
+                head(cx, first),
+                head(cx, last),
+            );
+        }
     }
 }
 
@@ -1499,7 +1585,7 @@ fn parted_three_window(
                 TableMirror::state(source, window, cx)
             });
             *kept.borrow_mut() = Some(state.clone());
-            let table = TableMirror::data_table(&state, cx).bordered(false);
+            let table = TableMirror::data_table(&state, cx);
             div()
                 .debug_selector(|| ROOM.into())
                 .w(px(400.))

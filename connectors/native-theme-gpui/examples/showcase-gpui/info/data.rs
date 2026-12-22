@@ -343,7 +343,7 @@ pub fn data_table_header(t: &Theme, columns: &str, native: Option<&NtTheme>) -> 
             "gpui-component/table/state.rs:2628",
         ))
         .instance("columns", columns.to_string())
-        .instance("corners", "a bordered DataTable rounds the header's parts at its top corners at the theme's radius less 1px, so the head's fill meets the inside of the border (gpui-component/table/state.rs:2285-2289, header_corner_radius); the Data page's table is bordered")
+        .instance("corners", "a bordered DataTable rounds the header's parts at its top corners at the theme's radius less 1px, so the head's fill meets the inside of the border (gpui-component/table/state.rs:2285-2289, header_corner_radius); the Data page's table is bordered where no frame of the connector's holds it (native_theme_gpui::widgets::TablePlace::bordered)")
 }
 
 /// A row of the `DataTable` as the table paints it, reading `cells` where it

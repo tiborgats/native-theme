@@ -915,11 +915,13 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   right, as a reversed `QHeaderView` does. The application implements
   `widgets::TableSource` (`TableDelegate`'s methods, the same defaults, each
   asked by the application's own column) and makes the state with
-  `TableMirror::state`; `widgets::TablePlace` takes a table without
-  gpui-component's border (`DataTable::bordered(false)`; with it a box that
-  ends at the last column is 2 px narrower than the columns, and the table
-  scrolls by as much) and, right to left, sets it at the room's right edge,
-  as wide as its columns, with the header's empty area at its left. Right to left the mirror resizes a column from its left edge,
+  `TableMirror::state`; `widgets::TablePlace` takes the `DataTable` and sets
+  its border itself, none unless `TablePlace::bordered` asks for
+  gpui-component's (which keeps its rounded line and header round the
+  table's own box, the box then as much wider), and, right to left, sets it
+  at the room's right edge, as wide as its columns, with the header's empty
+  area at its left; `TablePlace::around` lays an element of the
+  application's own round the table in its box. Right to left the mirror resizes a column from its left edge,
   pins a column fixed at the start at the right, and its `TableParts` draw a
   section's separator at its left edge and its content one pixel right of
   its column, as Breeze does; Home and End move to the first and the last
@@ -948,8 +950,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   (`list.highlight(HOVER)`'s fill).
   `widgets::ViewFrame` draws `list.container` round a view and its scroll
   bars: give it, and the bars by `of_view`, the view's focus handle, and turn
-  a `DataTable`'s own line and ring off (`bordered(false)`,
-  `FocusableExt::focus_ring(false)`), as its frame shows the keyboard focus
+  a `DataTable`'s own line and ring off (`bordered(false)`, as a
+  `TablePlace` sets it unless asked, and `FocusableExt::focus_ring(false)`),
+  as its frame shows the keyboard focus
   under every theme that states a way to. Where the frame's corners are too
   round for a square view (`adwaita`) GPUI Fast cuts the view by the line's
   inner edge; official GPUI clips to a rectangle only, so there the view is

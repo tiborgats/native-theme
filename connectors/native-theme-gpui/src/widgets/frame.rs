@@ -1421,7 +1421,7 @@ fn snapped(bounds: Bounds<Pixels>, scale: f32) -> Bounds<Pixels> {
 /// `scale`, in logical pixels: rounded as [`snapped`] rounds an edge, at
 /// least one device pixel where the width is not 0 (gpui
 /// `Window::snap_stroke`, `round_stroke_to_device_pixel`).
-fn snapped_stroke(width: f32, scale: f32) -> f32 {
+pub(super) fn snapped_stroke(width: f32, scale: f32) -> f32 {
     device_stroke(width, scale) / scale
 }
 

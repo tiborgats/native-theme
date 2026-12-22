@@ -7,7 +7,7 @@ use gpui::{
     InspectorElementId, InteractiveElement as _, IntoElement, LayoutId, ParentElement as _, Pixels,
     RenderOnce, Styled as _, Window, canvas, div, prelude::FluentBuilder as _, px,
 };
-use gpui_component::table::{TableDelegate as _, TableSelection, TableState};
+use gpui_component::table::{DataTable, TableDelegate as _, TableSelection, TableState};
 use gpui_component::{ActiveTheme as _, h_flex};
 
 use super::PartFrame;
@@ -223,12 +223,16 @@ impl Element for Layered {
 /// device pixel, with a cell-selecting table's strip of row headers
 /// (`TableState::cell_selectable`, `TableState::row_header`), and the
 /// table's box after its last column (`TableDelegate::render_last_empty_col`)
-/// is none. The table is drawn as given, and the place cannot take a border
-/// of its own away: the caller gives it none, `DataTable::bordered(false)`
-/// (gpui-component's default is `true`). A bordered table lays its columns
-/// inside its 1 px line, so a box that ends at the last column is 2 px too
-/// narrow for them and the table scrolls by as much. The place draws component's border round the
-/// room where asked ([`TablePlace::bordered`]).
+/// is none. The place sets the table's border itself, none unless asked
+/// ([`TablePlace::bordered`]), whatever the table was given
+/// (gpui-component's default is `true`): a bordered table keeps component's
+/// rounded line round its own box, its header rounding its top corners
+/// inside it (`TableState::header_corner_radius`, which rounds them only
+/// in a bordered table), and lays its columns inside that line, so the box
+/// is wider by the line on each side, `border_1` as gpui lays a border
+/// (`round_stroke_to_device_pixel`: at least one device pixel). The room
+/// draws no border of its own, and its ground lies beside the box, not
+/// under the table's rounded corners.
 ///
 /// Right to left, with a column or a cell selected, or nothing in a table
 /// that selects columns and not rows, Home moves to the application's
@@ -251,17 +255,18 @@ pub struct TablePlace {
     row_header: Option<Edges<Pixels>>,
     header: Pixels,
     area: Option<EmptyArea>,
-    table: AnyElement,
+    /// The table, given its border.
+    table: Box<dyn FnOnce(bool) -> AnyElement>,
     bordered: bool,
 }
 
 impl TablePlace {
-    /// The place of `table`, which holds the `DataTable` of `state`
+    /// The place of `table`, the `DataTable` of `state`
     /// ([`TableMirror::data_table`]), whose parts are `parts`.
     pub fn new<S: TableSource>(
         state: &Entity<TableState<TableMirror<S>>>,
         parts: &TableParts,
-        table: impl IntoElement,
+        table: DataTable<TableMirror<S>>,
         cx: &App,
     ) -> Self {
         let table_state = state.read(cx);
@@ -314,18 +319,27 @@ impl TablePlace {
                 .then(|| size.table_cell_padding()),
             header: px(f32::from(row) * groups.saturating_add(1) as f32),
             area,
-            table: table.into_any_element(),
+            table: Box::new(move |bordered| table.bordered(bordered).into_any_element()),
             bordered: false,
         }
     }
 
-    /// component's border round the room, as `DataTable::bordered` draws it
-    /// round a table, for a table no frame of the crate's holds; give the
-    /// table inside then neither its border nor its focus ring
-    /// (`FocusableExt::focus_ring`).
+    /// The table's own border, `DataTable::bordered`, for a table no frame
+    /// of the crate's holds: component's rounded line round the box, which
+    /// is as much wider; the room beside it has none.
     #[must_use]
     pub fn bordered(mut self, bordered: bool) -> Self {
         self.bordered = bordered;
+        self
+    }
+
+    /// The table laid in the box inside `wrap`, an element of the
+    /// application's own round it (a refinement of its text, a record of
+    /// its bounds), which the application sizes to the box (`size_full`).
+    #[must_use]
+    pub fn around(mut self, wrap: impl FnOnce(AnyElement) -> AnyElement + 'static) -> Self {
+        let table = self.table;
+        self.table = Box::new(move |bordered| wrap(table(bordered)));
         self
     }
 }
@@ -355,7 +369,17 @@ impl RenderOnce for TablePlace {
                 .max(px(f32::from(pad.left) + f32::from(pad.right) + 1.)),
             None => px(0.),
         };
-        let width = px(((f32::from(columns) + f32::from(strip)) * scale).ceil() / scale);
+        // The table's line on each side, component's `border_1`, where it
+        // has one.
+        let line = if bordered {
+            super::frame::snapped_stroke(1.0, scale)
+        } else {
+            0.0
+        };
+        let width = px((((f32::from(columns) + f32::from(strip)) * scale).ceil()
+            + 2.0 * line * scale)
+            / scale);
+        let table = table(bordered);
         let theme = cx.theme();
         let ground = area.as_ref().and_then(|area| area.ground);
         let empty = match &area {
@@ -402,10 +426,15 @@ impl RenderOnce for TablePlace {
                 .border_color(theme.border)
                 .into_any_element(),
         };
+        // Beside the box the table's ground, the strip level with the
+        // header inside the table's line.
         let empty = div()
             .flex_1()
             .min_w_0()
             .h_full()
+            .pt(px(line))
+            .bg(theme.tokens.table)
+            .when_some(ground, |empty, ground| empty.bg(ground))
             .child(div().w_full().h(header).child(empty));
         let boxed = div()
             .debug_selector(|| "native-table-place-box".into())
@@ -423,13 +452,6 @@ impl RenderOnce for TablePlace {
             .when(ends, |room| room.key_context(super::keys::TABLE_ENDS))
             .when(row, |room| room.key_context(super::keys::TABLE_ROW))
             .size_full()
-            .bg(theme.tokens.table)
-            .when_some(ground, |room, ground| room.bg(ground))
-            .when(bordered, |room| {
-                room.rounded(theme.radius)
-                    .border_1()
-                    .border_color(theme.border)
-            })
             .map(|room| {
                 if !placed {
                     room.child(boxed)

@@ -2707,7 +2707,6 @@ pub(crate) fn disabled_widgets(
         .disabled(true)
         .children(rows);
     let data = widgets::TableMirror::data_table(&table, cx)
-        .bordered(false)
         .focus_ring(false)
         .stripe(crate::support::data_table_stripes(cx))
         .scrollbar_visible(false, false);
@@ -7162,7 +7161,7 @@ pub(crate) fn data_table(
     // header's separators over gpui-component's resize lines, in its place
     // in the room (`widgets::TablePlace`): a box as wide as its columns, at
     // the room's left left to right, the header's empty area beside it; the
-    // place draws component's border round the room where no frame does.
+    // table keeps component's border where no frame holds it.
     #[cfg(feature = "widgets")]
     {
         use gpui_component::FocusableExt as _;
@@ -7175,18 +7174,17 @@ pub(crate) fn data_table(
         };
         let framed = info::data::framed_view(resolved(cx)).is_some();
         let focus = state.focus_handle(cx);
-        let table = refined(
-            table
-                .bordered(false)
-                .focus_ring(!framed)
-                .scrollbar_visible(false, false)
-                .info(ui, id, table_info),
-            style.as_ref(),
-        )
-        .size_full()
-        .debug_selector(move || id.into());
+        let table = table.focus_ring(!framed).scrollbar_visible(false, false);
         let parts = widgets::TableParts::of(cx, size.unwrap_or_default()).header_row_height(header);
-        let placed = widgets::TablePlace::new(state, &parts, table, cx).bordered(!framed);
+        let ui = ui.clone();
+        let placed = widgets::TablePlace::new(state, &parts, table, cx)
+            .bordered(!framed)
+            .around(move |table| {
+                refined(table.info(&ui, id, table_info), style.as_ref())
+                    .size_full()
+                    .debug_selector(move || id.into())
+                    .into_any_element()
+            });
         let barred = widgets::ScrollBars::new(
             format!("{id}-scroll-bars"),
             widgets::TableLayer::new(placed),
