@@ -703,6 +703,84 @@ fn a_kde_segment_reports_itself() {
     );
 }
 
+/// A stated least width (`segmented_control.segment(NONE).min_size[0]`) widens each box to it,
+/// the least height kept as kde-breeze states it.
+#[test]
+fn a_stated_least_width_widens_each_box() -> TestResult {
+    let height = light(&NtTheme::preset(Preset::KdeBreeze))
+        .segmented_control
+        .segment(S::NONE)
+        .min_size[1]
+        .ok_or("kde-breeze states a least height")?;
+    let patch = format!(
+        "[[widgets.segmented_control.rules]]\nstates = []\n\
+         segment.min_size = [120, {height}]\n"
+    );
+    let theme = patched_theme(Preset::KdeBreeze, &patch);
+    let part = light(&theme).segmented_control.segment(S::NONE);
+    assert_eq!(part.min_size, [Some(120.0), Some(height)]);
+    let ctx = installed(&theme);
+    let add = |ui: &mut egui::Ui| ui.add(SegmentedControl::new(&mut 0, ["Day", "Week"]));
+    let (out, control) = response(&ctx, at(0.0), add);
+    for segment in segments(&out, &control, &["Day", "Week"])? {
+        assert!(segment.rect.width() >= 120.0 - 0.01, "{:?}", segment.rect);
+        assert!(segment.rect.height() >= height - 0.01, "{:?}", segment.rect);
+    }
+    Ok(())
+}
+
+/// Under a theme that states a gap and the paddings but no line for its segments (each preset
+/// but kde-breeze, the gap and the paddings patched in), the segments are boxes all the same,
+/// each as high as its text and padding, or its least height where that is more, and as wide as
+/// its text and padding: no room is taken for the unstated line. (Every preset states a least
+/// height, so an unstated one cannot be built from a preset.)
+#[test]
+fn a_box_without_a_stated_line_takes_no_room_for_it() -> TestResult {
+    let mut seen = 0;
+    for preset in Preset::ALL {
+        let theme = patched_theme(
+            *preset,
+            "[widgets.segmented_control]\nsegment_gap = 4.0\n\
+             [[widgets.segmented_control.rules]]\nstates = []\n\
+             segment.padding = { top = 3.0, right = 6.0, bottom = 5.0, left = 6.0 }\n",
+        );
+        let r = light(&theme);
+        let part = r.segmented_control.segment(S::NONE);
+        if part
+            .stated
+            .contains(native_theme_egui::native_theme::PartStated::STROKE)
+        {
+            continue;
+        }
+        assert!(
+            crate::segmented_control::boxes::stated(&r),
+            "{preset:?}: boxes without a stated line"
+        );
+        seen += 1;
+        let least = part.min_size[1].ok_or("a least height")?;
+        let ctx = installed(&theme);
+        let add = |ui: &mut egui::Ui| ui.add(SegmentedControl::new(&mut 0, ["Week"]));
+        let (out, control) = response(&ctx, at(0.0), add);
+        let parts = Parts::of(&control).ok_or("no parts")?;
+        let rect = parts.get("segment_0").ok_or("no segment")?;
+        let text = painted_text(&out, "Week")?.galley.size();
+        let high = (text.y + 3.0 + 5.0).max(least);
+        assert!(
+            (rect.height() - high).abs() < 0.51,
+            "{preset:?}: {rect:?} against {high}"
+        );
+        if part.min_size[0].is_none() && r.segmented_control.segment_at_least_square != Some(true) {
+            let wide = text.x + 6.0 + 6.0;
+            assert!(
+                (rect.width() - wide).abs() < 0.51,
+                "{preset:?}: {rect:?} against {wide}"
+            );
+        }
+    }
+    assert!(seen > 0, "a preset that states no segment line");
+    Ok(())
+}
+
 /// A gap that would lay the segments backwards, or one past every screen, lays finite boxes
 /// inside the control.
 #[test]
