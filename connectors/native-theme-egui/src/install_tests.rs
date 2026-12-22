@@ -6780,10 +6780,13 @@ fn a_long_touch_stays_egui_s() -> TestResult {
 }
 
 /// An atlas built with `Builder::keep_click_limit` keeps egui's limit for the mouse too, with
-/// the limit set before the installs or after them, and through a second install.
+/// the limit set before the installs or after them, and through a second install: a limit of
+/// 1 s, not egui's own, so a press held longer is no click.
 #[test]
 fn a_kept_click_limit_holds_for_the_mouse() -> TestResult {
-    let own = egui::InputOptions::default().max_click_duration;
+    let own = 1.0;
+    assert_ne!(own, egui::InputOptions::default().max_click_duration);
+    assert!(own < LONG_HOLD, "or the hold is a click");
     let [light, light_inactive, dark, dark_inactive] = schemes(&NtTheme::preset(Preset::KdeBreeze));
     let keeping = || {
         ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive)
