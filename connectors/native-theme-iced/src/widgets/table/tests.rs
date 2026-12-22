@@ -2554,3 +2554,80 @@ fn a_disabled_rows_cells_are_drawn_as_a_disabled_tables() -> TestResult {
     };
     crate::widgets::list::tests::assert_same_ink(off, disabled, enabled)
 }
+
+/// K276 (1): with (2, 1) current a press on a column header changes
+/// nothing: from the chosen row nothing is sent and Down then chooses row
+/// 3 in column 1; from the cleared choice (2, 1) stays current and ringed,
+/// and Down chooses row 3 likewise.
+#[test]
+fn a_press_on_the_header_keeps_the_current_cell() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let away = mouse::Cursor::Unavailable;
+    let spec = |selected| Spec {
+        rows: 5,
+        selected,
+        deselect: true,
+        ..three_columns()
+    };
+    let down = || key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+    for cleared in [false, true] {
+        let what = format!("cleared {cleared}");
+        let (mut window, _) = table_of(&r, spec(None))?;
+        let (_, headers, rows) = nodes(&window);
+        let cell = *rows.get(2).and_then(|row| row.get(1)).ok_or("no cell")?;
+        let header = headers.first().ok_or("no header")?.center();
+        let _ = send(&mut window, press(), at(cell.center()));
+        let _ = send(&mut window, release(), at(cell.center()));
+        let mut log = rebuilt(&mut window, &r, spec(Some(2)))?;
+        if cleared {
+            let _ = send(&mut window, control_space(), away);
+            log = rebuilt(&mut window, &r, spec(None))?;
+        }
+        log.borrow_mut().clear();
+        let _ = send(&mut window, press(), at(header));
+        let _ = send(&mut window, release(), at(header));
+        assert_eq!(*log.borrow(), vec![Sent::Sort(0)], "{what}");
+        log.borrow_mut().clear();
+        assert_eq!(column_of(&window), Some(1), "{what}");
+        let shot = shot_at(&mut window, away);
+        assert_eq!(ringed(&window, &shot, cell, FOCUS_LINE), cleared, "{what}");
+        assert!(send(&mut window, down(), away), "{what}");
+        assert_eq!(*log.borrow(), vec![Sent::Row(3)], "{what}");
+        assert_eq!(column_of(&window), Some(1), "{what}");
+    }
+    Ok(())
+}
+
+/// A control in a row the application disables later loses the focus at
+/// the next frame, as a control in a disabled table does: a field focused
+/// in a cell of row 0 asks for the input method no more once its row is
+/// disabled, nor once the row is enabled again.
+#[test]
+fn a_control_in_a_row_disabled_later_loses_the_focus() -> TestResult {
+    use crate::widgets::text_field::tests::InputMethodShown;
+    const FIELD: &str = "field";
+    let r = kde();
+    let view = |disabled: Vec<usize>| -> Mapped<El<'static>> {
+        let field = iced_widget::text_input("", "").id(FIELD).on_input(|_| ());
+        let rows = vec![vec![field.into()], vec![label("Cell")]];
+        Ok(
+            Table::new(&r, vec![Column::new(label("Name"))], rows, None, |_| ())?
+                .disabled_rows(disabled)
+                .id(widget::Id::new(ID))
+                .into(),
+        )
+    };
+    let shown = |window: &mut Window<'_>| {
+        window
+            .redraw_at(iced_core::time::Instant::now())
+            .input_method
+    };
+    let mut window = Window::new(view(Vec::new())?, SIZE)?;
+    window.focus(FIELD);
+    assert_eq!(shown(&mut window), InputMethodShown::Enabled, "focused");
+    window.rebuild(view(vec![0])?);
+    assert_eq!(shown(&mut window), InputMethodShown::Disabled, "disabled");
+    window.rebuild(view(Vec::new())?);
+    assert_eq!(shown(&mut window), InputMethodShown::Disabled, "again");
+    Ok(())
+}

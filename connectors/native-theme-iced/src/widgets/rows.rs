@@ -462,7 +462,8 @@ impl<'a, Message, Renderer> ListRow<'a, Message, Renderer> {
     }
 }
 
-/// Whether row `row` is one `disabled`, a flag a row, marks.
+/// Whether `disabled`, which holds a flag for each row, marks row `row`
+/// disabled; a row past its end is not.
 pub(crate) fn is_disabled(disabled: &[bool], row: usize) -> bool {
     disabled.get(row).is_some_and(|off| *off)
 }
@@ -1502,6 +1503,7 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let redraw = matches!(event, Event::Window(window::Event::RedrawRequested(_)));
         let elements = (self.rows.iter_mut())
             .map(|row| (&mut row.label, !row.enabled))
             .chain(self.headers.iter_mut().map(|(_, header)| (header, false)));
@@ -1513,6 +1515,15 @@ where
                 continue;
             }
             if let Some(content) = node.children().next() {
+                if off && redraw {
+                    // A control in a row disabled since the last frame
+                    // loses the focus it held.
+                    unfocus_disabled(|operation| {
+                        element
+                            .as_widget_mut()
+                            .operate(child, content, renderer, operation);
+                    });
+                }
                 element.as_widget_mut().update(
                     child, event, content, cursor, renderer, clipboard, shell, viewport,
                 );

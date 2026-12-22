@@ -1447,3 +1447,37 @@ pub(crate) fn assert_same_ink(
     );
     Ok(())
 }
+
+/// A control in a row the application disables later loses the focus at
+/// the next frame, as a control in a disabled list does: a field focused in
+/// row 0 asks for the input method no more once its row is disabled, nor
+/// once the row is enabled again.
+#[test]
+fn a_control_in_a_row_disabled_later_loses_the_focus() -> TestResult {
+    use crate::widgets::text_field::tests::InputMethodShown;
+    const FIELD: &str = "field";
+    let r = kde();
+    let view = |enabled: bool| -> Mapped<El<'static>> {
+        let field = iced_widget::text_input("", "").id(FIELD).on_input(|_| ());
+        let rows = vec![
+            ListRow::new(field).enabled(enabled),
+            ListRow::new(label("Row")),
+        ];
+        Ok(List::new(&r, rows, None, |_| ())?
+            .id(widget::Id::new(ID))
+            .into())
+    };
+    let shown = |window: &mut Window<'_>| {
+        window
+            .redraw_at(iced_core::time::Instant::now())
+            .input_method
+    };
+    let mut window = Window::new(view(true)?, SIZE)?;
+    window.focus(FIELD);
+    assert_eq!(shown(&mut window), InputMethodShown::Enabled, "focused");
+    window.rebuild(view(false)?);
+    assert_eq!(shown(&mut window), InputMethodShown::Disabled, "disabled");
+    window.rebuild(view(true)?);
+    assert_eq!(shown(&mut window), InputMethodShown::Disabled, "again");
+    Ok(())
+}

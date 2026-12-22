@@ -2365,14 +2365,24 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let redraw = matches!(event, Event::Window(window::Event::RedrawRequested(_)));
         let mut children = tree.children.iter_mut();
         for (r, (row, node)) in self.rows.iter_mut().zip(layout.children()).enumerate() {
-            let off = is_disabled(&self.shared.disabled, r) && !reaches_disabled(event);
+            let disabled = is_disabled(&self.shared.disabled, r);
+            let off = disabled && !reaches_disabled(event);
             for (cell, column) in row.iter_mut().zip(node.children()) {
                 let (Some(child), Some(content)) = (children.next(), column.children().next())
                 else {
                     break;
                 };
+                if disabled && redraw {
+                    // A control in a row disabled since the last frame
+                    // loses the focus it held.
+                    unfocus_disabled(|operation| {
+                        cell.as_widget_mut()
+                            .operate(child, content, renderer, operation);
+                    });
+                }
                 if !off {
                     cell.as_widget_mut().update(
                         child, event, content, cursor, renderer, clipboard, shell, viewport,
