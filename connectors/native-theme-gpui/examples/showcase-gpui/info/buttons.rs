@@ -1637,21 +1637,51 @@ impl Edge {
 
 /// [`tool_button_size`] of a toolbar Button, refined by
 /// `native_theme_gpui::geometry::toolbar_button_rest` after its box: its outline
-/// [`rest_border`], and its corners `toolbar.button(NONE).corners` where
-/// stated ([`ToolBox::of_toolbar`]).
+/// [`rest_border`], its corners `toolbar.button(NONE).corners` where
+/// stated ([`ToolBox::of_toolbar`]), and its margin [`toolbar_margin`].
 pub(crate) fn toolbar_button_size(
     info: WidgetInfo,
     size: ToolSize,
     icon_child: bool,
     native: Option<&NtTheme>,
 ) -> WidgetInfo {
-    tool_box_size(
+    let info = tool_box_size(
         info,
         size,
         icon_child,
         native.map(ToolBox::of_toolbar),
         rest_border(native).map(Edge::toolbar_rest),
-    )
+    );
+    match native.and_then(toolbar_margin) {
+        Some(margin) => info.config("margin", margin),
+        None => info,
+    }
+}
+
+/// The margin `native_theme_gpui::geometry::toolbar_button_rest` lays round
+/// a toolbar Button's frame under `r`, the sides `toolbar.button(NONE)`
+/// states; `None` where it states none, or where that refinement cannot be
+/// built and is not applied.
+fn toolbar_margin(r: &NtTheme) -> Option<String> {
+    native_theme_gpui::geometry::toolbar_button_rest(r).ok()?;
+    let part = r.toolbar.button(WidgetState::NONE);
+    let m = part.margin;
+    let sides: Vec<String> = [
+        (PartStated::MARGIN_TOP, "top", m.top),
+        (PartStated::MARGIN_RIGHT, "right", m.right),
+        (PartStated::MARGIN_BOTTOM, "bottom", m.bottom),
+        (PartStated::MARGIN_LEFT, "left", m.left),
+    ]
+    .into_iter()
+    .filter(|&(bit, _, _)| part.stated.contains(bit))
+    .map(|(_, side, v)| format!("{side} {}px", px_text(v)))
+    .collect();
+    (!sides.is_empty()).then(|| {
+        format!(
+            "toolbar.button(NONE).margin: {}, which native_theme_gpui::geometry::toolbar_button_rest lays round the frame, so the button's box is its frame and that margin, as Qt counts a tool button's margin in its size (kde-more.md K149); gpui lays a margin outside the Button's own box, so a press there does not reach it",
+            sides.join(", ")
+        )
+    })
 }
 
 /// What a 0.8.0 theme states of the box `demo::tool_box_of` gives a tool

@@ -1033,7 +1033,13 @@ pub fn button_checked(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// of `button.body(NONE)`'s padding less that width, floored at 0; then the
 /// toolbar button's capsule at rest, `toolbar.button(NONE)`'s fill and
 /// corners, each where stated (0.8.0 spec §10, rule 0), the fill over the
-/// outline's transparent one. Upstream replays the refinement over the
+/// outline's transparent one; and `toolbar.button(NONE).margin` round the
+/// frame, each stated side, so the button's box is its frame and that
+/// margin, as Qt counts a tool button's margin in its size (kde-more.md
+/// K149: under kde-breeze 1 a side). A side the theme leaves unstated is not
+/// set, so a margin the caller gave the Button stands there. gpui lays the
+/// margin outside the Button's own box, so a press there does not reach it
+/// (README Limits). Upstream replays the refinement over the
 /// selected and disabled styles, and its hover and press styles lie over it
 /// (gpui-component 0.10.0 `button/button.rs`, `RenderOnce for Button`).
 /// Apply it after the tool box, before [`toolbar_button_checked`] and

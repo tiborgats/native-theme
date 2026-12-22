@@ -1784,6 +1784,58 @@ pub(crate) fn margin_of(part: &PartStyle, homes: [&'static str; 4]) -> Mapped<[f
     ])
 }
 
+/// `part`'s margin, top, right, bottom, left, `None` on a side the theme
+/// leaves unstated: for a refinement, which sets the stated sides alone.
+///
+/// # Errors
+///
+/// [`Unmapped`], naming the side by `homes`, where the theme states a side
+/// that is not a finite length of 0 or more.
+pub(crate) fn stated_margin_of(
+    part: &PartStyle,
+    homes: [&'static str; 4],
+) -> Mapped<[Option<f32>; 4]> {
+    let [top, right, bottom, left] = homes;
+    let m = &part.margin;
+    let side = |bit: PartStated, v: f32, home: &'static str| {
+        if !part.stated.contains(bit) {
+            return Ok(None);
+        }
+        if v.is_finite() && v >= 0.0 {
+            Ok(Some(v))
+        } else {
+            Err(Unmapped(home))
+        }
+    };
+    Ok([
+        side(PartStated::MARGIN_TOP, m.top, top)?,
+        side(PartStated::MARGIN_RIGHT, m.right, right)?,
+        side(PartStated::MARGIN_BOTTOM, m.bottom, bottom)?,
+        side(PartStated::MARGIN_LEFT, m.left, left)?,
+    ])
+}
+
+/// A toolbar's button's room round its frame, `toolbar.button(NONE).margin`,
+/// top, right, bottom, left, `None` on a side the theme leaves unstated:
+/// part of the button, as Qt counts a tool button's margin in its size
+/// (kde-more.md K149).
+///
+/// # Errors
+///
+/// [`Unmapped`], naming the side, where the theme states a side that is
+/// not a finite length of 0 or more.
+pub(crate) fn tool_margin(r: &ResolvedTheme) -> Mapped<[Option<f32>; 4]> {
+    stated_margin_of(
+        &r.toolbar.button(WidgetState::NONE),
+        [
+            "toolbar.button(NONE).margin.top",
+            "toolbar.button(NONE).margin.right",
+            "toolbar.button(NONE).margin.bottom",
+            "toolbar.button(NONE).margin.left",
+        ],
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use gpui::{StyleRefinement, Styled as _};

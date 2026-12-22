@@ -665,9 +665,9 @@ pub(crate) fn icon_size_toolbar(r: &ResolvedTheme) -> Mapped<Size> {
     ))
 }
 
-/// [`super::geometry::toolbar_button_rest`]: `toolbar.button_hover_border_color` at the
-/// hovered toolbar button's stroke, a soft option, where a rule states it for the state (module
-/// doc of `next`); the push button's stroke width and padding; in [`toolbar_capsule`].
+/// [`super::geometry::toolbar_button_rest`]: `toolbar.button_hover_border_color` at the hovered
+/// toolbar button's stroke, a soft option, where a rule states it for the state (module doc of
+/// `next`); the push button's stroke and padding; [`super::tool_margin`]; in [`toolbar_capsule`].
 pub(crate) fn toolbar_button_rest(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let body = r.button.body(WidgetState::NONE);
     let style = match stroke_width_of(&body) {
@@ -682,7 +682,7 @@ pub(crate) fn toolbar_button_rest(r: &ResolvedTheme) -> Mapped<StyleRefinement> 
         ),
         None => StyleRefinement::default(),
     };
-    toolbar_capsule(r, style)
+    toolbar_capsule(r, geometry::stated_margin(style, super::tool_margin(r)?))
 }
 
 /// [`super::geometry::toolbar_button_checked`]: each soft option where a rule
@@ -1647,6 +1647,26 @@ mod tests {
             .margin;
         assert_eq!(margin(Preset::KdeBreeze)?, one);
         assert_eq!(margin(Preset::Adwaita)?, none);
+        Ok(())
+    }
+
+    /// `geometry::toolbar_button_rest` lays `toolbar.button(NONE).margin`
+    /// round the frame, 1 a side under kde-breeze (K149), and sets no side
+    /// where a preset states none.
+    #[test]
+    fn a_toolbar_button_keeps_its_stated_margin_round_its_frame() -> Mapped<()> {
+        let margin = |preset| -> Mapped<_> {
+            let r = Theme::preset(preset).resolve(&ThemeContext::light());
+            Ok(toolbar_button_rest(&r)?.margin)
+        };
+        let one = StyleRefinement::default()
+            .mt(px(1.))
+            .mr(px(1.))
+            .mb(px(1.))
+            .ml(px(1.))
+            .margin;
+        assert_eq!(margin(Preset::KdeBreeze)?, one);
+        assert_eq!(margin(Preset::Adwaita)?, StyleRefinement::default().margin);
         Ok(())
     }
 }

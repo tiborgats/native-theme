@@ -866,6 +866,31 @@ pub(crate) fn button_checked_from(
     }
 }
 
+/// `r` with the margin sides `[top, right, bottom, left]` the theme states,
+/// round the element's frame; a side it leaves unstated is not set, so the
+/// caller's own margin stands there.
+pub(crate) fn stated_margin(
+    r: StyleRefinement,
+    [top, right, bottom, left]: [Option<f32>; 4],
+) -> StyleRefinement {
+    let r = match top {
+        Some(v) => r.mt(px(v)),
+        None => r,
+    };
+    let r = match right {
+        Some(v) => r.mr(px(v)),
+        None => r,
+    };
+    let r = match bottom {
+        Some(v) => r.mb(px(v)),
+        None => r,
+    };
+    match left {
+        Some(v) => r.ml(px(v)),
+        None => r,
+    }
+}
+
 /// [`crate::geometry::toolbar_button_rest`] where the theme states the hover outline
 /// (`outlined`), of the button's border width `w` and padding sides.
 pub(crate) fn toolbar_button_rest_from(
