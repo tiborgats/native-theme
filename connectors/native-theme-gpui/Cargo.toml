@@ -36,7 +36,7 @@ default = ["gpui-pre", "widgets", "material-icons", "lucide-icons", "system-icon
 # parts gpui-component draws from literals of its own, and `jiff`, whose dates
 # the date field takes and gives; `svg-rasterize` for the pictures a widget
 # draws itself, a disabled one's in the greys of its colours.
-widgets = ["dep:jiff", "svg-rasterize"]
+widgets = ["dep:jiff", "dep:unicode-bidi", "svg-rasterize"]
 material-icons = ["native-theme/material-icons"]
 lucide-icons = ["native-theme/lucide-icons"]
 system-icons = ["native-theme/system-icons"]
@@ -110,6 +110,10 @@ native-theme = { workspace = true }
 # re-exports: the version both 1.0.0s require, with their own features, so the
 # lock holds one copy.
 jiff = { version = "1.0", optional = true, default-features = false, features = ["std"] }
+# A field's text keeps to its own direction (`widgets::TextField`): the
+# Unicode bidirectional class of its first strong letter. Already in
+# Cargo.lock as gpui-base's dependency, at the version it requires.
+unicode-bidi = { version = "0.3.18", optional = true }
 # `on_theme_change`'s channel from the watcher's thread to the task that runs
 # on gpui's foreground. Already in Cargo.lock as gpui's dependency
 # (`futures = "0.3.34"`); `std` holds the `mpsc` channel.

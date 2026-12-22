@@ -587,6 +587,70 @@ fn right_to_left_the_step_column_stands_at_the_left(cx: &mut TestAppContext) {
     step_column_at_the_trailing_end(cx, true);
 }
 
+/// K246: a line edit's and a spin box's text stands at the side of its own
+/// direction, by its first strong letter, in either layout direction: Latin
+/// and an empty field at the left, Hebrew at the right, an empty field's
+/// Hebrew placeholder at the right; a text area's (`QPlainTextEdit`) at the
+/// left, Hebrew too.
+#[gpui::test]
+fn the_text_keeps_to_its_own_direction(cx: &mut TestAppContext) {
+    use gpui::TextAlign;
+    use gpui_component::input::{Textarea, TextareaState};
+    const HEBREW: &str = "\u{05e9}\u{05dc}\u{05d5}\u{05dd}";
+    let cases: [(&str, &str, bool, TextAlign); 6] = [
+        ("Latin", "", false, TextAlign::Left),
+        (HEBREW, "", false, TextAlign::Right),
+        ("", "Latin", false, TextAlign::Left),
+        ("", HEBREW, false, TextAlign::Right),
+        ("42", "", false, TextAlign::Left),
+        (HEBREW, "", true, TextAlign::Left),
+    ];
+    let mut faults = Vec::new();
+    for rtl in [false, true] {
+        for (text, placeholder, area, want) in cases {
+            cx.update(|cx| {
+                let direction = if rtl {
+                    gpui_base::LayoutDirection::Rtl
+                } else {
+                    gpui_base::LayoutDirection::Ltr
+                };
+                direction.set_global(cx);
+            });
+            let shown: Rc<std::cell::Cell<Option<TextAlign>>> = Rc::default();
+            let keep = shown.clone();
+            let vcx = window_with(
+                cx,
+                Some((Preset::KdeBreeze, ThemeContext::light())),
+                Box::new(move |window, cx| {
+                    if area {
+                        let state = window.use_keyed_state("area", cx, |window, cx| {
+                            TextareaState::new(window, cx).default_value(text)
+                        });
+                        keep.set(Some(state.read(cx).presentation().text_align()));
+                        return TextField::area(&state, Textarea::new(&state)).into_any_element();
+                    }
+                    let state = window.use_keyed_state("line", cx, |window, cx| {
+                        InputState::new(window, cx)
+                            .placeholder(placeholder)
+                            .default_value(text)
+                    });
+                    keep.set(Some(state.read(cx).presentation().text_align()));
+                    TextField::input(&state, Input::new(&state)).into_any_element()
+                }),
+            );
+            redraw(vcx);
+            redraw(vcx);
+            let got = shown.get();
+            if got != Some(want) {
+                faults.push(format!(
+                    "rtl {rtl}, {text:?} / {placeholder:?}, area {area}: {got:?}, not {want:?}"
+                ));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
 /// The step column's place under kde-breeze, at the trailing end: the
 /// right, or the left where `rtl`.
 fn step_column_at_the_trailing_end(cx: &mut TestAppContext, rtl: bool) {

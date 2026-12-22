@@ -661,6 +661,7 @@ impl RenderOnce for TextField {
                     .focus_bordered(false)
                     .disabled(disabled);
                 let rtl = LayoutDirection::global(cx).is_rtl();
+                let side = own_side(&state, cx);
                 layered(&state, Kind::Line, own, window, cx, |letters| {
                     let mut input = input
                         .bg(gpui::transparent_black())
@@ -668,6 +669,9 @@ impl RenderOnce for TextField {
                         .when_some(letters.and_then(|l| l.text), |input, colour| {
                             input.text_color(colour)
                         });
+                    if letters.is_some() {
+                        input.text_style().text_align.get_or_insert(side);
+                    }
                     let style = input.style().clone();
                     let row = letters.and_then(|l| l.row);
                     let input = on_row(input, &style, Laid::Editor, row);
@@ -707,6 +711,33 @@ impl RenderOnce for TextField {
     }
 }
 
+/// The side the text of the field over `state` stands at: its own
+/// direction's, by the Unicode bidirectional class of its first strong
+/// letter, and where the field is empty its placeholder's; the left where
+/// neither has a strong letter. Qt's line edit takes its direction from its
+/// text, not from the layout, so Latin and figures stay at the left from
+/// right to left too (kde-more.md K246).
+fn own_side(state: &Entity<InputState>, cx: &App) -> gpui::TextAlign {
+    use unicode_bidi::{BidiClass, bidi_class};
+    let state = state.read(cx);
+    let text = state.value();
+    let shown = if text.is_empty() {
+        state.presentation().placeholder().clone()
+    } else {
+        text
+    };
+    let right = shown.chars().find_map(|c| match bidi_class(c) {
+        BidiClass::L => Some(false),
+        BidiClass::R | BidiClass::AL => Some(true),
+        _ => None,
+    });
+    if right == Some(true) {
+        gpui::TextAlign::Right
+    } else {
+        gpui::TextAlign::Left
+    }
+}
+
 /// The number field over `state`, its steps and wheel taken by `spin`
 /// where given ([`TextField::number_field`]), else by gpui-base.
 fn number_field(
@@ -741,6 +772,7 @@ fn number_field(
     });
     let field = state.clone();
     let rtl = LayoutDirection::global(cx).is_rtl();
+    let side = own_side(state, cx);
     if spin.is_some() {
         super::keys::claim(cx);
     }
@@ -758,6 +790,9 @@ fn number_field(
             .when_some(letters.and_then(|l| l.text), |input, colour| {
                 input.text_color(colour)
             });
+        if letters.is_some() {
+            input.text_style().text_align.get_or_insert(side);
+        }
         let style = input.style().clone();
         let row = letters.and_then(|l| l.row);
         let input = on_row(input, &style, Laid::Editor, row);
