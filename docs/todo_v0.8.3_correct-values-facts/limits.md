@@ -336,19 +336,28 @@ Not read from a comment: what of design run 15's Q7 and of K242 `iced_aw`'s cale
 | native-theme-iced README.md, *Limits*, Date, colour and time pickers | `[toolkit]`: `iced_aw`'s calendar has no year field | E | KDE's date picker types the year in a square raised box of three lines a side, 131 x 28 at 10 pt (K241; design run 15, Q7); `iced_aw` 0.14.1's `DatePicker` steps the year with two arrows round a label and takes no style for it, so `calendar.year_popup`, `year_bevel` and `year_field_chars` are not drawn | iced | L | NEW | iced_aw 0.14.1 `src/widget/overlay/date_picker.rs`, `on_event_month_year` (the year's arrows) | closed when the connector draws its own calendar, or upstream gives the year a field |
 | native-theme-iced README.md, *Limits*, Date, colour and time pickers | `[toolkit]`: `iced_aw`'s calendar lays its days itself | E | KDE's chosen and hovered day is a fill 1 inside the cell's top and 2 inside its bottom, the line under the weekday names a pen of 1 from 22.5 to 23.5, the numbers centred in the cell less one, 23 high, and 0.5 left of its middle, at every scale (K242); `iced_aw` 0.14.1 fills each day's whole cell as a pill (radius half its height), draws no line under the names and centres a number in its whole cell | iced | L | NEW | iced_aw 0.14.1 `src/widget/overlay/date_picker.rs`, `day_table` | closed when the connector draws its own calendar, or upstream takes these from a style |
 
+## iced's shadow at a box's edge (2026-12-22)
+
+Not read from a comment: gate 1's item on the edge cover of `e366f77c3`.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| native-theme-iced README.md, *Limits*, Strokes, corners, fills, shadows | An outer shadow under a line of alpha 0.8 or more laid inside the box (`StrokeAlign::Inside`), on an edge off the pixel grid | E | The pixel the edge crosses would need more than an opaque shadow for the fill and the line, laid over it by their own anti-aliasing, to leave the share of the shadow that lies outside the box; it holds an opaque one, up to 15 steps of 255 too light with kde-breeze's dark card shadow. No shipped preset draws such a part | iced | - | NEW | `shadow.rs` `Grid::of` (the edge cover: "no cell is more than opaque"); the edge cover kept by measurement (reviews/iced-44-looks-truth.md); the figures are gate 1's list's, not measured again | - |
+
 ## Counts
 
-The second row of design run 13 is sized by part, so it stands in no size column.
+The second row of design run 13 is sized by part, so it stands in no size column; the row of iced's shadow at a box's
+edge is not sized.
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 136 | 86 | 37 | 35 | 13 |
+| E | 137 | 87 | 37 | 35 | 13 |
 | M | 28 | 21 | 16 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 11 | 7 | 0 | 0 | 0 |
 | D | 10 | 0 | 0 | 0 | 0 |
 | F | 28 | 6 | 0 | 1 | 0 |
-| all | 218 | 120 | 53 | 40 | 14 |
+| all | 219 | 121 | 53 | 40 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
