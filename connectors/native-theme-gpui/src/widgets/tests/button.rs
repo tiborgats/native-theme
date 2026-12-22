@@ -980,13 +980,15 @@ fn a_toolbar_button_keeps_its_margin_round_its_box(cx: &mut TestAppContext) {
 /// bar's line 1); beside a button round the 22 px icon (34) a text button
 /// keeps its height, not stretched, centred in the row with an odd spare
 /// pixel below, and the bar is the row + 12 (46 up to 12 pt, 49 and 50).
-/// The same in logical pixels at scales 1 and 2, but where the spare room
-/// is odd at scale 2: gpui-component's `Toolbar` centres its items
-/// (`items_center`), half the odd pixel above and half below, a limit
-/// (limits.md).
+/// Each item a `ToolbarItem`, the same in logical pixels at scales 1 and 2,
+/// also where the spare room is odd at scale 2 and in a bar whose parent
+/// lies half a logical pixel off the pixel grid: the item's top half the
+/// spare room rounded down to a whole logical pixel, as Qt's
+/// `QWidgetItem::setGeometry`, not gpui-component's centre on the half.
 #[gpui::test]
 fn a_text_tool_button_keeps_its_height_in_a_tool_bar(base: &mut TestAppContext) {
     use super::rounding::baselines::breeze_spaced;
+    use crate::widgets::ToolbarItem;
     use gpui_component::StyledExt as _;
     const HIGH: [(f32, f32); 7] = [
         (9.0, 29.0),
@@ -1000,7 +1002,7 @@ fn a_text_tool_button_keeps_its_height_in_a_tool_bar(base: &mut TestAppContext) 
     let (mut off, mut halves) = (Vec::new(), Vec::new());
     for (points, high) in HIGH {
         let r = breeze_spaced(points, 0);
-        for beside in [false, true] {
+        for (beside, shift) in [(false, 0.0_f32), (true, 0.0), (true, 0.5)] {
             let bar = crate::geometry::toolbar(&r).expect("kde-breeze's tool bar maps");
             let mut app = base.clone();
             let cx = window_with_preset_resolved(
@@ -1009,15 +1011,17 @@ fn a_text_tool_button_keeps_its_height_in_a_tool_bar(base: &mut TestAppContext) 
                 Box::new(move |_, _| {
                     let toolbar = gpui_component::toolbar::Toolbar::new("bar")
                         .refine_style(&bar)
-                        .content(Button::new("save").toolbar().label("Save"))
-                        .content(Button::new("w").toolbar().label("W"));
+                        .content(ToolbarItem::new(
+                            Button::new("save").toolbar().label("Save"),
+                        ))
+                        .content(ToolbarItem::new(Button::new("w").toolbar().label("W")));
                     let toolbar = if beside {
-                        toolbar.content(
+                        toolbar.content(ToolbarItem::new(
                             Button::new("new")
                                 .toolbar()
                                 .icon(gpui_component::IconName::Plus)
                                 .accessibility_label("New"),
-                        )
+                        ))
                     } else {
                         toolbar
                     };
@@ -1025,6 +1029,7 @@ fn a_text_tool_button_keeps_its_height_in_a_tool_bar(base: &mut TestAppContext) 
                         .flex()
                         .flex_col()
                         .items_start()
+                        .pt(px(shift))
                         .child(div().debug_selector(|| "the-bar".to_owned()).child(toolbar))
                         .into_any_element()
                 }),
@@ -1033,7 +1038,7 @@ fn a_text_tool_button_keeps_its_height_in_a_tool_bar(base: &mut TestAppContext) 
             for scale in [1.0_f32, 2.0] {
                 cx.simulate_scale_factor_change(scale);
                 redraw(cx);
-                let at = format!("{points} pt at {scale}, beside an icon: {beside}");
+                let at = format!("{points} pt at {scale}, beside an icon: {beside}, {shift} down");
                 let the_bar = bounds(cx, "the-bar");
                 let top = |b: Bounds<Pixels>| f32::from(b.top() - the_bar.top());
                 let height = f32::from(the_bar.size.height);
@@ -1062,9 +1067,69 @@ fn a_text_tool_button_keeps_its_height_in_a_tool_bar(base: &mut TestAppContext) 
         }
     }
     assert!(off.is_empty(), "{off:#?}");
-    // limits.md: gpui-component's `Toolbar` centres on the half pixel, at
-    // 9 and 11 pt the text buttons and at 13.5 pt the icon button.
-    assert_eq!(halves.len(), 5, "{halves:#?}");
+    assert!(halves.is_empty(), "{halves:#?}");
+}
+
+/// K266 with the items in a `ToolbarGroup` stretched to the row
+/// (`self_stretch`): beside a 22 px icon button outside the group, the
+/// group's text buttons keep their height, their top half the spare room
+/// rounded down to a whole logical pixel, at scales 1 and 2.
+#[gpui::test]
+fn a_stretched_tool_bar_group_places_its_items_as_kde(base: &mut TestAppContext) {
+    use super::rounding::baselines::breeze_spaced;
+    use crate::widgets::ToolbarItem;
+    use gpui_component::StyledExt as _;
+    use gpui_component::toolbar::{Toolbar, ToolbarGroup};
+    let mut off = Vec::new();
+    for (points, high) in [(9.0_f32, 29.0_f32), (10.0, 30.0), (11.0, 33.0)] {
+        let r = breeze_spaced(points, 0);
+        let bar = crate::geometry::toolbar(&r).expect("kde-breeze's tool bar maps");
+        let mut app = base.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(move |_, _| {
+                let group = ToolbarGroup::new("group")
+                    .label("Edit")
+                    .self_stretch()
+                    .content(ToolbarItem::new(
+                        Button::new("save").toolbar().label("Save"),
+                    ))
+                    .content(ToolbarItem::new(Button::new("w").toolbar().label("W")));
+                let toolbar = Toolbar::new("bar")
+                    .refine_style(&bar)
+                    .content(group)
+                    .content(ToolbarItem::new(
+                        Button::new("new")
+                            .toolbar()
+                            .icon(gpui_component::IconName::Plus)
+                            .accessibility_label("New"),
+                    ));
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .child(div().debug_selector(|| "the-bar".to_owned()).child(toolbar))
+                    .into_any_element()
+            }),
+        );
+        for scale in [1.0_f32, 2.0] {
+            cx.simulate_scale_factor_change(scale);
+            redraw(cx);
+            let the_bar = bounds(cx, "the-bar");
+            let want = 6.0 + ((34.0 - high) / 2.0).floor();
+            for name in ["save", "w"] {
+                let b = bounds(cx, name);
+                let got = (f32::from(b.size.height), f32::from(b.top() - the_bar.top()));
+                if got != (high, want) {
+                    off.push(format!(
+                        "{points} pt at {scale}: {name} {got:?} high and down, KDE's ({high}, {want})"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(off.is_empty(), "{off:#?}");
 }
 
 /// K258: a kde-breeze text-only tool button is W + 2s + 12 wide: Qt's

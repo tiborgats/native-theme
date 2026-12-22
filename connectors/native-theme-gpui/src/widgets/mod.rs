@@ -1207,6 +1207,11 @@ pub use button::{
 
 into_element!(Button);
 
+// A tool bar's item in its row (kde-more.md K266).
+mod toolbar_item;
+
+pub use toolbar_item::ToolbarItem;
+
 /// The focus flag a control that has the focus, `by_key` whether it
 /// followed a key press ([`focus_seen`]), adds to the query of its parts: the
 /// one its ring is read at ([`focus_state`]) wherever [`ThemeSource::ring`]
