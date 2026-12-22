@@ -354,10 +354,10 @@ The second row of design run 13 is sized by part, so it stands in no size column
 | E | 134 | 84 | 37 | 35 | 11 |
 | M | 28 | 21 | 16 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 13 | 10 | 0 | 0 | 0 |
+| U | 15 | 12 | 0 | 0 | 0 |
 | D | 11 | 0 | 0 | 0 | 0 |
 | F | 27 | 5 | 0 | 1 | 0 |
-| all | 218 | 120 | 53 | 40 | 12 |
+| all | 220 | 122 | 53 | 40 | 12 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
