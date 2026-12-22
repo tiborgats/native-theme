@@ -1302,7 +1302,16 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   a fallback face (all of its glyphs too, as under a family that is not
   installed) or that runs right to left, in a face the rule
   cannot be followed in (one without `glyf` outlines, a CFF font), and for
-  a glyph the face lacks.
+  a glyph the face lacks. A face with variation axes is measured at the
+  weight cosmic-text shaped it at, its other axes at their defaults: Qt
+  measures the varied outline, which follows from Qt's source and was not
+  measured. cosmic-text shapes each word on its own, so a pair of glyphs
+  the face kerns across a space is not kerned as Qt, which shapes the
+  whole text, kerns it; Noto Sans kerns no character with the space
+  (Noto Sans Regular: each of the 2666 characters it draws left to right
+  with an advance, before and after a space, shaped by harfrust,
+  cosmic-text's shaper), so its texts with spaces come out as Qt's; in a
+  face that does, such a text can be off Qt's by that kerning.
 - **Lines of a paragraph:** what a font asks for between two lines of a
   paragraph (`line_gap`, 0 for Breeze's own fonts unless hinting rounds
   them) a `Tooltip` alone lays. iced's `text` and `text_editor` take one line height, so a text
