@@ -317,23 +317,102 @@ fn two_fields_in_one_parent_open_on_their_own(cx: &mut TestAppContext) {
 }
 
 /// The names' row is filled as the window, the days as a view, and a line of
-/// the view's text colour lies in the row's last pixel row.
+/// the view's text colour lies, at scale 1, in the row's last pixel row,
+/// both a pixel short of the row's right end (K242).
 #[gpui::test]
 fn the_names_row_is_the_windows_over_a_line(cx: &mut TestAppContext) {
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
         let r = preset_resolved(Preset::KdeBreeze, &ctx);
         let (cx, _) = opened(cx, Some(&r), DateLocale::default());
+        cx.simulate_scale_factor_change(1.0);
+        redraw(cx);
         let names = bounds(cx, "native-calendar-names");
         let line = bounds(cx, "native-calendar-line");
         let days = bounds(cx, "native-calendar-days");
         let colour = |c: Option<native_theme::Color>| c.map(crate::hsla);
-        assert_eq!(fill_on(cx, names), colour(r.colors.window.background));
-        assert_eq!(fill_on(cx, line), colour(r.colors.view.foreground));
+        let short = |b: Bounds<Pixels>| {
+            Bounds::new(b.origin, gpui::size(b.size.width - px(1.), b.size.height))
+        };
+        assert_eq!(
+            fill_on(cx, short(names)),
+            colour(r.colors.window.background)
+        );
+        assert_eq!(fill_on(cx, short(line)), colour(r.colors.view.foreground));
         assert_eq!(fill_on(cx, days), colour(r.colors.view.background));
         assert_eq!(line.size.height, px(1.));
         assert_eq!(line.bottom(), names.bottom());
         assert_eq!(line.size.width, names.size.width);
         assert_eq!(days.top(), names.bottom());
+    }
+}
+
+/// K242: the line under the names is a pen of 1 centred one above the
+/// names' row's bottom, on the device rows whose centre lies within it (one
+/// or two above scale 1, by where the row lies); it and the names' ground
+/// end one device pixel before the row's right end; the names and the
+/// numbers are centred, to half a device pixel, in their cell less one at
+/// the right and the bottom.
+#[gpui::test]
+fn the_names_line_and_the_text_follow_kdes_cell_less_one(cx: &mut TestAppContext) {
+    let r = kde();
+    let colour = |c: Option<native_theme::Color>| c.map(crate::hsla);
+    let (line, ground) = (
+        colour(r.colors.view.foreground),
+        colour(r.colors.window.background),
+    );
+    let (cx, _) = opened(cx, Some(&r), DateLocale::default());
+    for scale in [1.0_f32, 1.25, 1.5, 2.0] {
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let names = bounds(cx, "native-calendar-names");
+        let quads = cx.update(|window, _| scene_read::scene_quads(window));
+        let on = |colour: Option<gpui::Hsla>| {
+            let area = names.scale(scale);
+            quads
+                .iter()
+                .filter(|q| q.background.as_solid() == colour && area.contains(&q.bounds.center()))
+                .map(|q| q.bounds)
+                .next_back()
+        };
+        let top = f32::from(names.top());
+        let first = (scale * (top + 22.5) - 0.5).floor() + 1.0;
+        let last = (scale * (top + 23.5) - 0.5).floor();
+        let right = (f32::from(names.right()) * scale).round() - 1.0;
+        let drawn = on(line);
+        assert!(drawn.is_some(), "at {scale}: no line");
+        let Some(drawn) = drawn else { return };
+        assert_eq!(
+            (drawn.top().0, drawn.bottom().0, drawn.right().0.round()),
+            (first, last + 1.0, right),
+            "at {scale}: the line's device rows and its right end"
+        );
+        let filled = on(ground);
+        assert!(
+            filled.is_some_and(|b| b.right().0.round() == right),
+            "at {scale}: the names' ground ends at {filled:?}, not {right}"
+        );
+        for name in ["native-day-2020-12-16", "native-calendar-name-0"] {
+            let cell = bounds(cx, name);
+            let text = bounds(
+                cx,
+                if name.starts_with("native-day") {
+                    "native-day-text-2020-12-16"
+                } else {
+                    "native-calendar-name-text-0"
+                },
+            );
+            let half = 0.5 / scale;
+            let (want_x, want_y) = (
+                f32::from(cell.left()) + (f32::from(cell.size.width) - 1.0) / 2.0,
+                f32::from(cell.top()) + (f32::from(cell.size.height) - 1.0) / 2.0,
+            );
+            assert!(
+                (f32::from(text.center().x) - want_x).abs() <= half
+                    && (f32::from(text.center().y) - want_y).abs() <= half,
+                "at {scale}, {name}: the text's middle {:?}, not ({want_x}, {want_y})",
+                text.center()
+            );
+        }
     }
 }
 

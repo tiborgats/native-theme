@@ -3534,6 +3534,12 @@ pub fn date_field(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
         .config("highlight's inset", match &r.calendar.highlight_margin {
             Some(m) => format!("calendar.highlight_margin, {}px above, {}px right, {}px below, {}px left", px_text(m.top), px_text(m.right), px_text(m.bottom), px_text(m.left)),
             None => "list.highlight's margin: calendar.highlight_margin is not stated".to_owned(),
+        })
+        .config("names' line", "a pen of 1 in colors.view.foreground centred 1 above the names' row's bottom, on the device rows whose centres lie in it, ending a device pixel before the row's right end as the names' ground does; the names and the days centred in their cell less 1 at the right and the bottom, as KDE's date table (native-theme-gpui/widgets/date_field.rs, NAMES_LINE, CELL_LESS)")
+        .config("year's field", match (r.calendar.year_bevel, r.calendar.year_field_chars) {
+            (Some(_), Some(chars)) => format!("calendar.year_popup's box, its padding from the box's edge, calendar.year_bevel's raised frame in its outermost pixels, the entry alone in typography.body and colors.view.foreground, calendar.year_field_chars, {} advances of an x, wide; its top as far below the year button's top as the month's button is high (native-theme-gpui/widgets/date_field.rs, YearBox)", px_text(chars)),
+            (Some(_), None) => "calendar.year_popup's box with calendar.year_bevel's raised frame, the entry as wide as the month's button less the box's padding: calendar.year_field_chars is not stated (native-theme-gpui/widgets/date_field.rs, YearBox)".to_owned(),
+            (None, _) => "the theme's own field in menu.panel's frame under the year's button: calendar.year_bevel is not stated (native-theme-gpui/widgets/date_field.rs, navigation)".to_owned(),
         });
     if r.calendar.holiday.is_some() {
         info

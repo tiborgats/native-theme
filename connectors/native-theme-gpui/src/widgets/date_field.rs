@@ -39,8 +39,33 @@ use crate::{Mapped, Unmapped};
 /// in KDE's date picker (kde-more.md K187).
 const GROUP_GAP: f32 = 6.0;
 
-/// The line under the weekdays' names (kde-more.md K133).
+/// The line under the weekdays' names (kde-more.md K133), a pen centred
+/// this far above the names' row's bottom (K242).
 const NAMES_LINE: f32 = 1.0;
+
+/// KDE's date table centres a cell's text in the cell less this at its
+/// right and its bottom (kde-more.md K242).
+const CELL_LESS: f32 = 1.0;
+
+/// `b` with its right end one device pixel before its own, as the ground
+/// and the line of KDE's weekdays' names end (kde-more.md K242).
+fn short_by_a_device_pixel(b: Bounds<Pixels>, scale: f32) -> Bounds<Pixels> {
+    let left = f32::from(b.left());
+    let right = ((f32::from(b.right()) * scale).round() - 1.0) / scale;
+    Bounds::from_corners(b.origin, gpui::point(px(right.max(left)), b.bottom()))
+}
+
+/// `b`'s rows on the device's whole rows whose centres lie within it, as
+/// Qt's raster draws a pen (kde-more.md K242).
+fn on_device_rows(b: Bounds<Pixels>, scale: f32) -> Bounds<Pixels> {
+    let row = |y: Pixels| (f32::from(y) * scale - 0.5).floor() + 1.0;
+    let top = row(b.top());
+    let bottom = row(b.bottom()).max(top);
+    Bounds::from_corners(
+        gpui::point(b.left(), px(top / scale)),
+        gpui::point(b.right(), px(bottom / scale)),
+    )
+}
 
 /// What a [`DateField`] writes and reads a date by: the application's
 /// language and customs, which a theme does not know.
@@ -728,6 +753,9 @@ struct CalendarLook {
     room: f32,
     /// `calendar.cell_extra_width`.
     wider: f32,
+    /// How much less than its cell, at the right and the bottom, a cell's
+    /// text is centred in.
+    less: f32,
     /// The year's field where the theme states its raised frame; else a
     /// menu's panel round the theme's own field.
     year: Option<YearBox>,
@@ -921,6 +949,7 @@ impl CalendarLook {
             row: r.calendar.cell_min_height.or(row.min_size[1]),
             room: top + bottom,
             wider: r.calendar.cell_extra_width.unwrap_or_default(),
+            less: CELL_LESS,
             year: YearBox::of(r, multiplier)?,
             font,
             title,
@@ -954,6 +983,7 @@ impl CalendarLook {
             row: Some(f32::from(gpui::rems(2.0).to_pixels(window.rem_size()))),
             room: 0.0,
             wider: 0.0,
+            less: 0.0,
             year: None,
             title: font.clone(),
             font,
@@ -1439,42 +1469,72 @@ fn grid(
             .items_center()
             .justify_center()
     };
+    let less = px(look.less);
+    let ground = look.names_ground.map(|fill| {
+        gpui::canvas(
+            |_, _, _| {},
+            move |bounds, (), window, _| {
+                let at = short_by_a_device_pixel(bounds, window.scale_factor());
+                window.paint_quad(gpui::fill(at, fill));
+            },
+        )
+        .absolute()
+        .size_full()
+    });
+    let line = look.line;
     let head = div()
         .debug_selector(|| "native-calendar-names".into())
         .relative()
         .flex()
         .flex_row_dir(cx)
-        .when_some(look.names_ground, |row, fill| row.bg(fill))
-        .children(names.into_iter().map(|(name, free)| {
+        .children(ground)
+        .children(names.into_iter().enumerate().map(|(column, (name, free))| {
             let colour = look.holiday.filter(|_| free).unwrap_or(look.names);
-            cell().child(least()).child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .size_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(
-                        look.font
-                            .text()
-                            .font_weight(bold)
-                            .whitespace_nowrap()
-                            .text_color(colour)
-                            .child(name),
-                    ),
-            )
+            cell()
+                .debug_selector(move || format!("native-calendar-name-{column}"))
+                .child(least())
+                .child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .right(less)
+                        .bottom(less)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(
+                            look.font
+                                .text()
+                                .debug_selector(move || {
+                                    format!("native-calendar-name-text-{column}")
+                                })
+                                .font_weight(bold)
+                                .whitespace_nowrap()
+                                .text_color(colour)
+                                .child(name),
+                        ),
+                )
         }))
         .child(
             div()
                 .debug_selector(|| "native-calendar-line".into())
                 .absolute()
                 .left_0()
-                .bottom_0()
+                .bottom(px(NAMES_LINE / 2.0))
                 .w_full()
                 .h(px(NAMES_LINE))
-                .bg(look.line),
+                .child(
+                    gpui::canvas(
+                        |_, _, _| {},
+                        move |bounds, (), window, _| {
+                            let scale = window.scale_factor();
+                            let at = short_by_a_device_pixel(on_device_rows(bounds, scale), scale);
+                            window.paint_quad(gpui::fill(at, line));
+                        },
+                    )
+                    .size_full(),
+                ),
         );
     let weeks: Vec<_> = days
         .chunks(7)
@@ -1623,14 +1683,25 @@ impl Day {
             })
             .children(highlight)
             .child(
-                look.font
-                    .text()
-                    .relative()
-                    .when(self.today && self.of_month, |text| {
-                        text.font_weight(FontWeight::BOLD)
-                    })
-                    .text_color(self.colour(look))
-                    .child(format!("{}", date.day())),
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right(px(look.less))
+                    .bottom(px(look.less))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        look.font
+                            .text()
+                            .debug_selector(move || format!("native-day-text-{date}"))
+                            .when(self.today && self.of_month, |text| {
+                                text.font_weight(FontWeight::BOLD)
+                            })
+                            .text_color(self.colour(look))
+                            .child(format!("{}", date.day())),
+                    ),
             )
     }
 }
