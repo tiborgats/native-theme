@@ -62,11 +62,11 @@ mod tests;
 use std::fmt;
 use std::time::Duration;
 
-use iced_core::Color as IcedColor;
+use iced_core::{Color as IcedColor, Theme as IcedTheme};
 use native_theme::{
-    Color, DialogButtonOrder, IconSizes, IconStated, InputQuery, Orientation, Paint, PartStated,
-    PartStyle, RequiredValue, ResolvedTheme, StatusKind, Stroke, StyleQuery, TextStated, TextStyle,
-    WidgetState,
+    Color, ComplexStroke, DialogButtonOrder, IconSizes, IconStated, InputQuery, Orientation, Paint,
+    PartStated, PartStyle, RequiredValue, ResolvedTheme, StatusKind, Stroke, StrokeSide,
+    StyleQuery, TextStated, TextStyle, WidgetState,
 };
 
 use crate::extended::OverrideColors;
@@ -410,6 +410,20 @@ pub fn to_theme(r: &ResolvedTheme) -> Mapped<iced_core::theme::Theme> {
         override_colors(r)?,
         r.context.scheme,
     ))
+}
+
+/// The theme `around`, its lines between the cells of iced's own `table` in
+/// `list.grid_color`. iced's `Table` has a `Catalog` and a `Style` but no
+/// setter for either, and draws its lines in the palette's
+/// `background.strong` (iced_widget 0.14.2 `src/table.rs`, `default`): give
+/// this to an `iced_widget::themer` round the table alone, as a cell that
+/// reads that colour takes it too. [`widgets::Table`](crate::widgets::Table)
+/// draws the whole table as the theme states it.
+#[must_use]
+pub fn table_theme(r: &ResolvedTheme, around: &IcedTheme) -> IcedTheme {
+    let mut extended = *around.extended_palette();
+    extended.background.strong.color = to_color(r.list.grid_color);
+    IcedTheme::custom_with_fn(around.to_string(), around.palette(), move |_| extended)
 }
 
 // ---------------------------------------------------------------------------
@@ -931,17 +945,29 @@ pub fn toolbar_border_line_width(r: &ResolvedTheme) -> Mapped<f32> {
 /// side is 0 wide or has no colour. The rule under a toolbar is that line
 /// (spec I2).
 pub(crate) fn bottom_side(stroke: &Stroke) -> Stroke {
+    one_side(stroke, |sides| &sides.bottom)
+}
+
+/// The line on the top edge of `stroke`, as [`bottom_side`] reads the
+/// bottom one: a status bar's.
+#[cfg(feature = "widgets")]
+pub(crate) fn top_side(stroke: &Stroke) -> Stroke {
+    one_side(stroke, |sides| &sides.top)
+}
+
+/// The side `side` picks of `stroke`, as one stroke ([`bottom_side`]).
+fn one_side(stroke: &Stroke, side: impl Fn(&ComplexStroke) -> &StrokeSide) -> Stroke {
     let Stroke::Complex(sides) = stroke else {
         return stroke.clone();
     };
-    let bottom = &sides.bottom;
-    let color = match &bottom.paint {
+    let side = side(sides);
+    let color = match &side.paint {
         Paint::Solid(color) => Some(*color),
         paint => paint.fallback_color(),
     };
     match color {
-        Some(color) if bottom.width > 0.0 => Stroke::Uniform {
-            width: bottom.width,
+        Some(color) if side.width > 0.0 => Stroke::Uniform {
+            width: side.width,
             color,
             align: sides.align,
         },
@@ -1381,8 +1407,16 @@ where
 {
     Ok(crate::switch_from(
         (switch_look(r), switch_slide(r)),
-        styles::toggler_over(r, backdrop)?,
-        styles::toggler_pressed_over(r, backdrop)?,
+        crate::SwitchStyles {
+            own: Box::new(styles::toggler_over(r, backdrop)?),
+            focused: Box::new(styles::toggler_with(
+                r,
+                backdrop,
+                WidgetState::FOCUS_VISIBLE,
+            )?),
+            pointed: Box::new(styles::toggler_with(r, backdrop, WidgetState::HOVER)?),
+            pressed: Box::new(styles::toggler_pressed_over(r, backdrop)?),
+        },
         is_toggled,
         on_toggle,
         switch_rings(r)?,
@@ -1544,11 +1578,11 @@ where
     crate::handle_at::<Renderer>(chevron_size(r))
 }
 
-/// [`crate::IndicatorLook`] of the 0.8.0 model: the selected tab's
+/// The line's look in the 0.8.0 model: the selected tab's
 /// indicator (`tab.indicator(SELECTED)`: its fill, its least height as the
-/// line's thickness) along `tab.indicator_side`, rounded on top as the
-/// selected tab's corners (`tab.tab(SELECTED).corners`) where it runs along
-/// the top, square, iced's own, where the theme states no corners; `None`
+/// line's thickness) along `tab.indicator_side`, rounded on top by its own
+/// corners, else by the selected tab's (`tab.tab(SELECTED).corners`), where
+/// it runs along the top, square where the theme states neither; `None`
 /// where the theme leaves the fill, the thickness or the side unstated, or
 /// states a thickness that is not a positive, finite length. Each part is
 /// asked with `DISABLED` too where not `enabled`.
@@ -1556,22 +1590,29 @@ where
 pub(crate) fn tab_indicator_look(
     r: &ResolvedTheme,
     enabled: bool,
-) -> Mapped<Option<crate::IndicatorLook>> {
+) -> Mapped<Option<crate::tab_indicator::IndicatorLook>> {
+    use crate::tab_indicator::{IndicatorLook, top_corners};
     use iced_core::alignment::Vertical;
     use native_theme::TabIndicatorSide;
 
     let t = &r.tab;
-    let (state, fill_home, corners_home) = if enabled {
+    let (state, fill_home, corner_homes) = if enabled {
         (
             WidgetState::SELECTED,
             "tab.indicator(SELECTED).fill",
-            "tab.tab(SELECTED).corners",
+            [
+                "tab.indicator(SELECTED).corners",
+                "tab.tab(SELECTED).corners",
+            ],
         )
     } else {
         (
             WidgetState::SELECTED | WidgetState::DISABLED,
             "tab.indicator(SELECTED|DISABLED).fill",
-            "tab.tab(SELECTED|DISABLED).corners",
+            [
+                "tab.indicator(SELECTED|DISABLED).corners",
+                "tab.tab(SELECTED|DISABLED).corners",
+            ],
         )
     };
     let indicator = t.indicator(state);
@@ -1586,16 +1627,19 @@ pub(crate) fn tab_indicator_look(
     let (align, radius) = match side {
         TabIndicatorSide::Top => {
             let tab = t.tab(state);
-            let radius = if tab.stated.contains(PartStated::CORNERS) {
-                crate::top_corners(borders::radius(&tab, corners_home)?)
-            } else {
-                iced_core::border::Radius::default()
+            let round = [&indicator, &tab]
+                .into_iter()
+                .zip(corner_homes)
+                .find(|(part, _)| part.stated.contains(PartStated::CORNERS));
+            let radius = match round {
+                Some((part, home)) => top_corners(borders::part_radii(part, home)?),
+                None => iced_core::border::Radius::default(),
             };
             (Vertical::Top, radius)
         }
         TabIndicatorSide::Bottom => (Vertical::Bottom, iced_core::border::Radius::default()),
     };
-    Ok(Some(crate::IndicatorLook {
+    Ok(Some(IndicatorLook {
         color,
         width,
         align,
@@ -1626,7 +1670,7 @@ where
     Message: 'a,
     Renderer: iced_core::Renderer + 'a,
 {
-    Ok(crate::tab_indicator_with(
+    Ok(crate::tab_indicator::tab_indicator_with(
         tab_indicator_look(r, true)?,
         tab,
         active,
@@ -1637,9 +1681,10 @@ where
 /// selected tab's indicator is tall (`tab.indicator(SELECTED).min_size[1]`)
 /// in its fill (`tab.indicator(SELECTED).fill`), as wide as the space it is
 /// given, along the top or the bottom of that space as `tab.indicator_side`
-/// says -- rounded on top as the selected tab's corners are
-/// (`tab.tab(SELECTED).corners`, square where the theme states none), since
-/// Breeze fills its strip from the tab's rounded frame
+/// says -- along the top, the tab's rounded outline cut off at the line's
+/// thickness, the corners its own (`tab.indicator(SELECTED).corners`), else
+/// the selected tab's (`tab.tab(SELECTED).corners`), square where the theme
+/// states neither, since Breeze fills its strip from the tab's rounded frame
 /// (docs/platform-facts.md §2.11). `None` where the theme leaves the fill,
 /// the thickness or the side unstated, or states a thickness that is not a
 /// positive, finite length. Lay it over a tab as [`tab_indicator`] does, or
@@ -1659,7 +1704,7 @@ where
     Message: 'a,
     Renderer: iced_core::Renderer + 'a,
 {
-    Ok(tab_indicator_look(r, true)?.map(crate::indicator_line))
+    Ok(tab_indicator_look(r, true)?.map(crate::tab_indicator::indicator_line))
 }
 
 /// The flares [`tab_flares`] draws: the outward radius

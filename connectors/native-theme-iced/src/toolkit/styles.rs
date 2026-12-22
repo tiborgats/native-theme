@@ -1684,6 +1684,28 @@ pub(crate) fn radio_from(
     }
 }
 
+/// The outlines of a switch's part, off and on in each status, as stated
+/// (width, stroke), where the theme states both.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SwitchEdges {
+    pub rest: [Option<(f32, Line)>; 2],
+    pub hovered: [Option<(f32, Line)>; 2],
+    pub disabled: [Option<(f32, Line)>; 2],
+}
+
+impl SwitchEdges {
+    /// The outline in `status`.
+    fn at(&self, status: iced_widget::toggler::Status) -> Option<(f32, Line)> {
+        use iced_widget::toggler::Status;
+        let ([off, on], is_toggled) = match status {
+            Status::Active { is_toggled } => (self.rest, is_toggled),
+            Status::Hovered { is_toggled } => (self.hovered, is_toggled),
+            Status::Disabled { is_toggled } => (self.disabled, is_toggled),
+        };
+        if is_toggled { on } else { off }
+    }
+}
+
 /// What the switch style reads from the theme, `None` where unstated.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SwitchSource {
@@ -1711,18 +1733,8 @@ pub(crate) struct SwitchSource {
     /// The thumb of a disabled switch, on and off.
     pub disabled_thumb_color: Option<Color>,
     pub disabled_unchecked_thumb_color: Option<Color>,
-    /// The track's outline on and off, as stated (width, stroke), where the
-    /// theme states both.
-    pub checked_track_border: Option<(f32, Line)>,
-    pub unchecked_track_border: Option<(f32, Line)>,
-    /// The disabled track's outline, where stated; `None` keeps the one at
-    /// rest.
-    pub disabled_checked_track_border: Option<(f32, Line)>,
-    pub disabled_unchecked_track_border: Option<(f32, Line)>,
-    /// The thumb's outline on and off, as stated (width, stroke), where the
-    /// theme states both.
-    pub thumb_border: Option<(f32, Line)>,
-    pub unchecked_thumb_border: Option<(f32, Line)>,
+    pub track_borders: SwitchEdges,
+    pub thumb_borders: SwitchEdges,
     pub track_radius: Option<f32>,
     pub track_height: Option<f32>,
     pub thumb_diameter: Option<f32>,
@@ -1780,16 +1792,10 @@ pub(crate) fn toggler_from(
     let over = |edge: Option<(f32, Line)>, fill: Color| {
         edge.map(|(width, line)| (line.width(width), line.drawn.then(|| line.over(fill))))
     };
-    let rest_edge_on = s.checked_track_border;
-    let rest_edge_off = s.unchecked_track_border;
-    let disabled_edge_on = s.disabled_checked_track_border;
-    let disabled_edge_off = s.disabled_unchecked_track_border;
-    let disabled_edge =
-        move |edge: Option<(f32, Line)>, rest: Option<(f32, Line)>, track: Color| {
-            over(edge.or(rest), track).map(|(width, edge)| (width, edge.map(|e| fade(ground, e))))
-        };
-    let thumb_edge_on = s.thumb_border;
-    let thumb_edge_off = s.unchecked_thumb_border;
+    let (track_edges, thumb_edges) = (s.track_borders, s.thumb_borders);
+    let disabled_edge = move |edge: Option<(f32, Line)>, track: Color| {
+        over(edge, track).map(|(width, edge)| (width, edge.map(|e| fade(ground, e))))
+    };
     let disabled_thumb_edge = move |edge: Option<(f32, Line)>, track: Color, thumb: Color| {
         over(edge, thumb)
             .map(|(width, edge)| (width, edge.map(|e| fade(composite_over(track, ground), e))))
@@ -1824,14 +1830,15 @@ pub(crate) fn toggler_from(
         // iced's own at rest (spec §10, rule 0).
         let own = iced_widget::toggler::default(theme, Status::Active { is_toggled });
         let (own_track, own_thumb) = (painted(Some(own.background)), painted(Some(own.foreground)));
-        let (track, knob, rest_edge, thumb_edge) = if is_toggled {
-            (checked, thumb, rest_edge_on, thumb_edge_on)
+        let (track, knob) = if is_toggled {
+            (checked, thumb)
         } else {
-            (unchecked, unchecked_thumb, rest_edge_off, thumb_edge_off)
+            (unchecked, unchecked_thumb)
         };
+        let (track_edge, thumb_edge) = (track_edges.at(status), thumb_edges.at(status));
         let (track, knob) = (track.unwrap_or(own_track), knob.unwrap_or(own_thumb));
         let (background, foreground, track_edge, thumb_edge) = match status {
-            Status::Active { .. } => (track, knob, over(rest_edge, track), over(thumb_edge, knob)),
+            Status::Active { .. } => (track, knob, over(track_edge, track), over(thumb_edge, knob)),
             // The track and the thumb the theme states nothing for under the
             // pointer are as [`in_state`] gives them against iced's own.
             Status::Hovered { .. } => {
@@ -1850,26 +1857,22 @@ pub(crate) fn toggler_from(
                 (
                     background,
                     foreground,
-                    over(rest_edge, background),
+                    over(track_edge, background),
                     over(thumb_edge, foreground),
                 )
             }
             Status::Disabled { .. } => {
-                let (fill, thumb_fill, edge) = if is_toggled {
-                    (disabled_checked, disabled_thumb, disabled_edge_on)
+                let (fill, thumb_fill) = if is_toggled {
+                    (disabled_checked, disabled_thumb)
                 } else {
-                    (
-                        disabled_unchecked,
-                        disabled_unchecked_thumb,
-                        disabled_edge_off,
-                    )
+                    (disabled_unchecked, disabled_unchecked_thumb)
                 };
                 let (fill, thumb_fill) = (fill.unwrap_or(track), thumb_fill.unwrap_or(knob));
                 let (background, foreground) = disabled_as_one(fill, thumb_fill);
                 (
                     background,
                     foreground,
-                    disabled_edge(edge, rest_edge, fill),
+                    disabled_edge(track_edge, fill),
                     disabled_thumb_edge(thumb_edge, fill, thumb_fill),
                 )
             }

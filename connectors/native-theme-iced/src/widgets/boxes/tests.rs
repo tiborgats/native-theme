@@ -34,8 +34,68 @@ fn a_status_bar_draws_one_line() -> TestResult {
     Ok(())
 }
 
+/// A bar's edge is its one line, as the theme states it or of the frame it
+/// states: the tool bar's lowest row and the status bar's first, whole from
+/// side to side, none at the sides or the opposite edge, and the content
+/// beside it, so kde-breeze's tool bar of 34 px buttons is 46 high (B21)
+/// and its status bar one pixel higher than its padding and content (B19).
+#[test]
+fn a_bar_draws_its_one_edge_beside_its_content() -> TestResult {
+    let content = || -> El<'static> {
+        Space::new()
+            .width(Length::Fixed(100.0))
+            .height(Length::Fixed(34.0))
+            .into()
+    };
+    for preset in [Preset::KdeBreeze, Preset::Adwaita, Preset::Windows11] {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = Model::preset(preset).resolve(&context);
+            let tool = with_edge(&r.toolbar.bar(WidgetState::NONE), Edge::Bottom).1;
+            let status = with_edge(&r.status_bar.bar, Edge::Top).1;
+            let bars: [(El<'_>, bool, f32); 2] = [
+                (tool_bar(&r, content())?, true, tool),
+                (status_bar(&r, content())?, false, status),
+            ];
+            for (bar, below, width) in bars {
+                let mut window = Window::new(bar, Size::new(140.0, 80.0))?;
+                let size = Layout::new(&window.node).bounds().size();
+                let (right, last) = (size.width as u32 - 1, size.height as u32 - 1);
+                if preset == Preset::KdeBreeze {
+                    let high = if below { 45 } else { 1 + 3 + 34 + 2 - 1 };
+                    assert_eq!((last, width), (high, 1.0), "below: {below}");
+                }
+                let shot = window.shot(1.0);
+                let pixel = |x, y| window.pixel(&shot, 1.0, x, y);
+                let (line, other) = if below { (last, 0) } else { (0, last) };
+                let (drawn, fill) = (pixel(50, line), pixel(50, 20));
+                assert_eq!(
+                    drawn == fill,
+                    width == 0.0,
+                    "{preset:?}, below: {below}: a line {width} high"
+                );
+                for (x, y, want) in [
+                    (0, line, drawn),
+                    (right, line, drawn),
+                    (0, 20, fill),
+                    (right, 20, fill),
+                    (50, other, fill),
+                    (0, other, fill),
+                ] {
+                    assert_eq!(
+                        pixel(x, y),
+                        want,
+                        "{preset:?}, below: {below}: pixel {x}, {y}"
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Each box maps under every bundled preset in both schemes, and lays its
-/// content out inside the part's padding inside its stroke.
+/// content out inside the part's padding inside its stroke, a bar's inside
+/// its one line.
 #[test]
 fn each_box_maps_and_pads_its_content() -> TestResult {
     type BoxFn = fn(&ResolvedTheme, El<'static>) -> Mapped<El<'static>>;
@@ -73,7 +133,23 @@ fn each_box_maps_and_pads_its_content() -> TestResult {
                     .into();
                 let built = make(&r, content).map_err(|e| format!("{preset:?} {name}: {e}"))?;
                 let window = Window::new(built, Size::new(400.0, 400.0))?;
-                let p = padding_inside(&part(&r), Padding::ZERO);
+                let edge = match name {
+                    "status_bar" => Some(Edge::Top),
+                    "tool_bar" => Some(Edge::Bottom),
+                    _ => None,
+                };
+                let p = match edge {
+                    Some(edge) => {
+                        let (bar, line) = with_edge(&part(&r), edge);
+                        let mut p = padding_inside(&bar, Padding::ZERO);
+                        match edge {
+                            Edge::Top => p.top += line,
+                            Edge::Bottom => p.bottom += line,
+                        }
+                        p
+                    }
+                    None => padding_inside(&part(&r), Padding::ZERO),
+                };
                 let size = Layout::new(&window.node).bounds().size();
                 let want = Size::new(40.0 + p.left + p.right, 20.0 + p.top + p.bottom);
                 assert_eq!(size, want, "{preset:?} {name}");

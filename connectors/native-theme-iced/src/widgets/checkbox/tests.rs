@@ -797,6 +797,92 @@ fn switch_takes_focus_and_ring() -> TestResult {
     Ok(())
 }
 
+/// The lines of a switch's thumb and of its track, off and on, are those
+/// the theme states for its state: at rest, under the pointer, with the
+/// keyboard's focus and disabled, under the pointer too (kde.md D39, D40,
+/// kde-more.md K223).
+#[test]
+fn a_switch_s_lines_follow_its_state() -> TestResult {
+    let r = kde();
+    let look = crate::mapping::switch_look(&r);
+    let none = mouse::Cursor::Unavailable;
+    let line = |part: &native_theme::PartStyle| match &part.stroke {
+        native_theme::Stroke::Uniform { color, .. } => Ok(to_color(*color)),
+        other => Err(format!("{other:?}")),
+    };
+    let mut wrong = Vec::new();
+    for (state, pointed, focused) in [
+        (WidgetState::NONE, false, false),
+        (WidgetState::HOVER, true, false),
+        (WidgetState::FOCUS_VISIBLE, false, true),
+        (WidgetState::DISABLED, false, false),
+        (WidgetState::DISABLED | WidgetState::HOVER, true, false),
+    ] {
+        for on in [false, true] {
+            let enabled = !state.contains(WidgetState::DISABLED);
+            let mut window = Window::new(
+                framed(crate::switch::<(), iced::Renderer>(
+                    &r,
+                    on,
+                    enabled.then_some(()),
+                )?),
+                SIZE,
+            )?;
+            let b = bounds(&window).ok_or("no switch")?;
+            if focused {
+                let _ = window.event(key_press(key::Named::Tab, false), none);
+                window.operate_chained(focusable::focus_next());
+            }
+            if pointed {
+                let _ = window.event(
+                    Event::Mouse(mouse::Event::CursorMoved {
+                        position: b.center(),
+                    }),
+                    mouse::Cursor::Available(b.center()),
+                );
+            }
+            // At scale 4 the round thumb's line has a whole pixel at its top.
+            let over = if pointed {
+                mouse::Cursor::Available(b.center())
+            } else {
+                none
+            };
+            let shot = window.shot_under(4.0, over);
+            let diameter = if on {
+                look.thumb_diameter
+            } else {
+                look.unchecked_thumb_diameter
+            };
+            let (track, thumb) = crate::switch_parts(b, look.track_height, diameter, on);
+            let own = if on {
+                state | WidgetState::CHECKED
+            } else {
+                state
+            };
+            // The track's top row between its far end and the thumb.
+            let free = if on {
+                f32::midpoint(track.x, thumb.x)
+            } else {
+                f32::midpoint(thumb.x + thumb.width, track.x + track.width)
+            };
+            for (part, color, x, y) in [
+                ("thumb", r.switch.thumb(own), thumb.center_x(), thumb.y),
+                ("track", r.switch.track(own), free, track.y),
+            ] {
+                let found = window.pixel(&shot, 4.0, (x * 4.0) as u32, (y * 4.0) as u32 + 2);
+                if !near(found, line(&color)?) {
+                    wrong.push(format!(
+                        "{part} {own:?}: {found:?}, not {:?}",
+                        line(&color)?
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
 /// While Space holds a focused switch, the pointer away, its track shows
 /// `switch.track(PRESSED)`'s look from the first frame (a red fill patched
 /// on kde-breeze, whose own pressed track is its track at rest); the
@@ -933,6 +1019,37 @@ fn the_container_is_the_labels_line_and_its_padding() -> TestResult {
     let window = Window::new(bare, SIZE)?;
     let whole = bounds(&window).ok_or("no control")?;
     assert_eq!(whole.size(), Size::new(20.0, 20.0));
+    Ok(())
+}
+
+/// From right to left, beside a label of a fractional width and with no
+/// window scale stated, the indicator starts on a whole pixel of the
+/// control, its padding or less than a pixel more from the right edge.
+#[test]
+fn from_right_to_left_the_indicator_is_on_a_whole_pixel() -> TestResult {
+    let rtl = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(native_theme::Direction::Rtl));
+    for which in [Control::Checkbox, Control::Radio] {
+        let label = iced_widget::text("Label")
+            .size(14.0)
+            .line_height(Pixels(18.0));
+        let element: El<'static> = match which {
+            Control::Checkbox => {
+                framed(Checkbox::new(&rtl, label, Checked::Off)?.on_toggle_maybe(Some(|_| ())))
+            }
+            Control::Radio => framed(Radio::new(&rtl, label, false)?.on_press_maybe(Some(()))),
+        };
+        let window = Window::new(element, SIZE)?;
+        let (whole, indicator, label) = placed(&window).ok_or("no control")?;
+        assert_ne!(label.width.fract(), 0.0, "{which:?}: a whole label");
+        assert_eq!(
+            (indicator.x - whole.x).fract(),
+            0.0,
+            "{which:?}: {indicator:?}"
+        );
+        let room = whole.x + whole.width - indicator.x - indicator.width;
+        assert!((2.0..3.0).contains(&room), "{which:?}: {room}");
+    }
     Ok(())
 }
 

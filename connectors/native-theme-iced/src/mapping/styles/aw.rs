@@ -258,9 +258,11 @@ pub(crate) fn menu_source(r: &ResolvedTheme) -> Mapped<MenuSource> {
 /// layering happens by itself.
 ///
 /// The strip is `tab.bar(NONE)`'s fill, and `tab.tab(SELECTED)`'s stroke
-/// outlines the `Active` label, its corner radius rounding that label's top
-/// corners, the bottom ones square (spec §5, `tab.border`: the selected
-/// tab's stroke and corners). That is the platforms' own
+/// outlines the `Active` label, the radius of its top left corner rounding
+/// that label's top corners, the bottom ones square (spec §5, `tab.border`:
+/// the selected tab's stroke and corners). `iced_aw` draws one border all
+/// round, so a stroke on three sides (kde-breeze's, open to the page) is
+/// drawn as none, which [`crate::widgets::TabBar`] draws. That is the platforms' own
 /// (`docs/platform-facts.md` §2.11): Breeze strokes the selected tab only,
 /// rounding its top corners, and draws an unselected one with no pen; WinUI's
 /// selected tab has a top-only radius and an unselected one a transparent
@@ -335,7 +337,11 @@ pub(super) fn tab_bar_source(r: &ResolvedTheme) -> Mapped<TabBarSource> {
         hover_label: state_text_color(&t.label(WidgetState::HOVER), "tab.label(HOVER).color")?,
         line,
         width,
-        radius: radius_or_iced(&selected, "tab.tab(SELECTED).corners")?,
+        radius: if selected.stated.contains(PartStated::CORNERS) {
+            Some(part_radii(&selected, "tab.tab(SELECTED).corners")?.top_left)
+        } else {
+            None
+        },
     })
 }
 

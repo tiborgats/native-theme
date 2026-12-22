@@ -80,8 +80,8 @@ use super::{
 use crate::toolkit::styles::{
     self as old, ButtonSource, CheckFills, CheckboxSource, CheckedBorders, CheckedStates,
     ExpanderSource, InputSource, Layer, Line, LinkSource, MenuSource, Outline, PartOutline,
-    PickListSource, ScrollbarSource, SegmentedSource, SliderSource, StateLine, SwitchSource,
-    ToolbarButtonSource, ToolbarLabels, ToolbarOutline,
+    PickListSource, ScrollbarSource, SegmentedSource, SliderSource, StateLine, SwitchEdges,
+    SwitchSource, ToolbarButtonSource, ToolbarLabels, ToolbarOutline,
 };
 pub use crate::toolkit::styles::{SegmentPosition, composite_over};
 
@@ -1489,8 +1489,15 @@ fn radius_or_iced(part: &PartStyle, home: &'static str) -> Mapped<Option<f32>> {
     }
 }
 
-/// [`SwitchSource`] of the 0.8.0 model.
+/// [`switch_source_with`] of no further state.
 fn switch_source(r: &ResolvedTheme) -> Mapped<SwitchSource> {
+    switch_source_with(r, WidgetState::NONE)
+}
+
+/// [`SwitchSource`] of the 0.8.0 model, the lines of each status those the
+/// theme states for it together with `also`: the keyboard's focus, or the
+/// pointer on a disabled switch.
+fn switch_source_with(r: &ResolvedTheme, also: WidgetState) -> Mapped<SwitchSource> {
     let s = &r.switch;
     let off = s.track(WidgetState::NONE);
     let on = s.track(WidgetState::CHECKED);
@@ -1501,8 +1508,9 @@ fn switch_source(r: &ResolvedTheme) -> Mapped<SwitchSource> {
     let [unchecked_thumb_diameter, _] = thumb_off.min_size;
     let hover = WidgetState::HOVER;
     let hover_on = asking(hover | WidgetState::CHECKED, hover);
+    let checked = WidgetState::CHECKED;
     let disabled = WidgetState::DISABLED;
-    let disabled_on = asking(disabled | WidgetState::CHECKED, disabled);
+    let disabled_on = asking(disabled | checked, disabled);
     Ok(SwitchSource {
         disabled_opacity: s.disabled_opacity,
         checked_background: fill_of(&on, "switch.track(CHECKED).fill")?,
@@ -1544,25 +1552,46 @@ fn switch_source(r: &ResolvedTheme) -> Mapped<SwitchSource> {
             &s.thumb(disabled),
             "switch.thumb(DISABLED).fill",
         )?,
-        checked_track_border: edge(&on, "switch.track(CHECKED).stroke")?,
-        unchecked_track_border: edge(&off, "switch.track(NONE).stroke")?,
-        disabled_checked_track_border: flagged(
-            &s.track(disabled),
-            &s.track(disabled_on),
-            PartStated::STROKE,
-            |p| edge(p, "switch.track(DISABLED|CHECKED).stroke"),
-        )?
-        .flatten(),
-        disabled_unchecked_track_border: {
-            let track = s.track(disabled);
-            if track.from_state.contains(PartStated::STROKE) {
-                edge(&track, "switch.track(DISABLED).stroke")?
-            } else {
-                None
-            }
+        track_borders: SwitchEdges {
+            rest: [
+                edge(&s.track(also), "switch.track(NONE).stroke")?,
+                edge(&s.track(also | checked), "switch.track(CHECKED).stroke")?,
+            ],
+            hovered: [
+                edge(&s.track(also | hover), "switch.track(HOVER).stroke")?,
+                edge(
+                    &s.track(also | hover | checked),
+                    "switch.track(HOVER|CHECKED).stroke",
+                )?,
+            ],
+            disabled: [
+                edge(&s.track(also | disabled), "switch.track(DISABLED).stroke")?,
+                edge(
+                    &s.track(also | disabled | checked),
+                    "switch.track(DISABLED|CHECKED).stroke",
+                )?,
+            ],
         },
-        thumb_border: edge(&thumb_on, "switch.thumb(CHECKED).stroke")?,
-        unchecked_thumb_border: edge(&thumb_off, "switch.thumb(NONE).stroke")?,
+        thumb_borders: SwitchEdges {
+            rest: [
+                edge(&s.thumb(also), "switch.thumb(NONE).stroke")?,
+                edge(&s.thumb(also | checked), "switch.thumb(CHECKED).stroke")?,
+            ],
+            hovered: [
+                edge(&s.thumb(also | hover), "switch.thumb(HOVER).stroke")?,
+                edge(
+                    &s.thumb(also | hover | checked),
+                    "switch.thumb(HOVER|CHECKED).stroke",
+                )?,
+            ],
+            disabled: [
+                edge(&s.thumb(also | disabled), "switch.thumb(DISABLED).stroke")?,
+                edge(
+                    &s.thumb(also | disabled | checked),
+                    "switch.thumb(DISABLED|CHECKED).stroke",
+                )?,
+            ],
+        },
         track_radius: radius_or_iced(&off, "switch.track(NONE).corners")?,
         track_height,
         thumb_diameter,
@@ -1641,11 +1670,30 @@ pub fn toggler_over(
     Ok(old::toggler_from(&switch_source(r)?, backdrop))
 }
 
+/// [`toggler_over`] of a switch that is also in the states `also`, its
+/// track's and its thumb's lines theirs: `FOCUS_VISIBLE` while it shows the
+/// keyboard's focus, `HOVER` while it is disabled under the pointer, which
+/// iced's status does not tell.
+///
+/// # Errors
+///
+/// As [`toggler_over`].
+pub(crate) fn toggler_with(
+    r: &ResolvedTheme,
+    backdrop: iced_core::Color,
+    also: WidgetState,
+) -> Mapped<
+    impl Fn(&Theme, iced_widget::toggler::Status) -> iced_widget::toggler::Style + Clone + use<>,
+> {
+    Ok(old::toggler_from(&switch_source_with(r, also)?, backdrop))
+}
+
 /// [`toggler_over`]'s look of a switch Space holds pressed with the pointer
 /// away, on and off (the `bool`): the track as `switch.track(PRESSED)`
 /// states it, without `HOVER` (Breeze draws a hover look only for the
-/// pointer, all-lanes item 8a); the look at rest where the theme states
-/// nothing for a pressed track.
+/// pointer, all-lanes item 8a), its lines and the thumb's as they are
+/// pressed with the keyboard's focus; the look at rest where the theme
+/// states nothing for a pressed track.
 ///
 /// # Errors
 ///
@@ -1658,7 +1706,9 @@ pub(crate) fn toggler_pressed_over(
     let s = &r.switch;
     let pressed = WidgetState::PRESSED;
     let pressed_on = asking(pressed | WidgetState::CHECKED, pressed);
-    let mut source = switch_source(r)?;
+    let mut source = switch_source_with(r, pressed | WidgetState::FOCUS_VISIBLE)?;
+    source.track_borders.hovered = source.track_borders.rest;
+    source.thumb_borders.hovered = source.thumb_borders.rest;
     source.hovered_checked_background = flagged(
         &s.track(pressed),
         &s.track(pressed_on),

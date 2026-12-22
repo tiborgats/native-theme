@@ -229,7 +229,7 @@ pub(crate) struct BarLook {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ScrollLook {
     /// The vertical bar's look and the horizontal one's.
-    pub(crate) bars: [BarLook; 2],
+    pub(crate) bars: Box<[BarLook; 2]>,
     /// The handle's least length along the bar.
     pub(crate) min_thumb_length: f32,
     /// Whether the bars float over the content.
@@ -375,7 +375,7 @@ fn scroll_look_with(
         } else {
             [0.0; 2]
         };
-        let fades = match other.map(|look| &look.bars) {
+        let fades = match other.map(|look| &*look.bars) {
             Some([of, _]) if vertical => of.fades.clone(),
             Some([_, of]) => of.fades.clone(),
             None => FadedPart::of(
@@ -404,7 +404,7 @@ fn scroll_look_with(
         return Err(Unmapped("scrollbar.min_thumb_length"));
     }
     Ok(ScrollLook {
-        bars: [bar(Orientation::Vertical)?, bar(Orientation::Horizontal)?],
+        bars: Box::new([bar(Orientation::Vertical)?, bar(Orientation::Horizontal)?]),
         min_thumb_length: s.min_thumb_length,
         overlay: s.overlay_mode,
         rtl: r.context.direction == Direction::Rtl,
@@ -806,7 +806,7 @@ where
     /// content of `content`'s size at `offset`: a bar for each way the area
     /// scrolls and the content is larger than the view.
     fn bars(&self, area: Rectangle, view: Rectangle, content: Size, offset: Vector) -> Bars {
-        let [v_look, h_look] = &self.look.bars;
+        let [v_look, h_look] = &*self.look.bars;
         let v = self.direction.vertical() && content.height > view.height;
         let h = self.direction.horizontal() && content.width > view.width;
         let gv = if v { v_look.groove } else { 0.0 };
@@ -1025,7 +1025,7 @@ where
         );
         let mut room = Size::ZERO;
         if !self.look.overlay {
-            let [v_look, h_look] = &self.look.bars;
+            let [v_look, h_look] = &*self.look.bars;
             for _ in 0..3 {
                 let (v, h) = overflow(&inner);
                 let want = Size::new(
@@ -1325,7 +1325,7 @@ where
             return;
         };
         let look = self.look_now();
-        let [v_look, _] = &look.bars;
+        let [v_look, _] = &*look.bars;
         let part = |renderer: &mut Renderer, bounds: Rectangle, look: &Look| match &self.framed {
             Some((frame, radius)) => paint_inside(renderer, bounds, frame.get(), *radius, look),
             None => paint_part(renderer, bounds, look),
@@ -1333,7 +1333,7 @@ where
         let paint = |renderer: &mut Renderer| {
             for (((bar, bar_look), at), fades) in [bars.vertical, bars.horizontal]
                 .into_iter()
-                .zip(&look.bars)
+                .zip(look.bars.iter())
                 .zip(pointer)
                 .zip(&state.fades)
             {

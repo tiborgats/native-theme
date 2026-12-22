@@ -3309,8 +3309,7 @@ moves = [
 [homes."switch.thumb(NONE).stroke.color"]
 leaves = ["switch.thumb_border_color"]
 moves = [
-  { row = "crate::switch (pressed by a key).foreground_border_color", statuses = ["false"] },
-  { row = "styles::toggler.foreground_border_color", statuses = ["Active { is_toggled: false }", "Disabled { is_toggled: false }", "Hovered { is_toggled: false }"] },
+  { row = "styles::toggler.foreground_border_color", statuses = ["Active { is_toggled: false }"] },
 ]
 
 [homes."switch.track(CHECKED).fill"]
@@ -3375,9 +3374,7 @@ moves = [
 [homes."switch.track(NONE).stroke.color"]
 leaves = ["switch.unchecked_track_border_color"]
 moves = [
-  { row = "crate::switch (pressed by a key).background_border_color", statuses = ["false"] },
-  { row = "styles::toggler.background_border_color", statuses = ["Active { is_toggled: false }", "Hovered { is_toggled: false }"] },
-  { row = "styles::toggler.background_border_color", statuses = ["Disabled { is_toggled: false }"], except = ["kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
+  { row = "styles::toggler.background_border_color", statuses = ["Active { is_toggled: false }"] },
 ]
 
 [homes."tab.bar(NONE).fill"]
@@ -3470,6 +3467,7 @@ moves = [
   { row = "crate::tab_flares (fill)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "crate::widgets::TabBar (disabled)" },
   { row = "crate::widgets::TabBar (flares)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::TabBar (padding, least size, gap, flare room)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "crate::widgets::TabBar (selected, hovered)" },
   { row = "crate::widgets::TabBar (selected, hovered, focused by key)" },
   { row = "crate::widgets::TabBar (selected, hovered, focused)" },
@@ -3872,13 +3870,13 @@ homes = ["colors.selection.background"]
 homes = ["switch.track(CHECKED).fill"]
 
 [rows."crate::switch (pressed by a key).background_border_color"]
-homes = ["switch.track(CHECKED).stroke.color", "switch.track(NONE).stroke.color"]
+homes = ["switch.track(CHECKED).stroke.color"]
 
 [rows."crate::switch (pressed by a key).foreground"]
 homes = ["colors.accent.foreground", "colors.view.background", "switch.thumb(HOVER).fill", "switch.thumb(HOVER|CHECKED).fill", "switch.thumb(NONE).fill"]
 
 [rows."crate::switch (pressed by a key).foreground_border_color"]
-homes = ["switch.thumb(CHECKED).stroke.color", "switch.thumb(NONE).stroke.color"]
+homes = ["switch.thumb(CHECKED).stroke.color"]
 
 [rows."crate::switch (ring)"]
 homes = ["focus_ring.stroke.color"]
@@ -4821,6 +4819,9 @@ homes = ["focus_ring.stroke.color"]
 
 [rows."crate::widgets::TabBar (indicator)"]
 homes = ["tab.indicator(SELECTED).fill"]
+
+[rows."crate::widgets::TabBar (padding, least size, gap, flare room)"]
+homes = ["tab.tab(SELECTED).fill"]
 
 [rows."crate::widgets::TabBar (selected, hovered)"]
 homes = ["tab.label(HOVER).color", "tab.label(SELECTED).color", "tab.tab(HOVER).fill", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]

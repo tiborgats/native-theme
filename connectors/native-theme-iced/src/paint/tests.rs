@@ -1186,6 +1186,66 @@ fn a_look_fades_as_one_at_every_alignment() -> Mapped<()> {
     Ok(())
 }
 
+/// A line on three sides that runs round two corners, as a selected tab's,
+/// drawn at half its opacity shows its inside as the fill at half over the
+/// ground: the line's colour does not show through it (light kde-breeze's
+/// tab line and fill).
+#[test]
+fn a_line_round_its_corners_fades_with_no_line_under_the_fill() -> Mapped<()> {
+    let (line, fill) = (
+        Color::from_rgb8(0xc6, 0xc8, 0xc9),
+        Color::from_rgb8(0xef, 0xf0, 0xf1),
+    );
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(ModelColor::new(fill.r, fill.g, fill.b, 1.0));
+    part.stated = PartStated::FILL;
+    let mut look = Look::of(&part, "test", None)?;
+    look.radii = [5.0, 5.0, 0.0, 0.0];
+    look.line = Some(Lines::Sides {
+        widths: [1.0, 1.0, 0.0, 1.0],
+        colors: [Some(line), Some(line), None, Some(line)],
+        align: LineAlign::Inside,
+    });
+    let bounds = Rectangle::new(Point::new(10.0, 10.0), Size::new(60.0, 30.0));
+    let mut renderer = renderer();
+    renderer.reset(Rectangle::with_size(Size::new(80.0, 50.0)));
+    crate::opacity::with_opacity(0.5, || paint_part(&mut renderer, bounds, &look));
+    let rgba = renderer.screenshot(Size::new(80, 50), 1.0, Color::WHITE);
+    let want = [fill.r, fill.g, fill.b].map(|c| 255.0 * (1.0 + c) / 2.0);
+    let mut wrong = Vec::new();
+    // Inside the line, and in the round corners inside its curve.
+    let inside = (12..68).flat_map(|x| (12..38).map(move |y| (x, y)));
+    let corners = [(12, 13), (13, 12), (67, 12), (66, 13)];
+    for (x, y) in inside.chain(corners) {
+        let pixel = rgba.get((y * 80 + x) * 4..(y * 80 + x) * 4 + 3);
+        let off = pixel.is_none_or(|pixel| {
+            pixel
+                .iter()
+                .zip(want)
+                .any(|(got, want)| (f32::from(*got) - want).abs() > 1.0)
+        });
+        if off {
+            wrong.push(((x, y), pixel.map(<[u8]>::to_vec)));
+        }
+    }
+    assert!(wrong.is_empty(), "not {want:?}: {wrong:?}");
+    // The line at half over the ground; tiny-skia strokes a quad's border
+    // over its whole fill, which leaves it 4 steps darker (222.5 for 226.5),
+    // and a step more as it is stored.
+    let lined = [line.r, line.g, line.b].map(|c| 255.0 * (1.0 + c) / 2.0);
+    for (x, y) in [(10, 20), (69, 20), (40, 10)] {
+        let pixel = rgba.get((y * 80 + x) * 4..(y * 80 + x) * 4 + 3);
+        assert!(
+            pixel.is_some_and(|pixel| pixel
+                .iter()
+                .zip(lined)
+                .all(|(got, want)| (f32::from(*got) - want).abs() <= 5.0)),
+            "({x}, {y}): {pixel:?}, not {lined:?}"
+        );
+    }
+    Ok(())
+}
+
 /// The alpha of the shadow cell among `quads` over the physical pixel
 /// `(x, y)` at `scale`, the quads of the box itself being rounded; `None`
 /// where no cell lies there.

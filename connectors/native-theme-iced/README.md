@@ -354,8 +354,9 @@ let controls: Column<'_, Message> = column![
   indicators and WinUI 3 outward folder-tab bottom corners.
 - `widgets::TabBar` — a tab bar drawn as `tab.*` states it: the bar's fill,
   each tab in its state (the selected one under the pointer as the theme's
-  rules give it), the selected tab's top corners, its indicator line and its
-  outward corners, the tabs `tab.item_gap` apart and at least
+  rules give it), the selected tab's top corners, its indicator line, cut
+  from the same outline, and its outward corners, the tabs `tab.item_gap`
+  apart and at least
   `tab.tab(NONE).min_size`. It is one Tab stop; a press chooses a tab
   without taking the focus, and Left and Right move the selection (swapped
   from right to left), as Qt's `QTabBar`. A focused bar shows `tab.tab`'s
@@ -364,7 +365,10 @@ let controls: Column<'_, Message> = column![
   strip chooses the tab before or after the selected one, a line at a time,
   as `QTabBar` does under Breeze. More tabs than fit scroll sideways by a
   touchpad's stroke without a bar, whole tabs alone, the selected one kept
-  in view; `trailing` stands at the far end, `width`
+  in view. A selected tab whose line the theme leaves out at its bottom
+  (kde-breeze) is open to its page: where the application draws a line
+  right under the bar, `page_line` with its width lets the tab's fill and
+  side lines run on over it. `trailing` stands at the far end, `width`
   defaults to `Fill`, and `TabBar::shrink_width` gives the width it takes
   at `Shrink`. Tabs do not close: no preset states a tab's close button;
   `iced_aw`'s `TabBar` with `styles::aw::tab_bar` stays for that.
@@ -394,8 +398,10 @@ let controls: Column<'_, Message> = column![
   icon size or gap is reported (`Unmapped`), not drawn at a size of ours.
 - `widgets::Table` (`Column`, `Sort`) — a table view as `list.*` states it
   for a table: the frame as `List`'s; the column headers in `list.header`
-  by state (`SELECTED` over a selected row), their bottom line, the line
-  between two titles in `list.header_separator`, the title aligned by
+  by state (`SELECTED` over a selected row), their bottom line, a
+  `Column::titled` column's title in `list.header_label`'s font of that
+  state (kde-breeze: bold over a selected cell) without its column moving,
+  the line between two titles in `list.header_separator`, the title aligned by
   `list.header_align` and the sort arrow `marks.arrow` at the chevron's size
   and stroke, turned by `list.ascending_arrow_up` (none where unstated);
   the cells highlighted one by one, square, the grid in `list.grid_color`
@@ -452,6 +458,17 @@ let controls: Column<'_, Message> = column![
   the theme states one, else the theme's `focus_ring`.
 - `widgets::own_colors_icon` / `text_icon` — an SVG icon alone, in its own
   colours or in the text colour round it.
+- From right to left (`ThemeContext::direction`) each widget of the crate is
+  the left-to-right one mirrored, every part as far from the other edge: a
+  check box and a radio button stand at the right of their label, a
+  slider's least value and a progress bar's empty end at the right, Right
+  lowering and Left raising, a drop-down's arrow at the left, a menu's
+  check marks, icons and labels from the right and its shortcuts and
+  submenu arrows at the left, a menu bar's first title the rightmost, a
+  table's first column and a tab bar's first tab the same. Letters, marks
+  and icons are not turned, but the submenu's and a collapsed header's
+  arrow point left; a text being edited (`TextField`, `TextArea`,
+  `ComboBox`) starts at the left, as Latin text does under KDE.
 - `widgets::Slider` (`TickSide`) — a horizontal or vertical slider whose
   groove, filled part, handle and tick marks are drawn as `slider.*` states
   them at rest, hovered (the handle while the pointer is over the handle),
@@ -533,8 +550,9 @@ let controls: Column<'_, Message> = column![
   the theme's box of that part (`status_bar.bar`,
   `toolbar.bar`, `card.container`, `dialog.panel`), drawn by `part_box`,
   padded by the part's padding inside its stroke, in the part's text colour
-  (a card's text is the colour around it); kde-breeze's status bar draws its
-  line along the top edge alone. `dialog` is the panel alone: where it
+  (a card's text is the colour around it). A status bar draws its stroke's
+  top side alone and a tool bar its bottom one, the edge that parts it from
+  the window, beside its content. `dialog` is the panel alone: where it
   stands, what dims the window behind it and its buttons are the
   application's (`widgets::Dialog` has them all).
 - `close_button(r, on_press)` — a flat button showing the icon set's
@@ -1065,11 +1083,21 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   window shadow, K6, is drawn up to a scale of 3, its other shadows up to
   7 and beyond). An opacity other than 1 returns `Unmapped` from
   `part_box`. A per-side line that does not reduce to one line all round
-  and whose drawn side meets a rounded corner is not drawn, by `part_box`
-  and every widget of the crate as by the style functions: the fill, the
+  is drawn, by `part_box` and every widget of the crate, where its drawn
+  sides meet no rounded corner, or run on round each they meet in one width
+  and one colour over an opaque fill (kde-breeze's selected tab, three
+  sides and two round corners). Any other is not drawn: the fill, the
   stated corners and the shadows stay, and no error is returned (a band
   ending square would stand outside the rounded fill; no 0.8.3 preset has
   such a part).
+- **Whole pixels:** iced shares out a row's width in fractions, so a widget
+  can start between two pixels. Under `window_scale` the crate's widgets
+  draw a part's sides that lie so on the nearest physical pixel, as iced's
+  own quads round theirs (`rule`, a container, `styles::*`), so a part can
+  be a pixel narrower than its neighbour of the same layout width. A side
+  on a whole logical pixel stays there, as a KDE widget's do: at a
+  fractional scale (1.25: x = 81 is 101.25) it lies across a physical pixel
+  and is drawn there anti-aliased, its line over two pixels at their shares.
 - **Focus & interaction:** iced's own `Button` and sliders do not take keyboard
   focus, and iced's sliders have no disabled state and draw no tick marks, so
   the theme's focused line and ring reach only `widgets::Button`, and the
@@ -1121,11 +1149,20 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `Sidebar` and `SelectionList` styles (`styles::aw::selection_list`) have
   no border radius, and a `SelectionList` row's highlight is a square,
   unframed quad (`widgets::SideBar` and `widgets::List` draw their rows'
-  corners and lines); iced's own `table` has no style setter, so
-  `widgets::Table` draws the header, the grid and the stripes; `iced_aw`'s `TabBar` draws the
-  selected tab under the pointer as an unselected one (its `Hovered`
-  status), which `widgets::TabBar` does not; iced's menu
-  `Style` has one radius for both the popup and its highlighted row, and
+  corners and lines); iced's own `table` has no style setter: its
+  lines take the theme's grid colour from `table_theme` in a `themer` round
+  it, one line through the header and the rows, the header's fill and the
+  rows' height are those of the cells an application gives it, its ground
+  and frame those of a container round it, and it has no stripes and no
+  states, all of which `widgets::Table` draws; iced's
+  `markdown::view` draws a code block in a black box in every theme, with no
+  setter, and its text in the body's font: a `Viewer` of the application's
+  own draws it as the theme does (the showcase's, on the view's ground in
+  `typography.monospace`); `iced_aw`'s
+  `TabBar` draws the selected tab under the pointer as an unselected one
+  (its `Hovered` status), and a tab's border all round or not at all, so
+  kde-breeze's selected tab has none there; `widgets::TabBar` draws both;
+  iced's menu `Style` has one radius for both the popup and its highlighted row, and
   `iced_aw` draws a menu's highlight outline only under `DrawPath::Backdrop`;
   neither iced's nor `iced_aw`'s menu style has a shortcut, a disabled
   label, a separator or a bar title's colour: the rows of `widgets::menu`
@@ -1173,6 +1210,16 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   passes: it filters nothing, as Qt's editable combo box keeps its list
   whole (`options.iter().filter(|o| o.to_lowercase().contains(&typed))`
   is one way an application filters).
+- **Right to left:** iced 0.14 has no layout direction: a `row`, a
+  `column`'s alignment and a `scrollable` stay as the application builds
+  them, so it orders and aligns them itself, and the crate's widgets alone
+  are mirrored. iced aligns a text being edited by the widget, never by the
+  text's own direction, so a Hebrew or Arabic line in a `TextField`, a
+  `TextArea` or a `ComboBox` starts at the left, where KDE starts it at the
+  right. `iced_aw`'s `Menu` opens toward the side with more of the window,
+  whatever the direction: to the left where its bar is in the window's
+  right half, as a bar from right to left usually is, else to the right.
+  `iced_aw`'s `LabeledFrame` starts its title at the left.
 - **Date, colour and time pickers (`iced_aw`):** `styles::aw::date_picker`
   fills the seven colours and sizes `DatePicker`'s style has; `iced_aw` 0.14.1
   lays and draws the rest itself, so that its calendar
@@ -1181,10 +1228,12 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   - has no days that can't be chosen: every day is a choice, so the theme's
     look of a refused day is not drawn;
   - has no month menu and no year field: its arrows step a month or a year
-    at a time.
+    at a time, so the theme's year field and its popup (`calendar.year_*`)
+    are not drawn.
 
   Nor does it draw a holiday's colour (`calendar.holiday`), bold weekday
-  names on their own row and line, today's look or a today button, the
+  names on their own row with the line under them, a name or a day where
+  Breeze centres it (in its cell less a pixel), today's look or a today button, the
   theme's cell size and highlight inset (`calendar.cell_min_height`,
   `cell_extra_width`, `highlight_margin`: each day is a pill), the month and
   year in `calendar.title`, the theme's arrow icons or week numbers, and it

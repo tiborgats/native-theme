@@ -15,7 +15,8 @@ use iced_core::{
     Theme, Vector, Widget, alignment, keyboard, mouse, overlay, svg, touch, window,
 };
 use native_theme::{
-    ColorSwatch, Edges, IconStated, PartStated, ResolvedTheme, TextStated, TextStyle, WidgetState,
+    ColorSwatch, Direction, Edges, IconStated, PartStated, ResolvedTheme, TextStated, TextStyle,
+    WidgetState,
 };
 
 use super::appear::{Appear, Comings, overlay_index};
@@ -113,6 +114,9 @@ pub(crate) struct ListLook {
     pub(crate) scroll: ScrollLook,
     /// What the list comes and goes by.
     pub(crate) comings: Comings,
+    /// The context's direction is right to left: the rows' texts stand at
+    /// the right.
+    pub(crate) rtl: bool,
 }
 
 /// What a [`DropDown`] or a [`super::ComboBox`] draws, read once from the
@@ -134,6 +138,12 @@ pub(crate) struct DropDownLook {
     pub(crate) min: [Option<f32>; 2],
     /// `combo_box.arrow_area_width`, where stated and not negative.
     pub(crate) column: Option<f32>,
+    /// `combo_box.text_end_room`, where stated and not negative: from the
+    /// widest text to the trailing edge of a drop-down sized to its rows.
+    pub(crate) text_end_room: Option<f32>,
+    /// `combo_box.edit_arrow_inset`, where stated and not negative: the
+    /// editable box's arrow column's distance from its trailing edge.
+    pub(crate) edit_inset: Option<f32>,
     /// `marks.arrow` written at `combo_box.chevron(NONE)`'s size and
     /// stroke, pointing down; `None` where either is unstated or cannot be
     /// written.
@@ -169,6 +179,9 @@ pub(crate) struct DropDownLook {
     /// window too (`combo_box.list_enter_reaches_parent`): not where the
     /// theme leaves it unstated.
     pub(crate) enter_passes: bool,
+    /// The context's direction is right to left: the arrow stands at the
+    /// left, the text at the right.
+    pub(crate) rtl: bool,
 }
 
 /// `combo_box.swatch` and what it makes of a colour combo box's rows: the
@@ -360,6 +373,7 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
     Ok(DropDownLook {
         swatch: SwatchLook::of(r)?,
         enter_passes: c.list_enter_reaches_parent == Some(true),
+        rtl: r.context.direction == Direction::Rtl,
         states: [
             by_pointer(WidgetState::NONE)?,
             by_pointer(WidgetState::OPEN)?,
@@ -372,6 +386,12 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
         column: c
             .arrow_area_width
             .filter(|width| width.is_finite() && *width >= 0.0),
+        text_end_room: c
+            .text_end_room
+            .filter(|room| room.is_finite() && *room >= 0.0),
+        edit_inset: c
+            .edit_arrow_inset
+            .filter(|inset| inset.is_finite() && *inset >= 0.0),
         arrow,
         arrow_size: Some(chevron.size).filter(|size| {
             chevron.stated.contains(IconStated::SIZE) && size.is_finite() && *size > 0.0
@@ -525,6 +545,7 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
         line,
         scroll: scroll_look(r, WidgetState::NONE)?,
         comings: Comings::list(r),
+        rtl: r.context.direction == Direction::Rtl,
     })
 }
 
@@ -573,6 +594,40 @@ impl DropDownLook {
             (None, Some(arrow), _) => Some(arrow.size),
             (None, None, Some(size)) => Some(size),
             (None, None, None) => text_size,
+        }
+    }
+
+    /// The arrow's column in the field `bounds`, for text `size` large: the
+    /// field's padding from its trailing edge, as high as the field.
+    pub(crate) fn column_in(&self, bounds: Rectangle, size: f32) -> Rectangle {
+        let width = self.column(size);
+        Rectangle {
+            x: if self.rtl {
+                bounds.x + self.padding.left
+            } else {
+                bounds.x + bounds.width - self.padding.right - width
+            },
+            width,
+            ..bounds
+        }
+    }
+
+    /// An editable box's arrow column in the field `bounds`, for text
+    /// `size` large: [`Self::edit_inset`] from its trailing edge, where
+    /// stated; else where a drop-down's stands ([`Self::column_in`]).
+    pub(crate) fn edit_column_in(&self, bounds: Rectangle, size: f32) -> Rectangle {
+        let Some(inset) = self.edit_inset else {
+            return self.column_in(bounds, size);
+        };
+        let width = self.column(size);
+        Rectangle {
+            x: if self.rtl {
+                bounds.x + inset
+            } else {
+                bounds.x + bounds.width - inset - width
+            },
+            width,
+            ..bounds
         }
     }
 
@@ -634,6 +689,16 @@ pub(crate) fn draw_arrow<Renderer: text::Renderer + svg::Renderer>(
             color,
             column,
         ),
+    }
+}
+
+/// Where `label` starts in `room`: at its left, or at its right end from
+/// right to left (`rtl`).
+fn text_start<P: text::Paragraph>(room: Rectangle, label: &Label<P>, rtl: bool) -> f32 {
+    if rtl {
+        room.x + room.width - label.paragraph().min_width()
+    } else {
+        room.x
     }
 }
 
@@ -984,7 +1049,7 @@ where
                 renderer.fill_paragraph(
                     label.paragraph(),
                     Point::new(
-                        room.x,
+                        text_start(room, label, self.look.rtl && self.colour_rows.is_none()),
                         line_top(
                             self.look.baseline,
                             row.y + pad.top + self.line / 2.0,
@@ -1611,7 +1676,9 @@ impl<P: text::Paragraph> State<P> {
 /// "…" where it is longer than the room before the arrow's column
 /// (`combo_box.arrow_area_width`); the arrow is `marks.arrow` at
 /// `combo_box.chevron`'s size and stroke, in its colour of the state,
-/// centred in the column, else iced's chevron glyph. It takes the focus as
+/// centred in the column, else iced's chevron glyph. From right to left the
+/// arrow stands at the left, the label and the rows' texts at the right. It
+/// takes the focus as
 /// iced's widgets do, draws the theme's ring while it holds it, and opens
 /// on a press, Space, Alt+Down and F4, as Qt's combo box that is not
 /// editable does. Closed, Up, Down, Page Up, Page Down, Home, End and a
@@ -1656,7 +1723,7 @@ where
     asking: Vec<bool>,
     /// The colour the field shows while no option is selected.
     color: Option<Color>,
-    look: DropDownLook,
+    look: Box<DropDownLook>,
 }
 
 impl<'a, T, Message, Renderer> DropDown<'a, T, Message, Renderer>
@@ -1679,7 +1746,7 @@ where
         selected: Option<&T>,
         on_select: impl Fn(T) -> Message + 'a,
     ) -> Mapped<Self> {
-        let look = drop_down_look(r)?;
+        let look = Box::new(drop_down_look(r)?);
         if look.fade.is_some_and(|(_, window)| window.is_none()) {
             return Err(crate::Unmapped("colors.window.background"));
         }
@@ -1781,8 +1848,10 @@ where
         self
     }
 
-    /// The field's width; where unset, as iced's `PickList`: the widest
-    /// option, the padding and the arrow's column.
+    /// The field's width; where unset, its leading padding, the widest
+    /// option and `combo_box.text_end_room` (K250), and where the theme
+    /// states no such room, as iced's `PickList`: the widest option, the
+    /// padding and the arrow's column.
     #[must_use]
     pub fn width(mut self, width: impl Into<Length>) -> Self {
         self.width = width.into();
@@ -1842,17 +1911,6 @@ where
 
     fn font_of(&self, renderer: &Renderer) -> Renderer::Font {
         self.font.unwrap_or_else(|| renderer.default_font())
-    }
-
-    /// The arrow's column in the field `bounds`.
-    fn column(&self, bounds: Rectangle, size: f32) -> Rectangle {
-        let width = self.look.column(size);
-        Rectangle {
-            x: bounds.x + bounds.width - self.look.padding.right - width,
-            y: bounds.y,
-            width,
-            height: bounds.height,
-        }
     }
 
     /// The pointer's index into [`POINTER`].
@@ -1924,10 +1982,12 @@ where
             widest = widest.max(plain.min_width());
         }
         let [min_width, min_height] = self.look.min;
-        let mut intrinsic = Size::new(
-            widest + pad.left + pad.right + column,
-            line + pad.top + pad.bottom,
-        );
+        let leading = if self.look.rtl { pad.right } else { pad.left };
+        let width = match self.look.text_end_room {
+            Some(room) => leading + widest + room,
+            None => widest + pad.left + pad.right + column,
+        };
+        let mut intrinsic = Size::new(width, line + pad.top + pad.bottom);
         if let Some(width) = min_width {
             intrinsic.width = intrinsic.width.max(width);
         }
@@ -2111,17 +2171,21 @@ where
         let size = self.size(renderer);
         let line = self.look.line_box(size);
         let pad = self.look.padding;
-        let column = self.column(bounds, size);
+        let column = self.look.column_in(bounds, size);
         let chosen = self.selected.is_some_and(|i| i < self.texts.len());
         let text = match (chosen, look.label, self.look.placeholder) {
             (true, Some(color), _) | (false, _, Some(color)) => ink(color),
             _ => style.text_color,
         };
+        let (from, to) = if self.look.rtl {
+            (column.x + column.width, bounds.x + bounds.width - pad.right)
+        } else {
+            (bounds.x + pad.left, column.x)
+        };
         let room = Rectangle {
-            x: bounds.x + pad.left,
-            y: bounds.y,
-            width: (column.x - bounds.x - pad.left).max(0.0),
-            height: bounds.height,
+            x: from,
+            width: (to - from).max(0.0),
+            ..bounds
         };
         let colour = match self.selected {
             Some(i) => self.swatches.get(i).copied().flatten(),
@@ -2142,7 +2206,7 @@ where
             renderer.fill_paragraph(
                 state.label.paragraph(),
                 Point::new(
-                    room.x,
+                    text_start(room, &state.label, self.look.rtl),
                     line_top(self.look.baseline, bounds.center_y(), line),
                 ),
                 text,

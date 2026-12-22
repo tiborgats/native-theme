@@ -32,7 +32,9 @@ mod tests;
 /// (`marks.arrow` at `combo_box.chevron(NONE)`'s size and stroke, in
 /// `combo_box.edit_chevron`'s colour at rest, with the pointer on the
 /// column and disabled; the field's text colour where it states none), and
-/// the list of [`super::DropDown`] under it.
+/// the list of [`super::DropDown`] under it. From right to left the arrow
+/// stands at the field's left; the text it edits stays left-aligned, as
+/// Qt's does.
 ///
 /// It shows the rows the application passes and filters nothing: an
 /// application that filters passes the matching rows. Typing, Alt+Down,
@@ -61,7 +63,7 @@ where
     width: Option<Length>,
     id: Option<widget::Id>,
     font: Option<Renderer::Font>,
-    look: DropDownLook,
+    look: Box<DropDownLook>,
     padding: Padding,
 }
 
@@ -87,11 +89,12 @@ where
         value: &str,
         on_select: impl Fn(T) -> Message + 'a,
     ) -> Mapped<Self> {
-        let look = drop_down_look(r)?;
+        let look = Box::new(drop_down_look(r)?);
         let texts: Vec<String> = options.iter().map(ToString::to_string).collect();
         let base = crate::input_padding(r)?;
         let label = r.input.text(WidgetState::NONE);
         let padding = match look.column_of(look.text_size.or_else(|| text_size(&label))) {
+            Some(column) if look.rtl => base.left(base.left + column),
             Some(column) => base.right(base.right + column),
             None => base,
         };
@@ -194,7 +197,7 @@ where
     on_select: Box<dyn Fn(T) -> Message + 'a>,
     enabled: bool,
     font: Option<Renderer::Font>,
-    look: DropDownLook,
+    look: Box<DropDownLook>,
 }
 
 /// The combo box's own state; the field's is its child's.
@@ -229,18 +232,6 @@ where
             WidgetState::HOVER
         } else {
             WidgetState::NONE
-        }
-    }
-
-    /// The arrow's column in the field `bounds`, at the place of the
-    /// drop-down's, for text `size` large.
-    fn column(&self, bounds: Rectangle, size: f32) -> Rectangle {
-        let width = self.look.column(size);
-        Rectangle {
-            x: bounds.x + bounds.width - self.look.padding.right - width,
-            y: bounds.y,
-            width,
-            height: bounds.height,
         }
     }
 
@@ -339,7 +330,7 @@ where
             Some(size) => size,
             None => renderer.default_size().0,
         };
-        let column = self.column(bounds, size);
+        let column = self.look.edit_column_in(bounds, size);
         let on_column = self.enabled && cursor.is_over(column);
         if let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) {
             if state.on_column != on_column {
@@ -508,7 +499,7 @@ where
             Some(size) => size,
             None => renderer.default_size().0,
         };
-        let column = self.column(layout.bounds(), size);
+        let column = self.look.edit_column_in(layout.bounds(), size);
         draw_arrow(renderer, &self.look, column, paint, ink(color), size);
     }
 
@@ -524,7 +515,7 @@ where
             Some(size) => size,
             None => renderer.default_size().0,
         };
-        if self.enabled && cursor.is_over(self.column(layout.bounds(), size)) {
+        if self.enabled && cursor.is_over(self.look.edit_column_in(layout.bounds(), size)) {
             return mouse::Interaction::Pointer;
         }
         match (tree.children.first(), layout.children().next()) {
