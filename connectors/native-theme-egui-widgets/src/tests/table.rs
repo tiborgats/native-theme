@@ -4350,6 +4350,29 @@ fn rows_shrunk(
     (titles, rows, shapes, seen)
 }
 
+/// The row fills and the grid's lines of `shapes` that reach below `body`, the rows, within the
+/// 1000 px under it: the view's own fill, taller than the rows, aside (kde-more.md K256: nothing
+/// is drawn below the last row).
+fn below_the_rows(shapes: &[egui::Shape], body: egui::Rect) -> Vec<egui::Shape> {
+    let below = egui::Rect::from_x_y_ranges(
+        f32::NEG_INFINITY..=f32::INFINITY,
+        body.bottom() + 0.5..=body.bottom() + 1000.0,
+    );
+    shapes
+        .iter()
+        .filter(|shape| match shape {
+            egui::Shape::Rect(r) => {
+                r.fill.a() > 0 && r.rect.height() < body.height() - 1.0 && r.rect.intersects(below)
+            }
+            egui::Shape::LineSegment { points, .. } => {
+                egui::Rect::from_two_pos(points[0], points[1]).intersects(below)
+            }
+            _ => false,
+        })
+        .cloned()
+        .collect()
+}
+
 /// K256: a row's fill, an alternate row's and the selected row's highlight, and the grid, end
 /// at the last column's far edge, its left edge right to left; the rest of the view is the
 /// view's own, and the grid's vertical line stands on each column's left edge right to left,
@@ -4366,6 +4389,8 @@ fn a_tables_rows_and_grid_end_at_its_last_column() {
             .iter()
             .fold(egui::Rect::NOTHING, |body, row| body.union(*row));
         assert_eq!(body.x_range(), span.x_range(), "{direction:?}: the rows");
+        let below = below_the_rows(&shapes, body);
+        assert!(below.is_empty(), "{direction:?}: below the rows {below:?}");
         let rtl = direction == Direction::Rtl;
         // each column's line: its left edge from right to left, its right edge left to right
         let edge = |title: egui::Rect| {
@@ -4614,6 +4639,9 @@ fn rows_run_across_the_view_where_the_theme_says_so() -> TestResult {
             }
         }
         let case = format!("{direction:?}, shrunk {shrink}");
+        let drawn: Vec<egui::Shape> = shapes.iter().map(|(shape, _)| shape.clone()).collect();
+        let below = below_the_rows(&drawn, body);
+        assert!(below.is_empty(), "{case}: below the rows {below:?}");
         assert!(fills.len() >= 2, "{case}: the stripe and the highlight");
         assert!(!lines.is_empty(), "{case}: a line between two rows");
         let (across, _) = fills.first().copied().ok_or("a fill")?;
