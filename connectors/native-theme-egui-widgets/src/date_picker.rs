@@ -90,7 +90,8 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<Date> + 'a>;
 ///   bevel, `calendar.year_popup`'s fill, corners and padding, `calendar.year_field_chars` wide.
 /// - *The days:* the names in bold, the free days' in `calendar.holiday`, as the Sundays of the
 ///   month; the chosen day and the one under the pointer on `list.highlight`,
-///   `calendar.highlight_margin` inside its cell; today in bold in the visited link's colour; a
+///   `calendar.highlight_margin` inside its cell, its size the cell's less the margins made whole,
+///   a half up; today in bold in the visited link's colour; a
 ///   day of another month in `list.item_label(DISABLED)`'s colour. One that cannot be chosen
 ///   ([`Self::choosable`]) lies on `calendar.refused_day_fill`, under the pointer on
 ///   `calendar.refused_day_hover_fill`, its text as it would be; where the theme states no such

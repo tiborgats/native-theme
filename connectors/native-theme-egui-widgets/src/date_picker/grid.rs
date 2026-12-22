@@ -132,6 +132,8 @@ struct Margin {
     right: Option<f32>,
     bottom: Option<f32>,
     left: Option<f32>,
+    /// Whether the highlight's size is made whole (`calendar.highlight_margin`'s).
+    whole: bool,
 }
 
 /// How a month is drawn: each value where the theme states it, else egui's own.
@@ -225,6 +227,7 @@ impl Look {
                 right: scope::length(m.right),
                 bottom: scope::length(m.bottom),
                 left: scope::length(m.left),
+                whole: true,
             },
             None => part(WidgetState::NONE)
                 .map(|part| margin_of(&part))
@@ -317,15 +320,29 @@ impl Look {
     fn paint_names(&self, ui: &egui::Ui, rect: egui::Rect, month: &Month<'_>) {
         let painter = ui.painter();
         let none = egui::CornerRadius::ZERO;
-        // the ground and the line end one device pixel before the table's trailing edge (K242)
+        // what the names' ground and the line leave of the row is the view's ground, as the
+        // days' (K265: the table's Base)
+        painter.rect_filled(rect, none, self.ground);
+        // the ground and the line end one device pixel before the table's physical right edge,
+        // from right to left too, but at scale 1 from right to left, where they reach it; never
+        // short of its left edge (K242, K265)
         let ppp = ui.pixels_per_point();
         let mut short = rect;
-        if self.rtl {
-            short.min.x += 1.0 / ppp;
-        } else {
+        if !(self.rtl && (ppp - 1.0).abs() < f32::EPSILON) {
             short.max.x -= 1.0 / ppp;
         }
-        painter.rect_filled(short, none, self.names_ground);
+        // a pen round the middle of the row's last-but-one line: the rows of pixels whose middle
+        // it covers, its lower edge included
+        let on_pixel = |at: f32| (at * ppp + 0.5).floor() / ppp;
+        let (middle, half) = (rect.bottom() - PEN, 0.5 * PEN);
+        let line = egui::Rect::from_min_max(
+            egui::pos2(short.left(), on_pixel(middle - half)),
+            egui::pos2(short.right(), on_pixel(middle + half)),
+        );
+        // the names' ground down to the line's lower edge (K265: at scale 2 the device row under
+        // the line is the view's)
+        let ground = egui::Rect::from_min_max(short.min, egui::pos2(short.right(), line.bottom()));
+        painter.rect_filled(ground, none, self.names_ground);
         for (column, day) in month.first.cycle_forward().take(COLUMNS).enumerate() {
             let at = usize::try_from(day.to_monday_zero_offset()).ok();
             let Some(name) = at.and_then(|at| month.names.get(at)) else {
@@ -337,14 +354,6 @@ impl Look {
             };
             self.names.paint(ui, self.column(rect, column), name, color);
         }
-        // a pen round the middle of the row's last-but-one line: the rows of pixels whose middle
-        // it covers, its lower edge included
-        let on_pixel = |at: f32| (at * ppp + 0.5).floor() / ppp;
-        let (middle, half) = (rect.bottom() - PEN, 0.5 * PEN);
-        let line = egui::Rect::from_min_max(
-            egui::pos2(short.left(), on_pixel(middle - half)),
-            egui::pos2(short.right(), on_pixel(middle + half)),
-        );
         painter.rect_filled(line, none, self.names_line);
     }
 
@@ -363,13 +372,17 @@ impl Look {
         )
     }
 
-    /// The highlight's place in `cell`.
+    /// The highlight's place in `cell`: where the margin is `calendar.highlight_margin`, its size
+    /// the cell's less the margins made whole in logical pixels, a half up, from its left and top
+    /// edges, as KDE draws it in a cell of any width (kde-more.md K265: x + 2 to
+    /// x + 2 + round(w - 5) in a cell at x and w wide), from right to left too.
     fn inside(&self, cell: egui::Rect) -> egui::Rect {
         let Margin {
             top,
             right,
             bottom,
             left,
+            whole,
         } = self.margin;
         let mut lit = cell;
         if let Some(top) = top {
@@ -383,6 +396,15 @@ impl Look {
         }
         if let Some(left) = left {
             lit.min.x += left;
+        }
+        if whole {
+            let made = |length: f32| (length + 0.5).floor().max(0.0);
+            if left.is_some() && right.is_some() {
+                lit.max.x = lit.min.x + made(lit.width());
+            }
+            if top.is_some() && bottom.is_some() {
+                lit.max.y = lit.min.y + made(lit.height());
+            }
         }
         lit
     }
@@ -403,6 +425,7 @@ fn margin_of(part: &PartStyle) -> Margin {
         right: stated(S::MARGIN_RIGHT, m.right),
         bottom: stated(S::MARGIN_BOTTOM, m.bottom),
         left: stated(S::MARGIN_LEFT, m.left),
+        whole: false,
     }
 }
 

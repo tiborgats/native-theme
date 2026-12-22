@@ -467,24 +467,145 @@ fn the_line_under_the_names_is_on_its_rows() -> TestResult {
             assert_eq!(lit, in_line(row), "row {row} of {from}..{to} at {ppp}");
         }
         assert!((monday.top() * ppp - from - above).abs() < 0.8, "at {ppp}");
-        // it and the names' ground end one device pixel before the table's right edge
-        let (sunday, _) = picker.day(date(2026, 12, 6))?;
-        let end = sunday.right() - 1.0 / ppp;
-        assert!((found.right() - end).abs() < 0.01, "{found:?} at {ppp}");
-        assert!(
-            (found.left() - monday.left()).abs() < 0.01,
-            "{found:?} at {ppp}"
-        );
-        let r = light(&breeze());
-        let ground = r.colors.window.background.map(to_color32);
-        let names = rects(&picker.out).into_iter().find(|shape| {
-            Some(shape.fill) == ground
-                && (shape.rect.bottom() - monday.top()).abs() < 0.01
-                && (shape.rect.height() - monday.height()).abs() < 0.04
-        });
-        let names = names.ok_or("no names' ground")?.rect;
-        assert!((names.right() - end).abs() < 0.01, "{names:?} at {ppp}");
     }
+    Ok(())
+}
+
+/// K242, K265: the names' ground and the line under them end one device pixel before the
+/// table's physical right edge, from right to left too, but at scale 1 from right to left,
+/// where they reach it, and never short of its left edge; the names' ground ends at the line's
+/// lower edge, and what the two leave of the names' row is the view's ground (at scale 2 the
+/// device row under the line and the table's last device column); both ways, at scales 1,
+/// 1.25, 1.5 and 2.
+#[test]
+fn the_names_ground_and_line_end_where_kdes_do() -> TestResult {
+    use native_theme_egui::native_theme::MotionPreference;
+    let r = light(&breeze());
+    let line = r.colors.view.foreground.map(to_color32);
+    let ground = r.colors.window.background.map(to_color32);
+    let view = r.colors.view.background.map(to_color32);
+    let mut wrong = Vec::new();
+    for rtl in [false, true] {
+        let direction = if rtl { Direction::Rtl } else { Direction::Ltr };
+        let atlas = atlas_of(&breeze(), |c| {
+            c.with_direction(direction)
+                .with_motion(MotionPreference::Reduced)
+        });
+        for ppp in [1.0, 1.25, 1.5, 2.0] {
+            let ctx = installed_atlas(&atlas);
+            ctx.set_pixels_per_point(ppp);
+            let picker = Picker::of(ctx, TODAY, |picker| picker);
+            let (monday, _) = picker.day(date(2026, 11, 30))?;
+            let (sunday, _) = picker.day(date(2026, 12, 6))?;
+            let table = monday.union(sunday);
+            let row = egui::Rect::from_min_max(
+                egui::pos2(table.left(), monday.top() - 24.0),
+                egui::pos2(table.right(), monday.top()),
+            );
+            let shapes = rects(&picker.out);
+            let find = |fill: Option<egui::Color32>, name: &str| {
+                shapes
+                    .iter()
+                    .find(|shape| {
+                        Some(shape.fill) == fill
+                            && shape.rect.width() > 5.0 * monday.width()
+                            && shape.rect.top() >= row.top() - 0.01
+                            && shape.rect.bottom() <= row.bottom() + 0.01
+                    })
+                    .map(|shape| shape.rect)
+                    .ok_or(format!("no {name} at {ppp}, {rtl}"))
+            };
+            let (found, names, under) = (
+                find(line, "line")?,
+                find(ground, "ground")?,
+                find(view, "view")?,
+            );
+            let short = if rtl && ppp == 1.0 { 0.0 } else { 1.0 / ppp };
+            let case = format!("{rtl} at {ppp}");
+            for (name, rect) in [("line", found), ("ground", names)] {
+                let ends = (rect.left(), rect.right());
+                if (ends.0 - table.left()).abs() > 0.01
+                    || (ends.1 - (table.right() - short)).abs() > 0.01
+                {
+                    wrong.push(format!("{case}: {name} {ends:?} in {table:?}"));
+                }
+            }
+            if (names.bottom() - found.bottom()).abs() > 0.01
+                || (names.top() - row.top()).abs() > 0.01
+            {
+                wrong.push(format!("{case}: ground {names:?} over {found:?}"));
+            }
+            if (under.min - row.min).length() > 0.01 || (under.max - row.max).length() > 0.01 {
+                wrong.push(format!("{case}: view's ground {under:?} in {row:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
+/// K265: the chosen day's highlight stands 2 inside its cell's left and 1 inside its top, and is
+/// the cell's width less 5 and its height less 3 made whole, a half up
+/// (`calendar.highlight_margin` 1, 3, 2, 2), in a cell whose width ends in more than a half,
+/// in less and in none, at scales 1, 1.25, 1.5 and 2, both ways.
+#[test]
+fn the_highlight_is_the_cell_less_five_made_whole() -> TestResult {
+    use egui::emath::GuiRounding as _;
+    use native_theme_egui::native_theme::MotionPreference;
+    let margin = light(&breeze()).calendar.highlight_margin;
+    let margin = margin.ok_or("no margin")?;
+    assert_eq!(
+        (margin.top, margin.right, margin.bottom, margin.left),
+        (1.0, 3.0, 2.0, 2.0)
+    );
+    let cell_of = |extra: f32, rtl: bool, ppp: f32| -> Result<(Picker, egui::Rect), String> {
+        let theme = patched_theme(
+            Preset::KdeBreeze,
+            &format!("[widgets.calendar]\ncell_extra_width = {extra}\n"),
+        );
+        let direction = if rtl { Direction::Rtl } else { Direction::Ltr };
+        let atlas = atlas_of(&theme, |c| {
+            c.with_direction(direction)
+                .with_motion(MotionPreference::Reduced)
+        });
+        let ctx = installed_atlas(&atlas);
+        ctx.set_pixels_per_point(ppp);
+        let picker = Picker::of(ctx, TODAY, |picker| picker);
+        let (cell, _) = picker.day(TODAY)?;
+        Ok((picker, cell))
+    };
+    let mut wrong = Vec::new();
+    for rtl in [false, true] {
+        for ppp in [1.0, 1.25, 1.5, 2.0] {
+            // the widest name, from a cell that extra makes wider than the rest of the calendar
+            let (_, wide) = cell_of(30.0, rtl, ppp)?;
+            let widest = wide.width() - 30.0;
+            for fraction in [0.571, 0.429, 0.0] {
+                let (picker, cell) = cell_of(48.0 + fraction - widest, rtl, ppp)?;
+                let case = format!("{rtl} at {ppp}, {cell:?}");
+                if (cell.width() - 48.0 - fraction).abs() > 0.01 {
+                    wrong.push(format!("{case}: not {fraction} past 48"));
+                    continue;
+                }
+                let lit = picker.lit_in(cell);
+                let Some((lit, _)) = lit.first() else {
+                    wrong.push(format!("{case}: no highlight"));
+                    continue;
+                };
+                let whole = |length: f32| (length + 0.5).floor();
+                // made whole in logical pixels, then on the device's as every box
+                let want = egui::Rect::from_min_size(
+                    cell.min + egui::vec2(2.0, 1.0),
+                    egui::vec2(whole(cell.width() - 5.0), whole(cell.height() - 3.0)),
+                )
+                .round_to_pixels(ppp);
+                if (lit.min - want.min).length() > 0.01 || (lit.max - want.max).length() > 0.01 {
+                    wrong.push(format!("{case}: {lit:?}, not {want:?}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
     Ok(())
 }
 
@@ -625,29 +746,6 @@ fn chosen_and_hovered_are_the_focused_looks_without_focus() -> TestResult {
             "the chosen day's colour wins over today's"
         );
     }
-    Ok(())
-}
-
-#[test]
-fn the_highlight_lies_two_and_one_inside_the_cell() -> TestResult {
-    let picker = Picker::open(&breeze(), egui::Theme::Light, TODAY);
-    let (cell, _) = picker.day(TODAY)?;
-    let margin = light(&breeze()).calendar.highlight_margin;
-    let margin = margin.ok_or("no margin")?;
-    assert_eq!((margin.top, margin.left, margin.bottom), (1.0, 2.0, 2.0));
-    let lit = picker.lit_in(cell);
-    let (lit, _) = lit.first().ok_or("no highlight")?;
-    // on whole pixels, and its fill in by its line
-    assert!(
-        (lit.top() - cell.top() - 1.0).abs() <= 1.0,
-        "{lit:?} {cell:?}"
-    );
-    assert!(
-        (lit.left() - cell.left() - 2.0).abs() <= 1.0,
-        "{lit:?} {cell:?}"
-    );
-    assert!((cell.right() - lit.right() - 2.0).abs() <= 1.0);
-    assert!((cell.bottom() - lit.bottom() - 2.0).abs() <= 1.0);
     Ok(())
 }
 
