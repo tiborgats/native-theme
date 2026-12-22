@@ -1304,6 +1304,101 @@ fn fades_with_no_line_under_the_fill(scale: f32) -> Mapped<()> {
     Ok(())
 }
 
+/// The selected tab's look of [`fades_with_no_line_under_the_fill`]: light
+/// kde-breeze's tab line on its top, right and left, round its top corners,
+/// over its fill.
+fn a_selected_tabs_look() -> Mapped<Look> {
+    let (line, fill) = (
+        Color::from_rgb8(0xc6, 0xc8, 0xc9),
+        Color::from_rgb8(0xef, 0xf0, 0xf1),
+    );
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(ModelColor::new(fill.r, fill.g, fill.b, 1.0));
+    part.stated = PartStated::FILL;
+    let mut look = Look::of(&part, "test", None)?;
+    look.radii = [5.0, 5.0, 0.0, 0.0];
+    look.line = Some(Lines::Sides {
+        widths: [1.0, 1.0, 0.0, 1.0],
+        colors: [Some(line), Some(line), None, Some(line)],
+        align: LineAlign::Inside,
+    });
+    Ok(look)
+}
+
+/// The tab of [`a_selected_tabs_look`] at logical 10, 10, 60 wide and 29
+/// high, at scale 1.25, so each of its sides lies across a physical pixel
+/// (12.5, 87.5 and 48.75 physical), drawn at half its opacity in layers
+/// ([`paint_part_layered`]): the layers keep the part of that pixel the
+/// tab covers. On wgpu, whose scissor rounds a layer's bounds, the pixel
+/// on each lined side is the same pixel at rest mixed half towards the
+/// ground, within a step; on both renderers the left and top ones are the
+/// right one within a step (tiny-skia strokes a quad's border over its
+/// whole fill, so its line's pixels lie a few steps off the mix). wgpu
+/// needs a GPU adapter: `NT_NO_GPU=1` leaves it out.
+#[test]
+fn a_fading_tabs_outer_pixels_keep_what_the_tab_covers() -> Mapped<()> {
+    let backends: &[&str] = if std::env::var_os("NT_NO_GPU").is_some_and(|v| v == "1") {
+        &["tiny-skia"]
+    } else {
+        &["wgpu", "tiny-skia"]
+    };
+    for backend in backends {
+        let renderer = renderer_of(backend).unwrap_or_else(|| panic!("no {backend} renderer"));
+        fading_tabs_outer_pixels(renderer, *backend == "wgpu")?;
+    }
+    Ok(())
+}
+
+/// [`a_fading_tabs_outer_pixels_keep_what_the_tab_covers`] on `renderer`,
+/// its pixels on the lined sides checked against those at rest where
+/// `against_rest`.
+fn fading_tabs_outer_pixels(mut renderer: iced::Renderer, against_rest: bool) -> Mapped<()> {
+    let scale = 1.25;
+    let look = a_selected_tabs_look()?;
+    let bounds = Rectangle::new(Point::new(10.0, 10.0), Size::new(60.0, 29.0));
+    let canvas = Rectangle::with_size(Size::new(80.0, 48.0));
+    let wide = (80.0 * scale) as usize;
+    let mut shot = |opacity: f32| {
+        renderer.reset(canvas);
+        crate::opacity::with_opacity(opacity, || {
+            crate::scale::with_scale(Some(scale), || {
+                paint_part_layered(&mut renderer, bounds, &look, canvas)
+            })
+        });
+        renderer.screenshot(
+            Size::new(wide as u32, (48.0 * scale) as u32),
+            scale,
+            Color::WHITE,
+        )
+    };
+    let (rest, faded) = (shot(1.0), shot(0.5));
+    let rgb = |rgba: &[u8], (x, y): (usize, usize)| {
+        let at = (y * wide + x) * 4;
+        rgba.get(at..at + 3)
+            .map(|pixel| [0, 1, 2].map(|i| pixel.get(i).copied().map_or(f32::NAN, f32::from)))
+            .unwrap_or([f32::NAN; 3])
+    };
+    let near = |got: [f32; 3], want: [f32; 3]| {
+        got.iter()
+            .zip(want)
+            .all(|(got, want)| (got - want).abs() <= 1.0)
+    };
+    // The pixel across the middle of the left, top and right sides.
+    let (middle_x, middle_y) = ((40.0 * scale) as usize, (25.0 * scale) as usize);
+    let right = rgb(&faded, (87, middle_y));
+    let mut wrong = Vec::new();
+    for at in [(12, middle_y), (middle_x, 12), (87, middle_y)] {
+        let (rest, faded) = (rgb(&rest, at), rgb(&faded, at));
+        let mixed = rest.map(|rest| 255.0 + (rest - 255.0) * 0.5);
+        let off_rest = against_rest && !near(faded, mixed);
+        if off_rest || !near(faded, right) || rest.iter().all(|c| *c >= 255.0) {
+            wrong.push((at, rest, faded));
+        }
+    }
+    assert!(wrong.is_empty(), "(pixel, at rest, faded): {wrong:?}");
+    Ok(())
+}
+
 /// The alpha of the shadow cell among `quads` over the physical pixel
 /// `(x, y)` at `scale`, the quads of the box itself being rounded; `None`
 /// where no cell lies there.

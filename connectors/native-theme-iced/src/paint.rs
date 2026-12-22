@@ -789,20 +789,22 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
             };
             // The quad cut to the part less the open sides' bands, and each
             // band in the fill alone: no pixel has the line under its fill.
+            // Each layer takes the whole pixels the part's sides cross.
+            let out = |cut: Rectangle| out_to_pixels(cut, bounds, scale).intersection(&clip);
             for cut in lined_cuts(bounds, depths, drawn) {
-                if let Some(cut) = cut.intersection(&clip) {
+                if let Some(cut) = out(cut) {
                     renderer.with_layer(cut, |renderer| renderer.fill_quad(whole, ink(fill)));
                 }
             }
             for strip in open_strips(bounds, depths, drawn) {
-                if let Some(cut) = strip.intersection(&clip) {
+                if let Some(cut) = out(strip) {
                     renderer.with_layer(cut, |renderer| {
                         renderer.fill_quad(quad(strip, Border::default()), ink(fill));
                     });
                 }
             }
             if !inner.is_empty()
-                && let Some(cut) = bounds.intersection(&clip)
+                && let Some(cut) = out(bounds)
             {
                 renderer.with_layer(cut, |renderer| {
                     shadows(renderer, bounds, radii, &inner, Over::default());
@@ -891,20 +893,7 @@ fn one_quad(bands: [(f32, f32); 4], drawn: [bool; 4], radii: [f32; 4]) -> Option
 /// physical pixels.
 fn depths(bounds: Rectangle, width: f32, drawn: [bool; 4], scale: f32) -> [f32; 4] {
     let moved = crate::scale::scrolled();
-    // `at`, `moved` up from where it lies on the window, on a whole physical
-    // pixel: the one before it where `down`, else the one after it, unless
-    // it lies on one but for the rounding of its sums.
-    let on_pixel = |at: f32, moved: f32, down: bool| {
-        let pixels = (at - moved) * scale;
-        let whole = if (pixels - pixels.round()).abs() < crate::scale::WHOLE {
-            pixels.round()
-        } else if down {
-            pixels.floor()
-        } else {
-            pixels.ceil()
-        };
-        whole / scale + moved
-    };
+    let on_pixel = |at: f32, moved: f32, down: bool| on_pixel(at, moved, down, scale);
     let [top, right, bottom, left] = drawn;
     let (far_x, far_y) = (bounds.x + bounds.width, bounds.y + bounds.height);
     let depth = |drawn: bool, open: f32| if drawn { width } else { open };
@@ -914,6 +903,49 @@ fn depths(bounds: Rectangle, width: f32, drawn: [bool; 4], scale: f32) -> [f32; 
         depth(bottom, far_y - on_pixel(far_y - width, moved, true)),
         depth(left, on_pixel(bounds.x + width, 0.0, false) - bounds.x),
     ]
+}
+
+/// `at`, `moved` up from where it lies on the window, on a whole physical
+/// pixel at `scale`: the one before it where `down`, else the one after it,
+/// unless it lies on one but for the rounding of its sums.
+fn on_pixel(at: f32, moved: f32, down: bool, scale: f32) -> f32 {
+    let pixels = (at - moved) * scale;
+    let whole = if (pixels - pixels.round()).abs() < crate::scale::WHOLE {
+        pixels.round()
+    } else if down {
+        pixels.floor()
+    } else {
+        pixels.ceil()
+    };
+    whole / scale + moved
+}
+
+/// `cut` with each of its sides that lies on that side of `bounds` out to
+/// the whole physical pixel at `scale` that side's pixel ends on, the scroll
+/// areas' move ([`crate::scale::scrolled`]) taken off y as [`depths`] does:
+/// iced rounds a layer's bounds to whole physical pixels, so a layer cut to
+/// `bounds` itself would lose or keep whole the pixels its sides cross.
+fn out_to_pixels(cut: Rectangle, bounds: Rectangle, scale: f32) -> Rectangle {
+    let moved = crate::scale::scrolled();
+    let on = |a: f32, b: f32| (a - b).abs() < crate::scale::WHOLE;
+    let out = |at: f32, side: f32, moved: f32, down: bool| {
+        if on(at, side) {
+            on_pixel(at, moved, down, scale)
+        } else {
+            at
+        }
+    };
+    let (far_x, far_y) = (cut.x + cut.width, cut.y + cut.height);
+    let left = out(cut.x, bounds.x, 0.0, true);
+    let top = out(cut.y, bounds.y, moved, true);
+    let right = out(far_x, bounds.x + bounds.width, 0.0, false);
+    let bottom = out(far_y, bounds.y + bounds.height, moved, false);
+    Rectangle {
+        x: left,
+        y: top,
+        width: right - left,
+        height: bottom - top,
+    }
 }
 
 /// The band `depths` deep ([`depths`]) along each side of `bounds` that
