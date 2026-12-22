@@ -11,12 +11,12 @@ One row per 0.8.0 home (spec §5, §13.1), grouped by the home's first segment; 
 | Foundation (`colors`, `typography`, `layout`, `focus_ring`, `icons`, `caret`, `timings`, `motion_tokens`, `marks`) | 93 | 20 | 3 | 51 | 19 |
 | Surfaces (window, dialog, popover, card, group box, tooltip, menu, menu bar) | 189 | 8 | 73 | 47 | 61 |
 | Buttons (button, link, switch, checkbox, radio, segmented control) | 279 | 17 | 136 | 46 | 80 |
-| Inputs (input, text area, combo box, list) | 171 | 3 | 79 | 47 | 42 |
+| Inputs (input, text area, combo box, list) | 172 | 3 | 79 | 47 | 43 |
 | Indicators (scrollbar, slider, progress bar, splitter, separator, spinner) | 116 | 5 | 20 | 27 | 64 |
 | Chrome (tab, sidebar, toolbar, status bar, expander) | 164 | 0 | 84 | 39 | 41 |
-| **TOTAL** | **1012** | **53** | **395** | **257** | **307** |
+| **TOTAL** | **1013** | **53** | **395** | **257** | **308** |
 
-UNMAPPABLE sub-tags (§2): `egui-limited` 100, `source-void` 2, `widgets-crate` 205.
+UNMAPPABLE sub-tags (§2): `egui-limited` 100, `source-void` 2, `widgets-crate` 206.
 
 ## Rows
 
@@ -732,6 +732,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 100, `source-void` 2, `widgets-crate` 
 | `list.highlight(NONE).margin.top` | `list.border.padding.top` | DERIVED | → T18(a) | only on `kde-breeze`; probe `{ bottom = 5.0, left = 5.0, right = 5.0, top = 5.0 }` |
 | `list.highlight(PRESSED).fill` | — (a home of the 0.8.0 model alone) | SCOPED | «list» `visuals.widgets.active.bg_fill` (when: a rule states the fill for PRESSED; else egui's own (0.8.0 spec §10, rule 0)) | a home of the 0.8.0 model alone: 0.7.2's \[list\] has no pressed row fill; the fill a rule states for PRESSED (mapping::build::cell_source), else egui's own (0.8.0 spec §10, rule 0) |
 | `list.highlight(SELECTED).fill` | `list.selection_background` | SCOPED | «list» `visuals.selection.bg_fill`; «list» `visuals.table.selected_row_fill` |  |
+| `list.item_focus(FOCUSED).stroke.color` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus; a home of the 0.8.0 model alone: 0.7.2's \[list\] has no frame round the current item; the line, and the fill, round the current item of a view holding the focus, over the row's highlight, in the item's box less the part's margin (kde-more.md K267, K271) |
 | `list.item_icon(NONE).opacity` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: combo_box::row; egui draws an image as opaque as its Ui; a home of the 0.8.0 model alone: 0.7.2's \[list\] has no icon part; the opacity a row's image is drawn at |
 | `list.item_label(DISABLED).color` | `list.disabled_text_color` | SCOPED | «list:disabled» `visuals.widgets.noninteractive.fg_stroke.color` |  |
 | `list.item_label(HOVER).color` | `list.hover_text_color` | DERIVED | → T18(a) |  |

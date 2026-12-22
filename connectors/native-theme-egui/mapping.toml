@@ -4714,6 +4714,12 @@ note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no icon part; th
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: combo_box::row; egui draws an image as opaque as its Ui"
 
+["list.item_focus(FOCUSED).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; the line, and the fill, round the current item of a view holding the focus, over the row's highlight, in the item's box less the part's margin (kde-more.md K267, K271)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
+
 ["list.item_label(DISABLED).color"]
 leaf    = "list.disabled_text_color"
 verdict = "scoped"
