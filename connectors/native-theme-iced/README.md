@@ -475,7 +475,8 @@ let controls: Column<'_, Message> = column![
   that much larger, as Breeze draws its frame 1 inside the box Qt sizes (K262: a
   box at least 84 wide round a frame of 82), so a dialog's footer padding
   and button gap reach the boxes (K261); `widgets::button_margin` lays an
-  application's own iced `button` in that margin alike. A tool button pads its
+  application's own iced `button` in a kind's margin alike (a primary button's
+  `button.body(NONE; variant=Primary).margin`). A tool button pads its
   content by `toolbar.button(NONE).padding` inside its line and draws its
   box inside `toolbar.button(NONE).margin`, which takes the pointer, as
   Breeze's 34 x 34 tool button draws a 32 x 32 frame (K149), so a
@@ -720,13 +721,13 @@ their boxes.
   control reaches its minimum height through `control_line_height`, and a
   button its minimum size through `at_least` + `button_content_min_size`, a
   floor under its label, and its box through `widgets::button_margin`, the
-  room round its frame (`button.body(NONE).margin`: Breeze's frame stands 1
-  inside its box, K262):
+  room round its kind's frame (a plain button's `button.body(NONE).margin`:
+  Breeze's frame stands 1 inside its box, K262):
 
 ```rust,no_run
 use iced::widget::{Column, button, column, container, pick_list, text, text_input};
 use native_theme_iced::native_theme::{ResolvedTheme, WidgetState};
-use native_theme_iced::widgets::button_margin;
+use native_theme_iced::widgets::{ButtonKind, button_margin};
 use native_theme_iced::{
     Mapped, at_least, button_content_min_size, button_padding, combo_box_padding,
     control_line_height, input_padding, pick_list_handle, styles,
@@ -753,7 +754,7 @@ let save = container(
         .padding(button_padding(r)?)
         .style(styles::button(r)?),
 )
-.padding(button_margin(r)?);
+.padding(button_margin(r, ButtonKind::Plain)?);
 let combo_size = r.combo_box.label(WidgetState::NONE).size_px;
 let combo_padding = combo_box_padding(r)?;
 let mut choice = pick_list(options, selected, Message::Choose)

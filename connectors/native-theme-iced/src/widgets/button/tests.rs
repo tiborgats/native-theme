@@ -1592,28 +1592,63 @@ fn every_preset_maps_a_tool_button_and_its_margin() -> TestResult {
     Ok(())
 }
 
-/// Every preset, light and dark, maps a push button's margin for iced's own
-/// `button` ([`button_margin`]), and it is the margin a
-/// [`ButtonKind::Plain`] button lays its frame in: kde-breeze's 1 on every
-/// side (K262).
+/// Every preset, light and dark, maps each kind's margin for iced's own
+/// `button` ([`button_margin`]), and it is the margin a [`Button`] of that
+/// kind lays its frame in: kde-breeze's 1 on every side (K262); a theme
+/// stating each a margin of its own, the plain body 2, the primary 3, the
+/// destructive 4, gives each kind its own body's, a toolbar's button the
+/// tool button's 1.
 #[test]
-fn every_preset_maps_a_push_button_margin_as_the_plain_buttons() -> TestResult {
+fn every_preset_maps_a_push_button_margin_as_the_kinds_buttons() -> TestResult {
     let mut wrong = Vec::new();
+    let mut check = |what: &str, r: &ResolvedTheme| -> TestResult {
+        for kind in KINDS {
+            let ours: Ours = Button::new(r, kind, iced_widget::text("A"))?;
+            match button_margin(r, kind) {
+                Ok(margin) if margin == ours.margin => {}
+                Ok(margin) => wrong.push(format!(
+                    "{what}, {kind:?}: {margin:?}, the button's {:?}",
+                    ours.margin
+                )),
+                Err(unmapped) => wrong.push(format!("{what}, {kind:?}: {unmapped}")),
+            }
+        }
+        Ok(())
+    };
     for &preset in Preset::ALL {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let r = native_theme::Theme::preset(preset).resolve(&ctx);
-            let ours: Ours = Button::new(&r, ButtonKind::Plain, iced_widget::text("A"))?;
-            match button_margin(&r) {
-                Ok(margin) if margin == ours.margin => {}
-                Ok(margin) => wrong.push(format!(
-                    "{preset:?}: {margin:?}, the button's {:?}",
-                    ours.margin
-                )),
-                Err(unmapped) => wrong.push(format!("{preset:?}: {unmapped}")),
-            }
+            check(&format!("{preset:?}"), &r)?;
         }
     }
+    let side = |v: f32| format!("{{ top = {v}, right = {v}, bottom = {v}, left = {v} }}");
+    let patch = native_theme::ThemePatch::from_toml(&format!(
+        "[[widgets.button.rules]]\nbody.margin = {}\n\n\
+         [[widgets.button.rules]]\nvariant = \"primary\"\nbody.margin = {}\n\n\
+         [[widgets.button.rules]]\nvariant = \"destructive\"\nbody.margin = {}\n",
+        side(2.0),
+        side(3.0),
+        side(4.0)
+    ))?;
+    let patched = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    check("patched", &patched)?;
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    assert_eq!(button_margin(&kde())?, Padding::new(1.0));
+    assert_eq!(button_margin(&kde(), ButtonKind::Plain)?, Padding::new(1.0));
+    for (kind, want) in [
+        (ButtonKind::Plain, 2.0),
+        (ButtonKind::Success, 2.0),
+        (ButtonKind::Warning, 2.0),
+        (ButtonKind::Primary, 3.0),
+        (ButtonKind::Danger, 4.0),
+        (ButtonKind::Toolbar, 1.0),
+    ] {
+        assert_eq!(
+            button_margin(&patched, kind)?,
+            Padding::new(want),
+            "patched, {kind:?}"
+        );
+    }
     Ok(())
 }

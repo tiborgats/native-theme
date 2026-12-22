@@ -354,25 +354,32 @@ pub fn tool_button_margin(r: &ResolvedTheme) -> Mapped<Padding> {
     tool_margin(r)
 }
 
-/// The room round a push button an application draws with iced's own
-/// `button` ([`crate::button_padding`]), for the `container` it lays the
-/// button in, so the two stand in one row as a [`ButtonKind::Plain`]
-/// button stands: `button.body(NONE).margin` on each side the theme
-/// states, none on a side it leaves unstated (kde-more.md K262: Breeze
-/// draws the frame 1 inside the box Qt sizes, a box at least 84 wide round
-/// a frame of 82). Unlike the crate's button, whose margin takes the
-/// pointer as Qt's widget box does, iced's `button` is hovered inside the
-/// margin alone.
+/// The room round a `kind` button's frame inside its box, the margin a
+/// [`Button`] of that kind lays its frame in, and the room round a push
+/// button an application draws with iced's own `button`
+/// ([`crate::button_padding`]) in that kind's style function, for the
+/// `container` it lays the button in, so the two stand in one row: the
+/// kind's body at rest's margin (`button.body(NONE).margin` for
+/// [`ButtonKind::Plain`], `button.body(NONE; variant=Primary).margin` for
+/// [`ButtonKind::Primary`], ...; [`tool_button_margin`]'s for
+/// [`ButtonKind::Toolbar`]) on each side the theme states, none on a side
+/// it leaves unstated (kde-more.md K262: Breeze draws the frame 1 inside
+/// the box Qt sizes, a box at least 84 wide round a frame of 82). Unlike
+/// the crate's button, whose margin takes the pointer as Qt's widget box
+/// does, iced's `button` is hovered inside the margin alone.
 ///
 /// # Errors
 ///
 /// [`crate::Unmapped`] naming the side where a stated side is not a length
 /// of 0 or more.
-pub fn button_margin(r: &ResolvedTheme) -> Mapped<Padding> {
-    margin_of(
-        &r.button.body(WidgetState::NONE),
-        ButtonKind::Plain.homes().margin,
-    )
+pub fn button_margin(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<Padding> {
+    match kind {
+        ButtonKind::Toolbar => tool_margin(r),
+        _ => margin_of(
+            &kind.source().body(r, WidgetState::NONE, WidgetState::NONE),
+            kind.homes().margin,
+        ),
+    }
 }
 
 /// A tool button's margin, `toolbar.button(NONE).margin`: the room round
@@ -849,10 +856,7 @@ where
             }
             _ => crate::button_padding(r)?,
         };
-        let margin = match kind {
-            ButtonKind::Toolbar => tool_margin(r)?,
-            _ => margin_of(&rest, kind.homes().margin)?,
-        };
+        let margin = button_margin(r, kind)?;
         // Breeze's tool button takes its text's own height, its push button,
         // a flat one too, the even box (`Style::pushButtonSizeFromContents`).
         let label = match r.button.even_label_box {
