@@ -122,8 +122,9 @@ fn position(i: usize, count: usize) -> GroupPosition {
 struct Around {
     /// Its padding and its line on every side, which lies outside the padding (K27).
     room: egui::Vec2,
-    /// Its least height.
-    height: f32,
+    /// Its least width and height: `segmented_control.segment(NONE).min_size`, none on an axis
+    /// where it is unstated.
+    least: egui::Vec2,
 }
 
 /// The lengths of a control whose segments are boxes.
@@ -141,24 +142,31 @@ pub(crate) fn stated(r: &NtResolvedTheme) -> bool {
 
 impl Boxes {
     /// The boxes of `count` segments; `None` where the theme states no space between them, or
-    /// not the line, the padding and the least height of each, which leaves the control in one
-    /// frame.
+    /// not the padding of each, which leaves the control in one frame. A segment the theme
+    /// states no line for takes no room for one, and one it states no least width or height
+    /// for is as large as its text and padding on that axis: nothing is added where nothing is
+    /// stated.
     pub(super) fn of(r: &NtResolvedTheme, count: usize) -> Option<Self> {
         let sc = &r.segmented_control;
         let stated = sc.segment_gap?;
         let gap = scope::length(stated.abs())?.copysign(stated);
+        // The room an unstated line or least length takes: none, as nothing is drawn there.
+        let stated_or_none = |length: Option<f32>| length.unwrap_or_default();
         let around = |i| {
             let part = sc.segment(StyleQuery::new(WidgetState::NONE).position(position(i, count)));
-            let line = scope::length(reads::stroke_width_of(&part)?)?;
+            let line = stated_or_none(line_of(&part).map(|line| line.width));
             let [top, right, bottom, left] = padding_of(&part);
-            let [_, height] = part.min_size;
+            let [least_width, least_height] = part.min_size;
             let side = |stated: Option<f32>| scope::length(stated?);
             Some(Around {
                 room: egui::vec2(
                     side(left)? + side(right)? + line + line,
                     side(top)? + side(bottom)? + line + line,
                 ),
-                height: scope::length(height?)?,
+                least: egui::vec2(
+                    stated_or_none(least_width.and_then(scope::length)),
+                    stated_or_none(least_height.and_then(scope::length)),
+                ),
             })
         };
         Some(Self {
@@ -277,8 +285,8 @@ pub(super) fn show(
             .map(|((_, galley), around)| {
                 let text = galley.size();
                 egui::vec2(
-                    clamp_length(text.x + around.room.x),
-                    clamp_length((text.y + around.room.y).max(around.height)),
+                    clamp_length((text.x + around.room.x).max(around.least.x)),
+                    clamp_length((text.y + around.room.y).max(around.least.y)),
                 )
             })
             .collect();

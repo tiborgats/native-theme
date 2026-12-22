@@ -17,8 +17,9 @@ pub(crate) mod boxes;
 /// One control of joined segments, one of them selected (`segmented_control`).
 ///
 /// **Boxes of their own.** Where the theme states the space between two segments
-/// (`segmented_control.segment_gap`) and the line, the padding and the least height of each, as
-/// kde-breeze does, each segment is painted as a box of its own, that far from its neighbour; a
+/// (`segmented_control.segment_gap`) and the padding of each, as kde-breeze does, each segment is
+/// painted as a box of its own, that far from its neighbour, at least as large as its least width
+/// and height (`segmented_control.segment(NONE).min_size`, nothing added where unstated); a
 /// space below 0 lets two neighbours share a line (the pointer on it is the later one's):
 ///
 /// * Each draws `segmented_control.segment` at its state and its place in the whole control

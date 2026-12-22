@@ -703,6 +703,32 @@ fn a_kde_segment_reports_itself() {
     );
 }
 
+/// A stated least width (`segmented_control.segment(NONE).min_size[0]`) widens each box to it,
+/// the least height kept as kde-breeze states it.
+#[test]
+fn a_stated_least_width_widens_each_box() -> TestResult {
+    let height = light(&NtTheme::preset(Preset::KdeBreeze))
+        .segmented_control
+        .segment(S::NONE)
+        .min_size[1]
+        .ok_or("kde-breeze states a least height")?;
+    let patch = format!(
+        "[[widgets.segmented_control.rules]]\nstates = []\n\
+         segment.min_size = [120, {height}]\n"
+    );
+    let theme = patched_theme(Preset::KdeBreeze, &patch);
+    let part = light(&theme).segmented_control.segment(S::NONE);
+    assert_eq!(part.min_size, [Some(120.0), Some(height)]);
+    let ctx = installed(&theme);
+    let add = |ui: &mut egui::Ui| ui.add(SegmentedControl::new(&mut 0, ["Day", "Week"]));
+    let (out, control) = response(&ctx, at(0.0), add);
+    for segment in segments(&out, &control, &["Day", "Week"])? {
+        assert!(segment.rect.width() >= 120.0 - 0.01, "{:?}", segment.rect);
+        assert!(segment.rect.height() >= height - 0.01, "{:?}", segment.rect);
+    }
+    Ok(())
+}
+
 /// A gap that would lay the segments backwards, or one past every screen, lays finite boxes
 /// inside the control.
 #[test]
