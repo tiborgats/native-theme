@@ -555,8 +555,8 @@ impl egui::Widget for Button<'_> {
 /// `add`. In a row the box is centred, as KDE's tool bar lays a text-only button beside a taller
 /// icon button (kde-more.md K266: 30 high at y 8 in a row of 34 at 10 pt), the odd point the
 /// row leaves below it; the row's height is the tallest box the row's tool buttons took in the
-/// last pass, at least the row's `interact_size.y` and what the row holds before the box
-/// ([`in_tool_box`]). No margin where the theme states none, as egui's button has none, nor where
+/// last pass, at least the row's `interact_size.y` and what the row holds before the box. No
+/// margin where the theme states none, as egui's button has none, nor where
 /// it states one egui's whole-point margin cannot hold, which [`crate::fills_unmapped`] notes.
 /// Without an installed atlas, `add` alone, as the tool button is egui's button there.
 pub fn in_tool_margin<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
