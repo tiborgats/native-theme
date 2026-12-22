@@ -1039,6 +1039,100 @@ fn the_focus_ring_goes_round_the_chosen_day() -> TestResult {
     Ok(())
 }
 
+/// Under kde-breeze, with every icon of the navigation and the button to today in the set, the
+/// rows above and under the days are measured by the boxes their buttons and drop-down take,
+/// each frame inside its margin (`toolbar.button(NONE).margin`, `button.body(NONE).margin`,
+/// `combo_box.field(NONE).margin`): the row under the days runs from the days' one edge to the
+/// other, the row above them stands in their middle, both ways. The icon theme is a fixture in a
+/// child process.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+#[test]
+fn the_rows_are_measured_by_their_boxes() -> TestResult {
+    use native_theme_egui::native_theme::icons::IconSet;
+    use native_theme_test_fixtures::{Child, in_child, run, write_scalable_theme};
+    const NAME: &str = "tests::date_picker::the_rows_are_measured_by_their_boxes";
+    const ICON: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M0 0h16v16H0z"/></svg>"#;
+    if in_child() {
+        let theme = breeze().with_transform(|r| {
+            r.icons.set = IconSet::Freedesktop;
+            r.icons.theme = Some(std::sync::Arc::from("with-today"));
+        });
+        let r = light(&theme);
+        let tool = crate::button::tool_margin(&r).map_err(|home| format!("{home} refused"))?;
+        let push = crate::button::box_margin(&r, crate::button::ButtonKind::Push)
+            .map_err(|home| format!("{home} refused"))?;
+        let combo = crate::combo_box::field_margin(&r).map_err(|home| format!("{home} refused"))?;
+        assert!(
+            tool.sum().x > 0.0 && push.sum().x > 0.0 && combo.sum().x > 0.0,
+            "the premise: margins {tool:?}, {push:?}, {combo:?}"
+        );
+        let widen = |rect: egui::Rect, margin: egui::Margin| {
+            (
+                rect.left() - f32::from(margin.left),
+                rect.right() + f32::from(margin.right),
+            )
+        };
+        let span = |a: (f32, f32), b: (f32, f32)| (a.0.min(b.0), a.1.max(b.1));
+        let mut wrong = Vec::new();
+        for rtl in [false, true] {
+            let direction = if rtl { Direction::Rtl } else { Direction::Ltr };
+            let atlas = atlas_of(&theme, |c| {
+                c.with_direction(direction)
+                    .with_motion(native_theme_egui::native_theme::MotionPreference::Reduced)
+            });
+            let picker = Picker::of(installed_atlas(&atlas), TODAY, |picker| picker);
+            let days = picker
+                .nodes()
+                .into_iter()
+                .find(|(node, _)| node.role() == egui::accesskit::Role::Grid)
+                .map(|(_, rect)| rect)
+                .ok_or("no days")?;
+            let weeks = picker
+                .nodes()
+                .into_iter()
+                .find(|(node, _)| {
+                    node.label()
+                        .is_some_and(|label| label.starts_with("Select a week"))
+                })
+                .map(|(_, rect)| rect)
+                .ok_or("no weeks")?;
+            let bottom = span(
+                widen(picker.named("Select the current day")?, push),
+                widen(weeks, combo),
+            );
+            if (bottom.0 - days.left()).abs() > 0.01 || (bottom.1 - days.right()).abs() > 0.01 {
+                wrong.push(format!(
+                    "{rtl}: the row under the days {bottom:?}, the days {days:?}"
+                ));
+            }
+            let top = span(
+                widen(picker.named("Previous year")?, tool),
+                widen(picker.named("Next year")?, tool),
+            );
+            let (before, after) = (top.0 - days.left(), days.right() - top.1);
+            if (before - after).abs() > 0.01 || before < -0.01 {
+                wrong.push(format!(
+                    "{rtl}: the row above the days {top:?}, the days {days:?}"
+                ));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+        return Ok(());
+    }
+    run(NAME, Child::kde("with-today"), |icons| {
+        let named = [
+            "arrow-left",
+            "arrow-left-double",
+            "arrow-right",
+            "arrow-right-double",
+            "go-jump-today",
+        ]
+        .map(|name| (name, ICON));
+        write_scalable_theme(icons, "with-today", &named)
+    })?;
+    Ok(())
+}
+
 /// The navigation's icons by name; a set without them leaves the arrows of the month's buttons
 /// and no year's. The icon themes are fixtures in a child process.
 #[cfg(all(target_os = "linux", feature = "system-icons"))]

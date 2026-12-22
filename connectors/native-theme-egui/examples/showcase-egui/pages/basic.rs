@@ -1478,33 +1478,37 @@ fn icon_buttons(
                     let was = demo::previous_state(ui, key);
                     let (mut drawn, mut filled) = (false, false);
                     wrap_before(ui, id);
-                    let response = in_tool_margin(ui, |ui| {
-                        ui.scope(|ui| {
-                            // One line, as `text_button`'s label.
-                            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                            filled = demo::toolbar_button(ui, r);
-                            let tint = demo::tool_icon_color(r, was, false);
-                            let image = demo::loaded_in(ui, tint, |ui| image_at(ui, role));
-                            drawn = image.is_some();
-                            bar.add(reg, ui, "icon button", |ui| {
-                                let button = match image {
-                                    Some(image) => Button::image(image),
-                                    None => Button::new(label),
-                                };
-                                let r = ui.add(button);
-                                r.widget_info(|| {
-                                    egui::WidgetInfo::labeled(egui::Role::Button, true, label)
-                                });
-                                r
+                    // measured by the box it takes, its margin round its frame
+                    let laid = ui.scope(|ui| {
+                        in_tool_margin(ui, |ui| {
+                            ui.scope(|ui| {
+                                // One line, as `text_button`'s label.
+                                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                                filled = demo::toolbar_button(ui, r);
+                                let tint = demo::tool_icon_color(r, was, false);
+                                let image = demo::loaded_in(ui, tint, |ui| image_at(ui, role));
+                                drawn = image.is_some();
+                                bar.add(reg, ui, "icon button", |ui| {
+                                    let button = match image {
+                                        Some(image) => Button::image(image),
+                                        None => Button::new(label),
+                                    };
+                                    let r = ui.add(button);
+                                    r.widget_info(|| {
+                                        egui::WidgetInfo::labeled(egui::Role::Button, true, label)
+                                    });
+                                    r
+                                })
                             })
+                            .inner
                         })
-                        .inner
                     });
+                    let response = laid.inner;
                     demo::remember_state(ui, key, was, &response);
                     reg.tool_rest_last(filled);
                     unsized_note(reg);
                     reg.tag(id, &response);
-                    remember_width(ui, id, response.rect);
+                    remember_width(ui, id, laid.response.rect);
                     if let Some(size) = size.filter(|_| drawn) {
                         crate::chrome::place_icon(reg, ui, id, &response, size);
                     }
@@ -1535,22 +1539,25 @@ fn icon_buttons(
                 } else {
                     "icon button"
                 };
-                let response = bar.add(reg, ui, kind, |ui| {
-                    let atoms = match image {
-                        Some(image) => image.into_atoms(),
-                        None => "Edit".into_atoms(),
-                    };
-                    let r = ui.add(
-                        ThemedButton::new(atoms)
-                            .kind(ButtonKind::Tool)
-                            .selected(on)
-                            .image_tint_follows_icon_color(true),
-                    );
-                    r.widget_info(|| {
-                        egui::WidgetInfo::selected(egui::Role::Button, true, on, "Edit")
-                    });
-                    r
+                let laid = ui.scope(|ui| {
+                    bar.add(reg, ui, kind, |ui| {
+                        let atoms = match image {
+                            Some(image) => image.into_atoms(),
+                            None => "Edit".into_atoms(),
+                        };
+                        let r = ui.add(
+                            ThemedButton::new(atoms)
+                                .kind(ButtonKind::Tool)
+                                .selected(on)
+                                .image_tint_follows_icon_color(true),
+                        );
+                        r.widget_info(|| {
+                            egui::WidgetInfo::selected(egui::Role::Button, true, on, "Edit")
+                        });
+                        r
+                    })
                 });
+                let response = laid.inner;
                 demo::remember_state(ui, key, was, &response);
                 if response.clicked() {
                     state.basic_edit = !on;
@@ -1578,7 +1585,7 @@ fn icon_buttons(
                     }
                 }
                 reg.tag(id, &response);
-                remember_width(ui, id, response.rect);
+                remember_width(ui, id, laid.response.rect);
                 if let Some(size) = size.filter(|_| drawn) {
                     crate::chrome::place_icon(reg, ui, id, &response, size);
                 }
@@ -1589,62 +1596,66 @@ fn icon_buttons(
                 let id = "basic.icons.save";
                 let (mut drawn, mut filled) = (false, false);
                 wrap_before(ui, id);
-                // the margin inside the cell, whose style sets the row a button's margin counts in
-                let response = demo::scoped(
-                    reg,
-                    ui,
-                    Role::Toolbar,
-                    RoleVariant::Disabled,
-                    "icon button, disabled",
-                    |ui| {
-                        // the cell sets the bar's row again, which the row's buttons are not
-                        ui.spacing_mut().interact_size.y = 0.0;
-                        in_tool_margin(ui, |ui| {
-                            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                            filled = demo::disabled_toolbar_button(ui, r);
-                            let tint = r.and_then(demo::disabled_tool_icon_color);
-                            // An OS icon theme's icon in the disabled colour the theme states, over
-                            // a colour its own stylesheet sets (`demo::disabled_tool_tint`).
-                            let os_tint = r
-                                .and_then(demo::disabled_tool_tint)
-                                .filter(|_| *set == IconSet::Freedesktop);
-                            // In its greys where the theme draws a disabled icon so.
-                            let save = (IconRole::ActionSave, *set);
-                            let grey = r.zip(size).and_then(|(r, size)| {
-                                demo::disabled_tool_gray_image(
-                                    ui,
-                                    r,
-                                    save,
-                                    icon_theme.as_deref(),
-                                    size,
-                                )
-                            });
-                            let image = match (os_tint, size) {
-                                _ if grey.is_some() => grey,
-                                (Some(colour), Some(size)) => demo::role_image_in(
-                                    ui,
-                                    (IconRole::ActionSave, *set),
-                                    icon_theme.as_deref(),
-                                    size,
-                                    colour,
-                                ),
-                                _ => demo::loaded_in(ui, tint, |ui| {
-                                    image_at(ui, IconRole::ActionSave)
-                                }),
-                            };
-                            drawn = image.is_some();
-                            let button = match image {
-                                Some(image) => Button::image(image),
-                                None => Button::new("Save"),
-                            };
-                            let r = ui.add_enabled(false, button);
-                            r.widget_info(|| {
-                                egui::WidgetInfo::labeled(egui::Role::Button, false, "Save")
-                            });
-                            r
-                        })
-                    },
-                );
+                // the margin inside the cell, whose style sets the row a button's margin counts in;
+                // measured by the box it takes
+                let laid = ui.scope(|ui| {
+                    demo::scoped(
+                        reg,
+                        ui,
+                        Role::Toolbar,
+                        RoleVariant::Disabled,
+                        "icon button, disabled",
+                        |ui| {
+                            // the cell sets the bar's row again, which the row's buttons are not
+                            ui.spacing_mut().interact_size.y = 0.0;
+                            in_tool_margin(ui, |ui| {
+                                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                                filled = demo::disabled_toolbar_button(ui, r);
+                                let tint = r.and_then(demo::disabled_tool_icon_color);
+                                // An OS icon theme's icon in the disabled colour the theme states, over
+                                // a colour its own stylesheet sets (`demo::disabled_tool_tint`).
+                                let os_tint = r
+                                    .and_then(demo::disabled_tool_tint)
+                                    .filter(|_| *set == IconSet::Freedesktop);
+                                // In its greys where the theme draws a disabled icon so.
+                                let save = (IconRole::ActionSave, *set);
+                                let grey = r.zip(size).and_then(|(r, size)| {
+                                    demo::disabled_tool_gray_image(
+                                        ui,
+                                        r,
+                                        save,
+                                        icon_theme.as_deref(),
+                                        size,
+                                    )
+                                });
+                                let image = match (os_tint, size) {
+                                    _ if grey.is_some() => grey,
+                                    (Some(colour), Some(size)) => demo::role_image_in(
+                                        ui,
+                                        (IconRole::ActionSave, *set),
+                                        icon_theme.as_deref(),
+                                        size,
+                                        colour,
+                                    ),
+                                    _ => demo::loaded_in(ui, tint, |ui| {
+                                        image_at(ui, IconRole::ActionSave)
+                                    }),
+                                };
+                                drawn = image.is_some();
+                                let button = match image {
+                                    Some(image) => Button::image(image),
+                                    None => Button::new("Save"),
+                                };
+                                let r = ui.add_enabled(false, button);
+                                r.widget_info(|| {
+                                    egui::WidgetInfo::labeled(egui::Role::Button, false, "Save")
+                                });
+                                r
+                            })
+                        },
+                    )
+                });
+                let response = laid.inner;
                 if filled {
                     reg.note_last(
                         "border",
@@ -1656,7 +1667,7 @@ fn icon_buttons(
                 }
                 unsized_note(reg);
                 reg.tag(id, &response);
-                remember_width(ui, id, response.rect);
+                remember_width(ui, id, laid.response.rect);
                 if let Some(size) = size.filter(|_| drawn) {
                     crate::chrome::place_icon(reg, ui, id, &response, size);
                 }

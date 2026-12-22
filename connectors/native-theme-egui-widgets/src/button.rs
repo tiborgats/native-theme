@@ -581,10 +581,12 @@ fn tool_row(row: f32, margin: egui::Margin) -> f32 {
 
 /// `add` laid out inside `margin`: the room round it is the widget's own, as Qt counts a tool
 /// button's margin in its size (Breeze 6.8.4 `Style::toolButtonSizeFromContents`); without one,
-/// `add` alone. In a layout that wraps, the box is placed by its size in the pass before, so a
-/// row wraps before a box that does not fit as before egui's own widgets: egui lays a `Frame`
-/// where the cursor stands, its size not asked; the first pass, which knows no size yet, is
-/// discarded.
+/// `add` alone. In a row that wraps, a new line starts before the box where the width it took in
+/// the last pass no longer fits beside what the line holds ([`scope::wrap_before`]), as before
+/// egui's own widgets: egui lays a `Frame` where the cursor stands, its size not asked. The box
+/// is laid in the room the row leaves, so its content takes what it needs; a pass that finds the
+/// box another width than the last one (the first, or one after its label or font changed) is
+/// discarded, so the pass shown wraps by the width the box takes.
 pub(crate) fn in_margin<R>(
     ui: &mut egui::Ui,
     margin: egui::Margin,
@@ -593,19 +595,15 @@ pub(crate) fn in_margin<R>(
     if margin == egui::Margin::ZERO {
         return add(ui);
     }
-    if !ui.layout().main_wrap() {
-        return framed(ui, margin, add).0;
-    }
-    let key = ui.next_auto_id().with("native-theme-margin-box");
-    let before = ui.ctx().data(|d| d.get_temp::<egui::Vec2>(key));
-    let (inner, size) = match before {
-        Some(size) => ui.allocate_ui(size, |ui| framed(ui, margin, add)).inner,
-        None => framed(ui, margin, add),
-    };
-    if before != Some(size) {
-        ui.ctx().data_mut(|d| d.insert_temp(key, size));
-        ui.ctx()
-            .request_discard("a box in its margin is placed in a wrapping row by its size");
+    let wrap = scope::wrap_before(ui);
+    let (inner, size) = framed(ui, margin, add);
+    if let Some(wrap) = wrap {
+        let before = ui.ctx().data(|d| d.get_temp::<f32>(wrap));
+        if before != Some(size.x) {
+            ui.ctx().data_mut(|d| d.insert_temp(wrap, size.x));
+            ui.ctx()
+                .request_discard("a box in its margin is wrapped in a row by its width");
+        }
     }
     inner
 }

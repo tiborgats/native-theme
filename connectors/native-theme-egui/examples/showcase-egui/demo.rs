@@ -481,13 +481,13 @@ pub(crate) fn scoped(
 ) -> egui::Response {
     let wrap = ui.next_auto_id().with("showcase wrap");
     wrap_before(ui, wrap);
-    let response = ui
-        .native_scope(role, variant, |ui| {
-            grow_rows(ui, role);
-            add(ui)
-        })
-        .inner;
-    remember_width(ui, wrap, response.rect);
+    let shown = ui.native_scope(role, variant, |ui| {
+        grow_rows(ui, role);
+        add(ui)
+    });
+    // the box the scope took, a button's margin round its frame with it
+    remember_width(ui, wrap, shown.response.rect);
+    let response = shown.inner;
     reg.record(
         &response,
         info(kind, vec![Seam::Role(role, variant)]),

@@ -1277,6 +1277,60 @@ fn a_wrapping_row_wraps_before_a_button() {
     }
 }
 
+/// A push button in its margin (kde-breeze's `button.body(NONE).margin` 1) in a wrapping row is
+/// as high as a button of one line and inside the row's room from the first pass shown on, and
+/// so stays where the theme's font grows between two passes: its box takes the room its label
+/// needs, never the size an earlier pass or another box left.
+#[test]
+fn a_wrapping_row_lays_each_box_on_one_line_from_the_first_pass() {
+    for rtl in [false, true] {
+        for grown in [None, Some(14.0)] {
+            let ctx = installed(&super::rows::breeze(10.0));
+            let mut wrong = Vec::new();
+            let mut heights = Vec::new();
+            for (frame, at_time) in [1.0, 2.0, 3.0, 4.0, 5.0].into_iter().enumerate() {
+                if let (Some(points), 2) = (grown, frame) {
+                    atlas_of(&super::rows::breeze(points), |ctx| ctx).install(&ctx);
+                }
+                let mut one_line = 0.0;
+                let mut room = egui::Rect::NOTHING;
+                let mut seen = Vec::new();
+                let _ = pass(&ctx, at(at_time), |ui| {
+                    ui.set_max_width(220.0);
+                    one_line = ui.add(Button::new("Quit")).rect.height();
+                    room = ui.max_rect();
+                    let layout = if rtl {
+                        egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true)
+                    } else {
+                        egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true)
+                    };
+                    let row = ui.with_layout(layout, |ui| {
+                        ["Open the file", "Save it", "Close the window", "Quit"]
+                            .map(|text| ui.add(Button::new(text)).rect)
+                    });
+                    seen = row.inner.to_vec();
+                });
+                heights.push(one_line);
+                for rect in &seen {
+                    if (rect.height() - one_line).abs() > 0.01 {
+                        wrong.push(format!(
+                            "{rtl}, {grown:?}, frame {frame}: {rect:?} not {one_line} high"
+                        ));
+                    }
+                    if rect.right() > room.right() + 0.5 || rect.left() < room.left() - 0.5 {
+                        wrong.push(format!(
+                            "{rtl}, {grown:?}, frame {frame}: {rect:?} past {room:?}"
+                        ));
+                    }
+                }
+            }
+            assert!(wrong.is_empty(), "{wrong:#?}");
+            let grew = heights.first() < heights.last();
+            assert_eq!(grew, grown.is_some(), "the premise: {heights:?}");
+        }
+    }
+}
+
 /// A text-only tool button under kde-breeze keeps two advances of the space beside its label,
 /// each rounded to a whole point, its label in the middle (kde-more.md K258: an auto-raised
 /// `QToolButton` is W + 2s + 12 wide, s 2 at 7 pt, 3 at 10 pt, 5 at 14 pt): its frame, inside

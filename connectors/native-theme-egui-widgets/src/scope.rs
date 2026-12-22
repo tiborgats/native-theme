@@ -90,13 +90,14 @@ pub(crate) fn open_faded_with<R>(
 }
 
 /// In a row that wraps (`Ui::horizontal_wrapped`, or a right-to-left layout with `main_wrap`),
-/// starts a new line before the scope that comes next where the width it took in the last pass
-/// no longer fits beside what the line holds, as egui wraps a widget it allocates itself: a scope
-/// is laid out at the cursor and allocated after (`egui-0.38.0/src/ui.rs`, `Ui::scope_dyn`), so
-/// it never wraps by itself. The key its width is kept under; `None` in a layout that is no
+/// starts a new line before the scope (or margin box, `button::in_margin`) that comes next where
+/// the width it took in the last pass no longer fits beside what the line holds, as egui wraps a
+/// widget it allocates itself: a scope is laid out at the cursor and allocated after
+/// (`egui-0.38.0/src/ui.rs`, `Ui::scope_dyn`), so it never wraps by itself. The key its width is
+/// kept under; `None` in a layout that is no
 /// wrapping row, a column that wraps (top-down or bottom-up) among them, which is left as egui
 /// lays it. A first pass, with no width yet, lays the line out as it comes.
-fn wrap_before(ui: &mut egui::Ui) -> Option<egui::Id> {
+pub(crate) fn wrap_before(ui: &mut egui::Ui) -> Option<egui::Id> {
     let layout = *ui.layout();
     if !layout.main_wrap || !layout.is_horizontal() {
         return None;
