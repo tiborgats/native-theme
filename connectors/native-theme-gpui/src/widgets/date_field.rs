@@ -1140,8 +1140,10 @@ impl CalendarLook {
 ///   a year forward. The arrows are the icon theme's `arrow-left-double`,
 ///   `arrow-left`, `arrow-right` and `arrow-right-double`; where it has none
 ///   `marks.arrow` (or gpui-component's chevron) for the months, and no
-///   button for the years. The month opens a menu of the twelve over it, the
-///   year a field to type one.
+///   button for the years. All six are tool buttons, as KDatePicker's
+///   auto-raised ones, an arrow's icon drawn as `toolbar.button_icon` says
+///   at rest, under the pointer and pressed (kde-more.md K268, K272). The
+///   month opens a menu of the twelve over it, the year a field to type one.
 /// * **Grid:** the weekdays' names in bold, the window's colours and over a
 ///   line in the view's text colour; under it 42 days, lettered
 ///   `list.item_label`, those of other months in its disabled colour, today
@@ -1347,14 +1349,16 @@ fn calendar(
 
 /// The way an arrow of the top row goes.
 #[derive(Clone, Copy)]
-struct Turn {
-    back: bool,
-    years: bool,
+pub(super) struct Turn {
+    /// Back in time.
+    pub(super) back: bool,
+    /// By a year, not a month.
+    pub(super) years: bool,
 }
 
 /// The button of `turn`; `None` for a year's where the icon theme has no
 /// double arrow.
-fn turn(
+pub(super) fn turn(
     turn: Turn,
     state: &Entity<DateFieldState>,
     window: &mut Window,
@@ -1368,8 +1372,23 @@ fn turn(
         (false, true) => "arrow-right-double",
         (false, false) => "arrow-right",
     };
-    let own = on_a_button(ButtonQuery::default(), true, cx);
-    let icon = match named_icon(Named::File(ByName(file)), size, own, window, cx) {
+    // KDatePicker's arrows are auto-raised tool buttons, whose icon KDE
+    // lightens under the pointer and pressed (kde-more.md K268, K272).
+    let [rest, hovered, pressed] =
+        super::button::POINTED.map(|state| on_a_button(ButtonQuery::new(state), true, cx));
+    let mut drawn = |own| named_icon(Named::File(ByName(file)), size, own, window, cx);
+    let at_rest = drawn(rest);
+    let drawings = if hovered == rest && pressed == rest {
+        at_rest
+    } else {
+        match (at_rest, drawn(hovered), drawn(pressed)) {
+            (Some(rest), Some(hovered), Some(pressed)) => {
+                Some(super::button::in_states(size, [rest, hovered, pressed]))
+            }
+            _ => None,
+        }
+    };
+    let icon = match drawings {
         Some(icon) => ButtonIcon::from(icon),
         None if turn.years => return None,
         None => {

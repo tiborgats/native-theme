@@ -834,12 +834,12 @@ fn a_one_colour_icon_is_lightened_where_its_colour_is_the_labels() {
 /// K268 (measured): KDE lightens each channel of a hovered tool button's
 /// icon in its own colours, ⌊255 (v / 255)^(1 / 1.9)⌋: #f67400 as #faa800,
 /// #232629 as #595d61. A picture on a kde-breeze tool button is drawn so
-/// under the pointer (`icons::lightened_icon`), also where the file is one
-/// that refuses (a style sheet that could select the group it adds), and as
-/// it is at rest.
+/// under the pointer and pressed (`icons::lightened_icon`), also where the
+/// file is one that refuses (a style sheet that could select the group it
+/// adds), and as it is at rest.
 #[test]
 fn a_pictures_colours_are_lightened_on_a_hovered_tool_button() {
-    use super::disabled::{assert_close, no_gpu, pixels};
+    use super::disabled::{assert_close, no_gpu, pixels_held};
     use native_theme::icons::IconData;
     if no_gpu() {
         return;
@@ -858,14 +858,16 @@ fn a_pictures_colours_are_lightened_on_a_hovered_tool_button() {
         ("#232629", 0x232629, 0x595d61),
     ] {
         for more in ["", refused] {
-            for (pointer, want) in [(None, rest), (Some([14.0, 16.0]), lit)] {
+            let on = Some([14.0, 16.0]);
+            for (pointer, held, want) in [(None, false, rest), (on, false, lit), (on, true, lit)] {
                 let icon = square(colour, more);
                 let build: Build = Box::new(move |_, _| {
                     let button = Button::new("b").toolbar().icon(icon.clone());
                     div().w(px(40.)).h(px(40.)).child(button).into_any_element()
                 });
-                let at = pixels(&r, false, pointer, build);
-                assert_close(at(14, 16), want, &format!("{colour} {more} {pointer:?}"));
+                let at = pixels_held(&r, false, pointer, held, build);
+                let what = format!("{colour} {more} {pointer:?}, held {held}");
+                assert_close(at(14, 16), want, &what);
             }
         }
     }

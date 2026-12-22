@@ -308,7 +308,8 @@ fn icon_at(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> native_theme
 
 /// The states a button's own-colour icon is drawn at
 /// ([`ButtonIcon::drawn_in_states`]): its state, under the pointer, pressed.
-const POINTED: [WidgetState; 3] = [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED];
+pub(super) const POINTED: [WidgetState; 3] =
+    [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED];
 
 impl ButtonIcon {
     /// The icon at `size`, what keeps colours of its own drawn as `own` says
@@ -343,38 +344,49 @@ impl ButtonIcon {
         else {
             return self.drawn_as(size, rest, false);
         };
-        let layer = |id: &'static str, drawing: AnyElement| {
-            div()
-                .id(id)
-                .absolute()
-                .inset_0()
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(drawing)
-        };
-        div()
-            .relative()
-            .flex_none()
-            .size(size)
-            .child(
-                layer("rest", at_rest)
-                    .group_hover(GROUP, |s| s.opacity(0.0))
-                    .group_active(GROUP, |s| s.opacity(0.0)),
-            )
-            .child(
-                layer("hovered", under)
-                    .opacity(0.0)
-                    .group_hover(GROUP, |s| s.opacity(1.0))
-                    .group_active(GROUP, |s| s.opacity(0.0)),
-            )
-            .child(
-                layer("pressed", down)
-                    .opacity(0.0)
-                    .group_active(GROUP, |s| s.opacity(1.0)),
-            )
-            .into_any_element()
+        in_states(size, [at_rest, under, down])
     }
+}
+
+/// Drawings `size` square of a [`Button`]'s icon at rest, under the pointer
+/// and pressed, the one of the button's state shown (its group's hover and
+/// press).
+pub(super) fn in_states(size: Pixels, [rest, hovered, pressed]: [AnyElement; 3]) -> AnyElement {
+    let layer = |id: &'static str, drawing: AnyElement| {
+        div()
+            .id(id)
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(drawing)
+    };
+    div()
+        .relative()
+        .flex_none()
+        .size(size)
+        .child(
+            layer("rest", rest)
+                .group_hover(GROUP, |s| s.opacity(0.0))
+                .group_active(GROUP, |s| s.opacity(0.0)),
+        )
+        .child(
+            layer("hovered", hovered)
+                .opacity(0.0)
+                .group_hover(GROUP, |s| s.opacity(1.0))
+                .group_active(GROUP, |s| s.opacity(0.0)),
+        )
+        // Hidden under the pointer too: gpui follows a group's press only in
+        // an element it gives a hitbox, which a group's hover style gets and
+        // its press style alone does not.
+        .child(
+            layer("pressed", pressed)
+                .opacity(0.0)
+                .group_hover(GROUP, |s| s.opacity(0.0))
+                .group_active(GROUP, |s| s.opacity(1.0)),
+        )
+        .into_any_element()
 }
 
 /// Where a toolbar's button's room round its box is stated,

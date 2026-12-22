@@ -1675,4 +1675,75 @@ mod by_name {
             assert!(shown(cx, there), "{there}");
         }
     }
+
+    const DARK_BOX: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#232629" d="M0 0h16v16H0z"/></svg>"##;
+
+    /// K272: KDatePicker's arrows are auto-raised tool buttons, whose icon
+    /// KDE lightens under the pointer and pressed (K268): the month's back
+    /// arrow, a #232629 picture, is #232629 at rest and #595d61 under the
+    /// pointer and pressed, under kde-breeze light.
+    #[test]
+    fn the_month_arrow_is_lightened_under_the_pointer_and_pressed() {
+        use super::super::disabled::{assert_close, no_gpu, pixels_held};
+        use crate::widgets::date_field::{Turn, turn};
+        const NAME: &str = "widgets::tests::date_field::by_name::the_month_arrow_is_lightened_under_the_pointer_and_pressed";
+        if no_gpu() {
+            return;
+        }
+        if !in_child() {
+            let ran = run(NAME, Child::kde("dark"), |icons| {
+                write_scalable_theme(icons, "dark", &[("arrow-left", DARK_BOX)])
+            });
+            assert!(ran.is_ok(), "{ran:?}");
+            return;
+        }
+        let mut r = kde();
+        r.icons.theme = Some("dark".to_owned().into());
+        let on = Some([14.0, 16.0]);
+        for (pointer, held, want) in [
+            (None, false, 0x232629),
+            (on, false, 0x595d61),
+            (on, true, 0x595d61),
+        ] {
+            let build: Build = Box::new(|window, cx| {
+                let state = window.use_keyed_state("df", cx, DateFieldState::new);
+                let back = Turn {
+                    back: true,
+                    years: false,
+                };
+                let button = turn(back, &state, window, cx);
+                div()
+                    .w(px(40.))
+                    .h(px(40.))
+                    .children(button)
+                    .into_any_element()
+            });
+            let at = pixels_held(&r, false, pointer, held, build);
+            assert_close(at(14, 16), want, &format!("{pointer:?}, held {held}"));
+        }
+    }
+}
+
+/// K272: the month's and the year's names are KDatePicker's auto-raised
+/// tool buttons, not push buttons: with short names neither takes the
+/// least width kde-breeze gives a push button with text (`button.body`'s,
+/// Breeze's 80 and its frame).
+#[gpui::test]
+fn the_month_and_the_year_are_tool_buttons(cx: &mut TestAppContext) {
+    let r = kde();
+    let least = r.button.body(WidgetState::NONE).min_size[0];
+    assert!(
+        least.is_some(),
+        "kde-breeze states a push button's least width"
+    );
+    let least = least.unwrap_or_default();
+    let short = std::array::from_fn(|ix| gpui::SharedString::from(format!("M{}", ix + 1)));
+    let (cx, _) = opened(cx, Some(&r), DateLocale::default().month_names(short));
+    for name in ["native-month", "native-year"] {
+        let width = f32::from(bounds(cx, name).size.width);
+        assert!(
+            width < least,
+            "{name} is {width} wide, a push button {least}"
+        );
+    }
 }

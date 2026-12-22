@@ -84,7 +84,10 @@ pub(super) fn named_icon(
         Named::File(file) => file.0,
         Named::Role(role) => role.name(),
     };
-    let key = ElementId::from((ElementId::from("native-named-icon"), name));
+    // One drawing kept for each way of drawing it, so a button's drawings at
+    // rest, under the pointer and pressed are not loaded anew each frame.
+    let drawn = u64::from(own.gray) | u64::from(own.lightened) << 1;
+    let key = ElementId::from((ElementId::from(("native-named-icon", drawn)), name));
     let kept = window.use_keyed_state(key, cx, |_, _| Kept::default());
     let held = match &kept.read(cx).0 {
         Some((was, source)) if *was == wanted => Some(source.clone()),

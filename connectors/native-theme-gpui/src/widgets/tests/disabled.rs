@@ -37,6 +37,18 @@ pub(super) fn pixels(
     pointer: Option<[f32; 2]>,
     build: Build,
 ) -> impl Fn(u32, u32) -> [u8; 3] + use<> {
+    pixels_held(r, rtl, pointer, false, build)
+}
+
+/// [`pixels`], the pointer's left button held down from the first frame
+/// where `held`.
+pub(super) fn pixels_held(
+    r: &native_theme::ResolvedTheme,
+    rtl: bool,
+    pointer: Option<[f32; 2]>,
+    held: bool,
+    build: Build,
+) -> impl Fn(u32, u32) -> [u8; 3] + use<> {
     let mut cx = HeadlessAppContext::with_platform(
         Arc::new(gpui::NoopTextSystem),
         Arc::new(()),
@@ -56,18 +68,29 @@ pub(super) fn pixels(
         })
         .expect("a headless window");
     cx.simulate_window_scale_factor_change(handle.into(), 1.0);
-    for _ in 0..4 {
+    for frame in 0..4 {
         // Past every fade kde-breeze states.
         cx.advance_clock(std::time::Duration::from_millis(200));
         cx.run_until_parked();
         cx.update_window(handle.into(), |_, window, cx| {
             let [x, y] = pointer.unwrap_or([159., 119.]);
+            let position = point(px(x), px(y));
             let moved = gpui::MouseMoveEvent {
-                position: point(px(x), px(y)),
-                pressed_button: None,
+                position,
+                pressed_button: (held && frame > 0).then_some(gpui::MouseButton::Left),
                 modifiers: gpui::Modifiers::default(),
             };
             window.dispatch_event(gpui::PlatformInput::MouseMove(moved), cx);
+            if held && frame == 0 {
+                let down = gpui::MouseDownEvent {
+                    button: gpui::MouseButton::Left,
+                    position,
+                    modifiers: gpui::Modifiers::default(),
+                    click_count: 1,
+                    first_mouse: false,
+                };
+                window.dispatch_event(gpui::PlatformInput::MouseDown(down), cx);
+            }
             window.refresh();
             window.draw(cx).clear(cx);
         })
