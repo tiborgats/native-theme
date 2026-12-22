@@ -229,17 +229,18 @@ impl<'a> Outlines<'a> {
         Some(Glyph { extent, metrics })
     }
 
-    /// Glyph `id`'s `xMin`, the left of the box its header states; `None` for a glyph without
-    /// an outline, its data empty or its header stating no contour (FreeType takes the box of
-    /// such a glyph as 0, `load_truetype_glyph`, whatever its header states), and where its
-    /// data does not read.
+    /// Glyph `id`'s `xMin` as FreeType takes it, the left of the box its header states; `0` for
+    /// a glyph without an outline, its data empty or its header stating no contour (FreeType
+    /// takes the box of such a glyph as 0, `load_truetype_glyph`, whatever its header states);
+    /// `None` where its data does not read.
     pub(super) fn x_min(&self, id: u16) -> Option<i16> {
-        let mut bytes = Bytes {
-            data: self.data(id)?,
-            at: 0,
-        };
+        let data = self.data(id)?;
+        if data.is_empty() {
+            return Some(0);
+        }
+        let mut bytes = Bytes { data, at: 0 };
         if bytes.i16()? == 0 {
-            return None;
+            return Some(0);
         }
         bytes.i16()
     }
