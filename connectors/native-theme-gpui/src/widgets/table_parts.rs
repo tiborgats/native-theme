@@ -782,7 +782,8 @@ impl RenderOnce for TableCell {
             .filter(|_| self.selected)
             .or(look.disabled.and_then(|rows| rows.text));
         let ring = if self.current && !self.selected {
-            current_ring(pad, cx)
+            let line = (look.grid == Some(true)).then_some(rtl);
+            current_ring(pad, line, cx)
         } else {
             None
         };
@@ -810,13 +811,16 @@ impl RenderOnce for TableCell {
 }
 
 /// The ring of a focused table's current, unselected cell: `list.item_focus`
-/// with `FOCUSED`, over component's whole cell, which the content's box
-/// reaches out to by its padding `pad`, inset by the ring's margin
+/// with `FOCUSED`, over the cell's box, inset by the ring's margin
 /// (kde-more.md K267: 2 inside the cell's left and right, 1 inside its top
-/// and bottom under kde-breeze); `None` where the theme states neither a
-/// fill nor a line for it, or one a [`PartFrame`] cannot draw, the cell
-/// then drawn without it.
-fn current_ring(pad: Edges<Pixels>, cx: &App) -> Option<AnyElement> {
+/// and bottom under kde-breeze). The box is component's whole cell, which
+/// the content's box reaches out to by its padding `pad`, less the grid's
+/// line where `line` says the cell draws one, at its left where it is
+/// `Some(true)` (right to left) and at its right where `Some(false)`: a
+/// mirror of the left-to-right cell, with no offset of its own. `None`
+/// where the theme states neither a fill nor a line for it, or one a
+/// [`PartFrame`] cannot draw, the cell then drawn without it.
+fn current_ring(pad: Edges<Pixels>, line: Option<bool>, cx: &App) -> Option<AnyElement> {
     let part = ThemeSource::of(cx)?.look(|r| Ok(r.list.item_focus(table(WidgetState::FOCUSED))))?;
     if !part
         .stated
@@ -826,6 +830,11 @@ fn current_ring(pad: Edges<Pixels>, cx: &App) -> Option<AnyElement> {
     }
     let frame = PartFrame::new(&part, "list.item_focus").ok()?;
     let [top, right, bottom, left] = super::list_row::margin_of(&part);
+    let (right, left) = match line {
+        Some(true) => (right, left + GRID_LINE),
+        Some(false) => (right + GRID_LINE, left),
+        None => (right, left),
+    };
     let at = |margin: f32, pad: Pixels| px(margin - f32::from(pad));
     Some(
         div()

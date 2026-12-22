@@ -2229,15 +2229,16 @@ fn right_to_left_a_selected_columns_title_is_bold_at_its_place(cx: &mut TestAppC
 }
 
 /// K267, K271: in a focused table the current, unselected cell is ringed by
-/// `list.item_focus` with `FOCUSED` over the whole cell, inset by its
-/// margin, 2 from the cell's left and right and 1 from its top and bottom
-/// under kde-breeze dark; it moves with the current cell (Control and Tab,
-/// which selects nothing), and there is none before the focus or without
-/// it.
+/// `list.item_focus` with `FOCUSED` over the cell's box, inset by its
+/// margin, 2 from the box's left and right and 1 from its top and bottom
+/// under kde-breeze dark; the box is the section less its grid line, at
+/// its right left to right and at its left right to left, an exact mirror
+/// with no offset of its own; it moves with the current cell (Control and
+/// Tab, which selects nothing), and there is none before the focus or
+/// without it.
 #[gpui::test]
-fn the_current_cell_is_ringed_while_the_table_has_the_focus(cx: &mut TestAppContext) {
+fn the_current_cell_is_ringed_while_the_table_has_the_focus(base: &mut TestAppContext) {
     use native_theme::WidgetState;
-    const RING: &str = "native-table-current";
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::dark());
     let part = r.list.item_focus(table_at(WidgetState::FOCUSED));
     assert_eq!(
@@ -2245,7 +2246,24 @@ fn the_current_cell_is_ringed_while_the_table_has_the_focus(cx: &mut TestAppCont
         [1.0, 2.0, 1.0, 2.0],
         "kde-breeze's ring 1 inside the top and bottom, 2 inside the sides"
     );
-    cx.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+    assert_eq!(r.list.grid_shown, Some(true), "kde-breeze shows the grid");
+    for rtl in [false, true] {
+        let mut app = base.clone();
+        ringed_in(&mut app, rtl);
+    }
+    base.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+}
+
+/// [`the_current_cell_is_ringed_while_the_table_has_the_focus`], right to
+/// left where `rtl`.
+fn ringed_in(cx: &mut TestAppContext, rtl: bool) {
+    const RING: &str = "native-table-current";
+    let direction = if rtl {
+        gpui_base::LayoutDirection::Rtl
+    } else {
+        gpui_base::LayoutDirection::Ltr
+    };
+    cx.update(|cx| direction.set_global(cx));
     let held: Rc<RefCell<Option<PartedState>>> = Rc::default();
     let kept = held.clone();
     let cx = window_with(
@@ -2280,15 +2298,17 @@ fn the_current_cell_is_ringed_while_the_table_has_the_focus(cx: &mut TestAppCont
     cx.update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).focus(window, cx));
     redraw(cx);
     let pad = gpui_component::Size::default().table_cell_padding();
+    // The section's grid line, 1 wide, is not the cell's box.
+    let (line_left, line_right) = if rtl { (1.0, 0.0) } else { (0.0, 1.0) };
     let ringed = |cx: &mut VisualTestContext, cell: &'static str| {
         let (ring, cell) = (bounds(cx, RING), bounds(cx, cell));
         let sides = [
-            f32::from(ring.left() - cell.left() + pad.left),
-            f32::from(cell.right() + pad.right - ring.right()),
+            f32::from(ring.left() - cell.left() + pad.left) - line_left,
+            f32::from(cell.right() + pad.right - ring.right()) - line_right,
             f32::from(ring.top() - cell.top() + pad.top),
             f32::from(cell.bottom() + pad.bottom - ring.bottom()),
         ];
-        assert_eq!(sides, [2.0, 2.0, 1.0, 1.0], "{cell:?}: {ring:?}");
+        assert_eq!(sides, [2.0, 2.0, 1.0, 1.0], "rtl {rtl}, {cell:?}: {ring:?}");
     };
     ringed(cx, CELLS[0]);
     cx.simulate_keystrokes("ctrl-tab");
