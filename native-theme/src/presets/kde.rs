@@ -488,7 +488,8 @@ struct SchemeColors {
     /// BackgroundAlternate from the Disabled group.
     list_alternate_row_disabled: Color,
     /// The selected row of a disabled view under the pointer: the Disabled
-    /// group's Highlight, `lighter(110)`.
+    /// group's Highlight, `lighter(110)`; also the focus rectangle on a
+    /// disabled current item.
     list_selected_disabled_hover: Color,
     /// The grid of a disabled table: `list_grid` from the Disabled group.
     list_grid_disabled: Color,
@@ -1172,7 +1173,8 @@ const LIGHT: SchemeColors = SchemeColors {
     list_alternate_row_disabled: srgb8(0xebeb_ebff),
     // `list.highlight` and `sidebar.item` DISABLED, selected and hovered: kde-more.md K222
     // (measured): the Disabled Highlight's `lighter(110)`, in Qt's 16 bits (breezestyle.cpp
-    // `drawPanelItemViewItemPrimitive` at breeze v6.8.4)
+    // `drawPanelItemViewItemPrimitive` at breeze v6.8.4); `list.item_focus` DISABLED: kde-more.md
+    // K275 (1), (5) (measured)
     list_selected_disabled_hover: srgb8(0xfafc_feff),
     // `list.grid_color_disabled`: kde-more.md K222, K226 (measured): the Disabled group's
     // QPalette::Mid, `list.grid_color`'s MidShade of the Disabled Window (qtableview.cpp
@@ -1807,7 +1809,8 @@ const DARK: SchemeColors = SchemeColors {
     // Disabled group's AlternateBase (BreezeDark.colors at breeze v6.8.4)
     list_alternate_row_disabled: srgb8(0x1c1e_20ff),
     // `list.highlight` and `sidebar.item` DISABLED, selected and hovered: kde-more.md K222
-    // (measured), in Qt's 16 bits as in the light scheme: 8-bit arithmetic gives #222428
+    // (measured), in Qt's 16 bits as in the light scheme: 8-bit arithmetic gives #222428;
+    // `list.item_focus` DISABLED: kde-more.md K275 (1), (5) (measured)
     list_selected_disabled_hover: srgb8(0x2225_28ff),
     // `list.grid_color_disabled`: kde-more.md K222, K226 (measured), as in the light scheme
     list_grid_disabled: srgb8(0x1b1d_20ff),
@@ -8181,6 +8184,17 @@ fn list(
                 layout,
                 lighter(as_read.window_background, LIST_ITEM_FOCUS_LIGHTER),
             )],
+        )
+        // `list.item_focus` on a disabled item: kde-more.md K275 (1), (5) (measured 2026-12-22):
+        // drawn on an unselected disabled current item in K267's place, #222528 in dark and
+        // #fafcfe in light, K267's rule read in the Disabled group: its Window lightened by
+        // `LIST_ITEM_FOCUS_LIGHTER` in Qt's 16 bits, held as `list_selected_disabled_hover` (the
+        // Disabled Highlight is the Disabled Window, the factor the same 110), not in 8 bits, which
+        // give #222428 in dark (breezestyle.cpp `drawFrameFocusRectPrimitive` at breeze v6.8.4)
+        .rule(
+            RuleSelector::on(WidgetState::FOCUSED | WidgetState::DISABLED)
+                .except(WidgetState::SELECTED),
+            [outline(layout, as_read.list_selected_disabled_hover)],
         )
         .build();
     let mut list = ListWidget::new(

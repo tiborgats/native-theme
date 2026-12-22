@@ -4571,6 +4571,22 @@
               "align": "center"
             }
           }
+        },
+        {
+          "states": [
+            "focused",
+            "disabled"
+          ],
+          "not_states": [
+            "selected"
+          ],
+          "item_focus": {
+            "stroke": {
+              "width": 1.0,
+              "color": "#fafcfe",
+              "align": "center"
+            }
+          }
         }
       ]
     }

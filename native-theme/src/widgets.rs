@@ -806,8 +806,9 @@ impl ListWidget {
     /// in a row with a leading icon it begins the row's leading padding
     /// before the text, the icon outside it. It is asked for the current item
     /// alone, with the flags its highlight is asked with and `FOCUSED`,
-    /// `FOCUS_VISIBLE` too where the keys gave the focus; never in a view
-    /// without the focus and never with `DISABLED`. Where it states neither
+    /// `FOCUS_VISIBLE` too where the keys gave the focus, `DISABLED` where the
+    /// item is disabled in a view that is not; never in a view without the
+    /// focus, a disabled view among them. Where it states neither
     /// fill nor stroke, the toolkit's own way of showing the current item.
     #[must_use]
     pub fn item_focus(&self, query: impl Into<ListQuery>) -> PartStyle {
