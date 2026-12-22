@@ -231,24 +231,32 @@ impl TabLook {
     /// others unstated, states one in a form gpui cannot draw, or gives a
     /// length that is not finite.
     pub fn of(r: &native_theme::ResolvedTheme) -> Mapped<Self> {
+        Self::at(r, native_theme::WidgetState::NONE)
+    }
+
+    /// [`TabLook::of`] with `state` added to every part's own: none, or
+    /// `DISABLED` for a disabled bar.
+    pub(crate) fn at(
+        r: &native_theme::ResolvedTheme,
+        state: native_theme::WidgetState,
+    ) -> Mapped<Self> {
         use native_theme::{PartStated, WidgetState};
         let t = &r.tab;
-        let tab = t.tab(WidgetState::NONE);
-        let selected = t.tab(WidgetState::SELECTED);
-        let line = t.indicator(WidgetState::SELECTED);
+        let chosen = state | WidgetState::SELECTED;
+        let hovered = state | WidgetState::HOVER;
+        let tab = t.tab(state);
+        let selected = t.tab(chosen);
+        let line = t.indicator(chosen);
         let (border, border_widths) = selected_outline(&selected)?;
         super::finite(
             Self::from_reads(&TabReads {
-                bar: fill(&t.bar(WidgetState::NONE), "tab.bar(NONE).fill")?,
+                bar: fill(&t.bar(state), "tab.bar(NONE).fill")?,
                 idle: fill(&tab, "tab.tab(NONE).fill")?,
-                idle_text: text_color(&t.label(WidgetState::NONE), "tab.label(NONE).color")?,
-                hover: state_fill_of(&t.tab(WidgetState::HOVER), "tab.tab(HOVER).fill")?,
-                hover_text: hover_label(t, "tab.label(HOVER).color")?,
+                idle_text: text_color(&t.label(state), "tab.label(NONE).color")?,
+                hover: state_fill_of(&t.tab(hovered), "tab.tab(HOVER).fill")?,
+                hover_text: hover_label(t, state, "tab.label(HOVER).color")?,
                 active: fill(&selected, "tab.tab(SELECTED).fill")?,
-                active_text: text_color(
-                    &t.label(WidgetState::SELECTED),
-                    "tab.label(SELECTED).color",
-                )?,
+                active_text: text_color(&t.label(chosen), "tab.label(SELECTED).color")?,
                 border,
                 border_widths,
                 radius: if selected.stated.contains(PartStated::CORNERS) {
@@ -375,21 +383,34 @@ fn selected_outline(part: &native_theme::PartStyle) -> Mapped<(Hsla, [f32; 4])> 
 /// rule states it for `HOVER`, that one; else gpui-component's own hovered
 /// label, `tab_active_foreground` (gpui-component 0.10.0 tab/tab.rs:219-222,
 /// `TabVariant::hovered`), which the connector colours from the selected
-/// tab's label, `tab.label(SELECTED).color` (0.8.0 spec §10, rule 0).
-fn hover_label(t: &native_theme::TabWidget, home: &'static str) -> Mapped<Hsla> {
+/// tab's label, `tab.label(SELECTED).color` (0.8.0 spec §10, rule 0). `state`
+/// is added to both.
+fn hover_label(
+    t: &native_theme::TabWidget,
+    state: native_theme::WidgetState,
+    home: &'static str,
+) -> Mapped<Hsla> {
     use native_theme::WidgetState;
-    match crate::state_text_color(&t.label(WidgetState::HOVER), home)? {
+    match crate::state_text_color(&t.label(state | WidgetState::HOVER), home)? {
         Some(hover) => Ok(hover),
-        None => text_color(&t.label(WidgetState::SELECTED), "tab.label(SELECTED).color"),
+        None => text_color(
+            &t.label(state | WidgetState::SELECTED),
+            "tab.label(SELECTED).color",
+        ),
     }
 }
 
-/// The selected tab's fill and the line all round it, `radius` round on top,
-/// the fill ending under the line as the stroke's alignment says; `None`
-/// where a [`PartFrame`](super::PartFrame) cannot draw them.
-fn selected_frame(r: &native_theme::ResolvedTheme, radius: Pixels) -> Option<super::PartFrame> {
-    use native_theme::{CornerRadius, Corners, PartStated, WidgetState};
-    let mut part = r.tab.tab(WidgetState::SELECTED);
+/// The selected tab's fill and the line all round it at `chosen`, its state
+/// with `SELECTED`, `radius` round on top, the fill ending under the line as
+/// the stroke's alignment says; `None` where a
+/// [`PartFrame`](super::PartFrame) cannot draw them.
+fn selected_frame(
+    r: &native_theme::ResolvedTheme,
+    chosen: native_theme::WidgetState,
+    radius: Pixels,
+) -> Option<super::PartFrame> {
+    use native_theme::{CornerRadius, Corners, PartStated};
+    let mut part = r.tab.tab(chosen);
     part.corners = Corners {
         radius: CornerRadius::PerCorner {
             top_left: f32::from(radius),
@@ -401,6 +422,19 @@ fn selected_frame(r: &native_theme::ResolvedTheme, radius: Pixels) -> Option<sup
     };
     part.stated |= PartStated::CORNERS;
     super::PartFrame::new(&part, "tab.tab(SELECTED)").ok()
+}
+
+/// Whether the theme's platform keeps the focus of a tab bar on the selected
+/// tab: it states a focus indicator for a selected tab and that an
+/// unselected one has none, as kde-breeze does (`QTabBar::initStyleOption`
+/// sets `State_HasFocus` on the current tab alone, kde-more.md K164).
+fn focus_stays_on_selected(r: &native_theme::ResolvedTheme) -> bool {
+    use native_theme::WidgetState;
+    let indicated = |at: WidgetState| {
+        let tab = r.tab.tab(at | WidgetState::FOCUS_VISIBLE);
+        super::part_focus(r, &tab, super::RingHomes::TAB).is_some()
+    };
+    indicated(WidgetState::SELECTED) && !indicated(WidgetState::NONE)
 }
 
 /// The values [`TabLook::of`] builds the look from; the padding top,
@@ -520,11 +554,14 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// The focus is gpui-base's `Tabs` list's, one tab stop that Tab enters on
 /// the selected tab. A left click on an enabled tab activates and focuses
 /// it, as gpui-base's `Tab` does (gpui-base 0.12.0 `src/tabs.rs:196-207`); a
-/// right or a middle press moves no focus. Left and Right select the next
-/// tab, through [`on_click`](Self::on_click) where one is set, and move the
-/// focus onto it, stopping at the ends, as QTabBar makes the next tab
-/// current; Home and End move the focus to the first and last enabled tab,
-/// as gpui-base's `Tabs` does. The tab that has it shows the theme's focus ring
+/// right or a middle press moves no focus. Left, Right, Home and End move
+/// the focus alone, round from one end to the other, as gpui-base's `Tabs`
+/// does, but where the theme states a focus indicator for a selected tab
+/// and none for an unselected one (kde-breeze), whose platform has no
+/// focused tab that is not the selected one: there they select the tab,
+/// through [`on_click`](Self::on_click), and the focus goes with it,
+/// stopping at the ends, as QTabBar's Left and Right do. The tab that has it
+/// shows the theme's focus ring
 /// (`focus_ring.stroke`'s colour and width) as an inset shadow
 /// inside its edge, as wide as the ring, and a 0.8.0 theme's second ring
 /// (`focus_ring.inner_stroke`) as a band inward from it; its offset and its
@@ -544,6 +581,9 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// steps them (the next tab lies to the left), and where the tabs overflow
 /// the strip scrolls from its origin, as gpui-component's tab bar does.
 ///
+/// A disabled bar ([`disabled`](Self::disabled)) draws every part at its
+/// state with `DISABLED`, a tab under the pointer with `HOVER` too.
+///
 /// The bar's own style (`Styled`) is the caller's: a rule under it, its
 /// inset. Without a native theme, or with a length that is not finite, it
 /// renders gpui-component's `TabBar`.
@@ -557,6 +597,7 @@ pub struct TabBar {
     observer: Option<PartBounds>,
     wrap: bool,
     scroll: Option<ScrollHandle>,
+    disabled: bool,
 }
 
 impl TabBar {
@@ -573,7 +614,17 @@ impl TabBar {
             observer: None,
             wrap: false,
             scroll: None,
+            disabled: false,
         }
+    }
+
+    /// Whether the whole bar is disabled: its tabs take no click, no focus
+    /// and no wheel, and a focus one has goes to the next Tab stop. The
+    /// [`suffix`](Self::suffix) stays as it is given.
+    #[must_use]
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
     }
 
     /// Hands `observer` the bounds of each tab, as [`Part::Tab`] with its
@@ -651,10 +702,12 @@ impl TabBar {
     }
 
     fn fallback(self) -> AnyElement {
-        let on_click = self.on_click;
+        let (on_click, disabled) = (self.on_click, self.disabled);
         gpui_component::tab::TabBar::new(self.id)
             .children(self.tabs.into_iter().map(|tab| {
-                let item = gpui_component::tab::Tab::new().label(tab.label);
+                let item = gpui_component::tab::Tab::new()
+                    .label(tab.label)
+                    .disabled(disabled);
                 match tab.selector {
                     Some(selector) => item.debug_selector(|| selector),
                     None => item,
@@ -699,7 +752,15 @@ fn idle_fill(
 
 impl RenderOnce for TabBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Some(look) = ThemeSource::of(cx).and_then(|t| t.look(TabLook::of)) else {
+        let disabled = self.disabled;
+        let state = if disabled {
+            native_theme::WidgetState::DISABLED
+        } else {
+            native_theme::WidgetState::NONE
+        };
+        let chosen = state | native_theme::WidgetState::SELECTED;
+        let look = ThemeSource::of(cx).and_then(|t| t.look(|r| TabLook::at(r, state)));
+        let Some(look) = look else {
             return self.fallback();
         };
         // Without a tracked handle the bar keeps one, to reveal a clicked
@@ -738,6 +799,19 @@ impl RenderOnce for TabBar {
             (Some(ix), None) => Some(ix),
             _ => None,
         };
+        // The row of a disabled bar holds a handle, not a Tab stop, by which
+        // the focus is kept out of it from the frame after the first.
+        let row_focus = window
+            .use_keyed_state(format!("{}-row", self.id), cx, |_, cx| {
+                cx.focus_handle().tab_stop(false)
+            })
+            .read(cx)
+            .clone();
+        if disabled && focused.is_some() {
+            window.defer(cx, |window, _| window.refresh());
+        }
+        super::inert::keep_focus_out(&row_focus, disabled, window, cx);
+        let focused = focused.filter(|_| !disabled);
         let last = window.use_keyed_state(format!("{}-focused", self.id), cx, |_, _| None::<usize>);
         if *last.read(cx) != focused {
             last.update(cx, |v, _| *v = focused);
@@ -772,10 +846,7 @@ impl RenderOnce for TabBar {
         let Some(theme) = ThemeSource::of(cx) else {
             return self.fallback();
         };
-        let Some(font) = theme.label_font(
-            |r| r.tab.label(native_theme::WidgetState::NONE),
-            "tab.label(NONE)",
-        ) else {
+        let Some(font) = theme.label_font(|r| r.tab.label(state), "tab.label(NONE)") else {
             return self.fallback();
         };
         // A tab's own ring where the theme states one, at the tab's selected
@@ -788,10 +859,7 @@ impl RenderOnce for TabBar {
                 super::RingHomes::TAB,
             )
         };
-        let (idle_ring, selected_ring) = (
-            tab_ring(native_theme::WidgetState::NONE),
-            tab_ring(native_theme::WidgetState::SELECTED),
-        );
+        let (idle_ring, selected_ring) = (tab_ring(state), tab_ring(chosen));
         // Where the tab's indicator is an underline, the line under the
         // focused tab's label in place of the ring: `tab.tab` at the focused
         // state, selected or not (kde-breeze states it on a selected tab
@@ -802,11 +870,7 @@ impl RenderOnce for TabBar {
             .iter()
             .enumerate()
             .map(|(ix, clocks)| {
-                let at = if ix == self.selected {
-                    native_theme::WidgetState::SELECTED
-                } else {
-                    native_theme::WidgetState::NONE
-                };
+                let at = if ix == self.selected { chosen } else { state };
                 super::underline::Underline::fading(
                     r,
                     ((focused == Some(ix)).then_some(by_key), at),
@@ -821,19 +885,24 @@ impl RenderOnce for TabBar {
         // An unselected tab's fill, at rest and under the pointer, and its
         // fade between them (K57, K198), as an unselected tab draws no line;
         // the hovered fill lies over the bar, as Breeze paints it. A selected
-        // tab has none, and keeps the fade's progress.
-        let idle_parts =
-            super::FrameParts::of(native_theme::WidgetState::NONE, |state| idle_fill(r, state));
-        let chosen_parts = super::FrameParts::of(native_theme::WidgetState::SELECTED, |state| {
-            idle_fill(r, state)
-        });
-        let fading = |state| {
-            super::frame::Fading::of(r, state, idle_fill).map(|fading| fading.among(&fills))
+        // tab has none, and keeps the fade's progress. A disabled bar's tabs
+        // do not fade.
+        let parts = |at| {
+            let part = |at| idle_fill(r, at);
+            if disabled {
+                super::FrameParts::inert(at, part)
+            } else {
+                super::FrameParts::of(at, part)
+            }
         };
-        let (idle_fading, chosen_fading) = (
-            fading(native_theme::WidgetState::NONE),
-            fading(native_theme::WidgetState::SELECTED),
-        );
+        let (idle_parts, chosen_parts) = (parts(state), parts(chosen));
+        let fading = |at| {
+            super::frame::Fading::of(r, at, idle_fill)
+                .filter(|_| !disabled)
+                .map(|fading| fading.among(&fills))
+        };
+        let (idle_fading, chosen_fading) = (fading(state), fading(chosen));
+        let selects = !disabled && focus_stays_on_selected(r);
         // The tab's sides from its start edge: the left in a left-to-right
         // layout, the right in a right-to-left one.
         let (pad_left, pad_right) = if rtl {
@@ -881,6 +950,7 @@ impl RenderOnce for TabBar {
             BaseTab::new(ix)
                 .relative()
                 .selected(is_selected)
+                .disabled(disabled)
                 .set_position(ix.saturating_add(1), total)
                 .accessibility_label(tab.label.clone())
                 .flex_none()
@@ -907,7 +977,7 @@ impl RenderOnce for TabBar {
                     };
                     if is_selected {
                         let frame = (!curves_out && look.border_sides.is_none())
-                            .then(|| selected_frame(r, look.radius))
+                            .then(|| selected_frame(r, chosen, look.radius))
                             .flatten();
                         let tab = match frame {
                             Some(frame) => tab.border_color(transparent_black()).child(
@@ -1092,9 +1162,17 @@ impl RenderOnce for TabBar {
             .map(|row| {
                 if self.wrap {
                     row.flex_wrap()
+                } else if disabled {
+                    row.overflow_x_hidden()
                 } else {
                     row.overflow_x_scroll()
                 }
+            })
+            .when(disabled, |row| {
+                row.tab_stop(false)
+                    .track_focus(&row_focus)
+                    // No press focuses the row itself.
+                    .capture_any_mouse_down(|_, window, _| window.prevent_default())
             })
             // Room for the end tabs' flares, inside the row's clip, as
             // gpui-component pads its Folder row (tab/tab_bar.rs:783-784).
@@ -1103,11 +1181,11 @@ impl RenderOnce for TabBar {
             .track_scroll(&scroll)
             .children(tabs)
             .children(outward.map(|_| flares(selected_bounds, look)));
-        let arrows = arrows_select(probes, rtl, self.on_click, scroll, view);
+        let keys = selects.then(|| keys_select(probes, rtl, self.on_click, scroll, view));
         div()
             .id(self.id)
             .flex_row_dir(cx)
-            .capture_key_down(arrows)
+            .when_some(keys, |bar, keys| bar.capture_key_down(keys))
             .items_end()
             .bg(look.bar)
             .refine_style(&self.style)
@@ -1127,20 +1205,21 @@ impl RenderOnce for TabBar {
 /// `FocusKind::Underline`: kde-breeze's, kde-more.md K164).
 pub(crate) const TAB_FOCUS_UNDERLINE_SELECTOR: &str = "native-tab-focus-underline";
 
-/// What Left, Right, Home and End do while a tab of the bar has the focus,
-/// before gpui-base's `Tabs` takes them: they make the next tab, the one to
-/// the right of the focused one (to the left, right to left), the first or
-/// the last, the selected one, by the application's `on_click` where it
-/// gives one, and gpui-base then moves the focus onto it. `QTabBar` ignores
-/// Home and End, which gpui-base has. At either end they do nothing, and the
-/// focus
-/// does not wrap round, which gpui-base's `Tabs` would do. So QTabBar does:
-/// its `keyPressEvent` takes Left and Right alone, mirrored right to left,
-/// and makes the next tab current, stopping at the ends (qtbase v6.12.1
+/// What the keys do while a tab of the bar has the focus, before gpui-base's
+/// `Tabs` takes them, under a theme whose focus stays on the selected tab
+/// ([`focus_stays_on_selected`]): Left and Right make the next tab, the one
+/// to the right of the focused one (to the left, right to left), the
+/// selected one, by the application's `on_click`, and gpui-base then moves
+/// the focus onto it; at either end they do nothing, and the focus does not
+/// wrap round, which gpui-base's `Tabs` would do. So QTabBar does: its
+/// `keyPressEvent` takes Left and Right alone, mirrored right to left, and
+/// makes the next tab current, stopping at the ends (qtbase v6.12.1
 /// `qtabbar.cpp`, `QTabBar::keyPressEvent`,
-/// `QTabBarPrivate::setCurrentNextEnabledIndex`). `probes` are the tabs'
-/// focus probes, in order.
-fn arrows_select(
+/// `QTabBarPrivate::setCurrentNextEnabledIndex`). Home and End, which
+/// gpui-base has and QTabBar does not, select the first and the last tab
+/// likewise. Without an `on_click` no tab can be selected, and the focus
+/// stays. `probes` are the tabs' focus probes, in order.
+fn keys_select(
     probes: Vec<gpui::FocusHandle>,
     rtl: bool,
     on_click: Option<TabClick>,
@@ -1151,10 +1230,15 @@ fn arrows_select(
         if event.keystroke.modifiers.modified() {
             return;
         }
-        let key = event.keystroke.key.as_str();
-        if !matches!(key, "left" | "right" | "home" | "end") {
-            return;
-        }
+        let last = probes.len().saturating_sub(1);
+        let to = |focused: usize| match event.keystroke.key.as_str() {
+            "left" if rtl => Some(focused.saturating_add(1).min(last)),
+            "right" if !rtl => Some(focused.saturating_add(1).min(last)),
+            "left" | "right" => Some(focused.saturating_sub(1)),
+            "home" => Some(0),
+            "end" => Some(last),
+            _ => None,
+        };
         // The focused tab is the one whose probe alone is within the focus.
         let mut within = (0..probes.len()).filter(|&ix| {
             probes
@@ -1164,20 +1248,15 @@ fn arrows_select(
         let (Some(focused), None) = (within.next(), within.next()) else {
             return;
         };
-        let target = match key {
-            "home" => Some(0),
-            "end" => probes.len().checked_sub(1),
-            _ if (key == "right") != rtl => focused.checked_add(1),
-            _ => focused.checked_sub(1),
+        let Some(target) = to(focused) else {
+            return;
         };
-        let Some(target) = target.filter(|&ix| ix != focused && ix < probes.len()) else {
+        let Some(on_click) = on_click.as_ref().filter(|_| target != focused) else {
             cx.stop_propagation();
             return;
         };
         scroll.scroll_to_item(target);
         cx.notify(view);
-        if let Some(on_click) = &on_click {
-            on_click(&target, window, cx);
-        }
+        on_click(&target, window, cx);
     }
 }

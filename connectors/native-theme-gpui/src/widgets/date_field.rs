@@ -789,6 +789,7 @@ impl CalendarLook {
             weight: style.font_weight,
             style: style.font_style,
             line_height: style.line_height,
+            line_gap: None,
         };
         Self {
             names_ground: None,

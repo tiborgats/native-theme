@@ -3,19 +3,21 @@
 //! and cells, drawn from `list.header`, `list.header_separator`,
 //! `list.sort_arrow`, `list.highlight` and `list.item_label`.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ClickEvent, Div, Edges, Hsla, InteractiveElement as _, IntoElement,
-    ParentElement as _, Pixels, RenderOnce, Stateful, StatefulInteractiveElement as _, Styled as _,
-    Window, div, prelude::FluentBuilder as _, px,
+    AnyElement, App, AvailableSpace, Bounds, ClickEvent, ContentMask, Div, Edges, Hsla,
+    InteractiveElement as _, IntoElement, ParentElement as _, Pixels, RenderOnce, Stateful,
+    StatefulInteractiveElement as _, Styled as _, Window, canvas, div, prelude::FluentBuilder as _,
+    px,
 };
 use gpui_base::Placement;
 use gpui_component::table::ColumnSort;
 use gpui_component::{ActiveTheme as _, Icon, IconName, Size};
 use native_theme::{
-    IconStated, IconStyle, ListKind, ListQuery, ListVariant, MarkShape, ResolvedTheme, TitleAlign,
-    WidgetState,
+    IconStated, IconStyle, ListKind, ListQuery, ListVariant, MarkShape, PartStated, PartStyle,
+    ResolvedTheme, TitleAlign, WidgetState,
 };
 
 use super::frame::{Fading, Group, pixel_share};
@@ -64,20 +66,38 @@ struct SortArrow {
 /// fill at rest and under the pointer, its outline under the pointer, and
 /// `list.item_label`'s colour, each where stated.
 #[derive(Clone, Copy, Debug, Default)]
-struct RowLook {
+pub(super) struct RowLook {
     fill: Option<Hsla>,
     hover_fill: Option<Hsla>,
     hover_edge: Option<(Hsla, Pixels)>,
-    text: Option<Hsla>,
+    pub(super) text: Option<Hsla>,
 }
 
-/// What a table's parts paint under a 0.8.0 theme.
-struct TableLook {
+/// What a disabled view's rows paint over component's, which has no such
+/// state: the ground, an alternate row's, and an unselected row's text.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct DisabledRows {
+    ground: Option<Hsla>,
+    alternate: Option<Hsla>,
+    pub(super) text: Option<Hsla>,
+    hover_fill: Option<Hsla>,
+}
+
+/// What a table's parts paint under a 0.8.0 theme, in an enabled view or a
+/// disabled one.
+pub(super) struct TableLook {
+    /// `DISABLED` for a disabled view, whose parts are all asked with it.
+    view: WidgetState,
+    /// A disabled view's rows.
+    pub(super) disabled: Option<DisabledRows>,
+    /// The header beyond its last section: `list.header_rest`, with
+    /// `list.header`'s fill or line where it states none.
+    rest: PartStyle,
     /// `list.header` at rest, hovered and pressed, and its section of a
     /// selected column (`SELECTED`).
     header: FrameParts,
     header_selected: FrameParts,
-    header_text: Option<Hsla>,
+    pub(super) header_text: Option<Hsla>,
     header_align: Option<TitleAlign>,
     /// `list.header_separator`'s fill and `separator.thickness`.
     separator: Option<(Hsla, Pixels)>,
@@ -87,11 +107,105 @@ struct TableLook {
     /// without the focus.
     hover_edge: [Option<(Hsla, Pixels)>; 2],
     /// A selected row in a view with and without the focus.
-    selected: [RowLook; 2],
+    pub(super) selected: [RowLook; 2],
     grid: Option<bool>,
     grid_colour: Hsla,
     stripes: bool,
 }
+
+impl TableLook {
+    /// The look `r` gives a table's view, a disabled one's where `disabled`.
+    pub(super) fn of(r: &ResolvedTheme, disabled: bool) -> Mapped<Self> {
+        let l = &r.list;
+        let view = if disabled {
+            WidgetState::DISABLED
+        } else {
+            WidgetState::NONE
+        };
+        let sections = |state: WidgetState| {
+            let part = |s| l.header(table(s));
+            let parts = if disabled {
+                FrameParts::inert(state, part)
+            } else {
+                FrameParts::of(state, part)
+            };
+            PartFrame::answering("table-parts", &parts, "list.header").map(|_| parts)
+        };
+        let header = sections(view)?;
+        let header_selected = sections(view | WidgetState::SELECTED)?;
+        let separator = crate::fill_of(&l.header_separator(table(view)), "list.header_separator")?
+            .zip(super::length(r.separator.thickness));
+        let edge = |state: WidgetState| {
+            let part = l.highlight(table(state));
+            let width = crate::stroke_width_of(&part).filter(|w| w.is_finite() && *w > 0.0)?;
+            Some((crate::state_stroke_color_of(&part)?, px(width)))
+        };
+        let hover_fill = |state: WidgetState| {
+            let part = l.highlight(table(state | WidgetState::HOVER));
+            crate::fill_of(&part, "list.highlight")
+        };
+        let selected = |focus: WidgetState| {
+            let state = view | WidgetState::SELECTED | focus;
+            Ok::<_, crate::Unmapped>(RowLook {
+                fill: crate::fill_of(&l.highlight(table(state)), "list.highlight")?,
+                hover_fill: hover_fill(state)?,
+                hover_edge: edge(state | WidgetState::HOVER),
+                text: crate::text_color_of(&l.item_label(table(state))),
+            })
+        };
+        let unfocused = WidgetState::UNFOCUSED_VIEW;
+        let rows = disabled.then(|| {
+            Ok::<_, crate::Unmapped>(DisabledRows {
+                ground: crate::fill_of(&l.container(view), "list.container")?,
+                alternate: crate::fill_of(&l.row(table(view).alternate(true)), "list.row")?,
+                text: crate::text_color_of(&l.item_label(table(view))),
+                hover_fill: hover_fill(view | unfocused)?,
+            })
+        });
+        let mut rest = l.header_rest(table(view));
+        if !rest.stated.contains(PartStated::FILL) {
+            rest.fill = header.rest.fill.clone();
+            rest.stated |= header.rest.stated & PartStated::FILL;
+        }
+        if !rest.stated.contains(PartStated::STROKE) {
+            rest.stroke = header.rest.stroke.clone();
+            rest.stated |= header.rest.stated & PartStated::STROKE;
+        }
+        PartFrame::new(&rest, "list.header_rest")?;
+        let grid_colour = l.grid_color_disabled.filter(|_| disabled);
+        Ok(Self {
+            view,
+            disabled: rows.transpose()?,
+            rest,
+            header,
+            header_selected,
+            header_text: crate::text_color_of(&l.header_label(table(view))),
+            header_align: l.header_align,
+            separator,
+            arrow: sort_arrow(r, view),
+            arrow_gap: l.sort_arrow_gap.and_then(super::length),
+            hover_edge: [
+                edge(view | WidgetState::HOVER),
+                edge(view | WidgetState::HOVER | unfocused),
+            ],
+            selected: [selected(WidgetState::NONE)?, selected(unfocused)?],
+            grid: l.grid_shown,
+            grid_colour: crate::hsla(grid_colour.unwrap_or(l.grid_color)),
+            stripes: l.alternate_rows == Some(true),
+        })
+    }
+}
+
+/// Where a table's header lies, and where its last section ends, both known
+/// before either is painted.
+#[derive(Clone, Copy, Debug, Default)]
+struct HeaderSpan {
+    header: Bounds<Pixels>,
+    sections_end: Pixels,
+}
+
+/// The span of the header [`TableParts::header`] draws, `None` without it.
+type HeaderPlace = Rc<Cell<Option<HeaderSpan>>>;
 
 /// What a `TableDelegate` hands component's `DataTable` for its header
 /// cells ([`TableParts::head_cell`]), its rows ([`TableParts::row`]) and its
@@ -100,12 +214,20 @@ struct TableLook {
 /// or where it states a home the parts need in a form gpui cannot draw,
 /// the parts are component's own: the content as given, and component's
 /// sort icon on a sorted column.
+///
+/// In a disabled view ([`TableParts::disabled`]) every part is asked with
+/// `DISABLED`.
 #[derive(Clone)]
 pub struct TableParts {
-    look: Option<Rc<TableLook>>,
+    /// The looks in an enabled view and in a disabled one.
+    looks: Option<[Rc<TableLook>; 2]>,
     padding: Edges<Pixels>,
     header_row_height: bool,
     unfocused: bool,
+    disabled: bool,
+    /// Whether the table stripes its rows, where the application says so.
+    striped: Option<bool>,
+    place: HeaderPlace,
 }
 
 impl TableParts {
@@ -115,58 +237,32 @@ impl TableParts {
     /// # Errors
     ///
     /// [`crate::Unmapped`] at the home `r` states in a form gpui cannot
-    /// draw: `list.header` and `list.header_separator`.
+    /// draw: `list.header`, `list.header_rest` and `list.header_separator`.
     pub fn new(r: &ResolvedTheme, size: Size) -> Mapped<Self> {
-        let l = &r.list;
-        let header = FrameParts::of(WidgetState::NONE, |s| l.header(table(s)));
-        PartFrame::answering("table-parts", &header, "list.header")?;
-        let header_selected = FrameParts::of(WidgetState::SELECTED, |s| l.header(table(s)));
-        PartFrame::answering("table-parts", &header_selected, "list.header")?;
-        let separator = crate::fill_of(
-            &l.header_separator(table(WidgetState::NONE)),
-            "list.header_separator",
-        )?
-        .zip(super::length(r.separator.thickness));
-        let edge = |state: WidgetState| {
-            let part = l.highlight(table(state));
-            let width = crate::stroke_width_of(&part).filter(|w| w.is_finite() && *w > 0.0)?;
-            Some((crate::state_stroke_color_of(&part)?, px(width)))
-        };
-        let selected = |focus: WidgetState| {
-            let state = WidgetState::SELECTED | focus;
-            Ok::<_, crate::Unmapped>(RowLook {
-                fill: crate::fill_of(&l.highlight(table(state)), "list.highlight")?,
-                hover_fill: crate::fill_of(
-                    &l.highlight(table(state | WidgetState::HOVER)),
-                    "list.highlight",
-                )?,
-                hover_edge: edge(state | WidgetState::HOVER),
-                text: crate::text_color_of(&l.item_label(table(state))),
-            })
-        };
-        let unfocused = WidgetState::UNFOCUSED_VIEW;
+        let enabled = Rc::new(TableLook::of(r, false)?);
+        let disabled = Rc::new(TableLook::of(r, true)?);
         Ok(Self {
-            look: Some(Rc::new(TableLook {
-                header,
-                header_selected,
-                header_text: crate::text_color_of(&l.header_label(table(WidgetState::NONE))),
-                header_align: l.header_align,
-                separator,
-                arrow: sort_arrow(r),
-                arrow_gap: l.sort_arrow_gap.and_then(super::length),
-                hover_edge: [
-                    edge(WidgetState::HOVER),
-                    edge(WidgetState::HOVER | unfocused),
-                ],
-                selected: [selected(WidgetState::NONE)?, selected(unfocused)?],
-                grid: l.grid_shown,
-                grid_colour: crate::hsla(l.grid_color),
-                stripes: l.alternate_rows == Some(true),
-            })),
+            looks: Some([enabled, disabled]),
+            ..Self::upstream(size)
+        })
+    }
+
+    /// component's own parts.
+    fn upstream(size: Size) -> Self {
+        Self {
+            looks: None,
             padding: size.table_cell_padding(),
             header_row_height: false,
             unfocused: false,
-        })
+            disabled: false,
+            striped: None,
+            place: HeaderPlace::default(),
+        }
+    }
+
+    fn look(&self) -> Option<&Rc<TableLook>> {
+        let [enabled, disabled] = self.looks.as_ref()?;
+        Some(if self.disabled { disabled } else { enabled })
     }
 
     /// The parts of the theme installed for the current mode, for a table
@@ -175,12 +271,31 @@ impl TableParts {
     pub fn of(cx: &App, size: Size) -> Self {
         ThemeSource::of(cx)
             .and_then(|source| source.look(|r| Self::new(r, size)))
-            .unwrap_or(Self {
-                look: None,
-                padding: size.table_cell_padding(),
-                header_row_height: false,
-                unfocused: false,
-            })
+            .unwrap_or_else(|| Self::upstream(size))
+    }
+
+    /// Whether the table's view is disabled
+    /// ([`ViewFrame::disabled`](super::ViewFrame::disabled)): every part is
+    /// then asked with `DISABLED`, and no header cell sorts. A row under
+    /// the pointer still answers it, as a disabled view's does in Qt.
+    ///
+    /// component has no such table: the parts paint over its own fills and
+    /// lines, the ground below the last row from [`TableParts::header`]. So
+    /// the table needs all of them, the rows that fill its height included
+    /// ([`TableParts::filler`]).
+    #[must_use]
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Whether the table stripes its rows, where that is the application's
+    /// choice (`DataTable::stripe`) and not the theme's
+    /// ([`TableParts::stripes`]).
+    #[must_use]
+    pub fn striped(mut self, striped: bool) -> Self {
+        self.striped = Some(striped);
+        self
     }
 
     /// The header row's height the table is given
@@ -207,14 +322,101 @@ impl TableParts {
     /// Whether the table's rows alternate their fills, for
     /// `DataTable::stripe`: `list.alternate_rows` stated `true`.
     pub fn stripes(&self) -> bool {
-        self.look.as_ref().is_some_and(|look| look.stripes)
+        self.look().is_some_and(|look| look.stripes)
+    }
+
+    /// `header`, the row `render_header` hands the table (component's own is
+    /// `div().id("header")`), with the part beyond its last section drawn as
+    /// `list.header_rest` says, behind the cells
+    /// ([`TableParts::head_cell`]), whose last one then keeps its separator
+    /// where the header goes on after it. It covers the line component draws
+    /// along the header, below cells it clips (`table/state.rs`,
+    /// `TableState::render_table_header`), with `list.header`'s own up to
+    /// the last section's end, so that the cells draw none. Its fill and
+    /// line lie over component's inside a [`super::TableLayer`] alone.
+    ///
+    /// In a disabled view it paints `list.container(DISABLED)`'s fill below
+    /// the header too, over component's own.
+    pub fn header(&self, header: Stateful<Div>) -> Stateful<Div> {
+        let Some(look) = self.look() else {
+            return header;
+        };
+        let place = self.place.clone();
+        // Known before the cells are built, its bounds before they paint.
+        place.set(place.get().or(Some(HeaderSpan::default())));
+        let ground = look.disabled.and_then(|rows| rows.ground);
+        let behind = canvas(
+            move |bounds, _, _| {
+                place.set(Some(HeaderSpan {
+                    header: bounds,
+                    sections_end: bounds.left(),
+                }));
+            },
+            move |bounds, (), window, _| {
+                let Some(ground) = ground else {
+                    return;
+                };
+                let view = window.content_mask().bounds;
+                let below = Bounds::from_corners(
+                    gpui::point(view.left(), bounds.bottom()),
+                    view.bottom_right(),
+                );
+                if !below.is_empty() {
+                    window.paint_quad(gpui::fill(below, ground));
+                }
+            },
+        )
+        .size_full();
+        let rest = PartFrame::new(&look.rest, "list.header_rest").ok();
+        let sections = PartFrame::new(&look.header.rest, "list.header").ok();
+        let place = self.place.clone();
+        let sections = sections.map(|sections| {
+            canvas(
+                move |bounds, window, cx| {
+                    let mut sections = sections.size_full().into_any_element();
+                    sections.layout_as_root(bounds.size.map(AvailableSpace::Definite), window, cx);
+                    sections.prepaint_at(bounds.origin, window, cx);
+                    sections
+                },
+                move |bounds, mut sections, window, cx| {
+                    let Some(span) = place.get() else {
+                        return;
+                    };
+                    let mask = ContentMask {
+                        bounds: Bounds::from_corners(
+                            bounds.origin,
+                            gpui::point(span.sections_end, bounds.bottom()),
+                        ),
+                    };
+                    if !mask.bounds.is_empty() {
+                        window.with_content_mask(Some(mask), |window| sections.paint(window, cx));
+                    }
+                },
+            )
+            .absolute()
+            .inset_0()
+        });
+        header
+            .relative()
+            .child(div().absolute().inset_0().child(behind))
+            .children(rest.map(|rest| {
+                Layered::new(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .debug_selector(|| "native-header-rest".into())
+                        .child(rest.size_full()),
+                )
+            }))
+            .children(sections.map(Layered::new))
     }
 
     /// The header cell of column `col_ix`, for `render_th`, holding
     /// `content`.
     pub fn head_cell(&self, col_ix: usize, content: impl IntoElement) -> HeadCell {
         HeadCell {
-            look: self.look.clone(),
+            look: self.look().cloned(),
+            place: self.place.clone(),
             col_ix,
             content: content.into_any_element(),
             sorted: None,
@@ -227,8 +429,8 @@ impl TableParts {
         }
     }
 
-    /// `row`, the row `render_tr` hands the table (component's own is
-    /// `div().id(("row", row_ix))`), `selected` or not. Under the pointer it
+    /// `row`, the row `row_ix` that `render_tr` hands the table (component's
+    /// own is `div().id(("row", row_ix))`), `selected` or not. Under the pointer it
     /// is outlined in `list.highlight`'s stroke at the state with `HOVER`,
     /// where the theme states one; component fills an unselected row
     /// (`table_hover`). A selected row is filled with `list.highlight` at
@@ -237,27 +439,74 @@ impl TableParts {
     /// focus ([`TableParts::view_focused`]) at the state with
     /// `UNFOCUSED_VIEW`. With `list.grid_shown` stated `false` the row draws
     /// no line along its lower edge.
-    pub fn row(&self, row: Stateful<Div>, selected: bool) -> Stateful<Div> {
-        let Some(look) = &self.look else {
+    ///
+    /// In a disabled view the row draws its ground itself, an alternate
+    /// one's where the table is striped, and its lower line in
+    /// `list.grid_color_disabled`, else `list.grid_color`.
+    pub fn row(&self, row_ix: usize, row: Stateful<Div>, selected: bool) -> Stateful<Div> {
+        let Some(look) = self.look() else {
             return row;
         };
-        let focus = usize::from(self.unfocused);
+        let focus = usize::from(self.unfocused || self.disabled);
         let (fill, hover_fill, edge) = if selected {
             let at = look.selected.get(focus).copied().unwrap_or_default();
             (at.fill, at.hover_fill, at.hover_edge)
         } else {
-            (None, None, look.hover_edge.get(focus).copied().flatten())
+            let hover_fill = look.disabled.and_then(|rows| rows.hover_fill);
+            let edge = look.hover_edge.get(focus).copied().flatten();
+            (None, hover_fill, edge)
         };
+        let ground = self.ground(look, row_ix);
         row.group(ROW_GROUP)
             .relative()
             .when(look.grid == Some(false), |row| row.border_b_0())
-            .when(fill.is_some() || edge.is_some(), |row| {
-                row.child(RowOver {
-                    fill,
-                    hover_fill,
-                    edge,
-                })
+            .when(look.disabled.is_some(), |row| {
+                row.border_color(look.grid_colour)
             })
+            .when(
+                ground.is_some() || fill.is_some() || edge.is_some(),
+                |row| {
+                    row.child(RowOver {
+                        ground,
+                        fill,
+                        hover_fill,
+                        edge,
+                    })
+                },
+            )
+    }
+
+    /// `row`, the `row_ix`th, one that fills a striped table's height below
+    /// its data (`render_tr` past the last row): in a disabled view it
+    /// draws that view's ground and line, as [`TableParts::row`] does; in
+    /// any other it is component's own.
+    pub fn filler(&self, row_ix: usize, row: Stateful<Div>) -> Stateful<Div> {
+        let Some(look) = self.look().filter(|look| look.disabled.is_some()) else {
+            return row;
+        };
+        let line = (look.grid != Some(false)).then_some(look.grid_colour);
+        let ground = self.ground(look, row_ix);
+        // component puts its line's width and colour on such a row after the
+        // delegate's own style (`table/state.rs`, `render_table_row`).
+        row.relative().child(Layered::new(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .bottom(px(-GRID_LINE))
+                .when_some(ground, |over, ground| over.bg(ground))
+                .when_some(line, |over, line| {
+                    over.border_b(px(GRID_LINE)).border_color(line)
+                }),
+        ))
+    }
+
+    /// The ground a disabled view's row `row_ix` draws.
+    fn ground(&self, look: &TableLook, row_ix: usize) -> Option<Hsla> {
+        let rows = look.disabled?;
+        let alternate = self.striped.unwrap_or(look.stripes) && !row_ix.is_multiple_of(2);
+        rows.alternate.filter(|_| alternate).or(rows.ground)
     }
 
     /// The cell of a row, for `render_td`, holding `content`: lettered
@@ -265,12 +514,14 @@ impl TableParts {
     /// selected row or cell; component's fill over a selected cell lies
     /// under the text in a [`super::TableLayer`]), at the state with
     /// `UNFOCUSED_VIEW` in a view without the focus; with `list.grid_shown`
-    /// stated `true`, a line down its right edge in `list.grid_color`,
-    /// component's row line being its lower one.
+    /// stated `true`, a line down its right edge in `list.grid_color`, or a
+    /// disabled view's, component's row line being its lower one. In a
+    /// disabled view the other rows are lettered `list.item_label(DISABLED)`
+    /// too.
     pub fn cell(&self, content: impl IntoElement, selected: bool) -> TableCell {
         TableCell {
-            look: self.look.clone(),
-            unfocused: self.unfocused,
+            look: self.look().cloned(),
+            unfocused: self.unfocused || self.disabled,
             content: content.into_any_element(),
             selected,
             paddings: self.padding,
@@ -278,10 +529,12 @@ impl TableParts {
     }
 }
 
-/// What a row draws over component's fills and under its cells: its
-/// selected fill, and under the pointer its hovered fill and its outline.
+/// What a row draws over component's fills and under its cells: a disabled
+/// view's ground, its selected fill, and under the pointer its hovered fill
+/// and its outline.
 #[derive(IntoElement)]
 struct RowOver {
+    ground: Option<Hsla>,
     fill: Option<Hsla>,
     hover_fill: Option<Hsla>,
     edge: Option<(Hsla, Pixels)>,
@@ -290,12 +543,13 @@ struct RowOver {
 impl RenderOnce for RowOver {
     fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
         let Self {
+            ground,
             fill,
             hover_fill,
             edge,
         } = self;
         let scale = window.scale_factor();
-        div()
+        let over = div()
             .absolute()
             .inset_0()
             .when_some(fill, |over, fill| over.bg(fill))
@@ -313,7 +567,11 @@ impl RenderOnce for RowOver {
                     }
                     None => style,
                 }
-            })
+            });
+        match ground {
+            Some(ground) => div().absolute().inset_0().bg(ground).child(over),
+            None => over,
+        }
     }
 }
 
@@ -348,7 +606,8 @@ impl RenderOnce for TableCell {
             .selected
             .get(usize::from(self.unfocused))
             .and_then(|at| at.text)
-            .filter(|_| self.selected);
+            .filter(|_| self.selected)
+            .or(look.disabled.and_then(|rows| rows.text));
         cell.when_some(text, |cell, text| cell.text_color(text))
             .child(self.content)
             .when(look.grid == Some(true), |cell| {
@@ -369,9 +628,9 @@ impl RenderOnce for TableCell {
 /// stroke, else `combo_box.chevron`'s, in `list.sort_arrow`'s colour where
 /// stated, pointing up for an ascending sort or down by
 /// `list.ascending_arrow_up`; `None` where any of the shape, the size, the
-/// stroke and the way is unstated.
-fn sort_arrow(r: &ResolvedTheme) -> Option<SortArrow> {
-    let own = r.list.sort_arrow(table(WidgetState::NONE));
+/// stroke and the way is unstated. `view` is `DISABLED` in a disabled view.
+fn sort_arrow(r: &ResolvedTheme, view: WidgetState) -> Option<SortArrow> {
+    let own = r.list.sort_arrow(table(view));
     let chevron = r.combo_box.chevron(WidgetState::NONE);
     let size = |icon: &IconStyle| icon.stated.contains(IconStated::SIZE).then_some(icon.size);
     let stroke = |icon: &IconStyle| {
@@ -422,6 +681,7 @@ type OnSort = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// edge, as component lays its columns from the left in both directions.
 pub struct HeadCell {
     look: Option<Rc<TableLook>>,
+    place: HeaderPlace,
     col_ix: usize,
     content: AnyElement,
     sorted: Option<ColumnSort>,
@@ -466,7 +726,8 @@ impl HeadCell {
     }
 
     /// Whether the cell is the header's last section, which Breeze ends
-    /// with no separator (`drawHeaderSectionControl`).
+    /// with no separator (`drawHeaderSectionControl`) but where the header
+    /// goes on after it ([`TableParts::header`]).
     #[must_use]
     pub fn last(mut self, last: bool) -> Self {
         self.last = last;
@@ -500,10 +761,16 @@ impl HeadCell {
     /// room component leaves on the right for its sort icon
     /// (`table/state.rs`, `TableState::render_th`, `offset_pr`), and none
     /// above and below where the table's header row is given a height and
-    /// the column states no paddings (component's `py_0` there).
+    /// the column states no paddings (component's `py_0` there). In a
+    /// header of [`TableParts::header`], which draws the sections' line
+    /// itself, the cell's own falls below what component shows of it.
     fn reach(&self) -> Edges<Pixels> {
         let table = self.table_padding;
-        match self.paddings {
+        let line = match self.place.get() {
+            Some(_) => GRID_LINE,
+            None => 0.,
+        };
+        let cell = match self.paddings {
             Some(own) => Edges {
                 right: own.right.max(table.right),
                 ..own
@@ -514,6 +781,10 @@ impl HeadCell {
                 ..table
             },
             None => table,
+        };
+        Edges {
+            bottom: px(f32::from(cell.bottom) + line),
+            ..cell
         }
     }
 
@@ -570,16 +841,19 @@ impl RenderOnce for HeadCell {
         let arrow = self.arrow(cx);
         let col_ix = self.col_ix;
         let look = self.look;
+        let view = look.as_ref().map_or(WidgetState::NONE, |look| look.view);
+        let disabled = view.contains(WidgetState::DISABLED);
         let state = if self.selected {
-            WidgetState::SELECTED
+            view | WidgetState::SELECTED
         } else {
-            WidgetState::NONE
+            view
         };
         let sections = Group::of_view(("native-head-cell-group", col_ix), window, cx);
         let fading = ThemeSource::of(cx)
             .and_then(|ThemeSource::Next(r)| {
                 Fading::of(r, state, |r, state| r.list.header(table(state)))
             })
+            .filter(|_| !disabled)
             .map(|fading| fading.among(&sections));
         let frame = look.as_ref().and_then(|look| {
             let parts = if self.selected {
@@ -601,15 +875,25 @@ impl RenderOnce for HeadCell {
         let separator = look
             .as_ref()
             .and_then(|look| look.separator)
-            .filter(|_| !self.last)
             .map(|(fill, width)| {
-                div()
-                    .absolute()
-                    .top_0()
-                    .bottom_0()
-                    .right_0()
-                    .w(width.max(device_pixel))
-                    .bg(fill)
+                let (last, place) = (self.last, self.place.clone());
+                canvas(
+                    |_, _, _| {},
+                    move |bounds, (), window, _| {
+                        let goes_on = place.get().is_some_and(|span| {
+                            let after = f32::from(span.header.right()) - f32::from(bounds.right());
+                            after > 0.5
+                        });
+                        if !last || goes_on {
+                            window.paint_quad(gpui::fill(bounds, fill));
+                        }
+                    },
+                )
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .right_0()
+                .w(width.max(device_pixel))
             });
         let (text, align) = look
             .as_ref()
@@ -634,14 +918,29 @@ impl RenderOnce for HeadCell {
                 .left(back(reach.left))
                 .right(back(reach.right))
         };
+        let place = self.place;
+        let ends = canvas(
+            move |bounds, _, _| {
+                if let Some(span) = place.get() {
+                    place.set(Some(HeaderSpan {
+                        sections_end: span.sections_end.max(bounds.right()),
+                        ..span
+                    }));
+                }
+            },
+            |_, (), _, _| {},
+        )
+        .absolute()
+        .size_full();
         let back_parts = (frame.is_some() || separator.is_some()).then(|| {
             Layered::new(
                 whole(div())
+                    .child(ends)
                     .when_some(frame, |parts, frame| parts.child(frame.size_full()))
                     .children(separator),
             )
         });
-        let on_sort = self.on_sort;
+        let on_sort = self.on_sort.filter(|_| !disabled);
         div()
             .id(("native-head-cell", col_ix))
             .debug_selector(move || format!("native-head-cell-{col_ix}"))

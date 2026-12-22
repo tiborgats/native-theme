@@ -142,6 +142,8 @@ pub use widget::{
     ESSENTIAL_ICONS, IconAnswer, LoadedSet, ModeIcons, ThemeIcons, WidgetIcon, WidgetIconAssets,
     WidgetIcons, WidgetIconsReport,
 };
+#[cfg(feature = "widgets")]
+pub(crate) use widget::{OwnColours, greyed};
 
 /// Converted animation frames with timing metadata.
 ///

@@ -16,11 +16,13 @@ use native_theme::{IconStated, PartStyle, ResolvedTheme, Stroke, WidgetState};
 
 use super::button::bands_inside;
 use super::frame::{FramePointer, padding_inside, pointer_area};
+use super::inert::keep_focus_out;
 use super::list_row::margin_of;
 use super::{
-    BUTTON_ICON_SIZE, ButtonIcon, FrameParts, LabelFont, OwnTrigger, PartFrame, RingHomes,
-    ThemeSource, focus_seen, scroll_area,
+    A11yDisabled, BUTTON_ICON_SIZE, ButtonIcon, FrameParts, LabelFont, OwnTrigger, PartFrame,
+    RingHomes, ThemeSource, focus_seen, scroll_area,
 };
+use crate::icons::OwnColours;
 use crate::{Mapped, Unmapped};
 
 /// The width where neither the theme nor the application gives one:
@@ -134,6 +136,7 @@ pub struct Sidebar {
     id: ElementId,
     sections: Vec<Section>,
     side: Side,
+    disabled: bool,
     style: StyleRefinement,
 }
 
@@ -145,8 +148,19 @@ impl Sidebar {
             id: id.into(),
             sections: Vec::new(),
             side: Side::Left,
+            disabled: false,
             style: StyleRefinement::default(),
         }
+    }
+
+    /// Whether the whole sidebar is disabled: each part is drawn at its
+    /// state with DISABLED, the chosen item at DISABLED and SELECTED, and
+    /// the item under the pointer with HOVER, as Qt draws a disabled view.
+    /// It takes no press, no wheel and no focus.
+    #[must_use]
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
     }
 
     /// Adds an item, to the last section if there is one.
@@ -190,6 +204,7 @@ impl Sidebar {
             let menu = SidebarMenu::new().children(section.items.into_iter().map(|item| {
                 SidebarMenuItem::new(item.label)
                     .active(item.selected)
+                    .disable(self.disabled)
                     .when_some(
                         item.icon.and_then(|icon| icon.upstream().ok()),
                         |row, icon| row.icon(icon),
@@ -289,10 +304,10 @@ struct Look {
 }
 
 impl Look {
-    /// The look of a panel at `side`.
-    fn of(r: &ResolvedTheme, side: Side) -> Mapped<Self> {
+    /// The look of a panel at `side` at `state`, `NONE` or `DISABLED`.
+    fn of(r: &ResolvedTheme, side: Side, state: WidgetState) -> Mapped<Self> {
         let s = &r.sidebar;
-        let container = s.container(WidgetState::NONE);
+        let container = s.container(state);
         if container.stated.is_empty() {
             return Err(Unmapped("sidebar.container"));
         }
@@ -305,7 +320,7 @@ impl Look {
         };
         PartFrame::new(&container, "sidebar.container")?;
         ItemLook::of(r, WidgetState::NONE)?;
-        let header = s.section_header(WidgetState::NONE);
+        let header = s.section_header(state);
         let header = if header.stated.is_empty() {
             None
         } else {
@@ -344,31 +359,47 @@ struct ItemLook {
     colour: Hsla,
     hovered: Hsla,
     font: LabelFont,
-    /// The icon's own colour, where stated.
-    icon: Option<Hsla>,
+    /// What an icon of one colour is painted in, at the state and under
+    /// the pointer: the theme's, else the text's.
+    icon: Hsla,
+    icon_hovered: Hsla,
+    /// How an icon in its own colours is drawn.
+    own: OwnColours,
 }
 
 impl ItemLook {
     fn of(r: &ResolvedTheme, state: WidgetState) -> Mapped<Self> {
         let s = &r.sidebar;
-        let parts = FrameParts::pointed(state, |at| s.item(at));
+        let parts = if state.contains(WidgetState::DISABLED) {
+            FrameParts::inert(state, |at| s.item(at))
+        } else {
+            FrameParts::pointed(state, |at| s.item(at))
+        };
         PartFrame::answering("look", &parts, "sidebar.item")?;
         let colour = |at| crate::text_color(&s.item_label(at), "sidebar.item_label.color");
         let icon = s.item_icon(state);
+        let own = OwnColours::of(&icon);
+        let (colour, hovered) = (colour(state)?, colour(state | WidgetState::HOVER)?);
+        let icon = |text| {
+            if icon.stated.contains(IconStated::COLOR) {
+                crate::icon_color(&icon)
+            } else {
+                crate::at_icon_opacity(&icon, text)
+            }
+        };
         Ok(Self {
             parts,
             rest: s.item(WidgetState::NONE),
-            colour: colour(state)?,
-            hovered: colour(state | WidgetState::HOVER)?,
+            icon: icon(colour),
+            icon_hovered: icon(hovered),
+            colour,
+            hovered,
             font: LabelFont::of(
                 &s.item_label(WidgetState::NONE),
                 r.typography.line_height_multiplier,
                 "sidebar.item_label",
             )?,
-            icon: icon
-                .stated
-                .contains(IconStated::COLOR)
-                .then(|| crate::icon_color(&icon)),
+            own,
         })
     }
 }
@@ -407,8 +438,13 @@ fn reveal(handle: &ScrollHandle, place: Bounds<Pixels>) {
 
 impl RenderOnce for Sidebar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Some(look) = ThemeSource::of(cx).and_then(|t| t.look(|r| Look::of(r, self.side)))
-        else {
+        let state = if self.disabled {
+            WidgetState::DISABLED
+        } else {
+            WidgetState::NONE
+        };
+        let look = ThemeSource::of(cx).and_then(|t| t.look(|r| Look::of(r, self.side, state)));
+        let Some(look) = look else {
             return self.fallback(cx);
         };
         let Ok(panel) = PartFrame::new(&look.container, "sidebar.container") else {
@@ -418,6 +454,7 @@ impl RenderOnce for Sidebar {
         let Self {
             id,
             sections,
+            disabled,
             style,
             ..
         } = self;
@@ -434,7 +471,8 @@ impl RenderOnce for Sidebar {
             .use_keyed_state((id.clone(), "places"), cx, |_, _| Places::default())
             .read(cx)
             .clone();
-        let focused = focus.is_focused(window);
+        keep_focus_out(&focus, disabled, window, cx);
+        let focused = !disabled && focus.is_focused(window);
         let by_key = focus_seen((id.clone(), "focus-visible"), focused, window, cx) == Some(true);
         let items = || sections.iter().flat_map(|section| &section.items);
         let handlers: Vec<Option<ClickHandler>> =
@@ -463,6 +501,7 @@ impl RenderOnce for Sidebar {
             walk: &walk,
             places: &places,
             focused,
+            disabled,
             marked: shown.then_some(current),
         };
         let mut ix = 0;
@@ -538,15 +577,17 @@ impl RenderOnce for Sidebar {
             div().flex().flex_col().w_full().children(groups),
         )
         .of_view(&focus)
+        .disabled(disabled)
         .size_full();
         let name = id.clone();
-        div()
+        let root = div()
             .id(id)
             .debug_selector(move || format!("{name}"))
             .role(Role::Tree)
-            .track_focus(&focus.tab_stop(count > 0))
-            .key_context(super::keys::SIDEBAR)
-            .on_key_down(keys)
+            .track_focus(&focus.tab_stop(count > 0 && !disabled))
+            .when(!disabled, |panel| {
+                panel.key_context(super::keys::SIDEBAR).on_key_down(keys)
+            })
             .flex()
             .flex_none()
             .h_full()
@@ -561,8 +602,8 @@ impl RenderOnce for Sidebar {
                     .pl(left)
                     .child(list),
             )
-            .refine_style(&style)
-            .into_any_element()
+            .refine_style(&style);
+        A11yDisabled::new(root, disabled).into_any_element()
     }
 }
 
@@ -595,6 +636,8 @@ struct RowContext<'a> {
     places: &'a Places,
     /// Whether the sidebar has the focus.
     focused: bool,
+    /// Whether the sidebar is disabled.
+    disabled: bool,
     /// The item a key is at, while that is shown.
     marked: Option<usize>,
 }
@@ -609,6 +652,9 @@ impl RowContext<'_> {
         }
         if !self.focused {
             state |= WidgetState::UNFOCUSED_VIEW;
+        }
+        if self.disabled {
+            state |= WidgetState::DISABLED;
         }
         let theme = ThemeSource::of(cx);
         let ring = theme.filter(|_| marked).and_then(|t| {
@@ -627,6 +673,7 @@ impl RowContext<'_> {
         let look = theme.and_then(|t| {
             t.look(|r| ItemLook::of(r, state).or_else(|_| ItemLook::of(r, WidgetState::NONE)))
         });
+        let disabled = self.disabled;
         let Some(look) = look else {
             return div().into_any_element();
         };
@@ -668,8 +715,7 @@ impl RowContext<'_> {
         // selection's text colour, which the icon takes too.
         let on_selection = item.selected && self.focused;
         let hovered = look.hovered;
-        let icon_colour = look.icon.unwrap_or(look.colour);
-        let icon_hovered = look.icon.unwrap_or(look.hovered);
+        let (icon_colour, icon_hovered, own) = (look.icon, look.icon_hovered, look.own);
         let pointer = FramePointer::default();
         let [margin_top, margin_right, margin_bottom, margin_left] = margin.map(px);
         let frame = frame.map(|frame| {
@@ -723,16 +769,18 @@ impl RowContext<'_> {
             .pb(px(bottom))
             .pl(px(left))
             .gap(self.look.icon_gap)
-            .on_click(move |event, window, cx| {
-                walk.update(cx, |walk, _| {
-                    walk.current = Some(ix);
-                    walk.shown = Some(false);
-                });
-                window.focus(&focus, cx);
-                if let Some(f) = &handler {
-                    f(event, window, cx);
-                }
-                window.refresh();
+            .when(!disabled, |row| {
+                row.on_click(move |event, window, cx| {
+                    walk.update(cx, |walk, _| {
+                        walk.current = Some(ix);
+                        walk.shown = Some(false);
+                    });
+                    window.focus(&focus, cx);
+                    if let Some(f) = &handler {
+                        f(event, window, cx);
+                    }
+                    window.refresh();
+                })
             })
             .child(place)
             .child(pointer_area(&pointer))
@@ -745,7 +793,7 @@ impl RowContext<'_> {
                     .relative()
                     .text_color(icon_colour)
                     .group_hover(GROUP, move |s| s.text_color(icon_hovered))
-                    .child(icon.drawn_on(size, on_selection))
+                    .child(icon.drawn_as(size, own, on_selection))
             }))
             .child(
                 look.font
@@ -782,7 +830,8 @@ mod tests {
             (Direction::Rtl, Side::Right, ON_RIGHT),
         ] {
             let ctx = ThemeContext::light().with_direction(direction);
-            let look = Look::of(&Theme::preset(Preset::KdeBreeze).resolve(&ctx), side)?;
+            let r = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+            let look = Look::of(&r, side, WidgetState::NONE)?;
             let line = bands_inside(&look.container, "sidebar.container");
             assert_eq!(
                 line.map(Option::unwrap_or_default),

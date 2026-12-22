@@ -167,6 +167,41 @@ impl Showcase {
         Vec::new()
     }
 
+    /// The connector's disabled views and bars, under their heading; nothing
+    /// without an installed theme.
+    #[cfg(feature = "widgets")]
+    fn disabled_samples(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<gpui::AnyElement> {
+        if crate::support::resolved(cx).is_none() {
+            return Vec::new();
+        }
+        let widget_gap = metric(cx, native_theme_gpui::geometry::widget_gap);
+        let heading = demo::heading(
+            &self.info_ui,
+            cx,
+            "layout-heading-disabled",
+            "Disabled (sidebar, list, table, scroll area, tabs, expander)",
+        );
+        let samples = demo::disabled_widgets(&self.info_ui, window, cx);
+        vec![
+            heading.into_any_element(),
+            with_gap(h_flex(), widget_gap)
+                .flex_wrap()
+                .items_start()
+                .children(samples)
+                .into_any_element(),
+        ]
+    }
+
+    /// Without the theme-drawn widgets there is none to show.
+    #[cfg(not(feature = "widgets"))]
+    fn disabled_samples(&self, _: &mut Window, _: &mut Context<Self>) -> Vec<gpui::AnyElement> {
+        Vec::new()
+    }
+
     // -----------------------------------------------------------------------
     // Page: Layout
     // -----------------------------------------------------------------------
@@ -176,6 +211,7 @@ impl Showcase {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + InteractiveElement {
         let native_sidebar = self.native_sidebar_sample(cx);
+        let disabled = self.disabled_samples(window, cx);
         let ui = &self.info_ui;
         let collapsible_open = self.collapsible_open;
         // The four layout metrics of the installed 0.8.0 theme. `None` where
@@ -382,6 +418,7 @@ impl Showcase {
                 20,
                 &self.layout_scroll,
             ))
+            .children(disabled)
             .child(demo::heading(
                 ui,
                 cx,

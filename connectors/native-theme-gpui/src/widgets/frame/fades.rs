@@ -16,7 +16,7 @@ use native_theme::{
     WidgetState, fade_states, scrollbar_thumb_line_states,
 };
 
-use super::{Look, Motion, theme_shown};
+use super::{FramePointer, Look, Motion, theme_shown};
 use crate::StrokeSides;
 
 /// The fades a part or an icon states, in the theme's order, each with the
@@ -143,13 +143,35 @@ pub(crate) struct Clocks(
 /// For each restarting fade of the parts of one widget drawn from one part
 /// style (a header's sections, a bar's tabs) the clocks of the one it went
 /// off in last, the only one drawn going off; its clones share it.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct Group(Rc<RefCell<BTreeMap<usize, Clocks>>>);
+///
+/// gpui lays every part out before it paints the first, so each leaves in
+/// `waiting` what its fades follow ([`Fading::wait`]), and the first one
+/// painted turns them all ([`Group::turn`]): a part painted before the one
+/// that ends its fade is drawn ended in the same frame.
+#[derive(Clone, Default)]
+pub(crate) struct Group(Rc<Shared>);
+
+/// What the clones of one [`Group`] share.
+#[derive(Default)]
+struct Shared {
+    last: RefCell<BTreeMap<usize, Clocks>>,
+    waiting: RefCell<Vec<Waiting>>,
+}
+
+/// A part laid out in this frame and not yet painted: its fades and the
+/// state they follow, the pointer's flags to be added.
+struct Waiting {
+    runs: Runs,
+    state: WidgetState,
+    holds_hover: bool,
+    pointer: FramePointer,
+    clocks: Clocks,
+}
 
 /// The groups of the parts of the views drawn now that share one only by
 /// their view ([`Group::of_view`]).
 #[derive(Default)]
-struct ViewGroups(HashMap<EntityId, Weak<RefCell<BTreeMap<usize, Clocks>>>>);
+struct ViewGroups(HashMap<EntityId, Weak<Shared>>);
 
 impl gpui::Global for ViewGroups {}
 
@@ -173,6 +195,28 @@ impl Group {
             group
         });
         kept.read(cx).clone()
+    }
+
+    /// Turns the fades of every part laid out since the last call, in the
+    /// order they are painted.
+    fn turn(&self, window: &Window, cx: &App) {
+        let waiting = std::mem::take(&mut *self.0.waiting.borrow_mut());
+        for part in waiting {
+            let pointer = part.pointer.flags(part.pointer.look(window), window);
+            let state = followed(part.state, pointer, part.holds_hover);
+            part.clocks.turned(&part.runs, state, Some(self), cx);
+        }
+    }
+}
+
+/// The state a part's fades follow: `state` with the pointer's flags, and
+/// hovered while held where it `holds_hover`.
+fn followed(state: WidgetState, pointer: WidgetState, holds_hover: bool) -> WidgetState {
+    let state = state | pointer;
+    if holds_hover && pointer.contains(WidgetState::PRESSED) {
+        state | WidgetState::HOVER
+    } else {
+        state
     }
 }
 
@@ -229,9 +273,9 @@ impl Clocks {
             })
             .collect();
         drop(clocks);
-        if let Some(Group(last)) = group {
+        if let Some(Group(shared)) = group {
             for index in gone {
-                let before = last.borrow_mut().insert(index, self.clone());
+                let before = shared.last.borrow_mut().insert(index, self.clone());
                 if let Some(before) = before.filter(|before| !Rc::ptr_eq(&before.0, &self.0)) {
                     before.end(index, now);
                 }
@@ -249,9 +293,25 @@ impl Clocks {
         }
     }
 
-    /// [`Clocks::frame`] of the frame `window` paints, which asks for the
-    /// next one while a fade is drawn. A new theme ends every fade, as it is
-    /// drawn at once.
+    /// [`Clocks::frame`] now. A new theme ends every fade, as it is drawn at
+    /// once.
+    fn turned<P: Copy>(
+        &self,
+        runs: &Runs<P>,
+        state: WidgetState,
+        group: Option<&Group>,
+        cx: &App,
+    ) -> Vec<Option<f32>> {
+        let now = cx.background_executor().now();
+        let theme = theme_shown(cx);
+        if self.1.replace(theme) != theme {
+            self.0.borrow_mut().clear();
+        }
+        self.frame(runs, state, group, cx.reduce_motion(), now)
+    }
+
+    /// [`Clocks::turned`] in the frame `window` paints, which asks for the
+    /// next one while a fade is drawn.
     pub(crate) fn sample<P: Copy>(
         &self,
         runs: &Runs<P>,
@@ -260,12 +320,7 @@ impl Clocks {
         window: &mut Window,
         cx: &App,
     ) -> Vec<Option<f32>> {
-        let now = cx.background_executor().now();
-        let theme = theme_shown(cx);
-        if self.1.replace(theme) != theme {
-            self.0.borrow_mut().clear();
-        }
-        let drawn = self.frame(runs, state, group, cx.reduce_motion(), now);
+        let drawn = self.turned(runs, state, group, cx);
         if drawn.iter().any(Option::is_some) {
             window.request_animation_frame();
         }
@@ -348,6 +403,21 @@ impl Fading {
         self
     }
 
+    /// Leaves this part, laid out with `pointer` and `clocks`, in its group,
+    /// where it has one, until the group's first is painted.
+    pub(super) fn wait(&self, pointer: FramePointer, clocks: &Clocks) {
+        let Some(Group(shared)) = &self.group else {
+            return;
+        };
+        shared.waiting.borrow_mut().push(Waiting {
+            runs: self.runs.clone(),
+            state: self.state,
+            holds_hover: self.holds_hover,
+            pointer,
+            clocks: clocks.clone(),
+        });
+    }
+
     /// `look`, the one at this part's state with `pointer` added, as its
     /// fades draw it in this frame: each property its fades name summed over
     /// the looks at the states the core gives. A pressed look is read anew,
@@ -361,9 +431,9 @@ impl Fading {
         window: &mut Window,
         cx: &mut App,
     ) -> Look {
-        let mut state = self.state | pointer;
-        if self.holds_hover && pointer.contains(WidgetState::PRESSED) {
-            state |= WidgetState::HOVER;
+        let state = followed(self.state, pointer, self.holds_hover);
+        if let Some(group) = &self.group {
+            group.turn(window, cx);
         }
         let drawn = clocks.sample(&self.runs, state, self.group.as_ref(), window, cx);
         let Some(crate::widgets::ThemeSource::Next(r)) = crate::widgets::ThemeSource::of(cx) else {

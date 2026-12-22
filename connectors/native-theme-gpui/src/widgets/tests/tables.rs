@@ -359,6 +359,7 @@ impl TableDelegate for Parted {
         _: &mut gpui::Context<TableState<Self>>,
     ) -> gpui::Stateful<gpui::Div> {
         self.parts.row(
+            row_ix,
             div().id(("row", row_ix)),
             self.options.selected_row == Some(row_ix),
         )

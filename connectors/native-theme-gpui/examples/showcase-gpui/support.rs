@@ -1441,7 +1441,11 @@ impl TableDelegate for SampleTableDelegate {
                 .view_focused(focused);
         }
         let names: Vec<&str> = self.columns.iter().map(|c| c.name.as_ref()).collect();
-        demo::data_table_header(&self.ui, cx, &names.join(", "))
+        let header = demo::data_table_header(&self.ui, cx, &names.join(", "));
+        // The header beyond its last section (`widgets::TableParts::header`).
+        #[cfg(feature = "widgets")]
+        let header = self.parts.header(header);
+        header
     }
 
     /// Sort the rows by the sort keys the table holds, first key first:
@@ -1538,9 +1542,9 @@ impl TableDelegate for SampleTableDelegate {
         // table's height below the data are no rows a pointer marks.
         #[cfg(feature = "widgets")]
         let tr = if filler {
-            tr
+            self.parts.filler(row_ix, tr)
         } else {
-            self.parts.row(tr, self.row_shown_selected(row_ix))
+            self.parts.row(row_ix, tr, self.row_shown_selected(row_ix))
         };
         #[cfg(not(feature = "widgets"))]
         let _ = filler;
@@ -1568,6 +1572,98 @@ impl TableDelegate for SampleTableDelegate {
         #[cfg(feature = "widgets")]
         let text = self.parts.cell(text, self.row_shown_selected(row_ix));
         text
+    }
+}
+
+/// The Layout page's disabled `DataTable`: two columns of two rows, every
+/// part of it `widgets::TableParts`' at `DISABLED`
+/// (`demo::disabled_widgets`).
+#[cfg(feature = "widgets")]
+pub(crate) struct DisabledTableDelegate {
+    /// The parts of the theme installed when the header was last drawn.
+    parts: native_theme_gpui::widgets::TableParts,
+}
+
+#[cfg(feature = "widgets")]
+impl DisabledTableDelegate {
+    const COLUMNS: [&'static str; 2] = ["Name", "Version"];
+    const ROWS: [[&'static str; 2]; 2] = [["native-theme", "0.8"], ["gpui-kit", "1.0"]];
+
+    pub(crate) fn new(cx: &App) -> Self {
+        let parts = native_theme_gpui::widgets::TableParts::of(cx, data_table_size(cx));
+        Self { parts }
+    }
+}
+
+#[cfg(feature = "widgets")]
+impl TableDelegate for DisabledTableDelegate {
+    fn columns_count(&self, _cx: &App) -> usize {
+        Self::COLUMNS.len()
+    }
+
+    fn rows_count(&self, _cx: &App) -> usize {
+        Self::ROWS.len()
+    }
+
+    fn column(&self, col_ix: usize, _cx: &App) -> Column {
+        Self::COLUMNS
+            .get(col_ix)
+            .map(|name| Column::new(*name, *name).width(px(110.)))
+            .unwrap_or_default()
+    }
+
+    fn render_header(
+        &mut self,
+        _window: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> Stateful<Div> {
+        use gpui::InteractiveElement as _;
+        self.parts = native_theme_gpui::widgets::TableParts::of(cx, data_table_size(cx))
+            .disabled(true)
+            .striped(data_table_stripes(cx));
+        self.parts.header(gpui::div().id("header"))
+    }
+
+    fn render_th(
+        &mut self,
+        col_ix: usize,
+        _window: &mut Window,
+        _cx: &mut Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        let name = Self::COLUMNS.get(col_ix).copied().unwrap_or_default();
+        self.parts
+            .head_cell(col_ix, name)
+            .last(col_ix.saturating_add(1) == Self::COLUMNS.len())
+    }
+
+    fn render_tr(
+        &mut self,
+        row_ix: usize,
+        _window: &mut Window,
+        _cx: &mut Context<TableState<Self>>,
+    ) -> Stateful<Div> {
+        use gpui::InteractiveElement as _;
+        let tr = gpui::div().id(("row", row_ix));
+        if row_ix < Self::ROWS.len() {
+            self.parts.row(row_ix, tr, row_ix == 0)
+        } else {
+            self.parts.filler(row_ix, tr)
+        }
+    }
+
+    fn render_td(
+        &mut self,
+        row_ix: usize,
+        col_ix: usize,
+        _window: &mut Window,
+        _cx: &mut Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        let text = Self::ROWS
+            .get(row_ix)
+            .and_then(|row| row.get(col_ix))
+            .copied()
+            .unwrap_or_default();
+        self.parts.cell(text, row_ix == 0)
     }
 }
 

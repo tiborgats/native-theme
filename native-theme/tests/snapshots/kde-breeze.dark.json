@@ -11,7 +11,8 @@
     "differentiate_without_color": false,
     "window_active": true,
     "text_scale": 1.0,
-    "direction": "ltr"
+    "direction": "ltr",
+    "display_scale": null
   },
   "colors": {
     "window": {
@@ -138,7 +139,8 @@
       "defined_size": {
         "pt": 13.5
       },
-      "centre_baseline": 6.984375
+      "centre_baseline": 6.984375,
+      "line_gap": 0.0
     },
     "title2": null,
     "title3": null,
@@ -150,7 +152,8 @@
       "defined_size": {
         "pt": 12.0
       },
-      "centre_baseline": 6.203125
+      "centre_baseline": 6.203125,
+      "line_gap": 0.0
     },
     "body": {
       "family": "Noto Sans",
@@ -162,7 +165,8 @@
       "defined_size": {
         "pt": 10.0
       },
-      "centre_baseline": 5.046875
+      "centre_baseline": 5.046875,
+      "line_gap": 0.0
     },
     "callout": null,
     "subheadline": null,
@@ -173,7 +177,8 @@
       "defined_size": {
         "pt": 8.0
       },
-      "centre_baseline": 4.265625
+      "centre_baseline": 4.265625,
+      "line_gap": 0.0
     },
     "monospace": {
       "family": "Hack",
@@ -185,7 +190,8 @@
       "defined_size": {
         "pt": 10.0
       },
-      "centre_baseline": 4.5
+      "centre_baseline": 4.5,
+      "line_gap": 0.0
     },
     "line_height_multiplier": 1.36,
     "fallbacks": [],
@@ -220,7 +226,7 @@
     "widget_gap": 6.0,
     "container_margin": 6.0,
     "window_margin": 10.0,
-    "section_gap": null,
+    "section_gap": 16.0,
     "corner_radius": 5.0,
     "corner_radius_lg": 5.0,
     "border_width": 1.0,
@@ -248,7 +254,9 @@
     "menu_hover_open_ms": 150,
     "menu_hover_close_ms": 300,
     "key_repeat_delay_ms": null,
-    "key_repeat_interval_ms": null
+    "key_repeat_interval_ms": null,
+    "spin_repeat_delay_ms": 500,
+    "spin_repeat_interval_ms": 150
   },
   "motion_tokens": {
     "fast": {
@@ -407,7 +415,8 @@
       "defined_size": {
         "pt": 10.0
       },
-      "centre_baseline": 5.046875
+      "centre_baseline": 5.046875,
+      "line_gap": 0.0
     },
     "caption_button": {
       "base": {}
@@ -420,6 +429,7 @@
     "origin": "native",
     "icon_text_gap": 4.0,
     "disabled_opacity": 1.0,
+    "even_label_box": true,
     "body": {
       "exclusive": [
         [
@@ -808,7 +818,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -937,6 +948,7 @@
       20.0
     ],
     "text_box_height": 18.0,
+    "wheel_steps": true,
     "field": {
       "exclusive": [
         [
@@ -1197,6 +1209,7 @@
     "disabled_opacity": 1.0,
     "step_column": null,
     "text_box_height": null,
+    "wheel_steps": null,
     "field": {
       "exclusive": [
         [
@@ -1332,7 +1345,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -1649,7 +1663,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -1911,7 +1926,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -2211,7 +2227,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -2535,7 +2552,8 @@
     "indeterminate_period_ms": 800,
     "indeterminate_stripes": {
       "width": 14.0,
-      "color": "#294d61"
+      "color": "#294d61",
+      "disabled_color": "#1f2124"
     },
     "label_gap": 4.0,
     "label_end_inset": 2.0,
@@ -2641,7 +2659,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -4176,7 +4195,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -4348,7 +4368,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -4816,7 +4837,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -5195,7 +5217,8 @@
       "defined_size": {
         "pt": 10.0
       },
-      "centre_baseline": 5.046875
+      "centre_baseline": 5.046875,
+      "line_gap": 0.0
     },
     "separator": {}
   },
@@ -5361,7 +5384,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -5513,7 +5537,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -5887,7 +5912,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -6007,7 +6033,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -6181,7 +6208,8 @@
       "defined_size": {
         "pt": 10.0
       },
-      "centre_baseline": 5.046875
+      "centre_baseline": 5.046875,
+      "line_gap": 0.0
     }
   },
   "dialog": {
@@ -6256,7 +6284,8 @@
       "defined_size": {
         "pt": 13.5
       },
-      "centre_baseline": 6.984375
+      "centre_baseline": 6.984375,
+      "line_gap": 0.0
     },
     "body": {
       "family": "Noto Sans",
@@ -6268,7 +6297,8 @@
       "defined_size": {
         "pt": 10.0
       },
-      "centre_baseline": 5.046875
+      "centre_baseline": 5.046875,
+      "line_gap": 0.0
     },
     "icon": {
       "size": 64.0
@@ -6334,13 +6364,15 @@
       "defined_size": {
         "pt": 10.0
       },
-      "centre_baseline": 5.046875
+      "centre_baseline": 5.046875,
+      "line_gap": 0.0
     }
   },
   "spinner": {
     "origin": "native",
     "kind": "icon",
     "color": "#fcfcfc",
+    "disabled_color": "srgb(0.41568628, 0.41568628, 0.41568628, 0.5)",
     "diameter": 32.0,
     "min_diameter": 16.0,
     "stroke_width": 2.0,
@@ -6448,7 +6480,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -6544,7 +6577,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -6686,7 +6720,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -6827,7 +6862,8 @@
         "defined_size": {
           "pt": 10.0
         },
-        "centre_baseline": 5.046875
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -6988,7 +7024,8 @@
         "defined_size": {
           "pt": 8.0
         },
-        "centre_baseline": 4.265625
+        "centre_baseline": 4.265625,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -7246,18 +7283,39 @@
       "defined_size": {
         "pt": 11.0
       },
-      "centre_baseline": 5.8203125
+      "centre_baseline": 5.8203125,
+      "line_gap": 0.0
     },
     "cell_min_height": 24.0,
     "cell_extra_width": 2.0,
     "highlight_margin": {
       "top": 1.0,
       "right": 2.0,
-      "bottom": 1.0,
+      "bottom": 2.0,
       "left": 2.0
     },
     "refused_day_fill": "#131517",
-    "refused_day_hover_fill": "#151719"
+    "refused_day_hover_fill": "#151719",
+    "year_popup": {
+      "fill": "#141618",
+      "stroke": "none",
+      "corners": "none",
+      "shadows": "none",
+      "padding": {
+        "top": 5.0,
+        "right": 6.0,
+        "bottom": 5.0,
+        "left": 6.0
+      }
+    },
+    "year_bevel": {
+      "light": "#393e43",
+      "mid": "#1c1f21",
+      "dark": "#131516",
+      "line_width": 1.0,
+      "mid_width": 2.0
+    },
+    "year_field_chars": 17.0
   },
   "custom_colors": {},
   "custom_metrics": {}

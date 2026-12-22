@@ -2659,6 +2659,163 @@ pub(crate) fn native_sidebar(
         .debug_selector(move || id.into())
 }
 
+/// How wide and how high a box of the Layout page's disabled section is: the
+/// showcase's own, wide enough for the table's two columns and lower than
+/// the sidebar's and the scroll area's content, so their bars show.
+#[cfg(feature = "widgets")]
+const DISABLED_BOX: [f32; 2] = [240.0, 110.0];
+
+/// The connector's views and bars disabled, each whole: a sidebar, a list, a
+/// table, a scroll area, a tab bar and an expander.
+#[cfg(feature = "widgets")]
+pub(crate) fn disabled_widgets(
+    ui: &Entity<InfoRegistry>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Vec<Stateful<Div>> {
+    use crate::support::DisabledTableDelegate;
+    use gpui::ScrollHandle;
+    use gpui_component::FocusableExt as _;
+    use info::layout::disabled_widget;
+
+    let table = window.use_keyed_state("layout-disabled-table-state", cx, |window, cx| {
+        TableState::new(DisabledTableDelegate::new(cx), window, cx)
+    });
+    let table_focus = table.focus_handle(cx);
+    let [width, height] = DISABLED_BOX.map(px);
+    let boxed = |element: AnyElement, id: &'static str, about: WidgetInfo| {
+        div()
+            .flex()
+            .flex_col()
+            .child(element)
+            .info(ui, id, about)
+            .w(width)
+            .debug_selector(move || id.into())
+    };
+    let labels = ["Home", "Documents", "Downloads", "Pictures", "Music"];
+    let sidebar = labels.into_iter().enumerate().fold(
+        widgets::Sidebar::new("layout-disabled-sidebar-view").disabled(true),
+        |sidebar, (ix, label)| sidebar.item(widgets::SidebarItem::new(label).selected(ix == 0)),
+    );
+    let rows = labels.into_iter().take(3).enumerate().map(|(ix, label)| {
+        widgets::ListRow::new(("layout-disabled-row", ix))
+            .view_disabled(true)
+            .selected(ix == 0)
+            .child(label)
+    });
+    let list = widgets::ViewFrame::new("layout-disabled-list-view")
+        .disabled(true)
+        .children(rows);
+    let data = DataTable::new(&table)
+        .with_size(crate::support::data_table_size(cx))
+        .bordered(false)
+        .focus_ring(false)
+        .stripe(crate::support::data_table_stripes(cx))
+        .scrollbar_visible(false, false);
+    let data = widgets::ViewFrame::new("layout-disabled-table-view")
+        .of_view(&table_focus)
+        .disabled(true)
+        .size_full()
+        .child(
+            div()
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .child(widgets::TableLayer::new(data)),
+        );
+    let lines = (1..=12).map(|line| div().child(format!("Line {line} of 12")));
+    let scrolled = window.use_keyed_state("layout-disabled-scroll-handle", cx, |_, _| {
+        ScrollHandle::new()
+    });
+    let area = widgets::scroll_area(
+        "layout-disabled-scroll-view",
+        scrolled.read(cx),
+        v_flex().children(lines),
+    )
+    .disabled(true);
+    let tabs = native_tab_strip("layout-disabled-tab-bar")
+        .disabled(true)
+        .selected_index(0)
+        .children(native_tabs(&[
+            ("General", "layout-disabled-tab-0"),
+            ("Advanced", "layout-disabled-tab-1"),
+        ]));
+    let expander = widgets::Expander::new("layout-disabled-expander-view")
+        .disabled(true)
+        .item(
+            widgets::ExpanderItem::new("Details")
+                .open(true)
+                .child("What an item holds is the application's to disable."),
+        )
+        .item(widgets::ExpanderItem::new("More"));
+    let still = "no press, no wheel and no focus";
+    vec![
+        boxed(
+            div()
+                .h(height)
+                .child(sidebar.size_full())
+                .into_any_element(),
+            "layout-disabled-sidebar",
+            disabled_widget(
+                "Sidebar",
+                "native_theme_gpui::widgets::Sidebar",
+                "sidebar.container, sidebar.item, sidebar.item_label, the chosen item with SELECTED; scrollbar.track and scrollbar.thumb",
+                still,
+            ),
+        ),
+        boxed(
+            list.into_any_element(),
+            "layout-disabled-list",
+            disabled_widget(
+                "List rows",
+                "native_theme_gpui::widgets::ViewFrame and ListRow::view_disabled",
+                "list.container, list.highlight, list.item_label, the selected row with SELECTED",
+                "none of its own",
+            ),
+        ),
+        boxed(
+            div().h(height).child(data).into_any_element(),
+            "layout-disabled-table",
+            disabled_widget(
+                "DataTable",
+                "native_theme_gpui::widgets::ViewFrame and TableParts::disabled, over gpui-component's DataTable, which has no disabled look",
+                "list.container, list.header, list.header_rest, list.highlight, list.item_label, and the grid in list.grid_color_disabled",
+                "no press, no focus and no sort; gpui-component's table, which has no such state, still takes the wheel",
+            ),
+        ),
+        boxed(
+            div().h(height).child(area).into_any_element(),
+            "layout-disabled-scroll",
+            disabled_widget(
+                "Scroll area",
+                "native_theme_gpui::widgets::scroll_area",
+                "scrollbar.track and scrollbar.thumb",
+                "no press; the wheel goes to what lies round it",
+            ),
+        ),
+        boxed(
+            tabs.into_any_element(),
+            "layout-disabled-tabs",
+            disabled_widget(
+                "TabBar",
+                "native_theme_gpui::widgets::TabBar",
+                "tab.bar, tab.tab, tab.label, the selected tab with SELECTED",
+                still,
+            ),
+        ),
+        boxed(
+            expander.into_any_element(),
+            "layout-disabled-expander",
+            disabled_widget(
+                "Expander",
+                "native_theme_gpui::widgets::Expander",
+                "expander.container, expander.header, expander.header_label, expander.arrow",
+                "no row opens, closes or takes the focus",
+            ),
+        ),
+    ]
+}
+
 /// An item of a Layout page `Sidebar` sample.
 ///
 /// A `Sidebar` renders its items itself, as it lays out its list
@@ -8289,6 +8446,45 @@ pub(crate) fn severity_alert(
             info::feedback::severity_alert(cx.theme(), severity, closable)
                 .instance("title", severity.name())
                 .instance("message", message),
+        )
+        .debug_selector(move || id.into())
+}
+
+/// The connector's `widgets::ProgressBar` under the installed theme `r` at
+/// `value` percent, the percent beside its groove
+/// (`ProgressBar::show_value`), `disabled` or not; `label` names it.
+#[cfg(feature = "widgets")]
+pub(crate) fn progress_with_value(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    r: &native_theme::ResolvedTheme,
+    id: &'static str,
+    label: &'static str,
+    value: f32,
+    disabled: bool,
+) -> Stateful<Div> {
+    let about = if disabled {
+        info::layout::disabled_widget(
+            "ProgressBar",
+            "native_theme_gpui::widgets::ProgressBar",
+            "progress_bar.track, progress_bar.fill, progress_bar.label",
+            "a progress bar answers none",
+        )
+    } else {
+        info::feedback::native_progress(r, cx.theme(), label, Some(value), cx.reduce_motion())
+    };
+    widgets::ProgressBar::new(id)
+        .value(value)
+        .show_value(true)
+        .disabled(disabled)
+        .accessibility_label(label)
+        .info(
+            ui,
+            id,
+            about.config(
+                "percent",
+                "progress_bar.label, progress_bar.label_gap after the groove and progress_bar.label_end_inset before the bar's end, in room for \"100%\"",
+            ),
         )
         .debug_selector(move || id.into())
 }

@@ -664,9 +664,9 @@ fn a_headers_sections_fade(cx: &mut TestAppContext) {
     pass(cx, 55);
     near(cx, 0, 0.4, "going off");
     near(cx, 1, 0.5, "coming on");
-    onto(cx, cells[2]);
-    pass(cx, 0);
-    near(cx, 0, 0.0, "another has left after it");
+    // The one frame the move itself draws.
+    cx.simulate_mouse_move(cells[2].center(), None, Modifiers::default());
+    near(cx, 0, 0.0, "another has left after it, in the same frame");
     near(cx, 1, 1.0, "which fades in its place");
     pass(cx, 100);
     near(cx, 1, 0.0, "off");
@@ -734,9 +734,9 @@ fn a_tabs_hover_fill_fades(cx: &mut TestAppContext) {
     pass(cx, 50);
     near(cx, one, 0.5, "going off");
     near(cx, two, 0.5, "coming on");
-    off(cx);
-    pass(cx, 0);
-    near(cx, one, 0.0, "another has left after it");
+    // The one frame the move itself draws.
+    cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
+    near(cx, one, 0.0, "another has left after it, in the same frame");
     near(cx, two, 1.0, "which fades in its place");
     pass(cx, 100);
     near(cx, two, 0.0, "off");

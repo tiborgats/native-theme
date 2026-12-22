@@ -518,6 +518,9 @@ pub struct SwitchLabelFont {
     pub line_height: f32,
     /// `switch.label(NONE).line_height` in logical pixels, where stated.
     pub line: Option<Pixels>,
+    /// `switch.label(NONE).line_gap` in logical pixels, where stated and
+    /// not 0: what stands between two lines of the label.
+    pub line_gap: Option<Pixels>,
 }
 
 impl SwitchLabelFont {
@@ -564,6 +567,7 @@ impl SwitchLabelFont {
             style,
             line_height,
             line: crate::stated_line(text).map(px),
+            line_gap: super::paragraph::line_gap(text),
         })
     }
 
@@ -836,7 +840,9 @@ impl Switch {
         // centred on the track -- where gpui-component makes the line box the
         // track's height (switch.rs:329): `switch.label(NONE)`'s
         // ([`SwitchLabelFont`]).
-        let text = SwitchLabelFont::of(r).ok().map(|font| font.text());
+        let text = SwitchLabelFont::of(r)
+            .ok()
+            .map(|font| (font.text(), font.line_gap));
         // Where the theme places the label (0.8.0 spec §5, the switch's
         // label): before the track where `switch.label_side` says leading,
         // else after it, gpui-component's own side (gpui-component 0.10.0
@@ -845,7 +851,7 @@ impl Switch {
         // says so, else together at the gap, as gpui-component keeps them.
         let leading = r.switch.label_side == Some(native_theme::LabelSide::Leading);
         let stretches = r.switch.label_gap_stretches == Some(true);
-        let (Some(look), Some(ground), Some(text)) = (looks, ground, text) else {
+        let (Some(look), Some(ground), Some((text, line_gap))) = (looks, ground, text) else {
             return Err(Box::new(self));
         };
         let fades = look.opacity < 1.;
@@ -944,7 +950,7 @@ impl Switch {
                 let label = self.label.map(|label| {
                     text.text_color(look.label)
                         .debug_selector(|| "native-switch-label".into())
-                        .child(label)
+                        .child(super::paragraph::paragraph(label, line_gap))
                         .children(observer.map(|o| part_bounds(Part::Label, o, px(0.))))
                 });
                 if leading {

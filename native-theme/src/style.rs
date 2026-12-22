@@ -996,6 +996,17 @@ pub struct TextStyle {
     ///
     /// [`TextProp::CentreBaseline`]: crate::TextProp::CentreBaseline
     pub centre_baseline: Option<f32>,
+    /// What the platform adds between two lines of one paragraph, in whole
+    /// logical pixels, negative where the lines overlap: `n` lines take
+    /// `n * line_height + (n - 1) * line_gap`, the first line at the top.
+    /// `None` where no source states it (the lines follow at `line_height`).
+    /// It belongs to the face and the size, as `centre_baseline` does: no
+    /// [`TextStated`] bit; a prop of family, size, weight, style or width
+    /// clears it, and a rule may restate it with [`TextProp::LineGap`] after
+    /// such a prop.
+    ///
+    /// [`TextProp::LineGap`]: crate::TextProp::LineGap
+    pub line_gap: Option<f32>,
     /// The decoration line.
     pub decoration: TextDecoration,
     /// How the text blends with what lies below.
@@ -1022,6 +1033,7 @@ impl Default for TextStyle {
             letter_spacing: 0.0,
             optical_size: None,
             centre_baseline: None,
+            line_gap: None,
             decoration: TextDecoration::default(),
             blend_mode: BlendMode::Normal,
             stated: TextStated::default(),
@@ -1064,8 +1076,8 @@ impl TextStated {
 bit_set!(TextStated, u16);
 
 /// The properties of a text's face and size, which
-/// [`TextStyle::centre_baseline`] belongs to: a prop of any of them clears
-/// it.
+/// [`TextStyle::centre_baseline`] and [`TextStyle::line_gap`] belong to: a
+/// prop of any of them clears both.
 pub(crate) const FACE_PROPS: TextStated = TextStated::FAMILY
     .union(TextStated::SIZE_PX)
     .union(TextStated::WEIGHT)

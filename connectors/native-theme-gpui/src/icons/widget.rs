@@ -489,7 +489,7 @@ struct Drawn {
 /// What a drawing is loaded for: the name's asset path, its logical and its
 /// device size, the table it comes from (its load number, which names the
 /// set, the icon theme, the colours and the load), and whether it is on a
-/// selected row.
+/// selected row and in its greys.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct DrawnKey {
     name: SharedString,
@@ -497,6 +497,48 @@ struct DrawnKey {
     device: u32,
     table: usize,
     selected: bool,
+    gray: bool,
+}
+
+/// How a part's icon is drawn where it keeps colours of its own (kde-more.md
+/// K224); one of a single colour is painted in the part's
+/// (`mapping::icon_color`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct OwnColours {
+    /// In the grey of each of its colours
+    /// (`IconRenderingMode::Grayscale`).
+    pub(crate) gray: bool,
+    /// At this opacity, where stated.
+    pub(crate) opacity: Option<f32>,
+}
+
+#[cfg(feature = "widgets")]
+impl OwnColours {
+    /// What `icon` states.
+    pub(crate) fn of(icon: &native_theme::IconStyle) -> Self {
+        use native_theme::{IconRenderingMode, IconStated};
+        Self {
+            gray: icon.stated.contains(IconStated::RENDERING_MODE)
+                && icon.rendering_mode == IconRenderingMode::Grayscale,
+            opacity: (icon.stated.contains(IconStated::OPACITY) && icon.opacity.is_finite())
+                .then_some(icon.opacity),
+        }
+    }
+}
+
+/// `data` in its greys, drawn `side` device pixels wide: the same document
+/// behind a filter (`icons::gray_icon`), or, where that refuses an SVG, its
+/// pixels at that size, each turned to its grey. `None` where the file
+/// cannot be read, of which nothing is drawn in colour either.
+pub(crate) fn greyed(data: &IconData, side: u32) -> Option<IconData> {
+    use native_theme::icons::gray_icon;
+    if let Ok(gray) = gray_icon(data) {
+        return Some(gray);
+    }
+    let IconData::Svg(svg) = data else {
+        return None;
+    };
+    gray_icon(&native_theme::rasterize::rasterize_svg(svg, side).ok()?).ok()
 }
 
 /// How [`WidgetIcon`] draws a name.
@@ -1190,6 +1232,7 @@ impl WidgetIcons {
             size,
             color: None,
             selected: false,
+            own: OwnColours::default(),
         }
     }
 
@@ -1289,6 +1332,7 @@ impl WidgetIcons {
             device,
             table: table.id,
             selected: icon.selected,
+            gray: icon.own.gray,
         };
         if let Some(drawing) = self.shared.drawn().drawings.get(&key) {
             return Some(drawing.clone());
@@ -1304,6 +1348,14 @@ impl WidgetIcons {
         let look = |size: u32, usage| {
             let size = (set == IconSet::Freedesktop).then_some(size);
             load_gpui_icon_with(icon.name.clone(), set, theme, size, None, colors, usage)
+        };
+        let image = |data: IconData| {
+            let data = if icon.own.gray {
+                greyed(&data, device)
+            } else {
+                Some(data)
+            };
+            image_of(data.and_then(|data| super::into_image_source(data, None, Some(device))))
         };
         let mut mask_bytes = None;
         let drawing = match look(logical, IconUse::Mask) {
@@ -1323,9 +1375,9 @@ impl WidgetIcons {
             _ => match look(logical, IconUse::Any) {
                 None => Drawing::Nothing,
                 Some(GpuiIcon {
-                    data: IconData::Svg(bytes),
+                    data: data @ IconData::Svg(_),
                     ..
-                }) => image_of(super::svg_to_render_source(&bytes, device)),
+                }) => image(data),
                 Some(GpuiIcon { data, .. }) => {
                     let data = if device > logical {
                         match look(device, IconUse::Any) {
@@ -1335,7 +1387,7 @@ impl WidgetIcons {
                     } else {
                         data
                     };
-                    image_of(super::into_image_source(data, None, Some(device)))
+                    image(data)
                 }
             },
         };
@@ -1469,9 +1521,18 @@ pub struct WidgetIcon {
     size: Pixels,
     color: Option<Hsla>,
     selected: bool,
+    own: OwnColours,
 }
 
 impl WidgetIcon {
+    /// How an icon of several colours is drawn: in its greys, at an
+    /// opacity.
+    #[cfg(feature = "widgets")]
+    pub(crate) fn own_colours(mut self, own: OwnColours) -> Self {
+        self.own = own;
+        self
+    }
+
     /// The colour a mask of one colour is drawn in; by default the window's
     /// text colour, as gpui-component's `Icon`. An icon of several colours
     /// keeps its own.
@@ -1514,10 +1575,15 @@ impl RenderOnce for WidgetIcon {
                 .flex_shrink_0()
                 .text_color(color)
                 .into_any_element(),
-            Some(Drawing::Image(image)) => img(ImageSource::Render(image))
-                .size(self.size)
-                .flex_shrink_0()
-                .into_any_element(),
+            Some(Drawing::Image(image)) => {
+                let image = img(ImageSource::Render(image))
+                    .size(self.size)
+                    .flex_shrink_0();
+                match self.own.opacity {
+                    Some(opacity) => image.opacity(opacity).into_any_element(),
+                    None => image.into_any_element(),
+                }
+            }
             Some(Drawing::Nothing) => div().size(self.size).flex_shrink_0().into_any_element(),
         }
     }

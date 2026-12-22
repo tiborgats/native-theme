@@ -81,6 +81,7 @@ pub struct ScrollBar {
     base: BaseScrollbar,
     axis: Axis,
     focused: bool,
+    disabled: bool,
     view: Option<FocusHandle>,
     mode: Option<ScrollbarMode>,
     from_layout: bool,
@@ -113,6 +114,7 @@ impl ScrollBar {
             handle: Rc::new(handle.clone()),
             axis,
             focused: false,
+            disabled: false,
             view: None,
             mode: None,
             from_layout: false,
@@ -134,6 +136,16 @@ impl ScrollBar {
     #[must_use]
     pub fn focused(mut self, focused: bool) -> Self {
         self.focused = focused;
+        self
+    }
+
+    /// Whether the view the bar scrolls is disabled: the track and the
+    /// handle are asked `DISABLED`, the handle under the pointer lighter
+    /// still as an enabled one is, and the bar takes no press and no wheel.
+    /// gpui-base's own bar has no such state.
+    #[must_use]
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
         self
     }
 
@@ -193,6 +205,7 @@ impl RenderOnce for ScrollBar {
             handle: self.handle,
             axis: self.axis,
             focused,
+            disabled: self.disabled,
             view: self.view,
             mode: self.mode,
             from_layout: self.from_layout,
@@ -336,6 +349,7 @@ struct Bar {
     handle: Rc<dyn ScrollbarHandle>,
     axis: Axis,
     focused: bool,
+    disabled: bool,
     view: Option<FocusHandle>,
     mode: Option<ScrollbarMode>,
     from_layout: bool,
@@ -476,11 +490,14 @@ impl Bar {
     /// `memory` tells of.
     fn parts(&self, r: &ResolvedTheme, memory: Memory) -> Mapped<(PartFrame, PartFrame)> {
         let s = &r.scrollbar;
-        let view = if self.focused {
+        let mut view = if self.focused {
             WidgetState::NONE
         } else {
             WidgetState::UNFOCUSED_VIEW
         };
+        if self.disabled {
+            view |= WidgetState::DISABLED;
+        }
         let on_track = if memory.on_bar {
             WidgetState::HOVER
         } else {
@@ -500,7 +517,12 @@ impl Bar {
         };
         let axis = self.axis;
         let track = PartFrame::new(&s.track(query(view | on_track, axis)), "scrollbar.track")?;
-        let thumbs = FrameParts::pointed(rest, |state| s.thumb(query(state, axis)));
+        let part = |state| s.thumb(query(state, axis));
+        let thumbs = if self.disabled {
+            FrameParts::inert(rest, part)
+        } else {
+            FrameParts::pointed(rest, part)
+        };
         let thumb = PartFrame::told("native-scroll-bar-thumb", &thumbs, look, "scrollbar.thumb")?;
         let fading = Fading::of(r, rest, move |r, state| {
             r.scrollbar.thumb(query(state, axis))
@@ -567,9 +589,9 @@ impl Element for Bar {
             memory.set(Memory::default());
             return None;
         }
-        // Clipped away whole, as in a menu closed and on its way out
-        // (`popup::Inert`), the bar is no longer held.
-        if window.content_mask().bounds.is_empty() && bar.grab.take().is_some() {
+        // Disabled, or clipped away whole, as in a menu closed and on its way
+        // out (`popup::Inert`), the bar is no longer held.
+        if (self.disabled || window.content_mask().bounds.is_empty()) && bar.grab.take().is_some() {
             handle.end_drag();
         }
         let now = Instant::now();
@@ -773,7 +795,7 @@ fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
             }
         });
     }
-    if laid.visible {
+    if laid.visible && !bar.disabled {
         let hitbox = laid.hitbox.clone();
         let memory = laid.memory.clone();
         let handle = bar.handle.clone();
@@ -821,7 +843,7 @@ fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
             }
         });
     }
-    {
+    if !bar.disabled {
         let hitbox = laid.hitbox.clone();
         let handle = bar.handle.clone();
         // In the capture phase, where gpui-base moves the area that takes
@@ -875,6 +897,7 @@ pub struct ScrollBars {
     vertical: Option<ScrollBar>,
     horizontal: Option<ScrollBar>,
     focused: bool,
+    disabled: bool,
     view: Option<FocusHandle>,
     mode: Option<ScrollbarMode>,
     style: StyleRefinement,
@@ -889,6 +912,7 @@ impl ScrollBars {
             vertical: None,
             horizontal: None,
             focused: false,
+            disabled: false,
             view: None,
             mode: None,
             style: StyleRefinement::default(),
@@ -919,6 +943,14 @@ impl ScrollBars {
         self
     }
 
+    /// Whether the view the bars scroll is disabled
+    /// ([`ScrollBar::disabled`]).
+    #[must_use]
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
     /// The bars of the view that takes the focus by `handle`
     /// ([`ScrollBar::of_view`]).
     #[must_use]
@@ -936,7 +968,7 @@ impl ScrollBars {
 
     /// `bar` with this frame's focus, view and mode.
     fn told(&self, bar: ScrollBar) -> ScrollBar {
-        let mut bar = bar.focused(self.focused);
+        let mut bar = bar.focused(self.focused).disabled(self.disabled);
         bar.view.clone_from(&self.view);
         match self.mode {
             Some(mode) => bar.mode(mode),
@@ -962,13 +994,18 @@ struct Room {
 }
 
 impl Room {
-    fn of(r: &ResolvedTheme) -> Mapped<Option<Self>> {
+    fn of(r: &ResolvedTheme, disabled: bool) -> Mapped<Option<Self>> {
         if r.scrollbar.overlay_mode {
             return Ok(None);
         }
+        let state = if disabled {
+            WidgetState::DISABLED
+        } else {
+            WidgetState::NONE
+        };
         let corner = fill_of(
-            &r.scrollbar.track(query(WidgetState::NONE, Axis::Vertical)),
-            "scrollbar.track(NONE).fill",
+            &r.scrollbar.track(query(state, Axis::Vertical)),
+            "scrollbar.track.fill",
         )?;
         Ok(Some(Self {
             vertical: Metrics::of(r, Axis::Vertical)?.groove,
@@ -982,7 +1019,9 @@ impl RenderOnce for ScrollBars {
     fn render(mut self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let vertical = self.vertical.take().map(|bar| self.told(bar));
         let horizontal = self.horizontal.take().map(|bar| self.told(bar));
-        let room = ThemeSource::of(cx).and_then(|t| t.look(Room::of)).flatten();
+        let room = ThemeSource::of(cx)
+            .and_then(|t| t.look(|r| Room::of(r, self.disabled)))
+            .flatten();
         let shows_vertical = vertical.as_ref().is_some_and(ScrollBar::scrolls);
         let shows_horizontal = horizontal.as_ref().is_some_and(ScrollBar::scrolls);
         let watch = Watch(
@@ -1156,6 +1195,7 @@ pub fn scroll_area(
         content: content.into_any_element(),
         axis: ScrollbarAxis::Vertical,
         focused: false,
+        disabled: false,
         focus: None,
         mode: None,
         style: StyleRefinement::default(),
@@ -1169,6 +1209,7 @@ pub struct ScrollArea {
     content: AnyElement,
     axis: ScrollbarAxis,
     focused: bool,
+    disabled: bool,
     focus: Option<FocusHandle>,
     mode: Option<ScrollbarMode>,
     style: StyleRefinement,
@@ -1186,6 +1227,15 @@ impl ScrollArea {
     #[must_use]
     pub fn focused(mut self, focused: bool) -> Self {
         self.focused = focused;
+        self
+    }
+
+    /// Whether the area is disabled, its bars with it
+    /// ([`ScrollBar::disabled`]): it leaves the wheel to what lies round
+    /// it, as Qt's disabled view does.
+    #[must_use]
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
         self
     }
 
@@ -1221,22 +1271,33 @@ impl RenderOnce for ScrollArea {
             .id(child("view"))
             .size_full()
             .track_scroll(&self.handle);
-        let view = match self.axis {
-            ScrollbarAxis::Vertical => view.overflow_y_scroll(),
-            ScrollbarAxis::Horizontal => view.overflow_x_scroll(),
-            ScrollbarAxis::Both => view.overflow_scroll(),
+        // A disabled one shows the content where its handle stands, and
+        // has nothing that listens to the wheel.
+        let view = match (self.axis, self.disabled) {
+            (ScrollbarAxis::Vertical, false) => view.overflow_y_scroll(),
+            (ScrollbarAxis::Vertical, true) => view.overflow_y_hidden(),
+            (ScrollbarAxis::Horizontal, false) => view.overflow_x_scroll(),
+            (ScrollbarAxis::Horizontal, true) => view.overflow_x_hidden(),
+            (ScrollbarAxis::Both, false) => view.overflow_scroll(),
+            (ScrollbarAxis::Both, true) => view.overflow_hidden(),
         }
         .child(self.content);
         let overscroll = ThemeSource::of(cx)
             .and_then(|t| t.look(|r| Ok(r.layout.overscroll)))
             .flatten();
-        let bounce = ScrollBounce::new(child("bounce"), &self.handle, view);
-        let bounce = match overscroll {
-            Some(on) => bounce.enabled(on),
-            None => bounce,
+        let content = if self.disabled {
+            view.into_any_element()
+        } else {
+            let bounce = ScrollBounce::new(child("bounce"), &self.handle, view);
+            let bounce = match overscroll {
+                Some(on) => bounce.enabled(on),
+                None => bounce,
+            };
+            WheelChain::new(&self.handle, bounce).into_any_element()
         };
-        let chained = WheelChain::new(&self.handle, bounce);
-        let mut bars = ScrollBars::new(id.clone(), chained).focused(self.focused);
+        let mut bars = ScrollBars::new(id.clone(), content)
+            .focused(self.focused)
+            .disabled(self.disabled);
         bars.view = self.focus;
         let bars = match self.mode {
             Some(mode) => bars.mode(mode),

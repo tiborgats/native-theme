@@ -3,7 +3,62 @@
 use super::WidgetOrigin;
 use crate::color::Color;
 use crate::geometry::Edges;
-use crate::style::TextStyle;
+use crate::style::{PartStyle, TextStyle};
+
+/// The raised frame round a box: three lines, drawn inside its outermost
+/// [`width`](Self::width) logical pixels, square at the corners.
+///
+/// From outside in they are `light`, `mid`, `dark` at the left and at the
+/// top, and `dark`, `mid`, `light` at the right and at the bottom. Of the
+/// outermost line the light part owns the top-right and the bottom-left
+/// corner: the top row and the left column are light over their whole length.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
+pub struct BevelFrame {
+    /// The light line's colour.
+    pub light: Color,
+    /// The colour between the two lines.
+    pub mid: Color,
+    /// The dark line's colour.
+    pub dark: Color,
+    /// The width of the light and of the dark line, in logical pixels, above
+    /// zero.
+    pub line_width: f32,
+    /// The width between the two lines, in logical pixels.
+    pub mid_width: f32,
+}
+
+impl BevelFrame {
+    /// A raised frame of these colours and widths.
+    #[must_use]
+    pub const fn new(
+        light: Color,
+        mid: Color,
+        dark: Color,
+        line_width: f32,
+        mid_width: f32,
+    ) -> Self {
+        Self {
+            light,
+            mid,
+            dark,
+            line_width,
+            mid_width,
+        }
+    }
+
+    /// The whole frame's width on each side, in logical pixels: both lines
+    /// and what lies between them.
+    #[must_use]
+    pub fn width(&self) -> f32 {
+        self.line_width + self.mid_width + self.line_width
+    }
+}
 
 /// A date picker's month view: the month and the year above a grid of the
 /// weekdays' names and the days. A day is drawn as a list row's label, its
@@ -42,6 +97,21 @@ pub struct CalendarWidget {
     /// ([`refused_day_fill`](Self::refused_day_fill)). Read only where
     /// `refused_day_fill` is stated.
     pub refused_day_hover_fill: Option<Color>,
+    /// The box that opens over the year to enter another one: its fill, its
+    /// corners and its padding, which counts from the box's edge and so
+    /// holds the [`year_bevel`](Self::year_bevel). Read only where
+    /// `year_bevel` is stated; elsewhere the box is a menu's panel round the
+    /// theme's text field.
+    ///
+    /// The entry is the text alone, without a frame of its own: the body's
+    /// font in the view's text colour, the year selected on opening.
+    pub year_popup: PartStyle,
+    /// The raised frame in the outermost pixels of
+    /// [`year_popup`](Self::year_popup); `None` where no source states it.
+    pub year_bevel: Option<BevelFrame>,
+    /// The width of the year entry's text, in advances of the body font's
+    /// "x"; `None` where no source states it.
+    pub year_field_chars: Option<f32>,
 }
 
 impl CalendarWidget {
@@ -63,11 +133,14 @@ impl CalendarWidget {
             highlight_margin,
             refused_day_fill: None,
             refused_day_hover_fill: None,
+            year_popup: PartStyle::default(),
+            year_bevel: None,
+            year_field_chars: None,
         }
     }
 
-    /// A calendar that states nothing: no holiday colour, the title empty,
-    /// no metric.
+    /// A calendar that states nothing: no holiday colour, the title and the
+    /// year's box empty, no metric.
     pub(crate) fn unstated(origin: WidgetOrigin) -> Self {
         Self::new(origin, None, TextStyle::default(), None, None, None)
     }

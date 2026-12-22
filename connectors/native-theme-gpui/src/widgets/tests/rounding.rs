@@ -181,6 +181,11 @@ mod baselines {
 
     /// kde-breeze light with Noto Sans at `points` as the system's UI font.
     fn breeze_at(points: f32) -> ResolvedTheme {
+        breeze_spaced(points, 0)
+    }
+
+    /// [`breeze_at`] with `gap` of the face's units between two lines.
+    fn breeze_spaced(points: f32, gap: i32) -> ResolvedTheme {
         let mut system = SystemOverrides::default();
         system.ui_font = Some(
             OsFont::new(
@@ -190,11 +195,10 @@ mod baselines {
                 None,
                 None,
             )
-            .with_line_metrics(FaceLineMetrics::new(
-                1000,
-                i32::from(ASCENT),
-                i32::from(DESCENT),
-            )),
+            .with_line_metrics(
+                FaceLineMetrics::new(1000, i32::from(ASCENT), i32::from(DESCENT))
+                    .with_line_gap(gap),
+            ),
         );
         native_theme::Theme::preset(Preset::KdeBreeze)
             .with_system_overrides(system)
@@ -369,6 +373,138 @@ mod baselines {
             |r| r.button.label(WidgetState::NONE),
             |_, _| Button::new("b").label("L").into_any_element(),
         ));
+    }
+
+    /// kde-more.md K180 (measured): the size hint of a push button with one
+    /// line and with two, whose visible frame, our button, is 1 inside it at
+    /// the top and at the bottom, and the box of three lines, whose height is
+    /// the next even number; its width is even too.
+    #[gpui::test]
+    fn a_push_buttons_label_stands_in_an_even_box(base: &mut TestAppContext) {
+        for (points, one, two, box_of_three) in [
+            (9.0, 34.0, 50.0, 52.0),
+            (10.0, 34.0, 52.0, 54.0),
+            (11.0, 38.0, 58.0, 64.0),
+            (13.5, 42.0, 66.0, 76.0),
+        ] {
+            let r = breeze_at(points);
+            assert_eq!(r.button.even_label_box, Some(true), "kde-breeze states it");
+            let cx = window_with_preset_resolved(
+                base,
+                &r,
+                Box::new(|_, _| {
+                    div()
+                        .flex()
+                        .items_start()
+                        .child(Button::new("one").label("abc"))
+                        .child(Button::new("two").label("abcd\nb"))
+                        .child(Button::new("three").label("a\nabcde\nc"))
+                        .into_any_element()
+                }),
+            );
+            let high = |cx: &mut VisualTestContext, name| bounds(cx, name).size.height;
+            assert_eq!(high(cx, "one"), px(one - 2.0), "one line at {points} pt");
+            assert_eq!(high(cx, "two"), px(two - 2.0), "two lines at {points} pt");
+            let boxed = high(cx, "three-label");
+            assert_eq!(boxed, px(box_of_three), "three at {points} pt");
+            for name in ["one-label", "two-label", "three-label"] {
+                let wide = f32::from(bounds(cx, name).size.width);
+                assert!(wide > 0.0 && wide % 2.0 == 0.0, "{name}: {wide} wide");
+            }
+        }
+    }
+
+    /// `line_gap`: lines of a label of ours follow each other at the line
+    /// and the gap, 3 or -1, the label as high as the lines and the gaps
+    /// between them; a push button's box is the next even number, and the
+    /// toolbar's button, of one line only, has none.
+    #[gpui::test]
+    fn a_labels_lines_are_a_gap_apart(base: &mut TestAppContext) {
+        for (units, gap) in [(250, 3.0), (0, 0.0), (-100, -1.0)] {
+            let r = breeze_spaced(9.0, units);
+            let label = r.checkbox.label(WidgetState::NONE);
+            assert_eq!((label.line_height, label.line_gap), (17.0, Some(gap)));
+            let cx = window_with_preset_resolved(
+                base,
+                &r,
+                Box::new(|_, _| {
+                    div()
+                        .flex()
+                        .flex_col()
+                        .items_start()
+                        .child(Checkbox::new("c").label("a\nb\nc"))
+                        .child(Switch::new("s").label("a\nb"))
+                        .child(Button::new("b").label("a\nb\nc"))
+                        .into_any_element()
+                }),
+            );
+            for (name, high) in [
+                ("native-checkbox-label", 51.0 + 2.0 * gap),
+                ("native-switch-label", 34.0 + gap),
+                ("b-label", if gap > 0.0 { 58.0 } else { 52.0 + 2.0 * gap }),
+            ] {
+                let drawn = bounds(cx, name).size.height;
+                assert_eq!(drawn, px(high), "{name} with a gap of {gap}");
+            }
+        }
+    }
+
+    /// The first line of a label stands where it does alone, at any gap, and
+    /// every next one the line and the gap below it, to the device pixel at
+    /// the whole scales.
+    #[gpui::test]
+    fn a_gap_leaves_the_first_line_where_it_is(base: &mut TestAppContext) {
+        fn sample(gap: f32, text: &'static str, cx: &App) -> AnyElement {
+            let r = cx.native_theme().and_then(|t| t.resolved(cx));
+            let label = r.map(|r| r.checkbox.label(WidgetState::NONE));
+            let label = label.expect("the theme is installed");
+            let font = LabelFont::of(&label, 1.0, "checkbox.label").expect("the font maps");
+            div()
+                .flex()
+                .flex_col()
+                .text_color(crate::to_hsla(label.color))
+                .child(font.text().child(super::super::paragraph::paragraph(
+                    text.into(),
+                    Some(px(gap)),
+                )))
+                .into_any_element()
+        }
+        let samples: [(f32, f32, Content); 6] = [
+            (3.0, 2.0, |_, cx| sample(3.0, "L\nL", cx)),
+            (3.0, 3.0, |_, cx| sample(3.0, "L\nL\nL", cx)),
+            (2.0, 3.0, |_, cx| sample(2.0, "L\nL\nL", cx)),
+            (-1.0, 2.0, |_, cx| sample(-1.0, "L\nL", cx)),
+            (-1.0, 3.0, |_, cx| sample(-1.0, "L\nL\nL", cx)),
+            (3.0, 1.0, |_, cx| sample(3.0, "L", cx)),
+        ];
+        for points in [8.0, 9.0] {
+            let r = breeze_at(points);
+            let label = r.checkbox.label(WidgetState::NONE);
+            let colour = crate::to_hsla(label.color);
+            let alone = drawn(base, &r, colour, |_, cx| {
+                let r = cx.native_theme().and_then(|t| t.resolved(cx));
+                let label = r.map(|r| r.checkbox.label(WidgetState::NONE));
+                let label = label.expect("the theme is installed");
+                let font = LabelFont::of(&label, 1.0, "checkbox.label").expect("the font maps");
+                let text = font.text().text_color(crate::to_hsla(label.color));
+                text.child("L").into_any_element()
+            });
+            for (gap, lines, build) in samples {
+                let got = drawn(base, &r, colour, build);
+                for ((scale, (_, first)), (high, rows)) in SCALES.into_iter().zip(&alone).zip(got) {
+                    let want = lines * label.line_height + (lines - 1.0) * gap;
+                    if scale.fract() != 0.0 {
+                        continue;
+                    }
+                    assert_eq!(high, want, "{lines} lines, a gap of {gap}");
+                    let pitch = (label.line_height + gap) * scale;
+                    let want: Vec<f32> = (0..lines as usize)
+                        .flat_map(|line| first.iter().map(move |at| at + pitch * line as f32))
+                        .collect();
+                    assert_eq!(rows, want, "{points} pt, {lines} lines, {gap}, at {scale}");
+                }
+            }
+        }
     }
 
     #[gpui::test]

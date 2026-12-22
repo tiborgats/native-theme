@@ -1448,25 +1448,30 @@ pub fn icon_sizes(r: &ResolvedTheme) -> &IconSizes {
 /// The stated colour of `icon` as an icon of one colour is painted: in its
 /// grey where the icon states `Grayscale`, at the icon's opacity.
 pub(crate) fn icon_color(icon: &native_theme::IconStyle) -> Hsla {
+    painted_in(icon, icon.color)
+}
+
+/// What an icon of one colour is painted in where `icon` states no colour
+/// and it takes `colour`, its label's: in the grey of it where the icon
+/// states `Grayscale`, at the icon's opacity.
+#[cfg(feature = "widgets")]
+pub(crate) fn at_icon_opacity(icon: &native_theme::IconStyle, colour: Hsla) -> Hsla {
+    let gpui::Rgba { r, g, b, a } = colour.to_rgb();
+    painted_in(icon, Color::new(r, g, b, a))
+}
+
+/// `colour` as `icon` paints it: its grey under `Grayscale`, its alpha times
+/// the icon's opacity where that is stated.
+fn painted_in(icon: &native_theme::IconStyle, colour: Color) -> Hsla {
     use native_theme::{IconRenderingMode, IconStated, icons};
     let greyed = icon.stated.contains(IconStated::RENDERING_MODE)
         && icon.rendering_mode == IconRenderingMode::Grayscale;
-    let own = if greyed {
-        icons::gray(icon.color)
-    } else {
-        icon.color
-    };
-    at_icon_opacity(icon, hsla(own))
-}
-
-/// `colour`, which `icon` is painted in, its alpha times the icon's opacity
-/// where that is stated.
-pub(crate) fn at_icon_opacity(icon: &native_theme::IconStyle, colour: Hsla) -> Hsla {
-    let stated = icon.stated.contains(native_theme::IconStated::OPACITY);
+    let painted = hsla(if greyed { icons::gray(colour) } else { colour });
+    let stated = icon.stated.contains(IconStated::OPACITY);
     if stated && icon.opacity.is_finite() {
-        colour.opacity(icon.opacity)
+        painted.opacity(icon.opacity)
     } else {
-        colour
+        painted
     }
 }
 

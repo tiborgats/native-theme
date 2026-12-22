@@ -234,7 +234,7 @@ line in this file at `04b7a6339`, the commit that added `todo_v0.8.3_kde-spec.md
 | L233 | icons.rs, `colorize_monochrome_svg` | Inline styles and `rgb()` fills are not recoloured | F | For one-colour sets, none of whose bundled icons uses them by its doc | native-theme | - | - | the comment; the bundled files were not searched | - |
 | L234 | fonts.rs, `substitute_family` | None on macOS and Windows | E | - | native-theme | M | backlog.md 3845 | the entry | 0.8.4 |
 | L235 | egui, `menu::SubMenu` | An open submenu stays longer than the theme's close time | U | While the pointer moves towards the open submenu egui keeps it open (`is_moving_towards_rect`) and has no switch for it; `timings.menu_hover_close_ms` (K225) applies to a pointer that rests or moves elsewhere | egui | S | K225 | read in the design, to be confirmed by egui's builder | 0.8.3 |
-| L236 | the three connectors, a container disabled as a whole | A dialog's or page's ground, an open menu, a separator, a status bar and a spinner look enabled | U | No toolkit of the three has a disabled state for them; egui's `Ui::disable` fades what is inside by its own rule and has no ground. Breeze's colours are K232's. A calendar is drawn only in its field's popup, which a disabled field does not open | gpui, egui, iced | - | K232 | - | - |
+| L236 | the three connectors, a container disabled as a whole | A dialog's or page's ground, an open menu, a separator and a status bar look enabled | U | No toolkit of the three has a disabled state for them (a spinner in egui's disabled `Ui` has one: `SpinnerWidget::disabled_color`, K244, design run 15); egui's `Ui::disable` fades what is inside by its own rule and has no ground. Breeze's colours are K232's. A calendar is drawn only in its field's popup, which a disabled field does not open | gpui, egui, iced | - | K232 | - | - |
 | L237 | the three connectors, the combo box's keys | A combo box's keys are `QComboBox`'s (K185) under every theme | M | Measure Windows, macOS and GNOME: which keys open the list, which choose, and whether Enter then reaches the dialog. Until then Enter reaches it only where the theme states `combo_box.list_enter_reaches_parent` | gpui, egui, iced | M | K185 | Run: the same key list on each platform | 0.8.4 |
 
 ## The KDE specification's text line (design run 4, 2026-12-15)
@@ -245,8 +245,11 @@ D37).
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|
 | presets/kde.rs, `line_height_px`; reader/kde.rs, the fonts' line metrics | A system font whose face the reader cannot read gets the line of the preset's own face (Noto Sans 1069 and 293 of 1000; Hack 1901 and 483 of 2048) | E | Where no face is found, the face has an `EBLC`, `CBLC` or `bdat` table (Qt keeps FreeType's own metrics there) or its units per em are 0, the line follows the preset's face, not the font's; where the bold face of the UI or the menu font is not found or cannot be read, the breadcrumb's bold last part, the badge and the menu's bold section label are centred by the regular face (K184: the bold face's ascent and descent equal to the regular's at the eleven fonts measured) | native-theme | M | NEW | design run 4 (K175: Qt's table rule, equal to Qt for 14 families at 14 sizes); no unreadable face was measured | 0.8.3 |
-| presets/kde.rs, `line_height_px` | Hint style medium or full at scale 1 is not followed | E | There Qt rounds ascent and descent before it sums them, and every line is the font height: Noto Sans 13.5 pt (the first title) 24 with a leading of 1, where the preset states the unhinted 25; Hack 10 pt by the rule 15 (computed, not measured), where 16. The theme has no display scale, so the preset states the unhinted line | native-theme | M | NEW | K173: `QFont::PreferFullHinting` at scale 1, Noto Sans 10 and 13.5 pt measured; not verified: Hack hinted, hint style medium, a real Plasma session's hint style (the run had fontconfig's default, unrounded metrics) | 0.8.3 |
-| presets/kde.rs, `line_height_px`; the connectors' text | A face with a line gap Qt takes (OS/2's typo line gap with `USE_TYPO_METRICS`) | E | Qt adds the leading between the lines of a paragraph; the model has one line height per style | native-theme, connectors | M | NEW | K175: none of the 14 installed faces has a gap Qt takes, so nothing was measured | 0.8.3 |
+| the connectors' contexts | Hint style medium or full at scale 1 is not followed until a connector tells the display's scale | E | There Qt rounds ascent and descent before it sums them (Hack 13 px 15, not 16; Noto Sans 18 px 24 with 1 between two lines, not 25). The core's part is built (core C15: `ThemeContext::display_scale`, the hint style read from fontconfig); open until each connector gives its context the window's scale and resolves again when it changes | connectors | S | NEW | K173; design run 15, Q2 (measured: hint style medium and full at scale 1, 1.25 and 2, Noto Sans and Hack); X11 not run | 0.8.3 |
+| the connectors' text | Glyph shapes and text widths under hint style medium and full are the toolkit's own | U | At scale 1 Qt draws fitted glyphs with whole-pixel advances ("Hamburgefonstiv" 106 at 13 px in Noto Sans); gpui obeys no hinting, iced reads none, egui has one fitting, on or off | gpui, egui, iced | - | NEW | design run 15, Q2 | - |
+| the connectors' contexts | The scale that decides on whole-pixel lines is the window's, not the highest of all screens | U | Qt hints nothing once any of the application's screens has another ratio than 1 (`isDprScaling()`); a connector knows its window's scale. Shows only with hint style medium or full and screens of different scales | gpui, egui, iced | - | NEW | design run 15, Q2; qfontconfigdatabase.cpp | - |
+| the connectors' labels and text areas | Lines of a paragraph follow at the line height alone | E | In a face with a gap Qt takes (five installed families, K175) Qt adds the leading between a paragraph's lines: 3 px a line in DejaVu Math TeX Gyre at 13 px. The core's part is built (core C15: `TextStyle::line_gap`); open until each connector lays the labels of its own widgets and its text area by it | connectors | M | NEW | K175; design run 15, Q3 (measured) | 0.8.3 |
+| the connectors' toolkit-drawn text | A text of several lines that a toolkit's own widget lays keeps `line_height`, without `line_gap` | U | No toolkit of the three has a setting for what stands between two lines apart from the line itself; shows only in a face with a gap. Qt Quick's `Text` with a gap was not measured | gpui, egui, iced | - | K175 | design run 15, Q3 | - |
 
 ## The KDE specification's widget heights by font (design run 5, 2026-12-15)
 
@@ -254,7 +257,7 @@ Not read from a comment: the limit that the decision on widget heights of 2026-1
 
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|
-| presets/kde.rs, `button`, `even_up` | A push button's label of several lines at a font whose text line is odd | E | The label states one line rounded up to even, so n lines take n times the even line, where Qt rounds the n lines' sum up to even once: two lines at Noto Sans 9 pt (line 17) 36 where Qt's text is 34, the button 52 where Qt's is 50; at 11 pt 60 where 58, at 13.5 pt 68 where 66; at an even line nothing differs | native-theme, connectors | M | NEW | K180: two-line `QPushButton` 50, 52, 56, 58, 60, 66, 68 at 9 to 14 pt, Hack 10 pt 48; `fm.size` of two and three lines (measured, `kde-measure/design-run-5/`) | 0.8.3 |
+| the connectors' push button | Its label's box is not rounded up to an even height and width | E | Qt rounds the box of the whole label, all its lines together, up to an even number of pixels each way (K180). The core's part is built (core C15: the label states the body's own line, `ButtonWidget::even_label_box` that its box is made even); open until each connector reads it: until then a button is 1 px low where its text's height is odd, at one line of Noto Sans 9, 11 and 13.5 pt | connectors | M | NEW | K180: two-line `QPushButton` 50, 52, 56, 58, 60, 66, 68 at 9 to 14 pt, Hack 10 pt 48; `fm.size` of two and three lines (measured, `kde-measure/design-run-5/`) | 0.8.3 |
 
 ## The KDE specification's motion, calendar and centred text (design run 6, 2026-12-15)
 
@@ -262,7 +265,7 @@ Not read from a comment: the limits that design run 6 leaves (kde-more.md K186 t
 
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|
-| widgets/calendar.rs; the connectors' month view | The year selector's frame is not measured | M | KDE opens the year field in `KPopupFrame` (`QFrame::Box \| Raised`); the connectors draw it in `menu.panel`'s frame | connectors | S | NEW | K187: kpopupframe.cpp read, the frame not measured | 0.8.3 |
+| the connectors' month view | The year selector is drawn in `menu.panel`'s frame | E | KDE's is a square raised box of three lines a side, 131 x 28 at 10 pt (K241, measured). The core's part is built (core C15: `CalendarWidget::year_popup`, `year_bevel`, `year_field_chars`); open until each connector draws it | connectors | S | NEW | K241; design run 15, Q7 | 0.8.3 |
 | widgets/dialog.rs, `entrance`; the connectors' dialogs | `ScaleFade`'s start scale is not stated | E | A dialog whose entrance is `ScaleFade` with a stated transition is drawn as `Fade`, nothing scaled (no 0.8.3 preset states it); the field (`entrance_scale`) belongs to 0.8.4's specification, with a value | native-theme, connectors | M | NEW | design run 6, R7: the model states no scale to start from | 0.8.4 |
 | style.rs, `TextStyle::centre_baseline`; widgets/calendar.rs | The calendar is measured at scale 1 only, the baseline rule at other scales on one control | M | K187's sizes and places are not measured at other scales (all sizes logical); from right to left its places and keys are (K235). K188's formula is measured at scales 1, 1.25 and 2 on a plain combo box (K240) | native-theme, connectors | S | NEW | K187, K188: `kde-measure/design-run-6/` holds scale 1 only, left to right | 0.8.3 |
 | the connectors' state changes (`button.body`, `toolbar.button`, `input.field`, `list.container`, `slider.thumb`, `tab`, `combo_box.field`, `checkbox.indicator`, `radio.indicator`; also `scrollbar.thumb`, `list.header`) | Breeze's fades follow state flags and are drawn as one fade to the target look | E | A button's line and fill come at once and only leave in 100 ms; a field and a slider thumb mix from the other flag's look of that moment; a combo box has no fade; the check box's hover line comes back from its hidden progress and its pressed fill is at once: up to 148 colour steps for 100 ms (design run 8's tables) | native-theme, connectors | L | NEW | design run 8: C7, R13; kde-measure/design-run-8/ | 0.8.3 |
@@ -317,12 +320,21 @@ Not read from a comment: what is left of L175 once our own tooltips keep the pla
 
 ## gpui's fades and framed views (their review, 2026-12-16)
 
-Not read from a comment: what the fading engine and `ViewFrame` leave.
+Not read from a comment: what `ViewFrame` leaves.
 
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|
-| the gpui connector, parts that share one outgoing fade (a tab strip, a table's header) | The part whose fade another's takes over is painted one frame too long where it lies before the new one | E | For one frame the replaced part still shows its hovered fill at the progress it had; Breeze ends it as the new one leaves. The parts are painted in order, so the earlier one is drawn before the later one knows that it goes off; ending it in time needs the hitboxes of all the group's parts before the first is painted | gpui | M | NEW | `frame/fades.rs`, `Clocks::frame` and `Group` (read) | - |
 | native-theme-gpui README.md, *Lists and tables* | `[toolkit]`: official GPUI clips to a rectangle only | E | A list or a table fills its whole box, so `ViewFrame` moves the view in until its square corners touch the line's inner edge: 2.3 px on each side under Adwaita (radius 9, line 1). GPUI Fast cuts the view by the round edge | gpui | L | NEW | gpui 0.3.0 `window.rs` `ContentMask` (a `Bounds`); the connector's test `a_view_stays_inside_its_frames_round_corners` | closed when official GPUI clips by corner radii |
+
+## The KDE specification's leftovers (design run 15, 2026-12-16)
+
+Not read from a comment: the limits that design run 15 leaves (kde-more.md K180, K224, K241 to K244).
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| the connectors' number field, its keys and focus | Ctrl with an arrow key and Page Up or Down step 10, a step selects the whole number, and a press on an arrow gives the field the focus, under every theme | M | These are Qt Widgets' (K243); measure Windows, macOS and GNOME. Until then they are kept under every theme, as the combo box's keys (L237) | connectors | M | NEW | K243; design run 15, Q8. Run: the same steps on each platform | 0.8.4 |
+| the connectors' number field, a held key | A held Up or Down steps once per key event of the system | F | The design: Qt's own 30 ms timer after 500 ms is its misreading of 30 steps a second as a period (K243) | connectors | - | NEW | design run 15, Q8 | - |
+| presets/kde.rs, `message.icon` DISABLED; `icons::gray_icon` | A disabled message's icon is greyed by `qGray`, Kirigami's shader takes 0.2126 r + 0.7152 g + 0.0722 b | F | Nothing draws it today: of the three connectors gpui alone has a message widget, and it has no disabled state. It becomes an error the day a connector's message can be disabled, and needs the weights stated then: a stated colour would paint the emblem's white glyph over. The discs' greys by the shader and by `qGray`: information 154 and 144, success 140 and 115, warning 135 and 142, error 101 and 121, half as far apart as seen (computed, not measured) | native-theme, connectors | M | NEW | K224, K244 | - |
 
 ## Counts
 
@@ -330,13 +342,13 @@ The second row of design run 13 is sized by part, so it stands in no size column
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 136 | 85 | 34 | 38 | 12 |
-| M | 27 | 21 | 17 | 3 | 1 |
+| E | 136 | 85 | 36 | 36 | 12 |
+| M | 28 | 21 | 16 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 2 | 1 | 0 | 0 | 0 |
+| U | 7 | 3 | 0 | 0 | 0 |
 | D | 9 | 0 | 0 | 0 | 0 |
-| F | 24 | 2 | 0 | 0 | 0 |
-| all | 203 | 109 | 51 | 41 | 13 |
+| F | 26 | 4 | 0 | 1 | 0 |
+| all | 211 | 113 | 52 | 41 | 13 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

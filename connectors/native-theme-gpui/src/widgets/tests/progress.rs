@@ -144,6 +144,138 @@ fn a_known_value_jumps_where_the_fill_states_0_ms(cx: &mut TestAppContext) {
     assert_eq!(fill.size.width, bar.size.width * 0.8, "at once");
 }
 
+/// K237: the value stands `label_gap` after the groove and `label_end_inset`
+/// before the bar's edge, centred in a box as wide as "100%" whatever the
+/// value, so the groove keeps its length; mirrored from right to left.
+#[gpui::test]
+fn the_value_stands_beside_the_groove_in_room_for_100_percent(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let gaps = [r.progress_bar.label_gap, r.progress_bar.label_end_inset];
+    assert_eq!(gaps, [Some(4.), Some(2.)], "K237's two");
+    let value = Rc::new(Cell::new(100.));
+    let v = value.clone();
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |_, _| {
+            let bar = ProgressBar::new("p").value(v.get()).show_value(true);
+            div().w(px(280.)).child(bar).into_any_element()
+        }),
+    );
+    let near = |a: Pixels, b: Pixels| (f32::from(a) - f32::from(b)).abs() < 0.51;
+    let mut grooves = Vec::new();
+    for rtl in [false, true] {
+        cx.update(|_, cx| {
+            if rtl {
+                gpui_base::LayoutDirection::Rtl.set_global(cx);
+            }
+        });
+        for at in [100., 5.9] {
+            value.set(at);
+            cx.update(|window, _| window.refresh());
+            redraw(cx);
+            let bar = bounds(cx, "native-progress");
+            let groove = bounds(cx, "native-progress-groove");
+            let room = bounds(cx, "native-progress-value");
+            let text = bounds(cx, "native-progress-value-text");
+            assert_eq!(bar.size.width, px(280.));
+            let (gap, end) = if rtl {
+                (groove.left() - room.right(), room.left() - bar.left())
+            } else {
+                (room.left() - groove.right(), bar.right() - room.right())
+            };
+            assert!(near(gap, px(4.)) && near(end, px(2.)), "{gap} and {end}");
+            assert!(near(text.center().x, room.center().x), "{text:?} {room:?}");
+            assert!(near(text.center().y, groove.center().y));
+            assert_eq!(at < 100., text.size.width < room.size.width - px(1.));
+            grooves.push(groove.size.width);
+        }
+    }
+    assert!(grooves.iter().all(|w| *w == grooves[0]), "{grooves:?}");
+}
+
+/// K237: no text and no room for it without being asked, nor in a busy bar.
+#[gpui::test]
+fn a_bar_without_its_value_is_all_groove(cx: &mut TestAppContext) {
+    let busy = Rc::new(Cell::new(false));
+    let b = busy.clone();
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |_, _| {
+            let bar = ProgressBar::new("p").value(40.);
+            let bar = bar.loading(b.get()).show_value(b.get());
+            div().w(px(280.)).child(bar).into_any_element()
+        }),
+    );
+    for now in [false, true] {
+        busy.set(now);
+        cx.update(|window, _| window.refresh());
+        redraw(cx);
+        assert_eq!(cx.debug_bounds("native-progress-value"), None);
+        assert_eq!(bounds(cx, "native-progress").size.width, px(280.));
+    }
+}
+
+/// K223: a disabled bar's groove and fill are the Disabled group's, and its
+/// text is `progress_bar.label(DISABLED)`'s colour.
+#[test]
+fn a_disabled_bar_is_drawn_in_the_disabled_colours() {
+    if disabled::no_gpu() {
+        return;
+    }
+    for (context, groove, filled, text) in [
+        (ThemeContext::light(), 0xd9dcdd, 0xe3e4e6, 0xaaabac),
+        (ThemeContext::dark(), 0x2a2b2e, 0x1e2124, 0x606263),
+    ] {
+        let r = preset_resolved(Preset::KdeBreeze, &context);
+        let at = disabled::pixels(
+            &r,
+            false,
+            None,
+            Box::new(|_, _| {
+                let bar = ProgressBar::new("p").value(50.).disabled(true);
+                div().w(px(100.)).child(bar).into_any_element()
+            }),
+        );
+        let middle = r.progress_bar.track(WidgetState::NONE).min_size[1].map(|h| h / 2.);
+        let y = middle.map_or_else(|| panic!("a stated height"), |y| y as u32);
+        disabled::assert_close(at(25, y), filled, "the fill");
+        disabled::assert_close(at(75, y), groove, "the groove");
+        let label = r.progress_bar.label(WidgetState::DISABLED);
+        let ink = crate::text_color_of(&label).map(gpui::Rgba::from);
+        let ink = ink.map(|c| [c.r, c.g, c.b].map(|c| (c * 255.).round() as u8));
+        assert_eq!(ink, Some(disabled::rgb(text)), "the text");
+    }
+}
+
+/// K223: both stripes of a disabled busy bar are the Disabled Highlight, so
+/// it is one colour over its length.
+#[test]
+fn a_disabled_busy_bar_is_one_colour() {
+    if disabled::no_gpu() {
+        return;
+    }
+    for (context, want) in [
+        (ThemeContext::light(), 0xe3e5e7),
+        (ThemeContext::dark(), 0x1f2124),
+    ] {
+        let r = preset_resolved(Preset::KdeBreeze, &context);
+        let at = disabled::pixels(
+            &r,
+            false,
+            None,
+            Box::new(|_, _| {
+                let bar = ProgressBar::new("p").loading(true).disabled(true);
+                div().w(px(100.)).child(bar).into_any_element()
+            }),
+        );
+        for x in 6..94 {
+            disabled::assert_close(at(x, 3), want, "a stripe");
+        }
+    }
+}
+
 /// The cog of the fixture theme `cogs`, `process-working-symbolic`.
 #[cfg(all(target_os = "linux", feature = "system-icons"))]
 const COG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="currentColor" d="M2 2h12v4H2z"/></svg>"#;

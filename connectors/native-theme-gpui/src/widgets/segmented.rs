@@ -444,7 +444,10 @@ impl RenderOnce for SegmentedControl {
                 None => div().text_size(SEGMENT_LABEL_SIZE.to_pixels(window.rem_size())),
             }
             .debug_selector(move || format!("native-segment-label-{ix}"))
-            .child(segment.label.clone());
+            .child(super::paragraph::paragraph(
+                segment.label.clone(),
+                font.as_ref().and_then(|font| font.line_gap),
+            ));
             let frame = frame
                 .sharing(&pointer)
                 .relative()

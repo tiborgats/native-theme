@@ -3,17 +3,26 @@
 //! `list.item_label` at its state.
 
 use gpui::{
-    AnyElement, App, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement,
-    RenderOnce, StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px,
+    AnyElement, App, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement, Pixels,
+    Rems, RenderOnce, StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px, rems,
 };
-use gpui_base::LogicalStyledExt as _;
+use gpui_base::{LayoutDirection, LogicalStyledExt as _};
 use gpui_component::list::ListItem;
-use gpui_component::{Selectable, StyledExt as _};
-use native_theme::{CornerRadius, ListQuery, PartStated, PartStyle, ResolvedTheme, WidgetState};
+use gpui_component::{Selectable, StyledExt as _, h_flex};
+use native_theme::{
+    CornerRadius, IconStated, IconStyle, ListQuery, PartStated, PartStyle, ResolvedTheme,
+    WidgetState,
+};
 
 use super::frame::{FramePointer, pointer_area};
-use super::{FrameParts, PartFrame, ThemeSource};
+use super::{BUTTON_ICON_SIZE, ButtonIcon, FrameParts, LabelFont, PartFrame, ThemeSource};
 use crate::Mapped;
+use crate::icons::OwnColours;
+
+/// The space between a row's icon and its text where the theme leaves it
+/// unstated: the `gap_x_1` of gpui-component's `ListItem`
+/// (`list/list_item.rs`).
+const ICON_GAP: Rems = rems(0.25);
 
 /// The group a row's label takes its hovered colour from.
 const ROW_GROUP: &str = "native-list-row";
@@ -36,6 +45,9 @@ pub(crate) struct ListRowLook {
     /// `geometry::list_item`: the row's height, padding and font, all
     /// from rest, so no state changes the row's size.
     row: StyleRefinement,
+    /// `list.container`'s fill at the row's state, what a row in a
+    /// `ListItem` covers that item's own fills with.
+    ground: Option<Hsla>,
     /// Whether the theme alternates its rows' fills: `list.alternate_rows`
     /// stated `true`. Whether a view alternates is the application's, as in
     /// Qt (`alternatingRowColors`); the theme's answer
@@ -53,11 +65,16 @@ impl ListRowLook {
     /// [`crate::Unmapped`] at the home `r` states in a form gpui cannot
     /// draw, or leaves without a value `geometry::list_item` needs.
     pub(crate) fn of(r: &ResolvedTheme, query: ListQuery) -> Mapped<Self> {
-        let highlight = FrameParts::pointed(query.state, |s| {
+        let part = |s| {
             let mut asked = query;
             asked.state = s;
             r.list.highlight(asked)
-        });
+        };
+        let highlight = if query.state.contains(WidgetState::DISABLED) {
+            FrameParts::inert(query.state, part)
+        } else {
+            FrameParts::pointed(query.state, part)
+        };
         PartFrame::answering("list-row-look", &highlight, "list.highlight")?;
         let stripe = query
             .variant
@@ -77,8 +94,51 @@ impl ListRowLook {
             text: label(query.state),
             hover_text: label(query.state | WidgetState::HOVER),
             row: crate::geometry::list_item(r)?,
+            ground: crate::fill_of(&r.list.container(query.state), "list.container")?,
             alternates: r.list.alternate_rows == Some(true),
         })
+    }
+}
+
+/// How a row with an icon draws it and makes room for it.
+struct RowIcon {
+    size: Option<Pixels>,
+    inset: Option<f32>,
+    gap: Option<Pixels>,
+    /// The content's height, for an icon as large as the function is given.
+    line: LabelFont,
+    room: Pixels,
+    /// `list.item_icon` at the row's state, and under the pointer.
+    icons: [IconStyle; 2],
+}
+
+impl RowIcon {
+    fn of(r: &ResolvedTheme, query: ListQuery) -> Mapped<Self> {
+        let l = &r.list;
+        let mut hovered = query;
+        hovered.state |= WidgetState::HOVER;
+        Ok(Self {
+            size: l.icon_size.and_then(super::length),
+            inset: l.icon_inset.filter(|v| v.is_finite()),
+            gap: l.icon_text_gap.and_then(super::length),
+            line: LabelFont::of(
+                &l.item_label(WidgetState::NONE),
+                r.typography.line_height_multiplier,
+                "list.item_label",
+            )?,
+            room: l.icon_room.and_then(super::length).unwrap_or_default(),
+            icons: [l.item_icon(query), l.item_icon(hovered)],
+        })
+    }
+
+    /// What an icon of one colour is painted in at `icons[at]`: the theme's
+    /// colour, else `text`.
+    fn colour(&self, at: usize, text: Hsla) -> Hsla {
+        match self.icons.get(at) {
+            Some(icon) if icon.stated.contains(IconStated::COLOR) => crate::icon_color(icon),
+            Some(icon) => crate::at_icon_opacity(icon, text),
+            None => text,
+        }
     }
 }
 
@@ -116,9 +176,23 @@ pub(super) fn margin_of(part: &PartStyle) -> [f32; 4] {
 /// - the content, lettered `list.item_label` at the state, and at the state
 ///   with `HOVER` while the pointer is on the row.
 ///
+/// - before the content its icon ([`ListRow::icon`]), `list.icon_size` in
+///   size and `list.icon_inset` from the row's side, drawn as
+///   `list.item_icon` at the state says; the row is then as high as the
+///   larger of its line and the icon plus `list.icon_room`.
+///
 /// In a view without the focus ([`ListRow::view_focused`]) the row is drawn
 /// at its state with `UNFOCUSED_VIEW`, as Qt draws a view's rows from the
 /// Inactive group. Right to left, the content runs from the right.
+///
+/// A disabled row ([`ListRow::disabled`]) is drawn at `DISABLED`, never
+/// selected; a row of a disabled view ([`ListRow::view_disabled`]) at
+/// `DISABLED`, the selected one with `SELECTED`. Both take `HOVER` while
+/// the pointer is on them, as Qt's do.
+///
+/// gpui-component's `Tree` takes a `ListItem` for a row: a [`ListRow`]
+/// turns into one that draws it alone (`ListItem::from`), over the list's
+/// own ground.
 ///
 /// Every size is the resting row's: a state's highlight and outline lie
 /// inside the rectangle and never move the content. A right-clicked row
@@ -134,6 +208,10 @@ pub struct ListRow {
     secondary: bool,
     alternate: bool,
     unfocused: bool,
+    disabled: bool,
+    view_disabled: bool,
+    icon: Option<ButtonIcon>,
+    covers: bool,
 }
 
 impl ListRow {
@@ -147,7 +225,33 @@ impl ListRow {
             secondary: false,
             alternate: false,
             unfocused: false,
+            disabled: false,
+            view_disabled: false,
+            icon: None,
+            covers: false,
         }
+    }
+
+    /// Whether this one row of its view is disabled.
+    #[must_use]
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Whether the row's whole view is disabled
+    /// ([`ViewFrame::disabled`](super::ViewFrame::disabled)).
+    #[must_use]
+    pub fn view_disabled(mut self, disabled: bool) -> Self {
+        self.view_disabled = disabled;
+        self
+    }
+
+    /// The icon before the row's content.
+    #[must_use]
+    pub fn icon(mut self, icon: impl Into<ButtonIcon>) -> Self {
+        self.icon = Some(icon.into());
+        self
     }
 
     /// Marks the row an alternate one, which takes `list.row`'s alternate
@@ -169,12 +273,35 @@ impl ListRow {
 
     /// gpui-component's own row.
     fn fallback(self) -> AnyElement {
-        ListItem::new(self.id)
+        let icon = self.icon.map(|icon| match icon.upstream() {
+            Ok(icon) => icon.into_any_element(),
+            Err(element) => element,
+        });
+        let item = ListItem::new(self.id)
             .selected(self.selected)
             .secondary_selected(self.secondary)
-            .children(self.children)
-            .refine_style(&self.style)
-            .into_any_element()
+            .disabled(self.disabled || self.view_disabled)
+            .refine_style(&self.style);
+        match icon {
+            Some(icon) => item.child(
+                h_flex()
+                    .gap_x(ICON_GAP)
+                    .child(icon)
+                    .child(div().flex_1().min_w_0().children(self.children)),
+            ),
+            None => item.children(self.children),
+        }
+        .into_any_element()
+    }
+}
+
+/// `row` as the row gpui-component's `Tree` asks for, which puts its own
+/// states on the item it is given: the row covers that item's fills.
+impl From<ListRow> for ListItem {
+    fn from(mut row: ListRow) -> Self {
+        row.covers = true;
+        let id = row.id.clone();
+        ListItem::new(id).p_0().child(row)
     }
 }
 
@@ -243,7 +370,9 @@ pub(super) fn meeting(
 
 impl RenderOnce for ListRow {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let mut state = if self.selected {
+        let off = self.disabled || self.view_disabled;
+        let selected = self.selected && (self.view_disabled || !self.disabled);
+        let mut state = if selected {
             WidgetState::SELECTED
         } else {
             WidgetState::NONE
@@ -251,12 +380,22 @@ impl RenderOnce for ListRow {
         if self.unfocused {
             state |= WidgetState::UNFOCUSED_VIEW;
         }
+        if off {
+            state |= WidgetState::DISABLED;
+        }
         let query = ListQuery::new(state).alternate(self.alternate);
         let Some(source) = ThemeSource::of(cx) else {
             return self.fallback();
         };
         let Some(look) = source.look(|r| ListRowLook::of(r, query)) else {
             return self.fallback();
+        };
+        let with_icon = match &self.icon {
+            Some(_) => match source.look(|r| RowIcon::of(r, query)) {
+                Some(icon) => Some(icon),
+                None => return self.fallback(),
+            },
+            None => None,
         };
         // The corners the caller rounds the row by, where it meets a rounded
         // frame, which the highlight takes where it reaches them.
@@ -295,6 +434,35 @@ impl RenderOnce for ListRow {
                 label.group_hover(ROW_GROUP, move |style| style.text_color(text))
             })
             .children(self.children);
+        let rtl = LayoutDirection::global(cx).is_rtl();
+        let base = window.text_style().color;
+        let text = look.text.unwrap_or(base);
+        let hover_text = look.hover_text.unwrap_or(text);
+        let ground = look.ground.filter(|_| self.covers);
+        // The focused view's chosen row is the one lettered in the
+        // selection's text colour, which the icon takes too.
+        let on_selection = selected && !self.unfocused && !off;
+        let icon = self.icon.zip(with_icon).map(|(icon, at)| {
+            let size = at.size.unwrap_or_else(|| BUTTON_ICON_SIZE.to_pixels(rem));
+            let line = at.line.line_height.to_pixels(at.line.size.into(), rem);
+            let high = px(f32::from(line.max(size)) + f32::from(at.room));
+            let (colour, hovered) = (at.colour(0, text), at.colour(1, hover_text));
+            let own = at.icons.first().map(OwnColours::of).unwrap_or_default();
+            let gap = at.gap.unwrap_or_else(|| ICON_GAP.to_pixels(rem));
+            let icon = div()
+                .debug_selector(|| "native-list-row-icon".into())
+                .flex()
+                .flex_none()
+                .items_center()
+                .relative()
+                .h(high)
+                .map(|icon| if rtl { icon.ml(gap) } else { icon.mr(gap) })
+                .text_color(colour)
+                .group_hover(ROW_GROUP, move |style| style.text_color(hovered))
+                .child(icon.drawn_as(size, own, on_selection));
+            (icon, at.inset)
+        });
+        let (icon, icon_inset) = icon.unzip();
         div()
             .id(self.id)
             .group(ROW_GROUP)
@@ -302,8 +470,15 @@ impl RenderOnce for ListRow {
             .flex_row_dir(cx)
             .items_center()
             .w_full()
-            .when_some(look.stripe, |row, fill| row.bg(fill))
+            .when_some(look.stripe.or(ground), |row, fill| row.bg(fill))
             .refine_style(&look.row)
+            .when_some(icon_inset.flatten(), |row, inset| {
+                if rtl {
+                    row.pr(px(inset))
+                } else {
+                    row.pl(px(inset))
+                }
+            })
             .refine_style(&self.style)
             .child(pointer_area(&pointer))
             .child(
@@ -315,6 +490,7 @@ impl RenderOnce for ListRow {
                     .bottom(bottom)
                     .left(left),
             )
+            .children(icon)
             .child(label)
             .into_any_element()
     }

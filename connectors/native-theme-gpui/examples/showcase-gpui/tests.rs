@@ -2866,7 +2866,7 @@ fn a_menu_acts_after_the_focused_widget_left_the_page(cx: &mut TestAppContext) {
 /// move's spec, U3).
 #[gpui::test]
 fn upstreams_check_box_indicator_stands_where_its_info_says(cx: &mut TestAppContext) {
-    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     show(&mut cx, &showcase, Page::Inputs);
     let row = bounds_of(&mut cx, "inputs-checkbox-mixed");
     let (indicator_top, expected, scale) = cx.update(|window, cx| {
@@ -7277,6 +7277,13 @@ fn a_panel_toggle_the_set_has_no_icon_for_is_labelled(cx: &mut TestAppContext) {
                     .shape_line(text, px(f.size_px), &[run], None)
                     .width()
             });
+            // A push button's label stands in an even box where the theme says
+            // so (`button.even_label_box`).
+            let text = if r.button.even_label_box == Some(true) {
+                (text / 2.).ceil() * 2.
+            } else {
+                text
+            };
             let [_, right, _, left] = native_theme_gpui::padding_of(&r.button.body(query));
             let [_, band_right, _, band_left] =
                 framed_band_inside(&r.button.body(ButtonQuery::default()));
@@ -10327,8 +10334,17 @@ fn the_native_sidebar_chooses_an_item(cx: &mut TestAppContext) {
         drawn_by.is_some_and(|by| by.starts_with("native_theme_gpui::widgets::Sidebar")),
         "{info:?}"
     );
-    click(&mut cx, "native-sidebar-item-1");
-    assert_eq!(read(&mut cx, &showcase, |s, _| s.sidebar_choice), 1);
+    // The disabled one below it has the same rows under the same names: what
+    // is found is its second row, which lies as deep in this one.
+    let below = bounds_of(&mut cx, "layout-disabled-sidebar");
+    let row = bounds_of(&mut cx, "native-sidebar-item-1");
+    let this = bounds_of(&mut cx, crate::LAYOUT_NATIVE_SIDEBAR);
+    let at = this.origin + (row.center() - below.origin);
+    click_at(&mut cx, row.center());
+    let choice = |cx: &mut VisualTestContext| read(cx, &showcase, |s, _| s.sidebar_choice);
+    assert_eq!(choice(&mut cx), 0, "a disabled one's row chooses nothing");
+    click_at(&mut cx, at);
+    assert_eq!(choice(&mut cx), 1);
 }
 
 /// Under kde-breeze the titled GroupBox in the theme's frame claims its
@@ -26608,17 +26624,17 @@ fn a_theme_drawn_buttons_info_prints_its_look() {
     let edge = |part: &PartStyle| {
         stroke_color_of(part).filter(|_| stroke_width_of(part).is_some_and(|w| w > 0.0))
     };
-    const BODY: Leaf = ("button.body", "native-theme-gpui/widgets/button.rs:247");
-    const LABEL: Leaf = ("button.label", "native-theme-gpui/widgets/button.rs:256");
-    const ICON: Leaf = ("button.icon", "native-theme-gpui/widgets/button.rs:265");
-    const TOOL_BODY: Leaf = ("toolbar.button", "native-theme-gpui/widgets/button.rs:245");
+    const BODY: Leaf = ("button.body", "native-theme-gpui/widgets/button.rs:287");
+    const LABEL: Leaf = ("button.label", "native-theme-gpui/widgets/button.rs:296");
+    const ICON: Leaf = ("button.icon", "native-theme-gpui/widgets/button.rs:305");
+    const TOOL_BODY: Leaf = ("toolbar.button", "native-theme-gpui/widgets/button.rs:285");
     const TOOL_LABEL: Leaf = (
         "toolbar.button_label",
-        "native-theme-gpui/widgets/button.rs:254",
+        "native-theme-gpui/widgets/button.rs:294",
     );
     const TOOL_ICON: Leaf = (
         "toolbar.button_icon",
-        "native-theme-gpui/widgets/button.rs:263",
+        "native-theme-gpui/widgets/button.rs:303",
     );
     let mut wrong = Vec::new();
     let mut checked = 0usize;
@@ -26735,7 +26751,7 @@ fn ring_findings(
             (
                 crate::info::stated(color),
                 "focus_ring.stroke.color",
-                "native-theme-gpui/widgets/mod.rs:513",
+                "native-theme-gpui/widgets/mod.rs:515",
             )
         });
     let mut wrong = Vec::new();
