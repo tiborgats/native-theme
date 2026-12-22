@@ -213,6 +213,9 @@ struct Room {
     partly: bool,
     /// Whether column 1 lays its own paddings, [`OWN_PADDING`] a side.
     padded: bool,
+    /// Whether the application turns component's pinning off
+    /// (`TableState::col_fixed`) once the state is made.
+    unpinned: bool,
     /// Whether the window starts right to left.
     rtl: bool,
     /// The theme's preset, in its light scheme.
@@ -234,6 +237,7 @@ impl Room {
             grouped: false,
             partly: false,
             padded: false,
+            unpinned: false,
             rtl: true,
         }
     }
@@ -260,7 +264,8 @@ fn mirror_window_asked(
         Box::new(move |window, cx| {
             let asked = asked.clone();
             let state = window.use_keyed_state("mirror", cx, |window, cx| {
-                let state = TableMirror::state(Three { room, asked }, window, cx);
+                let mut state = TableMirror::state(Three { room, asked }, window, cx);
+                state.col_fixed = !room.unpinned;
                 state
                     .cell_selectable(room.cells)
                     .col_resizable(room.resizable)
@@ -1128,6 +1133,31 @@ fn right_to_left_a_column_pinned_at_the_start_stays_at_the_right(cx: &mut TestAp
         head(cx, 2).left(),
         room_bounds.left(),
         "scrolled to the last column"
+    );
+}
+
+/// Right to left, a column the source pins at the start in a table whose
+/// pinning the application turns off once the state is made
+/// (`TableState::col_fixed`) scrolls with the others, and the table opens
+/// at it: the application's column 0 ends at the room's right edge.
+#[gpui::test]
+fn right_to_left_a_table_unpinned_after_it_is_made_opens_at_its_first_column(
+    cx: &mut TestAppContext,
+) {
+    let room = Room {
+        fixed: true,
+        unpinned: true,
+        ..Room::placed(250.)
+    };
+    let cx = mirror_window(cx, room, Held::default());
+    redraw(cx);
+    redraw(cx);
+    let room_bounds = bounds(cx, ROOM);
+    assert_eq!(head(cx, 0).right(), room_bounds.right(), "column 0 in view");
+    assert_eq!(
+        head(cx, 1).right(),
+        head(cx, 0).left(),
+        "column 1 against it"
     );
 }
 

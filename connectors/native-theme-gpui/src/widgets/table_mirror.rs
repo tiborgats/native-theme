@@ -393,6 +393,9 @@ pub struct TableMirror<S: TableSource> {
     redirecting: bool,
     /// Whether a [`super::TablePlace`] holds the table.
     placed: Cell<bool>,
+    /// Whether the table's header was drawn, the scroll to the first
+    /// column taken again then ([`TableMirror::state`]).
+    drawn: bool,
 }
 
 impl<S: TableSource> TableMirror<S> {
@@ -407,6 +410,7 @@ impl<S: TableSource> TableMirror<S> {
             fitted: None,
             redirecting: false,
             placed: Cell::new(false),
+            drawn: false,
         }
     }
 
@@ -416,7 +420,10 @@ impl<S: TableSource> TableMirror<S> {
     /// `qtableview.cpp`, `QTableView::moveCursor`), where component's wrap
     /// round (`TableState::loop_selection`);
     /// right to left scrolled to the application's first column that is not
-    /// pinned.
+    /// pinned. Where the application turns the pinning off once the state
+    /// is made (`TableState::col_fixed`), the scroll is taken again after the
+    /// table is first drawn, so the table opens at its first column from the
+    /// frame after.
     pub fn state(source: S, window: &mut Window, cx: &mut TableCx<'_, S>) -> TableState<Self> {
         let mirror = Self::new(source, cx);
         let mut state = TableState::new(mirror, window, cx).loop_selection(false);
@@ -881,6 +888,13 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         if !self.redirecting && LayoutDirection::global(cx).is_rtl() != self.rtl {
             self.redirecting = true;
             cx.defer_in(window, Self::redirect);
+        }
+        // `state` chose the first column before the application could turn
+        // the pinning off (`TableState::col_fixed`): chosen again under the
+        // pinning the table is drawn with.
+        if !self.drawn {
+            self.drawn = true;
+            cx.defer_in(window, |table, _, cx| Self::scroll_to_start(table, cx));
         }
         self.source.render_header(window, cx)
     }
