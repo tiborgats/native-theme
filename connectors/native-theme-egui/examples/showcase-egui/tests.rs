@@ -5107,7 +5107,9 @@ fn a_side_panel_side_the_theme_leaves_unstated_takes_the_container_margin() -> R
 /// panel's line, as the gpui showcase's `Dialog` draws, where egui's popup margin stood: the
 /// Overlays page's modal under [`UNSTATED_PRESET`], which states no dialog padding, and under
 /// kde-breeze, which states every side, each installed through the Theme row's path on any
-/// platform. Under the first Widget Info names the padding on the modal's frame; under
+/// platform; under kde-breeze, whose header and footer have paddings of their own and whose
+/// header counts from the panel's outer edge (kde-more.md K255), the body and the buttons at the
+/// sides and the bottom. Under the first Widget Info names the padding on the modal's frame; under
 /// kde-breeze it does not. Under [`UNSTATED_PRESET`] with the padding patched to twice
 /// gpui-component's on every side, which the unpatched preset leaves unstated, the body lies the
 /// patched padding inside the line and the info names no padding.
@@ -5141,20 +5143,24 @@ fn a_dialog_side_the_theme_leaves_unstated_is_gpui_components_padding() -> Resul
         let header = harness
             .query_all_by_role_and_label(Role::Button, "Close")
             .fold(title, |header, close| header.union(close.rect()));
-        let body = header
-            .union(rect("modal body")?)
-            .union(rect("modal buttons")?);
+        // where the header and the footer have paddings of their own, the header's counts from
+        // the panel's outer edge (kde-more.md K255, which native-theme-egui-widgets' dialog tests
+        // hold): the body and the buttons are what the panel's padding sets, below the header
+        let split = r.dialog.header_padding.is_some() && r.dialog.footer_padding.is_some();
+        let lower = rect("modal body")?.union(rect("modal buttons")?);
+        let body = if split { lower } else { header.union(lower) };
         let line = stroke_width_of(&r.dialog.panel)
             .ok_or(format!("{preset} states no dialog.panel stroke width"))?;
         let padding = padding_of(&r.dialog.panel);
         let [top, right, bottom, left] =
             padding.map(|stated| stated.unwrap_or(DIALOG_PADDING_PX) + line);
-        for (what, distance, expected) in [
+        let sides = [
             ("top", body.top() - frame.top(), top),
             ("right", frame.right() - body.right(), right),
             ("bottom", frame.bottom() - body.bottom(), bottom),
             ("left", body.left() - frame.left(), left),
-        ] {
+        ];
+        for (what, distance, expected) in sides.into_iter().filter(|s| !split || s.0 != "top") {
             assert!(
                 (distance - expected).abs() < 0.5,
                 "{preset}: the modal's content, its title to its buttons, is {distance} inside \
