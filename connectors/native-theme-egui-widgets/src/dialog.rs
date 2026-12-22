@@ -775,7 +775,17 @@ impl Panel<'_> {
         let scrolled = ui.native_scroll(area, false, |ui| {
             ui.spacing_mut().item_spacing = gaps;
             let padded = egui::Frame::NONE.inner_margin(body_margin);
-            let shown = padded.show(ui, |ui| (ui.max_rect().width(), body(ui)));
+            let shown = padded.show(ui, |ui| {
+                let room = ui.max_rect().width();
+                // from right to left the body is mirrored: its widgets stand at the right (K246),
+                // once the pass that measures them has given the panel its width
+                if areas.rtl && !ui.is_sizing_pass() {
+                    let layout = egui::Layout::top_down(egui::Align::Max);
+                    (room, ui.with_layout(layout, body).inner)
+                } else {
+                    (room, body(ui))
+                }
+            });
             let (room, answer) = shown.inner;
             let needs = shown.response.rect.width();
             (answer, needs, needs - body_margin.sum().x - room)

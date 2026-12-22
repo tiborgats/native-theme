@@ -8,6 +8,7 @@ use native_theme_egui::native_theme::Direction;
 
 use crate::check_box::CheckBox;
 use crate::combo_box;
+use crate::dialog::{Dialog, buttons};
 use crate::group_box::group_box;
 use crate::menu::Item;
 use crate::slider::{RangeSlider, TickSide};
@@ -183,6 +184,48 @@ fn each() -> Vec<(&'static str, Add)> {
             })
             .inner
         }),
+        row("drop-down", |ui| {
+            ComboBox::from_id_salt("fruit")
+                .show_index(ui, &mut 0, 2, |row| ["Apple", "Banana"][row])
+        }),
+        row("dialog", |ui| {
+            let shown = Dialog::new(egui::Id::unique("copy")).title("Copy").show(
+                ui.ctx(),
+                |ui| ui.label("Copied"),
+                |ui| buttons(ui, "Keep", "Undo"),
+            );
+            shown.unwrap().response
+        }),
+        #[cfg(feature = "tables")]
+        row("table", |ui| {
+            use crate::table::Table;
+            use egui_extras::Column;
+            ui.scope(|ui| {
+                Table::new(ui).show(|builder, look| {
+                    builder
+                        .column(Column::exact(80.0))
+                        .column(Column::exact(80.0))
+                        .header(look.header_height(), |mut row| {
+                            let _ = look.title(&mut row, "Name", None);
+                            let _ = look.title(&mut row, "Size", None);
+                        })
+                        .body(|mut body| {
+                            let drawn = look.body(&mut body);
+                            body.row(look.row_height(), |row| {
+                                let _ = drawn.row(row, false, |row| {
+                                    row.col(|ui| {
+                                        ui.label("Apple");
+                                    });
+                                    row.col(|ui| {
+                                        ui.label("3");
+                                    });
+                                });
+                            });
+                        });
+                });
+            })
+            .response
+        }),
         row("check box", |ui| ui.add(CheckBox::new(&mut true, "Agree"))),
         row("radio button", |ui| ui.add(RadioButton::new(true, "One"))),
         row("menu item", |ui| in_a_menu(ui, Item::new("Open"))),
@@ -204,8 +247,10 @@ fn in_a_menu(ui: &mut egui::Ui, item: Item<'_>) -> egui::Response {
 /// in the middle.
 const EVEN: [&str; 1] = ["group box"];
 
-/// The widgets that are not mirrored yet; one that is leaves the list.
-const NOT_YET: [&str; 3] = ["check box", "radio button", "menu item"];
+/// The widgets that are not mirrored yet; one that is leaves the list. The table's columns stand
+/// in the order egui_extras lays them, from the left (`StripLayout`), which `table::Table` does
+/// not reach.
+const NOT_YET: [&str; 4] = ["check box", "radio button", "menu item", "table"];
 
 #[test]
 fn every_widget_is_mirrored_from_right_to_left() {
