@@ -277,6 +277,82 @@ impl ButtonLook {
     }
 }
 
+/// The padding of a tool button an application draws with iced's own
+/// `button` and [`crate::styles::toolbar_button`], as a
+/// [`ButtonKind::Toolbar`] button pads its content: each side
+/// `toolbar.button(NONE).padding` states plus the button's line width
+/// (kde-more.md K149: 4 inside the 1 px line), iced's button padding on a
+/// side it leaves unstated. Lay the button inside [`tool_button_margin`].
+#[must_use]
+pub fn tool_button_padding(r: &ResolvedTheme) -> Padding {
+    crate::mapping::padding_inside(
+        &r.toolbar.button(WidgetState::NONE),
+        iced_widget::button::DEFAULT_PADDING,
+    )
+}
+
+/// The room round a tool button an application draws with iced's own
+/// `button` ([`tool_button_padding`]), for the `container` it lays the
+/// button in, so the two stand in one tool bar as a [`ButtonKind::Toolbar`]
+/// button stands: `toolbar.button(NONE).margin` (kde-more.md K149: Breeze
+/// draws the frame 1 inside a 34 x 34 widget). Unlike the crate's button,
+/// whose margin takes the pointer as Qt's widget box does, iced's `button`
+/// is hovered inside the margin alone.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] naming the side where a stated side is not a length
+/// of 0 or more.
+pub fn tool_button_margin(r: &ResolvedTheme) -> Mapped<Padding> {
+    tool_margin(r)
+}
+
+/// A tool button's margin, `toolbar.button(NONE).margin`: the room round
+/// the box it draws, inside its widget's box, as Breeze draws a tool
+/// button's frame 1 inside its 34 x 34 widget (kde-more.md K149). Each side
+/// the theme states; none on a side it leaves unstated, as iced's button
+/// has none.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] naming the side where a stated side is not a length
+/// of 0 or more.
+pub(crate) fn tool_margin(r: &ResolvedTheme) -> Mapped<Padding> {
+    let part = r.toolbar.button(WidgetState::NONE);
+    let m = &part.margin;
+    let side = |bit: PartStated, v: f32, home: &'static str| {
+        if !part.stated.contains(bit) {
+            Ok(0.0)
+        } else if v.is_finite() && v >= 0.0 {
+            Ok(v)
+        } else {
+            Err(crate::Unmapped(home))
+        }
+    };
+    Ok(Padding {
+        top: side(
+            PartStated::MARGIN_TOP,
+            m.top,
+            "toolbar.button(NONE).margin.top",
+        )?,
+        right: side(
+            PartStated::MARGIN_RIGHT,
+            m.right,
+            "toolbar.button(NONE).margin.right",
+        )?,
+        bottom: side(
+            PartStated::MARGIN_BOTTOM,
+            m.bottom,
+            "toolbar.button(NONE).margin.bottom",
+        )?,
+        left: side(
+            PartStated::MARGIN_LEFT,
+            m.left,
+            "toolbar.button(NONE).margin.left",
+        )?,
+    })
+}
+
 /// The [`ButtonLook`] of a `kind` button of `r`: in each status, unchecked
 /// and checked (`CHECKED` added for every kind), the body's shadows, the
 /// body's stroke for `FOCUS_VISIBLE` where a rule states it for `FOCUSED`
@@ -589,6 +665,9 @@ pub struct Button<'a, Message, Renderer> {
     checked_style: StyleFn<'a>,
     look: ButtonLook,
     padding: Padding,
+    /// The room round the box it draws, inside its own: a tool button's
+    /// [`tool_margin`], none on every other.
+    margin: Padding,
     /// The part's least size, padding included, on each axis it states one.
     min: [Option<f32>; 2],
     gap: f32,
@@ -692,9 +771,13 @@ where
                 iced_widget::button::DEFAULT_PADDING,
             ),
             ButtonKind::Toolbar => {
-                crate::padding_with(&rest, 0.0, iced_widget::button::DEFAULT_PADDING)
+                crate::mapping::padding_inside(&rest, iced_widget::button::DEFAULT_PADDING)
             }
             _ => crate::button_padding(r)?,
+        };
+        let margin = match kind {
+            ButtonKind::Toolbar => tool_margin(r)?,
+            _ => Padding::ZERO,
         };
         // Breeze's tool button takes its text's own height, its push button,
         // a flat one too, the even box (`Style::pushButtonSizeFromContents`).
@@ -721,6 +804,7 @@ where
             checked_style,
             look: button_look(r, kind)?,
             padding,
+            margin,
             min,
             gap: r.button.icon_text_gap,
             arrow: None,
@@ -751,6 +835,7 @@ where
             checked_style: Box::new(style),
             look: ButtonLook::bare(),
             padding,
+            margin: Padding::ZERO,
             min: [None, None],
             gap: 0.0,
             arrow: None,
@@ -945,6 +1030,9 @@ struct ButtonWidget<'a, Message, Renderer> {
     style: StyleFn<'a>,
     look: ButtonLook,
     padding: Padding,
+    /// The room round the box it draws, inside its bounds, which take the
+    /// pointer: Qt's tool button is hovered over its whole widget box.
+    margin: Padding,
     /// What the icon draws by, set before the content draws.
     icon: Rc<Cell<ButtonPaint>>,
     /// Whether the icon keeps its own colours, at rest and hovered or
@@ -1097,7 +1185,14 @@ where
             return layout::Node::new(Size::ZERO);
         };
         let size = self.size();
-        layout::padded(limits, size.width, size.height, self.padding, |limits| {
+        let (padding, margin) = (self.padding, self.margin);
+        let room = Padding {
+            top: padding.top + margin.top,
+            right: padding.right + margin.right,
+            bottom: padding.bottom + margin.bottom,
+            left: padding.left + margin.left,
+        };
+        layout::padded(limits, size.width, size.height, room, |limits| {
             self.content.as_widget_mut().layout(child, renderer, limits)
         })
     }
@@ -1324,7 +1419,7 @@ where
             field: state.focus.field && self.focusable(),
             ..state.focus
         };
-        let bounds = layout.bounds();
+        let bounds = layout.bounds().shrink(self.margin);
         paint_part(
             renderer,
             bounds,
@@ -1505,6 +1600,7 @@ where
             style,
             look: button.look,
             padding: button.padding,
+            margin: button.margin,
             icon: paint,
             own_colors,
             accepts: button.kind == ButtonKind::Default,

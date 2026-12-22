@@ -6397,8 +6397,8 @@ struct IconButton<'a> {
 /// the toolbar draws it, where it can: its icon an svg, an OS icon theme's
 /// in its own colours, a bundled set's in the colour the theme states for
 /// the icon in each state (`toolbar.button_icon(<state>).color`), else in
-/// the label's in that state; at [`tool_icon_size`], padded by
-/// `spec.padding`. `None` for a flat button, an icon that is an image or
+/// the label's in that state; at [`tool_icon_size`], in the tool button's
+/// own padding and margin (K149), not `spec.padding`. `None` for a flat button, an icon that is an image or
 /// that the set lacks, a size other than [`tool_icon_size`], and an OS
 /// icon on a disabled button drawn in the disabled colour the theme states
 /// (`os_tint`, [`disabled_tool_tint`]), which [`icon_button`] draws as
@@ -6421,8 +6421,7 @@ fn tool_button_widget<'a>(
     };
     let ours = Button::icon_only(r, ButtonKind::Toolbar, icon).ok()?;
     Some(
-        ours.padding(spec.padding)
-            .checked(spec.selected)
+        ours.checked(spec.selected)
             .on_press_maybe(spec.action.clone())
             .into(),
     )
@@ -6469,16 +6468,23 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
             probed_tip(probes::CHROME_TIP),
         );
     }
-    let button = match spec.icon.as_ref().and_then(|icon| match os_tint {
+    let icon = spec.icon.as_ref().and_then(|icon| match os_tint {
         Some(tint) => tinted_icon(icon, spec.size, tint),
         None => chrome_icon(icon, spec.size, state.chrome_icons.system, color),
-    }) {
+    });
+    let shows_icon = icon.is_some();
+    let button = match icon {
         Some(icon) => {
             let icon: Element<'a, Message> = match spec.tags {
                 Some((_, icon_id)) => tagged(icon_id, icon).into(),
                 None => icon,
             };
-            let button = button(icon).padding(spec.padding);
+            let padding = if spec.toolbar {
+                native_theme_iced::widgets::tool_button_padding(r)
+            } else {
+                spec.padding
+            };
+            let button = button(icon).padding(padding);
             if spec.toolbar {
                 button.themed_style(
                     native_theme_iced::styles::toolbar_button(r, spec.selected),
@@ -6507,9 +6513,19 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
         }
     }
     .on_press_maybe(spec.action);
+    // A tool button's icon inside its margin, as the connector's tool
+    // button lays itself (K149); iced's own where the theme states a
+    // margin iced cannot hold.
+    let margin = (spec.toolbar && shows_icon)
+        .then(|| native_theme_iced::widgets::tool_button_margin(r).ok())
+        .flatten();
+    let button: Element<'a, Message> = match margin {
+        Some(margin) => container(button).padding(margin).into(),
+        None => button.into(),
+    };
     let button: Element<'a, Message> = match spec.tags {
         Some((button_id, _)) => tagged(button_id, button).into(),
-        None => button.into(),
+        None => button,
     };
     showcase_tooltip(
         state,

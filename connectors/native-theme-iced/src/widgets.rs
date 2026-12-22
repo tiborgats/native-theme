@@ -62,7 +62,9 @@ pub(crate) use button::KINDS as BUTTON_KINDS;
 pub(crate) use button::button_look;
 #[cfg(feature = "spinner")]
 pub(crate) use button::own_colors_at;
-pub use button::{Button, ButtonKind, Icon, own_colors_icon, text_icon};
+pub use button::{
+    Button, ButtonKind, Icon, own_colors_icon, text_icon, tool_button_margin, tool_button_padding,
+};
 pub(crate) use checkbox::is_click_key;
 pub use checkbox::{Checkbox, Checked, Radio};
 #[cfg(test)]

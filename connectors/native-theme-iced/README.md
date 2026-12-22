@@ -456,7 +456,14 @@ let controls: Column<'_, Message> = column![
   theme's icon size in the icon colour the theme states for each state, or
   in the label's (`Icon::in_text_color`), or in its own colours
   (`Icon::in_own_colors`). It needs a renderer that draws SVGs and images,
-  which the `widgets` feature makes iced's own do. `Button::expander_header` is an expander's header in
+  which the `widgets` feature makes iced's own do. A tool button pads its
+  content by `toolbar.button(NONE).padding` inside its line and draws its
+  box inside `toolbar.button(NONE).margin`, which takes the pointer, as
+  Breeze's 34 x 34 tool button draws a 32 x 32 frame (K149), so a
+  kde-breeze `widgets::tool_bar` of them is 46 high (B21);
+  `widgets::tool_button_padding` and `widgets::tool_button_margin` lay an
+  application's own iced `button` in `styles::toolbar_button` alike.
+  `Button::expander_header` is an expander's header in
   `styles::expander`: a Tab stop that Space and Enter toggle at the key's
   press and a pointer's press toggles at once without giving it the focus,
   as KDE's `KCollapsibleGroupBox`, ringed by `expander.header(FOCUSED)`'s focus where

@@ -12,6 +12,7 @@ use crate::widgets::TextLine;
 use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, assert_between, kde};
 use crate::widgets::text_line::TextLines;
 use crate::widgets::text_line::tests::texts;
+use crate::widgets::tool_bar;
 
 const SIZE: Size = Size::new(320.0, 120.0);
 const ID: &str = "button";
@@ -120,8 +121,12 @@ fn each_kind_and_state_draws_the_style_functions_look() -> TestResult {
                     .look
                     .state(checked, status)
                     .is_some_and(|look| !look.shadows.is_empty());
+                let margin = button.margin;
                 let mut window = Window::new(framed(button), SIZE)?;
-                let b = into_status(&mut window, status).ok_or("no button")?;
+                // The box it draws, its margin in from its bounds.
+                let b = into_status(&mut window, status)
+                    .ok_or("no button")?
+                    .shrink(margin);
                 let shot = window.shot(1.0);
                 let fill = over(Color::WHITE, painted(style.background));
                 let y = b.center_y() as u32;
@@ -702,7 +707,8 @@ fn a_held_space_presses_and_escape_or_focus_loss_cancels() -> TestResult {
 }
 
 /// A button of `kind` in a window, its fades followed frame by frame: the
-/// pixel of its line at the left edge and one of its fill inside it.
+/// pixel of its line at the left edge of the box it draws and one of its
+/// fill inside it.
 struct Followed {
     timed: Timed<'static>,
     over: mouse::Cursor,
@@ -713,8 +719,9 @@ struct Followed {
 impl Followed {
     /// `button` settled at rest ([`Timed::new`]).
     fn new(button: Ours) -> Result<Self, Box<dyn std::error::Error>> {
+        let margin = button.margin;
         let timed = Timed::new(framed(button), SIZE)?;
-        let b = bounds(&timed.window).ok_or("no button")?;
+        let b = bounds(&timed.window).ok_or("no button")?.shrink(margin);
         Ok(Self {
             timed,
             over: mouse::Cursor::Available(b.center()),
@@ -920,12 +927,15 @@ fn a_label_s_box_is_even_however_many_lines_it_has() -> TestResult {
         }
         let (tool, text) = sizes(ButtonKind::Toolbar, 3, false)?.ok_or("no text")?;
         assert_eq!(text.height, line * 3.0);
-        let stated = crate::padding_with(
+        let stated = crate::mapping::padding_inside(
             &r.toolbar.button(WidgetState::NONE),
-            0.0,
             iced_widget::button::DEFAULT_PADDING,
         );
-        assert_eq!(tool.height, text.height + stated.top + stated.bottom);
+        let margin = tool_margin(&r)?;
+        assert_eq!(
+            tool.height,
+            text.height + stated.top + stated.bottom + margin.top + margin.bottom
+        );
     }
     Ok(())
 }
@@ -1215,6 +1225,83 @@ fn a_tool_buttons_icon_is_the_toolbars() -> TestResult {
             .state(false, Status::Active)
             .and_then(|s| s.icon.color),
         None
+    );
+    Ok(())
+}
+
+/// The first node under `layout` with `count` children, `layout` itself
+/// included.
+fn with_children(layout: Layout<'_>, count: usize) -> Option<Layout<'_>> {
+    if layout.children().count() == count {
+        return Some(layout);
+    }
+    layout
+        .children()
+        .find_map(|child| with_children(child, count))
+}
+
+/// kde-breeze's tool bar of three tool buttons, each a 22 px icon (B21,
+/// K149): a button's widget box is 34 x 34, its line 1 inside it
+/// (`toolbar.button(NONE).margin`) and the icon 4 inside the line, the
+/// buttons edge to edge (`toolbar.item_gap` 0), so 34 apart, 6 below the
+/// bar's top and 6 in from its start, the bar 6 + 34 + 5 + 1 = 46 high.
+/// Under the pointer the button's line lies 1 inside its box: the box's
+/// own edge is the bar's fill.
+#[test]
+fn kde_breezes_tool_bar_is_46_high_its_buttons_34_apart() -> TestResult {
+    let r = kde();
+    assert_eq!(r.toolbar.item_gap, Some(0.0));
+    assert_eq!(r.toolbar.button_icon(WidgetState::NONE).size, 22.0);
+    let tool = || -> Mapped<El<'static>> {
+        let handle = svg::Handle::from_memory(SQUARE.as_bytes());
+        Ok(
+            Button::icon_only(&r, ButtonKind::Toolbar, Icon::in_text_color(handle))?
+                .on_press_maybe(Some(()))
+                .into(),
+        )
+    };
+    let row = iced_widget::row![tool()?, tool()?, tool()?];
+    let mut window = Window::new(tool_bar(&r, row)?, Size::new(200.0, 80.0))?;
+    let bar = Layout::new(&window.node);
+    assert_eq!(bar.bounds().height, 46.0, "the bar");
+    let row = with_children(bar, 3).ok_or("no row of three")?;
+    let buttons: Vec<Rectangle> = row.children().map(|b| b.bounds()).collect();
+    let lefts: Vec<f32> = buttons.iter().map(|b| b.x).collect();
+    assert_eq!(lefts, [6.0, 40.0, 74.0], "{buttons:?}");
+    for button in &buttons {
+        assert_eq!(
+            (button.y, button.size()),
+            (6.0, Size::new(34.0, 34.0)),
+            "{button:?}"
+        );
+    }
+    let middle = buttons.get(1).ok_or("no second button")?;
+    let over = mouse::Cursor::Available(middle.center());
+    let _ = window.event(
+        Event::Mouse(mouse::Event::CursorMoved {
+            position: middle.center(),
+        }),
+        over,
+    );
+    let _ = window.event(
+        Event::Window(window::Event::RedrawRequested(Instant::now())),
+        over,
+    );
+    let shot = window.shot_under(1.0, over);
+    let pixel = |x: f32, y: f32| window.pixel(&shot, 1.0, x as u32, y as u32);
+    let (x, top) = (middle.center_x(), middle.y);
+    let fill = pixel(x, 2.0);
+    assert_eq!(pixel(x, top), fill, "the box's own top edge");
+    assert_ne!(pixel(x, top + 1.0), fill, "no line 1 inside the box");
+    assert_eq!(
+        pixel(middle.x, middle.center_y()),
+        fill,
+        "the box's left edge"
+    );
+    assert_ne!(
+        pixel(middle.x + 1.0, middle.center_y()),
+        fill,
+        "no line 1 inside the box's left edge"
     );
     Ok(())
 }
