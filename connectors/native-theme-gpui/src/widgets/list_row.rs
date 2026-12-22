@@ -469,19 +469,20 @@ impl RenderOnce for ListRow {
                         else {
                             return self.fallback();
                         };
-                        lead + size + gap
+                        lead + f32::from(size) + f32::from(gap)
                     }
-                    None => px(0.),
+                    None => 0.0,
                 };
                 let Ok(frame) = PartFrame::new(&part, "list.item_focus") else {
                     return self.fallback();
                 };
-                let [top, right, bottom, left] = margin_of(&part).map(px);
+                let [top, right, bottom, left] = margin_of(&part);
                 let (left, right) = if rtl {
                     (left, right + lead)
                 } else {
                     (left + lead, right)
                 };
+                let [top, right, bottom, left] = [top, right, bottom, left].map(px);
                 Some(
                     frame
                         .absolute()
@@ -574,7 +575,7 @@ fn text_lead(
     inset: Option<f32>,
     rtl: bool,
     rem: Pixels,
-) -> Option<Pixels> {
+) -> Option<f32> {
     let leading = |s: &StyleRefinement| {
         if rtl { s.padding.right } else { s.padding.left }
     };
@@ -588,5 +589,5 @@ fn text_lead(
         (None, Some(inset)) => px(inset),
         (caller, _) => laid(caller.or(leading(row)))?,
     };
-    Some(start - padding)
+    Some(f32::from(start) - f32::from(padding))
 }
