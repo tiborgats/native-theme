@@ -150,11 +150,20 @@ impl Boxes {
         let sc = &r.segmented_control;
         let stated = sc.segment_gap?;
         let gap = scope::length(stated.abs())?.copysign(stated);
-        // The room an unstated line or least length takes: none, as nothing is drawn there.
-        let stated_or_none = |length: Option<f32>| length.unwrap_or_default();
+        // A least length the theme leaves unstated takes no room, as nothing is drawn there; a
+        // stated one egui cannot take leaves the control in one frame.
+        let least = |stated: Option<f32>| match stated {
+            Some(length) => scope::length(length),
+            None => Some(f32::default()),
+        };
         let around = |i| {
             let part = sc.segment(StyleQuery::new(WidgetState::NONE).position(position(i, count)));
-            let line = stated_or_none(line_of(&part).map(|line| line.width));
+            // The same for the line: none stated takes no room.
+            let line = if part.stated.contains(PartStated::STROKE) {
+                scope::length(reads::stroke_width_of(&part)?)?
+            } else {
+                f32::default()
+            };
             let [top, right, bottom, left] = padding_of(&part);
             let [least_width, least_height] = part.min_size;
             let side = |stated: Option<f32>| scope::length(stated?);
@@ -163,10 +172,7 @@ impl Boxes {
                     side(left)? + side(right)? + line + line,
                     side(top)? + side(bottom)? + line + line,
                 ),
-                least: egui::vec2(
-                    stated_or_none(least_width.and_then(scope::length)),
-                    stated_or_none(least_height.and_then(scope::length)),
-                ),
+                least: egui::vec2(least(least_width)?, least(least_height)?),
             })
         };
         Some(Self {
