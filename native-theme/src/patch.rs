@@ -2267,7 +2267,7 @@ impl Rescale {
     /// face the walk replaces are taken out.
     fn rules<T: Rescaled, M: Clone>(&self, rules: &mut RuleSet<T, T::Prop, M>) {
         if T::touched(self) {
-            let replaced = T::replaces_a_rule_s(self, rules.props());
+            let replaced = T::replaces_a_stated_family(self, rules.props());
             rules.retain(|base, own, prop| T::kept(self, replaced, base, own, prop));
             rules.edit(
                 |base| base.rescale(self),
@@ -2426,14 +2426,14 @@ trait Rescaled {
 
     /// Whether the walk replaces what one of `props`, the properties of a
     /// rule set's rules, states.
-    fn replaces_a_rule_s(_rescale: &Rescale, _props: &[Self::Prop]) -> bool {
+    fn replaces_a_stated_family(_rescale: &Rescale, _props: &[Self::Prop]) -> bool {
         false
     }
 
     /// Whether `prop`, a property of a rule of the properties `own` over the
     /// base `base`, stays after the walk; `replaced` is whether the walk
     /// replaces what a rule of the set states
-    /// ([`replaces_a_rule_s`](Self::replaces_a_rule_s)).
+    /// ([`replaces_a_stated_family`](Self::replaces_a_stated_family)).
     fn kept(
         _rescale: &Rescale,
         _replaced: bool,
@@ -2509,18 +2509,19 @@ impl Rescaled for TextStyle {
     }
 
     /// Whether the walk replaces a family a rule of the set states.
-    fn replaces_a_rule_s(rescale: &Rescale, props: &[TextProp]) -> bool {
+    fn replaces_a_stated_family(rescale: &Rescale, props: &[TextProp]) -> bool {
         props
             .iter()
             .any(|prop| matches!(prop, TextProp::Family(family) if rescale.replaces(family)))
     }
 
     /// A rule's baseline offset and line gap go where the walk replaces the
-    /// face they belong to: every rule's where it replaces a family a rule
-    /// of the set states (`replaced`), as a rule that states none is drawn
-    /// in that family where both apply; else where it replaces the rule's
-    /// own family, else the base's, else the body's, which a text that
-    /// states no family is taken as drawn in.
+    /// face they belong to: a rule that states its own family is drawn in it
+    /// wherever it applies, so its go where the walk replaces that family;
+    /// every other rule's where the walk replaces a family a rule of the set
+    /// states (`replaced`), as such a rule is drawn in that family where both
+    /// apply, else where it replaces the base's family, else the body's,
+    /// which a text that states no family is taken as drawn in.
     fn kept(
         rescale: &Rescale,
         replaced: bool,
@@ -2531,24 +2532,20 @@ impl Rescaled for TextStyle {
         if !matches!(prop, TextProp::CentreBaseline(_) | TextProp::LineGap(_)) {
             return true;
         }
+        let own_family = own.iter().rev().find_map(|prop| match prop {
+            TextProp::Family(family) => Some(family),
+            _ => None,
+        });
+        if let Some(family) = own_family {
+            return !rescale.replaces(family);
+        }
         if replaced {
             return false;
         }
-        let family = own
-            .iter()
-            .rev()
-            .find_map(|prop| match prop {
-                TextProp::Family(family) => Some(family),
-                _ => None,
-            })
-            .or_else(|| {
-                base.stated
-                    .contains(TextStated::FAMILY)
-                    .then_some(&base.family)
-            });
-        let replaced = match family {
-            Some(family) => rescale.replaces(family),
-            None => rescale.replaces_unstated(),
+        let replaced = if base.stated.contains(TextStated::FAMILY) {
+            rescale.replaces(&base.family)
+        } else {
+            rescale.replaces_unstated()
         };
         !replaced
     }

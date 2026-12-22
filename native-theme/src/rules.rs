@@ -527,24 +527,18 @@ impl<M> RuleSet<TextStyle, TextProp, M> {
     /// What decides the text's face in every query: the parts of the face
     /// its base states, and, in evaluation order, each rule that states a
     /// part of the face, its selector and those parts. Evaluation of the
-    /// face reads nothing else, so where two are equal, the text is drawn in
-    /// the same face in every query.
+    /// face reads nothing else, so where two are equal, the text states the
+    /// same of its face in every query; a part it does not state is the
+    /// body's, which the walk over a patch's families follows.
     pub(crate) fn faces(&self) -> TextFaces<M>
     where
         M: Clone,
     {
         let base = &self.base;
-        let stated = |part: TextStated| base.stated.contains(part);
-        let base_parts = [
-            stated(TextStated::FAMILY).then(|| TextProp::Family(base.family.clone())),
-            stated(TextStated::SIZE_PX).then_some(TextProp::SizePx(base.size_px)),
-            stated(TextStated::WEIGHT).then_some(TextProp::Weight(base.weight)),
-            stated(TextStated::STYLE).then_some(TextProp::Style(base.style)),
-            stated(TextStated::WIDTH).then_some(TextProp::Width(base.width)),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
+        let base_parts = face_parts(base)
+            .into_iter()
+            .filter(|prop| base.stated.contains(stated_by(prop)))
+            .collect();
         let rules = self
             .rules
             .iter()
@@ -552,16 +546,7 @@ impl<M> RuleSet<TextStyle, TextProp, M> {
                 let parts: Vec<TextProp> = self
                     .own_props(entry)
                     .iter()
-                    .filter(|prop| {
-                        matches!(
-                            prop,
-                            TextProp::Family(_)
-                                | TextProp::SizePx(_)
-                                | TextProp::Weight(_)
-                                | TextProp::Style(_)
-                                | TextProp::Width(_)
-                        )
-                    })
+                    .filter(|prop| stated_by(prop).intersects(FACE_PROPS))
                     .cloned()
                     .collect();
                 (!parts.is_empty()).then(|| (entry.selector.clone(), parts))
@@ -1015,6 +1000,25 @@ fn apply_part(style: &mut PartStyle, prop: &PartProp, mark: StateMark) {
         StateMark::Clear => style.from_state.difference(bits),
         StateMark::Keep => style.from_state,
     };
+}
+
+/// The parts of `style`'s face, stated or not, each as a property: one of
+/// each part [`FACE_PROPS`] names.
+pub(crate) fn face_parts(style: &TextStyle) -> [TextProp; 5] {
+    [
+        TextProp::Family(style.family.clone()),
+        TextProp::SizePx(style.size_px),
+        TextProp::Weight(style.weight),
+        TextProp::Style(style.style),
+        TextProp::Width(style.width),
+    ]
+}
+
+/// What `prop` states of a text.
+fn stated_by(prop: &TextProp) -> TextStated {
+    let mut style = TextStyle::default();
+    apply_text(&mut style, prop, StateMark::Clear);
+    style.stated
 }
 
 /// As [`apply_part`], for a text property.

@@ -8,33 +8,19 @@
 //! again from the patched line. A length the patch states itself stays as it
 //! states it.
 
-use std::sync::Arc;
-
 use super::{Finite, ThemePatch};
 use crate::query::{InputVariant, WidgetState};
-use crate::rules::{TextFaces, TextProp};
-use crate::style::{FontStyle, FontWidth, PartStated, TextStyle};
+use crate::rules::{TextFaces, TextProp, face_parts};
+use crate::style::{PartStated, TextStyle};
 use crate::widgets::{InputWidget, ResolvedTheme};
 
 /// What makes a text's face: its family, size, weight, slant and width.
 #[derive(PartialEq)]
-struct Face {
-    family: Arc<str>,
-    size_px: f32,
-    weight: u16,
-    style: FontStyle,
-    width: FontWidth,
-}
+struct Face([TextProp; 5]);
 
 impl Face {
     fn of(text: &TextStyle) -> Self {
-        Self {
-            family: text.family.clone(),
-            size_px: text.size_px,
-            weight: text.weight,
-            style: text.style,
-            width: text.width,
-        }
+        Self(face_parts(text))
     }
 }
 

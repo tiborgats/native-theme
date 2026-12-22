@@ -3,6 +3,7 @@ use super::*;
 use crate::geometry::StrokeAlign;
 use crate::preset::{Preset, Theme};
 use crate::query::{ButtonQuery, InputQuery, ListQuery, StatusQuery, StyleQuery};
+use crate::rules::RuleBuilder;
 use crate::style::{DecorationKind, FACE_PROPS, FocusKind, PartStated};
 use crate::window::WindowState;
 
@@ -1862,8 +1863,8 @@ fn a_text_area_s_text_box_and_placeholder_offsets_go_with_its_patched_text_face(
 /// A placeholder that states no family is drawn in its field's text's: where an earlier patch
 /// puts the text in another family and restates the placeholder's offsets, a new monospace family
 /// keeps them; where it puts the text in the monospace family, a new monospace family takes them
-/// away. A new UI family takes them away in both, as the walk over the families takes a
-/// placeholder that states no family as drawn in the body's. Both text fields alike.
+/// away. A new UI family takes them away in both, as it renames the family the preset's text
+/// states, which changes what decides the text's face (`Field::follow`). Both text fields alike.
 #[test]
 fn a_placeholder_s_offsets_follow_its_field_s_text_family() {
     let base = breeze();
@@ -1911,8 +1912,8 @@ fn a_placeholder_s_offsets_follow_its_field_s_text_family() {
 
 /// Where an earlier patch puts a field's text in the monospace family only in a state, or only in
 /// a variant, and restates the placeholder's offsets there, a new monospace family takes them
-/// away, and so does a new UI family, as the walk over the families takes a placeholder rule that
-/// states no family as drawn in the body's. Both text fields alike.
+/// away, and so does a new UI family, as it renames the family the preset's text states at rest,
+/// which changes what decides the text's face (`Field::follow`). Both text fields alike.
 #[test]
 fn a_placeholder_rule_s_offsets_follow_its_field_s_text_family_where_it_applies() {
     let base = breeze();
@@ -1960,6 +1961,62 @@ fn a_placeholder_rule_s_offsets_follow_its_field_s_text_family_where_it_applies(
             assert_eq!(&*field(&new_mono).text(query).family, "Patch Mono");
             assert_eq!(offsets(&new_mono, query), (None, None), "{query:?}");
         }
+    }
+}
+
+/// Where a field's text states no family, its placeholder is drawn in the body's, and nothing
+/// that decides the text's face changes under a family patch: the walk over the families takes
+/// the placeholder's offsets away where it replaces the body's family and keeps them where it
+/// replaces only the monospace one, and a placeholder rule that states the monospace family loses
+/// its own to a new monospace family. Both text fields alike.
+#[test]
+fn a_placeholder_s_offsets_follow_the_body_s_family_where_its_text_states_none() {
+    let mut base = breeze();
+    let mono = base.typography.monospace.family.clone();
+    assert_ne!(mono, base.typography.body.family);
+    for field in [&mut base.input, &mut base.text_area] {
+        field.text = RuleBuilder::new(TextStyle::default()).build();
+    }
+    let apply = |patches: &[ThemePatch]| {
+        let mut theme = base.clone();
+        for patch in patches {
+            theme.apply_patch(patch);
+        }
+        theme
+    };
+    let kept = (Some(RULE_OFFSETS.0), Some(RULE_OFFSETS.1));
+    let new_ui = ThemePatch::new().font_family("Patch Sans");
+    let new_mono = ThemePatch::new().monospace_family("Patch Mono");
+    for (name, rule, field) in text_fields() {
+        let text = field(&base).text(WidgetState::NONE);
+        assert!(!text.stated.contains(TextStated::FAMILY), "{name}");
+        let earlier = rule(InputRule::new().placeholder(rule_offsets()));
+        let offsets =
+            |patches: &[ThemePatch]| placeholder_offsets(field(&apply(patches)), WidgetState::NONE);
+        assert_eq!(offsets(std::slice::from_ref(&earlier)), kept, "{name}");
+        assert_eq!(
+            offsets(&[earlier.clone(), new_ui.clone()]),
+            (None, None),
+            "{name}"
+        );
+        assert_eq!(offsets(&[earlier, new_mono.clone()]), kept, "{name}");
+        let own = rule(
+            InputRule::new().placeholder(
+                TextPatch::new()
+                    .family(mono.clone())
+                    .centre_baseline(RULE_OFFSETS.0)
+                    .line_gap(RULE_OFFSETS.1),
+            ),
+        );
+        assert_eq!(offsets(std::slice::from_ref(&own)), kept, "{name}");
+        let theme = apply(&[own, new_mono.clone()]);
+        let placeholder = field(&theme).placeholder(WidgetState::NONE);
+        assert_eq!(&*placeholder.family, "Patch Mono", "{name}");
+        assert_eq!(
+            placeholder_offsets(field(&theme), WidgetState::NONE),
+            (None, None),
+            "{name}"
+        );
     }
 }
 
@@ -2387,4 +2444,43 @@ fn a_rule_s_offsets_go_with_a_family_another_rule_of_its_text_states() {
         ])),
         (Arc::from("Patch Mono"), None, None)
     );
+}
+
+/// A rule that states its own family and its offsets after it keeps them where a family patch
+/// replaces a family another rule of the same text states: wherever it applies its text is in
+/// its own family, which the patch does not replace.
+#[test]
+fn a_rule_that_states_its_own_family_keeps_its_offsets_where_another_rule_s_family_goes() {
+    let base = breeze();
+    let mono = base.typography.monospace.family.clone();
+    let earlier = ThemePatch::new()
+        .button(
+            ButtonRule::new()
+                .states(WidgetState::HOVER)
+                .label(TextPatch::new().family(mono.clone())),
+        )
+        .button(
+            ButtonRule::new().states(WidgetState::SELECTED).label(
+                TextPatch::new()
+                    .family(Arc::from("Rule Sans"))
+                    .centre_baseline(RULE_OFFSETS.0)
+                    .line_gap(RULE_OFFSETS.1),
+            ),
+        );
+    let label = |theme: &ResolvedTheme, states: WidgetState| {
+        let label = theme.button.label(ButtonQuery::new(states));
+        (label.family, label.centre_baseline, label.line_gap)
+    };
+    let own = (
+        Arc::from("Rule Sans"),
+        Some(RULE_OFFSETS.0),
+        Some(RULE_OFFSETS.1),
+    );
+    let both = WidgetState::HOVER | WidgetState::SELECTED;
+    assert_eq!(label(&patched([earlier.clone()]), both), own);
+    let theme = patched([earlier, ThemePatch::new().monospace_family("Patch Mono")]);
+    assert_eq!(label(&theme, WidgetState::HOVER).0, Arc::from("Patch Mono"));
+    for states in [WidgetState::SELECTED, both] {
+        assert_eq!(label(&theme, states), own, "{states:?}");
+    }
 }
