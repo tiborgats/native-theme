@@ -287,6 +287,7 @@ pub struct DropDownState<D: SearchableListDelegate> {
 /// from.
 struct Measured {
     titles: Vec<SharedString>,
+    placeholder: Option<SharedString>,
     font: LabelFont,
     widest: Option<f32>,
 }
@@ -679,16 +680,22 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     }
 
     /// The width the drop-down of `state` takes by its rows in `room`
-    /// ([`RowsRoom`]): its widest row's text measured while no search
-    /// filters the rows, the last one so measured while one does; measured
-    /// again only where the rows' titles or the font differ from those it
-    /// was measured from.
+    /// ([`RowsRoom`]): its widest text measured while no search filters the
+    /// rows, the last one so measured while one does; measured again only
+    /// where the rows' titles, the `placeholder` or the font differ from
+    /// those it was measured from. The widest text is the widest row's, or
+    /// with no row 7 times the advance of "x" in whole pixels, and the
+    /// placeholder's where it is wider, as `QComboBox` takes them
+    /// (qcombobox.cpp, `QComboBoxPrivate::recomputeSizeHint`, kde-more.md
+    /// K250).
     fn sized(
         state: &Entity<Self>,
         room: RowsRoom,
+        placeholder: Option<SharedString>,
         window: &mut Window,
         cx: &mut App,
     ) -> Option<Pixels> {
+        let placeholder = placeholder.filter(|text| !text.is_empty());
         let kept = state.read(cx).sized.take();
         let rows = state.read(cx).list.read(cx).delegate();
         let measured = if rows.query.is_empty() {
@@ -701,19 +708,38 @@ impl<D: SearchableListDelegate> DropDownState<D> {
                 .filter_map(|ix| delegate.item(ix).map(SearchableListItem::title))
                 .collect();
             match kept {
-                Some(kept) if kept.titles == titles && kept.font == room.font => Some(kept),
+                Some(kept)
+                    if kept.titles == titles
+                        && kept.placeholder == placeholder
+                        && kept.font == room.font =>
+                {
+                    Some(kept)
+                }
                 _ => {
-                    let widest = titles
-                        .iter()
-                        .filter_map(|title| room.font.width(title, window, cx))
-                        .reduce(f32::max);
+                    let rows = if titles.is_empty() {
+                        room.font.width("x", window, cx).map(|x| 7.0 * x.round())
+                    } else {
+                        titles
+                            .iter()
+                            .filter_map(|title| room.font.width(title, window, cx))
+                            .reduce(f32::max)
+                    };
+                    let shown = placeholder
+                        .as_ref()
+                        .and_then(|text| room.font.width(text, window, cx));
+                    let widest = match (rows, shown) {
+                        (Some(rows), Some(shown)) => Some(rows.max(shown)),
+                        (rows, shown) => rows.or(shown),
+                    };
                     #[cfg(test)]
                     {
                         let laid = &state.read(cx).laid;
-                        laid.set(laid.get().saturating_add(titles.len()));
+                        let texts = titles.len().max(1) + usize::from(placeholder.is_some());
+                        laid.set(laid.get().saturating_add(texts));
                     }
                     Some(Measured {
                         titles,
+                        placeholder,
                         font: room.font,
                         widest,
                     })
@@ -1479,9 +1505,11 @@ pub(super) fn match_ranges(text: &str, query: &str) -> Vec<std::ops::Range<usize
 ///   chevron; the theme's ring while it has the focus; a disabled one faded
 ///   once by `combo_box.disabled_opacity`. Where the application gives it no
 ///   width and the theme states `combo_box.text_end_room`, as wide as the
-///   field's line and padding on the leading side, the widest row's text in
-///   the label's font and that room (K250), measured while no search filters
-///   the rows.
+///   field's line and padding on the leading side, the widest text in the
+///   label's font and that room (K250), measured while no search filters
+///   the rows: the widest row's, the placeholder's where wider, 7 times the
+///   advance of "x" where it has no row ([`DropDownState::sized`]). gpui
+///   measures a text's advance, where `QComboBox` measures its ink.
 /// * **Panel:** `combo_box.list`, else `popover.panel`, through a
 ///   [`PartFrame`] appearing by its transition, below the trigger at the
 ///   list's top margin (above at its bottom margin where there is no room
@@ -1735,7 +1763,7 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
             })
             .map(|label| match swatch {
                 Some(swatch) => label.child(swatch),
-                None => label.child(title.clone().or(placeholder).unwrap_or_default()),
+                None => label.child(title.clone().or(placeholder.clone()).unwrap_or_default()),
             });
         let trigger = div()
             .id(id.clone())
@@ -1797,7 +1825,8 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
             share.map(|share| panel(&state, &id, theme, search_placeholder, (bounds, share), cx));
         let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
         let room = theme.and_then(|r| RowsRoom::of(r, false, rtl));
-        let width = room.and_then(|room| DropDownState::sized(&state, room, window, cx));
+        let width =
+            room.and_then(|room| DropDownState::sized(&state, room, placeholder, window, cx));
         div()
             .relative()
             .when_some(width, |d, width| d.w(width))
@@ -1819,8 +1848,9 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
 ///   trailing padding between it and the text (K45).
 /// * **Width:** where the application gives it none and the theme states
 ///   `combo_box.text_end_room`, `input.field`'s line and padding on the
-///   leading side, the widest row's text in `input.text`'s font and that
-///   room (K250).
+///   leading side, the widest text in `input.text`'s font, as a
+///   [`DropDown`]'s, the field's placeholder for its own, and that room
+///   (K250).
 /// * **Arrow:** `combo_box.edit_chevron` at the field's state, `HOVER` with
 ///   the pointer on the column alone; its colour, where unstated, the
 ///   field's text's (K160). `marks.arrow` at its size and stroke, else
@@ -2044,7 +2074,9 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
         let panel = share.map(|share| panel(&state, &id, theme, None, (bounds, share), cx));
         let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
         let room = theme.and_then(|r| RowsRoom::of(r, true, rtl));
-        let width = room.and_then(|room| DropDownState::sized(&state, room, window, cx));
+        let placeholder = input.read(cx).presentation().placeholder().clone();
+        let width =
+            room.and_then(|room| DropDownState::sized(&state, room, Some(placeholder), window, cx));
         div()
             .relative()
             .when_some(width, |d, width| d.w(width))

@@ -1553,6 +1553,16 @@ fn the_editable_field_is_the_input_part_with_its_arrow(cx: &mut TestAppContext) 
 /// The rows' titles in `text`'s font, one under the other, the column as
 /// wide as the widest, under `selector`.
 fn widest(text: &native_theme::TextStyle, selector: &'static str) -> gpui::Div {
+    column_of(text, selector, &NAMES)
+}
+
+/// `texts` in `text`'s font, one under the other, the column as wide as the
+/// widest, under `selector`.
+fn column_of(
+    text: &native_theme::TextStyle,
+    selector: &'static str,
+    texts: &[&'static str],
+) -> gpui::Div {
     let face = crate::uncoloured_font(text, "the rows' font");
     assert!(face.is_ok(), "{:?}", face.as_ref().err());
     let Ok(face) = face else {
@@ -1566,9 +1576,136 @@ fn widest(text: &native_theme::TextStyle, selector: &'static str) -> gpui::Div {
         .font_family(crate::font_family(face.family))
         .text_size(px(face.size))
         .font_weight(gpui::FontWeight(f32::from(face.weight)))
-        .children(NAMES);
+        .children(texts.iter().copied());
     column.text_style().font_style = Some(face.style);
     column
+}
+
+/// K250: gpui's `Input` adds no room of its own that clips the widest row
+/// of an editable combo box sized to its rows. That row's title, the text,
+/// is laid unscrolled inside the editor, its end 8 before the arrow's
+/// column, as in Breeze: 30 from the text's end to the frame's trailing
+/// edge, of which the column takes 20 and `edit_arrow_inset` 2.
+#[gpui::test]
+fn an_editable_drop_downs_widest_row_is_not_clipped(cx: &mut TestAppContext) {
+    let (cx, edited) = edit_window(cx);
+    settle(cx);
+    let input = edited.input();
+    // Every letter of gpui's test text system is as wide as every other.
+    let widest = NAMES.iter().copied().max_by_key(|name| name.len());
+    assert_eq!(widest, Some("Elementary"));
+    cx.update(|window, cx| input.update(cx, |input, cx| input.set_value("Elementary", window, cx)));
+    settle(cx);
+    let (text, area, scroll) = cx.update(|_, cx| {
+        let s = input.read(cx);
+        (
+            s.range_to_bounds(&(0..s.value().len())),
+            s.text_bounds(),
+            s.scroll_offset(),
+        )
+    });
+    let (Some(text), Some(area)) = (text, area) else {
+        panic!("the text is laid out: {text:?} in {area:?}");
+    };
+    assert_eq!(scroll.x, px(0.), "the editor is not scrolled");
+    assert!(
+        text.right() <= area.right(),
+        "the text's end {:?} inside the editor's {:?}",
+        text.right(),
+        area.right()
+    );
+    let arrow = bounds(cx, "ec-arrow");
+    let free = f32::from(arrow.left() - text.right());
+    assert!(
+        (free - 8.).abs() < 0.01,
+        "{free} between the text's end and the arrow's column, Breeze's 8"
+    );
+}
+
+/// K250, `QComboBoxPrivate::recomputeSizeHint`: a drop-down sized to its
+/// rows counts its placeholder as one more row, and with no row takes 7
+/// times the advance of "x", in whole pixels; an editable one counts its
+/// field's placeholder.
+#[gpui::test]
+fn a_drop_down_counts_its_placeholder_and_without_rows_seven_xs(cx: &mut TestAppContext) {
+    const WIDE: &str = "A placeholder wider than every row";
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let items: Vec<Item> = NAMES
+        .iter()
+        .map(|title| Item {
+            title: (*title).into(),
+            off: false,
+        })
+        .collect();
+    let fonts = (
+        r.combo_box.label(WidgetState::NONE),
+        r.input.text(WidgetState::NONE),
+    );
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |window, cx| {
+            let (one, two) = (items.clone(), items.clone());
+            let empty = window.use_keyed_state("sized-empty", cx, |window, cx| {
+                DropDownState::new(SearchableVec::new(Vec::<Item>::new()), vec![], window, cx)
+            });
+            let shown = window.use_keyed_state("sized-shown", cx, move |window, cx| {
+                DropDownState::new(SearchableVec::new(one), vec![], window, cx)
+            });
+            let edited = window.use_keyed_state("sized-edited", cx, move |window, cx| {
+                DropDownState::new(SearchableVec::new(two), vec![], window, cx)
+            });
+            let input = window.use_keyed_state("sized-input", cx, |window, cx| {
+                gpui_component::input::InputState::new(window, cx).placeholder(WIDE)
+            });
+            div()
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap(px(10.))
+                .p(px(20.))
+                .w(px(600.))
+                .child(DropDown::new(&empty).id("empty"))
+                .child(DropDown::new(&shown).id("shown").placeholder(WIDE))
+                .child(EditableDropDown::new(&edited, &input).id("edited"))
+                .child(column_of(&fonts.0, "x-column", &["x"]))
+                .child(column_of(&fonts.0, "plain-wide", &[WIDE]))
+                .child(column_of(&fonts.1, "edited-wide", &[WIDE]))
+                .into_any_element()
+        }),
+    );
+    settle(cx);
+    let x = f32::from(bounds(cx, "x-column").size.width);
+    assert!(x > 0., "the advance of x is measured");
+    for (id, field, field_home, text) in [
+        (
+            "empty",
+            r.combo_box.field(WidgetState::NONE),
+            "combo_box.field",
+            7. * x.round(),
+        ),
+        (
+            "shown",
+            r.combo_box.field(WidgetState::NONE),
+            "combo_box.field",
+            f32::from(bounds(cx, "plain-wide").size.width),
+        ),
+        (
+            "edited",
+            r.input.field(WidgetState::NONE),
+            "input.field",
+            f32::from(bounds(cx, "edited-wide").size.width),
+        ),
+    ] {
+        let lead = crate::padding_of(&field)[3].unwrap_or_default();
+        let band = crate::widgets::button::bands_inside(&field, field_home)[3].unwrap_or_default();
+        let want = lead + band + text + 30.;
+        let drawn = f32::from(bounds(cx, id).size.width);
+        assert!(
+            (drawn - want).abs() < 0.01,
+            "{id}: {drawn} wide, {want} by its text ({lead} + {band} + {text} + 30)"
+        );
+    }
 }
 
 /// K250: a drop-down the application gives no width is as wide as its
@@ -1656,7 +1793,11 @@ fn a_drop_down_measures_its_rows_once(cx: &mut TestAppContext) {
     let state = opened.state();
     let laid = |cx: &mut VisualTestContext| cx.update(|_, cx| state.read(cx).laid.get());
     let first = laid(cx);
-    assert_eq!(first, NAMES.len(), "each row's text laid out once");
+    assert_eq!(
+        first,
+        NAMES.len() + 1,
+        "each row's text and the placeholder laid out once"
+    );
     let trigger = bounds(cx, "dd");
     cx.simulate_mouse_move(centre(trigger), None, Modifiers::default());
     redraw(cx);
