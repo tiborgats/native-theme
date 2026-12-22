@@ -28,7 +28,9 @@ mod tests;
 
 /// An editable combo box in the theme's look: a [`TextField`] whose text
 /// is laid short of the arrow's column (`combo_box.arrow_area_width`, the
-/// field's trailing padding grown by it), the arrow drawn centred in it
+/// field's trailing padding grown by it; where `combo_box.edit_arrow_inset`
+/// is stated, the text runs to the column, which stands that far from the
+/// trailing edge), the arrow drawn centred in it
 /// (`marks.arrow` at `combo_box.chevron(NONE)`'s size and stroke, in
 /// `combo_box.edit_chevron`'s colour at rest, with the pointer on the
 /// column and disabled; the field's text colour where it states none), and
@@ -94,8 +96,8 @@ where
         let base = crate::input_padding(r)?;
         let label = r.input.text(WidgetState::NONE);
         let padding = match look.column_of(look.text_size.or_else(|| text_size(&label))) {
-            Some(column) if look.rtl => base.left(base.left + column),
-            Some(column) => base.right(base.right + column),
+            Some(column) if look.rtl => base.left(look.edit_inset.unwrap_or(base.left) + column),
+            Some(column) => base.right(look.edit_inset.unwrap_or(base.right) + column),
             None => base,
         };
         let field = TextField::new(r, "", value)?.in_theme_text(r, padding);

@@ -212,7 +212,11 @@ fn every_widget_is_mirrored() -> TestResult {
 
 /// A text a user edits stays at the left from right to left, as Qt's does
 /// unless the text itself is right-to-left: a text field is drawn as from
-/// left to right, and a combo box's text starts after its arrow's column.
+/// left to right, and a combo box's text starts right after its arrow's
+/// column. Under Breeze that column is 20 wide and ends 2 inside the
+/// editable box's edge (K250), so the text's box starts 22 from the left
+/// edge and its ink 23 (K246: "L 23, right of the arrow"), within the 1
+/// its letters' edges may differ by.
 #[test]
 fn an_edited_text_stays_at_the_left() -> TestResult {
     for text in ["ooo", ""] {
@@ -227,11 +231,9 @@ fn an_edited_text_stays_at_the_left() -> TestResult {
         assert!(one(Direction::Ltr)? == one(Direction::Rtl)?, "{text:?}");
     }
     let r = theme(Preset::KdeBreeze, Direction::Rtl);
-    let own = crate::input_padding(&r)?;
     let combo: ComboBox<'_, _, (), iced::Renderer> =
         ComboBox::new(&r, WORDS, "ooo", |_| ())?.on_input(|_| ());
     let look = super::drop_down::drop_down_look(&r)?;
-    let column = look.column.ok_or("no arrow column")?;
     let mut window = Window::new(framed(combo.width(200.0), None), SIZE)?;
     let area = field(&window).ok_or("no field")?;
     let at = look.edit_column_in(area, 13.0);
@@ -244,13 +246,15 @@ fn an_edited_text_stays_at_the_left() -> TestResult {
             got != ground
         })
     };
-    let text_from = (own.left + column) as u32;
+    // K250: the column 20 wide, 2 from the edge; K246: the text's ink L 23.
+    let text_from = 2 + 20;
+    let ink_from = 23;
     assert!((2..text_from).any(inked), "no arrow at the left");
     let first = (text_from..area.width as u32 - 4).find(|&x| inked(x));
     let first = first.ok_or("no text")?;
     assert!(
-        (text_from..text_from + 3).contains(&first),
-        "the text starts at {first}, after {text_from}"
+        first.abs_diff(ink_from) <= 1,
+        "the text's ink starts at {first}, K246's at {ink_from}"
     );
     Ok(())
 }

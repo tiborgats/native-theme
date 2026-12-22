@@ -247,7 +247,8 @@ fn nearest(shot: &[u8], column: Rectangle, color: Color) -> Option<[u8; 3]> {
 /// the drop-down's does, in `combo_box.edit_chevron(NONE)`'s colour, and
 /// in `(HOVER)`'s with the pointer on the column; a press on the column
 /// opens the list and focuses the field, another closes it. The field's
-/// text ends before the column: its trailing padding grown by it.
+/// text runs to the column: its trailing padding is the column and its
+/// inset from the edge.
 #[test]
 fn the_arrow_column_opens_and_takes_its_colours() -> TestResult {
     let red = native_theme::Color::rgb(1.0, 0.0, 0.0);
@@ -288,9 +289,13 @@ fn the_arrow_column_opens_and_takes_its_colours() -> TestResult {
     assert!(list(&mut window).is_some());
     let _ = press(&mut window, on);
     assert!(!is_open(&window), "a press on the column closes");
-    let input = crate::input_padding(&r)?;
+    // K250: the text runs to the column, 20 wide and 2 from the edge.
     let padding = combo_box(&r, &all, "", &typed, &picked)?.padding;
-    assert_eq!(padding.right, input.right + column_width);
+    assert_eq!(padding.right, 2.0 + 20.0);
+    assert_eq!(
+        Some(padding.right),
+        look.edit_inset.map(|inset| inset + column_width)
+    );
     Ok(())
 }
 
@@ -461,11 +466,11 @@ fn the_editable_arrow_is_its_inset_from_the_trailing_edge() -> TestResult {
             (6..area.height as u32 - 6)
                 .any(|y| px(&pixels, area.x + x as f32, area.y + y as f32) != ground)
         };
-        // The arrow alone lies within 24 of the trailing edge, the line's
-        // 2 columns aside: no text and no placeholder reach it.
+        // The arrow alone lies in its column, 2 to 22 from the trailing
+        // edge: the text runs to it, not into it.
         let from_edge = |x: u32| if rtl { x } else { area.width as u32 - 1 - x };
         let ink: Vec<u32> = (0..area.width as u32)
-            .filter(|&x| (2..24).contains(&from_edge(x)) && inked(x))
+            .filter(|&x| (2..22).contains(&from_edge(x)) && inked(x))
             .map(from_edge)
             .collect();
         let (Some(near_edge), Some(far)) = (ink.iter().min(), ink.iter().max()) else {
