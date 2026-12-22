@@ -179,7 +179,9 @@ impl<'a> Button<'a> {
     /// Whether an image in the button takes the state's icon colour (`button.icon`, or
     /// `toolbar.button_icon`) as its tint, where the theme states one, else the colour the
     /// button letters its label in at the state (egui's own
-    /// `Button::image_tint_follows_text_color`). Off by default, as egui's: egui's tint
+    /// `Button::image_tint_follows_text_color`), that one
+    /// `native_theme::icons::lightened` where the theme draws the icon lightened
+    /// (`IconRenderingMode::Lightened`). Off by default, as egui's: egui's tint
     /// multiplies, so switch it on only for an image of one colour loaded white
     /// (`icons::IconKey::tint(Color32::WHITE)` in the connector). An image with a tint of its
     /// own, not `Color32::WHITE`, keeps it. Either way the image is drawn at the opacity the
@@ -489,7 +491,18 @@ impl egui::Widget for Button<'_> {
                     }
                     let (_, words, icon) = Look::parts(r, kind, state, WidgetState::NONE);
                     let white = egui::Color32::WHITE;
+                    // the colour egui letters the label in at the state, as laid above
+                    // (`Look::lay`): the selection's where the button is on
+                    let lettered = if on {
+                        ui.visuals().selection.stroke.color
+                    } else {
+                        ui.visuals().widgets.inactive.text_color()
+                    };
+                    let lit_ink = reads::unstated_ink(&icon, lettered);
                     let ink = look.icon.or_else(|| {
+                        if let Some(lit) = lit_ink {
+                            return Some(reads::at_icon_opacity(lit, &icon));
+                        }
                         let faded = reads::at_icon_opacity(white, &icon) != white;
                         let label = look.label.filter(|_| faded)?;
                         Some(reads::at_icon_opacity(label, &icon))

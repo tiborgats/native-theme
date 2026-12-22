@@ -18,10 +18,10 @@ pub(crate) use native_theme_egui::{
 
 use native_theme_egui::Note;
 use native_theme_egui::egui::{Color32, Image};
-use native_theme_egui::native_theme::icons::gray;
+use native_theme_egui::native_theme::icons::{gray, lightened};
 use native_theme_egui::native_theme::{
-    CornerRadius, IconRenderingMode, IconStated, IconStyle, PartStated, PartStyle, ResolvedTheme,
-    TextStated, TextStyle,
+    Color, CornerRadius, IconRenderingMode, IconStated, IconStyle, PartStated, PartStyle,
+    ResolvedTheme, TextStated, TextStyle,
 };
 
 /// [`fill_of`] `part` at `home`: the fill where the theme states it, `None` where it does not,
@@ -128,6 +128,24 @@ pub(crate) fn icon_ink(i: &IconStyle) -> Option<Color32> {
         } else {
             i.color
         })
+    })
+}
+
+/// [`icon_ink`], else `would`, the colour an icon of one colour takes where the theme states
+/// none, through [`unstated_ink`].
+pub(crate) fn icon_ink_or(i: &IconStyle, would: Color32) -> Color32 {
+    icon_ink(i).unwrap_or_else(|| unstated_ink(i, would).unwrap_or(would))
+}
+
+/// Where the theme states no colour for an icon of one colour and draws it lightened
+/// ([`IconRenderingMode::Lightened`]), `native_theme::icons::lightened` of `would`, the colour
+/// the icon takes where the theme states none (the core's `Lightened`); `None` elsewhere.
+pub(crate) fn unstated_ink(i: &IconStyle, would: Color32) -> Option<Color32> {
+    let lit = !i.stated.contains(IconStated::COLOR)
+        && rendering_mode(i) == Some(IconRenderingMode::Lightened);
+    lit.then(|| {
+        let [r, g, b, a] = would.to_srgba_unmultiplied();
+        to_color32(lightened(Color::from_srgb8(r, g, b, a)))
     })
 }
 

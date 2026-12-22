@@ -1186,6 +1186,80 @@ fn a_hovered_tool_buttons_own_picture_is_the_lightened_one() -> TestResult {
     Ok(())
 }
 
+/// Where the theme draws a tool button's icon lightened (`IconRenderingMode::Lightened`) and
+/// states no colour for it, an image of one colour loaded white whose tint follows the icon
+/// colour takes `native_theme::icons::lightened` of the colour it takes without the mode (the
+/// core's `Lightened`): on every preset that states no colour and no opacity for
+/// `toolbar.button_icon(HOVER)` and `(HOVER | PRESSED)`, with a rule stating the mode alone for
+/// `HOVER` patched in.
+#[test]
+fn a_lightened_icon_of_no_stated_colour_takes_its_colour_lightened() -> TestResult {
+    use native_theme_egui::native_theme::icons::lightened;
+    use native_theme_egui::native_theme::{Color, IconStated, ThemePatch};
+    let patch = ThemePatch::from_toml(
+        "[[widgets.toolbar.rules]]\nstates = [\"hover\"]\nbutton_icon.rendering_mode = \"lightened\"\n",
+    )?;
+    let sized = egui::load::SizedTexture::new(egui::TextureId::User(1), [16.0, 16.0]);
+    let tinted = |out: &egui::FullOutput| {
+        rects(out).into_iter().find_map(|r| {
+            let texture = r.brush.as_ref()?.fill_texture_id;
+            (texture == egui::TextureId::User(1)).then_some(r.fill)
+        })
+    };
+    let paint = |theme: &NtTheme, drive: Drive| {
+        let ctx = installed(theme);
+        let (out, _) = driven(&ctx, drive, |ui| {
+            ui.native_scope(Role::Toolbar, RoleVariant::Normal, |ui| {
+                let image = egui::Image::from_texture(sized).tint(egui::Color32::WHITE);
+                ui.add(
+                    Button::new(image)
+                        .kind(ButtonKind::Tool)
+                        .image_tint_follows_icon_color(true),
+                )
+            })
+            .inner
+        });
+        tinted(&out)
+    };
+    let (mut cases, mut wrong) = (0, Vec::new());
+    for &preset in Preset::ALL {
+        let plain = NtTheme::preset(preset);
+        let patched = NtTheme::preset(preset).with_patch(patch.clone());
+        let r = light(&patched);
+        let pressed = S::HOVER | S::PRESSED;
+        for (drive, state) in [(Drive::Hovered, S::HOVER), (Drive::Pressed, pressed)] {
+            let icon = r.toolbar.button_icon(state);
+            let unstated = !icon
+                .stated
+                .intersects(IconStated::COLOR | IconStated::OPACITY);
+            if !unstated || !icon.stated.contains(IconStated::RENDERING_MODE) {
+                continue;
+            }
+            let would = paint(&plain, drive).ok_or("the plain picture")?;
+            let [red, green, blue, alpha] = would.to_srgba_unmultiplied();
+            let want = native_theme_egui::to_color32(lightened(Color::from_srgb8(
+                red, green, blue, alpha,
+            )));
+            // black lightened is black: such a case tells nothing apart
+            if want != would {
+                cases += 1;
+            }
+            let got = paint(&patched, drive);
+            if got != Some(want) {
+                wrong.push(format!(
+                    "{preset:?} {drive:?}: {got:?}, want {want:?} (without the mode {would:?})"
+                ));
+            }
+        }
+    }
+    assert!(
+        cases > 0,
+        "no preset states the hovered icon without a colour in a colour lightening changes"
+    );
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
 /// A push button that shows a text is at least `button.body(NONE).min_size[0]` wide, 82 under
 /// kde-breeze; one with an icon alone is as wide as its icon and its sides, as is a tool button.
 #[test]
