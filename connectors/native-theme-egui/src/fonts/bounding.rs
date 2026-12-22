@@ -110,7 +110,7 @@ pub fn bounding_width(
     scale: f32,
 ) -> Option<f32> {
     let data = heading(defs, font)?;
-    let glyphs = shaped(data, text, native_theme::fonts::qt_shaping_language())?;
+    let glyphs = shaped_as_qt(data, text)?;
     let width = kept(data)?.qt_bounding_width(font.size, scale, glyphs)?;
     // a text's width in pixels lies far inside f32's exact integers
     Some(width as f32)
@@ -135,7 +135,7 @@ pub fn natural_width(
 ) -> Option<f32> {
     let data = heading(defs, font)?;
     let shown = native_theme::fonts::qt_strip_mnemonics(text);
-    let glyphs = shaped(data, &shown, native_theme::fonts::qt_shaping_language())?;
+    let glyphs = shaped_as_qt(data, &shown)?;
     let width = kept(data)?.qt_natural_width(font.size, scale, glyphs)?;
     // a text's width in pixels lies far inside f32's exact integers
     Some(width as f32)
@@ -145,6 +145,12 @@ pub fn natural_width(
 fn heading<'a>(defs: &'a FontDefinitions, font: &egui::FontId) -> Option<&'a FontData> {
     let name = defs.families.get(&font.family)?.first()?;
     defs.font_data.get(name).map(|data| &**data)
+}
+
+/// `text` shaped in the face `data` holds as [`shaped`] shapes it, in the language Qt shapes in,
+/// its locale's (`native_theme::fonts::qt_shaping_language`, K260).
+fn shaped_as_qt(data: &FontData, text: &str) -> Option<Vec<ShapedGlyph>> {
+    shaped(data, text, native_theme::fonts::qt_shaping_language())
 }
 
 /// `text` shaped in the face `data` holds as epaint shapes one run of it, but in `language`, a
@@ -289,6 +295,67 @@ mod runs {
         assert_ne!(glyph("sr-RS")?, glyph("en-US")?);
         assert_eq!(glyph("ru-RU")?, glyph("en-US")?);
         assert_eq!(shaped(data, "б", ""), None, "no language");
+        Ok(())
+    }
+
+    /// The measurements shape in the language of the locale, as Qt does (K260): this test runs
+    /// itself again under a Serbian locale, where egui's own face draws б in its Serbian form,
+    /// and there [`bounding_width`] and [`natural_width`] measure that form, the bounding width
+    /// of it another than of the general form at some sizes (review F minor 2).
+    #[test]
+    fn a_text_is_measured_in_the_locale_s_language() -> Result<(), Box<dyn std::error::Error>> {
+        const CHILD: &str = "NATIVE_THEME_EGUI_TEST_SHAPING";
+        const NAME: &str = "fonts::bounding::runs::a_text_is_measured_in_the_locale_s_language";
+        if std::env::var_os(CHILD).is_none() {
+            let out = std::process::Command::new(std::env::current_exe()?)
+                .args(["--exact", NAME, "--nocapture", "--test-threads=1"])
+                .env(CHILD, "1")
+                .env("LC_ALL", "sr_RS.UTF-8")
+                .env_remove("LANGUAGE")
+                .output()?;
+            let said = String::from_utf8_lossy(&out.stdout);
+            let errors = String::from_utf8_lossy(&out.stderr);
+            assert!(
+                out.status.success() && said.contains("1 passed"),
+                "{said}{errors}"
+            );
+            return Ok(());
+        }
+        assert_eq!(native_theme::fonts::qt_shaping_language(), "sr-RS");
+        let defs = FontDefinitions::default();
+        let data = heading(&defs, &egui::FontId::proportional(13.0)).ok_or("no face")?;
+        let face = kept(data).ok_or("not measured in")?;
+        let ids = |glyphs: &[ShapedGlyph]| glyphs.iter().map(|g| g.glyph_id).collect::<Vec<_>>();
+        let local = shaped(data, "б", "sr-RS").ok_or("not shaped")?;
+        let general = shaped(data, "б", "en").ok_or("not shaped")?;
+        assert_ne!(ids(&local), ids(&general));
+        // the two forms' boxes part by a whole pixel at some sizes; their advances and their
+        // overhang are alike in this face, so the natural width, shaped as the bounding width,
+        // is the same of both
+        let mut apart = 0;
+        for size in 9..=24_u8 {
+            let font = egui::FontId::proportional(f32::from(size));
+            for scale in [1.25, 2.0] {
+                let bounding = |glyphs: &[ShapedGlyph]| {
+                    let width = face.qt_bounding_width(font.size, scale, glyphs.iter().copied());
+                    width.map(|w| w as f32)
+                };
+                let natural = |glyphs: &[ShapedGlyph]| {
+                    let width = face.qt_natural_width(font.size, scale, glyphs.iter().copied());
+                    width.map(|w| w as f32)
+                };
+                assert!(bounding(&local).is_some(), "{size} px at {scale}");
+                let measured = bounding_width(&defs, &font, "б", scale);
+                assert_eq!(measured, bounding(&local), "{size} px at {scale}");
+                assert!(natural(&local).is_some(), "{size} px at {scale}");
+                let measured = natural_width(&defs, &font, "б", scale);
+                assert_eq!(measured, natural(&local), "{size} px at {scale}");
+                if bounding(&local) != bounding(&general) {
+                    apart += 1;
+                }
+            }
+        }
+        assert!(apart > 0, "the two forms are measured alike at every size");
         Ok(())
     }
 
