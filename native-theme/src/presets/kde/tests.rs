@@ -722,6 +722,29 @@ fn the_text_line_and_the_font_height_are_qt_s_at_every_measured_size() {
     }
 }
 
+/// Qt's text line is at most one pixel taller than its font height: the ascent and the
+/// descent summed and rounded up against each rounded to the nearest, from the same metrics
+/// (under 2 apart, so 1 at most in whole pixels). Over the faces these tests use, at every
+/// whole-pixel size up to 200.
+#[test]
+fn the_text_line_is_at_most_a_pixel_over_the_font_height() {
+    for metrics in [
+        FONT_FACE,
+        MONO_FACE,
+        gyre(),
+        FaceLineMetrics::new(2048, 1946, 512),
+        FaceLineMetrics::new(1000, 1150, 250).with_line_gap(200),
+        FaceLineMetrics::new(1000, 1150, 350),
+        FaceLineMetrics::new(1000, 1200, 200),
+    ] {
+        let face = face(&metrics);
+        for px in (1..=200_u16).map(f32::from) {
+            let (line, height) = (text_line_px(&face, px), font_height_px(&face, px));
+            assert!(line <= height + 1.0, "{face:?} at {px}: {line}, {height}");
+        }
+    }
+}
+
 /// kde-more.md K173, kde.md D37 corrected: every text style states Qt's text
 /// line, whole logical pixels: the body 18, the caption 15, the headline 22,
 /// the first title 25 and the monospace font (Hack) 16.

@@ -1512,11 +1512,15 @@ fn bytes_of<T>(items: usize) -> Option<u64> {
 
 /// The bytes this reader may hold for a table of `bytes` bytes: [`HELD_PER_BYTE`] a byte, and
 /// at least [`HELD_MIN`]. Taken item by item at each item's size, a map's entries at
-/// [`MAP_ENTRY`] times theirs; the vector of lookups or parts read may hold twice its items
-/// while it grows, and a closure that follows every substitution holds as much again as the
-/// table while it runs. So the most bytes held per byte of table, past [`HELD_MIN`], are 48:
-/// a table of 2 MB holds under 100 MB. Besides, a few sets of at most 65,536 glyph or lookup
-/// ids each are held while one lookup or one closure is read.
+/// [`MAP_ENTRY`] times theirs. While a subtable's pairs or ligatures are read, their vectors
+/// may hold three times their items as they grow (the buffer they leave and the one twice as
+/// large they move to), until they are shrunk to their items; no closure runs then. A closure
+/// that follows every substitution holds as much again as the table while it runs. So the most
+/// bytes held per byte of table, past [`HELD_MIN`], are 48 while the table is read and 32
+/// while a closure runs: a table of 2 MB holds under 100 MB. Besides, the vectors of the
+/// lookups and the parts read, of at most 65,535 and 16,383 entries, may hold twice their
+/// entries as they grow, and a few sets of at most 65,536 glyph or lookup ids each are held
+/// while one lookup or one closure is read.
 fn held(bytes: usize) -> u64 {
     u64::try_from(bytes)
         .map_or(u64::MAX, |bytes| bytes.saturating_mul(HELD_PER_BYTE))
@@ -2276,7 +2280,7 @@ mod tests {
             assert_eq!(glyphs(&gsub.reached_at_most(&all, &set(&[1]))), [1]);
         }
         for _ in 0..27 {
-            assert_eq!(glyphs(&gsub.outputs_at_most(&all)), []);
+            assert!(glyphs(&gsub.outputs_at_most(&all)).is_empty());
         }
         println!(
             "a context of 16,000 records named 1,000 times, 139 closures: {:?}",
