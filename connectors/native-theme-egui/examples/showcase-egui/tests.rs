@@ -7993,6 +7993,79 @@ fn the_basic_text_area_is_laid_at_its_own_line() -> Result<(), String> {
     Ok(())
 }
 
+/// The Basic page's single-line fields under kde-breeze at the sizes K253 measured, 7 to 14 pt
+/// (text scales of the showcase's 10 pt body; 10.5, 11 and 13.5 pt among them), lay their text,
+/// the hint's too, at the line the `Role::Input` scope sets for a field
+/// (`style::roles::field_line`; kde-more.md K253): `input.text(NONE).line_height`, or the
+/// font's own row where that is taller, as the scope's spacing is at least none (at 13.5 pt
+/// the row is 25 where the line is 24); not the line box of `typography.line_height_multiplier`
+/// (`line_box_rows`, gone), which was 12 at 7 pt and 16 at 9 pt where the field's line is 13 and
+/// 17. Each text's place, `basic.text_inputs.<field>.text`, is that line high.
+#[test]
+fn the_basic_fields_are_laid_at_the_fields_line() -> Result<(), String> {
+    use native_theme::WidgetState as S;
+    let fields = [
+        ("placeholder", "Placeholder"),
+        ("filled", "Text"),
+        ("disabled", "Disabled"),
+        ("focused", "Focused"),
+    ];
+    let mut wrong = Vec::new();
+    for points in [7.0_f32, 8.0, 9.0, 10.0, 10.5, 11.0, 12.0, 13.5, 14.0] {
+        let harness = open_page_scaled(Page::Basic, "kde-breeze", points / 10.0);
+        let r = harness
+            .state()
+            .atlas
+            .resolved(egui::Theme::Light)
+            .ok_or("no 0.8.0 theme installed")?
+            .clone();
+        let line = r.input.text(S::NONE);
+        assert!(
+            line.stated.contains(native_theme::TextStated::LINE_HEIGHT),
+            "{points} pt: kde-breeze states a field's line"
+        );
+        let shapes = flat_shapes(&harness);
+        for (field, shown) in fields {
+            let id = format!("basic.text_inputs.{field}");
+            let at = element_rect(&harness, &id)?;
+            let galley = shapes
+                .iter()
+                .find_map(|s| match s {
+                    egui::Shape::Text(t)
+                        if t.galley.text() == shown
+                            && at.contains(t.pos + egui::vec2(1.0, 1.0)) =>
+                    {
+                        Some(t.galley.clone())
+                    }
+                    _ => None,
+                })
+                .ok_or_else(|| format!("{points} pt: no {field} text painted"))?;
+            let font = (galley.job.sections.first())
+                .map(|section| section.format.font_id.clone())
+                .ok_or_else(|| format!("{points} pt: {field}'s text has no font"))?;
+            // the row epaint lays the text in without a line of its own
+            let row = harness.ctx.fonts_mut(|f| {
+                let plain = f.layout_no_wrap(shown.to_owned(), font, egui::Color32::BLACK);
+                plain.size().y
+            });
+            let want = line.line_height.max(row);
+            let high = galley.size().y;
+            if high != want {
+                wrong.push(format!("{points} pt: {field}'s line {high}, want {want}"));
+            }
+            let place = place_of(&harness, &format!("{id}.text"));
+            if place.height() != want {
+                wrong.push(format!(
+                    "{points} pt: {field}'s text placed {} high, want {want}",
+                    place.height()
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
 /// Every element of `docs/showcase-elements.toml` the showcase places, and every instance it
 /// records, on every page under every bundled preset in both schemes, has a size of no less than
 /// zero: a negative height or width is no element's. An instance wholly outside its clip, a row

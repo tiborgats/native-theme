@@ -936,22 +936,6 @@ fn field<'a>(
         .framed(frame)
 }
 
-/// A `TextEdit` of `ui` lays each row out `row_height + extra_text_line_spacing` tall
-/// (`egui/src/widgets/text_edit/builder.rs:488-490`, `:512-514`); the connector writes the
-/// spacing only where the line box, the font's size times the installed 0.8.0 theme's line
-/// height (`native_theme_egui::line_height`), is taller than the font's own row (§6.15). Where the row is
-/// taller — a face whose row exceeds the theme's line box — the spacing is the negative
-/// difference, written per field, so each row is one line box tall, as a label's is
-/// (`demo::lined`). Without an installed 0.8.0 theme, egui's own spacing.
-fn line_box_rows(ui: &mut egui::Ui) {
-    let Some(line_height) = demo::value(ui, native_theme_egui::line_height) else {
-        return;
-    };
-    let font = egui::FontSelection::Default.resolve(ui.style());
-    let row = ui.fonts_mut(|f| f.row_height(&font));
-    ui.spacing_mut().extra_text_line_spacing = font.size * line_height - row;
-}
-
 /// `text` in rows as tall as a `TextEdit` of `ui` lays them, its font's row and the `Ui`'s
 /// `extra_text_line_spacing` (`egui/src/widgets/text_edit/builder.rs`), whatever set that.
 fn edit_rows(ui: &egui::Ui, text: &str) -> egui::RichText {
@@ -981,8 +965,8 @@ fn drawn_frame(ui: &egui::Ui, frame: Option<egui::Frame>) -> egui::Frame {
 /// Where a `TextEdit` of `ui` laid `text` out: at the start of its frame's content, on the
 /// row's centre line for a single-line field, at its top for a multi-line one
 /// (`egui/src/widgets/text_edit/builder.rs`), in the field's font, each row as tall as `text`
-/// gives it: a single-line field's one line box (`line_box_rows`, `demo::lined`), a text area's
-/// rows its own ([`edit_rows`]).
+/// gives it, the rows the `TextEdit` lays ([`edit_rows`]): a single-line field's at the field's
+/// line the `Role::Input` scope sets, a text area's at its own.
 fn field_text(
     ui: &egui::Ui,
     field: &egui::Response,
@@ -1015,13 +999,12 @@ fn text_field(
     let edit_id = ui.make_persistent_id(id);
     let mut text = None;
     let response = demo::scoped(reg, ui, Role::Input, variant, kind, |ui| {
-        line_box_rows(ui);
+        // the scope lays the field's text at the field's line (K253)
         let frame = field_frame(ui, edit_id, r, native_theme_egui::input_frame);
         let field = add(ui, edit_id, frame).accessible_name(kind);
         paint_field_edges(ui, &field, r, (Field::Input, frame.is_some()));
         let frame = drawn_frame(ui, frame);
-        let shown = demo::lined(ui, shown, egui::TextStyle::Body);
-        text = Some(field_text(ui, &field, &frame, shown, true));
+        text = Some(field_text(ui, &field, &frame, edit_rows(ui, shown), true));
         field
     });
     reg.tag(id, &response);
@@ -1040,7 +1023,7 @@ fn text_inputs(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: 
     heading(reg, ui, "basic.text_inputs.heading", "Text inputs");
     let kind = ("basic.text_inputs.placeholder", "TextEdit (hint)", normal);
     text_field(reg, ui, kind, r, "Placeholder", |ui, id, frame| {
-        let hint = demo::lined(ui, "Placeholder", egui::TextStyle::Body);
+        let hint = edit_rows(ui, "Placeholder");
         ui.add(field(&mut state.basic_hint, id, r, frame).hint_text(hint))
     });
     let kind = ("basic.text_inputs.filled", "TextEdit (single line)", normal);
