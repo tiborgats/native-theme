@@ -475,17 +475,29 @@ fn show_themed<R>(
                 } else {
                     laid.left + laid.span(column.width) + 0.5 * column.width
                 };
-                if r.preset == Preset::KdeBreeze && !laid.widths.is_empty() && bottom > laid.top {
+                // from left to right egui_extras draws a last resizable column's resize line at
+                // the far edge in its place, as it draws one between two columns in place of the
+                // column line; from right to left the table's own handle stands on it
+                let far_line = r.preset == Preset::KdeBreeze
+                    && !laid.widths.is_empty()
+                    && bottom > laid.top
+                    && (rtl || !sizes.last_resizes(laid.widths.len()));
+                if far_line {
                     ui.painter().with_clip_rect(laid.clip).line_segment(
                         [egui::pos2(far, laid.top), egui::pos2(far, bottom)],
                         look.column,
                     );
                 }
                 // with `TableBuilder::edge_margin` off the edge cells' margins stick out of it
-                let left = laid.left.max(inside.left());
+                let first = if far_line {
+                    far
+                } else {
+                    laid.left.max(inside.left())
+                };
                 let mut waits = sizes.read(&laid, (inside.width(), column.width));
                 if rtl {
-                    waits |= resize::handles(ui, id, &mut sizes, &laid, (left, column), rows);
+                    let lines = (first, far_line, column);
+                    waits |= resize::handles(ui, id, &mut sizes, &laid, lines, rows);
                 }
                 if waits {
                     ctx.request_repaint();

@@ -1895,9 +1895,8 @@ fn resize_line(theme: &NtTheme, crosses: bool) -> TestResult {
     let header = std::cell::Cell::new(egui::Rect::NOTHING);
     let draw = |input: egui::RawInput| {
         pass(&ctx, input, |ui| {
-            Table::new(ui).show(|builder, look| {
+            Table::new(ui).resizable(true).show(|builder, look| {
                 builder
-                    .resizable(true)
                     .column(Column::initial(80.0))
                     .column(Column::initial(80.0))
                     .header(look.header_height(), |mut row| {
@@ -1937,10 +1936,15 @@ fn resize_line(theme: &NtTheme, crosses: bool) -> TestResult {
             _ => None,
         })
         .filter(|[top, bottom]| bottom.y - top.y > 10.0 && bottom.y > edge.get().y)
-        // the held line, not the grid's at the last column's far edge
-        .filter(|[top, _]| (top.x - line.x).abs() < 2.0)
         .collect();
-    assert!(!lines.is_empty(), "no resize line");
+    assert!(
+        lines.iter().any(|[top, _]| (top.x - line.x).abs() < 2.0),
+        "no resize line"
+    );
+    // the last column's own resize line at the far edge, and no grid line beside it
+    let far = lines.iter().map(|[top, _]| top.x).fold(f32::MIN, f32::max);
+    let at_far = lines.iter().filter(|[top, _]| far - top.x < 2.0).count();
+    assert_eq!(at_far, 1, "{lines:?}");
     let header = header.get();
     for [top, _] in lines {
         if crosses {
@@ -2417,28 +2421,41 @@ fn from_right_to_left_a_resting_handle_draws_no_second_line() -> TestResult {
     let column = tables::Column::initial(60.0).resizable(true);
     let table = Mirrored::themed(&theme, Direction::Rtl, [column, column], None);
     let (titles, _) = table.pass(idle());
-    let line = first_handle(titles);
-    let lines = |out: &egui::FullOutput| {
-        flat(&out.shapes)
-            .into_iter()
-            .filter_map(|shape| match shape {
-                egui::Shape::LineSegment { points, stroke }
-                    if points[0].x == points[1].x && (points[0].x - line.x).abs() < 1.0 =>
-                {
-                    Some(stroke.color)
-                }
-                _ => None,
-            })
-            .collect::<Vec<_>>()
-    };
-    let (_, out) = table.pass(idle());
-    assert_eq!(lines(&out), [grid], "at rest, the column line alone");
-    let _ = table.pass(moved(line));
-    let _ = table.pass(pointer(line, true));
-    let (_, out) = table.pass(idle());
-    let held = lines(&out);
-    let _ = table.pass(pointer(line, false));
-    assert!(held.len() == 2 && held.contains(&grid), "{held:?}");
+    // between the two, and at the far edge, the second's left (kde-more.md K256)
+    let edge = egui::pos2(titles[1].left(), titles[1].center().y);
+    for line in [first_handle(titles), edge] {
+        let lines = |out: &egui::FullOutput| {
+            flat(&out.shapes)
+                .into_iter()
+                .filter_map(|shape| match shape {
+                    egui::Shape::LineSegment { points, stroke }
+                        if points[0].x == points[1].x && (points[0].x - line.x).abs() < 1.0 =>
+                    {
+                        Some(stroke.color)
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let (_, out) = table.pass(idle());
+        assert_eq!(
+            lines(&out),
+            [grid],
+            "{line:?} at rest, the column line alone"
+        );
+        let _ = table.pass(moved(line));
+        let _ = table.pass(pointer(line, true));
+        let (_, out) = table.pass(idle());
+        let held = lines(&out);
+        let _ = table.pass(pointer(line, false));
+        for _ in 0..2 {
+            let _ = table.pass(idle());
+        }
+        assert!(
+            held.len() == 2 && held.contains(&grid),
+            "{line:?}: {held:?}"
+        );
+    }
     Ok(())
 }
 

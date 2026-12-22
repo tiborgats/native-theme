@@ -427,6 +427,20 @@ impl Sizes {
         self.turned
     }
 
+    /// Whether the last of the `count` columns laid from left to right is resizable, so that
+    /// egui_extras draws its resize line at the table's far edge (`Table::body`, `line_x`): as
+    /// the application gave it, the last one taking the remainder not ([`resizes`]); where the
+    /// columns were not given through `Look::columns`, as the table says
+    /// ([`super::Table::resizable`]).
+    pub(super) fn last_resizes(&self, count: usize) -> bool {
+        if self.given.len() != count {
+            return self.resizable;
+        }
+        let last = count.checked_sub(1);
+        last.and_then(|j| self.given.get(j).map(|given| resizes(given, j, count)))
+            .unwrap_or(false)
+    }
+
     /// Sets whether a column that does not say is resizable ([`super::Table::resizable`]).
     pub(super) fn resizable(&mut self, resizable: bool) {
         self.resizable = resizable;
@@ -590,18 +604,19 @@ impl Sizes {
 /// Senses and draws the handles of the table `id` in its `ui` (the splitter's strokes in it), at
 /// each resizable column's left edge as egui_extras `laid` the body: between two columns in the
 /// middle of the gap between them, which the `column` line is as wide as, the first laid
-/// column's at the table's `left` edge, each across `rows` (the header's top to the body's
-/// bottom, or the view's), grown by egui's `resize_grab_radius_side`; a hovered or held one in
-/// egui_extras' cursor (`CursorIcon::ResizeColumn`) and drawn by egui's `Ui::resize_line_stroke`
-/// from the table's resize stroke, as egui_extras draws its own, but at rest in a gap where that
-/// stroke is the column line egui_extras draws there already; a double-clicked one sizes its
-/// column by its contents. Whether a column waits for the next pass.
+/// column's at `first`, the table's left edge, where the grid has a line of its own or not
+/// (`far`), each across `rows` (the header's top to the body's bottom, or the view's), grown by
+/// egui's `resize_grab_radius_side`; a hovered or held one in egui_extras' cursor
+/// (`CursorIcon::ResizeColumn`) and drawn by egui's `Ui::resize_line_stroke` from the table's
+/// resize stroke, as egui_extras draws its own, but at rest where that stroke is the column line
+/// drawn there already; a double-clicked one sizes its column by its contents. Whether a column
+/// waits for the next pass.
 pub(super) fn handles(
     ui: &egui::Ui,
     id: egui::Id,
     sizes: &mut Sizes,
     laid: &Laid,
-    (left, column): (f32, egui::Stroke),
+    (first, far, column): (f32, bool, egui::Stroke),
     rows: egui::Rangef,
 ) -> bool {
     let gap = column.width;
@@ -622,7 +637,7 @@ pub(super) fn handles(
         if let Some((j, given)) = given
             && resizes(given, j, count)
         {
-            let line = if k == 0 { left } else { start - 0.5 * gap };
+            let line = if k == 0 { first } else { start - 0.5 * gap };
             let rect = egui::Rect::from_x_y_ranges(line..=line, rows).expand(grab);
             let response = ui.interact(rect, handle_id(id, j), egui::Sense::click_and_drag());
             let measured = sizes.used.get(j).copied().flatten().is_some();
@@ -641,8 +656,9 @@ pub(super) fn handles(
             let stroke = ui.resize_line_stroke(response.id, state, idle);
             // egui_extras draws a column line in every gap between two columns that are not
             // resizable to it (`StripLayout::add`), where the resize line takes its place from
-            // left to right: at rest that line is the handle's where they are alike
-            let drawn = k > 0 && stroke == idle && idle == column;
+            // left to right, and the table one at the far edge where the grid has one there: at
+            // rest that line is the handle's where they are alike
+            let drawn = (k > 0 || far) && stroke == idle && idle == column;
             if !stroke.is_empty() && !drawn {
                 let ends = [egui::pos2(line, rows.min), egui::pos2(line, rows.max)];
                 ui.painter().line_segment(ends, stroke);
