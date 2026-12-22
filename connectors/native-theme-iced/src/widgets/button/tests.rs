@@ -1652,3 +1652,87 @@ fn every_preset_maps_a_push_button_margin_as_the_kinds_buttons() -> TestResult {
     }
     Ok(())
 }
+
+/// Every preset, light and dark: a [`Button`] of each kind pads its content
+/// by [`button_kind_padding`], and its least size less that padding is
+/// [`button_kind_content_min_size`], so iced's own `button` in the kind's
+/// style function, padded so round a label at least that large, is its
+/// size. A theme stating each body a padding and a least size of its own
+/// gives each kind its own body's: the plain body 2 and 60 x 20, the
+/// primary 3 and 70 x 24, the destructive 4 and 80 x 28, the default
+/// button 5 and 90 x 32, the link 6 and 100 x 36, each padding inside
+/// kde-breeze's 1 px line.
+#[test]
+fn each_kind_pads_and_floors_its_content_as_its_body() -> TestResult {
+    let mut wrong = Vec::new();
+    let mut check = |what: &str, r: &ResolvedTheme| -> TestResult {
+        for kind in KINDS {
+            let ours: Ours = Button::new(r, kind, iced_widget::text("A"))?;
+            let padding = button_kind_padding(r, kind);
+            let floor = ours
+                .min
+                .iter()
+                .zip([padding.x(), padding.y()])
+                .map(|(min, pad)| min.map(|min| (min - pad).max(0.0)))
+                .collect::<Vec<_>>();
+            if padding != ours.padding || floor != button_kind_content_min_size(r, kind) {
+                wrong.push(format!(
+                    "{what}, {kind:?}: {padding:?} and {:?}, the button's {:?} and {floor:?}",
+                    button_kind_content_min_size(r, kind),
+                    ours.padding
+                ));
+            }
+        }
+        Ok(())
+    };
+    for &preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(preset).resolve(&ctx);
+            check(&format!("{preset:?}"), &r)?;
+        }
+    }
+    let body = |pad: f32, width: f32, height: f32| {
+        format!(
+            "body.padding = {{ top = {pad}, right = {pad}, bottom = {pad}, left = {pad} }}\n\
+             body.min_size = [{width}, {height}]\n"
+        )
+    };
+    let patch = native_theme::ThemePatch::from_toml(&format!(
+        "[[widgets.button.rules]]\n{}\n\
+         [[widgets.button.rules]]\nvariant = \"primary\"\n{}\n\
+         [[widgets.button.rules]]\nvariant = \"destructive\"\n{}\n\
+         [[widgets.button.rules]]\nstates = [\"default\"]\n{}\n\
+         [[widgets.button.rules]]\nvariant = \"link\"\n{}\n",
+        body(2.0, 60.0, 20.0),
+        body(3.0, 70.0, 24.0),
+        body(4.0, 80.0, 28.0),
+        body(5.0, 90.0, 32.0),
+        body(6.0, 100.0, 36.0),
+    ))?;
+    let patched = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    check("patched", &patched)?;
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    for (kind, (pad, width, height)) in [
+        (ButtonKind::Plain, (2.0, 60.0, 20.0)),
+        (ButtonKind::Success, (2.0, 60.0, 20.0)),
+        (ButtonKind::Primary, (3.0, 70.0, 24.0)),
+        (ButtonKind::Danger, (4.0, 80.0, 28.0)),
+        (ButtonKind::Default, (5.0, 90.0, 32.0)),
+        (ButtonKind::Link, (6.0, 100.0, 36.0)),
+    ] {
+        let padding = Padding::new(pad + 1.0);
+        assert_eq!(
+            button_kind_padding(&patched, kind),
+            padding,
+            "patched, {kind:?}"
+        );
+        assert_eq!(
+            button_kind_content_min_size(&patched, kind),
+            [Some(width - padding.x()), Some(height - padding.y())],
+            "patched, {kind:?}"
+        );
+    }
+    Ok(())
+}

@@ -476,7 +476,11 @@ let controls: Column<'_, Message> = column![
   box at least 84 wide round a frame of 82), so a dialog's footer padding
   and button gap reach the boxes (K261); `widgets::button_margin` lays an
   application's own iced `button` in a kind's margin alike (a primary button's
-  `button.body(NONE; variant=Primary).margin`). A tool button pads its
+  `button.body(NONE; variant=Primary).margin`). Each kind pads its content
+  by its own body at rest and keeps it at least that body's `min_size`;
+  `widgets::button_kind_padding` and `widgets::button_kind_content_min_size`
+  give an application's own iced `button` the same padding and floor, and
+  `widgets::button_kind_body` the body and home they read. A tool button pads its
   content by `toolbar.button(NONE).padding` inside its line and draws its
   box inside `toolbar.button(NONE).margin`, which takes the pointer, as
   Breeze's 34 x 34 tool button draws a 32 x 32 frame (K149), so a

@@ -104,6 +104,8 @@ enum Source {
 
 /// The homes of what a kind's look reads.
 struct Homes {
+    /// The body at rest.
+    body: &'static str,
     shadows: &'static str,
     focus_color: &'static str,
     focus_width: &'static str,
@@ -171,6 +173,15 @@ impl ButtonKind {
             ),
         };
         Homes {
+            body: match self {
+                Self::Plain | Self::Success | Self::Warning => "button.body(NONE)",
+                Self::Primary => "button.body(NONE; variant=Primary)",
+                Self::Default => "button.body(DEFAULT)",
+                Self::Flat => "button.body(NONE; variant=Flat)",
+                Self::Danger => "button.body(NONE; variant=Destructive)",
+                Self::Link => "button.body(NONE; variant=Link)",
+                Self::Toolbar => "toolbar.button(NONE)",
+            },
             shadows,
             focus_color,
             focus_width,
@@ -357,7 +368,7 @@ pub fn tool_button_margin(r: &ResolvedTheme) -> Mapped<Padding> {
 /// The room round a `kind` button's frame inside its box, the margin a
 /// [`Button`] of that kind lays its frame in, and the room round a push
 /// button an application draws with iced's own `button`
-/// ([`crate::button_padding`]) in that kind's style function, for the
+/// ([`button_kind_padding`]) in that kind's style function, for the
 /// `container` it lays the button in, so the two stand in one row: the
 /// kind's body at rest's margin (`button.body(NONE).margin` for
 /// [`ButtonKind::Plain`], `button.body(NONE; variant=Primary).margin` for
@@ -380,6 +391,62 @@ pub fn button_margin(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<Padding> {
             kind.homes().margin,
         ),
     }
+}
+
+/// The body at rest a `kind` [`Button`] reads its padding, least size and
+/// margin from, and its home: `button.body(NONE)` for
+/// [`ButtonKind::Plain`], [`ButtonKind::Success`] and
+/// [`ButtonKind::Warning`], `button.body(DEFAULT)` for
+/// [`ButtonKind::Default`], the variant's body for another of
+/// `button.body` (`button.body(NONE; variant=Primary)`, ...),
+/// `toolbar.button(NONE)` for [`ButtonKind::Toolbar`].
+#[must_use]
+pub fn button_kind_body(r: &ResolvedTheme, kind: ButtonKind) -> (&'static str, PartStyle) {
+    (
+        kind.homes().body,
+        kind.source().body(r, WidgetState::NONE, WidgetState::NONE),
+    )
+}
+
+/// The padding a `kind` [`Button`] lays round its content, and the padding
+/// of a push button an application draws with iced's own `button` in that
+/// kind's style function, so the two are one size: inside the line of the
+/// kind's body at rest ([`button_kind_body`]), each side it states plus its
+/// stroke's width ([`crate::button_padding`]'s for a plain button,
+/// [`tool_button_padding`] for a toolbar's); a flat or link button's each
+/// stated side plus the resting framed stroke's width, its own line where
+/// it draws one at rest, else `button.body(NONE)`'s, as a flat look never
+/// changes the size; iced's button padding on a side the body leaves
+/// unstated.
+#[must_use]
+pub fn button_kind_padding(r: &ResolvedTheme, kind: ButtonKind) -> Padding {
+    let (_, rest) = button_kind_body(r, kind);
+    match kind {
+        ButtonKind::Flat | ButtonKind::Link => crate::mapping::padding_framed(
+            &rest,
+            &r.button.body(WidgetState::NONE),
+            iced_widget::button::DEFAULT_PADDING,
+        ),
+        _ => crate::mapping::padding_inside(&rest, iced_widget::button::DEFAULT_PADDING),
+    }
+}
+
+/// The smallest content box of a `kind` [`Button`] that shows text, and
+/// the floor for [`crate::at_least`] round the label of a push button an
+/// application draws with iced's own `button` in that kind's style
+/// function, padded by [`button_kind_padding`]: the kind's body at rest's
+/// `min_size` ([`button_kind_body`]) less that padding, no less than 0, on
+/// each axis it states one; `None` on an axis it leaves unstated. The height
+/// alone holds for a button that shows its icon alone.
+#[must_use]
+pub fn button_kind_content_min_size(r: &ResolvedTheme, kind: ButtonKind) -> [Option<f32>; 2] {
+    let (_, rest) = button_kind_body(r, kind);
+    let [width, height] = rest.min_size;
+    let p = button_kind_padding(r, kind);
+    [
+        width.map(|w| (w - p.left - p.right).max(0.0)),
+        height.map(|h| (h - p.top - p.bottom).max(0.0)),
+    ]
 }
 
 /// A tool button's margin, `toolbar.button(NONE).margin`: the room round
@@ -714,10 +781,10 @@ where
 /// Its icon, before the label `button.icon_text_gap` from it, is drawn in
 /// the state's colour and opacity ([`Icon`]), as large as `button.icon`
 /// (`toolbar.button_icon`) states, else at the handle's own size. Its
-/// padding is [`crate::button_padding`] (a flat or toolbar button's own
+/// padding is its kind's body's at rest ([`button_kind_padding`]: the
 /// part's stated sides, iced's button padding where it states none), and
 /// the content is at least as large as the part's `min_size` leaves inside
-/// it ([`crate::button_content_min_size`]). A toolbar button that shows its
+/// it ([`button_kind_content_min_size`]). A toolbar button that shows its
 /// label alone keeps `toolbar.button_label_spaces` advances of its font's
 /// space beside it, its label's text as wide as Qt's natural width where
 /// the label is a [`super::TextLine`] or iced's `text` (K258, K257).
@@ -844,18 +911,8 @@ where
                 boxed(crate::styles::button_link(r))?,
             ),
         };
-        let rest = kind.source().body(r, WidgetState::NONE, WidgetState::NONE);
-        let padding = match kind {
-            ButtonKind::Flat => crate::mapping::padding_framed(
-                &rest,
-                &r.button.body(WidgetState::NONE),
-                iced_widget::button::DEFAULT_PADDING,
-            ),
-            ButtonKind::Toolbar => {
-                crate::mapping::padding_inside(&rest, iced_widget::button::DEFAULT_PADDING)
-            }
-            _ => crate::button_padding(r)?,
-        };
+        let (_, rest) = button_kind_body(r, kind);
+        let padding = button_kind_padding(r, kind);
         let margin = button_margin(r, kind)?;
         // Breeze's tool button takes its text's own height, its push button,
         // a flat one too, the even box (`Style::pushButtonSizeFromContents`).
