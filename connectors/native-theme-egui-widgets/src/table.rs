@@ -90,8 +90,10 @@ impl<'a> Table<'a> {
     /// scrolling reaches every column: in the table's first pass the area is scrolled to the
     /// table's right edge, as Qt's view starts at its right edge (kde-more.md K246), and after
     /// it kept as far from that edge as it was, in every pass, where a column is resized or the
-    /// view changes; without it such a table overflows the view at the left, which a scroll area
-    /// cannot reach. Taken only where the table stands in a `ScrollArea`. Unset, `false`.
+    /// view changes, as far as the area can scroll: where it stands at its start, the table's
+    /// right edge moves in its place, and no room opens before the table. Without it such a
+    /// table overflows the view at the left, which a scroll area cannot reach. Taken only where
+    /// the table stands in a `ScrollArea`. Unset, `false`.
     ///
     /// The table scrolls the area by `Ui::scroll_with_delta`, at once, and egui keeps one such
     /// scroll a pass, which the first scroll area that scrolls across and ends after the table in
@@ -361,6 +363,8 @@ fn show_themed<R>(
         .data(|d| d.get_temp::<Option<egui::Rect>>(id.with("header")))
         .flatten();
     let table_before = ctx.data(|d| d.get_temp::<egui::Rect>(id.with("table")));
+    // how far the frame's inside stands right of its outer edge
+    let inset = frame.total_margin().left;
     let slot = layers::Slot::take(ui);
     let ground = ui.painter().add(egui::Shape::Noop);
     let shown = frame.show(ui, |ui| {
@@ -446,8 +450,11 @@ fn show_themed<R>(
         // right. In a scroll area that scrolls across it overflows at the right, where scrolling
         // reaches it, laid from the room's left: in a pass its overflow changes in, as much
         // further left as it grew by, and as long as the area has not made the scroll the table
-        // asked for it, so that its right edge holds in every pass; in its first pass from the
-        // room's left, the area scrolled to its right edge after
+        // asked for it, so that its right edge holds in every pass; but no further right than
+        // the room its columns leave in the view or the area can still scroll left by, its
+        // offset, so that no room opens before it where the area stands at its start: its right
+        // edge moves left in place of the area, which is asked that much less; in its first pass
+        // from the room's left, the area scrolled to its right edge after
         // ([`Table::in_horizontal_scroll_area`])
         let rest_id = keep.with("rest");
         let kept_rest = ctx
@@ -459,23 +466,32 @@ fn show_themed<R>(
             .data(|d| d.get_temp::<Scrolled>(across_id))
             .filter(|_| across && !turned);
         let unmade = scrolled.and_then(|scrolled| scrolled.unmade(seen));
-        let rest = grown
+        // the area's offset, at least: how far the view's left edge stands right of the frame's
+        // outer one, which the area's content begins at or right of
+        let reach = seen + inset;
+        // where the columns are laid from the room's left, and how much less far right than
+        // their right edge would hold at
+        let laid_at = grown
             .and_then(|grown| match kept_rest {
                 Some((rest, view)) if across => {
-                    let mut rest = rest.max(0.0) + room.width() - view - grown;
+                    let free = rest + room.width() - view - grown;
+                    let mut held = rest.max(0.0) + room.width() - view - grown;
                     if let Some(unmade) = unmade {
-                        rest -= unmade;
+                        held -= unmade;
                     }
-                    Some(rest)
+                    let shift = held.min(free.max(reach));
+                    Some((shift, held - shift))
                 }
-                Some((rest, view)) => Some(rest + room.width() - view - grown),
+                Some((rest, view)) => Some((rest + room.width() - view - grown, 0.0)),
                 None if across => None,
-                None => Some(-grown),
+                None => Some((-grown, 0.0)),
             })
-            .filter(|rest| rest.is_finite() && *rest < room.width());
+            .filter(|(rest, cut)| rest.is_finite() && cut.is_finite() && *rest < room.width());
         let mut inside = room;
-        if let Some(rest) = rest {
+        let mut cut = 0.0;
+        if let Some((rest, short)) = laid_at {
             inside.min.x += rest;
+            cut = short;
         }
         let look = Look {
             measure: ui.painter().clone(),
@@ -641,12 +657,13 @@ fn show_themed<R>(
             // in a scroll area that scrolls across the table overflows at the right: the area
             // is scrolled by as much as the overflow grew, as much as the columns were laid
             // further left for it, so that it stays as far from the table's right edge as it
-            // was; in the first pass, where no overflow was kept, to the table's right edge
+            // was, less to the left by what they were laid short of that; in the first pass,
+            // where no overflow was kept, to the table's right edge
             if rtl && across && free.is_finite() {
                 let over = (-free).max(0.0);
                 let next = match scrolled {
                     Some(was) => {
-                        let asked = over - was.over;
+                        let asked = over - was.over + cut;
                         if asked != 0.0 {
                             scroll_across(ui, asked);
                         }

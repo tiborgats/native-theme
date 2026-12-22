@@ -233,7 +233,9 @@ the view the focus, unless `.focused(..)` leaves that to the application:
   overflows at the right, where scrolling reaches every column, and the area
   is kept as far from the table's right edge as it was, starting at it, as
   Qt's view scrolls from its right edge (K246), the edge held in every pass
-  while a column is resized or the view changes; its titles are cut there by
+  while a column is resized or the view changes, as far as the area can
+  scroll: scrolled to its start, the table's right edge moves in its place and
+  no room opens before the table; its titles are cut there by
   their cells and the area, not by the frame. The option is taken only inside
   a `ScrollArea`, and egui keeps one scroll a pass, which another area that
   scrolls across and ends first takes (the method's documentation says

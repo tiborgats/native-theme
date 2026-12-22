@@ -2687,6 +2687,60 @@ fn from_right_to_left_a_scrolled_table_keeps_its_right_edge_in_every_pass() {
     );
 }
 
+/// From right to left a table wider than the view of the horizontal `ScrollArea` it stands in,
+/// scrolled to the area's start, where its last column stands at the view's left edge, keeps
+/// that column there in every pass while a column of it is dragged narrower and while the view
+/// widens: the area can scroll no further left, so its right edge moves left in place of the
+/// table, and no room opens before it (review G must-fix 1).
+#[test]
+fn from_right_to_left_a_table_scrolled_to_its_start_keeps_its_last_column_in_view() {
+    use native_theme_egui::native_theme::Direction;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(Direction::Rtl)));
+    let across = Setup {
+        across: true,
+        ..Setup::default()
+    };
+    let held = [tables::Column::initial(150.0).resizable(true); 2];
+    let lay = |offset: Option<f32>, width: f32, input| {
+        scrolled_in(&ctx, held, across, (offset, width), input)
+    };
+    // the last column's cell from the view's left edge
+    let left = |laid: &InView| laid.cells[1].left() - laid.view.left();
+    for _ in 0..6 {
+        let _ = lay(None, 200.0, idle());
+    }
+    let _ = lay(Some(0.0), 200.0, idle());
+    let mut laid = lay(None, 200.0, idle());
+    for _ in 0..3 {
+        laid = lay(None, 200.0, idle());
+    }
+    let start = left(&laid);
+    let mut lefts = Vec::new();
+    let line = first_handle(laid.titles);
+    lefts.push(left(&lay(None, 200.0, moved(line))));
+    lefts.push(left(&lay(None, 200.0, pointer(line, true))));
+    for step in [1.0, 2.0, 3.0] {
+        let to = line + egui::vec2(5.0 * step, 0.0);
+        lefts.push(left(&lay(None, 200.0, moved(to))));
+    }
+    lefts.push(left(&lay(None, 200.0, idle())));
+    lefts.push(left(&lay(
+        None,
+        200.0,
+        pointer(line + egui::vec2(15.0, 0.0), false),
+    )));
+    for width in [210.0, 210.0, 230.0, 230.0, 230.0] {
+        lefts.push(left(&lay(None, width, idle())));
+    }
+    let [one, _] = lay(None, 230.0, idle()).titles;
+    assert_eq!(one.width(), laid.titles[0].width() - 15.0, "narrowed");
+    assert!(
+        lefts.iter().all(|at| (at - start).abs() < 1e-3),
+        "{lefts:?}, {start}"
+    );
+}
+
 /// The texts drawn in `out`, each with its visual rectangle and the clip it is drawn in.
 fn texts_drawn(out: &egui::FullOutput) -> Vec<(String, egui::Rect, egui::Rect)> {
     let mut texts = Vec::new();
