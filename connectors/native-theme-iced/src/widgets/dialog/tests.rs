@@ -594,8 +594,9 @@ fn the_widest_part_sets_the_width() -> TestResult {
     Ok(())
 }
 
-/// kde-breeze's header 8, 8, 9, 8 and footer 8 stand apart from the
-/// content's 8, whose lower one a footer takes away; where the theme states
+/// kde-breeze's header 8, 8, 9, 8 (from the panel's outer edge, K255) and
+/// footer 8 stand apart from the content's 8, whose lower one a footer
+/// takes away; where the theme states
 /// only one of the two, the panel's 8 goes round everything.
 #[test]
 fn dialog_three_paddings() -> TestResult {
@@ -609,7 +610,7 @@ fn dialog_three_paddings() -> TestResult {
         assert_eq!(field.x - at.x, 9.0);
         assert_about(ok.y - inner.y - inner.height, 8.0);
         assert_about(at.y + at.height - ok.y - ok.height, 9.0);
-        head - 9.0 - 9.0
+        head - 8.0 - 9.0
     };
     assert!(close >= line, "the header holds the title's line: {close}");
 
@@ -783,6 +784,41 @@ fn tab_stays_on_the_only_control() -> TestResult {
     Ok(())
 }
 
+/// K255: Kirigami's header counts its padding from the panel's outer edge,
+/// the panel's line inside it: kde-breeze's close button, a tool button
+/// 34 x 34 with its margin, stands 8 below the panel's outer top and 8 in
+/// from its outer right edge, and the header is 8 + 34 + 9 = 51 high, the
+/// content's own 8 under it; with no close button, the title's line 25 high,
+/// the header is 42; left to right and right to left.
+#[test]
+fn the_header_is_kirigamis_with_and_without_its_close_button() -> TestResult {
+    for rtl in [false, true] {
+        let mut r = kde();
+        if rtl {
+            r.context.direction = Direction::Rtl;
+        }
+        let mut stage = Stage::settled(App::new(r.clone(), Content::Form))?;
+        let (at, field) = (panel(&mut stage)?, stage.bounds("field")?);
+        let close = *stage.reach()?.focusables.last().ok_or("no close button")?;
+        assert_eq!((close.width, close.height), (34.0, 34.0), "rtl {rtl}");
+        assert_eq!(close.y - at.y, 8.0, "rtl {rtl}");
+        let side = if rtl {
+            close.x - at.x
+        } else {
+            at.x + at.width - close.x - close.width
+        };
+        assert_eq!(side, 8.0, "rtl {rtl}");
+        assert_eq!(field.y - at.y, 51.0 + 8.0, "rtl {rtl}");
+
+        r.dialog.close_button = Some(false);
+        assert_eq!(crate::stated_line(&r.dialog.title), Some(25.0));
+        let mut stage = Stage::settled(App::new(r, Content::Form))?;
+        let (at, field) = (panel(&mut stage)?, stage.bounds("field")?);
+        assert_eq!(field.y - at.y, 42.0 + 8.0, "rtl {rtl}");
+    }
+    Ok(())
+}
+
 /// The close button under the pointer changes itself alone: nothing of the
 /// header or the panel moves.
 #[test]
@@ -790,7 +826,7 @@ fn close_button_hover_keeps_the_header() -> TestResult {
     let mut stage = Stage::settled(App::new(kde(), Content::Box(200.0, 40.0)))?;
     let (at, reach) = (panel(&mut stage)?, stage.reach()?);
     let button = *reach.focusables.last().ok_or("no close button")?;
-    assert_eq!(at.x + at.width - button.x - button.width, 9.0);
+    assert_eq!(at.x + at.width - button.x - button.width, 8.0);
     assert!(button.width < 40.0, "a tool button: {button:?}");
     let rest = stage.shot.clone();
     let on = button.center();

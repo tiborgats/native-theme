@@ -1,5 +1,6 @@
 //! [`Dialog`]: a dialog over the window it belongs to, in the theme's look,
-//! place and motion (spec I15, kde-more.md K62, K63, K65, K136, K142, K189).
+//! place and motion (spec I15, kde-more.md K62, K63, K65, K136, K142, K189,
+//! K255).
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -66,8 +67,11 @@ struct Paddings {
     /// The panel's own with its line, and the line.
     panel: Padding,
     line: f32,
-    /// The header's and the footer's, each with the panel's line, where the
-    /// theme states both.
+    /// The header's and the footer's, where the theme states both: the
+    /// header's from the panel's outer edge, its line inside it, as
+    /// Kirigami lays its header (kde-more.md K255: the close button's box 8
+    /// from the outer top and right, the header 8 + 34 + 9 = 51 high); the
+    /// footer's with the panel's line.
     ends: Option<(Padding, Padding)>,
     /// The room between two of the three where one padding goes round all,
     /// and between the title and the close button.
@@ -79,17 +83,17 @@ impl Paddings {
         let d = &r.dialog;
         let line = line_width(&d.panel);
         let rtl = r.context.direction == Direction::Rtl;
-        let inside = |own: &Edges, top: f32, bottom: f32| {
+        let inside = |own: &Edges, sides: f32, bottom: f32| {
             let (left, right) = if rtl {
                 (own.right, own.left)
             } else {
                 (own.left, own.right)
             };
             Padding {
-                top: own.top + top,
-                right: right + line,
+                top: own.top,
+                right: right + sides,
                 bottom: own.bottom + bottom,
-                left: left + line,
+                left: left + sides,
             }
         };
         Self {
@@ -97,7 +101,7 @@ impl Paddings {
             line,
             ends: (d.header_padding.as_ref())
                 .zip(d.footer_padding.as_ref())
-                .map(|(header, footer)| (inside(header, line, 0.0), inside(footer, 0.0, line))),
+                .map(|(header, footer)| (inside(header, 0.0, 0.0), inside(footer, line, line))),
             gap: r.layout.widget_gap.unwrap_or_default(),
         }
     }
