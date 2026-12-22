@@ -1346,23 +1346,24 @@ where
                     shell.request_redraw();
                 }
             }
-            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
-                if let Some(spots) = &spots =>
-            {
-                let (chosen, held) = {
-                    let record = spots.borrow();
-                    let held = state.pressed && record.down && Some(record.press) == state.press;
-                    (record.release == Some(depth), held)
-                };
-                state.pressed = false;
-                let acts = over && enabled && (chosen || held);
-                if acts && let Some(message) = on_press {
-                    shell.publish(message.clone());
-                    spots.borrow_mut().acted = true;
-                }
-                if held || acts {
-                    shell.capture_event();
-                    shell.request_redraw();
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) if spots.is_some() => {
+                if let Some(spots) = &spots {
+                    let (chosen, held) = {
+                        let record = spots.borrow();
+                        let held =
+                            state.pressed && record.down && Some(record.press) == state.press;
+                        (record.release == Some(depth), held)
+                    };
+                    state.pressed = false;
+                    let acts = over && enabled && (chosen || held);
+                    if acts && let Some(message) = on_press {
+                        shell.publish(message.clone());
+                        spots.borrow_mut().acted = true;
+                    }
+                    if held || acts {
+                        shell.capture_event();
+                        shell.request_redraw();
+                    }
                 }
             }
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))

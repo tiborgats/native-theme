@@ -1333,7 +1333,7 @@ where
         let paint = |renderer: &mut Renderer| {
             for (((bar, bar_look), at), fades) in [bars.vertical, bars.horizontal]
                 .into_iter()
-                .zip(&look.bars)
+                .zip(look.bars.iter())
                 .zip(pointer)
                 .zip(&state.fades)
             {
