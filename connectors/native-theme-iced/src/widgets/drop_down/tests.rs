@@ -1702,9 +1702,11 @@ fn the_arrow_is_drawn_in_its_column() -> TestResult {
 }
 
 /// K250: a drop-down that sizes itself to its rows is its leading line and
-/// padding, its widest text and `combo_box.text_end_room` wide (kde-breeze's
-/// 30), in both directions; where the theme states no room (Adwaita), its
-/// widest text, its padding and the arrow's column, as iced's `PickList`.
+/// padding, its widest text and `combo_box.text_end_room` wide: under
+/// kde-breeze, in both directions, the widest text and 36 (6 before it, the
+/// line 1 and the padding 5, and 30 after it); where the theme states no
+/// room (Adwaita), its widest text, its padding and the arrow's column, as
+/// iced's `PickList`.
 #[test]
 fn a_drop_down_sized_to_its_rows_ends_its_room_after_the_text() -> TestResult {
     let mut all = options(3);
@@ -1730,13 +1732,21 @@ fn a_drop_down_sized_to_its_rows_ends_its_room_after_the_text() -> TestResult {
                 Some(size) => size,
                 None => window.renderer.default_size().0,
             };
-            let want = match r.combo_box.text_end_room {
-                Some(room) => {
-                    stated += 1;
-                    leading + widest + room
-                }
-                None => widest + pad.left + pad.right + look.column(size),
-            };
+            if preset == Preset::KdeBreeze {
+                stated += 1;
+                assert_eq!(
+                    leading, 6.0,
+                    "{direction:?}: K250's leading line and padding"
+                );
+                assert_eq!(
+                    at.width,
+                    widest + 36.0,
+                    "{direction:?}: K250, widest {widest}"
+                );
+                continue;
+            }
+            assert_eq!(r.combo_box.text_end_room, None, "{preset:?}");
+            let want = widest + pad.left + pad.right + look.column(size);
             let want = look
                 .min
                 .first()
