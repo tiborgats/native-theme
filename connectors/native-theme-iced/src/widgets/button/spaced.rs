@@ -19,8 +19,9 @@ use crate::widgets::drop_down::bounding::{Advance, NaturalWidths, label_paragrap
 /// in, whatever the text, as Qt gives it where the face is read so, else
 /// the face's own, rounded to a whole pixel, halves up, where
 /// `whole_pixels` ([`crate::widgets::drop_down::bounding::space_advance`]).
-/// A label that is no [`crate::widgets::TextLine`] or iced `text`, or shows
-/// no glyph, keeps its own box.
+/// The box is no wider than its limits leave, the text no wider than the
+/// box. A label that is no [`crate::widgets::TextLine`] or iced `text`, or
+/// shows no glyph, keeps its own box.
 pub(super) struct Spaced<'a, Message, Renderer> {
     pub(super) label: Element<'a, Message, Theme, Renderer>,
     pub(super) spaces: f32,
@@ -92,7 +93,13 @@ where
             None if self.whole_pixels => width.ceil(),
             None => width,
         };
-        let size = Size::new(text + self.spaces * space, height);
+        let lengths = self.label.as_widget().size();
+        let size = limits.resolve(
+            lengths.width,
+            lengths.height,
+            Size::new(text + self.spaces * space, height),
+        );
+        let text = text.min(size.width);
         let label = layout::Node::with_children(Size::new(text, height), label.children().to_vec());
         let middle = Vector::new((size.width - text) / 2.0, 0.0);
         layout::Node::with_children(size, vec![label.translate(middle)])

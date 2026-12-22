@@ -1396,6 +1396,52 @@ fn a_text_tool_buttons_space_is_k258s_whatever_its_text() -> TestResult {
     Ok(())
 }
 
+/// A kde-breeze text-only tool button given less room than its text and
+/// spaces takes no more than the room: the label's box, the text and the
+/// spaces, is as wide as the limits leave it, the text in its middle.
+#[test]
+fn a_text_tool_button_keeps_to_its_limits() -> TestResult {
+    let r = kde();
+    let style = r.toolbar.button_label(WidgetState::NONE);
+    let button = Button::new(&r, ButtonKind::Toolbar, TextLine::new(&r, &style, "Second"))?
+        .on_press_maybe(Some(()));
+    let free = Window::new(framed(button), SIZE)?;
+    let wide = bounds(&free).ok_or("no button")?.width;
+    let room = (wide - 10.0).floor();
+    let button = Button::new(&r, ButtonKind::Toolbar, TextLine::new(&r, &style, "Second"))?
+        .on_press_maybe(Some(()));
+    let held = iced_widget::container(Element::from(button)).max_width(room);
+    let window = Window::new(iced_widget::container(held).padding(20.0).into(), SIZE)?;
+    let button = Layout::new(&window.node)
+        .children()
+        .next()
+        .and_then(|held| held.children().next())
+        .ok_or("no button")?;
+    assert_eq!(
+        button.bounds().width,
+        room,
+        "as wide as the room, not {wide}"
+    );
+    let mut label = button;
+    let mut spaced = button;
+    while let Some(child) = label.children().next() {
+        spaced = label;
+        label = child;
+    }
+    let (spaced, label) = (spaced.bounds(), label.bounds());
+    let b = button.bounds();
+    assert_eq!(
+        (spaced.x - b.x, b.x + b.width - spaced.x - spaced.width),
+        (6.0, 6.0),
+        "6 a side: {spaced:?} in {b:?}"
+    );
+    assert!(
+        (label.center_x() - spaced.center_x()).abs() < 0.01,
+        "{label:?} in the middle of {spaced:?}"
+    );
+    Ok(())
+}
+
 /// A kde-breeze tool button whose label is no text, an svg here, keeps
 /// the label's own box and draws it: the label, a leaf, is laid out and
 /// drawn where the button's content stands, 16 px square in red.
