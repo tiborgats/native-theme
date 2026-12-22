@@ -737,12 +737,21 @@ fn typing_sends_numbers_and_keeps_the_rest() -> TestResult {
 }
 
 /// Leaving the field takes what was typed as Enter does: by a press
-/// elsewhere, by an operation, by Escape, and with the window's focus.
+/// elsewhere, by an operation, and with the window's focus. Escape is not
+/// a way out: the field passes it on and keeps the focus and the text, as
+/// Qt's line edit in a spin box does (`QWidgetLineControl::processKeyEvent`
+/// ignores it, Qt 6.12.1).
 #[test]
 fn leaving_the_field_takes_the_number() -> TestResult {
     let r = kde();
+    let mut app = App::new(&r, 20, 10..=90, |field| field)?;
+    app.cleared()?;
+    app.typed("7")?;
+    let _ = app.key(Named::Escape)?;
+    assert_eq!(app.value, 20, "Escape takes nothing");
+    assert_eq!(app.shown().0, "7", "Escape keeps the text");
     type Leave = fn(&mut App<i32>) -> TestResult;
-    let ways: [(&str, Leave); 4] = [
+    let ways: [(&str, Leave); 3] = [
         ("a press elsewhere", |app| {
             let away = mouse::Cursor::Available(Point::new(150.0, 55.0));
             app.event(press(), away).map(|_| ())
@@ -751,7 +760,6 @@ fn leaving_the_field_takes_the_number() -> TestResult {
             app.window.operate(&mut focusable::unfocus::<()>());
             app.at(0, NONE).map(|_| ())
         }),
-        ("Escape", |app| app.key(Named::Escape).map(|_| ())),
         ("the window", |app| {
             app.event(Event::Window(window::Event::Unfocused), NONE)
                 .map(|_| ())
