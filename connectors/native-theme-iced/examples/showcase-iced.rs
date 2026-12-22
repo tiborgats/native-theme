@@ -7277,14 +7277,20 @@ fn chrome_tabs<'a>(
     )
 }
 
-/// The floor under a Basic push button's label on the installed 0.8.0
-/// theme, for [`at_least`]: `button.body(NONE).min_size` less the padding
-/// (`native_theme_iced::button_content_min_size`) on each axis it states a least
-/// size for; none on an axis it leaves unstated, or where the body's stroke
-/// is one iced cannot take, and the button is its padded label.
-fn button_floor(r: &native_theme::ResolvedTheme) -> iced::Size {
+/// The floor under the label of a push button of `kind` drawn with iced's
+/// own `button` on the installed 0.8.0 theme, for [`at_least`], as a
+/// `widgets::Button` of the kind keeps its content: the kind's body's
+/// `min_size` less its padding
+/// (`native_theme_iced::widgets::button_kind_content_min_size`:
+/// `button.body(NONE).min_size` for a plain button) on each axis it states
+/// a least size for; none on an axis it leaves unstated, and the button is
+/// its padded label.
+fn button_floor(
+    r: &native_theme::ResolvedTheme,
+    kind: native_theme_iced::widgets::ButtonKind,
+) -> iced::Size {
     let none = iced::Size::ZERO;
-    match native_theme_iced::button_content_min_size(r) {
+    match native_theme_iced::widgets::button_kind_content_min_size(r, kind) {
         Ok([width, height]) => {
             iced::Size::new(width.unwrap_or(none.width), height.unwrap_or(none.height))
         }
@@ -7292,14 +7298,18 @@ fn button_floor(r: &native_theme::ResolvedTheme) -> iced::Size {
     }
 }
 
-/// A push button's padding on the installed 0.8.0 theme,
-/// `native_theme_iced::button_padding`, the padding inside the
-/// border of `button.body(NONE)` (iced's `button::DEFAULT_PADDING` on a side
-/// it leaves unstated); iced's own, `button::DEFAULT_PADDING`, where the
-/// body's stroke is one iced cannot take (a stroke per side and not
-/// reduced).
-fn button_padding(r: &native_theme::ResolvedTheme) -> Padding {
-    native_theme_iced::button_padding(r).unwrap_or(button::DEFAULT_PADDING)
+/// The padding of a push button of `kind` drawn with iced's own `button` on
+/// the installed 0.8.0 theme, as a `widgets::Button` of the kind pads its
+/// content, `native_theme_iced::widgets::button_kind_padding`: the padding
+/// inside the line of the kind's body at rest (`button.body(NONE)` for a
+/// plain button; iced's `button::DEFAULT_PADDING` on a side it leaves
+/// unstated); iced's own, `button::DEFAULT_PADDING`, where the body's stroke
+/// is one iced cannot take (a stroke per side and not reduced).
+fn button_padding(
+    r: &native_theme::ResolvedTheme,
+    kind: native_theme_iced::widgets::ButtonKind,
+) -> Padding {
+    native_theme_iced::widgets::button_kind_padding(r, kind).unwrap_or(button::DEFAULT_PADDING)
 }
 
 /// `control`, a push button drawn with iced's own `button` in `kind`'s
@@ -7328,8 +7338,8 @@ fn in_button_margin<'a>(
 /// kind's padding and least size; its colours the kind's
 /// `native_theme_iced::styles` function's (`widgets::ButtonKind`).
 /// Where the connector maps no button for the theme, iced's own in that
-/// function, padded by [`button_padding`] round at least [`button_floor`],
-/// in the kind's margin ([`in_button_margin`]).
+/// function, padded by the kind's [`button_padding`] round at least its
+/// [`button_floor`], in the kind's margin ([`in_button_margin`]).
 fn themed_button<'a>(
     next: &native_theme::ResolvedTheme,
     kind: native_theme_iced::widgets::ButtonKind,
@@ -7341,7 +7351,8 @@ fn themed_button<'a>(
     match Button::new(next, kind, label()) {
         Ok(ours) => ours.checked(checked).on_press_maybe(on_press).into(),
         Err(_) => {
-            let own = button(at_least(label(), button_floor(next))).padding(button_padding(next));
+            let own = button(at_least(label(), button_floor(next, kind)))
+                .padding(button_padding(next, kind));
             let own = match kind {
                 ButtonKind::Primary => own
                     .themed_style(native_theme_iced::styles::button_primary(next), |b, s| {
@@ -13299,7 +13310,13 @@ fn inspector_theme(state: &State) -> Element<'_, Message> {
                 .map_or_else(|_| values::NOT_STATED.to_string(), px),
         ),
         ("scrollbar overlay", r.scrollbar.overlay_mode.to_string()),
-        ("button padding", sides(button_padding(r))),
+        (
+            "button padding",
+            sides(button_padding(
+                r,
+                native_theme_iced::widgets::ButtonKind::Plain,
+            )),
+        ),
         ("input padding", sides(input_padding(r))),
         ("widget_gap", layout_value(layout.widget_gap)),
         ("container_margin", layout_value(layout.container_margin)),
@@ -17314,75 +17331,44 @@ fn switch_info(state: &State) -> String {
 // Tab: Buttons
 // ---------------------------------------------------------------------------
 
-/// The minimum size a push button on the installed 0.8.0 theme is laid out
-/// at, and the homes and helpers it comes from, the Buttons page's and the
-/// Extra page's card buttons': `button.body(NONE).min_size`, each axis
-/// "unstated" where the theme states no least size on it.
-fn button_min_size_row(r: &native_theme::ResolvedTheme) -> String {
+/// The minimum size a push button of `kind` drawn with iced's own `button`
+/// on the installed 0.8.0 theme is laid out at, and the homes and helpers
+/// it comes from, the Display, Layout and Extra pages' push buttons' and a
+/// Buttons page's button the connector maps none of: the kind's body's
+/// `min_size` (`native_theme_iced::widgets::button_kind_body`:
+/// `button.body(NONE)` for a plain button), each axis "unstated" where the
+/// theme states no least size on it.
+fn button_min_size_row(
+    r: &native_theme::ResolvedTheme,
+    kind: native_theme_iced::widgets::ButtonKind,
+) -> String {
     let axis = |v: Option<f32>| v.map_or_else(|| "unstated".to_owned(), |v| format!("{v:.0}px"));
-    let [width, height] = r.button.body(WidgetState::NONE).min_size;
+    let (home, body) = native_theme_iced::widgets::button_kind_body(r, kind);
+    let [width, height] = body.min_size;
     format!(
-        "{} x {}, button.body(NONE).min_size: at_least(label, button_floor), the least \
-         size less button_padding; no floor on an unstated axis",
+        "{} x {}, {home}.min_size: at_least(label, button_floor), the least size less \
+         button_padding, the kind's; no floor on an unstated axis",
         axis(width),
         axis(height)
     )
 }
 
-/// The body at rest of a push button of `kind` on the installed 0.8.0
-/// theme `r` and its home, as the connector's `widgets::Button` of the kind
-/// reads its least size and margin: `button.body(NONE)` for a plain,
-/// success or warning button, the kind's variant or `DEFAULT` for another,
-/// `toolbar.button(NONE)` for a toolbar's; `None` for a kind the showcase
-/// does not know (`ButtonKind` is non-exhaustive).
-fn kind_body(
-    r: &native_theme::ResolvedTheme,
-    kind: native_theme_iced::widgets::ButtonKind,
-) -> Option<(&'static str, native_theme::PartStyle)> {
-    use native_theme_iced::widgets::ButtonKind;
-    let body = |query: ButtonQuery| r.button.body(query);
-    Some(match kind {
-        ButtonKind::Plain | ButtonKind::Success | ButtonKind::Warning => {
-            ("button.body(NONE)", body(ButtonQuery::default()))
-        }
-        ButtonKind::Primary => (
-            "button.body(NONE; variant=Primary)",
-            body(ButtonQuery::primary()),
-        ),
-        ButtonKind::Default => (
-            "button.body(DEFAULT)",
-            body(ButtonQuery::default().state(WidgetState::DEFAULT)),
-        ),
-        ButtonKind::Flat => ("button.body(NONE; variant=Flat)", body(ButtonQuery::flat())),
-        ButtonKind::Danger => (
-            "button.body(NONE; variant=Destructive)",
-            body(ButtonQuery::destructive()),
-        ),
-        ButtonKind::Link => ("button.body(NONE; variant=Link)", body(ButtonQuery::link())),
-        ButtonKind::Toolbar => ("toolbar.button(NONE)", r.toolbar.button(WidgetState::NONE)),
-        _ => return None,
-    })
-}
-
-/// The row of a push button of `kind` the showcase reads no body for
-/// ([`kind_body`]).
-fn unknown_kind_row(kind: native_theme_iced::widgets::ButtonKind) -> String {
-    format!("not shown: the showcase reads no body for {kind:?}")
-}
-
 /// The minimum size a push button of `kind` on the Buttons page is laid out
-/// at on the installed 0.8.0 theme, the connector's `widgets::Button`
-/// ([`themed_button`]): its frame at least the kind's body's `min_size`
-/// ([`kind_body`]), each axis "unstated" where the theme states no least
-/// size on it, inside its margin ([`button_margin_row`]).
+/// at on the installed 0.8.0 theme ([`themed_button`]): the connector's
+/// `widgets::Button`, its frame at least the kind's body's `min_size`
+/// (`native_theme_iced::widgets::button_kind_body`), each axis "unstated"
+/// where the theme states no least size on it, inside its margin
+/// ([`button_margin_row`]), where the connector maps it ([`maps_button`]);
+/// else iced's own button in its place, [`button_min_size_row`].
 fn push_button_min_size_row(
     r: &native_theme::ResolvedTheme,
     kind: native_theme_iced::widgets::ButtonKind,
 ) -> String {
+    if !maps_button(r, kind) {
+        return button_min_size_row(r, kind);
+    }
     let axis = |v: Option<f32>| v.map_or_else(|| "unstated".to_owned(), |v| format!("{v:.0}px"));
-    let Some((home, body)) = kind_body(r, kind) else {
-        return unknown_kind_row(kind);
-    };
+    let (home, body) = native_theme_iced::widgets::button_kind_body(r, kind);
     let [width, height] = body.min_size;
     format!(
         "{} x {}, {home}.min_size: widgets::Button's frame, its padded label at least that \
@@ -17393,7 +17379,8 @@ fn push_button_min_size_row(
 }
 
 /// The room round a push button's frame inside its box on the installed
-/// 0.8.0 theme, the margin of `kind`'s body at rest ([`kind_body`]:
+/// 0.8.0 theme, the margin of `kind`'s body at rest
+/// (`native_theme_iced::widgets::button_kind_body`:
 /// `button.body(NONE).margin` for a plain button), each side the theme
 /// states, top, right, bottom and left, and none on another, as `drawn`
 /// lays the frame in it (`native_theme_iced::widgets::button_margin`,
@@ -17404,9 +17391,7 @@ fn button_margin_row(
     kind: native_theme_iced::widgets::ButtonKind,
     drawn: &str,
 ) -> String {
-    let Some((home, body)) = kind_body(r, kind) else {
-        return unknown_kind_row(kind);
-    };
+    let (home, body) = native_theme_iced::widgets::button_kind_body(r, kind);
     let stated = [
         PartStated::MARGIN_TOP,
         PartStated::MARGIN_RIGHT,
@@ -20189,14 +20174,18 @@ fn tooltip_info(state: &State) -> String {
     });
     let gap_s = tooltip_gap_text(state);
     let label_s = themed_font_row("tooltip.text", &next.tooltip.text);
-    let buttons_min = button_min_size_row(next);
     use native_theme_iced::widgets::ButtonKind;
+    let buttons_min = button_min_size_row(next, ButtonKind::Plain);
+    let top_min = button_min_size_row(next, ButtonKind::Primary);
+    let right_min = button_min_size_row(next, ButtonKind::Danger);
     let buttons_margin = button_margin_row(next, ButtonKind::Plain, MARGIN_OF_ICED_BUTTON);
     let top_margin = button_margin_row(next, ButtonKind::Primary, MARGIN_OF_ICED_BUTTON);
     let right_margin = button_margin_row(next, ButtonKind::Danger, MARGIN_OF_ICED_BUTTON);
     let mut config = vec![
         ("positions", "Top / Bottom / Left / Right"),
         ("buttons' min size", buttons_min.as_str()),
+        ("Top's min size", top_min.as_str()),
+        ("Right's min size", right_min.as_str()),
         ("buttons' margin", buttons_margin.as_str()),
         ("Top's margin", top_margin.as_str()),
         ("Right's margin", right_margin.as_str()),
@@ -20698,27 +20687,27 @@ fn view_display(state: &State) -> Element<'_, Message> {
 
     // The four, one per side: the button, its side, the tip, and their probes.
     // Each button laid out as the Buttons page's push buttons, on the
-    // installed 0.8.0 theme: its label `button.label(NONE)`, at least
-    // [`button_floor`], padded by [`button_padding`], in its kind's margin
-    // ([`in_button_margin`]); their colours their `native_theme_iced::styles`
-    // functions'.
+    // installed 0.8.0 theme: its label `button.label(NONE)`, at least its
+    // kind's [`button_floor`], padded by its kind's [`button_padding`], in
+    // its kind's margin ([`in_button_margin`]); their colours their
+    // `native_theme_iced::styles` functions'.
     use native_theme_iced::widgets::ButtonKind;
     let button_label = next.button.label(WidgetState::NONE);
-    let btn_min = button_floor(next);
-    let btn_pad = button_padding(next);
+    let btn_min = |kind: ButtonKind| button_floor(next, kind);
+    let btn_pad = |kind: ButtonKind| button_padding(next, kind);
     let [top, bottom, left, right] = probes::DISPLAY_TOOLTIPS;
     let [top_tip, bottom_tip, left_tip, right_tip] = probes::DISPLAY_TIPS;
     let sides = [
         (
             button(at_least(
                 TextLine::new(next, &button_label, "Hover: Top"),
-                btn_min,
+                btn_min(ButtonKind::Primary),
             ))
             .on_press(Message::ButtonPressed)
             .themed_style(native_theme_iced::styles::button_primary(next), |b, s| {
                 b.style(s)
             })
-            .padding(btn_pad),
+            .padding(btn_pad(ButtonKind::Primary)),
             tooltip::Position::Top,
             "Tooltip on top!",
             (top, top_tip, ButtonKind::Primary),
@@ -20726,11 +20715,11 @@ fn view_display(state: &State) -> Element<'_, Message> {
         (
             button(at_least(
                 TextLine::new(next, &button_label, "Hover: Bottom"),
-                btn_min,
+                btn_min(ButtonKind::Plain),
             ))
             .on_press(Message::ButtonPressed)
             .themed_style(native_theme_iced::styles::button(next), |b, s| b.style(s))
-            .padding(btn_pad),
+            .padding(btn_pad(ButtonKind::Plain)),
             tooltip::Position::Bottom,
             "Tooltip on bottom!",
             (bottom, bottom_tip, ButtonKind::Plain),
@@ -20738,13 +20727,13 @@ fn view_display(state: &State) -> Element<'_, Message> {
         (
             button(at_least(
                 TextLine::new(next, &button_label, "Hover: Left"),
-                btn_min,
+                btn_min(ButtonKind::Success),
             ))
             .on_press(Message::ButtonPressed)
             .themed_style(native_theme_iced::styles::button_success(next), |b, s| {
                 b.style(s)
             })
-            .padding(btn_pad),
+            .padding(btn_pad(ButtonKind::Success)),
             tooltip::Position::Left,
             "Tooltip on left!",
             (left, left_tip, ButtonKind::Success),
@@ -20752,13 +20741,13 @@ fn view_display(state: &State) -> Element<'_, Message> {
         (
             button(at_least(
                 TextLine::new(next, &button_label, "Hover: Right"),
-                btn_min,
+                btn_min(ButtonKind::Danger),
             ))
             .on_press(Message::ButtonPressed)
             .themed_style(native_theme_iced::styles::button_danger(next), |b, s| {
                 b.style(s)
             })
-            .padding(btn_pad),
+            .padding(btn_pad(ButtonKind::Danger)),
             tooltip::Position::Right,
             "Tooltip on right!",
             (right, right_tip, ButtonKind::Danger),
@@ -20987,7 +20976,8 @@ fn pane_grid_info(state: &State) -> String {
     );
     let title_s = themed_font_row("typography.body", &next.typography.body);
     let controls_s = themed_font_row("button.label(NONE)", &next.button.label(WidgetState::NONE));
-    let controls_min_s = button_min_size_row(next);
+    let controls_min_s = button_min_size_row(next, native_theme_iced::widgets::ButtonKind::Plain);
+    let close_min_s = button_min_size_row(next, native_theme_iced::widgets::ButtonKind::Danger);
     let controls_margin_s = button_margin_row(
         next,
         native_theme_iced::widgets::ButtonKind::Plain,
@@ -21043,6 +21033,7 @@ fn pane_grid_info(state: &State) -> String {
             ("title", title_s.as_str()),
             ("controls", controls_s.as_str()),
             ("controls' min size", controls_min_s.as_str()),
+            ("close's min size", close_min_s.as_str()),
             ("controls' margin", controls_margin_s.as_str()),
             ("close's margin", close_margin_s.as_str()),
         ],
@@ -21384,14 +21375,15 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
             };
             // Each control laid out as the Buttons page's push buttons, on the
             // installed 0.8.0 theme: its label `button.label(NONE)`, at least
-            // [`button_floor`], padded by [`button_padding`], in its kind's
-            // margin ([`in_button_margin`]); their
-            // colours `native_theme_iced::styles::button`'s and `::button_danger`'s,
-            // iced's own where the theme lacks a value one needs.
+            // its kind's [`button_floor`], padded by its kind's
+            // [`button_padding`], in its kind's margin ([`in_button_margin`]);
+            // their colours `native_theme_iced::styles::button`'s and
+            // `::button_danger`'s, iced's own where the theme lacks a value
+            // one needs.
             use native_theme_iced::widgets::ButtonKind;
             let button_label = next.button.label(WidgetState::NONE);
-            let btn_min = button_floor(next);
-            let button_pad = button_padding(next);
+            let btn_min = |kind: ButtonKind| button_floor(next, kind);
+            let button_pad = |kind: ButtonKind| button_padding(next, kind);
             // The first pane's controls, where the tests measure them.
             let [split_vertical, split_horizontal, close] =
                 probes::LAYOUT_PANE_BUTTONS.map(|(id, _)| id);
@@ -21411,37 +21403,38 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
                     ButtonKind::Plain,
                     button(at_least(
                         TextLine::new(next, &button_label, "split |"),
-                        btn_min
+                        btn_min(ButtonKind::Plain)
                     ))
                     .on_press(Message::PaneSplit(pane_grid::Axis::Vertical, pane))
                     .themed_style(native_theme_iced::styles::button(next), |b, s| b.style(s))
-                    .padding(button_pad),
+                    .padding(button_pad(ButtonKind::Plain)),
                 ),
                 probed_control(
                     split_horizontal,
                     ButtonKind::Plain,
                     button(at_least(
                         TextLine::new(next, &button_label, "split —"),
-                        btn_min
+                        btn_min(ButtonKind::Plain)
                     ))
                     .on_press(Message::PaneSplit(pane_grid::Axis::Horizontal, pane))
                     .themed_style(native_theme_iced::styles::button(next), |b, s| b.style(s))
-                    .padding(button_pad),
+                    .padding(button_pad(ButtonKind::Plain)),
                 ),
                 probed_control(
                     close,
                     ButtonKind::Danger,
                     button(at_least(
                         TextLine::new(next, &button_label, "close"),
-                        btn_min
+                        btn_min(ButtonKind::Danger)
                     ))
                     .on_press(Message::PaneClosed(pane))
                     .themed_style(native_theme_iced::styles::button_danger(next), |b, s| b
                         .style(s))
-                    .padding(button_pad),
+                    .padding(button_pad(ButtonKind::Danger)),
                 ),
             ]
-            .spacing(gap.widget);
+            .spacing(gap.widget)
+            .align_y(iced::Center);
             // The room round a `kind` control's label inside its box: its
             // padding and the margin [`in_button_margin`] lays it in, no
             // margin where a line stands in the control's place.
@@ -21450,11 +21443,12 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
                     Ok(margin) => margin,
                     Err(_) => Padding::ZERO,
                 };
+                let pad = button_pad(kind);
                 Padding {
-                    top: button_pad.top + margin.top,
-                    right: button_pad.right + margin.right,
-                    bottom: button_pad.bottom + margin.bottom,
-                    left: button_pad.left + margin.left,
+                    top: pad.top + margin.top,
+                    right: pad.right + margin.right,
+                    bottom: pad.bottom + margin.bottom,
+                    left: pad.left + margin.left,
                 }
             };
             let split_pad = box_pad(ButtonKind::Plain);
@@ -21463,15 +21457,17 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
             // box as tall as the taller of a control, a button's padding and
             // margin round its label's line box ([`line_box`]), at least the
             // floor's height and those, the split and the close controls'
-            // each in its own margin, and the title's own line box inside
-            // that room; the title inside the split controls' padding and
-            // margin above and below, so a room the theme states unequal
-            // moves it as it moves their labels, which `at_least` centres
-            // between them.
-            let control_height = [split_pad, box_pad(ButtonKind::Danger)]
+            // each its own kind's, and the title's own line box inside that
+            // room; the title inside the split controls' padding and margin
+            // above and below, so a room the theme states unequal moves it as
+            // it moves their labels, which `at_least` centres between them,
+            // and the row centres the controls on one line.
+            let control_height = [ButtonKind::Plain, ButtonKind::Danger]
                 .into_iter()
-                .map(|pad| {
-                    (pad.y() + line_box(typography, &button_label)).max(btn_min.height + pad.y())
+                .map(|kind| {
+                    let pad = box_pad(kind);
+                    (pad.y() + line_box(typography, &button_label))
+                        .max(btn_min(kind).height + pad.y())
                 })
                 .fold(0.0, f32::max);
             let box_pad = split_pad;
@@ -22631,7 +22627,14 @@ fn aw_card_info(state: &State) -> String {
                 themed_font_row("button.label(NONE)", &next.button.label(WidgetState::NONE))
                     .as_str(),
             ),
-            ("buttons' min size", button_min_size_row(next).as_str()),
+            (
+                "buttons' min size",
+                button_min_size_row(next, native_theme_iced::widgets::ButtonKind::Plain).as_str(),
+            ),
+            (
+                "Show the card again's min size",
+                button_min_size_row(next, native_theme_iced::widgets::ButtonKind::Primary).as_str(),
+            ),
             (
                 "buttons' margin",
                 button_margin_row(
@@ -23622,11 +23625,13 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
     // ---- Card ----
 
     // The card's buttons laid out as the Buttons page's push buttons: the
-    // label `button.label(NONE)`, at least [`button_floor`], padded by
-    // [`button_padding`], in its kind's margin ([`in_button_margin`]).
+    // label `button.label(NONE)`, at least its kind's [`button_floor`],
+    // padded by its kind's [`button_padding`], in its kind's margin
+    // ([`in_button_margin`]).
+    use native_theme_iced::widgets::ButtonKind;
     let button_label = next.button.label(WidgetState::NONE);
-    let btn_min = button_floor(next);
-    let button_pad = button_padding(next);
+    let btn_min = |kind: ButtonKind| button_floor(next, kind);
+    let button_pad = |kind: ButtonKind| button_padding(next, kind);
     let card_section: Element<'_, Message> = if state.aw_card_open {
         let card = Card::new(
             title("Card"),
@@ -23643,15 +23648,15 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
                 Length::Shrink,
                 in_button_margin(
                     next,
-                    native_theme_iced::widgets::ButtonKind::Plain,
+                    ButtonKind::Plain,
                     button(at_least(
                         TextLine::new(next, &button_label, "Dismiss"),
-                        btn_min
+                        btn_min(ButtonKind::Plain)
                     ))
                     .on_press(Message::AwCardToggled)
                     .themed_style(native_theme_iced::styles::button(next), |b, style| b
                         .style(style))
-                    .padding(button_pad),
+                    .padding(button_pad(ButtonKind::Plain)),
                 ),
             )]
             .spacing(gap.widget),
@@ -23672,17 +23677,17 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
             Length::Shrink,
             in_button_margin(
                 next,
-                native_theme_iced::widgets::ButtonKind::Primary,
+                ButtonKind::Primary,
                 button(at_least(
                     TextLine::new(next, &button_label, "Show the card again"),
-                    btn_min,
+                    btn_min(ButtonKind::Primary),
                 ))
                 .on_press(Message::AwCardToggled)
                 .themed_style(
                     native_theme_iced::styles::button_primary(next),
                     |b, style| b.style(style),
                 )
-                .padding(button_pad),
+                .padding(button_pad(ButtonKind::Primary)),
             ),
         )
     };
@@ -23772,13 +23777,16 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
             Length::Shrink,
             in_button_margin(
                 next,
-                native_theme_iced::widgets::ButtonKind::Plain,
-                button(at_least(TextLine::new(next, &button_label, label), btn_min))
-                    .on_press(Message::AwPickerOpened(picker))
-                    .themed_style(native_theme_iced::styles::button(next), |b, style| {
-                        b.style(style)
-                    })
-                    .padding(button_pad),
+                ButtonKind::Plain,
+                button(at_least(
+                    TextLine::new(next, &button_label, label),
+                    btn_min(ButtonKind::Plain),
+                ))
+                .on_press(Message::AwPickerOpened(picker))
+                .themed_style(native_theme_iced::styles::button(next), |b, style| {
+                    b.style(style)
+                })
+                .padding(button_pad(ButtonKind::Plain)),
             ),
         )
     };
@@ -34269,7 +34277,7 @@ mod tests {
                     "the patch gives {min_width:?} x {min_height:?}, not 120 x 48"
                 ));
             }
-            let pad = button_padding(next);
+            let pad = button_padding(next, native_theme_iced::widgets::ButtonKind::Plain);
             let margin = push_button_margin(next, native_theme_iced::widgets::ButtonKind::Plain)
                 .map_err(|e| format!("{preset}: {e}"))?;
             let mut ui = interface(&state);
@@ -34306,7 +34314,7 @@ mod tests {
                 (&disabled, "secondary min size", ButtonKind::Plain),
                 (&disabled, "danger min size", ButtonKind::Danger),
             ] {
-                let (home, body) = kind_body(next, kind).ok_or(format!("{kind:?}: no body"))?;
+                let (home, body) = native_theme_iced::widgets::button_kind_body(next, kind);
                 let [width, height] = body.min_size;
                 if raised && (width, height) != (Some(120.0), Some(48.0)) {
                     return Err(format!(
@@ -34355,7 +34363,7 @@ mod tests {
             let next = state.shown().clone();
             let what = format!("{preset}, patched {patched}");
             for (kind, own) in [(plain, 2), (primary, 3), (danger, 4)] {
-                let (home, _) = kind_body(&next, kind).ok_or(format!("{kind:?}: no body"))?;
+                let (home, _) = native_theme_iced::widgets::button_kind_body(&next, kind);
                 let want_start = match (stated, patched) {
                     (false, _) => format!("none: {home}.margin unstated"),
                     (true, false) => format!("1 / 1 / 1 / 1px, {home}.margin"),
@@ -34408,7 +34416,7 @@ mod tests {
     /// the shadow cache's bound) draws the Primary button as iced's own,
     /// as tall as the Secondary `widgets::Button` and at least the least
     /// width and the margin wide, and the Buttons info's margin row names
-    /// [`in_button_margin`].
+    /// [`in_button_margin`], its min size row [`button_floor`].
     #[test]
     fn a_buttons_page_button_the_connector_maps_none_of_keeps_its_margin() -> Result<(), String> {
         use native_theme_iced::widgets::ButtonKind;
@@ -34427,7 +34435,7 @@ mod tests {
         if margin != Padding::new(1.0) {
             return Err(format!("kde-breeze's primary margin is {margin:?}, not 1"));
         }
-        let (_, body) = kind_body(next, ButtonKind::Primary).ok_or("Primary: no body")?;
+        let (_, body) = native_theme_iced::widgets::button_kind_body(next, ButtonKind::Primary);
         let [min_width, _] = body.min_size;
         let [(primary_id, _), (secondary_id, _), ..] = probes::BUTTONS;
         let mut ui = interface(&state);
@@ -34455,6 +34463,13 @@ mod tests {
         );
         let info = button_info(&state);
         if !info.lines().any(|line| line.trim() == want) || !want.contains("in_button_margin") {
+            return Err(format!("the Buttons info does not say {want:?}:\n{info}"));
+        }
+        let want = format!(
+            "min size: {}",
+            button_min_size_row(next, ButtonKind::Primary)
+        );
+        if !info.lines().any(|line| line.trim() == want) || !want.contains("button_floor") {
             return Err(format!("the Buttons info does not say {want:?}:\n{info}"));
         }
         Ok(())
@@ -34544,7 +34559,7 @@ mod tests {
             r.layout.section_gap = Some(19.0);
             r.separator.thickness = 4.0;
         });
-        let pad = button_padding(state.shown());
+        let pad = button_padding(state.shown(), native_theme_iced::widgets::ButtonKind::Plain);
         let margin =
             push_button_margin(state.shown(), native_theme_iced::widgets::ButtonKind::Plain)?;
         let mut faults = Vec::new();
@@ -35802,42 +35817,72 @@ mod tests {
 
     /// M9-155, round 2: the push buttons of the Display, Layout and Extra
     /// pages are laid out at the minimum size the theme states, as the
-    /// Buttons page's are, on the installed 0.8.0 theme
-    /// (`button.body(NONE).min_size`, each axis it states), their boxes
-    /// their kind's margin outside that ([`push_button_margin`]): the four
-    /// tooltip buttons and the first pane's three controls, the Tooltip and
-    /// PaneGrid infos naming it, and the card's
-    /// Dismiss and the button that brings the card back, the Card info
-    /// naming it, and the buttons that show the date, colour and time
-    /// pickers. kde-breeze states 82 by 32 inside a margin of 1 (K262),
-    /// which "close" and "Dismiss" fall short of; windows-11 64 by 32.
+    /// Buttons page's are, on the installed 0.8.0 theme (their kind's body's
+    /// `min_size`, each axis it states:
+    /// `native_theme_iced::widgets::button_kind_body`), their boxes their
+    /// kind's margin outside that ([`push_button_margin`]): the four tooltip
+    /// buttons and the first pane's three controls, the Tooltip and PaneGrid
+    /// infos naming it, and the card's Dismiss and the button that brings
+    /// the card back, the Card info naming it, and the buttons that show
+    /// the date, colour and time pickers. kde-breeze states 82 by 32 inside
+    /// a margin of 1 (K262), which "close" and "Dismiss" fall short of;
+    /// windows-11 64 by 32; a theme stating the plain body a margin of 2,
+    /// the primary 3 and 120 by 40, the destructive 4 and 110 by 38, each
+    /// its own kind's, so a primary or danger button laid out as a plain
+    /// one falls short.
     #[test]
-    fn the_other_pages_push_buttons_take_the_stated_minimum_size() {
+    fn the_other_pages_push_buttons_take_the_stated_minimum_size() -> Result<(), String> {
         use native_theme_iced::widgets::ButtonKind;
+        let side = |v: f32| format!("{{ top = {v}, right = {v}, bottom = {v}, left = {v} }}");
+        let own = native_theme::ThemePatch::from_toml(&format!(
+            "[[widgets.button.rules]]\nbody.margin = {}\n\n\
+             [[widgets.button.rules]]\nvariant = \"primary\"\nbody.margin = {}\n\
+             body.min_size = [120, 40]\n\n\
+             [[widgets.button.rules]]\nvariant = \"destructive\"\nbody.margin = {}\n\
+             body.min_size = [110, 38]\n",
+            side(2.0),
+            side(3.0),
+            side(4.0)
+        ))
+        .map_err(|error| format!("the patch: {error:?}"))?;
         let mut faults = Vec::new();
-        for preset in ["kde-breeze", "windows-11"] {
+        for (preset, patched) in [
+            ("kde-breeze", false),
+            ("windows-11", false),
+            ("kde-breeze", true),
+        ] {
             let mut state = loaded(preset, false);
+            if patched {
+                splice_next(&mut state, |r| r.apply_patch(&own));
+            }
+            let preset = format!("{preset}, patched {patched}");
             state.side_panel_visible = false;
 
             // The Display page's, on the installed 0.8.0 theme: at least
-            // `button.body(NONE).min_size` on each axis it states.
+            // their kind's body's `min_size` on each axis it states.
             state.active_tab = Tab::Display;
             let next = state.shown().clone();
-            let [min_width, min_height] = next.button.body(WidgetState::NONE).min_size;
             let under_next = |what: &str, kind: ButtonKind, button: Rectangle| {
                 let margin = match push_button_margin(&next, kind) {
                     Ok(margin) => margin,
                     Err(e) => return Some(format!("{preset}: {what}: {e}")),
                 };
+                let (home, body) = native_theme_iced::widgets::button_kind_body(&next, kind);
+                let [min_width, min_height] = body.min_size;
                 (min_width.is_some_and(|w| button.width < w + margin.x() - 0.01)
                     || min_height.is_some_and(|h| button.height < h + margin.y() - 0.01))
                 .then(|| {
                     format!(
-                        "{preset}: {what} is {} x {}px, under button.body(NONE).min_size \
+                        "{preset}: {what} is {} x {}px, under {home}.min_size \
                          {min_width:?} x {min_height:?} and its {kind:?} margin {margin:?}",
                         button.width, button.height
                     )
                 })
+            };
+            let says = |info: &str, row: &str, kind: ButtonKind| {
+                let want = format!("{row}: {}", button_min_size_row(&next, kind));
+                (!info.lines().any(|line| line.trim() == want))
+                    .then(|| format!("{preset}: the info does not say {want:?}"))
             };
             let mut ui = interface(&state);
             let kinds = [
@@ -35850,18 +35895,21 @@ mod tests {
                 faults.extend(under_next(id, kind, probe_bounds(&mut ui, id)));
             }
             drop(ui);
-            let want = format!("buttons' min size: {}", button_min_size_row(&next));
-            if !tooltip_info(&state).lines().any(|line| line.trim() == want) {
-                faults.push(format!("{preset}: the Tooltip info does not say {want:?}"));
-            }
+            let tooltip = tooltip_info(&state);
+            faults.extend(says(&tooltip, "buttons' min size", ButtonKind::Plain));
+            faults.extend(says(&tooltip, "Top's min size", ButtonKind::Primary));
+            faults.extend(says(&tooltip, "Right's min size", ButtonKind::Danger));
 
             state.active_tab = Tab::Layout;
             let mut ui = interface(&state);
             // The title bar's line, which the controls are centred in, holds
-            // them where `button.body(NONE).min_size[1]` makes them taller
+            // them where their kind's body's `min_size[1]` makes them taller
             // than their label and padding.
             let bar = probe_bounds(&mut ui, probes::LAYOUT_PANE_CONTROLS[0]);
+            // The controls stand centred on one line, each in its own kind's
+            // margin.
             let kinds = [ButtonKind::Plain, ButtonKind::Plain, ButtonKind::Danger];
+            let mut middles = Vec::new();
             for ((id, label), kind) in probes::LAYOUT_PANE_BUTTONS.into_iter().zip(kinds) {
                 let control = probe_bounds(&mut ui, id);
                 if control.height > bar.height + 0.01 {
@@ -35870,16 +35918,18 @@ mod tests {
                         control.height, bar.height
                     ));
                 }
+                middles.push((label, control.center_y()));
                 faults.extend(under_next(label, kind, control));
             }
             drop(ui);
-            let want = format!("controls' min size: {}", button_min_size_row(&next));
-            if !pane_grid_info(&state)
-                .lines()
-                .any(|line| line.trim() == want)
+            if let Some(&(_, first)) = middles.first()
+                && middles.iter().any(|(_, y)| (y - first).abs() > 0.01)
             {
-                faults.push(format!("{preset}: the PaneGrid info does not say {want:?}"));
+                faults.push(format!("{preset}: the controls' middles {middles:?}"));
             }
+            let panes = pane_grid_info(&state);
+            faults.extend(says(&panes, "controls' min size", ButtonKind::Plain));
+            faults.extend(says(&panes, "close's min size", ButtonKind::Danger));
 
             {
                 state.active_tab = Tab::Extra;
@@ -35906,13 +35956,20 @@ mod tests {
                 ));
                 drop(ui);
                 state.aw_card_open = true;
-                let want = format!("buttons' min size: {}", button_min_size_row(&next));
-                if !aw_card_info(&state).lines().any(|line| line.trim() == want) {
-                    faults.push(format!("{preset}: the Card info does not say {want:?}"));
-                }
+                let card = aw_card_info(&state);
+                faults.extend(says(&card, "buttons' min size", ButtonKind::Plain));
+                faults.extend(says(
+                    &card,
+                    "Show the card again's min size",
+                    ButtonKind::Primary,
+                ));
             }
         }
-        assert!(faults.is_empty(), "{faults:#?}");
+        if faults.is_empty() {
+            Ok(())
+        } else {
+            Err(format!("{faults:#?}"))
+        }
     }
 
     /// M9-100 (simplify): the Inputs page chains each single-line

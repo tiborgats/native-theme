@@ -1668,17 +1668,18 @@ fn each_kind_pads_and_floors_its_content_as_its_body() -> TestResult {
     let mut check = |what: &str, r: &ResolvedTheme| -> TestResult {
         for kind in KINDS {
             let ours: Ours = Button::new(r, kind, iced_widget::text("A"))?;
-            let padding = button_kind_padding(r, kind);
+            let padding = button_kind_padding(r, kind)?;
+            let content = button_kind_content_min_size(r, kind)?;
             let floor = ours
                 .min
                 .iter()
                 .zip([padding.x(), padding.y()])
                 .map(|(min, pad)| min.map(|min| (min - pad).max(0.0)))
                 .collect::<Vec<_>>();
-            if padding != ours.padding || floor != button_kind_content_min_size(r, kind) {
+            if padding != ours.padding || floor != content {
                 wrong.push(format!(
-                    "{what}, {kind:?}: {padding:?} and {:?}, the button's {:?} and {floor:?}",
-                    button_kind_content_min_size(r, kind),
+                    "{what}, {kind:?}: {padding:?} and {content:?}, the button's {:?} and \
+                     {floor:?}",
                     ours.padding
                 ));
             }
@@ -1724,12 +1725,12 @@ fn each_kind_pads_and_floors_its_content_as_its_body() -> TestResult {
     ] {
         let padding = Padding::new(pad + 1.0);
         assert_eq!(
-            button_kind_padding(&patched, kind),
+            button_kind_padding(&patched, kind)?,
             padding,
             "patched, {kind:?}"
         );
         assert_eq!(
-            button_kind_content_min_size(&patched, kind),
+            button_kind_content_min_size(&patched, kind)?,
             [Some(width - padding.x()), Some(height - padding.y())],
             "patched, {kind:?}"
         );
