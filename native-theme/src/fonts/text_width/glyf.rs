@@ -8,9 +8,13 @@
 //!
 //! What FreeType would read differently, or refuse, is `None` here: a `loca` entry that is
 //! missing, runs backwards or past the end of `glyf`; glyph data that does not read; a
-//! component that names a glyph past the face's or one of the composites it lies in; an outline
-//! of more points or contours than FreeType holds; and the one case whose arithmetic is not
-//! followed, a scaled component whose offset is scaled with it (`SCALED_COMPONENT_OFFSET`).
+//! component that names a glyph past the face's or one of the composites it lies in, or that is
+//! nested deeper than FreeType loads; an outline of more points or contours than FreeType
+//! holds; and, FreeType's reading aside, more component records than this reads for one glyph
+//! ([`COMPONENTS_MAX`]) and the one case whose arithmetic is not followed, a scaled component
+//! whose offset is scaled with it (`SCALED_COMPONENT_OFFSET`). A composite's records are read
+//! one at a time, as its components are loaded, so the work and the memory of one glyph are
+//! bounded by those limits whatever the face holds.
 
 use ttf_parser::{Face, Tag, head::IndexToLocationFormat};
 
@@ -24,9 +28,16 @@ const OUTLINE_MAX: usize = 32_767;
 const PHANTOM_POINTS: usize = 4;
 /// A simple glyph's contour count from which FreeType refuses it (`TT_Load_Simple_Glyph`).
 const SIMPLE_CONTOURS_REFUSED: usize = 0x0FFF;
-/// The most components this reads for one glyph, nested ones counted each time they are met:
-/// this function's own bound on the work a malformed face can ask for, past which it gives
-/// `None`; FreeType has none.
+/// The deepest a component is nested in the glyph loaded: FreeType refuses a glyph loaded at a
+/// nesting level over 100 (FreeType 2.15.0 `ttgload.c` `load_truetype_glyph`, "arbitrary
+/// recursion limit"), the glyph asked for being at level 0.
+const NESTING_MAX: usize = 100;
+/// The most component records this reads for one glyph, a nested composite's read each time it
+/// is met: this reader's own bound on the work a malformed face can ask for, past which it
+/// gives `None`; FreeType has none. Set at the most points FreeType 2.15.0 holds in one outline
+/// (`FT_OUTLINE_POINTS_MAX`, `USHRT_MAX`), as a record whose component brings points brings at
+/// least one: a glyph past it has records that bring no point, which no face made to be drawn
+/// needs.
 const COMPONENTS_MAX: u32 = 65_535;
 
 // A simple glyph's point flags.
@@ -95,13 +106,14 @@ struct Component {
     matrix: Option<[i64; 4]>,
 }
 
-/// A composite being put together: its components, the next to load and where its points
-/// start.
-#[derive(Debug)]
-struct Frame {
+/// A composite being put together: its component records still to read, the component loaded
+/// last and where its points start.
+struct Frame<'a> {
     glyph: u16,
-    components: Vec<Component>,
-    next: usize,
+    /// Its data past the records read so far; `None` once its last record is read.
+    records: Option<Bytes<'a>>,
+    /// The component loaded last.
+    current: Option<Component>,
     /// The outline's point count when this composite began.
     start: usize,
     /// The outline's point count when its current component began.
@@ -111,11 +123,11 @@ struct Frame {
 }
 
 /// What one glyph's data holds.
-enum Read {
+enum Read<'a> {
     /// No outline, or a simple glyph, whose points are now in the outline.
     Done,
-    /// A composite, with its components.
-    Composite(Vec<Component>),
+    /// A composite, its data past its header, where its component records start.
+    Composite(Bytes<'a>),
 }
 
 /// A face's `glyf` and `loca` tables.
@@ -145,12 +157,12 @@ impl<'a> Outlines<'a> {
         let mut outline = Outline::default();
         let mut metrics = id;
         let mut stack = Vec::new();
-        if let Read::Composite(components) = self.read(id, load, x_scale, &mut outline)? {
-            stack.push(Frame::new(id, components, 0));
+        if let Read::Composite(records) = self.read(id, load, x_scale, &mut outline)? {
+            stack.push(Frame::new(id, records, 0));
         }
         let mut read: u32 = 0;
         while let Some(top) = stack.last_mut() {
-            let Some(component) = top.components.get(top.next).copied() else {
+            let Some(records) = top.records.as_mut() else {
                 let Some(done) = stack.pop() else {
                     break;
                 };
@@ -160,10 +172,18 @@ impl<'a> Outlines<'a> {
                 }
                 continue;
             };
-            top.next = top.next.checked_add(1)?;
-            top.base = outline.points.len();
             read = read.checked_add(1)?;
             if read > COMPONENTS_MAX {
+                return None;
+            }
+            let component = component(records, self.count)?;
+            if component.flags & MORE_COMPONENTS == 0 {
+                top.records = None;
+            }
+            top.current = Some(component);
+            top.base = outline.points.len();
+            // the component is loaded one level below the frame on top
+            if stack.len() > NESTING_MAX {
                 return None;
             }
             match self.read(component.glyph, load, x_scale, &mut outline)? {
@@ -172,13 +192,13 @@ impl<'a> Outlines<'a> {
                         .last_mut()?
                         .place(component.glyph, &mut outline, load, x_scale)?
                 }
-                Read::Composite(components) => {
+                Read::Composite(records) => {
                     // FreeType refuses a composite met again inside itself
                     if stack.iter().any(|frame| frame.glyph == component.glyph) {
                         return None;
                     }
                     let start = outline.points.len();
-                    stack.push(Frame::new(component.glyph, components, start));
+                    stack.push(Frame::new(component.glyph, records, start));
                 }
             }
         }
@@ -220,8 +240,9 @@ impl<'a> Outlines<'a> {
         self.glyf.get(start..end)
     }
 
-    /// Reads glyph `id`: a simple glyph's points into `outline`, or a composite's components.
-    fn read(&self, id: u16, load: Load, x_scale: i64, outline: &mut Outline) -> Option<Read> {
+    /// Reads glyph `id`: a simple glyph's points into `outline`, or where a composite's component
+    /// records start.
+    fn read(&self, id: u16, load: Load, x_scale: i64, outline: &mut Outline) -> Option<Read<'a>> {
         let data = self.data(id)?;
         if data.is_empty() {
             return Some(Read::Done);
@@ -236,61 +257,55 @@ impl<'a> Outlines<'a> {
                 simple(&mut bytes, contours, load, x_scale, outline)?;
                 Some(Read::Done)
             }
-            Err(_) => Some(Read::Composite(self.components(&mut bytes)?)),
-        }
-    }
-
-    /// A composite's component records.
-    fn components(&self, bytes: &mut Bytes<'_>) -> Option<Vec<Component>> {
-        let mut components = Vec::new();
-        loop {
-            let flags = bytes.u16()?;
-            let glyph = bytes.u16()?;
-            if glyph >= self.count {
-                return None;
-            }
-            let words = flags & ARGS_ARE_WORDS != 0;
-            let arguments = match (flags & ARGS_ARE_XY_VALUES != 0, words) {
-                (true, true) => (i32::from(bytes.i16()?), i32::from(bytes.i16()?)),
-                (true, false) => (i32::from(bytes.i8()?), i32::from(bytes.i8()?)),
-                (false, true) => (i32::from(bytes.u16()?), i32::from(bytes.u16()?)),
-                (false, false) => (i32::from(bytes.u8()?), i32::from(bytes.u8()?)),
-            };
-            let matrix = if flags & WE_HAVE_A_SCALE != 0 {
-                let scale = bytes.f2dot14()?;
-                Some([scale, 0, 0, scale])
-            } else if flags & WE_HAVE_AN_XY_SCALE != 0 {
-                let (x, y) = (bytes.f2dot14()?, bytes.f2dot14()?);
-                Some([x, 0, 0, y])
-            } else if flags & WE_HAVE_A_2X2 != 0 {
-                Some([
-                    bytes.f2dot14()?,
-                    bytes.f2dot14()?,
-                    bytes.f2dot14()?,
-                    bytes.f2dot14()?,
-                ])
-            } else {
-                None
-            };
-            components.push(Component {
-                flags,
-                glyph,
-                arguments,
-                matrix,
-            });
-            if flags & MORE_COMPONENTS == 0 {
-                return Some(components);
-            }
+            Err(_) => Some(Read::Composite(bytes)),
         }
     }
 }
 
-impl Frame {
-    fn new(glyph: u16, components: Vec<Component>, start: usize) -> Self {
+/// Reads the component record at `bytes` of a face of `count` glyphs.
+fn component(bytes: &mut Bytes<'_>, count: u16) -> Option<Component> {
+    let flags = bytes.u16()?;
+    let glyph = bytes.u16()?;
+    if glyph >= count {
+        return None;
+    }
+    let words = flags & ARGS_ARE_WORDS != 0;
+    let arguments = match (flags & ARGS_ARE_XY_VALUES != 0, words) {
+        (true, true) => (i32::from(bytes.i16()?), i32::from(bytes.i16()?)),
+        (true, false) => (i32::from(bytes.i8()?), i32::from(bytes.i8()?)),
+        (false, true) => (i32::from(bytes.u16()?), i32::from(bytes.u16()?)),
+        (false, false) => (i32::from(bytes.u8()?), i32::from(bytes.u8()?)),
+    };
+    let matrix = if flags & WE_HAVE_A_SCALE != 0 {
+        let scale = bytes.f2dot14()?;
+        Some([scale, 0, 0, scale])
+    } else if flags & WE_HAVE_AN_XY_SCALE != 0 {
+        let (x, y) = (bytes.f2dot14()?, bytes.f2dot14()?);
+        Some([x, 0, 0, y])
+    } else if flags & WE_HAVE_A_2X2 != 0 {
+        Some([
+            bytes.f2dot14()?,
+            bytes.f2dot14()?,
+            bytes.f2dot14()?,
+            bytes.f2dot14()?,
+        ])
+    } else {
+        None
+    };
+    Some(Component {
+        flags,
+        glyph,
+        arguments,
+        matrix,
+    })
+}
+
+impl<'a> Frame<'a> {
+    fn new(glyph: u16, records: Bytes<'a>, start: usize) -> Self {
         Self {
             glyph,
-            components,
-            next: 0,
+            records: Some(records),
+            current: None,
             start,
             base: start,
             metrics: glyph,
@@ -306,7 +321,7 @@ impl Frame {
         load: Load,
         x_scale: i64,
     ) -> Option<()> {
-        let component = *self.components.get(self.next.checked_sub(1)?)?;
+        let component = self.current?;
         if component.flags & USE_MY_METRICS != 0 {
             self.metrics = metrics;
         }
@@ -635,6 +650,117 @@ mod tests {
             assert_eq!(extent(13, load), None);
             assert_eq!(extent(5, load), None);
             assert_eq!(extent(6, load), Some((Some((6, 67)), 6)));
+        }
+    }
+
+    /// `glyf` and `loca` (long) of `glyphs`, each its data, the first at the table's start.
+    fn tables(glyphs: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>) {
+        let mut glyf = Vec::new();
+        let mut loca = Vec::new();
+        for glyph in glyphs {
+            loca.extend(u32::try_from(glyf.len()).unwrap().to_be_bytes());
+            glyf.extend_from_slice(glyph);
+        }
+        loca.extend(u32::try_from(glyf.len()).unwrap().to_be_bytes());
+        (glyf, loca)
+    }
+
+    fn load(glyf: &[u8], loca: &[u8], count: u16, id: u16) -> Option<Glyph> {
+        let outlines = Outlines {
+            glyf,
+            loca,
+            long: true,
+            count,
+        };
+        outlines.glyph(id, Load::FontUnits, X_SCALE)
+    }
+
+    /// A chain of composites, each of the one before, over an empty glyph 0: loaded from glyph
+    /// `n`, glyph 0 is at nesting level `n`, which FreeType refuses over 100.
+    #[test]
+    fn a_component_nested_deeper_than_freetype_loads_is_none() {
+        let chain = |n: u16| {
+            let mut glyphs = vec![Vec::new()];
+            glyphs.extend((1..=n).map(|id| composite(&[(ARGS_ARE_XY_VALUES, id - 1, &[0, 0])])));
+            tables(&glyphs)
+        };
+        let (glyf, loca) = chain(100);
+        assert_eq!(
+            load(&glyf, &loca, 101, 100),
+            Some(Glyph {
+                extent: None,
+                metrics: 100
+            })
+        );
+        let (glyf, loca) = chain(101);
+        assert_eq!(load(&glyf, &loca, 102, 101), None);
+    }
+
+    /// A composite of 65,535 empty components reads; one of 65,536 is past this reader's bound.
+    #[test]
+    fn more_component_records_than_the_bound_are_none() {
+        let records = |n: usize| {
+            let record: (u16, u16, &[u8]) = (ARGS_ARE_XY_VALUES, 0, &[0, 0]);
+            tables(&[Vec::new(), composite(&vec![record; n])])
+        };
+        let (glyf, loca) = records(65_535);
+        assert_eq!(
+            load(&glyf, &loca, 2, 1),
+            Some(Glyph {
+                extent: None,
+                metrics: 1
+            })
+        );
+        let (glyf, loca) = records(65_536);
+        assert_eq!(load(&glyf, &loca, 2, 1), None);
+    }
+
+    /// The review's face of overlapping `loca` ranges (`glyf_model.py`): glyph `2j`'s data runs
+    /// from its own header to `glyf`'s end, its 10-byte header (flags `0x802B`, glyph 0) read
+    /// as a record by each composite before it, its one record naming glyph `2j + 2`; the odd
+    /// glyphs and glyph `2d` empty. Read as FreeType reads it, each composite's records one at
+    /// a time, the chain is refused at FreeType's nesting limit, or where a header read as a
+    /// record names glyph 0 inside itself, at once and without holding the records.
+    #[test]
+    fn overlapping_records_are_refused_at_once() {
+        let face = |d: u16| {
+            let count = 2 * d + 2;
+            let mut glyf = Vec::new();
+            let mut starts = Vec::new();
+            for j in 0..d {
+                starts.push(u32::try_from(glyf.len()).unwrap());
+                glyf.extend(0x802B_u16.to_be_bytes());
+                glyf.extend([0; 8]);
+                let next = if j < d - 1 { 2 * (j + 1) } else { 2 * d };
+                glyf.extend(0x0022_u16.to_be_bytes());
+                glyf.extend(next.to_be_bytes());
+                glyf.extend([0, 0]);
+            }
+            glyf.extend(0x0002_u16.to_be_bytes());
+            glyf.extend((2 * d).to_be_bytes());
+            glyf.extend([0, 0]);
+            let end = u32::try_from(glyf.len()).unwrap();
+            let loca: Vec<u8> = (0..=count)
+                .flat_map(|g| {
+                    let at = if g % 2 == 0 && g / 2 < d {
+                        starts[usize::from(g / 2)]
+                    } else {
+                        end
+                    };
+                    at.to_be_bytes()
+                })
+                .collect();
+            (glyf, loca, count)
+        };
+        for d in [50, 1_000, 32_766] {
+            let (glyf, loca, count) = face(d);
+            let start = std::time::Instant::now();
+            assert_eq!(load(&glyf, &loca, count, 0), None, "{d}");
+            println!(
+                "{d} composites, {} bytes of glyf: {:?}",
+                glyf.len(),
+                start.elapsed()
+            );
         }
     }
 }

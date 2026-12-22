@@ -107,7 +107,8 @@ pub fn units_per_em(face: &[u8], index: u32) -> Option<u16> {
 /// the face's glyphs; a glyph with an advance whose advance is not in `hmtx`, whose outline
 /// FreeType would read differently or refuse (a `loca` entry missing, running backwards or past
 /// `glyf`'s end; glyph data that does not read; a component past the face's glyphs or inside
-/// itself; more points or contours than FreeType holds; a scaled component whose offset is
+/// itself, or nested more than 100 deep; more points or contours than FreeType holds; more than
+/// 65,535 component records read for one glyph; a scaled component whose offset is
 /// scaled with it, `SCALED_COMPONENT_OFFSET`, whose arithmetic is not followed), or a
 /// composite that takes another glyph's advance (`USE_MY_METRICS`) of another length than its
 /// own; at a `scale` of `1`, a glyph with an advance not hinted as Latin (above); a sum beyond
