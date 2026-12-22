@@ -439,6 +439,11 @@ impl<T, P, M> RuleSet<T, P, M> {
         self.rules.len()
     }
 
+    /// The properties of every rule, in evaluation order.
+    pub(crate) fn props(&self) -> &[P] {
+        &self.props
+    }
+
     /// The base style.
     #[cfg(feature = "serde")]
     pub(crate) fn base(&self) -> &T {

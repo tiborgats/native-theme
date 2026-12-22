@@ -2360,3 +2360,31 @@ fn a_placeholder_keeps_its_offsets_where_its_text_s_face_stays() {
         }
     }
 }
+
+/// A rule's offsets go with a family another rule of the same text states where both apply: an
+/// earlier patch puts a hovered button's label in the monospace family in one rule and states
+/// its offsets in another; a new monospace family takes the offsets away.
+#[test]
+fn a_rule_s_offsets_go_with_a_family_another_rule_of_its_text_states() {
+    let base = breeze();
+    let mono = base.typography.monospace.family.clone();
+    let hover = |label: TextPatch| ButtonRule::new().states(WidgetState::HOVER).label(label);
+    let earlier = ThemePatch::new()
+        .button(hover(TextPatch::new().family(mono.clone())))
+        .button(hover(rule_offsets()));
+    let hovered = |theme: &ResolvedTheme| {
+        let label = theme.button.label(ButtonQuery::new(WidgetState::HOVER));
+        (label.family, label.centre_baseline, label.line_gap)
+    };
+    assert_eq!(
+        hovered(&patched([earlier.clone()])),
+        (mono, Some(RULE_OFFSETS.0), Some(RULE_OFFSETS.1))
+    );
+    assert_eq!(
+        hovered(&patched([
+            earlier,
+            ThemePatch::new().monospace_family("Patch Mono")
+        ])),
+        (Arc::from("Patch Mono"), None, None)
+    );
+}
