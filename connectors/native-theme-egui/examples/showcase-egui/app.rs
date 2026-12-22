@@ -1452,10 +1452,6 @@ impl eframe::App for App {
         // hits no widget, and egui then highlights none while the button is down.
         let (down, time) = ctx.input(|i| (i.pointer.primary_down(), i.time));
         if held.press && (!held.pressed || !down) && time > HeldPointer::PRESS_AFTER {
-            // egui stops treating a press held longer than `max_click_duration` as a click, and
-            // stops drawing the control pressed (`InputState::could_any_button_be_click`,
-            // `egui/src/interaction.rs`), so a held press stays one until the capture.
-            ctx.options_mut(|o| o.input_options.max_click_duration = f64::INFINITY);
             raw_input.events.push(egui::Event::PointerButton {
                 pos: held.at,
                 button: egui::PointerButton::Primary,

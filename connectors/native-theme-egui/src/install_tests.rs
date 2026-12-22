@@ -6602,3 +6602,52 @@ fn an_inner_layer_under_a_label_is_noted() -> TestResult {
     );
     Ok(())
 }
+
+/// A press held still clicks at its release however long it was held, as Qt's
+/// `QAbstractButton::mouseReleaseEvent` (qtbase v6.12.1 `qabstractbutton.cpp`) asks no time,
+/// and the button stays pressed while it is held (K193); a limit the application set before
+/// the install is its own and stays.
+#[test]
+fn a_long_press_clicks_and_stays_pressed() -> TestResult {
+    // the hold the second comparison with Breeze found no click after (its report, row 5:
+    // a tab held 1.2 s did not switch), longer than egui's own 0.8 s
+    let held = 1.2;
+    let ctx = egui::Context::default();
+    preset_atlas(Preset::KdeBreeze)?.install(&ctx);
+    assert_eq!(
+        ctx.options(|o| o.input_options.max_click_duration),
+        f64::INFINITY
+    );
+    let at = |time: f64, events: Vec<egui::Event>| egui::RawInput {
+        events,
+        ..at_time(time)
+    };
+    let button = |input: egui::RawInput| {
+        let mut shown = None;
+        let _ = pass(&ctx, input, |ui| {
+            shown = Some(ui.add(egui::Button::new("Press")));
+        });
+        shown
+    };
+    let rest = button(at(0.0, Vec::new())).ok_or("the pass ran")?;
+    let middle = rest.rect.center();
+    let press = |pressed| egui::Event::PointerButton {
+        pos: middle,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    button(at(0.1, vec![egui::Event::PointerMoved(middle)]));
+    button(at(0.2, vec![press(true)]));
+    let holding = button(at(0.2 + held, Vec::new())).ok_or("the pass ran")?;
+    assert!(holding.is_pointer_button_down_on(), "pressed while held");
+    assert!(!holding.dragged(), "a press held still is no drag");
+    let released = button(at(0.3 + held, vec![press(false)])).ok_or("the pass ran")?;
+    assert!(released.clicked(), "the release clicks");
+
+    let kept = egui::Context::default();
+    kept.options_mut(|o| o.input_options.max_click_duration = held);
+    preset_atlas(Preset::KdeBreeze)?.install(&kept);
+    assert_eq!(kept.options(|o| o.input_options.max_click_duration), held);
+    Ok(())
+}

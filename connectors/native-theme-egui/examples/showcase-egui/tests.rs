@@ -3880,12 +3880,23 @@ fn the_text_scaling_field_steps_in_its_range_and_installs_on_release() {
     harness.hover_at(at);
     harness.step();
     harness.drag_at(at);
-    // Held past egui's click duration, a press is a drag before the pointer moves
-    // (`InputState::max_click_duration`, `egui/src/input_state/mod.rs:73`, `:114`).
     harness.run_steps(4);
+    // A press held still is no drag however long it is held (the install lifts
+    // `InputOptions::max_click_duration`): it is one once the pointer moves farther than a
+    // click may (`InputOptions::max_click_dist`), here as far right as down, which a
+    // `DragValue` reads as no change (`egui/src/widgets/drag_value.rs`: `x - y`).
+    let click_dist = ctx.options(|o| o.input_options.max_click_dist);
+    let from = at + egui::vec2(click_dist, click_dist);
+    harness.hover_at(from);
+    harness.step();
+    assert_eq!(
+        chosen(&harness).unwrap_or(before),
+        before,
+        "a drag of no change"
+    );
     let mut seen = Vec::new();
     for dx in [1.0, 2.0, 3.0, 400.0] {
-        harness.hover_at(at + egui::vec2(dx, 0.0));
+        harness.hover_at(from + egui::vec2(dx, 0.0));
         harness.step();
         let factor = chosen(&harness).unwrap_or(before);
         assert!(

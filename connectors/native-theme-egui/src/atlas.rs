@@ -753,6 +753,16 @@ impl ThemeAtlas {
     /// than keeping the result: the crate caches the texture, so a pass that finds it uploads
     /// nothing.
     ///
+    /// **A long press clicks.** A press held still clicks at its release however long it was
+    /// held, and the widget stays pressed while it is held, as a Qt button does (qtbase
+    /// `qabstractbutton.cpp`, `QAbstractButton::mouseReleaseEvent`, asks no time; K193). egui
+    /// ends a click after `InputOptions::max_click_duration` (0.8 s), so the first install of an
+    /// atlas lifts that limit to `f64::INFINITY` where it still has egui's own value. egui then
+    /// starts a drag only once the pointer moves or leaves the widget, and a touch held still is
+    /// no `Response::long_touched` (`InputState::is_long_press`), so it opens no context menu.
+    /// An application that keeps a limit sets `ctx.options_mut(|o|
+    /// o.input_options.max_click_duration = ..)` before the install, or after it.
+    ///
     /// **The colour-scheme choice stays egui's.** `install` never touches
     /// `Options::theme_preference`, which is serde-persisted (`egui/src/memory/mod.rs:206`
     /// has no `serde(skip)`), so the user's in-app Light/Dark choice survives a restart.
@@ -807,6 +817,16 @@ impl ThemeAtlas {
         // 5. The icons this crate cached: a recoloured icon has new bytes and a URI of its own,
         //    and egui drops a URI's texture and bytes only when told to (§10.3 step 5).
         crate::icons::forget_icons(ctx);
+        // A press clicks at its release however long it was held: Qt's
+        // `QAbstractButton::mouseReleaseEvent` asks no time (qtbase v6.12.1
+        // `qabstractbutton.cpp`), and a held button stays pressed (K193). egui's own limit is
+        // lifted; one the application set is its own.
+        ctx.options_mut(|o| {
+            let limit = &mut o.input_options.max_click_duration;
+            if *limit == egui::InputOptions::default().max_click_duration {
+                *limit = f64::INFINITY;
+            }
+        });
         // 6. The repaint, last (`egui/src/context.rs:1821`).
         ctx.request_repaint();
     }
