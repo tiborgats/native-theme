@@ -905,6 +905,35 @@ fn right_to_left_a_double_click_fits_as_left_to_right(base: &mut TestAppContext)
     let after = head(cx, 0);
     assert_eq!(after.size.width, fitted, "the fitted width");
     assert_eq!(after.right(), zero.right(), "the right edge moved");
+
+    // In a room narrower than the columns, scrolled to the last column,
+    // which the fit widens: its right edge stays by the scroll offset.
+    let mut app = base.clone();
+    let held = Held::default();
+    let cx = mirror_window(&mut app, Room::placed(250.), held.clone());
+    let state = state_of(&held);
+    cx.update(|_, cx| {
+        state
+            .read(cx)
+            .horizontal_scroll_handle
+            .set_offset(point(px(0.), px(0.)))
+    });
+    redraw(cx);
+    redraw(cx);
+    let [one, two] = [head(cx, 1), head(cx, 2)];
+    assert_eq!(two.left(), bounds(cx, ROOM).left(), "scrolled to column 2");
+    double(cx, point(two.left() + px(2.), two.center().y));
+    let [one_after, two_after] = [head(cx, 1), head(cx, 2)];
+    assert!(
+        two_after.size.width > two.size.width,
+        "column 2 not widened"
+    );
+    assert_eq!(
+        two_after.right(),
+        two.right(),
+        "column 2's right edge moved"
+    );
+    assert_eq!(one_after, one, "column 1 moved");
 }
 
 /// The ruling's test 6 (K246): left to right column 0 resized by
