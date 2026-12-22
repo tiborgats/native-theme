@@ -503,9 +503,12 @@ let controls: Column<'_, Message> = column![
   own, `label_gap` from the groove and `label_end_inset` from the bar's edge;
   `enabled(false)` draws the parts as stated with `DISABLED`. A new value is shown by
   `progress_bar.fill`'s transition, and the bar fills from the right under a
-  right-to-left theme. The bar of an unknown value (`None`) is not finished: it
-  is filled whole, without the moving stripes a theme states; disabled it looks
-  as Breeze's, whose stripes are then one colour.
+  right-to-left theme. The bar of an unknown value (`None`) is filled whole, in
+  the stripes the theme states (`progress_bar.indeterminate_stripes`), moving
+  one pair in `progress_bar.indeterminate_period_ms` in reading direction a
+  whole physical pixel at a time; they stand still under reduced motion,
+  where the period is unstated or 0 and while the bar is out of view, and
+  disabled it looks as Breeze's, whose stripes are then one colour.
 - `Spinner` (feature `spinner`, default) — the theme's busy icon turning, the
   icon set's animated loading indicator, or a rotating arc (see
   [Animated spinners](#animated-spinners)).
@@ -534,7 +537,10 @@ let controls: Column<'_, Message> = column![
   size and `dialog.window_margin` from the window's edges; each area has its
   own padding, and `dialog.area_line` parts them while the content scrolls.
   It comes in by `dialog.entrance` and leaves the same way back over
-  `dialog.exit_transition` (`Dialog::open(false)`). While it is there the
+  `dialog.exit_transition` (`Dialog::open(false)`). It opens with the focus on
+  its first control, or, where that is a push button, on the button of
+  `ButtonKind::Default` if it has one, unless the application puts the focus
+  elsewhere. While it is there the
   window behind takes no input and Tab stays in the dialog, going from its
   last control to the first and Shift+Tab back; the control that
   had the focus gets it back, a `TextField` with its caret or selection.
@@ -1110,9 +1116,7 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   the `radio` helper keep iced's own look for those). iced has no mark for a
   mixed box: where the theme states no `marks.mixed` (all but
   `kde-breeze`), a mixed `widgets::Checkbox` draws its box alone, in the
-  mixed state's fill and line. The check mark of a `widgets::Checkbox`
-  stands whole from the first frame of the change, where Breeze draws it
-  along while it fades in. iced's button tells its content no status,
+  mixed state's fill and line. iced's button tells its content no status,
   so `expander_arrow` takes the hovered state from the application.
   `iced_aw` 0.14.1's `NumberInput` has a public `ignore_buttons` setter
   but keeps the field private, so `number_arrows` paints its arrows at the
@@ -1283,9 +1287,6 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   between the lines a paragraph is wrapped into, is not drawn.
 - **Hinted glyphs:** where KDE hints fonts medium or full, the lines follow
   `ThemeContext::display_scale`; the glyphs' shapes and widths are iced's.
-- **A button's height at an odd line:** `button.even_label_box` is not read
-  yet, so under KDE a `widgets::Button` is 1 px lower than Breeze's where its
-  text's height is odd, as one line at Noto Sans 9, 11 and 13.5 pt is.
 - **Contrast and transparency:** see [Accessibility](#accessibility).
 
 ## Showcase

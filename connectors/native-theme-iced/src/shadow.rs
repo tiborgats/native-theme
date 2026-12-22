@@ -122,10 +122,49 @@ enum Place {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct TooLarge;
 
+/// What a part lays over its outer shadows at its box's edge.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Over {
+    /// The fill's alpha, and how far in from the edge it ends, in physical
+    /// pixels; `None` where there is none.
+    pub fill: Option<(f64, f64)>,
+    /// The alpha of the line along the inside of the edge, at least one
+    /// physical pixel wide; `None` where there is none.
+    pub line: Option<f64>,
+}
+
+impl Over {
+    /// The share of what lies under the part that still shows in a pixel
+    /// the box covers by `c`, at a straight edge: the renderer lays the
+    /// fill over it by the share of the pixel the fill covers, then the
+    /// line by the box's.
+    fn open(&self, c: f64) -> f64 {
+        let mut open = 1.0;
+        if let Some((alpha, inset)) = self.fill {
+            open *= 1.0 - alpha * (c - inset).max(0.0);
+        }
+        if let Some(alpha) = self.line {
+            open *= 1.0 - alpha * c;
+        }
+        open
+    }
+
+    /// Its numbers as bits, onto `key`, after what it has of them.
+    fn push(&self, key: &mut Vec<u64>) {
+        let has = u64::from(self.fill.is_some()) | u64::from(self.line.is_some()) << 1;
+        key.push(has);
+        let fill = self
+            .fill
+            .into_iter()
+            .flat_map(|(alpha, inset)| [alpha, inset]);
+        key.extend(fill.chain(self.line).map(f64::to_bits));
+    }
+}
+
 /// The cells of the shadows `layers` (front to back) of the box `part`,
-/// each rectangle handed to `emit`, under the part's fill of alpha
-/// `under` (`None` where it has none). `part` and `layers` are finite, the
-/// blurs and radii not negative and the colours within 0 to 1.
+/// each rectangle handed to `emit`, under what the part lays `over` them.
+/// `part`, `layers` and `over` are finite, the blurs, radii and lengths not
+/// negative and the colours and alphas within 0 to 1.
 ///
 /// The box's edges are first put on a grid of [`GRID`] per pixel, so that
 /// boxes whose edges lie at the same place between two pixels, but for
@@ -138,17 +177,12 @@ pub(crate) struct TooLarge;
 pub(crate) fn draw(
     part: &Shape,
     layers: &[Layer],
-    under: Option<f64>,
+    over: Over,
     mut emit: impl FnMut(&Cells),
 ) -> Result<(), TooLarge> {
     if layers.is_empty() {
         return Ok(());
     }
-    let under = under.map(|alpha| alpha.clamp(0.0, 1.0));
-    let under_key = match under {
-        Some(alpha) => [1, alpha.to_bits()],
-        None => [0, 0],
-    };
     let edges = [part.left, part.top, part.right, part.bottom].map(on_grid);
     let floors = edges.map(f64::floor);
     let [left, top, right, bottom] = edges;
@@ -171,9 +205,9 @@ pub(crate) fn draw(
             key.push(0);
             key.extend(phases.map(f64::to_bits));
             key.extend(part.radii.map(f64::to_bits));
-            key.extend(under_key);
+            over.push(&mut key);
             push_layers(&mut key, layers);
-            cached(key, || nine_slice(phases, part.radii, layers, under, cuts))
+            cached(key, || nine_slice(phases, part.radii, layers, over, cuts))
         }
         None => {
             let own = Shape {
@@ -186,9 +220,9 @@ pub(crate) fn draw(
             key.push(1);
             key.extend([own.left, own.top, own.right, own.bottom].map(f64::to_bits));
             key.extend(part.radii.map(f64::to_bits));
-            key.extend(under_key);
+            over.push(&mut key);
             push_layers(&mut key, layers);
-            cached(key, || whole(&own, layers, under))
+            cached(key, || whole(&own, layers, over))
         }
     };
     slices.ok_or(TooLarge)?.lay_out(anchors, &mut emit);
@@ -404,14 +438,14 @@ fn growth(layer: &Layer) -> f64 {
 }
 
 /// The nine-slice of a box whose edges lie `phases` past their floors,
-/// under a fill of alpha `under`, computed on the smallest such box whose
+/// under what the box lays `over` them, computed on the smallest such box whose
 /// strips are one pixel long, with the strips' cut lines `cuts`; `None`
 /// where its canvas is too large ([`Grid::of`]).
 fn nine_slice(
     phases: [f64; 4],
     radii: [f64; 4],
     layers: &[Layer],
-    under: Option<f64>,
+    over: Over,
     cuts: [i32; 4],
 ) -> Option<Slices> {
     let [cl, ct, cr, cb] = cuts;
@@ -426,7 +460,7 @@ fn nine_slice(
         bottom: f64::from(fb) + phases[3],
         radii,
     };
-    let grid = Grid::of(&part, layers, under)?;
+    let grid = Grid::of(&part, layers, over)?;
     let (x_after, y_after) = (cl.saturating_add(1), ct.saturating_add(1));
     let corners = [
         grid.joined((grid.left, cl), (grid.top, ct), (0, 0)),
@@ -450,11 +484,11 @@ fn nine_slice(
     }))
 }
 
-/// Every cell of `part`'s shadows under a fill of alpha `under`, from its
+/// Every cell of `part`'s shadows under what it lays `over` them, from its
 /// floored left and top (`part` lies within one pixel of the origin);
 /// `None` where its canvas is too large ([`Grid::of`]).
-fn whole(part: &Shape, layers: &[Layer], under: Option<f64>) -> Option<Slices> {
-    let grid = Grid::of(part, layers, under)?;
+fn whole(part: &Shape, layers: &[Layer], over: Over) -> Option<Slices> {
+    let grid = Grid::of(part, layers, over)?;
     Some(Slices::Whole(grid.joined(
         (grid.left, grid.right),
         (grid.top, grid.bottom),
@@ -570,18 +604,17 @@ fn cut_bytes(cut: &Cut) -> usize {
 
 impl Grid {
     /// The cells of `part`'s shadows `layers` over the canvas they reach,
-    /// under a fill of alpha `under` (`None`: the box has no fill); `None`
-    /// where they would take more than [`CACHE_BOUND`] bytes
-    /// ([`grid_bytes`]).
+    /// under what the part lays `over` them; `None` where they would take
+    /// more than [`CACHE_BOUND`] bytes ([`grid_bytes`]).
     ///
     /// A pixel the box's edge crosses, which the box covers by a share
-    /// `c`, holds the outer layers' alpha `a` times `(1 − c) / (1 − c·f)`
-    /// under a fill of alpha `f` below 1: once the fill's own
-    /// anti-aliasing lays it over the pixel, the pixel holds `f·c +
-    /// a·(1 − c)`, the two mixed by their areas; under an opaque fill it
-    /// holds `a`, which the fill covers; with no fill, `a·(1 − c)`. An
-    /// inner layer leaves it clear.
-    fn of(part: &Shape, layers: &[Layer], under: Option<f64>) -> Option<Self> {
+    /// `c`, holds the outer layers' alpha `a` times `(1 − c) / o`, `o` the
+    /// share of it that shows through the part ([`Over::open`]): once the
+    /// fill and the line are laid over the pixel by their own
+    /// anti-aliasing, `a·(1 − c)` of the shadow shows, as much as lies
+    /// outside the box. Under an opaque fill alone that is `a`, with
+    /// nothing over it `a·(1 − c)`. An inner layer leaves it clear.
+    fn of(part: &Shape, layers: &[Layer], over: Over) -> Option<Self> {
         let bytes = grid_bytes(part, layers);
         // Not a number where a number is not finite, which fits no bound.
         if bytes.is_nan() || bytes > CACHE_BOUND as f64 {
@@ -636,14 +669,15 @@ impl Grid {
                     ];
                 }
             }
-            if under.is_none_or(|f| f < 1.0) {
-                for ((pixel, place), &px) in laid.iter_mut().zip(&places).zip(&columns) {
-                    if *place == Place::Edge {
-                        let c = part.covered(f64::from(px), f64::from(py));
-                        let kept = match under {
-                            Some(f) => (1.0 - c) / (1.0 - c * f),
-                            None => 1.0 - c,
-                        };
+            for ((pixel, place), &px) in laid.iter_mut().zip(&places).zip(&columns) {
+                if *place == Place::Edge {
+                    let c = part.covered(f64::from(px), f64::from(py));
+                    let open = over.open(c);
+                    let [.., alpha] = *pixel;
+                    // Nothing of the cell shows where nothing is left open,
+                    // and no cell is more than opaque.
+                    if open > 0.0 && alpha > 0.0 {
+                        let kept = ((1.0 - c) / open).min(1.0 / alpha);
                         *pixel = pixel.map(|v| v * kept);
                     }
                 }

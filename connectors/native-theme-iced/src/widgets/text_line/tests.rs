@@ -28,7 +28,7 @@ fn window(element: El<'_>, scale: f32) -> Result<Window<'_>, String> {
 }
 
 /// Every text of `window` as an operation reads it, with its bounds.
-fn texts(window: &mut Window<'_>) -> Vec<(String, Rectangle)> {
+pub(crate) fn texts(window: &mut Window<'_>) -> Vec<(String, Rectangle)> {
     struct Read(Vec<(String, Rectangle)>);
     impl Operation for Read {
         fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {

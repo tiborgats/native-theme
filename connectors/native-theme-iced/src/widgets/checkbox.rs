@@ -1213,9 +1213,11 @@ where
 /// own where the theme states no shape for the checked one) in the mark's
 /// colour, else `text_color`, or the radio button's dot.
 ///
-/// While the check changes, `c` of the way on: towards partially checked
-/// there is no mark yet, towards off there is none (K178); the dot is `c`
-/// of its size at opacity `c` both ways (K179).
+/// While the check changes, `c` of the way on: towards checked the mark is
+/// drawn along its lines ([`Written::drawn_along`]) at `c` of its opacity
+/// (iced's own glyph, whole, at `c` of its colour's alpha); towards
+/// partially checked there is no mark yet, towards off there is none
+/// (K178); the dot is `c` of its size at opacity `c` both ways (K179).
 pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
@@ -1245,8 +1247,17 @@ pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
     match (control, check) {
         (Control::Checkbox, 1) => {
             let color = look.mark.over(text_color);
-            match toggle.marks.first().and_then(Option::as_ref) {
-                Some(mark) => {
+            match (toggle.marks.first().and_then(Option::as_ref), changing) {
+                (Some(mark), Some(c)) => {
+                    mark.drawn_along(c).draw(
+                        renderer,
+                        bounds.center(),
+                        color,
+                        Some(look.mark.opacity.map_or(c, |own| own * c)),
+                        *viewport,
+                    );
+                }
+                (Some(mark), None) => {
                     mark.draw(
                         renderer,
                         bounds.center(),
@@ -1255,7 +1266,8 @@ pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
                         *viewport,
                     );
                 }
-                None => iced_check(renderer, bounds, color, viewport),
+                (None, Some(c)) => iced_check(renderer, bounds, color.scale_alpha(c), viewport),
+                (None, None) => iced_check(renderer, bounds, color, viewport),
             }
         }
         (Control::Checkbox, 2) => {

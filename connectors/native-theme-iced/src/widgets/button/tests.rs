@@ -2,13 +2,16 @@ use iced_core::time::{Duration, Instant};
 use iced_core::widget::operation::focusable;
 use iced_core::{Color, Point, keyboard::key};
 use native_theme::{
-    ButtonRule, IconPatch, IconRenderingMode, IconStated, PartPatch, Preset, TextPatch,
-    ThemeContext, ThemePatch, ToolbarRule, WidgetState,
+    ButtonRule, FontSize, IconPatch, IconRenderingMode, IconStated, OsFont, PartPatch, Preset,
+    SystemOverrides, TextPatch, ThemeContext, ThemePatch, ToolbarRule, WidgetState,
 };
 
 use super::*;
 use crate::to_color;
+use crate::widgets::TextLine;
 use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, assert_between, kde};
+use crate::widgets::text_line::TextLines;
+use crate::widgets::text_line::tests::texts;
 
 const SIZE: Size = Size::new(320.0, 120.0);
 const ID: &str = "button";
@@ -852,6 +855,77 @@ fn a_flat_button_and_every_state_keep_the_framed_resting_size() -> TestResult {
                 );
             }
         }
+    }
+    Ok(())
+}
+
+/// Breeze's push button is as high as Qt makes it (kde-more.md K180): 34,
+/// 34, 38 and 42 at 9, 10, 11 and 13.5 pt with one line of text, 50, 52, 58
+/// and 66 with two, less the row above and below its frame, and the box of
+/// three lines 52, 54, 64 and 76. The box is an even number wide too, the
+/// text in its middle, beside an icon 16 high no higher than alone; the
+/// label of a tool button keeps its lines' height.
+#[test]
+fn a_label_s_box_is_even_however_many_lines_it_has() -> TestResult {
+    const ICON: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>"#;
+    let qt = [
+        (9.0, [32.0, 48.0], 52.0),
+        (10.0, [32.0, 50.0], 54.0),
+        (11.0, [36.0, 56.0], 64.0),
+        (13.5, [40.0, 64.0], 76.0),
+    ];
+    for (points, heights, three) in qt {
+        let mut system = SystemOverrides::default();
+        let size = Some(FontSize::Pt(points));
+        system.ui_font = Some(OsFont::new(None, size, None, None, None));
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(system)
+            .resolve(&ThemeContext::light());
+        assert_eq!(r.button.even_label_box, Some(true));
+        let style = r.button.label(WidgetState::NONE);
+        let line = crate::stated_line(&style).ok_or("no line")?;
+        let padding = crate::button_padding(&r)?;
+        let sizes = |kind: ButtonKind, lines: usize, with_icon: bool| -> Mapped<_> {
+            let text = vec!["A label wider than the least"; lines].join("\n");
+            let label = TextLines(TextLine::new(&r, &style, text));
+            let mut button = Button::new(&r, kind, label)?;
+            if with_icon {
+                button = button.icon(Icon::in_own_colors(svg::Handle::from_memory(ICON)));
+            }
+            let button = framed(button.on_press_maybe(Some(())));
+            let Ok(mut window) = Window::new(button, Size::new(400.0, 200.0)) else {
+                return Ok(None);
+            };
+            let texts = texts(&mut window);
+            Ok(bounds(&window).zip(texts.first().map(|(_, bounds)| *bounds)))
+        };
+        for (lines, height) in [1, 2, 3].into_iter().zip(heights.into_iter().chain([
+            // Three lines' button is the box and what is round it.
+            three + padding.top + padding.bottom,
+        ])) {
+            for with_icon in [false, true] {
+                let at = format!("{points} pt, {lines} lines, an icon: {with_icon}");
+                let (own, text) = sizes(ButtonKind::Plain, lines, with_icon)?.ok_or("no text")?;
+                assert_eq!(own.height, height, "{at}");
+                assert_eq!(text.height, line * lines as f32, "{at}");
+                assert!((text.center_y() - own.center_y()).abs() < 0.01, "{at}");
+                if !with_icon {
+                    let width = own.width - padding.left - padding.right;
+                    assert_eq!(width % 2.0, 0.0, "{at}");
+                    let more = width - text.width;
+                    assert!((0.0..2.0).contains(&more), "{at}: {more}");
+                    assert!((text.center_x() - own.center_x()).abs() < 0.01, "{at}");
+                }
+            }
+        }
+        let (tool, text) = sizes(ButtonKind::Toolbar, 3, false)?.ok_or("no text")?;
+        assert_eq!(text.height, line * 3.0);
+        let stated = crate::padding_with(
+            &r.toolbar.button(WidgetState::NONE),
+            0.0,
+            iced_widget::button::DEFAULT_PADDING,
+        );
+        assert_eq!(tool.height, text.height + stated.top + stated.bottom);
     }
     Ok(())
 }

@@ -822,10 +822,22 @@ fn refused_text_leaves_the_field_as_it_was() -> TestResult {
 }
 
 /// Leaving the field takes what was typed as Enter does: by a press
-/// elsewhere, by an operation, and with the window's focus.
+/// elsewhere, by an operation, and with the window's focus. Escape is not
+/// a way out: the field passes it on and keeps the focus and the text, as
+/// Qt's line edit in a spin box does (`QWidgetLineControl::processKeyEvent`
+/// ignores it, Qt 6.12.1).
 #[test]
 fn leaving_the_field_takes_the_number() -> TestResult {
     let r = kde();
+    let mut app = App::new(&r, 20, 10..=90, |field| field)?;
+    app.cleared()?;
+    app.typed("7")?;
+    let escape = app.key(Named::Escape)?;
+    assert!(!escape.captured, "Escape passed on");
+    assert_eq!(app.value, 20, "Escape takes nothing");
+    assert_eq!(app.shown().0, "7", "Escape keeps the text");
+    app.typed("5")?;
+    assert_eq!(app.shown().0, "75", "Escape keeps the focus");
     type Leave = fn(&mut App<i32>) -> TestResult;
     let ways: [(&str, Leave); 3] = [
         ("a press elsewhere", |app| {

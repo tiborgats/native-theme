@@ -160,6 +160,48 @@ fn mark_svg_holds_the_points() -> TestResult {
     Ok(())
 }
 
+/// K178: the check mark drawn along `min(1, c · w)` of its length, `w` its
+/// pen's width: one dash from the first point, its gap the whole length;
+/// whole and undashed from a share of 1; a box whole at every progress.
+#[test]
+fn a_mark_drawn_along_is_one_dash_of_its_share() -> TestResult {
+    let r = kde();
+    let check = r
+        .marks
+        .check
+        .as_ref()
+        .ok_or("kde-breeze states a check mark")?;
+    let written = Written::at(check, 16.0, Some(2.0), Turn::Down).map_err(|e| format!("{e:?}"))?;
+    let svg = svg_along(check, 16.0, Some(2.0), Turn::Down, 0.6).map_err(|e| format!("{e:?}"))?;
+    let dashes = attributes(&svg, "polyline", "stroke-dasharray");
+    let [dash] = dashes.as_slice() else {
+        return Err(format!("one dash: {svg}").into());
+    };
+    let numbers: Vec<f32> = dash.split(',').filter_map(|n| n.parse().ok()).collect();
+    let [drawn, gap] = numbers.as_slice() else {
+        return Err(format!("a dash and a gap: {dash}").into());
+    };
+    // (4, 8) to (7, 11) to (12.5, 5.5) is 3 √2 + 5.5 √2 long.
+    assert!((gap - 12.020_815).abs() < 1e-3, "{gap}");
+    assert!((drawn / gap - 0.6).abs() < 1e-4, "{drawn}");
+    // c 0.3 at a pen of 2 is the share 0.6 above; c 0.5 is whole.
+    assert_ne!(written.drawn_along(0.3), written);
+    assert_eq!(written.drawn_along(0.3).size, written.size);
+    assert_eq!(written.drawn_along(0.5), written);
+    assert_eq!(written.drawn_along(1.0), written);
+    let whole = svg_of(check, 16.0, Some(2.0), Turn::Down).map_err(|e| format!("{e:?}"))?;
+    assert!(!whole.contains("stroke-dasharray"), "{whole}");
+
+    let mixed = r
+        .marks
+        .mixed
+        .as_ref()
+        .ok_or("kde-breeze states a mixed mark")?;
+    let boxes = Written::at(mixed, 16.0, None, Turn::Down).map_err(|e| format!("{e:?}"))?;
+    assert_eq!(boxes.drawn_along(0.1), boxes);
+    Ok(())
+}
+
 /// No size, no stroke width for lines, a line of one point, a point that
 /// is not finite: the shape is refused or the line left out.
 #[test]

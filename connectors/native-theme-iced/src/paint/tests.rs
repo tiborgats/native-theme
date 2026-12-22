@@ -1263,7 +1263,8 @@ fn cell_alpha(quads: &[(Quad, Background)], scale: f32, (x, y): (i32, i32)) -> O
 /// The bottom edge's row of K1's shadow under [`quads_of`]'s box at 1.25,
 /// which the box covers by half, under an opaque inside line 1 px wide,
 /// once with no fill and once on a fill of alpha 0.5: the cell with the
-/// fill and the line laid over the covered share equals the area mix
+/// fill and then the line laid over the pixel, each by the share the box
+/// covers, equals the area mix
 /// within one step, the shadow uncut by the box over the other half. `a`
 /// is read from the same box with no fill and no line, whose cell is
 /// `a·(1 − c)`.
@@ -1282,7 +1283,7 @@ fn an_edge_pixel_under_a_line_mixes_by_area() {
     filled.fill = Paint::Solid(ModelColor::new(0.9, 0.9, 0.9, 0.5));
     filled.stated |= PartStated::FILL;
     let mut worst = 0.0_f32;
-    for (name, part) in [("no fill", &stroked), ("a fill of 0.5", &filled)] {
+    for (name, part, fill) in [("no fill", &stroked, 0.0), ("a fill of 0.5", &filled, 0.5)] {
         let quads = quads_of(part, Some(scale));
         // Off the corners: the box spans 12.5 to 137.5 physical.
         let corner = (case.radius * f64::from(scale)).ceil() as i32 + 2;
@@ -1293,9 +1294,7 @@ fn an_edge_pixel_under_a_line_mixes_by_area() {
             let Some(drawn) = cell_alpha(&quads, scale, (x, row)) else {
                 panic!("{name}: no cell at ({x}, {row})")
             };
-            // The line is opaque: nothing of the cell shows on the share
-            // the box covers.
-            let shown = drawn * (1.0 - c);
+            let shown = drawn * (1.0 - fill * c) * (1.0 - c);
             let off = (shown - shadow).abs() * 255.0;
             worst = worst.max(off);
             assert!(
@@ -1305,6 +1304,62 @@ fn an_edge_pixel_under_a_line_mixes_by_area() {
         }
     }
     println!("the edge row within {worst:.3} steps of the area mix");
+}
+
+/// Under a translucent line too, and an opaque one, an outer shadow darkens
+/// of an edge pixel only the share outside the box, wherever the fill ends:
+/// the row halved by a card's bottom edge at 1.25 is darker with the card's
+/// shadow than without by what the shadow alone, under no part, darkens it,
+/// or, under an inside line of 0.8 and more, as much as the fill and the
+/// line leave open of an opaque cell.
+#[test]
+fn a_shadow_ends_with_the_box_under_a_translucent_line() {
+    use native_theme::{Preset, ThemeContext};
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let card = r.card.container(WidgetState::NONE);
+    let mut renderer = renderer();
+    // The box's bottom is at (10 + 40) × 1.25 = 62.5.
+    let mut row = |part: &PartStyle| {
+        let content = iced_widget::Space::new().width(100.0).height(40.0);
+        let boxed = part_box(part, "test", None, content).unwrap_or_else(|e| panic!("{e:?}"));
+        let padded = iced_widget::container(boxed).padding(10.0);
+        let size = Size::new(120.0, 60.0);
+        let mut element = window_scale(Some(1.25), padded);
+        let rgba = shot(&mut renderer, &mut element, size, 1.25);
+        f32::from(rgba[(62 * 150 + 75) * 4])
+    };
+    let mut bare = card.clone();
+    (bare.fill, bare.stroke) = (Paint::None, Stroke::None);
+    let shadow = row(&bare) - 255.0;
+    assert!(shadow < -20.0, "the card's shadow is {shadow} steps");
+    // An opaque cell's red: the card's layer in its own darkened fill, not
+    // the black one, is the most of it.
+    let layers = card.shadows.iter().flat_map(|layers| layers.iter());
+    let ink = layers.fold(0.0_f32, |red, layer| red.max(layer.color.r * 255.0));
+    let mut misses = Vec::new();
+    for align in [
+        StrokeAlign::Inside,
+        StrokeAlign::Center,
+        StrokeAlign::Outside,
+    ] {
+        for alpha in [0.2, 0.4, 0.6, 0.8, 1.0] {
+            let mut part = card.clone();
+            let line = ModelColor::new(0.0, 0.0, 0.0, alpha);
+            part.stroke = Stroke::uniform_aligned(1.0, line, align);
+            let with = row(&part);
+            part.shadows = None;
+            let over_fill = 1.0 - alpha * 0.5;
+            let open = match align {
+                StrokeAlign::Inside => over_fill * 0.5,
+                _ => over_fill,
+            };
+            let miss = with - row(&part) - shadow.max((ink - 255.0) * open);
+            if miss.abs() > 2.0 {
+                misses.push(format!("{align:?} at {alpha}: {miss} steps"));
+            }
+        }
+    }
+    assert!(misses.is_empty(), "{misses:#?}");
 }
 
 /// A uniform stroke on a fill, opaque or translucent, is a fill that ends

@@ -85,6 +85,8 @@ pub(crate) struct Handled {
     pub(crate) captured: bool,
     /// Whether the widget asked for a frame.
     pub(crate) redraw: bool,
+    /// The frame the widget asked for, at once, at a time or none.
+    pub(crate) asked: window::RedrawRequest,
 }
 
 /// Whether the shell asked for the input method.
@@ -186,9 +188,11 @@ impl<'a> Window<'a> {
             InputMethodShown::Disabled
         };
         let captured = shell.is_event_captured();
-        let redraw = shell.redraw_request() == window::RedrawRequest::NextFrame;
+        let asked = shell.redraw_request();
+        let redraw = asked == window::RedrawRequest::NextFrame;
         Handled {
             redraw,
+            asked,
             layout_invalid,
             input_method,
             published: messages.len(),
@@ -250,6 +254,8 @@ pub(crate) struct Timed<'a> {
     shot: Vec<u8>,
     /// Whether the last frame asked for another.
     pub(crate) redraw: bool,
+    /// The frame the last one asked for, at once, at a time or none.
+    pub(crate) asked: window::RedrawRequest,
 }
 
 impl<'a> Timed<'a> {
@@ -264,6 +270,7 @@ impl<'a> Timed<'a> {
             start,
             shot: Vec::new(),
             redraw: false,
+            asked: window::RedrawRequest::Wait,
         })
     }
 
@@ -273,6 +280,7 @@ impl<'a> Timed<'a> {
             .window
             .frame(self.start + Duration::from_millis(ms), cursor);
         self.redraw = handled.redraw;
+        self.asked = handled.asked;
         self.shot = self.window.shot_under(1.0, cursor);
         self
     }

@@ -32,7 +32,7 @@ mod inside;
 #[cfg(test)]
 mod tests;
 
-use focus::{Covered, Ends, Owed};
+use focus::{Covered, Ends, Held, Owed};
 use footer::Footer;
 use inside::{Measured, Within};
 
@@ -198,7 +198,11 @@ pub fn dialog_button_icon(r: &ResolvedTheme, accept: bool) -> Mapped<Option<svg:
 ///
 /// While the dialog is there, `base` gets no pointer, touch or key and no
 /// keyboard focus; the control that had the focus gets it back when the
-/// dialog is gone. Tab stays in the dialog: the content, the buttons, the
+/// dialog is gone. The dialog opens with the focus on its first control, or,
+/// where that is a push button, on the one of
+/// [`super::ButtonKind::Default`] if it has one; a focus the application sets
+/// as it opens it stays. Where the control with the focus is gone from a
+/// later view, the focus goes there again. Tab stays in the dialog: the content, the buttons, the
 /// close button, and from the last control to the first, Shift+Tab the other
 /// way round, as the application sends iced's `focus_next` and
 /// `focus_previous`. Enter that no control takes presses the button of
@@ -355,6 +359,10 @@ struct State {
     open: bool,
     /// The base's control that gets the focus back.
     owed: Option<Owed>,
+    /// Whether another dialog took this one's place since the last layout.
+    is_another: bool,
+    /// The open dialog's control that had the focus at the last layout.
+    held: Option<Held>,
     /// Whether a key went down since the dialog opened: one held since
     /// before repeats into nothing.
     key_down: bool,
@@ -514,9 +522,17 @@ where
                 layout::Limits::with_compression(Size::ZERO, Size::INFINITE, Size::new(true, true));
             let footer = (footer.as_widget_mut()).layout(footer_tree, renderer, &natural);
             let (title, footer) = (title.size(), footer.size());
-            let room = within(most.width - around.x(), most.height);
-            let _ = body.as_widget_mut().layout(body_tree, renderer, &room);
+            let (head, foot) = (head(title.height), foot(footer.height));
+            let room = within(
+                most.width - around.x(),
+                most.height - head - foot - around.y(),
+            );
+            let body = body.as_widget_mut().layout(body_tree, renderer, &room);
             let mut width = self.natural.get() + around.x();
+            // What the scroll bar takes beside the content.
+            if let Some(view) = body.children().first() {
+                width += body.size().width - view.size().width;
+            }
             if has_header {
                 width = width.max(title.width + beside + above.x());
             }
@@ -653,6 +669,7 @@ where
             state.answered = false;
             if state.id != self.id {
                 state.id.clone_from(&self.id);
+                state.is_another = true;
                 state.key_down = false;
                 state.pressed_outside = false;
                 for (tree, part) in panel.iter_mut().zip(self.parts.iter().skip(1)) {
@@ -738,11 +755,25 @@ where
             self.make_close(tree);
         }
         let panel = self.panel(trees, renderer, size);
-        if was_open && !self.open {
-            let [_, parts @ ..] = &mut self.parts;
-            focus::focus(None, |op| {
-                visit(parts, trees, Layout::new(&panel), renderer, op);
-            });
+        let [_, parts @ ..] = &mut self.parts;
+        let at = Layout::new(&panel);
+        if self.open {
+            let opens = std::mem::take(&mut state.is_another) || !was_open;
+            let before = state.held.take();
+            let stops = focus::stops(|op| visit(parts, trees, at, renderer, op));
+            state.held = Held::of(&stops);
+            // An application's operation comes after this, so that the focus
+            // it sets as the dialog opens stays.
+            if state.held.is_none() && (opens || before.is_some_and(|held| held.is_gone(&stops))) {
+                focus::focus(focus::first(&stops), |op| {
+                    visit(parts, trees, at, renderer, op);
+                });
+                let stops = focus::stops(|op| visit(parts, trees, at, renderer, op));
+                state.held = Held::of(&stops);
+            }
+        } else if was_open {
+            state.held = None;
+            focus::focus(None, |op| visit(parts, trees, at, renderer, op));
         }
         layout::Node::with_children(size, vec![base_node, panel])
     }

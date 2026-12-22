@@ -248,7 +248,11 @@ pub(crate) fn drawn(part: &Shape, layers: &[Layer]) -> HashMap<(i32, i32), Rgba>
 /// [`drawn`] under a fill of alpha `under`.
 fn drawn_under(part: &Shape, layers: &[Layer], under: Option<f64>) -> HashMap<(i32, i32), Rgba> {
     let mut pixels = HashMap::new();
-    let done = draw(part, layers, under, |cells| {
+    let over = Over {
+        fill: under.map(|alpha| (alpha, 0.0)),
+        line: None,
+    };
+    let done = draw(part, layers, over, |cells| {
         assert!(cells.width > 0 && cells.height > 0, "{cells:?}");
         for y in cells.y..cells.y + cells.height {
             for x in cells.x..cells.x + cells.width {
@@ -406,7 +410,7 @@ fn layout_equals_direct_grid() {
                         bottom: bottom - ft,
                         radii: part.radii,
                     };
-                    let grid = Grid::of(&own, &layers, None);
+                    let grid = Grid::of(&own, &layers, Over::default());
                     assert!(grid.is_some(), "{}: too large", case.name);
                     let Some(grid) = grid else { continue };
                     let (fl, ft) = (fl as i32, ft as i32);
@@ -449,7 +453,7 @@ fn kde_set_fits_the_cache() {
         for case in kde_cases() {
             let at = (margin(&case), margin(&case));
             let (part, layers) = physical(&case, at, (case.width, case.height), scale);
-            assert_eq!(draw(&part, &layers, None, |_| {}), Ok(()));
+            assert_eq!(draw(&part, &layers, Over::default(), |_| {}), Ok(()));
         }
         println!("KDE's set at {scale}: {} bytes", held().1 - before);
     }
@@ -556,7 +560,7 @@ fn boxes_at_whole_places_share_their_entries() {
                     ..*l
                 })
                 .collect();
-            assert_eq!(draw(&part, &layers, None, |_| {}), Ok(()));
+            assert_eq!(draw(&part, &layers, Over::default(), |_| {}), Ok(()));
         }
         assert_eq!(entries() - before, places, "at {scale}");
     }
@@ -603,7 +607,7 @@ fn a_canvas_at_the_bound_holds_at_most_the_bound() {
         }
         PEAK_BYTES.set(0);
         assert!(
-            Grid::of(&part, &layer(fitting), None).is_some(),
+            Grid::of(&part, &layer(fitting), Over::default()).is_some(),
             "radius {radius}: blur {fitting} refused"
         );
         let peak = PEAK_BYTES.get();
@@ -613,7 +617,7 @@ fn a_canvas_at_the_bound_holds_at_most_the_bound() {
             "radius {radius}: {peak} is no canvas at the bound"
         );
         assert!(peak <= CACHE_BOUND, "radius {radius}: {peak} bytes");
-        assert!(Grid::of(&part, &layer(over), None).is_none());
+        assert!(Grid::of(&part, &layer(over), Over::default()).is_none());
     }
 }
 
@@ -636,7 +640,7 @@ fn fits_counts_the_stated_radii() {
         bottom: 70.0,
         radii: [25.0; 4],
     };
-    assert_eq!(draw(&part, &layers, None, |_| {}), Err(TooLarge));
+    assert_eq!(draw(&part, &layers, Over::default(), |_| {}), Err(TooLarge));
 }
 
 /// A shadow whose cells exceed the cache's bound is not drawn and nothing
@@ -659,7 +663,10 @@ fn a_shadow_past_the_bound_is_not_drawn() {
         assert!(!fits(&[layer], part.radii), "{layer:?}");
         let before = entries();
         let mut emitted = 0;
-        assert_eq!(draw(&part, &[layer], None, |_| emitted += 1), Err(TooLarge));
+        assert_eq!(
+            draw(&part, &[layer], Over::default(), |_| emitted += 1),
+            Err(TooLarge)
+        );
         assert_eq!((emitted, entries()), (0, before), "{layer:?}");
     }
     let k11 = kde_cases()
@@ -683,7 +690,10 @@ fn a_shadow_past_the_bound_is_not_drawn() {
         1e6,
     );
     let mut emitted = 0;
-    assert_eq!(draw(&huge, &layers, None, |_| emitted += 1), Err(TooLarge));
+    assert_eq!(
+        draw(&huge, &layers, Over::default(), |_| emitted += 1),
+        Err(TooLarge)
+    );
     assert_eq!(emitted, 0);
     let (mut fitting, mut over) = (0.0_f64, 2000.0_f64);
     while over - fitting > 0.5 {

@@ -1216,11 +1216,11 @@ fn the_focus_goes_back() -> TestResult {
     };
 
     let mut stage = closed(true)?;
-    assert_eq!(stage.focused()?, []);
-    stage.focus("field")?;
+    assert_eq!(stage.focused()?, ids(["field"]));
+    stage.focus("inner")?;
     assert_eq!(
         stage.focused()?,
-        ids(["field"]),
+        ids(["inner"]),
         "where the application puts it"
     );
     leave(&mut stage)?;
@@ -1269,10 +1269,10 @@ fn a_dialog_after_a_dialog_gives_the_focus_back() -> TestResult {
     stage.focus("opener")?;
     stage.app.open = true;
     stage.frame(2000)?;
-    stage.focus("field")?;
+    stage.focus("inner")?;
     stage.app.id = "second";
     stage.frame(3000)?;
-    assert_eq!(stage.focused()?, [], "none of the first one's");
+    assert_eq!(stage.focused()?, ids(["field"]), "its own first control");
     stage.app.open = false;
     stage.frame(4000)?;
     stage.frame(4300)?;
@@ -1305,8 +1305,7 @@ fn a_dialog_over_a_dialog_gives_the_focus_back() -> TestResult {
     stage.app.title = "both";
     stage.frame(2000)?;
     stage.frame(2500)?;
-    assert_eq!(stage.focused()?, []);
-    stage.focus("field")?;
+    assert_eq!(stage.focused()?, ids(["field"]));
     stage.app.title = "one";
     stage.frame(3000)?;
     stage.frame(3300)?;
@@ -1358,11 +1357,11 @@ fn a_dialog_closing_under_another_gives_the_focus_after_it() -> TestResult {
     stage.app.title = "none";
     for ms in [3000, 3100, 3300, 3400] {
         stage.frame(ms)?;
-        assert_eq!(stage.focused()?, [], "{ms} ms");
+        assert_eq!(stage.focused()?, ids(["field"]), "{ms} ms");
     }
-    stage.focus("field")?;
+    stage.focus("inner")?;
     stage.frame(3500)?;
-    assert_eq!(stage.focused()?, ids(["field"]), "the upper one's own");
+    assert_eq!(stage.focused()?, ids(["inner"]), "the upper one's own");
     stage.app.open = false;
     stage.frame(4000)?;
     stage.frame(4300)?;
@@ -1371,7 +1370,7 @@ fn a_dialog_closing_under_another_gives_the_focus_after_it() -> TestResult {
 }
 
 /// A window of one field that holds `typed`, its caret or selection put by
-/// `select`, and then a dialog open over it.
+/// `select`, and then a dialog without a control open over it.
 fn noted(
     typed: &str,
     select: impl Fn(&mut Stage) -> Mapped<()>,
@@ -1385,7 +1384,7 @@ fn noted(
         let base = container(field).width(Length::Fill).height(Length::Fill);
         Ok(Dialog::new(r, base, app.body()?)?.open(app.open).into())
     }
-    let mut app = App::new(kde(), Content::Form);
+    let mut app = App::new(kde(), Content::Box(120.0, 40.0));
     app.open = false;
     typed.clone_into(&mut app.typed);
     let mut stage = Stage::of(app, view)?;
@@ -1651,6 +1650,136 @@ fn a_wider_content_neither_blinks_nor_takes_the_focus() -> TestResult {
         false,
     )])?;
     assert_eq!(stage.log(), [Msg::Typed("a".to_owned())]);
+    Ok(())
+}
+
+/// A dialog opens with the focus on its first control, on the accepting
+/// button where that one is a push button, wherever it stands among the
+/// others, and on the close button where it is the only one; without a
+/// control nothing has the focus, the window's neither.
+#[test]
+fn a_dialog_opens_on_its_first_control_or_the_accepting_button() -> TestResult {
+    fn turned(app: &App) -> Mapped<View<'_>> {
+        let r = &app.r;
+        let cancel = Button::new(r, ButtonKind::Plain, text("Cancel"))?
+            .on_press_maybe(Some(Msg::Cancel))
+            .id("cancel");
+        let ok = Button::new(r, ButtonKind::Default, text("OK"))?
+            .on_press_maybe(Some(Msg::Ok))
+            .id("ok");
+        Ok(Dialog::new(r, app.window()?, app.body()?)?
+            .footer([cancel, ok])
+            .on_dismiss(Msg::Away)
+            .open(app.open)
+            .into())
+    }
+    fn closable(app: &App) -> Mapped<View<'_>> {
+        Ok(Dialog::new(&app.r, app.window()?, app.body()?)?
+            .on_dismiss(Msg::Away)
+            .open(app.open)
+            .into())
+    }
+    fn bare(app: &App) -> Mapped<View<'_>> {
+        Ok(Dialog::new(&app.r, app.window()?, app.body()?)?
+            .open(app.open)
+            .into())
+    }
+    const BOX: Content = Content::Box(200.0, 40.0);
+    type Case = (
+        fn(&App) -> Mapped<View<'_>>,
+        Content,
+        &'static [&'static str],
+    );
+    let cases: [Case; 6] = [
+        (App::view, Content::Form, &["field"]),
+        (App::view, Content::List, &["list"]),
+        (App::view, BOX, &["ok"]),
+        (turned, BOX, &["ok"]),
+        (closable, BOX, &["unnamed"]),
+        (bare, BOX, &[]),
+    ];
+    for (i, (view, content, want)) in cases.into_iter().enumerate() {
+        let want: Vec<_> = want.iter().copied().map(widget::Id::new).collect();
+        let mut app = App::new(kde(), content);
+        app.open = false;
+        let mut stage = Stage::of(app, view)?;
+        stage.frame(0)?;
+        stage.focus("window-field")?;
+        stage.app.open = true;
+        stage.frame(10)?;
+        assert_eq!(stage.focused()?, want, "case {i}");
+        stage.frame(1000)?;
+        assert_eq!(stage.focused()?, want, "case {i}, settled");
+    }
+    Ok(())
+}
+
+/// The focus the application sets in the update that opens the dialog stays;
+/// another dialog in its place opens with its own.
+#[test]
+fn a_focus_the_application_sets_stays() -> TestResult {
+    let mut app = App::new(kde(), Content::Form);
+    app.open = false;
+    let mut stage = Stage::settled(app)?;
+    stage.app.open = true;
+    stage.focus("inner")?;
+    stage.frame(1010)?;
+    stage.frame(2000)?;
+    assert_eq!(stage.focused()?, ids(["inner"]));
+    stage.app.id = "another";
+    stage.frame(2010)?;
+    assert_eq!(stage.focused()?, ids(["field"]));
+    // Taken away from it, the focus does not come back by itself.
+    stage.operate(focusable::unfocus::<()>())?;
+    stage.frame(2020)?;
+    assert_eq!(stage.focused()?, []);
+    Ok(())
+}
+
+/// Where the control with the focus leaves the content, the focus goes where
+/// the dialog would open with it.
+#[test]
+fn the_focus_of_a_control_that_is_gone_goes_to_the_first() -> TestResult {
+    let mut stage = Stage::settled(App::new(kde(), Content::Form))?;
+    stage.focus("inner")?;
+    stage.app.content = Content::Box(200.0, 40.0);
+    stage.frame(1010)?;
+    assert_eq!(stage.focused()?, ids(["ok"]));
+    stage.focus("cancel")?;
+    stage.app.content = Content::Form;
+    stage.frame(1020)?;
+    assert_eq!(stage.focused()?, ids(["cancel"]), "it is still there");
+    Ok(())
+}
+
+/// The panel is as much wider as the scroll bar beside its content takes,
+/// so that the content keeps its own width: where it is higher than the
+/// window, and where it is higher only than what the title leaves.
+#[test]
+fn a_content_that_scrolls_keeps_its_width_beside_the_bar() -> TestResult {
+    fn tall(app: &App) -> Mapped<View<'_>> {
+        let Content::Box(_, height) = app.content else {
+            return app.view();
+        };
+        let line = container(text("A line wider than the title is")).id("line");
+        let body = column![line, Space::new().height(height)];
+        Ok(Dialog::new(&app.r, app.window()?, body)?
+            .title(app.title)
+            .id(app.id)
+            .into())
+    }
+    let mut stage = Stage::of(App::new(kde(), Content::Box(0.0, 20.0)), tall)?;
+    let (low, line) = (panel(&mut stage)?, stage.bounds("line")?);
+    let [bar, _] = *crate::widgets::scroll::scroll_look(&stage.app.r, WidgetState::NONE)?.bars;
+    let groove = bar.groove;
+    assert!(groove > 0.0, "precondition");
+    for height in [240.0, 600.0] {
+        stage.app.content = Content::Box(0.0, height);
+        let at = panel(&mut stage)?;
+        assert_eq!(stage.bounds("line")?.size(), line.size(), "{height}");
+        assert_eq!(at.height, 284.0, "{height}: it scrolls");
+        assert_about(at.width, low.width + groove);
+    }
     Ok(())
 }
 
