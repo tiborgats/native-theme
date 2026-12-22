@@ -1117,17 +1117,20 @@ fn refused_text_leaves_the_text_and_the_caret() {
 }
 
 /// A refused character is never drawn, not even in the frame it is typed in; nor is white space
-/// the field drops.
+/// the field drops at either end.
 #[test]
 fn refused_text_is_not_drawn_for_a_frame() {
     let mut field = Typing::of(0.0..=100.0, 0, 50.0);
-    for typed in ["x", "9", " "] {
-        field.caret_at(1);
+    for (at, typed) in [(1, "x"), (1, "9"), (1, " "), (0, " "), (2, " ")] {
+        // a pass between, as egui warns on the screen where three frames in a row are discarded
+        field.frame(idle());
+        field.caret_at(at);
         field.frame(egui::RawInput {
             events: vec![egui::Event::Text(typed.to_owned())],
             ..idle()
         });
-        assert_eq!(field.text(), "50", "{typed:?}, in its own frame");
+        assert_eq!(field.text(), "50", "{typed:?} at {at}, in its own frame");
+        assert_eq!(field.value, 50.0, "{typed:?} at {at}");
     }
 }
 
