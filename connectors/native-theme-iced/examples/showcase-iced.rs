@@ -7284,18 +7284,12 @@ fn chrome_tabs<'a>(
 /// (`native_theme_iced::widgets::button_kind_content_min_size`:
 /// `button.body(NONE).min_size` for a plain button) on each axis it states
 /// a least size for; none on an axis it leaves unstated, and the button is
-/// its padded label.
+/// its padded label there.
 fn button_floor(
     r: &native_theme::ResolvedTheme,
     kind: native_theme_iced::widgets::ButtonKind,
-) -> iced::Size {
-    let none = iced::Size::ZERO;
-    match native_theme_iced::widgets::button_kind_content_min_size(r, kind) {
-        Ok([width, height]) => {
-            iced::Size::new(width.unwrap_or(none.width), height.unwrap_or(none.height))
-        }
-        Err(_) => none,
-    }
+) -> [Option<f32>; 2] {
+    native_theme_iced::widgets::button_kind_content_min_size(r, kind)
 }
 
 /// The padding of a push button of `kind` drawn with iced's own `button` on
@@ -7303,13 +7297,12 @@ fn button_floor(
 /// content, `native_theme_iced::widgets::button_kind_padding`: the padding
 /// inside the line of the kind's body at rest (`button.body(NONE)` for a
 /// plain button; iced's `button::DEFAULT_PADDING` on a side it leaves
-/// unstated); iced's own, `button::DEFAULT_PADDING`, where the body's stroke
-/// is one iced cannot take (a stroke per side and not reduced).
+/// unstated).
 fn button_padding(
     r: &native_theme::ResolvedTheme,
     kind: native_theme_iced::widgets::ButtonKind,
 ) -> Padding {
-    native_theme_iced::widgets::button_kind_padding(r, kind).unwrap_or(button::DEFAULT_PADDING)
+    native_theme_iced::widgets::button_kind_padding(r, kind)
 }
 
 /// `control`, a push button drawn with iced's own `button` in `kind`'s
@@ -15925,10 +15918,7 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
     // segment has no border of its own, so its content is that less its
     // padding, and the control is the segments inside its outline; no floor
     // where unstated.
-    let seg_min = match sc.min_height {
-        Some(min) => iced::Size::new(0.0, (min - seg_pad.y()).max(0.0)),
-        None => iced::Size::ZERO,
-    };
+    let seg_min = [None, sc.min_height.map(|min| (min - seg_pad.y()).max(0.0))];
     // Between each two segments a `segment_separator` line
     // `segmented_control.separator_width` wide, where the theme states one
     // and no `segment_gap`: the row's children are then a segment at every
@@ -21466,8 +21456,9 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
                 .into_iter()
                 .map(|kind| {
                     let pad = box_pad(kind);
-                    (pad.y() + line_box(typography, &button_label))
-                        .max(btn_min(kind).height + pad.y())
+                    let line = pad.y() + line_box(typography, &button_label);
+                    let [_, floor] = btn_min(kind);
+                    floor.map_or(line, |floor| line.max(floor + pad.y()))
                 })
                 .fold(0.0, f32::max);
             let box_pad = split_pad;
@@ -35826,23 +35817,27 @@ mod tests {
     /// the card back, the Card info naming it, and the buttons that show
     /// the date, colour and time pickers. kde-breeze states 82 by 32 inside
     /// a margin of 1 (K262), which "close" and "Dismiss" fall short of;
-    /// windows-11 64 by 32; a theme stating the plain body a margin of 2,
-    /// the primary 3 and 120 by 40, the destructive 4 and 110 by 38, each
-    /// its own kind's, so a primary or danger button laid out as a plain
-    /// one falls short.
+    /// windows-11 64 by 32; a theme stating the plain body a margin of 2 and
+    /// a padding of 2, the primary 3, a padding of 10 and 120 by 40, the
+    /// destructive 4, a padding of 8 and 110 by 38, each its own kind's, so
+    /// a primary or danger button laid out as a plain one, at the plain
+    /// floor or padding, falls short.
     #[test]
     fn the_other_pages_push_buttons_take_the_stated_minimum_size() -> Result<(), String> {
         use native_theme_iced::widgets::ButtonKind;
         let side = |v: f32| format!("{{ top = {v}, right = {v}, bottom = {v}, left = {v} }}");
         let own = native_theme::ThemePatch::from_toml(&format!(
-            "[[widgets.button.rules]]\nbody.margin = {}\n\n\
+            "[[widgets.button.rules]]\nbody.margin = {}\nbody.padding = {}\n\n\
              [[widgets.button.rules]]\nvariant = \"primary\"\nbody.margin = {}\n\
-             body.min_size = [120, 40]\n\n\
+             body.padding = {}\nbody.min_size = [120, 40]\n\n\
              [[widgets.button.rules]]\nvariant = \"destructive\"\nbody.margin = {}\n\
-             body.min_size = [110, 38]\n",
+             body.padding = {}\nbody.min_size = [110, 38]\n",
+            side(2.0),
             side(2.0),
             side(3.0),
-            side(4.0)
+            side(10.0),
+            side(4.0),
+            side(8.0)
         ))
         .map_err(|error| format!("the patch: {error:?}"))?;
         let mut faults = Vec::new();

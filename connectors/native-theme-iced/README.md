@@ -750,8 +750,7 @@ let mut field = text_input("Name", value)
 if let Some(min) = r.input.field(WidgetState::NONE).min_size[1] {
     field = field.line_height(control_line_height(r, size, min, padding));
 }
-let [width, height] = button_content_min_size(r)?;
-let floor = iced::Size::new(width.unwrap_or(0.0), height.unwrap_or(0.0));
+let floor = button_content_min_size(r)?;
 let save = container(
     button(at_least(text("Save"), floor))
         .on_press(Message::Save)

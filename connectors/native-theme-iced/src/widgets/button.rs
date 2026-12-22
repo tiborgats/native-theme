@@ -340,13 +340,11 @@ impl ButtonLook {
 /// [`ButtonKind::Toolbar`] button pads its content: each side
 /// `toolbar.button(NONE).padding` states plus the button's line width
 /// (kde-more.md K149: 4 inside the 1 px line), iced's button padding on a
-/// side it leaves unstated. Lay the button inside [`tool_button_margin`].
+/// side it leaves unstated ([`button_kind_padding`]). Lay the button inside
+/// [`tool_button_margin`].
 #[must_use]
 pub fn tool_button_padding(r: &ResolvedTheme) -> Padding {
-    crate::mapping::padding_inside(
-        &r.toolbar.button(WidgetState::NONE),
-        iced_widget::button::DEFAULT_PADDING,
-    )
+    button_kind_padding(r, ButtonKind::Toolbar)
 }
 
 /// The room round a tool button an application draws with iced's own
@@ -417,23 +415,19 @@ pub fn button_kind_body(r: &ResolvedTheme, kind: ButtonKind) -> (&'static str, P
 /// stated side plus the resting framed stroke's width, its own line where
 /// it draws one at rest, else `button.body(NONE)`'s, as a flat look never
 /// changes the size; iced's button padding on a side the body leaves
-/// unstated.
-///
-/// # Errors
-///
-/// None, as [`crate::button_padding`]: a stroke per side that
-/// `Stroke::prevailing` does not reduce, which iced's one border cannot
-/// draw, adds no width.
-pub fn button_kind_padding(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<Padding> {
+/// unstated. A stroke per side that `Stroke::prevailing` does not reduce,
+/// which iced's one border cannot draw, adds no width.
+#[must_use]
+pub fn button_kind_padding(r: &ResolvedTheme, kind: ButtonKind) -> Padding {
     let (_, rest) = button_kind_body(r, kind);
-    Ok(match kind {
+    match kind {
         ButtonKind::Flat | ButtonKind::Link => crate::mapping::padding_framed(
             &rest,
             &r.button.body(WidgetState::NONE),
             iced_widget::button::DEFAULT_PADDING,
         ),
         _ => crate::mapping::padding_inside(&rest, iced_widget::button::DEFAULT_PADDING),
-    })
+    }
 }
 
 /// The smallest content box of a `kind` [`Button`] that shows text, and
@@ -441,24 +435,18 @@ pub fn button_kind_padding(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<Paddin
 /// application draws with iced's own `button` in that kind's style
 /// function, padded by [`button_kind_padding`]: the kind's body at rest's
 /// `min_size` ([`button_kind_body`]) less that padding, no less than 0, on
-/// each axis it states one; `None` on an axis it leaves unstated. The height
-/// alone holds for a button that shows its icon alone.
-///
-/// # Errors
-///
-/// None, as [`crate::button_content_min_size`]: see
-/// [`button_kind_padding`].
-pub fn button_kind_content_min_size(
-    r: &ResolvedTheme,
-    kind: ButtonKind,
-) -> Mapped<[Option<f32>; 2]> {
+/// each axis it states one; `None` on an axis it leaves unstated, where
+/// [`crate::at_least`] puts no floor. The height alone holds for a button
+/// that shows its icon alone.
+#[must_use]
+pub fn button_kind_content_min_size(r: &ResolvedTheme, kind: ButtonKind) -> [Option<f32>; 2] {
     let (_, rest) = button_kind_body(r, kind);
     let [width, height] = rest.min_size;
-    let p = button_kind_padding(r, kind)?;
-    Ok([
+    let p = button_kind_padding(r, kind);
+    [
         width.map(|w| (w - p.left - p.right).max(0.0)),
         height.map(|h| (h - p.top - p.bottom).max(0.0)),
-    ])
+    ]
 }
 
 /// A tool button's margin, `toolbar.button(NONE).margin`: the room round
@@ -924,7 +912,7 @@ where
             ),
         };
         let (_, rest) = button_kind_body(r, kind);
-        let padding = button_kind_padding(r, kind)?;
+        let padding = button_kind_padding(r, kind);
         let margin = button_margin(r, kind)?;
         // Breeze's tool button takes its text's own height, its push button,
         // a flat one too, the even box (`Style::pushButtonSizeFromContents`).

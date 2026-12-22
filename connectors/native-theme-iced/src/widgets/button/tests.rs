@@ -1661,15 +1661,17 @@ fn every_preset_maps_a_push_button_margin_as_the_kinds_buttons() -> TestResult {
 /// gives each kind its own body's: the plain body 2 and 60 x 20, the
 /// primary 3 and 70 x 24, the destructive 4 and 80 x 28, the default
 /// button 5 and 90 x 32, the link 6 and 100 x 36, each padding inside
-/// kde-breeze's 1 px line.
+/// kde-breeze's 1 px line, the link's too, whose own stroke is none: a
+/// flat look never changes the size, and a link takes the plain body's
+/// line where it draws none at rest.
 #[test]
 fn each_kind_pads_and_floors_its_content_as_its_body() -> TestResult {
     let mut wrong = Vec::new();
     let mut check = |what: &str, r: &ResolvedTheme| -> TestResult {
         for kind in KINDS {
             let ours: Ours = Button::new(r, kind, iced_widget::text("A"))?;
-            let padding = button_kind_padding(r, kind)?;
-            let content = button_kind_content_min_size(r, kind)?;
+            let padding = button_kind_padding(r, kind);
+            let content = button_kind_content_min_size(r, kind);
             let floor = ours
                 .min
                 .iter()
@@ -1703,7 +1705,7 @@ fn each_kind_pads_and_floors_its_content_as_its_body() -> TestResult {
          [[widgets.button.rules]]\nvariant = \"primary\"\n{}\n\
          [[widgets.button.rules]]\nvariant = \"destructive\"\n{}\n\
          [[widgets.button.rules]]\nstates = [\"default\"]\n{}\n\
-         [[widgets.button.rules]]\nvariant = \"link\"\n{}\n",
+         [[widgets.button.rules]]\nvariant = \"link\"\n{}body.stroke = \"none\"\n",
         body(2.0, 60.0, 20.0),
         body(3.0, 70.0, 24.0),
         body(4.0, 80.0, 28.0),
@@ -1725,12 +1727,12 @@ fn each_kind_pads_and_floors_its_content_as_its_body() -> TestResult {
     ] {
         let padding = Padding::new(pad + 1.0);
         assert_eq!(
-            button_kind_padding(&patched, kind)?,
+            button_kind_padding(&patched, kind),
             padding,
             "patched, {kind:?}"
         );
         assert_eq!(
-            button_kind_content_min_size(&patched, kind)?,
+            button_kind_content_min_size(&patched, kind),
             [Some(width - padding.x()), Some(height - padding.y())],
             "patched, {kind:?}"
         );

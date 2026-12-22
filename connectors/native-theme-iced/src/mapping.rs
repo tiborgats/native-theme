@@ -1105,9 +1105,9 @@ pub fn toolbar_padding(r: &ResolvedTheme, default: iced_core::Padding) -> iced_c
 /// which iced's one border cannot draw, adds no width.
 #[cfg(feature = "widgets")]
 pub fn button_padding(r: &ResolvedTheme) -> Mapped<iced_core::Padding> {
-    Ok(padding_inside(
-        &r.button.body(WidgetState::NONE),
-        iced_widget::button::DEFAULT_PADDING,
+    Ok(crate::widgets::button_kind_padding(
+        r,
+        crate::widgets::ButtonKind::Plain,
     ))
 }
 
@@ -1203,11 +1203,10 @@ fn combo_box_padding_with(r: &ResolvedTheme, chevron: Option<f32>) -> Mapped<ice
 /// The smallest content box a themed button has: its least size on each
 /// axis (`button.body(NONE).min_size`) less its padding
 /// ([`button_padding`]), no less than 0. `None` on an axis the theme states
-/// no minimum for (issue #4's `Z1`: a minimum width and no minimum height).
-/// For [`crate::at_least`] round the button's label, as an
-/// `iced_core::Size` with no floor (0) on an axis that is `None`. The width
-/// is for a button that shows text; one that shows an icon alone has the
-/// height alone.
+/// no minimum for (issue #4's `Z1`: a minimum width and no minimum height),
+/// where [`crate::at_least`], which takes it round the button's label, puts
+/// no floor. The width is for a button that shows text; one that shows an
+/// icon alone has the height alone.
 ///
 /// Requires the `widgets` feature (on by default).
 ///
@@ -1217,12 +1216,10 @@ fn combo_box_padding_with(r: &ResolvedTheme, chevron: Option<f32>) -> Mapped<ice
 /// which iced's one border cannot draw, adds no width.
 #[cfg(feature = "widgets")]
 pub fn button_content_min_size(r: &ResolvedTheme) -> Mapped<[Option<f32>; 2]> {
-    let [width, height] = r.button.body(WidgetState::NONE).min_size;
-    let p = button_padding(r)?;
-    Ok([
-        width.map(|w| (w - p.left - p.right).max(0.0)),
-        height.map(|h| (h - p.top - p.bottom).max(0.0)),
-    ])
+    Ok(crate::widgets::button_kind_content_min_size(
+        r,
+        crate::widgets::ButtonKind::Plain,
+    ))
 }
 
 // The crate root's widgets, widget parts and fonts, each read at its home
