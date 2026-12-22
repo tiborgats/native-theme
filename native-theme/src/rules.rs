@@ -354,12 +354,23 @@ impl<T, P, M> RuleSet<T, P, M> {
         P: Clone,
         M: Clone,
     {
+        self.retain_indexed(|_, base, own, prop| keep(base, own, prop));
+    }
+
+    /// As [`retain`](Self::retain), `keep` also told the index of the rule,
+    /// in evaluation order; a rule whose properties are all taken out stays,
+    /// so the indices stay the same.
+    pub(crate) fn retain_indexed(&mut self, mut keep: impl FnMut(usize, &T, &[P], &P) -> bool)
+    where
+        P: Clone,
+        M: Clone,
+    {
         let mut rebuilt: Option<(Vec<RuleEntry<M>>, Vec<P>)> = None;
         for (index, entry) in self.rules.iter().enumerate() {
             let own = self.own_props(entry);
             let mut start = rebuilt.as_ref().map(|(_, props)| props.len());
             for (at, prop) in own.iter().enumerate() {
-                let kept = keep(&self.base, own, prop);
+                let kept = keep(index, &self.base, own, prop);
                 match &mut rebuilt {
                     Some((_, props)) => {
                         if kept {
@@ -421,6 +432,11 @@ impl<T, P, M> RuleSet<T, P, M> {
             .zip(usize::try_from(entry.len).ok())
             .and_then(|(start, len)| self.props.get(start..start.saturating_add(len)))
             .unwrap_or_default()
+    }
+
+    /// The number of rules.
+    pub(crate) fn rule_count(&self) -> usize {
+        self.rules.len()
     }
 
     /// The base style.
