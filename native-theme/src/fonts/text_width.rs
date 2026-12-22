@@ -1122,6 +1122,20 @@ mod tests {
         }
     }
 
+    /// A glyph that takes another glyph's advance is refused where that glyph's `hmtx` bearing
+    /// is not its `xMin`, which FreeType's shift then holds (the fonts review of round 7, minor
+    /// 1): "H" as "I" unmoved (its bearing 92, its `xMin`) reads, and with I's bearing set to 50
+    /// it is refused, H's own bearing still its `xMin`.
+    #[test]
+    fn a_bearing_other_than_the_box_s_left_of_the_glyph_whose_advance_it_takes_is_none() {
+        let mut face = h_of_i_moved(0, 92);
+        assert!(qt_bounding_width(&face, 0, 13.0, 2.0, [H]).is_some());
+        assert!(qt_natural_width(&face, 0, 13.0, 2.0, [H], false).is_some());
+        set_bearing(&mut face, 46, 50);
+        assert_eq!(qt_bounding_width(&face, 0, 13.0, 2.0, [H]), None);
+        assert_eq!(qt_natural_width(&face, 0, 13.0, 2.0, [H], false), None);
+    }
+
     /// A glyph that takes the advance of a component with a header and no contour is refused
     /// (the fonts review of round 7, must 2): FreeType takes such a glyph's box as 0, so its
     /// `hmtx` bearing alone shifts the outline (`load_truetype_glyph`, `tt_loader_set_pp`), and
