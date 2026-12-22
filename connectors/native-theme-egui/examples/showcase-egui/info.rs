@@ -777,6 +777,17 @@ const TABLE_FILL_CORNERS: &str = "egui: per call, the corners of a fill that mee
 /// The route of the frame's line width on a fill that meets it, as [`TABLE_FILL_CORNERS`].
 const TABLE_FILL_LINE: &str = "egui: per call, taken off the frame's radius for the corners of \
      a fill that meets the frame (native-theme-egui-widgets table::Table)";
+/// The route of `list.rows_end_at_last_column` on the table (K256).
+pub(crate) const TABLE_ROWS_END: &str = "egui: per call, where it is false the rows' fills, the \
+     highlight and egui_extras' lines above and below each row run across the view beside the \
+     last column; true, and unstated, they end at the last column's far edge, as egui_extras' \
+     own; nothing is drawn below the last row either way (native-theme-egui-widgets table::Table, \
+     Look::finish_rows)";
+/// The route of `list.grid_line_after_last_column` on the table (K256).
+pub(crate) const TABLE_FAR_LINE: &str = "egui: per call, where it is true the grid's line at the \
+     last column's far edge too, across the rows, in the column line's colour and width; false, \
+     and unstated, egui_extras' own lines between two columns alone (native-theme-egui-widgets \
+     table::Table)";
 
 /// The route of the dialog's default button's outline: its own look where the theme gives it
 /// one, per call, else the primary button's, which the widgets crate draws.
@@ -1460,8 +1471,8 @@ pub(crate) const TOGGLE_ICON_OPEN: &str = "egui: per call, the colour the toggle
 /// `pages::basic::row_metrics` takes, the selected List row's unfocused look and a hovered List
 /// row's outline, which `pages::basic::RowLook::of` takes; the table's frame, its corners and the
 /// corners of the fills that meet it, its rows' and header's heights, its titles' sides and the
-/// line between two titles, a hovered row's outline and the selected row's unfocused look, which
-/// the widget crate's `table::Table` takes (the cell margin, the header's fill and the grid's
+/// line between two titles, a hovered row's outline, the selected row's unfocused look and where
+/// its rows and its grid end, which the widget crate's `table::Table` takes (the cell margin, the header's fill and the grid's
 /// lines are the list scope's table style, which egui_extras reads); the menu bar's fill, which `chrome::menu_panel` paints, the edit switch's and the
 /// side-panel toggle's icon colours, which their icons load in, the Pages menu button's hovered
 /// and pressed outlines, which `flat_button` lays over its scope, the scroll bar thumb's corners,
@@ -1737,6 +1748,16 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
         TABLE_ROW_OUTLINE,
     ),
     ("basic.table.frame", "layout.border_width", TABLE_ROW_EDGE),
+    (
+        "basic.table.frame",
+        "list.rows_end_at_last_column",
+        TABLE_ROWS_END,
+    ),
+    (
+        "basic.table.frame",
+        "list.grid_line_after_last_column",
+        TABLE_FAR_LINE,
+    ),
     (
         "basic.table.row_",
         "list.highlight(HOVER).stroke.color",

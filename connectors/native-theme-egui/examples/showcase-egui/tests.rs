@@ -16331,6 +16331,40 @@ fn the_list_and_table_frame_routes_name_the_call_that_paints_them() {
     }
 }
 
+/// The table's Widget Info names the two homes of where its rows and its grid end
+/// (`list.rows_end_at_last_column`, `list.grid_line_after_last_column`, K256), fields of 0.8.3
+/// alone, by what the widget crate's `table::Table` draws of each, stated or not (lanes after core
+/// 11, item 3).
+#[test]
+fn the_tables_routes_name_where_its_rows_and_grid_end() {
+    let manifest = Manifest::parse(MANIFEST).expect("the manifest parses");
+    let seams = [crate::demo::Seam::Role(
+        native_theme_egui::Role::List,
+        RoleVariant::Normal,
+    )];
+    let frame = listed_elements()
+        .into_iter()
+        .find(|e| e.id == "basic.table.frame")
+        .expect("the table's frame is listed");
+    for (home, line) in [
+        ("list.rows_end_at_last_column", crate::info::TABLE_ROWS_END),
+        (
+            "list.grid_line_after_last_column",
+            crate::info::TABLE_FAR_LINE,
+        ),
+    ] {
+        assert!(
+            frame.homes.iter().any(|h| h == home),
+            "the table's frame lists no {home}"
+        );
+        let how = crate::info::listed_how(&manifest, "basic.table.frame", home, &seams);
+        assert_eq!(how, line, "{home}");
+        for part in ["table::Table", "unstated", "egui_extras"] {
+            assert!(how.contains(part), "{home}: {how:?} names no {part}");
+        }
+    }
+}
+
 /// The Basic page's table alone is egui_extras' (`table::Table`, in its `Role::List` scope): no
 /// other listed element of the page names a field of the list scope's `visuals.table`, the
 /// List's in that scope, every other in none, and the table's cell sides, header fill and the
