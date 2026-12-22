@@ -6733,6 +6733,12 @@ verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for PRESSED, the pressed tool button's label (mapping::build::cell_source, ToolbarCell::button_text; style::states::write_states_with); with none, egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "toolbar" }]
 
+["toolbar.button_label_spaces"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the room a text-only tool button keeps beside its label, in advances of the space (kde-more.md K258)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: button::Button (ButtonKind::Tool, label_spaces, spaced_width): a text-only tool button at least its label, egui's own advance of the space rounded times it, and its frame margin wide; egui's Button is its content and padding"
+
 ["toolbar.button_takes_focus"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has no Tab order of its buttons; whether a tool button takes the keyboard focus"

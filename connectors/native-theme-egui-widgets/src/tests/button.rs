@@ -1214,3 +1214,63 @@ fn a_wrapping_row_wraps_before_a_button() {
         assert!(lines.len() > 1, "{preset:?}: one line {seen:?}");
     }
 }
+
+/// A text-only tool button under kde-breeze keeps two advances of the space beside its label,
+/// each rounded to a whole point, its label in the middle (kde-more.md K258: an auto-raised
+/// `QToolButton` is W + 2s + 12 wide, s 2 at 7 pt, 3 at 10 pt, 5 at 14 pt): its frame, inside
+/// its margin of 1 a side, is the label, that room and its resting line and padding, 5 a side,
+/// at 7, 10 and 14 pt and scales 1, 1.25 and 2, for K258's three labels. The space is egui's own
+/// advance of its face's space, rounded, Qt's at 7 and 10 pt and a point less at 14 pt (egui's
+/// face is not Noto Sans here); the label egui's width.
+#[test]
+fn a_text_only_tool_button_keeps_two_spaces_beside_its_label() -> TestResult {
+    let labels = ["First", "Second", "tOsmK oqL19l; 7FEiKő"];
+    let mut wrong = Vec::new();
+    let mut as_qts = 0;
+    for (points, qts) in [(7.0, 2.0), (10.0, 3.0), (14.0, 5.0)] {
+        let theme = super::rows::breeze(points);
+        let r = light(&theme);
+        let spaces = r.toolbar.button_label_spaces.ok_or("no room stated")?;
+        let part = r.toolbar.button(S::NONE);
+        let line = match part.stroke {
+            native_theme_egui::native_theme::Stroke::Uniform { width, .. } => width,
+            other => return Err(format!("no uniform resting line: {other:?}").into()),
+        };
+        let sides = 2.0 * line + part.padding.left + part.padding.right;
+        for ppp in [1.0, 1.25, 2.0] {
+            for words in labels {
+                let mut ctx = None;
+                let (out, tool) = super::rows::settled(&theme, ppp, |ui| {
+                    ctx = Some(ui.ctx().clone());
+                    ui.add(Button::new(words).kind(ButtonKind::Tool))
+                });
+                let text = painted_text(&out, words)?;
+                let font = (text.galley.job.sections.first())
+                    .map(|section| section.format.font_id.clone())
+                    .ok_or("no section")?;
+                let advance = (ctx.ok_or("no pass")?).fonts_mut(|f| f.glyph_width(&font, ' '));
+                let space = (advance + 0.5).floor();
+                as_qts += usize::from(space == qts);
+                let label = text.galley.size().x;
+                let want = label + spaces * space + sides;
+                let width = tool.rect.width();
+                if (width - want).abs() > 0.001 {
+                    wrong.push(format!(
+                        "{points} pt at {ppp}, {words:?}: {width} wide, want {want} (W {label})"
+                    ));
+                }
+                let middle = text.pos.x + 0.5 * label;
+                if (middle - tool.rect.center().x).abs() * ppp > 1.0 {
+                    wrong.push(format!(
+                        "{points} pt at {ppp}, {words:?}: the label's middle {middle}, the \
+                         button's {}",
+                        tool.rect.center().x
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(as_qts > 0, "egui's space is Qt's at no size");
+    Ok(())
+}

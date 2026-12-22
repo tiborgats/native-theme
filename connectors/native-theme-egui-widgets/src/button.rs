@@ -71,7 +71,10 @@ pub enum ButtonKind {
 /// one that shows an icon alone, and a tool button, has no least width from the theme
 /// (Breeze 6.8.4 `Style::pushButtonSizeFromContents`). Where the theme states
 /// `button.even_label_box`, the box round all lines of a text is even each way, but in a tool
-/// button and a [`Self::small`] one.
+/// button and a [`Self::small`] one. A tool button that shows a text alone keeps
+/// `toolbar.button_label_spaces` advances of its font's space beside it, each rounded to a whole
+/// point, its label in the middle (kde-more.md K258: Qt's `QToolButton` adds two); egui's own
+/// advance of the space, and its label's width as egui lays it.
 ///
 /// A disabled button opens the role's `Disabled` scope and is faded by egui, the crate's default
 /// (see *Disabled* in the crate's documentation).
@@ -197,6 +200,48 @@ fn egui_button<'a>(
 /// Whether there is a text in `atoms`, not an icon alone.
 fn shows_text(atoms: &egui::Atoms<'_>) -> bool {
     atoms.iter_texts().any(|text| !text.is_empty())
+}
+
+/// The room a text-only tool button keeps beside its label, `toolbar.button_label_spaces`, in
+/// advances of the space: `None` where the theme states none, `Err(home)` where it states one
+/// that is no length.
+pub(crate) fn label_spaces(r: &NtResolvedTheme) -> Result<Option<f32>, &'static str> {
+    match r.toolbar.button_label_spaces {
+        None => Ok(None),
+        Some(spaces) => scope::length(spaces)
+            .map(Some)
+            .ok_or("toolbar.button_label_spaces"),
+    }
+}
+
+/// The width a button of `atoms` takes with `spaces` advances of its font's space beside its
+/// text, each rounded to a whole point, halves up (kde-more.md K258: `QToolButton::sizeHint`
+/// adds two to a text-only label): egui's frame margin, the atoms as egui lays them in one line
+/// and the gaps between them, and that room. `None` where `atoms` is no text alone, an icon among
+/// them or no text at all. The space's advance is egui's own, as the font is.
+fn spaced_width(ui: &egui::Ui, atoms: &egui::Atoms<'_>, spaces: f32) -> Option<f32> {
+    let pictured = atoms
+        .iter()
+        .any(|atom| matches!(atom.kind, egui::AtomKind::Image(_)));
+    if pictured || !shows_text(atoms) {
+        return None;
+    }
+    let font = text::button_font(ui.style());
+    let space = ui.fonts_mut(|fonts| fonts.glyph_width(&font, ' '));
+    let room = spaces * (space + 0.5).floor();
+    let extend = egui::TextWrapMode::Extend;
+    let mut wide = scope::button_margin(ui.style(), &ui.visuals().widgets.inactive)
+        .sum()
+        .x;
+    for (at, atom) in atoms.iter().enumerate() {
+        if at > 0 {
+            wide += ui.spacing().icon_spacing;
+        }
+        let sized =
+            (atom.clone()).into_sized(ui, egui::Vec2::INFINITY, Some(extend), font.clone().into());
+        wide += sized.size.x;
+    }
+    Some(wide + room)
 }
 
 /// Puts `atoms` in the order a widget shows them in from right to left, the first at the right;
@@ -430,6 +475,14 @@ impl egui::Widget for Button<'_> {
                             min_size.max(egui::vec2(width, 0.0))
                         }
                         _ => min_size,
+                    };
+                    let spaces = label_spaces(r).ok().flatten();
+                    let spaced = spaces
+                        .filter(|_| kind == ButtonKind::Tool)
+                        .and_then(|spaces| spaced_width(ui, &atoms, spaces));
+                    let min_size = match spaced {
+                        Some(width) => min_size.max(egui::vec2(width, 0.0)),
+                        None => min_size,
                     };
                     let even =
                         r.button.even_label_box == Some(true) && kind != ButtonKind::Tool && !small;
@@ -814,6 +867,9 @@ impl Look {
             }
         }
         if let Err(home) = tool_margin(r) {
+            unmapped.push(Note::unmapped(home));
+        }
+        if let Err(home) = label_spaces(r) {
             unmapped.push(Note::unmapped(home));
         }
     }

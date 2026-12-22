@@ -13,10 +13,10 @@ One row per 0.8.0 home (spec §5, §13.1), grouped by the home's first segment; 
 | Buttons (button, link, switch, checkbox, radio, segmented control) | 275 | 17 | 136 | 46 | 76 |
 | Inputs (input, text area, combo box, list) | 169 | 3 | 79 | 47 | 40 |
 | Indicators (scrollbar, slider, progress bar, splitter, separator, spinner) | 116 | 5 | 20 | 27 | 64 |
-| Chrome (tab, sidebar, toolbar, status bar, expander) | 163 | 0 | 85 | 39 | 39 |
-| **TOTAL** | **1005** | **53** | **396** | **257** | **299** |
+| Chrome (tab, sidebar, toolbar, status bar, expander) | 164 | 0 | 85 | 39 | 40 |
+| **TOTAL** | **1006** | **53** | **396** | **257** | **300** |
 
-UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 198.
+UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 199.
 
 ## Rows
 
@@ -1051,6 +1051,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 1
 | `toolbar.button_label(NONE).style` | `toolbar.font.style` | DERIVED | → T18(d) | probe `"italic"` |
 | `toolbar.button_label(NONE).weight` | `toolbar.font.weight` | DERIVED | → T18(c) | probe `700` |
 | `toolbar.button_label(PRESSED).color` | — (a home of the 0.8.0 model alone) | SCOPED | «toolbar» `visuals.widgets.active.fg_stroke.color` | a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for PRESSED, the pressed tool button's label (mapping::build::cell_source, ToolbarCell::button_text; style::states::write_states_with); with none, egui's own (0.8.0 spec §10, rule 0) |
+| `toolbar.button_label_spaces` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: button::Button (ButtonKind::Tool, label_spaces, spaced_width): a text-only tool button at least its label, egui's own advance of the space rounded times it, and its frame margin wide; egui's Button is its content and padding; a home of the 0.8.0 model alone: the room a text-only tool button keeps beside its label, in advances of the space (kde-more.md K258) |
 | `toolbar.button_takes_focus` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: Button (docs/todo_v0.8.3_kde-spec-egui.md E4): a tool button (ButtonKind::Tool) senses Sense::CLICK alone, out of the Tab order, where it is false; egui's own Button is focusable, and the 0.8.0 build reads no Tab order (mapping::build); a home of the 0.8.0 model alone: 0.7.2's \[toolbar\] has no Tab order of its buttons; whether a tool button takes the keyboard focus |
 | `toolbar.item_gap` | `toolbar.item_gap` | SCOPED | «toolbar» `spacing.item_spacing.x` |  |
 | `toolbar.separator(NONE).fill` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `egui-limited`: native-theme-egui has no cell for it: egui's Separator takes the scope's noninteractive.bg_stroke, the line of the bar itself; the showcase draws it (demo::tool_separator); a home of the 0.8.0 model alone: 0.7.2's \[toolbar\] has no separator; the line between two groups of a tool bar, its width and the room beside it |
