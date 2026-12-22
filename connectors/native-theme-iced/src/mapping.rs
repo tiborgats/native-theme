@@ -1015,7 +1015,18 @@ pub(crate) fn padding_with(
     extra: f32,
     default: iced_core::Padding,
 ) -> iced_core::Padding {
-    let side = |bit: PartStated, v: f32, own: f32| {
+    padding_with_sides(part, [extra; 4], default)
+}
+
+/// A part's padding, each side the stated side plus that side's `extra`,
+/// top, right, bottom, left, and `default`'s side where the theme states
+/// none.
+pub(crate) fn padding_with_sides(
+    part: &PartStyle,
+    extra: [f32; 4],
+    default: iced_core::Padding,
+) -> iced_core::Padding {
+    let side = |bit: PartStated, v: f32, extra: f32, own: f32| {
         if part.stated.contains(bit) {
             v + extra
         } else {
@@ -1023,11 +1034,12 @@ pub(crate) fn padding_with(
         }
     };
     let p = &part.padding;
+    let [top, right, bottom, left] = extra;
     iced_core::Padding {
-        top: side(PartStated::PADDING_TOP, p.top, default.top),
-        right: side(PartStated::PADDING_RIGHT, p.right, default.right),
-        bottom: side(PartStated::PADDING_BOTTOM, p.bottom, default.bottom),
-        left: side(PartStated::PADDING_LEFT, p.left, default.left),
+        top: side(PartStated::PADDING_TOP, p.top, top, default.top),
+        right: side(PartStated::PADDING_RIGHT, p.right, right, default.right),
+        bottom: side(PartStated::PADDING_BOTTOM, p.bottom, bottom, default.bottom),
+        left: side(PartStated::PADDING_LEFT, p.left, left, default.left),
     }
 }
 

@@ -182,18 +182,19 @@ fn the_bar_is_as_tall_as_breeze_states() -> TestResult {
     Ok(())
 }
 
-/// A tab's label stands its padding in from the tab's sides, the selected
-/// tab's box the resting one's: under kde-breeze 8 from the tab's edge, the
-/// selected tab's line within it (K252); under windows-11, whose facts do
-/// not say the selected tab's line lies within its padding, the padding 8
-/// from the line's inner edge, 9 from the tab's edge in every tab. The
-/// label's room is its width, rounded up to a whole pixel where the theme
-/// lays text on whole pixels (kde-breeze), the label centred in it.
+/// A tab's label stands its padding in from the selected tab's line's inner
+/// edge, under every preset (S §2), in every tab, so the selected tab's box
+/// is the resting one's: under kde-breeze the padding 7 and the line 1, the
+/// label 8 from the tab's edge (K252); under windows-11 the padding 8 and
+/// the line 1, 9 from it. The label's room is its width, rounded up to a
+/// whole pixel where the theme lays text on whole pixels (kde-breeze), the
+/// label centred in it.
 #[test]
 fn a_tabs_label_stands_its_padding_in_from_the_sides() -> TestResult {
-    for (preset, side) in [(Preset::KdeBreeze, 8.0), (Preset::Windows11, 9.0)] {
+    for (preset, stated, side) in [(Preset::KdeBreeze, 7.0, 8.0), (Preset::Windows11, 8.0, 9.0)] {
         let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
-        assert_eq!(r.tab.tab(WidgetState::NONE).padding.left, 8.0, "{preset:?}");
+        let padding = &r.tab.tab(WidgetState::NONE).padding;
+        assert_eq!([padding.left, padding.right], [stated; 2], "{preset:?}");
         let (window, _) = bar_of(
             &r,
             vec![
@@ -1075,9 +1076,9 @@ const K259: [(f32, [[u32; 5]; 4]); 9] = [
 /// window: the label's box centred in the tab and the tab label's
 /// `centre_baseline` below its middle. At 7 to 14 pt, scales 1, 1.25, 1.5
 /// and 2 and the tab's top at y 0, 37, 38, 39 and 40, the drawn baseline
-/// of "Third" (the last row of its ink, and one) is the measured row;
-/// skipped where the face is not static Noto Sans Regular, whose ink rows
-/// these are.
+/// of "Third" (the last row of its ink, and one) is the measured row, its
+/// tab resting and selected; skipped where the face is not static Noto Sans
+/// Regular, whose ink rows these are.
 #[test]
 fn a_tabs_label_stands_on_k259s_row() -> TestResult {
     const SCALES: [f32; 4] = [1.0, 1.25, 1.5, 2.0];
@@ -1091,12 +1092,14 @@ fn a_tabs_label_stands_on_k259s_row() -> TestResult {
         let r = crate::widgets::drop_down::tests::kde_at_points(points);
         let style = r.tab.label(WidgetState::NONE);
         for (scale, rows) in SCALES.into_iter().zip(rows) {
-            for (top, row) in TOPS.into_iter().zip(rows) {
+            for ((top, row), selected) in
+                TOPS.into_iter().zip(rows).flat_map(|at| [(at, 0), (at, 2)])
+            {
                 let labels: Vec<El<'static>> = LABELS
                     .iter()
                     .map(|text| crate::widgets::TextLine::new(&r, &style, *text).into())
                     .collect();
-                let bar = TabBar::new(&r, labels, 0, |_| ())?.width(Length::Fixed(400.0));
+                let bar = TabBar::new(&r, labels, selected, |_| ())?.width(Length::Fixed(400.0));
                 let placed = iced_widget::container(bar).padding(Padding {
                     top,
                     left: 20.0,
@@ -1129,7 +1132,8 @@ fn a_tabs_label_stands_on_k259s_row() -> TestResult {
                     crate::widgets::baseline::tests::baseline_row(&window, &shot, scale, area);
                 if found != Some(row) {
                     wrong.push(format!(
-                        "{points} pt at {scale}, top {top}: {found:?}, Qt {row}"
+                        "{points} pt at {scale}, top {top}, tab {selected} selected: \
+                         {found:?}, Qt {row}"
                     ));
                 }
             }

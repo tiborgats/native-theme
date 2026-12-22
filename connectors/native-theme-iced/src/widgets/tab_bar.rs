@@ -12,7 +12,7 @@ use iced_core::{
     Theme, Vector, keyboard, mouse, overlay, touch, window,
 };
 use iced_widget::button;
-use native_theme::{Direction, FocusKind, Preset, ResolvedTheme, WidgetState};
+use native_theme::{Direction, FocusKind, ResolvedTheme, WidgetState};
 
 use super::drop_down::bounding::{NaturalWidths, label_paragraph};
 use super::scroll::{asked, reaches_disabled};
@@ -180,13 +180,12 @@ impl TabBarLook {
 /// Each tab is `tab.tab` and its label `tab.label` in its state
 /// ([`Look::of`]), the selected one's corners on its top alone; the bar
 /// `tab.bar(NONE)`. A tab's padding is each side `tab.tab(NONE).padding`
-/// states plus the selected tab's line width, the model's padding counting
-/// from the stroke's inner edge (S §2), so every tab keeps that room and a
-/// label does not move when its tab is chosen; under kde-breeze from the
-/// tab's edge, the selected tab's line within it (its box the resting
-/// one's, kde-more.md K252: the label 8 in from the sides and (H - L) / 2
-/// from the top), as no other preset's facts say; iced's button padding on
-/// a side it leaves unstated; its least size `tab.tab(NONE).min_size`;
+/// states plus the width of the selected tab's line on that side, the
+/// model's padding counting from the stroke's inner edge (S §2), so every
+/// tab keeps that room and a label does not move when its tab is chosen
+/// (kde-breeze: 7 and the line 1 at the sides, the label 8 in, as K252
+/// measured); iced's button padding on a side it leaves unstated; its least
+/// size `tab.tab(NONE).min_size`;
 /// `tab.item_gap` between tabs, none where unstated; at both ends the room
 /// for the flares, `tab.active_outward_corner_radius` where positive and
 /// finite. The focus is `tab.tab(SELECTED | FOCUSED)`'s indicator where
@@ -220,12 +219,8 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
         })
         .collect::<Mapped<Vec<_>>>()?;
     let selected = tab(WidgetState::SELECTED)?;
-    let within = if r.preset == Preset::KdeBreeze {
-        0.0
-    } else {
-        selected.line_width()
-    };
-    let [_, _, foot, _] = selected.line_sides();
+    let line = selected.line_sides();
+    let [_, _, foot, _] = line;
     let room = t
         .active_outward_corner_radius
         .filter(|radius| radius.is_finite() && *radius > 0.0)
@@ -276,7 +271,11 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
             &FLAGS,
             tab,
         )?,
-        padding: crate::padding_with(&t.tab(WidgetState::NONE), within, button::DEFAULT_PADDING),
+        padding: crate::padding_with_sides(
+            &t.tab(WidgetState::NONE),
+            line,
+            button::DEFAULT_PADDING,
+        ),
         min: t.tab(WidgetState::NONE).min_size,
         gap: t.item_gap.unwrap_or_default(),
         room,
