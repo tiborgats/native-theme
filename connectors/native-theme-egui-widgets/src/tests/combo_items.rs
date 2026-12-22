@@ -706,7 +706,10 @@ fn a_drop_down_is_as_wide_as_its_widest_row() -> TestResult {
     let qt = |words: &str| {
         let style = ctx.style_of(egui::Theme::Light);
         let font = crate::text::button_font(&style);
-        ctx.fonts(|f| native_theme_egui::fonts::bounding_width(f.definitions(), &font, words))
+        let scale = ctx.pixels_per_point();
+        ctx.fonts(|f| {
+            native_theme_egui::fonts::bounding_width(f.definitions(), &font, words, scale)
+        })
     };
     let words = |words: &str| qt(words).unwrap_or(f32::NAN);
     // K250, K251: "H" is narrower than its advance, "Custom" wider than its ink's box in whole

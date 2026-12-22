@@ -9,45 +9,47 @@ use egui::FontDefinitions;
 use native_theme::fonts::{ShapedGlyph, qt_bounding_width};
 
 /// The width of `text` in `font` as Qt's `QFontMetrics::boundingRect` gives it, in whole
-/// pixels (K251): the text shaped by epaint's own shaper in the face that heads `font`'s
-/// family, at the variation coordinates epaint draws that face at (`FontTweak::coords`), and
-/// measured by the core's `native_theme::fonts::qt_bounding_width` at the pixel size Qt takes
-/// for it, `font.size` rounded to a whole pixel: each glyph with an advance counts with its
-/// outline's control box widened to whole pixels, each after the first starting at its pen
-/// rounded up to a whole pixel, the pens kept in 1/64 px from the font-unit advances and
-/// kerning. Not its ink and not its advance: up to a few pixels off either. A varied face is
-/// measured at its coordinates, as Qt measures the outline it loaded, which was not measured
-/// on a varied face (the core's documentation says what follows Qt's source there).
+/// pixels (K251), where it is drawn at `scale` device pixels to a point (`pixels_per_point`):
+/// the text shaped by epaint's own shaper in the face that heads `font`'s family, and measured
+/// by the core's `native_theme::fonts::qt_bounding_width` at the pixel size Qt takes for it,
+/// `font.size` rounded to a whole pixel: each glyph with an advance counts with its outline's
+/// control box widened to whole pixels, each after the first starting at its pen rounded up to
+/// a whole pixel, the pens kept in 1/64 px from the font-unit advances and kerning, the
+/// outlines loaded as FreeType loads them at `scale` (the core's documentation says how). Not
+/// its ink and not its advance: up to a few pixels off either.
 ///
 /// The text is shaped as epaint shapes a text laid from a `FontId` alone
-/// (`TextFormat::simple`): one run, at the start and the end of its text, at the face's own
-/// coordinates and no others, as that format sets none.
+/// (`TextFormat::simple`): one run, at the start and the end of its text. A face with
+/// variation axes gives `None` from the core, so its coordinates take no part.
 ///
 /// `None` where the rule was not measured or cannot be followed: text of more than one script
 /// (Common and Inherited characters, such as spaces, digits and marks, belong to any), or with a
 /// right-to-left character or a bidi control (Qt lays each such part as a text item of its
-/// own), no face heads the family, the face does not parse or has no `glyf` outlines, a
-/// character the face lacks (drawn in a fallback face, which Qt lays as a text item of its
-/// own too), a size that is not a positive number of pixels, or a glyph without metrics.
-pub fn bounding_width(defs: &FontDefinitions, font: &egui::FontId, text: &str) -> Option<f32> {
+/// own), no face heads the family, and every case the core's `qt_bounding_width` refuses: a
+/// face that does not parse, has no `glyf` outlines or has variation axes, a character the face
+/// lacks (drawn in a fallback face, which Qt lays as a text item of its own too), a size that
+/// is not a positive number of pixels or a `scale` that is not a positive number, a glyph
+/// without metrics, and at a `scale` of 1 a glyph FreeType's auto-hinter does not hint as
+/// Latin.
+pub fn bounding_width(
+    defs: &FontDefinitions,
+    font: &egui::FontId,
+    text: &str,
+    scale: f32,
+) -> Option<f32> {
     if !one_run(text) {
         return None;
     }
     let name = defs.families.get(&font.family)?.first()?;
     let data = defs.font_data.get(name)?;
     let face = harfrust::Font::new(harfrust::font::Blob::from(data.font.clone()), data.index)?;
-    let coords = data.tweak.coords.as_ref();
-    // the instance epaint shapes with where the face's tweak sets coordinates
-    // (`epaint-0.38.0/src/text/text_layout.rs`, `shape_text`)
-    let instance = (!coords.is_empty()).then(|| face.instance_builder().variations(coords).build());
-    let shaped = instance.as_ref().unwrap_or(&face);
 
     let mut buffer = harfrust::Buffer::new();
     // epaint's flags for the one run of a text (`text_layout.rs`, `layout_section`)
     buffer.set_flags(harfrust::BufferFlags::BEGINNING_OF_TEXT | harfrust::BufferFlags::END_OF_TEXT);
     buffer.push_str(text);
     buffer.guess_segment_properties();
-    let shaper = harfrust::ShaperFont::new(shaped);
+    let shaper = harfrust::ShaperFont::new(&face);
     harfrust::shape(&shaper, &mut buffer, harfrust::ShapeOptions::new()).ok()?;
 
     let glyphs = buffer
@@ -62,11 +64,7 @@ pub fn bounding_width(defs: &FontDefinitions, font: &egui::FontId, text: &str) -
             })
         })
         .collect::<Option<Vec<_>>>()?;
-    let variations: Vec<([u8; 4], f32)> = coords
-        .iter()
-        .map(|(tag, value)| (tag.to_be_bytes(), *value))
-        .collect();
-    let width = qt_bounding_width(data.bytes(), data.index, &variations, font.size, glyphs)?;
+    let width = qt_bounding_width(data.bytes(), data.index, font.size, scale, glyphs)?;
     // a text's width in pixels lies far inside f32's exact integers
     Some(width as f32)
 }
@@ -126,12 +124,12 @@ mod runs {
             "Wolf \u{2067}x\u{2069}",
             "؟",
         ] {
-            assert_eq!(bounding_width(&defs, &font, text), None, "{text:?}");
+            assert_eq!(bounding_width(&defs, &font, text, 1.0), None, "{text:?}");
         }
         for text in ["Wolf", "Wolf 12, (x)", "Привет 12", "e\u{301}te", ""] {
             assert!(one_run(text), "{text:?}");
         }
-        assert!(bounding_width(&defs, &font, "Wolf 12").is_some());
+        assert!(bounding_width(&defs, &font, "Wolf 12", 1.0).is_some());
     }
 }
 
@@ -139,10 +137,11 @@ mod runs {
 mod tests {
     use super::*;
 
-    /// K251's check: kde-breeze's body face from the system, where it is Noto Sans Regular as
-    /// on the measured desktop, gives K250's six texts at 10 pt (13 px) the widths Qt 6.12.1
-    /// gave them, "Echo" the worked example's 29 where its advance is 29.34. Another face was
-    /// not measured: the widths are printed, not asserted.
+    /// K251's check: kde-breeze's body face from the system, where it is static Noto Sans
+    /// Regular as on the measured desktop, gives K250's six texts at 10 pt (13 px) the widths
+    /// Qt 6.12.1 gave them, "Echo" the worked example's 29 where its advance is 29.34, at the
+    /// scales 1 and 1.25 (K250 measured both). Another face was not measured: the test is
+    /// skipped there, its reason and widths printed.
     #[test]
     fn kde_s_texts_are_as_wide_as_qt_measures_them() -> Result<(), Box<dyn std::error::Error>> {
         use native_theme::{Preset, Theme, ThemeContext};
@@ -178,12 +177,26 @@ mod tests {
         let measured = family.as_deref() == Some("Noto Sans")
             && style.as_deref() == Some("Regular")
             && face.axes().is_empty();
-        for (text, qt) in texts {
-            let width = bounding_width(&defs, &font, text);
-            if measured {
-                assert_eq!(width, Some(qt), "{text:?} at {}", font.size);
-            } else {
-                println!("{family:?} {style:?}: {text:?} {width:?}, Noto Sans {qt}");
+        if !measured {
+            println!(
+                "skipped: the body face is {family:?} {style:?} with {} axes, not static Noto \
+                 Sans Regular, which K251 measured",
+                face.axes().len()
+            );
+        }
+        for scale in [1.0, 1.25] {
+            for (text, qt) in texts {
+                let width = bounding_width(&defs, &font, text, scale);
+                if measured {
+                    assert_eq!(
+                        width,
+                        Some(qt),
+                        "{text:?} at {} px, scale {scale}",
+                        font.size
+                    );
+                } else {
+                    println!("{text:?} at scale {scale}: {width:?}, Noto Sans {qt}");
+                }
             }
         }
         Ok(())

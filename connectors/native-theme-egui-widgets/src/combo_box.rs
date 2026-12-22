@@ -756,9 +756,9 @@ fn rows_width(
     Some(width.min(room).max(spacing.combo_width))
 }
 
-/// The widths [`bounding_width`] measured in the last pass and in this one, by face, size and
-/// text: a text measured in neither is shaped again, so the store holds the rows of two passes
-/// at most, as egui's own cache of laid texts.
+/// The widths [`bounding_width`] measured in the last pass and in this one, by face, size,
+/// scale and text: a text measured in neither is shaped again, so the store holds the rows of
+/// two passes at most, as egui's own cache of laid texts.
 #[derive(Clone, Default)]
 struct Measured {
     pass: u64,
@@ -766,14 +766,16 @@ struct Measured {
     last: std::collections::HashMap<egui::Id, Option<f32>>,
 }
 
-/// `text` in `font` as Qt's `QFontMetrics::boundingRect` measures it
-/// (`native_theme_egui::fonts::bounding_width`), kept from pass to pass while it is asked for.
+/// `text` in `font` as Qt's `QFontMetrics::boundingRect` measures it at the scale it is drawn
+/// at, `ctx`'s pixels per point (`native_theme_egui::fonts::bounding_width`), kept from pass to
+/// pass while it is asked for.
 fn bounding_width(ctx: &egui::Context, font: &egui::FontId, text: &str) -> Option<f32> {
     let face = ctx.fonts(|f| {
         let chain = f.definitions().families.get(&font.family)?;
         chain.first().cloned()
     })?;
-    let key = egui::Id::unique((face, font, text));
+    let scale = ctx.pixels_per_point();
+    let key = egui::Id::unique((face, font, scale.to_bits(), text));
     let store = egui::Id::unique("native_theme_egui_widgets::combo_box::Measured");
     let pass = ctx.cumulative_pass_nr();
     let known = ctx.data_mut(|d| {
@@ -793,7 +795,7 @@ fn bounding_width(ctx: &egui::Context, font: &egui::FontId, text: &str) -> Optio
         return known;
     }
     let width =
-        ctx.fonts(|f| native_theme_egui::fonts::bounding_width(f.definitions(), font, text));
+        ctx.fonts(|f| native_theme_egui::fonts::bounding_width(f.definitions(), font, text, scale));
     ctx.data_mut(|d| {
         let measured = d.get_temp_mut_or_default::<Measured>(store);
         measured.now.insert(key, width);
