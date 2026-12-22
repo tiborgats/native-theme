@@ -1,7 +1,8 @@
 //! [`Table`]: egui_extras' table in the theme's frame, header and rows (the 0.8.3 spec, E7).
 //!
 //! A layer over [`egui_extras::TableBuilder`], which keeps the widths, resizing, scrolling and
-//! virtual rows: the frame round table and scroll bar is `list.container`'s, a title
+//! virtual rows, but from right to left, where the table resizes its columns itself
+//! ([`Look::columns`]): the frame round table and scroll bar is `list.container`'s, a title
 //! ([`Look::title`]) is `list.header`'s section with its label, its line to the title before it
 //! and the sort arrow, and a body row ([`Rows::row`]) is filled as `list.row` and
 //! `list.highlight` state it.

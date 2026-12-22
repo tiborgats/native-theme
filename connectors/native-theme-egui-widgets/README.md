@@ -190,7 +190,8 @@ and `datepicker`, which adds `date_picker::DatePickerButton` and re-exports
 ## Tables
 
 `table::Table` (feature `tables`) is a layer over `egui_extras::TableBuilder`:
-widths, resizing, scrolling and virtual rows stay egui_extras'. `show` opens the
+widths, resizing, scrolling and virtual rows stay egui_extras', but from right
+to left, where the table resizes its columns itself. `show` opens the
 `Role::List` scope, draws `list.container`'s frame round table and scroll bar
 (`FOCUSED` while a widget in it has egui's focus, or as `.focused(..)` says,
 `HOVER` under the pointer), the bar as `scrollbar` states it, and hands the
@@ -209,8 +210,13 @@ the view the focus, unless `.focused(..)` leaves that to the application:
   bold, kde-more.md K248), and `Look::title_width` measures a title in that
   face whether a row is selected or not. It speaks to AccessKit as a column
   header with its sort.
-- `Look::columns(builder, columns)` adds the columns in the order the theme
-  reads them, and `Look::each_col(&mut row, count, |row, index| ..)` lays a
+- `Look::columns(builder, columns)` adds the columns, each a `table::Column`
+  (egui_extras' `Column` with the same builder methods, which the table can read
+  back), in the order the theme reads them: left to right each egui_extras' own;
+  right to left a resizable column's handle stands at its left edge and resizes
+  it with its right edge fixed, within its range, in egui_extras' cursor and
+  line, a double-click sizing it by its contents (K246), the table keeping its
+  width. And `Look::each_col(&mut row, count, |row, index| ..)` lays a
   header's or a body row's cells in that order, each with its index in the
   application's order: from right to left (`context.direction`) the first column
   stands at the right, a cell's contents at its right (`TableBuilder::cell_layout`
@@ -284,14 +290,10 @@ egui_extras' own `TableBuilder::striped`.
   `Look::each_col` (`DisabledRow::each_col`), and gives a cell layout of its own
   through `Look::cell_layout`: egui_extras 0.38's `StripLayout` lays the cells
   from the left in the order they are added, and its builder cannot be asked the
-  cell layout it was given. Its resize handles
-  stay at each column's right edge and resize the column at their left, as
-  egui_extras' do, where Breeze's mirrored header resizes the one at their right
-  (K246): egui_extras widens only the column left of a line, from its left
-  edge, and its builder and columns cannot be asked their widths and limits.
-  While a handle is dragged the columns stay where they stand; a table whose
-  columns leave room in its view stands at the right again a pass after the
-  drag ends or that room changes.
+  cell layout it was given. There a column is resizable where its
+  `table::Column::resizable(true)` says so: the table cannot ask the builder
+  for `TableBuilder::resizable`. A table whose columns leave room in its view
+  stands at the right again a pass after that room changes.
 - A disabled row of a table that senses clicks is still a stop of the Tab key:
   egui_extras gives the cells of all rows one `Sense`.
 - `CheckBox` and a `menu` row's box draw corners of any stated radius

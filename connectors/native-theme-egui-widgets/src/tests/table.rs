@@ -2112,17 +2112,25 @@ fn titled(ui: &mut egui::Ui, columns: [tables::Column; 2]) -> [egui::Rect; 2] {
     titles
 }
 
-/// A table of `columns` in kde-breeze from right to left, laid pass by pass.
+/// A table of `columns` in kde-breeze, laid pass by pass.
 struct Mirrored {
     ctx: egui::Context,
     columns: [tables::Column; 2],
 }
 
 impl Mirrored {
+    /// From right to left.
     fn of(columns: [tables::Column; 2]) -> Self {
-        use native_theme_egui::native_theme::Direction;
+        Self::read(native_theme_egui::native_theme::Direction::Rtl, columns)
+    }
+
+    /// Read in `direction`.
+    fn read(
+        direction: native_theme_egui::native_theme::Direction,
+        columns: [tables::Column; 2],
+    ) -> Self {
         let theme = NtTheme::preset(Preset::KdeBreeze);
-        let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(Direction::Rtl)));
+        let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
         let table = Self { ctx, columns };
         for _ in 0..3 {
             let _ = table.titles(idle());
@@ -2193,6 +2201,185 @@ fn from_right_to_left_each_handle_resizes_the_column_at_its_right() -> TestResul
         assert_eq!(two.right(), second.right(), "the second's right edge");
         assert_eq!(two.width(), second.width() + 10.0, "the second, held");
     }
+    Ok(())
+}
+
+/// From right to left a handle's drag keeps its column in the column's range, both ways.
+#[test]
+fn from_right_to_left_a_handle_keeps_its_column_in_its_range() {
+    let column = tables::Column::initial(60.0)
+        .range(50.0..=70.0)
+        .resizable(true);
+    let table = Mirrored::of([column, tables::Column::initial(60.0)]);
+    let [first, second] = table.titles(idle());
+    let line = egui::pos2(0.5 * (first.left() + second.right()), first.center().y);
+    let held = table.drag(line, -30.0);
+    let wide = held.last().map(|[one, _]| *one);
+    assert_eq!(wide.map(|one| one.width()), Some(first.width() + 10.0));
+    let [first, second] = table.titles(idle());
+    let line = egui::pos2(0.5 * (first.left() + second.right()), first.center().y);
+    let held = table.drag(line, 40.0);
+    let narrow = held.last().map(|[one, _]| *one);
+    assert_eq!(narrow.map(|one| one.width()), Some(first.width() - 20.0));
+    assert_eq!(narrow.map(|one| one.right()), Some(first.right()));
+}
+
+/// Left to right a column given as `table::Column` is egui_extras' own: the same shapes as the
+/// same columns given to the builder itself, at rest and while a resize line is dragged.
+#[test]
+fn from_left_to_right_the_columns_are_egui_extras_own() {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let draw = |ours: bool| {
+        let ctx = installed(&theme);
+        let frame = |input: egui::RawInput| {
+            pass(&ctx, input, |ui| {
+                Table::new(ui).show(|builder, look| {
+                    let builder = builder.resizable(true);
+                    let builder = if ours {
+                        let columns = [
+                            tables::Column::initial(60.0).at_least(40.0),
+                            tables::Column::auto().clip(true).resizable(true),
+                            tables::Column::remainder().at_most(400.0),
+                        ];
+                        look.columns(builder, columns)
+                    } else {
+                        builder
+                            .column(Column::initial(60.0).at_least(40.0))
+                            .column(Column::auto().clip(true).resizable(true))
+                            .column(Column::remainder().at_most(400.0))
+                    };
+                    builder.body(|mut body| {
+                        let rows = look.body(&mut body);
+                        body.row(look.row_height(), |row| {
+                            let _ = rows.row(row, false, |row| {
+                                for text in ["a", "a longer text", "c"] {
+                                    row.col(|ui| {
+                                        ui.label(text);
+                                    });
+                                }
+                            });
+                        });
+                    });
+                });
+            })
+        };
+        let mut shapes = Vec::new();
+        for _ in 0..3 {
+            shapes.push(flat(&frame(idle()).shapes));
+        }
+        // egui_extras' first line, at the first column's right edge
+        let line = shapes
+            .last()
+            .and_then(|drawn| {
+                drawn.iter().find_map(|s| match s {
+                    egui::Shape::LineSegment { points, .. } if points[0].x == points[1].x => {
+                        Some(egui::pos2(points[0].x, 0.5 * (points[0].y + points[1].y)))
+                    }
+                    _ => None,
+                })
+            })
+            .unwrap_or(egui::Pos2::ZERO);
+        let _ = frame(pointer(line, true));
+        for by in [4.0, 8.0, 12.0] {
+            shapes.push(flat(&frame(moved(line + egui::vec2(by, 0.0))).shapes));
+        }
+        shapes.push(flat(
+            &frame(pointer(line + egui::vec2(12.0, 0.0), false)).shapes,
+        ));
+        shapes
+    };
+    let (ours, own) = (draw(true), draw(false));
+    assert!(ours.iter().flatten().count() > 0);
+    assert_eq!(ours, own);
+}
+
+/// A double-click at a timed point.
+fn clicked_at(at: egui::Pos2, time: f64, pressed: bool) -> egui::RawInput {
+    egui::RawInput {
+        time: Some(time),
+        ..pointer(at, pressed)
+    }
+}
+
+/// From right to left a double-clicked handle sizes its column by its contents, as egui_extras
+/// sizes a column whose line is double-clicked from left to right.
+#[test]
+fn from_right_to_left_a_double_clicked_handle_fits_its_column() {
+    use native_theme_egui::native_theme::Direction;
+    let column = tables::Column::initial(150.0).resizable(true);
+    let other = tables::Column::initial(60.0);
+    let fitted = |direction: Direction| {
+        let table = Mirrored::read(direction, [column, other]);
+        let [first, second] = table.titles(idle());
+        let line = if direction == Direction::Rtl {
+            egui::pos2(0.5 * (first.left() + second.right()), first.center().y)
+        } else {
+            egui::pos2(0.5 * (first.right() + second.left()), first.center().y)
+        };
+        let _ = table.titles(clicked_at(line, 1.0, true));
+        let _ = table.titles(clicked_at(line, 1.05, false));
+        let _ = table.titles(clicked_at(line, 1.1, true));
+        let _ = table.titles(clicked_at(line, 1.15, false));
+        for _ in 0..4 {
+            let _ = table.titles(idle());
+        }
+        let [fitted, _] = table.titles(idle());
+        (first.width(), fitted.width())
+    };
+    let (before, ltr) = fitted(Direction::Ltr);
+    let (_, rtl) = fitted(Direction::Rtl);
+    assert!(ltr < before, "egui_extras fits it: {before} {ltr}");
+    assert_eq!(rtl, ltr);
+}
+
+/// A divider beside a right-to-left table, as a side panel's (egui-0.38.0
+/// `src/containers/panel.rs`, `Panel::resize_panel`: on the table's layer, as high as the view),
+/// dragged and held, leaves the table where it stands: at the view's right edge, its columns as
+/// wide (review C should-fix 1). The view is narrowed from the left, so that the view's right
+/// edge stays.
+#[test]
+fn a_divider_dragged_beside_a_right_to_left_table_leaves_it() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(Direction::Rtl)));
+    let column = tables::Column::initial(60.0).resizable(true);
+    let divider = egui::Id::unique("divider");
+    let start = 9700.0;
+    let frame = |input: egui::RawInput| {
+        let mut titles = [egui::Rect::NOTHING; 2];
+        let _ = pass(&ctx, input, |ui| {
+            let x = ui.data(|d| d.get_temp::<f32>(divider)).unwrap_or(start);
+            let room = ui.available_rect_before_wrap();
+            let line = egui::Rect::from_x_y_ranges(x..=x, room.y_range()).expand(4.0);
+            let response = ui.interact(line, divider, egui::Sense::click_and_drag());
+            if response.dragged()
+                && let Some(at) = response.interact_pointer_pos()
+            {
+                ui.data_mut(|d| d.insert_temp(divider, at.x));
+            }
+            let view = egui::Rect::from_x_y_ranges(x + 4.0..=room.right(), room.y_range());
+            ui.scope_builder(egui::UiBuilder::new().max_rect(view), |ui| {
+                titles = titled(ui, [column, column]);
+            });
+        });
+        titles
+    };
+    for _ in 0..3 {
+        let _ = frame(idle());
+    }
+    let [first, second] = frame(idle());
+    let at = egui::pos2(start, first.center().y);
+    let _ = frame(moved(at));
+    let _ = frame(pointer(at, true));
+    for by in [10.0, 20.0, 30.0] {
+        let _ = frame(moved(at + egui::vec2(by, 0.0)));
+    }
+    let held: Vec<_> = (0..4).map(|_| frame(idle())).collect();
+    let moved_to = ctx.data(|d| d.get_temp::<f32>(divider));
+    assert_eq!(moved_to, Some(start + 30.0), "the divider was dragged");
+    let [one, two] = held.last().copied().ok_or("held")?;
+    assert_eq!(one, first, "the first stays");
+    assert_eq!(two, second, "the second stays");
     Ok(())
 }
 
