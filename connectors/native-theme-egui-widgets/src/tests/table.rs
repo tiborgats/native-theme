@@ -4272,6 +4272,9 @@ fn rows_in(
     (titles, rows, shapes, seen)
 }
 
+/// Shapes, each with the clip it is drawn in.
+type Clipped = Vec<(egui::Shape, egui::Rect)>;
+
 /// [`rows_in`], the table shrunk to its columns where `shrink` says so (`TableBuilder::auto_shrink`,
 /// egui_extras' default), else as wide as the view; each shape with the clip it is drawn in.
 fn rows_shrunk(
@@ -4279,12 +4282,7 @@ fn rows_shrunk(
     direction: native_theme_egui::native_theme::Direction,
     view: f32,
     shrink: bool,
-) -> (
-    [egui::Rect; 2],
-    Vec<egui::Rect>,
-    Vec<(egui::Shape, egui::Rect)>,
-    egui::Rect,
-) {
+) -> ([egui::Rect; 2], Vec<egui::Rect>, Clipped, egui::Rect) {
     let ctx = installed_atlas(&atlas_of(theme, |c| c.with_direction(direction)));
     let mut titles = [egui::Rect::NOTHING; 2];
     let mut rows = Vec::new();
