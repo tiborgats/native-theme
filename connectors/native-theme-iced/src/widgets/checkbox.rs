@@ -879,7 +879,8 @@ where
     }
 
     /// The indicator, the gap and the label side by side in the container's
-    /// padding, from the right in a right-to-left context, each centred in its height, an odd pixel below it (kde fact
+    /// padding, from the right in a right-to-left context (the indicator on
+    /// the whole pixel at or left of its place), each centred in its height, an odd pixel below it (kde fact
     /// K183), the container at least its least size; no gap before a label
     /// of no width.
     fn layout(
@@ -911,7 +912,9 @@ where
                     .floor()
         };
         let (box_x, label_x) = if self.look.rtl {
-            let box_x = size.width - padding.right - side;
+            // On a whole pixel, as `top` places it: the label's width,
+            // in the control's, is a fraction.
+            let box_x = (size.width - padding.right - side).floor();
             (box_x, box_x - gap - text.width)
         } else {
             (padding.left, padding.left + side + gap)

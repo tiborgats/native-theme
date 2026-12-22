@@ -1022,6 +1022,37 @@ fn the_container_is_the_labels_line_and_its_padding() -> TestResult {
     Ok(())
 }
 
+/// From right to left, beside a label of a fractional width and with no
+/// window scale stated, the indicator starts on a whole pixel of the
+/// control, its padding or less than a pixel more from the right edge.
+#[test]
+fn from_right_to_left_the_indicator_is_on_a_whole_pixel() -> TestResult {
+    let rtl = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(native_theme::Direction::Rtl));
+    for which in [Control::Checkbox, Control::Radio] {
+        let label = iced_widget::text("Label")
+            .size(14.0)
+            .line_height(Pixels(18.0));
+        let element: El<'static> = match which {
+            Control::Checkbox => {
+                framed(Checkbox::new(&rtl, label, Checked::Off)?.on_toggle_maybe(Some(|_| ())))
+            }
+            Control::Radio => framed(Radio::new(&rtl, label, false)?.on_press_maybe(Some(()))),
+        };
+        let window = Window::new(element, SIZE)?;
+        let (whole, indicator, label) = placed(&window).ok_or("no control")?;
+        assert_ne!(label.width.fract(), 0.0, "{which:?}: a whole label");
+        assert_eq!(
+            (indicator.x - whole.x).fract(),
+            0.0,
+            "{which:?}: {indicator:?}"
+        );
+        let room = whole.x + whole.width - indicator.x - indicator.width;
+        assert!((2.0..3.0).contains(&room), "{which:?}: {room}");
+    }
+    Ok(())
+}
+
 /// K186: the hover line comes in over 100 ms and is gone in the first
 /// frame after the pointer leaves, on a check box and a radio button.
 #[test]
