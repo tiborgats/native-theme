@@ -3085,7 +3085,8 @@ const TAB_MIN_HEIGHT: f32 = 30.0;
 // (qtabbar.cpp:459-468)
 const TAB_ITEM_GAP: f32 = 0.0;
 
-/// A tab's padding left and right.
+/// The label's distance from a tab's left and right edges; the padding is
+/// this less the selected tab's line (kde-more.md K252).
 // `tab.border.padding.left`: platform-facts.md (§2.11): TabBar_TabMarginWidth = 8;
 // TabBar_TabMarginHeight = 4
 const TAB_PADDING_HORIZONTAL: f32 = 8.0;
@@ -9486,8 +9487,9 @@ fn menu_bar(c: &SchemeColors, roles: &ColorRoles, window_active: bool) -> MenuBa
 /// selected tab's indicator in the selection colour, of an exact thickness,
 /// along the top edge; disabled, each colour from the Disabled group, without
 /// a hover look (kde-more.md K222). A tab is max(30, `font_height` + 8) high
-/// (K182), its label on the UI font's text line centred in it (K252); the
-/// selected tab's line takes no room, its box the resting one's (S §2).
+/// (K182), its label on the UI font's text line centred in it (K252); every
+/// tab keeps the room of the selected tab's line, its padding counted from
+/// that line's inner edge, so the box is the resting one's (S §2).
 fn tab(
     c: &SchemeColors,
     roles: &ColorRoles,
@@ -9506,9 +9508,14 @@ fn tab(
     // baseline is centred on the unrounded ascent and descent, not on that line: the body's
     // `centre_baseline` below the box's centre, the tab's centre (qpainter.cpp `qt_format_text`,
     // qpaintengine_raster.cpp `drawCachedGlyphs` at qtbase v6.12.1).
+    // The padding counts from the inner edge of the selected tab's line, on each side it lies (S
+    // §2, `TabWidget`): K249's line at the left, the right and the top takes its width off the
+    // room there, so the label stands 8 from the tab's sides and (H - L) / 2 below its top, as
+    // K252 measured, at rest and selected alike.
     let height = TAB_MIN_HEIGHT.max(font_height + 2.0 * TAB_PADDING_VERTICAL);
     let room = (height - typography.body.line_height) / 2.0;
-    let padding = Edges::symmetric(room, TAB_PADDING_HORIZONTAL);
+    let beside = TAB_PADDING_HORIZONTAL - TAB_BORDER_WIDTH;
+    let padding = Edges::new(room - TAB_BORDER_WIDTH, beside, room, beside);
     // `tab.bar_background`: platform-facts.md (§2.11), ← `defaults.background_color`
     let bar = RuleBuilder::new(PartStyle::default())
         .base(roles.window.background.map(fill))

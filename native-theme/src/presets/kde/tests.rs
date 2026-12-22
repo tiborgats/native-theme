@@ -974,8 +974,8 @@ fn a_menu_item_is_qt_s_height_and_its_odd_pixel_is_below() -> TestResult {
 
 /// kde-more.md K182, K252: a tab is Qt's max(font height + 8, 30) high
 /// (measured, design run 5: 32 at 13.5 pt, where the text line + 8 is 33)
-/// and its label stands on the text line (K173), its padding what the
-/// height leaves.
+/// and its label stands on the text line (K173), its room round it (the
+/// selected tab's line and the padding) what the height leaves.
 #[test]
 fn a_tab_follows_the_font_height() -> TestResult {
     let rest = WidgetState::NONE;
@@ -983,10 +983,11 @@ fn a_tab_follows_the_font_height() -> TestResult {
     let mut heights = Vec::new();
     for theme in run_5_themes() {
         let tab = theme.tab.tab(rest);
+        let room = tab_room(&theme, rest)?;
         let line = theme.tab.label(rest).line_height;
         let least = tab.min_size[1].ok_or("a tab states no least height")?;
         lines.push(line);
-        heights.push((line + tab.padding.top + tab.padding.bottom).max(least));
+        heights.push((line + room.top + room.bottom).max(least));
     }
     assert_eq!(lines, [17.0, 18.0, 20.0, 21.0, 22.0, 25.0, 26.0, 16.0]);
     assert_eq!(heights, [30.0, 30.0, 30.0, 30.0, 30.0, 32.0, 34.0, 30.0]);
@@ -997,8 +998,8 @@ fn a_tab_follows_the_font_height() -> TestResult {
 /// 128): at 7, 8, 9, 10, 11, 12, 13.5 and 14 pt a tab is H = max(30, F + 8) high, its label's box
 /// the text line L centred in it, and the focus line's row ceil((H + L) / 2) + 2 from the tab's
 /// top: the box's lower edge rounded down the page and the indicator's offset. The selected tab's
-/// box is the resting one's (S §2: its line takes no room), so its label lies where an unselected
-/// one's does, in Qt's text rectangle, the tab inset 8 and 4.
+/// box is the resting one's (S §2: every tab keeps its line's room), so its label lies where an
+/// unselected one's does, in Qt's text rectangle, the tab inset 8 and 4.
 #[test]
 fn a_tab_s_label_and_focus_line_follow_k252() -> TestResult {
     let readings = [
@@ -1015,24 +1016,25 @@ fn a_tab_s_label_and_focus_line_follow_k252() -> TestResult {
     for (points, text_line, high, row) in readings {
         let theme = ui_at_points(points);
         let rest = theme.tab.tab(WidgetState::NONE);
+        let room = tab_room(&theme, WidgetState::NONE)?;
         let line = theme.tab.label(WidgetState::NONE).line_height;
         assert_eq!(line, text_line, "{points} pt: the label's line");
         assert_eq!(
-            rest.padding.top + line + rest.padding.bottom,
+            room.top + line + room.bottom,
             high,
             "{points} pt: the tab's height"
         );
         assert_eq!(
-            rest.padding.top + line / 2.0,
+            room.top + line / 2.0,
             high / 2.0,
             "{points} pt: the label's centre"
         );
         assert!(rest.min_size[1].is_some_and(|least| least <= high));
         let selected = theme.tab.tab(chosen);
         assert_eq!(selected.padding, rest.padding, "{points} pt");
-        assert_eq!((rest.padding.left, rest.padding.right), (8.0, 8.0));
+        assert_eq!((room.left, room.right), (8.0, 8.0));
         let focus = selected.focus.ok_or("a focused tab states no line")?;
-        let lower = (rest.padding.top + line).ceil();
+        let lower = (room.top + line).ceil();
         assert_eq!(
             lower + focus.offset,
             row,
@@ -1140,11 +1142,12 @@ fn a_tab_s_label_baseline_falls_on_qt_s_row() -> TestResult {
     for (points, by_scale) in readings {
         let theme = ui_at_points(points);
         let tab = theme.tab.tab(WidgetState::NONE);
+        let room = tab_room(&theme, WidgetState::NONE)?;
         let label = theme.tab.label(WidgetState::NONE);
         let least = tab.min_size[1].ok_or("a tab states no least height")?;
         let line = label.line_height;
-        let high = (tab.padding.top + line + tab.padding.bottom).max(least);
-        let centre = tab.padding.top + line / 2.0;
+        let high = (room.top + line + room.bottom).max(least);
+        let centre = room.top + line / 2.0;
         assert_eq!(centre, high / 2.0, "{points} pt: the box centred");
         let below = label.centre_baseline.ok_or("no baseline offset")?;
         for (scale, rows) in [1.0_f32, 1.25, 1.5, 2.0].into_iter().zip(by_scale) {
@@ -1171,6 +1174,81 @@ fn ui_at_points(points: f32) -> ResolvedTheme {
         )),
         ..SystemOverrides::default()
     })
+}
+
+/// The room round a tab's label in `state`, as a connector lays it (`TabWidget`): the tab's
+/// padding in `state` and, side by side, the width of the selected tab's line.
+fn tab_room(theme: &ResolvedTheme, state: WidgetState) -> Result<Edges, String> {
+    let padding = theme.tab.tab(state).padding;
+    let line = match &theme.tab.tab(WidgetState::SELECTED).stroke {
+        Stroke::None => Edges::ZERO,
+        Stroke::Uniform { width, .. } => Edges::all(*width),
+        Stroke::Complex(sides) => Edges::new(
+            sides.top.width,
+            sides.right.width,
+            sides.bottom.width,
+            sides.left.width,
+        ),
+    };
+    let room = Edges::new(
+        padding.top + line.top,
+        padding.right + line.right,
+        padding.bottom + line.bottom,
+        padding.left + line.left,
+    );
+    if room.top < line.top || room.left < line.left || room.right < line.right {
+        return Err(format!("{state:?}: a padding below zero: {padding:?}"));
+    }
+    Ok(room)
+}
+
+/// kde-more.md K252 (measured 2026-12-22, `kde-measure/tab-underline-field-8pt/`), K249: at 7 to
+/// 14 pt a tab's label stands 8 from the tab's left and right edges and (H - L) / 2 below its top,
+/// H = max(30, F + 8) the tab's height and L the text line, at rest, hovered and selected alike;
+/// the selected tab's line lies at its left, its right and its top and takes its width off the
+/// padding there (S §2: the padding counts from the line's inner edge), none at its bottom.
+#[test]
+fn a_tab_s_label_stands_8_from_its_sides_at_rest_and_selected() -> TestResult {
+    let readings = [
+        (7.0, 30.0),
+        (8.0, 30.0),
+        (9.0, 30.0),
+        (10.0, 30.0),
+        (11.0, 30.0),
+        (12.0, 30.0),
+        (13.5, 32.0),
+        (14.0, 34.0),
+    ];
+    let states = [
+        WidgetState::NONE,
+        WidgetState::HOVER,
+        WidgetState::SELECTED,
+        WidgetState::SELECTED | WidgetState::FOCUS_VISIBLE,
+    ];
+    for (points, high) in readings {
+        let theme = ui_at_points(points);
+        for state in states {
+            let tab = theme.tab.tab(state);
+            let line = theme.tab.label(state).line_height;
+            let room = tab_room(&theme, state)?;
+            assert_eq!(
+                (room.left, room.right),
+                (8.0, 8.0),
+                "{points} pt, {state:?}: the label from the sides"
+            );
+            assert_eq!(
+                (room.top, room.bottom),
+                ((high - line) / 2.0, (high - line) / 2.0),
+                "{points} pt, {state:?}: the label from the top and the bottom"
+            );
+            assert_eq!(
+                (tab.padding.left, tab.padding.top, tab.padding.right),
+                (7.0, (high - line) / 2.0 - 1.0, 7.0),
+                "{points} pt, {state:?}: the padding inside the line"
+            );
+        }
+    }
+    Ok(())
 }
 
 /// kde-more.md K254 (measured 2026-12-22, `kde-measure/tab-underline-field-8pt/` section 3: 144 of
@@ -2068,8 +2146,9 @@ fn a_state_s_outline_or_a_flat_look_never_changes_a_box_s_size() {
 
 /// kde-more.md K257 (measured): a text-only tab is max(80, W + 16) wide, W its
 /// label's natural width (`fonts::qt_natural_width`), the same at scales 1,
-/// 1.25 and 2; the tab states it by its least width and its padding 8 a side,
-/// no line at rest. The measured labels, Noto Sans Regular: "First" at 7, 10
+/// 1.25 and 2; the tab states it by its least width and its room of 8 a side,
+/// the selected tab's line 1 and the padding 7, no line at rest. The measured
+/// labels, Noto Sans Regular: "First" at 7, 10
 /// and 14 pt, "Second" at 7, 10 and 14 pt (82 wide: W 66), "tOsmK oqL19l;
 /// 7FEiKő" at 7, 10 and 14 pt.
 #[test]
@@ -2087,11 +2166,13 @@ fn a_text_only_tab_is_its_label_s_natural_width_and_padding_or_80() -> TestResul
     ];
     for theme in both_schemes() {
         let tab = theme.tab.tab(WidgetState::NONE);
+        let room = tab_room(&theme, WidgetState::NONE)?;
         assert_eq!(tab.stroke, Stroke::None);
-        assert_eq!((tab.padding.left, tab.padding.right), (8.0, 8.0));
+        assert_eq!((tab.padding.left, tab.padding.right), (7.0, 7.0));
+        assert_eq!((room.left, room.right), (8.0, 8.0));
         let least = tab.min_size[0].ok_or("a tab states no least width")?;
         for (label, width) in measured {
-            let content = label + tab.padding.left + tab.padding.right;
+            let content = label + room.left + room.right;
             assert_eq!(content.max(least), width, "W {label}");
         }
     }

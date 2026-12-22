@@ -20,6 +20,12 @@ type TabMatcher = Option<TabVariant>;
 /// page, and a line along the bar's or the page's edge stops at them, with
 /// nothing between the two.
 ///
+/// Every tab keeps the room of the selected tab's line: a tab's padding, at
+/// rest and in every state, counts from the inner edge of
+/// `tab(SELECTED)`'s stroke, side by side, each side's own width (none where
+/// a side has no line), so a label does not move when its tab is chosen and
+/// the tab's box is the same in every state.
+///
 /// The indicator's corners are the tab's own: where one is rounder than the
 /// indicator is thick, the indicator is the tab's rounded outline cut off at
 /// its thickness, not a line whose radius is made smaller to fit it.
