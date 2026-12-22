@@ -119,8 +119,10 @@ pub use table::{Column, Sort, Table};
 pub(crate) use table::{cell_states as table_cell_states, header_states, table_look};
 pub use text_area::TextArea;
 pub use text_field::TextField;
+#[cfg(all(test, feature = "spinner"))]
+pub(crate) use text_field::tests::Timed;
 #[cfg(test)]
-pub(crate) use text_field::tests::{El, Timed, Window};
+pub(crate) use text_field::tests::{El, Window};
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use text_field::text_look;
 pub(crate) use text_field::{state_mut, state_of};

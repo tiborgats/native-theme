@@ -442,7 +442,10 @@ struct Shaped {
     /// character of the last cluster, the text from the last glyph's cluster
     /// on, where that cluster is one glyph or starts with white space as Qt
     /// counts it ([`native_theme::fonts::qt_is_space`]); `None` where it is
-    /// more than one glyph and does not, and for a text of no glyph.
+    /// more than one glyph and does not, where it holds more than one
+    /// character and the face maps no space ([`maps_the_space`]), as
+    /// harfrust then deletes a default-ignorable character the text ends
+    /// in, and for a text of no glyph.
     last: Option<char>,
 }
 
@@ -483,10 +486,16 @@ fn shape_in(
     // Left to right, at the default cluster level, the clusters rise: the
     // last glyph's is the last cluster, and its glyphs end the text.
     let last = infos.last().and_then(|end| {
-        let first = text
-            .get(usize::try_from(end.cluster).ok()?..)?
-            .chars()
-            .next()?;
+        let mut characters = text.get(usize::try_from(end.cluster).ok()?..)?.chars();
+        let first = characters.next()?;
+        // In a face that maps no space, harfrust deletes a default-ignorable
+        // character where it would hold the space's glyph, and the glyph
+        // before it ends the text in a cluster holding both (harfrust 0.3.2
+        // `hide_default_ignorables`; `delete_glyphs_inplace` merges no
+        // cluster at the end).
+        if characters.next().is_some() && !maps_the_space(font) {
+            return None;
+        }
         let glyphs = infos
             .iter()
             .filter(|info| info.cluster == end.cluster)
@@ -494,6 +503,20 @@ fn shape_in(
         (glyphs == 1 || native_theme::fonts::qt_is_space(first)).then_some(first)
     });
     Some(Shaped { glyphs, last })
+}
+
+/// Whether harfrust maps the space (U+0020) to a glyph in `font`, as its
+/// `hide_default_ignorables` asks the face's character map: the space
+/// shaped alone, whose glyph is the face's nominal glyph for it, 0 (the
+/// missing glyph) where it has none.
+fn maps_the_space(font: &cosmic_text::Font) -> bool {
+    let mut buffer = harfrust::UnicodeBuffer::new();
+    buffer.push_str(" ");
+    buffer.guess_segment_properties();
+    matches!(
+        font.shaper().shape(buffer, &[]).glyph_infos(),
+        [space] if space.glyph_id != 0
+    )
 }
 
 #[cfg(test)]
@@ -614,7 +637,9 @@ mod tests {
     ///   wide as "Echó";
     /// - ≮ (U+226E), which the face has no glyph of, is < and U+0338, two
     ///   glyphs of one cluster that does not start with white space: no
-    ///   end, and no width, where the character alone would be an end;
+    ///   end, and no width, where the character alone would be an end
+    ///   (not checked where the face shapes it otherwise, as a release
+    ///   that adds the glyph does);
     /// - a space and U+0301, two glyphs of a cluster that starts with white
     ///   space: the space;
     /// - the end handed on decides the overhang: "Ef" is wider than its
@@ -623,6 +648,10 @@ mod tests {
     ///   soft hyphen, each a cluster of its own, are the ends; the core
     ///   refuses the soft hyphen (general category Cf), in whose place
     ///   harfrust holds the space glyph where Qt measures its own.
+    ///
+    /// Where there is no width, the same glyphs are measured as a text that
+    /// ends in white space, after which the core refuses no glyph: the end
+    /// alone refuses them.
     #[test]
     fn a_labels_end_is_read_as_qt_reads_it() -> Result<(), Box<dyn std::error::Error>> {
         if let Some(reason) = not_static_noto_sans()? {
@@ -639,13 +668,27 @@ mod tests {
         let (_, precomposed) = read("Ech\u{f3}")?;
         assert!(composed.is_some(), "Echó measured");
         assert_eq!(composed, precomposed, "as Echó");
+        // The same glyphs measured as a text ending in white space, an end
+        // the core refuses no glyph after.
+        let measured = |line: &Line| {
+            line.face
+                .qt_natural_width(line.size, 1.0, line.glyphs.iter().copied(), Some(' '))
+                .is_some()
+        };
         let (line, width) = read("E\u{226e}")?;
         assert_eq!(
             native_theme::fonts::qt_text_end("E\u{226e}"),
             Some('\u{226e}')
         );
-        assert_eq!(line.glyphs.len(), 3, "E, < and U+0338");
-        assert_eq!((line.last, width), (None, None), "a cluster of two glyphs");
+        if line.glyphs.len() == 3 {
+            assert_eq!((line.last, width), (None, None), "a cluster of two glyphs");
+            assert!(measured(&line), "E, < and U+0338 ending in white space");
+        } else {
+            println!(
+                "≮ not checked: the face shapes it into {} glyphs, not E, < and U+0338",
+                line.glyphs.len()
+            );
+        }
         let (line, _) = read("Echo \u{301}")?;
         assert_eq!(line.last, Some(' '), "a space and a mark");
         let (line, width) = read("Ef")?;
@@ -663,6 +706,104 @@ mod tests {
         assert_eq!(line.last, Some('\u{a0}'), "a no-break space");
         let (line, width) = read("Echo\u{ad}")?;
         assert_eq!((line.last, width), (Some('\u{ad}'), None), "a soft hyphen");
+        assert!(
+            measured(&line),
+            "Echo and a soft hyphen ending in white space"
+        );
+        Ok(())
+    }
+
+    /// The fixture face Fira Mono Medium of the core (SIL Open Font License
+    /// 1.1, `native-theme/tests/fixtures/fonts/FiraMono-LICENSE`).
+    const FIRA_MONO: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../native-theme/tests/fixtures/fonts/FiraMono-Medium.ttf"
+    );
+
+    /// The big-endian number `width` bytes long at `at` in `face`.
+    fn number(face: &[u8], at: usize, width: usize) -> Result<usize, Box<dyn std::error::Error>> {
+        let bytes = face
+            .get(at..at.checked_add(width).ok_or("past the face")?)
+            .ok_or(format!("no {width} bytes at {at}"))?;
+        Ok(bytes
+            .iter()
+            .fold(0, |number, &byte| (number << 8) | usize::from(byte)))
+    }
+
+    /// `face`, a TrueType face, with the group of each format 12 subtable
+    /// of its character map that maps the space (U+0020) alone moved to
+    /// U+001F, so that a shaper reading a Unicode subtable finds no glyph
+    /// for the space; an error where no subtable holds such a group after
+    /// one that ends before U+001F.
+    fn without_space(mut face: Vec<u8>) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+        let cmap = (0..number(&face, 4, 2)?)
+            .map(|i| 12 + 16 * i)
+            .find(|&record| face.get(record..record + 4) == Some(b"cmap".as_slice()))
+            .ok_or("no cmap")?;
+        let cmap = number(&face, cmap + 8, 4)?;
+        let mut moved = 0;
+        for record in 0..number(&face, cmap + 2, 2)? {
+            let subtable = cmap + number(&face, cmap + 4 + 8 * record + 4, 4)?;
+            if number(&face, subtable, 2)? != 12 {
+                continue;
+            }
+            let mut before = None;
+            for group in 0..number(&face, subtable + 12, 4)? {
+                let at = subtable + 16 + 12 * group;
+                let (start, end) = (number(&face, at, 4)?, number(&face, at + 4, 4)?);
+                if (start, end) == (0x20, 0x20) && before.is_some_and(|before| before < 0x1f) {
+                    let codes = face.get_mut(at..at + 8).ok_or("the group")?;
+                    codes.copy_from_slice(&[0, 0, 0, 0x1f, 0, 0, 0, 0x1f]);
+                    moved += 1;
+                }
+                before = Some(end);
+            }
+        }
+        if moved == 0 {
+            return Err("no group of the space alone".into());
+        }
+        Ok(face)
+    }
+
+    /// The one face of `bytes`, as cosmic-text reads it.
+    fn font_of(bytes: Vec<u8>) -> Result<cosmic_text::Font, Box<dyn std::error::Error>> {
+        let mut db = fontdb::Database::new();
+        db.load_font_data(bytes);
+        let face = db.faces().next().ok_or("no face")?;
+        let (id, weight) = (face.id, face.weight);
+        Ok(cosmic_text::Font::new(&db, id, weight).ok_or("not read")?)
+    }
+
+    /// A text that ends in a default-ignorable character has the end Qt
+    /// reads only where the face maps the space (U+0020): harfrust holds
+    /// the space's glyph in the character's place, a cluster of its own;
+    /// in a face that maps none it deletes the character, and the glyph
+    /// before it ends the text in a cluster that holds both, which says
+    /// nothing of the end (harfrust 0.3.2 `hide_default_ignorables`,
+    /// `delete_glyphs_inplace`). In the fixture face Fira Mono Medium, o
+    /// and U+200C end in U+200C; in the face edited to map no space, that
+    /// text has no end, where o would be one, and so has o and U+0301, its
+    /// one glyph ó a cluster of two characters, while a last cluster of one
+    /// character keeps its end.
+    #[test]
+    fn a_face_without_a_space_gives_a_deleted_character_no_end()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let face = std::fs::read(FIRA_MONO)?;
+        let spaced = font_of(face.clone())?;
+        let spaceless = font_of(without_space(face)?)?;
+        assert!(maps_the_space(&spaced), "Fira Mono's space");
+        assert!(!maps_the_space(&spaceless), "no space");
+        let end = |font: &cosmic_text::Font,
+                   text: &str|
+         -> Result<(usize, Option<char>), Box<dyn std::error::Error>> {
+            let shaped = shape_in(font, &[], text, "en".parse()?).ok_or("not shaped")?;
+            Ok((shaped.glyphs.len(), shaped.last))
+        };
+        assert_eq!(end(&spaced, "o\u{200c}")?, (2, Some('\u{200c}')), "spaced");
+        assert_eq!(end(&spaceless, "o\u{200c}")?, (1, None), "U+200C deleted");
+        assert_eq!(end(&spaced, "o\u{301}")?, (1, Some('o')), "ó, spaced");
+        assert_eq!(end(&spaceless, "o\u{301}")?, (1, None), "ó, spaceless");
+        assert_eq!(end(&spaceless, "Echo")?, (4, Some('o')), "Echo");
         Ok(())
     }
 
