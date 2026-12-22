@@ -2762,6 +2762,65 @@ fn from_right_to_left_the_columns_share_the_views_room() {
     assert_eq!(wide, ltr_wide, "widened");
 }
 
+/// From right to left a column that takes the room the others leave is shared out beside the
+/// widths the other columns are given in the same pass, as egui_extras shares it: where a
+/// column's exact width follows the view, the table fills the view and keeps its right edge in
+/// every pass while the view widens (review E minor 1).
+#[test]
+fn from_right_to_left_the_rest_follows_a_width_given_this_pass() {
+    use native_theme_egui::native_theme::Direction;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let run = |direction: Direction| {
+        let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+        let mut passes = Vec::new();
+        for view in [300.0, 300.0, 300.0, 300.0, 340.0, 340.0, 380.0, 380.0] {
+            let mut out = (egui::Rect::NOTHING, Vec::new());
+            let _ = pass(&ctx, idle(), |ui| {
+                let room = ui.available_rect_before_wrap();
+                let at =
+                    egui::Rect::from_x_y_ranges(room.right() - view..=room.right(), room.y_range());
+                ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
+                    Table::new(ui).show(|builder, look| {
+                        let columns = [
+                            tables::Column::exact((look.width() / 3.0).floor()),
+                            tables::Column::remainder(),
+                        ];
+                        look.columns(builder.auto_shrink(false), columns)
+                            .header(look.header_height(), |mut row| {
+                                look.each_col(&mut row, 2, |row, i| {
+                                    let title = look.title(row, "Name", None);
+                                    if i == 0 {
+                                        out.0 = title.rect;
+                                    }
+                                });
+                            })
+                            .body(|mut body| {
+                                out.1 = body.widths().to_vec();
+                                let _ = look.body(&mut body);
+                            });
+                    });
+                });
+            });
+            if direction == Direction::Rtl {
+                out.1.reverse();
+            }
+            passes.push(out);
+        }
+        passes
+    };
+    let rtl = run(Direction::Rtl);
+    let ltr = run(Direction::Ltr);
+    let widths = |passes: &[(egui::Rect, Vec<f32>)]| -> Vec<Vec<f32>> {
+        passes.iter().map(|(_, w)| w.clone()).collect()
+    };
+    assert_eq!(widths(&rtl), widths(&ltr));
+    let rights: Vec<f32> = rtl.iter().skip(3).map(|(first, _)| first.right()).collect();
+    assert!(
+        rights.iter().all(|r| Some(r) == rights.first()),
+        "{rights:?}"
+    );
+}
+
 /// From right to left a column that takes the room the others leave is shared out as
 /// egui_extras shares it from left to right whether the table scrolls or not
 /// (`TableBuilder::vscroll`): egui_extras sets the scroll bar's allowance aside where it does,

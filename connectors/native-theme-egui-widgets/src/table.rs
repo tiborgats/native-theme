@@ -401,15 +401,18 @@ fn show_themed<R>(
         let grown = rtl.then(|| sizes.follow(&ctx, id, room.width()));
         // from right to left the columns end at the view's right edge: they are laid that much
         // further right as the last pass left room beyond them, or further left as it lacked
-        // room (none known, none lacked), less what the columns grew by since, so that the right
-        // edge stays; where they lack room the table overflows the view at the left, as a
-        // table overflows it at the right from left to right, but in a scroll area that scrolls
-        // across at the right, where scrolling reaches it ([`Table::in_horizontal_scroll_area`])
+        // room (none known, none lacked), more what the view widened by and less what the
+        // columns grew by since, so that the right edge stays; where they lack room the table
+        // overflows the view at the left, as a table overflows it at the right from left to
+        // right, but in a scroll area that scrolls across at the right, where scrolling reaches
+        // it ([`Table::in_horizontal_scroll_area`])
         let rest_id = keep.with("rest");
-        let kept_rest = ctx.data(|d| d.get_temp::<f32>(rest_id)).filter(|_| !turned);
+        let kept_rest = ctx
+            .data(|d| d.get_temp::<(f32, f32)>(rest_id))
+            .filter(|_| !turned);
         let rest = grown
             .map(|grown| match kept_rest {
-                Some(rest) => rest - grown,
+                Some((rest, view)) => rest + room.width() - view - grown,
                 None => -grown,
             })
             .map(|rest| if given.across { rest.max(0.0) } else { rest })
@@ -571,9 +574,9 @@ fn show_themed<R>(
             if free.is_finite() {
                 ctx.data_mut(|d| {
                     if rtl {
-                        d.insert_temp(rest_id, free);
+                        d.insert_temp(rest_id, (free, room.width()));
                     } else {
-                        d.remove::<f32>(rest_id);
+                        d.remove::<(f32, f32)>(rest_id);
                     }
                 });
             }

@@ -97,6 +97,9 @@ pub(super) struct Sizes {
     /// where a pass in which egui_extras shared out the room the others leave itself left it;
     /// no where such a pass left none; unknown, egui_extras' own `true`, else.
     scrolls: Option<bool>,
+    /// The view's width this pass, which the columns that take the room the others leave share
+    /// ([`Sizes::follow`]).
+    room: f32,
     /// How much wider the columns are handed in the next pass than laid in this one, where
     /// that was settled after they were laid: a fit, a reset.
     pending: f32,
@@ -328,6 +331,7 @@ impl Sizes {
             *own = Own::Laid(wider);
             grown += wider - width;
         }
+        self.room = room;
         grown + self.fill(room)
     }
 
@@ -337,9 +341,11 @@ impl Sizes {
     /// share each of what the other columns, their margins, the lines between them and the
     /// scroll bar leave, never below 0; a column whose least width (its range's, and without
     /// `clip` what its cells used) is more than that share rounded down takes its least, and the
-    /// rest share what is left; each within its range. From right to left the table is laid in a
-    /// room as much wider as it overflows the view at the left, which egui_extras would share out
-    /// too, so it gets these widths as they are. How much wider they are than in the last pass.
+    /// rest share what is left; each within its range. A column of a given width that does not
+    /// resize counts that width, as egui_extras counts it, the others as kept or laid. From right
+    /// to left the table is laid in a room as much wider as it overflows the view at the left,
+    /// which egui_extras would share out too, so it gets these widths as they are. How much wider
+    /// they are than in the last pass.
     fn fill(&mut self, room: f32) -> f32 {
         let count = self.given.len();
         let Some(besides) = self.besides.filter(|_| self.laid.len() == count) else {
@@ -356,10 +362,13 @@ impl Sizes {
                 sharing.push((j, least, used));
                 continue;
             }
-            left -= match (*own, laid) {
-                (Own::Laid(width), _) if resizes(given, j, count) => width,
-                (_, Some(laid)) => laid,
-                (_, None) => return 0.0,
+            let resizes = resizes(given, j, count);
+            left -= match (*own, given.initial, laid) {
+                (Own::Laid(width), _, _) if resizes => width,
+                // `TableState::load`: `Size::exact` of the width given
+                (_, Initial::Width(width), _) if !resizes => width,
+                (_, _, Some(laid)) => laid,
+                (_, _, None) => return 0.0,
             };
         }
         if sharing.is_empty() {
@@ -470,6 +479,12 @@ impl Sizes {
             .collect();
         let count = self.given.len();
         self.using = vec![None; count];
+        // shared out again beside the columns given this pass, as egui_extras lays them: `follow`
+        // knew the last pass's only; the shift it settled holds, where the shares take up what a
+        // column given another width changed
+        if rtl {
+            let _ = self.fill(self.room);
+        }
         let mut handed = Vec::with_capacity(count);
         for (j, ((given, own), asked)) in self
             .given
