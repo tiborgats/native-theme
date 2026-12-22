@@ -365,47 +365,49 @@ enum Choice {
     Toggle,
 }
 
-/// What a key does to a view's current item (kde-more.md K271, K273).
+/// What a key does to a view's current item (kde-more.md K271, K273, K274).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Step {
     /// An arrow, PageDown, PageUp, Home, End or Space.
     Key(egui::Key),
-    /// Tab, Shift+Tab (`back`), Ctrl+Tab or Ctrl+Shift+Tab (not `choose`): to the next or the
-    /// last cell along the rows.
-    Along { back: bool, choose: bool },
+    /// Tab or Shift+Tab (`back`), with Ctrl too: to the next or the last cell along the rows.
+    Along { back: bool },
     /// Ctrl+Space: the current item's selection turned over.
     Toggle,
 }
 
 /// `step` on a view with the current item `current` and `rows` rows of `columns` cells, `page`
-/// in view, `rtl` from right to left: the item it leaves current and whether its row is chosen
-/// (reported as clicked, which selects it, or with Ctrl held turns its selection over); `None`
-/// where it changes nothing. Down, Up, PageDown and PageUp move from row to row in the column,
-/// Home and End to the row's first and last cell, Right and Left to the cell beside it as the
-/// view shows them (from right to left Left to the next column), at an edge nothing, each
-/// choosing the row it moves to; Space chooses the current row, Ctrl+Space too; Tab and
-/// Shift+Tab move to the next and the last cell along the row, from a row's end to the next
-/// row's start and from the last cell to the first, and back, choosing its row, Ctrl+Tab and
-/// Ctrl+Shift+Tab alike without choosing. With no current item every moving key makes the
-/// first row's first cell current, choosing it where the key chooses, and Space and Ctrl+Space
-/// do nothing.
+/// in view, the rows `disabled` disabled, `rtl` from right to left: the item it leaves current,
+/// whose row it chooses (reported as clicked, which selects it, or with Ctrl+Space turns its
+/// selection over); `None` where it changes nothing. Down and Up move to the next row below and
+/// above that is not disabled, PageDown and PageUp a page of rows, all in the column, Home and
+/// End to the row's first and last cell, Right and Left to the cell beside it as the view shows
+/// them (from right to left Left to the next column), at an edge nothing; Space and Ctrl+Space
+/// keep the current item; Tab and Shift+Tab move to the next and the last cell along the row,
+/// from a row's end to the next row's start and from the last cell to the first, and back. With
+/// no current item every moving key makes the first row's first cell current, and Space and
+/// Ctrl+Space do nothing.
 fn moved(
     step: Step,
     current: Option<(usize, usize)>,
     (rows, columns, page, rtl): (usize, usize, usize, bool),
-) -> Option<((usize, usize), bool)> {
+    disabled: &[usize],
+) -> Option<(usize, usize)> {
     use egui::Key;
     let last_row = rows.checked_sub(1)?;
     let last_column = columns.saturating_sub(1);
-    let choose = !matches!(step, Step::Along { choose: false, .. });
     let Some((row, column)) = current else {
         let still = matches!(step, Step::Key(Key::Space) | Step::Toggle);
-        return (!still).then_some(((0, 0), choose));
+        return (!still).then_some((0, 0));
     };
     let next = |column: usize| column.saturating_add(1).min(last_column);
+    let enabled = |row: &usize| !disabled.contains(row);
     let to = match (step, rtl) {
-        (Step::Key(Key::ArrowDown), _) => (row.saturating_add(1).min(last_row), column),
-        (Step::Key(Key::ArrowUp), _) => (row.saturating_sub(1), column),
+        (Step::Key(Key::ArrowDown), _) => {
+            let below = (row.saturating_add(1)..=last_row).find(enabled);
+            (below.unwrap_or(row), column)
+        }
+        (Step::Key(Key::ArrowUp), _) => ((0..row).rev().find(enabled).unwrap_or(row), column),
         (Step::Key(Key::PageDown), _) => (row.saturating_add(page.max(1)).min(last_row), column),
         (Step::Key(Key::PageUp), _) => (row.saturating_sub(page.max(1)), column),
         (Step::Key(Key::Home), _) => (row, 0),
@@ -416,8 +418,8 @@ fn moved(
         (Step::Key(Key::ArrowLeft), false) | (Step::Key(Key::ArrowRight), true) => {
             (row, column.saturating_sub(1))
         }
-        (Step::Key(Key::Space) | Step::Toggle, _) => return Some(((row, column), true)),
-        (Step::Along { back: false, .. }, _) => {
+        (Step::Key(Key::Space) | Step::Toggle, _) => return Some((row, column)),
+        (Step::Along { back: false }, _) => {
             if column < last_column {
                 (row, column.saturating_add(1))
             } else if row < last_row {
@@ -426,20 +428,22 @@ fn moved(
                 (0, 0)
             }
         }
-        (Step::Along { back: true, .. }, _) => match (row.checked_sub(1), column.checked_sub(1)) {
+        (Step::Along { back: true }, _) => match (row.checked_sub(1), column.checked_sub(1)) {
             (_, Some(column)) => (row, column),
             (Some(row), None) => (row, last_column),
             (None, None) => (last_row, last_column),
         },
         (Step::Key(_), _) => return None,
     };
-    (to != (row, column)).then_some((to, choose))
+    (to != (row, column)).then_some(to)
 }
 
 /// The step `key` pressed with `modifiers` makes ([`moved`]); none for a key the table leaves to
-/// the application: every key with Alt or the Mac's Command held, and an arrow, PageDown,
-/// PageUp, Home or End with Ctrl. Shift is read on Tab alone: Shift with another key, not
-/// measured, acts as the key without it.
+/// the application: every key with Alt or the Mac's Command held, and Down, Up, PageDown,
+/// PageUp, Home or End with Ctrl. Ctrl+Tab acts as Tab and Ctrl+Right as Right, as a
+/// row-selecting `QTableWidget`'s (kde-more.md K274 (1)), Ctrl+Shift+Tab and Ctrl+Left alike, not
+/// measured. Shift is read on Tab alone: Shift with another key, not measured, acts as the key
+/// without it.
 fn step_of(key: egui::Key, modifiers: egui::Modifiers) -> Option<Step> {
     use egui::Key;
     if modifiers.alt || modifiers.mac_cmd {
@@ -449,18 +453,10 @@ fn step_of(key: egui::Key, modifiers: egui::Modifiers) -> Option<Step> {
     Some(match key {
         Key::Tab => Step::Along {
             back: modifiers.shift,
-            choose: !ctrl,
         },
         Key::Space if ctrl => Step::Toggle,
-        Key::Space => Step::Key(key),
-        Key::ArrowDown
-        | Key::ArrowUp
-        | Key::PageDown
-        | Key::PageUp
-        | Key::Home
-        | Key::End
-        | Key::ArrowRight
-        | Key::ArrowLeft
+        Key::Space | Key::ArrowRight | Key::ArrowLeft => Step::Key(key),
+        Key::ArrowDown | Key::ArrowUp | Key::PageDown | Key::PageUp | Key::Home | Key::End
             if !ctrl =>
         {
             Step::Key(key)
@@ -471,12 +467,14 @@ fn step_of(key: egui::Key, modifiers: egui::Modifiers) -> Option<Step> {
 
 /// The keys of this pass on a view whose current item `cursor` holds ([`moved`]), in the order
 /// they were pressed, each taken from egui's input so no widget of the table acts on it too,
-/// egui's move of its focus by Tab or an arrow called off: `cursor` with the item they leave
-/// current; whether one moved or chose it, and the row the last one chose and how.
+/// egui's move of its focus by Tab or an arrow called off, the rows `disabled` passed over:
+/// `cursor` with the item they leave current; whether one moved or chose it, and the row the
+/// last one chose and how.
 fn take_keys(
     ui: &egui::Ui,
     cursor: &mut Cursor,
     (rows, rtl): (usize, bool),
+    disabled: &[usize],
 ) -> (bool, Option<(usize, Choice)>) {
     let steps = ui.input_mut(|i| {
         let mut steps = Vec::new();
@@ -505,17 +503,15 @@ fn take_keys(
     let (mut moved_any, mut chosen) = (false, None);
     let shape = (rows, cursor.columns, cursor.page, rtl);
     for step in steps {
-        if let Some((to, choose)) = moved(step, cursor.current, shape) {
+        if let Some(to) = moved(step, cursor.current, shape, disabled) {
             cursor.current = Some(to);
             moved_any = true;
-            if choose {
-                let choice = if step == Step::Toggle {
-                    Choice::Toggle
-                } else {
-                    Choice::Select
-                };
-                chosen = Some((to.0, choice));
-            }
+            let choice = if step == Step::Toggle {
+                Choice::Toggle
+            } else {
+                Choice::Select
+            };
+            chosen = Some((to.0, choice));
         }
     }
     (moved_any, chosen)
@@ -600,8 +596,14 @@ fn show_themed<R>(
         .filter(|&held| held == stop || kept.body.is_some_and(|body| parent(held) == Some(body)));
     let keyed = ui.is_enabled() && holder.is_some();
     let rtl = r.context.direction == Direction::Rtl;
+    // the disabled rows the body laid, which the keys pass over (kde-more.md K274 (6))
+    let disabled_id = keep.with("disabled");
+    let disabled_rows = ctx
+        .data(|d| d.get_temp::<Vec<usize>>(disabled_id))
+        .unwrap_or_default();
+    let row_count = given.row_count;
     let (stepped, chosen) = if keyed {
-        take_keys(ui, &mut cursor, (rows, rtl))
+        take_keys(ui, &mut cursor, (rows, rtl), &disabled_rows)
     } else {
         (false, None)
     };
@@ -844,7 +846,8 @@ fn show_themed<R>(
             }),
             ring,
             row_pressed: Cell::new(false),
-            spans: RefCell::new(Vec::new()),
+            laid_rows: RefCell::new(Vec::new()),
+            disabled_pressed: Cell::new(false),
         };
         let bars = ScrollBars::begin(ui);
         let first = ctx.graphics_mut(|graphics| graphics.entry(ui.layer_id()).next_idx());
@@ -940,23 +943,16 @@ fn show_themed<R>(
                 header.bottom() + ui.visuals().table.header_stroke.width,
             );
         }
-        let mut pressed = bars.paint(ui, focused);
+        let mut pressed = bars.paint(ui, focused) || look.disabled_pressed.get();
         let any_pressed = ui.input(|i| i.pointer.any_pressed());
-        // a press on a header section makes its column's first cell current (kde-more.md K273
-        // (1)); a press on the scroll bar leaves the current item as it was
-        let mut sectioned = None;
-        if let Some(header) = look.header.get()
-            && any_pressed
-            && ui.rect_contains_pointer(header)
-        {
-            pressed = true;
-            let x = ui.input(|i| i.pointer.interact_pos()).map(|at| at.x);
-            let spans = look.spans.borrow();
-            sectioned = spans
-                .iter()
-                .find(|(span, _)| x.is_some_and(|x| span.contains(x)))
-                .map(|&(_, column)| column);
-        }
+        // a press on a header section gives the view the focus and leaves no item current, as a
+        // row-selecting `QTableWidget`'s (kde-more.md K274 (3)); a press on the scroll bar leaves
+        // the current item as it was
+        let header_pressed = look
+            .header
+            .get()
+            .is_some_and(|header| any_pressed && ui.rect_contains_pointer(header));
+        pressed |= header_pressed;
         // the view's empty room under its last row takes the focus as its header does
         // (kde-more.md K271), and leaves no item current
         let rows_end = look
@@ -973,12 +969,27 @@ fn show_themed<R>(
         pressed |= any_pressed && empty.height() > 0.0 && ui.rect_contains_pointer(empty);
         let mut left = look.cursor.get();
         left.pressed = pressed || look.row_pressed.get();
-        if let Some(column) = sectioned.filter(|_| left.rows > 0) {
-            left.current = Some((0, column));
+        if header_pressed {
+            left.current = None;
             left.chosen = None;
             left.follow = false;
         }
         ctx.data_mut(|d| d.insert_temp(cursor_id, left));
+        // the disabled rows: those this pass laid as it laid them, the others as earlier passes
+        // left them, none once the rows are replaced
+        let mut dead = if replaced { Vec::new() } else { disabled_rows };
+        let laid_rows = look.laid_rows.take();
+        dead.retain(|row| {
+            row_count.is_none_or(|count| row < &count)
+                && !laid_rows.iter().any(|(laid, _)| laid == row)
+        });
+        dead.extend(
+            laid_rows
+                .iter()
+                .filter(|(_, dead)| *dead)
+                .map(|(row, _)| *row),
+        );
+        ctx.data_mut(|d| d.insert_temp(disabled_id, dead));
         // the line under the header lies in a gap the header's cells do not fill
         // (`TableStyle::header_stroke`): the header's fill under it
         let painter = ui.painter();
@@ -1663,9 +1674,10 @@ pub struct Look {
     ring: Option<bool>,
     /// Whether the pointer went down on a row this pass.
     row_pressed: Cell<bool>,
-    /// The columns as the first row laid this pass, each its cell's span across and its index
-    /// in the application's order.
-    spans: RefCell<Vec<(egui::Rangef, usize)>>,
+    /// The rows this pass laid, each its `TableRow::index` and whether it is a disabled row.
+    laid_rows: RefCell<Vec<(usize, bool)>>,
+    /// Whether the pointer went down on a disabled row of an enabled view this pass.
+    disabled_pressed: Cell<bool>,
 }
 
 /// The indices `0..count` in the order a row's cells are laid: from right to left (`rtl`) the
@@ -1839,7 +1851,8 @@ impl Look {
             cursor: Cell::new(Cursor::default()),
             ring: None,
             row_pressed: Cell::new(false),
-            spans: RefCell::new(Vec::new()),
+            laid_rows: RefCell::new(Vec::new()),
+            disabled_pressed: Cell::new(false),
         }
     }
 
@@ -2624,28 +2637,30 @@ impl Rows<'_> {
     /// otherwise (a Tab or Shift+Tab into it, a widget of it focused by the program, the window
     /// activated) with none current makes the first row's first cell current, unselected; a
     /// press on the view's empty room under its rows or on its scroll bar gives the view the
-    /// focus and leaves none current where none was; a press on a header section makes its
-    /// column's first cell current. The table selects no column (the selection is the
-    /// application's, by rows), so that cell stays unselected and ringed where a
-    /// `QTableWidget` selects the column. Rows replaced ([`Table::rows_key`]) leave none.
+    /// focus and leaves none current where none was; a press on a header section or on a
+    /// disabled row ([`Rows::disabled_row`]) gives the view the focus and leaves none current,
+    /// as a row-selecting `QTableWidget`'s (kde-more.md K274). Rows replaced
+    /// ([`Table::rows_key`]) leave none.
     /// While a cell of the body or the view itself holds egui's focus, the table takes these keys
-    /// from it, in the order they were pressed, none with Alt held: Down and Up move to the row below and above, PageDown and PageUp a view's rows
+    /// from it, in the order they were pressed, none with Alt held: Down and Up move to the
+    /// next row below and above that is not disabled, PageDown and PageUp a view's rows
     /// further, Home and End to the row's first and last cell, Right and Left to the cell beside
     /// it as the view shows it (from right to left Left to the next column), Tab and Shift+Tab
     /// to the next and the last cell along the rows, from a row's last cell to the next row's
     /// first and from the last cell to the first (so Tab does not leave the table, as it does
     /// not a `QTableWidget`; a table of no rows that holds the focus keeps Tab too, which a
     /// `QTableWidget` of no rows was not measured for), and Space keeps it where it is, each
-    /// choosing its row; Shift with another key than Tab, not measured, acts as the key alone,
-    /// and Ctrl with an arrow, PageDown, PageUp, Home or End is left to the application; Ctrl+Tab
-    /// and Ctrl+Shift+Tab move as Tab and Shift+Tab, choosing nothing, and Ctrl+Space chooses
-    /// the current row with Ctrl held, which a `QTableWidget` turns over the selection of; at an
-    /// edge a key changes nothing; with none current every moving key makes the first row's
-    /// first cell current, choosing its row where the key chooses, and Space and Ctrl+Space do
-    /// nothing. A row so chosen reports a click (`Response::clicked`), as egui's own widgets
-    /// report Space, a disabled one none, and the application selects it as it selects a
-    /// clicked row, and turns its selection over where Ctrl is held (`Modifiers::ctrl`), as for
-    /// a Ctrl+click; the body scrolls to the current row (`TableBuilder::scroll_to_row`), and
+    /// choosing its row; Ctrl+Tab and Ctrl+Right act as Tab and Right (kde-more.md K274),
+    /// Ctrl+Shift+Tab and Ctrl+Left alike, not measured; Shift with another key than Tab, not
+    /// measured, acts as the key alone, and Ctrl with Down, Up, PageDown, PageUp, Home or End is
+    /// left to the application; Ctrl+Space chooses the current row with Ctrl held, which a
+    /// `QTableWidget` turns over the selection of; at an edge a key changes nothing; with none
+    /// current every moving key makes the first row's first cell current, choosing its row, and
+    /// Space and Ctrl+Space do nothing. A row so chosen reports a click (`Response::clicked`),
+    /// as egui's own widgets report Space, a disabled one none, and one selected already none
+    /// but for Ctrl+Space, and the application selects it as it selects a clicked row, and turns
+    /// its selection over where Ctrl is held (`Modifiers::ctrl`), as for a Ctrl+click; the
+    /// body scrolls to the current row (`TableBuilder::scroll_to_row`), and
     /// egui's focus goes to the current cell. In a body that lays the rows in view alone, the row
     /// reports the click and its cell takes the focus in the first pass that lays it, the view
     /// holding the focus until then, as it does where the cell that held it is scrolled out of
@@ -2668,9 +2683,12 @@ impl Rows<'_> {
     /// A row that cannot be chosen in a view whose others can: [`Rows::row`] with its `list.row`
     /// and `list.highlight` `DISABLED`, `HOVER` too under the pointer, never selected; what `add`
     /// lays in its cells ([`DisabledRow::col`]) is disabled. Its response is not enabled and
-    /// reports no click, and a press on it gives the view no focus. The keys do not pass over
-    /// it: one that moves the current item onto it chooses nothing, and the item is not ringed
-    /// there.
+    /// reports no click; a press on it gives an enabled view the focus and leaves no item
+    /// current, and Down and Up pass over it (kde-more.md K274 (6)), once a pass has laid it: a
+    /// body that lays the rows in view alone tells the table of no row it has not laid. Another
+    /// key that moves the current item onto it (Home, End, PageDown, PageUp, Tab, a first row
+    /// made current as the view takes the focus, not measured) chooses nothing, and the item is
+    /// not ringed there.
     pub fn disabled_row(
         &self,
         row: TableRow<'_, '_>,
@@ -2769,13 +2787,27 @@ impl Rows<'_> {
             }
         }
         let current = self.track(index, &response, (before, laid), pressed);
+        // a press on a disabled row of an enabled view gives the view the focus and leaves no
+        // item current (kde-more.md K274 (6))
+        let dead = disabled && !self.disabled;
+        self.look.laid_rows.borrow_mut().push((index, dead));
+        if dead && within && ctx.input(|i| i.pointer.any_pressed()) {
+            self.look.disabled_pressed.set(true);
+            let mut cursor = self.look.cursor.get();
+            cursor.current = None;
+            cursor.chosen = None;
+            cursor.follow = false;
+            self.look.cursor.set(cursor);
+        }
         // a row a key chose reports a click, as egui's own widgets report Space (kde-more.md
-        // K271), a disabled one none
+        // K271), a disabled one none; a moving key or Space reports none on a row selected
+        // already, so that the click, which the application turns the selection of over where
+        // Ctrl is held, keeps it selected after Ctrl+Tab or Ctrl+Right (kde-more.md K274 (1))
         let mut cursor = self.look.cursor.get();
-        if cursor.chosen.is_some_and(|(row, _)| row == index) {
+        if let Some((_, choice)) = cursor.chosen.filter(|&(row, _)| row == index) {
             cursor.chosen = None;
             self.look.cursor.set(cursor);
-            if !disabled {
+            if !disabled && (choice == Choice::Toggle || !selected) {
                 response.flags.set(Flags::FAKE_PRIMARY_CLICKED, true);
             }
         }
@@ -2842,12 +2874,6 @@ impl Rows<'_> {
                 place
             }
         };
-        let mut spans = self.look.spans.borrow_mut();
-        if spans.is_empty() {
-            let places = cells.iter().enumerate();
-            spans.extend(places.map(|(place, (_, rect))| (rect.x_range(), column(place))));
-        }
-        drop(spans);
         // the cell the press began on, or nearest it across, where it began between two cells
         // or the pointer has moved off since
         let origin = ctx.input(|i| i.pointer.press_origin());

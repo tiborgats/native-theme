@@ -194,10 +194,9 @@ fn a_press_on_the_header_or_the_bar_focuses_the_view() -> TestResult {
     let bar = handle(&out).ok_or("the handle")?;
     assert_eq!(Ok(Some(bar.fill)), left);
     let header = header.ok_or("the header")?.center();
-    // the press on the header section makes its column's first cell current, so Down goes to
-    // the second row; the press on the bar keeps it, and Down goes on to the third
-    // (kde-more.md K273 (1), (2))
-    for (at, next) in [(header, 1), (bar.rect.center(), 2)] {
+    // the press on the header section leaves no item current, so Down goes to the first row; the
+    // press on the bar keeps it, and Down goes on to the second (kde-more.md K274 (3), K273 (2))
+    for (at, next) in [(header, 0), (bar.rect.center(), 1)] {
         ctx.memory_mut(|m| m.request_focus(beside.unwrap_or(egui::Id::NULL)));
         let _ = shown(idle());
         let _ = shown(pointer(at, true));
@@ -218,11 +217,11 @@ fn a_press_on_the_header_or_the_bar_focuses_the_view() -> TestResult {
         let _ = shown(idle());
         assert_eq!(focus(), rows.get(next).copied(), "the arrow goes on");
     }
-    // the third row has the focus now
+    // the second row has the focus now
     let _ = shown(pointer(bar.rect.center(), true));
     let _ = shown(pointer(bar.rect.center(), false));
     let _ = shown(idle());
-    assert_eq!(focus(), rows.get(2).copied(), "the row keeps it");
+    assert_eq!(focus(), rows.get(1).copied(), "the row keeps it");
     Ok(())
 }
 
@@ -749,8 +748,9 @@ fn a_disabled_table_asks_every_part_disabled() -> TestResult {
 }
 
 /// A single disabled row of an enabled view asks its `list.row`, its label and its highlight with
-/// `DISABLED`, never `SELECTED` nor `PRESSED`; it reports no click and takes no focus, and the
-/// rows beside it are drawn as ever (kde-more.md K219).
+/// `DISABLED`, never `SELECTED` nor `PRESSED`; it reports no click and takes no focus, a press on
+/// it giving the view the focus (kde-more.md K274 (6)), and the rows beside it are drawn as ever
+/// (kde-more.md K219).
 #[test]
 fn a_disabled_row_of_an_enabled_table() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
@@ -818,7 +818,16 @@ fn a_disabled_row_of_an_enabled_table() -> TestResult {
         assert!(!row.enabled() && !row.clicked(), "{case}");
         let (out, _) = pass_at(idle());
         assert_eq!(fills_on(&out, at), vec![stripe, hovered], "{case}");
-        assert_eq!(ctx.memory(|m| m.focused()), None, "{case}");
+        let focus = ctx.memory(|m| m.focused());
+        if down.is_none() {
+            assert_eq!(focus, None, "{case}");
+        } else {
+            let focus = focus.ok_or("the view has the focus")?;
+            assert!(
+                rows.iter().all(|row| row.id != focus),
+                "{case}: no row has it"
+            );
+        }
     }
     Ok(())
 }
