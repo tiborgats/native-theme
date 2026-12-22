@@ -174,8 +174,10 @@ struct Room {
     placed: bool,
     /// [`TablePlace::bordered`], where given.
     bordered: Option<bool>,
-    /// [`TableMirror::cell_selectable`].
+    /// `TableState::cell_selectable`.
     cells: bool,
+    /// `TableState::col_resizable`.
+    resizable: bool,
     /// Whether the columns sort.
     sortable: bool,
     /// Whether the first column is pinned at the start.
@@ -195,6 +197,7 @@ impl Room {
             placed: true,
             bordered: None,
             cells: false,
+            resizable: true,
             sortable: false,
             fixed: false,
             grouped: false,
@@ -225,7 +228,9 @@ fn mirror_window_asked(
             let asked = asked.clone();
             let state = window.use_keyed_state("mirror", cx, |window, cx| {
                 let state = TableMirror::state(Three { room, asked }, window, cx);
-                TableMirror::cell_selectable(state, room.cells)
+                state
+                    .cell_selectable(room.cells)
+                    .col_resizable(room.resizable)
             });
             *held.borrow_mut() = Some(state.clone());
             let table = TableMirror::data_table(&state, cx);
@@ -496,6 +501,59 @@ fn right_to_left_a_boundary_resizes_the_column_at_its_right(cx: &mut TestAppCont
         "column 0's right edge moved"
     );
     assert_eq!(seen.borrow().len(), 2, "the second release told");
+}
+
+/// Test 3's handles in a table whose columns sort and in one whose columns
+/// do not resize: right to left a boundary keeps no handle at its left
+/// beside a sort icon, which ends the cell there, and its own handle at
+/// its right still resizes the column; a table made with component's
+/// `TableState::col_resizable(false)` lays no handle and resizes nothing.
+#[gpui::test]
+fn right_to_left_the_handles_follow_the_sort_icons_and_the_table(base: &mut TestAppContext) {
+    let mut app = base.clone();
+    let sorting = Room {
+        sortable: true,
+        ..Room::placed(400.)
+    };
+    let cx = mirror_window(&mut app, sorting, Held::default());
+    redraw(cx);
+    assert!(
+        cx.debug_bounds("native-table-resize-next-1").is_none(),
+        "a handle left of column 1's sort icon"
+    );
+    let zero = head(cx, 0);
+    let grip = point(zero.left() + px(2.), zero.center().y);
+    drag(cx, grip, grip.x - px(30.));
+    assert_eq!(
+        head(cx, 0).size.width,
+        px(WIDTHS[0] + 30.),
+        "sorting, column 0 widened by its own handle"
+    );
+
+    let mut app = base.clone();
+    let fixed = Room {
+        resizable: false,
+        ..Room::placed(400.)
+    };
+    let cx = mirror_window(&mut app, fixed, Held::default());
+    redraw(cx);
+    for name in [
+        "native-table-resize-0",
+        "native-table-resize-1",
+        "native-table-resize-2",
+        "native-table-resize-next-1",
+        "native-table-resize-next-2",
+    ] {
+        assert!(cx.debug_bounds(name).is_none(), "{name} laid");
+    }
+    let zero = head(cx, 0);
+    let grip = point(zero.left() + px(2.), zero.center().y);
+    drag(cx, grip, grip.x - px(30.));
+    assert_eq!(
+        head(cx, 0).size.width,
+        px(WIDTHS[0]),
+        "a column of a table whose columns do not resize resized"
+    );
 }
 
 /// The ruling's test 4 (K246): right to left a table wider than its room

@@ -28,8 +28,8 @@ use std::ops::Range;
 use gpui::{
     AnyElement, App, AppContext as _, Background, Context, Div, DragMoveEvent, Edges, Entity,
     EntityId, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent,
-    ParentElement as _, Pixels, Render, SharedString, Stateful, StatefulInteractiveElement as _,
-    Styled as _, Window, div, prelude::FluentBuilder as _, px,
+    ParentElement as _, Pixels, Render, RenderOnce, SharedString, Stateful,
+    StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px,
 };
 use gpui_base::LayoutDirection;
 use gpui_component::menu::PopupMenu;
@@ -306,6 +306,42 @@ impl Render for MirrorResize {
     }
 }
 
+/// One of the mirror's own resize handles, laid where the table's columns
+/// resize (`TableState::col_resizable`), read when it is laid out: the
+/// table is not read while it asks its delegate for a header cell. A
+/// handle at a cell's right edge is not laid where component shows its sort
+/// icon there (`TableState::sortable` and the column's sort,
+/// `TableState::render_sort_icon`), which ends the cell: it would stand left
+/// of the icon, off the boundary, and the boundary keeps the handle at its
+/// right.
+struct Band<S: TableSource> {
+    table: Entity<TableState<TableMirror<S>>>,
+    /// Whether the column shows a sort icon where the table sorts.
+    beside_sort: bool,
+    band: AnyElement,
+}
+
+impl<S: TableSource> RenderOnce for Band<S> {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let table = self.table.read(cx);
+        if table.col_resizable && !(self.beside_sort && table.sortable) {
+            self.band
+        } else {
+            gpui::Empty.into_any_element()
+        }
+    }
+}
+
+// As the crate's `into_element!` writes it, for a generic widget.
+impl<S: TableSource> IntoElement for Band<S> {
+    type Element = gpui::ViewElement<Self>;
+
+    #[track_caller]
+    fn into_element(self) -> Self::Element {
+        gpui::ViewElement::new(self)
+    }
+}
+
 /// Which edge of a header cell a resize handle lies at.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum HandleEdge {
@@ -340,11 +376,6 @@ pub struct TableMirror<S: TableSource> {
     widths: Vec<Option<Pixels>>,
     /// The single sort last asked, by the application's column.
     sort: Option<(usize, ColumnSort)>,
-    resizable: bool,
-    /// Whether the table selects cells, and shows their row headers then:
-    /// component's defaults, `false` and `true`.
-    cells: bool,
-    row_header: bool,
     press: Option<Press>,
     /// The column a double click fitted, which the drag after it leaves.
     fitted: Option<usize>,
@@ -361,9 +392,6 @@ impl<S: TableSource> TableMirror<S> {
             rtl: LayoutDirection::global(cx).is_rtl(),
             widths: Vec::new(),
             sort: None,
-            resizable: true,
-            cells: false,
-            row_header: true,
             press: None,
             fitted: None,
             redirecting: false,
@@ -379,38 +407,6 @@ impl<S: TableSource> TableMirror<S> {
         let mut state = TableState::new(mirror, window, cx);
         Self::scroll_to_start(&mut state, cx);
         state
-    }
-
-    /// `state` with its columns resizable or not
-    /// (`TableState::col_resizable`), which the mirror's own handles follow
-    /// right to left.
-    pub fn col_resizable(state: TableState<Self>, resizable: bool) -> TableState<Self> {
-        let mut state = state.col_resizable(resizable);
-        state.delegate_mut().resizable = resizable;
-        state
-    }
-
-    /// `state` selecting cells or not (`TableState::cell_selectable`), which
-    /// then shows a strip of row headers that a [`super::TablePlace`] makes
-    /// room for.
-    pub fn cell_selectable(state: TableState<Self>, selectable: bool) -> TableState<Self> {
-        let mut state = state.cell_selectable(selectable);
-        state.delegate_mut().cells = selectable;
-        state
-    }
-
-    /// `state` showing a cell-selecting table's strip of row headers or not
-    /// (`TableState::row_header`).
-    pub fn row_header(state: TableState<Self>, shown: bool) -> TableState<Self> {
-        let mut state = state.row_header(shown);
-        state.delegate_mut().row_header = shown;
-        state
-    }
-
-    /// Whether the table shows a strip of row headers: it selects cells and
-    /// shows them (`TableState::render_table_header`, `has_row_header`).
-    pub(super) fn row_header_shown(&self) -> bool {
-        self.cells && self.row_header
     }
 
     /// `DataTable::new(state)` at the source's size ([`TableSource::size`]).
@@ -508,13 +504,13 @@ impl<S: TableSource> TableMirror<S> {
         }
     }
 
-    /// Whether a handle may resize the application's column `col`: the
-    /// table's columns resize, the column does, and right to left it is not
-    /// pinned at the end, where it stands at the left and would grow away
-    /// from the pointer.
+    /// Whether a handle may resize the application's column `col` where the
+    /// table's columns resize (`TableState::col_resizable`): the column
+    /// does, and right to left it is not pinned at the end, where it stands
+    /// at the left and would grow away from the pointer.
     fn resizes(&self, col: usize, cx: &App) -> bool {
         let column = self.source.column(col, cx);
-        self.resizable && column.resizable && column.fixed != Some(ColumnFixed::Right)
+        column.resizable && column.fixed != Some(ColumnFixed::Right)
     }
 
     /// Fits the application's column `col_ix` as `TableState::fit_col`
@@ -534,7 +530,10 @@ impl<S: TableSource> TableMirror<S> {
             let laid = mirror.column_at(col_ix, cx);
             return table.fit_col(laid, window, cx);
         }
-        if col_ix >= mirror.source.columns_count(cx) || !mirror.resizes(col_ix, cx) {
+        if col_ix >= mirror.source.columns_count(cx)
+            || !table.col_resizable
+            || !mirror.resizes(col_ix, cx)
+        {
             return false;
         }
         let column = mirror.source.column(col_ix, cx);
@@ -897,13 +896,33 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         if !self.rtl {
             return content;
         }
-        let pad = self
-            .source
-            .column(col, cx)
-            .paddings
-            .unwrap_or_else(|| self.source.size(cx).table_cell_padding());
-        let own = self.handle(col, HandleEdge::Left, pad, cx);
-        let next = self.handle(col, HandleEdge::Right, pad, cx);
+        let column = self.source.column(col, cx);
+        let size = self.source.size(cx);
+        let pad = column.paddings.unwrap_or_else(|| size.table_cell_padding());
+        // component ends the content that much short of a column's own
+        // paddings, for its sort icon (`TableState::render_th`, `offset_pr`).
+        let short = column.paddings.map_or(px(0.), |own| {
+            (size.table_cell_padding().right - own.right).max(px(0.))
+        });
+        let next_pad = Edges {
+            right: pad.right + short,
+            ..pad
+        };
+        let table = cx.entity();
+        let own = self
+            .handle(col, HandleEdge::Left, pad, cx)
+            .map(|band| Band::<S> {
+                table: table.clone(),
+                beside_sort: false,
+                band,
+            });
+        let next = self
+            .handle(col, HandleEdge::Right, next_pad, cx)
+            .map(|band| Band::<S> {
+                table,
+                beside_sort: column.sort.is_some(),
+                band,
+            });
         h_flex()
             .relative()
             .size_full()

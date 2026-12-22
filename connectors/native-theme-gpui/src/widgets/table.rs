@@ -271,7 +271,8 @@ impl TablePlace {
             rtl,
             ends: rtl && ends,
             columns: mirror.columns_width(cx),
-            row_header: mirror.row_header_shown().then(|| size.table_cell_padding()),
+            row_header: (table_state.cell_selectable && table_state.row_header)
+                .then(|| size.table_cell_padding()),
             header: px(f32::from(row) * groups.saturating_add(1) as f32),
             area: parts.empty_area(),
             table: table.into_any_element(),
