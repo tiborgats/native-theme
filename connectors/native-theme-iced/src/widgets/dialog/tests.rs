@@ -923,6 +923,26 @@ fn the_footer_and_the_close_button_mirror_under_rtl() -> TestResult {
     let right = at.x + at.width;
     assert!(inked(&stage, right - 40.0, right - 4.0), "the title");
     assert!(inked(&ltr, at.x + 4.0, at.x + 40.0), "the title");
+    // K246: each as far from the other edge, the close button's ink to the
+    // pixel, the title's within the 2 its letters' edges allow.
+    let ends = |stage: &Stage| {
+        let header = |x: usize| (10..30).any(|y| stage.px(x as f32, at.y + y as f32) != fill);
+        let columns: Vec<usize> = (at.x as usize + 1..right as usize - 1)
+            .filter(|&x| header(x))
+            .collect();
+        let first = columns.first().map(|x| *x as f32 - at.x);
+        let last = columns.last().map(|x| right - 1.0 - *x as f32);
+        first.zip(last)
+    };
+    let (Some((title, close)), Some((turned_close, turned_title))) = (ends(&ltr), ends(&stage))
+    else {
+        return Err("no header ink".into());
+    };
+    assert_eq!(turned_close, close, "the close button");
+    assert!(
+        (turned_title - title).abs() <= 2.0,
+        "the title: {title}, {turned_title}"
+    );
     stage.click(Point::new(at.x + 18.0, at.y + 20.0))?;
     assert_eq!(stage.log(), [Msg::Away]);
     Ok(())
