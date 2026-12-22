@@ -535,6 +535,110 @@ fn a_held_arrow_follows_the_pointer(cx: &mut TestAppContext) {
     cx.simulate_mouse_up(down, gpui::MouseButton::Left, Modifiers::default());
 }
 
+/// K243: a held arrow the pointer left for the text ends the hold, as Qt's
+/// `mouseMoveEvent` resets it: coming onto the other arrow then gives no
+/// step and no repeat.
+#[gpui::test]
+fn off_the_arrows_then_onto_the_other_gives_no_step(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let Some(delay) = r.timings.spin_repeat_delay_ms else {
+        panic!("kde-breeze states the delay (K243)");
+    };
+    let (cx, f) = draw(cx, fifty_from_ten, false);
+    let (up, down, text) = (
+        centre(bounds(cx, "native-step-up")),
+        centre(bounds(cx, "native-step-down")),
+        centre(bounds(cx, "native-number-value")),
+    );
+    let left = Some(gpui::MouseButton::Left);
+    cx.simulate_mouse_move(up, None, Modifiers::default());
+    cx.simulate_mouse_down(up, gpui::MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(f.value(cx), 51.0);
+    cx.simulate_mouse_move(text, left, Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_mouse_move(down, left, Modifiers::default());
+    cx.run_until_parked();
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(u64::from(delay) * 3));
+    cx.run_until_parked();
+    assert_eq!(
+        f.value(cx),
+        51.0,
+        "no step and no repeat on the other arrow"
+    );
+    cx.simulate_mouse_up(down, gpui::MouseButton::Left, Modifiers::default());
+}
+
+/// K243: a press on an arrow at its end of the range gives the field the
+/// focus and steps nothing.
+#[gpui::test]
+fn a_press_on_an_arrow_at_its_end_gives_the_focus(cx: &mut TestAppContext) {
+    fn at_top(window: &mut Window, cx: &mut Context<NumberFieldState>) -> NumberFieldState {
+        NumberFieldState::new(100.0, 10.0..=100.0, window, cx)
+    }
+    let (cx, f) = draw(cx, at_top, false);
+    assert!(!f.focused(cx));
+    let up = centre(bounds(cx, "native-step-up"));
+    cx.simulate_click(up, Modifiers::default());
+    cx.run_until_parked();
+    redraw(cx);
+    assert!(f.focused(cx), "the press gives the focus");
+    assert_eq!(f.value(cx), 100.0, "and steps nothing");
+}
+
+/// A hold ends where the field is disabled, and where it is no longer
+/// drawn, though the button stays down.
+#[gpui::test]
+fn a_hold_ends_where_the_field_is_disabled_or_gone(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let Some(delay) = r.timings.spin_repeat_delay_ms else {
+        panic!("kde-breeze states the delay (K243)");
+    };
+    for gone in [false, true] {
+        let shown = Rc::new(Cell::new(0_u8));
+        let slot: Rc<RefCell<Option<Entity<NumberFieldState>>>> = Rc::new(RefCell::new(None));
+        let (how, put) = (shown.clone(), slot.clone());
+        let mut app = cx.clone();
+        let cx = window_with(
+            &mut app,
+            Some((Preset::KdeBreeze, ThemeContext::light())),
+            Box::new(move |window, cx| {
+                let state = window.use_keyed_state("number-field-state", cx, |window, cx| {
+                    fifty_from_ten(window, cx)
+                });
+                *put.borrow_mut() = Some(state.clone());
+                match how.get() {
+                    0 => div()
+                        .h(px(32.))
+                        .child(TextField::number_field(&state))
+                        .into_any_element(),
+                    1 => div()
+                        .h(px(32.))
+                        .child(TextField::number_field(&state).disabled(true))
+                        .into_any_element(),
+                    _ => div().into_any_element(),
+                }
+            }),
+        );
+        redraw(cx);
+        let state = slot.borrow().clone().expect("the field was drawn");
+        let value = |cx: &mut VisualTestContext| cx.update(|_, cx| state.read(cx).value());
+        let up = centre(bounds(cx, "native-step-up"));
+        cx.simulate_mouse_move(up, None, Modifiers::default());
+        cx.simulate_mouse_down(up, gpui::MouseButton::Left, Modifiers::default());
+        cx.run_until_parked();
+        assert_eq!(value(cx), 51.0);
+        shown.set(if gone { 2 } else { 1 });
+        redraw(cx);
+        redraw(cx);
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(u64::from(delay) * 3));
+        cx.run_until_parked();
+        assert_eq!(value(cx), 51.0, "gone: {gone}: the hold ended");
+    }
+}
+
 /// A value, a range end or a step that is not finite and a separator that
 /// is a digit, a sign or `e` are refused and reported; no "NaN" is shown.
 #[gpui::test]

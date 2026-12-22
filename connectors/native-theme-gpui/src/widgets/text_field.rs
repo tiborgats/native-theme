@@ -3,6 +3,7 @@
 //! component's field, not a field of our own, so its tokens, overlays,
 //! lists, menus and paste stay component's.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
@@ -750,6 +751,10 @@ fn number_field(
 ) -> AnyElement {
     let disabled = own.disabled;
     let off = disabled || state.read(cx).is_off();
+    // A disabled field holds no arrow.
+    if let Some(spin) = spin.as_ref().filter(|_| off) {
+        spin.update(cx, |spin, _| spin.release());
+    }
     let at_ends = spin
         .as_ref()
         .map_or((false, false), |spin| spin.read(cx).at_ends());
@@ -811,6 +816,7 @@ fn number_field(
             .size_full()
             .disabled(disabled);
         let mut arrows = Vec::new();
+        let places: Rc<ArrowPlaces> = Rc::default();
         let number = match steps {
             Some(steps) => {
                 let room = steps.room();
@@ -825,8 +831,15 @@ fn number_field(
                     // judges its own by the text.
                     Some(spin) => {
                         let (high, low) = at_ends;
-                        arrows.push(spin_arrow(&steps, spin, true, off || high, rtl));
-                        arrows.push(spin_arrow(&steps, spin, false, off || low, rtl));
+                        let arrow = |up, at_end| Arrow {
+                            spin,
+                            up,
+                            off,
+                            at_end,
+                            places: &places,
+                        };
+                        arrows.push(spin_arrow(&steps, arrow(true, high), rtl));
+                        arrows.push(spin_arrow(&steps, arrow(false, low), rtl));
                         number.stepper(false).into_any_element()
                     }
                     None => {
@@ -855,16 +868,16 @@ fn number_field(
                 .relative()
                 .size_full()
                 .when(!off, |field| {
-                    let (keys, released) = (spin.clone(), spin.clone());
-                    field
-                        .key_context(super::keys::SPIN)
-                        .on_key_down(move |event: &gpui::KeyDownEvent, window, cx| {
+                    let keys = spin.clone();
+                    field.key_context(super::keys::SPIN).on_key_down(
+                        move |event: &gpui::KeyDownEvent, window, cx| {
                             if keys.update(cx, |spin, cx| spin.key(event, window, cx)) {
                                 cx.stop_propagation();
                             }
-                        })
-                        .child(released_anywhere(released).absolute().size_full())
+                        },
+                    )
                 })
+                .child(held_arrow(spin.clone(), places).absolute().size_full())
                 .child(number)
                 .children(arrows)
                 .into_any_element(),
@@ -873,22 +886,63 @@ fn number_field(
     })
 }
 
-/// A [`NumberFieldState`]'s up arrow, or its down one where not `up`,
-/// lettered and placed as [`Steps::letter`] does, drawn disabled where
-/// `disabled`; a press steps and holds it ([`NumberFieldState::press`]).
-fn spin_arrow(
-    steps: &Steps,
-    spin: &Entity<NumberFieldState>,
+/// Where a number field's up and down arrows were laid in the frame being
+/// drawn.
+#[derive(Default)]
+struct ArrowPlaces {
+    up: Cell<Option<gpui::Bounds<gpui::Pixels>>>,
+    down: Cell<Option<gpui::Bounds<gpui::Pixels>>>,
+}
+
+impl ArrowPlaces {
+    fn of(&self, up: bool) -> &Cell<Option<gpui::Bounds<gpui::Pixels>>> {
+        if up { &self.up } else { &self.down }
+    }
+
+    /// The arrow under `at`: the up one (`Some(true)`), the down one
+    /// (`Some(false)`) or neither.
+    fn under(&self, at: gpui::Point<gpui::Pixels>) -> Option<bool> {
+        let on = |up: bool| self.of(up).get().is_some_and(|b| b.contains(&at));
+        if on(true) {
+            Some(true)
+        } else if on(false) {
+            Some(false)
+        } else {
+            None
+        }
+    }
+}
+
+/// One arrow of a [`NumberFieldState`] `spin`: the up one or the down one
+/// (`up`), in a field that is disabled (`off`) or not, standing at its end
+/// of the range (`at_end`) or not, its place kept in `places`.
+struct Arrow<'a> {
+    spin: &'a Entity<NumberFieldState>,
     up: bool,
-    disabled: bool,
-    rtl: bool,
-) -> gpui_base::Button {
+    off: bool,
+    at_end: bool,
+    places: &'a Rc<ArrowPlaces>,
+}
+
+/// A [`NumberFieldState`]'s arrow, lettered and placed as [`Steps::letter`]
+/// does, drawn disabled where the field is or where it stands at its end
+/// of the range; a press steps and holds it ([`NumberFieldState::press`]),
+/// and at its end gives the field the focus alone (kde-more.md K243).
+fn spin_arrow(steps: &Steps, arrow: Arrow<'_>, rtl: bool) -> gpui_base::Button {
+    let Arrow {
+        spin,
+        up,
+        off,
+        at_end,
+        places,
+    } = arrow;
     let (to, id) = if up {
         (Placement::Top, "increment")
     } else {
         (Placement::Bottom, "decrement")
     };
-    let (press, cross) = (spin.clone(), spin.clone());
+    let (press, focus, place) = (spin.clone(), spin.clone(), places.clone());
+    let disabled = off || at_end;
     steps
         .letter(gpui_base::Button::new(id), to, rtl)
         .focusable(false)
@@ -898,17 +952,43 @@ fn spin_arrow(
                 press.update(cx, |spin, cx| spin.press(up, window, cx));
             })
         })
-        .on_hover(move |entered, window, cx| {
-            cross.update(cx, |spin, cx| spin.crossed(up, *entered, window, cx));
+        // A disabled button stops the press in the bubble phase (gpui-base
+        // `button.rs`, `RenderOnce for Button`): the focus is given before.
+        .when(!off && at_end, |arrow| {
+            arrow.capture_any_mouse_down(move |_, window, cx| {
+                focus.update(cx, |spin, cx| spin.focus_field(window, cx));
+            })
         })
+        .child(
+            canvas(
+                move |bounds, _, _| place.of(up).set(Some(bounds)),
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .size_full(),
+        )
 }
 
-/// What lets a held arrow of `spin` go: the button coming up anywhere in
-/// the window.
-fn released_anywhere(spin: Entity<NumberFieldState>) -> gpui::Canvas<()> {
+/// What follows the pointer and the button while an arrow of `spin` is
+/// held: a move is handed the arrow under the pointer, `places`'s
+/// ([`NumberFieldState::pointer_over`]), in one listener for both arrows,
+/// as Qt's spin box decides which part the pointer is over; the button
+/// coming up anywhere in the window lets the arrow go. The frame drawing
+/// it keeps the hold alive ([`NumberFieldState::drawn_with`]).
+fn held_arrow(spin: Entity<NumberFieldState>, places: Rc<ArrowPlaces>) -> gpui::Canvas<()> {
     canvas(
         |_, _, _| {},
-        move |_, _, window, _| {
+        move |_, _, window, cx| {
+            let token = Rc::new(());
+            spin.update(cx, |spin, _| spin.drawn_with(&token));
+            let moved = spin.clone();
+            window.on_mouse_event(move |event: &gpui::MouseMoveEvent, phase, window, cx| {
+                let _drawn = &token;
+                if phase == gpui::DispatchPhase::Capture {
+                    let over = places.under(event.position);
+                    moved.update(cx, |spin, cx| spin.pointer_over(over, window, cx));
+                }
+            });
             window.on_mouse_event(move |_: &gpui::MouseUpEvent, phase, _, cx| {
                 if phase == gpui::DispatchPhase::Capture {
                     spin.update(cx, |spin, _| spin.release());

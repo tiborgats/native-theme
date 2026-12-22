@@ -99,9 +99,11 @@ pub enum NumberFieldFault {
 /// is ten steps, and Page Up and Page Down are ten. An arrow steps at the
 /// press and, held, again after `timings.spin_repeat_delay_ms` and then every
 /// `timings.spin_repeat_interval_ms`, once where the theme leaves either
-/// unstated; the repeat stops where the pointer leaves the arrow or the
-/// button comes up, and the pointer moved onto the other arrow steps the
-/// other way at once and repeats from there (kde-more.md K243). A part of a
+/// unstated; the hold ends where the pointer moves off both arrows, the
+/// button comes up anywhere, or the field is disabled or no longer drawn,
+/// and the pointer moved straight onto the other arrow steps the other way
+/// at once and repeats from there (kde-more.md K243). A press on an arrow
+/// at its end of the range gives the field the focus. A part of a
 /// notch steps by none: it puts the number's text back for unfinished text
 /// and selects it; the parts add up to a notch. A focus that follows a key,
 /// Tab's, selects the number; a press in the text does not. An arrow is
@@ -130,6 +132,9 @@ pub struct NumberFieldState {
     held: Option<bool>,
     /// The held arrow's repeat.
     repeat: Option<Task<()>>,
+    /// Alive while the window's last frame drew the field's arrows: a hold
+    /// whose field is gone ends.
+    drawn: std::rc::Weak<()>,
     /// What a setting refused.
     refused: Option<NumberFieldFault>,
     _subscriptions: Vec<Subscription>,
@@ -238,6 +243,7 @@ impl NumberFieldState {
             stale: true,
             held: None,
             repeat: None,
+            drawn: std::rc::Weak::new(),
             refused,
             _subscriptions: subscriptions,
         }
@@ -579,30 +585,43 @@ impl NumberFieldState {
         self.repeat_from(up, window, cx);
     }
 
-    /// The button came up: the held arrow, if any, stops.
+    /// The button came up, or the field was disabled: the held arrow, if
+    /// any, stops.
     pub(crate) fn release(&mut self) {
         self.held = None;
         self.repeat = None;
     }
 
-    /// The pointer came onto the up arrow, or the down one where not `up`,
-    /// or left it where not `entered`, while an arrow is held: leaving the
-    /// held arrow stops its repeat, which does not go on when the pointer
-    /// comes back; coming onto the other one steps that way at once and
-    /// repeats from there (kde-more.md K243).
-    pub(crate) fn crossed(
+    /// The frame being drawn draws the field's arrows, `token` alive while
+    /// it is the window's: a hold ends where no frame draws them.
+    pub(crate) fn drawn_with(&mut self, token: &Rc<()>) {
+        self.drawn = Rc::downgrade(token);
+    }
+
+    /// A press on an arrow that stands at its end of the range: the field
+    /// takes the focus and nothing steps (kde-more.md K243).
+    pub(crate) fn focus_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.input.update(cx, |input, cx| input.focus(window, cx));
+    }
+
+    /// The pointer moved while an arrow is held, now over the up arrow
+    /// (`Some(true)`), the down one (`Some(false)`) or neither: straight
+    /// onto the other arrow it steps that way at once and repeats from
+    /// there; off both the hold ends, so coming back onto either arrow does
+    /// nothing, as Qt's spin box resets its hold on a move off its arrows
+    /// (kde-more.md K243).
+    pub(crate) fn pointer_over(
         &mut self,
-        up: bool,
-        entered: bool,
+        over: Option<bool>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        match self.held {
-            Some(held) if held == up && !entered => self.repeat = None,
-            Some(held) if held != up && entered => {
+        match (self.held, over) {
+            (Some(held), Some(up)) if held != up => {
                 self.held = Some(up);
                 self.repeat_from(up, window, cx);
             }
+            (Some(_), None) => self.release(),
             _ => {}
         }
     }
@@ -632,6 +651,10 @@ impl NumberFieldState {
                     wait = interval;
                     let going = this.update_in(cx, |this, window, cx| {
                         let (high, low) = this.at_ends();
+                        if this.drawn.upgrade().is_none() {
+                            this.release();
+                            return false;
+                        }
                         if this.held != Some(up) || (up && high) || (!up && low) {
                             return false;
                         }
