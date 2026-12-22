@@ -297,6 +297,12 @@ reason = "egui's widgets take an `egui::Image`, whose source is loaded and cache
 
 [[exception]]
 connector = ["gpui", "iced"]
+name = "icons::custom_icon_to_image_in"
+kind = "absent"
+reason = "egui's `Image` tint multiplies, so an icon whose own stylesheet sets its colour (Breeze's `current-color-scheme`) keeps it under a draw-time tint unless it is loaded white first; `custom_icon_to_image_in` loads it in one colour for the widgets crate's `Button::image_tint_follows_icon_color` (its doc). iced's and gpui's conversions take a colour and colour the icon's data with `native_theme::icons::colorize_monochrome_svg` themselves, with no tint after"
+
+[[exception]]
+connector = ["gpui", "iced"]
 name = ["icons::keep", "icons::kept"]
 kind = "absent"
 reason = "egui's immediate mode: what the widgets crate loaded for its spinner, kept in the `Context` beside the connector's own icons so that `forget_icons` drops it with them (the egui connector's `keep`'s doc). iced's and gpui's widgets hold what they loaded themselves, and neither connector keeps an icon cache"
