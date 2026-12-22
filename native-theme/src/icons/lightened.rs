@@ -222,10 +222,11 @@ mod tests {
         /// pixel by pixel, the drawing being the same group behind a filter
         /// that changes nothing: the same alpha, the colour exact where the
         /// pixel is opaque, and where it is not within one step of what is
-        /// seen of a channel lightened that lies as near the drawn one as the
-        /// rounding by 255 / alpha lets the straight colour be told. A dark
-        /// channel rises by up to two steps a step, so the rounding of the
-        /// input shows in the output.
+        /// seen of a channel lightened whose premultiplied value lies within
+        /// one step of the drawn one's. The filter reads the straight colour
+        /// back from the premultiplied one rounded, the drawing rounded down,
+        /// and a dark channel rises by up to 13 steps a step (0 to 13), so
+        /// that rounding shows in the output.
         fn assert_lightened(name: &str, icon: &IconData) -> crate::Result<()> {
             let lightened = lightened_icon(icon)?;
             let table = discrete_table();
@@ -249,9 +250,10 @@ mod tests {
                         assert_eq!(drawn[..3], expected, "{at}");
                         continue;
                     }
-                    let told = u8::MAX.div_ceil(a.max(1));
                     for (value, input) in drawn[..3].iter().zip([r, g, b]) {
-                        let near = (input.saturating_sub(told)..=input.saturating_add(told))
+                        let seen = share(input, a).round();
+                        let near = (0..=u8::MAX)
+                            .filter(|&v| (share(v, a).round() - seen).abs() <= 1.0)
                             .map(kde_icon_active)
                             .any(|lifted| (share(*value, a) - share(lifted, a)).abs() <= 1.0);
                         assert!(near, "{at}");
