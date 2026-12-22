@@ -1862,7 +1862,8 @@ where
     }
 
     /// The field's width; where unset, its leading padding, the widest
-    /// option and `combo_box.text_end_room` (K250), and where the theme
+    /// option or placeholder (with no options, at least 7 times the advance
+    /// of "x" in whole pixels) and `combo_box.text_end_room` (K250), and where the theme
     /// states no such room, as iced's `PickList`: the widest option, the
     /// padding and the arrow's column.
     #[must_use]
@@ -1997,6 +1998,15 @@ where
         let [min_width, min_height] = self.look.min;
         let leading = if self.look.rtl { pad.right } else { pad.left };
         let width = match self.look.text_end_room {
+            Some(room) if self.texts.is_empty() => {
+                // Qt's text of no rows: 7 times the advance of "x", in
+                // whole pixels as `QFontMetrics` gives it (K250).
+                let x = <Renderer::Paragraph as text::Paragraph>::with_text(line_text(
+                    "x", size, line, font,
+                ));
+                let x = text::Paragraph::min_width(&x);
+                leading + widest.max(7.0 * x.round()) + room
+            }
             Some(room) => leading + widest + room,
             None => widest + pad.left + pad.right + column,
         };

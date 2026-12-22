@@ -1760,6 +1760,30 @@ fn a_drop_down_sized_to_its_rows_ends_its_room_after_the_text() -> TestResult {
     Ok(())
 }
 
+/// K250 at 10 pt (kde-measure/combo-width, `out_light_x1.txt`): a
+/// kde-breeze drop-down with no rows sizes itself by 7 times the advance of
+/// "x", 49, so its visible box is 49 and 36; a placeholder counts as one
+/// more row: under a wider placeholder it is as wide as with that text for
+/// its one row.
+#[test]
+fn a_kde_drop_down_counts_no_rows_and_its_placeholder_as_k250_says() -> TestResult {
+    let r = kde();
+    let width = |rows: &[&str], placeholder: &str| -> Result<f32, Box<dyn std::error::Error>> {
+        let all: Vec<String> = rows.iter().map(|row| (*row).to_owned()).collect();
+        let picked = Picked::default();
+        let ours = drop_down(&r, &all, None, &picked)?.placeholder(placeholder);
+        let window = Window::new(framed(ours, None), SIZE)?;
+        Ok(field(&window).ok_or("no field")?.width)
+    };
+    assert_eq!(width(&[], "")?, 49.0 + 36.0, "no rows");
+    assert_eq!(
+        width(&["H"], "Wide item")?,
+        width(&["Wide item"], "")?,
+        "the placeholder as a row"
+    );
+    Ok(())
+}
+
 /// A stated `combo_box.text_end_room` that leaves less than the trailing
 /// padding and the arrow's column after the widest text would lay that
 /// text under the arrow: the drop-down reports it, in both directions.
