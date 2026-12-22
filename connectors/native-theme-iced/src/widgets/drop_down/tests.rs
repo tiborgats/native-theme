@@ -1786,22 +1786,38 @@ fn a_kde_drop_down_counts_no_rows_and_its_placeholder_as_k250_says() -> TestResu
 
 /// A stated `combo_box.text_end_room` that leaves less than the trailing
 /// padding and the arrow's column after the widest text would lay that
-/// text under the arrow: the drop-down reports it, in both directions.
+/// text under the arrow: the drop-down reports it, in both directions; so
+/// it does a room that is negative or not finite, which is no width at all,
+/// rather than size itself as iced's `PickList` does. The resolver keeps a
+/// patched 10 and -1 and drops a patched NaN, so the resolved theme is
+/// given the ones not finite itself.
 #[test]
 fn a_room_after_the_text_narrower_than_the_arrow_is_reported() -> TestResult {
     let all = options(3);
-    for direction in [Direction::Ltr, Direction::Rtl] {
-        let room = native_theme::ComboBoxPatch::new().text_end_room(10.0);
-        let patch =
-            ThemePatch::new().widget_rules(native_theme::WidgetPatchMap::new().combo_box(room));
-        let r = native_theme::Theme::preset(Preset::KdeBreeze)
-            .with_patch(patch)
-            .resolve(&ThemeContext::light().with_direction(direction));
-        assert_eq!(r.combo_box.text_end_room, Some(10.0));
+    let rooms = [10.0, -1.0, f32::NAN, f32::INFINITY, f32::NEG_INFINITY];
+    for (direction, stated) in [Direction::Ltr, Direction::Rtl]
+        .into_iter()
+        .flat_map(|direction| rooms.map(|room| (direction, room)))
+    {
+        let context = ThemeContext::light().with_direction(direction);
+        let r = if stated.is_finite() {
+            let room = native_theme::ComboBoxPatch::new().text_end_room(stated);
+            let patch =
+                ThemePatch::new().widget_rules(native_theme::WidgetPatchMap::new().combo_box(room));
+            let r = native_theme::Theme::preset(Preset::KdeBreeze)
+                .with_patch(patch)
+                .resolve(&context);
+            assert_eq!(r.combo_box.text_end_room, Some(stated));
+            r
+        } else {
+            let mut r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
+            r.combo_box.text_end_room = Some(stated);
+            r
+        };
         let picked = Picked::default();
         match drop_down(&r, &all, None, &picked) {
             Err(error) => assert_eq!(error, crate::Unmapped("combo_box.text_end_room")),
-            Ok(_) => return Err(format!("{direction:?}: a room of 10 taken").into()),
+            Ok(_) => return Err(format!("{direction:?}: a room of {stated} taken").into()),
         }
     }
     Ok(())

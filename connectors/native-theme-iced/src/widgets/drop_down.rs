@@ -138,8 +138,9 @@ pub(crate) struct DropDownLook {
     pub(crate) min: [Option<f32>; 2],
     /// `combo_box.arrow_area_width`, where stated and not negative.
     pub(crate) column: Option<f32>,
-    /// `combo_box.text_end_room`, where stated and not negative: from the
-    /// widest text to the trailing edge of a drop-down sized to its rows.
+    /// `combo_box.text_end_room`, where stated: from the widest text to the
+    /// trailing edge of a drop-down sized to its rows. [`DropDown::new`]
+    /// reports one that is no such width.
     pub(crate) text_end_room: Option<f32>,
     /// `combo_box.edit_arrow_inset`, where stated and not negative: the
     /// editable box's arrow column's distance from its trailing edge.
@@ -386,9 +387,7 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
         column: c
             .arrow_area_width
             .filter(|width| width.is_finite() && *width >= 0.0),
-        text_end_room: c
-            .text_end_room
-            .filter(|room| room.is_finite() && *room >= 0.0),
+        text_end_room: c.text_end_room,
         edit_inset: c
             .edit_arrow_inset
             .filter(|inset| inset.is_finite() && *inset >= 0.0),
@@ -1740,9 +1739,11 @@ where
     /// list's panel, its rows or its scroll bars in a form iced cannot
     /// draw, or fades a disabled combo box and states no
     /// `colors.window.background` to fade it over; and where it states a
-    /// `combo_box.text_end_room` narrower than the field's trailing padding
-    /// and the arrow's column, which would lay the widest option under the
-    /// arrow.
+    /// `combo_box.text_end_room` that is not finite or is narrower than the
+    /// field's trailing padding and the arrow's column, which would lay the
+    /// widest option under the arrow (than the padding alone where the
+    /// column waits for the renderer's text size: the theme states neither
+    /// the column, the arrow's nor the label's size).
     pub fn new(
         r: &ResolvedTheme,
         options: &'a [T],
@@ -1753,13 +1754,17 @@ where
         if look.fade.is_some_and(|(_, window)| window.is_none()) {
             return Err(crate::Unmapped("colors.window.background"));
         }
-        if let (Some(room), Some(column)) = (look.text_end_room, look.column_of(look.text_size)) {
+        if let Some(room) = look.text_end_room {
             let trailing = if look.rtl {
                 look.padding.left
             } else {
                 look.padding.right
             };
-            if room < trailing + column {
+            let after = match look.column_of(look.text_size) {
+                Some(column) => trailing + column,
+                None => trailing,
+            };
+            if !(room.is_finite() && room >= after) {
                 return Err(crate::Unmapped("combo_box.text_end_room"));
             }
         }
