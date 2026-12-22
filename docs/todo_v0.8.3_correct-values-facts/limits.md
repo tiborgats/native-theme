@@ -318,6 +318,7 @@ Not read from a comment: what the trial of K188's row in egui's own widgets left
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|
 | egui README, Limits | The row of a text egui's own `Button` or `Label` places | U | At scale 1 it stands 1 px low at 7 pt (Hack, Ubuntu Light) and at 13.5 pt (Hack), and on KDE's row (K188) at 9 and 10 pt; at 1.25, 1.5 and 2 it is 1 px off in some boxes. No setting of egui's moves a row inside its line, `[toolkit]`; the widgets crate's own texts stand on KDE's row | egui | - | NEW | the trial in boxes 30, 32 and 34 high, the figures in the README's entry | - |
+| egui, every text epaint shapes | Under a Serbian or a Macedonian locale б is drawn in its general form | U | Qt shapes every text in its locale's language, which turns on a face's `locl`: Noto Sans' б is glyph 2092 under sr and mk, 457 under en, bg and ru, 0.09375 px wider at 10 pt (K260). epaint gives its shaper no language and egui has no setting for one; the widths the connector measures as Qt does (`fonts::bounding_width`, `fonts::natural_width`) shape in Qt's language (`native_theme::fonts::qt_shaping_language`), so a measured box fits Qt's text, not the one drawn | egui | - | NEW | K260; epaint 0.38.0 `text/text_layout.rs` (read: `guess_segment_properties`, no language set); the test `kde_s_text_takes_the_locale_s_local_forms` | - |
 
 ## The KDE specification's leftovers (design run 15, 2026-12-16)
 
@@ -342,6 +343,7 @@ Not read from a comment: what mirroring the egui widgets by K246 left.
 |---|---|---|---|---|---|---|---|---|
 | egui-widgets, the text fields | Hebrew or Arabic text stands at the left of its field | U | Qt puts a field's text by the text's own direction (K246); egui's `TextEdit` has one alignment for the field and nothing that tells its text's direction. The left is right for Latin text, the placeholder and an empty field's caret | egui | - | NEW | K246; egui 0.38.0 `widgets/text_edit/builder.rs` (read) | - |
 | egui README, Limits, Scroll bars | A vertical scroll bar stays at the right from right to left | U | Breeze's is at the left (K246); egui's `ScrollArea` has no option for the side | egui | - | NEW | K246; the README's entry | - |
+| egui-widgets, `table::Table` in a horizontal `ScrollArea` | From right to left a table wider than the view of a scroll area that scrolls across reaches all its columns only where the application says it stands in one | U | Qt's view scrolls from its right edge (K246). egui gives a widget no way to ask whether an area around it scrolls across: `UiStackInfo` of a scroll area carries no direction, and the area's directions are private. With `Table::in_horizontal_scroll_area(true)` the table overflows at the right, inside the area's content, and the area starts at the table's right edge and keeps as far from it as the table grows; without it the table overflows at the left, where no offset reaches | egui | - | NEW | K246; egui 0.38.0 `ui_stack.rs`, `containers/scroll_area.rs` (read); the test `from_right_to_left_a_table_in_a_horizontal_scroll_area_is_reached_whole` | - |
 
 ## Counts
 
@@ -352,10 +354,10 @@ The second row of design run 13 is sized by part, so it stands in no size column
 | E | 134 | 84 | 37 | 35 | 11 |
 | M | 28 | 21 | 16 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 11 | 8 | 0 | 0 | 0 |
+| U | 13 | 10 | 0 | 0 | 0 |
 | D | 11 | 0 | 0 | 0 | 0 |
 | F | 27 | 5 | 0 | 1 | 0 |
-| all | 216 | 118 | 53 | 40 | 12 |
+| all | 218 | 120 | 53 | 40 | 12 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
