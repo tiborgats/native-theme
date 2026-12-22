@@ -473,3 +473,55 @@ fn dialog_headers_title_has_the_odd_pixel_above() -> TestResult {
     }
     Ok(())
 }
+
+/// [`dialog_header`] keeps `layout.widget_gap` between the title and the
+/// close button, as [`super::super::Dialog`] does: a title that fills its
+/// room ends that far before the
+/// button, both ways; where the header takes its width from its parts, it
+/// is the title's, the gap and the button's; and its height is a whole
+/// pixel, the higher part's rounded up.
+#[test]
+fn dialog_header_keeps_the_gap_and_whole_pixels() -> TestResult {
+    for rtl in [false, true] {
+        let mut r = Model::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        if rtl {
+            r.context.direction = native_theme::Direction::Rtl;
+        }
+        let gap = r.layout.widget_gap.ok_or("no widget gap")?;
+        assert!(gap > 0.0, "a gap to see");
+        let what = format!("rtl {rtl}");
+        let header = dialog_header(
+            &r,
+            Space::new().width(Length::Fill).height(25.0),
+            Space::new().width(34.0).height(34.0),
+        );
+        let window = Window::new(header, Size::new(200.0, 100.0))?;
+        let row = Layout::new(&window.node);
+        let mut parts = row.children().map(|part| part.bounds());
+        let (Some(title), Some(close)) = (parts.next(), parts.next()) else {
+            return Err("no title and close button".into());
+        };
+        assert_eq!(title.width, 200.0 - 34.0 - gap, "{what}: the title's room");
+        let between = if rtl {
+            title.x - (close.x + close.width)
+        } else {
+            close.x - (title.x + title.width)
+        };
+        assert_eq!(between, gap, "{what}: between");
+        let header = dialog_header(
+            &r,
+            Space::new().width(40.0).height(34.5),
+            Space::new().width(34.0).height(25.0),
+        );
+        let shrunk = iced_widget::container(header).width(Length::Shrink);
+        let window = Window::new(shrunk.into(), Size::new(200.0, 100.0))?;
+        let row = Layout::new(&window.node)
+            .children()
+            .next()
+            .ok_or("no header")?
+            .bounds();
+        assert_eq!(row.width, 40.0 + gap + 34.0, "{what}: the width");
+        assert_eq!(row.height, 35.0, "{what}: the height");
+    }
+    Ok(())
+}

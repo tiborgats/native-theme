@@ -514,11 +514,10 @@ let controls: Column<'_, Message> = column![
   Breeze's 34 x 34 tool button draws a 32 x 32 frame (K149), so a
   kde-breeze `widgets::tool_bar` of them is 46 high (B21); a text-only one
   is 30 high at 10 pt (its line + 12), a bar of them 42, and each in a
-  `widgets::tool_item` of a row whose height fills the bar
-  (`height(Fill)`) beside an icon button it keeps its height, 2 below the
-  icon button's top, half the room left in whole pixels with the odd one
-  below it, as Qt's tool bar places it (K266: at 9 pt 29 high, 2 below,
-  not 2.5);
+  `widgets::tool_item`, in the bar's row or in a row nested in it, beside
+  an icon button it keeps its height, 2 below the icon button's top, half
+  the room left in whole pixels with the odd one below it, as Qt's tool
+  bar places it (K266: at 9 pt 29 high, 2 below, not 2.5);
   `widgets::tool_button_padding` and `widgets::tool_button_margin` lay an
   application's own iced `button` in `styles::toolbar_button` alike.
   `Button::expander_header` is an expander's header in
@@ -642,14 +641,20 @@ let controls: Column<'_, Message> = column![
   panel in the middle of all its room at `Math.round((room − size) / 2)`
   each way, a whole pixel with the half rounded up, where iced's
   centring leaves it on the half; the title at the header's leading end
-  and the close button at its trailing one, from right to left where the
-  theme's direction is, each centred down the higher of the two in whole
-  pixels, the title with the odd pixel above it, the button with it below.
-- `tool_item(item)` — an item of a tool bar's row: as high as the row where
-  the row's height is `Fill`, the item at its own height half the room left
-  down in whole pixels, the odd one below it, as Qt places a tool button
-  in its tool bar (K266); the room above and below it presses nothing.
-  `tool_bar` lays a content that fills its height at its highest item's.
+  and the close button at its trailing one, `layout.widget_gap` apart at
+  least, from right to left where the theme's direction is, the header as
+  high as the higher of the two rounded up to a whole pixel, each centred
+  down it in whole pixels, the title with the odd pixel above it, the
+  button with it below.
+- `tool_item(item)` — an item of a tool bar's row: inside `tool_bar`, as
+  high as the bar's row, its highest tool item's, in whatever row of the
+  bar holds it (a group at each end with a space between too), the item
+  at its own height half the room left down in whole pixels, the odd one
+  below it, as Qt's tool bar gives its items one rect and places a tool
+  button in it (K266); its own height `Shrink`, so the rows round it need
+  none; outside a `tool_bar`, the item as it is. The room above and below
+  the item presses nothing. An item of the bar not wrapped in one does
+  not count to the row's height.
 - `close_button(r, on_press)` — a flat button showing the icon set's
   `WindowClose` icon, for a card's or a dialog's head; in a freedesktop theme
   that has both, `window-close-symbolic` at rest and `window-close` while it

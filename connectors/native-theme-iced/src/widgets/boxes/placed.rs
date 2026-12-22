@@ -17,11 +17,14 @@ pub(super) enum Rule {
     /// stands in its window.
     Middle,
     /// A title at the leading end and a close button at the trailing one,
-    /// each centred down the higher of the two in whole pixels: the title
-    /// with the odd pixel above it, the button with it below.
+    /// `gap` apart at least, each centred down the higher of the two, which
+    /// is rounded up to a whole pixel, in whole pixels: the title with the
+    /// odd pixel above it, the button with it below.
     Header {
         /// Whether the leading end is the right one.
         rtl: bool,
+        /// The least room between the title and the button.
+        gap: f32,
     },
 }
 
@@ -74,20 +77,20 @@ where
                 );
                 layout::Node::with_children(size, vec![part.move_to(at)])
             }
-            Rule::Header { rtl } => {
+            Rule::Header { rtl, gap } => {
                 let (Some((title, title_tree)), Some((close, close_tree))) =
                     (parts.next(), parts.next())
                 else {
                     return layout::Node::new(limits.resolve(own.width, own.height, Size::ZERO));
                 };
                 let close = close.as_widget_mut().layout(close_tree, renderer, &loose);
-                let beside = close.size().width;
+                let beside = close.size().width + gap;
                 let room = loose.max_width((loose.max().width - beside).max(0.0));
                 let title = title.as_widget_mut().layout(title_tree, renderer, &room);
                 let (t, c) = (title.size(), close.size());
-                let height = t.height.max(c.height);
+                let height = t.height.max(c.height).ceil();
                 let size =
-                    limits.resolve(own.width, own.height, Size::new(t.width + c.width, height));
+                    limits.resolve(own.width, own.height, Size::new(t.width + beside, height));
                 let (title_x, close_x) = if rtl {
                     (size.width - t.width, 0.0)
                 } else {

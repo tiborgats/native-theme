@@ -1,6 +1,8 @@
 //! What [`super::tool_bar`] lays its items with: [`ToolItem`], an item at
-//! its own height in the row's, Qt's way, and [`Exact`], which gives a
-//! row whose height fills it the height of its highest item.
+//! its own height in the bar's one row, Qt's way, and [`Exact`], which
+//! finds that row's height, its highest item's, and lays the items in it.
+
+use std::cell::Cell;
 
 use iced_core::layout::{self, Layout};
 use iced_core::widget::{Operation, Tree, tree};
@@ -9,7 +11,25 @@ use iced_core::{
     overlay, renderer,
 };
 
+use crate::scale::with;
 use crate::widgets::baseline::NOISE;
+
+/// What the [`Exact`] laying out the [`ToolItem`]s now asks of them.
+#[derive(Clone, Copy, Debug)]
+enum Pass {
+    /// No [`Exact`] lays them: each is its item.
+    Outside,
+    /// Each is its item and adds its height to the highest so far, none
+    /// before the first.
+    Measuring(Option<f32>),
+    /// Each is the row's height, its item in it.
+    Laying(f32),
+}
+
+thread_local! {
+    /// The pass of the innermost [`Exact`] laying out now.
+    static PASS: Cell<Pass> = const { Cell::new(Pass::Outside) };
+}
 
 /// How far down a row `room` high an item `height` high stands: half the
 /// room left, in whole logical pixels, the odd one below it, as Qt's
@@ -20,10 +40,13 @@ pub(super) fn down(room: f32, height: f32) -> f32 {
     ((room - height) / 2.0 + NOISE).floor().max(0.0)
 }
 
-/// An item of a tool bar's row: as high as the row, where the row's height
-/// fills it, its child at the child's own height [`down`] in it. It takes
-/// no event of its own: each goes to the child, so the room above and below
-/// the child presses nothing. Its tree is the child's own.
+/// An item of a tool bar's row: inside an [`Exact`], as high as the bar's
+/// one row, its highest item's, whatever row holds it, its child at the
+/// child's own height [`down`] in it, as Qt's `QToolBarLayout` gives every
+/// item one rect; elsewhere its child as it is. Its height is `Shrink`, so
+/// that the rows holding it keep theirs. It takes no event of its own: each
+/// goes to the child, so the room above and below the child presses
+/// nothing. Its tree is the child's own.
 pub(super) struct ToolItem<'a, Message, Renderer>(pub(super) Element<'a, Message, Theme, Renderer>);
 
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for ToolItem<'_, Message, Renderer>
@@ -47,11 +70,11 @@ where
     }
 
     fn size(&self) -> Size<Length> {
-        Size::new(self.0.as_widget().size().width, Length::Fill)
+        Size::new(self.0.as_widget().size().width, Length::Shrink)
     }
 
     fn size_hint(&self) -> Size<Length> {
-        Size::new(self.0.as_widget().size_hint().width, Length::Fill)
+        Size::new(self.0.as_widget().size_hint().width, Length::Shrink)
     }
 
     fn layout(
@@ -60,16 +83,23 @@ where
         renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
-        // The child at its own height, whatever room the row has yet.
+        // The child at its own height.
         let own = layout::Limits::with_compression(
             Size::ZERO,
-            Size::new(limits.max().width, f32::INFINITY),
+            limits.max(),
             Size::new(limits.compression().width, true),
         );
         let child = self.0.as_widget_mut().layout(tree, renderer, &own);
         let size = child.size();
-        let room = limits.resolve(Length::Shrink, Length::Fill, size).height;
-        let room = room.max(size.height);
+        let room = match PASS.try_with(Cell::get) {
+            Ok(Pass::Measuring(highest)) => {
+                let highest = highest.map_or(size.height, |h| h.max(size.height));
+                let _ = PASS.try_with(|pass| pass.set(Pass::Measuring(Some(highest))));
+                size.height
+            }
+            Ok(Pass::Laying(room)) => room.max(size.height),
+            Ok(Pass::Outside) | Err(_) => size.height,
+        };
         let at = Vector::new(0.0, down(room, size.height));
         layout::Node::with_children(Size::new(size.width, room), vec![child.translate(at)])
     }
@@ -149,13 +179,15 @@ where
     }
 }
 
-/// Its content, laid out as it is, then, where the content's height fills
-/// its room, once more at exactly the height it took: a row that fills its
-/// room lays the items that fill theirs at the row's whole height, where a
-/// row in a room that shrinks to its content lays them one after another,
-/// each as high as the items before it. It is as high as its content
-/// takes, never filling its own room: a container round it takes the
-/// height of what it holds. Its tree, events and drawing are the content's.
+/// Its content, laid out once to find the height of its highest
+/// [`ToolItem`], then, where it holds one, once more with every
+/// [`ToolItem`] that high, nested rows and all; where the content's height
+/// fills its room, that second time at exactly the height the first took,
+/// as a row in a room that shrinks to its content lays what fills its
+/// height one after another, each as high as what came before it. It is as
+/// high as its content takes, never filling its own room: a container round
+/// it takes the height of what it holds. Its tree, events and drawing are
+/// the content's.
 pub(super) struct Exact<'a, Message, Renderer>(pub(super) Element<'a, Message, Theme, Renderer>);
 
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for Exact<'_, Message, Renderer>
@@ -194,17 +226,31 @@ where
     ) -> layout::Node {
         let limits = limits.height(Length::Shrink);
         let content = self.0.as_widget_mut();
-        let first = content.layout(tree, renderer, &limits);
-        if content.size().height.fill_factor() == 0 {
-            return first;
-        }
-        let height = first.size().height;
-        let exact = layout::Limits::with_compression(
-            Size::new(limits.min().width, height),
-            Size::new(limits.max().width, height),
-            Size::new(limits.compression().width, false),
-        );
-        content.layout(tree, renderer, &exact)
+        let (first, pass) = with(&PASS, Pass::Measuring(None), || {
+            let first = content.layout(tree, renderer, &limits);
+            (first, PASS.try_with(Cell::get))
+        });
+        let highest = match pass {
+            Ok(Pass::Measuring(highest)) => highest,
+            _ => None,
+        };
+        let fills = content.size().height.fill_factor() != 0;
+        let again = match highest {
+            Some(room) => Pass::Laying(room),
+            None if fills => Pass::Outside,
+            None => return first,
+        };
+        let limits = if fills {
+            let height = first.size().height;
+            layout::Limits::with_compression(
+                Size::new(limits.min().width, height),
+                Size::new(limits.max().width, height),
+                Size::new(limits.compression().width, false),
+            )
+        } else {
+            limits
+        };
+        with(&PASS, again, || content.layout(tree, renderer, &limits))
     }
 
     fn operate(

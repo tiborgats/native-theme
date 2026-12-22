@@ -1426,8 +1426,8 @@ fn kde_breezes_tool_bar_is_46_high_its_buttons_34_apart() -> TestResult {
 /// A kde-breeze tool bar at `points` holding a 22 px icon button where
 /// `icon`, then text-only buttons "Save", "Open file", "W" and "i", where
 /// `first_text` the first text button before the icon button, each in a
-/// [`crate::widgets::tool_item`] of a row whose height fills the bar,
-/// under a [`crate::widgets::window_scale`] of `scale`, each button with a
+/// [`crate::widgets::tool_item`] of a row of the default height, under a
+/// [`crate::widgets::window_scale`] of `scale`, each button with a
 /// message.
 fn k266_window(
     points: f32,
@@ -1455,7 +1455,7 @@ fn k266_window(
     for label in texts {
         text(&mut items, label)?;
     }
-    let row = iced_widget::Row::with_children(items).height(Length::Fill);
+    let row = iced_widget::Row::with_children(items);
     let bar = crate::widgets::window_scale(Some(scale), tool_bar(&r, row)?);
     Ok(Window::new(bar, Size::new(400.0, 120.0))?)
 }
@@ -1586,6 +1586,138 @@ fn a_press_beside_a_tool_items_button_presses_nothing() -> TestResult {
         assert_eq!(click(Point::new(x, y)), 0, "a press at y {y}");
     }
     assert_eq!(click(text.center()), 1, "a press on the button");
+    Ok(())
+}
+
+/// A part of a tool bar's content in [`nested_bar`]: a 22 px icon button,
+/// a text-only button, each in a [`crate::widgets::tool_item`], a row of
+/// parts, or a space that fills the width left.
+enum Part {
+    Icon,
+    Text(&'static str),
+    Group(Vec<Part>),
+    Spacer,
+}
+
+/// `parts` as the elements of a row of kde-breeze at 10 pt.
+fn bar_parts(r: &ResolvedTheme, parts: &[Part]) -> Mapped<Vec<El<'static>>> {
+    let style = r.toolbar.button_label(WidgetState::NONE);
+    parts
+        .iter()
+        .map(|part| -> Mapped<El<'static>> {
+            Ok(match part {
+                Part::Icon => {
+                    let handle = svg::Handle::from_memory(SQUARE.as_bytes());
+                    let button =
+                        Button::icon_only(r, ButtonKind::Toolbar, Icon::in_text_color(handle))?;
+                    crate::widgets::tool_item(button.on_press_maybe(Some(())))
+                }
+                Part::Text(label) => {
+                    let label = TextLine::new(r, &style, *label);
+                    let button = Button::new(r, ButtonKind::Toolbar, label)?;
+                    crate::widgets::tool_item(button.on_press_maybe(Some(())))
+                }
+                Part::Group(parts) => iced_widget::Row::with_children(bar_parts(r, parts)?).into(),
+                Part::Spacer => iced_widget::space().width(Length::Fill).into(),
+            })
+        })
+        .collect()
+}
+
+/// The boxes of the buttons of `parts` laid out at `row`, in their order,
+/// each with whether it is the icon button.
+fn part_boxes(row: Layout<'_>, parts: &[Part], boxes: &mut Vec<(bool, Rectangle)>) -> Option<()> {
+    for (part, node) in parts.iter().zip(row.children()) {
+        match part {
+            Part::Icon | Part::Text(_) => {
+                let button = node.children().next()?.bounds();
+                boxes.push((matches!(part, Part::Icon), button));
+            }
+            Part::Group(parts) => part_boxes(node, parts, boxes)?,
+            Part::Spacer => {}
+        }
+    }
+    Some(())
+}
+
+/// Each button's box, with whether it is the icon button.
+type PartBoxes = Vec<(bool, Rectangle)>;
+
+/// A kde-breeze tool bar at 10 pt round a row of `parts`, three of them,
+/// its height `height`: the bar's height and its buttons' boxes.
+fn nested_bar(
+    parts: &[Part],
+    height: Length,
+) -> Result<(f32, PartBoxes), Box<dyn std::error::Error>> {
+    let r = crate::widgets::drop_down::tests::kde_at_points(10.0);
+    let row = iced_widget::Row::with_children(bar_parts(&r, parts)?).height(height);
+    let window = Window::new(tool_bar(&r, row)?, Size::new(400.0, 120.0))?;
+    let bar = Layout::new(&window.node);
+    let row = with_children(bar, parts.len()).ok_or("no row")?;
+    let mut boxes = Vec::new();
+    part_boxes(row, parts, &mut boxes).ok_or("a part without its button")?;
+    Ok((bar.bounds().height, boxes))
+}
+
+/// K266 in nested rows: every [`crate::widgets::tool_item`] of a tool bar
+/// takes the bar's one row, the highest item's, as Qt's tool bar gives its
+/// items one rect, whatever row holds it and whatever comes before it: a
+/// left group, a space and a right group; the text buttons in a group after
+/// the icon button; the icon button in a group after a text button's; in a
+/// row of the default height and in one whose height is `Fill`. At 10 pt
+/// the bar is 46 high, the icon button 34 high at 6 down, each text button
+/// 30 high at 8 down.
+#[test]
+fn tool_items_in_nested_rows_take_the_bars_one_row() -> TestResult {
+    let cases = [
+        vec![
+            Part::Group(vec![Part::Text("Save"), Part::Icon]),
+            Part::Spacer,
+            Part::Group(vec![Part::Text("Open file")]),
+        ],
+        vec![
+            Part::Icon,
+            Part::Group(vec![Part::Text("Save"), Part::Text("W")]),
+            Part::Spacer,
+        ],
+        vec![
+            Part::Group(vec![Part::Text("Save")]),
+            Part::Group(vec![Part::Text("Open file"), Part::Icon]),
+            Part::Text("i"),
+        ],
+    ];
+    for (at, parts) in cases.iter().enumerate() {
+        for height in [Length::Shrink, Length::Fill] {
+            let (bar, boxes) = nested_bar(parts, height)?;
+            let what = format!("case {at}, {height:?}");
+            assert_eq!(bar, 46.0, "{what}: the bar");
+            assert_eq!(boxes.iter().filter(|(icon, _)| *icon).count(), 1, "{what}");
+            for (icon, button) in &boxes {
+                let want = if *icon { (6.0, 34.0) } else { (8.0, 30.0) };
+                assert_eq!((button.y, button.height), want, "{what}: {button:?}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Outside a tool bar a [`crate::widgets::tool_item`] is its item at its
+/// own height: its row is the item's height, not the window's.
+#[test]
+fn a_tool_item_outside_a_tool_bar_keeps_its_items_height() -> TestResult {
+    let r = crate::widgets::drop_down::tests::kde_at_points(10.0);
+    let parts = [Part::Text("Save"), Part::Text("Open file")];
+    let row = iced_widget::Row::with_children(bar_parts(&r, &parts)?);
+    let page = iced_widget::column![row, iced_widget::space().height(Length::Fill)];
+    let window = Window::new(page.into(), Size::new(400.0, 120.0))?;
+    let page = Layout::new(&window.node);
+    let row = page.children().next().ok_or("no row")?;
+    assert_eq!(row.bounds().height, 30.0, "the row");
+    let mut boxes = Vec::new();
+    part_boxes(row, &parts, &mut boxes).ok_or("a part without its button")?;
+    for (_, button) in &boxes {
+        assert_eq!((button.y, button.height), (0.0, 30.0), "{button:?}");
+    }
     Ok(())
 }
 

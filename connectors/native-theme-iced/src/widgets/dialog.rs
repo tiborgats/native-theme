@@ -441,7 +441,12 @@ fn mirrored(node: &layout::Node) -> layout::Node {
     layout::Node::with_children(node.size(), children.collect())
 }
 
-/// Whether the content laid out at `body` is higher than its view.
+/// The room between a dialog's title and its close button:
+/// `layout.widget_gap`, as the [`Dialog`] keeps it.
+pub(super) fn title_gap(r: &ResolvedTheme) -> f32 {
+    Paddings::of(r).gap
+}
+
 /// How far in a panel stands where its room is `spare` larger than it, one
 /// way: half of it in whole logical pixels, the half rounded up (towards
 /// the larger place), as Kirigami's `Dialog` stands at
@@ -466,6 +471,7 @@ pub(super) fn middle_down(spare: f32, odd_above: bool) -> f32 {
     down.max(0.0)
 }
 
+/// Whether the content laid out at `body` is higher than its view.
 fn scrolls(body: Layout<'_>) -> bool {
     body.children().next().is_some_and(|view| {
         let height = view.bounds().height;

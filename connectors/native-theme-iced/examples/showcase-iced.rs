@@ -6724,8 +6724,8 @@ fn menu_bar_row(r: &native_theme::ResolvedTheme) -> Option<Color> {
 /// buttons in the gpui showcase's order -- the command palette, Reload
 /// System Theme and Preferences -- their icons of the chosen icon theme at
 /// `toolbar.button_icon(NONE).size` ([`tool_icon_size`]), their labels in
-/// `toolbar.button_label(NONE)`, each a `native_theme_iced::widgets::tool_item`
-/// of a row that fills the bar's height, in the connector's tool bar
+/// `toolbar.button_label(NONE)`, each a `native_theme_iced::widgets::tool_item`,
+/// in the connector's tool bar
 /// (`native_theme_iced::widgets::tool_bar`: `toolbar.bar(NONE)`'s fill and
 /// the line along its bottom edge, its text
 /// `toolbar.button_label(NONE).color`; iced's container and rule in
@@ -6797,12 +6797,13 @@ fn toolbar(state: &State) -> Element<'_, Message> {
                 Some(","),
                 Message::Open(Overlay::Preferences),
             ),
-            // The bar's least height, in the items' row: beside it, the row
-            // that fills the bar's height would take its height alone.
-            space().height(layout.floor),
         ]
-        .spacing(layout.gap)
-        .height(Fill);
+        .spacing(layout.gap);
+        // The bar's least height, a tool item of its own, so that the bar's
+        // row, every tool item's height, is at least that high; beside the
+        // items' row, not in it, where it would add a gap after them.
+        let floor = native_theme_iced::widgets::tool_item(space().height(layout.floor));
+        let items = row![items, floor].align_y(iced::Center);
         container(items).width(Fill).height(height)
     };
     let part = r.toolbar.bar(WidgetState::NONE);
@@ -6853,8 +6854,9 @@ struct ToolbarLayout {
     /// The least height of the row inside the padding:
     /// `toolbar.bar(NONE).min_size[1]`, the outer height, the line
     /// included, less the line and the padding, no less than 0; none where
-    /// the theme states no bar height. A `space` that tall stands beside the
-    /// items, and the row is as tall as the taller of the two.
+    /// the theme states no bar height. A `space` that tall, in a tool item
+    /// of its own, stands beside the items' row, and the row is as tall as
+    /// the taller of the two.
     floor: f32,
 }
 

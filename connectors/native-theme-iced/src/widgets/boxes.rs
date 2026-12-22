@@ -123,16 +123,17 @@ where
 /// is its bottom side), in `toolbar.button_label(NONE)`'s colour, as
 /// `styles::toolbar` and `styles::toolbar_rule` draw the bar.
 ///
-/// A row of tool buttons ([`super::ButtonKind::Toolbar`]), each wrapped in
-/// a [`tool_item`], the row's height `Length::Fill` (and that of every
-/// container between the bar and the row), stands as KDE's tool bar: a
-/// text-only button beside a 22 px icon button keeps its own height, the
-/// row is the higher one's, and the lower one stands half the room left
-/// below the row's top in whole pixels, the odd one below it (K266: 30 at 8
-/// down beside 34 at 6 down at 10 pt under kde-breeze, the bar 46; text
-/// buttons alone 42; at 9 pt 29 at 8 down). The bar lays a content whose
-/// height is `Length::Fill` once more at the height it takes, so that the
-/// row is as high as its highest item.
+/// Tool buttons ([`super::ButtonKind::Toolbar`]), each wrapped in a
+/// [`tool_item`], stand as in KDE's tool bar, in one row or in rows nested
+/// in it (a group at each end with a space between): the bar's row is as
+/// high as its highest tool item, and every tool item is that high, as
+/// Qt's tool bar gives its items one rect, its button at its own height
+/// half the room left below the row's top in whole pixels, the odd one
+/// below it (K266: a text-only button 30 high at 8 down beside a 22 px icon
+/// button 34 high at 6 down at 10 pt under kde-breeze, the bar 46; text
+/// buttons alone 42; at 9 pt 29 at 8 down). An item not wrapped in a
+/// [`tool_item`] does not count to the row's height and stands where its
+/// row puts it.
 ///
 /// # Errors
 ///
@@ -155,15 +156,18 @@ where
     )
 }
 
-/// `item` as an item of a [`tool_bar`]'s row: as high as the row where the
-/// row's height is `Length::Fill`, `item` at its own height in it, half the
-/// room left below the row's top in whole logical pixels and the odd one
-/// below `item`, as Qt places a tool button in its tool bar's row (K266:
-/// at 9 pt a text-only button 29 high at 8 down in the row of 34, not 8.5;
-/// at 13.5 pt the 22 px icon button 34 high at 7 down in the row of 37).
-/// The room above and below `item` is no part of it: a press there presses
-/// nothing. Every event, the pointer's look, the operations and the
-/// overlays are `item`'s.
+/// `item` as an item of a [`tool_bar`]'s row: inside a [`tool_bar`], as
+/// high as the bar's row, the height of its highest tool item, whatever row
+/// in the bar holds it, `item` at its own height in it, half the room left
+/// below the row's top in whole logical pixels and the odd one below
+/// `item`, as Qt places a tool button in its tool bar's row (K266: at 9 pt
+/// a text-only button 29 high at 8 down in the row of 34, not 8.5; at
+/// 13.5 pt the 22 px icon button 34 high at 7 down in the row of 37). Its
+/// height is `Length::Shrink`: the rows holding it need no height of their
+/// own. Outside a [`tool_bar`] it is `item` as it is, at its own height,
+/// where its row puts it. The room above and below `item` is no part of
+/// it: a press there presses nothing. Every event, the pointer's look, the
+/// operations and the overlays are `item`'s.
 pub fn tool_item<'a, Message, Renderer>(
     item: impl Into<Element<'a, Message, Theme, Renderer>>,
 ) -> Element<'a, Message, Theme, Renderer>
@@ -244,8 +248,10 @@ where
 
 /// A dialog's header row across its width: `title` at its leading end and
 /// `close` (a [`close_button`]) at its trailing one, from right to left
-/// where `r`'s direction is, each centred down the higher of the two in
-/// whole logical pixels: the title with the odd pixel above it, as
+/// where `r`'s direction is, the title's room ending `layout.widget_gap`
+/// before the button, as [`super::Dialog`] keeps them apart; as high as the
+/// higher of the two rounded up to a whole logical pixel, each centred
+/// down it in whole logical pixels: the title with the odd pixel above it, as
 /// Kirigami's beside its close button (kde-more.md K269: 25 high beside
 /// 34, 5 below the row's top, not 4.5), the close button with it below.
 /// [`super::Dialog`] lays its header so itself.
@@ -262,6 +268,7 @@ where
         parts: vec![title.into(), close.into()],
         rule: placed::Rule::Header {
             rtl: r.context.direction == native_theme::Direction::Rtl,
+            gap: super::dialog::title_gap(r),
         },
     })
 }

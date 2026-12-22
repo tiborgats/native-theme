@@ -103,7 +103,7 @@ pub(crate) fn on_pixels(bounds: Rectangle) -> Rectangle {
 
 /// `draw` with `value` in `cell`, the value before put back after it, also
 /// where `draw` unwinds.
-fn with<T: Copy + 'static, R>(
+pub(crate) fn with<T: Copy + 'static, R>(
     cell: &'static LocalKey<Cell<T>>,
     value: T,
     draw: impl FnOnce() -> R,
