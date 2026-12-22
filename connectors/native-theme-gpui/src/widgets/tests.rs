@@ -6138,9 +6138,13 @@ impl Render for UpstreamControls {
                 mapped(geometry::button_label(&r), "button_label")?,
             ))
         });
-        let Some((frame, label)) = built else {
+        let Some((mut frame, label)) = built else {
             return div().into_any_element();
         };
+        // The button's margin (`button.body`'s) laid round the box the band
+        // is read by, which is then the button's frame.
+        let mut boxed = div();
+        boxed.style().margin = std::mem::take(&mut frame.margin);
         let button = gpui_component::button::Button::new("band-button")
             .track_focus(&self.button)
             .refine_style(&frame)
@@ -6158,7 +6162,7 @@ impl Render for UpstreamControls {
                     .w(px(160.))
                     .child(gpui_component::input::Input::new(&self.input)),
             )
-            .child(div().debug_selector(|| "band-button".into()).child(button))
+            .child(boxed.child(div().debug_selector(|| "band-button".into()).child(button)))
             .child(
                 div()
                     .debug_selector(|| "band-switch".into())
