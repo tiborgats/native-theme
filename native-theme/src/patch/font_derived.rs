@@ -94,8 +94,8 @@ impl FontSources {
             && after.tab != self.tab
         {
             let room = (height - after.tab.line) / 2.0;
-            let derived = Some((room - top_line, room))
-                .filter(|_| after.tab.face == self.tab.face)
+            let derived = (after.tab.face == self.tab.face)
+                .then_some((room - top_line, room))
                 .filter(|(above, below)| {
                     above.is_finite() && *above >= 0.0 && below.is_finite() && *below >= 0.0
                 });
