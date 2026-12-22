@@ -2699,8 +2699,14 @@ pub(crate) fn text_box(tab: egui::Rect, size: egui::Vec2, pixels_per_point: f32)
     let origin = egui::pos2(device(tab.left()), device(tab.top()));
     let text = egui::Rect::from_center_size(tab.center(), size);
     egui::Rect::from_min_max(
-        origin + (text.min - tab.min).floor(),
-        origin + (text.max - tab.min).ceil(),
+        egui::pos2(
+            origin.x + (text.min.x - tab.min.x).floor(),
+            origin.y + (text.min.y - tab.min.y).floor(),
+        ),
+        egui::pos2(
+            origin.x + (text.max.x - tab.min.x).ceil(),
+            origin.y + (text.max.y - tab.min.y).ceil(),
+        ),
     )
 }
 
@@ -3239,7 +3245,8 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                         let corners = if selected {
                             top
                         } else {
-                            let ends = (index == 0, index + 1 == bar.tabs.len());
+                            let last = index.checked_add(1) == Some(bar.tabs.len());
+                            let ends = (index == 0, last);
                             outer_ends(top, ends, ui.layout().prefer_right_to_left())
                         };
                         let words = (look.label)(ui, label);
