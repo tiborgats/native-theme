@@ -247,6 +247,12 @@ fn read_style(style: &Style, path: &str) -> Option<Val> {
         ["visuals", "text_cursor", "stroke", "color"] => Val::Color(v.text_cursor.stroke.color),
         ["visuals", "text_cursor", "stroke", "width"] => Val::F32(v.text_cursor.stroke.width),
         ["visuals", "text_options", "font_hinting"] => Val::Bool(v.text_options.font_hinting),
+        ["visuals", "code", "bg_color"] => Val::Color(v.code.bg_color),
+        ["visuals", "code", "stroke", "width"] => Val::F32(v.code.stroke.width),
+        ["visuals", "code", "stroke", "color"] => Val::Color(v.code.stroke.color),
+        ["visuals", "code", "text_color"] => Val::OptColor(v.code.text_color),
+        ["visuals", "code", "corner_radius"] => Val::Radius(v.code.corner_radius),
+        ["visuals", "code", "margin", side] => margin_side(v.code.margin, side)?,
         ["visuals", "ime_composition", stroke, field] => {
             let stroke = match *stroke {
                 "active_underline_stroke" => v.ime_composition.active_underline_stroke,
@@ -1873,6 +1879,23 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         (_, _, None, "visuals.handle_shape") => Some(Val::Handle(egui::style::HandleShape::Circle)),
         // §5.5, §5.9: the scroll handle reads `bg_fill`, never `fg_stroke`.
         (None, _, None, "spacing.scroll.foreground_color") => Some(Val::Bool(false)),
+        // kde-more.md K192: code is its text alone, no fill, line, corner or margin, in the
+        // text's own colour.
+        (None, _, None, "visuals.code.bg_color" | "visuals.code.stroke.color") => {
+            Some(Val::Color(Color32::TRANSPARENT))
+        }
+        (
+            None,
+            _,
+            None,
+            "visuals.code.stroke.width"
+            | "visuals.code.margin.left"
+            | "visuals.code.margin.right"
+            | "visuals.code.margin.top"
+            | "visuals.code.margin.bottom",
+        ) => Some(Val::F32(0.0)),
+        (None, _, None, "visuals.code.corner_radius") => Some(Val::Radius(CornerRadius::ZERO)),
+        (None, _, None, "visuals.code.text_color") => Some(Val::OptColor(None)),
         // §6.1: the expander's hover fill lies in the collapsing-header frame.
         (Some("expander"), _, None, "visuals.collapsing_header_frame") => Some(Val::Bool(true)),
         // ---- §6.5 D1: the scroll fields, from the vertical bar's groove and thumb widths and

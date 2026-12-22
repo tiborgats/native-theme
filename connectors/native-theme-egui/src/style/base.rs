@@ -466,6 +466,16 @@ pub(crate) fn base_style_from(
     if src.hinting == Some(FontHinting::None) {
         v.text_options.font_hinting = false;
     }
+    // code is the monospace text alone, on the ground and in the text's colour: no theme states
+    // a fill, a line, a corner or a margin for it, and Breeze's rich text draws none
+    // (kde-more.md K192), where egui's own `CodeVisuals` boxes it
+    v.code = egui::style::CodeVisuals {
+        bg_color: egui::Color32::TRANSPARENT,
+        stroke: egui::Stroke::NONE,
+        text_color: None,
+        corner_radius: egui::CornerRadius::ZERO,
+        margin: egui::Margin::ZERO,
+    };
     // the caret's blink, the theme's milliseconds as egui's seconds; a theme that states no blink
     // keeps egui's own whole, and egui has no time-out, so `caret.blink_timeout_ms` has no sink
     // (the caret blink's rationale, B5)
@@ -1018,10 +1028,21 @@ mod tests {
                 "no row height: egui's 0.0 (§6.15)"
             );
 
+            assert_eq!(
+                v.code,
+                egui::style::CodeVisuals {
+                    bg_color: egui::Color32::TRANSPARENT,
+                    stroke: egui::Stroke::NONE,
+                    text_color: None,
+                    corner_radius: egui::CornerRadius::ZERO,
+                    margin: egui::Margin::ZERO,
+                },
+                "{preset:?}: code is its text alone, no box (kde-more.md K192)"
+            );
+
             // untouched: egui's own (§3.4)
             assert_eq!(v.dark_mode, own.visuals.dark_mode);
             assert_eq!(v.text_options, own.visuals.text_options);
-            assert_eq!(v.code, own.visuals.code);
             assert_eq!(v.grid, own.visuals.grid);
             assert_eq!(v.table, own.visuals.table);
             assert_eq!(s.hover_highlight, own.hover_highlight);

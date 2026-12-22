@@ -641,7 +641,18 @@ tested_by = "T6(d)"
 ["typography.monospace.size_px"]
 leaf    = "defaults.mono_font.size"
 verdict = "direct"
-sinks   = [{ path = "text_styles[Monospace].size" }]
+sinks   = [
+  { path = "text_styles[Monospace].size" },
+  { path = "visuals.code.bg_color", when = "never: transparent in the base style, so code is the monospace text alone on the ground: no theme states a fill, a line, a corner or a margin for code, and Breeze's rich text draws none (kde-more.md K192)" },
+  { path = "visuals.code.stroke.width", when = "never: 0 in the base style, as visuals.code.bg_color" },
+  { path = "visuals.code.stroke.color", when = "never: transparent in the base style, as visuals.code.bg_color" },
+  { path = "visuals.code.corner_radius", when = "never: 0 in the base style, as visuals.code.bg_color" },
+  { path = "visuals.code.margin.left", when = "never: 0 in the base style, as visuals.code.bg_color" },
+  { path = "visuals.code.margin.right", when = "never: 0 in the base style, as visuals.code.bg_color" },
+  { path = "visuals.code.margin.top", when = "never: 0 in the base style, as visuals.code.bg_color" },
+  { path = "visuals.code.margin.bottom", when = "never: 0 in the base style, as visuals.code.bg_color" },
+  { path = "visuals.code.text_color", when = "never: None in the base style, so code takes the text's own colour, as Breeze's rich text (kde-more.md K192); a colour here would be the code's in every Ui, over the text colour of the Ui it stands in (egui-0.38.0/src/widget_text.rs:524-525)" },
+]
 
 ["typography.monospace.style"]
 leaf    = "defaults.mono_font.style"
@@ -6734,15 +6745,6 @@ upstream = "native-theme-egui has no cell for it: egui's Separator takes the sco
 "visuals.text_options.subpixel_binning" = "fractional glyph positions, with no native leaf (§5.10)"
 "visuals.weak_text_alpha" = "read only where visuals.weak_text_color is None (egui/src/style.rs:1141-1143), which colors.window.foreground_muted writes where stated (§5.9)"
 "visuals.ime_composition.legacy_visuals" = "a winit workaround, platform behaviour rather than theme data (§5.10)"
-"visuals.code.bg_color" = "ResolvedTheme has no inline-code look (§5.10)"
-"visuals.code.stroke.width" = "as visuals.code.bg_color"
-"visuals.code.stroke.color" = "as visuals.code.bg_color"
-"visuals.code.corner_radius" = "as visuals.code.bg_color"
-"visuals.code.margin.left" = "as visuals.code.bg_color"
-"visuals.code.margin.right" = "as visuals.code.bg_color"
-"visuals.code.margin.top" = "as visuals.code.bg_color"
-"visuals.code.margin.bottom" = "as visuals.code.bg_color"
-"visuals.code.text_color" = "unwritten, code takes the text's own colour; written, it would override every other text colour of the Ui (egui-0.38.0/src/widget_text.rs:524-525)"
 "visuals.grid.striped" = "striping is the caller's (`Grid::striped`)"
 "visuals.grid.stripe_fill" = "unwritten it is visuals.faint_bg_color (egui-0.38.0/src/style/visuals.rs, `Visuals::grid_stripe_fill`), which carries list.row(NONE; alternate=true).fill"
 "visuals.table.outer_stroke.width" = "egui_extras draws the outline round the cells and leaves the table's own scroll bar outside it (egui_extras-0.38.0/src/table.rs:698-701, :961-971), so the list's frame is drawn per table from list.container(NONE): by native-theme-egui-widgets' table::Table (0.8.3, E7), else by the application"

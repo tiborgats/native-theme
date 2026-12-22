@@ -110,7 +110,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 1
 | `typography.monospace.color` | `defaults.mono_font.color` | DERIVED | → T18(a) |  |
 | `typography.monospace.defined_size` | `defaults.mono_font.defined_size` | UNMAPPABLE |  | `egui-limited`: egui: a stated-size unit beside FontId::size (§5.1) |
 | `typography.monospace.family` | `defaults.mono_font.family` | DERIVED | → T6(d) |  |
-| `typography.monospace.size_px` | `defaults.mono_font.size` | DIRECT | `text_styles[Monospace].size` |  |
+| `typography.monospace.size_px` | `defaults.mono_font.size` | DIRECT | `text_styles[Monospace].size`; `visuals.code.bg_color` (when: never: transparent in the base style, so code is the monospace text alone on the ground: no theme states a fill, a line, a corner or a margin for code, and Breeze's rich text draws none (kde-more.md K192)); `visuals.code.stroke.width` (when: never: 0 in the base style, as visuals.code.bg_color); `visuals.code.stroke.color` (when: never: transparent in the base style, as visuals.code.bg_color); `visuals.code.corner_radius` (when: never: 0 in the base style, as visuals.code.bg_color); `visuals.code.margin.left` (when: never: 0 in the base style, as visuals.code.bg_color); `visuals.code.margin.right` (when: never: 0 in the base style, as visuals.code.bg_color); `visuals.code.margin.top` (when: never: 0 in the base style, as visuals.code.bg_color); `visuals.code.margin.bottom` (when: never: 0 in the base style, as visuals.code.bg_color); `visuals.code.text_color` (when: never: None in the base style, so code takes the text's own colour, as Breeze's rich text (kde-more.md K192); a colour here would be the code's in every Ui, over the text colour of the Ui it stands in (egui-0.38.0/src/widget_text.rs:524-525)) |  |
 | `typography.monospace.style` | `defaults.mono_font.style` | DERIVED | → T6(d) | probe `"italic"` |
 | `typography.monospace.weight` | `defaults.mono_font.weight` | DERIVED | → T6(d) | probe `700` |
 | `typography.rendering.hinting` | — (a home of the 0.8.0 model alone) | DERIVED | `visuals.text_options.font_hinting` | a home of the 0.8.0 model alone: None turns egui's hinting off; Slight, Medium and Full are egui's one way of it, as skrifa's light mode on a FontTweak changes no pixel (the 0.8.3 spec's E15); probe `"none"` |
@@ -1099,6 +1099,15 @@ The home that wins an egui field globally; the homes that only feed its formula 
 | `text_styles[Heading].size` | `typography.headline.size_px` |  | `dialog.title.size_px` «dialog» |
 | `text_styles[Monospace].size` | `typography.monospace.size_px` |  |  |
 | `text_styles[Small].size` | `typography.caption.size_px` |  |  |
+| `visuals.code.bg_color` | — (a constant this crate writes) | `typography.monospace.size_px` forces it: transparent in the base style, so code is the monospace text alone on the ground: no theme states a fill, a line, a corner or a margin for code, and Breeze's rich text draws none (kde-more.md K192) |  |
+| `visuals.code.corner_radius` | — (a constant this crate writes) | `typography.monospace.size_px` forces it: 0 in the base style, as visuals.code.bg_color |  |
+| `visuals.code.margin.bottom` | — (a constant this crate writes) | `typography.monospace.size_px` forces it: 0 in the base style, as visuals.code.bg_color |  |
+| `visuals.code.margin.left` | — (a constant this crate writes) | `typography.monospace.size_px` forces it: 0 in the base style, as visuals.code.bg_color |  |
+| `visuals.code.margin.right` | — (a constant this crate writes) | `typography.monospace.size_px` forces it: 0 in the base style, as visuals.code.bg_color |  |
+| `visuals.code.margin.top` | — (a constant this crate writes) | `typography.monospace.size_px` forces it: 0 in the base style, as visuals.code.bg_color |  |
+| `visuals.code.stroke.color` | — (a constant this crate writes) | `typography.monospace.size_px` forces it: transparent in the base style, as visuals.code.bg_color |  |
+| `visuals.code.stroke.width` | — (a constant this crate writes) | `typography.monospace.size_px` forces it: 0 in the base style, as visuals.code.bg_color |  |
+| `visuals.code.text_color` | — (a constant this crate writes) | `typography.monospace.size_px` forces it: None in the base style, so code takes the text's own colour, as Breeze's rich text (kde-more.md K192); a colour here would be the code's in every Ui, over the text colour of the Ui it stands in (egui-0.38.0/src/widget_text.rs:524-525) |  |
 | `visuals.collapsing_header_frame` | — (egui's own value stands) |  | `expander.header(HOVER).fill` «expander» |
 | `visuals.disabled_alpha` | `colors.disabled_opacity` |  | `button.disabled_opacity` «button», `button.disabled_opacity` «button:disabled», `checkbox.disabled_opacity` «checkbox», `checkbox.disabled_opacity` «checkbox:disabled», `checkbox.disabled_opacity` «checkbox:selected_disabled», `combo_box.disabled_opacity` «combo_box», `combo_box.disabled_opacity` «combo_box:disabled», `input.disabled_opacity` «input», `input.disabled_opacity` «input:disabled», `radio.disabled_opacity` «radio», `radio.disabled_opacity` «radio:disabled», `radio.disabled_opacity` «radio:selected_disabled», `segmented_control.disabled_opacity` «segmented_control», `slider.disabled_opacity` «slider», `slider.disabled_opacity` «slider:disabled», `switch.disabled_opacity` «switch», `switch.disabled_opacity` «switch:disabled» |
 | `visuals.error_fg_color` | `colors.error.fill` |  |  |
@@ -1355,15 +1364,6 @@ The home that wins an egui field globally; the homes that only feed its formula 
 | `url_in_tooltip` | application behaviour (§5.10) |
 | `visuals.button_frame` | left at egui's true (egui/src/style.rs:1546): native-theme has no leaf for whether buttons draw a frame |
 | `visuals.clip_rect_margin` | deprecated; setting it has no effect (§5.10) |
-| `visuals.code.bg_color` | ResolvedTheme has no inline-code look (§5.10) |
-| `visuals.code.corner_radius` | as visuals.code.bg_color |
-| `visuals.code.margin.bottom` | as visuals.code.bg_color |
-| `visuals.code.margin.left` | as visuals.code.bg_color |
-| `visuals.code.margin.right` | as visuals.code.bg_color |
-| `visuals.code.margin.top` | as visuals.code.bg_color |
-| `visuals.code.stroke.color` | as visuals.code.bg_color |
-| `visuals.code.stroke.width` | as visuals.code.bg_color |
-| `visuals.code.text_color` | unwritten, code takes the text's own colour; written, it would override every other text colour of the Ui (egui-0.38.0/src/widget_text.rs:524-525) |
 | `visuals.dark_mode` | egui's own for the scheme: every style starts from egui::Theme::default_style() (§3.4; egui/src/style.rs:1500, :1567); a 0.8.0 theme's style starts from the scheme the theme was resolved in (context.scheme), which a palette may lock against the slot |
 | `visuals.grid.stripe_fill` | unwritten it is visuals.faint_bg_color (egui-0.38.0/src/style/visuals.rs, `Visuals::grid_stripe_fill`), which carries list.row(NONE; alternate=true).fill |
 | `visuals.grid.striped` | striping is the caller's (`Grid::striped`) |

@@ -4165,6 +4165,57 @@ fn the_code_view_follows_the_scheme() -> Result<(), String> {
     Ok(())
 }
 
+/// The Text page's `ui.code` is the monospace text on the ground and nothing else, as Breeze's
+/// rich text draws code (kde-more.md K192): under kde-breeze light and dark every vertex of its
+/// galley is a glyph's (`RowVisuals::glyph_vertex_range`), where egui's own `visuals.code` adds
+/// a grey fill, rounded, before the glyphs.
+#[test]
+fn ui_code_draws_its_text_alone() -> Result<(), String> {
+    const KIND: &str = "ui.code";
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        let mut harness = open_page_under(Page::Text, theme, "kde-breeze");
+        harness.run_steps(4);
+        let rect = harness
+            .state()
+            .registry
+            .records()
+            .iter()
+            .find(|r| r.info.kind == KIND)
+            .map(|r| r.rect)
+            .ok_or_else(|| format!("{theme:?}: no {KIND} record"))?;
+        let galleys: Vec<std::sync::Arc<egui::Galley>> = harness
+            .output()
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                // a label in a wrapping row is placed at the row's start, its text indented
+                // in the galley (`egui/src/widgets/label.rs`, `Label::layout_in_ui`)
+                egui::Shape::Text(t)
+                    if t.galley.text() == KIND && rect.intersects(t.visual_bounding_rect()) =>
+                {
+                    Some(t.galley.clone())
+                }
+                _ => None,
+            })
+            .collect();
+        let [galley] = galleys.as_slice() else {
+            return Err(format!(
+                "{theme:?}: {} texts {KIND:?} at {rect:?}, not one",
+                galleys.len()
+            ));
+        };
+        for row in &galley.rows {
+            let visuals = &row.row.visuals;
+            assert_eq!(
+                visuals.glyph_vertex_range,
+                0..visuals.mesh.vertices.len(),
+                "{theme:?}: {KIND} paints more than its glyphs"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// The Containers page's nested `Panel::right` and `CentralPanel` set their own clip rects
 /// (`egui/src/containers/panel.rs:824`, `:1241`), so they must never lie where the page is not
 /// shown: at the window size `main` opens, and with the page scrolled to its end, they stay
