@@ -10117,6 +10117,37 @@ fn a_list_rows_text_is_the_list_font(cx: &mut TestAppContext) {
     }
 }
 
+/// The Data page's List, given the focus with no row chosen (a right-click
+/// on a row focuses the List and selects nothing), takes its first row for
+/// the current one, which `widgets::ListRow` frames in `list.item_focus`
+/// (kde-more.md K267), and the row's info says so; a click that chooses a
+/// row ends it, the current row being the selected one.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn a_focused_list_with_no_row_chosen_frames_its_first(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Data);
+    activate(&mut cx);
+    let current = |info: &Option<WidgetInfo>| {
+        info.as_ref()
+            .is_some_and(|info| info.config.iter().any(|n| n.what == "current item"))
+    };
+    let info = settle_on(&mut cx, &showcase, "data-list-row-0");
+    assert!(!current(&info), "the List has not the focus: {info:?}");
+    let at = bounds_of(&mut cx, "data-list-row-2").center();
+    cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
+    cx.run_until_parked();
+    draw(&mut cx);
+    let info = settle_on(&mut cx, &showcase, "data-list-row-0");
+    assert!(current(&info), "the first row is the current one: {info:?}");
+    let info = settle_on(&mut cx, &showcase, "data-list-row-1");
+    assert!(!current(&info), "the second row is not: {info:?}");
+    click(&mut cx, "data-list-row-1");
+    let info = settle_on(&mut cx, &showcase, "data-list-row-0");
+    assert!(!current(&info), "a row is chosen: {info:?}");
+}
+
 /// A Tree row reports itself though `Tree::new` gives nothing room to wrap
 /// it, and its info follows a click that selects it.
 #[gpui::test]

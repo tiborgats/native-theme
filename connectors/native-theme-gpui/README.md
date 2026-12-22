@@ -900,7 +900,11 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   own for a right-clicked row (the model states no such state). Tell it and
   `TableParts` whether the view has the focus (`view_focused`): a selected
   row of a view without it is drawn with `UNFOCUSED_VIEW`, Qt's Inactive
-  group. `widgets::TableParts` draws a `DataTable`'s header cells (`list.header`
+  group. Mark the view's current row, the one the keys act on
+  (`ListRow::current`): in a view with the focus it takes `list.item_focus`,
+  in a row with an icon from the row's leading padding before the text.
+  gpui-component's `List` and `DataTable` draw their current item as the
+  selected one, so `TableParts` frames no cell. `widgets::TableParts` draws a `DataTable`'s header cells (`list.header`
   over the whole cell, hovered and pressed where the cell sorts, at
   `SELECTED` where `HeadCell::selected` says so; `list.header_separator`
   after every section but the one `HeadCell::last` marks; the sort arrow),

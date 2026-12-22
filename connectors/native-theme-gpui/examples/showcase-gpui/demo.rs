@@ -7634,6 +7634,9 @@ pub(crate) struct ListRow {
     /// Whether the List has not the focus (`view_focused`).
     #[cfg(feature = "widgets")]
     unfocused: bool,
+    /// Whether the row is the List's current one (`current`).
+    #[cfg(feature = "widgets")]
+    current: bool,
 }
 
 impl ListRow {
@@ -7653,6 +7656,8 @@ impl ListRow {
             edges: [false; 2],
             #[cfg(feature = "widgets")]
             unfocused: false,
+            #[cfg(feature = "widgets")]
+            current: false,
         }
     }
 
@@ -7662,6 +7667,15 @@ impl ListRow {
     #[cfg(feature = "widgets")]
     pub(crate) fn view_focused(mut self, focused: bool) -> Self {
         self.unfocused = !focused;
+        self
+    }
+
+    /// Whether the row is the List's current one, which the connector's
+    /// `widgets::ListRow` frames in a focused List (`ListRow::current`
+    /// there).
+    #[cfg(feature = "widgets")]
+    pub(crate) fn current(mut self, current: bool) -> Self {
+        self.current = current;
         self
     }
 
@@ -7969,8 +7983,14 @@ impl ListRow {
         let alternate = alternates && !self.ix.is_multiple_of(2);
         let id = format!("{}-{}", self.prefix, self.ix);
         let state = ListRowState::of(self.selected, self.right_clicked);
-        let row_info =
-            info::data::native_list_row(r, &self.label, state, alternate, self.unfocused);
+        let row_info = info::data::native_list_row(
+            r,
+            &self.label,
+            state,
+            alternate,
+            self.unfocused,
+            self.current,
+        );
         // The text in a box of its own extent, which the layout dump records
         // where the row is one of the list's (`elements::list_row_text`).
         let text = div().relative().child(self.label).children(
@@ -7983,6 +8003,7 @@ impl ListRow {
         let mut row = native_theme_gpui::widgets::ListRow::new(SharedString::from(id.clone()))
             .alternate(alternate)
             .view_focused(!self.unfocused)
+            .current(self.current)
             .selected(self.selected)
             .secondary_selected(self.right_clicked)
             .child(label);

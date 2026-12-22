@@ -1791,14 +1791,19 @@ impl ListDelegate for SampleListDelegate {
         let row = demo::ListRow::new(&self.ui, self.id_prefix, ix.row, label)
             .at_edges(ix.row == 0, Some(ix.row) == self.items.len().checked_sub(1))
             .selected(self.selected == Some(ix.row));
+        // With the focus and no row chosen, the first row is the current
+        // one, as a Qt view makes its first row current, unselected, when it
+        // takes the focus with no current index (kde-more.md K267).
         #[cfg(feature = "widgets")]
-        let row = row.view_focused(
-            _window.is_window_active()
+        let row = {
+            let focused = _window.is_window_active()
                 && self
                     .focus
                     .as_ref()
-                    .is_some_and(|focus| focus.contains_focused(_window, _cx)),
-        );
+                    .is_some_and(|focus| focus.contains_focused(_window, _cx));
+            row.view_focused(focused)
+                .current(focused && self.selected.is_none() && ix.row == 0)
+        };
         Some(row)
     }
 

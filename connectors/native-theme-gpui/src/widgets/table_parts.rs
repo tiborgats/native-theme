@@ -309,6 +309,10 @@ fn header_corners(place: &HeaderPlace) -> Within {
 /// In a disabled view ([`TableParts::disabled`]) every part is asked with
 /// `DISABLED`.
 ///
+/// No cell takes `list.item_focus`: gpui-component's `List` and `DataTable`
+/// draw their one current item as the selected one, so there is no current,
+/// unselected item for it to frame (kde-more.md K267).
+///
 /// A clone is the parts of another table: it knows its own header's place,
 /// so that two tables laid out before either paints do not take each
 /// other's. The header and the cells of one table come from one value.

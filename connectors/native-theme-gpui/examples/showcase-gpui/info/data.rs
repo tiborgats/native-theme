@@ -1497,8 +1497,9 @@ fn list_row_claims(info: WidgetInfo, r: &NtTheme, selected: bool, unfocused: boo
 
 /// A row of the List drawn by `native_theme_gpui::widgets::ListRow` under the
 /// installed 0.8.0 theme `r`, reading `label`, in `state`, an alternate row
-/// where `alternate`, in a view without the focus where `unfocused`: what
-/// the row paints at its state, from the homes `ListRowLook::of` reads.
+/// where `alternate`, in a view without the focus where `unfocused`, the
+/// List's current row where `current`: what the row paints at its state,
+/// from the homes `ListRowLook::of` reads.
 #[cfg(feature = "widgets")]
 pub fn native_list_row(
     r: &NtTheme,
@@ -1506,6 +1507,7 @@ pub fn native_list_row(
     state: ListRowState,
     alternate: bool,
     unfocused: bool,
+    current: bool,
 ) -> WidgetInfo {
     let selected = matches!(
         state,
@@ -1528,6 +1530,18 @@ pub fn native_list_row(
         ListRowState::RightClicked | ListRowState::SelectedRightClicked
     ) {
         info.not_themeable("right-click", "nothing of its own: the model states no right-clicked state, and a Qt view's press selects the row (native-theme-gpui/widgets/list_row.rs, ListRow)")
+    } else {
+        info
+    };
+    let info = if current && !unfocused && !selected {
+        info.colors(edge_claim(
+            "current item's frame",
+            "list.item_focus(FOCUSED).stroke.color",
+            state_stroke_color_of(&r.list.item_focus(WidgetState::FOCUSED)),
+            stroke_width_of(&r.list.item_focus(WidgetState::FOCUSED)),
+            "showcase",
+        ))
+        .config("current item", "the List's current row, the first while the List has the focus and no row is chosen, as a Qt view makes its first row current when it takes the focus with no current index: list.item_focus at the row's state with FOCUSED, its fill and line in the row's rectangle inset by its margin, with its corners, over the highlight; gpui-component's List draws its current row as the selected one, so no other row takes it (kde-more.md K267; native-theme-gpui/widgets/list_row.rs, ListRow::current)")
     } else {
         info
     };

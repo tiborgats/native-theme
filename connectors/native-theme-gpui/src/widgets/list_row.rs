@@ -3,8 +3,9 @@
 //! `list.item_label` at its state.
 
 use gpui::{
-    AnyElement, App, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement, Pixels,
-    Rems, RenderOnce, StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px, rems,
+    AnyElement, App, DefiniteLength, ElementId, Hsla, InteractiveElement as _, IntoElement,
+    ParentElement, Pixels, Rems, RenderOnce, StyleRefinement, Styled, Window, div,
+    prelude::FluentBuilder as _, px, rems,
 };
 use gpui_base::{LayoutDirection, LogicalStyledExt as _};
 use gpui_component::list::ListItem;
@@ -181,6 +182,14 @@ pub(super) fn margin_of(part: &PartStyle) -> [f32; 4] {
 ///   `list.item_icon` at the state says; the row is then as high as the
 ///   larger of its line and the icon plus `list.icon_room`.
 ///
+/// - for the view's current row ([`ListRow::current`]) in a view with the
+///   focus, `list.item_focus` at the row's state with `FOCUSED`, after the
+///   highlight (over a hover box): its fill and line in the row's rectangle
+///   inset by its margin, with its corners; in a row with an icon the box
+///   begins the row's leading padding before the text, the icon outside it
+///   (kde-more.md K267). The row does not know how the view took the
+///   focus, so it asks without `FOCUS_VISIBLE`.
+///
 /// In a view without the focus ([`ListRow::view_focused`]) the row is drawn
 /// at its state with `UNFOCUSED_VIEW`, as Qt draws a view's rows from the
 /// Inactive group. Right to left, the content runs from the right.
@@ -207,6 +216,7 @@ pub struct ListRow {
     selected: bool,
     secondary: bool,
     alternate: bool,
+    current: bool,
     unfocused: bool,
     disabled: bool,
     view_disabled: bool,
@@ -224,6 +234,7 @@ impl ListRow {
             selected: false,
             secondary: false,
             alternate: false,
+            current: false,
             unfocused: false,
             disabled: false,
             view_disabled: false,
@@ -260,6 +271,15 @@ impl ListRow {
     #[must_use]
     pub fn alternate(mut self, alternate: bool) -> Self {
         self.alternate = alternate;
+        self
+    }
+
+    /// Marks the row its view's current one, the one the keys act on, which
+    /// in a view with the focus takes `list.item_focus`'s frame, as KDE
+    /// rings a focused view's current, unselected item (kde-more.md K267).
+    #[must_use]
+    pub fn current(mut self, current: bool) -> Self {
+        self.current = current;
         self
     }
 
@@ -423,6 +443,56 @@ impl RenderOnce for ListRow {
         };
         let pointer = FramePointer::default();
         let [top, right, bottom, left] = look.margin.map(px);
+        let rtl = LayoutDirection::global(cx).is_rtl();
+        let icon_inset = with_icon.as_ref().and_then(|at| at.inset);
+        let mut asked = query;
+        asked.state |= WidgetState::FOCUSED;
+        let focus = source
+            .look(|r| Ok(r.list.item_focus(asked)))
+            .filter(|part| {
+                self.current
+                    && !self.unfocused
+                    && !off
+                    && part
+                        .stated
+                        .intersects(PartStated::FILL | PartStated::STROKE)
+            });
+        let focus = match focus {
+            Some(part) => {
+                // In a row with an icon the box begins the row's leading
+                // padding before the text, the icon outside it.
+                let lead = match &with_icon {
+                    Some(at) => {
+                        let size = at.size.unwrap_or_else(|| BUTTON_ICON_SIZE.to_pixels(rem));
+                        let gap = at.gap.unwrap_or_else(|| ICON_GAP.to_pixels(rem));
+                        let Some(lead) = text_lead(&look.row, &self.style, icon_inset, rtl, rem)
+                        else {
+                            return self.fallback();
+                        };
+                        lead + size + gap
+                    }
+                    None => px(0.),
+                };
+                let Ok(frame) = PartFrame::new(&part, "list.item_focus") else {
+                    return self.fallback();
+                };
+                let [top, right, bottom, left] = margin_of(&part).map(px);
+                let (left, right) = if rtl {
+                    (left, right + lead)
+                } else {
+                    (left + lead, right)
+                };
+                Some(
+                    frame
+                        .absolute()
+                        .top(top)
+                        .right(right)
+                        .bottom(bottom)
+                        .left(left),
+                )
+            }
+            None => None,
+        };
         let label = div()
             .id("label")
             .flex_row_dir(cx)
@@ -434,7 +504,6 @@ impl RenderOnce for ListRow {
                 label.group_hover(ROW_GROUP, move |style| style.text_color(text))
             })
             .children(self.children);
-        let rtl = LayoutDirection::global(cx).is_rtl();
         let base = window.text_style().color;
         let text = look.text.unwrap_or(base);
         let hover_text = look.hover_text.unwrap_or(text);
@@ -449,7 +518,7 @@ impl RenderOnce for ListRow {
             let (colour, hovered) = (at.colour(0, text), at.colour(1, hover_text));
             let own = at.icons.first().map(OwnColours::of).unwrap_or_default();
             let gap = at.gap.unwrap_or_else(|| ICON_GAP.to_pixels(rem));
-            let icon = div()
+            div()
                 .debug_selector(|| "native-list-row-icon".into())
                 .flex()
                 .flex_none()
@@ -459,10 +528,8 @@ impl RenderOnce for ListRow {
                 .map(|icon| if rtl { icon.ml(gap) } else { icon.mr(gap) })
                 .text_color(colour)
                 .group_hover(ROW_GROUP, move |style| style.text_color(hovered))
-                .child(icon.drawn_as(size, own, on_selection));
-            (icon, at.inset)
+                .child(icon.drawn_as(size, own, on_selection))
         });
-        let (icon, icon_inset) = icon.unzip();
         div()
             .id(self.id)
             .group(ROW_GROUP)
@@ -472,7 +539,7 @@ impl RenderOnce for ListRow {
             .w_full()
             .when_some(look.stripe.or(ground), |row, fill| row.bg(fill))
             .refine_style(&look.row)
-            .when_some(icon_inset.flatten(), |row, inset| {
+            .when_some(icon_inset, |row, inset| {
                 if rtl {
                     row.pr(px(inset))
                 } else {
@@ -490,8 +557,36 @@ impl RenderOnce for ListRow {
                     .bottom(bottom)
                     .left(left),
             )
+            .children(focus)
             .children(icon)
             .child(label)
             .into_any_element()
     }
+}
+
+/// Where a row's icon begins less the row's leading padding, from the row's
+/// leading edge: the icon's inset `inset` there, or the caller's padding on
+/// that side over it, less the padding `row` and the caller's `style` give
+/// the row's text. `None` where a padding is a fraction of the row's width.
+fn text_lead(
+    row: &StyleRefinement,
+    style: &StyleRefinement,
+    inset: Option<f32>,
+    rtl: bool,
+    rem: Pixels,
+) -> Option<Pixels> {
+    let leading = |s: &StyleRefinement| {
+        if rtl { s.padding.right } else { s.padding.left }
+    };
+    let laid = |length: Option<DefiniteLength>| match length {
+        None => Some(px(0.)),
+        Some(DefiniteLength::Absolute(length)) => Some(length.to_pixels(rem)),
+        Some(DefiniteLength::Fraction(_)) => None,
+    };
+    let padding = laid(leading(style).or(leading(row)))?;
+    let start = match (leading(style), inset) {
+        (None, Some(inset)) => px(inset),
+        (caller, _) => laid(caller.or(leading(row)))?,
+    };
+    Some(start - padding)
 }

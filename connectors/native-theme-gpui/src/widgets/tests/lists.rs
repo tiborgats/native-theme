@@ -594,6 +594,131 @@ fn without_a_theme_a_row_is_components(cx: &mut TestAppContext) {
     );
 }
 
+/// The pixels of a kde-breeze dark window drawing one [`ListRow`] 150 wide
+/// and `high` high at (10, 10) on `list.container`'s fill, the view's Base,
+/// made by `row`, the pointer at `pointer`.
+fn current_row(
+    high: f32,
+    pointer: Option<[f32; 2]>,
+    row: impl Fn() -> ListRow + 'static,
+) -> impl Fn(u32, u32) -> [u8; 3] {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::dark());
+    let base = crate::fill_of(&r.list.container(WidgetState::NONE), "list.container")
+        .ok()
+        .flatten()
+        .expect("kde-breeze states the view's Base");
+    let build: Build = Box::new(move |_, _| {
+        div()
+            .size_full()
+            .bg(base)
+            .pt(px(10.))
+            .pl(px(10.))
+            .child(div().w(px(150.)).child(row().h(px(high))))
+            .into_any_element()
+    });
+    super::disabled::pixels(&r, false, pointer, build)
+}
+
+/// kde-more.md K267 (measured, dark, scale 1): a focused view's current,
+/// unselected item has a #23262a line 2 inside its cell's left and right
+/// and 1 inside its top and bottom, Base inside it; it is drawn over a
+/// hover box; there is none on a selected current item, none without the
+/// focus, and none on a row that is not current.
+#[test]
+fn a_focused_views_current_row_is_framed_as_kdes() {
+    use super::disabled::{assert_close, no_gpu, rgb};
+    if no_gpu() {
+        return;
+    }
+    let (line, base) = (0x23262a, 0x141618);
+    let framed = current_row(24., None, || {
+        ListRow::new("r")
+            .current(true)
+            .view_focused(true)
+            .child("Item")
+    });
+    // The row is x 10 to 159, y 10 to 33.
+    for (x, y, want, what) in [
+        (12, 22, line, "left side"),
+        (13, 22, base, "inside the left side"),
+        (157, 22, line, "right side"),
+        (156, 22, base, "inside the right side"),
+        (11, 22, base, "outside the left side"),
+        (85, 11, line, "top"),
+        (85, 12, base, "inside the top"),
+        (85, 32, line, "bottom"),
+        (85, 31, base, "inside the bottom"),
+    ] {
+        assert_close(framed(x, y), want, &format!("current: {what}"));
+    }
+    let hovered = current_row(24., Some([85., 22.]), || {
+        ListRow::new("r")
+            .current(true)
+            .view_focused(true)
+            .child("Item")
+    });
+    assert_close(hovered(12, 22), line, "current and hovered: left side");
+    assert_close(hovered(157, 22), line, "current and hovered: right side");
+    assert!(
+        hovered(13, 22)
+            .iter()
+            .zip(rgb(base))
+            .any(|(a, b)| a.abs_diff(b) > 1),
+        "the hover box stands inside the line: {:02x?}",
+        hovered(13, 22)
+    );
+    type Built = fn() -> ListRow;
+    let rows: [(&str, Built); 3] = [
+        ("selected", || {
+            ListRow::new("r")
+                .current(true)
+                .view_focused(true)
+                .selected(true)
+        }),
+        ("unfocused", || {
+            ListRow::new("r").current(true).view_focused(false)
+        }),
+        ("not current", || ListRow::new("r").view_focused(true)),
+    ];
+    for (what, row) in rows {
+        let at = current_row(24., None, row);
+        let drawn = at(12, 22);
+        let close = drawn.iter().zip(rgb(line)).all(|(a, b)| a.abs_diff(b) <= 1);
+        assert!(!close, "{what}: {drawn:02x?} at the line's place");
+    }
+}
+
+/// K267 (measured, dark, scale 1): with a 16 px leading icon the frame's
+/// leading line stands at the cell + 24, the icon outside it, its other
+/// sides as without one; right to left mirrored.
+#[test]
+fn a_current_rows_frame_begins_after_its_icon() {
+    use super::disabled::{assert_close, no_gpu};
+    use native_theme::icons::IconData;
+    if no_gpu() {
+        return;
+    }
+    let (line, base) = (0x23262a, 0x141618);
+    let square = || {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#d42235"/></svg>"##;
+        IconData::Svg(svg.as_bytes().to_vec().into())
+    };
+    let framed = current_row(26., None, move || {
+        ListRow::new("r")
+            .current(true)
+            .view_focused(true)
+            .icon(square())
+            .child("Item")
+    });
+    // The row is x 10 to 159, y 10 to 35.
+    assert_close(framed(34, 23), line, "the leading side at the cell + 24");
+    assert_close(framed(35, 23), base, "inside the leading side");
+    assert_close(framed(33, 23), base, "before the leading side");
+    assert_close(framed(157, 23), line, "the trailing side");
+    assert_close(framed(85, 11), line, "the top");
+    assert_close(framed(85, 34), line, "the bottom");
+}
+
 /// A row given to a `ListItem` covers the item's own fills with
 /// `list.container`'s fill at the row's state: every bundled preset states
 /// one at every state a row is drawn at, light and dark, so gpui-component's
