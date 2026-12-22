@@ -2424,6 +2424,8 @@ pub(crate) struct TabLook {
     /// The radius the selected tab's bottom corners curve out by into the bar, where the theme
     /// states a positive, finite one ([`tab_flares`]).
     pub flare: Option<f32>,
+    /// Whether the selected tab is open to its page: no line along its bottom ([`open_to_page`]).
+    pub open: bool,
     /// A tab's label, one line box tall, at the tab's weight ([`tab_label`]).
     pub label: fn(&egui::Ui, &'static str) -> egui::RichText,
     /// The focus line under a focused tab's label, by whether the tab is selected and whether
@@ -2646,11 +2648,40 @@ impl TabLook {
             },
             line: r.and_then(|r| indicator_line(r, true)),
             flare: r.and_then(outward_radius),
+            open: r.is_some_and(open_to_page),
             label: tab_label,
             focus: r.map(focus_lines).unwrap_or_default(),
             one_stop: r.is_some_and(focus_on_selected),
         }
     }
+}
+
+/// Whether the selected tab of the 0.8.0 theme `r` is open to its page: its stroke stated side by
+/// side with no line along the bottom (`TabWidget`; kde-more.md K249), which egui's `Button`
+/// closes, so [`tab_bar`] draws the other three sides itself ([`open_outline`]).
+fn open_to_page(r: &native_theme::ResolvedTheme) -> bool {
+    let selected = r.tab.tab(native_theme::WidgetState::SELECTED);
+    match &selected.stroke {
+        native_theme::Stroke::Complex(sides) => {
+            sides.bottom.width == 0.0 || matches!(sides.bottom.paint, native_theme::Paint::None)
+        }
+        _ => false,
+    }
+}
+
+/// The selected tab's outline `stroke` on its top and its two sides, as egui's `Button` lays it
+/// inside `rect`, rounded by `corners`: the closed outline of a rectangle reaching below `rect`,
+/// clipped at `rect`'s bottom, so the line stops there and the tab is open to its page.
+fn open_outline(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    stroke: egui::Stroke,
+    corners: egui::CornerRadius,
+) {
+    let below = rect.with_max_y(rect.max.y + stroke.width + f32::from(corners.nw.max(corners.ne)));
+    ui.painter()
+        .with_clip_rect(rect.intersect(ui.clip_rect()))
+        .rect_stroke(below, corners, stroke, egui::StrokeKind::Inside);
 }
 
 /// The selected tab's line on the 0.8.0 theme `r`: the selected tab's indicator,
@@ -3066,6 +3097,20 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                             lay_disabled_tabs(ui, native_theme::WidgetState::HOVER);
                         }
                         let r = tab.add(reg, ui, bar.tab_kind, |ui| {
+                            if selected && look.open {
+                                // egui's frame in no pen, at the state's width, so the tab
+                                // keeps its size; the outline open at the bottom over it
+                                let kept = ui.visuals().widgets.clone();
+                                let w = &mut ui.visuals_mut().widgets;
+                                for state in [&mut w.inactive, &mut w.hovered, &mut w.active] {
+                                    state.bg_stroke.color = egui::Color32::TRANSPARENT;
+                                }
+                                let response = ui.add(button);
+                                ui.visuals_mut().widgets = kept;
+                                let stroke = ui.style().interact_selectable(&response, true);
+                                open_outline(ui, response.rect, stroke.bg_stroke, top);
+                                return response;
+                            }
                             if selected {
                                 return ui.add(button);
                             }

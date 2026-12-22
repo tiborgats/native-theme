@@ -722,6 +722,50 @@ fn outline(part: &PartStyle, paths: [&'static str; 2], notes: &mut Vec<Note>) ->
     Outline { edge, paths, align }
 }
 
+/// The selected tab's outline: [`outline`] of the tab as a tab bar draws it ([`drawn_tab`]).
+fn tab_outline(part: &PartStyle, paths: [&'static str; 2], notes: &mut Vec<Note>) -> Outline {
+    outline(&drawn_tab(part), paths, notes)
+}
+
+/// A tab open to its page (`TabWidget`; kde-more.md K249) as a tab bar draws it and egui's scope
+/// holds it: a stroke with no line along the bottom and one line on each of the other three sides
+/// as that one line, corners square at the bottom and equal at the top as the upper radius; any
+/// other tab as it is. The bar leaves the bottom open and the lower corners square (the
+/// showcase's `demo::tab_bar`); egui's `Button` in the scope closes the outline and rounds all
+/// four corners.
+pub(crate) fn drawn_tab(part: &PartStyle) -> PartStyle {
+    let mut drawn = part.clone();
+    if let Stroke::Complex(sides) = part.stroke.prevailing() {
+        let line = |side: &native_theme::StrokeSide| match side.paint {
+            Paint::Solid(color) if side.width.is_finite() && side.width >= 0.0 => {
+                Some((side.width, color))
+            }
+            _ => None,
+        };
+        let open = sides.bottom.width == 0.0 || matches!(sides.bottom.paint, Paint::None);
+        if let Some((width, color)) = line(&sides.top)
+            && open
+            && line(&sides.right) == Some((width, color))
+            && line(&sides.left) == Some((width, color))
+        {
+            drawn.stroke = Stroke::uniform_aligned(width, color, sides.align);
+        }
+    }
+    if let CornerRadius::PerCorner {
+        top_left,
+        top_right,
+        bottom_right,
+        bottom_left,
+    } = part.corners.radius
+        && top_left == top_right
+        && bottom_right == 0.0
+        && bottom_left == 0.0
+    {
+        drawn.corners.radius = CornerRadius::Uniform(top_left);
+    }
+    drawn
+}
+
 /// The menu item's outline: its corners where stated, else, on the preset the table of homes
 /// names `menu.panel(NONE).corners` the home of `menu.border.corner_radius` on (material-3,
 /// whose menu rounds the panel alone), the panel's.
@@ -1262,7 +1306,7 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                 state_text_color(&tb.label(S::PRESSED)),
             ],
             // the selected tab's outline is the tab's (the table of homes' `tab.border` rows)
-            outline: outline(
+            outline: tab_outline(
                 &tb.tab(S::SELECTED),
                 [
                     "tab.tab(SELECTED).corners",
@@ -1270,6 +1314,7 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                 ],
                 notes,
             ),
+            rest_line: stroke_width_of(&tab),
             state_border: [
                 state_line(&tb.tab(S::HOVER), "tab.tab(HOVER).stroke.width", notes),
                 state_line(&tb.tab(S::PRESSED), "tab.tab(PRESSED).stroke.width", notes),

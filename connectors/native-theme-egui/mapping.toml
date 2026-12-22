@@ -6164,9 +6164,25 @@ verdict  = "unmappable"
 sub_tag  = "egui-limited"
 upstream = "egui: a widget shadow; WidgetVisuals holds none and no stock widget casts one, only a Frame does (egui-0.37.0/src/style.rs, src/containers/frame.rs)"
 
+["tab.tab(NONE).stroke.color"]
+verdict  = "unmappable"
+sub_tag  = "egui-limited"
+note     = "a home of the 0.8.0 model alone: the resting tab's line colour; its width sizes the tab (tab.tab(NONE).stroke.width)"
+upstream = "egui: an outline of an unselected tab apart from the selected one's; a selected Button takes the WidgetVisuals of its state as an unselected one does (egui-0.38.0 style/mod.rs, Style::interact_selectable), so Role::Tab's scope holds one outline, the selected tab's (tab.tab(SELECTED).stroke)"
+
+["tab.tab(NONE).stroke.width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: the resting tab's line, which a tab's size counts, as S §2's sizes from rest; a selected tab's own outline adds nothing to it (kde-more.md K182: 30 at 12 pt) (mapping::build::cell_source, TabCell::rest_line; style::roles::tab)"
+sinks   = [
+  { path = "spacing.button_padding.x", scope = "tab", when = "a side of the pair is stated, §5 intro" },
+  { path = "spacing.button_padding.y", scope = "tab", when = "a side of the pair is stated, §5 intro" },
+]
+probe   = { width = 2.0, color = "#ff000080" }
+
 ["tab.tab(SELECTED).corners"]
 leaf    = "tab.border.corner_radius"
 verdict = "scoped"
+note    = "a tab open to its page, its bottom without a line and its lower corners square, is read as its one line and its upper radius (mapping::build::drawn_tab; kde-more.md K249); the showcase's tab bar leaves the bottom open and the lower corners square, egui's Button in the scope draws a closed outline"
 sinks   = [
   { path = "visuals.widgets.noninteractive.corner_radius", scope = "tab" },
   { path = "visuals.widgets.inactive.corner_radius", scope = "tab" },
@@ -6184,6 +6200,7 @@ sinks   = [{ path = "visuals.selection.bg_fill", scope = "tab" }]
 ["tab.tab(SELECTED).stroke.color"]
 leaf    = "tab.border.color"
 verdict = "scoped"
+note    = "a tab open to its page, its bottom without a line and its lower corners square, is read as its one line and its upper radius (mapping::build::drawn_tab; kde-more.md K249); the showcase's tab bar leaves the bottom open and the lower corners square, egui's Button in the scope draws a closed outline"
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "tab" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "tab" },
@@ -6198,12 +6215,11 @@ probe   = "#ff000080"
 ["tab.tab(SELECTED).stroke.width"]
 leaf    = "tab.border.line_width"
 verdict = "scoped"
+note    = "a tab open to its page, its bottom without a line and its lower corners square, is read as its one line and its upper radius (mapping::build::drawn_tab; kde-more.md K249); the showcase's tab bar leaves the bottom open and the lower corners square, egui's Button in the scope draws a closed outline"
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "tab" },
   { path = "visuals.widgets.inactive.bg_stroke.width", scope = "tab" },
   { path = "visuals.widgets.open.bg_stroke.width", scope = "tab" },
-  { path = "spacing.button_padding.x", scope = "tab", when = "a side of the pair is stated, §5 intro" },
-  { path = "spacing.button_padding.y", scope = "tab", when = "a side of the pair is stated, §5 intro" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "tab", when = "a rule states the stroke for the state: the resting outline is written to the hovered and pressed entries and a state's own border laid over it (style::states)" },
   { path = "visuals.widgets.hovered.bg_stroke.width", scope = "tab", when = "a rule states the stroke for the state: the resting outline is written to the hovered and pressed entries and a state's own border laid over it (style::states)" },
   { path = "visuals.widgets.active.bg_stroke.color", scope = "tab", when = "a rule states the stroke for the state: the resting outline is written to the hovered and pressed entries and a state's own border laid over it (style::states)" },

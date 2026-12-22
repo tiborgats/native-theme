@@ -7440,6 +7440,24 @@ fn the_basic_list_labels_are_placed_as_painted_centred_down_their_rows() {
     }
 }
 
+/// The Basic page's tabs under kde-breeze are as high as Breeze's at each text scale: the larger
+/// of the font's height and 8, and 30 (kde-more.md K182: 30 at 12 pt, 32 at 13.5 pt), the
+/// selected one too, whose outline adds nothing to its size (S §2, sizes from rest).
+#[test]
+fn the_basic_tabs_are_as_high_as_breezes_at_each_text_scale() -> Result<(), String> {
+    for (factor, want) in [(1.0, 30.0), (1.2, 30.0), (1.35, 32.0), (1.4, 34.0)] {
+        let harness = open_page_scaled(Page::Basic, "kde-breeze", factor);
+        for tab in ["basic.tabs.one", "basic.tabs.two"] {
+            let height = element_rect(&harness, tab)?.height();
+            assert!(
+                (height - want).abs() < 0.01,
+                "{tab} at {factor}: {height}, Breeze's {want}"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// The Basic page's selected tab is rounded on its two top corners by the radius kde-breeze
 /// states for `tab.tab(SELECTED)`, in both schemes: the one filled rectangle at its place in the
 /// selected tab's fill; and its line along the top keeps to those corners: the tab's own
@@ -7457,7 +7475,16 @@ fn the_basic_selected_tab_takes_its_stated_corners() -> Result<(), String> {
             .cloned()
             .ok_or("kde-breeze's 0.8.0 theme is installed")?;
         let selected = r.tab.tab(WidgetState::SELECTED);
-        let radius = native_theme_egui::radius_of(&selected).ok_or("no stated corners")?;
+        // the upper corners: Breeze's lower ones are square (K249)
+        let radius = match selected.corners.radius {
+            native_theme::CornerRadius::PerCorner {
+                top_left,
+                top_right,
+                ..
+            } if top_left == top_right => Some(top_left),
+            _ => native_theme_egui::radius_of(&selected),
+        }
+        .ok_or("no stated corners")?;
         let fill = native_theme_egui::fill_of(&selected, "tab.tab(SELECTED).fill")
             .map_err(|e| format!("{e:?}"))?
             .ok_or("no stated fill")?;
@@ -7510,6 +7537,71 @@ fn the_basic_selected_tab_takes_its_stated_corners() -> Result<(), String> {
         assert!(
             near(clip.bottom(), place.top() + line.width),
             "{theme:?}: {clip:?}"
+        );
+    }
+    Ok(())
+}
+
+/// The Basic page's selected tab under kde-breeze is open to its page (kde-more.md K249): its
+/// outline, in `tab.tab(SELECTED)`'s line colour, is drawn on the top and the two sides and
+/// stops at the tab's bottom, where egui's `Button` would close it; the tab's own frame has no
+/// line, so the tab keeps its size.
+#[test]
+fn the_basic_selected_tab_is_open_to_its_page() -> Result<(), String> {
+    use native_theme::WidgetState;
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        let harness = open_page_under(Page::Basic, theme, "kde-breeze");
+        let r = harness
+            .state()
+            .atlas
+            .resolved(theme)
+            .cloned()
+            .ok_or("kde-breeze's 0.8.0 theme is installed")?;
+        let selected = r.tab.tab(WidgetState::SELECTED);
+        let native_theme::Stroke::Complex(sides) = &selected.stroke else {
+            return Err(
+                "kde-breeze's selected tab states one stroke: the test proves nothing".into(),
+            );
+        };
+        let native_theme::Paint::Solid(colour) = sides.top.paint else {
+            return Err(format!(
+                "{theme:?}: the top line's paint {:?}",
+                sides.top.paint
+            ));
+        };
+        let colour = native_theme_egui::to_color32(colour);
+        let place = element_rect(&harness, "basic.tabs.one")?;
+        let lines: Vec<(egui::Rect, egui::Rect)> = harness
+            .output()
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect)
+                    if rect.stroke.color == colour
+                        && rect.stroke.width > 0.0
+                        && rect.rect.intersects(place) =>
+                {
+                    Some((rect.rect, clipped.clip_rect))
+                }
+                _ => None,
+            })
+            .collect();
+        let [(rect, clip)] = lines.as_slice() else {
+            return Err(format!(
+                "{theme:?}: the outline's shapes {lines:?} at {place:?}"
+            ));
+        };
+        assert!(
+            near(rect.top(), place.top()),
+            "{theme:?}: {rect:?} at {place:?}"
+        );
+        assert!(
+            near(rect.left(), place.left()) && near(rect.right(), place.right()),
+            "{theme:?}: {rect:?} at {place:?}"
+        );
+        assert!(
+            clip.bottom() <= place.bottom() + 0.01 && rect.bottom() > place.bottom(),
+            "{theme:?}: the bottom line is drawn: {rect:?} clipped to {clip:?} at {place:?}"
         );
     }
     Ok(())

@@ -5821,9 +5821,9 @@ fn a_parts_own_ring_is_shown_as_its_trigger_says() -> Result<(), Box<dyn std::er
     Ok(())
 }
 
-/// The selected tab, a `Button::selected` in the `Role::Tab` scope, is drawn with the corners
-/// kde-breeze states for `tab.tab(SELECTED)`, in both schemes; the unselected one beside it
-/// too, its corners being the scope's.
+/// The selected tab, a `Button::selected` in the `Role::Tab` scope, is drawn with the upper
+/// radius kde-breeze states for `tab.tab(SELECTED)`, whose lower corners are square (K249), in
+/// both schemes; the unselected one beside it too, its corners being the scope's.
 #[test]
 fn the_selected_tab_takes_its_stated_corners() -> TestResult {
     use native_theme::WidgetState;
@@ -5834,7 +5834,8 @@ fn the_selected_tab_takes_its_stated_corners() -> TestResult {
     ] {
         let r = NtTheme::preset(Preset::KdeBreeze).resolve(&ctx_of);
         let selected = r.tab.tab(WidgetState::SELECTED);
-        let radius = crate::radius_of(&selected).ok_or("kde-breeze states the tab's corners")?;
+        let radius = crate::radius_of(&crate::mapping::build::drawn_tab(&selected))
+            .ok_or("kde-breeze states the tab's corners")?;
         let fill = crate::fill_of(&selected, "tab.tab(SELECTED).fill")?
             .ok_or("kde-breeze states the selected tab's fill")?;
         let want = crate::convert::to_corner_radius(egui::CornerRadius::ZERO, radius);

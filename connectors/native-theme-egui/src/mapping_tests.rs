@@ -103,8 +103,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 312, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 964, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 314, "the homes of the 0.8.0 model alone");
+    assert_eq!(homes.len(), 966, "HOMES and MODEL_ONLY name each home once");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -428,7 +428,7 @@ fn verdict_totals_match_the_specification() {
         [17, 136, 46, 76],
         [3, 78, 45, 36],
         [5, 20, 27, 56],
-        [0, 84, 38, 16],
+        [0, 85, 38, 17],
     ];
     assert_eq!(expected.len(), GROUPS.len());
     for ((title, _), (group, want)) in GROUPS.iter().zip(expected.iter().enumerate()) {
@@ -441,7 +441,7 @@ fn verdict_totals_match_the_specification() {
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
     assert_eq!(tags.get("widgets-crate").copied(), Some(163));
-    assert_eq!(tags.get("egui-limited").copied(), Some(98));
+    assert_eq!(tags.get("egui-limited").copied(), Some(99));
     assert_eq!(
         tags.get("source-void").copied(),
         Some(2),
@@ -1442,8 +1442,9 @@ const HOMES: &[&str] = &[
 /// cells read by state (the 0.8.3 spec's E11), as the check box's; and the seven of a drop-down
 /// of colours, its box and its rows, unmappable widgets-crate, egui having none; and the six a
 /// disabled view, a short header, a submenu, an Enter in an open list, a row's image and a tool
-/// bar's groups take, unmappable, read by the companion crate and the showcase. Each row has no
-/// `leaf` and notes why.
+/// bar's groups take, unmappable, read by the companion crate and the showcase; and the resting
+/// tab's line, whose width a tab's padding counts and whose colour egui cannot draw apart from
+/// the selected tab's. Each row has no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
     "button.body(DISABLED).stroke.width",
@@ -1769,4 +1770,7 @@ const MODEL_ONLY: &[&str] = &[
     "caret.width",
     "typography.composition_underline",
     "typography.rendering.hinting",
+    // a tab's size from its resting line (K182), and the line's colour
+    "tab.tab(NONE).stroke.color",
+    "tab.tab(NONE).stroke.width",
 ];

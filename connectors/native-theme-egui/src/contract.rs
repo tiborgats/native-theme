@@ -477,20 +477,23 @@ fn ruled_home(home: &str) -> Option<[&str; 4]> {
 
 /// The style a ruled or window part's home names, as its query returns it, unmasked, and the
 /// query's state (`values::ruled_style`; a window part `WindowChrome`'s getter at
-/// `WindowState::default()`, the query written `normal`).
+/// `WindowState::default()`, the query written `normal`). The selected tab is the tab as a tab
+/// bar draws it (`mapping::build::drawn_tab`, the build's `tab_outline`; kde-more.md K249).
 fn styled_at(
     c: &Combination,
     [widget, part, query, _]: [&str; 4],
 ) -> Result<(Styled, native_theme::WidgetState), String> {
     use native_theme::{WidgetState, WindowState};
     if widget != "window" {
-        return native_theme_showcase_support::values::ruled_style(
-            &c.resolved,
-            widget,
-            part,
-            query,
-        )?
-        .ok_or_else(|| format!("`{widget}.{part}` is no ruled part"));
+        let styled =
+            native_theme_showcase_support::values::ruled_style(&c.resolved, widget, part, query)?
+                .ok_or_else(|| format!("`{widget}.{part}` is no ruled part"))?;
+        return Ok(match styled {
+            (Styled::Part(p), state) if (widget, part, query) == ("tab", "tab", "SELECTED") => {
+                (Styled::Part(crate::mapping::build::drawn_tab(&p)), state)
+            }
+            other => other,
+        });
     }
     let (w, normal) = (&c.resolved.window, WindowState::default());
     let styled = match part {
@@ -1039,7 +1042,7 @@ fn padded_part(scope: Option<&str>) -> Option<(&'static str, &'static str)> {
             "combo_box.field(NONE).stroke.width",
         ),
         Some("input") => ("input.field(NONE)", "input.field(NONE).stroke.width"),
-        Some("tab") => ("tab.tab(NONE)", "tab.tab(SELECTED).stroke.width"),
+        Some("tab") => ("tab.tab(NONE)", "tab.tab(NONE).stroke.width"),
         Some("toolbar") => ("toolbar.button(NONE)", "toolbar.button(NONE).stroke.width"),
         Some("segmented_control") => (
             "segmented_control.segment(NONE)",

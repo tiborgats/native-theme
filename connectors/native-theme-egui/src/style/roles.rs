@@ -921,7 +921,15 @@ fn tab(
         own.spacing.item_spacing.x,
         notes,
     );
-    s.spacing.button_padding = padding_of(&tb.padding, &tb.outline, own, notes);
+    // a tab's size counts its resting line: the selected tab's outline adds nothing to it (S §2,
+    // sizes from rest; kde-more.md K182)
+    s.spacing.button_padding = button_padding_of(
+        tb.padding.paths,
+        tb.padding.values,
+        tb.rest_line,
+        own.spacing.button_padding,
+        notes,
+    );
     slot_size(s, TextStyle::Body, tb.size, own, cx, notes);
 }
 
@@ -2896,13 +2904,14 @@ mod tests {
                 rest_text.map_or(bw.noninteractive.fg_stroke.color, |_| texts[0]),
                 "{at}"
             );
-            // the selected tab's outline is the tab's (the table of homes' `tab.border` rows)
+            // the selected tab's outline is the tab's (the table of homes' `tab.border` rows), as
+            // a tab bar draws it (K249)
             let selected = tb.tab(S::SELECTED);
             assert_borders(
                 &at,
                 scheme,
                 (&c, &base),
-                &selected,
+                &crate::mapping::build::drawn_tab(&selected),
                 [&hover, &press],
                 Some(FillField::Weak),
                 true,
@@ -2931,7 +2940,7 @@ mod tests {
             );
             assert_eq!(
                 c.spacing.button_padding,
-                padding_inside(&rest, &selected, base.spacing.button_padding),
+                padding_inside(&rest, &rest, base.spacing.button_padding),
                 "{at}"
             );
             assert_eq!(
