@@ -1050,6 +1050,11 @@ fn least(part: &PartStyle, text: &TextStyle) -> Option<f32> {
     Some(least.max(text.line_height + insets))
 }
 
+/// [`least`] and the part's margin above and below it.
+fn boxed(part: &PartStyle, text: &TextStyle) -> Option<f32> {
+    least(part, text).map(|least| least + part.margin.top + part.margin.bottom)
+}
+
 /// Under every native preset, at its own DPI: at text scale 1 each single-line
 /// control is its stated height, or what its stated line and insets come to
 /// ([`least`]), where the preset states one (KDE's menu and
@@ -1079,14 +1084,16 @@ fn single_line_controls_are_their_stated_height_and_fit_the_text_at_every_scale_
                 &r.input.text(WidgetState::NONE),
             )
         }),
+        // A Select's and a Combobox's box is its frame and the field's
+        // margin round it (kde-more.md K250).
         ("select", probed_select, geometry::select, |r| {
-            least(
+            boxed(
                 &r.combo_box.field(WidgetState::NONE),
                 &r.combo_box.label(WidgetState::NONE),
             )
         }),
         ("combobox", probed_combobox, geometry::combobox, |r| {
-            least(
+            boxed(
                 &r.combo_box.field(WidgetState::NONE),
                 &r.combo_box.label(WidgetState::NONE),
             )
