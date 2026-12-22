@@ -3,7 +3,7 @@
 //! manifest that maps egui's.
 
 use native_theme_egui::{NativeThemeUiExt as _, Role, RoleVariant};
-use native_theme_egui_widgets::table::Table;
+use native_theme_egui_widgets::table::{Column, Table};
 
 use super::{DemoState, caption};
 use crate::app::OldAtlas;
@@ -116,14 +116,10 @@ pub(crate) fn show(
                                 .max(title(TITLES[0]));
                             let builder = builder.cell_layout(super::data::cells_of(look));
                             let columns = [
-                                egui_extras::Column::exact(leaf),
-                                egui_extras::Column::remainder()
-                                    .clip(true)
-                                    .at_least(value_floor),
-                                egui_extras::Column::exact(verdict),
-                                egui_extras::Column::remainder()
-                                    .clip(true)
-                                    .at_least(sinks_floor),
+                                Column::exact(leaf),
+                                Column::remainder().clip(true).at_least(value_floor),
+                                Column::exact(verdict),
+                                Column::remainder().clip(true).at_least(sinks_floor),
                             ];
                             let mut table = look.columns(builder, columns).header(
                                 look.header_height(),

@@ -214,8 +214,7 @@ fn each() -> Vec<(&'static str, Add)> {
 /// its columns then leaving room beside them.
 #[cfg(feature = "tables")]
 fn table(ui: &mut egui::Ui, wide: bool) -> egui::Response {
-    use crate::table::{Sort, Table};
-    use egui_extras::Column;
+    use crate::table::{Column, Sort, Table};
     ui.scope(|ui| {
         Table::new(ui).show(|builder, look| {
             let columns = [Column::exact(60.0), Column::exact(100.0)];

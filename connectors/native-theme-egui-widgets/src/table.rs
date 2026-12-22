@@ -8,6 +8,11 @@
 
 pub use egui_extras;
 
+mod column;
+mod resize;
+
+pub use column::Column;
+
 use std::cell::{Cell, RefCell};
 
 use egui::response::Flags;
@@ -183,21 +188,6 @@ fn below_header(ui: &egui::Ui, first: egui::layers::ShapeIdx, header: egui::Rect
     });
 }
 
-/// Whether a resize line of the table whose last pass drew `header` is being dragged: the
-/// dragged widget lies on `ui`'s layer from the header's top on past its bottom, as egui_extras
-/// lays its resize lines over the header and the rows (egui_extras-0.38.0 `src/table.rs`,
-/// `Table::body`), which no cell and no scroll bar of it does.
-fn resizing(ui: &egui::Ui, header: Option<egui::Rect>) -> bool {
-    let (Some(header), Some(id)) = (header, ui.ctx().dragged_id()) else {
-        return false;
-    };
-    ui.ctx().read_response(id).is_some_and(|line| {
-        line.layer_id == ui.layer_id()
-            && line.rect.top() <= header.top() + 0.5
-            && line.rect.bottom() > header.bottom() + 0.5
-    })
-}
-
 /// [`Table::show`] in the `Role::List` scope `ui` of the installed `atlas`; `id` keys what one
 /// pass leaves the next: the frame's rectangle and whether a row was selected.
 fn show_themed<R>(
@@ -315,20 +305,22 @@ fn show_themed<R>(
         let strip = ui.painter().add(egui::Shape::Noop);
         let header = header_height(ui, r);
         let rtl = r.context.direction == Direction::Rtl;
+        // from right to left the table resizes its columns itself, a drag of a handle before
+        // the table is laid
+        let mut sizes = rtl.then(|| resize::Sizes::load(&ctx, id));
+        let grown = sizes.as_mut().map(|sizes| sizes.follow(&ctx, id));
         // from right to left the columns end at the view's right edge: they are laid that much
-        // further right as the last pass left room beyond them
+        // further right as the last pass left room beyond them, less what a handle's drag
+        // widened them by since, so that the column's right edge stays
         let room = ui.available_rect_before_wrap();
         let rest = ctx
             .data(|d| d.get_temp::<f32>(id.with("rest")))
+            .map(|rest| grown.map_or(rest, |grown| rest - grown))
             .filter(|rest| rtl && *rest > 0.0 && *rest < room.width());
         let mut inside = room;
         if let Some(rest) = rest {
             inside.min.x += rest;
         }
-        // while a resize line is dragged the columns stay where they stand: egui_extras widens
-        // a column by how far the pointer is from its line, which laying them further left as
-        // they grow would keep putting back
-        let frozen = resizing(ui, header_before);
         let look = Look {
             measure: ui.painter().clone(),
             own_font: egui::FontSelection::Default.resolve(ui.style()),
@@ -357,6 +349,8 @@ fn show_themed<R>(
             rtl,
             shifted: rest.is_some(),
             current: Cell::new(None),
+            sizes: RefCell::new(sizes),
+            laid: RefCell::new(None),
         };
         let bars = ScrollBars::begin(ui);
         let first = ctx.graphics_mut(|graphics| graphics.entry(ui.layer_id()).next_idx());
@@ -365,9 +359,32 @@ fn show_themed<R>(
         // in a scope of its own whether laid further right or not, so that its cells keep their
         // ids from one pass to the next
         let shifted = egui::UiBuilder::new().max_rect(inside).layout(*ui.layout());
-        let out = ui
-            .scope_builder(shifted, |ui| add(builder(ui, cells), &look))
-            .inner;
+        let laid_out = ui.scope_builder(shifted, |ui| add(builder(ui, cells), &look));
+        let out = laid_out.inner;
+        let mut span = None;
+        if let Some(mut sizes) = look.sizes.take() {
+            if let Some(laid) = look.laid.take() {
+                span = Some(laid.span(column.width));
+                // the handles reach from the header's top to the last row's bottom, or the
+                // view's, as egui_extras' lines do
+                let bottom = look
+                    .pending
+                    .borrow()
+                    .iter()
+                    .map(|row| row.rect.bottom())
+                    .fold(laid.top, f32::max)
+                    .min(laid_out.response.rect.bottom());
+                let rows = egui::Rangef::new(inside.top(), bottom);
+                // with `TableBuilder::edge_margin` off the edge cells' margins stick out of it
+                let left = laid.left.max(inside.left());
+                let mut waits = sizes.read(&laid);
+                waits |= resize::handles(ui, id, &mut sizes, &laid, (left, column.width), rows);
+                if waits {
+                    ctx.request_repaint();
+                }
+            }
+            sizes.store(&ctx, id);
+        }
         // the table's own rectangle from the room's left, the rest of its header in it
         ui.expand_to_include_x(room.left());
         if let Some(header) = look.header.get().filter(|_| lined) {
@@ -404,8 +421,12 @@ fn show_themed<R>(
             header_rest(ui, r, header, look.bar.get(), inner);
             // the room the columns leave in the view, which the next pass lays them right of;
             // none known while the header's cells have answered in no pass yet
-            let free = ui.min_rect().right() - look.bar.get() - room.left() - header.width();
-            if free.is_finite() && !frozen {
+            // the header's width the cells answered with is the last pass's: from right to left
+            // the columns' own of this pass, and their right edge no further than the view's
+            let wide = span.unwrap_or(header.width());
+            let free =
+                ui.min_rect().right().min(room.right()) - look.bar.get() - room.left() - wide;
+            if free.is_finite() {
                 ctx.data_mut(|d| {
                     if rtl && free > 0.5 {
                         d.insert_temp(id.with("rest"), free);
@@ -851,6 +872,11 @@ pub struct Look {
     shifted: bool,
     /// The application's index of the cell [`Look::each_col`] lays now.
     current: Cell<Option<usize>>,
+    /// From right to left, the widths the table keeps of its columns, which
+    /// [`Look::columns`] hands egui_extras.
+    sizes: RefCell<Option<resize::Sizes>>,
+    /// From right to left, how egui_extras laid the body, which [`Look::body`] reads.
+    laid: RefCell<Option<resize::Laid>>,
 }
 
 /// egui_extras' builder in `ui`, its cells laid by `cells` where given.
@@ -943,6 +969,8 @@ impl Look {
             rtl: false,
             shifted: false,
             current: Cell::new(None),
+            sizes: RefCell::new(None),
+            laid: RefCell::new(None),
         }
     }
 
@@ -968,20 +996,27 @@ impl Look {
     }
 
     /// `builder` with `columns`, given in the application's order, in the order the theme reads
-    /// them: as given from left to right; from right to left the last first, so that the first
-    /// stands at the right (kde-more.md K246). Lay each row's cells by [`Look::each_col`], so that
-    /// each gets its column's width; `TableBody::widths` are in the laid order.
+    /// them: as given from left to right, each egui_extras' own; from right to left the last
+    /// first, so that the first stands at the right (kde-more.md K246), a resizable column
+    /// (`Column::resizable(true)`) resized by a handle at its left edge, its logical end, with
+    /// its right edge fixed, within its range, double-clicked to size it by its contents, its
+    /// width kept by the table. Lay each row's cells by [`Look::each_col`], so that each gets
+    /// its column's width; `TableBody::widths` are in the laid order.
     #[must_use]
     pub fn columns<'b>(
         &self,
         builder: TableBuilder<'b>,
-        columns: impl IntoIterator<Item = egui_extras::Column>,
+        columns: impl IntoIterator<Item = Column>,
     ) -> TableBuilder<'b> {
-        let mut columns: Vec<_> = columns.into_iter().collect();
+        let given: Vec<Column> = columns.into_iter().collect();
+        let mut handed = match self.sizes.borrow_mut().as_mut() {
+            Some(sizes) => sizes.hand(given),
+            None => given.iter().map(Column::extras).collect(),
+        };
         if self.rtl {
-            columns.reverse();
+            handed.reverse();
         }
-        columns
+        handed
             .into_iter()
             .fold(builder, |builder, column| builder.column(column))
     }
@@ -1313,7 +1348,19 @@ impl Look {
     /// of `SELECTED` with `DISABLED` and `UNFOCUSED_VIEW`.
     pub fn body<'l>(&'l self, body: &mut TableBody<'_>) -> Rows<'l> {
         let columns = body.widths().len();
+        let laid = self
+            .rtl
+            .then(|| (body.widths().to_vec(), body.max_rect().left()));
         let ui = body.ui_mut();
+        if let Some((widths, left)) = laid {
+            self.laid.replace(Some(resize::Laid {
+                widths,
+                left,
+                top: ui.cursor().top(),
+                margin: ui.visuals().table.cell_margin.sum().x,
+                sizing: ui.is_sizing_pass(),
+            }));
+        }
         // with `TableBuilder::edge_margin` off the edge cells' margins stick out of the room
         let room = ui.max_rect();
         let out = if room.left() < self.inside.left() - 0.5 {

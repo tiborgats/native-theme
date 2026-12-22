@@ -1,9 +1,9 @@
 //! Data (spec §10.4's palette table): the widget crate's `table::Table` and egui's `Grid` in
 //! `Role::List`, and `StripBuilder` in the base style.
 
-use egui_extras::{Column, Size, StripBuilder};
+use egui_extras::{Size, StripBuilder};
 use native_theme_egui::{Role, RoleVariant};
-use native_theme_egui_widgets::table::Table;
+use native_theme_egui_widgets::table::{Column, Table};
 
 use super::{DemoState, caption};
 use crate::app::OldAtlas;

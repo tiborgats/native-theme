@@ -3,7 +3,7 @@
 use super::*;
 
 use crate::reads;
-use crate::table::{Rows, Sort, Table};
+use crate::table::{self as tables, Rows, Sort, Table};
 use egui_extras::Column;
 use native_theme_egui::native_theme::{
     ListKind, ListQuery, ListVariant, PartStyle, WidgetState as S,
@@ -2023,7 +2023,8 @@ fn from_right_to_left_the_first_column_stands_at_the_right() -> TestResult {
             out = Some(pass(&ctx, idle(), |ui| {
                 Table::new(ui).show(|builder, look| {
                     let names = ["Name", "Size"];
-                    look.columns(builder, [Column::exact(60.0), Column::exact(100.0)])
+                    let columns = [tables::Column::exact(60.0), tables::Column::exact(100.0)];
+                    look.columns(builder, columns)
                         .header(look.header_height(), |mut row| {
                             look.each_col(&mut row, 2, |row, i| {
                                 let text = names.get(i).copied().unwrap_or_default();
@@ -2080,66 +2081,118 @@ fn from_right_to_left_the_first_column_stands_at_the_right() -> TestResult {
     Ok(())
 }
 
-/// From right to left a resize line dragged and held still leaves its column as wide as the drag
-/// made it, pass after pass: the columns do not move left under it while it is held.
-#[test]
-fn from_right_to_left_a_held_resize_line_stays() -> TestResult {
-    use native_theme_egui::native_theme::Direction;
-    let theme = NtTheme::preset(Preset::KdeBreeze);
-    let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(Direction::Rtl)));
-    let frame = |input: egui::RawInput| {
-        let mut titles = Vec::new();
-        let _ = pass(&ctx, input, |ui| {
-            Table::new(ui).show(|builder, look| {
-                let column = Column::initial(60.0).resizable(true);
-                look.columns(builder.auto_shrink(false), [column, column])
-                    .header(look.header_height(), |mut row| {
-                        look.each_col(&mut row, 2, |row, i| {
-                            let text = ["Name", "Size"].get(i).copied().unwrap_or_default();
-                            titles.push(look.title(row, text, None).rect);
-                        });
-                    })
-                    .body(|mut body| {
-                        let rows = look.body(&mut body);
-                        body.row(look.row_height(), |row| {
-                            let _ = rows.row(row, false, |row| {
-                                look.each_col(row, 2, |row, _| {
-                                    row.col(|ui| {
-                                        ui.label("cell");
-                                    });
-                                });
+/// A table of two `columns` titled "Name" and "Size", which does not shrink to them, in `ui`:
+/// the titles' rectangles in the application's order.
+fn titled(ui: &mut egui::Ui, columns: [tables::Column; 2]) -> [egui::Rect; 2] {
+    let mut titles = [egui::Rect::NOTHING; 2];
+    Table::new(ui).show(|builder, look| {
+        look.columns(builder.auto_shrink(false), columns)
+            .header(look.header_height(), |mut row| {
+                look.each_col(&mut row, 2, |row, i| {
+                    let text = ["Name", "Size"].get(i).copied().unwrap_or_default();
+                    let rect = look.title(row, text, None).rect;
+                    if let Some(title) = titles.get_mut(i) {
+                        *title = rect;
+                    }
+                });
+            })
+            .body(|mut body| {
+                let rows = look.body(&mut body);
+                body.row(look.row_height(), |row| {
+                    let _ = rows.row(row, false, |row| {
+                        look.each_col(row, 2, |row, _| {
+                            row.col(|ui| {
+                                ui.label("cell");
                             });
                         });
                     });
+                });
             });
-        });
-        titles
-    };
-    for _ in 0..3 {
-        let _ = frame(idle());
+    });
+    titles
+}
+
+/// A table of `columns` in kde-breeze from right to left, laid pass by pass.
+struct Mirrored {
+    ctx: egui::Context,
+    columns: [tables::Column; 2],
+}
+
+impl Mirrored {
+    fn of(columns: [tables::Column; 2]) -> Self {
+        use native_theme_egui::native_theme::Direction;
+        let theme = NtTheme::preset(Preset::KdeBreeze);
+        let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(Direction::Rtl)));
+        let table = Self { ctx, columns };
+        for _ in 0..3 {
+            let _ = table.titles(idle());
+        }
+        table
     }
-    let laid = frame(idle());
-    let [left, _] = laid.as_slice() else {
-        return Err("two titles".into());
-    };
-    let line = egui::pos2(left.right(), left.center().y);
-    let _ = frame(pointer(line, false));
-    let _ = frame(pointer(line, true));
-    let to = line + egui::vec2(10.0, 0.0);
-    for _ in 0..3 {
-        let _ = frame(egui::RawInput {
-            events: vec![egui::Event::PointerMoved(to)],
-            focused: true,
-            ..Default::default()
-        });
+
+    /// The titles one pass with `input` lays, and its output.
+    fn pass(&self, input: egui::RawInput) -> ([egui::Rect; 2], egui::FullOutput) {
+        let mut titles = [egui::Rect::NOTHING; 2];
+        let out = pass(&self.ctx, input, |ui| titles = titled(ui, self.columns));
+        (titles, out)
     }
-    let held: Vec<Vec<f32>> = (0..5)
-        .map(|_| frame(idle()).iter().map(egui::Rect::width).collect())
-        .collect();
-    assert!(
-        held.windows(2).all(|w| w.first() == w.get(1)),
-        "the widths while held: {held:?}"
+
+    fn titles(&self, input: egui::RawInput) -> [egui::Rect; 2] {
+        self.pass(input).0
+    }
+
+    /// Presses at `from`, moves `by` across in three steps, and holds there: the titles of five
+    /// passes while held. The pointer is released after.
+    fn drag(&self, from: egui::Pos2, by: f32) -> Vec<[egui::Rect; 2]> {
+        let _ = self.titles(moved(from));
+        let _ = self.titles(pointer(from, true));
+        for step in [1.0, 2.0, 3.0] {
+            let _ = self.titles(moved(from + egui::vec2(by * step / 3.0, 0.0)));
+        }
+        let held = (0..5).map(|_| self.titles(idle())).collect();
+        let to = from + egui::vec2(by, 0.0);
+        let _ = self.titles(pointer(to, false));
+        for _ in 0..2 {
+            let _ = self.titles(idle());
+        }
+        held
+    }
+}
+
+/// From right to left (kde-more.md K246) each resizable column's handle stands at its left
+/// edge, its logical end, in egui_extras' cursor: dragging it resizes that column with its right
+/// edge fixed, the other keeping its width, and holding it still holds the widths pass after
+/// pass. The application's indices stay with their columns.
+#[test]
+fn from_right_to_left_each_handle_resizes_the_column_at_its_right() -> TestResult {
+    let column = tables::Column::initial(60.0).resizable(true);
+    let table = Mirrored::of([column, column]);
+    let [first, second] = table.titles(idle());
+    assert!(first.left() > second.right(), "{first:?} {second:?}");
+    // the first column's handle: in the gap between the two, at the first's left
+    let line = egui::pos2(0.5 * (first.left() + second.right()), first.center().y);
+    let (_, out) = table.pass(moved(line));
+    assert_eq!(
+        out.platform_output.cursor_icon,
+        egui::CursorIcon::ResizeColumn,
+        "the hovered handle's cursor"
     );
+    let held = table.drag(line, -10.0);
+    for [one, two] in &held {
+        assert_eq!(one.right(), first.right(), "the first's right edge");
+        assert_eq!(one.width(), first.width() + 10.0, "the first, held");
+        assert_eq!(two.width(), second.width(), "the second, held");
+        assert_eq!(two.right(), second.right() - 10.0, "the second moved left");
+    }
+    // the second column's handle: the table's left edge, the second's left
+    let [first, second] = table.titles(idle());
+    let edge = egui::pos2(second.left(), second.center().y);
+    let held = table.drag(edge, -10.0);
+    for [one, two] in &held {
+        assert_eq!(*one, first, "the first stays");
+        assert_eq!(two.right(), second.right(), "the second's right edge");
+        assert_eq!(two.width(), second.width() + 10.0, "the second, held");
+    }
     Ok(())
 }
 
@@ -2165,7 +2218,7 @@ fn the_applications_own_cell_layout_is_mirrored() -> TestResult {
             out = Some(pass(&ctx, idle(), |ui| {
                 Table::new(ui).show(|builder, look| {
                     let builder = builder.cell_layout(look.cell_layout(own));
-                    look.columns(builder, [Column::exact(100.0)])
+                    look.columns(builder, [tables::Column::exact(100.0)])
                         .body(|mut body| {
                             let rows = look.body(&mut body);
                             body.row(look.row_height(), |row| {
