@@ -1126,6 +1126,71 @@ fn the_headers_rest_ends_with_the_view() -> TestResult {
     Ok(())
 }
 
+/// A theme that states no `list.header_rest` draws its header on in the header's own fill; a
+/// table without a header has no rest.
+#[test]
+fn the_headers_rest_falls_back_to_the_header() -> TestResult {
+    let adwaita = NtTheme::preset(Preset::Adwaita);
+    let r = light(&adwaita);
+    assert!(
+        r.list.header_rest(q(S::NONE, false)).stated.is_empty(),
+        "Adwaita states no rest"
+    );
+    let ctx = installed(&adwaita);
+    let (out, title, right) = beside_the_header(&ctx, (true, 2));
+    let all = rects(&out);
+    let header = all
+        .iter()
+        .find(|s| s.rect.top() == title.top() && s.rect.x_range().contains(title.center().x))
+        .ok_or("no header ground")?
+        .fill;
+    let drawn = all
+        .iter()
+        .find(|s| s.fill == header && s.rect.left() >= title.right() && s.rect.width() > 50.0)
+        .ok_or("nothing beyond the last title")?;
+    assert_eq!(drawn.rect.top(), title.top());
+    assert_eq!(drawn.rect.right(), right);
+
+    let kde = NtTheme::preset(Preset::KdeBreeze);
+    let ground = reads::fill_of(&light(&kde).list.header_rest(q(S::NONE, false)), "test")?
+        .ok_or("the rest's fill")?;
+    let ctx = installed(&kde);
+    let draw = || {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(300.0, 300.0),
+            )),
+            ..idle()
+        };
+        pass(&ctx, input, |ui| {
+            Table::new(ui).show(|builder, look| {
+                builder
+                    .auto_shrink(false)
+                    .column(Column::exact(80.0))
+                    .body(|mut body| {
+                        let drawn = look.body(&mut body);
+                        body.row(look.row_height(), |row| {
+                            let _ = drawn.row(row, false, |row| {
+                                row.col(|_| ());
+                            });
+                        });
+                    });
+            });
+        })
+    };
+    for _ in 0..10 {
+        let _ = draw();
+    }
+    let out = draw();
+    let rest: Vec<_> = rects(&out)
+        .into_iter()
+        .filter(|s| s.fill == ground)
+        .collect();
+    assert!(rest.is_empty(), "without a header: {rest:?}");
+    Ok(())
+}
+
 /// The cells keep the list scope's hovered and active strokes, a title's cell too, where the
 /// table's `Ui` draws its resize lines in the splitter's.
 #[test]
