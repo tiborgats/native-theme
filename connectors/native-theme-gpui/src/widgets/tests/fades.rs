@@ -1352,3 +1352,36 @@ fn a_step_arrow_fades(cx: &mut TestAppContext) {
     pass(cx, 50);
     inked(cx, mixed(rest, hovered, 0.5), "half hovered again");
 }
+
+/// K243: a [`crate::widgets::NumberFieldState`]'s arrow at the range's end
+/// is drawn at its bound whatever the decimal separator: the number is
+/// judged, not its text, which gpui-base reads with `.` alone.
+/// GPUI Fast only.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn a_number_fields_arrow_at_its_end_is_drawn_at_its_bound(cx: &mut TestAppContext) {
+    use crate::widgets::NumberFieldState;
+    let r = told_apart();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(|window, cx| {
+            let state = window.use_keyed_state("spin", cx, |window, cx| {
+                NumberFieldState::new(10.0, 0.0..=10.0, window, cx)
+                    .decimals(2)
+                    .decimal_separator(',')
+            });
+            div()
+                .w(px(120.))
+                .h(px(32.))
+                .child(TextField::number_field(&state))
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    redraw(cx);
+    let at = |state| crate::icon_color(&r.input.step_arrow(state));
+    let (up, down) = (bounds(cx, "native-step-up"), bounds(cx, "native-step-down"));
+    inked(cx, up, at(WidgetState::DISABLED), "the up arrow at 10,00");
+    inked(cx, down, at(WidgetState::NONE), "the down arrow at 10,00");
+}

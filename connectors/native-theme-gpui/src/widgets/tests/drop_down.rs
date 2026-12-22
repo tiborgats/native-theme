@@ -1624,8 +1624,10 @@ fn an_editable_drop_downs_widest_row_is_not_clipped(cx: &mut TestAppContext) {
 
 /// K250, `QComboBoxPrivate::recomputeSizeHint`: a drop-down sized to its
 /// rows counts its placeholder as one more row, and with no row takes 7
-/// times the advance of "x", in whole pixels; an editable one counts its
-/// field's placeholder.
+/// times the advance of "x", in whole pixels; an editable one does not
+/// count its field's placeholder: the size hint counts the combo box's own
+/// placeholder alone, which Qt leaves to the line edit in an editable one
+/// (qcombobox.cpp, read for behaviour).
 #[gpui::test]
 fn a_drop_down_counts_its_placeholder_and_without_rows_seven_xs(cx: &mut TestAppContext) {
     const WIDE: &str = "A placeholder wider than every row";
@@ -1670,7 +1672,7 @@ fn a_drop_down_counts_its_placeholder_and_without_rows_seven_xs(cx: &mut TestApp
                 .child(EditableDropDown::new(&edited, &input).id("edited"))
                 .child(column_of(&fonts.0, "x-column", &["x"]))
                 .child(column_of(&fonts.0, "plain-wide", &[WIDE]))
-                .child(column_of(&fonts.1, "edited-wide", &[WIDE]))
+                .child(column_of(&fonts.1, "edited-rows", &NAMES))
                 .into_any_element()
         }),
     );
@@ -1694,7 +1696,7 @@ fn a_drop_down_counts_its_placeholder_and_without_rows_seven_xs(cx: &mut TestApp
             "edited",
             r.input.field(WidgetState::NONE),
             "input.field",
-            f32::from(bounds(cx, "edited-wide").size.width),
+            f32::from(bounds(cx, "edited-rows").size.width),
         ),
     ] {
         let lead = crate::padding_of(&field)[3].unwrap_or_default();

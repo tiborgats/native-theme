@@ -46,8 +46,16 @@ pub(super) const LINK: &str = "NativePresses";
 pub(super) const ACCEPT: &str = "NativeDialogAccept";
 pub(super) const CLOSE: &str = "NativeDialogClose";
 
+/// A number field, KDE's spin box, which steps by Page Up and Page Down
+/// and by Up and Down with the step modifier.
+pub(super) const SPIN: &str = "NativeSpin";
+
 /// The keys of each name in the contexts.
-const CLAIMED: [(&str, &[&str]); 12] = [
+const CLAIMED: [(&str, &[&str]); 13] = [
+    (
+        "NativeSpin",
+        &["pageup", "pagedown", "secondary-up", "secondary-down"],
+    ),
     ("NativePresses", &["enter"]),
     ("NativeOpens", &["space", "alt-down", "f4"]),
     ("NativeSteps", &["up", "down", "pageup", "pagedown"]),

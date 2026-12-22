@@ -130,8 +130,11 @@ impl TextField {
     }
 
     /// The number field of `state`, KDE's spin box: drawn as
-    /// [`number`](Self::number) over its input, its typed text, steps and
-    /// wheel taken as [`NumberFieldState`] says. The wheel over it steps
+    /// [`number`](Self::number) over its input, its typed text, steps,
+    /// keys and wheel taken as [`NumberFieldState`] says. Under a native
+    /// theme its arrows are its own, drawn at their bound where the number
+    /// stands at that end of the range and held to repeat; without one,
+    /// gpui-base's, judged by the text. The wheel over it steps
     /// where the theme states `input.wheel_steps` true, unless it is
     /// disabled, which hands the wheel on; it listens in the wheel's
     /// capture phase, before a scroll area round it moves.
@@ -716,6 +719,9 @@ fn number_field(
 ) -> AnyElement {
     let disabled = own.disabled;
     let off = disabled || state.read(cx).is_off();
+    let at_ends = spin
+        .as_ref()
+        .map_or((false, false), |spin| spin.read(cx).at_ends());
     let steps = ThemeSource::of(cx).map(|ThemeSource::Next(r)| {
         let at = if off {
             WidgetState::DISABLED
@@ -735,6 +741,9 @@ fn number_field(
     });
     let field = state.clone();
     let rtl = LayoutDirection::global(cx).is_rtl();
+    if spin.is_some() {
+        super::keys::claim(cx);
+    }
     layered(state, Kind::Line, own, window, cx, move |letters| {
         let mut input = Input::new(&field)
             .appearance(false)
@@ -752,11 +761,12 @@ fn number_field(
         let style = input.style().clone();
         let row = letters.and_then(|l| l.row);
         let input = on_row(input, &style, Laid::Editor, row);
-        let spin_steps = spin.map(|spin| {
+        let spin_steps = spin.clone().map(|spin| {
             move |action: gpui_base::StepAction, window: &mut Window, cx: &mut App| {
+                let count = NumberFieldState::steps_with(&window.modifiers(), cx);
                 spin.update(cx, |spin, cx| {
                     let up = action == gpui_base::StepAction::Increment;
-                    spin.step_by(up, 1, window, cx);
+                    spin.step_by(up, count, window, cx);
                 });
             }
         });
@@ -765,6 +775,7 @@ fn number_field(
             .when_some(spin_steps, |number, steps| number.on_step(steps))
             .size_full()
             .disabled(disabled);
+        let mut arrows = Vec::new();
         let number = match steps {
             Some(steps) => {
                 let room = steps.room();
@@ -773,16 +784,28 @@ fn number_field(
                     .h_full()
                     .map(|value| if rtl { value.ml(room) } else { value.mr(room) })
                     .child(input);
-                let down = steps.clone();
-                number
-                    .input(value)
-                    .increment_button(move |b| steps.letter(b, Placement::Top, rtl))
-                    .decrement_button(move |b| down.letter(b, Placement::Bottom, rtl))
-                    .into_any_element()
+                let number = number.input(value);
+                match &spin {
+                    // The field's own arrows, judged by its number: base
+                    // judges its own by the text.
+                    Some(spin) => {
+                        let (high, low) = at_ends;
+                        arrows.push(spin_arrow(&steps, spin, true, off || high, rtl));
+                        arrows.push(spin_arrow(&steps, spin, false, off || low, rtl));
+                        number.stepper(false).into_any_element()
+                    }
+                    None => {
+                        let down = steps.clone();
+                        number
+                            .increment_button(move |b| steps.letter(b, Placement::Top, rtl))
+                            .decrement_button(move |b| down.letter(b, Placement::Bottom, rtl))
+                            .into_any_element()
+                    }
+                }
             }
             None => number.controls_right().input(input).into_any_element(),
         };
-        match wheel {
+        let number = match wheel {
             Some(spin) => div()
                 .relative()
                 .size_full()
@@ -790,8 +813,74 @@ fn number_field(
                 .child(number)
                 .into_any_element(),
             None => number,
+        };
+        match spin {
+            Some(spin) => div()
+                .id(("native-spin", spin.entity_id()))
+                .relative()
+                .size_full()
+                .when(!off, |field| {
+                    let (keys, released) = (spin.clone(), spin.clone());
+                    field
+                        .key_context(super::keys::SPIN)
+                        .on_key_down(move |event: &gpui::KeyDownEvent, window, cx| {
+                            if keys.update(cx, |spin, cx| spin.key(event, window, cx)) {
+                                cx.stop_propagation();
+                            }
+                        })
+                        .child(released_anywhere(released).absolute().size_full())
+                })
+                .child(number)
+                .children(arrows)
+                .into_any_element(),
+            None => number,
         }
     })
+}
+
+/// A [`NumberFieldState`]'s up arrow, or its down one where not `up`,
+/// lettered and placed as [`Steps::letter`] does, drawn disabled where
+/// `disabled`; a press steps and holds it ([`NumberFieldState::press`]).
+fn spin_arrow(
+    steps: &Steps,
+    spin: &Entity<NumberFieldState>,
+    up: bool,
+    disabled: bool,
+    rtl: bool,
+) -> gpui_base::Button {
+    let (to, id) = if up {
+        (Placement::Top, "increment")
+    } else {
+        (Placement::Bottom, "decrement")
+    };
+    let (press, cross) = (spin.clone(), spin.clone());
+    steps
+        .letter(gpui_base::Button::new(id), to, rtl)
+        .focusable(false)
+        .disabled(disabled)
+        .when(!disabled, |arrow| {
+            arrow.on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+                press.update(cx, |spin, cx| spin.press(up, window, cx));
+            })
+        })
+        .on_hover(move |entered, window, cx| {
+            cross.update(cx, |spin, cx| spin.crossed(up, *entered, window, cx));
+        })
+}
+
+/// What lets a held arrow of `spin` go: the button coming up anywhere in
+/// the window.
+fn released_anywhere(spin: Entity<NumberFieldState>) -> gpui::Canvas<()> {
+    canvas(
+        |_, _, _| {},
+        move |_, _, window, _| {
+            window.on_mouse_event(move |_: &gpui::MouseUpEvent, phase, _, cx| {
+                if phase == gpui::DispatchPhase::Capture {
+                    spin.update(cx, |spin, _| spin.release());
+                }
+            });
+        },
+    )
 }
 
 /// A box that hands the wheel turned over it to `spin`, in the capture

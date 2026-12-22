@@ -1850,7 +1850,8 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
 /// * **Width:** where the application gives it none and the theme states
 ///   `combo_box.text_end_room`, `input.field`'s line and padding on the
 ///   leading side, the widest text in `input.text`'s font, as a
-///   [`DropDown`]'s, the field's placeholder for its own, and that room
+///   [`DropDown`]'s but without a placeholder (the field's is the line
+///   edit's, which `QComboBox`'s size hint does not count), and that room
 ///   (K250).
 /// * **Arrow:** `combo_box.edit_chevron` at the field's state, `HOVER` with
 ///   the pointer on the column alone; its colour, where unstated, the
@@ -2075,9 +2076,9 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
         let panel = share.map(|share| panel(&state, &id, theme, None, (bounds, share), cx));
         let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
         let room = theme.and_then(|r| RowsRoom::of(r, true, rtl));
-        let placeholder = input.read(cx).presentation().placeholder().clone();
-        let width =
-            room.and_then(|room| DropDownState::sized(&state, room, Some(placeholder), window, cx));
+        // The field's placeholder is the line edit's, which the size hint
+        // does not count (K250).
+        let width = room.and_then(|room| DropDownState::sized(&state, room, None, window, cx));
         div()
             .relative()
             .when_some(width, |d, width| d.w(width))

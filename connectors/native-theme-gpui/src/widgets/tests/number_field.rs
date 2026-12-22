@@ -88,11 +88,22 @@ impl Drawn {
 
     /// The wheel turned by `delta` over the field's centre.
     fn wheel(&self, cx: &mut VisualTestContext, delta: gpui::ScrollDelta) {
+        self.wheel_with(cx, delta, Modifiers::default());
+    }
+
+    /// The wheel turned by `delta` over the field's centre, `modifiers`
+    /// held.
+    fn wheel_with(
+        &self,
+        cx: &mut VisualTestContext,
+        delta: gpui::ScrollDelta,
+        modifiers: Modifiers,
+    ) {
         let at = centre(bounds(cx, FIELD));
         cx.simulate_event(gpui::ScrollEvent {
             position: at,
             delta,
-            modifiers: Modifiers::default(),
+            modifiers,
             touch_phase: gpui::TouchPhase::Moved,
             source: gpui::ScrollSource::Pointer,
         });
@@ -372,4 +383,240 @@ fn a_disabled_field_takes_no_wheel(cx: &mut TestAppContext) {
     f.wheel(cx, gpui::ScrollDelta::Lines(gpui::point(0., 3.)));
     assert_eq!((f.text(cx), f.value(cx)), ("50".into(), 50.0));
     assert!(!f.focused(cx));
+}
+
+/// K243: Page Up and Page Down are ten steps; with the step modifier
+/// (Control, Command on macOS) Up and Down are ten, and so are a press on
+/// an arrow and a notch of the wheel; each selects the number.
+#[gpui::test]
+fn the_page_keys_and_the_step_modifier_step_by_ten(cx: &mut TestAppContext) {
+    let (cx, f) = draw(cx, fifty_from_ten, false);
+    f.caret(cx, 0);
+    let pressed = |cx: &mut VisualTestContext, key: &str| {
+        activate_key(cx, key);
+        cx.run_until_parked();
+        redraw(cx);
+    };
+    pressed(cx, "pageup");
+    assert_eq!((f.value(cx), f.selected(cx)), (60.0, 0..2), "Page Up");
+    pressed(cx, "pagedown");
+    pressed(cx, "pagedown");
+    assert_eq!(f.value(cx), 40.0, "Page Down twice");
+    pressed(cx, "secondary-up");
+    assert_eq!(f.value(cx), 50.0, "Up with the step modifier");
+    pressed(cx, "secondary-down");
+    assert_eq!(f.value(cx), 40.0, "Down with the step modifier");
+    pressed(cx, "up");
+    assert_eq!(f.value(cx), 41.0, "Up alone is one step");
+    let long = cx.update(|_, cx| Modifiers::secondary_key(cx));
+    let up = centre(bounds(cx, "native-step-up"));
+    cx.simulate_click(up, long);
+    cx.run_until_parked();
+    redraw(cx);
+    assert_eq!(
+        (f.value(cx), f.selected(cx)),
+        (51.0, 0..2),
+        "the up arrow pressed with the step modifier"
+    );
+    f.wheel_with(cx, gpui::ScrollDelta::Lines(gpui::point(0., 3.)), long);
+    assert_eq!(f.value(cx), 61.0, "a notch with the step modifier");
+    for _ in 0..6 {
+        pressed(cx, "pagedown");
+    }
+    assert_eq!(f.value(cx), 10.0, "no further than the range's end");
+}
+
+/// The arrows are judged by the number the field holds, not by its text:
+/// with `1,000` typed (a group separator) the down arrow steps to 999, and
+/// after unfinished text a press on an arrow brings the number back and
+/// selects it, as Up does.
+#[gpui::test]
+fn the_arrows_are_judged_by_the_number(cx: &mut TestAppContext) {
+    fn wide(window: &mut Window, cx: &mut Context<NumberFieldState>) -> NumberFieldState {
+        NumberFieldState::new(5.0, 0.0..=5000.0, window, cx)
+    }
+    let (cx, f) = draw(cx, wide, false);
+    f.retyped(cx, "1,000");
+    assert_eq!(f.value(cx), 1000.0);
+    let down = centre(bounds(cx, "native-step-down"));
+    cx.simulate_click(down, Modifiers::default());
+    cx.run_until_parked();
+    redraw(cx);
+    assert_eq!((f.text(cx), f.value(cx)), ("999".into(), 999.0));
+
+    let (cx, f) = draw(cx, fifty_from_ten, false);
+    f.retyped(cx, "5");
+    let down = centre(bounds(cx, "native-step-down"));
+    cx.simulate_click(down, Modifiers::default());
+    cx.run_until_parked();
+    redraw(cx);
+    assert_eq!(
+        (f.text(cx), f.value(cx), f.selected(cx)),
+        ("50".into(), 50.0, 0..2),
+        "unfinished text gives way to the number, which is selected"
+    );
+}
+
+/// K243: a held arrow steps at the press, again after
+/// `timings.spin_repeat_delay_ms` and then every
+/// `timings.spin_repeat_interval_ms`; it stops where the button comes up.
+#[gpui::test]
+fn a_held_arrow_repeats_by_the_themes_timings(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let (Some(delay), Some(interval)) = (
+        r.timings.spin_repeat_delay_ms,
+        r.timings.spin_repeat_interval_ms,
+    ) else {
+        panic!("kde-breeze states both (K243)");
+    };
+    let (delay, interval) = (u64::from(delay), u64::from(interval));
+    let (cx, f) = draw(cx, fifty_from_ten, false);
+    let up = centre(bounds(cx, "native-step-up"));
+    cx.simulate_mouse_move(up, None, Modifiers::default());
+    cx.simulate_mouse_down(up, gpui::MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(f.value(cx), 51.0, "a step at the press");
+    let wait = |cx: &mut VisualTestContext, ms: u64| {
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(ms));
+        cx.run_until_parked();
+    };
+    wait(cx, delay.saturating_sub(1));
+    assert_eq!(f.value(cx), 51.0, "nothing before the delay");
+    wait(cx, 1);
+    assert_eq!(f.value(cx), 52.0, "a step after the delay");
+    wait(cx, interval);
+    assert_eq!(f.value(cx), 53.0, "and one each interval");
+    cx.simulate_mouse_up(up, gpui::MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    wait(cx, interval.saturating_mul(3));
+    assert_eq!(f.value(cx), 53.0, "nothing after the release");
+    assert_eq!(f.text(cx), "53");
+}
+
+/// A value, a range end or a step that is not finite and a separator that
+/// is a digit, a sign or `e` are refused and reported; no "NaN" is shown.
+#[gpui::test]
+fn what_cannot_be_a_number_is_refused_and_reported(cx: &mut TestAppContext) {
+    fn nan(window: &mut Window, cx: &mut Context<NumberFieldState>) -> NumberFieldState {
+        NumberFieldState::new(f64::NAN, 0.0..=10.0, window, cx)
+    }
+    let (cx, f) = draw(cx, nan, false);
+    assert_eq!(f.text(cx), "", "no NaN shown");
+    let fault = cx.update(|_, cx| f.state.read(cx).fault());
+    assert!(matches!(fault, Some(NumberFieldFault::Value(v)) if v.is_nan()));
+    f.retyped(cx, "4");
+    assert_eq!(f.value(cx), 4.0, "a typed number is taken");
+
+    let (cx, f) = draw(cx, fifty_from_ten, false);
+    cx.update(|window, cx| {
+        f.state
+            .update(cx, |s, cx| s.set_value(f64::INFINITY, window, cx));
+    });
+    redraw(cx);
+    assert_eq!((f.text(cx), f.value(cx)), ("50".into(), 50.0));
+    let fault = cx.update(|_, cx| f.state.read(cx).fault());
+    assert_eq!(fault, Some(NumberFieldFault::Value(f64::INFINITY)));
+
+    fn open_end(window: &mut Window, cx: &mut Context<NumberFieldState>) -> NumberFieldState {
+        NumberFieldState::new(5.0, 0.0..=f64::NAN, window, cx)
+    }
+    let (cx, f) = draw(cx, open_end, false);
+    assert_eq!(f.text(cx), "");
+    let fault = cx.update(|_, cx| f.state.read(cx).fault());
+    assert!(matches!(fault, Some(NumberFieldFault::Range(..))));
+
+    for c in ['5', '-', 'e', 'E', '+'] {
+        let fault = cx.update(|window, cx| {
+            let state = cx
+                .new(|cx| NumberFieldState::new(5.0, 0.0..=10.0, window, cx).decimal_separator(c));
+            state.read(cx).fault()
+        });
+        assert_eq!(fault, Some(NumberFieldFault::Separator(c)));
+    }
+    let fault = cx.update(|window, cx| {
+        let state = cx.new(|cx| {
+            NumberFieldState::new(5.0, 0.0..=10.0, window, cx)
+                .step(f64::NAN)
+                .group_separator('1')
+        });
+        state.read(cx).fault()
+    });
+    assert_eq!(fault, Some(NumberFieldFault::Separator('1')));
+}
+
+/// A refused deletion puts the caret back where Backspace took it from:
+/// in a range of one number, deleting the `5` leaves `5` with the caret
+/// after it. A space typed at an end is refused before it is written, so
+/// the input's history keeps the edits before it.
+#[gpui::test]
+fn a_refused_deletion_puts_the_caret_back(cx: &mut TestAppContext) {
+    fn one(window: &mut Window, cx: &mut Context<NumberFieldState>) -> NumberFieldState {
+        NumberFieldState::new(5.0, 5.0..=5.0, window, cx)
+    }
+    let (cx, f) = draw(cx, one, false);
+    f.caret(cx, 1);
+    cx.simulate_keystrokes("backspace");
+    cx.run_until_parked();
+    redraw(cx);
+    assert_eq!((f.text(cx), f.selected(cx)), ("5".into(), 1..1));
+
+    let (cx, f) = draw(cx, five_of_hundred, false);
+    f.caret(cx, 1);
+    f.typed(cx, "7");
+    assert_eq!(f.text(cx), "57");
+    f.typed(cx, " ");
+    assert_eq!((f.text(cx), f.selected(cx)), ("57".into(), 2..2));
+    let input = f.input(cx);
+    cx.update(|window, cx| {
+        input.update(cx, |input, cx| input.focus(window, cx));
+    });
+    cx.simulate_keystrokes("ctrl-z");
+    cx.run_until_parked();
+    redraw(cx);
+    assert_eq!(f.text(cx), "5", "the typed 7 is undone");
+}
+
+/// The range and the step are set after the field is made.
+#[gpui::test]
+fn the_range_and_the_step_are_set_later(cx: &mut TestAppContext) {
+    let (cx, f) = draw(cx, fifty_from_ten, false);
+    cx.update(|window, cx| {
+        f.state.update(cx, |s, cx| {
+            s.set_range(0.0..=20.0, window, cx);
+            s.set_step(5.0, cx);
+        });
+    });
+    redraw(cx);
+    assert_eq!((f.text(cx), f.value(cx)), ("20".into(), 20.0));
+    f.caret(cx, 0);
+    cx.simulate_keystrokes("down");
+    redraw(cx);
+    assert_eq!(f.value(cx), 15.0);
+}
+
+/// K243: a focus that follows a key (Tab) selects the number; a press in
+/// the text gives the focus and selects nothing.
+#[gpui::test]
+fn a_focus_by_tab_selects_the_number(cx: &mut TestAppContext) {
+    let (cx, f) = draw(cx, fifty_from_ten, false);
+    cx.update(|window, _| window.activate_window());
+    // The harness binds no Tab: the key is pressed, and the focus moved as
+    // the key would move it.
+    cx.simulate_keystrokes("tab");
+    focus_next(cx);
+    cx.run_until_parked();
+    redraw(cx);
+    assert!(f.focused(cx));
+    assert_eq!(f.selected(cx), 0..2, "the number selected by Tab");
+    cx.update(|window, cx| window.blur(cx));
+    cx.run_until_parked();
+    redraw(cx);
+    assert!(!f.focused(cx));
+    let text = centre(bounds(cx, "native-number-value"));
+    cx.simulate_click(text, Modifiers::default());
+    cx.run_until_parked();
+    redraw(cx);
+    assert!(f.focused(cx), "the press gives the focus");
+    assert!(f.selected(cx).is_empty(), "nothing selected by the press");
 }

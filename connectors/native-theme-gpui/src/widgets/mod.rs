@@ -1224,7 +1224,7 @@ mod number_field;
 mod text_field;
 mod text_row;
 
-pub use number_field::{NumberFieldEvent, NumberFieldState};
+pub use number_field::{NumberFieldEvent, NumberFieldFault, NumberFieldState};
 pub use text_field::{InputMenuLabels, TextField};
 
 into_element!(TextField);

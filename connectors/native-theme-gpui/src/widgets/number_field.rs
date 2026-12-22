@@ -5,10 +5,11 @@
 use std::cell::RefCell;
 use std::ops::RangeInclusive;
 use std::rc::Rc;
+use std::time::Duration;
 
 use gpui::{
-    App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, ScrollDelta,
-    ScrollEvent, Subscription, Window,
+    App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent,
+    Modifiers, ScrollDelta, ScrollEvent, Subscription, Task, Window,
 };
 use gpui_base::input::{MaskPattern, NumberStep};
 use gpui_component::input::{InputEvent, InputState};
@@ -31,12 +32,37 @@ const NOTCH_PIXELS: f32 = 10.0;
 /// behaviour alone).
 const GROUPED_FROM: f64 = 1000.0;
 
+/// The steps of Page Up and Page Down, and of a step of an arrow, of Up or
+/// Down or of a notch of the wheel while the platform's step modifier is
+/// held (Control, Command on macOS), as Qt's spin boxes count them
+/// (kde-more.md K243).
+const LONG: u32 = 10;
+
 /// What a [`NumberFieldState`] tells: its number, changed by typing, a step
 /// or the wheel.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum NumberFieldEvent {
     /// The new number.
     Change(f64),
+}
+
+/// What a [`NumberFieldState`] was given that it cannot take, which
+/// [`NumberFieldState::fault`] reports.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub enum NumberFieldFault {
+    /// A number that is not finite, given as the value: the field keeps the
+    /// number it had, and shows none where it had none.
+    Value(f64),
+    /// A range with an end that is not finite: the field keeps the range it
+    /// had, and where it had none it holds no number and refuses every text.
+    Range(f64, f64),
+    /// A step that is not finite: the field keeps the step it had.
+    Step(f64),
+    /// A decimal or group separator that is a digit, a sign or an
+    /// exponent's `e` or `E`: the field keeps the separator it had.
+    Separator(char),
 }
 
 /// A number field's number in its range, KDE's spin box, drawn by
@@ -69,13 +95,28 @@ pub enum NumberFieldEvent {
 /// A step, of an arrow, of Up or Down or of a notch of the wheel where the
 /// theme states `input.wheel_steps` true, moves the number by
 /// [`step`](Self::step), no further than the range's end, gives the field
-/// the focus and selects the number. A part of a notch steps by none: it
-/// puts the number's text back for unfinished text and selects it; the
-/// parts add up to a notch. Escape is the window's: the field keeps its
-/// text and the focus.
+/// the focus and selects the number; with Control (Command on macOS) held it
+/// is ten steps, and Page Up and Page Down are ten. An arrow steps at the
+/// press and, held, again after `timings.spin_repeat_delay_ms` and then every
+/// `timings.spin_repeat_interval_ms`, once where the theme leaves either
+/// unstated; the repeat stops where the pointer leaves the arrow or the
+/// button comes up, and the pointer moved onto the other arrow steps the
+/// other way at once and repeats from there (kde-more.md K243). A part of a
+/// notch steps by none: it puts the number's text back for unfinished text
+/// and selects it; the parts add up to a notch. A focus that follows a key,
+/// Tab's, selects the number; a press in the text does not. An arrow is
+/// drawn disabled where the number stands at its end of the range, judged
+/// by the number the field holds, not by its text. Escape is the window's:
+/// the field keeps its text and the focus.
+///
+/// A number, range or step that is not finite, and a separator that is a
+/// digit, a sign, `e` or `E`, is refused and reported by
+/// [`fault`](Self::fault); a field never shows such a number.
 pub struct NumberFieldState {
     input: Entity<InputState>,
     judge: Rc<RefCell<Judge>>,
+    /// The number, NaN where the field holds none: it was given none that
+    /// is finite.
     value: f64,
     /// The value [`new`](Self::new) was given, which each setting after it
     /// rounds and brings into the range again.
@@ -85,6 +126,12 @@ pub struct NumberFieldState {
     /// Whether the text and the input's range are written again from the
     /// number at the next frame: a setting changed.
     stale: bool,
+    /// The arrow pressed while the button stays down: up or not.
+    held: Option<bool>,
+    /// The held arrow's repeat.
+    repeat: Option<Task<()>>,
+    /// What a setting refused.
+    refused: Option<NumberFieldFault>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -100,9 +147,14 @@ impl Judge {
     /// refused, with its white space at both ends dropped, or the shown
     /// text with the decimal separator typed beside its own, which the
     /// field then steps over or refuses ([`NumberFieldState::typed`]).
+    /// White space added at an end alone is refused here, so the input
+    /// keeps its text, caret and history as they were.
     fn allows(&self, text: &str) -> bool {
-        let text = text.trim();
-        self.numbers.read(text) != Reading::Refused || self.typed_beside(text)
+        let trimmed = text.trim();
+        if trimmed == self.shown && text != self.shown {
+            return false;
+        }
+        self.numbers.read(trimmed) != Reading::Refused || self.typed_beside(trimmed)
     }
 
     fn typed_beside(&self, text: &str) -> bool {
@@ -137,7 +189,9 @@ impl NumberFieldState {
     /// A field showing `value` in `range`, a whole number, its step 1, its
     /// decimal separator `.` and its group separator `,`. A value outside
     /// the range is brought to its nearer end; the range's ends may come in
-    /// either order.
+    /// either order. A value or an end that is not finite is refused
+    /// ([`fault`](Self::fault)): the field then shows no number until one
+    /// is typed or set, and with such an end it holds none at all.
     pub fn new(
         value: f64,
         range: RangeInclusive<f64>,
@@ -150,6 +204,14 @@ impl NumberFieldState {
             decimals: None,
             separator: '.',
             group: ',',
+        };
+        let (low, high) = numbers.range;
+        let refused = if !(low.is_finite() && high.is_finite()) {
+            Some(NumberFieldFault::Range(low, high))
+        } else if !value.is_finite() {
+            Some(NumberFieldFault::Value(value))
+        } else {
+            None
         };
         let asked = value;
         let value = numbers.fitted(asked);
@@ -174,14 +236,21 @@ impl NumberFieldState {
             asked,
             wheel: 0.0,
             stale: true,
+            held: None,
+            repeat: None,
+            refused,
             _subscriptions: subscriptions,
         }
     }
 
     /// The step, above zero; a field with another takes typed numbers
-    /// alone.
+    /// alone. One that is not finite is refused ([`fault`](Self::fault)).
     #[must_use]
-    pub fn step(self, step: f64) -> Self {
+    pub fn step(mut self, step: f64) -> Self {
+        if !step.is_finite() {
+            self.refused = Some(NumberFieldFault::Step(step));
+            return self;
+        }
         self.with(|n| n.step = step)
     }
 
@@ -197,11 +266,14 @@ impl NumberFieldState {
     /// The character between a number's whole part and its decimals, shown
     /// and read: the application's locale's, such as `,` for Hungarian,
     /// which the theme does not carry (KDE's Qt writes a number in the
-    /// widget's `QLocale`). It is no digit and no sign. Unset, `.`. With
-    /// another than `.` gpui-base cannot read a decimal number's text, so
-    /// the step arrows are not drawn disabled at the range's ends.
+    /// widget's `QLocale`). Unset, `.`. A digit, a sign, `e` or `E` is
+    /// refused ([`fault`](Self::fault)).
     #[must_use]
-    pub fn decimal_separator(self, separator: char) -> Self {
+    pub fn decimal_separator(mut self, separator: char) -> Self {
+        if !separates(separator) {
+            self.refused = Some(NumberFieldFault::Separator(separator));
+            return self;
+        }
         self.with(|n| n.separator = separator)
     }
 
@@ -210,10 +282,62 @@ impl NumberFieldState {
     /// boxes read it: the application's locale's, which the theme does not
     /// carry (KDE's Qt reads it from the widget's `QLocale`). It is never
     /// shown, and the same character as the decimal separator is none.
-    /// Unset, `,`, the C locale's, as `.` is its decimal one.
+    /// Unset, `,`, the C locale's, as `.` is its decimal one. A digit, a
+    /// sign, `e` or `E` is refused ([`fault`](Self::fault)).
     #[must_use]
-    pub fn group_separator(self, group: char) -> Self {
+    pub fn group_separator(mut self, group: char) -> Self {
+        if !separates(group) {
+            self.refused = Some(NumberFieldFault::Separator(group));
+            return self;
+        }
         self.with(|n| n.group = group)
+    }
+
+    /// What the field last refused of what it was given: a number, range or
+    /// step that is not finite, or a separator that is a digit, a sign, `e`
+    /// or `E`. `None` where it took everything.
+    pub fn fault(&self) -> Option<NumberFieldFault> {
+        self.refused
+    }
+
+    /// Sets the range, the ends in either order, and brings the number into
+    /// it. A range with an end that is not finite is refused
+    /// ([`fault`](Self::fault)) and the field keeps its own.
+    pub fn set_range(
+        &mut self,
+        range: RangeInclusive<f64>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (low, high) = range.into_inner();
+        if !(low.is_finite() && high.is_finite()) {
+            self.refused = Some(NumberFieldFault::Range(low, high));
+            return;
+        }
+        if let Ok(mut judge) = self.judge.try_borrow_mut() {
+            judge.numbers.range = (low, high);
+        }
+        self.stale = true;
+        let held = if self.value.is_finite() {
+            self.value
+        } else {
+            self.asked
+        };
+        let value = self.numbers().fitted(held);
+        self.set(value, false, window, cx);
+    }
+
+    /// Sets the step, as [`step`](Self::step) does.
+    pub fn set_step(&mut self, step: f64, cx: &mut Context<Self>) {
+        if !step.is_finite() {
+            self.refused = Some(NumberFieldFault::Step(step));
+            return;
+        }
+        if let Ok(mut judge) = self.judge.try_borrow_mut() {
+            judge.numbers.step = step;
+        }
+        self.stale = true;
+        cx.notify();
     }
 
     fn with(mut self, set: impl FnOnce(&mut Numbers)) -> Self {
@@ -225,13 +349,20 @@ impl NumberFieldState {
         self
     }
 
-    /// The number.
+    /// The number; NaN where the field holds none, as [`new`](Self::new)
+    /// says.
     pub fn value(&self) -> f64 {
         self.value
     }
 
-    /// Sets the number, brought into the range, and shows it.
+    /// Sets the number, brought into the range, and shows it. One that is
+    /// not finite is refused ([`fault`](Self::fault)): the field keeps its
+    /// number.
     pub fn set_value(&mut self, value: f64, window: &mut Window, cx: &mut Context<Self>) {
+        if !value.is_finite() {
+            self.refused = Some(NumberFieldFault::Value(value));
+            return;
+        }
         let value = self.numbers().fitted(value);
         self.set(value, false, window, cx);
     }
@@ -254,11 +385,20 @@ impl NumberFieldState {
             .unwrap_or_default()
     }
 
+    /// Whether a step up, and a step down, cannot move the number: it
+    /// stands at that end of the range, or the field holds no number.
+    pub(crate) fn at_ends(&self) -> (bool, bool) {
+        let numbers = self.numbers();
+        let (low, high) = numbers.ends();
+        let none = !(self.value.is_finite() && numbers.finite());
+        (none || self.value >= high, none || self.value <= low)
+    }
+
     /// Writes the text and the input's range from the number where a
     /// setting changed since the last frame. The input holds the range and
-    /// the step for gpui-base's step arrows and screen readers, which read
-    /// the number from its text with `.`: where a decimal number is written
-    /// with another separator, it holds no range.
+    /// the step for screen readers; the field's own arrows are judged by
+    /// the number ([`at_ends`](Self::at_ends)), and gpui-base, which reads
+    /// the number from the text with `.`, draws none.
     pub(crate) fn sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.stale {
             return;
@@ -266,11 +406,11 @@ impl NumberFieldState {
         self.stale = false;
         let numbers = self.numbers();
         let (low, high) = numbers.ends();
-        let readable = numbers.decimals.is_none() || numbers.separator == '.';
+        let finite = numbers.finite();
         let step = numbers.step;
         self.input.update(cx, |input, cx| {
-            input.set_min(readable.then_some(low), window, cx);
-            input.set_max(readable.then_some(high), window, cx);
+            input.set_min(finite.then_some(low), window, cx);
+            input.set_max(finite.then_some(high), window, cx);
             input.set_step(NumberStep::from(step), window, cx);
         });
         self.set(self.value, false, window, cx);
@@ -301,12 +441,12 @@ impl NumberFieldState {
     }
 
     /// Puts `text` in the field with the caret at `caret`, or before the
-    /// character it falls in.
+    /// character it falls in, as an edit the input's history keeps.
     fn show(&self, text: &str, caret: usize, window: &mut Window, cx: &mut App) {
         let caret = text.floor_char_boundary(caret);
         let text = text.to_string();
         self.input.update(cx, |input, cx| {
-            input.set_value(text, window, cx);
+            input.replace_all(text, window, cx);
             input.set_selected_range(caret..caret, cx);
         });
     }
@@ -322,6 +462,13 @@ impl NumberFieldState {
             InputEvent::Change => self.typed(window, cx),
             InputEvent::PressEnter { .. } => self.set(self.taken(cx), true, window, cx),
             InputEvent::Blur => self.set(self.taken(cx), false, window, cx),
+            // Qt's spin box selects its number on a focus by Tab, not by a
+            // press in the text (kde-more.md K243).
+            InputEvent::Focus if window.last_input_was_keyboard() => {
+                let length = self.input.read(cx).value().len();
+                self.input
+                    .update(cx, |input, cx| input.set_selected_range(0..length, cx));
+            }
             InputEvent::Focus => {}
         }
     }
@@ -357,9 +504,20 @@ impl NumberFieldState {
         match numbers.read(&tidied) {
             Reading::Refused => {
                 // The caret where it stood before the edit: before what an
-                // edit that lengthened the text typed.
-                let typed = text.len().saturating_sub(shown.len());
-                self.show(&shown, cursor.saturating_sub(typed), window, cx);
+                // edit that lengthened the text typed, after what one that
+                // shortened it took away, where Backspace leaves it.
+                let caret = if text.len() < shown.len() {
+                    let kept: usize = shown
+                        .chars()
+                        .zip(text.chars())
+                        .take_while(|(a, b)| a == b)
+                        .map(|(a, _)| a.len_utf8())
+                        .sum();
+                    kept.saturating_add(shown.len().saturating_sub(text.len()))
+                } else {
+                    cursor.saturating_sub(text.len().saturating_sub(shown.len()))
+                };
+                self.show(&shown, caret, window, cx);
             }
             reading => {
                 if tidied != text {
@@ -414,9 +572,112 @@ impl NumberFieldState {
         self.set(value, true, window, cx);
     }
 
-    /// Takes the wheel's `event` over the field: its notches step, a part
-    /// of one adds up with those before ([`NOTCH_LINES`], [`NOTCH_PIXELS`]);
-    /// a notch sideways is none.
+    /// A press on the up arrow, or the down one where not `up`: a step at
+    /// once, and the held arrow's repeat ([`repeat_from`](Self::repeat_from)).
+    pub(crate) fn press(&mut self, up: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.held = Some(up);
+        self.repeat_from(up, window, cx);
+    }
+
+    /// The button came up: the held arrow, if any, stops.
+    pub(crate) fn release(&mut self) {
+        self.held = None;
+        self.repeat = None;
+    }
+
+    /// The pointer came onto the up arrow, or the down one where not `up`,
+    /// or left it where not `entered`, while an arrow is held: leaving the
+    /// held arrow stops its repeat, which does not go on when the pointer
+    /// comes back; coming onto the other one steps that way at once and
+    /// repeats from there (kde-more.md K243).
+    pub(crate) fn crossed(
+        &mut self,
+        up: bool,
+        entered: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match self.held {
+            Some(held) if held == up && !entered => self.repeat = None,
+            Some(held) if held != up && entered => {
+                self.held = Some(up);
+                self.repeat_from(up, window, cx);
+            }
+            _ => {}
+        }
+    }
+
+    /// A step of the held arrow now, and again after
+    /// `timings.spin_repeat_delay_ms` and then every
+    /// `timings.spin_repeat_interval_ms` while it is held, until the number
+    /// stands at the range's end; no repeat where the theme leaves either
+    /// unstated.
+    fn repeat_from(&mut self, up: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let count = Self::steps_with(&window.modifiers(), cx);
+        self.step_by(up, count, window, cx);
+        let timings = super::ThemeSource::of(cx).and_then(|super::ThemeSource::Next(r)| {
+            r.timings
+                .spin_repeat_delay_ms
+                .zip(r.timings.spin_repeat_interval_ms)
+        });
+        self.repeat = timings.map(|(delay, interval)| {
+            let (delay, interval) = (
+                Duration::from_millis(delay.into()),
+                Duration::from_millis(interval.into()),
+            );
+            cx.spawn_in(window, async move |this, cx| {
+                let mut wait = delay;
+                loop {
+                    cx.background_executor().timer(wait).await;
+                    wait = interval;
+                    let going = this.update_in(cx, |this, window, cx| {
+                        let (high, low) = this.at_ends();
+                        if this.held != Some(up) || (up && high) || (!up && low) {
+                            return false;
+                        }
+                        let count = Self::steps_with(&window.modifiers(), cx);
+                        this.step_by(up, count, window, cx);
+                        true
+                    });
+                    if !matches!(going, Ok(true)) {
+                        break;
+                    }
+                }
+            })
+        });
+    }
+
+    /// The steps of one step while `modifiers` are held: [`LONG`] with the
+    /// platform's step modifier, else one.
+    pub(crate) fn steps_with(modifiers: &Modifiers, cx: &App) -> u32 {
+        if modifiers.secondary(cx) { LONG } else { 1 }
+    }
+
+    /// Takes a key the field steps by beyond gpui-base's Up and Down: Page
+    /// Up and Page Down [`LONG`] steps, Up and Down [`LONG`] with the step
+    /// modifier; whether it was one of them.
+    pub(crate) fn key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let stroke = &event.keystroke;
+        let long = Self::steps_with(&stroke.modifiers, cx) == LONG;
+        let up = match stroke.key.as_str() {
+            "pageup" => true,
+            "pagedown" => false,
+            "up" if long => true,
+            "down" if long => false,
+            _ => return false,
+        };
+        self.step_by(up, LONG, window, cx);
+        true
+    }
+
+    /// Takes the wheel's `event` over the field: its notches step, [`LONG`]
+    /// steps each with the step modifier, a part of one adds up with those
+    /// before ([`NOTCH_LINES`], [`NOTCH_PIXELS`]); a notch sideways is none.
     pub(crate) fn wheel(
         &mut self,
         event: &ScrollEvent,
@@ -437,7 +698,8 @@ impl NumberFieldState {
         }
         let whole = self.wheel.trunc();
         self.wheel -= whole;
-        self.step_by(whole > 0.0, whole.abs() as u32, window, cx);
+        let count = (whole.abs() as u32).saturating_mul(Self::steps_with(&event.modifiers, cx));
+        self.step_by(whole > 0.0, count, window, cx);
     }
 }
 
@@ -502,13 +764,26 @@ impl Numbers {
         if rounded == 0.0 { 0.0 } else { rounded }
     }
 
-    /// `value` rounded and brought into the range.
+    /// Whether both ends of the range are finite numbers.
+    fn finite(&self) -> bool {
+        let (low, high) = self.range;
+        low.is_finite() && high.is_finite()
+    }
+
+    /// `value` rounded and brought into the range; NaN, no number, where it
+    /// or an end of the range is not finite.
     fn fitted(&self, value: f64) -> f64 {
+        if !(value.is_finite() && self.finite()) {
+            return f64::NAN;
+        }
         self.clamped(self.rounded(value))
     }
 
-    /// `value` as the field shows it.
+    /// `value` as the field shows it: nothing where it is not finite.
     fn text(&self, value: f64) -> String {
+        if !value.is_finite() {
+            return String::new();
+        }
         let rounded = self.rounded(value);
         let written = match self.decimals {
             Some(digits) => format!("{rounded:.digits$}"),
@@ -556,6 +831,9 @@ impl Numbers {
     /// What `text`, typed, is to the range, as Qt's spin box's validator
     /// judges it.
     fn read(&self, text: &str) -> Reading {
+        if !self.finite() {
+            return Reading::Refused;
+        }
         if self.decimals.is_some() {
             self.read_decimal(text)
         } else {
@@ -705,6 +983,12 @@ impl Numbers {
             Reading::Unfinished
         }
     }
+}
+
+/// Whether `c` can stand between a number's parts: no digit, no sign and no
+/// exponent's letter, which typed text would be read as.
+fn separates(c: char) -> bool {
+    !(c.is_ascii_digit() || matches!(c, '+' | '-' | 'e' | 'E'))
 }
 
 /// `text` read as a whole number: an optional `+` or `-`, then digits.
