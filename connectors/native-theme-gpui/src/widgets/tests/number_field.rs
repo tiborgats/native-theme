@@ -726,6 +726,36 @@ fn what_cannot_be_a_number_is_refused_and_reported(cx: &mut TestAppContext) {
         state.read(cx).fault()
     });
     assert_eq!(fault, Some(NumberFieldFault::Separator('1')));
+    // White space is refused as the decimal separator alone; U+00A0
+    // groups digits.
+    for c in [' ', '\u{a0}'] {
+        let fault = cx.update(|window, cx| {
+            let state = cx
+                .new(|cx| NumberFieldState::new(5.0, 0.0..=10.0, window, cx).decimal_separator(c));
+            state.read(cx).fault()
+        });
+        assert_eq!(fault, Some(NumberFieldFault::Separator(c)));
+    }
+
+    fn hungarian(window: &mut Window, cx: &mut Context<NumberFieldState>) -> NumberFieldState {
+        NumberFieldState::new(5.0, 0.0..=5000.0, window, cx)
+            .decimals(1)
+            .decimal_separator(',')
+            .group_separator('\u{a0}')
+    }
+    let (cx, f) = draw(cx, hungarian, false);
+    assert_eq!(cx.update(|_, cx| f.state.read(cx).fault()), None);
+    f.retyped(cx, "1\u{a0}000,5");
+    assert_eq!(
+        f.value(cx),
+        1000.5,
+        "1 000,5 with U+00A0 between the groups"
+    );
+    let kept = cx.update(|window, cx| {
+        let state = cx.new(|cx| hungarian(window, cx).decimal_separator(' '));
+        state.read(cx).fault()
+    });
+    assert_eq!(kept, Some(NumberFieldFault::Separator(' ')));
 }
 
 /// A refused deletion puts the caret back where Backspace took it from:

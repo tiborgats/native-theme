@@ -61,7 +61,8 @@ pub enum NumberFieldFault {
     /// A step that is not finite: the field keeps the step it had.
     Step(f64),
     /// A decimal or group separator that is a digit, a sign or an
-    /// exponent's `e` or `E`: the field keeps the separator it had.
+    /// exponent's `e` or `E`, or a decimal one that is white space: the
+    /// field keeps the separator it had.
     Separator(char),
 }
 
@@ -111,8 +112,9 @@ pub enum NumberFieldFault {
 /// by the number the field holds, not by its text. Escape is the window's:
 /// the field keeps its text and the focus.
 ///
-/// A number, range or step that is not finite, and a separator that is a
-/// digit, a sign, `e` or `E`, is refused and reported by
+/// A number, range or step that is not finite, a separator that is a
+/// digit, a sign, `e` or `E`, and a decimal one that is white space, is
+/// refused and reported by
 /// [`fault`](Self::fault); a field never shows such a number.
 pub struct NumberFieldState {
     input: Entity<InputState>,
@@ -275,11 +277,12 @@ impl NumberFieldState {
     /// The character between a number's whole part and its decimals, shown
     /// and read: the application's locale's, such as `,` for Hungarian,
     /// which the theme does not carry (KDE's Qt writes a number in the
-    /// widget's `QLocale`). Unset, `.`. A digit, a sign, `e` or `E` is
-    /// refused ([`fault`](Self::fault)).
+    /// widget's `QLocale`). Unset, `.`. A digit, a sign, `e`, `E` or white
+    /// space is refused ([`fault`](Self::fault)), the separator before it
+    /// kept.
     #[must_use]
     pub fn decimal_separator(mut self, separator: char) -> Self {
-        if !separates(separator) {
+        if !separates_decimals(separator) {
             self.refused = Some(NumberFieldFault::Separator(separator));
             return self;
         }
@@ -291,8 +294,9 @@ impl NumberFieldState {
     /// boxes read it: the application's locale's, which the theme does not
     /// carry (KDE's Qt reads it from the widget's `QLocale`). It is never
     /// shown, and the same character as the decimal separator is none.
-    /// Unset, `,`, the C locale's, as `.` is its decimal one. A digit, a
-    /// sign, `e` or `E` is refused ([`fault`](Self::fault)).
+    /// Unset, `,`, the C locale's, as `.` is its decimal one. White space
+    /// groups too, such as U+00A0 or U+202F. A digit, a sign, `e` or `E` is
+    /// refused ([`fault`](Self::fault)).
     #[must_use]
     pub fn group_separator(mut self, group: char) -> Self {
         if !separates(group) {
@@ -303,8 +307,9 @@ impl NumberFieldState {
     }
 
     /// What the field last refused of what it was given: a number, range or
-    /// step that is not finite, or a separator that is a digit, a sign, `e`
-    /// or `E`. `None` where it took everything.
+    /// step that is not finite, a separator that is a digit, a sign, `e` or
+    /// `E`, or a decimal one that is white space. `None` where it took
+    /// everything.
     pub fn fault(&self) -> Option<NumberFieldFault> {
         self.refused
     }
@@ -1055,6 +1060,14 @@ fn separates(c: char) -> bool {
     !(c.is_ascii_digit() || matches!(c, '+' | '-' | 'e' | 'E'))
 }
 
+/// Whether `c` can be the decimal separator: one that [`separates`], and no
+/// white space, which the field drops at either end of its text, so a
+/// separator typed last would go. White space may group digits (U+00A0,
+/// U+202F).
+fn separates_decimals(c: char) -> bool {
+    separates(c) && !c.is_whitespace()
+}
+
 /// `text` read as a whole number: an optional `+` or `-`, then digits.
 fn whole(text: &str) -> Option<f64> {
     let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
@@ -1131,6 +1144,39 @@ mod tests {
         let n = decimal_in(10.0, 100.0, 1);
         assert_eq!(n.read("5"), Reading::Unfinished);
         assert_eq!(n.read("500"), Reading::Refused);
+    }
+
+    /// White space groups digits, as U+00A0 does in Hungarian and French
+    /// numbers: `1 000,5` with `,` between the whole part and the decimals.
+    #[test]
+    fn a_no_break_space_groups_digits() {
+        let n = Numbers {
+            separator: ',',
+            group: '\u{a0}',
+            ..decimal_in(0.0, 5000.0, 1)
+        };
+        assert_eq!(n.read("1\u{a0}000,5"), Reading::Number(1000.5));
+        let narrow = Numbers {
+            group: '\u{202f}',
+            ..n
+        };
+        assert_eq!(narrow.read("1\u{202f}000,5"), Reading::Number(1000.5));
+    }
+
+    /// The separators refused, as the other connectors refuse them: a
+    /// digit, a sign, `e` or `E` for either, white space for the decimal
+    /// one alone, the separator before it kept.
+    #[test]
+    fn the_separators_refuse_what_a_number_holds() {
+        for c in ['0', '9', '+', '-', 'e', 'E'] {
+            assert!(!separates(c) && !separates_decimals(c), "{c:?}");
+        }
+        for c in [' ', '\u{a0}', '\u{202f}', '\t'] {
+            assert!(separates(c) && !separates_decimals(c), "{c:?}");
+        }
+        for c in ['.', ',', '\u{66b}'] {
+            assert!(separates(c) && separates_decimals(c), "{c:?}");
+        }
     }
 
     #[test]
