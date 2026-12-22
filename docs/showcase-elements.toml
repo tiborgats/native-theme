@@ -318,6 +318,9 @@ model_only_homes = [
   { home = "menu.shortcut(NONE).color", reason = "the colour of a menu item's shortcut text at rest (docs/archive/v0.8.0-spec.md §5, `menu`'s `shortcut` part); 0.7.2's `[menu]` (docs/property-registry.toml) has no shortcut colour" },
   { home = "switch.label_gap", reason = "the space between a switch's track and its label (docs/archive/v0.8.0-spec.md §5, `switch`); 0.7.2's switch has no label, so no field of it places one (§5: the switch's label has no 0.7.2 field)" },
   { home = "list.grid_line_after_last_column", reason = "whether a table's last column has the grid's line at its far edge where the columns are narrower than the view (ListWidget::grid_line_after_last_column, 0.8.3, kde-more.md K256); 0.7.2's `[list]` has the grid's colour, grid_color, and nothing of where its lines stand" },
+  { home = "list.highlight(HOVER|DISABLED).fill", reason = "a disabled row's highlight under the pointer (docs/archive/v0.8.0-spec.md §5, `list`'s `highlight` part; kde-more.md K275 (1)); 0.7.2's `[list]` has one hover fill, hover_background, and no disabled row" },
+  { home = "list.highlight(HOVER|DISABLED).stroke.color", reason = "a disabled row's highlight line under the pointer (docs/archive/v0.8.0-spec.md §5, `list`'s `highlight` part; kde-more.md K275 (1)); 0.7.2's `[list]` has one hover line, hover_border_color, and no disabled row" },
+  { home = "list.item_label(HOVER|DISABLED).color", reason = "a disabled row's label colour under the pointer (docs/archive/v0.8.0-spec.md §5, `list`'s `item_label` part; kde-more.md K275 (1)); 0.7.2's `[list]` has disabled_text_color and hover_text_color, neither for a hovered disabled row" },
   { home = "list.rows_end_at_last_column", reason = "whether a table's rows end at the last column or run across the view where the columns are narrower than it (ListWidget::rows_end_at_last_column, 0.8.3, kde-more.md K256); 0.7.2's `[list]` has no field of it" },
 ]
 
@@ -2223,8 +2226,11 @@ name = "List row"
 parent = "basic.list.row_2"
 # homes: list.border.padding_*_px: also kde-breeze's list.highlight(NONE).margin.*
 #          (homes_by_preset).
-homes = ["list.container(NONE).fill", "list.item_label(NONE)", "list.item_label(NONE).color", "list.row(NONE).min_size[1]", "list.highlight(HOVER).fill", "list.item_label(HOVER).color", "list.highlight(HOVER).stroke.color", "list.container(NONE).corners", "list.container(NONE).stroke.width", "list.row(NONE).padding.top", "list.highlight(NONE).margin.top", "list.row(NONE).padding.right", "list.highlight(NONE).margin.right", "list.row(NONE).padding.bottom", "list.highlight(NONE).margin.bottom", "list.row(NONE).padding.left", "list.highlight(NONE).margin.left", "typography.line_height_multiplier", "layout.border_width"]
-states = ["Normal"]
+#        list.item_label(DISABLED).color, list.highlight(HOVER|DISABLED): a disabled row of an
+#          enabled list keeps the view's ground, its label and its highlight asked with DISABLED,
+#          under the pointer with HOVER too (kde-more.md K275 (1)).
+homes = ["list.container(NONE).fill", "list.item_label(NONE)", "list.item_label(DISABLED).color", "list.row(NONE).min_size[1]", "list.highlight(HOVER|DISABLED).fill", "list.item_label(HOVER|DISABLED).color", "list.highlight(HOVER|DISABLED).stroke.color", "list.container(NONE).corners", "list.container(NONE).stroke.width", "list.row(NONE).padding.top", "list.highlight(NONE).margin.top", "list.row(NONE).padding.right", "list.highlight(NONE).margin.right", "list.row(NONE).padding.bottom", "list.highlight(NONE).margin.bottom", "list.row(NONE).padding.left", "list.highlight(NONE).margin.left", "typography.line_height_multiplier", "layout.border_width"]
+states = ["Disabled"]
 part = true
 sample = { fill = [0.6, 0.5], text = { glyph = [0.0, 0.0, 0.5, 1.0] } }
 
@@ -2232,8 +2238,8 @@ sample = { fill = [0.6, 0.5], text = { glyph = [0.0, 0.0, 0.5, 1.0] } }
 id = "basic.list.row_3.text"
 name = "Label"
 parent = "basic.list.row_3"
-homes = ["list.item_label(NONE)", "list.item_label(NONE).color", "typography.line_height_multiplier"]
-states = ["Normal"]
+homes = ["list.item_label(NONE)", "list.item_label(DISABLED).color", "typography.line_height_multiplier"]
+states = ["Disabled"]
 part = true
 sample = { text = "glyph" }
 
