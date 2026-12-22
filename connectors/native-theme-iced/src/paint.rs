@@ -942,7 +942,9 @@ fn open_edges(bounds: Rectangle, drawn: [bool; 4], scale: f32) -> [f32; 4] {
 
 /// The ends of the lines of `widths` on the sides `drawn` (top, right,
 /// bottom, left) of `bounds` through the band `open` deep ([`open_edges`])
-/// along each side without one, where the two meet.
+/// along each side without one, where the two meet. Each such corner is
+/// square: [`round_sides`] runs a line round no corner where it meets a
+/// side without one (`RoundSides::Cut`), so it never comes here.
 fn line_ends(
     bounds: Rectangle,
     open: [f32; 4],

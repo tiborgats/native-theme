@@ -2184,3 +2184,34 @@ fn boxes_off_the_physical_grid() {
     println!("scrolled: at most {worst:.3} steps");
     assert!(worst <= SCROLLED_MISS, "{worst} steps");
 }
+
+/// A line meeting a side without one runs round no rounded corner there:
+/// `round_sides` cuts it, so `line_ends`, reached only where it does not,
+/// ends lines at square corners alone. A rounded corner between two lined
+/// sides runs round, one between two open sides meets no line.
+#[test]
+fn a_line_ends_at_no_rounded_corner() {
+    let c = Some(Color::BLACK);
+    let (widths, open_top) = ([1.0; 4], [None, c, c, c]);
+    for corner in 0..4 {
+        let mut radii = [0.0; 4];
+        radii[corner] = 3.0;
+        let found = round_sides(widths, open_top, radii);
+        let meets_top = corner == 0 || corner == 1;
+        assert_eq!(
+            matches!(found, RoundSides::Cut),
+            meets_top,
+            "corner {corner}"
+        );
+        assert_eq!(
+            matches!(found, RoundSides::Round(_)),
+            !meets_top,
+            "corner {corner}"
+        );
+    }
+    let open_top_and_left = [None, c, c, None];
+    assert!(matches!(
+        round_sides(widths, open_top_and_left, [3.0, 0.0, 0.0, 0.0]),
+        RoundSides::Apart
+    ));
+}

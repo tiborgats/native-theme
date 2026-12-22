@@ -6402,7 +6402,9 @@ struct IconButton<'a> {
 /// that the set lacks, a size other than [`tool_icon_size`], and an OS
 /// icon on a disabled button drawn in the disabled colour the theme states
 /// (`os_tint`, [`disabled_tool_tint`]), which [`icon_button`] draws as
-/// before; and where the connector maps no tool button for the theme.
+/// before. Where the connector maps no tool button for the theme
+/// (`native_theme_iced::Unmapped`), the button is not drawn and a line
+/// naming why stands in its place.
 fn tool_button_widget<'a>(
     state: &State,
     spec: &IconButton<'_>,
@@ -6419,12 +6421,13 @@ fn tool_button_widget<'a>(
     } else {
         Icon::in_text_color(handle)
     };
-    let ours = Button::icon_only(r, ButtonKind::Toolbar, icon).ok()?;
-    Some(
-        ours.checked(spec.selected)
+    Some(match Button::icon_only(r, ButtonKind::Toolbar, icon) {
+        Ok(ours) => ours
+            .checked(spec.selected)
             .on_press_maybe(spec.action.clone())
             .into(),
-    )
+        Err(unmapped) => text(format!("{}: {unmapped}", spec.label)).body(r).into(),
+    })
 }
 
 /// The innermost first node of `layout`: the content of a
@@ -6514,13 +6517,14 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
     }
     .on_press_maybe(spec.action);
     // A tool button's icon inside its margin, as the connector's tool
-    // button lays itself (K149); iced's own where the theme states a
-    // margin iced cannot hold.
-    let margin = (spec.toolbar && shows_icon)
-        .then(|| native_theme_iced::widgets::tool_button_margin(r).ok())
-        .flatten();
+    // button lays itself (K149); where the theme states a margin iced
+    // cannot hold (`Unmapped`), the button is not drawn and a line naming
+    // why stands in its place.
+    let margin =
+        (spec.toolbar && shows_icon).then(|| native_theme_iced::widgets::tool_button_margin(r));
     let button: Element<'a, Message> = match margin {
-        Some(margin) => container(button).padding(margin).into(),
+        Some(Ok(margin)) => container(button).padding(margin).into(),
+        Some(Err(unmapped)) => text(format!("{}: {unmapped}", spec.label)).body(r).into(),
         None => button.into(),
     };
     let button: Element<'a, Message> = match spec.tags {

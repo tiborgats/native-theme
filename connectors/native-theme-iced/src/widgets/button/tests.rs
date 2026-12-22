@@ -1305,3 +1305,29 @@ fn kde_breezes_tool_bar_is_46_high_its_buttons_34_apart() -> TestResult {
     );
     Ok(())
 }
+
+/// Every preset, light and dark, maps a tool button and its margin: the
+/// showcase's line naming an `Unmapped` in a tool button's place stands in
+/// no preset's tool bar.
+#[test]
+fn every_preset_maps_a_tool_button_and_its_margin() -> TestResult {
+    let mut wrong = Vec::new();
+    for &preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(preset).resolve(&ctx);
+            let handle = svg::Handle::from_memory(SQUARE.as_bytes());
+            if let Err(unmapped) = Button::<(), iced::Renderer>::icon_only(
+                &r,
+                ButtonKind::Toolbar,
+                Icon::in_text_color(handle),
+            ) {
+                wrong.push(format!("{preset:?}: the button, {unmapped}"));
+            }
+            if let Err(unmapped) = tool_button_margin(&r) {
+                wrong.push(format!("{preset:?}: the margin, {unmapped}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
