@@ -1521,8 +1521,9 @@ pub(crate) const TOGGLE_ICON_OPEN: &str = "egui: per call, the colour the toggle
 /// row's outline, which `pages::basic::RowLook::of` takes; the table's frame, its corners and the
 /// corners of the fills that meet it, its rows' and header's heights, its titles' sides and the
 /// line between two titles, a hovered row's outline, the selected row's unfocused look and where
-/// its rows and its grid end, which the widget crate's `table::Table` takes (the cell margin, the header's fill and the grid's
-/// lines are the list scope's table style, which egui_extras reads); the menu bar's fill, which `chrome::menu_panel` paints, the edit switch's and the
+/// its rows and its grid end, which the widget crate's `table::Table` takes (the cell margin, the
+/// header's fill and the grid's lines are the list scope's table style, which egui_extras reads);
+/// the menu bar's fill, which `chrome::menu_panel` paints, the edit switch's and the
 /// side-panel toggle's icon colours, which their icons load in, the Pages menu button's hovered
 /// and pressed outlines, which `flat_button` lays over its scope, the scroll bar thumb's corners,
 /// which the atlas writes, the dialog's default button's outline, which `pages::basic` hands it,

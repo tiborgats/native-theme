@@ -1887,13 +1887,146 @@ fn from_right_to_left_the_leftmost_titles_corner_follows_this_pass() -> TestResu
         let _ = lay(400.0, hover.clone());
     }
     let mut corners = Vec::new();
+    let mut drawn = Vec::new();
     for view in [fit, fit, 400.0, 400.0] {
-        corners.push(section(&lay(view, hover.clone()))?.corner_radius.nw);
+        let out = lay(view, hover.clone());
+        corners.push(section(&out)?.corner_radius.nw);
+        drawn.push((frame.get(), super::pixels::Picture::of(&ctx, out.shapes)));
     }
     assert!(
         corners[0] > 0 && corners[1] == corners[0] && corners[2] == 0 && corners[3] == 0,
         "{corners:?}, the view {fit}"
     );
+    // and its pixels in the frame's top left corner are those of the pass after, which decides
+    // from a header that filled the view too: nothing of egui_extras' header fill, rounded from
+    // the last pass's header, shows past the section's arc (review J minor 3)
+    let [(first, one), (second, two), ..] = drawn.as_slice() else {
+        return Err("four passes".into());
+    };
+    assert_eq!(first, second, "the frame stands still");
+    let reach = f32::from(corners[0]) + line + 2.0;
+    let apart = corner_pixels_apart([one, two], first.left_top(), egui::vec2(reach, reach));
+    assert!(apart.is_empty(), "{apart:?}");
+    Ok(())
+}
+
+/// The pixels of the square from `corner` across `reach` points each way (a negative way
+/// leftwards or upwards) in which `pictures` differ, with both.
+fn corner_pixels_apart(
+    [one, two]: [&super::pixels::Picture; 2],
+    corner: egui::Pos2,
+    reach: egui::Vec2,
+) -> Vec<(egui::Pos2, egui::Color32, egui::Color32)> {
+    let ppp = one.pixels_per_point;
+    let steps = |reach: f32| 0..(reach.abs() * ppp).ceil() as u16;
+    let ground = egui::Color32::TRANSPARENT;
+    let mut apart = Vec::new();
+    for y in steps(reach.y) {
+        for x in steps(reach.x) {
+            let step = egui::vec2(f32::from(x) + 0.5, f32::from(y) + 0.5) / ppp;
+            let at = corner + egui::vec2(step.x.copysign(reach.x), step.y.copysign(reach.y));
+            let (a, b) = (one.at(ground, at), two.at(ground, at));
+            if a != b {
+                apart.push((at, a, b));
+            }
+        }
+    }
+    apart
+}
+
+/// From left to right the hovered last title's section takes the table's top right corner in the
+/// first pass its columns fill the view in, after passes they ended short of it in, and its
+/// pixels there are those of the pass after: nothing of egui_extras' header fill, rounded from
+/// the header the last pass drew, shows past the section's arc (review J minor 3).
+#[test]
+fn the_last_titles_corner_follows_this_pass_in_its_pixels() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let hovered = reads::fill_of(&r.list.header(q(S::HOVER, false)), "test")
+        .ok()
+        .flatten()
+        .ok_or("a hovered section's fill")?;
+    let container = r.list.container(q(S::NONE, false));
+    let line = reads::stroke_width_of(&container).ok_or("the container's line")?;
+    let [_, right, ..] = native_theme_egui::padding_of(&container);
+    let inset = line + right.ok_or("the right padding")?;
+    let ctx = installed_atlas(&atlas_of(&theme, |c| {
+        use native_theme_egui::native_theme::MotionPreference;
+        c.with_motion(MotionPreference::Reduced)
+    }));
+    let titles = std::cell::Cell::new([egui::Rect::NOTHING; 2]);
+    let frame = std::cell::Cell::new(egui::Rect::NOTHING);
+    let lay = |view: f32, input: egui::RawInput| {
+        pass(&ctx, input, |ui| {
+            let room = ui.available_rect_before_wrap();
+            let at = egui::Rect::from_x_y_ranges(room.left()..=room.left() + view, room.y_range());
+            ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
+                let shown = ui.scope(|ui| {
+                    Table::new(ui).show(|builder, look| {
+                        let mut laid = [egui::Rect::NOTHING; 2];
+                        look.columns(
+                            builder.auto_shrink(false),
+                            [tables::Column::initial(80.0); 2],
+                        )
+                        .header(look.header_height(), |mut row| {
+                            look.each_col(&mut row, 2, |row, i| {
+                                let text = ["Name", "Size"].get(i).copied().unwrap_or_default();
+                                let rect = look.title(row, text, None).rect;
+                                if let Some(title) = laid.get_mut(i) {
+                                    *title = rect;
+                                }
+                            });
+                        })
+                        .body(|mut body| {
+                            let _ = look.body(&mut body);
+                        });
+                        titles.set(laid);
+                    });
+                });
+                frame.set(shown.response.rect);
+            });
+        })
+    };
+    for _ in 0..3 {
+        let _ = lay(400.0, idle());
+    }
+    // the view the columns fill: as wide as the frame less the room they leave after them inside
+    // its line and padding, a hair less, so that they overflow it by that
+    let [_, size] = titles.get();
+    let fit = frame.get().width() - (frame.get().right() - size.right() - inset) - 0.25;
+    let at = egui::pos2(size.right() - 10.0, size.center().y);
+    let hover = egui::RawInput {
+        events: vec![egui::Event::PointerMoved(at)],
+        focused: true,
+        ..Default::default()
+    };
+    let section = |out: &egui::FullOutput| -> Result<egui::epaint::RectShape, String> {
+        rects(out)
+            .into_iter()
+            .find(|s| s.fill == hovered && s.rect.contains(at))
+            .ok_or_else(|| "no hovered section".to_owned())
+    };
+    for _ in 0..3 {
+        let _ = lay(400.0, hover.clone());
+    }
+    let mut corners = Vec::new();
+    let mut drawn = Vec::new();
+    for view in [fit, fit] {
+        let out = lay(view, hover.clone());
+        corners.push(section(&out)?.corner_radius.ne);
+        drawn.push((frame.get(), super::pixels::Picture::of(&ctx, out.shapes)));
+    }
+    assert!(
+        corners[0] > 0 && corners[1] == corners[0],
+        "{corners:?}, the view {fit}"
+    );
+    let [(first, one), (second, two)] = drawn.as_slice() else {
+        return Err("two passes".into());
+    };
+    assert_eq!(first, second, "the frame stands still");
+    let reach = f32::from(corners[0]) + line + 2.0;
+    let apart = corner_pixels_apart([one, two], first.right_top(), egui::vec2(-reach, reach));
+    assert!(apart.is_empty(), "{apart:?}");
     Ok(())
 }
 
@@ -3273,11 +3406,13 @@ fn from_right_to_left_a_table_scrolled_to_its_start_keeps_its_last_column_in_vie
 
 /// From right to left a table wider than the view of the horizontal `ScrollArea` it stands in,
 /// where room stands before its frame in the area's content (an indent, the area's content
-/// margin), comes to rest with its first column at the view's right edge, where a table that fits
-/// a view with nothing before it stands, and from the pass after the one an `animated` area lays at the offset before the
-/// scroll asked never starts left of its room: not where the area is scrolled to its right edge,
-/// nor at the area's start, and once settled it asks for no scroll and no pass, in an `animated`
-/// area and in one that is not (review H must-fix 1; review I must-fix 1).
+/// margin), comes to rest with its first column where a table that fits the same area stands,
+/// the area's content margin between it and the view's right edge (K246: mirrored, each part
+/// keeps its distance from the other edge), and from the pass after the one an `animated` area
+/// lays at the offset before the scroll asked never starts left of its room: not where the area
+/// is scrolled to its right edge, nor at the area's start, and once settled it asks for no scroll
+/// and no pass, in an `animated` area and in one that is not (review H must-fix 1; review I
+/// must-fix 1; review J must-fix 1).
 #[test]
 fn from_right_to_left_a_table_after_room_in_its_scroll_area_stays_in_it() -> TestResult {
     use native_theme_egui::native_theme::Direction;
@@ -3308,6 +3443,15 @@ fn from_right_to_left_a_table_after_room_in_its_scroll_area_stays_in_it() -> Tes
             // lays at the offset before the scroll asked, laid as far further left
             let first = left(&lay(None));
             let mut laid = lay(None);
+            let case = format!("{setup:?}");
+            // the passes egui laid of a frame, more than one where a pass was discarded
+            let passes = |laid: &InView| laid.out.platform_output.num_completed_passes;
+            // the second, laid ahead of the area's scroll over the room before the table, which
+            // is in view, is discarded and laid again at the new offset before it is drawn
+            // (review J should-fix 2)
+            if !still {
+                assert_eq!(passes(&laid), 2, "{case}: the pass laid ahead discarded");
+            }
             let mut lefts = Vec::new();
             for _ in 0..8 {
                 laid = lay(None);
@@ -3317,15 +3461,18 @@ fn from_right_to_left_a_table_after_room_in_its_scroll_area_stays_in_it() -> Tes
                 let root = laid.out.viewport_output.get(&egui::ViewportId::ROOT);
                 Ok(root.ok_or("no root viewport")?.repaint_delay)
             };
-            let case = format!("{setup:?}");
+            assert_eq!(passes(&laid), 1, "{case}: settled, none discarded");
             assert!(
                 laid.titles[1].left() < laid.view.left(),
                 "{case}: overflows"
             );
-            // its frame's right edge at the view's: the area's content margin lies beyond it
+            // its first column where a table that fits the same area stands: the area's content
+            // margin between its frame and the view's right edge, as at the left at the start;
+            // an indent, which stands before it only, does not move it
             let edge = fitting_edge_in(
                 &theme,
                 Setup {
+                    margin: setup.margin,
                     still,
                     ..Setup::default()
                 },
@@ -3346,6 +3493,11 @@ fn from_right_to_left_a_table_after_room_in_its_scroll_area_stays_in_it() -> Tes
                 lefts.push(left(&laid));
             }
             assert!(!delay(&laid)?.is_zero(), "{case}: settled at the start");
+            assert_eq!(
+                passes(&laid),
+                1,
+                "{case}: settled at the start, none discarded"
+            );
             assert!(
                 lefts.iter().all(|at| *at >= first - 1e-3),
                 "{case}: {lefts:?}, from {first}"
@@ -4901,6 +5053,71 @@ fn a_line_in_a_cell_keeps_its_length() -> TestResult {
         })
         .collect();
     assert_eq!(lines, vec![x], "the line in the cell");
+    Ok(())
+}
+
+/// Where the theme hides the grid (`list.grid_shown` `false`), egui_extras draws no line between
+/// two rows, so the shapes drawn just before and after a row are its neighbours' own: a line a
+/// cell draws at its row's bottom edge, where the next row's gap line would lie, keeps its length
+/// where the rows run across the view (review J minor 2).
+#[test]
+fn a_line_at_a_cell_s_edge_keeps_its_length_without_row_lines() -> TestResult {
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[widgets.list]\ngrid_shown = false\nrows_end_at_last_column = false\n",
+    );
+    let ctx = installed(&theme);
+    let mut drawn = None;
+    let mut out = None;
+    // the second row's top as the last pass laid it, where the line is drawn
+    let mut next_top = None;
+    for _ in 0..3 {
+        out = Some(pass(&ctx, idle(), |ui| {
+            let stroke = ui.visuals().widgets.noninteractive.bg_stroke;
+            Table::new(ui).show(|builder, look| {
+                builder
+                    .column(Column::exact(80.0))
+                    .column(Column::exact(80.0))
+                    .body(|mut body| {
+                        assert!(body.ui_mut().visuals().table.row_stroke.is_empty());
+                        let rows = look.body(&mut body);
+                        for index in 0..3 {
+                            body.row(look.row_height(), |row| {
+                                let laid = rows.row(row, false, |row| {
+                                    row.col(|ui| {
+                                        ui.label("cell");
+                                    });
+                                    row.col(|ui| {
+                                        let cell = ui.max_rect();
+                                        if let Some(y) = next_top.filter(|_| index == 0) {
+                                            ui.painter().hline(cell.x_range(), y, stroke);
+                                            drawn = Some((cell.x_range(), y));
+                                        }
+                                    });
+                                });
+                                if index == 1 {
+                                    next_top = Some(laid.rect.top());
+                                }
+                            });
+                        }
+                    });
+            });
+        }));
+    }
+    let (x, y) = drawn.ok_or("the line in the cell")?;
+    let lines: Vec<egui::Rangef> = flat(&out.ok_or("a pass")?.shapes)
+        .into_iter()
+        .filter_map(|shape| match shape {
+            egui::Shape::LineSegment { points, .. } if points[0].y == y && points[1].y == y => {
+                Some(egui::Rangef::new(
+                    points[0].x.min(points[1].x),
+                    points[0].x.max(points[1].x),
+                ))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(lines, vec![x], "the line at the cell's edge");
     Ok(())
 }
 

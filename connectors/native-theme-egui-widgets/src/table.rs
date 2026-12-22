@@ -382,20 +382,10 @@ fn show_themed<R>(
         table.corner_radius = to_corner_radius(egui::CornerRadius::ZERO, inner);
         // the header's last cell meets the frame's top right corner only where nothing lies
         // between them, as the vertical bar does where it takes room: where the header the last
-        // pass drew ended short of its table, neither the header's fill nor a section is
-        // rounded there
-        if header_before
-            .zip(table_before)
-            .is_some_and(|(header, table)| header.right() < table.right() - 0.5)
-        {
+        // pass drew ended short of its table, the header's fill is not rounded there (and a pass
+        // whose header ends otherwise is laid again)
+        if ends_short(header_before, table_before) {
             table.corner_radius.ne = 0;
-        }
-        // from right to left, where the columns stand at the right with room before them
-        if header_before
-            .zip(table_before)
-            .is_some_and(|(header, table)| header.left() > table.left() + 0.5)
-        {
-            table.corner_radius.nw = 0;
         }
         table.stripe_fill = Some(egui::Color32::TRANSPARENT);
         table.hovered_row_fill = Some(egui::Color32::TRANSPARENT);
@@ -505,12 +495,26 @@ fn show_themed<R>(
             inside.min.x += rest;
             cut = short;
         }
+        // from right to left, where the columns stand at the right with room before them, the
+        // header's fill is not rounded at the frame's top left corner, as this pass lays them and
+        // the leftmost title's section takes it ([`Look::finish_titles`])
+        let shifted = inside.left() > room.left();
+        if shifted {
+            ui.visuals_mut().table.corner_radius.nw = 0;
+        }
         // in a scroll area that scrolls across, how far left of its room the table is laid,
         // where it is
         let before_room = laid_at
             .filter(|_| across)
             .map(|(rest, _)| rest)
             .filter(|rest| *rest < 0.0);
+        // so laid ahead of the area's scroll where the room before the table is in view, the
+        // pass would draw over what stands there, at the offset before: it is discarded, and
+        // egui lays the next at the offset the area steps to before it paints (an `animated`
+        // area's second pass, the first of its frame; a pass a column grows in)
+        if before_room.is_some() && ui.clip_rect().left() < room.left() {
+            ctx.request_discard("a table laid ahead of its area's scroll");
+        }
         let look = Look {
             measure: ui.painter().clone(),
             own_font: egui::FontSelection::Default.resolve(ui.style()),
@@ -541,7 +545,7 @@ fn show_themed<R>(
             bar: Cell::new(0.0),
             column,
             rtl,
-            shifted: inside.left() > room.left(),
+            shifted,
             current: Cell::new(None),
             sizes: RefCell::new(Some(sizes)),
             laid: RefCell::new(None),
@@ -737,10 +741,10 @@ fn show_themed<R>(
             look.selected.get(),
             look.header.get(),
             table,
-            (first_over, before_room),
+            (first_over, before_room, sizing),
         )
     });
-    let (out, selected, header, table, (first_over, before_room)) = shown.inner;
+    let (out, selected, header, table, (first_over, before_room, sizing)) = shown.inner;
     let rect = shown.response.rect;
     // a table laid left of its room in a scroll area that scrolls across ends as far left of
     // where it rests, which shrinks the area's content, measured from its start: by as much as
@@ -751,10 +755,13 @@ fn show_themed<R>(
         ui.expand_to_include_x(rect.right() - by);
     }
     // from right to left a view starts at its right edge (kde-more.md K246): in the first pass
-    // at the columns' own widths the area is scrolled by as much as the frame's right edge
-    // stands past the view's, its clip, and that kept as asked, so that the next pass, which an
-    // `animated` area lays at the offset before, is laid as far further left
-    let past = rect.right() - ui.clip_rect().right();
+    // at the columns' own widths the area is scrolled by as much as the area's content ends past
+    // the view's right edge, its clip, the frame's right edge and the room the area keeps beyond
+    // it ([`content_end_room`]), mirrored as that room stands before the frame at the area's
+    // start; and that kept as asked, so that the next pass, which an `animated` area lays at the
+    // offset before, is laid as far further left
+    let end = content_end_room(ui).map_or(rect.right(), |room| rect.right() + room);
+    let past = end - ui.clip_rect().right();
     if let Some((over, seen)) = first_over {
         let asked = (past > 0.0).then_some(past);
         if let Some(by) = asked {
@@ -774,13 +781,31 @@ fn show_themed<R>(
     ctx.data_mut(|d| {
         d.insert_temp(id, rect);
         d.insert_temp(id.with("selected"), selected);
-        d.insert_temp(id.with("header"), header);
+        // none of a pass egui_extras measured its columns in, at widths not yet theirs, and
+        // drew nothing in
+        d.insert_temp(id.with("header"), header.filter(|_| !sizing));
         d.insert_temp(id.with("table"), table);
     });
     if selected != selected_before || header != header_before || Some(table) != table_before {
         ctx.request_repaint();
     }
+    // the header's fill was left square at the frame's top right corner as the last pass's header
+    // ended short of its table, before this pass's was laid: where this one reaches the corner,
+    // the last title's section, rounded there as this pass lays it ([`Look::finish_titles`]),
+    // would show that fill's corner past its arc, so the pass is laid again with this header
+    // known (a fill rounded under a square section shows nothing)
+    if !sizing && ends_short(header_before, table_before) && !ends_short(header, Some(table)) {
+        ctx.request_discard("a table's header ends otherwise at its top right corner");
+    }
     out
+}
+
+/// Whether the header `header` a pass drew ended short of the right edge of its table `table`,
+/// both where known.
+fn ends_short(header: Option<egui::Rect>, table: Option<egui::Rect>) -> bool {
+    header
+        .zip(table)
+        .is_some_and(|(header, table)| header.right() < table.right() - 0.5)
 }
 
 /// The passes after the one a scroll is asked in that an `animated` scroll area, egui's own
@@ -846,6 +871,26 @@ impl Scrolled {
 fn widen(clip: &mut egui::Rect, x: egui::Rangef) {
     clip.min.x = clip.min.x.min(x.min);
     clip.max.x = clip.max.x.max(x.max);
+}
+
+/// The room the nearest scroll area round `ui` keeps in its content right of what it holds: the
+/// right side of the frame egui lays the area's content in (its `content_margin`, and the frame's
+/// line and outer margin), the `Ui` right inside the area's own in `ui`'s stack; none where `ui`
+/// stands in no scroll area or no frame stands right inside it (egui-0.38.0
+/// `src/containers/scroll_area.rs`, `ScrollArea::show_viewport_dyn`, its `Frame::NONE
+/// .inner_margin(margin)`, and `Prepared::end`, whose `content_size` holds it).
+fn content_end_room(ui: &egui::Ui) -> Option<f32> {
+    let stack = ui.stack();
+    let mut inside: Option<&egui::UiStack> = None;
+    for frame in stack.iter() {
+        if frame.kind() == Some(egui::UiKind::ScrollArea) {
+            return inside
+                .filter(|inside| inside.kind() == Some(egui::UiKind::Frame))
+                .map(|inside| inside.frame().total_margin().right);
+        }
+        inside = Some(frame);
+    }
+    None
 }
 
 /// Scrolls the scroll area round `ui` that scrolls across by `by` further to the right, at once,
@@ -1357,8 +1402,12 @@ struct Pending {
     slot: egui::layers::ShapeIdx,
     /// The shape drawn just before the row's, and the next drawn after it: where the row has one,
     /// the line egui_extras draws in the gap above it, before it lays the row, and the one below
-    /// it, after (`TableBody::row`, `rows`, `heterogeneous_rows`; [`Look::finish_rows`]).
-    around: (Option<egui::layers::ShapeIdx>, egui::layers::ShapeIdx),
+    /// it, after (`TableBody::row`, `rows`, `heterogeneous_rows`; [`Look::finish_rows`]); none
+    /// where egui_extras draws no line between rows ([`Rows::row_lines`]).
+    around: (
+        Option<egui::layers::ShapeIdx>,
+        Option<egui::layers::ShapeIdx>,
+    ),
     rect: egui::Rect,
     query: ListQuery,
     striped: bool,
@@ -1983,6 +2032,7 @@ impl Look {
             .graphics_mut(|graphics| graphics.entry(layer).next_idx());
         Rows {
             start,
+            row_lines: !ui.visuals().table.row_stroke.is_empty(),
             look: self,
             painter: ui.painter().clone(),
             disabled: !ui.is_enabled(),
@@ -2022,7 +2072,7 @@ impl Look {
             // clipped cell taller than the row lays further down
             let top = row.rect.top();
             let (above, below) = row.around;
-            let lines = [above.map(|at| (at, true)), Some((below, false))];
+            let lines = [above.map(|at| (at, true)), below.map(|at| (at, false))];
             painter.ctx().graphics_mut(|graphics| {
                 let list = graphics.entry(layer);
                 list.mutate_shape(row.slot, |drawn| widen(&mut drawn.clip_rect, view));
@@ -2147,6 +2197,9 @@ pub struct Rows<'l> {
     no_cell: egui::Response,
     /// The first shape drawn in the body: the line under the header lies before it.
     start: egui::layers::ShapeIdx,
+    /// Whether egui_extras draws a line in the gap between two rows: not where the body's
+    /// `TableStyle::row_stroke` is empty (`StripLayout::add_row_line`).
+    row_lines: bool,
 }
 
 impl Rows<'_> {
@@ -2216,11 +2269,12 @@ impl Rows<'_> {
         add: impl FnOnce(&mut TableRow<'_, '_>),
     ) -> egui::Response {
         let slot = self.painter.add(egui::Shape::Noop);
-        // drawn in the body, not under the header
+        // drawn in the body, not under the header; none where no line is drawn between rows,
+        // where the shape before is the row before's own
         let above = slot
             .0
             .checked_sub(1)
-            .filter(|&at| at >= self.start.0)
+            .filter(|&at| self.row_lines && at >= self.start.0)
             .map(egui::layers::ShapeIdx);
         // the odd rows: the second, the fourth and so on
         let striped = self.look.striped && row.index() & 1 == 1;
@@ -2273,7 +2327,9 @@ impl Rows<'_> {
                 state = state.union(WidgetState::UNFOCUSED_VIEW);
             }
         }
-        let below = ctx.graphics_mut(|graphics| graphics.entry(layer).next_idx());
+        let below = self
+            .row_lines
+            .then(|| ctx.graphics_mut(|graphics| graphics.entry(layer).next_idx()));
         self.look.pending.borrow_mut().push(Pending {
             slot,
             around: (above, below),
