@@ -481,7 +481,11 @@ let controls: Column<'_, Message> = column![
   state, and an SVG icon (`Button::icon`, `Button::icon_only`) at the
   theme's icon size in the icon colour the theme states for each state, or
   in the label's (`Icon::in_text_color`), or in its own colours
-  (`Icon::in_own_colors`). It needs a renderer that draws SVGs and images,
+  (`Icon::in_own_colors`), turned to its grey where the state's icon style
+  states `Grayscale` and lightened where it states `Lightened` (an own-colour
+  icon through `icons::lightened_icon`, the label's colour through
+  `icons::lightened`, a stated colour as it is: kde-breeze's hovered and
+  pressed tool button, K268). It needs a renderer that draws SVGs and images,
   which the `widgets` feature makes iced's own do. A button of
   `button.body` draws its frame inside the body's margin at rest, its box
   that much larger, as Breeze draws its frame 1 inside the box Qt sizes (K262: a
@@ -858,7 +862,7 @@ leaking each distinct family once and reusing it.
 
 | Feature | Default | Enables |
 |---|---|---|
-| `widgets` | yes | `styles`, padding/size helpers, the `widgets` module and helper widgets (`switch`, `radio`, `focus_ring`, `tab_indicator`, `tab_flares`, `pick_list_handle`); implies `svg-rasterize`, which draws an icon in its own colours and turns it to its grey |
+| `widgets` | yes | `styles`, padding/size helpers, the `widgets` module and helper widgets (`switch`, `radio`, `focus_ring`, `tab_indicator`, `tab_flares`, `pick_list_handle`); implies `svg-rasterize`, which draws an icon in its own colours and turns it to its grey or lightens it |
 | `spinner` | yes | `Spinner` widget (implies `widgets`) |
 | `iced_aw` | no | `styles::aw` for `iced_aw` widgets (implies `widgets`) |
 | `material-icons`, `lucide-icons` | yes | Bundled Material Symbols and Lucide icon sets |

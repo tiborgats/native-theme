@@ -501,6 +501,109 @@ fn a_disabled_buttons_icon_is_its_grey_at_half() -> TestResult {
     Ok(())
 }
 
+/// K268: under the pointer and pressed, kde-breeze's tool button draws an
+/// icon of one colour lightened, in the colour the theme states: #232629 at
+/// rest, #595d61 hovered and pressed in light; #fcfcfc and #fdfdfd in dark.
+/// The stated colour is drawn as it is, not lightened again.
+#[test]
+fn a_hovered_tool_buttons_icon_of_one_colour_is_lightened() -> TestResult {
+    let handle = svg::Handle::from_memory(SQUARE.as_bytes());
+    for (ctx, rest, lit) in [
+        (
+            ThemeContext::light(),
+            [0x23, 0x26, 0x29],
+            [0x59, 0x5d, 0x61],
+        ),
+        (ThemeContext::dark(), [0xfc; 3], [0xfd; 3]),
+    ] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+        for (status, want) in [
+            (Status::Active, rest),
+            (Status::Hovered, lit),
+            (Status::Pressed, lit),
+        ] {
+            let button: Ours =
+                Button::icon_only(&r, ButtonKind::Toolbar, Icon::in_text_color(handle.clone()))?
+                    .on_press_maybe(Some(()))
+                    .id(ID);
+            let mut window = Window::new(framed(button), SIZE)?;
+            let _ = into_status(&mut window, status);
+            let shot = window.shot(1.0);
+            assert_eq!(middle(&window, &shot), Some(want), "{status:?}");
+        }
+    }
+    Ok(())
+}
+
+/// K268: an icon in its own colours on kde-breeze's hovered or pressed tool
+/// button is drawn lightened, each channel as `icons::lightened` maps it
+/// (#d42235 to `lightened`'s), as an SVG and as its pixels where the
+/// window's scale is stated; at rest in its own colours.
+#[test]
+fn a_hovered_tool_buttons_own_colours_are_lightened() -> TestResult {
+    let red = native_theme::Color::from_srgb8(0xd4, 0x22, 0x35, 0xff);
+    let [lr, lg, lb, _] = native_theme::icons::lightened(red).to_srgb8();
+    let handle = svg::Handle::from_memory(SQUARE.replace("#ff0000", "#d42235").into_bytes());
+    let r = kde();
+    for scale in [None, Some(1.0)] {
+        for (status, want) in [
+            (Status::Active, [0xd4, 0x22, 0x35]),
+            (Status::Hovered, [lr, lg, lb]),
+            (Status::Pressed, [lr, lg, lb]),
+        ] {
+            let button: Ours =
+                Button::icon_only(&r, ButtonKind::Toolbar, Icon::in_own_colors(handle.clone()))?
+                    .on_press_maybe(Some(()))
+                    .id(ID);
+            let mut window = Window::new(framed(button), SIZE)?;
+            let _ = into_status(&mut window, status);
+            let shot = crate::scale::with_scale(scale, || window.shot(1.0));
+            let got = middle(&window, &shot);
+            assert!(
+                got.is_some_and(|got| got.iter().zip(want).all(|(a, b)| a.abs_diff(b) <= 1)),
+                "{scale:?} {status:?}: {got:02x?}, not {want:02x?}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Where a patch states `Lightened` beside a red, an icon of one colour is
+/// drawn in the red as it is, not lightened again; beside no colour, in the
+/// label's colour lightened.
+#[test]
+fn a_stated_lightening_keeps_the_stated_colour_and_lightens_the_labels() -> TestResult {
+    let red = native_theme::Color::from_srgb8(0xd4, 0x22, 0x35, 0xff);
+    let label = native_theme::Color::from_srgb8(0x22, 0x35, 0xd4, 0xff);
+    let lit = IconPatch::new()
+        .rendering_mode(IconRenderingMode::Lightened)
+        .opacity(1.0);
+    let handle = svg::Handle::from_memory(SQUARE.as_bytes());
+    for (icon, want) in [
+        (lit.clone().color(red), red),
+        (lit, native_theme::icons::lightened(label)),
+    ] {
+        let patch = ThemePatch::new().button(
+            ButtonRule::new()
+                .icon(icon)
+                .label(TextPatch::new().color(label)),
+        );
+        let r = native_theme::Theme::preset(Preset::Adwaita)
+            .with_patch(patch)
+            .resolve(&ThemeContext::light());
+        let button: Ours =
+            Button::icon_only(&r, ButtonKind::Plain, Icon::in_text_color(handle.clone()))?
+                .on_press_maybe(Some(()))
+                .id(ID);
+        let mut window = Window::new(framed(button), SIZE)?;
+        let _ = into_status(&mut window, Status::Active);
+        let shot = window.shot(1.0);
+        let [r, g, b, _] = want.to_srgb8();
+        assert_eq!(middle(&window, &shot), Some([r, g, b]), "{want:?}");
+    }
+    Ok(())
+}
+
 /// Where a patch states `Grayscale` beside a red, at no opacity, an icon of
 /// one colour is drawn in the red's grey, not in the red; beside no colour,
 /// in the label's grey.

@@ -582,7 +582,10 @@ impl Icon {
     /// the theme states one, else the label's in that state, at the state's
     /// opacity, in that colour's grey where the theme states
     /// `IconRenderingMode::Grayscale` for the state, as KDE does for a
-    /// disabled icon. iced's `Svg::color` paints every visible pixel in it.
+    /// disabled icon; where it states `IconRenderingMode::Lightened`, in the
+    /// stated colour as it is, else in the label's lightened
+    /// (`icons::lightened`), as KDE does for a hovered or pressed tool
+    /// button's icon. iced's `Svg::color` paints every visible pixel in it.
     #[must_use]
     pub fn in_text_color(handle: svg::Handle) -> Self {
         Self {
@@ -593,7 +596,9 @@ impl Icon {
 
     /// An icon that keeps its own colours, at the state's opacity, each
     /// turned to its grey where the theme states
-    /// `IconRenderingMode::Grayscale` for the state.
+    /// `IconRenderingMode::Grayscale` for the state, each lightened
+    /// (`icons::lightened_icon`) where it states
+    /// `IconRenderingMode::Lightened`.
     #[must_use]
     pub fn in_own_colors(handle: svg::Handle) -> Self {
         Self {

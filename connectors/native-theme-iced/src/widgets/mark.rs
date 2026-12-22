@@ -17,7 +17,7 @@ use native_theme::{
     IconRenderingMode, IconStated, IconStyle, MarkShape, ResolvedTheme, WidgetState, icons,
 };
 
-use super::gray::{gray_handle, own_pixels};
+use super::gray::{Tone, gray_handle, lightened_handle, own_pixels};
 use crate::fade::{Fades, FlagRuns, looks, mix_colors};
 use crate::opacity::ink;
 use crate::{Mapped, Unmapped, to_color};
@@ -284,7 +284,9 @@ fn on_pixels(centre: Point, side: f32, scale: f32) -> Rectangle {
 /// What a mark or an icon is painted in: its style's colour where stated,
 /// else the text colour handed down, or an icon's own colours; its style's
 /// opacity where stated; all of it in its grey where the style states
-/// `IconRenderingMode::Grayscale`, as KDE's disabled icons are.
+/// `IconRenderingMode::Grayscale`, as KDE's disabled icons are, and
+/// lightened where it states `IconRenderingMode::Lightened`, as KDE's
+/// hovered and pressed tool buttons' icons are, a stated colour as it is.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct MarkPaint {
     /// The stated colour, its grey already where `gray`.
@@ -292,13 +294,18 @@ pub(crate) struct MarkPaint {
     pub(crate) opacity: Option<f32>,
     /// Whether any other colour it is drawn in turns to its grey.
     pub(crate) gray: bool,
+    /// Whether any colour but a stated one is lightened
+    /// (`icons::lightened`, `icons::lightened_icon`).
+    pub(crate) lightened: bool,
 }
 
 impl MarkPaint {
-    /// `style`'s colour, opacity and grey where it states them.
+    /// `style`'s colour, opacity, grey and lightening where it states them.
     pub(crate) fn of(style: &IconStyle) -> Self {
-        let gray = style.stated.contains(IconStated::RENDERING_MODE)
-            && style.rendering_mode == IconRenderingMode::Grayscale;
+        let mode = |mode: IconRenderingMode| {
+            style.stated.contains(IconStated::RENDERING_MODE) && style.rendering_mode == mode
+        };
+        let gray = mode(IconRenderingMode::Grayscale);
         Self {
             color: style
                 .stated
@@ -309,13 +316,37 @@ impl MarkPaint {
                 .contains(IconStated::OPACITY)
                 .then_some(style.opacity),
             gray,
+            lightened: mode(IconRenderingMode::Lightened),
         }
     }
 
     /// The colour to draw in now: the stated one at the opacity drawn at
-    /// now, else `text`, which has that opacity already.
+    /// now, else `text`, which has that opacity already, in its grey or
+    /// lightened as the paint says.
     pub(crate) fn over(self, text: Color) -> Color {
-        self.color.map_or_else(|| grayed(text, self.gray), ink)
+        self.color.map_or_else(|| self.toned(text), ink)
+    }
+
+    /// `color` in its grey where `gray`, lightened where `lightened`.
+    fn toned(self, color: Color) -> Color {
+        if self.lightened {
+            to_color(icons::lightened(native_theme::Color::new(
+                color.r, color.g, color.b, color.a,
+            )))
+        } else {
+            grayed(color, self.gray)
+        }
+    }
+
+    /// How an icon in its own colours is drawn in this paint.
+    fn tone(self) -> Tone {
+        if self.gray {
+            Tone::Gray
+        } else if self.lightened {
+            Tone::Lightened
+        } else {
+            Tone::Own
+        }
     }
 
     /// `icon` in `text`'s place in this paint, or in its own colours where
@@ -344,7 +375,7 @@ impl MarkPaint {
             && let Some(scale) = crate::scale::stated()
         {
             let side = (bounds.width.max(bounds.height) * scale).round();
-            if let Some(handle) = own_pixels(icon, side, self.gray) {
+            if let Some(handle) = own_pixels(icon, side, self.tone()) {
                 let image = image::Image::new(handle)
                     .filter_method(image::FilterMethod::Nearest)
                     .snap(true);
@@ -374,14 +405,15 @@ impl MarkPaint {
                     .opacity(opacity * color.a.clamp(0.0, 1.0))
             }
             None => {
-                let icon = if self.gray {
-                    let side = bounds.width.max(bounds.height) * crate::scale::current();
-                    match gray_handle(icon, side.ceil() as u32) {
-                        Some(gray) => gray,
-                        None => return,
-                    }
-                } else {
-                    icon.clone()
+                let side = bounds.width.max(bounds.height) * crate::scale::current();
+                let side = side.ceil() as u32;
+                let toned = match self.tone() {
+                    Tone::Own => Some(icon.clone()),
+                    Tone::Gray => gray_handle(icon, side),
+                    Tone::Lightened => lightened_handle(icon, side),
+                };
+                let Some(icon) = toned else {
+                    return;
                 };
                 let own = Svg::new(icon);
                 let opacity = self.opacity.unwrap_or(own.opacity);
@@ -420,7 +452,7 @@ pub(crate) fn faded_paint(
     };
     let colors = looks(&fades.states(runs, state, IconStated::COLOR), |x| {
         let paint = paint(x);
-        Some((paint.color).unwrap_or_else(|| grayed(handed, paint.gray)))
+        Some((paint.color).unwrap_or_else(|| paint.toned(handed)))
     });
     let opacity: Option<f32> = fades
         .states(runs, state, IconStated::OPACITY)
@@ -431,6 +463,7 @@ pub(crate) fn faded_paint(
         color: mix_colors(&colors),
         opacity: opacity.or(now.opacity),
         gray: now.gray,
+        lightened: now.lightened,
     }
 }
 
