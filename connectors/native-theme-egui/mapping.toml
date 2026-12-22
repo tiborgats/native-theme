@@ -2009,6 +2009,30 @@ sinks   = [
   { path = "visuals.widgets.open.bg_stroke.color", scope = "button", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
 ]
 
+["button.body(NONE).margin.bottom"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the room below a push button's frame inside its box (kde-more.md K180, K261, K262)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: button::Button (box_margin) round egui's Button, the dialog's footer padding and button gap reaching the boxes; egui's Button has no margin"
+
+["button.body(NONE).margin.left"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the room left of a push button's frame inside its box (kde-more.md K180, K261, K262)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: button::Button (box_margin) round egui's Button, the dialog's footer padding and button gap reaching the boxes; egui's Button has no margin"
+
+["button.body(NONE).margin.right"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the room right of a push button's frame inside its box (kde-more.md K180, K261, K262)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: button::Button (box_margin) round egui's Button, the dialog's footer padding and button gap reaching the boxes; egui's Button has no margin"
+
+["button.body(NONE).margin.top"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the room above a push button's frame inside its box (kde-more.md K180, K261, K262)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: button::Button (box_margin) round egui's Button, the dialog's footer padding and button gap reaching the boxes; egui's Button has no margin"
+
 ["button.body(NONE).min_size[0]"]
 leaf    = "button.min_width"
 verdict   = "derived"

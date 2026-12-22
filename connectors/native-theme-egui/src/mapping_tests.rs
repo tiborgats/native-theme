@@ -103,10 +103,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 354, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 358, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1006,
+        1010,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -429,7 +429,7 @@ fn verdict_totals_match_the_specification() {
     let expected = [
         [20, 3, 51, 19],
         [8, 73, 47, 61],
-        [17, 136, 46, 76],
+        [17, 136, 46, 80],
         [3, 79, 47, 40],
         [5, 20, 27, 64],
         [0, 84, 39, 41],
@@ -444,7 +444,7 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(199));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(203));
     assert_eq!(tags.get("egui-limited").copied(), Some(100));
     assert_eq!(
         tags.get("source-void").copied(),
@@ -1824,6 +1824,11 @@ const MODEL_ONLY: &[&str] = &[
     "combo_box.field(NONE).margin.left",
     "combo_box.field(NONE).margin.right",
     "combo_box.field(NONE).margin.top",
+    // a push button's margin round its frame, inside its box (kde-more.md K180, K261, K262)
+    "button.body(NONE).margin.bottom",
+    "button.body(NONE).margin.left",
+    "button.body(NONE).margin.right",
+    "button.body(NONE).margin.top",
     // a tool button's margin round its box (kde-more.md K149)
     "toolbar.button(NONE).margin.bottom",
     "toolbar.button(NONE).margin.left",

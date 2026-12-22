@@ -195,15 +195,18 @@ fn measuring_again_keeps_the_focus_and_the_keys() -> TestResult {
 }
 
 /// Where the window has no room for the buttons beside each other they stand in a row each, every
-/// label whole in the window, at the footer's end, the buttons' gap between the rows, and both
-/// answer; with room they share a row again.
+/// label whole in the window, at the footer's end, the buttons' gap between the rows' boxes, each
+/// frame inside its box by `button.body`'s margin (K261), and both answer; with room they share a
+/// row again.
 #[test]
 fn buttons_without_room_stand_in_a_row_each() -> TestResult {
     use crate::dialog::Choice;
-    use native_theme_egui::native_theme::Direction;
+    use native_theme_egui::native_theme::{Direction, WidgetState};
     const NAMES: [&str; 2] = ["Keep every change", "Throw them all away"];
     let theme = NtTheme::preset(Preset::KdeBreeze);
-    let gap = light(&theme).dialog.button_gap;
+    let r = light(&theme);
+    let margin = r.button.body(WidgetState::NONE).margin;
+    let gap = r.dialog.button_gap + margin.bottom + margin.top;
     for direction in [Direction::Ltr, Direction::Rtl] {
         let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
         let (time, answer) = (Cell::new(0.0), Cell::new(None));

@@ -4546,6 +4546,9 @@ fn the_status_bar_is_one_line_and_its_padding_tall() -> Result<(), String> {
         _ => native_theme_egui::stroke_width_of(&r.status_bar.bar),
     }
     .ok_or("kde-breeze states no status_bar.bar stroke width")?;
+    // The toggle's frame stands inside its box by the flat button's margin (K180, K262).
+    let margin = r.button.body(native_theme::ButtonQuery::flat()).margin;
+    let toggle = toggle + margin.top + margin.bottom;
     let content = line.max(toggle);
     let expected = rule + top + content + bottom;
     assert!(

@@ -67,6 +67,10 @@ pub enum ButtonKind {
 /// unless one of them grows (`egui::AtomExt::atom_grow`); egui has them in the middle of a row's
 /// button only.
 ///
+/// A push button's frame stands inside `button.body(NONE).margin` of its variant where the theme
+/// states it, the box it takes in its `Ui` that much larger (kde-more.md K180, K262: Breeze's
+/// frame 1 inside a box 84 wide at least); the response is the frame's.
+///
 /// A button that shows a text is at least `button.body(NONE).min_size[0]` of its variant wide;
 /// one that shows an icon alone, and a tool button, has no least width from the theme
 /// (Breeze 6.8.4 `Style::pushButtonSizeFromContents`). Where the theme states
@@ -407,12 +411,10 @@ impl egui::Widget for Button<'_> {
             .ok()
             .flatten()
             .is_some();
-        // a tool button's margin round its box; one the theme states in a form egui cannot lay
-        // out is none, egui's own, and `crate::fills_unmapped` notes it (`Look::noted`)
-        let margin = match kind {
-            ButtonKind::Tool => tool_margin(r).unwrap_or(egui::Margin::ZERO),
-            _ => egui::Margin::ZERO,
-        };
+        // the margin round the button's frame, inside its box; one the theme states in a form
+        // egui cannot lay out is none, egui's own, and `crate::fills_unmapped` notes it
+        // (`Look::noted`)
+        let margin = box_margin(r, kind).unwrap_or(egui::Margin::ZERO);
         let row = ui.spacing().interact_size.y;
         let response = in_margin(ui, margin, |ui| {
             scope::open_selected(ui, role, on, enabled, |ui| {
@@ -571,7 +573,10 @@ fn tool_row(row: f32, margin: egui::Margin) -> f32 {
 
 /// `add` laid out inside `margin`: the room round it is the widget's own, as Qt counts a tool
 /// button's margin in its size (Breeze 6.8.4 `Style::toolButtonSizeFromContents`); without one,
-/// `add` alone.
+/// `add` alone. In a layout that wraps, the box is placed by its size in the pass before, so a
+/// row wraps before a box that does not fit as before egui's own widgets: egui lays a `Frame`
+/// where the cursor stands, its size not asked; the first pass, which knows no size yet, is
+/// discarded.
 pub(crate) fn in_margin<R>(
     ui: &mut egui::Ui,
     margin: egui::Margin,
@@ -580,11 +585,34 @@ pub(crate) fn in_margin<R>(
     if margin == egui::Margin::ZERO {
         return add(ui);
     }
-    // laid out as a frame, but nothing painted for it
+    if !ui.layout().main_wrap() {
+        return framed(ui, margin, add).0;
+    }
+    let key = ui.next_auto_id().with("native-theme-margin-box");
+    let before = ui.ctx().data(|d| d.get_temp::<egui::Vec2>(key));
+    let (inner, size) = match before {
+        Some(size) => ui.allocate_ui(size, |ui| framed(ui, margin, add)).inner,
+        None => framed(ui, margin, add),
+    };
+    if before != Some(size) {
+        ui.ctx().data_mut(|d| d.insert_temp(key, size));
+        ui.ctx()
+            .request_discard("a box in its margin is placed in a wrapping row by its size");
+    }
+    inner
+}
+
+/// `add` laid out inside `margin`, as a frame of which nothing is painted, and the size of the
+/// box it takes, the margin with it.
+fn framed<R>(
+    ui: &mut egui::Ui,
+    margin: egui::Margin,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> (R, egui::Vec2) {
     let mut room = egui::Frame::NONE.outer_margin(margin).begin(ui);
     let inner = add(&mut room.content_ui);
-    let _ = room.allocate_space(ui);
-    inner
+    let taken = room.allocate_space(ui);
+    (inner, taken.rect.size())
 }
 
 /// A tool button's margin, `toolbar.button(NONE).margin`: each side where the theme states it
@@ -601,6 +629,40 @@ pub(crate) fn tool_margin(r: &NtResolvedTheme) -> Result<egui::Margin, &'static 
             left: "toolbar.button(NONE).margin.left",
         },
     )
+}
+
+/// The margin round a button of `kind`'s frame, inside its box: a tool button's [`tool_margin`],
+/// a push button's its kind's resting `button.body` margin (kde-more.md K180, K261, K262:
+/// Breeze's frame 1 inside the box Qt lays, a dialog's footer padding and gap counted from the
+/// boxes), each side where the theme states it, none where it does not, as egui's button has
+/// none; `Err(home)` at the first side stated as no length egui's whole-point margin holds.
+pub(crate) fn box_margin(
+    r: &NtResolvedTheme,
+    kind: ButtonKind,
+) -> Result<egui::Margin, &'static str> {
+    let homes = match kind {
+        ButtonKind::Tool => return tool_margin(r),
+        ButtonKind::Push | ButtonKind::Default => Homes {
+            top: "button.body(NONE).margin.top",
+            right: "button.body(NONE).margin.right",
+            bottom: "button.body(NONE).margin.bottom",
+            left: "button.body(NONE).margin.left",
+        },
+        ButtonKind::Primary => Homes {
+            top: "button.body(NONE; variant=Primary).margin.top",
+            right: "button.body(NONE; variant=Primary).margin.right",
+            bottom: "button.body(NONE; variant=Primary).margin.bottom",
+            left: "button.body(NONE; variant=Primary).margin.left",
+        },
+        ButtonKind::Flat => Homes {
+            top: "button.body(NONE; variant=Flat).margin.top",
+            right: "button.body(NONE; variant=Flat).margin.right",
+            bottom: "button.body(NONE; variant=Flat).margin.bottom",
+            left: "button.body(NONE; variant=Flat).margin.left",
+        },
+    };
+    let (rest, _, _) = Look::parts(r, kind, WidgetState::NONE, WidgetState::NONE);
+    margin_of(&rest, homes)
 }
 
 /// The homes of a part's four margin sides.
@@ -881,8 +943,15 @@ impl Look {
                 let _ = Self::of(r, kind, state, unmapped);
             }
         }
-        if let Err(home) = tool_margin(r) {
-            unmapped.push(Note::unmapped(home));
+        for kind in [
+            ButtonKind::Push,
+            ButtonKind::Primary,
+            ButtonKind::Flat,
+            ButtonKind::Tool,
+        ] {
+            if let Err(home) = box_margin(r, kind) {
+                unmapped.push(Note::unmapped(home));
+            }
         }
         if let Err(home) = label_spaces(r) {
             unmapped.push(Note::unmapped(home));

@@ -196,7 +196,7 @@ fn close_to(a: f32, b: f32) -> bool {
 
 /// K135, K136, K142: the header's padding is 8, 8, 9, 8 and the footer's 8 from the panel's outer
 /// edge (K255), the body's 8 inside the line, with the footer's alone between the body and the
-/// buttons; the
+/// buttons' boxes, each frame 1 inside its box (K261); the
 /// title's line is 25 (K173); the panel is centred, to the half point an odd height leaves on
 /// whole points, as wide as its widest area, in a 1 px line.
 #[test]
@@ -230,15 +230,15 @@ fn the_three_areas_have_their_own_paddings() -> TestResult {
         close_to(body.left(), panel.left() + 9.0),
         "{body:?} {panel:?}"
     );
-    assert!(close_to(yes.top(), body.bottom() + 8.0), "{yes:?} {body:?}");
+    assert!(close_to(yes.top(), body.bottom() + 9.0), "{yes:?} {body:?}");
     assert!(
-        close_to(panel.bottom(), yes.bottom() + 8.0),
+        close_to(panel.bottom(), yes.bottom() + 9.0),
         "{yes:?} {panel:?}"
     );
-    // K66: OK left of Cancel at the right end, 6 between them
-    assert!(close_to(no.left(), yes.right() + 6.0), "{yes:?} {no:?}");
+    // K66: OK left of Cancel at the right end, 6 between their boxes, 8 between their frames
+    assert!(close_to(no.left(), yes.right() + 8.0), "{yes:?} {no:?}");
     assert!(
-        close_to(no.right(), panel.right() - 8.0),
+        close_to(no.right(), panel.right() - 9.0),
         "{no:?} {panel:?}"
     );
     Ok(())
@@ -314,9 +314,11 @@ fn the_header_is_kirigamis_with_and_without_its_close_button() -> TestResult {
 }
 
 /// K255: Kirigami's footer counts its padding from the panel's outer edge too, the panel's 1 px
-/// line inside it: kde-breeze's buttons stand 8 above the outer bottom and 8 in from the outer
-/// trailing edge, the footer their height and 8 above and below them, left to right and right to
-/// left; a dialog whose button row is its widest area is the row and 8 a side wide.
+/// line inside it, and reaches the buttons' boxes, each frame 1 inside its box (`button.body`'s
+/// margin, K261): kde-breeze's buttons' frames stand 9 above the outer bottom and 9 in from the
+/// outer trailing edge, 8 apart (the gap 6 between the boxes), the footer their boxes' height and
+/// 8 above and below them, left to right and right to left; a dialog whose button row is its
+/// widest area is the row's boxes and 8 a side wide.
 #[test]
 fn the_footer_counts_from_the_outer_edge() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
@@ -347,17 +349,19 @@ fn the_footer_counts_from_the_outer_edge() -> TestResult {
                 wrong.push(format!("{direction:?}: {what} {got}, want {want}"));
             }
         };
-        check("the buttons from the trailing edge", trailing, 8.0);
-        check("the buttons from the leading edge", leading, 8.0);
+        check("the frames from the trailing edge", trailing, 9.0);
+        check("the frames from the leading edge", leading, 9.0);
         check(
-            "the buttons from the bottom",
+            "the frames from the bottom",
             panel.bottom() - row.bottom(),
-            8.0,
+            9.0,
         );
+        let apart = yes.left().max(no.left()) - yes.right().min(no.right());
+        check("the frames apart", apart, 8.0);
         check(
             "the footer",
             panel.bottom() - body.bottom(),
-            8.0 + row.height() + 8.0,
+            9.0 + row.height() + 9.0,
         );
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
@@ -366,8 +370,9 @@ fn the_footer_counts_from_the_outer_edge() -> TestResult {
 
 /// Where the theme says the header's and the footer's paddings do not count from the panel's
 /// outer edge (`dialog.header_footer_from_outer_edge` `Some(false)`; unstated likewise), they
-/// count from the line's inner edge: under kde-breeze so patched the title and the buttons stand
-/// 8 inside the 1 px line, 9 from the outer edge, and the close button's box 9 below the outer top.
+/// count from the line's inner edge: under kde-breeze so patched the title and the buttons' boxes
+/// stand 8 inside the 1 px line, 9 from the outer edge, the buttons' frames 10, and the close
+/// button's box 9 below the outer top.
 #[test]
 fn paddings_from_the_lines_inner_edge_where_the_theme_says_so() -> TestResult {
     let theme = patched_theme(
@@ -390,8 +395,8 @@ fn paddings_from_the_lines_inner_edge_where_the_theme_says_so() -> TestResult {
         close_to(close.right(), panel.right() - 9.0 - 1.0),
         "{close:?}"
     );
-    assert!(close_to(no.right(), panel.right() - 9.0), "{no:?}");
-    assert!(close_to(panel.bottom(), no.bottom() + 9.0), "{no:?}");
+    assert!(close_to(no.right(), panel.right() - 10.0), "{no:?}");
+    assert!(close_to(panel.bottom(), no.bottom() + 10.0), "{no:?}");
     Ok(())
 }
 
@@ -491,7 +496,8 @@ fn a_tall_body_scrolls_between_two_lines() -> TestResult {
         }
         if let [under, over] = drawn.as_slice() {
             let yes = shown.button("Yes")?;
-            assert!(close_to(over.top(), yes.top() - 8.0), "{over:?} {yes:?}");
+            // the footer's padding to the button's box, its frame 1 inside (K261)
+            assert!(close_to(over.top(), yes.top() - 9.0), "{over:?} {yes:?}");
             let title = shown.text("Title").ok_or("no title")?;
             let close = shown.button("Close")?;
             // the header's last row: 8 + 34 + 9 = 51 from the panel's outer top (K255)
@@ -802,9 +808,10 @@ fn the_buttons_mirror_right_to_left() -> TestResult {
     let shown = stage.settled();
     let panel = shown.place()?;
     let [yes, no] = [shown.button("Yes")?, shown.button("No")?];
-    // the footer's padding from the panel's outer edge (K255)
-    assert!(close_to(no.left(), panel.left() + 8.0), "{no:?} {panel:?}");
-    assert!(close_to(yes.left(), no.right() + 6.0), "{yes:?} {no:?}");
+    // the footer's padding from the panel's outer edge (K255) and the gap reach the buttons'
+    // boxes, each frame 1 inside its box (K261)
+    assert!(close_to(no.left(), panel.left() + 9.0), "{no:?} {panel:?}");
+    assert!(close_to(yes.left(), no.right() + 8.0), "{yes:?} {no:?}");
     let title = shown.text("Title").ok_or("no title")?;
     // the header's padding from the panel's outer edge (K255); the close button's frame 1 in
     // from its box (K149)

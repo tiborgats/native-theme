@@ -308,6 +308,59 @@ fn tool_buttons_keep_their_margin() -> TestResult {
     Ok(())
 }
 
+/// Push buttons keep `button.body(NONE).margin` round their frames, every kind of them
+/// (kde-more.md K180, K261, K262: Breeze's box is 1 a side larger than the frame it draws): in a
+/// row with no gap between items the first frame stands 1 in from the row's edge, the next 2 from
+/// it, and the row is as tall as a frame and 2; a short label's box is 84 wide, its frame 82, at
+/// 7, 10 and 14 pt, with an icon too.
+#[test]
+fn push_buttons_keep_their_margin_round_their_frames() -> TestResult {
+    let sized = egui::load::SizedTexture::new(egui::TextureId::User(3), [16.0, 16.0]);
+    let icon = || egui::Image::from_texture(sized).alt_text("Open");
+    for points in [7.0, 10.0, 14.0] {
+        let theme = rows::breeze(points);
+        let r = light(&theme);
+        let m = r.button.body(S::NONE).margin;
+        assert_eq!(
+            (m.top, m.right, m.bottom, m.left),
+            (1.0, 1.0, 1.0, 1.0),
+            "{points} pt: kde-breeze's button margin (K261)"
+        );
+        let ctx = installed(&theme);
+        for kind in [
+            ButtonKind::Push,
+            ButtonKind::Default,
+            ButtonKind::Primary,
+            ButtonKind::Flat,
+        ] {
+            for pictured in [false, true] {
+                let button = || match pictured {
+                    true => Button::new((icon(), "OK")).kind(kind),
+                    false => Button::new("OK").kind(kind),
+                };
+                let mut got = None;
+                for _ in 0..2 {
+                    let _ = pass(&ctx, idle(), |ui| {
+                        let row = ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 0.0;
+                            [ui.add(button()), ui.add(button())]
+                        });
+                        got = Some((ui.min_rect().left(), row.response.rect, row.inner));
+                    });
+                }
+                let at = format!("{points} pt, {kind:?}, icon {pictured}");
+                let (left, row, [first, second]) = got.ok_or("no pass")?;
+                let frame = first.rect;
+                assert_eq!(frame.left() - left, 1.0, "{at}: {frame:?}");
+                assert_eq!(second.rect.left() - frame.right(), 2.0, "{at}");
+                assert_eq!(row.height(), frame.height() + 2.0, "{at}: {row:?}");
+                assert_eq!((frame.width(), row.width()), (82.0, 2.0 * 84.0), "{at}");
+            }
+        }
+    }
+    Ok(())
+}
+
 /// An application's own `egui::Button` in `button::in_tool_margin` stands in a tool bar (a
 /// `Role::Toolbar` scope's row, as the showcase's) as the crate's tool button does: as tall, in
 /// the same margin, the two with their margins as tall as the row makes a button. The row makes

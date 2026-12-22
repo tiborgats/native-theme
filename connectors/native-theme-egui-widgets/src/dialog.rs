@@ -1182,9 +1182,13 @@ pub fn buttons(
                 Some(default) if default == this => ButtonKind::Default,
                 _ => ButtonKind::Push,
             };
-            let shown = ui.add(button.kind(kind));
+            // the box the frame stands in, its margin round it, which the footer's padding and
+            // the gap reach (K261)
+            let laid = ui.scope(|ui| ui.add(button.kind(kind)));
+            let (shown, room) = (laid.inner, laid.response.rect.width());
             // unwrapped, as a stacked row wraps its labels
-            let own = shown.intrinsic_size().unwrap_or(shown.rect.size()).x;
+            let own =
+                shown.intrinsic_size().unwrap_or(shown.rect.size()).x + room - shown.rect.width();
             width += own + if n > 0 { gap } else { 0.0 };
             if shown.clicked() {
                 choice = Some(this);
