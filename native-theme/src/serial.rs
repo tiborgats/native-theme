@@ -1404,8 +1404,8 @@ ruled_widget! {
         bar, button, button_label, button_icon, separator
     }
     ComboBoxWidget {
-        origin, arrow_area_width, text_end_room, edit_arrow_inset, disabled_opacity, row_padding,
-        max_rows, swatch, list_exit_transition, list_enter_reaches_parent;
+        origin, arrow_area_width, text_end_room, edit_arrow_inset, edit_height, disabled_opacity,
+        row_padding, max_rows, swatch, list_exit_transition, list_enter_reaches_parent;
         field, label, list, item, item_label, chevron, edit_chevron
     }
     SegmentedControlWidget {
