@@ -10,8 +10,8 @@ type Res<T> = Result<T, Box<dyn std::error::Error>>;
 /// The general font's sizes K252 measured, and 10.5 pt, in points.
 const POINTS: [f32; 9] = [7.0, 8.0, 9.0, 10.0, 10.5, 11.0, 12.0, 13.5, 14.0];
 
-/// The scales checked, in pixels per point.
-const SCALES: [f32; 3] = [1.0, 1.25, 2.0];
+/// The scales K252 measured, in pixels per point.
+const SCALES: [f32; 4] = [1.0, 1.25, 1.5, 2.0];
 
 /// kde-breeze on a system whose font is `points` large.
 fn breeze(points: f32) -> Theme {
@@ -27,7 +27,7 @@ fn breeze(points: f32) -> Theme {
 }
 
 /// A tab, egui's `Button` in a `Role::Tab` scope as an application lays one, selected or not,
-/// under kde-breeze at 7 to 14 pt and 1, 1.25 and 2 pixels per point, is Breeze's height,
+/// under kde-breeze at 7 to 14 pt and 1, 1.25, 1.5 and 2 pixels per point, is Breeze's height,
 /// H = max(30, F + 8) with F the font height (kde-more.md K252; F the line kde-breeze states for
 /// a field's text, K253), its label's text centred in it to within a device pixel. The scope's
 /// half-point padding made it 31 at 8 pt.

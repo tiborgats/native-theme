@@ -5109,7 +5109,8 @@ fn a_side_panel_side_the_theme_leaves_unstated_takes_the_container_margin() -> R
 /// kde-breeze, which states every side, each installed through the Theme row's path on any
 /// platform; under kde-breeze, whose header and footer have paddings of their own and whose
 /// header counts from the panel's outer edge (kde-more.md K255), the body and the buttons at the
-/// sides and the bottom. Under the first Widget Info names the padding on the modal's frame; under
+/// sides and the bottom, and the header from that edge, the title at its start and the close
+/// button's box, its frame in the tool button's margin, at its top and end. Under the first Widget Info names the padding on the modal's frame; under
 /// kde-breeze it does not. Under [`UNSTATED_PRESET`] with the padding patched to twice
 /// gpui-component's on every side, which the unpatched preset leaves unstated, the body lies the
 /// patched padding inside the line and the info names no padding.
@@ -5166,6 +5167,42 @@ fn a_dialog_side_the_theme_leaves_unstated_is_gpui_components_padding() -> Resul
                 "{preset}: the modal's content, its title to its buttons, is {distance} inside \
                  its frame at the {what}, not {expected}"
             );
+        }
+        if let Some(own) = r.dialog.header_padding.filter(|_| split) {
+            // the header from the panel's outer edge (K255): the title at its start, and the
+            // close button's box, its frame inside `toolbar.button(NONE).margin` (K149)
+            let tool = r.toolbar.button(native_theme::WidgetState::NONE);
+            let stated = [
+                native_theme::PartStated::MARGIN_TOP,
+                native_theme::PartStated::MARGIN_RIGHT,
+            ];
+            if !stated.into_iter().all(|side| tool.stated.contains(side)) {
+                return Err(format!("{preset} states no tool button margin"));
+            }
+            let close = harness
+                .query_all_by_role_and_label(Role::Button, "Close")
+                .next()
+                .map(|close| close.rect())
+                .ok_or(format!("{preset}: no close button"))?;
+            let header = [
+                ("the title's start", title.left() - frame.left(), own.left),
+                (
+                    "the close button's top",
+                    close.top() - frame.top(),
+                    own.top + tool.margin.top,
+                ),
+                (
+                    "the close button's end",
+                    frame.right() - close.right(),
+                    own.right + tool.margin.right,
+                ),
+            ];
+            for (what, distance, expected) in header {
+                assert!(
+                    (distance - expected).abs() < 0.5,
+                    "{preset}: {what} is {distance} inside the modal's outer edge, not {expected}"
+                );
+            }
         }
         hover_and_settle(harness, frame.left_top() + egui::vec2(2.0, 2.0));
         let shown = harness

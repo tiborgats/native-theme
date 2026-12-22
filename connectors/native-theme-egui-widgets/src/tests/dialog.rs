@@ -152,6 +152,14 @@ impl Frame {
         })
     }
 
+    /// Whether the text `text` was cut off with an ellipsis.
+    fn elided(&self, text: &str) -> Option<bool> {
+        flat(&self.out.shapes).into_iter().find_map(|s| match s {
+            egui::Shape::Text(t) if t.galley.text() == text => Some(t.galley.elided),
+            _ => None,
+        })
+    }
+
     /// The accessible widget `name`, its role and its place.
     fn named(&self, name: &str) -> Option<(egui::accesskit::Role, egui::Rect)> {
         let update = self.out.platform_output.accesskit_update.as_ref()?;
@@ -301,6 +309,30 @@ fn the_header_is_kirigamis_with_and_without_its_close_button() -> TestResult {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
+/// A dialog as wide as its content whose title is its widest area is wide enough for the title
+/// and the close button's whole box, its margin with it (K149, K255): under kde-breeze the title
+/// is drawn whole, and the box stands 8 from the outer end edge, its frame 1 in from it.
+#[test]
+fn a_long_title_and_the_close_button_fit() -> TestResult {
+    const TITLE: &str = "A title that is wider than the body and the two buttons";
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    assert_eq!(light(&theme).dialog.width_from_content, Some(true));
+    let mut stage = Stage::of(&theme);
+    stage.title = Some(TITLE);
+    stage.body = egui::vec2(40.0, 20.0);
+    let shown = stage.settled();
+    let panel = shown.place()?;
+    let title = shown.text(TITLE).ok_or("no title")?;
+    let close = shown.button("Close")?;
+    assert_eq!(shown.elided(TITLE), Some(false), "{title:?} {panel:?}");
+    assert!(
+        close_to(close.right(), panel.right() - 8.0 - 1.0),
+        "{close:?} {panel:?}"
+    );
+    assert!(title.right() <= close.left() - 1.0, "{title:?} {close:?}");
     Ok(())
 }
 

@@ -18,7 +18,7 @@ use native_theme_egui::{
     ThemeAtlas, draw_layer_at, fade, icon_size,
 };
 
-use crate::button::{Button, ButtonKind};
+use crate::button::{Button, ButtonKind, tool_margin};
 use crate::{keys, popups, reads, scope, text};
 
 mod stack;
@@ -256,16 +256,17 @@ struct Areas {
 }
 
 impl Areas {
-    fn of(r: &ResolvedTheme) -> Self {
+    /// The areas of `r`'s dialog in a panel whose frame's line is `line` wide.
+    fn of(r: &ResolvedTheme, line: f32) -> Self {
         let d = &r.dialog;
-        let line = match d.area_line.as_ref().map(Stroke::prevailing) {
+        let area_line = match d.area_line.as_ref().map(Stroke::prevailing) {
             Some(Stroke::Uniform { width, color, .. }) => {
                 scope::length(width).map(|width| egui::Stroke::new(width, reads::to_color32(color)))
             }
             _ => None,
         };
         let one = Self {
-            line,
+            line: area_line,
             close: d.close_button == Some(true),
             rtl: r.context.direction == Direction::Rtl,
             ..Self::default()
@@ -279,7 +280,7 @@ impl Areas {
         };
         let panel = native_theme_egui::padding_of(&d.panel);
         Self {
-            header: margin(header),
+            header: from_outer_edge(margin(header), line),
             body: to_margin(egui::Margin::ZERO, panel),
             footer: margin(footer),
             split: true,
@@ -562,9 +563,10 @@ impl<'a> Dialog<'a> {
         let mut close_button = None;
         let popup_open = popups::any_open(ctx);
         let mut response = modal.show(ctx, |ui| {
+            let frame = frame.unwrap_or_else(|| ui.native_frame(Surface::Dialog));
             let mut panel = Panel {
                 key,
-                areas: r.map(Areas::of).unwrap_or_default(),
+                areas: r.map_or_else(Areas::default, |r| Areas::of(r, frame.stroke.width)),
                 least,
                 most,
                 across: scroll_body && (!from_content || (!sizing && wide == Some(most.x))),
@@ -575,7 +577,6 @@ impl<'a> Dialog<'a> {
                 close,
                 close_button: &mut close_button,
             };
-            let frame = frame.unwrap_or_else(|| ui.native_frame(Surface::Dialog));
             let mut place = egui::UiBuilder::new();
             if again {
                 // not `Area::sizing_pass`, whose `Ui` takes no focus and no key
@@ -694,7 +695,6 @@ impl Panel<'_> {
     ) -> (egui::InnerResponse<(R, F)>, bool) {
         if self.areas.split {
             frame.inner_margin = egui::Margin::ZERO;
-            self.areas.header = from_outer_edge(self.areas.header, frame.stroke.width);
         }
         let chrome = frame.total_margin().sum();
         let most = egui::vec2(
@@ -985,7 +985,8 @@ fn title_line(
             let shown = text::settled(ui, r.map(|r| &r.dialog.title), add);
             shown.intrinsic_size().unwrap_or(shown.rect.size()).x
         });
-        let button = close.as_ref().map(|close| close.rect.width());
+        let button = close.as_ref().map(|(_, wide)| *wide);
+        let close = close.map(|(close, _)| close);
         let gap = button.zip(title).map(|_| ui.spacing().item_spacing.x);
         let natural = button.into_iter().chain(gap).chain(title).sum();
         (close, natural)
@@ -999,9 +1000,14 @@ fn title_line(
 /// set's `IconRole::WindowClose` in both, else a cross as egui's `Window` closes by. A tool button
 /// in its margin (kde-more.md K255: Kirigami's close button is K149's 34 x 34 tool button box),
 /// its content the icon's side, the tool button icon's, the image or the cross, whether the image
-/// has loaded yet or not.
-fn close_button(ui: &mut egui::Ui, hot: bool, name: &str) -> egui::Response {
+/// has loaded yet or not. The button's answer, and the width of its box, the margin with it.
+fn close_button(ui: &mut egui::Ui, hot: bool, name: &str) -> (egui::Response, f32) {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
+    // the margin `Button` lays a tool button in; one egui cannot lay out is none there too
+    let margin = (atlas.as_ref())
+        .and_then(|atlas| atlas.resolved(ui.ctx()))
+        .and_then(|r| tool_margin(r).ok())
+        .unwrap_or(egui::Margin::ZERO);
     let shown = atlas.as_ref().and_then(|atlas| {
         let r = atlas.resolved(ui.ctx())?;
         let (named, state) = if hot {
@@ -1037,7 +1043,8 @@ fn close_button(ui: &mut egui::Ui, hot: bool, name: &str) -> egui::Response {
     }
     let enabled = ui.is_enabled();
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, name));
-    response
+    let wide = response.rect.width() + margin.sum().x;
+    (response, wide)
 }
 
 /// An icon by its freedesktop name alone: in another icon set it is none, as no other stands for
