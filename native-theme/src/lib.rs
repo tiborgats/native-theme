@@ -332,7 +332,7 @@ pub use reader::cases::reader_cases;
 pub use reader::{
     DiagnosticEntry, FaceLineMetrics, KdeColorEffect, KdeColorEffects, KdeContrastEffect,
     KdeIntensityEffect, KdeSchemeFile, KdeStateEffects, OsColors, OsFont, OsSelectionColors,
-    OsSurfaceOverrides, SystemOverrides, SystemSnapshot, WindowsAccentRamp,
+    OsSurfaceOverrides, StrikeLineMetrics, SystemOverrides, SystemSnapshot, WindowsAccentRamp,
 };
 pub use required::RequiredValue;
 pub use roles::{

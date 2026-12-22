@@ -263,7 +263,8 @@ use crate::query::{
 };
 use crate::reader::{
     FaceLineMetrics, KdeColorEffect, KdeContrastEffect, KdeIntensityEffect, KdeSchemeFile,
-    KdeStateEffects, OsColors, OsFont, OsSelectionColors, OsSurfaceOverrides, SystemOverrides,
+    KdeStateEffects, OsColors, OsFont, OsSelectionColors, OsSurfaceOverrides, StrikeLineMetrics,
+    SystemOverrides,
 };
 use crate::required::{RequiredValue, Unstated};
 use crate::roles::{
@@ -1867,7 +1868,7 @@ const FONT_WEIGHT: u16 = 400;
 /// The monospace font's family.
 // `defaults.mono_font.family`: platform-facts.md (§1.3.1): [General] fixed, Breeze default Hack,
 // 10pt, 400 (kfontsettingsdata.cpp)
-const MONO_FAMILY: &str = "Hack";
+pub(crate) const MONO_FAMILY: &str = "Hack";
 
 /// The monospace font's size, in points.
 // `defaults.mono_font.size`: [General] fixed's default, 10pt (kfontsettingsdata.cpp:48,
@@ -2610,6 +2611,12 @@ const TABLE_CELL_HOVER_LINE_WIDTH: f32 = 0.5;
 // measured 2026-12-15, `widgets_{light,dark}.png`: line row 333)
 const LIST_HEADER_LINE_WIDTH: f32 = 1.0;
 
+/// The weight of the title of a header section that holds a selected cell.
+// `list.header_label` SELECTED: kde-more.md K248 (measured 2026-12-16): bold in a `QTableView`,
+// in every state, disabled too (qcommonstyle.cpp `CE_HeaderLabel`, qheaderview.cpp
+// `initStyleOptionForIndex` at qtbase v6.12.1)
+const LIST_HEADER_SELECTED_WEIGHT: u16 = 700;
+
 /// The alpha of the line under a header beyond its last section.
 // `list.header_rest` stroke: kde-more.md K227: `alphaColor(ButtonText, 0.1)` (breezestyle.cpp
 // `drawHeaderEmptyAreaControl` at breeze v6.8.4)
@@ -3097,6 +3104,20 @@ const TAB_BORDER_WIDTH: f32 = 1.0;
 // (breezehelper.cpp:1482, :382-400 at breeze v6.8.2; `corner.py`)
 const TAB_CORNER_RADIUS: f32 = 5.0;
 
+/// The selected tab's corners: the two upper ones round, the two lower ones
+/// square, where the tab is open to its page.
+// `tab.tab` selected corners: kde-more.md K249 (measured 2026-12-16 at scales 1, 1.25 and 2, framed
+// and in document mode; breezehelper.cpp `Helper::renderTabBarTab` at breeze v6.8.4)
+const TAB_CORNERS: Corners = Corners {
+    radius: CornerRadius::PerCorner {
+        top_left: TAB_CORNER_RADIUS,
+        top_right: TAB_CORNER_RADIUS,
+        bottom_right: 0.0,
+        bottom_left: 0.0,
+    },
+    ..Corners::NONE
+};
+
 /// The thickness of the selected tab's indicator.
 // `tab.active_indicator_width`: kde.md U67: 3 (breezemetrics.h:137, breezehelper.cpp:1473 at
 // breeze v6.8.2; measured, 3 rows of #3daee9)
@@ -3457,6 +3478,20 @@ const SPIN_BOX_STEP_COLUMN: [f32; 3] = [2.0, 20.0, 20.0];
 // breezestyle.cpp:2996 at breeze v6.8.2)
 const COMBO_BOX_ARROW_AREA_WIDTH: f32 = 20.0;
 
+/// From a drop-down's widest text to its field's trailing edge.
+// `combo_box.text_end_room`: kde-more.md K250 (measured 2026-12-16): the visible frame is the text
+// + 36 with the text 6 inside it, an editable one's the text + 38 with the text 8 inside it, so 30
+// in both (breezestyle.cpp `comboBoxSizeFromContents` at breeze v6.8.4; qcombobox.cpp
+// `recomputeSizeHint` at qtbase v6.12.1)
+const COMBO_BOX_TEXT_END_ROOM: f32 = 30.0;
+
+/// The distance of an editable combo box's arrow column from its field's
+/// trailing edge.
+// `combo_box.edit_arrow_inset`: kde-more.md K250, K160 (measured): the column ends 2 from the
+// widget's edge, which is the editable field's, the arrow's centre 12 from it (breezestyle.cpp
+// `comboBoxSubControlRect`, `Frame_FrameWidth` 2 at breeze v6.8.4)
+const COMBO_BOX_EDIT_ARROW_INSET: f32 = 2.0;
+
 /// A combo box's padding above and below.
 // `combo_box.border.padding.top`: kde.md U82: 5 inside the visible frame, (32 - 18) / 2 = 7 from the
 // widget's edge less the shadow's 1 and the line's 1 (breezestyle.cpp:3009; breezehelper.cpp:670-671
@@ -3687,6 +3722,11 @@ const MESSAGE_ICON_SIZE: f32 = 22.0;
 // kde-more.md K118, settled 2026-12-15 (design): the label's `leftMargin: Units.largeSpacing`, 8
 // (templates/InlineMessage.qml at kirigami v6.33.0)
 const MESSAGE_ICON_TEXT_GAP: f32 = 8.0;
+
+/// The radius of the corners of a message's fill, inside its line.
+// `message.fill_corners`: kde-more.md K220 (measured at scales 1 and 2, all four kinds: the fill 1 px
+// inside the container of radius 5; InlineMessage.qml at kirigami v6.33.0)
+const MESSAGE_FILL_RADIUS: f32 = 3.0;
 
 /// A tag's padding, from the line's inner edge.
 // kde-more.md K122, settled 2026-12-15: top 4, right 7, bottom 4, left 7 for a tag with no icon
@@ -5867,6 +5907,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             &as_read,
             &colors,
             &typography,
+            &ui_bold_face,
             &layout,
             icon_size(|s| s.small, ICON_SMALL),
             motion,
@@ -5978,14 +6019,15 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         // `AccessibilityPreferences::high_contrast`, which detect.rs `accessibility_from_context`
         // sets for every contrast but `Normal`, `Contrast::Increased` included; and
         // `isDefaultColorSchemeInUse`, the application has chosen no colour scheme of its own
-        // (`qApp`'s `KDE_COLOR_SCHEME_PATH` unset or empty), which the model cannot know: taken
-        // as met (limits.md, the holiday colour's second condition)
+        // (`qApp`'s `KDE_COLOR_SCHEME_PATH` unset or empty, which kcolorschememanager.cpp
+        // `activateSchemeInternal` sets where it replaces the palette): here a palette laid over
+        // the system's colours, not an accent alone (design run 15, Q5)
         calendar: calendar(
             c,
             &typography,
             &ui_face,
             units,
-            inputs.requested_contrast != Contrast::Normal,
+            inputs.requested_contrast != Contrast::Normal && palette.is_none(),
         ),
         custom_colors: BTreeMap::new(),
         custom_metrics: BTreeMap::new(),
@@ -6245,9 +6287,13 @@ struct QtMetrics {
 /// metrics are whole, the ascent and the descent are each rounded to a whole
 /// pixel, halves up, and the leading is what the rounded sum of all three
 /// has beyond them, -1, 0 or 1 in a face without a gap (design run 15, Q2,
-/// measured).
+/// measured). A face with embedded bitmaps has FreeType's metrics instead,
+/// hinted or not ([`freetype_metrics`]).
 fn qt_metrics(face: &Face, px: f32) -> QtMetrics {
     let metrics = &face.metrics;
+    if let Some(strikes) = &metrics.freetype_strikes {
+        return freetype_metrics(metrics, strikes, px);
+    }
     let fixed = |units: i32| {
         (f64::from(units) * f64::from(px) / f64::from(metrics.units_per_em) * 64.0).trunc()
     };
@@ -6265,6 +6311,40 @@ fn qt_metrics(face: &Face, px: f32) -> QtMetrics {
         ascent,
         descent,
         leading: whole(cut.ascent + cut.descent + cut.leading) - ascent - descent,
+    }
+}
+
+/// FreeType's metrics at `px` pixels, in 1/64 px, which Qt keeps for a face
+/// with embedded bitmaps: each value scaled and rounded to 1/64 px; the
+/// ascent and the descent then rounded up to whole pixels, the leading the
+/// sum of all three rounded to the nearest one less both; and at the size of
+/// one of `strikes` that strike's ascent and descent, the leading as before
+/// (design run 15, Q1, measured on three faces at 14 sizes:
+/// `kde-measure/design-run-15/out_bitmap_x1.txt`; `QFontEngineFT::init`,
+/// `initializeHeightMetrics` at qtbase v6.12.1).
+fn freetype_metrics(
+    metrics: &FaceLineMetrics,
+    strikes: &[StrikeLineMetrics],
+    px: f32,
+) -> QtMetrics {
+    let scaled = |units: i32| {
+        (f64::from(units) * f64::from(px) * 64.0 / f64::from(metrics.units_per_em)).round()
+    };
+    let up = |fixed: f64| (fixed / 64.0).ceil() * 64.0;
+    let ascent = up(scaled(metrics.ascent));
+    let descent = up(scaled(metrics.descent));
+    let height = scaled(
+        metrics
+            .ascent
+            .saturating_add(metrics.descent)
+            .saturating_add(metrics.line_gap),
+    );
+    let leading = ((height + 32.0) / 64.0).floor() * 64.0 - ascent - descent;
+    let strike = strikes.iter().find(|strike| f32::from(strike.ppem) == px);
+    QtMetrics {
+        ascent: strike.map_or(ascent, |strike| f64::from(strike.ascent) * 64.0),
+        descent: strike.map_or(descent, |strike| f64::from(strike.descent) * 64.0),
+        leading,
     }
 }
 
@@ -6646,6 +6726,25 @@ fn bottom_line(width: f32, color: Color) -> PartProp {
     ))
 }
 
+/// The selected tab's line in `color`: on its left, right and top side, none
+/// on its bottom, where the tab is open to its page.
+// `tab.tab` selected stroke: kde-more.md K249 (measured 2026-12-16): no line under the selected tab
+// in any kind of bar; its alignment: kde-more.md K215: the brush and the pen on one path
+// (breezehelper.cpp `Helper::renderTabBarTab` at breeze v6.8.4)
+fn selected_tab_line(color: Color) -> PartProp {
+    let side = || StrokeSide {
+        width: TAB_BORDER_WIDTH,
+        paint: Paint::Solid(color),
+    };
+    PartProp::Stroke(Stroke::sides(
+        side(),
+        side(),
+        StrokeSide::default(),
+        side(),
+        StrokeAlign::Center,
+    ))
+}
+
 /// A part's transition, `t` under `motion` (spec §6, resolution step 2).
 fn fade(t: Transition, motion: Motion) -> PartProp {
     PartProp::Transition(Some(transition(t, motion)))
@@ -6808,6 +6907,25 @@ fn label(body: &TextStyle, color: Option<Color>) -> TextStyle {
         label.stated |= TextStated::COLOR;
     }
     label
+}
+
+/// The props of a rule that draws `text` bold, at `weight` in `bold_face`:
+/// the weight, then, where `text` states them, the baseline offset (K188)
+/// and the line gap, which the weight clears, from the bold face's metrics
+/// at the text's size.
+fn bold_props(text: &TextStyle, weight: u16, bold_face: &Face) -> Vec<TextProp> {
+    let px = text.size_px;
+    [TextProp::Weight(weight)]
+        .into_iter()
+        .chain(
+            text.centre_baseline
+                .map(|_| TextProp::CentreBaseline(centre_baseline_px(bold_face, px))),
+        )
+        .chain(
+            text.line_gap
+                .map(|_| TextProp::LineGap(line_gap_px(bold_face, px))),
+        )
+        .collect()
 }
 
 /// `text` as a part of one line lays it: a field's, a tool button's, a tab's,
@@ -7646,12 +7764,20 @@ fn row_highlight<M: Default>(
 /// mix, 4 after the title's room (K163); a row's icon is
 /// `icon_size`, the small icon size, and makes its row 2 higher (K153, K154).
 /// A disabled view takes every colour from the Disabled group, whatever its
-/// other states (K222).
+/// other states (K222). The title of a header section that holds a selected
+/// cell is bold, centred by `bold_face` (K248).
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a disabled icon's colour comes from the scheme as read, before a background window's \
+              effects, and a bold title's place from the bold face, which the typography does not \
+              hold"
+)]
 fn list(
     c: &SchemeColors,
     as_read: &SchemeColors,
     roles: &ColorRoles,
     typography: &Typography,
+    bold_face: &Face,
     layout: &LayoutMetrics,
     icon_size: f32,
     motion: Motion,
@@ -7893,7 +8019,10 @@ fn list(
             ],
         )
         .build();
-    let header_label = RuleBuilder::new(label(&typography.body, Some(c.button_foreground)))
+    let header_text = label(&typography.body, Some(c.button_foreground));
+    let header_bold = bold_props(&header_text, LIST_HEADER_SELECTED_WEIGHT, bold_face);
+    let header_label = RuleBuilder::new(header_text)
+        .rule(RuleSelector::on(WidgetState::SELECTED), header_bold)
         // `list.header_label` in a disabled view: kde-more.md K222 (measured): the Disabled group's
         // ButtonText
         .rule(
@@ -9311,7 +9440,8 @@ fn menu_bar(c: &SchemeColors, roles: &ColorRoles, window_active: bool) -> MenuBa
 /// `tab.bar_background` is `defaults.background_color` where unstated);
 /// tabs of a least size with Breeze's margins, no shadow and no outline, filled
 /// `Window.darker(120)`, hovered in DecorationHover at alpha 0.2, the
-/// selected one in its own fill, outlined and rounded; the UI font in the
+/// selected one in its own fill, outlined at its sides and its top, rounded
+/// at its top, open at its bottom (kde-more.md K249); the UI font in the
 /// window text (0.7.2: `tab.font` is `defaults.font` where unstated); the
 /// selected tab's indicator in the selection colour, of an exact thickness,
 /// along the top edge; disabled, each colour from the Disabled group, without
@@ -9396,14 +9526,8 @@ fn tab(
             RuleSelector::on(WidgetState::SELECTED),
             [
                 fill(c.tab_selected_background),
-                // `tab.tab` selected alignment: kde-more.md K215: the brush and the pen on one path
-                // (breezehelper.cpp `Helper::renderTabBarTab` at breeze v6.8.4)
-                PartProp::Stroke(Stroke::uniform_aligned(
-                    TAB_BORDER_WIDTH,
-                    c.tab_frame,
-                    StrokeAlign::Center,
-                )),
-                PartProp::Corners(Corners::uniform(TAB_CORNER_RADIUS)),
+                selected_tab_line(c.tab_frame),
+                PartProp::Corners(TAB_CORNERS),
                 PartProp::Transition(Some(NO_TRANSITION)),
             ],
         )
@@ -9436,11 +9560,7 @@ fn tab(
             RuleSelector::on(WidgetState::DISABLED.union(WidgetState::SELECTED)),
             [
                 fill(c.disabled_highlight),
-                PartProp::Stroke(Stroke::uniform_aligned(
-                    TAB_BORDER_WIDTH,
-                    c.disabled_frame,
-                    StrokeAlign::Center,
-                )),
+                selected_tab_line(c.disabled_frame),
             ],
         )
         .build();
@@ -9483,6 +9603,10 @@ fn tab(
                 fill(roles.selection.background),
                 PartProp::MinSize([None, Some(TAB_INDICATOR_WIDTH)]),
                 PartProp::MaxSize([None, Some(TAB_INDICATOR_WIDTH)]),
+                // `tab.indicator` corners: kde-more.md K249 (measured): the selected tab's own two
+                // upper ones, which the line fills from its first column to its last
+                // (breezehelper.cpp `Helper::renderTabBarTab` at breeze v6.8.4)
+                PartProp::Corners(TAB_CORNERS),
             ],
         )
         // `tab.indicator` DISABLED: kde-more.md K222 (measured): the Disabled group's Highlight
@@ -10492,6 +10616,8 @@ fn combo_box(
     combo_box.item = item;
     combo_box.item_label = item_label;
     combo_box.edit_chevron = edit_chevron;
+    combo_box.text_end_room = Some(COMBO_BOX_TEXT_END_ROOM);
+    combo_box.edit_arrow_inset = Some(COMBO_BOX_EDIT_ARROW_INSET);
     combo_box.row_padding = Some(COMBO_ROW_PADDING);
     combo_box.max_rows = Some(COMBO_MAX_ROWS);
     // the trailing side mirrored with the direction, as the field's padding is
@@ -11073,13 +11199,15 @@ fn message(
             ],
         )
         .build();
-    MessageWidget::new(
+    let mut message = MessageWidget::new(
         WidgetOrigin::Native,
         container,
         label,
         icon,
         Some(MESSAGE_ICON_TEXT_GAP),
-    )
+    );
+    message.fill_corners = Some(Corners::uniform(MESSAGE_FILL_RADIUS));
+    message
 }
 
 /// Kirigami's `Chip` as a tag with no icon and no remove button: the window's fill in Kirigami's
@@ -11369,14 +11497,8 @@ fn breadcrumb(
         )
         .build();
     let text = single_line(label(&typography.body, Some(c.view_foreground)));
-    // The last part bold, restating the baseline offset (K188), which the weight clears, from the
-    // bold face's ascent and descent (`bold_face`) at the label's size.
-    let bold = [TextProp::Weight(BREADCRUMB_LAST_WEIGHT)]
-        .into_iter()
-        .chain(
-            text.centre_baseline
-                .map(|_| TextProp::CentreBaseline(centre_baseline_px(bold_face, text.size_px))),
-        );
+    // The last part bold.
+    let bold = bold_props(&text, BREADCRUMB_LAST_WEIGHT, bold_face);
     let item_label = RuleBuilder::new(text)
         .rule(RuleSelector::on(WidgetState::SELECTED), bold)
         .build();

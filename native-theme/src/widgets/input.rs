@@ -9,6 +9,13 @@ use crate::style::{IconStyle, PartStyle, TextStyle};
 /// A single-line text field (`input`) or a multi-line one (`text_area`).
 /// The caret is the theme's (`ResolvedTheme::caret`, `colors.caret`). A
 /// number field (a spin box) is a single-line field with step buttons.
+///
+/// The text stands at the side of its own direction whatever
+/// [`ThemeContext::direction`](crate::ThemeContext::direction) is: Latin text
+/// and its placeholder at the left, Hebrew text and its placeholder at the
+/// right, the caret of an empty field at the left; only the parts around it
+/// are mirrored (measured on KDE, kde-more.md K246; a text area, a number
+/// field and an editable combo box alike).
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct InputWidget {

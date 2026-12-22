@@ -431,6 +431,100 @@ fn hinted_metrics_are_whole_pixels() {
     }
 }
 
+/// Design run 15, Q1 (measured, `kde-measure/design-run-15/out_bitmap_x1.txt`): a face with an
+/// `EBLC` table has FreeType's metrics, `hhea`'s ascent and descent rounded up to whole pixels,
+/// and a strike's at its size with the leading of the scaled values; hinted or not.
+#[test]
+fn a_face_with_embedded_bitmaps_has_freetype_s_metrics() {
+    const PX: [f32; 14] = [
+        9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 24.0,
+    ];
+    // The three faces have the same strikes.
+    let strikes = [
+        (11, 9, 2),
+        (12, 10, 2),
+        (13, 10, 3),
+        (14, 11, 3),
+        (15, 12, 3),
+        (16, 13, 3),
+    ]
+    .map(|(ppem, ascent, descent)| StrikeLineMetrics::new(ppem, ascent, descent));
+    let new_sung = [
+        (8, 2, -1),
+        (9, 2, -1),
+        (9, 2, -1),
+        (10, 2, -1),
+        (10, 3, -1),
+        (11, 3, -1),
+        (12, 3, -1),
+        (13, 3, -1),
+        (15, 3, 0),
+        (16, 3, 0),
+        (17, 3, 0),
+        (18, 4, -1),
+        (19, 4, -1),
+        (22, 4, -1),
+    ];
+    let mono = [
+        (8, 2, 0),
+        (9, 2, 0),
+        (9, 2, -1),
+        (10, 2, -1),
+        (10, 3, -1),
+        (11, 3, -1),
+        (12, 3, -1),
+        (13, 3, -1),
+        (15, 4, -1),
+        (16, 4, -1),
+        (17, 4, -1),
+        (18, 4, -1),
+        (19, 4, -1),
+        (22, 5, -1),
+    ];
+    let ext_b = [
+        (8, 2, -1),
+        (9, 2, -1),
+        (9, 2, -1),
+        (10, 2, -1),
+        (10, 3, -2),
+        (11, 3, -2),
+        (12, 3, -1),
+        (13, 3, -1),
+        (15, 3, -1),
+        (16, 3, -1),
+        (17, 3, -1),
+        (18, 4, -2),
+        (19, 4, -2),
+        (21, 4, 0),
+    ];
+    for (name, (ascent, descent), rows) in [
+        ("AR PL New Sung", (900, 159), new_sung),
+        ("AR PL New Sung Mono", (900, 189), mono),
+        ("AR PL New Sung ExtB", (880, 159), ext_b),
+    ] {
+        for whole_metrics in [false, true] {
+            let face = Face {
+                metrics: FaceLineMetrics::new(1024, ascent, descent)
+                    .with_line_gap(6)
+                    .with_freetype_strikes(strikes),
+                whole_metrics,
+            };
+            for (px, (ascent, descent, leading)) in PX.into_iter().zip(rows) {
+                let whole = |pixels: i32| f64::from(pixels) * 64.0;
+                assert_eq!(
+                    qt_metrics(&face, px),
+                    QtMetrics {
+                        ascent: whole(ascent),
+                        descent: whole(descent),
+                        leading: whole(leading),
+                    },
+                    "{name} {px}"
+                );
+            }
+        }
+    }
+}
+
 /// Design run 15, Q2: the lines are laid by whole metrics where the hint style is medium or full
 /// and the context tells a display's scale of 1; unhinted at every other scale, at one that is
 /// not told, and at any other hint style (measured: Noto Sans 18 px and Hack 13 px in
@@ -873,6 +967,100 @@ fn a_tab_follows_the_font_height() -> TestResult {
     assert_eq!(lines, [17.0, 18.0, 19.0, 20.0, 22.0, 24.0, 26.0, 15.0]);
     assert_eq!(heights, [30.0, 30.0, 30.0, 30.0, 30.0, 32.0, 34.0, 30.0]);
     Ok(())
+}
+
+/// kde-more.md K249 (measured at scales 1, 1.25 and 2): the selected tab has its line at the
+/// left, the right and the top and none at the bottom, its corners 5 at the top and square at the
+/// bottom, disabled too; the indicator the same corners, 3 high, at the top edge.
+#[test]
+fn the_selected_tab_is_open_at_its_bottom() -> TestResult {
+    let selected = WidgetState::SELECTED;
+    let disabled = WidgetState::DISABLED;
+    let top_corners = CornerRadius::PerCorner {
+        top_left: 5.0,
+        top_right: 5.0,
+        bottom_right: 0.0,
+        bottom_left: 0.0,
+    };
+    for (theme, lines) in both_schemes()
+        .iter()
+        .zip([[0xc6c8c9, 0xd6d7d9], [0x4c4e51, 0x2d3033]])
+    {
+        for (state, line) in [selected, disabled | selected].into_iter().zip(lines) {
+            let tab = theme.tab.tab(state);
+            let Stroke::Complex(sides) = &tab.stroke else {
+                return Err(format!("{state:?}: not a stroke per side").into());
+            };
+            for side in [&sides.left, &sides.right, &sides.top] {
+                assert_eq!(side.width, 1.0, "{state:?}");
+                let drawn = solid(&side.paint).ok_or("no solid paint")?;
+                assert!(near_pixel(drawn, line), "{state:?}: {:?}", drawn.to_srgb8());
+            }
+            assert_eq!(sides.bottom, StrokeSide::default(), "{state:?}");
+            assert_eq!(sides.align, StrokeAlign::Center, "{state:?}");
+            assert_eq!(tab.corners.radius, top_corners, "{state:?}");
+            let indicator = theme.tab.indicator(state);
+            assert_eq!(indicator.corners.radius, top_corners, "{state:?}");
+            assert_eq!(indicator.min_size, [None, Some(3.0)]);
+            assert_eq!(indicator.max_size, [None, Some(3.0)]);
+        }
+        let rest = theme.tab.tab(WidgetState::NONE);
+        assert_eq!(rest.stroke, Stroke::None);
+        assert_eq!(theme.tab.indicator_side, Some(TabIndicatorSide::Top));
+    }
+    Ok(())
+}
+
+/// kde-more.md K248 (measured at scales 1, 1.25 and 2): the title of a section that holds a
+/// selected cell is bold in the same size and colour, in a disabled view in its colour, and
+/// centred by the UI font's bold face; normal in every other state.
+#[test]
+fn a_header_title_over_a_selected_cell_is_bold() {
+    let regular = FaceLineMetrics::new(1000, 1069, 293);
+    let bold = FaceLineMetrics::new(1000, 1150, 250).with_line_gap(200);
+    let mut font = OsFont::new(
+        Some(Arc::from(FONT_FAMILY)),
+        Some(FontSize::Px(13.0)),
+        None,
+        None,
+        None,
+    )
+    .with_line_metrics(regular.clone());
+    font.bold_line_metrics = Some(bold.clone());
+    let theme = light_with(SystemOverrides {
+        ui_font: Some(font),
+        ..SystemOverrides::default()
+    });
+    let title = |state: WidgetState| theme.list.header_label(state);
+    let (selected, disabled) = (WidgetState::SELECTED, WidgetState::DISABLED);
+    for state in [
+        WidgetState::NONE,
+        WidgetState::HOVER,
+        WidgetState::PRESSED,
+        disabled,
+    ] {
+        let rest = title(state);
+        assert_eq!(rest.weight, 400, "{state:?}");
+        assert_eq!(
+            rest.centre_baseline,
+            Some(centre_baseline_px(&face(&regular), 13.0))
+        );
+        let chosen = title(state | selected);
+        assert_eq!(chosen.weight, 700, "{state:?}");
+        assert_eq!(chosen.size_px, rest.size_px, "{state:?}");
+        assert_eq!(chosen.color, rest.color, "{state:?}");
+        assert_eq!(chosen.line_height, rest.line_height, "{state:?}");
+        assert_eq!(
+            chosen.centre_baseline,
+            Some(centre_baseline_px(&face(&bold), 13.0)),
+            "{state:?}"
+        );
+        assert_eq!(
+            chosen.line_gap,
+            Some(line_gap_px(&face(&bold), 13.0)),
+            "{state:?}"
+        );
+    }
 }
 
 /// kde-more.md K183: a check box and a radio button stand in `container`'s
@@ -4440,6 +4628,19 @@ fn an_explicit_accent_moves_the_disabled_colours_that_read_it() {
     }
 }
 
+/// A message's fill has corners of its own inside the container's 5 (kde-more.md K220).
+#[test]
+fn a_messages_fill_has_corners_of_3() {
+    for scheme in [Scheme::Light, Scheme::Dark] {
+        let theme = Theme::preset(Preset::KdeBreeze).resolve(&context(scheme));
+        assert_eq!(
+            theme.message.fill_corners,
+            Some(Corners::uniform(3.0)),
+            "{scheme:?}"
+        );
+    }
+}
+
 /// `#00000000` is Plasma's "accent from the colour scheme": no accent.
 #[test]
 fn a_fully_transparent_accent_is_no_accent() {
@@ -5278,6 +5479,35 @@ fn the_least_sizes_kde_does_not_state_are_zero() {
     }
 }
 
+/// A drop-down sized to its rows is the widest text and 36 wide, an editable one the text and 38;
+/// the arrow's centre is 11 from the trailing edge of the first, 12 from the second's
+/// (kde-more.md K250, measured: `QComboBox`, the text's width 0 here).
+#[test]
+fn a_drop_down_is_as_wide_as_breeze_s() -> TestResult {
+    for theme in both_schemes() {
+        let combo_box = &theme.combo_box;
+        let room = combo_box.text_end_room.ok_or("no room after the text")?;
+        let inset = combo_box.edit_arrow_inset.ok_or("no editable arrow")?;
+        let area = combo_box.arrow_area_width.ok_or("no arrow area")?;
+        let plain = combo_box.field(WidgetState::NONE);
+        let editable = theme.input.field(WidgetState::NONE);
+        let line = uniform_width(&plain.stroke).ok_or("the field's stroke is not uniform")?;
+        let edit_line =
+            uniform_width(&editable.stroke).ok_or("the text field's stroke is not uniform")?;
+        assert_eq!(
+            [
+                line + plain.padding.left + room,
+                edit_line + editable.padding.left + room,
+            ],
+            [36.0, 38.0]
+        );
+        assert_eq!([line + area / 2.0, inset + area / 2.0], [11.0, 12.0]);
+        // The text still runs to the arrow's area.
+        assert_eq!(plain.padding.right, 0.0);
+    }
+    Ok(())
+}
+
 /// One black CSS layer of `offset_y`, `blur` and `alpha`.
 fn black(offset_y: f32, blur: f32, alpha: f32) -> ShadowLayer {
     ShadowLayer {
@@ -5851,18 +6081,17 @@ fn a_disabled_row_s_look_is_breeze_s() -> TestResult {
     Ok(())
 }
 
-/// The colour of the one side a per-side `stroke` draws.
+/// The one colour of the sides a per-side `stroke` draws.
 fn side_color(stroke: &Stroke) -> Option<Color> {
     let Stroke::Complex(sides) = stroke else {
         return None;
     };
     let mut drawn = [&sides.top, &sides.right, &sides.bottom, &sides.left]
         .into_iter()
-        .filter(|side| side.width > 0.0);
-    match (drawn.next(), drawn.next()) {
-        (Some(side), None) => solid(&side.paint),
-        _ => None,
-    }
+        .filter(|side| side.width > 0.0)
+        .map(|side| solid(&side.paint));
+    let first = drawn.next()?;
+    drawn.all(|color| color == first).then_some(first)?
 }
 
 /// A disabled view, tab bar, menu bar and group box are drawn from the Disabled colour group, each
@@ -6009,7 +6238,7 @@ fn a_disabled_view_is_drawn_in_the_measured_colours() -> TestResult {
             ),
             (
                 "tab.tab selected line",
-                line(tab.tab(disabled | selected)),
+                side_color(&tab.tab(disabled | selected).stroke),
                 [0xd6d7d9, 0x2d3033],
             ),
             (
@@ -6132,9 +6361,6 @@ fn a_disabled_view_is_drawn_in_the_measured_colours() -> TestResult {
             }
         }
         assert_eq!(tab.tab(disabled | hover).stroke, Stroke::None);
-        let shown = tab.tab(disabled | selected);
-        assert_eq!(uniform_width(&shown.stroke), Some(1.0));
-        assert_eq!(uniform_align(&shown.stroke), Some(StrokeAlign::Center));
     }
     Ok(())
 }
@@ -9268,6 +9494,15 @@ fn the_calendar_is_kdatepicker_s() -> TestResult {
         let theme = Theme::preset(Preset::KdeBreeze)
             .resolve(&ThemeContext::light().with_contrast(contrast));
         assert_eq!(theme.calendar.holiday, None, "{contrast:?}");
+        // An application's own colours keep it, an accent alone does not (design run 15, Q5).
+        let own = Theme::preset(Preset::KdeBreeze)
+            .with_palette(distinct_palette())
+            .resolve(&ThemeContext::light().with_contrast(contrast));
+        assert_eq!(own.calendar.holiday, Some(dark_red), "{contrast:?}");
+        let accent = Theme::preset(Preset::KdeBreeze)
+            .with_accent(hex(0x00e9_6432))
+            .resolve(&ThemeContext::light().with_contrast(contrast));
+        assert_eq!(accent.calendar.holiday, None, "{contrast:?}");
     }
     let theme = light_with(SystemOverrides {
         ui_font: Some(OsFont::new(
