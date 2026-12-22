@@ -1505,6 +1505,191 @@ mod tests {
         );
     }
 
+    /// A single substitution of the second format over a coverage of the second format, 3 to 5
+    /// by 10 to 12; a range whose coverage index is not the count before it, and ranges out of
+    /// order, do not read.
+    #[test]
+    fn a_coverage_of_ranges_reads_glyph_by_glyph() {
+        let ranges = |coverage: &[u16]| {
+            let mut subtable = words(&[2, 12, 3, 10, 11, 12]);
+            subtable.extend(words(coverage));
+            gsub(&[], &[], &[lookup(1, &[subtable])])
+        };
+        let table = ranges(&[2, 1, 3, 5, 0]);
+        let gsub = Gsub::parse(&table, GLYPHS).unwrap();
+        let all = lookups(&[0]);
+        assert_eq!(glyphs(&gsub.reached_at_least(&all, &set(&[4]))), [4, 11]);
+        assert_eq!(
+            glyphs(&gsub.reached_at_most(&all, &set(&[3, 5]))),
+            [3, 5, 10, 12]
+        );
+        assert_eq!(glyphs(&gsub.outputs_at_most(&all)), [10, 11, 12]);
+        let two = ranges(&[2, 2, 3, 3, 0, 4, 5, 1]);
+        let two = Gsub::parse(&two, GLYPHS).unwrap();
+        assert_eq!(glyphs(&two.reached_at_least(&all, &set(&[5]))), [5, 12]);
+        assert!(Gsub::parse(&ranges(&[2, 2, 3, 3, 0, 4, 5, 2]), GLYPHS).is_none());
+        assert!(Gsub::parse(&ranges(&[2, 2, 4, 5, 0, 3, 3, 2]), GLYPHS).is_none());
+        assert!(Gsub::parse(&ranges(&[2, 1, 5, 3, 0]), GLYPHS).is_none());
+    }
+
+    /// A multiple and an alternate substitution, 3 to 7 and 8, read alike.
+    #[test]
+    fn a_multiple_or_an_alternate_substitution_gives_each_of_its_glyphs() {
+        // the header, the sequence or alternate set at 8, the coverage at 14
+        let mut subtable = words(&[1, 14, 1, 8]);
+        subtable.extend(words(&[2, 7, 8]));
+        subtable.extend(words(&[1, 1, 3]));
+        for kind in [MULTIPLE, ALTERNATE] {
+            let table = gsub(&[], &[], &[lookup(kind, &[subtable.clone()])]);
+            let gsub = Gsub::parse(&table, GLYPHS).unwrap();
+            let all = lookups(&[0]);
+            assert_eq!(glyphs(&gsub.reached_at_least(&all, &set(&[3]))), [3, 7, 8]);
+            assert_eq!(glyphs(&gsub.reached_at_most(&all, &set(&[3]))), [3, 7, 8]);
+            assert_eq!(glyphs(&gsub.reached_at_least(&all, &set(&[4]))), [4]);
+            assert_eq!(glyphs(&gsub.outputs_at_most(&all)), [7, 8]);
+        }
+    }
+
+    /// A contextual lookup 0 of `kind` with `subtable`, its rules naming lookup 1, which
+    /// substitutes 3 by 9: the closure reaches 9 at most, not at least.
+    fn assert_context(kind: u16, subtable: Vec<u8>) {
+        let table = gsub(
+            &[],
+            &[],
+            &[lookup(kind, &[subtable]), lookup(1, &[single(&[(3, 9)])])],
+        );
+        let gsub = Gsub::parse(&table, GLYPHS).unwrap();
+        let context = gsub.lookup_of(0).unwrap();
+        assert!(context.contextual);
+        assert_eq!(context.nested, lookups(&[1]));
+        assert_eq!(context.records, 1);
+        assert!(context.parts.is_empty());
+        let all = lookups(&[0]);
+        assert_eq!(glyphs(&gsub.reached_at_least(&all, &set(&[3]))), [3]);
+        assert_eq!(glyphs(&gsub.reached_at_most(&all, &set(&[3]))), [3, 9]);
+        assert_eq!(glyphs(&gsub.outputs_at_most(&all)), [9]);
+    }
+
+    #[test]
+    fn a_context_of_glyphs_names_its_rules_lookups() {
+        // the header, the rule set at 8, its rule at 12 (3 then 4, lookup 1 on the first), the
+        // coverage at 22
+        let mut subtable = words(&[1, 22, 1, 8]);
+        subtable.extend(words(&[1, 4]));
+        subtable.extend(words(&[2, 1, 4, 0, 1]));
+        subtable.extend(words(&[1, 1, 3]));
+        assert_context(CONTEXT, subtable);
+        // chained: the header, the rule set at 8, its rule at 12 (no backtrack, 3 then 4, no
+        // lookahead, lookup 1 on the first), the coverage at 26
+        let mut subtable = words(&[1, 26, 1, 8]);
+        subtable.extend(words(&[1, 4]));
+        subtable.extend(words(&[0, 2, 4, 0, 1, 0, 1]));
+        subtable.extend(words(&[1, 1, 3]));
+        assert_context(CHAIN_CONTEXT, subtable);
+    }
+
+    #[test]
+    fn a_context_of_classes_names_its_rules_lookups() {
+        // the header (class set 0 none, class set 1 at 12), its rule at 16 (one glyph, lookup
+        // 1 on it), a class definition of the second format at 24 (3 is class 1), the
+        // coverage at 34
+        let mut subtable = words(&[2, 34, 24, 2, 0, 12]);
+        subtable.extend(words(&[1, 4]));
+        subtable.extend(words(&[1, 1, 0, 1]));
+        subtable.extend(words(&[2, 1, 3, 3, 1]));
+        subtable.extend(words(&[1, 1, 3]));
+        assert_context(CONTEXT, subtable);
+        // the same with a class definition of the first format at 24 (from 3, one glyph, of
+        // class 1), the coverage at 32
+        let mut subtable = words(&[2, 32, 24, 2, 0, 12]);
+        subtable.extend(words(&[1, 4]));
+        subtable.extend(words(&[1, 1, 0, 1]));
+        subtable.extend(words(&[1, 3, 1, 1]));
+        subtable.extend(words(&[1, 1, 3]));
+        assert_context(CONTEXT, subtable);
+        // chained: the header (three class definitions, class set 1 at 16), its rule at 20
+        // (no backtrack, one glyph, no lookahead, lookup 1 on it), the input class definition
+        // at 32, the coverage at 42; the backtrack and lookahead class definitions none
+        let mut subtable = words(&[2, 42, 0, 32, 0, 2, 0, 16]);
+        subtable.extend(words(&[1, 4]));
+        subtable.extend(words(&[0, 1, 0, 1, 0, 1]));
+        subtable.extend(words(&[2, 1, 3, 3, 1]));
+        subtable.extend(words(&[1, 1, 3]));
+        assert_context(CHAIN_CONTEXT, subtable);
+        // a class definition whose ranges run past the table does not read
+        let mut subtable = words(&[2, 34, 24, 2, 0, 12]);
+        subtable.extend(words(&[1, 4]));
+        subtable.extend(words(&[1, 1, 0, 1]));
+        subtable.extend(words(&[2, 100, 3, 3, 1]));
+        subtable.extend(words(&[1, 1, 3]));
+        let table = gsub(&[], &[], &[lookup(CONTEXT, &[subtable])]);
+        assert!(Gsub::parse(&table, GLYPHS).is_none());
+    }
+
+    #[test]
+    fn a_context_of_coverages_names_its_records_lookups() {
+        // one coverage at 12, lookup 1 on it
+        let mut subtable = words(&[3, 1, 1, 12, 0, 1]);
+        subtable.extend(words(&[1, 1, 3]));
+        assert_context(CONTEXT, subtable);
+    }
+
+    /// A reverse chaining substitution, 3 to 12 after a 4: never in the closure at least, as
+    /// HarfBuzz follows it only where its context is reached.
+    #[test]
+    fn a_reverse_chaining_substitution_counts_at_most() {
+        // the header, the coverage at 14, the backtrack's coverage at 20
+        let mut subtable = words(&[1, 14, 1, 20, 0, 1, 12]);
+        subtable.extend(words(&[1, 1, 3]));
+        subtable.extend(words(&[1, 1, 4]));
+        let table = gsub(&[], &[], &[lookup(REVERSE_CHAIN, &[subtable])]);
+        let gsub = Gsub::parse(&table, GLYPHS).unwrap();
+        let all = lookups(&[0]);
+        assert_eq!(glyphs(&gsub.reached_at_least(&all, &set(&[3, 4]))), [3, 4]);
+        assert_eq!(glyphs(&gsub.reached_at_most(&all, &set(&[3]))), [3, 12]);
+        assert_eq!(glyphs(&gsub.outputs_at_most(&all)), [12]);
+    }
+
+    /// A closure HarfBuzz may stop short reaches its seed at least: a rule recursing into a
+    /// lookup that recurses again, and more work than its budget.
+    #[test]
+    fn a_closure_harfbuzz_may_cut_short_reaches_its_seed_at_least() {
+        // lookup 0 substitutes 1 by 2; lookup 1 a context of lookup 0, lookup 2 of lookup 1
+        let table = gsub(
+            &[],
+            &[],
+            &[
+                lookup(1, &[single(&[(1, 2)])]),
+                lookup(6, &[chained(&[1], 0)]),
+                lookup(6, &[chained(&[1], 1)]),
+            ],
+        );
+        let gsub = Gsub::parse(&table, GLYPHS).unwrap();
+        assert_eq!(
+            glyphs(&gsub.reached_at_least(&lookups(&[0, 1]), &set(&[1]))),
+            [1, 2]
+        );
+        assert_eq!(
+            glyphs(&gsub.reached_at_least(&lookups(&[0, 2]), &set(&[1]))),
+            [1]
+        );
+        assert_eq!(
+            glyphs(&gsub.reached_at_most(&lookups(&[0, 2]), &set(&[1]))),
+            [1, 2]
+        );
+        // in a face of 65,535 glyphs each recursion charges every glyph: 240 recursions spend
+        // over the budget in 18 rounds, 2 do not
+        let mut seed = vec![false; usize::from(u16::MAX)];
+        seed[1] = true;
+        for (named, reached) in [(1, true), (120, false)] {
+            let table = recursing(named);
+            let gsub = Gsub::parse(&table, u16::MAX).unwrap();
+            let least = gsub.reached_at_least(&lookups(&[0, 1]), &seed);
+            assert_eq!(least[2], reached, "{named}");
+            assert!(gsub.reached_at_most(&lookups(&[0, 1]), &seed)[2]);
+        }
+    }
+
     /// Lookup 0 substitutes 1 by 2; lookup 1 names `named` times one chained context of two
     /// lookup records, each of lookup 0.
     fn recursing(named: u16) -> Vec<u8> {
