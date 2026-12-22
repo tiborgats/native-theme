@@ -2445,3 +2445,42 @@ fn a_rule_s_offsets_go_with_a_family_another_rule_of_its_text_states() {
         (Arc::from("Patch Mono"), None, None)
     );
 }
+
+/// A rule that states its own family and its offsets after it keeps them where a family patch
+/// replaces a family another rule of the same text states: wherever it applies its text is in
+/// its own family, which the patch does not replace.
+#[test]
+fn a_rule_that_states_its_own_family_keeps_its_offsets_where_another_rule_s_family_goes() {
+    let base = breeze();
+    let mono = base.typography.monospace.family.clone();
+    let earlier = ThemePatch::new()
+        .button(
+            ButtonRule::new()
+                .states(WidgetState::HOVER)
+                .label(TextPatch::new().family(mono.clone())),
+        )
+        .button(
+            ButtonRule::new().states(WidgetState::SELECTED).label(
+                TextPatch::new()
+                    .family(Arc::from("Rule Sans"))
+                    .centre_baseline(RULE_OFFSETS.0)
+                    .line_gap(RULE_OFFSETS.1),
+            ),
+        );
+    let label = |theme: &ResolvedTheme, states: WidgetState| {
+        let label = theme.button.label(ButtonQuery::new(states));
+        (label.family, label.centre_baseline, label.line_gap)
+    };
+    let own = (
+        Arc::from("Rule Sans"),
+        Some(RULE_OFFSETS.0),
+        Some(RULE_OFFSETS.1),
+    );
+    let both = WidgetState::HOVER | WidgetState::SELECTED;
+    assert_eq!(label(&patched([earlier.clone()]), both), own);
+    let theme = patched([earlier, ThemePatch::new().monospace_family("Patch Mono")]);
+    assert_eq!(label(&theme, WidgetState::HOVER).0, Arc::from("Patch Mono"));
+    for states in [WidgetState::SELECTED, both] {
+        assert_eq!(label(&theme, states), own, "{states:?}");
+    }
+}
