@@ -1291,6 +1291,17 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `Scrollable`, which tells them of no offset, up to a device pixel off at a
   scale of 1.25 or 1.5. iced's texts are always hinted,
   whatever `typography.rendering.hinting` states.
+- **A text's width where KDE sizes a widget by it:** a `widgets::DropDown`
+  whose theme states `combo_box.text_end_room` (kde-breeze) is as wide as
+  its widest row or placeholder as KDE's Qt measures a text
+  (`QFontMetrics::boundingRect`: the glyphs' boxes in whole pixels on a pen
+  in 1/64 px, read from the font by
+  `native_theme::fonts::qt_bounding_width`). Where that cannot be read, it
+  takes the text's advance, which can be a few pixels off Qt's: under a
+  renderer whose paragraph is not iced's own, for a text whose glyphs come
+  from a fallback face or that runs right to left, in a face the rule
+  cannot be followed in (one without `glyf` outlines, a CFF font), and for
+  a glyph the face lacks.
 - **Lines of a paragraph:** what a font asks for between two lines of a
   paragraph (`line_gap`, 0 for Breeze's own fonts unless hinting rounds
   them) a `Tooltip` alone lays. iced's `text` and `text_editor` take one line height, so a text

@@ -1734,6 +1734,17 @@ fn a_drop_down_sized_to_its_rows_ends_its_room_after_the_text() -> TestResult {
             };
             if preset == Preset::KdeBreeze {
                 stated += 1;
+                // Each row's text as Qt measures it (K251); the empty
+                // placeholder has no glyph to measure.
+                let widest = state(&window)
+                    .ok_or("no state")?
+                    .measured
+                    .iter()
+                    .take(all.len())
+                    .map(|plain| bounding::text_width(plain.raw()).ok_or("not measured"))
+                    .try_fold(0.0, |widest: f32, width| {
+                        width.map(|width| widest.max(width))
+                    })?;
                 assert_eq!(
                     leading, 6.0,
                     "{direction:?}: K250's leading line and padding"
@@ -1795,6 +1806,91 @@ fn a_kde_drop_down_counts_no_rows_and_its_placeholder_as_k250_says() -> TestResu
         49.0 + 36.0,
         "no rows, a narrower placeholder"
     );
+    Ok(())
+}
+
+/// A paragraph of `text` in Noto Sans at kde-breeze's combo box label
+/// size, 10 pt, laid out as the drop-down lays its texts, and the families
+/// of the faces its glyphs come from.
+fn noto_sans(text: &str) -> Result<(Paragraph, Vec<String>), Box<dyn std::error::Error>> {
+    use iced_widget::graphics::text as graphics;
+    let look = drop_down_look(&kde())?;
+    let size = look.text_size.ok_or("no label size")?;
+    let paragraph = Paragraph::with_text(line_text(
+        text,
+        size,
+        look.line_box(size),
+        iced_core::Font::with_name("Noto Sans"),
+    ));
+    let mut system = graphics::font_system()
+        .write()
+        .map_err(|_| "no font system")?;
+    let db = system.raw().db();
+    let mut families = Vec::new();
+    for run in paragraph.buffer().layout_runs() {
+        for glyph in run.glyphs {
+            let face = db.face(glyph.font_id).ok_or("no face")?;
+            families.extend(face.families.iter().map(|(name, _)| name.clone()));
+        }
+    }
+    Ok((paragraph, families))
+}
+
+/// K251's worked example: "Echo" in Noto Sans at 10 pt (13 px) is 29 wide
+/// as Qt measures it, shaped by cosmic-text on iced's font system.
+#[test]
+fn echo_is_29_wide_as_k251_works_it_out() -> TestResult {
+    let (paragraph, families) = noto_sans("Echo")?;
+    assert!(
+        !families.is_empty() && families.iter().all(|family| family == "Noto Sans"),
+        "{families:?}"
+    );
+    assert_eq!(bounding::text_width(&paragraph), Some(29.0));
+    Ok(())
+}
+
+/// K250's texts at 10 pt as Qt measures them (K251): "H" 8, "Echo" 29,
+/// "Wide item" 62, "A longer item, number 12" 156, "Wolf" 30, "jiffy" 24;
+/// a kde-breeze drop-down in Noto Sans with one of them for its one row is
+/// that and 36 wide, and one with no rows under the placeholder "Wide item"
+/// 62 and 36.
+#[test]
+fn k250s_texts_are_as_wide_as_qt_measures_them() -> TestResult {
+    let readings = [
+        ("H", 8.0),
+        ("Echo", 29.0),
+        ("Wide item", 62.0),
+        ("A longer item, number 12", 156.0),
+        ("Wolf", 30.0),
+        ("jiffy", 24.0),
+    ];
+    let r = kde();
+    let width = |rows: &[&str], placeholder: &str| -> Result<f32, Box<dyn std::error::Error>> {
+        let all: Vec<String> = rows.iter().map(|row| (*row).to_owned()).collect();
+        let picked = Picked::default();
+        let ours = drop_down(&r, &all, None, &picked)?
+            .placeholder(placeholder)
+            .font(iced_core::Font::with_name("Noto Sans"));
+        let window = Window::new(framed(ours, None), SIZE)?;
+        Ok(field(&window).ok_or("no field")?.width)
+    };
+    let mut wrong = Vec::new();
+    for (text, qt) in readings {
+        let (paragraph, families) = noto_sans(text)?;
+        assert!(
+            families.iter().all(|family| family == "Noto Sans"),
+            "{families:?}"
+        );
+        let measured = bounding::text_width(&paragraph);
+        let field = width(&[text], "")?;
+        if measured != Some(qt) || field != qt + 36.0 {
+            wrong.push(format!(
+                "{text:?}: {measured:?}, the field {field}; K251 {qt}"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert_eq!(width(&[], "Wide item")?, 62.0 + 36.0);
     Ok(())
 }
 

@@ -1,0 +1,80 @@
+//! The width KDE gives a text where it sizes a widget by "text + n": Qt's
+//! `QFontMetrics::boundingRect(text).width()` (K251), which
+//! [`native_theme::fonts::qt_bounding_width`] computes from the glyphs a
+//! shaper laid out and the face they are drawn in. Here those are the line
+//! cosmic-text shaped for iced's own paragraph, on iced's font system, and
+//! the face's bytes cosmic-text shaped it with.
+
+use std::any::Any;
+use std::sync::PoisonError;
+
+use iced_core::text;
+use iced_widget::graphics::text::{self as graphics, cosmic_text};
+use native_theme::fonts::{ShapedGlyph, qt_bounding_width, units_per_em};
+
+/// The width K251 gives the text of `paragraph`, in whole pixels. `None`
+/// where it cannot be read so, and the caller keeps the text's advance:
+/// where the paragraph is not iced's own (`iced_graphics`'), whose shaped
+/// line this reads, or is not one shaped line; where a glyph comes from
+/// another face than the first's (a fallback face), runs right to left or
+/// carries a size of its own; where the line has no glyph; where the face's
+/// bytes cannot be read; and where the core gives none
+/// ([`qt_bounding_width`]: a face it cannot follow the rule in, a glyph the
+/// face lacks, a size or a width beyond what it holds) or a width beyond
+/// 65535 pixels.
+pub(crate) fn text_width<P: text::Paragraph + 'static>(paragraph: &P) -> Option<f32> {
+    let any: &dyn Any = paragraph;
+    let paragraph = any.downcast_ref::<graphics::Paragraph>()?;
+    let buffer = paragraph.buffer();
+    let [line] = buffer.lines.as_slice() else {
+        return None;
+    };
+    let shaped = line.shape_opt()?;
+    if shaped.rtl || shaped.spans.iter().any(|span| span.level.is_rtl()) {
+        return None;
+    }
+    // Left to right, the words in their spans stand in visual order.
+    let glyphs: Vec<&cosmic_text::ShapeGlyph> = shaped
+        .spans
+        .iter()
+        .flat_map(|span| span.words.iter())
+        .flat_map(|word| word.glyphs.iter())
+        .collect();
+    let first = glyphs.first()?;
+    let (id, weight) = (first.font_id, first.font_weight);
+    if glyphs.iter().any(|glyph| {
+        glyph.font_id != id || glyph.font_weight != weight || glyph.metrics_opt.is_some()
+    }) {
+        return None;
+    }
+    let mut system = graphics::font_system()
+        .write()
+        .unwrap_or_else(PoisonError::into_inner);
+    let system = system.raw();
+    let index = system.db().face(id)?.index;
+    let font = system.get_font(id, weight)?;
+    let face = font.data();
+    let upem = f32::from(units_per_em(face, index)?);
+    // cosmic-text holds a shaper's position as a share of the em: in font
+    // units it is that share times the units per em, rounded.
+    let units = |em: f32| {
+        let units = (em * upem).round();
+        (units.is_finite() && units >= i32::MIN as f32 && units <= i32::MAX as f32)
+            .then_some(units as i32)
+    };
+    let glyphs = glyphs
+        .iter()
+        .map(|glyph| {
+            Some(ShapedGlyph {
+                glyph_id: glyph.glyph_id,
+                x_advance: units(glyph.x_advance)?,
+                x_offset: units(glyph.x_offset)?,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    // The coordinates cosmic-text shapes a face at: its weight on `wght`.
+    let variations = [(*b"wght", f32::from(weight.0))];
+    let size = buffer.metrics().font_size;
+    let width = qt_bounding_width(face, index, &variations, size, glyphs)?;
+    u16::try_from(width).ok().map(f32::from)
+}

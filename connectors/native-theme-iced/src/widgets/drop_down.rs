@@ -33,6 +33,7 @@ use crate::paint::{Look, paint_part};
 use crate::toolkit::styles::faded_as_one;
 use crate::{Mapped, RingHomes, text_color_of, to_color};
 
+pub(crate) mod bounding;
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -1667,6 +1668,9 @@ struct State<P: text::Paragraph> {
     /// Each option's text and the placeholder, shaped to measure the
     /// field's width.
     measured: Vec<paragraph::Plain<P>>,
+    /// Each of [`Self::measured`]'s widths as Qt gives a text
+    /// ([`bounding::text_width`]), measured again as its paragraph changes.
+    widths: Vec<Option<f32>>,
     /// The state the field was last drawn in: open, pointer, focus.
     drawn: Option<(bool, usize, usize)>,
     list: ListState<P>,
@@ -1679,6 +1683,7 @@ impl<P: text::Paragraph> State<P> {
             focus: Focus::default(),
             label: Label::default(),
             measured: Vec::new(),
+            widths: Vec::new(),
             drawn: None,
             list: ListState::new(),
         }
@@ -1883,10 +1888,14 @@ where
     }
 
     /// The field's width; where unset, its leading padding, the widest
-    /// option or placeholder (with no options, at least 7 times the advance
-    /// of "x" in whole pixels) and `combo_box.text_end_room` (K250), and where the theme
-    /// states no such room, as iced's `PickList`: the widest option, the
-    /// padding and the arrow's column.
+    /// option or placeholder as Qt measures a text (K251, its glyphs' boxes
+    /// in whole pixels on a pen in 1/64 px, read from the font; their
+    /// advance where it cannot be read so: a renderer whose paragraph is
+    /// not iced's own, a fallback face, right-to-left text; with no
+    /// options, at least 7 times the advance of "x" in whole pixels) and
+    /// `combo_box.text_end_room` (K250), and where the theme states no such
+    /// room, as iced's `PickList`: the widest option, the padding and the
+    /// arrow's column.
     #[must_use]
     pub fn width(mut self, width: impl Into<Length>) -> Self {
         self.width = width.into();
@@ -2007,14 +2016,20 @@ where
             .iter()
             .map(String::as_str)
             .chain(std::iter::once(self.placeholder.as_str()));
-        state.measured.resize_with(
-            self.texts.len().saturating_add(1),
-            paragraph::Plain::default,
-        );
+        let count = self.texts.len().saturating_add(1);
+        state.measured.resize_with(count, paragraph::Plain::default);
+        state.widths.resize(count, None);
         let mut widest: f32 = 0.0;
-        for (plain, content) in state.measured.iter_mut().zip(contents) {
-            let _ = plain.update(line_text(content, size, line, font));
+        // K250's widest text, each as Qt measures it (K251), else its
+        // advance.
+        let mut widest_qt: f32 = 0.0;
+        let texts = state.measured.iter_mut().zip(state.widths.iter_mut());
+        for ((plain, qt), content) in texts.zip(contents) {
+            if plain.update(line_text(content, size, line, font)) || qt.is_none() {
+                *qt = bounding::text_width(plain.raw());
+            }
             widest = widest.max(plain.min_width());
+            widest_qt = widest_qt.max(qt.unwrap_or_else(|| plain.min_width()));
         }
         let [min_width, min_height] = self.look.min;
         let leading = if self.look.rtl { pad.right } else { pad.left };
@@ -2026,9 +2041,9 @@ where
                     "x", size, line, font,
                 ));
                 let x = text::Paragraph::min_width(&x);
-                leading + widest.max(7.0 * x.round()) + room
+                leading + widest_qt.max(7.0 * x.round()) + room
             }
-            Some(room) => leading + widest + room,
+            Some(room) => leading + widest_qt + room,
             None => widest + pad.left + pad.right + column,
         };
         let mut intrinsic = Size::new(width, line + pad.top + pad.bottom);

@@ -31,7 +31,7 @@ default = ["widgets", "spinner", "material-icons", "lucide-icons", "system-icons
 advanced-shaping = ["iced_core/advanced-shaping"]
 
 # Which iced crates this connector covers. Additive, never subtractive.
-widgets = ["dep:iced_widget", "iced_widget/svg", "iced_widget/image", "svg-rasterize", "dep:iced_futures", "dep:libm", "dep:num-traits", "dep:unicode-segmentation"]  # enables `styles`, the padding helpers and the widgets (`switch`, `radio`, `focus_ring`, `part_box`, `window_scale`, …)
+widgets = ["dep:iced_widget", "iced_widget/svg", "iced_widget/image", "svg-rasterize", "native-theme/text-width", "dep:iced_futures", "dep:libm", "dep:num-traits", "dep:unicode-segmentation"]  # enables `styles`, the padding helpers and the widgets (`switch`, `radio`, `focus_ring`, `part_box`, `window_scale`, …)
 spinner = ["widgets", "iced_widget/svg","iced_widget/image", "iced_widget/canvas"]  # enables `Spinner`, which turns an SVG as its pixels
 iced_aw = ["widgets", "dep:iced_aw"]     # enables `styles::aw`
 
