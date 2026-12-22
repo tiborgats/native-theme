@@ -1585,6 +1585,85 @@ fn the_last_title_alone_is_rounded_at_the_top_right() -> TestResult {
     Ok(())
 }
 
+/// The last title's section is trimmed and rounded as this pass lays the columns: a hovered last
+/// title of a table with `TableBuilder::edge_margin` off, its column narrowed and widened again,
+/// has in the first pass at each width the section it keeps at that width (review H should-fix
+/// 5: decided from the header the last pass drew, it was neither trimmed nor rounded in the pass
+/// the column narrowed in, and square in the pass it widened back in).
+#[test]
+fn the_last_titles_section_follows_this_pass() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let hovered = reads::fill_of(&r.list.header(q(S::HOVER, false)), "test")
+        .ok()
+        .flatten()
+        .ok_or("a hovered section's fill")?;
+    let ctx = installed_still(&theme);
+    let mut title = egui::Rect::NOTHING;
+    let lay = |width: f32, input: egui::RawInput, title: &mut egui::Rect| {
+        pass(&ctx, input, |ui| {
+            Table::new(ui).show(|builder, look| {
+                builder
+                    .sense(egui::Sense::click())
+                    .edge_margin(false)
+                    .column(Column::exact(80.0))
+                    .column(Column::exact(width))
+                    .header(look.header_height(), |mut row| {
+                        let _ = look.title(&mut row, "Name", None);
+                        *title = look.title(&mut row, "Size", None).rect;
+                    })
+                    .body(|mut body| {
+                        let rows = look.body(&mut body);
+                        body.row(look.row_height(), |row| {
+                            let _ = rows.row(row, false, |row| {
+                                row.col(|ui| {
+                                    ui.label("cell");
+                                });
+                                row.col(|ui| {
+                                    ui.label("cell");
+                                });
+                            });
+                        });
+                    });
+            });
+        })
+    };
+    for _ in 0..3 {
+        let _ = lay(80.0, idle(), &mut title);
+    }
+    let at = egui::pos2(title.left() + 10.0, title.center().y);
+    let hover = egui::RawInput {
+        events: vec![egui::Event::PointerMoved(at)],
+        focused: true,
+        ..Default::default()
+    };
+    let section = |out: &egui::FullOutput| -> Result<egui::epaint::RectShape, String> {
+        rects(out)
+            .into_iter()
+            .find(|s| s.fill == hovered && (s.rect.left() - at.x).abs() < 20.0)
+            .ok_or_else(|| "no hovered section".to_owned())
+    };
+    let mut seen = Vec::new();
+    let mut kept = Vec::new();
+    for width in [80.0, 60.0, 80.0] {
+        seen.push(section(&lay(width, hover.clone(), &mut title))?);
+        let mut out = lay(width, hover.clone(), &mut title);
+        for _ in 0..2 {
+            out = lay(width, hover.clone(), &mut title);
+        }
+        kept.push(section(&out)?);
+    }
+    for (first, at_rest) in seen.iter().zip(&kept) {
+        assert!(at_rest.corner_radius.ne > 0, "rounded: {at_rest:?}");
+        assert_eq!(
+            (first.rect, first.corner_radius),
+            (at_rest.rect, at_rest.corner_radius),
+            "the first pass at its width"
+        );
+    }
+    Ok(())
+}
+
 /// A container stating shadow layers keeps them at its corners: after the backdrop laid over
 /// each corner, the layers are drawn again cut to each corner's square, under the frame's line.
 #[test]
