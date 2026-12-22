@@ -776,6 +776,159 @@ fn enter_in_a_dialogs_text_area_breaks_the_line(cx: &mut TestAppContext) {
     }
 }
 
+/// A text field (K264's `QLineEdit`, "hello world") or a text area (its
+/// `QPlainTextEdit` and `QTextEdit`, a second line too), characters 2 to 7
+/// selected: the element, its focus and what it holds.
+struct Edit {
+    element: Rc<dyn Fn() -> AnyElement>,
+    focus: FocusHandle,
+    held: Rc<dyn Fn(&App) -> Held>,
+}
+
+/// An [`Edit`]'s text and selection.
+type Held = (gpui::SharedString, std::ops::Range<usize>);
+
+impl Edit {
+    fn new(area: bool, window: &mut Window, cx: &mut App) -> Self {
+        use crate::widgets::TextField;
+        use gpui_component::input::{Input, InputState, Textarea, TextareaState};
+        if area {
+            let state = cx
+                .new(|cx| TextareaState::new(window, cx).default_value("hello world\nsecond line"));
+            state.update(cx, |state, cx| state.set_selected_range(2..7, cx));
+            let (drawn, read) = (state.clone(), state.clone());
+            Self {
+                focus: gpui::Focusable::focus_handle(state.read(cx), cx),
+                element: Rc::new(move || {
+                    TextField::area(&drawn, Textarea::new(&drawn)).into_any_element()
+                }),
+                held: Rc::new(move |cx| {
+                    let state = read.read(cx);
+                    (state.value(), state.selected_range())
+                }),
+            }
+        } else {
+            let state = cx.new(|cx| InputState::new(window, cx).default_value("hello world"));
+            state.update(cx, |state, cx| state.set_selected_range(2..7, cx));
+            let (drawn, read) = (state.clone(), state.clone());
+            Self {
+                focus: gpui::Focusable::focus_handle(state.read(cx), cx),
+                element: Rc::new(move || {
+                    TextField::input(&drawn, Input::new(&drawn)).into_any_element()
+                }),
+                held: Rc::new(move |cx| {
+                    let state = read.read(cx);
+                    (state.value(), state.selected_range())
+                }),
+            }
+        }
+    }
+
+    /// What it holds now against what it was made with.
+    #[track_caller]
+    fn kept(&self, cx: &mut VisualTestContext, area: bool, what: &str) {
+        let text = if area {
+            "hello world\nsecond line"
+        } else {
+            "hello world"
+        };
+        let held = cx.update(|_, cx| (self.held)(cx));
+        assert_eq!(
+            (held.0.as_ref(), held.1),
+            (text, 2..7),
+            "area {area}: {what}"
+        );
+    }
+}
+
+/// K264: Escape in a focused text field or text area alone in a window is
+/// not the field's: the key goes on to the window, and the field keeps the
+/// focus, its text and its selection, after one press and after a second.
+#[gpui::test]
+fn escape_in_a_text_field_goes_on_and_leaves_it_as_it_is(base: &mut TestAppContext) {
+    for area in [false, true] {
+        let mut app = base.clone();
+        let made: Rc<RefCell<Option<Edit>>> = Rc::default();
+        let escapes = Rc::new(Cell::new(0));
+        let (slot, escaped) = (made.clone(), escapes.clone());
+        let cx = window_with(
+            &mut app,
+            Some((Preset::KdeBreeze, ThemeContext::light())),
+            Box::new(move |window, cx| {
+                let element = {
+                    let mut slot = slot.borrow_mut();
+                    let edit = slot.get_or_insert_with(|| Edit::new(area, window, cx));
+                    (edit.element)()
+                };
+                let escaped = escaped.clone();
+                div()
+                    .on_key_down(move |event: &gpui::KeyDownEvent, _, _| {
+                        if event.keystroke.key == "escape" {
+                            escaped.set(escaped.get() + 1);
+                        }
+                    })
+                    .child(div().w(px(300.)).child(element))
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        let focus = made.borrow().as_ref().map(|edit| edit.focus.clone());
+        let focus = focus.expect("the field was drawn");
+        cx.update(|window, cx| focus.focus(window, cx));
+        redraw(cx);
+        for presses in 1..=2 {
+            activate_key(cx, "escape");
+            redraw(cx);
+            assert_eq!(
+                escapes.get(),
+                presses,
+                "area {area}: the window has the Escape"
+            );
+            assert!(
+                cx.update(|window, _| focus.is_focused(window)),
+                "area {area}: the field keeps the focus after {presses} presses"
+            );
+            if let Some(edit) = made.borrow().as_ref() {
+                edit.kept(cx, area, &format!("after {presses} presses"));
+            }
+        }
+    }
+}
+
+/// K264: in a dialog, the first Escape in a focused text field or text area
+/// closes the dialog, the field's text and selection as they were.
+#[gpui::test]
+fn escape_in_a_dialogs_text_field_closes_the_dialog_at_once(base: &mut TestAppContext) {
+    for area in [false, true] {
+        let mut app = base.clone();
+        let (mut cx, _) = themed(&mut app, &kde());
+        let cx = &mut cx;
+        let edit = cx.update(|window, cx| Edit::new(area, window, cx));
+        let element = edit.element.clone();
+        open(cx, move |dialog| {
+            dialog
+                .title("Title")
+                .child(element())
+                .buttons(DialogButton::new("OK"), cancel())
+        });
+        settle(cx);
+        let focus = edit.focus.clone();
+        cx.update(|window, cx| focus.focus(window, cx));
+        settle(cx);
+        assert!(
+            cx.update(|window, _| focus.is_focused(window)),
+            "area {area}: the field has the focus"
+        );
+        edit.kept(cx, area, "before Escape");
+        press(cx, "escape");
+        assert!(
+            !shown(cx, "native-dialog-0"),
+            "area {area}: the first Escape leaves the dialog open"
+        );
+        edit.kept(cx, area, "after Escape");
+    }
+}
+
 /// A colour field in a dialog: Enter on its custom row asks for a colour and
 /// does not accept the dialog, whether the application opens something of
 /// its own elsewhere or another dialog over it, which the same press does
