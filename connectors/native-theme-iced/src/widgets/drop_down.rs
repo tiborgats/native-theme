@@ -1739,7 +1739,10 @@ where
     /// [`crate::Unmapped`] where the theme states the field, its ring, the
     /// list's panel, its rows or its scroll bars in a form iced cannot
     /// draw, or fades a disabled combo box and states no
-    /// `colors.window.background` to fade it over.
+    /// `colors.window.background` to fade it over; and where it states a
+    /// `combo_box.text_end_room` narrower than the field's trailing padding
+    /// and the arrow's column, which would lay the widest option under the
+    /// arrow.
     pub fn new(
         r: &ResolvedTheme,
         options: &'a [T],
@@ -1749,6 +1752,16 @@ where
         let look = Box::new(drop_down_look(r)?);
         if look.fade.is_some_and(|(_, window)| window.is_none()) {
             return Err(crate::Unmapped("colors.window.background"));
+        }
+        if let (Some(room), Some(column)) = (look.text_end_room, look.column_of(look.text_size)) {
+            let trailing = if look.rtl {
+                look.padding.left
+            } else {
+                look.padding.right
+            };
+            if room < trailing + column {
+                return Err(crate::Unmapped("combo_box.text_end_room"));
+            }
         }
         Ok(Self {
             options,

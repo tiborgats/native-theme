@@ -1749,3 +1749,26 @@ fn a_drop_down_sized_to_its_rows_ends_its_room_after_the_text() -> TestResult {
     assert_eq!(stated, 2, "kde-breeze states the room");
     Ok(())
 }
+
+/// A stated `combo_box.text_end_room` that leaves less than the trailing
+/// padding and the arrow's column after the widest text would lay that
+/// text under the arrow: the drop-down reports it, in both directions.
+#[test]
+fn a_room_after_the_text_narrower_than_the_arrow_is_reported() -> TestResult {
+    let all = options(3);
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let room = native_theme::ComboBoxPatch::new().text_end_room(10.0);
+        let patch =
+            ThemePatch::new().widget_rules(native_theme::WidgetPatchMap::new().combo_box(room));
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .with_patch(patch)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        assert_eq!(r.combo_box.text_end_room, Some(10.0));
+        let picked = Picked::default();
+        match drop_down(&r, &all, None, &picked) {
+            Err(error) => assert_eq!(error, crate::Unmapped("combo_box.text_end_room")),
+            Ok(_) => return Err(format!("{direction:?}: a room of 10 taken").into()),
+        }
+    }
+    Ok(())
+}
