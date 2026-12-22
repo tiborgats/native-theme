@@ -1047,6 +1047,36 @@ fn the_side_bars_scroll_bar_follows_its_focus() -> Result<(), String> {
     Ok(())
 }
 
+/// A press on the Containers page side bar's scroll bar gives the side bar the focus, as one on
+/// the Basic list's does (`native_theme_egui::scroll_bar_focuses_view`, kde-more.md K212), and
+/// the side bar keeps it through the release; the page shown stays the first.
+#[test]
+fn a_press_on_the_side_bars_scroll_bar_focuses_it() -> Result<(), String> {
+    let (mut harness, row, width) = side_bar_harness()?;
+    let (groove, _) = side_bar_scroll_bar(&harness, row, width)?;
+    let at = egui::pos2(groove.center().x, groove.bottom() - 1.0);
+    harness.hover_at(at);
+    harness.step();
+    for pressed in [true, false] {
+        harness.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.step();
+        assert!(
+            harness.state().demo_state.sidebar_focused,
+            "pressed {pressed}"
+        );
+    }
+    harness.run_steps(SETTLE);
+    let state = &harness.state().demo_state;
+    assert!(state.sidebar_focused, "after the release");
+    assert_eq!(state.sidebar_page, 0, "a press on the bar chooses no row");
+    Ok(())
+}
+
 /// The page tabs' menu marks the page shown as a menu marks a checked item, by its check box,
 /// not by a fill (the comparison with Breeze, its layout part): under kde-breeze the current
 /// page's item is filled as another page's, every item is a check box item, and the page shown
