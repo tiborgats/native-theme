@@ -458,7 +458,9 @@ impl<'a> AtSize<'a> {
     /// takes another glyph's advance of another length than its own, or it has an outline and
     /// the `hmtx` left side bearing of it, or of the glyph whose advance it takes, is not the
     /// `xMin` its header states: FreeType moves the outline by the difference
-    /// (`tt_loader_set_pp`, `TT_Load_Glyph`), which the extent does not follow.
+    /// (`tt_loader_set_pp`, `TT_Load_Glyph`), which the extent does not follow. The difference
+    /// of the glyph whose advance it takes is that glyph's as loaded, its offset as a component
+    /// not in it (`load_truetype_glyph`), so at equal values nothing moves the outline.
     fn own(&self, glyph: u16) -> Option<(i64, Option<(i64, i64)>)> {
         let own = self.face.glyph_hor_advance(GlyphId(glyph))?;
         let outline = self.outlines.glyph(glyph, self.load, self.scale.x_scale)?;
@@ -1073,6 +1075,62 @@ mod tests {
         assert_eq!(qt_bounding_width(&face, 0, 12.0, 2.0, [H]), None);
         assert_eq!(qt_natural_width(&face, 0, 12.0, 2.0, [H]), None);
         assert_eq!(qt_natural_width(&face, 0, 12.0, 2.0, [SPACE, H]), None);
+    }
+
+    /// Fira Mono with "H" made a composite of the one component "I" (glyph 46, its box 92..508
+    /// units, its bearing 92, its advance H's) moved `dx` units right and marked
+    /// `USE_MY_METRICS` (with `ARGS_ARE_WORDS` and `ARGS_ARE_XY_VALUES`, 0x0203), its header's
+    /// box I's moved by `dx`, and its `hmtx` bearing `bearing`.
+    fn h_of_i_moved(dx: i16, bearing: i16) -> Vec<u8> {
+        let mut face = fira_mono();
+        let (glyf, _) = table(&face, b"glyf");
+        let h = glyf + 2 * usize::from(loca(&face, 43));
+        let i = glyf + 2 * usize::from(loca(&face, 46));
+        assert_eq!(face[i + 2..i + 4], 92_i16.to_be_bytes());
+        assert_eq!(face[i + 6..i + 8], 508_i16.to_be_bytes());
+        let mut data = (-1_i16).to_be_bytes().to_vec();
+        data.extend((92 + dx).to_be_bytes());
+        data.extend_from_slice(&face[i + 4..i + 6]);
+        data.extend((508 + dx).to_be_bytes());
+        data.extend_from_slice(&face[i + 8..i + 10]);
+        data.extend(0x0203_u16.to_be_bytes());
+        data.extend(46_u16.to_be_bytes());
+        data.extend(dx.to_be_bytes());
+        data.extend(0_i16.to_be_bytes());
+        assert!(2 * usize::from(loca(&face, 44) - loca(&face, 43)) >= data.len());
+        face[h..h + data.len()].copy_from_slice(&data);
+        set_bearing(&mut face, 43, bearing);
+        face
+    }
+
+    /// A composite that takes a component's advance (`USE_MY_METRICS`) is drawn where the
+    /// component's offset puts it: FreeType takes the component's phantom points as it loaded
+    /// them, before the offset moves its points, so the offset is not in the shift (FreeType
+    /// 2.15.0 `ttgload.c` `load_truetype_glyph`, `TT_Process_Composite_Component`). Measured on
+    /// Qt 6.12.1, alike at scales 1, 1.25 and 2 (`use_my_metrics.py` in the 0.8.3 work folder's
+    /// `kde-measure/text-bounding-width/`): "H" as "I" moved 100 units right is 8, 7 and 8 px
+    /// wide at 15, 16 and 18 px, moved 150 left 5, 7 and 11 at 10, 16 and 23 px; unmoved, as a
+    /// shift by the offset would draw it, 7, 8 and 9, and 6, 8 and 10. With I's own bearing,
+    /// not its new box's left, it is refused.
+    #[test]
+    fn a_use_my_metrics_component_s_offset_moves_its_outline_alone() {
+        for (dx, sizes, widths) in [
+            (100, [15.0, 16.0, 18.0], [8, 7, 8]),
+            (-150, [10.0, 16.0, 23.0], [5, 7, 11]),
+        ] {
+            let face = h_of_i_moved(dx, 92 + dx);
+            for scale in [1.0, 1.25, 2.0] {
+                for (px, width) in sizes.into_iter().zip(widths) {
+                    assert_eq!(
+                        qt_bounding_width(&face, 0, px, scale, [H]),
+                        Some(width),
+                        "{dx} {scale} {px}"
+                    );
+                }
+            }
+            let face = h_of_i_moved(dx, 92);
+            assert_eq!(qt_bounding_width(&face, 0, 13.0, 2.0, [H]), None);
+        }
     }
 
     /// A text that ends in white space with an outline reaching past its advance is refused
