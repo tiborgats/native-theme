@@ -952,6 +952,14 @@ fn line_box_rows(ui: &mut egui::Ui) {
     ui.spacing_mut().extra_text_line_spacing = font.size * line_height - row;
 }
 
+/// `text` in rows as tall as a `TextEdit` of `ui` lays them, its font's row and the `Ui`'s
+/// `extra_text_line_spacing` (`egui/src/widgets/text_edit/builder.rs`), whatever set that.
+fn edit_rows(ui: &egui::Ui, text: &str) -> egui::RichText {
+    let font = egui::FontSelection::Default.resolve(ui.style());
+    let row = ui.fonts_mut(|f| f.row_height(&font));
+    egui::RichText::new(text).line_height(Some(row + ui.spacing().extra_text_line_spacing))
+}
+
 /// The frame a `TextEdit` of `ui` draws in: `frame` where the page hands it one, else egui's own,
 /// the `TextEditStyle` of the scope at rest (`egui/src/widgets/text_edit/builder.rs`, which
 /// takes its `atom_layout.frame` where it is given none).
@@ -972,21 +980,18 @@ fn drawn_frame(ui: &egui::Ui, frame: Option<egui::Frame>) -> egui::Frame {
 
 /// Where a `TextEdit` of `ui` laid `text` out: at the start of its frame's content, on the
 /// row's centre line for a single-line field, at its top for a multi-line one
-/// (`egui/src/widgets/text_edit/builder.rs`), in the field's font, each row one line box tall
-/// (`line_box_rows`).
+/// (`egui/src/widgets/text_edit/builder.rs`), in the field's font, each row as tall as `text`
+/// gives it: a single-line field's one line box (`line_box_rows`, `demo::lined`), a text area's
+/// rows its own ([`edit_rows`]).
 fn field_text(
     ui: &egui::Ui,
     field: &egui::Response,
     frame: &egui::Frame,
-    text: &str,
+    text: egui::RichText,
     centred: bool,
 ) -> egui::Rect {
     let inner = inside(field.rect, frame.total_margin());
-    let size = text_size(
-        ui,
-        demo::lined(ui, text, egui::TextStyle::Body),
-        egui::FontSelection::Default,
-    );
+    let size = text_size(ui, text, egui::FontSelection::Default);
     let top = if centred {
         inner.center().y - 0.5 * size.y
     } else {
@@ -1015,6 +1020,7 @@ fn text_field(
         let field = add(ui, edit_id, frame).accessible_name(kind);
         paint_field_edges(ui, &field, r, (Field::Input, frame.is_some()));
         let frame = drawn_frame(ui, frame);
+        let shown = demo::lined(ui, shown, egui::TextStyle::Body);
         text = Some(field_text(ui, &field, &frame, shown, true));
         field
     });
@@ -1064,8 +1070,9 @@ fn text_inputs(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: 
 }
 
 /// The Text area group: its frame `native_theme_egui::text_area_frame` of the installed 0.8.0 theme
-/// ([`text_area_frame`]), egui's own where the theme states none egui can take, its notes under
-/// *Not themeable*.
+/// ([`text_area_frame`]), egui's own where the theme states none egui can take, its lines at the
+/// text area's own line (`native_theme_egui::text_area_line`, `text_area.text(NONE).line_height`
+/// where stated), its notes under *Not themeable*.
 fn text_area(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
     let r = atlas.shown(ui.ctx());
     let normal = RoleVariant::Normal;
@@ -1075,9 +1082,12 @@ fn text_area(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &m
     let mut notes = Vec::new();
     let kind = "TextEdit (multiline)";
     let area = demo::scoped(reg, ui, Role::Input, normal, kind, |ui| {
-        line_box_rows(ui);
+        // the scope lays a single-line field's text at the field's line; a text area's lines
+        // are its own, the line Qt lays a `QPlainTextEdit`'s blocks at (K174)
+        let line = r.and_then(|r| native_theme_egui::text_area_line(ui, r).err());
         let frame;
         (frame, notes) = text_area_frame(ui, id, r);
+        notes.extend(line.map(|e| native_theme_egui::Note::unmapped(e.home())));
         let field = ui
             .add(
                 egui::TextEdit::multiline(&mut state.basic_area)
@@ -1089,7 +1099,13 @@ fn text_area(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &m
             .accessible_name(kind);
         paint_field_edges(ui, &field, r, (Field::TextArea, frame.is_some()));
         let frame = drawn_frame(ui, frame);
-        text = Some(field_text(ui, &field, &frame, AREA_TEXT, false));
+        text = Some(field_text(
+            ui,
+            &field,
+            &frame,
+            edit_rows(ui, AREA_TEXT),
+            false,
+        ));
         field
     });
     reg.notes_last("frame", &notes);

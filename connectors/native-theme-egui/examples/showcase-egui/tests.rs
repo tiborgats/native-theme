@@ -7880,6 +7880,57 @@ fn the_basic_tabs_are_as_high_as_breezes_at_each_text_scale() -> Result<(), Stri
     Ok(())
 }
 
+/// The Basic page's text area under kde-breeze at 10.5, 11 and 13.5 pt (the text scales of the
+/// showcase's 10 pt body) has its lines `text_area.text(NONE).line_height` apart, the text line
+/// Qt lays a `QPlainTextEdit`'s blocks at (kde-more.md K174), as
+/// `native_theme_egui::text_area_line` lays them, not the line box of
+/// `typography.line_height_multiplier`; and its text's place, `basic.text_area.field.text`, is
+/// its three lines high.
+#[test]
+fn the_basic_text_area_is_laid_at_its_own_line() -> Result<(), String> {
+    use native_theme::WidgetState as S;
+    let mut wrong = Vec::new();
+    for points in [10.5_f32, 11.0, 13.5] {
+        let harness = open_page_scaled(Page::Basic, "kde-breeze", points / 10.0);
+        let r = harness
+            .state()
+            .atlas
+            .resolved(egui::Theme::Light)
+            .ok_or("no 0.8.0 theme installed")?
+            .clone();
+        let line = r.text_area.text(S::NONE);
+        assert!(
+            line.stated.contains(native_theme::TextStated::LINE_HEIGHT),
+            "{points} pt: kde-breeze states the text area's line"
+        );
+        let want = line.line_height;
+        let galley = flat_shapes(&harness)
+            .into_iter()
+            .find_map(|s| match s {
+                egui::Shape::Text(t) if t.galley.text() == crate::pages::basic::AREA_TEXT => {
+                    Some(t.galley)
+                }
+                _ => None,
+            })
+            .ok_or_else(|| format!("{points} pt: no text area text painted"))?;
+        let ys: Vec<f32> = galley.rows.iter().map(|row| row.pos.y).collect();
+        let apart: Vec<f32> = ys.windows(2).map(|w| w[1] - w[0]).collect();
+        if apart.len() != 2 || apart.iter().any(|d| *d != want) {
+            wrong.push(format!("{points} pt: rows {apart:?} apart, want {want}"));
+        }
+        let place = place_of(&harness, "basic.text_area.field.text");
+        if place.height() != 3.0 * want {
+            wrong.push(format!(
+                "{points} pt: the text placed {} high, want {}",
+                place.height(),
+                3.0 * want
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
 /// Every element of `docs/showcase-elements.toml` the showcase places, and every instance it
 /// records, on every page under every bundled preset in both schemes, has a size of no less than
 /// zero: a negative height or width is no element's. An instance wholly outside its clip, a row
