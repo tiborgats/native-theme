@@ -10,7 +10,7 @@
 
 use std::sync::Arc;
 
-use super::{Finite, ThemePatch};
+use super::{Finite, ThemePatch, least_query};
 use crate::query::WidgetState;
 use crate::rules::{Patched, TextProp};
 use crate::style::{FontStyle, FontWidth, PartStated, TextStated, TextStyle};
@@ -88,11 +88,12 @@ impl Source {
 }
 
 /// A text field's text and the face its placeholder is drawn in, each at
-/// rest, and the number of the placeholder's rules.
+/// rest, and the face its placeholder is drawn in where each of the
+/// placeholder's rules applies.
 struct Field {
     text: Source,
     placeholder: Face,
-    placeholder_rules: usize,
+    placeholder_rules: Vec<Face>,
 }
 
 impl Field {
@@ -101,7 +102,14 @@ impl Field {
         Self {
             placeholder: Face::over(&field.placeholder(WidgetState::NONE), &text),
             text: Source::of(&text),
-            placeholder_rules: field.placeholder.rule_count(),
+            placeholder_rules: field
+                .placeholder
+                .selectors()
+                .map(|selector| {
+                    let query = least_query(selector);
+                    Face::over(&field.placeholder(query), &field.text(query))
+                })
+                .collect(),
         }
     }
 
@@ -109,21 +117,29 @@ impl Field {
     /// the text's face changed and the patch does not state it
     /// (`text_box_stated`); the placeholder's `centre_baseline` and
     /// `line_gap` taken away where the face it is drawn in changed: its
-    /// base's, and those an earlier rule restates without stating each part
-    /// of the face that changed. A rule the patch appended keeps its own.
+    /// base's where it changed at rest, and those an earlier rule restates
+    /// where it changed where the rule applies, but for a rule that states
+    /// each part of the face that changed there. A rule the patch appended
+    /// keeps its own.
     fn follow(&self, after: &Self, field: &mut InputWidget, text_box_stated: bool) {
         if after.text.face != self.text.face && !text_box_stated {
             field.text_box_height = None;
         }
-        let changed = self.placeholder.changed(&after.placeholder);
-        if changed.is_empty() {
+        let changed: Vec<TextStated> = self
+            .placeholder_rules
+            .iter()
+            .zip(&after.placeholder_rules)
+            .map(|(before, after)| before.changed(after))
+            .collect();
+        field.placeholder.retain_indexed(|index, _, own, prop| {
+            !matches!(prop, TextProp::CentreBaseline(_) | TextProp::LineGap(_))
+                || changed
+                    .get(index)
+                    .is_none_or(|changed| stated_by(own).contains(*changed))
+        });
+        if self.placeholder.changed(&after.placeholder).is_empty() {
             return;
         }
-        field.placeholder.retain_indexed(|index, _, own, prop| {
-            index >= self.placeholder_rules
-                || !matches!(prop, TextProp::CentreBaseline(_) | TextProp::LineGap(_))
-                || stated_by(own).contains(changed)
-        });
         field.placeholder.edit(
             |base| {
                 base.centre_baseline = None;
@@ -155,7 +171,8 @@ pub(super) struct FontSources {
 }
 
 impl FontSources {
-    /// The sources in `theme`, each at rest.
+    /// The sources in `theme`, each at rest, a text field's placeholder also
+    /// where each of its rules applies.
     pub(super) fn of(theme: &ResolvedTheme) -> Self {
         Self {
             combo_box: Source::of(&theme.combo_box.label(WidgetState::NONE)),
