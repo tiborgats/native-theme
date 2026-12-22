@@ -64,6 +64,7 @@ pub struct Table<'a> {
     striped: Option<bool>,
     backdrop: Option<egui::Color32>,
     resizable: Option<bool>,
+    vscroll: Option<bool>,
     id_salt: Option<egui::IdSalt>,
     across: bool,
 }
@@ -77,6 +78,7 @@ impl<'a> Table<'a> {
             striped: None,
             backdrop: None,
             resizable: None,
+            vscroll: None,
             id_salt: None,
             across: false,
         }
@@ -107,6 +109,18 @@ impl<'a> Table<'a> {
     /// right to left the table's own handles follow it. Unset, egui_extras' own: not resizable.
     pub fn resizable(mut self, resizable: bool) -> Self {
         self.resizable = Some(resizable);
+        self
+    }
+
+    /// Whether the body scrolls down where its rows overflow the view, in place of
+    /// `TableBuilder::vscroll`, which the table cannot read: handed to the builder, and from
+    /// right to left the columns that take the room the others leave (`Column::remainder`)
+    /// share it beside the vertical scroll bar's allowance where egui_extras sets that aside, in
+    /// every pass. Unset, egui_extras' own, `true`; from right to left the table then tells
+    /// from the pass egui_extras first shares that room in whether it sets the allowance aside,
+    /// and an application that turns `TableBuilder::vscroll` after that pass says so here.
+    pub fn vscroll(mut self, vscroll: bool) -> Self {
+        self.vscroll = Some(vscroll);
         self
     }
 
@@ -153,12 +167,14 @@ impl<'a> Table<'a> {
             striped,
             backdrop,
             resizable,
+            vscroll,
             id_salt,
             across,
         } = self;
         let given = Given {
             striped,
             resizable,
+            vscroll,
             id_salt,
             across,
         };
@@ -197,6 +213,7 @@ pub(crate) use resize::carried;
 struct Given {
     striped: Option<bool>,
     resizable: Option<bool>,
+    vscroll: Option<bool>,
     id_salt: Option<egui::IdSalt>,
     /// [`Table::in_horizontal_scroll_area`].
     across: bool,
@@ -211,6 +228,9 @@ impl Given {
         }
         if let Some(resizable) = self.resizable {
             builder = builder.resizable(resizable);
+        }
+        if let Some(vscroll) = self.vscroll {
+            builder = builder.vscroll(vscroll);
         }
         if let Some(salt) = self.id_salt {
             builder = builder.id_salt(salt);
@@ -416,6 +436,7 @@ fn show_themed<R>(
         let mut sizes = resize::Sizes::load(&ctx, keep);
         let turned = sizes.turn(rtl);
         sizes.resizable(given.resizable.unwrap_or_default());
+        sizes.vscroll(given.vscroll);
         let grown = rtl.then(|| sizes.follow(&ctx, id, room.width()));
         // from right to left the columns end at the view's right edge: they are laid that much
         // further right as the last pass left room beyond them, or further left as it lacked

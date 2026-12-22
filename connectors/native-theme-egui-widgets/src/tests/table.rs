@@ -2110,6 +2110,8 @@ struct Setup {
     label: bool,
     /// `TableBuilder::vscroll`.
     vscroll: Option<bool>,
+    /// [`Table::vscroll`].
+    told: Option<bool>,
     /// [`Table::in_horizontal_scroll_area`].
     across: bool,
 }
@@ -2145,6 +2147,9 @@ fn laid_with_cells(
     }
     if setup.across {
         table = table.in_horizontal_scroll_area(true);
+    }
+    if let Some(vscroll) = setup.told {
+        table = table.vscroll(vscroll);
     }
     if let Some(salt) = setup.salt {
         table = table.id_salt(salt);
@@ -3059,6 +3064,38 @@ fn from_right_to_left_the_rest_is_shared_whether_the_table_scrolls() {
         shared.push(rtl.last().and_then(|w| w.get(1).copied()));
     }
     assert_ne!(shared.first(), shared.last(), "no allowance: {shared:?}");
+}
+
+/// From right to left a column that takes the room the others leave follows a table told it
+/// scrolls no more (`Table::vscroll`) after its first passes, as egui_extras shares that room
+/// from left to right: the scroll bar's allowance is given to it (review F minor 3).
+#[test]
+fn from_right_to_left_the_rest_follows_the_scrolling_turned_off() {
+    use native_theme_egui::native_theme::Direction;
+    let columns = [
+        tables::Column::initial(60.0).resizable(true),
+        tables::Column::remainder(),
+    ];
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let widths = |direction: Direction| {
+        let table = Mirrored::set_up(&theme, direction, columns, Some(300.0), Setup::default());
+        let before = table.laid(idle()).1;
+        table.setup.set(Setup {
+            told: Some(false),
+            ..Setup::default()
+        });
+        let after = (0..4).map(|_| table.laid(idle()).1).collect::<Vec<_>>();
+        (before, after)
+    };
+    let (before, after) = widths(Direction::Rtl);
+    let (ltr_before, ltr_after) = widths(Direction::Ltr);
+    assert_eq!(before, ltr_before, "scrolling");
+    assert_eq!(after, ltr_after, "scrolling no more");
+    let wider = |widths: &[f32]| widths.get(1).copied();
+    assert!(
+        after.last().is_some_and(|w| wider(w) > wider(&before)),
+        "{before:?} {after:?}"
+    );
 }
 
 /// A table of `columns` in `ctx`, in a view `view` wide at the window's right edge, after four

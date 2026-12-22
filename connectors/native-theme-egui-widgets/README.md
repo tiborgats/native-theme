@@ -315,9 +315,13 @@ egui_extras' own `TableBuilder::striped`.
   through `Look::cell_layout`: egui_extras 0.38's `StripLayout` lays the cells
   from the left in the order they are added, and its builder cannot be asked the
   cell layout it was given. The builder cannot be asked whether it is resizable,
-  its salt, or reset either: `Table::resizable`, `Table::id_salt` and
-  `Look::reset` take their place, and a table's resizable columns are resizable
-  from right to left where either says so. The widths a table keeps are keyed
+  whether its body scrolls, its salt, or reset either: `Table::resizable`,
+  `Table::vscroll`, `Table::id_salt` and `Look::reset` take their place, and a
+  table's resizable columns are resizable from right to left where either says
+  so. Where the application gives `TableBuilder::vscroll` alone, the table tells
+  from the first pass egui_extras shares the room left over in whether it sets
+  the scroll bar's room aside, and keeps that until `Table::vscroll` says
+  otherwise. The widths a table keeps are keyed
   as egui_extras keys its own, by the `Ui`'s scope and the salt, so two tables
   in one `Ui` need salts of their own. A table whose columns leave room in its view,
   or lack it, stands at the right again a pass after the view's width or an
