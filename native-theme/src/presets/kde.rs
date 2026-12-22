@@ -227,7 +227,7 @@ use std::sync::Arc;
 use crate::IconSet;
 use crate::color::Color;
 use crate::geometry::{CornerRadius, Corners, Edges, ShadowLayer, Stroke, StrokeAlign, StrokeSide};
-use crate::icons::{IconSizes, IconThemeSpec, gray};
+use crate::icons::{IconSizes, IconThemeSpec, gray, lightened};
 use crate::layout::{
     ArrowSide, DialogButtonOrder, DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
     TabIndicatorSide, TitleAlign,
@@ -9892,6 +9892,21 @@ fn toolbar(
         .build();
     let button_icon = RuleBuilder::new(IconStyle::default())
         .base([IconProp::Size(icon_size)])
+        // `toolbar.button_icon` HOVER, PRESSED: kde-more.md K268 (measured 2026-12-22): an
+        // auto-raised tool button under the pointer, pressed or not, checked or not, draws its
+        // icon's `QIcon::Active` pixmap, each channel lightened ([`lightened`]), the alpha kept:
+        // Breeze's #232629 as #595d61 in light, #fcfcfc as #fdfdfd in dark; its ground unchanged
+        // (breezestyle.cpp `drawToolButtonLabelControl` at breeze v6.8.4)
+        .rules(
+            [
+                RuleSelector::on(WidgetState::HOVER),
+                RuleSelector::on(WidgetState::PRESSED),
+            ],
+            [
+                IconProp::RenderingMode(IconRenderingMode::Lightened),
+                IconProp::Color(lightened(c.window_foreground)),
+            ],
+        )
         // `toolbar.button_icon` DISABLED: kde-more.md K224 (measured): the grey of the tool bar's
         // Disabled WindowText, the palette Breeze hands the icon engine where the widget's is not
         // the application's (breezehelper.cpp `Helper::coloredIcon` at breeze v6.8.4)

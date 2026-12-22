@@ -133,11 +133,29 @@ pub fn gray_icon(icon: &IconData) -> crate::Result<IconData> {
     }
 }
 
-/// The document with its root's content in one filtered group; what is wrong
-/// with it otherwise. The group is an `<a>` without a link, a container as
-/// `<g>` is (usvg 0.50.0 `parser/svgtree/parse.rs` `parse_xml_node` reads it
-/// as one), which a style sheet's rule for `g` does not select.
+/// The document with its root's content in one group behind the grey's
+/// filter ([`filtered_svg`]).
 fn gray_svg(svg: &str) -> Result<String, &'static str> {
+    filtered_svg(svg, "gray", |prefix| {
+        format!(
+            "<{prefix}feColorMatrix type=\"matrix\" \
+             values=\"{GRAY_ROW} {GRAY_ROW} {GRAY_ROW} {ALPHA_ROW}\"/>"
+        )
+    })
+}
+
+/// The document with its root's content in one group behind a filter of the
+/// primitives `primitives` writes for the document's namespace prefix, in
+/// sRGB, its id `native-theme-{name}-` and the first number no other text of
+/// the document holds after it; what is wrong with it otherwise. The group is
+/// an `<a>` without a link, a container as `<g>` is (usvg 0.50.0
+/// `parser/svgtree/parse.rs` `parse_xml_node` reads it as one), which a style
+/// sheet's rule for `g` does not select.
+pub(super) fn filtered_svg(
+    svg: &str,
+    name: &str,
+    primitives: impl FnOnce(&str) -> String,
+) -> Result<String, &'static str> {
     let Root {
         before,
         prefix,
@@ -156,14 +174,14 @@ fn gray_svg(svg: &str) -> Result<String, &'static str> {
     } = Region::of(attributes)?;
     check_styles(svg, attributes)?;
     let id = (0..=u32::MAX)
-        .map(|n| format!("native-theme-gray-{n}"))
+        .map(|n| format!("native-theme-{name}-{n}"))
         .find(|id| !svg.contains(id.as_str()))
         .ok_or("no id is free for the filter")?;
+    let primitives = primitives(prefix);
     Ok(format!(
         "{before}<{prefix}filter id=\"{id}\" filterUnits=\"userSpaceOnUse\" \
          x=\"{x}\" y=\"{y}\" width=\"{width}\" height=\"{height}\" \
-         color-interpolation-filters=\"sRGB\"><{prefix}feColorMatrix type=\"matrix\" \
-         values=\"{GRAY_ROW} {GRAY_ROW} {GRAY_ROW} {ALPHA_ROW}\"/></{prefix}filter>\
+         color-interpolation-filters=\"sRGB\">{primitives}</{prefix}filter>\
          <{prefix}a style=\"filter:url(#{id})\">{text}</{prefix}a>{after}"
     ))
 }

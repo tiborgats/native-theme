@@ -5239,6 +5239,24 @@
       "rules": [
         {
           "states": [
+            "hover"
+          ],
+          "button_icon": {
+            "color": "#595d61",
+            "rendering_mode": "lightened"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "button_icon": {
+            "color": "#595d61",
+            "rendering_mode": "lightened"
+          }
+        },
+        {
+          "states": [
             "disabled"
           ],
           "button_icon": {

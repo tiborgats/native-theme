@@ -12009,3 +12009,53 @@ fn only_kde_breeze_states_the_current_item_s_focus_rectangle() {
         }
     }
 }
+
+/// A hovered or pressed auto-raised tool button draws its icon in the KDE
+/// icon engine's Active mode, its checked one too, the label's #232629 as
+/// #595d61 in light and #fcfcfc as #fdfdfd in dark (kde-more.md K268,
+/// measured); disabled, the disabled icon wins; a push button, flat or not,
+/// keeps its icon under the pointer.
+#[test]
+fn a_hovered_tool_button_s_icon_is_lightened() {
+    for (theme, c, active) in both_schemes()
+        .iter()
+        .zip([(LIGHT, 0x595d61), (DARK, 0xfdfdfd)])
+        .map(|(theme, (c, active))| (theme, c, active))
+    {
+        let scheme = theme.context.scheme;
+        assert_eq!(lightened(c.window_foreground), hex(active));
+        for state in [
+            WidgetState::HOVER,
+            WidgetState::PRESSED,
+            WidgetState::HOVER | WidgetState::PRESSED,
+            WidgetState::CHECKED | WidgetState::HOVER,
+            WidgetState::CHECKED | WidgetState::PRESSED,
+        ] {
+            let icon = theme.toolbar.button_icon(state);
+            assert_eq!(icon.color, hex(active), "{scheme:?} {state:?}");
+            assert_eq!(icon.rendering_mode, IconRenderingMode::Lightened);
+            assert!(
+                icon.from_state
+                    .contains(IconStated::COLOR | IconStated::RENDERING_MODE)
+            );
+            let disabled = WidgetState::DISABLED;
+            assert_eq!(
+                theme.toolbar.button_icon(disabled | state),
+                theme.toolbar.button_icon(disabled),
+                "{scheme:?} {state:?}"
+            );
+        }
+        for state in [WidgetState::NONE, WidgetState::CHECKED] {
+            let icon = theme.toolbar.button_icon(state);
+            assert_eq!(icon.rendering_mode, IconRenderingMode::Monochrome);
+            assert!(!icon.stated.contains(IconStated::COLOR), "{state:?}");
+        }
+        for query in [ButtonQuery::new, flat] {
+            assert_eq!(
+                theme.button.icon(query(WidgetState::HOVER)),
+                theme.button.icon(query(WidgetState::NONE)),
+                "{scheme:?}"
+            );
+        }
+    }
+}
