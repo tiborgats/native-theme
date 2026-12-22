@@ -447,10 +447,12 @@ impl<'a> AtSize<'a> {
     /// where its advance is not in `hmtx`, its outline does not read as FreeType reads it, it
     /// takes another glyph's advance of another length than its own, or it has an outline and
     /// the `hmtx` left side bearing of it, or of the glyph whose advance it takes, is not the
-    /// `xMin` its header states: FreeType moves the outline by the difference
-    /// (`tt_loader_set_pp`, `TT_Load_Glyph`), which the extent does not follow. The difference
-    /// of the glyph whose advance it takes is that glyph's as loaded, its offset as a component
-    /// not in it (`load_truetype_glyph`), so at equal values nothing moves the outline.
+    /// `xMin` its header states or that glyph has no contour: FreeType moves the outline by the
+    /// difference between the bearing and the box's left as it loads the glyph, 0 for a glyph
+    /// of no contour (`tt_loader_set_pp`, `TT_Load_Glyph`), which the extent does not follow.
+    /// The difference of the glyph whose advance it takes is that glyph's as loaded, its offset
+    /// as a component not in it (`load_truetype_glyph`), so where its bearing is the `xMin` of
+    /// its contours nothing moves the outline, whatever the offset.
     fn own(&self, glyph: u16) -> Option<(i64, Option<(i64, i64)>)> {
         let own = self.face.glyph_hor_advance(GlyphId(glyph))?;
         let outline = self.outlines.glyph(glyph, self.load, self.scale.x_scale)?;
@@ -1117,6 +1119,42 @@ mod tests {
             }
             let face = h_of_i_moved(dx, 92);
             assert_eq!(qt_bounding_width(&face, 0, 13.0, 2.0, [H]), None);
+        }
+    }
+
+    /// A glyph that takes the advance of a component with a header and no contour is refused
+    /// (the fonts review of round 7, must 2): FreeType takes such a glyph's box as 0, so its
+    /// `hmtx` bearing alone shifts the outline (`load_truetype_glyph`, `tt_loader_set_pp`), and
+    /// its header's `xMin` is no box's left. "H" made a composite of glyph 44 cut to a header of
+    /// no contour, `xMin` 50, its bearing 50, marked `USE_MY_METRICS`, and of "I" (glyph 46),
+    /// H's header and bearing I's box's left, 92: FreeType draws I 50 units right.
+    #[test]
+    fn a_component_of_no_contour_whose_advance_a_glyph_takes_is_none() {
+        let mut face = fira_mono();
+        let (glyf, _) = table(&face, b"glyf");
+        let h = glyf + 2 * usize::from(loca(&face, 43));
+        let m = glyf + 2 * usize::from(loca(&face, 44));
+        let mut header = 0_i16.to_be_bytes().to_vec();
+        for value in [50_i16, 0, 50, 0] {
+            header.extend(value.to_be_bytes());
+        }
+        face[m..m + header.len()].copy_from_slice(&header);
+        set_bearing(&mut face, 44, 50);
+        let mut data = Vec::new();
+        for value in [-1_i16, 92, 0, 508, 690] {
+            data.extend(value.to_be_bytes());
+        }
+        for (flags, glyph) in [(0x0223_u16, 44_u16), (0x0003, 46)] {
+            data.extend(flags.to_be_bytes());
+            data.extend(glyph.to_be_bytes());
+            data.extend([0; 4]);
+        }
+        assert!(2 * usize::from(loca(&face, 44) - loca(&face, 43)) >= data.len());
+        face[h..h + data.len()].copy_from_slice(&data);
+        set_bearing(&mut face, 43, 92);
+        for scale in [1.0, 2.0] {
+            assert_eq!(qt_bounding_width(&face, 0, 13.0, scale, [H]), None);
+            assert_eq!(qt_natural_width(&face, 0, 13.0, scale, [H], false), None);
         }
     }
 
