@@ -236,6 +236,7 @@ line in this file at `04b7a6339`, the commit that added `todo_v0.8.3_kde-spec.md
 | L235 | egui, `menu::SubMenu` | An open submenu stays longer than the theme's close time | U | While the pointer moves towards the open submenu egui keeps it open (`is_moving_towards_rect`) and has no switch for it; `timings.menu_hover_close_ms` (K225) applies to a pointer that rests or moves elsewhere | egui | S | K225 | read in the design, to be confirmed by egui's builder | 0.8.3 |
 | L236 | the three connectors, a container disabled as a whole | A dialog's or page's ground, an open menu, a separator and a status bar look enabled | U | No toolkit of the three has a disabled state for them (a spinner in egui's disabled `Ui` has one: `SpinnerWidget::disabled_color`, K244, design run 15); egui's `Ui::disable` fades what is inside by its own rule and has no ground. Breeze's colours are K232's. A calendar is drawn only in its field's popup, which a disabled field does not open | gpui, egui, iced | - | K232 | - | - |
 | L237 | the three connectors, the combo box's keys | A combo box's keys are `QComboBox`'s (K185) under every theme | M | Measure Windows, macOS and GNOME: which keys open the list, which choose, and whether Enter then reaches the dialog. Until then Enter reaches it only where the theme states `combo_box.list_enter_reaches_parent` | gpui, egui, iced | M | K185 | Run: the same key list on each platform | 0.8.4 |
+| L238 | gpui README, Widgets, Disabled views | A disabled `List`, `Tree` or `DataTable` still scrolls by the wheel | M | gpui-component's views have no disabled state; a disabled `ViewFrame` takes their presses and the focus, not the wheel. Whether a disabled Qt view lets the wheel scroll it was not read | gpui | S | NEW | Read: qtbase `QWidget::event` and `QAbstractScrollArea::wheelEvent` for a disabled widget; then, if Qt ignores it, the `ViewFrame` takes the wheel too | 0.8.3 |
 
 ## The KDE specification's text line (design run 4, 2026-12-15)
 
@@ -347,12 +348,12 @@ The second row of design run 13 is sized by part, so it stands in no size column
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
 | E | 136 | 85 | 37 | 35 | 12 |
-| M | 28 | 21 | 16 | 4 | 1 |
+| M | 29 | 22 | 17 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 9 | 5 | 0 | 0 | 0 |
 | D | 10 | 0 | 0 | 0 | 0 |
 | F | 27 | 5 | 0 | 1 | 0 |
-| all | 215 | 116 | 53 | 40 | 13 |
+| all | 216 | 117 | 54 | 40 | 13 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
