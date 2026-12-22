@@ -476,22 +476,47 @@ impl egui::Widget for Button<'_> {
     }
 }
 
+/// `add`, an application's own button in a tool bar (an `egui::Button`), laid out as a
+/// [`ButtonKind::Tool`] button lays itself, so the two stand alike in one bar: inside
+/// `toolbar.button(NONE).margin` of the installed theme (kde-more.md K149: Breeze's widget box
+/// is 1 wider a side than the frame it draws), the button and its margin as tall as the calling
+/// `Ui` makes a button (`interact_size.y`): the `Ui` handed to `add` makes one that much less
+/// the margin, so open a role scope, which sets a style of its own, round this call, not inside
+/// `add`. No margin where no atlas is installed or the theme states none, as egui's button has
+/// none, nor where it states one egui's whole-point margin cannot hold, which
+/// [`crate::fills_unmapped`] notes.
+pub fn in_tool_margin<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let atlas = ThemeAtlas::from_ctx(ui.ctx());
+    let margin = atlas
+        .as_ref()
+        .and_then(|atlas| atlas.resolved(ui.ctx()))
+        .and_then(|r| tool_margin(r).ok())
+        .unwrap_or(egui::Margin::ZERO);
+    let row = ui.spacing().interact_size.y;
+    in_margin(ui, margin, |ui| {
+        if margin != egui::Margin::ZERO {
+            ui.spacing_mut().interact_size.y = (row - margin.sum().y).max(0.0);
+        }
+        add(ui)
+    })
+}
+
 /// `add` laid out inside `margin`: the room round it is the widget's own, as Qt counts a tool
 /// button's margin in its size (Breeze 6.8.4 `Style::toolButtonSizeFromContents`); without one,
 /// `add` alone.
-fn in_margin(
+fn in_margin<R>(
     ui: &mut egui::Ui,
     margin: egui::Margin,
-    add: impl FnOnce(&mut egui::Ui) -> egui::Response,
-) -> egui::Response {
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
     if margin == egui::Margin::ZERO {
         return add(ui);
     }
     // laid out as a frame, but nothing painted for it
     let mut room = egui::Frame::NONE.outer_margin(margin).begin(ui);
-    let response = add(&mut room.content_ui);
+    let inner = add(&mut room.content_ui);
     let _ = room.allocate_space(ui);
-    response
+    inner
 }
 
 /// A tool button's margin, `toolbar.button(NONE).margin`: each side where the theme states it

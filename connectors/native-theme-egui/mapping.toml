@@ -6527,25 +6527,25 @@ sinks   = [{ path = "visuals.widgets.inactive.weak_bg_fill", scope = "toolbar" }
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: the room below a tool button's box (kde-more.md K149)"
 sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: button::Button (ButtonKind::Tool, tool_margin); egui's Button has no margin"
+upstream = "native-theme-egui-widgets: button::Button (ButtonKind::Tool, tool_margin), and button::in_tool_margin round an application's own egui Button; egui's Button has no margin"
 
 ["toolbar.button(NONE).margin.left"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: the room left of a tool button's box (kde-more.md K149)"
 sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: button::Button (ButtonKind::Tool, tool_margin); egui's Button has no margin"
+upstream = "native-theme-egui-widgets: button::Button (ButtonKind::Tool, tool_margin), and button::in_tool_margin round an application's own egui Button; egui's Button has no margin"
 
 ["toolbar.button(NONE).margin.right"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: the room right of a tool button's box (kde-more.md K149)"
 sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: button::Button (ButtonKind::Tool, tool_margin); egui's Button has no margin"
+upstream = "native-theme-egui-widgets: button::Button (ButtonKind::Tool, tool_margin), and button::in_tool_margin round an application's own egui Button; egui's Button has no margin"
 
 ["toolbar.button(NONE).margin.top"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: the room above a tool button's box (kde-more.md K149)"
 sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: button::Button (ButtonKind::Tool, tool_margin); egui's Button has no margin"
+upstream = "native-theme-egui-widgets: button::Button (ButtonKind::Tool, tool_margin), and button::in_tool_margin round an application's own egui Button; egui's Button has no margin"
 
 ["toolbar.button(NONE).padding.bottom"]
 verdict = "scoped"

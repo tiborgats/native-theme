@@ -308,6 +308,52 @@ fn tool_buttons_keep_their_margin() -> TestResult {
     Ok(())
 }
 
+/// An application's own `egui::Button` in `button::in_tool_margin` stands in a tool bar (a
+/// `Role::Toolbar` scope's row, as the showcase's) as the crate's tool button does: as tall, in
+/// the same margin, the two with their margins as tall as the row makes a button. The row makes
+/// a button 48 tall, as a bar whose height the theme states can, more than the label and padding
+/// need (28 under kde-breeze), so the row, not they, decides.
+#[test]
+fn an_egui_button_in_a_tool_margin_matches_a_tool_button() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let m = crate::button::tool_margin(&light(&theme))
+        .map_err(|home| format!("{home} is not a length"))?;
+    assert!(
+        m.top > 0 && m.bottom > 0,
+        "kde-breeze states no tool button margin, so this proves nothing: {m:?}"
+    );
+    let ctx = installed(&theme);
+    let mut got = None;
+    for _ in 0..2 {
+        let _ = pass(&ctx, idle(), |ui| {
+            let row = 48.0;
+            let bar = ui.native_scope(Role::Toolbar, RoleVariant::Normal, |ui| {
+                ui.spacing_mut().interact_size.y = row;
+                let pair = ui.horizontal(|ui| {
+                    let own = crate::button::in_tool_margin(ui, |ui| ui.button("Bold"));
+                    let tool = ui.add(Button::new("Bold").kind(ButtonKind::Tool));
+                    (own, tool)
+                });
+                (row, pair.response.rect, pair.inner)
+            });
+            got = Some(bar.inner);
+        });
+    }
+    let (row, bar, (own, tool)) = got.ok_or("no pass")?;
+    assert_eq!(own.rect.height(), tool.rect.height(), "{own:?} {tool:?}");
+    assert_eq!(
+        own.rect.top() - bar.top(),
+        f32::from(m.top),
+        "{own:?} {bar:?}"
+    );
+    assert_eq!(
+        own.rect.height() + f32::from(m.top + m.bottom),
+        row,
+        "{own:?}"
+    );
+    Ok(())
+}
+
 /// A button focused by the program (`Response::request_focus`), with no key, asks `FOCUSED`,
 /// for which kde-breeze states no outline: it is drawn in the scope's own resting outline, the
 /// `inactive` entry (a focus is no press; egui would draw it in its pressed `active` entry), not

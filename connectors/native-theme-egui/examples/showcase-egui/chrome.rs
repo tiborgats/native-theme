@@ -6,7 +6,7 @@ use native_theme::icons::{IconRole, IconSetChoice};
 use native_theme::{IconStated, PartStated, StatusKind, WidgetState};
 use native_theme_egui::convert::{to_corner_radius, to_margin};
 use native_theme_egui::{NativeThemeUiExt as _, PanelSide, Role, RoleVariant, Surface};
-use native_theme_egui_widgets::button::{Button as ThemedButton, ButtonKind};
+use native_theme_egui_widgets::button::{Button as ThemedButton, ButtonKind, in_tool_margin};
 use native_theme_egui_widgets::combo_box::{self, ComboBox};
 use native_theme_egui_widgets::dialog::Dialog;
 use native_theme_egui_widgets::menu;
@@ -679,8 +679,10 @@ fn ghost_kind(drawn: bool, selected: bool) -> &'static str {
 /// row as tall as the scope's `interact_size.y` — `toolbar.bar(NONE).min_size[1]` less the
 /// bar's padding where the theme states a bar height (connector spec §6.10), less `shrink`, the
 /// room the panel's margin grew by in [`chrome_bar`]. Each is a toolbar button
-/// (`demo::toolbar_button`) inside `toolbar.button(NONE).margin` (`demo::in_tool_margin`): filled at rest in `toolbar.button(NONE).fill` where the theme
-/// states it, else Ghost, transparent at rest, padded by `button.body(NONE).padding`, and
+/// (`demo::toolbar_button`) inside `toolbar.button(NONE).margin`, with it as tall as the row
+/// makes a button (`native_theme_egui_widgets::button::in_tool_margin`, as the widgets crate's
+/// tool button): filled at rest in `toolbar.button(NONE).fill` where the theme states it, else
+/// Ghost, transparent at rest, padded by `button.body(NONE).padding`, and
 /// hovered and pressed in the scope's own fills and outlines.
 /// The icons are gpui's: `SquareTerminal` and `RotateCw` by their names in the chosen set,
 /// Settings by its role, loaded as the Icons page loads them — a freedesktop icon from the
@@ -730,7 +732,7 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui, shrink: f32) {
                 let key = egui::Id::unique(("chrome state", id));
                 let was = demo::previous_state(ui, key);
                 let (mut drawn, mut filled) = (None, false);
-                let response = demo::in_tool_margin(ui, r, |ui| {
+                let response = in_tool_margin(ui, |ui| {
                     ui.scope(|ui| {
                         filled = demo::toolbar_button(ui, r);
                         let tint = demo::tool_icon_color(r, was, false);

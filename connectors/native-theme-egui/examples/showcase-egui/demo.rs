@@ -2127,37 +2127,6 @@ pub(crate) fn tool_separator(ui: &mut egui::Ui, items: egui::Rangef) -> egui::Re
     response
 }
 
-/// `add`, an egui button of a tool bar, inside a tool button's margin,
-/// `toolbar.button(NONE).margin` of the installed 0.8.0 theme `r` (kde-more.md K149: Breeze's
-/// widget box is 1 wider a side than the frame it draws), as the widgets crate's tool button
-/// lays it: each side where stated and finite; none where unstated, as egui's button has none.
-pub(crate) fn in_tool_margin<R>(
-    ui: &mut egui::Ui,
-    r: Option<&native_theme::ResolvedTheme>,
-    add: impl FnOnce(&mut egui::Ui) -> R,
-) -> R {
-    use native_theme::PartStated;
-    let margin = r.map_or(egui::Margin::ZERO, |r| {
-        let part = r.toolbar.button(native_theme::WidgetState::NONE);
-        let side = |bit: PartStated, v: f32| part.stated.contains(bit).then_some(v);
-        let m = &part.margin;
-        native_theme_egui::convert::to_margin(
-            egui::Margin::ZERO,
-            [
-                side(PartStated::MARGIN_TOP, m.top),
-                side(PartStated::MARGIN_RIGHT, m.right),
-                side(PartStated::MARGIN_BOTTOM, m.bottom),
-                side(PartStated::MARGIN_LEFT, m.left),
-            ],
-        )
-    });
-    // laid out as a frame, but nothing painted for it
-    let mut room = egui::Frame::NONE.outer_margin(margin).begin(ui);
-    let inner = add(&mut room.content_ui);
-    let _ = room.allocate_space(ui);
-    inner
-}
-
 /// Make the rest of `ui`, a «toolbar» scope, a toolbar button's: a tool button
 /// ([`tool_button`]) filled at rest in `toolbar.button(NONE).fill` where the installed 0.8.0
 /// theme `r` states it ([`drawn_fill`]), as the connector's toolbar cell fills the scope's resting

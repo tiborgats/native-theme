@@ -15,7 +15,7 @@ use native_theme::icons::IconSet;
 use native_theme::{ListKind, ListQuery, ListVariant, PartStated, ResolvedTheme};
 use native_theme_egui::convert::{to_corner_radius, to_margin};
 use native_theme_egui::{NativeThemeUiExt as _, Role, RoleVariant, Surface, TextRole};
-use native_theme_egui_widgets::button::{Button as ThemedButton, ButtonKind};
+use native_theme_egui_widgets::button::{Button as ThemedButton, ButtonKind, in_tool_margin};
 use native_theme_egui_widgets::check_box::CheckBox;
 use native_theme_egui_widgets::combo_box::{self, ComboBox};
 use native_theme_egui_widgets::expander::Expander;
@@ -1479,7 +1479,7 @@ fn icon_buttons(
                     let was = demo::previous_state(ui, key);
                     let (mut drawn, mut filled) = (false, false);
                     wrap_before(ui, id);
-                    let response = demo::in_tool_margin(ui, r, |ui| {
+                    let response = in_tool_margin(ui, |ui| {
                         ui.scope(|ui| {
                             // One line, as `text_button`'s label.
                             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
@@ -1590,14 +1590,15 @@ fn icon_buttons(
                 let id = "basic.icons.save";
                 let (mut drawn, mut filled) = (false, false);
                 wrap_before(ui, id);
-                let response = demo::in_tool_margin(ui, r, |ui| {
-                    demo::scoped(
-                        reg,
-                        ui,
-                        Role::Toolbar,
-                        RoleVariant::Disabled,
-                        "icon button, disabled",
-                        |ui| {
+                // the margin inside the cell, whose style sets the row a button's margin counts in
+                let response = demo::scoped(
+                    reg,
+                    ui,
+                    Role::Toolbar,
+                    RoleVariant::Disabled,
+                    "icon button, disabled",
+                    |ui| {
+                        in_tool_margin(ui, |ui| {
                             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                             filled = demo::disabled_toolbar_button(ui, r);
                             let tint = r.and_then(demo::disabled_tool_icon_color);
@@ -1640,9 +1641,9 @@ fn icon_buttons(
                                 egui::WidgetInfo::labeled(egui::Role::Button, false, "Save")
                             });
                             r
-                        },
-                    )
-                });
+                        })
+                    },
+                );
                 if filled {
                     reg.note_last(
                         "border",
