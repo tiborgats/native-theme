@@ -918,9 +918,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `TableMirror::state`; `widgets::TablePlace` takes a table without
   gpui-component's border (`DataTable::bordered(false)`; with it a box that
   ends at the last column is 2 px narrower than the columns, and the table
-  scrolls by as much) and sets it at the room's
-  right edge, as wide as its columns, with the header's empty area at its
-  left. Right to left the mirror resizes a column from its left edge,
+  scrolls by as much) and, right to left, sets it at the room's right edge,
+  as wide as its columns, with the header's empty area at its left. Right to left the mirror resizes a column from its left edge,
   pins a column fixed at the start at the right, and its `TableParts` draw a
   section's separator at its left edge and its content one pixel right of
   its column, as Breeze does; Home and End move to the first and the last
