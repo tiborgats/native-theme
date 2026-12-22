@@ -2676,7 +2676,7 @@ fn literals(code: &str) -> Vec<String> {
 /// dot divisor `3.0`, egui's collapsing-header arrow share `0.75` and egui's slider knob divisor
 /// `2.5`; and, each only as the value of its one named constant ([`NAMED_LITERALS`]), an empty
 /// drop-down's advances, the calendar's, Qt's mitre limit `2.0`, egui's separator room `6.0`, the percent in a whole, the
-/// spin box's ten steps and its group separators' reach.
+/// spin box's ten steps and its group separators' reach, and egui_extras' shrinkage a frame.
 #[test]
 fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
     let allowed = [
@@ -2713,9 +2713,10 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 /// calendar's gap, twelve months, bold weight, seven days and six weeks
 /// (`date_picker`), Qt's mitre limit (`marks::MITRE_LIMIT`), egui's separator room
 /// (`menu::EGUI_SEPARATOR_SPACING`), the percent in a whole (`progress_bar::WHOLE`), the spin
-/// box's ten steps (`spin_box::PAGE`) and the reach from zero from which it reads group
-/// separators (`spin_box::numbers::GROUPED_FROM`).
-const NAMED_LITERALS: [(&str, &str, &str); 11] = [
+/// box's ten steps (`spin_box::PAGE`), the reach from zero from which it reads group
+/// separators (`spin_box::numbers::GROUPED_FROM`), and egui_extras' allowance for a column
+/// narrower than its cells used (`table::resize::MAX_SHRINKAGE_PER_FRAME`).
+const NAMED_LITERALS: [(&str, &str, &str); 12] = [
     ("combo_box.rs", "EMPTY_TEXT: f32", "7.0"),
     ("date_picker.rs", "GROUP_GAP: f32", "6.0"),
     ("date_picker.rs", "MONTHS: usize", "12"),
@@ -2727,6 +2728,7 @@ const NAMED_LITERALS: [(&str, &str, &str); 11] = [
     ("progress_bar.rs", "WHOLE: f32", "100.0"),
     ("spin_box.rs", "PAGE: f64", "10.0"),
     ("spin_box/numbers.rs", "GROUPED_FROM: f64", "1000.0"),
+    ("table/resize.rs", "MAX_SHRINKAGE_PER_FRAME: f32", "8.0"),
 ];
 
 // ---- T7: the Tier P promotions are still justified --------------------------------------------

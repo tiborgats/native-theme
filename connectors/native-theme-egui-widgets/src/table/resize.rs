@@ -589,7 +589,8 @@ pub(super) fn handles(
     waits
 }
 
-#[cfg(all(test, feature = "serde"))]
+#[cfg(test)]
+#[cfg(feature = "serde")]
 mod tests {
     use super::{Own, Sizes};
     use native_theme_egui::egui;
