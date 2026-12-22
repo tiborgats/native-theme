@@ -9,7 +9,8 @@ mod autofit;
 mod glyf;
 mod gsub;
 
-use std::sync::OnceLock;
+use std::fmt;
+use std::sync::{Arc, OnceLock};
 
 use ttf_parser::{Face, GlyphId, Tag};
 
@@ -132,13 +133,30 @@ pub fn qt_bounding_width(
 /// one text in it, so that the auto-hinter's filing of its glyphs, which a text at a
 /// device-pixel ratio of `1` needs, is computed once, when first needed, and not on each call.
 ///
-/// `D` is the face's bytes, owned (a `Vec<u8>`, an `Arc<[u8]>`) or borrowed (`&[u8]`).
-#[derive(Debug)]
+/// `D` is the face's bytes, owned (a `Vec<u8>`, an `Arc<[u8]>`, a `Cow<'_, [u8]>`) or borrowed
+/// (`&[u8]`). Its `as_ref()` must give the same bytes on each call: the face is read from them
+/// anew for each text, and its glyphs' filing, computed once, is kept for the bytes it was
+/// computed from.
 pub struct TextWidthFace<D> {
     data: D,
     index: u32,
     coverage: OnceLock<Coverage>,
 }
+
+impl<D: AsRef<[u8]>> fmt::Debug for TextWidthFace<D> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TextWidthFace")
+            .field("bytes", &self.data.as_ref().len())
+            .field("index", &self.index)
+            .finish_non_exhaustive()
+    }
+}
+
+const _: () = {
+    const fn send_and_sync<T: Send + Sync>() {}
+    send_and_sync::<TextWidthFace<Arc<[u8]>>>();
+    send_and_sync::<TextWidthFace<Vec<u8>>>();
+};
 
 impl<D: AsRef<[u8]>> TextWidthFace<D> {
     /// The face at `index` in `data`; `None` where [`qt_bounding_width`] can measure no text in
@@ -665,6 +683,17 @@ mod tests {
         assert!(kept.qt_bounding_width(13.0, 2.0, [arrow]).is_some());
         assert!(TextWidthFace::new(&b"not a face"[..], 0).is_none());
         assert!(TextWidthFace::new(&data[..], 1).is_none());
+    }
+
+    /// A kept face shows its bytes' length and its index, not its bytes.
+    #[test]
+    fn a_kept_face_shows_not_its_bytes() {
+        let data = fira_mono();
+        let kept = TextWidthFace::new(Arc::<[u8]>::from(data.as_slice()), 0).expect("the face");
+        assert_eq!(
+            format!("{kept:?}"),
+            format!("TextWidthFace {{ bytes: {}, index: 0, .. }}", data.len())
+        );
     }
 
     /// What the rule cannot follow is `None`: bytes that are no face, `.notdef`, a glyph id
