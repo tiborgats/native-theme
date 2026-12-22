@@ -266,7 +266,7 @@ impl TablePlace {
             ends,
             columns: mirror.columns_width(cx),
             row_header: mirror.row_header_shown().then(|| size.table_cell_padding()),
-            header: row * (groups + 1) as f32,
+            header: px(f32::from(row) * groups.saturating_add(1) as f32),
             area: parts.empty_area(),
             table: table.into_any_element(),
             bordered: false,
@@ -308,10 +308,10 @@ impl RenderOnce for TablePlace {
         let strip = match row_header {
             Some(pad) => gpui::rems(0.75)
                 .to_pixels(window.rem_size())
-                .max(pad.left + pad.right + px(1.)),
+                .max(px(f32::from(pad.left) + f32::from(pad.right) + 1.)),
             None => px(0.),
         };
-        let width = px((f32::from(columns + strip) * scale).ceil() / scale);
+        let width = px(((f32::from(columns) + f32::from(strip)) * scale).ceil() / scale);
         let theme = cx.theme();
         let ground = area.as_ref().and_then(|area| area.ground);
         let empty = match &area {
@@ -327,7 +327,10 @@ impl RenderOnce for TablePlace {
                             }
                             let width = width.max(px(1.0 / scale));
                             let line = Bounds::from_corners(
-                                gpui::point(bounds.right() - width, bounds.top()),
+                                gpui::point(
+                                    px(f32::from(bounds.right()) - f32::from(width)),
+                                    bounds.top(),
+                                ),
                                 bounds.bottom_right(),
                             );
                             window.paint_quad(gpui::fill(line, fill));

@@ -1906,10 +1906,14 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
         );
         // The list hangs from the field, inside the box's margin.
         let field = match theme.map(field_margin) {
-            Some(Ok([top, right, bottom, left])) => Bounds::from_corners(
-                gpui::point(bounds.left() + px(left), bounds.top() + px(top)),
-                gpui::point(bounds.right() - px(right), bounds.bottom() - px(bottom)),
-            ),
+            Some(Ok([top, right, bottom, left])) => {
+                let [l, t, r, b] =
+                    [bounds.left(), bounds.top(), bounds.right(), bounds.bottom()].map(f32::from);
+                Bounds::from_corners(
+                    gpui::point(px(l + left), px(t + top)),
+                    gpui::point(px(r - right), px(b - bottom)),
+                )
+            }
             _ => bounds,
         };
         let panel =

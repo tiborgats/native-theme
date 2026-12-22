@@ -473,7 +473,7 @@ impl<S: TableSource> TableMirror<S> {
     pub fn columns_width(&self, cx: &App) -> Pixels {
         (0..self.source.columns_count(cx))
             .map(|col| self.width(col, cx))
-            .fold(px(0.), |sum, width| sum + width)
+            .fold(px(0.), |sum, width| px(f32::from(sum) + f32::from(width)))
     }
 
     /// The application's column `col`'s width: a resize's, else the
@@ -565,7 +565,7 @@ impl<S: TableSource> TableMirror<S> {
         table.refresh(cx);
         if column.fixed.is_none() {
             let mut offset = table.horizontal_scroll_handle.offset();
-            offset.x -= new - old;
+            offset.x = px(f32::from(offset.x) - (f32::from(new) - f32::from(old)));
             table.horizontal_scroll_handle.set_offset(offset);
         }
         cx.notify();
@@ -766,7 +766,7 @@ impl<S: TableSource> TableMirror<S> {
             return;
         };
         press.moved = true;
-        let width = press.width + (press.x - x);
+        let width = px(f32::from(press.width) + (f32::from(press.x) - f32::from(x)));
         Self::resize(table, col, width, cx);
     }
 }
@@ -954,9 +954,9 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
             let moved = if sorted == from {
                 to
             } else if from < sorted && sorted <= to {
-                sorted - 1
+                sorted.saturating_sub(1)
             } else if to <= sorted && sorted < from {
-                sorted + 1
+                sorted.saturating_add(1)
             } else {
                 sorted
             };
