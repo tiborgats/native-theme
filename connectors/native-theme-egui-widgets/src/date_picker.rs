@@ -20,6 +20,8 @@ use crate::{dialog, field, menu, popups, reads, scope, text};
 mod grid;
 mod year_box;
 
+#[cfg(test)]
+pub(crate) use grid::short_at_one;
 use grid::{Act, COLUMNS, Letters, Look, Month, WEEK, days_on, in_year, months_on};
 use year_box::YearBox;
 

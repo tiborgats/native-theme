@@ -7,7 +7,10 @@ use jiff::civil::{Date, date};
 use native_theme_egui::native_theme::{Direction, WidgetState};
 use native_theme_egui::to_color32;
 
-use crate::date_picker::DatePickerButton;
+use crate::date_picker::{DatePickerButton, short_at_one};
+
+/// A week's days, the calendar's columns.
+const COLUMNS: f32 = 7.0;
 
 const SCHEMES: [egui::Theme; 2] = [egui::Theme::Light, egui::Theme::Dark];
 
@@ -471,64 +474,191 @@ fn the_line_under_the_names_is_on_its_rows() -> TestResult {
     Ok(())
 }
 
-/// K242, K265: the names' ground and the line under them end half a pen inside the table's
-/// physical right edge, on the device pixel nearest, both ways above scale 1 (one device pixel
-/// before the edge where it is whole), one device pixel before it at scale 1 from left to right
-/// and at it from right to left, and never short of its left edge; the names' ground ends at the
-/// line's
+/// The names' row of a calendar drawn by `theme`, its table, the panel round it, and the
+/// names' line, ground and the view's ground under them.
+struct Names {
+    row: egui::Rect,
+    table: egui::Rect,
+    panel: egui::Rect,
+    line: egui::Rect,
+    ground: egui::Rect,
+    under: egui::Rect,
+}
+
+impl Names {
+    fn of(theme: &NtTheme, rtl: bool, ppp: f32) -> Result<Self, String> {
+        use native_theme_egui::native_theme::MotionPreference;
+        let r = light(theme);
+        let line = r.colors.view.foreground.map(to_color32);
+        let ground = r.colors.window.background.map(to_color32);
+        let view = r.colors.view.background.map(to_color32);
+        let direction = if rtl { Direction::Rtl } else { Direction::Ltr };
+        let atlas = atlas_of(theme, |c| {
+            c.with_direction(direction)
+                .with_motion(MotionPreference::Reduced)
+        });
+        let ctx = installed_atlas(&atlas);
+        ctx.set_pixels_per_point(ppp);
+        let picker = Picker::of(ctx, TODAY, |picker| picker);
+        let (monday, _) = picker.day(date(2026, 11, 30))?;
+        let (sunday, _) = picker.day(date(2026, 12, 6))?;
+        let table = monday.union(sunday);
+        let row = egui::Rect::from_min_max(
+            egui::pos2(table.left(), monday.top() - 24.0),
+            egui::pos2(table.right(), monday.top()),
+        );
+        let shapes = rects(&picker.out);
+        let find = |fill: Option<egui::Color32>, name: &str| {
+            shapes
+                .iter()
+                .find(|shape| {
+                    Some(shape.fill) == fill
+                        && shape.rect.width() > 5.0 * monday.width()
+                        && shape.rect.top() >= row.top() - 0.01
+                        && shape.rect.bottom() <= row.bottom() + 0.01
+                })
+                .map(|shape| shape.rect)
+                .ok_or(format!("no {name} at {ppp}, {rtl}"))
+        };
+        // the panel: the least filled box round the names and the days
+        let panel = shapes
+            .iter()
+            .map(|shape| shape.rect)
+            .filter(|rect| rect.contains_rect(row.union(table)) && *rect != row.union(table))
+            .min_by(|a, b| a.area().total_cmp(&b.area()))
+            .ok_or(format!("no panel at {ppp}, {rtl}"))?;
+        Ok(Self {
+            row,
+            table,
+            panel,
+            line: find(line, "line")?,
+            ground: find(ground, "ground")?,
+            under: find(view, "view")?,
+        })
+    }
+
+    /// Where the line and the names' ground end at scale 1 by KDE's rule ([`short_at_one`]).
+    fn end_at_one(&self, rtl: bool) -> f32 {
+        let (left, right) = (self.table.left().round(), self.table.right().round());
+        let short = short_at_one(
+            f64::from(right - left),
+            f64::from(left - self.panel.left().round()),
+            rtl,
+        );
+        right - if short { 1.0 } else { 0.0 }
+    }
+}
+
+/// K265 and K269's scale-1 rows against the rule KDE's ends follow at scale 1
+/// (design-device-pixel-rules §1): the table's width, its left edge inside the popup, its
+/// direction and whether the ends stop one device pixel short.
+#[test]
+fn kdes_scale_one_ends_follow_the_rule() {
+    let rows = [
+        // K265
+        (283.0, 0.0, false, false),
+        (284.0, 0.0, false, true),
+        (287.0, 0.0, false, false),
+        (290.0, 0.0, false, false),
+        (283.0, 1.0, true, false),
+        (284.0, 0.0, true, false),
+        (287.0, 0.0, true, false),
+        (290.0, 0.0, true, false),
+        // K269
+        (285.0, 0.0, false, false),
+        (286.0, 0.0, false, false),
+        (291.0, 0.0, false, true),
+        (298.0, 0.0, false, true),
+        (300.0, 0.0, false, true),
+        (286.0, 0.0, true, true),
+        (293.0, 0.0, true, true),
+        (285.0, 0.0, true, false),
+        (284.0, 240.0, false, false),
+        (286.0, 10.0, false, false),
+        (286.0, 11.0, false, true),
+        (289.0, 8.0, false, false),
+        (289.0, 9.0, false, true),
+    ];
+    let wrong: Vec<_> = rows
+        .iter()
+        .filter(|&&(width, left, rtl, short)| short_at_one(width, left, rtl) != short)
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+/// At scale 1 the names' ground and line end where KDE's rule says for the width the calendar
+/// is drawn and its left edge inside the panel (K265, K269), both ways, at tables 283 to 300
+/// wide, among which the rule ends some short and some not.
+#[test]
+fn at_scale_one_the_names_end_by_kdes_rule() -> TestResult {
+    let (wide, _) = Names::of(&calendar_extra(30.0), false, 1.0).map(|n| (n.table, n.row))?;
+    let widest = wide.width() / COLUMNS - 30.0;
+    let mut wrong = Vec::new();
+    let mut seen = (false, false);
+    for rtl in [false, true] {
+        for width in 283..=300 {
+            let width = width as f32;
+            let theme = calendar_extra(width / COLUMNS - widest);
+            let names = Names::of(&theme, rtl, 1.0)?;
+            let case = format!("{width} {rtl}: {:?} in {:?}", names.table, names.panel);
+            if (names.table.width() - width).abs() > 0.01 {
+                wrong.push(format!("{case}: not {width} wide"));
+                continue;
+            }
+            let end = names.end_at_one(rtl);
+            if end < names.table.right() {
+                seen.0 = true;
+            } else {
+                seen.1 = true;
+            }
+            for (name, rect) in [("line", names.line), ("ground", names.ground)] {
+                if (rect.left() - names.table.left()).abs() > 0.01
+                    || (rect.right() - end).abs() > 0.01
+                {
+                    wrong.push(format!("{case}: {name} {rect:?}, not to {end}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert_eq!(seen, (true, true), "the rule ends some short and some not");
+    Ok(())
+}
+
+/// kde-breeze with `extra` added to every cell's width.
+fn calendar_extra(extra: f32) -> NtTheme {
+    patched_theme(
+        Preset::KdeBreeze,
+        &format!("[widgets.calendar]\ncell_extra_width = {extra}\n"),
+    )
+}
+
+/// K242, K265, K269: the names' ground and the line under them end half a pen inside the
+/// table's physical right edge, on the device pixel nearest, both ways above scale 1 (one device
+/// pixel before the edge where it is whole), at scale 1 where KDE's rule says
+/// ([`short_at_one`]), and never short of its left edge; the names' ground ends at the line's
 /// lower edge, and what the two leave of the names' row is the view's ground (at scale 2 the
 /// device row under the line and the table's last device column); both ways, at scales 1,
 /// 1.25, 1.5 and 2.
 #[test]
 fn the_names_ground_and_line_end_where_kdes_do() -> TestResult {
-    use native_theme_egui::native_theme::MotionPreference;
-    let r = light(&breeze());
-    let line = r.colors.view.foreground.map(to_color32);
-    let ground = r.colors.window.background.map(to_color32);
-    let view = r.colors.view.background.map(to_color32);
     let mut wrong = Vec::new();
     for rtl in [false, true] {
-        let direction = if rtl { Direction::Rtl } else { Direction::Ltr };
-        let atlas = atlas_of(&breeze(), |c| {
-            c.with_direction(direction)
-                .with_motion(MotionPreference::Reduced)
-        });
         for ppp in [1.0, 1.25, 1.5, 2.0] {
-            let ctx = installed_atlas(&atlas);
-            ctx.set_pixels_per_point(ppp);
-            let picker = Picker::of(ctx, TODAY, |picker| picker);
-            let (monday, _) = picker.day(date(2026, 11, 30))?;
-            let (sunday, _) = picker.day(date(2026, 12, 6))?;
-            let table = monday.union(sunday);
-            let row = egui::Rect::from_min_max(
-                egui::pos2(table.left(), monday.top() - 24.0),
-                egui::pos2(table.right(), monday.top()),
-            );
-            let shapes = rects(&picker.out);
-            let find = |fill: Option<egui::Color32>, name: &str| {
-                shapes
-                    .iter()
-                    .find(|shape| {
-                        Some(shape.fill) == fill
-                            && shape.rect.width() > 5.0 * monday.width()
-                            && shape.rect.top() >= row.top() - 0.01
-                            && shape.rect.bottom() <= row.bottom() + 0.01
-                    })
-                    .map(|shape| shape.rect)
-                    .ok_or(format!("no {name} at {ppp}, {rtl}"))
-            };
-            let (found, names, under) = (
-                find(line, "line")?,
-                find(ground, "ground")?,
-                find(view, "view")?,
-            );
+            let all = Names::of(&breeze(), rtl, ppp)?;
             let end = if ppp > 1.0 {
-                ((table.right() - 0.5) * ppp + 0.5).floor() / ppp
-            } else if rtl {
-                table.right()
+                ((all.table.right() - 0.5) * ppp + 0.5).floor() / ppp
             } else {
-                table.right() - 1.0
+                all.end_at_one(rtl)
             };
+            let Names {
+                row,
+                table,
+                line: found,
+                ground: names,
+                under,
+                ..
+            } = all;
             let case = format!("{rtl} at {ppp}");
             for (name, rect) in [("line", found), ("ground", names)] {
                 let ends = (rect.left(), rect.right());

@@ -26,6 +26,43 @@ const BOLD: u16 = 700;
 /// its right and bottom (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K242).
 const PEN: f32 = 1.0;
 
+/// Whether at scale 1 the names' ground and line end one device pixel before the right edge of
+/// a table `width` wide whose left edge stands `left` inside the popup's panel, as KDE's
+/// `KDateTable::paintCell` draws them (kde-more.md K265, K269): its pen round the right cell's
+/// edge less [`PEN`] ends where Qt's line drawer at one device pixel a pen floors a sum of
+/// doubles, the cell added six times one at a time from left to right and six cells in one
+/// product from right to left, which falls one rounding short of the table's last column at
+/// some widths and places (design-device-pixel-rules §1).
+pub(crate) fn short_at_one(width: f64, left: f64, rtl: bool) -> bool {
+    let columns = COLUMNS as f64;
+    let cell = width / columns;
+    let less = cell - f64::from(PEN);
+    let right_cell = if rtl {
+        (columns - 1.0) * cell
+    } else {
+        let mut at = 0.0;
+        for _ in 1..COLUMNS {
+            at += cell;
+        }
+        at
+    };
+    less + (right_cell + left) < left + width - 1.0
+}
+
+/// The left edge of the popup's panel `ui` is in: the outermost frame round it, its content's
+/// room less its inner margin and line, or where there is none, the layer's own left edge.
+fn panel_left(ui: &egui::Ui) -> f32 {
+    let (mut panel, mut layer) = (None, ui.max_rect().left());
+    for stack in ui.stack().iter() {
+        if stack.kind() == Some(egui::UiKind::Frame) {
+            let frame = stack.frame();
+            panel = Some(stack.max_rect.left() - frame.inner_margin.leftf() - frame.stroke.width);
+        }
+        layer = stack.max_rect.left();
+    }
+    panel.unwrap_or(layer)
+}
+
 /// `date` and `days` more; `None` where jiff holds no such date.
 pub(super) fn days_on(date: Date, days: i64) -> Option<Date> {
     let span = Span::new().try_days(days).ok()?;
@@ -329,13 +366,18 @@ impl Look {
         let on_pixel = |at: f32| (at * ppp + 0.5).floor() / ppp;
         // the ground and the line end where the pen round the right edge less one ends, half a
         // pen inside the table's physical right edge, both ways: above scale 1 on the device
-        // pixel nearest, one before the edge where it is whole (K242, K265); at scale 1 one
-        // device pixel before it from left to right and at it from right to left (K265 at 284);
-        // never short of its left edge
+        // pixel nearest, one before the edge where it is whole (K242, K265, K269); at scale 1 one
+        // device pixel before it where Qt's sum falls short ([`short_at_one`]); never short of
+        // its left edge
         let mut short = rect;
         if ppp > 1.0 {
             short.max.x = on_pixel(rect.right() - 0.5 * PEN);
-        } else if !self.rtl {
+        } else if short_at_one(
+            // the table's whole pixels, as Qt's are, not the sums' rounding of its cells
+            f64::from(rect.right().round() - rect.left().round()),
+            f64::from(rect.left().round() - panel_left(ui).round()),
+            self.rtl,
+        ) {
             short.max.x -= 1.0 / ppp;
         }
         let (middle, half) = (rect.bottom() - PEN, 0.5 * PEN);
