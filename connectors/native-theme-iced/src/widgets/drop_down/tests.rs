@@ -76,71 +76,86 @@ pub(crate) const K254: [(f32, f32); 9] = [
     (14.0, 40.0),
 ];
 
-/// K254: a kde-breeze drop-down, a combo box that is not editable, draws
-/// its field as Qt draws the frame at 7 to 14 pt, rows 1 to h - 2 of a
-/// widget h high: h - 2 (30 up to 10 pt, 40 - 2 at 14).
+/// K254, K250: a plain `QComboBox` is h high at 7 to 14 pt (32 up to 10
+/// pt, 40 at 14), its frame h - 2 drawn 1 inside the widget at every side.
+/// kde-breeze states `combo_box.field`'s margin of 1 a side: the
+/// drop-down's box is h high and 2 wider than its field, which is h - 2
+/// high and stands 1 inside it.
 #[test]
 fn a_drop_down_is_as_high_as_k254_from_7_to_14_pt() -> TestResult {
     let mut wrong = Vec::new();
     for (points, widget) in K254 {
-        let height = widget - 2.0;
         let r = kde_at_points(points);
         let rows = options(3);
         let picked = Picked::default();
         let window = Window::new(framed(drop_down(&r, &rows, None, &picked)?, None), SIZE)?;
-        let found = field(&window).ok_or("no field")?.height;
-        if found != height {
-            wrong.push(format!("{points} pt: {found}, not {height}"));
+        let at = field(&window).ok_or("no field")?;
+        let drawn = drawn_field(&window, &r).ok_or("no field")?;
+        let inside = Rectangle {
+            x: at.x + 1.0,
+            y: at.y + 1.0,
+            width: at.width - 2.0,
+            height: widget - 2.0,
+        };
+        if at.height != widget || drawn != inside {
+            wrong.push(format!(
+                "{points} pt: the box {at:?}, the field {drawn:?}; not {widget} high, \
+                 the field {inside:?}"
+            ));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     Ok(())
 }
 
-/// K254, K250: a plain `QComboBox` is h high, its frame h - 2 drawn 1
-/// inside the widget at every side. With `combo_box.field`'s margin of 1 a
-/// side, which the two measure and the kde-breeze preset does not state
-/// yet, the drop-down's box is h high at 7 to 14 pt and 2 wider than its
-/// field, which stands 1 inside it; the widget's box takes the pointer.
+/// K254, K250 at 10 pt, drawn: the box's row 0 and column 0 are the
+/// window's ground, as beside the box; its row 1 and column 1 the field's
+/// line; the whole box takes the pointer, a press in the margin opening the
+/// list; the list hangs from the field (kde-breeze's `combo_box.list`
+/// margin, -1 at the sides and 0 on top, counts from the field): from the
+/// box's left edge to its right one, from the field's foot, the box's last
+/// row.
 #[test]
 fn a_drop_downs_box_is_k254s_widget_its_field_1_inside() -> TestResult {
-    use native_theme::{ComboBoxRule, Edges, PartPatch, ThemePatch};
-    let margin = ThemePatch::new()
-        .combo_box(ComboBoxRule::new().field(PartPatch::new().margin(Edges::all(1.0))));
-    let mut wrong = Vec::new();
-    for (points, widget) in K254 {
-        let shipped = kde_at_points(points);
-        let r = kde_at_points_with(points, margin.clone());
-        let rows = options(3);
-        let picked = Picked::default();
-        let plain = Window::new(
-            framed(drop_down(&shipped, &rows, None, &picked)?, None),
-            SIZE,
-        )?;
-        let unframed = field(&plain).ok_or("no field")?;
-        let mut window = Window::new(framed(drop_down(&r, &rows, None, &picked)?, None), SIZE)?;
-        let at = field(&window).ok_or("no field")?;
-        if (at.height, at.width) != (widget, unframed.width + 2.0) {
-            wrong.push(format!(
-                "{points} pt: {at:?}, not {widget} high and {} wide",
-                unframed.width + 2.0
-            ));
-        }
-        if points == 10.0 {
-            let shot = window.shot(1.0);
-            let ground = window.pixel(&shot, 1.0, at.center_x() as u32, at.y as u32);
-            let line = window.pixel(&shot, 1.0, at.center_x() as u32, at.y as u32 + 1);
-            assert_ne!(ground, line, "the field's line on row 1");
-            let side = window.pixel(&shot, 1.0, at.x as u32, at.center_y() as u32);
-            assert_eq!(ground, side, "nothing on column 0");
-            assert!(
-                press(&mut window, Point::new(at.x + 0.5, at.center_y())),
-                "the margin takes the pointer"
-            );
-            assert!(list(&mut window).is_some(), "a press in the margin opens");
-        }
-    }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    let r = kde_at_points(10.0);
+    let line = match &r.combo_box.field(WidgetState::NONE).stroke {
+        native_theme::Stroke::Uniform { color, .. } => crate::to_color(*color),
+        _ => return Err("no uniform line".into()),
+    };
+    let rows = options(3);
+    let picked = Picked::default();
+    let mut window = Window::new(framed(drop_down(&r, &rows, None, &picked)?, None), SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    let pixels = shot(&mut window);
+    let ground = px(&pixels, at.x - 2.0, at.center_y());
+    assert!(ground.is_some(), "the ground beside the box");
+    let (middle_x, middle_y) = (at.center_x(), at.center_y());
+    assert_eq!(px(&pixels, middle_x, at.y), ground, "row 0 is the ground");
+    assert_eq!(
+        px(&pixels, at.x, middle_y),
+        ground,
+        "column 0 is the ground"
+    );
+    assert!(
+        near(px(&pixels, middle_x, at.y + 1.0), line, 2.0),
+        "row 1 is the field's line: {:?}",
+        px(&pixels, middle_x, at.y + 1.0)
+    );
+    assert!(
+        near(px(&pixels, at.x + 1.0, middle_y), line, 2.0),
+        "column 1 is the field's line: {:?}",
+        px(&pixels, at.x + 1.0, middle_y)
+    );
+    assert!(
+        press(&mut window, Point::new(at.x + 0.5, middle_y)),
+        "the margin takes the pointer"
+    );
+    let (panel, _) = list(&mut window).ok_or("a press in the margin opens no list")?;
+    assert_eq!(
+        (panel.x, panel.width, panel.y),
+        (at.x, at.width, at.y + at.height - 1.0),
+        "the list from the field"
+    );
     Ok(())
 }
 
@@ -167,6 +182,13 @@ pub(crate) fn field(window: &Window<'_>) -> Option<Rectangle> {
         .children()
         .next()
         .map(|child| child.bounds())
+}
+
+/// The field a drop-down of `r` draws in the window: its box
+/// ([`field`]) less `combo_box.field(NONE).margin`.
+pub(crate) fn drawn_field(window: &Window<'_>, r: &ResolvedTheme) -> Option<Rectangle> {
+    let margin = drop_down_look(r).ok()?.margin;
+    field(window).map(|at| at.shrink(margin))
 }
 
 /// The open list's panel and its scroll area, laid out over the window;
@@ -302,7 +324,7 @@ fn the_combo_box_line_changes_at_once() -> TestResult {
     let choices = options(3);
     let element = framed(drop_down(&r, &choices, None, &Rc::default())?, None);
     let mut t = Timed::new(element, SIZE)?;
-    let field = field(&t.window).ok_or("no field")?;
+    let field = drawn_field(&t.window, &r).ok_or("no field")?;
     let line = (field.x as u32, field.center_y() as u32);
     let none = mouse::Cursor::Unavailable;
     let over = mouse::Cursor::Available(field.center());
@@ -780,8 +802,13 @@ fn rows_are_30_and_reach_the_outer_edge() -> TestResult {
     let all = options(12);
     let picked = Picked::default();
     let mut window = Window::new(framed(drop_down(&r, &all, None, &picked)?, None), SIZE)?;
-    let at = field(&window).ok_or("no field")?;
+    let at = drawn_field(&window, &r).ok_or("no field")?;
     assert_eq!(at.height, 30.0, "the field's height (U80)");
+    assert_eq!(
+        field(&window).map(|widget| widget.height),
+        Some(32.0),
+        "the widget's (K254)"
+    );
     assert!(list(&mut window).is_none(), "open before a press");
     let _ = press(&mut window, at.center());
     let (panel, area) = list(&mut window).ok_or("no list after a press")?;
@@ -841,7 +868,7 @@ fn a_colour_combo_box_shows_its_colours() -> TestResult {
     let picked = Picked::default();
     let ours = drop_down(&r, &all, all.first(), &picked)?.swatches(colour);
     let mut window = Window::new(framed(ours, None), SIZE)?;
-    let at = field(&window).ok_or("no field")?;
+    let at = drawn_field(&window, &r).ok_or("no field")?;
     let look = drop_down_look(&r)?;
     let size = look.text_size.ok_or("no text size")?;
     let pad = look.padding;
@@ -1136,7 +1163,7 @@ fn a_stated_line_is_laid_as_stated() -> TestResult {
     let all = options(3);
     let picked = Picked::default();
     let mut window = Window::new(framed(drop_down(&r, &all, None, &picked)?, None), SIZE)?;
-    let at = field(&window).ok_or("no field")?;
+    let at = drawn_field(&window, &r).ok_or("no field")?;
     assert_eq!(at.height, 40.0 + pad.top + pad.bottom, "the field's height");
     let _ = press(&mut window, at.center());
     let (panel, _) = list(&mut window).ok_or("no list after a press")?;
@@ -1325,8 +1352,9 @@ fn the_list_opens_upwards_near_the_foot() -> TestResult {
         framed(drop_down(&r, &all, None, &picked)?, Some(40.0)),
         SIZE,
     )?;
-    let at = field(&window).ok_or("no field")?;
-    assert_eq!(at.y + at.height, SIZE.height - 40.0);
+    let widget = field(&window).ok_or("no field")?;
+    assert_eq!(widget.y + widget.height, SIZE.height - 40.0);
+    let at = drawn_field(&window, &r).ok_or("no field")?;
     let _ = press(&mut window, at.center());
     let (panel, _) = list(&mut window).ok_or("no list")?;
     assert_eq!(panel.y + panel.height, at.y);
@@ -1682,7 +1710,7 @@ fn field_states() -> TestResult {
     let all = options(4);
     let picked = Picked::default();
     let mut window = Window::new(framed(drop_down(&r, &all, None, &picked)?, None), SIZE)?;
-    let at = field(&window).ok_or("no field")?;
+    let at = drawn_field(&window, &r).ok_or("no field")?;
     let below = |window: &mut Window<'_>| {
         let pixels = shot(window);
         px(&pixels, at.center_x(), at.y + at.height + 0.5)
@@ -1823,7 +1851,7 @@ fn a_drop_down_sized_to_its_rows_ends_its_room_after_the_text() -> TestResult {
             let look = drop_down_look(&r)?;
             let picked = Picked::default();
             let window = Window::new(framed(drop_down(&r, &all, None, &picked)?, None), SIZE)?;
-            let at = field(&window).ok_or("no field")?;
+            let at = drawn_field(&window, &r).ok_or("no field")?;
             let widest = state(&window)
                 .ok_or("no state")?
                 .measured
@@ -1890,7 +1918,7 @@ fn a_kde_drop_down_counts_no_rows_and_its_placeholder_as_k250_says() -> TestResu
         let picked = Picked::default();
         let ours = drop_down(&r, &all, None, &picked)?.placeholder(placeholder);
         let window = Window::new(framed(ours, None), SIZE)?;
-        Ok(field(&window).ok_or("no field")?.width)
+        Ok(drawn_field(&window, &r).ok_or("no field")?.width)
     };
     assert_eq!(width(&[], "")?, 49.0 + 36.0, "no rows");
     assert_eq!(
@@ -2147,7 +2175,7 @@ fn a_drop_down_measures_each_text_once_while_its_paragraph_stays() -> TestResult
     window.relayout();
     assert_eq!(widths(&window)?, vec![Some(None), Some(None)]);
     let want = advance(&window)? + 36.0;
-    assert_eq!(field(&window).ok_or("no field")?.width, want);
+    assert_eq!(drawn_field(&window, &r).ok_or("no field")?.width, want);
     window.rebuild(framed(drop_down(&r, &second, None, &picked)?, None));
     let row = state(&window)
         .ok_or("no state")?
@@ -2195,7 +2223,7 @@ fn k250s_texts_are_as_wide_as_qt_measures_them() -> TestResult {
                 .font(iced_core::Font::with_name("Noto Sans"));
             let window =
                 crate::scale::with_scale(Some(scale), || Window::new(framed(ours, None), SIZE))?;
-            Ok(field(&window).ok_or("no field")?.width)
+            Ok(drawn_field(&window, &r).ok_or("no field")?.width)
         };
     let mut wrong = Vec::new();
     for scale in [1.0, 1.25] {

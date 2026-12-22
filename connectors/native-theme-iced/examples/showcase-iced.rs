@@ -7618,12 +7618,29 @@ fn arrow_size(r: &native_theme::ResolvedTheme) -> f32 {
 }
 
 /// The Basic drop-down's width on the installed 0.8.0 theme:
-/// [`BASIC_WIDTH`], at least `combo_box.field(NONE).min_size[0]` where the
-/// theme states it.
+/// [`BASIC_WIDTH`], at least `combo_box.field(NONE).min_size[0]` and the
+/// field's margin ([`drop_down_margin`]) where the theme states the least
+/// width.
 fn drop_down_width(r: &native_theme::ResolvedTheme) -> f32 {
     match r.combo_box.field(WidgetState::NONE).min_size[0] {
-        Some(min) => BASIC_WIDTH.max(min),
+        Some(min) => BASIC_WIDTH.max(min + drop_down_margin(r).x()),
         None => BASIC_WIDTH,
+    }
+}
+
+/// The room between the connector's `widgets::DropDown`'s box and the
+/// field it draws inside it: each side `combo_box.field(NONE).margin`
+/// states, none on a side it leaves unstated (K254: kde-breeze's 1).
+fn drop_down_margin(r: &native_theme::ResolvedTheme) -> Padding {
+    let field = r.combo_box.field(WidgetState::NONE);
+    let side = |bit: native_theme::PartStated, v: f32| {
+        if field.stated.contains(bit) { v } else { 0.0 }
+    };
+    Padding {
+        top: side(native_theme::PartStated::MARGIN_TOP, field.margin.top),
+        right: side(native_theme::PartStated::MARGIN_RIGHT, field.margin.right),
+        bottom: side(native_theme::PartStated::MARGIN_BOTTOM, field.margin.bottom),
+        left: side(native_theme::PartStated::MARGIN_LEFT, field.margin.left),
     }
 }
 
@@ -7644,24 +7661,30 @@ struct DropDownParts {
     arrow: f32,
     /// The label's line box, `combo_box.label(NONE)`'s ([`line_box`]).
     line: f32,
+    /// The field's place in the box, [`drop_down_margin`].
+    margin: Padding,
 }
 
 impl DropDownParts {
-    /// The column at the end of the field `b`, inside its trailing padding.
+    /// The column at the end of the field in the box `b`, inside its
+    /// trailing padding.
     fn column(self, b: iced::Rectangle) -> iced::Rectangle {
+        let b = b.shrink(self.margin);
         iced::Rectangle::new(
             iced::Point::new(b.x + b.width - self.padding.right - self.column, b.y),
             iced::Size::new(self.column, b.height),
         )
     }
 
-    /// The label's line in the field `b`: from the leading padding to the
-    /// column, one line box centred across the field.
+    /// The label's line in the field in the box `b`: from the leading
+    /// padding to the column, one line box centred across the field.
     fn label(self, b: iced::Rectangle) -> iced::Rectangle {
+        let column = self.column(b);
+        let b = b.shrink(self.margin);
         let x = b.x + self.padding.left;
         iced::Rectangle::new(
             iced::Point::new(x, b.center_y() - self.line / 2.0),
-            iced::Size::new((self.column(b).x - x).max(0.0), self.line),
+            iced::Size::new((column.x - x).max(0.0), self.line),
         )
     }
 
@@ -7698,6 +7721,7 @@ fn drop_down_parts(r: &native_theme::ResolvedTheme) -> DropDownParts {
             .unwrap_or(arrow),
         arrow,
         line: line_box(&r.typography, &r.combo_box.label(WidgetState::NONE)),
+        margin: drop_down_margin(r),
     }
 }
 
@@ -35757,12 +35781,16 @@ mod tests {
         }
         let pick = probe_bounds(ui, probes::BASIC_PICK_LIST);
         let pad = native_theme_iced::combo_box_padding(r).unwrap_or(button::DEFAULT_PADDING);
+        // The box is the field and `combo_box.field(NONE).margin` round it
+        // (K254: kde-breeze's 1 a side; 0 where unstated).
+        let field = r.combo_box.field(WidgetState::NONE);
         let expected = field_height(
             r,
             &r.combo_box.label(WidgetState::NONE),
-            r.combo_box.field(WidgetState::NONE).min_size[1],
+            field.min_size[1],
             pad,
-        );
+        ) + field.margin.top
+            + field.margin.bottom;
         if !near(pick.height, expected) || !near(pick.width, drop_down_width(r)) {
             faults.push(format!(
                 "the drop-down is {pick:?}, {} x {expected} expected",
