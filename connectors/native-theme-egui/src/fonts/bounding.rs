@@ -3,8 +3,9 @@
 //! Qt 6.12.1 against 21 600 strings, the rule's description in
 //! `scratch-keep/todo_v0.8.3_correct-values/kde-measure/text-bounding-width/RESULT.md`), and the
 //! natural width it sizes a label by, `QFontMetrics::size(Qt::TextShowMnemonic, text).width()`
-//! (K257). The text is shaped here, by epaint's own shaper in Qt's language (K260); the rules
-//! are the core's, `native_theme::fonts::qt_bounding_width` and `qt_natural_width`.
+//! (K257), and the space's advance a text-only tool button adds beside its label (K258). The
+//! text is shaped here, by epaint's own shaper in Qt's language (K260); the rules are the
+//! core's, `native_theme::fonts::qt_bounding_width`, `qt_natural_width` and `qt_space_advance`.
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -139,6 +140,27 @@ pub fn natural_width(
     let width = kept(data)?.qt_natural_width(font.size, scale, glyphs)?;
     // a text's width in pixels lies far inside f32's exact integers
     Some(width as f32)
+}
+
+/// The space's advance in `font` as Qt's `QFontMetrics::horizontalAdvance(u' ')` gives it, in
+/// whole pixels (K258): what a text-only tool button adds two of beside its label's
+/// [`natural_width`]. The space's glyph is the one epaint's shaper gives U+0020 in the face that
+/// heads `font`'s family, shaped as [`bounding_width`] shapes a text, and its advance the core's
+/// `native_theme::fonts::qt_space_advance` at the pixel size Qt takes for `font.size`: its own
+/// advance scaled as FreeType scales it, rounded to a whole pixel, halves up. It does not depend
+/// on the device-pixel ratio (measured at 1, 1.25 and 2), so it takes none.
+///
+/// `None` where no face heads the family, the space does not shape to one glyph of the face, and
+/// where the core's `qt_space_advance` refuses the face, the size or the glyph.
+pub fn space_advance(defs: &FontDefinitions, font: &egui::FontId) -> Option<f32> {
+    let data = heading(defs, font)?;
+    let glyphs = shaped_as_qt(data, " ")?;
+    let [space] = glyphs.as_slice() else {
+        return None;
+    };
+    let advance = kept(data)?.qt_space_advance(font.size, space.glyph_id)?;
+    // an advance in pixels lies far inside f32's exact integers
+    Some(advance as f32)
 }
 
 /// The face that heads `font`'s family.
@@ -359,6 +381,30 @@ mod runs {
         Ok(())
     }
 
+    /// The space's advance is the core's of the glyph egui's own face maps U+0020 to (K258), at
+    /// K258's nine sizes; a family no face heads has none.
+    #[test]
+    fn the_space_s_advance_is_the_core_s() -> Result<(), Box<dyn std::error::Error>> {
+        use skrifa::MetadataProvider as _;
+        let defs = FontDefinitions::default();
+        let font = egui::FontId::proportional(13.0);
+        let data = heading(&defs, &font).ok_or("no face")?;
+        let face = skrifa::FontRef::from_index(data.bytes(), data.index)?;
+        let space = face.charmap().map(' ').ok_or("no space")?;
+        let space = u16::try_from(space.to_u32())?;
+        for points in [7.0, 8.0, 9.0, 10.0, 10.5, 11.0, 12.0, 13.5, 14.0] {
+            let font = egui::FontId::proportional(points * 96.0 / 72.0);
+            let core =
+                native_theme::fonts::qt_space_advance(data.bytes(), data.index, font.size, space);
+            assert!(core.is_some(), "{points} pt");
+            let core = core.map(|advance| advance as f32);
+            assert_eq!(space_advance(&defs, &font), core, "{points} pt");
+        }
+        let nameless = egui::FontId::new(13.0, egui::FontFamily::Name("no such family".into()));
+        assert_eq!(space_advance(&defs, &nameless), None);
+        Ok(())
+    }
+
     /// Two texts measured in one face read it once: the second call is given the face the
     /// first kept. A face whose bytes epaint no longer holds is dropped.
     #[test]
@@ -507,6 +553,36 @@ mod tests {
                 } else {
                     println!("{label:?} at scale {scale}: {width:?}, Noto Sans {qt}");
                 }
+            }
+        }
+        Ok(())
+    }
+
+    /// K258's check: kde-breeze's body face from the system, where it is static Noto Sans Regular
+    /// of the revision measured, gives the space Qt 6.12.1's advance at the nine sizes measured
+    /// (`native-theme/tests/fixtures/qt-natural-width.txt`, the same at the scales 1, 1.25 and 2).
+    #[test]
+    fn kde_s_space_is_as_wide_as_qt_measures_it() -> Result<(), Box<dyn std::error::Error>> {
+        // the fixture's `face regular fontRevision`
+        let (defs, body, measured) = kde_body(Some(0x0002_03d7))?;
+        let advances = [
+            (7.0, 2.0),
+            (8.0, 3.0),
+            (9.0, 3.0),
+            (10.0, 3.0),
+            (10.5, 4.0),
+            (11.0, 4.0),
+            (12.0, 4.0),
+            (13.5, 5.0),
+            (14.0, 5.0),
+        ];
+        for (points, qt) in advances {
+            let font = egui::FontId::new(points * 96.0 / 72.0, body.family.clone());
+            let advance = space_advance(&defs, &font);
+            if measured {
+                assert_eq!(advance, Some(qt), "{points} pt");
+            } else {
+                println!("the space at {points} pt: {advance:?}, Noto Sans {qt}");
             }
         }
         Ok(())
