@@ -483,27 +483,72 @@ mod tests {
             return Ok(());
         }
         let font = noto_sans_font()?;
-        let glyph = |language: &str| -> Result<u16, Box<dyn std::error::Error>> {
-            let glyphs = shape_in(&font, &[], "\u{431}", language.parse()?).ok_or("not shaped")?;
-            match glyphs.as_slice() {
-                [one] => Ok(one.glyph_id),
-                other => Err(format!("{language}: {other:?}").into()),
-            }
-        };
-        let general = glyph("en")?;
-        let local = glyph("sr")?;
+        let general = be_in(&font, "en")?;
+        let local = be_in(&font, "sr")?;
         assert_ne!(local, general, "sr's form");
-        assert_eq!(glyph("mk")?, local, "mk's form");
-        assert_eq!(glyph("bg")?, general, "bg's");
-        assert_eq!(glyph("ru")?, general, "ru's");
-        let shaped = shape(&font, &[], "\u{431}").ok_or("not shaped")?;
-        let ours = native_theme::fonts::qt_shaping_language().parse()?;
-        assert_eq!(
-            shaped,
-            shape_in(&font, &[], "\u{431}", ours).ok_or("not shaped")?,
-            "the text is shaped in Qt's language"
-        );
+        assert_eq!(be_in(&font, "mk")?, local, "mk's form");
+        assert_eq!(be_in(&font, "bg")?, general, "bg's");
+        assert_eq!(be_in(&font, "ru")?, general, "ru's");
         Ok(())
+    }
+
+    /// Set in the child process [`a_text_is_shaped_in_qts_language`] runs.
+    const SERBIAN_CHILD: &str = "NT_K260_SERBIAN_CHILD";
+
+    /// K260: a text is shaped in the language KDE's Qt hands its shaper,
+    /// read from the locale: under `LC_ALL=sr_RS.UTF-8`, with no
+    /// `LANGUAGE`, [`shape`] gives б (U+0431) Noto Sans's Serbian form, not
+    /// its general one. The language is read once a process, so the test
+    /// runs itself again in a child process under that locale; skipped
+    /// where the face is not static Noto Sans Regular.
+    #[test]
+    fn a_text_is_shaped_in_qts_language() -> Result<(), Box<dyn std::error::Error>> {
+        if let Some(reason) = not_static_noto_sans()? {
+            println!("skipped: {reason}");
+            return Ok(());
+        }
+        if std::env::var_os(SERBIAN_CHILD).is_some() {
+            assert_eq!(native_theme::fonts::qt_shaping_language(), "sr-RS");
+            let font = noto_sans_font()?;
+            let shaped = shape(&font, &[], "\u{431}").ok_or("not shaped")?;
+            let local = be_in(&font, "sr")?;
+            assert_ne!(local, be_in(&font, "en")?, "sr's form");
+            assert_eq!(
+                shaped
+                    .iter()
+                    .map(|glyph| glyph.glyph_id)
+                    .collect::<Vec<_>>(),
+                [local],
+                "shaped in Serbian"
+            );
+            return Ok(());
+        }
+        let out = std::process::Command::new(std::env::current_exe()?)
+            .args([
+                "--exact",
+                "widgets::drop_down::bounding::tests::a_text_is_shaped_in_qts_language",
+                "--nocapture",
+                "--test-threads",
+                "1",
+            ])
+            .env(SERBIAN_CHILD, "1")
+            .env("LC_ALL", "sr_RS.UTF-8")
+            .env_remove("LANGUAGE")
+            .output()?;
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{stdout}\n{stderr}");
+        assert!(stdout.contains("1 passed"), "the child ran it: {stdout}");
+        Ok(())
+    }
+
+    /// The glyph `font` shapes б (U+0431) into in `language`.
+    fn be_in(font: &cosmic_text::Font, language: &str) -> Result<u16, Box<dyn std::error::Error>> {
+        let glyphs = shape_in(font, &[], "\u{431}", language.parse()?).ok_or("not shaped")?;
+        match glyphs.as_slice() {
+            [one] => Ok(one.glyph_id),
+            other => Err(format!("{language}: {other:?}").into()),
+        }
     }
 
     /// The face iced's font system draws б in under Noto Sans.
