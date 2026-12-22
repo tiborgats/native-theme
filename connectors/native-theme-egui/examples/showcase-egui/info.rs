@@ -778,19 +778,6 @@ const TABLE_FILL_CORNERS: &str = "egui: per call, the corners of a fill that mee
 const TABLE_FILL_LINE: &str = "egui: per call, taken off the frame's radius for the corners of \
      a fill that meets the frame (native-theme-egui-widgets table::Table)";
 
-/// The route of the dialog's default button's outline: its own look where the theme gives it
-/// one, per call, else the primary button's, which the widgets crate draws.
-pub(crate) const DIALOG_DEFAULT_OUTLINE: &str = "egui: per call, Button::stroke, in the state of the \
-     button's previous response: where a rule states button.body(DEFAULT).fill, the default \
-     button's own frame (native-theme-eguidefault_button: button.body(DEFAULT).stroke, \
-     hovered and pressed button.body(HOVER).stroke, focused button.body(FOCUS_VISIBLE).stroke \
-     where a rule states each, else egui's own); else it is the primary button, \
-     native-theme-egui-widgets button::Button (ButtonKind::Primary), outlined in the theme's \
-     answer for button.body(<state>; variant=Primary).stroke of the state it is drawn in \
-     (HOVER under the pointer, HOVER|PRESSED pressed on it, FOCUS_VISIBLE focused after a key, \
-     FOCUSED otherwise), where stated, else in the button scope's own entry for the state, \
-     which this home gives (pages::basic::buttons)";
-
 /// The route of the scroll bar thumb's corners, which the atlas writes as the scroll bar scope's
 /// radius, which no `mapping.toml` row holds.
 const THUMB_CORNERS: &str = "egui: the scroll bar scope's corner_radius, the thumb's and its \
@@ -1024,14 +1011,25 @@ pub(crate) enum Held {
     On,
     /// On or off as the user switches it.
     Switches,
+    /// Never on, and disabled: drawn in the state `DISABLED` alone.
+    Disabled,
 }
 
 /// The buttons the widgets crate draws (`native_theme_egui_widgets::button::Button`), by element
-/// id, with their kind and whether they are on: the Basic page's primary button and its toggle
-/// pair, its edit switch, and the side-panel toggle. Their elements and their labels' and icons'
+/// id, with their kind and whether they are on: the Basic page's buttons, its plain, disabled,
+/// tooltip, primary and dialog default buttons and its toggle pair, its edit switch, and the
+/// side-panel toggle. Their elements and their labels' and icons'
 /// take [`widget_button_route`] for the fill, outline, corners and label colour the widget lays
 /// over its scope.
-pub(crate) const WIDGET_BUTTONS: [(&str, ButtonKind, Held); 5] = [
+pub(crate) const WIDGET_BUTTONS: [(&str, ButtonKind, Held); 9] = [
+    ("basic.buttons.default", ButtonKind::Push, Held::Off),
+    ("basic.buttons.disabled", ButtonKind::Push, Held::Disabled),
+    ("basic.buttons.tooltip", ButtonKind::Push, Held::Off),
+    (
+        "basic.buttons.dialog_default",
+        ButtonKind::Default,
+        Held::Off,
+    ),
     ("basic.buttons.primary", ButtonKind::Primary, Held::Off),
     ("basic.buttons.toggle_off", ButtonKind::Push, Held::Off),
     ("basic.buttons.toggle_on", ButtonKind::Push, Held::On),
@@ -1065,12 +1063,28 @@ const WIDGET_BUTTON_CALL: &str =
 /// never drawn in, is named not drawn with what is drawn in its place, and so is a variant's
 /// padding, which the widget leaves to its scope. `None` for any other home, which the button's
 /// scope applies, and for every home of the button's icon, which loads in its own colour.
+/// The dialog's default button is the default kind where the theme gives it a look of its own,
+/// else the primary kind, as the gpui showcase's (`pages::basic::buttons`): its route names both.
 pub(crate) fn widget_button_route(element: &str, home: &str) -> Option<String> {
-    use native_theme::WidgetState as S;
     if element.ends_with(".icon") {
         return None;
     }
     let (kind, held) = widget_button(element)?;
+    if kind != ButtonKind::Default {
+        return kind_route(kind, held, home);
+    }
+    let own = kind_route(kind, held, home)?;
+    let primary = kind_route(ButtonKind::Primary, held, home)?;
+    Some(format!(
+        "where the theme gives the dialog's default button a look of its own (a rule stating \
+         button.body(DEFAULT).fill, native-theme-egui default_button): {own}; else it is the \
+         primary button: {primary}"
+    ))
+}
+
+/// [`widget_button_route`] of a button of `kind`, on as `held` says.
+fn kind_route(kind: ButtonKind, held: Held, home: &str) -> Option<String> {
+    use native_theme::WidgetState as S;
     let (part, rest) = home.split_once('(')?;
     let (inside, property) = rest.split_once(')')?;
     let (states, variant) = match inside.split_once("; variant=") {
@@ -1153,9 +1167,41 @@ pub(crate) fn widget_button_route(element: &str, home: &str) -> Option<String> {
             name(states, own_variant)
         ));
     }
-    if state.intersects(S::DISABLED | S::DEFAULT) {
+    let with = |states: &str, flag: &str| {
+        if states == "NONE" {
+            flag.to_owned()
+        } else {
+            format!("{states}|{flag}")
+        }
+    };
+    let default = kind == ButtonKind::Default;
+    if state.contains(S::DEFAULT) != default {
+        return Some(if default {
+            format!(
+                "not drawn: the dialog's default button is drawn in {} in its place, to which a \
+                 rule for this state contributes as the theme's rules order them \
+                 ({WIDGET_BUTTON_CALL})",
+                name(&with(states, "DEFAULT"), own_variant)
+            )
+        } else {
+            format!("not drawn: the button is no dialog's default button ({WIDGET_BUTTON_CALL})")
+        });
+    }
+    let disabled = held == Held::Disabled;
+    if state.contains(S::DISABLED) != disabled {
+        return Some(if disabled {
+            format!(
+                "not drawn: the button is disabled, drawn in {} in its place \
+                 ({WIDGET_BUTTON_CALL})",
+                name("DISABLED", own_variant)
+            )
+        } else {
+            format!("not drawn: the button is never disabled ({WIDGET_BUTTON_CALL})")
+        });
+    }
+    if disabled && state != S::DISABLED {
         return Some(format!(
-            "not drawn: the button is never disabled and no dialog's default button \
+            "not drawn: a disabled button is under no pointer and takes no focus \
              ({WIDGET_BUTTON_CALL})"
         ));
     }
@@ -1190,6 +1236,9 @@ pub(crate) fn widget_button_route(element: &str, home: &str) -> Option<String> {
     }
     if state.contains(S::FOCUSED) {
         when.push("focused otherwise");
+    }
+    if disabled {
+        when.push("disabled, faded by the scope's disabled_alpha");
     }
     let at_rest = when.is_empty();
     if at_rest {
@@ -1748,51 +1797,6 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
         "menu_bar.bar(NONE).fill",
         "egui: per call, the menu bar panel's fill (chrome::menu_panel)",
     ),
-    (
-        "basic.buttons.dialog_default",
-        "button.body(NONE; variant=Primary).stroke.color",
-        DIALOG_DEFAULT_OUTLINE,
-    ),
-    (
-        "basic.buttons.dialog_default",
-        "button.body(NONE; variant=Primary).stroke.width",
-        DIALOG_DEFAULT_OUTLINE,
-    ),
-    (
-        "basic.buttons.dialog_default",
-        "button.body(HOVER; variant=Primary).stroke.color",
-        DIALOG_DEFAULT_OUTLINE,
-    ),
-    (
-        "basic.buttons.dialog_default",
-        "button.body(HOVER; variant=Primary).stroke.width",
-        DIALOG_DEFAULT_OUTLINE,
-    ),
-    (
-        "basic.buttons.dialog_default",
-        "button.body(PRESSED; variant=Primary).stroke.color",
-        DIALOG_DEFAULT_OUTLINE,
-    ),
-    (
-        "basic.buttons.dialog_default",
-        "button.body(PRESSED; variant=Primary).stroke.width",
-        DIALOG_DEFAULT_OUTLINE,
-    ),
-    (
-        "basic.buttons.dialog_default",
-        "button.body(FOCUS_VISIBLE; variant=Primary).stroke.color",
-        DIALOG_DEFAULT_OUTLINE,
-    ),
-    (
-        "basic.buttons.dialog_default",
-        "button.body(FOCUS_VISIBLE; variant=Primary).stroke.width",
-        DIALOG_DEFAULT_OUTLINE,
-    ),
-    (
-        "basic.buttons.dialog_default",
-        "button.body(NONE; variant=Primary).corners",
-        DIALOG_DEFAULT_CORNERS,
-    ),
     // The push button's states on the flat buttons, which flat_button replaces.
     (
         "chrome.page_tabs.menu",
@@ -1901,26 +1905,6 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
         COPY_PAD_FLAT,
     ),
     (
-        "basic.buttons.dialog_default",
-        "button.body(NONE).stroke.color",
-        DIALOG_DEFAULT_OUTLINE,
-    ),
-    (
-        "basic.buttons.dialog_default",
-        "button.body(NONE).stroke.width",
-        DIALOG_DEFAULT_OUTLINE,
-    ),
-    (
-        "basic.buttons.dialog_default",
-        "button.body(HOVER).stroke.color",
-        DIALOG_DEFAULT_OUTLINE,
-    ),
-    (
-        "basic.buttons.dialog_default",
-        "button.body(PRESSED).stroke.color",
-        DIALOG_DEFAULT_OUTLINE,
-    ),
-    (
         "basic.list.scrollbar",
         "scrollbar.thumb(NONE).corners",
         THUMB_CORNERS,
@@ -1987,14 +1971,6 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
         EDIT_ICON_PRESSED,
     ),
 ];
-
-/// The dialog's default button's own corners, where it is the primary button.
-pub(crate) const DIALOG_DEFAULT_CORNERS: &str = "egui: per call, where the theme gives the dialog's \
-     default button no look of its own it is the primary button, native-theme-egui-widgets \
-     button::Button (ButtonKind::Primary), rounded by the theme's answer for \
-     button.body(<state>; variant=Primary).corners of the state it is drawn in, where stated, \
-     else by the button scope's own; where it gives one (native-theme-egui default_button), \
-     rounded as the push button, by the button scope's own (pages::basic::buttons)";
 
 /// The edit switch's icon at rest: [`TOOL_BUTTON_ROUTES`]' line holds only while the switch is
 /// off; while on, the switch reads `CHECKED` and its forms instead.

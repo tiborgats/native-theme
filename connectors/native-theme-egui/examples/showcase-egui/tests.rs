@@ -13364,127 +13364,94 @@ fn a_held_pointer_hovers_and_presses_the_control_under_it() -> Result<(), String
     Ok(())
 }
 
-/// The Basic page's dialog default button is drawn in the state of its previous response
-/// (`default_button`'s per-state looks): under kde-breeze light, hovered, its frame is
-/// `hover_stroke` over its own `fill`; pressed, its frame is `hover_stroke` over the button
-/// role's pressed fill (`button.body(PRESSED).fill`), never its own. Under a patched hover frame
-/// (`button.body(HOVER).stroke`, 3 px magenta), `hover_stroke` is that frame, not
-/// `focus_stroke`, and the hovered button is drawn in it. Under adwaita light, whose 0.8.0 theme
-/// gives the default button no look of its own, it is the selected (primary) button, filled with
-/// the primary button's fill at rest. The presets are installed by the test, since `--theme`
+/// The Basic page's plain buttons are the widgets crate's, as the toggle pair beside them (the
+/// comparison with Breeze, row 11): under kde-breeze light, whose push button casts a shadow row
+/// below it (kde-more.md K7), the plain, tooltip and dialog default buttons each paint as many
+/// shapes reaching past their box as the toggle that is off, which paints some.
+#[test]
+fn the_basic_plain_buttons_cast_the_toggles_shadow() -> Result<(), String> {
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
+    harness.run_steps(4);
+    let places = harness.state().registry.places();
+    let outer = |id: &str| -> Result<usize, String> {
+        let rect = places
+            .get(id)
+            .copied()
+            .ok_or_else(|| format!("{id} is not placed"))?;
+        Ok(harness
+            .output()
+            .shapes
+            .iter()
+            .filter(|c| !matches!(c.shape, egui::Shape::Text(_)))
+            .map(|c| c.shape.visual_bounding_rect())
+            .filter(|b| b.intersects(rect) && !rect.expand(0.5).contains_rect(*b))
+            .filter(|b| b.width() < 2.0 * rect.width())
+            .count())
+    };
+    let off = outer("basic.buttons.toggle_off")?;
+    assert!(
+        off > 0,
+        "the toggle casts no shadow, so this proves nothing"
+    );
+    for id in [
+        "basic.buttons.default",
+        "basic.buttons.tooltip",
+        "basic.buttons.dialog_default",
+    ] {
+        assert_eq!(outer(id)?, off, "{id} is not drawn as the toggle beside it");
+    }
+    Ok(())
+}
+
+/// The Basic page's dialog default button is the widgets crate's: under kde-breeze light, which
+/// gives it a look of its own, the default kind, filled at rest in its own fill
+/// (`default_button`'s, `button.body(DEFAULT).fill`), not the push button's; under adwaita
+/// light, whose 0.8.0 theme gives it none, the primary kind, filled with the primary button's
+/// fill at rest, as the gpui showcase's. The presets are installed by the test, since `--theme`
 /// takes only the platform's presets.
 #[test]
 fn the_dialog_default_button_is_drawn_in_its_state() -> Result<(), String> {
-    use native_theme::{
-        ButtonQuery, ButtonRule, PartPatch, Stroke, StrokeAlign, ThemePatch, WidgetState,
-    };
+    use native_theme::{ButtonQuery, WidgetState};
     const KIND: &str = "button (dialog default)";
-    let args = [("--theme", TEST_PRESET), ("--tab", "basic")];
-    let mut probe = open(egui::Theme::Light, cli(&args));
-    install_under(&mut probe, egui::Theme::Light, "kde-breeze");
-    let Some(rect) = probe
-        .state()
-        .registry
-        .records()
-        .iter()
-        .find(|r| r.info.kind == KIND)
-        .map(|r| r.rect)
-    else {
-        panic!("no {KIND} record");
-    };
-    // The button's frame as egui painted it: the `Shape::Rect` at the button's place.
-    let drawn = |harness: &Harness<'_, App>| {
-        harness
+    // The fill painted at the button's place, egui's `Shape::Rect` there.
+    let painted = |harness: &Harness<'_, App>| -> Result<Option<egui::Color32>, String> {
+        let rect = harness
+            .state()
+            .registry
+            .records()
+            .iter()
+            .find(|r| r.info.kind == KIND)
+            .map(|r| r.rect)
+            .ok_or_else(|| format!("no {KIND} record"))?;
+        Ok(harness
             .output()
             .shapes
             .iter()
             .find_map(|clipped| match &clipped.shape {
-                egui::Shape::Rect(r) if r.rect == rect => Some((r.fill, r.stroke)),
+                egui::Shape::Rect(r) if r.rect == rect => Some(r.fill),
                 _ => None,
-            })
+            }))
     };
-    // The pointer held over the button under kde-breeze, with `patch` over its 0.8.0 themes
-    // where given (`OldAtlas::patched`), pressed or not.
-    let held = |press: bool, patch: Option<&native_theme::ThemePatch>| {
-        let mut args = cli(&args);
-        args.pointer = Some((rect.center().x as u16, rect.center().y as u16));
-        args.press = press;
-        let mut harness = open(egui::Theme::Light, args);
-        install_under(&mut harness, egui::Theme::Light, "kde-breeze");
-        if let Some(patch) = patch {
-            let patched = harness.state().atlas.patched(patch)?;
-            let ctx = harness.ctx.clone();
-            harness.state_mut().adopt_pair(&ctx, patched);
-        }
-        for _ in 0..16u32 {
-            let ctx = harness.ctx.clone();
-            let mut input = std::mem::take(harness.input_mut());
-            input.time = Some(held_step_time(&ctx));
-            eframe::App::raw_input_hook(harness.state_mut(), &ctx, &mut input);
-            *harness.input_mut() = input;
-            harness.step();
-        }
-        Ok::<_, String>(harness)
-    };
-    let look = |harness: &Harness<'_, App>| {
-        harness
-            .state()
-            .atlas
-            .resolved(egui::Theme::Light)
-            .and_then(|r| native_theme_egui::default_button(r).ok().flatten())
-    };
-
-    let hovered = held(false, None)?;
-    let d = look(&hovered).ok_or("kde-breeze light gives the default button no look of its own")?;
-    assert_ne!(
-        d.stroke, d.hover_stroke,
-        "the hovered frame is not told apart"
-    );
-    assert_eq!(
-        drawn(&hovered),
-        Some((d.fill, d.hover_stroke)),
-        "hovered: the default button's fill and hover frame"
-    );
-
-    let pressed = held(true, None)?;
-    let active = pressed
+    let mut breeze = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
+    breeze.run_steps(4);
+    let r = breeze
         .state()
         .atlas
         .resolved(egui::Theme::Light)
-        .and_then(|r| crate::demo::drawn_state_fill(&r.button.body(WidgetState::PRESSED)))
-        .ok_or("kde-breeze light states no button.body(PRESSED).fill")?;
-    assert_ne!(active, d.fill, "the pressed fill is not told apart");
-    assert_eq!(
-        drawn(&pressed),
-        Some((active, d.hover_stroke)),
-        "pressed: the button role's pressed fill under the hover frame"
-    );
-
-    // A hover frame patched into the 0.8.0 theme: the hovered button is drawn in it, not in the
-    // focus frame.
-    let magenta = native_theme::Color::from_srgb8(255, 0, 255, 255);
-    let patch = ThemePatch::new().button(ButtonRule::new().states(WidgetState::HOVER).body(
-        PartPatch::new().stroke(Stroke::Uniform {
-            width: 3.0,
-            color: magenta,
-            align: StrokeAlign::Inside,
-        }),
-    ));
-    let patched = held(false, Some(&patch))?;
-    let d = look(&patched).ok_or("the patched kde-breeze gives no default button")?;
-    assert_eq!(
-        d.hover_stroke,
-        egui::Stroke::new(3.0, egui::Color32::from_rgb(255, 0, 255)),
-        "the patched hover frame"
-    );
+        .ok_or("kde-breeze: no 0.8.0 theme installed")?;
+    let d = native_theme_egui::default_button(r)
+        .ok()
+        .flatten()
+        .ok_or("kde-breeze light gives the default button no look of its own")?;
     assert_ne!(
-        d.hover_stroke, d.focus_stroke,
-        "the hover frame is not told apart from the focus frame"
+        Some(d.fill),
+        crate::demo::drawn_fill(&r.button.body(WidgetState::NONE)),
+        "the default fill is not told apart"
     );
     assert_eq!(
-        drawn(&patched).map(|(_, stroke)| stroke),
-        Some(d.hover_stroke),
-        "hovered: the patched hover frame, not the focus frame"
+        painted(&breeze)?,
+        Some(d.fill),
+        "kde-breeze: the default button's own fill"
     );
 
     let mut adwaita = open_page_under(Page::Basic, egui::Theme::Light, "adwaita");
@@ -15569,51 +15536,6 @@ fn the_model_only_button_homes_name_the_call_that_draws_them() -> Result<(), Str
             "toolbar.button_icon(PRESSED).color",
             i::EDIT_ICON_PRESSED,
         ),
-        (
-            "basic.buttons.dialog_default",
-            "button.body(NONE; variant=Primary).stroke.color",
-            i::DIALOG_DEFAULT_OUTLINE,
-        ),
-        (
-            "basic.buttons.dialog_default",
-            "button.body(NONE; variant=Primary).stroke.width",
-            i::DIALOG_DEFAULT_OUTLINE,
-        ),
-        (
-            "basic.buttons.dialog_default",
-            "button.body(HOVER; variant=Primary).stroke.color",
-            i::DIALOG_DEFAULT_OUTLINE,
-        ),
-        (
-            "basic.buttons.dialog_default",
-            "button.body(HOVER; variant=Primary).stroke.width",
-            i::DIALOG_DEFAULT_OUTLINE,
-        ),
-        (
-            "basic.buttons.dialog_default",
-            "button.body(PRESSED; variant=Primary).stroke.color",
-            i::DIALOG_DEFAULT_OUTLINE,
-        ),
-        (
-            "basic.buttons.dialog_default",
-            "button.body(PRESSED; variant=Primary).stroke.width",
-            i::DIALOG_DEFAULT_OUTLINE,
-        ),
-        (
-            "basic.buttons.dialog_default",
-            "button.body(FOCUS_VISIBLE; variant=Primary).stroke.color",
-            i::DIALOG_DEFAULT_OUTLINE,
-        ),
-        (
-            "basic.buttons.dialog_default",
-            "button.body(FOCUS_VISIBLE; variant=Primary).stroke.width",
-            i::DIALOG_DEFAULT_OUTLINE,
-        ),
-        (
-            "basic.buttons.dialog_default",
-            "button.body(NONE; variant=Primary).corners",
-            i::DIALOG_DEFAULT_CORNERS,
-        ),
     ];
     // The routes of every tool button and its icon.
     let tool: &[(&str, &str)] = &[
@@ -15845,7 +15767,7 @@ fn the_model_only_button_homes_name_the_call_that_draws_them() -> Result<(), Str
         }
     }
     for element in [
-        "basic.buttons.default",
+        "chrome.toolbar.command_palette",
         "chrome.page_tabs.menu",
         "basic.icons.copy",
     ] {

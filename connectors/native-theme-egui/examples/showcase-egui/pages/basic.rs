@@ -575,7 +575,10 @@ fn buttons(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
     // application's, per call (connector spec §5.3, `Button::min_size`); egui's own, none, where
     // the theme states none.
     let min = button_min_size(r);
-    let plain = |ui: &mut egui::Ui, text: egui::RichText| ui.add(Button::new(text).min_size(min));
+    // The plain buttons: the widgets crate's push button, as the toggle pair beside them, so
+    // the group is drawn alike (its outer shadow, which egui's own button cannot draw).
+    let plain =
+        |ui: &mut egui::Ui, text: egui::RichText| ui.add(ThemedButton::new(text).min_size(min));
     // The primary button: the widgets crate's button of the primary kind, in the theme's
     // `button.body(<state>; variant=Primary)`, `.label` and `.icon` of the state it is drawn in.
     let primary = |ui: &mut egui::Ui, text: egui::RichText| {
@@ -600,7 +603,7 @@ fn buttons(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
             RoleVariant::Disabled,
         );
         text_button(reg, ui, kind, "Disabled", |ui, text| {
-            ui.add_enabled(false, Button::new(text).min_size(min))
+            ui.add(ThemedButton::new(text).enabled(false).min_size(min))
         });
         let kind = ("basic.buttons.tooltip", "tooltip button", normal);
         let owner = text_button(reg, ui, kind, "Tooltip", plain);
@@ -635,16 +638,19 @@ fn buttons(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
     // in, and heard as a toggle (`Button::selected`).
     let on = toggle_on_at(r, native_theme::ButtonQuery::new(NtState::CHECKED));
     // A dialog's default button, the one Enter activates: where the theme gives it a look of its
-    // own, per call, since `Button::fill` and `Button::stroke` override egui's on-hover effects,
-    // in the state of its previous response, kept in the page's memory (focus before hover, as
-    // egui's `Widgets::style` tests them); pressed, no fill and no label colour, so the button
-    // role's pressed pair shows. Where the theme gives it none, the primary button.
-    let state_key = egui::Id::unique(("basic state", "basic.buttons.dialog_default"));
-    let was = demo::previous_state(ui, state_key);
-    let (hovered, pressed, focused) = was;
-    // `None`, the primary button, also where the theme states the look in a form egui cannot
-    // draw (`native_theme_egui::Unmapped`).
-    let look = r.and_then(|r| native_theme_egui::default_button(r).ok().flatten());
+    // own (a rule stating `button.body(DEFAULT).fill`), the widgets crate's default button, the
+    // push button's parts asked with `DEFAULT` in the state it is drawn in; else, also where the
+    // theme states that look in a form egui cannot draw (`native_theme_egui::Unmapped`), the
+    // primary button, as the gpui showcase's (`demo::dialog_default_button`).
+    let own_look = r.is_some_and(|r| matches!(native_theme_egui::default_button(r), Ok(Some(_))));
+    let default_kind = if own_look {
+        ButtonKind::Default
+    } else {
+        ButtonKind::Primary
+    };
+    let default = |ui: &mut egui::Ui, text: egui::RichText| {
+        ui.add(ThemedButton::new(text).kind(default_kind).min_size(min))
+    };
     ui.horizontal_wrapped(|ui| {
         let held = |on: bool| {
             move |ui: &mut egui::Ui, text: egui::RichText| {
@@ -660,28 +666,7 @@ fn buttons(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
             "button (dialog default)",
             normal,
         );
-        let response = match look {
-            Some(d) => {
-                let own = move |ui: &mut egui::Ui, text: egui::RichText| {
-                    let button = if pressed {
-                        Button::new(text).stroke(d.hover_stroke)
-                    } else {
-                        let stroke = if focused {
-                            d.focus_stroke
-                        } else if hovered {
-                            d.hover_stroke
-                        } else {
-                            d.stroke
-                        };
-                        Button::new(text.color(d.text)).fill(d.fill).stroke(stroke)
-                    };
-                    ui.add(button.min_size(min))
-                };
-                text_button(reg, ui, kind, "OK", own)
-            }
-            None => text_button(reg, ui, kind, "OK", primary),
-        };
-        demo::remember_state(ui, state_key, was, &response);
+        text_button(reg, ui, kind, "OK", default);
     });
     // Where the theme states no checked colour, what the toggle is drawn in instead.
     let unstated = [
