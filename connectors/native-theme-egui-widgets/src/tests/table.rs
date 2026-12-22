@@ -2,7 +2,6 @@
 
 use super::*;
 
-use super::pixels::Picture;
 use crate::reads;
 use crate::table::{self as tables, Rows, Sort, Table};
 use egui_extras::Column;
@@ -16,129 +15,6 @@ fn q(state: S, alternate: bool) -> ListQuery {
         variant: ListVariant::Table,
         alternate,
     })
-}
-
-/// How a view was brought to its focus before the pass read, for [`current_row_drawn`].
-#[derive(Clone, Copy, Debug)]
-enum Reach {
-    /// A Tab from no focus, which lands on the first row's first cell.
-    Tab,
-    /// A Tab, then passes with the window inactive.
-    TabAway,
-    /// A click on the third row.
-    Click,
-}
-
-/// A table of four rows of two cells and no header, sensing clicks, row `selected` selected,
-/// in kde-breeze dark at scale 1, reached as `reach` says; what each row shows 2 and 3 inside its
-/// left side, at its middle.
-fn current_row_drawn(
-    reach: Reach,
-    selected: Option<usize>,
-) -> Result<Vec<[egui::Color32; 2]>, String> {
-    let theme = NtTheme::preset(Preset::KdeBreeze);
-    let ctx = installed_still(&theme);
-    ctx.set_theme(egui::Theme::Dark);
-    let rows = std::cell::RefCell::new(Vec::new());
-    let shown = |input: egui::RawInput| {
-        rows.borrow_mut().clear();
-        pass(&ctx, input, |ui| {
-            Table::new(ui).show(|builder, look| {
-                builder
-                    .sense(egui::Sense::click())
-                    .column(Column::exact(80.0))
-                    .column(Column::exact(80.0))
-                    .body(|mut body| {
-                        let r: Rows<'_> = look.body(&mut body);
-                        for i in 0..4 {
-                            body.row(look.row_height(), |row| {
-                                let response = r.row(row, selected == Some(i), |row| {
-                                    row.col(|ui| {
-                                        ui.label(format!("row {i}"));
-                                    });
-                                    row.col(|ui| {
-                                        ui.label("cell");
-                                    });
-                                });
-                                rows.borrow_mut().push(response.rect);
-                            });
-                        }
-                    });
-            });
-        })
-    };
-    for _ in 0..3 {
-        let _ = shown(idle());
-    }
-    let mut out = match reach {
-        Reach::Tab | Reach::TabAway => shown(tab()),
-        Reach::Click => {
-            let at = rows.borrow().get(2).ok_or("a third row")?.center();
-            let _ = shown(pointer(at, true));
-            shown(pointer(at, false))
-        }
-    };
-    for _ in 0..2 {
-        out = shown(idle());
-    }
-    if matches!(reach, Reach::TabAway) {
-        let away = egui::RawInput {
-            focused: false,
-            ..Default::default()
-        };
-        for _ in 0..2 {
-            out = shown(away.clone());
-        }
-    }
-    let picture = Picture::of(&ctx, out.shapes);
-    let ground = egui::Color32::BLACK;
-    let drawn = rows
-        .borrow()
-        .iter()
-        .map(|row| {
-            let y = row.center().y;
-            [2.5, 3.5].map(|x| picture.at(ground, egui::pos2(row.left() + x, y)))
-        })
-        .collect();
-    Ok(drawn)
-}
-
-/// K267: under kde-breeze dark the current item of a focused table, the row a Tab into it lands
-/// on, unselected, is ringed in `list.item_focus`'s 1 px #23262a line, 2 inside the row's
-/// sides, the next column inside it not; no row is when that row is selected, when the window
-/// is inactive, or when a click focused the row.
-#[test]
-fn the_current_unselected_row_of_a_focused_view_is_ringed() -> TestResult {
-    let theme = NtTheme::preset(Preset::KdeBreeze);
-    let dark = theme.resolve(&ThemeContext::dark());
-    let current = S::FOCUSED | S::FOCUS_VISIBLE;
-    let ring = reads::stroke_color_of(&dark.list.item_focus(q(current, false)))
-        .ok_or("no item_focus line")?;
-    assert_eq!(ring, egui::Color32::from_rgb(0x23, 0x26, 0x2a), "K267");
-    let ringed = |drawn: &[[egui::Color32; 2]]| -> Vec<usize> {
-        drawn
-            .iter()
-            .enumerate()
-            .filter(|(_, [line, _])| *line == ring)
-            .map(|(i, _)| i)
-            .collect()
-    };
-    let tabbed = current_row_drawn(Reach::Tab, None)?;
-    assert_eq!(ringed(&tabbed), vec![0], "{tabbed:?}");
-    let [_, inside] = tabbed.first().copied().ok_or("a row")?;
-    assert_ne!(inside, ring, "the line 1 px wide");
-    for (reach, selected) in [
-        (Reach::Tab, Some(0)),
-        (Reach::TabAway, None),
-        (Reach::Click, None),
-    ] {
-        let drawn = current_row_drawn(reach, selected)?;
-        assert!(
-            ringed(&drawn).is_empty(),
-            "{reach:?}, {selected:?}: {drawn:?}"
-        );
-    }
-    Ok(())
 }
 
 /// What one table pass answered: the titles' and the rows' responses, and the look's heights.
@@ -318,7 +194,10 @@ fn a_press_on_the_header_or_the_bar_focuses_the_view() -> TestResult {
     let bar = handle(&out).ok_or("the handle")?;
     assert_eq!(Ok(Some(bar.fill)), left);
     let header = header.ok_or("the header")?.center();
-    for at in [header, bar.rect.center()] {
+    // the press on the header section makes its column's first cell current, so Down goes to
+    // the second row; the press on the bar keeps it, and Down goes on to the third
+    // (kde-more.md K273 (1), (2))
+    for (at, next) in [(header, 1), (bar.rect.center(), 2)] {
         ctx.memory_mut(|m| m.request_focus(beside.unwrap_or(egui::Id::NULL)));
         let _ = shown(idle());
         let _ = shown(pointer(at, true));
@@ -337,13 +216,13 @@ fn a_press_on_the_header_or_the_bar_focuses_the_view() -> TestResult {
         assert_eq!(Ok(Some(fill)), focused, "after a press on {at:?}");
         let _ = shown(pressed(egui::Key::ArrowDown));
         let _ = shown(idle());
-        assert_eq!(focus(), rows.first().copied(), "the arrow goes on");
+        assert_eq!(focus(), rows.get(next).copied(), "the arrow goes on");
     }
-    // the first row has the focus now
+    // the third row has the focus now
     let _ = shown(pointer(bar.rect.center(), true));
     let _ = shown(pointer(bar.rect.center(), false));
     let _ = shown(idle());
-    assert_eq!(focus(), rows.first().copied(), "the row keeps it");
+    assert_eq!(focus(), rows.get(2).copied(), "the row keeps it");
     Ok(())
 }
 

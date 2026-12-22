@@ -163,7 +163,8 @@ fn table(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui, enabled: 
         let table = |ui: &mut egui::Ui| {
             ui.scope(|ui| {
                 one_line_cells(ui);
-                Table::new(ui).striped(true).show(|builder, look| {
+                let table = Table::new(ui).striped(true).row_count(ROWS.len());
+                table.show(|builder, look| {
                     overrun.set(look.header_overrun());
                     let theme_column = texts.max(look.title_width(TITLES[0], None));
                     let builder = builder

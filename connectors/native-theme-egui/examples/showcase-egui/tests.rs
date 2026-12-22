@@ -2829,13 +2829,19 @@ fn open_page(page: Page, theme: egui::Theme) -> Harness<'static, App> {
 /// place. A preset of another platform but iOS, so [`open_page_under`] installs it.
 const UNSTATED_PRESET: &str = "ios-13";
 
-/// K267: under kde-breeze dark the Basic list's current item, the row the focus went to by a key
-/// (Up from the selected second row), unselected, is ringed in `list.item_focus`'s 1 px #23262a
-/// line in the row less the part's margin (2 at the sides, 1 above and below), over the
-/// highlight; not once a click focused and chose the row, and not on the selected row a key
-/// focused.
+/// K267, K271: under kde-breeze dark the Basic list's current item, unselected, in a list that
+/// holds the focus in an active window, is ringed in `list.item_focus`'s 1 px #23262a line in
+/// the row less the part's margin (2 at the sides, 1 above and below), whatever gave the
+/// focus: a click makes a row current and selected, a Ctrl+click on it or the application
+/// clearing the selection keeps it current; the keys choose the row they move to (Up, Down,
+/// PageDown a view of rows, Home, End, Space), at an edge nothing, and Ctrl+Space turns the
+/// current row's selection over, keeping it current (K273 (4)); Tab out and Shift+Tab back
+/// with none current makes the first row current, unselected, and with one keeps it; the
+/// program's focus with none current the first row too; a press on the scroll bar leaves none,
+/// where Space does nothing and Down chooses the first row.
 #[test]
 fn the_lists_current_unselected_row_is_ringed() -> Result<(), String> {
+    use crate::pages::basic::{LIST_ROWS, LIST_VISIBLE};
     use native_theme::WidgetState;
     let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
     let r = harness
@@ -2855,20 +2861,22 @@ fn the_lists_current_unselected_row_is_ringed() -> Result<(), String> {
         egui::Stroke::new(1.0, egui::Color32::from_rgb(0x23, 0x26, 0x2a)),
         "K267"
     );
-    harness.state_mut().demo_state.basic_list = 1;
+    harness.state_mut().demo_state.basic_list = Some(1);
     harness.run_steps(SETTLE);
-    let click = |harness: &mut Harness<'static, App>, at: egui::Pos2| {
+    let click = |harness: &mut Harness<'static, App>, at: egui::Pos2, held: egui::Modifiers| {
         harness.hover_at(at);
         harness.step();
+        harness.event(egui::Event::ModifiersChanged(held));
         for pressed in [true, false] {
             harness.event(egui::Event::PointerButton {
                 pos: at,
                 button: egui::PointerButton::Primary,
                 pressed,
-                modifiers: egui::Modifiers::NONE,
+                modifiers: held,
             });
             harness.step();
         }
+        harness.event(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
         harness.run_steps(SETTLE);
     };
     // the rows ringed, by their places' names
@@ -2882,59 +2890,161 @@ fn the_lists_current_unselected_row_is_ringed() -> Result<(), String> {
                     row.min + egui::vec2(2.0, 1.0),
                     row.max - egui::vec2(2.0, 1.0),
                 );
+                // any line there: the window's inactive look may state another
                 harness
                     .output()
                     .shapes
                     .iter()
                     .any(|s| {
                         matches!(&s.shape, egui::Shape::Rect(r)
-                            if r.stroke == pen && (r.rect.min - ring.min).length() < 0.01
+                            if !r.stroke.is_empty() && (r.rect.min - ring.min).length() < 0.01
                                 && (r.rect.max - ring.max).length() < 0.01)
                     })
                     .then_some(id)
             })
             .collect()
     };
-    let second = harness.state().registry.places()["basic.list.row_2"].center();
-    click(&mut harness, second);
-    assert_eq!(
-        harness.state().demo_state.basic_list,
-        1,
-        "the second row chosen"
-    );
+    let place = |harness: &Harness<'static, App>, n: usize| {
+        harness.state().registry.places()[format!("basic.list.row_{n}").as_str()].center()
+    };
+    let selected = |harness: &Harness<'static, App>| harness.state().demo_state.basic_list;
+    let key = |harness: &mut Harness<'static, App>, key: egui::Key| {
+        harness.key_press(key);
+        harness.run_steps(SETTLE);
+    };
+    // a click on the second row: current and selected, no ring
+    let at = place(&harness, 2);
+    click(&mut harness, at, egui::Modifiers::NONE);
+    assert_eq!(selected(&harness), Some(1), "the second row chosen");
     assert!(
         ringed(&harness).is_empty(),
         "a click: {:?}",
         ringed(&harness)
     );
-    harness.key_press(egui::Key::ArrowUp);
+    let second = harness
+        .ctx
+        .memory(egui::Memory::focused)
+        .ok_or("the row has the focus")?;
+    // a Ctrl+click on it takes the selection and keeps it current, ringed: a click gave the focus
+    let at = place(&harness, 2);
+    click(&mut harness, at, egui::Modifiers::CTRL);
+    assert_eq!(selected(&harness), None, "the Ctrl+click");
+    assert_eq!(ringed(&harness), ["basic.list.row_2"], "kept current");
+    let lines: Vec<egui::Stroke> = harness
+        .output()
+        .shapes
+        .iter()
+        .filter_map(|s| match &s.shape {
+            egui::Shape::Rect(r) if !r.stroke.is_empty() => Some(r.stroke),
+            _ => None,
+        })
+        .collect();
+    assert!(lines.contains(&pen), "the ring in K267's line: {lines:?}");
+    // the window inactive: no ring; active again: the ring back
+    harness.input_mut().focused = false;
+    harness.run_steps(SETTLE);
+    assert!(ringed(&harness).is_empty(), "the window inactive");
+    harness.input_mut().focused = true;
+    harness.run_steps(SETTLE);
+    assert_eq!(ringed(&harness), ["basic.list.row_2"], "the window back");
+    // the keys from it: Up selects the first row; Up again changes nothing
+    key(&mut harness, egui::Key::ArrowUp);
+    assert_eq!(selected(&harness), Some(0), "Up");
+    key(&mut harness, egui::Key::ArrowUp);
+    assert_eq!(selected(&harness), Some(0), "Up at the first row");
+    key(&mut harness, egui::Key::PageDown);
+    assert_eq!(
+        selected(&harness),
+        Some(LIST_VISIBLE),
+        "PageDown, a view of rows"
+    );
+    key(&mut harness, egui::Key::End);
+    assert_eq!(selected(&harness), Some(LIST_ROWS - 1), "End");
+    key(&mut harness, egui::Key::Home);
+    assert_eq!(selected(&harness), Some(0), "Home");
+    key(&mut harness, egui::Key::ArrowDown);
+    assert_eq!(selected(&harness), Some(1), "Down");
+    assert!(
+        ringed(&harness).is_empty(),
+        "a selected row: {:?}",
+        ringed(&harness)
+    );
+    harness.state_mut().demo_state.basic_list = None;
     harness.run_steps(SETTLE);
     assert_eq!(
         ringed(&harness),
-        ["basic.list.row_1"],
-        "Up to the first row"
+        ["basic.list.row_2"],
+        "cleared by the application"
     );
-    let first = harness.state().registry.places()["basic.list.row_1"].center();
-    click(&mut harness, first);
+    key(&mut harness, egui::Key::Space);
+    assert_eq!(selected(&harness), Some(1), "Space");
+    // Ctrl+Space turns the current row's selection over, the row kept current
+    harness.key_press_modifiers(egui::Modifiers::CTRL, egui::Key::Space);
+    harness.run_steps(SETTLE);
+    assert_eq!(selected(&harness), None, "Ctrl+Space deselects");
+    assert_eq!(ringed(&harness), ["basic.list.row_2"], "kept current");
+    harness.key_press_modifiers(egui::Modifiers::CTRL, egui::Key::Space);
+    harness.run_steps(SETTLE);
+    assert_eq!(selected(&harness), Some(1), "Ctrl+Space selects");
+    // the focus out of the list by Tab, and back by Shift+Tab with no current item: the first
+    // row current, unselected and ringed, not the last row Shift+Tab lands on
+    for _ in 0..LIST_ROWS * 2 {
+        if !harness.state().demo_state.basic_list_focused {
+            break;
+        }
+        key(&mut harness, egui::Key::Tab);
+    }
+    assert!(!harness.state().demo_state.basic_list_focused, "Tab leaves");
+    harness.state_mut().demo_state.basic_list = None;
+    harness.state_mut().demo_state.basic_list_current = None;
+    harness.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Tab);
+    harness.run_steps(SETTLE);
+    assert_eq!(ringed(&harness), ["basic.list.row_1"], "Shift+Tab");
+    assert_eq!(selected(&harness), None, "Shift+Tab selects nothing");
+    key(&mut harness, egui::Key::ArrowDown);
+    assert_eq!(selected(&harness), Some(1), "Down from the first row");
+    // the focus out by Tab and back by Shift+Tab keeps the current item
+    for _ in 0..LIST_ROWS * 2 {
+        if !harness.state().demo_state.basic_list_focused {
+            break;
+        }
+        key(&mut harness, egui::Key::Tab);
+    }
+    harness.state_mut().demo_state.basic_list = None;
+    harness.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Tab);
+    harness.run_steps(SETTLE);
     assert_eq!(
-        harness.state().demo_state.basic_list,
-        0,
-        "the first row chosen"
+        ringed(&harness),
+        ["basic.list.row_2"],
+        "kept through the focus out"
     );
-    assert!(
-        ringed(&harness).is_empty(),
-        "a click: {:?}",
-        ringed(&harness)
-    );
-    harness.key_press(egui::Key::ArrowDown);
+    // the program's focus with no current item: the first row
+    harness.ctx.memory_mut(|m| m.surrender_focus(second));
     harness.run_steps(SETTLE);
-    harness.key_press(egui::Key::ArrowUp);
+    harness.state_mut().demo_state.basic_list_current = None;
+    harness.ctx.memory_mut(|m| m.request_focus(second));
     harness.run_steps(SETTLE);
+    assert_eq!(ringed(&harness), ["basic.list.row_1"], "the program");
+    // a press on the scroll bar: the focus with no current item; Down chooses the first row,
+    // Space with none does nothing
+    harness.ctx.memory_mut(|m| m.surrender_focus(second));
+    harness.run_steps(SETTLE);
+    harness.state_mut().demo_state.basic_list_current = None;
+    let bar = harness.state().registry.places()["basic.list.scrollbar"];
+    let at = egui::pos2(bar.center().x, bar.bottom() - 2.0);
+    click(&mut harness, at, egui::Modifiers::NONE);
     assert!(
-        ringed(&harness).is_empty(),
-        "the selected first row by a key: {:?}",
-        ringed(&harness)
+        harness.state().demo_state.basic_list_focused,
+        "the bar focuses the list"
     );
+    assert!(ringed(&harness).is_empty(), "none current");
+    key(&mut harness, egui::Key::Space);
+    assert_eq!(selected(&harness), None, "Space with none current");
+    harness.key_press_modifiers(egui::Modifiers::CTRL, egui::Key::Space);
+    harness.run_steps(SETTLE);
+    assert_eq!(selected(&harness), None, "Ctrl+Space with none current");
+    key(&mut harness, egui::Key::ArrowDown);
+    assert_eq!(selected(&harness), Some(0), "Down with none current");
     Ok(())
 }
 
@@ -8922,7 +9032,7 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
                 corners(left(top), right(top), left(bottom), right(bottom)),
                 radius,
             );
-            harness.state_mut().demo_state.basic_list = row;
+            harness.state_mut().demo_state.basic_list = Some(row);
             harness.run_steps(4);
             let id = format!("basic.list.row_{}", row + 1);
             let place = harness.state().registry.places()[id.as_str()];
@@ -10332,7 +10442,7 @@ fn a_hovered_list_row_is_outlined_where_the_theme_states_it() {
             "{preset}: which preset states the palette row's outline"
         );
 
-        harness.state_mut().demo_state.basic_list = 1;
+        harness.state_mut().demo_state.basic_list = Some(1);
         harness.run_steps(SETTLE);
         let place = harness.state().registry.places()["basic.list.row_1"];
         harness.hover_at(place.center());
@@ -10522,7 +10632,7 @@ fn a_hovered_row_cut_by_the_list_view_is_outlined_on_its_fill() {
         return;
     };
     let outline = egui::Stroke::new(width, edge);
-    harness.state_mut().demo_state.basic_list = 1;
+    harness.state_mut().demo_state.basic_list = Some(1);
     harness.run_steps(SETTLE);
     let place = harness.state().registry.places()["basic.list.row_1"];
     harness.hover_at(place.center());
@@ -11101,7 +11211,7 @@ fn a_list_row_is_filled_in_its_stated_fill_under_its_highlight() -> Result<(), S
         .map(|i| {
             (
                 format!("basic.list.row_{}", i + 1),
-                i == selected_list,
+                Some(i) == selected_list,
                 ListVariant::Plain,
             )
         })
@@ -11202,19 +11312,14 @@ fn a_selected_row_takes_the_unfocused_pair_while_the_window_is_not_active() {
         );
         assert_ne!(lit, dim, "{variant:?}: the unfocused pair differs");
     }
-    let rows = [
-        (
-            format!("basic.table.row_{}", TABLE_SELECTED + 1),
-            ListVariant::Table,
-        ),
-        (
-            format!(
-                "basic.list.row_{}",
-                harness.state().demo_state.basic_list + 1
-            ),
-            ListVariant::Plain,
-        ),
-    ];
+    let listed = harness.state().demo_state.basic_list;
+    let listed = listed.map(|i| (format!("basic.list.row_{}", i + 1), ListVariant::Plain));
+    assert!(listed.is_some(), "a list row is selected at the start");
+    let table = (
+        format!("basic.table.row_{}", TABLE_SELECTED + 1),
+        ListVariant::Table,
+    );
+    let rows: Vec<(String, ListVariant)> = std::iter::once(table).chain(listed).collect();
     let painted = |harness: &Harness<'_, App>, id: &str| {
         let place = harness.state().registry.places()[id];
         let shapes = flat_shapes(harness);
@@ -13015,7 +13120,7 @@ fn the_basic_page_has_every_group_in_its_column() {
         );
         assert_eq!(
             harness.state().demo_state.basic_list,
-            1,
+            Some(1),
             "Item 2 is selected"
         );
     }

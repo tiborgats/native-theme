@@ -2217,12 +2217,30 @@ impl RowLook {
 /// tall and inset, in its `RowLook` (0.8.0 spec §5, the list's `row` and `highlight`: the row's
 /// fill where stated, then its highlight inset by its margin), a property the theme leaves unstated
 /// egui's own selectable
-/// row's, which the row's Widget Info names.
+/// row's, which the row's Widget Info names. Its current item (kde-more.md K271) is kept
+/// whatever the selection: a press on a row makes it current, the list taking the focus
+/// otherwise with none current makes the first row current, and the keys move it
+/// ([`list_keys`]), choosing the row they move to.
 fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
     let r = atlas.shown(ui.ctx());
     let mut rows_drawn: Vec<egui::Response> = Vec::new();
     let mut labels_drawn: Vec<egui::Rect> = Vec::new();
     let mut bar = None;
+    // the keys act on the current item while a row holds the focus (kde-more.md K271), the row
+    // a key chose selected and given egui's focus, egui's own move of the focus by an arrow
+    // called off
+    let keyed = if state.basic_list_focused {
+        list_keys(ui, &mut state.basic_list_current)
+    } else {
+        None
+    };
+    if let Some((row, toggled)) = keyed {
+        let deselected = toggled && state.basic_list == Some(row);
+        state.basic_list = (!deselected).then_some(row);
+    }
+    let chosen = keyed.map(|(row, _)| row);
+    let window = ui.input(|i| i.focused);
+    let ctrl = ui.input(|i| i.modifiers.ctrl);
     let frame_response = demo::scoped_container(
         reg,
         ui,
@@ -2280,8 +2298,11 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                             ui.spacing_mut().item_spacing.y = 0.0;
                             for i in 0..LIST_ROWS {
                                 let text = format!("Item {}", i.saturating_add(1));
-                                let selected = state.basic_list == i;
+                                let selected = state.basic_list == Some(i);
                                 let focused = state.basic_list_focused;
+                                // ringed while the list holds the focus in an active window
+                                let current =
+                                    focused && window && state.basic_list_current == Some(i);
                                 let mut note = None;
                                 let row = rows.add(reg, ui, "List row", |ui| {
                                     let (row, label, own) = list_row(
@@ -2289,7 +2310,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                         r,
                                         (edges, inner_radius),
                                         &text,
-                                        (selected, focused),
+                                        (selected, focused, current),
                                         (row_height, inset, line),
                                         &font,
                                     );
@@ -2300,12 +2321,28 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                 if let Some(note) = note {
                                     reg.note_last(OWN_ROW, &note);
                                 }
-                                // a press on a row gives the list the focus, as the table's does
+                                // a press on a row gives the list the focus, as the table's does,
+                                // and makes it current
+                                if row.is_pointer_button_down_on() {
+                                    state.basic_list_current = Some(i);
+                                }
                                 if row.is_pointer_button_down_on() || row.clicked() {
                                     row.request_focus();
                                 }
-                                if row.clicked() {
-                                    state.basic_list = i;
+                                // a key's choice is given the focus and brought into view
+                                if chosen == Some(i) && !row.has_focus() {
+                                    row.request_focus();
+                                    row.scroll_to_me(None);
+                                }
+                                // a click chooses the row; a Ctrl+click on the selected row
+                                // takes the selection away, the row kept current, as a
+                                // `QListWidget`'s (kde-more.md K271)
+                                if row.clicked() && chosen != Some(i) {
+                                    state.basic_list = if ctrl && state.basic_list == Some(i) {
+                                        None
+                                    } else {
+                                        Some(i)
+                                    };
                                 }
                                 rows_drawn.push(row);
                             }
@@ -2313,11 +2350,33 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                     });
                     // a press on the bar gives the list the focus: its row that has it, else the
                     // selected one
+                    // (the selected row, else the current one, else the first)
                     let held = rows_drawn.iter().find(|row| row.has_focus());
-                    if let Some(row) = held.or_else(|| rows_drawn.get(state.basic_list)) {
+                    let at_rest = state.basic_list.or(state.basic_list_current);
+                    let at_rest = at_rest.and_then(|i| rows_drawn.get(i));
+                    if let Some(row) = held.or(at_rest).or_else(|| rows_drawn.first()) {
                         native_theme_egui::scroll_bar_focuses_view(ui, area.id, row.id);
                     }
-                    let focused = rows_drawn.iter().any(egui::Response::has_focus);
+                    let held = rows_drawn.iter().find(|row| row.has_focus());
+                    let focused = held.is_some() && window;
+                    // the list taking the focus otherwise than by a press (a Tab or Shift+Tab
+                    // into it, the window activated) with no current item makes the first row
+                    // current, unselected; a key's focus goes on to the current row, where the
+                    // keys act (kde-more.md K271)
+                    let pressed =
+                        ui.input(|i| i.pointer.any_pressed()) && ui.rect_contains_pointer(edges);
+                    if focused && !state.basic_list_focused && !pressed {
+                        let current = *state.basic_list_current.get_or_insert_default();
+                        let by_key = held
+                            .is_some_and(|row| native_theme_egui::focus_by_key(ui.ctx(), row.id));
+                        if by_key
+                            && let Some(row) = rows_drawn.get(current)
+                            && !row.has_focus()
+                        {
+                            row.request_focus();
+                            row.scroll_to_me(None);
+                        }
+                    }
                     if std::mem::replace(&mut state.basic_list_focused, focused) != focused {
                         ui.ctx().request_repaint();
                     }
@@ -2341,6 +2400,56 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
         reg.place(ui, &id, row.rect);
         reg.place(ui, &format!("{id}.text"), *label);
     }
+}
+
+/// The keys of a list on its current item `current` (kde-more.md K271, a `QListWidget`'s), each
+/// taken from egui's input so no row acts on it too, an arrow's move of egui's focus called
+/// off: Down and Up to the row below and above, PageDown and PageUp `LIST_VISIBLE` rows, the
+/// rows the view holds, further, Home and End to the first and the last row, Space keeps it,
+/// each choosing the row it leaves current, and Ctrl+Space turns the current row's selection
+/// over (kde-more.md K273 (4)); at an edge a key changes nothing. With no current item every
+/// moving key makes the first row current and chooses it, and Space and Ctrl+Space do nothing.
+/// The row the last key chose, and whether Ctrl+Space chose it.
+fn list_keys(ui: &egui::Ui, current: &mut Option<usize>) -> Option<(usize, bool)> {
+    use egui::{Key, Modifiers};
+    let last = LIST_ROWS.saturating_sub(1);
+    let mut chosen = None;
+    for (modifiers, key) in [
+        (Modifiers::CTRL, Key::Space),
+        (Modifiers::NONE, Key::Space),
+        (Modifiers::NONE, Key::ArrowDown),
+        (Modifiers::NONE, Key::ArrowUp),
+        (Modifiers::NONE, Key::PageDown),
+        (Modifiers::NONE, Key::PageUp),
+        (Modifiers::NONE, Key::Home),
+        (Modifiers::NONE, Key::End),
+    ] {
+        let presses = ui.input_mut(|i| i.count_and_consume_key(modifiers, key));
+        if presses > 0 && key != Key::Space && !ui.input(|i| i.key_pressed(Key::Tab)) {
+            ui.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
+        }
+        for _ in 0..presses {
+            let to = match (*current, key) {
+                (None, Key::Space) => None,
+                (None, _) => Some(0),
+                (Some(row), Key::ArrowDown) => Some(row.saturating_add(1).min(last)),
+                (Some(row), Key::ArrowUp) => Some(row.saturating_sub(1)),
+                (Some(row), Key::PageDown) => Some(row.saturating_add(LIST_VISIBLE).min(last)),
+                (Some(row), Key::PageUp) => Some(row.saturating_sub(LIST_VISIBLE)),
+                (Some(_), Key::Home) => Some(0),
+                (Some(_), Key::End) => Some(last),
+                (Some(row), _) => Some(row),
+            };
+            let Some(to) = to else {
+                continue;
+            };
+            if key == Key::Space || Some(to) != *current {
+                *current = Some(to);
+                chosen = Some((to, modifiers.ctrl));
+            }
+        }
+    }
+    chosen
 }
 
 /// How far in from an edge of a rounded rectangle's inside, of radius `inner`, a square end lying
@@ -2445,11 +2554,12 @@ fn in_view(
 /// highlight's margin ([`RowLook::highlight_box`]); where the highlight's corners are stated,
 /// the whole box is filled and outlined, rounded by them, and the scroll area's clip, the view,
 /// cuts it, as Breeze clips a row to the view; elsewhere what the view shows of the box is
-/// ([`in_view`]); over it, where the row is the list's current item, the row a key gave the
-/// focus to, `list.item_focus` asked with the highlight's flags and `FOCUSED` and
-/// `FOCUS_VISIBLE` ([`paint_item_focus`]; kde-more.md K267: under kde-breeze dark a 1 px #23262a
-/// line on an unselected row alone). `focused`: whether the list held the keyboard focus in the
-/// last pass. Its
+/// ([`in_view`]); over it, where the row is the current item of the list holding the focus in
+/// an active window (`current`), `list.item_focus` asked with the highlight's flags and
+/// `FOCUSED`, `FOCUS_VISIBLE` too where a key gave the focus ([`paint_item_focus`]; kde-more.md
+/// K267: under kde-breeze dark a 1 px #23262a line on an unselected row alone), round the row
+/// less the part's margin: no row of the list carries a leading icon, so the box is the whole
+/// row. `focused`: whether the list held the keyboard focus in the last pass. Its
 /// response, its text's rectangle, and its *Not themeable* line where egui's own row gives it a
 /// property.
 fn list_row(
@@ -2457,7 +2567,7 @@ fn list_row(
     r: Option<&ResolvedTheme>,
     (edges, inner): (egui::Rect, f32),
     text: &str,
-    (selected, focused): (bool, bool),
+    (selected, focused, current): (bool, bool, bool),
     (height, inset, line): (f32, f32, f32),
     font: &egui::FontId,
 ) -> (egui::Response, egui::Rect, Option<String>) {
@@ -2514,14 +2624,16 @@ fn list_row(
             );
         }
     }
-    // The current item of the focused list over the highlight: the row that holds the focus a key
-    // gave it (a Tab into the list, an arrow), never one a click gave it, as a click chooses the
-    // row it focuses (kde-more.md K267).
+    // The current item of the focused list over the highlight, whatever gave the focus, with
+    // `FOCUS_VISIBLE` where a key gave it (kde-more.md K267).
     if let Some(r) = r
-        && response.has_focus()
-        && native_theme_egui::focus_by_key(ui.ctx(), response.id)
+        && current
     {
-        let flags = NtState::FOCUSED.union(NtState::FOCUS_VISIBLE);
+        let held = ui.memory(egui::Memory::focused);
+        let mut flags = NtState::FOCUSED;
+        if held.is_some_and(|held| native_theme_egui::focus_by_key(ui.ctx(), held)) {
+            flags = flags.union(NtState::FOCUS_VISIBLE);
+        }
         let part = r
             .list
             .item_focus(list_query(ListVariant::Plain, look.state.union(flags)));

@@ -68,6 +68,8 @@ mod spinner;
 mod tab_rows;
 #[cfg(feature = "tables")]
 mod table;
+#[cfg(feature = "tables")]
+mod table_current;
 mod text_rows;
 mod ticks;
 
