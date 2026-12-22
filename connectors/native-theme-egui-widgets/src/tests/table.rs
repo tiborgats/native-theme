@@ -1937,6 +1937,8 @@ fn resize_line(theme: &NtTheme, crosses: bool) -> TestResult {
             _ => None,
         })
         .filter(|[top, bottom]| bottom.y - top.y > 10.0 && bottom.y > edge.get().y)
+        // the held line, not the grid's at the last column's far edge
+        .filter(|[top, _]| (top.x - line.x).abs() < 2.0)
         .collect();
     assert!(!lines.is_empty(), "no resize line");
     let header = header.get();
@@ -2904,4 +2906,130 @@ fn a_title_over_a_selected_cell_is_in_its_selected_face() -> TestResult {
         );
     }
     Ok(())
+}
+
+/// A striped table of two columns 80 wide and three rows, the second selected, in a view
+/// `view` wide at the window's right edge, read in `direction`: its titles' rectangles in the
+/// application's order, the rows' rectangles, and the pass's shapes.
+fn rows_in_view(
+    direction: native_theme_egui::native_theme::Direction,
+    view: f32,
+) -> ([egui::Rect; 2], Vec<egui::Rect>, Vec<egui::Shape>) {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+    let mut titles = [egui::Rect::NOTHING; 2];
+    let mut rows = Vec::new();
+    let column = tables::Column::initial(80.0);
+    let mut out = None;
+    for _ in 0..3 {
+        rows.clear();
+        out = Some(pass(&ctx, idle(), |ui| {
+            let room = ui.available_rect_before_wrap();
+            let at =
+                egui::Rect::from_x_y_ranges(room.right() - view..=room.right(), room.y_range());
+            ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
+                Table::new(ui).striped(true).show(|builder, look| {
+                    look.columns(builder.auto_shrink(false), [column, column])
+                        .header(look.header_height(), |mut row| {
+                            look.each_col(&mut row, 2, |row, i| {
+                                let text = ["Name", "Size"].get(i).copied().unwrap_or_default();
+                                let rect = look.title(row, text, None).rect;
+                                if let Some(title) = titles.get_mut(i) {
+                                    *title = rect;
+                                }
+                            });
+                        })
+                        .body(|mut body| {
+                            let lines = look.body(&mut body);
+                            for index in 0..3 {
+                                body.row(look.row_height(), |row| {
+                                    let response = lines.row(row, index == 1, |row| {
+                                        look.each_col(row, 2, |row, _| {
+                                            row.col(|ui| {
+                                                ui.label("cell");
+                                            });
+                                        });
+                                    });
+                                    rows.push(response.rect);
+                                });
+                            }
+                        });
+                });
+            });
+        }));
+    }
+    let shapes = out.map(|out| flat(&out.shapes)).unwrap_or_default();
+    (titles, rows, shapes)
+}
+
+/// K256: a row's fill, an alternate row's and the selected row's highlight, and the grid, end
+/// at the last column's far edge, its left edge right to left; the rest of the view is the
+/// view's own, and the grid's vertical line stands on each column's left edge right to left,
+/// on its right edge left to right (kde-more.md K256).
+#[test]
+fn a_tables_rows_and_grid_end_at_its_last_column() {
+    use native_theme_egui::native_theme::Direction;
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let (titles, rows, shapes) = rows_in_view(direction, 400.0);
+        let [first, last] = titles;
+        let span = first.union(last);
+        assert!(span.width() < 400.0 - 1.0, "{direction:?}: {span:?}");
+        let body = rows
+            .iter()
+            .fold(egui::Rect::NOTHING, |body, row| body.union(*row));
+        assert_eq!(body.x_range(), span.x_range(), "{direction:?}: the rows");
+        let rtl = direction == Direction::Rtl;
+        // each column's line: its left edge from right to left, its right edge left to right
+        let edge = |title: egui::Rect| {
+            if rtl {
+                title.left() - 0.5
+            } else {
+                title.right() + 0.5
+            }
+        };
+        let within = |rect: egui::Rect| rect.left() >= span.left() && rect.right() <= span.right();
+        // the rows' height across the whole window
+        let band = egui::Rect::from_x_y_ranges(
+            f32::NEG_INFINITY..=f32::INFINITY,
+            body.top() + 1.0..=body.bottom() - 1.0,
+        );
+        let mut upright = Vec::new();
+        let mut fills = 0;
+        for shape in &shapes {
+            match shape {
+                // the view's own fill runs across it
+                egui::Shape::Rect(r) if r.fill.a() > 0 && r.rect.width() < 400.0 - 1.0 => {
+                    if !r.rect.intersects(band) {
+                        continue;
+                    }
+                    fills += 1;
+                    assert!(
+                        within(r.rect),
+                        "{direction:?}: a row's fill {r:?} beyond {span:?}"
+                    );
+                }
+                egui::Shape::LineSegment { points, .. } => {
+                    let line = egui::Rect::from_two_pos(points[0], points[1]);
+                    if !line.intersects(band) {
+                        continue;
+                    }
+                    if points[0].x == points[1].x {
+                        upright.push(points[0].x);
+                    } else {
+                        assert!(
+                            within(line),
+                            "{direction:?}: a row's line {line:?} beyond {span:?}"
+                        );
+                    }
+                }
+                _ => {}
+            }
+        }
+        assert!(fills >= 2, "{direction:?}: the stripe and the highlight");
+        upright.sort_by(f32::total_cmp);
+        upright.dedup();
+        let mut want = vec![edge(first), edge(last)];
+        want.sort_by(f32::total_cmp);
+        assert_eq!(upright, want, "{direction:?}: the grid's upright lines");
+    }
 }

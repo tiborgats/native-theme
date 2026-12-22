@@ -113,6 +113,8 @@ pub(super) struct Laid {
     pub(super) left: f32,
     /// Where the body's rows begin.
     pub(super) top: f32,
+    /// What of the body is in view: its scroll area's clip.
+    pub(super) clip: egui::Rect,
     /// A cell's left and right margin together.
     pub(super) margin: f32,
     /// Whether egui_extras measured its columns in this pass, whose widths are not yet theirs.

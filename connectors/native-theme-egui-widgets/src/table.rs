@@ -456,6 +456,21 @@ fn show_themed<R>(
                     .fold(laid.top, f32::max)
                     .min(laid_out.response.rect.bottom());
                 let rows = egui::Rangef::new(inside.top(), bottom);
+                // the grid ends at the last column's far edge, where Breeze draws its line as on
+                // every column's (each column's right edge, from right to left its left edge),
+                // across the rows only; egui_extras draws only those between two columns
+                // (kde-more.md K256)
+                let far = if rtl {
+                    laid.left - 0.5 * column.width
+                } else {
+                    laid.left + laid.span(column.width) + 0.5 * column.width
+                };
+                if !laid.widths.is_empty() && bottom > laid.top {
+                    ui.painter().with_clip_rect(laid.clip).line_segment(
+                        [egui::pos2(far, laid.top), egui::pos2(far, bottom)],
+                        look.column,
+                    );
+                }
                 // with `TableBuilder::edge_margin` off the edge cells' margins stick out of it
                 let left = laid.left.max(inside.left());
                 let mut waits = sizes.read(&laid, look.width);
@@ -1472,6 +1487,7 @@ impl Look {
                 widths,
                 left,
                 top: ui.cursor().top(),
+                clip: ui.clip_rect(),
                 margin: ui.visuals().table.cell_margin.sum().x,
                 sizing: ui.is_sizing_pass(),
             }));
