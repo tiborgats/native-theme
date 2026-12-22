@@ -43,8 +43,10 @@ system-icons = ["native-theme/system-icons"]
 svg-rasterize = ["native-theme/svg-rasterize"]
 # `system-fonts`: a theme font family the system lacks is drawn in the family
 # the platform substitutes for it (`native_theme::fonts::substitute_family_cached`,
-# fontconfig on Linux), not in gpui's own fallback list.
-system-fonts = ["native-theme/system-fonts"]
+# fontconfig on Linux), not in gpui's own fallback list; on Linux and
+# FreeBSD a drop-down sized to its rows measures them as KDE's Qt does
+# (K251), from the system's face.
+system-fonts = ["native-theme/system-fonts", "native-theme/text-width", "dep:harfrust"]
 # `gpui-pre`: the default engine, official GPUI 0.3.0 (the feature keeps the
 # name gpui-kit gives it). Turn the default features off and enable `gpui-fast`
 # to build without it; with both on, GPUI Fast is the engine (gpui-kit 1.0.0
@@ -124,6 +126,13 @@ futures = { version = "0.3.34", optional = true, default-features = false, featu
 # ThemeColor and the showcase's layout dump use it too. Already in Cargo.lock
 # as gpui-component's and gpui's dependency.
 serde_json = "1.0.151"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+# A drop-down sized to its rows measures each text as KDE's Qt does
+# (`native_theme::fonts::qt_bounding_width`, kde-more.md K251), shaped here
+# in the system's face of its family: the version both engines' cosmic-text
+# 0.19 shapes with, so the lock holds no other copy for it.
+harfrust = { version = "0.5.2", optional = true }
 
 [dev-dependencies]
 # The freedesktop icon-theme fixture the tests run in a child process

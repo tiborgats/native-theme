@@ -289,6 +289,9 @@ struct Measured {
     titles: Vec<SharedString>,
     placeholder: Option<SharedString>,
     font: LabelFont,
+    /// The window's scale factor, which a text's width as Qt gives it
+    /// follows (K251).
+    scale: f32,
     widest: Option<f32>,
 }
 
@@ -696,6 +699,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         cx: &mut App,
     ) -> Option<Pixels> {
         let placeholder = placeholder.filter(|text| !text.is_empty());
+        let scale = window.scale_factor();
         let kept = state.read(cx).sized.take();
         let rows = state.read(cx).list.read(cx).delegate();
         let measured = if rows.query.is_empty() {
@@ -711,7 +715,8 @@ impl<D: SearchableListDelegate> DropDownState<D> {
                 Some(kept)
                     if kept.titles == titles
                         && kept.placeholder == placeholder
-                        && kept.font == room.font =>
+                        && kept.font == room.font
+                        && kept.scale == scale =>
                 {
                     Some(kept)
                 }
@@ -721,12 +726,12 @@ impl<D: SearchableListDelegate> DropDownState<D> {
                     } else {
                         titles
                             .iter()
-                            .filter_map(|title| room.font.width(title, window, cx))
+                            .filter_map(|title| room.width(title, window, cx))
                             .reduce(f32::max)
                     };
                     let shown = placeholder
                         .as_ref()
-                        .and_then(|text| room.font.width(text, window, cx));
+                        .and_then(|text| room.width(text, window, cx));
                     let widest = match (rows, shown) {
                         (Some(rows), Some(shown)) => Some(rows.max(shown)),
                         (rows, shown) => rows.or(shown),
@@ -741,6 +746,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
                         titles,
                         placeholder,
                         font: room.font,
+                        scale,
                         widest,
                     })
                 }
@@ -1509,9 +1515,10 @@ pub(super) fn match_ranges(text: &str, query: &str) -> Vec<std::ops::Range<usize
 ///   field's line and padding on the leading side, the widest text in the
 ///   label's font and that room (K250), measured while no search filters
 ///   the rows: the widest row's, the placeholder's where wider, 7 times the
-///   advance of "x" where it has no row ([`DropDownState::sized`]). gpui
-///   measures a text's advance, where `QComboBox` widens each glyph's box to
-///   whole pixels (K251).
+///   advance of "x" where it has no row ([`DropDownState::sized`]). Each
+///   text is as wide as `QComboBox` measures it, each glyph's box widened to
+///   whole pixels (K251), where the system's face measures it (Linux and
+///   FreeBSD with feature `system-fonts`), else its advance.
 /// * **Panel:** `combo_box.list`, else `popover.panel`, through a
 ///   [`PartFrame`] appearing by its transition, below the trigger at the
 ///   list's top margin (above at its bottom margin where there is no room
@@ -1667,6 +1674,13 @@ struct RowsRoom {
     font: LabelFont,
     /// Its field's line and padding on the leading side and that room.
     around: f32,
+    /// The family gpui is asked to draw the text in, its weight and slant:
+    /// the system's face of them measures a text as Qt does (K251).
+    #[cfg(all(
+        feature = "system-fonts",
+        any(target_os = "linux", target_os = "freebsd")
+    ))]
+    face: (std::sync::Arc<str>, u16, native_theme::FontStyle),
 }
 
 impl RowsRoom {
@@ -1699,9 +1713,40 @@ impl RowsRoom {
         let leading = |[_, right, _, left]: [f32; 4]| if rtl { right } else { left };
         let padding = leading(crate::padding_of(&field).map(Option::unwrap_or_default));
         Some(Self {
+            #[cfg(all(
+                feature = "system-fonts",
+                any(target_os = "linux", target_os = "freebsd")
+            ))]
+            face: (
+                std::sync::Arc::from(font.family.as_ref()),
+                text.weight,
+                text.style,
+            ),
             font,
             around: padding + leading(inside(&field, home)) + room,
         })
+    }
+
+    /// How wide `text` is in the room's font: as KDE's Qt gives it,
+    /// `QFontMetrics::boundingRect`, where the system's face of the font
+    /// measures it ([`super::bounding::bounding_width`], K251), else as gpui
+    /// lays it out, its advance.
+    fn width(&self, text: &str, window: &mut Window, cx: &mut App) -> Option<f32> {
+        #[cfg(all(
+            feature = "system-fonts",
+            any(target_os = "linux", target_os = "freebsd")
+        ))]
+        {
+            let (family, weight, style) = &self.face;
+            let size = f32::from(self.font.size);
+            let scale = window.scale_factor();
+            if let Some(width) =
+                super::bounding::bounding_width((family, *weight, *style), size, text, scale)
+            {
+                return Some(width);
+            }
+        }
+        self.font.width(text, window, cx)
     }
 }
 

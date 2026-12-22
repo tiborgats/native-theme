@@ -1268,6 +1268,13 @@ pub use drop_down::{
 // The focus underline (design run 9 ruling 5): a tab's, an expander's.
 mod underline;
 
+// The width KDE's Qt gives a text (kde-more.md K251), from the system's face.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+mod bounding;
+
 // Dialogs, sheets and toasts (0.8.3 spec, the gpui part, G12).
 mod named_icon;
 mod overlay;

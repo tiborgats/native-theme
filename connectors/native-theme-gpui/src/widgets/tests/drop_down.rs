@@ -1556,6 +1556,46 @@ fn widest(text: &native_theme::TextStyle, selector: &'static str) -> gpui::Div {
     column_of(text, selector, &NAMES)
 }
 
+/// The widest of `texts` in `text`'s font as KDE's Qt measures it at
+/// `scale` (K251), where the system's face measures every one of them, as a
+/// drop-down sized to its rows takes it; `None` where it measures none, and
+/// the drop-down takes their advance.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+fn qt_widest(text: &native_theme::TextStyle, texts: &[&str], scale: f32) -> Option<f32> {
+    let family: std::sync::Arc<str> = crate::font_family(&text.family).as_ref().into();
+    let widths: Vec<Option<f32>> = texts
+        .iter()
+        .map(|each| {
+            crate::widgets::bounding::bounding_width(
+                (&family, text.weight, text.style),
+                text.size_px,
+                each,
+                scale,
+            )
+        })
+        .collect();
+    assert!(
+        widths.iter().all(Option::is_some) || widths.iter().all(Option::is_none),
+        "every text measured or none: {widths:?}"
+    );
+    widths
+        .into_iter()
+        .collect::<Option<Vec<f32>>>()
+        .and_then(|widths| widths.into_iter().reduce(f32::max))
+}
+
+/// Without the system's faces no text is measured as Qt measures it.
+#[cfg(not(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+)))]
+fn qt_widest(_: &native_theme::TextStyle, _: &[&str], _: f32) -> Option<f32> {
+    None
+}
+
 /// `texts` in `text`'s font, one under the other, the column as wide as the
 /// widest, under `selector`.
 fn column_of(
@@ -1583,9 +1623,10 @@ fn column_of(
 
 /// K250: gpui's `Input` adds no room of its own that clips the widest row
 /// of an editable combo box sized to its rows. That row's title, the text,
-/// is laid unscrolled inside the editor, its end 8 before the arrow's
-/// column, as in Breeze: 30 from the text's end to the frame's trailing
-/// edge, of which the column takes 20 and `edit_arrow_inset` 2.
+/// is laid unscrolled, and its width as the field measured it (K251, else
+/// its advance) ends inside the editor, 8 before the arrow's column, as in
+/// Breeze: 30 from the text's end to the frame's trailing edge, of which
+/// the column takes 20 and `edit_arrow_inset` 2.
 #[gpui::test]
 fn an_editable_drop_downs_widest_row_is_not_clipped(cx: &mut TestAppContext) {
     let (cx, edited) = edit_window(cx);
@@ -1608,17 +1649,24 @@ fn an_editable_drop_downs_widest_row_is_not_clipped(cx: &mut TestAppContext) {
         panic!("the text is laid out: {text:?} in {area:?}");
     };
     assert_eq!(scroll.x, px(0.), "the editor is not scrolled");
+    // The field is sized by the widest row as Qt measures it (K251) where
+    // the system's face measures it, which the text laid in gpui's test
+    // text system is not: that width from the text's start.
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let scale = cx.update(|window, _| window.scale_factor());
+    let laid = f32::from(text.size.width);
+    let sized = qt_widest(&r.input.text(WidgetState::NONE), &NAMES, scale).unwrap_or(laid);
+    let end = f32::from(text.left()) + sized;
     assert!(
-        text.right() <= area.right(),
-        "the text's end {:?} inside the editor's {:?}",
-        text.right(),
+        end <= f32::from(area.right()) + 0.01,
+        "the widest row's end {end} inside the editor's {:?}",
         area.right()
     );
     let arrow = bounds(cx, "ec-arrow");
-    let free = f32::from(arrow.left() - text.right());
+    let free = f32::from(arrow.left()) - end;
     assert!(
         (free - 8.).abs() < 0.01,
-        "{free} between the text's end and the arrow's column, Breeze's 8"
+        "{free} between the widest row's end and the arrow's column, Breeze's 8"
     );
 }
 
@@ -1679,6 +1727,12 @@ fn a_drop_down_counts_its_placeholder_and_without_rows_seven_xs(cx: &mut TestApp
     settle(cx);
     let x = f32::from(bounds(cx, "x-column").size.width);
     assert!(x > 0., "the advance of x is measured");
+    let scale = cx.update(|window, _| window.scale_factor());
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let (label, edited) = (
+        r.combo_box.label(WidgetState::NONE),
+        r.input.text(WidgetState::NONE),
+    );
     for (id, field, field_home, text) in [
         (
             "empty",
@@ -1690,13 +1744,15 @@ fn a_drop_down_counts_its_placeholder_and_without_rows_seven_xs(cx: &mut TestApp
             "shown",
             r.combo_box.field(WidgetState::NONE),
             "combo_box.field",
-            f32::from(bounds(cx, "plain-wide").size.width),
+            qt_widest(&label, &[WIDE], scale)
+                .unwrap_or_else(|| f32::from(bounds(cx, "plain-wide").size.width)),
         ),
         (
             "edited",
             r.input.field(WidgetState::NONE),
             "input.field",
-            f32::from(bounds(cx, "edited-rows").size.width),
+            qt_widest(&edited, &NAMES, scale)
+                .unwrap_or_else(|| f32::from(bounds(cx, "edited-rows").size.width)),
         ),
     ] {
         let lead = crate::padding_of(&field)[3].unwrap_or_default();
@@ -1758,23 +1814,28 @@ fn a_drop_down_sizes_itself_to_its_rows(cx: &mut TestAppContext) {
         }),
     );
     settle(cx);
-    for (id, field, field_home, titles) in [
+    let scale = cx.update(|window, _| window.scale_factor());
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for (id, field, field_home, titles, font) in [
         (
             "plain",
             r.combo_box.field(WidgetState::NONE),
             "combo_box.field",
             "plain-titles",
+            r.combo_box.label(WidgetState::NONE),
         ),
         (
             "edited",
             r.input.field(WidgetState::NONE),
             "input.field",
             "edited-titles",
+            r.input.text(WidgetState::NONE),
         ),
     ] {
         let lead = crate::padding_of(&field)[3].unwrap_or_default();
         let band = crate::widgets::button::bands_inside(&field, field_home)[3].unwrap_or_default();
-        let text = f32::from(bounds(cx, titles).size.width);
+        let text = qt_widest(&font, &NAMES, scale)
+            .unwrap_or_else(|| f32::from(bounds(cx, titles).size.width));
         assert!(text > 0., "{id}: the rows' text is measured");
         let want = lead + band + text + 30.;
         let drawn = f32::from(bounds(cx, id).size.width);
