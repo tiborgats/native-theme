@@ -9541,9 +9541,7 @@ fn a_table_row_reports_what_the_table_paints_on_it(cx: &mut TestAppContext) {
 /// The DataTable's rows, as its delegate holds them for the table to draw.
 fn table_rows(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) -> Vec<[String; 3]> {
     read(cx, showcase, |this, cx| {
-        this.table_state
-            .read(cx)
-            .delegate()
+        crate::support::sample_table(this.table_state.read(cx))
             .rows
             .iter()
             .map(|row| row.clone().map(|cell| cell.to_string()))
@@ -9554,9 +9552,7 @@ fn table_rows(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) -> Vec<[S
 /// The DataTable's column keys, in the order its delegate holds them.
 fn table_columns(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) -> Vec<String> {
     read(cx, showcase, |this, cx| {
-        this.table_state
-            .read(cx)
-            .delegate()
+        crate::support::sample_table(this.table_state.read(cx))
             .columns
             .iter()
             .map(|column| column.key.to_string())
@@ -9655,9 +9651,7 @@ fn the_tables_sort_button_sorts_its_rows(cx: &mut TestAppContext) {
     show(&mut cx, &showcase, Page::Data);
     let given = table_rows(&mut cx, &showcase);
     let sortable = read(&mut cx, &showcase, |this, cx| {
-        this.table_state
-            .read(cx)
-            .delegate()
+        crate::support::sample_table(this.table_state.read(cx))
             .columns
             .iter()
             .position(|column| {
@@ -9707,6 +9701,73 @@ fn the_tables_sort_button_sorts_its_rows(cx: &mut TestAppContext) {
         given,
         "the sort button's third click did not restore the rows as given"
     );
+}
+
+/// A selected column's own title is drawn as a selected section, the others
+/// not, as a `QTableView` marks a section that holds a selected cell
+/// (kde-more.md K248): `SampleTableDelegate::follow` keeps the selected
+/// column, and a selected cell's column likewise; a selected row then marks
+/// every section.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn a_selected_columns_title_is_drawn_selected(cx: &mut TestAppContext) {
+    use native_theme::WidgetState;
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Data);
+    without_motion(&mut cx);
+    let r = theme(&mut cx, &showcase);
+    let fill = r
+        .as_ref()
+        .and_then(|r| drawn_fill(&r.list.header(WidgetState::SELECTED)));
+    let rest = r
+        .as_ref()
+        .and_then(|r| drawn_fill(&r.list.header(WidgetState::NONE)));
+    assert!(
+        fill.is_some() && fill != rest,
+        "kde-breeze states a selected section's own fill"
+    );
+    let marked = |cx: &mut VisualTestContext| -> Vec<bool> {
+        let centres: Vec<_> = HEAD_CELLS
+            .iter()
+            .filter_map(|name| cx.debug_bounds(name))
+            .map(|cell| cell.center())
+            .collect();
+        cx.update(|window, _| {
+            let s = window.scale_factor();
+            let quads = scene_quads(window);
+            centres
+                .iter()
+                .map(|centre| {
+                    let centre = centre.scale(s);
+                    quads
+                        .iter()
+                        .any(|q| q.background.as_solid() == fill && q.bounds.contains(&centre))
+                })
+                .collect()
+        })
+    };
+    let select = |cx: &mut VisualTestContext,
+                  how: &dyn Fn(
+        &mut crate::support::SampleTableState,
+        &mut gpui::Context<crate::support::SampleTableState>,
+    )| {
+        showcase.update_in(cx, |this, _, cx| {
+            this.table_state.update(cx, |table, cx| how(table, cx));
+        });
+        cx.run_until_parked();
+        draw(cx);
+    };
+    select(&mut cx, &|table, cx| table.set_selected_col(1, cx));
+    assert_eq!(marked(&mut cx), [false, true, false], "column 1 selected");
+    select(&mut cx, &|table, cx| table.set_selected_cell(0, 2, cx));
+    assert_eq!(
+        marked(&mut cx),
+        [false, false, true],
+        "a cell of column 2 selected"
+    );
+    select(&mut cx, &|table, cx| table.set_selected_row(1, cx));
+    assert_eq!(marked(&mut cx), [true, true, true], "row 1 selected");
 }
 
 /// A header dragged to another place takes its cells with it
@@ -9821,9 +9882,7 @@ fn a_sort_keys_place_is_one_glyph_in_the_header_text_colour(base: &mut TestAppCo
     let (showcase, _root, mut cx) = open(&mut app, TALL_WINDOW);
     show(&mut cx, &showcase, Page::Data);
     let names = read(&mut cx, &showcase, |this, cx| {
-        this.table_state
-            .read(cx)
-            .delegate()
+        crate::support::sample_table(this.table_state.read(cx))
             .columns
             .iter()
             .map(|column| column.name.to_string())

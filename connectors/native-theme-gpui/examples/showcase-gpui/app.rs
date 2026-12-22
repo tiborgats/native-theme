@@ -26,7 +26,7 @@ use gpui_component::{
     setting::SettingsState,
     slider::{SliderEvent, SliderState},
     speech::SpeechState,
-    table::{Column, TableEvent, TableState},
+    table::{Column, TableEvent},
     theme::Theme,
     time_field::TimeFieldState,
     tree::{TreeItem, TreeState},
@@ -61,8 +61,8 @@ use crate::speech::{SilentRecognizer, SyntheticAudio};
 use crate::support::{
     CAROUSEL_SLIDES, ChatMessage, ChromeIcon, DIFF_SAMPLE, DialogIcons, EDITOR_SAMPLE, GPUI_ICONS,
     GRID_LAYOUT_ITEMS, IconEntry, IconSource, PresetDelegate, SampleIcon, SampleListDelegate,
-    SampleTableDelegate, SharedDialogIcons, initial_chat_messages, load_all_icons, load_gpui_icons,
-    parse_icon_set_choice, release_sources, role_for_gpui_icon,
+    SampleTableDelegate, SampleTableState, SharedDialogIcons, initial_chat_messages,
+    load_all_icons, load_gpui_icons, parse_icon_set_choice, release_sources, role_for_gpui_icon,
 };
 use crate::{
     CHROME_HANDLE, CONTENT_ALERT, CONTENT_PANEL, CONTENT_SCROLL, LEFT_PANEL_WIDTH, PAGE_ROOT,
@@ -662,7 +662,7 @@ pub(crate) struct Showcase {
     pub(crate) diff_state: Entity<DiffState>,
 
     // Data page
-    pub(crate) table_state: Entity<TableState<SampleTableDelegate>>,
+    pub(crate) table_state: Entity<SampleTableState>,
     pub(crate) list_state: Entity<ListState<SampleListDelegate>>,
     pub(crate) tree_state: Entity<TreeState>,
     /// The page the `Pagination` is on, written by its `on_click`.
@@ -2000,6 +2000,7 @@ impl Showcase {
                 rows,
                 selected_row: None,
                 selection_shown: true,
+                selected_column: None,
                 right_clicked_row: None,
                 #[cfg(feature = "widgets")]
                 sort: None,
@@ -2013,21 +2014,28 @@ impl Showcase {
                     crate::support::data_table_size(cx),
                 ),
             };
-            let table = TableState::new(delegate, window, cx).multi_sort(true);
             #[cfg(feature = "widgets")]
             let table = {
-                let mut table = table;
+                let mut table =
+                    native_theme_gpui::widgets::TableMirror::state(delegate, window, cx)
+                        .multi_sort(true);
                 let focus = gpui::Focusable::focus_handle(&table, cx);
-                table.delegate_mut().focus = Some(focus);
+                table.delegate_mut().source_mut().focus = Some(focus);
                 table
             };
+            #[cfg(not(feature = "widgets"))]
+            let table =
+                gpui_component::table::TableState::new(delegate, window, cx).multi_sort(true);
             table
         });
         // The rows' infos follow what the table selects (support.rs,
-        // `SampleTableDelegate::follow`).
+        // `SampleTableDelegate::follow`), with the delegate's own columns
+        // (`widgets::TableMirror::follow`).
         cx.subscribe(&table_state, |_this, table, event: &TableEvent, cx| {
             table.update(cx, |table, cx| {
-                table.delegate_mut().follow(event);
+                #[cfg(feature = "widgets")]
+                let event = &table.delegate_mut().follow(event, cx);
+                crate::support::sample_table_mut(table).follow(event);
                 cx.notify();
             });
         })

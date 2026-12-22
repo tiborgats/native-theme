@@ -417,6 +417,7 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 | `Expander`, `ExpanderItem` | `expander.*` on gpui-base's accordion parts: the title row `expander.header` at rest, hovered and pressed, at least its stated height and growing with its text, its padding, the arrow `marks.arrow` at `expander.arrow` on its `arrow_side`, `arrow_gap` from the title, the content `content_indent` in, each item framed, all in one frame or none by `frame_enabled`; each title row a Tab stop that Space and Enter turn, as KDE's `KCollapsibleGroupBox`, ringed by `expander.header(FOCUSED).focus` where stated (`ExpanderLook::ring_unmapped` names it where not); `disabled` as a whole, but for what its items hold |
 | `ScrollBar`, `ScrollBars`, `scroll_area`, `WheelChain` | `scrollbar.track` and `scrollbar.thumb` per orientation and state (the track's line per side, the handle's pen and corners, the pointer on the bar, a view without the focus), the handle at its full share and at least `min_thumb_length`, a strip beside the content where the bar does not float, `layout.overscroll` and `layout.scroll_chaining`; told its view by `of_view`, a bar is drawn focused with it and a press on the bar gives the view the focus; `disabled` with its view |
 | `diff_sized` | gpui-component's `Diff` with its code at `typography.monospace`'s size, which the `Diff` alone multiplies by the window's rem over 16; its headers and line numbers are then as large as gpui-component draws them at a rem of 16 px |
+| `TableSource`, `TableMirror`, `TableCx`, `TablePlace` | A `DataTable`'s columns laid from the right right to left: the application's table asked by its own columns, a column resized from its left edge, the widths, the selection and the sort kept across a change of direction, the table at the room's right with `list.header_rest` and its separator in the header's empty area (kde-more.md K246, K256) |
 | `ViewFrame` | `list.container` round a list, a table or a tree and its scroll bars: the fill, the line hovered and focused by the theme's fades or transition, the padding, and the theme's focus indicator where it states no focused line |
 
 ```rust,no_run
@@ -906,8 +907,24 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   clip, and GPUI Fast draws a rounded clip's content as a scene of its own,
   outside the layers open round it, so there the line lies over the
   separator. gpui-component lays a `DataTable`'s columns from the left under
-  a right-to-left layout as well, so the separators and the grid stay at the
-  cells' right edges, between the columns. It draws a 1 px
+  a right-to-left layout as well; `widgets::TableMirror` lays them from the
+  right, as a reversed `QHeaderView` does. The application implements
+  `widgets::TableSource` (`TableDelegate`'s methods, the same defaults, each
+  asked by the application's own column) and makes the state with
+  `TableMirror::state`; `widgets::TablePlace` sets the table at the room's
+  right edge, as wide as its columns, with the header's empty area at its
+  left. Right to left the mirror resizes a column from its left edge,
+  pins a column fixed at the start at the right, and its `TableParts` draw a
+  section's separator at its left edge and its content one pixel right of
+  its column, as Breeze does; Home and End move to the first and the last
+  column, at the right and the left. `TableState`'s own calls and events
+  carry the indices component lays (`set_selected_col`, `selected_col`,
+  `TableEvent::SelectColumn`, `MoveColumn`, `ColumnWidthsChanged` and the
+  cells'): `TableMirror::column_at` maps one either way, and
+  `TableMirror::follow` maps an event and keeps the widths it reports. A
+  screen reader is still told a column's index from the left, and a
+  cell-selecting table's strip of row headers stays at the left
+  (gpui-component's `TableState::a11y_cell`, `render_table_row`). It draws a 1 px
   line in `border` along the header row's lower edge, outside the cells it
   clips, so a theme whose header has a bottom line of its own (`kde-breeze`)
   shows two lines there, unless `render_header` hands its row through

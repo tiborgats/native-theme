@@ -345,6 +345,8 @@ Not read from a comment: the limits that design run 15 leaves (kde-more.md K180,
 | the connectors' tab bars | The selected tab has a line under it, or the toolkit's own outline, and an accent line with square ends | E | Breeze's selected tab is open at its bottom: a line on three sides, the upper corners 5, the lower square, and an accent line cut from that outline (K249, measured). The core's part is built (core C16: a stroke per side whose bottom has no width, corners that differ, on `tab.tab` and `tab.indicator`). gpui draws them (`TabLook`: `selected_outline`, `top_radius`): the selected tab a box with the lines of three sides and the upper corners round, its fill under the whole line (`PartFrame` cannot draw a line open at one side beside round corners), the accent strip rounded as those corners; open in each other connector until it draws them | connectors | M | NEW | K249; the connectors' `stroke_width_of`, `radius_of` read | 0.8.3 |
 | a tab bar in document mode that fills its width | The look of Breeze's expanding bar is not stated | F | The model does not know this kind of bar and no connector has one: 34 high, the accent line with square ends over the whole tab, the selected fill Highlight at 0.2, side lines but none at the bar's two ends (K249, measured) | native-theme | - | NEW | K249 (`renderStaticTabBarTab`) | - |
 | the connectors' combo box | Its width, and an editable one's arrow | E | Breeze makes a combo box as wide as its widest item and 30 from that text's end to the frame's trailing edge, and centres an editable one's arrow 12 from that edge, a plain one's 11 (K250, measured). The core's part is built (core C17: `ComboBoxWidget::text_end_room`, `edit_arrow_inset`); until a connector reads them its box sized to its rows has another width than KDE's. gpui reads both (`DropDown`, `EditableDropDown`, `DropDownState::sized`), counts the placeholder as a row and takes 7 times the advance of "x" without rows, as Qt does; its texts' widths are the advance gpui lays them out at, not Qt's `QFontMetrics::boundingRect` width (K251: each glyph's control box widened to whole pixels at pens of 1/64 px), so a gpui box is up to 2.5 narrower or 2.3 wider than KDE's, text by text: on Linux gpui 0.3.0 and GPUI Fast 0.1.23 give no glyph's control box (`typographic_bounds` is the advance's box, origin 0; `TextSystem::raster_bounds` is the crate's own), and the shaper's kerning only through `layout_line`, which the crate denies | connectors | S | NEW | K250 | 0.8.3 |
+| gpui's tables right to left, a screen reader | A column's index is told from the left | E | Right to left `widgets::TableMirror` lays the application's first column at the right (K246), and gpui-component tells assistive technology the index it lays, counted from the left: the rightmost column is told as the last. The mirror cannot reach it: the index is component's own (`TableState::a11y_cell`, and `render_th`'s `aria_column_index(col_ix)`) | gpui | - | NEW | gpui-component 1.0.0 table/state.rs `a11y_cell`, `render_th`; reviews/design-gpui-table-rtl.md, What stays | - |
+| gpui's tables right to left, the row headers | A cell-selecting table's strip of row headers stays at the left | E | K246 has a table's row titles at the right right to left; gpui-component lays its strip of row headers first in the header and in every row (`render_table_header`, `render_table_row`, `render_row_header_cell`). Reversing the rows by style would step the keys out of order with pinned columns. The crate neither themes nor shows the strip today | gpui | - | NEW | gpui-component 1.0.0 table/state.rs `render_table_header`, `render_table_row`; reviews/design-gpui-table-rtl.md, What stays | - |
 
 ## Counts
 
@@ -352,13 +354,13 @@ The second row of design run 13 is sized by part, so it stands in no size column
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 136 | 85 | 37 | 35 | 12 |
+| E | 138 | 87 | 37 | 35 | 12 |
 | M | 30 | 23 | 18 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 11 | 7 | 0 | 0 | 0 |
 | D | 10 | 0 | 0 | 0 | 0 |
 | F | 29 | 7 | 0 | 1 | 0 |
-| all | 221 | 122 | 55 | 40 | 13 |
+| all | 223 | 124 | 55 | 40 | 13 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

@@ -14,7 +14,7 @@ use gpui_component::{
     button::ButtonCustomVariant,
     list::{ListDelegate, ListState},
     searchable_list::{SearchableListDelegate, SearchableListItem},
-    table::{Column, ColumnSort, TableDelegate, TableEvent, TableState},
+    table::{Column, ColumnSort, TableEvent, TableState},
 };
 
 #[cfg(target_os = "linux")]
@@ -1229,13 +1229,48 @@ impl SharedDialogIcons {
 // Sample Table Delegate (for Data page)
 // ---------------------------------------------------------------------------
 
+/// The Data page's table state: with the `widgets` feature over
+/// `widgets::TableMirror`, which lays the columns from the right right to
+/// left; the showcase is always left to right, so the mirror lays them as
+/// the delegate gives them.
+#[cfg(feature = "widgets")]
+pub(crate) type SampleTableState =
+    TableState<native_theme_gpui::widgets::TableMirror<SampleTableDelegate>>;
+/// The Data page's table state.
+#[cfg(not(feature = "widgets"))]
+pub(crate) type SampleTableState = TableState<SampleTableDelegate>;
+
+/// The Data page's table's delegate in `state`.
+pub(crate) fn sample_table(state: &SampleTableState) -> &SampleTableDelegate {
+    #[cfg(feature = "widgets")]
+    {
+        state.delegate().source()
+    }
+    #[cfg(not(feature = "widgets"))]
+    {
+        state.delegate()
+    }
+}
+
+/// The Data page's table's delegate in `state`, to change.
+pub(crate) fn sample_table_mut(state: &mut SampleTableState) -> &mut SampleTableDelegate {
+    #[cfg(feature = "widgets")]
+    {
+        state.delegate_mut().source_mut()
+    }
+    #[cfg(not(feature = "widgets"))]
+    {
+        state.delegate_mut()
+    }
+}
+
 /// The Data page's `DataTable` rows, and what the table's events said about
 /// them.
 ///
 /// A row's info has to say what the table paints on it, and the table
 /// renders its rows from inside its own update, so the delegate cannot ask
 /// it (table/state.rs, `TableState::render_table_row`). The showcase keeps
-/// these three fields in step with the table's events instead
+/// these fields in step with the table's events instead
 /// (`SampleTableDelegate::follow`).
 pub(crate) struct SampleTableDelegate {
     pub(crate) ui: Entity<InfoRegistry>,
@@ -1250,6 +1285,9 @@ pub(crate) struct SampleTableDelegate {
     /// Whether the table selects rows rather than a column, so paints its
     /// selected row as one.
     pub(crate) selection_shown: bool,
+    /// The column of the table's selected column or cell, whose title a
+    /// `QTableView` draws as a selected section's (kde-more.md K248).
+    pub(crate) selected_column: Option<usize>,
     pub(crate) right_clicked_row: Option<usize>,
     /// The column the rows are sorted by, by its key, and the way: the
     /// header cells' own sort (`widgets::TableParts`), which one click on a
@@ -1373,22 +1411,27 @@ impl SampleTableDelegate {
             .map(|(_, sort)| *sort)
     }
     /// Keep the delegate's copy of the table's selection in step with
-    /// `event`: every change to it is emitted (table/state.rs,
-    /// `TableState::set_selected_row`, `set_selected_col`,
+    /// `event`, its columns the delegate's own
+    /// (`widgets::TableMirror::follow`): every change to it is emitted
+    /// (table/state.rs, `TableState::set_selected_row`, `set_selected_col`,
     /// `set_selected_cell`, `clear_selection`, `on_row_right_click`,
-    /// `on_cell_right_click`).
+    /// `on_cell_right_click`). A moved column keeps no selection of its
+    /// own: the table's stays at its place (`TableState::move_column`).
     pub(crate) fn follow(&mut self, event: &TableEvent) {
         match event {
             TableEvent::SelectRow(ix) => {
                 self.selected_row = Some(*ix);
                 self.selection_shown = true;
+                self.selected_column = None;
             }
-            TableEvent::SelectColumn(_) | TableEvent::SelectCell(..) => {
+            TableEvent::SelectColumn(col) | TableEvent::SelectCell(_, col) => {
                 self.selection_shown = false;
+                self.selected_column = Some(*col);
             }
             TableEvent::ClearSelection => {
                 self.selected_row = None;
                 self.selection_shown = true;
+                self.selected_column = None;
             }
             TableEvent::RightClickedRow(row) => self.right_clicked_row = *row,
             // A right-clicked cell clears the right-clicked row (table/
@@ -1399,9 +1442,32 @@ impl SampleTableDelegate {
     }
 }
 
-impl TableDelegate for SampleTableDelegate {
+/// The Data page's table's methods, given once: with the `widgets` feature
+/// `widgets::TableSource`'s, under the mirror, else gpui-component's
+/// `TableDelegate`'s, which ask for them alike.
+macro_rules! sample_table_delegate {
+    ($($methods:tt)*) => {
+        #[cfg(feature = "widgets")]
+        impl native_theme_gpui::widgets::TableSource for SampleTableDelegate {
+            $($methods)*
+        }
+        #[cfg(not(feature = "widgets"))]
+        impl gpui_component::table::TableDelegate for SampleTableDelegate {
+            $($methods)*
+        }
+    };
+}
+
+sample_table_delegate! {
     fn columns_count(&self, _cx: &App) -> usize {
         self.columns.len()
+    }
+
+    /// The size the table is drawn at (`data_table_size`), by which the
+    /// mirror places it.
+    #[cfg(feature = "widgets")]
+    fn size(&self, cx: &App) -> gpui_component::Size {
+        data_table_size(cx)
     }
 
     fn rows_count(&self, _cx: &App) -> usize {
@@ -1423,7 +1489,7 @@ impl TableDelegate for SampleTableDelegate {
     fn render_header(
         &mut self,
         _window: &mut Window,
-        cx: &mut Context<TableState<Self>>,
+        cx: &mut Context<SampleTableState>,
     ) -> Stateful<Div> {
         #[cfg(feature = "widgets")]
         {
@@ -1457,7 +1523,7 @@ impl TableDelegate for SampleTableDelegate {
         &mut self,
         keys: &[(SharedString, ColumnSort)],
         _window: &mut Window,
-        _cx: &mut Context<TableState<Self>>,
+        _cx: &mut Context<SampleTableState>,
     ) {
         self.sort_rows(keys);
     }
@@ -1466,13 +1532,14 @@ impl TableDelegate for SampleTableDelegate {
     /// holding the column's name, sorted by the delegate's own sort, a click
     /// stepping it (`SampleTableDelegate::step_sort`); the last ends with no
     /// separator, and with a row selected every section is a selected
-    /// column's, as a `QTableView` highlights its sections.
+    /// column's, with a column or a cell selected that column's, as a
+    /// `QTableView` highlights its sections (kde-more.md K248).
     #[cfg(feature = "widgets")]
     fn render_th(
         &mut self,
         col_ix: usize,
         _window: &mut Window,
-        cx: &mut Context<TableState<Self>>,
+        cx: &mut Context<SampleTableState>,
     ) -> impl IntoElement {
         let name = self
             .columns
@@ -1483,9 +1550,12 @@ impl TableDelegate for SampleTableDelegate {
             .head_cell(col_ix, name)
             .sorted(self.sort_of(col_ix))
             .last(col_ix.saturating_add(1) == self.columns.len())
-            .selected(self.selection_shown && self.selected_row.is_some())
+            .selected(
+                (self.selection_shown && self.selected_row.is_some())
+                    || self.selected_column == Some(col_ix),
+            )
             .on_sort(cx.listener(move |table, _: &gpui::ClickEvent, _, cx| {
-                table.delegate_mut().step_sort(col_ix);
+                sample_table_mut(table).step_sort(col_ix);
                 cx.notify();
             }))
     }
@@ -1500,7 +1570,7 @@ impl TableDelegate for SampleTableDelegate {
         col_ix: usize,
         to_ix: usize,
         _window: &mut Window,
-        _cx: &mut Context<TableState<Self>>,
+        _cx: &mut Context<SampleTableState>,
     ) {
         move_item(&mut self.columns, col_ix, to_ix);
         for row in self.rows.iter_mut().chain(self.unsorted.iter_mut()) {
@@ -1512,7 +1582,7 @@ impl TableDelegate for SampleTableDelegate {
         &mut self,
         row_ix: usize,
         _window: &mut Window,
-        cx: &mut Context<TableState<Self>>,
+        cx: &mut Context<SampleTableState>,
     ) -> Stateful<Div> {
         // Where `demo::data_table` stripes the table, it shades its odd rows
         // (table/state.rs, `TableState::render_table_row`).
@@ -1556,7 +1626,7 @@ impl TableDelegate for SampleTableDelegate {
         row_ix: usize,
         col_ix: usize,
         _window: &mut Window,
-        _cx: &mut Context<TableState<Self>>,
+        _cx: &mut Context<SampleTableState>,
     ) -> impl IntoElement {
         let text = self
             .rows
@@ -1596,9 +1666,13 @@ impl DisabledTableDelegate {
 }
 
 #[cfg(feature = "widgets")]
-impl TableDelegate for DisabledTableDelegate {
+impl native_theme_gpui::widgets::TableSource for DisabledTableDelegate {
     fn columns_count(&self, _cx: &App) -> usize {
         Self::COLUMNS.len()
+    }
+
+    fn size(&self, cx: &App) -> gpui_component::Size {
+        data_table_size(cx)
     }
 
     fn rows_count(&self, _cx: &App) -> usize {
@@ -1615,7 +1689,7 @@ impl TableDelegate for DisabledTableDelegate {
     fn render_header(
         &mut self,
         _window: &mut Window,
-        cx: &mut Context<TableState<Self>>,
+        cx: &mut native_theme_gpui::widgets::TableCx<'_, Self>,
     ) -> Stateful<Div> {
         use gpui::InteractiveElement as _;
         self.parts = native_theme_gpui::widgets::TableParts::of(cx, data_table_size(cx))
@@ -1628,7 +1702,7 @@ impl TableDelegate for DisabledTableDelegate {
         &mut self,
         col_ix: usize,
         _window: &mut Window,
-        _cx: &mut Context<TableState<Self>>,
+        _cx: &mut native_theme_gpui::widgets::TableCx<'_, Self>,
     ) -> impl IntoElement {
         let name = Self::COLUMNS.get(col_ix).copied().unwrap_or_default();
         self.parts
@@ -1640,7 +1714,7 @@ impl TableDelegate for DisabledTableDelegate {
         &mut self,
         row_ix: usize,
         _window: &mut Window,
-        _cx: &mut Context<TableState<Self>>,
+        _cx: &mut native_theme_gpui::widgets::TableCx<'_, Self>,
     ) -> Stateful<Div> {
         use gpui::InteractiveElement as _;
         let tr = gpui::div().id(("row", row_ix));
@@ -1656,7 +1730,7 @@ impl TableDelegate for DisabledTableDelegate {
         row_ix: usize,
         col_ix: usize,
         _window: &mut Window,
-        _cx: &mut Context<TableState<Self>>,
+        _cx: &mut native_theme_gpui::widgets::TableCx<'_, Self>,
     ) -> impl IntoElement {
         let text = Self::ROWS
             .get(row_ix)

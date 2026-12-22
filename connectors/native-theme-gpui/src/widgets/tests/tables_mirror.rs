@@ -230,7 +230,17 @@ fn mirror_window_asked(
             *held.borrow_mut() = Some(state.clone());
             let table = TableMirror::data_table(&state, cx);
             let table = if room.placed {
+                use gpui_base::FocusableExt as _;
                 let parts = TableParts::of(cx, gpui_component::Size::default());
+                // Right to left the table has no border of its own; the
+                // place draws one round the room where asked.
+                let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
+                let framed = room.bordered == Some(true);
+                let table = if rtl {
+                    table.bordered(false).focus_ring(!framed)
+                } else {
+                    table
+                };
                 let place = TablePlace::new(&state, &parts, table, cx);
                 match room.bordered {
                     Some(bordered) => place.bordered(bordered).into_any_element(),
@@ -302,7 +312,7 @@ fn right_to_left_the_first_column_stands_at_the_right(cx: &mut TestAppContext) {
             alternate: false,
         },
     );
-    let rest = crate::fill_of(&r.list.header_rest(query.clone()), "list.header_rest")
+    let rest = crate::fill_of(&r.list.header_rest(query), "list.header_rest")
         .ok()
         .flatten()
         .or_else(|| {
@@ -1029,7 +1039,7 @@ fn parted_three_window(
                 };
                 TableMirror::state(source, window, cx)
             });
-            let table = TableMirror::data_table(&state, cx);
+            let table = TableMirror::data_table(&state, cx).bordered(!rtl);
             div()
                 .debug_selector(|| ROOM.into())
                 .w(px(400.))

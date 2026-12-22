@@ -101,7 +101,7 @@ use gpui_component::{
     stepper::{Stepper, StepperItem},
     switch::Switch,
     tab::{Tab, TabBar},
-    table::{DataTable, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableState},
+    table::{DataTable, Table, TableBody, TableCell, TableHead, TableHeader, TableRow},
     tag::{Tag, TagVariant},
     text::TextView,
     time_field::{TimeField, TimeFieldState},
@@ -134,9 +134,9 @@ use crate::info::{self, InfoExt, InfoRegistry, WidgetInfo, as_rgba, native_info}
 use crate::support::{
     CAROUSEL_SLIDES, ChatMessage, ChromeIcon, DIFF_DECORATED_LINE, DIFF_DECORATED_PATH,
     DIFF_SPAN_LINE, DIFF_SPAN_RANGE, GRID_LAYOUT_ITEMS, NativeStyled as _, STEPPER_STEPS,
-    SampleIcon, SampleListDelegate, SampleTableDelegate, contrast_held, drawn_fill,
-    drawn_state_fill, geometry, ghost_variant, inactive, metric, refined, requested_preferences,
-    resolved, toolbar_variant, value, with_gap, with_padding,
+    SampleIcon, SampleListDelegate, SampleTableState, contrast_held, drawn_fill, drawn_state_fill,
+    geometry, ghost_variant, inactive, metric, refined, requested_preferences, resolved,
+    toolbar_variant, value, with_gap, with_padding,
 };
 use crate::{
     CHROME_APP_MENU_BAR, CHROME_SIDE_PANEL, CHROME_SIDE_PANEL_CONTENT, CHROME_SIDE_PANEL_SCROLL,
@@ -2679,7 +2679,7 @@ pub(crate) fn disabled_widgets(
     use info::layout::disabled_widget;
 
     let table = window.use_keyed_state("layout-disabled-table-state", cx, |window, cx| {
-        TableState::new(DisabledTableDelegate::new(cx), window, cx)
+        widgets::TableMirror::state(DisabledTableDelegate::new(cx), window, cx)
     });
     let table_focus = table.focus_handle(cx);
     let [width, height] = DISABLED_BOX.map(px);
@@ -2706,12 +2706,13 @@ pub(crate) fn disabled_widgets(
     let list = widgets::ViewFrame::new("layout-disabled-list-view")
         .disabled(true)
         .children(rows);
-    let data = DataTable::new(&table)
-        .with_size(crate::support::data_table_size(cx))
+    let data = widgets::TableMirror::data_table(&table, cx)
         .bordered(false)
         .focus_ring(false)
         .stripe(crate::support::data_table_stripes(cx))
         .scrollbar_visible(false, false);
+    let parts = widgets::TableParts::of(cx, crate::support::data_table_size(cx)).disabled(true);
+    let data = widgets::TablePlace::new(&table, &parts, data, cx);
     let data = widgets::ViewFrame::new("layout-disabled-table-view")
         .of_view(&table_focus)
         .disabled(true)
@@ -7081,11 +7082,11 @@ pub(crate) fn data_table(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     id: &'static str,
-    state: &Entity<TableState<SampleTableDelegate>>,
+    state: &Entity<SampleTableState>,
     height: Pixels,
 ) -> Stateful<Div> {
     let (rows, columns) = {
-        let delegate = state.read(cx).delegate();
+        let delegate = crate::support::sample_table(state.read(cx));
         (delegate.rows.len(), delegate.columns.len())
     };
     let header = value(cx, native_theme_gpui::geometry::list_header_height);
@@ -7129,22 +7130,25 @@ pub(crate) fn data_table(
     // bars are on the table's own handles, in place of gpui-base's, which
     // the table lays in a 16px box (table/state.rs, TableState):
     // `widgets::ScrollBars`. The table is in one `widgets::TableLayer`, its
-    // header's separators over gpui-component's resize lines.
+    // header's separators over gpui-component's resize lines, in its place
+    // in the room (`widgets::TablePlace`), at the right right to left; the
+    // showcase is always left to right, where the place is the table.
     #[cfg(feature = "widgets")]
     {
         use gpui_component::FocusableExt as _;
-        let (vertical, horizontal) = {
+        let (vertical, horizontal, rtl) = {
             let state = state.read(cx);
             (
                 state.vertical_scroll_handle.clone(),
                 state.horizontal_scroll_handle.clone(),
+                state.delegate().right_to_left(),
             )
         };
         let framed = info::data::framed_view(resolved(cx)).is_some();
         let focus = state.focus_handle(cx);
         let table = refined(
             table
-                .bordered(!framed)
+                .bordered(!framed && !rtl)
                 .focus_ring(!framed)
                 .scrollbar_visible(false, false)
                 .info(ui, id, table_info),
@@ -7152,11 +7156,15 @@ pub(crate) fn data_table(
         )
         .size_full()
         .debug_selector(move || id.into());
-        let barred =
-            widgets::ScrollBars::new(format!("{id}-scroll-bars"), widgets::TableLayer::new(table))
-                .vertical(&vertical)
-                .horizontal(&horizontal)
-                .of_view(&focus);
+        let parts = widgets::TableParts::of(cx, size.unwrap_or_default()).header_row_height(header);
+        let placed = widgets::TablePlace::new(state, &parts, table, cx).bordered(!framed);
+        let barred = widgets::ScrollBars::new(
+            format!("{id}-scroll-bars"),
+            widgets::TableLayer::new(placed),
+        )
+        .vertical(&vertical)
+        .horizontal(&horizontal)
+        .of_view(&focus);
         div()
             .id(SharedString::from(format!("{id}-bars")))
             .h(height)

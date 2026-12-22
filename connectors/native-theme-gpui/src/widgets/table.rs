@@ -7,8 +7,7 @@ use gpui::{
     InspectorElementId, InteractiveElement as _, IntoElement, LayoutId, ParentElement as _, Pixels,
     RenderOnce, Styled as _, Window, canvas, div, prelude::FluentBuilder as _, px,
 };
-use gpui_base::FocusableExt as _;
-use gpui_component::table::{DataTable, TableDelegate as _, TableSelection, TableState};
+use gpui_component::table::{TableDelegate as _, TableSelection, TableState};
 use gpui_component::{ActiveTheme as _, h_flex};
 
 use super::PartFrame;
@@ -200,11 +199,6 @@ impl Element for Layered {
     }
 }
 
-/// The table a [`TablePlace`] holds, as built where it is given nothing,
-/// else with component's border or without it and with its focus ring or
-/// without it.
-type PlacedTable = Box<dyn FnOnce(Option<(bool, bool)>) -> AnyElement>;
-
 /// A table's place in its room (kde-more.md K246). Left to right the whole
 /// room. Right to left a box as wide as the table's columns at the room's
 /// right, as a reversed `QHeaderView` lays its sections from the right
@@ -219,7 +213,10 @@ type PlacedTable = Box<dyn FnOnce(Option<(bool, bool)>) -> AnyElement>;
 /// Where the columns are wider than the room the box is the room, and the
 /// table scrolls. The box's width is the columns' rounded up to a whole
 /// device pixel, with a cell-selecting table's strip of row headers
-/// ([`TableMirror::cell_selectable`]).
+/// ([`TableMirror::cell_selectable`]). The table is drawn as given: right
+/// to left a border of its own (`DataTable::bordered`, on by default)
+/// would take room from the columns, so it is given none there, and the
+/// place draws one round the room where asked ([`TablePlace::bordered`]).
 ///
 /// Right to left, with a column or a cell selected, Home moves to the
 /// application's first column, at the right, and End to its last, at the
@@ -235,17 +232,17 @@ pub struct TablePlace {
     row_header: Option<Edges<Pixels>>,
     header: Pixels,
     area: Option<EmptyArea>,
-    table: PlacedTable,
-    bordered: Option<bool>,
+    table: AnyElement,
+    bordered: bool,
 }
 
 impl TablePlace {
-    /// The place of `table`, the `DataTable` of `state`, whose parts are
-    /// `parts`.
+    /// The place of `table`, which holds the `DataTable` of `state`
+    /// ([`TableMirror::data_table`]), whose parts are `parts`.
     pub fn new<S: TableSource>(
         state: &Entity<TableState<TableMirror<S>>>,
         parts: &TableParts,
-        table: DataTable<TableMirror<S>>,
+        table: impl IntoElement,
         cx: &App,
     ) -> Self {
         let table_state = state.read(cx);
@@ -271,24 +268,19 @@ impl TablePlace {
             row_header: mirror.row_header_shown().then(|| size.table_cell_padding()),
             header: row * (groups + 1) as f32,
             area: parts.empty_area(),
-            table: Box::new(move |look| match look {
-                Some((bordered, ring)) => {
-                    table.bordered(bordered).focus_ring(ring).into_any_element()
-                }
-                None => table.into_any_element(),
-            }),
-            bordered: None,
+            table: table.into_any_element(),
+            bordered: false,
         }
     }
 
-    /// component's border round the room (`DataTable::bordered`), for a
-    /// table no frame of the crate's holds; right to left the table inside
-    /// is then drawn without its border and its focus ring. Without this
-    /// call left to right the table keeps its own, and right to left the
-    /// room has none.
+    /// Right to left, component's border round the room, as
+    /// `DataTable::bordered` draws it round a table, for a table no frame
+    /// of the crate's holds; give the table inside then neither its border
+    /// nor its focus ring (`FocusableExt::focus_ring`). Left to right the
+    /// table's own.
     #[must_use]
     pub fn bordered(mut self, bordered: bool) -> Self {
-        self.bordered = Some(bordered);
+        self.bordered = bordered;
         self
     }
 }
@@ -306,7 +298,7 @@ impl RenderOnce for TablePlace {
             bordered,
         } = self;
         if !rtl {
-            return table(bordered.map(|bordered| (bordered, true)));
+            return table;
         }
         super::keys::claim(cx);
         let scale = window.scale_factor();
@@ -320,7 +312,6 @@ impl RenderOnce for TablePlace {
             None => px(0.),
         };
         let width = px((f32::from(columns + strip) * scale).ceil() / scale);
-        let framed = bordered == Some(true);
         let theme = cx.theme();
         let ground = area.as_ref().and_then(|area| area.ground);
         let empty = match &area {
@@ -368,7 +359,7 @@ impl RenderOnce for TablePlace {
             .size_full()
             .bg(theme.tokens.table)
             .when_some(ground, |room, ground| room.bg(ground))
-            .when(framed, |room| {
+            .when(bordered, |room| {
                 room.rounded(theme.radius)
                     .border_1()
                     .border_color(theme.border)
@@ -387,7 +378,7 @@ impl RenderOnce for TablePlace {
                     .w(width)
                     .max_w_full()
                     .flex_shrink_0()
-                    .child(table(Some((false, !framed)))),
+                    .child(table),
             )
             .into_any_element()
     }
