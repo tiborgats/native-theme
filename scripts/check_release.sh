@@ -1021,7 +1021,7 @@ fi
 # `--all-features` clippy runs also lint the tests that are not Linux-only
 # (the rasterizer's and the spinners', for two). The strict panic lints name
 # the set for the library.
-NT_FEATURES="kde,portal,system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,toml,__reader-cases"
+NT_FEATURES="kde,portal,system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,text-width,toml,__reader-cases"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Section: cargo check
@@ -1200,7 +1200,7 @@ run_check "strict-panic (native-theme, no features)" \
 # clippy job runs the first six, and its iced and its egui job each run
 # their showcase's two, one per target, in one step. The targets are the
 # cross-target clippy section's.
-NT_PLATFORM_FEATURES="system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,toml"
+NT_PLATFORM_FEATURES="system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,text-width,toml"
 for target in x86_64-apple-darwin x86_64-pc-windows-msvc; do
     if ! printf "%s\n" "$INSTALLED_TARGETS" | grep -qx "$target"; then
         print_warn "skipped strict-panic ($target): target not installed (rustup target add $target)"
