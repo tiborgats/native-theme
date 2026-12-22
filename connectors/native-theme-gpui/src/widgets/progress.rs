@@ -478,18 +478,22 @@ impl RenderOnce for ProgressBar {
         // and the track's line over both, as it edges the bar, not a box the
         // fill sits inside; but under a fill whose own line the theme states,
         // as Breeze draws the one groove over the other.
+        // The groove's frame lies beside the rounded clip of the fill, not
+        // in it: GPUI Fast lays a clip's coverage over its children's own
+        // antialiased edges, which would thin the groove's round ends.
+        let groove = frames.track.absolute().size_full();
         let track = ProgressTrack::new()
             .absolute()
             .size_full()
             .rounded(look.radius)
             .overflow_hidden()
-            .child(frames.track.absolute().size_full())
             .child(indicator);
         let edge = frames.edge.map(|edge| edge.absolute().size_full());
         let bar = match text {
             None => bar
                 .h(look.height)
                 .refine_style(&self.style)
+                .child(groove)
                 .child(track)
                 .children(edge),
             Some(text) => bar
@@ -503,6 +507,7 @@ impl RenderOnce for ProgressBar {
                         .min_w_0()
                         .h(look.height)
                         .debug_selector(|| "native-progress-groove".into())
+                        .child(groove)
                         .child(track)
                         .children(edge),
                 )

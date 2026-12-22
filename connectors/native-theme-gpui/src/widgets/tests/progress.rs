@@ -217,6 +217,117 @@ fn a_bar_without_its_value_is_all_groove(cx: &mut TestAppContext) {
     }
 }
 
+/// What [`groove_pixels`] draws, 200 wide on the window's ground.
+#[derive(Clone, Copy)]
+enum Groove {
+    /// A [`ProgressBar`] at 40.
+    Bar,
+    /// The bar's groove frame alone, in no clip.
+    Frame,
+}
+
+/// The page [`groove_pixels`] draws.
+struct GroovePage {
+    groove: Groove,
+    ground: gpui::Hsla,
+    r: Rc<native_theme::ResolvedTheme>,
+}
+
+impl Render for GroovePage {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        use native_theme::{Corners, PartStated};
+        let page = div().size_full().p(px(4.)).bg(self.ground);
+        let bar = div().w(px(200.));
+        match self.groove {
+            Groove::Bar => page.child(bar.child(ProgressBar::new("p").value(40.))),
+            Groove::Frame => {
+                let frame = ProgressBarLook::of(&self.r).ok().and_then(|look| {
+                    let mut track = self.r.progress_bar.track(WidgetState::NONE);
+                    track.corners = Corners::uniform(f32::from(look.radius));
+                    track.stated |= PartStated::CORNERS;
+                    let frame = PartFrame::new(&track, "progress_bar.track(NONE)").ok()?;
+                    let frame = frame.filled([look.track; 3]).absolute().size_full();
+                    Some(div().relative().h(look.height).child(frame))
+                });
+                page.child(bar.children(frame))
+            }
+        }
+    }
+}
+
+/// The pixels of `groove` under `r` at scale 1, row by row, in a window
+/// 220 by 16 on the engine's headless renderer; `None` where it draws none.
+fn groove_pixels(groove: Groove, r: &Rc<native_theme::ResolvedTheme>) -> Option<Vec<[u8; 4]>> {
+    use std::sync::Arc;
+
+    use gpui::{HeadlessAppContext, NoopTextSystem, size};
+
+    let ground = ground_of(r)?;
+    let mut cx = HeadlessAppContext::with_platform(
+        Arc::new(NoopTextSystem),
+        Arc::new(()),
+        gpui::platform::current_headless_renderer,
+    );
+    let applied = cx.update(|cx| {
+        gpui_component::init(cx);
+        crate::apply(r, cx)
+    });
+    assert_eq!(applied, Ok(()), "the theme maps");
+    let page = GroovePage {
+        groove,
+        ground,
+        r: r.clone(),
+    };
+    let handle = cx
+        .open_window(size(px(220.), px(16.)), move |_, cx| cx.new(|_| page))
+        .ok()?;
+    cx.simulate_window_scale_factor_change(handle.into(), 1.0);
+    cx.run_until_parked();
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    })
+    .ok()?;
+    let image = cx.capture_screenshot(handle.into()).ok()?;
+    Some(image.pixels().map(|pixel| pixel.0).collect())
+}
+
+/// The groove's own fill and line lie beside the bar's rounded clip, not in
+/// it: GPUI Fast lays a rounded clip's coverage over its children's own, so
+/// a groove drawn inside it had its round end's pixels antialiased twice.
+/// The groove's end, past the filled part, is drawn as its frame alone is.
+#[test]
+fn the_grooves_round_end_is_antialiased_once() {
+    if std::env::var_os("NT_NO_GPU").is_some_and(|v| v == "1") {
+        eprintln!("skipped: NT_NO_GPU=1, this machine has no GPU adapter");
+        return;
+    }
+    let r = Rc::new(preset_resolved(Preset::KdeBreeze, &ThemeContext::light()));
+    let fill = r.progress_bar.fill(WidgetState::NONE);
+    assert!(
+        fill.stated.contains(native_theme::PartStated::STROKE),
+        "kde-breeze's fill states its own line, so the groove's frame draws the groove's"
+    );
+    let (bar, frame) = (
+        groove_pixels(Groove::Bar, &r),
+        groove_pixels(Groove::Frame, &r),
+    );
+    assert!(
+        bar.is_some() && frame.is_some(),
+        "the headless renderer needs a GPU adapter; NT_NO_GPU=1 skips this test"
+    );
+    let (Some(bar), Some(frame)) = (bar, frame) else {
+        return;
+    };
+    let worst = (0..bar.len().min(frame.len()))
+        .filter(|at| at % 220 >= 120)
+        .flat_map(|at| (0..3).map(move |c| (at, c)))
+        .map(|(at, c)| bar[at][c].abs_diff(frame[at][c]))
+        .max();
+    assert_eq!(bar.len(), frame.len());
+    assert_eq!(worst, Some(0), "the groove's end, against its frame alone");
+}
+
 /// Under a theme that states no `progress_bar.label` (adwaita), the bar with
 /// its value is still the theme's, its text in the body text's font and
 /// colour, as `ProgressBarWidget::label` says.
