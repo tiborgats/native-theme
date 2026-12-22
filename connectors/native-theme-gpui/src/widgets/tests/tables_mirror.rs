@@ -1792,13 +1792,14 @@ const TITLES: [&str; 3] = ["mirror-title-0", "mirror-title-1", "mirror-title-2"]
 /// ascending where `sorted`, the column `selected` selected, as the
 /// table's `TableEvent::SelectColumn`, followed, tells it
 /// ([`parted_three_window`]), each title telling the weight it is laid in;
-/// its row `disabled` disabled.
+/// its row `disabled` disabled; three rows, or `rows` where the test set it.
 struct PartedThree {
     parts: TableParts,
     sorted: bool,
     selected: Option<usize>,
     weights: Rc<RefCell<[Option<gpui::FontWeight>; 3]>>,
     disabled: Option<usize>,
+    rows: Option<usize>,
 }
 
 /// The debug selectors of [`PartedThree`]'s cells of rows 1 and 2, by
@@ -1826,7 +1827,7 @@ impl TableSource for PartedThree {
     }
 
     fn rows_count(&self, _: &App) -> usize {
-        3
+        self.rows.unwrap_or(3)
     }
 
     fn column(&self, col_ix: usize, _: &App) -> Column {
@@ -1943,6 +1944,7 @@ fn parted_window(
                     selected: None,
                     weights,
                     disabled: None,
+                    rows: None,
                 };
                 TableMirror::state(source, window, cx)
             });
@@ -2281,6 +2283,7 @@ fn ringed_in(cx: &mut TestAppContext, rtl: bool) {
                     selected: None,
                     weights: Rc::default(),
                     disabled: None,
+                    rows: None,
                 };
                 TableMirror::state(source, window, cx).cell_selectable(true)
             });
@@ -2328,18 +2331,30 @@ fn shown_selector(cx: &mut VisualTestContext, selector: &'static str) -> bool {
 }
 
 /// A window under kde-breeze light, left to right, drawing [`PartedThree`]
-/// in a [`TablePlace`] 400 wide, a table that selects rows and no columns,
-/// its row `disabled` disabled, after its first frames, its window active.
+/// in a [`TablePlace`] 400 wide, a table with component's defaults, which
+/// selects rows and columns, not cells, its row `disabled` disabled, after
+/// its first frames, its window active.
 fn rows_window(
     cx: &mut TestAppContext,
     disabled: Option<usize>,
+) -> (&mut VisualTestContext, PartedState) {
+    rows_window_in(cx, disabled, ThemeContext::light(), (None, px(200.)))
+}
+
+/// [`rows_window`] under kde-breeze in `context`, with `rows` rows where
+/// given and the place `height` high.
+fn rows_window_in(
+    cx: &mut TestAppContext,
+    disabled: Option<usize>,
+    context: ThemeContext,
+    (rows, height): (Option<usize>, Pixels),
 ) -> (&mut VisualTestContext, PartedState) {
     cx.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
     let held: Rc<RefCell<Option<PartedState>>> = Rc::default();
     let kept = held.clone();
     let cx = window_with(
         cx,
-        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Some((Preset::KdeBreeze, context)),
         Box::new(move |window, cx| {
             let parts = TableParts::of(cx, gpui_component::Size::default());
             let source_parts = parts.clone();
@@ -2350,16 +2365,15 @@ fn rows_window(
                     selected: None,
                     weights: Rc::default(),
                     disabled,
+                    rows,
                 };
-                let mut state = TableMirror::state(source, window, cx);
-                state.col_selectable = false;
-                state
+                TableMirror::state(source, window, cx)
             });
             *kept.borrow_mut() = Some(state.clone());
             let table = TableMirror::data_table(&state, cx);
             div()
                 .w(px(400.))
-                .h(px(200.))
+                .h(height)
                 .child(TablePlace::new(&state, &parts, table, cx))
                 .into_any_element()
         }),
@@ -2389,16 +2403,17 @@ fn shown_rows(cx: &mut VisualTestContext, state: &PartedState) -> Shown {
     (at, selection, shown_selector(cx, "native-table-current"))
 }
 
-/// K274 (1), (2): a table that selects rows keeps a current cell: the
-/// focus makes (0, 0) current, unselected and ringed; Control with Tab
-/// selects the row as Tab does; Control with Right and Left move the
-/// current cell and leave the selection (K256); Shift+Tab from the first cell
-/// wraps to the last; a click makes its cell current and its row
-/// selected, on another cell of the selected row too, Right moving along
-/// the selected row; Control and a press on
-/// the current cell, or on another cell of the selected row, unselect the
-/// row and make that cell current, ringed; the ring never stands on a
-/// selected row.
+/// K274 (1), (2), K277 (M1): a table that selects rows keeps a current
+/// cell: the focus makes (0, 0) current, unselected and ringed; Control
+/// with a key makes the cell it reaches current and turns its row over,
+/// unselected where it was selected, else selected, Tab, Right, Left, Up,
+/// Home and End alike; Shift+Tab from the first cell wraps to the last; a
+/// click makes its cell current and its row selected, on another cell of
+/// the selected row too, Right moving along the selected row; Control and
+/// a press on the current cell, or on another cell of the selected row,
+/// unselect the row and make that cell current, ringed; the ring never
+/// stands on a selected row; a press 2 inside a cell's edge, in its
+/// padding, is the cell's.
 #[gpui::test]
 fn a_row_tables_current_cell_moves_as_qts(cx: &mut TestAppContext) {
     use gpui_component::table::TableSelection::{None as Nothing, Row};
@@ -2411,10 +2426,15 @@ fn a_row_tables_current_cell_moves_as_qts(cx: &mut TestAppContext) {
     );
     for (key, want) in [
         ("ctrl-tab", (Some((0, 1)), Row(0), false)),
-        ("ctrl-space", (Some((0, 1)), Nothing, true)),
         ("ctrl-right", (Some((0, 2)), Nothing, true)),
         ("ctrl-space", (Some((0, 2)), Row(0), false)),
-        ("ctrl-left", (Some((0, 1)), Row(0), false)),
+        ("ctrl-left", (Some((0, 1)), Nothing, true)),
+        ("ctrl-left", (Some((0, 0)), Row(0), false)),
+        ("ctrl-left", (Some((0, 0)), Row(0), false)),
+        ("ctrl-end", (Some((2, 2)), Row(2), false)),
+        ("ctrl-up", (Some((1, 2)), Row(1), false)),
+        ("ctrl-home", (Some((0, 0)), Row(0), false)),
+        ("end", (Some((0, 2)), Row(0), false)),
         ("home", (Some((0, 0)), Row(0), false)),
         ("shift-tab", (Some((2, 2)), Row(2), false)),
     ] {
@@ -2461,12 +2481,29 @@ fn a_row_tables_current_cell_moves_as_qts(cx: &mut TestAppContext) {
         (Some((1, 2)), Nothing, true),
         "Control and a press on another cell of the selected row"
     );
+    let at = padded(cx, parted_cell(2, 1));
+    cx.simulate_click(at, Modifiers::none());
+    assert_eq!(
+        shown_rows(cx, &state),
+        (Some((2, 1)), Row(2), false),
+        "a click in a cell's padding"
+    );
 }
 
-/// K274 (3), (6): a click on a column's header gives a table that selects
-/// rows the focus and nothing else, Down then selecting row 0; with row 1
-/// disabled Down and Up step over it, and a press on it gives the focus
-/// with no current cell and nothing selected.
+/// A point 2 inside the left edge of the whole cell whose content is
+/// tagged `cell`, in its padding, half way down.
+fn padded(cx: &mut VisualTestContext, cell: &'static str) -> gpui::Point<Pixels> {
+    let pad = gpui_component::Size::default().table_cell_padding();
+    let content = bounds(cx, cell);
+    gpui::point(content.left() - pad.left + px(2.), centre(content).y)
+}
+
+/// K274 (3), (6), K276 (1), (3): a click on a column's header gives a
+/// table that selects rows, with component's defaults, the focus and
+/// nothing else, with no current cell and with one; with row 1 disabled
+/// Down and Up step over it, and a press on it, in a cell's padding too,
+/// gives the focus and changes neither the current cell nor the
+/// selection, none current where none was.
 #[gpui::test]
 fn a_row_tables_header_and_disabled_row(base: &mut TestAppContext) {
     use gpui_component::table::TableSelection::{None as Nothing, Row};
@@ -2485,6 +2522,27 @@ fn a_row_tables_header_and_disabled_row(base: &mut TestAppContext) {
         (Some((0, 0)), Row(0), false),
         "Down"
     );
+    cx.simulate_keystrokes("ctrl-right");
+    cx.simulate_click(title, Modifiers::none());
+    assert_eq!(
+        shown_rows(cx, &state),
+        (Some((0, 1)), Nothing, true),
+        "the header with a cell current"
+    );
+
+    let mut app = base.clone();
+    let (cx, state) = rows_window(&mut app, Some(1));
+    let disabled = centre(bounds(cx, parted_cell(1, 1)));
+    cx.simulate_click(disabled, Modifiers::none());
+    assert!(
+        focused(cx, &state),
+        "a press on the disabled row, none current"
+    );
+    assert_eq!(
+        shown_rows(cx, &state),
+        (None, Nothing, false),
+        "a press on the disabled row, none current"
+    );
 
     let mut app = base.clone();
     let (cx, state) = rows_window(&mut app, Some(1));
@@ -2502,17 +2560,291 @@ fn a_row_tables_header_and_disabled_row(base: &mut TestAppContext) {
         cx.simulate_keystrokes(key);
         assert_eq!(shown_rows(cx, &state), want, "{key} over the disabled row");
     }
-    cx.update(|window, cx| window.blur(cx));
-    redraw(cx);
-    let disabled = centre(bounds(cx, parted_cell(1, 1)));
-    cx.simulate_click(disabled, Modifiers::none());
-    assert!(
-        focused(cx, &state),
-        "a press on the disabled row gives the focus"
-    );
+    for at in [
+        centre(bounds(cx, parted_cell(1, 1))),
+        padded(cx, parted_cell(1, 1)),
+    ] {
+        cx.update(|window, cx| window.blur(cx));
+        redraw(cx);
+        cx.simulate_click(at, Modifiers::none());
+        assert!(
+            focused(cx, &state),
+            "a press on the disabled row gives the focus"
+        );
+        assert_eq!(
+            shown_rows(cx, &state),
+            (Some((0, 0)), Row(0), false),
+            "a press on the disabled row at {at:?}"
+        );
+    }
+}
+
+/// K275 (2), K277 (M2), the ruling's T1 with D2: with row 1 disabled Tab
+/// and Shift+Tab step over it; with row 0 disabled the focus makes (1, 0)
+/// current, Shift+Tab from it wraps to the last cell, and Tab from the
+/// last cell, whose wrap lands on the disabled (0, 0), is not taken: the
+/// current cell and the selection stay.
+#[gpui::test]
+fn a_row_tables_tab_steps_over_a_disabled_row(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::{None as Nothing, Row};
+    let mut app = base.clone();
+    let (cx, state) = rows_window(&mut app, Some(1));
+    cx.update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).focus(window, cx));
+    for (key, want) in [
+        ("end", (Some((0, 2)), Row(0), false)),
+        ("tab", (Some((2, 0)), Row(2), false)),
+        ("shift-tab", (Some((0, 2)), Row(0), false)),
+    ] {
+        cx.simulate_keystrokes(key);
+        assert_eq!(shown_rows(cx, &state), want, "{key} over row 1");
+    }
+
+    let mut app = base.clone();
+    let (cx, state) = rows_window(&mut app, Some(0));
+    cx.update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).focus(window, cx));
     assert_eq!(
         shown_rows(cx, &state),
-        (None, Nothing, false),
-        "a press on the disabled row"
+        (Some((1, 0)), Nothing, true),
+        "the focus with row 0 disabled"
     );
+    for (key, want) in [
+        ("shift-tab", (Some((2, 2)), Row(2), false)),
+        ("tab", (Some((2, 2)), Row(2), false)),
+    ] {
+        cx.simulate_keystrokes(key);
+        let (at, selection, _) = shown_rows(cx, &state);
+        assert_eq!((at, selection, false), want, "{key} with row 0 disabled");
+    }
+}
+
+/// K275 (1), (5), K277 (M3), the ruling's F4 and B8: a current row
+/// disabled later stays current, unselected, and is ringed by
+/// `list.item_focus` with `FOCUSED` and `DISABLED`, #222528 in dark and
+/// #fafcfe in light; its Left, Right, Home, End and Space change nothing,
+/// and Tab goes on to the next row's first cell.
+#[gpui::test]
+fn a_disabled_current_row_is_ringed_and_kept(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::{None as Nothing, Row};
+    for (context, colour) in [
+        (ThemeContext::dark(), 0x0022_2528),
+        (ThemeContext::light(), 0x00fa_fcfe),
+    ] {
+        let mut app = base.clone();
+        let (cx, state) = rows_window_in(&mut app, None, context, (None, px(200.)));
+        cx.update(|window, cx| {
+            gpui::Focusable::focus_handle(state.read(cx), cx).focus(window, cx);
+        });
+        let at = centre(bounds(cx, parted_cell(1, 1)));
+        cx.simulate_click(at, Modifiers::none());
+        cx.simulate_keystrokes("ctrl-space");
+        state.update(cx, |table, cx| {
+            table.delegate_mut().source_mut().disabled = Some(1);
+            cx.notify();
+        });
+        let kept = (Some((1, 1)), Nothing, true);
+        assert_eq!(shown_rows(cx, &state), kept, "disabled later");
+        let want: Hsla = gpui::rgb(colour).into();
+        let ring = bounds(cx, "native-table-current");
+        let quads = super::button::quads_within(cx, ring);
+        assert!(
+            quads
+                .iter()
+                .any(|q| super::button::same(q.border_color, want)),
+            "{colour:06x} in {quads:?}"
+        );
+        for key in ["left", "right", "home", "end", "space", "ctrl-space"] {
+            cx.simulate_keystrokes(key);
+            assert_eq!(shown_rows(cx, &state), kept, "{key}");
+        }
+        cx.simulate_keystrokes("tab");
+        assert_eq!(shown_rows(cx, &state), (Some((2, 0)), Row(2), false), "tab");
+    }
+}
+
+/// The height of the rows of `state`, which has 12, its body's viewport
+/// (gpui `uniform_list.rs`, `ItemSize`), and how far its body is scrolled
+/// down.
+fn body_of(cx: &mut VisualTestContext, state: &PartedState) -> (f32, f32, f32) {
+    redraw(cx);
+    cx.update(|_, cx| {
+        let scroll = state.read(cx).vertical_scroll_handle.0.borrow();
+        let (high, view) = scroll.last_item_size.map_or((0.0, 0.0), |size| {
+            (
+                f32::from(size.contents.height) / 12.0,
+                f32::from(size.item.height),
+            )
+        });
+        (high, view, -f32::from(scroll.base_handle.offset().y))
+    })
+}
+
+/// K274 (1): 12 rows in a viewport of 5.72 rows' height, row 5 partly in
+/// view: Page Down from (0, 0) goes to (5, 0), the rows wholly in view,
+/// and scrolls by one row, the least that shows it whole; Down onto the
+/// partly shown row scrolls it whole too; Page Up goes back five rows and
+/// scrolls the row to the top.
+#[gpui::test]
+fn a_row_tables_page_is_the_rows_wholly_in_view(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::Row;
+    let mut app = base.clone();
+    let (cx, state) = rows_window_in(&mut app, None, ThemeContext::light(), (Some(12), px(200.)));
+    let (high, view, _) = body_of(cx, &state);
+    assert!(high > 0.0, "the rows were laid");
+    let height = px(200.0 - view + 5.72 * high);
+    let mut app = base.clone();
+    let (cx, state) = rows_window_in(&mut app, None, ThemeContext::light(), (Some(12), height));
+    let (_, view, _) = body_of(cx, &state);
+    assert!(
+        (view / high - 5.72).abs() < 0.01,
+        "{view} for rows {high} high"
+    );
+    cx.update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).focus(window, cx));
+    for (key, want, rows_down) in [
+        ("pagedown", (Some((5, 0)), Row(5)), 1.0),
+        ("down", (Some((6, 0)), Row(6)), 2.0),
+        ("pageup", (Some((1, 0)), Row(1)), 1.0),
+        ("pageup", (Some((0, 0)), Row(0)), 0.0),
+    ] {
+        cx.simulate_keystrokes(key);
+        let (at, selection, _) = shown_rows(cx, &state);
+        assert_eq!((at, selection), want, "{key}");
+        let (_, _, down) = body_of(cx, &state);
+        assert!(
+            (down - rows_down * high).abs() < 0.5,
+            "{key}: scrolled {down}, rows {high} high"
+        );
+    }
+}
+
+/// K275 (7), K277 (M5), the ruling's E1 to E4: rows inserted above the
+/// current row move it with its item; the current row removed, the next
+/// enabled row is current, in the same column, and selected, past a
+/// disabled one, and where no row follows the new last row.
+#[gpui::test]
+fn a_removed_current_row_passes_to_the_next_enabled(cx: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::Row;
+    let (cx, state) = rows_window_in(cx, None, ThemeContext::light(), (Some(6), px(300.)));
+    cx.update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).focus(window, cx));
+    let at = centre(bounds(cx, parted_cell(1, 1)));
+    cx.simulate_click(at, Modifiers::none());
+    state.update(cx, |table, _| {
+        table.delegate_mut().source_mut().rows = Some(7);
+        table.delegate().rows_inserted(0, 1);
+    });
+    assert_eq!(
+        shown_rows(cx, &state).0,
+        Some((2, 1)),
+        "a row inserted above"
+    );
+    state.update(cx, |table, cx| {
+        let source = table.delegate_mut().source_mut();
+        source.rows = Some(6);
+        source.disabled = Some(2);
+        TableMirror::rows_removed(table, 2, 1, cx);
+    });
+    let (at, selection, _) = shown_rows(cx, &state);
+    assert_eq!(
+        (at, selection),
+        (Some((3, 1)), Row(3)),
+        "past a disabled row"
+    );
+    cx.simulate_keystrokes("ctrl-end");
+    state.update(cx, |table, cx| {
+        table.delegate_mut().source_mut().rows = Some(5);
+        TableMirror::rows_removed(table, 5, 1, cx);
+    });
+    let (at, selection, _) = shown_rows(cx, &state);
+    assert_eq!(
+        (at, selection),
+        (Some((4, 2)), Row(4)),
+        "the last row removed"
+    );
+}
+
+/// The whole box of the cell whose content is tagged `cell`, component's
+/// padding round it.
+fn whole_cell(cx: &mut VisualTestContext, cell: &'static str) -> Bounds<Pixels> {
+    let pad = gpui_component::Size::default().table_cell_padding();
+    let content = bounds(cx, cell);
+    Bounds::from_corners(
+        gpui::point(content.left() - pad.left, content.top() - pad.top),
+        gpui::point(content.right() + pad.right, content.bottom() + pad.bottom),
+    )
+}
+
+/// K275 (1), the ruling's F1 and F2: a disabled row of an enabled view
+/// draws `list.row(DISABLED)`'s ground, else the view's, over its whole
+/// width, where component selects it too, and under the pointer the
+/// hovered cell alone takes the grey hover box, `list.highlight` with
+/// `DISABLED` and `HOVER`, which over the white ground is K275's #f6f7f7
+/// in light.
+#[gpui::test]
+fn a_disabled_rows_ground_and_cell_hover(cx: &mut TestAppContext) {
+    use native_theme::WidgetState;
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let table = |state| {
+        native_theme::ListQuery::new(state).variant(native_theme::ListKind {
+            variant: native_theme::ListVariant::Table,
+            alternate: false,
+        })
+    };
+    let ground = crate::fill_of(&r.list.row(table(WidgetState::DISABLED)), "list.row")
+        .ok()
+        .flatten()
+        .or(
+            crate::fill_of(&r.list.container(WidgetState::NONE), "list.container")
+                .ok()
+                .flatten(),
+        )
+        .expect("kde-breeze states the view's ground");
+    let (cx, state) = rows_window(cx, Some(1));
+    state.update(cx, |table, cx| table.set_selected_row(1, cx));
+    let row = Bounds::from_corners(
+        whole_cell(cx, parted_cell(1, 0)).origin,
+        whole_cell(cx, parted_cell(1, 2)).bottom_right(),
+    );
+    redraw(cx);
+    let quads = super::button::quads_within(cx, row);
+    assert!(
+        quads.iter().any(|q| {
+            q.background
+                .as_solid()
+                .is_some_and(|c| super::button::same(c, ground))
+                && q.bounds.size.width.0 >= f32::from(row.size.width) - 1.0
+        }),
+        "the ground over the row: {quads:?}"
+    );
+    let stated = r
+        .list
+        .highlight(table(WidgetState::DISABLED | WidgetState::HOVER));
+    let hover = crate::fill_of(&stated, "list.highlight")
+        .ok()
+        .flatten()
+        .expect("kde-breeze states the hover box");
+    // Over the row's white ground, the composite K275 measured.
+    let white = gpui::rgb(0x00ff_ffff);
+    let over = |base: f32, top: f32| (top * hover.a + base * (1.0 - hover.a)) * 255.0;
+    let top = hover.to_rgb();
+    let shown = [(white.r, top.r), (white.g, top.g), (white.b, top.b)].map(|(b, t)| over(b, t));
+    let measured = [0xf6_u8, 0xf7, 0xf7].map(f32::from);
+    assert!(
+        shown
+            .iter()
+            .zip(measured)
+            .all(|(s, m)| (s - m).abs() <= 1.0),
+        "{shown:?} over white"
+    );
+    let hovered = whole_cell(cx, parted_cell(1, 1));
+    cx.simulate_mouse_move(hovered.center(), None, Modifiers::default());
+    redraw(cx);
+    let fills = |cx: &mut VisualTestContext, cell| {
+        let whole = whole_cell(cx, cell);
+        super::button::quads_within(cx, whole).iter().any(|q| {
+            q.background
+                .as_solid()
+                .is_some_and(|c| super::button::same(c, hover))
+        })
+    };
+    assert!(fills(cx, parted_cell(1, 1)), "the hovered cell");
+    assert!(!fills(cx, parted_cell(1, 0)), "the cell beside it");
 }

@@ -1778,6 +1778,10 @@ pub(crate) struct SampleListDelegate {
     /// move it (`list_key`).
     #[cfg(feature = "widgets")]
     pub(crate) current: native_theme_gpui::widgets::CurrentItem,
+    /// The row drawn disabled, where one is: never selected nor made
+    /// current by a press, which gives the List the focus alone, and
+    /// stepped over by the keys (kde-more.md K274 (6), K275).
+    pub(crate) disabled: Option<usize>,
 }
 
 /// `key` pressed in the List over `list`: its current row moves
@@ -1806,14 +1810,28 @@ pub(crate) fn list_key(
         selected,
         whole_rows: false,
     };
-    match list.delegate_mut().current.key(key, view) {
+    let delegate = list.delegate_mut();
+    let disabled = delegate.disabled;
+    let act = delegate
+        .current
+        .key_skipping(key, view, |row| disabled == Some(row));
+    match act {
         CurrentAct::Select(row, _) => {
             let ix = IndexPath::default().row(row);
             list.set_selected_index(Some(ix), window, cx);
             list.scroll_to_item(ix, gpui::ScrollStrategy::Nearest, window, cx);
         }
         CurrentAct::Unselect => list.set_selected_index(None, window, cx),
-        CurrentAct::Moved(..) | CurrentAct::Nothing => {}
+        CurrentAct::MovedUnselect(row, _) => {
+            list.set_selected_index(None, window, cx);
+            let ix = IndexPath::default().row(row);
+            list.scroll_to_item(ix, gpui::ScrollStrategy::Nearest, window, cx);
+        }
+        CurrentAct::Moved(row, _) => {
+            let ix = IndexPath::default().row(row);
+            list.scroll_to_item(ix, gpui::ScrollStrategy::Nearest, window, cx);
+        }
+        CurrentAct::Nothing | CurrentAct::Leave { .. } => {}
     }
     cx.notify();
 }
@@ -1824,21 +1842,14 @@ pub(crate) fn list_key(
 fn list_page(list: &ListState<SampleListDelegate>, rows: usize) -> usize {
     use gpui_base::ScrollbarHandle as _;
     let handle = list.scroll_handle();
-    let content = f32::from(handle.content_size().height);
-    let view = f32::from(handle.bounds().size.height);
-    let Ok(count) = u16::try_from(rows).map(f32::from) else {
-        return 1;
-    };
-    if content <= 0. || count <= 0. {
+    let content = f64::from(f32::from(handle.content_size().height));
+    let view = f64::from(f32::from(handle.bounds().size.height));
+    let count = rows as f64;
+    if !(content > 0. && count > 0. && view.is_finite()) {
         return 1;
     }
-    let high = content / count;
-    let (mut whole, mut used) = (0, high);
-    while whole < rows && used <= view {
-        whole = whole.saturating_add(1);
-        used += high;
-    }
-    whole.max(1)
+    let whole = (view / (content / count)).floor().clamp(1., count);
+    whole as usize
 }
 
 impl ListDelegate for SampleListDelegate {
@@ -1869,7 +1880,9 @@ impl ListDelegate for SampleListDelegate {
                     .focus
                     .as_ref()
                     .is_some_and(|focus| focus.contains_focused(_window, _cx));
-            self.current.seen(focused, self.items.len());
+            let disabled = self.disabled;
+            self.current
+                .seen_skipping(focused, self.items.len(), |row| disabled == Some(row));
             let list = _cx.entity().downgrade();
             let at = ix.row;
             row.view_focused(focused)

@@ -462,7 +462,7 @@ pub fn data_table_row(
         _ => info,
     };
     let info = if parted.is_some() {
-        info.config("current cell", "the table's current cell, kept apart from its selection as a Qt table view keeps its current index: (0, 0) when the table takes the focus with none (not by a press below the rows or on a scroll bar), the first cell of a row chosen by a click or a header section, kept when Control and a press unselect the row; the arrow keys, Home, End, Page Up, Page Down, Tab and Shift+Tab move it and select its row, Control with Tab without selecting, Control and Space toggle its row's selection; while the table has the focus and its row is unselected, list.item_focus at FOCUSED frames it (kde-more.md K271, K273; native-theme-gpui/widgets/table.rs, TablePlace; native-theme-gpui/widgets/table_parts.rs, TableParts::cell)")
+        info.config("current cell", "the table's current cell, kept apart from its selection as a Qt table view that selects rows keeps its current index: (0, 0) when the table takes the focus with none, the clicked cell, its row selected; a press on a column's header, below the rows or on a scroll bar changes neither the current cell nor the selection; the arrow keys, Home, End, Page Up and Page Down (by the rows wholly in view), Tab and Shift+Tab move it and select its row; Control with a key or a press turns the row it reaches over, unselected where it was selected, else selected; while the table has the focus and its row is unselected, list.item_focus at FOCUSED frames it (kde-more.md K271, K274, K276, K277; native-theme-gpui/widgets/table.rs, TablePlace; native-theme-gpui/widgets/table_parts.rs, TableParts::cell)")
     } else {
         info
     };

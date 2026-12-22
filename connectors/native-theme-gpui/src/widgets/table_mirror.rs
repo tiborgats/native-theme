@@ -92,11 +92,14 @@ pub trait TableSource: Sized + 'static {
         cx: &mut TableCx<'_, Self>,
     ) -> impl IntoElement;
 
-    /// Whether row `row_ix` is disabled: in a [`super::TablePlace`] Up and
-    /// Down step over it, and a press on one of its cells, drawn by
-    /// [`super::TableParts::cell`], gives the table the focus with no
-    /// current cell and nothing selected (kde-more.md K274 (6)). It changes
-    /// no row's look: the application draws the row.
+    /// Whether row `row_ix` is disabled: in a [`super::TablePlace`] the keys
+    /// step over it or stop short of it, it is never made current nor
+    /// selected by the mirror, and a press anywhere on it gives the table
+    /// the focus and changes neither the current cell nor the selection
+    /// (kde-more.md K274 (6), K275, K277). Where the application draws its
+    /// rows and cells with [`super::TableParts::row`] and
+    /// [`super::TableParts::cell`], they draw it as a disabled row
+    /// (K275 (1)).
     fn row_disabled(&self, row_ix: usize, cx: &App) -> bool {
         false
     }
@@ -367,6 +370,20 @@ impl<S: TableSource> IntoElement for Band<S> {
     }
 }
 
+/// The rows of a table's body wholly in its viewport
+/// ([`TableMirror::in_view`]).
+#[derive(Clone, Copy, Debug)]
+struct InView {
+    /// The first row wholly in view, by the table's row numbers.
+    first: usize,
+    /// The row after the last wholly in view.
+    end: usize,
+    /// How many rows of the body the viewport holds whole from a row's top.
+    fit: usize,
+    /// How many rows are frozen above the body, always in view.
+    frozen: usize,
+}
+
 /// Which edge of a header cell a resize handle lies at.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum HandleEdge {
@@ -440,9 +457,6 @@ pub struct TableMirror<S: TableSource> {
     /// Whether a [`super::TablePlace`], which moves the current cell, holds
     /// the table: without one no cell is current.
     held: Cell<bool>,
-    /// The cell last pressed, row and application's column, until the
-    /// table selects its row ([`TableMirror::follow_selection`]).
-    pressed_cell: Cell<Option<(usize, usize)>>,
     /// The table's focus ([`TableMirror::state`]).
     focus: Option<FocusHandle>,
     /// Whether the view had the focus in the active window when its header
@@ -468,7 +482,6 @@ impl<S: TableSource> TableMirror<S> {
             current: Cell::default(),
             followed: Cell::default(),
             held: Cell::new(false),
-            pressed_cell: Cell::new(None),
             focus: None,
             focused: false,
         }
@@ -524,26 +537,76 @@ impl<S: TableSource> TableMirror<S> {
         self.with_current(super::CurrentItem::pressed);
     }
 
+    /// Tells the mirror the application inserted `count` rows at `row`,
+    /// in the same update as it changed its rows: rows inserted not below
+    /// the current cell's row move it with its item (kde-more.md K275 (7));
+    /// the selection is the application's to move with its data.
+    pub fn rows_inserted(&self, row: usize, count: usize) {
+        self.with_current(|current| current.inserted(row, count));
+    }
+
+    /// Tells `table`'s mirror the application removed `count` rows from
+    /// `row` on, in the same update as it changed its rows: rows removed
+    /// before the current cell's row move it up with its item; the current
+    /// cell's own row removed, the first enabled row after them, where none
+    /// follows the new last row, is current in the same column, selected
+    /// and scrolled into view as far as needed (kde-more.md K275 (7),
+    /// K277 (M5); [`super::CurrentItem::removed_skipping`]).
+    pub fn rows_removed(
+        table: &mut TableState<Self>,
+        row: usize,
+        count: usize,
+        cx: &mut TableCx<'_, S>,
+    ) {
+        let mirror = table.delegate();
+        let rows = mirror.source.rows_count(cx);
+        let source = &mirror.source;
+        let act = mirror.with_current(|current| {
+            current.removed_skipping(row, count, rows, |row| source.row_disabled(row, cx))
+        });
+        if let CurrentAct::Select(row, col) = act {
+            Self::select(table, row, col, cx);
+        }
+    }
+
+    /// Selects the cell at `row` and `col` (the application's), or its row
+    /// where the table selects rows, and scrolls it into view
+    /// ([`TableMirror::reveal`]).
+    fn select(table: &mut TableState<Self>, row: usize, col: usize, cx: &mut TableCx<'_, S>) {
+        let laid = table.delegate().column_at(col, cx);
+        if table.cell_selectable {
+            table.set_selected_cell(row, laid, cx);
+        } else {
+            table.set_selected_row(row, cx);
+        }
+        table.scroll_to_col(laid, cx);
+        Self::reveal(table, row, cx);
+    }
+
     /// A press on the cell at `row` and `col` (the application's) of
-    /// `table`, with Control where `control`; whether it is taken, the
-    /// table's own press then left out. A press on a disabled row gives the
-    /// table the focus with no current cell and nothing selected; Control
-    /// and a press on a cell of the selected row, or on the selected cell,
-    /// unselect it and make the cell current, with the focus (kde-more.md
-    /// K271 (3), K274 (2), (6)); any other press leaves the cell to be made
-    /// current as the table selects its row ([`TableMirror::follow_selection`]).
+    /// `table`, with `modifiers`, the `click_count`th; whether it is taken,
+    /// the table's own press then left out. A press on a disabled row gives
+    /// the table the focus and changes neither the current cell nor the
+    /// selection (kde-more.md K274 (6), K276 (3)). In a table that selects
+    /// rows a press without Shift makes its cell current with the focus,
+    /// as Qt's view does on the press: with Control it turns the cell's row
+    /// over, unselected where it was selected (K274 (2)), else selected;
+    /// without, it selects the row, and a second press tells
+    /// `TableEvent::DoubleClickedRow`. In a table that selects cells,
+    /// Control and a press on the selected cell unselect it and make it
+    /// current (K271 (3)); any other press is the table's, the cell it
+    /// selects then made current ([`TableMirror::follow_selection`]).
     fn cell_pressed(
         table: &mut TableState<Self>,
         (row, col): (usize, usize),
-        control: bool,
+        (modifiers, click_count): (gpui::Modifiers, usize),
         window: &mut Window,
         cx: &mut TableCx<'_, S>,
     ) -> bool {
         let cells = table.cell_selectable;
+        let control = modifiers.secondary(cx);
         let mirror = table.delegate();
         if mirror.source.row_disabled(row, cx) {
-            mirror.with_current(super::CurrentItem::pressed_on_disabled);
-            table.clear_selection(cx);
             table.focus_handle(cx).focus(window, cx);
             return true;
         }
@@ -553,62 +616,139 @@ impl<S: TableSource> TableMirror<S> {
             TableSelection::Cell(r, c) => cells && r == row && mirror.mapped(c, count) == col,
             _ => false,
         };
+        if (cells && !(control && chosen)) || modifiers.shift {
+            return false;
+        }
+        mirror.with_current(|current| current.chosen(row, col));
         if control && chosen {
-            mirror.with_current(|current| current.chosen(row, col));
             table.clear_selection(cx);
-            table.focus_handle(cx).focus(window, cx);
-            return true;
+        } else {
+            Self::select(table, row, col, cx);
         }
-        if !cells {
-            mirror.pressed_cell.set(Some((row, col)));
+        table.focus_handle(cx).focus(window, cx);
+        if !cells && click_count == 2 {
+            cx.emit(TableEvent::DoubleClickedRow(row));
         }
-        false
+        true
     }
 
-    /// The table's `selection` as its [`super::TablePlace`] reads it as it
-    /// is drawn: a cell pressed in the selected row is current
-    /// (kde-more.md K274 (2)); where the selection changed, the chosen cell
-    /// is current, a selected cell, a selected column's first, and a
-    /// selected row's first unless the current cell is in that row already
-    /// (kde-more.md K271 (3), K273 (1)); a cleared selection leaves the
-    /// current cell.
-    pub(super) fn follow_selection(&self, selection: TableSelection, cx: &App) {
-        self.held.set(true);
-        if let (TableSelection::Row(r), Some((row, col))) = (selection, self.pressed_cell.get())
-            && row == r
-        {
-            self.pressed_cell.set(None);
-            self.followed.set(selection);
-            self.with_current(|current| current.chosen(row, col));
+    /// `table`'s selection as its [`super::TablePlace`] reads it as it is
+    /// drawn: where it changed, the chosen cell is current, a selected
+    /// cell, a selected column's first (kde-more.md K273 (1)), and a
+    /// selected row's first, in a table that selects rows unless the
+    /// current cell is in that row already (K271 (3), K276 (1)); a cleared
+    /// selection leaves the current cell, and a row
+    /// [`TableSource::row_disabled`] names is never made current
+    /// (K275 (1)).
+    pub(super) fn follow_selection(table: &TableState<Self>, cx: &App) {
+        let mirror = table.delegate();
+        let selection = table.selection();
+        mirror.held.set(true);
+        if mirror.followed.replace(selection) == selection {
             return;
         }
-        if self.followed.replace(selection) == selection {
-            return;
-        }
-        self.pressed_cell.set(None);
-        let count = self.source.columns_count(cx);
+        let count = mirror.source.columns_count(cx);
         let chosen = match selection {
-            TableSelection::Row(r) => match self.current.get().get() {
-                Some((row, col)) if row == r => Some((row, col)),
+            TableSelection::Row(r) => match mirror.current.get().get() {
+                Some((row, col)) if row == r && !table.cell_selectable => Some((row, col)),
                 _ => Some((r, 0)),
             },
-            TableSelection::Cell(r, c) => Some((r, self.mapped(c, count))),
-            TableSelection::Column(c) => Some((0, self.mapped(c, count))),
+            TableSelection::Cell(r, c) => Some((r, mirror.mapped(c, count))),
+            TableSelection::Column(c) => Some((0, mirror.mapped(c, count))),
             TableSelection::None => None,
         };
-        if let Some((row, col)) = chosen {
-            self.with_current(|current| current.chosen(row, col));
+        if let Some((row, col)) = chosen
+            && !mirror.source.row_disabled(row, cx)
+        {
+            mirror.with_current(|current| current.chosen(row, col));
+        }
+    }
+
+    /// The rows of `table`'s body wholly in its viewport, by the table's
+    /// row numbers, and how many rows of the body it holds whole from a
+    /// row's top; `None` before the body was laid out.
+    fn in_view(table: &TableState<Self>, cx: &App) -> Option<InView> {
+        let frozen = table.frozen_row_count(cx);
+        let rows = table.delegate().source.rows_count(cx);
+        let body = rows.checked_sub(frozen).filter(|body| *body > 0)?;
+        let state = table.vertical_scroll_handle.0.try_borrow().ok()?;
+        // gpui's list records its viewport and its rows' whole height
+        // (`uniform_list.rs`, `ItemSize`); component adds rows that fill a
+        // striped table's room only where its rows leave room, all of them
+        // then in view.
+        let size = state.last_item_size?;
+        let view = f64::from(f32::from(size.item.height));
+        let contents = f64::from(f32::from(size.contents.height));
+        let top = -f64::from(f32::from(state.base_handle.offset().y));
+        if !(view > 0.0 && contents.is_finite() && top.is_finite()) {
+            return None;
+        }
+        if contents <= view {
+            return Some(InView {
+                first: frozen,
+                end: rows,
+                fit: body,
+                frozen,
+            });
+        }
+        let high = contents / body as f64;
+        let row = |at: f64| (at.max(0.0) as usize).saturating_add(frozen);
+        // A thousandth of a row: the offsets are `f32` pixels, so a row
+        // scrolled to its top may lie a rounding off its place.
+        let slack = 1e-3;
+        Some(InView {
+            first: row((top / high - slack).ceil()),
+            end: row(((top + view) / high + slack).floor()),
+            fit: (view / high + slack).floor().max(0.0) as usize,
+            frozen,
+        })
+    }
+
+    /// Scrolls `table`'s body the least whole rows that show `row` whole,
+    /// as Qt's view scrolls by items (kde-more.md K274 (1): PageDown to row
+    /// 5 of 5.72 rows in view scrolls by one row); before the body was
+    /// laid out, to the row's top where it lies outside the rows the table
+    /// counts in view.
+    fn reveal(table: &mut TableState<Self>, row: usize, cx: &mut TableCx<'_, S>) {
+        match Self::in_view(table, cx) {
+            Some(view) if row < view.frozen => {}
+            Some(view) if row < view.first => table.scroll_to_row(row, cx),
+            Some(view) if row >= view.end => {
+                // The row that is to stand at the top is in view already,
+                // which component's scroll leaves where it is.
+                let top = row.saturating_add(1).saturating_sub(view.fit.max(1));
+                let body = top.saturating_sub(view.frozen);
+                table
+                    .vertical_scroll_handle
+                    .scroll_to_item_strict(body, gpui::ScrollStrategy::Top);
+                cx.notify();
+            }
+            Some(_) => {}
+            None => {
+                let visible = table.visible_range().rows().clone();
+                if !visible.contains(&row) {
+                    table.scroll_to_row(row, cx);
+                }
+            }
         }
     }
 
     /// `key` pressed in `table`, which selects cells where it may
     /// (`TableState::cell_selectable`), else rows: the current cell moves
-    /// ([`super::CurrentItem::key`]) and the table selects the cell, or its
-    /// row, it moves to, the page of rows being those in view.
-    pub(super) fn key(table: &mut TableState<Self>, key: CurrentKey, cx: &mut TableCx<'_, S>) {
+    /// ([`super::CurrentItem::key_skipping`], over the rows
+    /// [`TableSource::row_disabled`] names) and the table selects the
+    /// cell, or its row, it moves to and scrolls it into view
+    /// ([`TableMirror::reveal`]), a page being the rows wholly in view.
+    /// What the key asked: [`CurrentAct::Leave`] where the table does not
+    /// take it.
+    pub(super) fn key(
+        table: &mut TableState<Self>,
+        key: CurrentKey,
+        cx: &mut TableCx<'_, S>,
+    ) -> CurrentAct {
         let cells = table.cell_selectable;
+        Self::follow_selection(table, cx);
         let mirror = table.delegate();
-        mirror.follow_selection(table.selection(), cx);
         let columns = mirror.source.columns_count(cx);
         let selected = match (table.selection(), mirror.current.get().get()) {
             (TableSelection::Row(r), Some((row, _))) => !cells && r == row,
@@ -617,13 +757,18 @@ impl<S: TableSource> TableMirror<S> {
             }
             _ => false,
         };
-        let visible = table.visible_range().rows().clone();
-        let page = visible.len().max(1);
+        let page = match Self::in_view(table, cx) {
+            Some(view) => view
+                .end
+                .saturating_sub(view.first)
+                .saturating_add(view.frozen),
+            None => table.visible_range().rows().len(),
+        };
         let view = CurrentView {
             rows: mirror.source.rows_count(cx),
             columns,
             table: true,
-            page,
+            page: page.max(1),
             right_to_left: mirror.rtl,
             selected,
             whole_rows: !cells,
@@ -633,24 +778,20 @@ impl<S: TableSource> TableMirror<S> {
             current.key_skipping(key, view, |row| source.row_disabled(row, cx))
         });
         match act {
-            CurrentAct::Select(row, col) => {
-                if cells {
-                    let laid = table.delegate().column_at(col, cx);
-                    table.set_selected_cell(row, laid, cx);
-                    table.scroll_to_col(laid, cx);
-                } else {
-                    table.set_selected_row(row, cx);
+            CurrentAct::Select(row, col) => Self::select(table, row, col, cx),
+            CurrentAct::Moved(row, col) | CurrentAct::MovedUnselect(row, col) => {
+                if let CurrentAct::MovedUnselect(..) = act {
+                    table.clear_selection(cx);
                 }
-                if row < visible.start {
-                    table.scroll_to_row(row, cx);
-                } else if row >= visible.end {
-                    table.scroll_to_row(row.saturating_add(1).saturating_sub(page), cx);
-                }
+                let laid = table.delegate().column_at(col, cx);
+                table.scroll_to_col(laid, cx);
+                Self::reveal(table, row, cx);
+                cx.notify();
             }
-            CurrentAct::Moved(..) => cx.notify(),
             CurrentAct::Unselect => table.clear_selection(cx),
-            CurrentAct::Nothing => {}
+            CurrentAct::Nothing | CurrentAct::Leave { .. } => {}
         }
+        act
     }
 
     /// `DataTable::new(state)` at the source's size ([`TableSource::size`]).
@@ -1156,7 +1297,12 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
                 .is_some_and(|focus| focus.contains_focused(window, cx));
         let rows = self.source.rows_count(cx);
         let held = self.held.get();
-        self.with_current(|current| current.seen(held && self.focused, rows));
+        let source = &self.source;
+        self.with_current(|current| {
+            current.seen_skipping(held && self.focused, rows, |row| {
+                source.row_disabled(row, cx)
+            })
+        });
         super::table_parts::with_header_corner(self.corner.get(), || {
             self.source.render_header(window, cx)
         })
@@ -1253,7 +1399,28 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         window: &mut Window,
         cx: &mut TableCx<'_, S>,
     ) -> Stateful<Div> {
-        self.source.render_tr(row_ix, window, cx)
+        let disabled = self.source.row_disabled(row_ix, cx);
+        let row = super::table_parts::with_disabled_row(disabled, || {
+            self.source.render_tr(row_ix, window, cx)
+        });
+        if !(disabled && self.held.get()) {
+            return row;
+        }
+        // A press anywhere on a disabled row, its header and the room past
+        // its last cell too, is the mirror's.
+        let table = cx.entity().downgrade();
+        row.capture_any_mouse_down(move |event, window, cx| {
+            if event.button != MouseButton::Left {
+                return;
+            }
+            let taken = table.update(cx, |table, cx| {
+                let pressed = (event.modifiers, event.click_count);
+                Self::cell_pressed(table, (row_ix, 0), pressed, window, cx)
+            });
+            if taken.unwrap_or(false) {
+                cx.stop_propagation();
+            }
+        })
     }
 
     fn context_menu(
@@ -1275,13 +1442,18 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
     ) -> impl IntoElement {
         let col = self.column_at(col_ix, cx);
         let held = self.held.get();
+        let disabled = self.source.row_disabled(row_ix, cx);
         // Ringed only while unselected: its row in a table that selects
-        // rows (kde-more.md K274 (1)), the cell in one that selects cells.
-        let selected = match self.followed.get() {
-            TableSelection::Row(row) => row == row_ix,
-            TableSelection::Cell(row, laid) => row == row_ix && laid == col_ix,
-            _ => false,
-        };
+        // rows (kde-more.md K274 (1)), the cell, or its column, in one that
+        // selects cells (K273 (1)); a disabled row is never drawn selected
+        // (K275 (1), (5)).
+        let selected = !disabled
+            && match self.followed.get() {
+                TableSelection::Row(row) => row == row_ix,
+                TableSelection::Cell(row, laid) => row == row_ix && laid == col_ix,
+                TableSelection::Column(laid) => laid == col_ix,
+                TableSelection::None => false,
+            };
         let current = held && self.focused && !selected && self.current.get().is(row_ix, col);
         let press = held.then(|| {
             let table = cx.entity().downgrade();
@@ -1290,9 +1462,9 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
                     if event.button != MouseButton::Left {
                         return;
                     }
-                    let control = event.modifiers.secondary(cx);
                     let taken = table.update(cx, |table, cx| {
-                        Self::cell_pressed(table, (row_ix, col), control, window, cx)
+                        let pressed = (event.modifiers, event.click_count);
+                        Self::cell_pressed(table, (row_ix, col), pressed, window, cx)
                     });
                     if taken.unwrap_or(false) {
                         cx.stop_propagation();
@@ -1300,7 +1472,12 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
                 });
             press
         });
-        super::table_parts::with_current_cell(current, press, || {
+        let cell = super::table_parts::CurrentCell {
+            current,
+            disabled,
+            press,
+        };
+        super::table_parts::with_current_cell(cell, || {
             self.source.render_td(row_ix, col, window, cx)
         })
     }

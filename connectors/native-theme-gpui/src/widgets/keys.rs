@@ -97,13 +97,20 @@ const CLAIMED: [(&str, &[&str]); 14] = [
             "secondary-shift-tab",
             "secondary-left",
             "secondary-right",
+            "secondary-up",
+            "secondary-down",
+            "secondary-home",
+            "secondary-end",
+            "secondary-pageup",
+            "secondary-pagedown",
         ],
     ),
 ];
 
 /// What holds a table whose current cell the keys move
-/// ([`super::TablePlace`]): it keeps Space, Tab and Control with Left and
-/// Right, as Qt's table view does (kde-more.md K256, K271 (2), (5), K274).
+/// ([`super::TablePlace`]): it keeps Space, Tab and the moving keys with
+/// Control, as Qt's table view does (kde-more.md K256, K271 (2), (5), K274,
+/// K277).
 pub(super) const TABLE_KEYS: &str = "NativeTableKeys";
 
 gpui::actions!(
