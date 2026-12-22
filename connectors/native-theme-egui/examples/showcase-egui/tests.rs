@@ -11082,9 +11082,10 @@ fn tab_to(harness: &mut Harness<'static, App>, kind: &str) -> Result<egui::Rect,
         .ok_or_else(|| format!("{kind}: not focused after its scroll"))
 }
 
-/// kde-more.md K252: the selected tab's focus line under kde-breeze at 7, 8, 9, 10, 10.5, 11, 12,
-/// 13.5 and 14 pt (the text scales of the showcase's 10 pt body) and at 1 and 1.25 pixels per
-/// point lies where Breeze draws it, from the label's text box: with H the tab's height, L the
+/// kde-more.md K252: the selected tab under kde-breeze at 7, 8, 9, 10, 10.5, 11, 12, 13.5 and 14
+/// pt (the text scales of the showcase's 10 pt body) and at 1 and 1.25 pixels per point is
+/// Breeze's height, H = max(30, F + 8) with F the font height, and its focus line lies where
+/// Breeze draws it, from the label's text box: with H the tab's height, L the
 /// text line and W the label's advance, in logical pixels from the tab's top left, the row
 /// Y = ceil((H + L) / 2) + 2 and the columns x0 = floor((w - W) / 2) to x1 = ceil((w + W) / 2),
 /// drawn on the device pixels whose centres lie in [x0 - 0.5, x1 + 0.5] x [Y - 0.5, Y + 0.5].
@@ -11129,6 +11130,16 @@ fn a_tabs_focus_line_follows_its_text_box_at_every_size() -> Result<(), String> 
                 "{at}"
             );
             let text_line = r.typography.body.line_height;
+            // the tab is Breeze's H = max(30, F + 8), F the font height, the line kde-breeze
+            // states for a field's text (K253)
+            let font_height = r.input.text(S::NONE).line_height;
+            let high = (font_height + 8.0).max(30.0);
+            if tab.height() != high {
+                wrong.push(format!(
+                    "{at}: the tab {} high, want {high} (F {font_height})",
+                    tab.height()
+                ));
+            }
             let row = ((tab.height() + text_line) / 2.0).ceil() + 2.0;
             let x0 = ((tab.width() - width) / 2.0).floor();
             let x1 = ((tab.width() + width) / 2.0).ceil();
