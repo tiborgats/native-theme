@@ -361,6 +361,14 @@ egui_extras' own `TableBuilder::striped`.
   are as high as their label's line or their indicator (18 at the default font
   under kde-breeze, where this crate's `CheckBox` and `RadioButton` are 22, and
   mirrored).
+- An `egui::Button` in the connector's `Role::Tab` scope has its label in the
+  middle of the tab only where the `Ui` centres it: a row as `Ui::horizontal`'s
+  and a top-down layout do; a row aligned to its top or bottom
+  (`Layout::left_to_right(Align::Min)` or `Align::Max`) lays it at the tab's top
+  or bottom, the 1 to 2 pt egui's whole-point padding leaves all on one side,
+  which no `Style` field reaches (egui's `AtomLayoutStyle::align2` is of its
+  experimental feature). Add the tab through `tab::label_on_row`, which puts the
+  label on the theme's row in every layout.
 - A text field's text stands at the left of its field from right to left too,
   right of the arrows: KDE puts it by the text's own direction, which egui's
   `TextEdit` does not tell, so a Hebrew or Arabic text has the wrong side.

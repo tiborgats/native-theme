@@ -53,7 +53,9 @@ pub fn least_width(ui: &egui::Ui, label: impl Into<egui::WidgetText>) -> Option<
 ///
 /// **Tier W.** egui's `Button` lays its label in the middle of its text row by the `Ui`'s
 /// alignment and pads it alike above and below (`AtomLayout`, `Margin` from `button_padding`),
-/// so no style places a baseline. Where no 0.8.0 theme is installed or `tab.label` states no
+/// so no style places a baseline; in a row aligned to its top or bottom it lays the label at the
+/// tab's top or bottom. The label is moved from wherever egui painted it, so it stands on its row
+/// in every layout. Where no 0.8.0 theme is installed or `tab.label` states no
 /// `centre_baseline`, the label is where egui paints it.
 pub fn label_on_row(
     ui: &mut egui::Ui,

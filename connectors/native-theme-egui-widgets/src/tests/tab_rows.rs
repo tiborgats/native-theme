@@ -101,17 +101,50 @@ const ROWS: [(f32, [[f32; 5]; 4]); 9] = [
     ),
 ];
 
-/// A tab, egui's `Button` in the `Role::Tab` scope, laid with its top `top` down the window, its
-/// label on its row by [`label_on_row`], selected or not, after three passes at `ppp`.
-fn tab(theme: &NtTheme, ppp: f32, top: f32, selected: bool) -> (egui::FullOutput, egui::Response) {
+/// The layouts a tab is laid in: an `Area`'s own, top down, which centres a button's label; and
+/// a row as high as the tab aligned to its top and to its bottom, where egui lays the label at
+/// the button's top or bottom, the room its whole-point padding leaves all on one side.
+fn layouts() -> [(&'static str, Option<egui::Layout>); 3] {
+    use egui::{Align, Layout};
+    [
+        ("an area", None),
+        (
+            "a row aligned to its top",
+            Some(Layout::left_to_right(Align::Min)),
+        ),
+        (
+            "a row aligned to its bottom",
+            Some(Layout::left_to_right(Align::Max)),
+        ),
+    ]
+}
+
+/// A tab, egui's `Button` in the `Role::Tab` scope, laid with its top `top` down the window in
+/// `layout` ([`layouts`]), in a row `high` tall, its label on its row by [`label_on_row`],
+/// selected or not, after three passes at `ppp`.
+fn tab(
+    theme: &NtTheme,
+    (ppp, top): (f32, f32),
+    (layout, high): (Option<egui::Layout>, f32),
+    selected: bool,
+) -> (egui::FullOutput, egui::Response) {
     rows::settled(theme, ppp, |ui| {
         egui::Area::new(egui::Id::unique("tab"))
             .fixed_pos(egui::pos2(0.0, top))
             .show(ui.ctx(), |ui| {
                 ui.native_scope(Role::Tab, RoleVariant::Normal, |ui| {
-                    label_on_row(ui, selected, |ui| {
-                        ui.add(egui::Button::new("First").selected(selected))
-                    })
+                    let add = |ui: &mut egui::Ui| {
+                        label_on_row(ui, selected, |ui| {
+                            ui.add(egui::Button::new("First").selected(selected))
+                        })
+                    };
+                    match layout {
+                        None => add(ui),
+                        Some(layout) => {
+                            let size = egui::vec2(ui.available_width(), high);
+                            ui.allocate_ui_with_layout(size, layout, add).inner
+                        }
+                    }
                 })
                 .inner
             })
@@ -120,9 +153,11 @@ fn tab(theme: &NtTheme, ppp: f32, top: f32, selected: bool) -> (egui::FullOutput
 }
 
 /// A tab's label has its baseline on K259's device row at 7 to 14 pt, scales 1, 1.25, 1.5 and 2,
-/// with the tab's top 0, 37, 38, 39 and 40 down the window, selected or not: Qt centres the label
-/// on the font's ascent and descent, floor(D × (y + H / 2 + `centre_baseline`) + ½), where egui
-/// centres its text line, a device row off in some of them. egui lays an area on its own grid
+/// with the tab's top 0, 37, 38, 39 and 40 down the window, selected or not, in an area and in a
+/// row aligned to its top or its bottom ([`layouts`]): Qt centres the label on the font's ascent
+/// and descent, floor(D × (y + H / 2 + `centre_baseline`) + ½), where egui centres its text line,
+/// a device row off in some of them, or lays it at the top or the bottom of the tab in such a
+/// row. egui lays an area on its own grid
 /// (37 at 1.25 at 36.8125), so where the tab does not stand at the measured top, its label is on
 /// the row the rule gives where it stands.
 #[test]
@@ -137,34 +172,36 @@ fn a_tabs_label_stands_on_qts_row() -> TestResult {
         let high = (part.padding.top + label.line_height + part.padding.bottom).max(least);
         let below = label.centre_baseline.ok_or("no baseline offset")?;
         for (ppp, rows) in SCALES.into_iter().zip(by_scale) {
-            for (top, table) in TOPS.into_iter().zip(rows) {
-                for selected in [false, true] {
-                    let (out, tab) = tab(&theme, ppp, top, selected);
-                    let (laid, tall) = (tab.rect.top(), tab.rect.height());
-                    if tall != high || (laid - top).abs() * ppp >= 1.0 {
-                        wrong.push(format!(
-                            "{points} pt at {ppp}, top {top}: the tab at {laid}, {tall} tall, \
-                             not {high}"
-                        ));
-                        continue;
-                    }
-                    let want = if laid == top {
-                        measured += 1;
-                        table
-                    } else {
-                        (ppp * (laid + 0.5 * high + below) + 0.5).floor()
-                    };
-                    let text = painted_text(&out, "First")?;
-                    let row = row_of(&text, ppp);
-                    if (row - want).abs() > 0.01 {
-                        wrong.push(format!(
-                            "{points} pt at {ppp}, top {top}, selected {selected}: on row {row}, \
-                             not {want}"
-                        ));
-                    }
-                    let own = tab.rect.center().y - 0.5 * text.galley.size().y;
-                    moved += usize::from((text.pos.y - own).abs() * ppp > 0.51);
+            let tabs = TOPS.into_iter().zip(rows).flat_map(|top| {
+                let laid = layouts().into_iter().map(move |layout| (top, layout));
+                laid.flat_map(|(top, layout)| [false, true].map(|selected| (top, layout, selected)))
+            });
+            for ((top, table), (name, layout), selected) in tabs {
+                let (out, tab) = tab(&theme, (ppp, top), (layout, high), selected);
+                let (laid, tall) = (tab.rect.top(), tab.rect.height());
+                if tall != high || (laid - top).abs() * ppp >= 1.0 {
+                    wrong.push(format!(
+                        "{points} pt at {ppp}, top {top} in {name}: the tab at {laid}, \
+                         {tall} tall, not {high}"
+                    ));
+                    continue;
                 }
+                let want = if laid == top {
+                    measured += 1;
+                    table
+                } else {
+                    (ppp * (laid + 0.5 * high + below) + 0.5).floor()
+                };
+                let text = painted_text(&out, "First")?;
+                let row = row_of(&text, ppp);
+                if (row - want).abs() > 0.01 {
+                    wrong.push(format!(
+                        "{points} pt at {ppp}, top {top} in {name}, selected {selected}: on row \
+                         {row}, not {want}"
+                    ));
+                }
+                let own = tab.rect.center().y - 0.5 * text.galley.size().y;
+                moved += usize::from((text.pos.y - own).abs() * ppp > 0.51);
             }
         }
     }
