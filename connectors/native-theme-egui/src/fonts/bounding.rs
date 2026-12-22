@@ -341,8 +341,12 @@ mod runs {
         let data = FontData::from_owned(own.bytes().to_vec());
         let _ = kept(&data).ok_or("the face is not measured in")?;
         let bytes = Arc::downgrade(&data.font);
-        drop(data);
-        assert!(bytes.upgrade().is_some(), "kept until released");
+        {
+            // held, so that no other test's pass or measurement releases the face meanwhile
+            let _faces = FACES.lock().unwrap_or_else(PoisonError::into_inner);
+            drop(data);
+            assert!(bytes.upgrade().is_some(), "kept until released");
+        }
         let ctx = egui::Context::default();
         ctx.add_plugin(crate::plugin::NativeThemePlugin::default());
         for _ in 0..2 {
