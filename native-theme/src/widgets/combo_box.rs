@@ -106,6 +106,21 @@ pub struct ComboBoxWidget {
     /// The width of the area at the field's end that holds the chevron, in
     /// logical pixels; `None` where no source states it.
     pub arrow_area_width: Option<f32>,
+    /// Where a drop-down sizes itself to its rows, the distance from the
+    /// widest row's text to the field's trailing edge, in logical pixels, the
+    /// field's line and the arrow's area within it. The field's width is then
+    /// its line and padding on the leading side, the widest text and this; an
+    /// editable one's padding is the text field's, its line too. It is not a
+    /// padding: in a field of another width the text still runs to the
+    /// arrow's area. `None` where no source states it (the toolkit's own
+    /// width).
+    pub text_end_room: Option<f32>,
+    /// The distance of the arrow's area,
+    /// [`arrow_area_width`](Self::arrow_area_width) wide, from the trailing
+    /// edge of an editable combo box's field, in logical pixels, the field's
+    /// line within it. `None` where no source states it: at the line's inner
+    /// edge, where a plain combo box's arrow area ends.
+    pub edit_arrow_inset: Option<f32>,
     /// The opacity of the whole disabled combo box drawn as one group;
     /// `None` where no source states it.
     pub disabled_opacity: Option<f32>,
@@ -178,6 +193,8 @@ impl ComboBoxWidget {
         Self {
             origin,
             arrow_area_width,
+            text_end_room: None,
+            edit_arrow_inset: None,
             disabled_opacity,
             row_padding: None,
             max_rows: None,

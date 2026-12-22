@@ -5267,6 +5267,8 @@
   "combo_box": {
     "origin": "native",
     "arrow_area_width": 20.0,
+    "text_end_room": 30.0,
+    "edit_arrow_inset": 2.0,
     "disabled_opacity": 1.0,
     "row_padding": {
       "top": 6.0,
@@ -6637,7 +6639,7 @@
   "message": {
     "origin": "native",
     "icon_text_gap": 8.0,
-    "fill_corners": null,
+    "fill_corners": 3.0,
     "container": {
       "base": {
         "corners": 5.0,

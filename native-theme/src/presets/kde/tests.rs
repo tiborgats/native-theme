@@ -4628,6 +4628,19 @@ fn an_explicit_accent_moves_the_disabled_colours_that_read_it() {
     }
 }
 
+/// A message's fill has corners of its own inside the container's 5 (kde-more.md K220).
+#[test]
+fn a_messages_fill_has_corners_of_3() {
+    for scheme in [Scheme::Light, Scheme::Dark] {
+        let theme = Theme::preset(Preset::KdeBreeze).resolve(&context(scheme));
+        assert_eq!(
+            theme.message.fill_corners,
+            Some(Corners::uniform(3.0)),
+            "{scheme:?}"
+        );
+    }
+}
+
 /// `#00000000` is Plasma's "accent from the colour scheme": no accent.
 #[test]
 fn a_fully_transparent_accent_is_no_accent() {
@@ -5464,6 +5477,35 @@ fn the_least_sizes_kde_does_not_state_are_zero() {
             Some(0.0)
         );
     }
+}
+
+/// A drop-down sized to its rows is the widest text and 36 wide, an editable one the text and 38;
+/// the arrow's centre is 11 from the trailing edge of the first, 12 from the second's
+/// (kde-more.md K250, measured: `QComboBox`, the text's width 0 here).
+#[test]
+fn a_drop_down_is_as_wide_as_breeze_s() -> TestResult {
+    for theme in both_schemes() {
+        let combo_box = &theme.combo_box;
+        let room = combo_box.text_end_room.ok_or("no room after the text")?;
+        let inset = combo_box.edit_arrow_inset.ok_or("no editable arrow")?;
+        let area = combo_box.arrow_area_width.ok_or("no arrow area")?;
+        let plain = combo_box.field(WidgetState::NONE);
+        let editable = theme.input.field(WidgetState::NONE);
+        let line = uniform_width(&plain.stroke).ok_or("the field's stroke is not uniform")?;
+        let edit_line =
+            uniform_width(&editable.stroke).ok_or("the text field's stroke is not uniform")?;
+        assert_eq!(
+            [
+                line + plain.padding.left + room,
+                edit_line + editable.padding.left + room,
+            ],
+            [36.0, 38.0]
+        );
+        assert_eq!([line + area / 2.0, inset + area / 2.0], [11.0, 12.0]);
+        // The text still runs to the arrow's area.
+        assert_eq!(plain.padding.right, 0.0);
+    }
+    Ok(())
 }
 
 /// One black CSS layer of `offset_y`, `blur` and `alpha`.
