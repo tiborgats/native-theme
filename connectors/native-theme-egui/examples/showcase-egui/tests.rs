@@ -930,17 +930,14 @@ fn the_placed_and_the_put_labels_do_not_overlap() -> Result<(), String> {
     Ok(())
 }
 
-/// The Containers page's side bar has its scroll bar drawn focused while it has the focus: a
-/// click on a row gives it the focus, which the next pass's `native_scroll` is asked with, and a
-/// Tab on takes it away.
-#[test]
-fn the_side_bars_scroll_bar_follows_its_focus() -> Result<(), String> {
+/// The Containers page's side bar, shorter than its rows, opened under kde-breeze light, whose
+/// scroll bar handle is another in a view without the focus, and the centre of its `Documents`
+/// row's words (its node has no place of its own) and the side bar's width.
+fn side_bar_harness() -> Result<(Harness<'static, App>, egui::Pos2, f32), String> {
     let mut harness = open_page_under(Page::Containers, egui::Theme::Light, "kde-breeze");
     // a window tall enough to show the page's layouts
     harness.set_size(egui::vec2(crate::WINDOW_SIZE.x, 4.0 * crate::WINDOW_SIZE.y));
-    harness.run_steps(4);
-    assert!(!harness.state().demo_state.sidebar_focused, "at the start");
-    // the row's own words, as its node has no place of its own
+    harness.run_steps(SETTLE);
     let row = harness
         .output()
         .shapes
@@ -952,6 +949,70 @@ fn the_side_bars_scroll_bar_follows_its_focus() -> Result<(), String> {
             _ => None,
         })
         .ok_or("no Documents painted")?;
+    let width = harness
+        .state()
+        .atlas
+        .resolved(egui::Theme::Light)
+        .and_then(|r| r.sidebar.width)
+        .ok_or("kde-breeze states no side bar width")?;
+    Ok((harness, row, width))
+}
+
+/// The side bar's scroll bar as drawn: the groove and the handle `native_scroll` paints in the
+/// side bar, beside `row` and less than `width` right of it, and the handle's fill.
+fn side_bar_scroll_bar(
+    harness: &Harness<'_, App>,
+    row: egui::Pos2,
+    width: f32,
+) -> Result<(egui::Rect, egui::Color32), String> {
+    let found: Vec<(egui::Rect, egui::Color32)> = box_pairs(harness)
+        .filter(|[(groove, _), (thumb, _)]| {
+            groove.left() > row.x
+                && groove.left() < row.x + width
+                && groove.y_range().contains(row.y)
+                && groove.contains_rect(*thumb)
+                && thumb.height() < groove.height()
+        })
+        .map(|[(groove, _), (_, fill)]| (groove, fill))
+        .collect();
+    match found.as_slice() {
+        [one] => Ok(*one),
+        _ => Err(format!("the side bar's scroll bars are {found:?}")),
+    }
+}
+
+/// The Containers page's side bar has its scroll bar drawn focused while it has the focus: its
+/// handle is drawn in `scrollbar.thumb`'s fill of a view without the focus at the start, in
+/// that of a view with it after a click on a row gives the side bar the focus, and without it
+/// again after a Tab on takes it away.
+#[test]
+fn the_side_bars_scroll_bar_follows_its_focus() -> Result<(), String> {
+    use native_theme::WidgetState;
+    let (mut harness, row, width) = side_bar_harness()?;
+    let r = harness
+        .state()
+        .atlas
+        .resolved(egui::Theme::Light)
+        .ok_or("no 0.8.0 theme installed")?;
+    let thumb = |state| {
+        let query =
+            native_theme::StyleQuery::new(state).orientation(native_theme::Orientation::Vertical);
+        crate::demo::drawn_fill(&r.scrollbar.thumb(query))
+            .ok_or_else(|| format!("no thumb fill in {state:?}"))
+    };
+    let (focused, unfocused) = (
+        thumb(WidgetState::NONE)?,
+        thumb(WidgetState::UNFOCUSED_VIEW)?,
+    );
+    assert_ne!(focused, unfocused, "or the test proves nothing");
+    // the handle's colours fade as the theme states
+    const FADED: usize = 60;
+    assert!(!harness.state().demo_state.sidebar_focused, "at the start");
+    assert_eq!(
+        side_bar_scroll_bar(&harness, row, width)?.1,
+        unfocused,
+        "at the start"
+    );
     harness.hover_at(row);
     harness.step();
     for pressed in [true, false] {
@@ -963,14 +1024,24 @@ fn the_side_bars_scroll_bar_follows_its_focus() -> Result<(), String> {
         });
         harness.step();
     }
-    harness.run_steps(4);
+    harness.run_steps(FADED);
     let state = &harness.state().demo_state;
     assert_eq!(state.sidebar_page, 1, "the row clicked is not chosen");
     assert!(state.sidebar_focused, "after a click on a row");
+    assert_eq!(
+        side_bar_scroll_bar(&harness, row, width)?.1,
+        focused,
+        "after a click on a row"
+    );
     harness.key_press(egui::Key::Tab);
-    harness.run_steps(4);
+    harness.run_steps(FADED);
     assert!(
         !harness.state().demo_state.sidebar_focused,
+        "after a Tab on"
+    );
+    assert_eq!(
+        side_bar_scroll_bar(&harness, row, width)?.1,
+        unfocused,
         "after a Tab on"
     );
     Ok(())
