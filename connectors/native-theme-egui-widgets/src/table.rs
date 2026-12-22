@@ -401,7 +401,8 @@ fn show_themed<R>(
         let look = Look {
             measure: ui.painter().clone(),
             own_font: egui::FontSelection::Default.resolve(ui.style()),
-            width: inside.width(),
+            // the view's, as from left to right, where the columns are laid further left or right
+            width: room.width(),
             inside,
             header_before,
             pending: RefCell::new(Vec::new()),
@@ -480,7 +481,7 @@ fn show_themed<R>(
                 }
                 // with `TableBuilder::edge_margin` off the edge cells' margins stick out of it
                 let left = laid.left.max(inside.left());
-                let mut waits = sizes.read(&laid, (look.width, column.width));
+                let mut waits = sizes.read(&laid, (inside.width(), column.width));
                 if rtl {
                     waits |= resize::handles(ui, id, &mut sizes, &laid, (left, column), rows);
                 }
@@ -948,7 +949,7 @@ pub struct Look {
     measure: egui::Painter,
     /// The font of a label in the table's `Ui`: a title's without an atlas.
     own_font: egui::FontId,
-    /// The table `Ui`'s available width: inside the frame, before the scroll bar.
+    /// The view's available width: inside the frame, before the scroll bar.
     width: f32,
     /// The room inside the frame, its line and its padding, as the table began: its left, right
     /// and top cut the titles (`TableBuilder::edge_margin` off lets the edge cells' margins stick
@@ -1175,7 +1176,9 @@ impl Look {
 
     /// The width the table's columns share with their cell margins, the lines between them and
     /// the vertical scroll bar: the room inside the frame and its padding, which a
-    /// `TableBuilder` lays its columns in (egui_extras' `available_width`).
+    /// `TableBuilder` lays its columns in (egui_extras' `available_width`); from right to left
+    /// the view's as well, where the columns stand further right in it or overflow it at the
+    /// left.
     #[must_use]
     pub fn width(&self) -> f32 {
         self.width

@@ -2504,6 +2504,66 @@ fn from_right_to_left_the_remainder_gives_up_what_a_column_takes() {
     }
 }
 
+/// From right to left the room the columns share ([`tables::Look::width`]) is the view's, as
+/// from left to right, and not wider by what the last pass overflowed it: columns sized from it
+/// fit the view again once it widens (review E must-fix 2).
+#[test]
+fn from_right_to_left_the_columns_share_the_views_room() {
+    use native_theme_egui::native_theme::Direction;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let run = |direction: Direction| {
+        let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+        let lay = |view: f32| {
+            let mut out = (0.0, Vec::new());
+            for _ in 0..4 {
+                let _ = pass(&ctx, idle(), |ui| {
+                    let room = ui.available_rect_before_wrap();
+                    let at = egui::Rect::from_x_y_ranges(
+                        room.right() - view..=room.right(),
+                        room.y_range(),
+                    );
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
+                        Table::new(ui).show(|builder, look| {
+                            let first = (look.width() - 200.0).max(60.0);
+                            let columns =
+                                [tables::Column::exact(first), tables::Column::exact(150.0)];
+                            out.0 = look.width();
+                            look.columns(builder.auto_shrink(false), columns)
+                                .header(look.header_height(), |mut row| {
+                                    look.each_col(&mut row, 2, |row, _| {
+                                        let _ = look.title(row, "Name", None);
+                                    });
+                                })
+                                .body(|mut body| {
+                                    out.1 = body.widths().to_vec();
+                                    let rows = look.body(&mut body);
+                                    body.row(look.row_height(), |row| {
+                                        let _ = rows.row(row, false, |row| {
+                                            look.each_col(row, 2, |row, _| {
+                                                row.col(|ui| {
+                                                    ui.label("cell");
+                                                });
+                                            });
+                                        });
+                                    });
+                                });
+                        });
+                    });
+                });
+            }
+            if direction == Direction::Rtl {
+                out.1.reverse();
+            }
+            out
+        };
+        (lay(150.0), lay(400.0))
+    };
+    let (narrow, wide) = run(Direction::Rtl);
+    let (ltr_narrow, ltr_wide) = run(Direction::Ltr);
+    assert_eq!(narrow, ltr_narrow, "overflowing");
+    assert_eq!(wide, ltr_wide, "widened");
+}
+
 /// From right to left a column that takes the room the others leave is shared out as
 /// egui_extras shares it from left to right whether the table scrolls or not
 /// (`TableBuilder::vscroll`): egui_extras sets the scroll bar's allowance aside where it does,
