@@ -1669,8 +1669,10 @@ struct State<P: text::Paragraph> {
     /// field's width.
     measured: Vec<paragraph::Plain<P>>,
     /// Each of [`Self::measured`]'s widths as Qt gives a text
-    /// ([`bounding::text_width`]), measured again as its paragraph changes.
-    widths: Vec<Option<f32>>,
+    /// ([`bounding::text_width`]), `None` inside where it cannot be read
+    /// so; measured once where the theme states `combo_box.text_end_room`,
+    /// and again as its paragraph changes.
+    widths: Vec<Option<Option<f32>>>,
     /// The state the field was last drawn in: open, pointer, focus.
     drawn: Option<(bool, usize, usize)>,
     list: ListState<P>,
@@ -2025,11 +2027,14 @@ where
         let mut widest_qt: f32 = 0.0;
         let texts = state.measured.iter_mut().zip(state.widths.iter_mut());
         for ((plain, qt), content) in texts.zip(contents) {
-            if plain.update(line_text(content, size, line, font)) || qt.is_none() {
-                *qt = bounding::text_width(plain.raw());
+            if plain.update(line_text(content, size, line, font)) {
+                *qt = None;
+            }
+            if self.look.text_end_room.is_some() && qt.is_none() {
+                *qt = Some(bounding::text_width(plain.raw()));
             }
             widest = widest.max(plain.min_width());
-            widest_qt = widest_qt.max(qt.unwrap_or_else(|| plain.min_width()));
+            widest_qt = widest_qt.max(qt.flatten().unwrap_or_else(|| plain.min_width()));
         }
         let [min_width, min_height] = self.look.min;
         let leading = if self.look.rtl { pad.right } else { pad.left };

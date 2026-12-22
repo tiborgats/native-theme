@@ -1878,6 +1878,55 @@ fn a_text_wholly_in_a_fallback_face_is_not_measured_by_k251s_rule() -> TestResul
     Ok(())
 }
 
+/// Each text is measured as Qt measures it (K251) once while its paragraph
+/// stays: a later layout keeps what was found, a refused text's `None`
+/// included, and takes the advance for that; a text that changed is
+/// measured again. Where the theme states no `combo_box.text_end_room`
+/// (Adwaita) no text is measured.
+#[test]
+fn a_drop_down_measures_each_text_once_while_its_paragraph_stays() -> TestResult {
+    type Widths = Vec<Option<Option<f32>>>;
+    let widths = |window: &Window<'_>| -> Result<Widths, &str> {
+        Ok(state(window).ok_or("no state")?.widths.clone())
+    };
+    let advance = |window: &Window<'_>| -> Result<f32, &str> {
+        let state = state(window).ok_or("no state")?;
+        Ok(state.measured.first().ok_or("no row")?.min_width())
+    };
+    let (first, second) = (vec!["Echo".to_owned()], vec!["Wolf".to_owned()]);
+    let r = kde();
+    let picked = Picked::default();
+    let mut window = Window::new(framed(drop_down(&r, &first, None, &picked)?, None), SIZE)?;
+    let found = widths(&window)?;
+    assert!(
+        matches!(found.as_slice(), [Some(_), Some(None)]),
+        "the row and the empty placeholder, each measured once: {found:?}"
+    );
+    // What a refused text keeps, in place of the row's own width: kept on
+    // the next layout, which takes the advance.
+    state_mut::<State<Paragraph>>(&mut window.tree)
+        .ok_or("no state")?
+        .widths = vec![Some(None), Some(None)];
+    window.relayout();
+    assert_eq!(widths(&window)?, vec![Some(None), Some(None)]);
+    let want = advance(&window)? + 36.0;
+    assert_eq!(field(&window).ok_or("no field")?.width, want);
+    window.rebuild(framed(drop_down(&r, &second, None, &picked)?, None));
+    let row = state(&window)
+        .ok_or("no state")?
+        .measured
+        .first()
+        .map(|plain| bounding::text_width(plain.raw()));
+    assert!(matches!(row, Some(Some(_))), "Wolf: {row:?}");
+    assert_eq!(widths(&window)?.first().copied(), Some(row), "Wolf");
+
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(r.combo_box.text_end_room, None);
+    let window = Window::new(framed(drop_down(&r, &first, None, &picked)?, None), SIZE)?;
+    assert_eq!(widths(&window)?, vec![None, None]);
+    Ok(())
+}
+
 /// K250's texts at 10 pt as Qt measures them (K251): "H" 8, "Echo" 29,
 /// "Wide item" 62, "A longer item, number 12" 156, "Wolf" 30, "jiffy" 24;
 /// a kde-breeze drop-down in Noto Sans with one of them for its one row is
