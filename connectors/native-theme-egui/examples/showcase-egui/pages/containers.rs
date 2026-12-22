@@ -519,11 +519,23 @@ fn layouts(reg: &mut Registry, ui: &mut egui::Ui) {
     demo::base(reg, ui, "ui.add_sized", |ui| {
         ui.add_sized(size, egui::Label::new("ui.add_sized"))
     });
-    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    // A room as wide as the label, at least the interact size: in a narrower one the label
+    // wraps and its second line runs into the next.
+    let room = |ui: &mut egui::Ui, text: &str| {
+        let galley = egui::WidgetText::from(text).into_galley(
+            ui,
+            Some(egui::TextWrapMode::Extend),
+            f32::INFINITY,
+            egui::TextStyle::Body,
+        );
+        let wide = egui::vec2(size.x.max(galley.size().x), size.y);
+        ui.allocate_exact_size(wide, egui::Sense::hover()).0
+    };
+    let rect = room(ui, "ui.place");
     demo::base(reg, ui, "ui.place", |ui| {
         ui.place(rect, egui::Label::new("ui.place"))
     });
-    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let rect = room(ui, "ui.put");
     demo::base(reg, ui, "ui.put", |ui| {
         ui.put(rect, egui::Label::new("ui.put"))
     });

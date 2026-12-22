@@ -1720,7 +1720,9 @@ pub(crate) fn page_tabs(app: &mut App, ui: &mut egui::Ui) {
                 (Role::Menu, RoleVariant::Normal),
                 |ui, item, registry| {
                     for page in Page::ALL {
-                        let button = egui::Button::new(page.label()).selected(page == current);
+                        // the page shown a checked item, as a menu marks the one it shows
+                        let label = demo::lined(ui, page.label(), egui::TextStyle::Button);
+                        let button = menu::Item::new(label).checked(page == current);
                         if item
                             .add(registry, ui, "Menu item · Pages", |ui| ui.add(button))
                             .clicked()

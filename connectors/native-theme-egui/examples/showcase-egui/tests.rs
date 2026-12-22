@@ -901,6 +901,86 @@ fn the_page_menu_lists_and_shows_every_page() {
     assert_eq!(harness.state().settings.page, Page::ThemeMap);
 }
 
+/// The Containers page's `ui.place` and `ui.put` labels each stand in a room as wide as they
+/// are: their texts do not overlap.
+#[test]
+fn the_placed_and_the_put_labels_do_not_overlap() -> Result<(), String> {
+    let mut harness = open_page_under(Page::Containers, egui::Theme::Light, "kde-breeze");
+    // a window tall enough to show the page's layouts
+    harness.set_size(egui::vec2(crate::WINDOW_SIZE.x, 4.0 * crate::WINDOW_SIZE.y));
+    harness.run_steps(4);
+    let text_at = |words: &str| -> Result<egui::Rect, String> {
+        harness
+            .output()
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) if text.galley.job.text == words => {
+                    Some(egui::Rect::from_min_size(text.pos, text.galley.size()))
+                }
+                _ => None,
+            })
+            .ok_or_else(|| format!("no {words} painted"))
+    };
+    let (placed, put) = (text_at("ui.place")?, text_at("ui.put")?);
+    assert!(
+        !placed.intersects(put),
+        "ui.place {placed:?} overlaps ui.put {put:?}"
+    );
+    Ok(())
+}
+
+/// The page tabs' menu marks the page shown as a menu marks a checked item, by its check box,
+/// not by a fill (the comparison with Breeze, its layout part): under kde-breeze the current
+/// page's item is filled as another page's, and paints more than it, its box.
+#[test]
+fn the_page_menu_checks_the_page_shown() -> Result<(), String> {
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
+    harness.run_steps(SETTLE);
+    harness.get_by_role_and_label(Role::Button, "Pages").click();
+    harness.run_steps(SETTLE);
+    // the items in `Page::ALL`'s order
+    let item_rect = |page: Page| -> Result<egui::Rect, String> {
+        let at = Page::ALL.iter().position(|p| *p == page).ok_or("no page")?;
+        harness
+            .state()
+            .registry
+            .records()
+            .iter()
+            .filter(|r| r.info.kind == "Menu item · Pages")
+            .nth(at)
+            .map(|r| r.rect)
+            .ok_or_else(|| format!("no item {}", page.label()))
+    };
+    let shapes = |rect: egui::Rect| -> (Vec<egui::Color32>, usize) {
+        let inside: Vec<&egui::Shape> = harness
+            .output()
+            .shapes
+            .iter()
+            .map(|c| &c.shape)
+            .filter(|s| rect.contains_rect(s.visual_bounding_rect().shrink(0.5)))
+            .collect();
+        let fills = inside
+            .iter()
+            .filter_map(|s| match s {
+                egui::Shape::Rect(r) if near_rect(r.rect, rect) => Some(r.fill),
+                _ => None,
+            })
+            .collect();
+        (fills, inside.len())
+    };
+    let (shown, other) = (
+        shapes(item_rect(Page::Basic)?),
+        shapes(item_rect(Page::Buttons)?),
+    );
+    assert_eq!(shown.0, other.0, "the page shown is filled as another");
+    assert!(
+        shown.1 > other.1,
+        "the page shown paints no box: {shown:?} {other:?}"
+    );
+    Ok(())
+}
+
 /// The side-panel toggle while the panel is open is checked (0.8.0 spec §10, rule 0a): under
 /// kde-breeze, which states the flat button's checked fill, it is painted in
 /// `button.body(CHECKED; variant=Flat).fill`, not in the flat button's pressed fill, and its
@@ -7506,6 +7586,37 @@ fn the_basic_tabs_are_as_high_as_breezes_at_each_text_scale() -> Result<(), Stri
             );
         }
     }
+    Ok(())
+}
+
+/// The side panel's Widget Info hint is wrapped at the panel's width, as gpui's panel wraps it,
+/// not cut at its edge: the whole text is laid out no wider than the pickers above it, which
+/// are as wide as the panel.
+#[test]
+fn the_widget_info_hint_wraps_in_the_panel() -> Result<(), String> {
+    let harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
+    let panel = element_rect(&harness, "chrome.side_panel.settings.theme")?;
+    let hint = harness
+        .output()
+        .shapes
+        .iter()
+        .find_map(|clipped| match &clipped.shape {
+            egui::Shape::Text(text) if text.galley.job.text == crate::info::INFO_HINT => {
+                Some((text.pos, text.galley.clone(), clipped.clip_rect))
+            }
+            _ => None,
+        })
+        .ok_or("no hint painted")?;
+    let (pos, galley, clip) = hint;
+    let laid = egui::Rect::from_min_size(pos, galley.size());
+    assert!(
+        laid.right() <= panel.right() + 0.5,
+        "the hint {laid:?} runs past the panel {panel:?}"
+    );
+    assert!(
+        clip.contains_rect(laid),
+        "the hint {laid:?} is cut by {clip:?}"
+    );
     Ok(())
 }
 

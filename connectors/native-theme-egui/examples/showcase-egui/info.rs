@@ -2576,6 +2576,32 @@ impl InfoText {
         ui.fonts_mut(|f| f.layout_job(job))
     }
 
+    /// `text` at the cursor, wrapped at the room there is, as gpui's panel wraps its hint; the
+    /// rectangle it paints.
+    fn wrapped(
+        &self,
+        ui: &mut egui::Ui,
+        text: &str,
+        font: &egui::FontId,
+        colour: egui::Color32,
+    ) -> egui::Rect {
+        let mut job = egui::text::LayoutJob::simple(
+            text.to_string(),
+            font.clone(),
+            colour,
+            ui.available_width(),
+        );
+        if let Some(section) = job.sections.first_mut() {
+            section.format.line_height = Some(self.line);
+        }
+        let galley = ui.fonts_mut(|f| f.layout_job(job));
+        let (rect, response) = ui.allocate_exact_size(galley.size(), egui::Sense::hover());
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
+        let shown = painted(ui, rect, &galley);
+        ui.painter().galley(rect.min, galley, colour);
+        shown
+    }
+
     /// `text` at the cursor, one line tall and as wide as it is, clipped at the room there is;
     /// the rectangle it paints (`painted`).
     fn line(
@@ -2650,7 +2676,7 @@ pub(crate) fn widget_tab(
     ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
     let view = match view {
         None => {
-            let rect = text.line(ui, INFO_HINT, &text.regular, text.muted);
+            let rect = text.wrapped(ui, INFO_HINT, &text.regular, text.muted);
             reg.place(ui, "chrome.info.hint", rect);
             return;
         }
