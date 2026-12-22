@@ -2151,8 +2151,22 @@ impl Mirrored {
         columns: [tables::Column; 2],
         view: Option<f32>,
     ) -> Self {
-        let theme = NtTheme::preset(Preset::KdeBreeze);
-        let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+        Self::themed(
+            &NtTheme::preset(Preset::KdeBreeze),
+            direction,
+            columns,
+            view,
+        )
+    }
+
+    /// [`Mirrored::in_view`] in `theme`.
+    fn themed(
+        theme: &NtTheme,
+        direction: native_theme_egui::native_theme::Direction,
+        columns: [tables::Column; 2],
+        view: Option<f32>,
+    ) -> Self {
+        let ctx = installed_atlas(&atlas_of(theme, |c| c.with_direction(direction)));
         let table = Self { ctx, columns, view };
         for _ in 0..3 {
             let _ = table.titles(idle());
@@ -2318,6 +2332,45 @@ fn from_right_to_left_a_column_narrowed_past_its_contents_keeps_its_right_edge()
 /// The first column's handle of a right-to-left table, between it and the second.
 fn first_handle([first, second]: [egui::Rect; 2]) -> egui::Pos2 {
     egui::pos2(0.5 * (first.left() + second.right()), first.center().y)
+}
+
+/// From right to left a resting handle between two columns draws no line over the column line
+/// egui_extras draws there in the same stroke, which a translucent grid colour would show
+/// darker; held it draws the splitter's over it (review D should-fix 3).
+#[test]
+fn from_right_to_left_a_resting_handle_draws_no_second_line() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    let grid = egui::Color32::from_rgba_unmultiplied(0, 128, 0, 128);
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[widgets.list]\ngrid_color = \"#00800080\"\n",
+    );
+    let column = tables::Column::initial(60.0).resizable(true);
+    let table = Mirrored::themed(&theme, Direction::Rtl, [column, column], None);
+    let (titles, _) = table.pass(idle());
+    let line = first_handle(titles);
+    let lines = |out: &egui::FullOutput| {
+        flat(&out.shapes)
+            .into_iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::LineSegment { points, stroke }
+                    if points[0].x == points[1].x && (points[0].x - line.x).abs() < 1.0 =>
+                {
+                    Some(stroke.color)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let (_, out) = table.pass(idle());
+    assert_eq!(lines(&out), [grid], "at rest, the column line alone");
+    let _ = table.pass(moved(line));
+    let _ = table.pass(pointer(line, true));
+    let (_, out) = table.pass(idle());
+    let held = lines(&out);
+    let _ = table.pass(pointer(line, false));
+    assert!(held.len() == 2 && held.contains(&grid), "{held:?}");
+    Ok(())
 }
 
 /// From right to left a table wider than its view keeps its right edge where a column of it is

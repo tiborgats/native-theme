@@ -387,7 +387,7 @@ fn show_themed<R>(
                 // with `TableBuilder::edge_margin` off the edge cells' margins stick out of it
                 let left = laid.left.max(inside.left());
                 let mut waits = sizes.read(&laid, look.width);
-                waits |= resize::handles(ui, id, &mut sizes, &laid, (left, column.width), rows);
+                waits |= resize::handles(ui, id, &mut sizes, &laid, (left, column), rows);
                 if waits {
                     ctx.request_repaint();
                 }
