@@ -556,7 +556,10 @@ let controls: Column<'_, Message> = column![
   order.
 - `dialog_button_icon(r, accept)` — the icon of a dialog's accepting or
   cancelling button (`dialog-ok`, `dialog-cancel` of the icon theme) where
-  `dialog.button_icons` states one; `Ok(None)` elsewhere.
+  `dialog.button_icons` states one; `Ok(None)` elsewhere, and
+  `Err(Unmapped("context.display_scale"))` where the display's scale takes
+  the icon's size in its pixels out of the whole pixels 1 to 65535 an icon
+  is looked up at.
 - `status_bar`, `tool_bar`, `card`, `dialog` — any content in
   the theme's box of that part (`status_bar.bar`,
   `toolbar.bar`, `card.container`, `dialog.panel`), drawn by `part_box`,
@@ -570,7 +573,10 @@ let controls: Column<'_, Message> = column![
   `WindowClose` icon, for a card's or a dialog's head; in a freedesktop theme
   that has both, `window-close-symbolic` at rest and `window-close` while it
   is hovered or pressed. `Ok(None)` where the theme's icon set has no such
-  icon (another set's is never put in its place).
+  icon (another set's is never put in its place), and
+  `Err(Unmapped("context.display_scale"))` where the display's scale takes
+  the icon's size in its pixels out of the whole pixels 1 to 65535 an icon
+  is looked up at.
 - `part_box` — any content on a part's box (`popover.panel`,
   `card.container`, …): its shadows (every layer, inset ones and spread
   included), fill, stroke and corners as the theme states them, and its text
