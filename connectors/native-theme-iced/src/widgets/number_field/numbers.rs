@@ -201,27 +201,36 @@ impl<T: FieldNumber> Numbers<T> {
         }
     }
 
-    /// `text` as an edit left it with the caret at `caret` (in characters),
-    /// as the field takes it before judging it ([`Self::read`]): its white
-    /// space at both ends dropped, the caret moved back by what was dropped
-    /// before it; and in a float, where the separator was typed just before
-    /// another (the caret between the two), the second removed, so typing
-    /// the separator on the separator steps over it. The text and the caret.
+    /// `text` as an edit left it with the caret at `caret` (in graphemes, as
+    /// iced's `text_input::Value` counts), as the field takes it before
+    /// judging it ([`Self::read`]): its white space at both ends dropped, the
+    /// caret moved back by what was dropped before it; and in a float, where
+    /// the separator was typed just before another (the caret between the
+    /// two), the second removed, so typing the separator on the separator
+    /// steps over it. The text and the caret, in graphemes.
     pub(super) fn tidied(&self, text: &str, caret: usize) -> (String, usize) {
-        let dropped = text.chars().take_while(|c| c.is_whitespace()).count();
-        let chars: Vec<char> = text.trim().chars().collect();
-        let caret = caret.saturating_sub(dropped).min(chars.len());
-        let d = self.separator;
+        use unicode_segmentation::UnicodeSegmentation as _;
+        let all: Vec<&str> = text.graphemes(true).collect();
+        let blank = |grapheme: &&&str| grapheme.chars().all(char::is_whitespace);
+        let dropped = all.iter().take_while(blank).count();
+        let rest = all.get(dropped..).unwrap_or_default();
+        let end = rest
+            .len()
+            .saturating_sub(rest.iter().rev().take_while(blank).count());
+        let kept = rest.get(..end).unwrap_or_default();
+        let caret = caret.saturating_sub(dropped).min(kept.len());
+        let mut d = [0; 4];
+        let d: &str = self.separator.encode_utf8(&mut d);
         let typed_on = !T::WHOLE
             && caret
                 .checked_sub(1)
-                .and_then(|first| chars.get(first..=caret))
+                .and_then(|first| kept.get(first..=caret))
                 .is_some_and(|pair| pair == [d, d]);
-        let kept = chars
-            .into_iter()
+        let kept = kept
+            .iter()
             .enumerate()
             .filter(|(at, _)| !(typed_on && *at == caret))
-            .map(|(_, c)| c);
+            .map(|(_, grapheme)| *grapheme);
         (kept.collect(), caret)
     }
 
@@ -582,6 +591,20 @@ mod tests {
         let comma = Numbers::new((0.0_f64, 10.0), 1.0, Some(2), ',');
         assert_eq!(comma.tidied("1,,5", 2), ("1,5".to_owned(), 2));
         assert_eq!(whole.tidied("1..5", 2), ("1..5".to_owned(), 2));
+    }
+
+    /// The caret counts graphemes, as iced's text input does: "e" with a
+    /// combining acute accent is one, so after " é5 " with the caret at its
+    /// end (4) it stands after "é5" (2), and a separator typed on itself
+    /// after "é" steps over it at grapheme 2.
+    #[test]
+    fn the_caret_counts_graphemes() {
+        let floats = Numbers::new((0.0_f64, 10.0), 1.0, Some(2), '.');
+        assert_eq!(floats.tidied(" e\u{301}5 ", 4), ("e\u{301}5".to_owned(), 2));
+        assert_eq!(
+            floats.tidied("e\u{301}..5", 2),
+            ("e\u{301}.5".to_owned(), 2)
+        );
     }
 
     /// The group separator is read where the range reaches 1000 from zero
