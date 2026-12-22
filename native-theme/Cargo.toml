@@ -3,8 +3,9 @@ name = "native-theme"
 version.workspace = true
 edition.workspace = true
 # The workspace's licence and the Apache-2.0 notices of the two ported files,
-# src/platform/m3_role.rs and src/platform/android_non_linear.rs (NOTICE).
-license = "(MIT OR Apache-2.0 OR 0BSD) AND Apache-2.0 AND OFL-1.1"
+# src/platform/m3_role.rs and src/platform/android_non_linear.rs (NOTICE); the
+# CLDR data of src/fonts/shaping_language/qt_locales.rs (NOTICE, LICENSE-UNICODE).
+license = "(MIT OR Apache-2.0 OR 0BSD) AND Apache-2.0 AND OFL-1.1 AND Unicode-3.0"
 rust-version.workspace = true
 repository.workspace = true
 keywords.workspace = true
