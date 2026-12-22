@@ -1700,3 +1700,52 @@ fn the_arrow_is_drawn_in_its_column() -> TestResult {
     );
     Ok(())
 }
+
+/// K250: a drop-down that sizes itself to its rows is its leading line and
+/// padding, its widest text and `combo_box.text_end_room` wide (kde-breeze's
+/// 30), in both directions; where the theme states no room (Adwaita), its
+/// widest text, its padding and the arrow's column, as iced's `PickList`.
+#[test]
+fn a_drop_down_sized_to_its_rows_ends_its_room_after_the_text() -> TestResult {
+    let mut all = options(3);
+    all.push("A wider option".to_owned());
+    let mut stated = 0;
+    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            let r = native_theme::Theme::preset(preset)
+                .resolve(&ThemeContext::light().with_direction(direction));
+            let look = drop_down_look(&r)?;
+            let picked = Picked::default();
+            let window = Window::new(framed(drop_down(&r, &all, None, &picked)?, None), SIZE)?;
+            let at = field(&window).ok_or("no field")?;
+            let widest = state(&window)
+                .ok_or("no state")?
+                .measured
+                .iter()
+                .map(paragraph::Plain::min_width)
+                .fold(0.0, f32::max);
+            let pad = look.padding;
+            let leading = if look.rtl { pad.right } else { pad.left };
+            let size = match look.text_size {
+                Some(size) => size,
+                None => window.renderer.default_size().0,
+            };
+            let want = match r.combo_box.text_end_room {
+                Some(room) => {
+                    stated += 1;
+                    leading + widest + room
+                }
+                None => widest + pad.left + pad.right + look.column(size),
+            };
+            let want = look
+                .min
+                .first()
+                .copied()
+                .flatten()
+                .map_or(want, |min| want.max(min));
+            assert_eq!(at.width, want, "{preset:?}, {direction:?}, widest {widest}");
+        }
+    }
+    assert_eq!(stated, 2, "kde-breeze states the room");
+    Ok(())
+}

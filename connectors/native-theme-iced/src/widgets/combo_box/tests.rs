@@ -1,7 +1,7 @@
 use iced_core::keyboard::key;
 use iced_core::time::{Duration, Instant};
 use iced_core::{Color, Point};
-use native_theme::{ComboBoxRule, IconPatch, Preset, ThemeContext, ThemePatch};
+use native_theme::{ComboBoxRule, Direction, IconPatch, Preset, ThemeContext, ThemePatch};
 
 use super::*;
 use crate::widgets::drop_down::tests::{
@@ -421,5 +421,61 @@ fn disabled() -> TestResult {
     let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
     let _ = send(&mut window, down, mouse::Cursor::Unavailable);
     assert!(!is_open(&window));
+    Ok(())
+}
+
+/// K250: kde-breeze's editable arrow is centred `combo_box.edit_arrow_inset`
+/// and half `arrow_area_width` from the field's trailing edge, 12 where a
+/// plain one's is 11, in both directions: its column lies there and its
+/// inked pixels are centred within half a pixel of it.
+#[test]
+fn the_editable_arrow_is_its_inset_from_the_trailing_edge() -> TestResult {
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        let inset = r.combo_box.edit_arrow_inset.ok_or("no inset")?;
+        let width = r.combo_box.arrow_area_width.ok_or("no column")?;
+        let want = inset + width / 2.0;
+        assert_eq!(want, 12.0, "K250");
+        let (typed, picked) = (Picked::default(), Picked::default());
+        let options = fruit();
+        let combo = combo_box(&r, &options, "", &typed, &picked)?;
+        let mut window = Window::new(framed(combo, None), SIZE)?;
+        let area = field(&window).ok_or("no field")?;
+        let rtl = direction == Direction::Rtl;
+        let look = drop_down_look(&r)?;
+        let size = look.text_size.ok_or("no text size")?;
+        let column = look.edit_column_in(area, size);
+        let centre = if rtl {
+            column.center_x() - area.x
+        } else {
+            area.x + area.width - column.center_x()
+        };
+        assert_eq!(
+            centre, want,
+            "{direction:?}: the column {column:?} in {area:?}"
+        );
+        let pixels = shot(&mut window);
+        let ground = px(&pixels, area.center_x(), area.center_y());
+        let inked = |x: u32| {
+            (6..area.height as u32 - 6)
+                .any(|y| px(&pixels, area.x + x as f32, area.y + y as f32) != ground)
+        };
+        // The arrow alone lies within 24 of the trailing edge, the line's
+        // 2 columns aside: no text and no placeholder reach it.
+        let from_edge = |x: u32| if rtl { x } else { area.width as u32 - 1 - x };
+        let ink: Vec<u32> = (0..area.width as u32)
+            .filter(|&x| (2..24).contains(&from_edge(x)) && inked(x))
+            .map(from_edge)
+            .collect();
+        let (Some(near_edge), Some(far)) = (ink.iter().min(), ink.iter().max()) else {
+            return Err(format!("{direction:?}: no arrow").into());
+        };
+        let drawn = (*near_edge + *far + 1) as f32 / 2.0;
+        assert!(
+            (drawn - want).abs() <= 0.5,
+            "{direction:?}: the arrow's pixels {near_edge} to {far} from the edge"
+        );
+    }
     Ok(())
 }

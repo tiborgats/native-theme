@@ -138,6 +138,12 @@ pub(crate) struct DropDownLook {
     pub(crate) min: [Option<f32>; 2],
     /// `combo_box.arrow_area_width`, where stated and not negative.
     pub(crate) column: Option<f32>,
+    /// `combo_box.text_end_room`, where stated and not negative: from the
+    /// widest text to the trailing edge of a drop-down sized to its rows.
+    pub(crate) text_end_room: Option<f32>,
+    /// `combo_box.edit_arrow_inset`, where stated and not negative: the
+    /// editable box's arrow column's distance from its trailing edge.
+    pub(crate) edit_inset: Option<f32>,
     /// `marks.arrow` written at `combo_box.chevron(NONE)`'s size and
     /// stroke, pointing down; `None` where either is unstated or cannot be
     /// written.
@@ -380,6 +386,12 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
         column: c
             .arrow_area_width
             .filter(|width| width.is_finite() && *width >= 0.0),
+        text_end_room: c
+            .text_end_room
+            .filter(|room| room.is_finite() && *room >= 0.0),
+        edit_inset: c
+            .edit_arrow_inset
+            .filter(|inset| inset.is_finite() && *inset >= 0.0),
         arrow,
         arrow_size: Some(chevron.size).filter(|size| {
             chevron.stated.contains(IconStated::SIZE) && size.is_finite() && *size > 0.0
@@ -594,6 +606,25 @@ impl DropDownLook {
                 bounds.x + self.padding.left
             } else {
                 bounds.x + bounds.width - self.padding.right - width
+            },
+            width,
+            ..bounds
+        }
+    }
+
+    /// An editable box's arrow column in the field `bounds`, for text
+    /// `size` large: [`Self::edit_inset`] from its trailing edge, where
+    /// stated; else where a drop-down's stands ([`Self::column_in`]).
+    pub(crate) fn edit_column_in(&self, bounds: Rectangle, size: f32) -> Rectangle {
+        let Some(inset) = self.edit_inset else {
+            return self.column_in(bounds, size);
+        };
+        let width = self.column(size);
+        Rectangle {
+            x: if self.rtl {
+                bounds.x + inset
+            } else {
+                bounds.x + bounds.width - inset - width
             },
             width,
             ..bounds
@@ -1817,8 +1848,10 @@ where
         self
     }
 
-    /// The field's width; where unset, as iced's `PickList`: the widest
-    /// option, the padding and the arrow's column.
+    /// The field's width; where unset, its leading padding, the widest
+    /// option and `combo_box.text_end_room` (K250), and where the theme
+    /// states no such room, as iced's `PickList`: the widest option, the
+    /// padding and the arrow's column.
     #[must_use]
     pub fn width(mut self, width: impl Into<Length>) -> Self {
         self.width = width.into();
@@ -1949,10 +1982,12 @@ where
             widest = widest.max(plain.min_width());
         }
         let [min_width, min_height] = self.look.min;
-        let mut intrinsic = Size::new(
-            widest + pad.left + pad.right + column,
-            line + pad.top + pad.bottom,
-        );
+        let leading = if self.look.rtl { pad.right } else { pad.left };
+        let width = match self.look.text_end_room {
+            Some(room) => leading + widest + room,
+            None => widest + pad.left + pad.right + column,
+        };
+        let mut intrinsic = Size::new(width, line + pad.top + pad.bottom);
         if let Some(width) = min_width {
             intrinsic.width = intrinsic.width.max(width);
         }

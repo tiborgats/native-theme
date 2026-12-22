@@ -218,8 +218,8 @@ fn an_edited_text_stays_at_the_left() -> TestResult {
     let column = look.column.ok_or("no arrow column")?;
     let mut window = Window::new(framed(combo.width(200.0), None), SIZE)?;
     let area = field(&window).ok_or("no field")?;
-    let at = look.column_in(area, 13.0);
-    assert_eq!(at.x - area.x, look.padding.left, "the arrow's column");
+    let at = look.edit_column_in(area, 13.0);
+    assert_eq!(Some(at.x - area.x), look.edit_inset, "the arrow's column");
     let pixels = shot(&mut window);
     let ground = super::drop_down::tests::px(&pixels, area.center_x() + 40.0, area.center_y());
     let inked = |x: u32| {

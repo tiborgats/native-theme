@@ -341,7 +341,7 @@ where
             Some(size) => size,
             None => renderer.default_size().0,
         };
-        let column = self.look.column_in(bounds, size);
+        let column = self.look.edit_column_in(bounds, size);
         let on_column = self.enabled && cursor.is_over(column);
         if let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) {
             if state.on_column != on_column {
@@ -510,7 +510,7 @@ where
             Some(size) => size,
             None => renderer.default_size().0,
         };
-        let column = self.look.column_in(layout.bounds(), size);
+        let column = self.look.edit_column_in(layout.bounds(), size);
         draw_arrow(renderer, &self.look, column, paint, ink(color), size);
     }
 
@@ -526,7 +526,7 @@ where
             Some(size) => size,
             None => renderer.default_size().0,
         };
-        if self.enabled && cursor.is_over(self.look.column_in(layout.bounds(), size)) {
+        if self.enabled && cursor.is_over(self.look.edit_column_in(layout.bounds(), size)) {
             return mouse::Interaction::Pointer;
         }
         match (tree.children.first(), layout.children().next()) {
