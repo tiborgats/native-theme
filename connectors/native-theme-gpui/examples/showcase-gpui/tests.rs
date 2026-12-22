@@ -10148,6 +10148,101 @@ fn a_focused_list_with_no_row_chosen_frames_its_first(cx: &mut TestAppContext) {
     assert!(!current(&info), "a row is chosen: {info:?}");
 }
 
+/// The Basic List's current row and its selection under the keys and the
+/// pointer, as a Qt view's (kde-more.md K271): from the chosen row Down
+/// selects the next, End the last, Home the first, and Up at the first
+/// nothing; Control and Space
+/// toggle the current row's selection, the row staying current, and Space
+/// selects it; Control and a press on the selected row unselect it, which
+/// stays current; a press on no row with none current leaves none, and
+/// Down then selects the first.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_basic_lists_current_row_moves_as_qts(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Basic);
+    activate(&mut cx);
+    let state = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            let list = this.basic_list.read(cx);
+            (
+                list.delegate().current.get().map(|(row, _)| row),
+                list.selected_index().map(|ix| ix.row),
+            )
+        })
+    };
+    click(&mut cx, "basic-list-row-1");
+    assert_eq!(state(&mut cx), (Some(1), Some(1)), "the click");
+    let steps = [
+        ("down", Some(2)),
+        ("end", Some(7)),
+        ("home", Some(0)),
+        ("up", Some(0)),
+        ("ctrl-space", None),
+        ("ctrl-space", Some(0)),
+        ("space", Some(0)),
+        ("ctrl-space", None),
+        ("space", Some(0)),
+    ];
+    for (key, selected) in steps {
+        let current = match key {
+            "down" => 2,
+            "end" => 7,
+            _ => 0,
+        };
+        cx.simulate_keystrokes(key);
+        draw(&mut cx);
+        assert_eq!(state(&mut cx), (Some(current), selected), "{key}");
+    }
+    let row = bounds_of(&mut cx, "basic-list-row-0").center();
+    cx.simulate_click(row, Modifiers::control());
+    draw(&mut cx);
+    assert_eq!(state(&mut cx), (Some(0), None), "Control and a press");
+    let info = settle_on(&mut cx, &showcase, "basic-list-row-0");
+    assert!(
+        info.as_ref()
+            .is_some_and(|info| info.config.iter().any(|n| n.what == "current item")),
+        "the unselected current row is framed: {info:?}"
+    );
+}
+
+/// A press on the Data page's List below its rows gives it the focus with
+/// no row current, and Down then selects the first; Page Down, every row
+/// in view, the last (kde-more.md K271).
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn a_press_below_the_data_lists_rows_makes_none_current(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Data);
+    activate(&mut cx);
+    let state = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            let list = this.list_state.read(cx);
+            (
+                list.delegate().current.get().map(|(row, _)| row),
+                list.selected_index().map(|ix| ix.row),
+            )
+        })
+    };
+    let list = bounds_of(&mut cx, LIST_DEMO);
+    let last = bounds_of(&mut cx, "data-list-row-5");
+    assert!(
+        list.bottom() - last.bottom() > px(4.),
+        "the List has room below its rows: {list:?}, {last:?}"
+    );
+    let below = point(last.center().x, last.bottom() + px(2.));
+    cx.simulate_click(below, Modifiers::default());
+    draw(&mut cx);
+    assert_eq!(state(&mut cx), (None, None), "the press below the rows");
+    cx.simulate_keystrokes("down");
+    draw(&mut cx);
+    assert_eq!(state(&mut cx), (Some(0), Some(0)), "Down after");
+    cx.simulate_keystrokes("pagedown");
+    draw(&mut cx);
+    assert_eq!(state(&mut cx), (Some(5), Some(5)), "Page Down");
+}
+
 /// A Tree row reports itself though `Tree::new` gives nothing room to wrap
 /// it, and its info follows a click that selects it.
 #[gpui::test]

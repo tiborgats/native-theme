@@ -1772,6 +1772,72 @@ pub(crate) struct SampleListDelegate {
     /// the focus does (`demo::ListRow::view_focused`).
     #[cfg(feature = "widgets")]
     pub(crate) focus: Option<gpui::FocusHandle>,
+    /// The List's current row, kept apart from its selection as a Qt view
+    /// keeps its current index (kde-more.md K271): the focus with none
+    /// makes the first row current, a chosen row is current, and the keys
+    /// move it (`list_key`).
+    #[cfg(feature = "widgets")]
+    pub(crate) current: native_theme_gpui::widgets::CurrentItem,
+}
+
+/// `key` pressed in the List over `list`: its current row moves
+/// (`widgets::CurrentItem::key`) and the List selects the row it moves to,
+/// a page being the rows wholly in its view.
+#[cfg(feature = "widgets")]
+pub(crate) fn list_key(
+    list: &mut ListState<SampleListDelegate>,
+    key: native_theme_gpui::widgets::CurrentKey,
+    window: &mut Window,
+    cx: &mut Context<ListState<SampleListDelegate>>,
+) {
+    use native_theme_gpui::widgets::{CurrentAct, CurrentView};
+    let delegate = list.delegate();
+    let rows = delegate.items.len();
+    let selected = delegate
+        .current
+        .get()
+        .is_some_and(|(row, _)| delegate.selected == Some(row));
+    let view = CurrentView {
+        rows,
+        columns: 1,
+        table: false,
+        page: list_page(list, rows),
+        right_to_left: false,
+        selected,
+    };
+    match list.delegate_mut().current.key(key, view) {
+        CurrentAct::Select(row, _) => {
+            let ix = IndexPath::default().row(row);
+            list.set_selected_index(Some(ix), window, cx);
+            list.scroll_to_item(ix, gpui::ScrollStrategy::Nearest, window, cx);
+        }
+        CurrentAct::Unselect => list.set_selected_index(None, window, cx),
+        CurrentAct::Moved(..) | CurrentAct::Nothing => {}
+    }
+    cx.notify();
+}
+
+/// How many of `list`'s `rows`, as high as each other, its view holds
+/// whole, at least one.
+#[cfg(feature = "widgets")]
+fn list_page(list: &ListState<SampleListDelegate>, rows: usize) -> usize {
+    use gpui_base::ScrollbarHandle as _;
+    let handle = list.scroll_handle();
+    let content = f32::from(handle.content_size().height);
+    let view = f32::from(handle.bounds().size.height);
+    let Ok(count) = u16::try_from(rows).map(f32::from) else {
+        return 1;
+    };
+    if content <= 0. || count <= 0. {
+        return 1;
+    }
+    let high = content / count;
+    let (mut whole, mut used) = (0, high);
+    while whole < rows && used <= view {
+        whole += 1;
+        used += high;
+    }
+    whole.max(1)
 }
 
 impl ListDelegate for SampleListDelegate {
@@ -1791,9 +1857,10 @@ impl ListDelegate for SampleListDelegate {
         let row = demo::ListRow::new(&self.ui, self.id_prefix, ix.row, label)
             .at_edges(ix.row == 0, Some(ix.row) == self.items.len().checked_sub(1))
             .selected(self.selected == Some(ix.row));
-        // With the focus and no row chosen, the first row is the current
-        // one, as a Qt view makes its first row current, unselected, when it
-        // takes the focus with no current index (kde-more.md K267).
+        // The current row is framed while the List has the focus; with none
+        // the focus makes the first one current, unselected, as a Qt view
+        // does (kde-more.md K267, K271). Control and a press on the
+        // selected row unselect it, which stays current (K271 (3)).
         #[cfg(feature = "widgets")]
         let row = {
             let focused = _window.is_window_active()
@@ -1801,8 +1868,23 @@ impl ListDelegate for SampleListDelegate {
                     .focus
                     .as_ref()
                     .is_some_and(|focus| focus.contains_focused(_window, _cx));
+            self.current.seen(focused, self.items.len());
+            let list = _cx.entity().downgrade();
+            let at = ix.row;
             row.view_focused(focused)
-                .current(focused && self.selected.is_none() && ix.row == 0)
+                .current(focused && self.current.is(at, 0))
+                .on_control_press(Rc::new(move |window: &mut Window, cx: &mut App| {
+                    list.update(cx, |list, cx| {
+                        let chosen = list.selected_index().map(|ix| ix.row) == Some(at);
+                        if chosen {
+                            list.set_selected_index(None, window, cx);
+                            list.focus(window, cx);
+                            cx.notify();
+                        }
+                        chosen
+                    })
+                    .unwrap_or(false)
+                }))
         };
         Some(row)
     }
@@ -1814,6 +1896,10 @@ impl ListDelegate for SampleListDelegate {
         _cx: &mut Context<ListState<Self>>,
     ) {
         self.selected = ix.map(|i| i.row);
+        #[cfg(feature = "widgets")]
+        if let Some(ix) = ix {
+            self.current.chosen(ix.row, 0);
+        }
     }
 
     fn perform_search(

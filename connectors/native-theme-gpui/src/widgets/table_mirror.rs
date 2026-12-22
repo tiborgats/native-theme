@@ -36,8 +36,8 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, AppContext as _, Background, Context, Div, DragMoveEvent, Edges, Entity,
-    EntityId, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent,
-    ParentElement as _, Pixels, Render, RenderOnce, SharedString, Stateful,
+    EntityId, FocusHandle, Focusable as _, InteractiveElement as _, IntoElement, MouseButton,
+    MouseDownEvent, ParentElement as _, Pixels, Render, RenderOnce, SharedString, Stateful,
     StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px,
 };
 use gpui_base::LayoutDirection;
@@ -47,6 +47,8 @@ use gpui_component::table::{
     TableSelection, TableState,
 };
 use gpui_component::{ActiveTheme as _, Icon, IconName, Sizable as _, Size, h_flex};
+
+use super::{CurrentAct, CurrentKey, CurrentView};
 
 /// The context a [`TableSource`] is called with: that of the table its
 /// [`TableMirror`] delegates.
@@ -381,6 +383,17 @@ enum HandleEdge {
 /// `TableState::selection`, `TableEvent`) carry its laid indices:
 /// [`TableMirror::column_at`] and [`TableMirror::follow`] give the
 /// application's.
+///
+/// Held by a [`super::TablePlace`] in a table that selects cells or rows,
+/// it keeps the table's current cell apart from its selection
+/// ([`TableMirror::current`], [`super::CurrentItem`]), as a Qt table view
+/// keeps its current index (kde-more.md K271, K273): the view taking the
+/// focus with none makes (0, 0) current, a changed selection makes the
+/// chosen cell current, the place's keys move it, and Control with a press
+/// on the selected row unselects it, which stays current;
+/// [`super::TableParts::cell`] rings it while the view has the focus and it
+/// is unselected. Where the application replaces the rows, it tells the
+/// mirror ([`TableMirror::rows_replaced`]).
 pub struct TableMirror<S: TableSource> {
     source: S,
     rtl: bool,
@@ -404,6 +417,19 @@ pub struct TableMirror<S: TableSource> {
     /// The pinning (`TableState::col_fixed`) the first column was last
     /// chosen under.
     start_pinned: Option<bool>,
+    /// The current cell, by the application's column.
+    current: Cell<super::CurrentItem>,
+    /// The selection the current cell last followed
+    /// ([`TableMirror::follow_selection`]).
+    followed: Cell<TableSelection>,
+    /// Whether a [`super::TablePlace`], which moves the current cell, holds
+    /// the table: without one no cell is current.
+    held: Cell<bool>,
+    /// The table's focus ([`TableMirror::state`]).
+    focus: Option<FocusHandle>,
+    /// Whether the view had the focus in the active window when its header
+    /// was last drawn.
+    focused: bool,
 }
 
 impl<S: TableSource> TableMirror<S> {
@@ -421,6 +447,11 @@ impl<S: TableSource> TableMirror<S> {
             corner: Rc::default(),
             drawn: false,
             start_pinned: None,
+            current: Cell::default(),
+            followed: Cell::default(),
+            held: Cell::new(false),
+            focus: None,
+            focused: false,
         }
     }
 
@@ -443,7 +474,110 @@ impl<S: TableSource> TableMirror<S> {
         let mirror = Self::new(source, cx);
         let mut state = TableState::new(mirror, window, cx).loop_selection(false);
         Self::scroll_to_start(&mut state, cx);
+        let focus = state.focus_handle(cx);
+        state.delegate_mut().focus = Some(focus);
         state
+    }
+
+    /// The table's current cell, by the application's column.
+    pub fn current(&self) -> super::CurrentItem {
+        self.current.get()
+    }
+
+    /// Tells the mirror the application replaced the rows: no cell is
+    /// current, and none is made current until a key or the focus coming
+    /// back (kde-more.md K273).
+    pub fn rows_replaced(&self) {
+        self.with_current(super::CurrentItem::replaced);
+    }
+
+    /// The current cell changed by `change`.
+    fn with_current<T>(&self, change: impl FnOnce(&mut super::CurrentItem) -> T) -> T {
+        let mut current = self.current.get();
+        let out = change(&mut current);
+        self.current.set(current);
+        out
+    }
+
+    /// A press in the [`super::TablePlace`] holding the table
+    /// ([`super::CurrentItem::pressed`]).
+    pub(super) fn pressed(&self) {
+        self.with_current(super::CurrentItem::pressed);
+    }
+
+    /// The table's `selection` as its [`super::TablePlace`] reads it as it
+    /// is drawn: where it changed, the chosen cell is current, a selected
+    /// cell, a selected column's first, and a selected row's first unless
+    /// the current cell is in that row already (kde-more.md K271 (3), K273
+    /// (1)); a cleared selection leaves the current cell.
+    pub(super) fn follow_selection(&self, selection: TableSelection, cx: &App) {
+        self.held.set(true);
+        if self.followed.replace(selection) == selection {
+            return;
+        }
+        let count = self.source.columns_count(cx);
+        let chosen = match selection {
+            TableSelection::Row(r) => match self.current.get().get() {
+                Some((row, col)) if row == r => Some((row, col)),
+                _ => Some((r, 0)),
+            },
+            TableSelection::Cell(r, c) => Some((r, self.mapped(c, count))),
+            TableSelection::Column(c) => Some((0, self.mapped(c, count))),
+            TableSelection::None => None,
+        };
+        if let Some((row, col)) = chosen {
+            self.with_current(|current| current.chosen(row, col));
+        }
+    }
+
+    /// `key` pressed in `table`, which selects cells where it may
+    /// (`TableState::cell_selectable`), else rows: the current cell moves
+    /// ([`super::CurrentItem::key`]) and the table selects the cell, or its
+    /// row, it moves to, the page of rows being those in view.
+    pub(super) fn key(table: &mut TableState<Self>, key: CurrentKey, cx: &mut TableCx<'_, S>) {
+        let cells = table.cell_selectable;
+        let mirror = table.delegate();
+        mirror.follow_selection(table.selection(), cx);
+        let columns = mirror.source.columns_count(cx);
+        let selected = match (table.selection(), mirror.current.get().get()) {
+            (TableSelection::Row(r), Some((row, _))) => !cells && r == row,
+            (TableSelection::Cell(r, c), Some((row, col))) => {
+                cells && r == row && mirror.mapped(c, columns) == col
+            }
+            _ => false,
+        };
+        let visible = table.visible_range().rows().clone();
+        let page = visible.len().max(1);
+        let view = CurrentView {
+            rows: mirror.source.rows_count(cx),
+            columns,
+            table: true,
+            page,
+            right_to_left: mirror.rtl,
+            selected,
+        };
+        match table
+            .delegate()
+            .with_current(|current| current.key(key, view))
+        {
+            CurrentAct::Select(row, col) => {
+                if cells {
+                    let laid = table.delegate().column_at(col, cx);
+                    table.set_selected_cell(row, laid, cx);
+                    table.scroll_to_col(laid, cx);
+                } else {
+                    table.set_selected_row(row, cx);
+                }
+                if row < visible.start {
+                    table.scroll_to_row(row, cx);
+                } else if row >= visible.end {
+                    table.scroll_to_row(row.saturating_add(1).saturating_sub(page), cx);
+                }
+            }
+            CurrentAct::Moved(..) => cx.notify(),
+            CurrentAct::Unselect => table.clear_selection(cx),
+            CurrentAct::Nothing => {}
+        }
     }
 
     /// `DataTable::new(state)` at the source's size ([`TableSource::size`]).
@@ -942,6 +1076,14 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
                 }
             });
         }
+        self.focused = window.is_window_active()
+            && self
+                .focus
+                .as_ref()
+                .is_some_and(|focus| focus.contains_focused(window, cx));
+        let rows = self.source.rows_count(cx);
+        let held = self.held.get();
+        self.with_current(|current| current.seen(held && self.focused, rows));
         super::table_parts::with_header_corner(self.corner.get(), || {
             self.source.render_header(window, cx)
         })
@@ -1038,7 +1180,31 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         window: &mut Window,
         cx: &mut TableCx<'_, S>,
     ) -> Stateful<Div> {
-        self.source.render_tr(row_ix, window, cx)
+        let table = cx.entity().downgrade();
+        let focus = self.focus.clone();
+        // Control and a press on the selected row unselect it, which stays
+        // current, and give the table the focus (kde-more.md K271 (3)):
+        // component's press would select it again, so it gets none.
+        self.source
+            .render_tr(row_ix, window, cx)
+            .capture_any_mouse_down(move |event, window, cx| {
+                if event.button != MouseButton::Left || !event.modifiers.secondary(cx) {
+                    return;
+                }
+                let unselected = table.update(cx, |table, cx| {
+                    let chosen = table.selection() == TableSelection::Row(row_ix);
+                    if chosen {
+                        table.clear_selection(cx);
+                    }
+                    chosen
+                });
+                if unselected.unwrap_or(false) {
+                    if let Some(focus) = &focus {
+                        focus.focus(window, cx);
+                    }
+                    cx.stop_propagation();
+                }
+            })
     }
 
     fn context_menu(
@@ -1059,7 +1225,10 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         cx: &mut TableCx<'_, S>,
     ) -> impl IntoElement {
         let col = self.column_at(col_ix, cx);
-        self.source.render_td(row_ix, col, window, cx)
+        let current = self.held.get() && self.focused && self.current.get().is(row_ix, col);
+        super::table_parts::with_current_cell(current, || {
+            self.source.render_td(row_ix, col, window, cx)
+        })
     }
 
     fn cell_label(&self, row_ix: usize, col_ix: usize, cx: &App) -> Option<SharedString> {

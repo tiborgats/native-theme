@@ -7564,20 +7564,68 @@ pub(crate) fn editor_scroll_bar(
 }
 
 /// The `List` over `state`, with the connector's scroll bar on the list's
-/// own handle in place of gpui-base's (`widgets::ScrollBars`).
+/// own handle in place of gpui-base's (`widgets::ScrollBars`), its current
+/// row moved by the keys as a Qt view's (`support::list_key`, kde-more.md
+/// K271): the List's Up and Down, Home, End, Page Up, Page Down, Space and
+/// Control with Space; a press in it, on the empty part or a scroll bar
+/// as on a row, makes no row current as it gives the List the focus.
 #[cfg(feature = "widgets")]
 fn list_with_bars(
     id: &'static str,
     state: &Entity<ListState<SampleListDelegate>>,
     cx: &App,
 ) -> impl IntoElement {
+    use gpui_base::actions::{SelectDown, SelectUp};
+    use native_theme_gpui::widgets::CurrentKey;
     let handle = state.read(cx).scroll_handle().clone();
-    native_theme_gpui::widgets::ScrollBars::new(
+    let bars = native_theme_gpui::widgets::ScrollBars::new(
         format!("{id}-scroll-bars"),
         List::new(state).scrollbar_visible(false),
     )
     .vertical(&handle)
-    .of_view(&state.focus_handle(cx))
+    .of_view(&state.focus_handle(cx));
+    let on = |key: CurrentKey| {
+        let list = state.downgrade();
+        move |window: &mut Window, cx: &mut App| {
+            let _ = list.update(cx, |list, cx| {
+                crate::support::list_key(list, key, window, cx)
+            });
+            cx.stop_propagation();
+        }
+    };
+    let (up, down, keyed) = (on(CurrentKey::Up), on(CurrentKey::Down), state.downgrade());
+    let pressed = state.downgrade();
+    div()
+        .size_full()
+        .child(bars)
+        .capture_action(move |_: &SelectUp, window, cx| up(window, cx))
+        .capture_action(move |_: &SelectDown, window, cx| down(window, cx))
+        .on_key_down(move |event: &gpui::KeyDownEvent, window, cx| {
+            let stroke = &event.keystroke;
+            let m = stroke.modifiers;
+            if m.shift || m.alt {
+                return;
+            }
+            let control = m.secondary(cx);
+            let key = match (stroke.key.as_str(), control) {
+                ("home", false) => CurrentKey::Home,
+                ("end", false) => CurrentKey::End,
+                ("pageup", false) => CurrentKey::PageUp,
+                ("pagedown", false) => CurrentKey::PageDown,
+                ("space", false) => CurrentKey::Space,
+                ("space", true) => CurrentKey::ControlSpace,
+                _ => return,
+            };
+            let _ = keyed.update(cx, |list, cx| {
+                crate::support::list_key(list, key, window, cx)
+            });
+            cx.stop_propagation();
+        })
+        .capture_any_mouse_down(move |event, _, cx| {
+            if event.button == gpui::MouseButton::Left {
+                let _ = pressed.update(cx, |list, _| list.delegate_mut().current.pressed());
+            }
+        })
 }
 
 /// The `List` over `state`, with gpui-base's scroll bar.
@@ -7637,7 +7685,14 @@ pub(crate) struct ListRow {
     /// Whether the row is the List's current one (`current`).
     #[cfg(feature = "widgets")]
     current: bool,
+    /// What Control and a press on the row do (`on_control_press`).
+    #[cfg(feature = "widgets")]
+    on_control_press: Option<ControlPress>,
 }
+
+/// What Control and a press on a [`ListRow`] do: whether the row took it.
+#[cfg(feature = "widgets")]
+pub(crate) type ControlPress = Rc<dyn Fn(&mut Window, &mut App) -> bool>;
 
 impl ListRow {
     pub(crate) fn new(
@@ -7658,7 +7713,17 @@ impl ListRow {
             unfocused: false,
             #[cfg(feature = "widgets")]
             current: false,
+            #[cfg(feature = "widgets")]
+            on_control_press: None,
         }
+    }
+
+    /// What Control and a press on the row do, before the List's own
+    /// press: where `pressed` says it took it, the List gets none.
+    #[cfg(feature = "widgets")]
+    pub(crate) fn on_control_press(mut self, pressed: ControlPress) -> Self {
+        self.on_control_press = Some(pressed);
+        self
     }
 
     /// Whether the List has the focus: without it a row the connector's
@@ -8018,12 +8083,24 @@ impl ListRow {
                 row = row.rounded_bl(inner).rounded_br(inner);
             }
         }
+        // Control and a press the row takes itself gets no click from the
+        // List, which would select the row again.
+        let on_control_press = self.on_control_press;
         Ok(div()
             .flex()
             .flex_col()
             .child(row)
             .info(&self.ui, SharedString::from(id.clone()), row_info)
             .w_full()
+            .when_some(on_control_press, |row, pressed| {
+                row.capture_any_mouse_down(move |event, window, cx| {
+                    let control =
+                        event.button == gpui::MouseButton::Left && event.modifiers.secondary(cx);
+                    if control && pressed(window, cx) {
+                        cx.stop_propagation();
+                    }
+                })
+            })
             .debug_selector(move || id))
     }
 }

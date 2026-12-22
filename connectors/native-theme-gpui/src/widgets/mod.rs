@@ -1254,12 +1254,14 @@ mod diff;
 pub use diff::diff_sized;
 
 // List rows and tables (0.8.3 spec, the gpui part, G7).
+mod current_item;
 mod list_row;
 mod table;
 mod table_mirror;
 mod table_parts;
 mod view_frame;
 
+pub use current_item::{CurrentAct, CurrentItem, CurrentKey, CurrentView};
 pub use list_row::ListRow;
 #[cfg(test)]
 pub(crate) use list_row::ListRowLook;

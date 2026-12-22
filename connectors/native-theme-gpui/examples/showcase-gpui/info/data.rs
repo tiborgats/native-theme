@@ -461,6 +461,11 @@ pub fn data_table_row(
         Some(Some(false)) => info.not_themeable("bottom border", "none: list.grid_shown is false (native-theme-gpui/widgets/table_parts.rs, TableParts::row)"),
         _ => info,
     };
+    let info = if parted.is_some() {
+        info.config("current cell", "the table's current cell, kept apart from its selection as a Qt table view keeps its current index: (0, 0) when the table takes the focus with none (not by a press below the rows or on a scroll bar), the first cell of a row chosen by a click or a header section, kept when Control and a press unselect the row; the arrow keys, Home, End, Page Up, Page Down, Tab and Shift+Tab move it and select its row, Control with Tab without selecting, Control and Space toggle its row's selection; while the table has the focus and its row is unselected, list.item_focus at FOCUSED frames it (kde-more.md K271, K273; native-theme-gpui/widgets/table.rs, TablePlace; native-theme-gpui/widgets/table_parts.rs, TableParts::cell)")
+    } else {
+        info
+    };
     let info = if body.selected || body.right_clicked {
         info.not_themeable("hover", "none: the table gives its selected row and its right-clicked row no hover (table/state.rs, TableState::render_table_row)")
     } else {
@@ -1541,7 +1546,7 @@ pub fn native_list_row(
             stroke_width_of(&r.list.item_focus(WidgetState::FOCUSED)),
             "showcase",
         ))
-        .config("current item", "the List's current row, the first while the List has the focus and no row is chosen, as a Qt view makes its first row current when it takes the focus with no current index: list.item_focus at the row's state with FOCUSED, its fill and line in the row's rectangle inset by its margin, with its corners, over the highlight; gpui-component's List draws its current row as the selected one, so no other row takes it (kde-more.md K267; native-theme-gpui/widgets/list_row.rs, ListRow::current)")
+        .config("current item", "the List's current row, kept apart from its selection as a Qt view keeps its current index: the first when the List takes the focus with none (not by a press below the rows), the row chosen by a click or a key, kept when Control and Space or Control and a press unselect it; the keys move it and select the row they reach (support.rs, list_key; native-theme-gpui/widgets/current_item.rs, CurrentItem); framed while the List has the focus: list.item_focus at the row's state with FOCUSED, its fill and line in the row's rectangle inset by its margin, with its corners, over the highlight (kde-more.md K267, K271; native-theme-gpui/widgets/list_row.rs, ListRow::current)")
     } else {
         info
     };

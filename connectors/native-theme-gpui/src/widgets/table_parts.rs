@@ -29,6 +29,19 @@ thread_local! {
     /// The radius of the outer top corners of the header being rendered,
     /// in a bordered [`super::TablePlace`] ([`with_header_corner`]).
     static HEADER_CORNER: Cell<Option<Pixels>> = const { Cell::new(None) };
+    /// Whether the cell being rendered is its focused view's current one
+    /// ([`with_current_cell`]).
+    static CURRENT_CELL: Cell<bool> = const { Cell::new(false) };
+}
+
+/// `render`, the rendering of a table's cell, which is its focused view's
+/// current one where `current` ([`super::TableMirror`]): the
+/// [`TableCell`] made in it then rings itself.
+pub(super) fn with_current_cell<T>(current: bool, render: impl FnOnce() -> T) -> T {
+    let outer = CURRENT_CELL.replace(current);
+    let cell = render();
+    CURRENT_CELL.set(outer);
+    cell
 }
 
 /// `render`, the rendering of a table's header, with its outer top corners
@@ -309,9 +322,11 @@ fn header_corners(place: &HeaderPlace) -> Within {
 /// In a disabled view ([`TableParts::disabled`]) every part is asked with
 /// `DISABLED`.
 ///
-/// No cell takes `list.item_focus`: gpui-component's `List` and `DataTable`
-/// draw their one current item as the selected one, so there is no current,
-/// unselected item for it to frame (kde-more.md K267).
+/// In a [`super::TableMirror`] the current cell, kept apart from the
+/// selection ([`super::CurrentItem`]), takes `list.item_focus` while the
+/// view has the focus and the cell is unselected ([`TableParts::cell`]);
+/// gpui-component's `DataTable` alone draws its one current item as the
+/// selected one.
 ///
 /// A clone is the parts of another table: it knows its own header's place,
 /// so that two tables laid out before either paints do not take each
@@ -666,12 +681,19 @@ impl TableParts {
     /// (kde-more.md K256). In a
     /// disabled view the other rows are lettered `list.item_label(DISABLED)`
     /// too.
+    ///
+    /// In a [`super::TableMirror`] whose view has the focus, the current
+    /// cell ([`super::CurrentItem`]), where unselected and the view enabled,
+    /// is ringed by `list.item_focus` with `FOCUSED` over the whole cell,
+    /// inset by its margin, as KDE rings a focused table's current,
+    /// unselected cell (kde-more.md K267, K271).
     pub fn cell(&self, content: impl IntoElement, selected: bool) -> TableCell {
         TableCell {
             look: self.look().cloned(),
             unfocused: self.unfocused || self.disabled,
             content: content.into_any_element(),
             selected,
+            current: CURRENT_CELL.get() && !self.unfocused && !self.disabled,
             paddings: self.padding,
         }
     }
@@ -730,6 +752,8 @@ pub struct TableCell {
     unfocused: bool,
     content: AnyElement,
     selected: bool,
+    /// Whether it is its focused view's current cell.
+    current: bool,
     paddings: Edges<Pixels>,
 }
 
@@ -757,8 +781,14 @@ impl RenderOnce for TableCell {
             .and_then(|at| at.text)
             .filter(|_| self.selected)
             .or(look.disabled.and_then(|rows| rows.text));
+        let ring = if self.current && !self.selected {
+            current_ring(pad, cx)
+        } else {
+            None
+        };
         cell.when_some(text, |cell, text| cell.text_color(text))
             .child(self.content)
+            .children(ring)
             .when(look.grid == Some(true), |cell| {
                 cell.child(
                     div()
@@ -777,6 +807,37 @@ impl RenderOnce for TableCell {
                 )
             })
     }
+}
+
+/// The ring of a focused table's current, unselected cell: `list.item_focus`
+/// with `FOCUSED`, over component's whole cell, which the content's box
+/// reaches out to by its padding `pad`, inset by the ring's margin
+/// (kde-more.md K267: 2 inside the cell's left and right, 1 inside its top
+/// and bottom under kde-breeze); `None` where the theme states neither a
+/// fill nor a line for it, or one a [`PartFrame`] cannot draw, the cell
+/// then drawn without it.
+fn current_ring(pad: Edges<Pixels>, cx: &App) -> Option<AnyElement> {
+    let part = ThemeSource::of(cx)?.look(|r| Ok(r.list.item_focus(table(WidgetState::FOCUSED))))?;
+    if !part
+        .stated
+        .intersects(PartStated::FILL | PartStated::STROKE)
+    {
+        return None;
+    }
+    let frame = PartFrame::new(&part, "list.item_focus").ok()?;
+    let [top, right, bottom, left] = super::list_row::margin_of(&part);
+    let at = |margin: f32, pad: Pixels| px(margin - f32::from(pad));
+    Some(
+        div()
+            .debug_selector(|| "native-table-current".into())
+            .absolute()
+            .top(at(top, pad.top))
+            .right(at(right, pad.right))
+            .bottom(at(bottom, pad.bottom))
+            .left(at(left, pad.left))
+            .child(frame.size_full())
+            .into_any_element(),
+    )
 }
 
 /// The sort arrow `r` states: `marks.arrow` at `list.sort_arrow`'s size and

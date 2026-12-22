@@ -52,7 +52,7 @@ pub(super) const CLOSE: &str = "NativeDialogClose";
 pub(super) const SPIN: &str = "NativeSpin";
 
 /// The keys of each name in the contexts.
-const CLAIMED: [(&str, &[&str]); 13] = [
+const CLAIMED: [(&str, &[&str]); 14] = [
     (
         "NativeSpin",
         &["pageup", "pagedown", "secondary-up", "secondary-down"],
@@ -86,7 +86,23 @@ const CLAIMED: [(&str, &[&str]); 13] = [
         "NativeSidebar",
         &["enter", "space", "up", "down", "home", "end"],
     ),
+    (
+        "NativeTableKeys",
+        &[
+            "space",
+            "secondary-space",
+            "tab",
+            "shift-tab",
+            "secondary-tab",
+            "secondary-shift-tab",
+        ],
+    ),
 ];
+
+/// What holds a table whose current cell the keys move
+/// ([`super::TablePlace`]): it keeps Space and Tab, as Qt's table view
+/// does (kde-more.md K271 (2), (5)).
+pub(super) const TABLE_KEYS: &str = "NativeTableKeys";
 
 gpui::actions!(
     native_theme_gpui,

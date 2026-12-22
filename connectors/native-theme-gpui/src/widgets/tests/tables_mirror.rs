@@ -931,9 +931,11 @@ fn current_column(cx: &mut VisualTestContext, held: &Held) -> Option<usize> {
     })
 }
 
-/// Gives the table the keyboard focus.
+/// Gives the table the keyboard focus, its window active.
 fn focus_table(cx: &mut VisualTestContext, held: &Held) {
     let state = state_of(held);
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
     cx.update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).focus(window, cx));
     redraw(cx);
 }
@@ -941,8 +943,8 @@ fn focus_table(cx: &mut VisualTestContext, held: &Held) {
 /// K256: right to left Left moves the current cell to the column at its
 /// left on the screen, the application's next, and Right to its previous,
 /// each stopping at the row's end; Home to the application's first
-/// column, at the right, and End to its last, at the left; a selected
-/// column alike.
+/// column, at the right, and End to its last, at the left; from a selected
+/// column's first cell, the cell alone (K273).
 #[gpui::test]
 fn right_to_left_the_keys_move_the_current_cell_as_qt_does(cx: &mut TestAppContext) {
     let held = Held::default();
@@ -984,10 +986,13 @@ fn right_to_left_the_keys_move_the_current_cell_as_qt_does(cx: &mut TestAppConte
         });
     });
     redraw(cx);
+    // The chosen column's first cell is current (K273 (1)), and the keys
+    // move from it, selecting the cell alone.
     for (key, col) in [("home", 0), ("end", 2)] {
         cx.simulate_keystrokes(key);
         redraw(cx);
-        assert_eq!(current_column(cx, &held), Some(col), "{key}: the column");
+        assert_eq!(current_column(cx, &held), None, "{key}: no column");
+        assert_eq!(current_cell(cx, &held), Some((0, col)), "{key}: the cell");
     }
 }
 
@@ -1080,6 +1085,184 @@ fn right_to_left_home_with_nothing_selected_goes_to_the_first_column(cx: &mut Te
         current_column(cx, &held),
         Some(0),
         "right to left, nothing selected, Home: the column"
+    );
+}
+
+/// The mirror's current cell, by the application's column.
+fn mirrors_current(cx: &mut VisualTestContext, held: &Held) -> Option<(usize, usize)> {
+    let state = state_of(held);
+    cx.update(|_, cx| state.read(cx).delegate().current().get())
+}
+
+/// The table's selection, by the application's column.
+fn selection_of(cx: &mut VisualTestContext, held: &Held) -> gpui_component::table::TableSelection {
+    use gpui_component::table::TableSelection;
+    let state = state_of(held);
+    cx.update(|_, cx| {
+        let table = state.read(cx);
+        match table.selection() {
+            TableSelection::Cell(row, laid) => {
+                TableSelection::Cell(row, table.delegate().column_at(laid, cx))
+            }
+            other => other,
+        }
+    })
+}
+
+/// K271 (1), (2), (4), (5) and K273 (4) in a table that selects cells, left
+/// to right and right to left: the focus with no current cell makes (0, 0)
+/// current and unselected; the keys move the current cell and select it,
+/// or do nothing where it would not move; Tab and Shift+Tab move along the
+/// row and wrap, with Control without selecting; Control and Space toggle
+/// the current cell's selection, which stays current; Space selects it.
+/// Right to left Left goes to the next column and Right to the one before.
+#[gpui::test]
+fn a_tables_current_cell_moves_as_qts(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::{Cell, None as Nothing};
+    for rtl in [false, true] {
+        let mut app = base.clone();
+        let held = Held::default();
+        let room = Room {
+            cells: true,
+            rtl,
+            ..Room::placed(400.)
+        };
+        let cx = mirror_window(&mut app, room, held.clone());
+        assert_eq!(
+            mirrors_current(cx, &held),
+            None,
+            "rtl {rtl}: before the focus"
+        );
+        focus_table(cx, &held);
+        redraw(cx);
+        assert_eq!(
+            mirrors_current(cx, &held),
+            Some((0, 0)),
+            "rtl {rtl}: the focus"
+        );
+        assert_eq!(selection_of(cx, &held), Nothing, "rtl {rtl}: unselected");
+        let (next, before) = if rtl {
+            ("left", "right")
+        } else {
+            ("right", "left")
+        };
+        let steps = [
+            (next, (0, 1), Cell(0, 1)),
+            (before, (0, 0), Cell(0, 0)),
+            (before, (0, 0), Cell(0, 0)),
+            ("end", (0, 2), Cell(0, 2)),
+            ("home", (0, 0), Cell(0, 0)),
+            ("down", (1, 0), Cell(1, 0)),
+            ("pagedown", (2, 0), Cell(2, 0)),
+            ("up", (1, 0), Cell(1, 0)),
+            ("tab", (1, 1), Cell(1, 1)),
+            ("tab", (1, 2), Cell(1, 2)),
+            ("tab", (2, 0), Cell(2, 0)),
+            ("shift-tab", (1, 2), Cell(1, 2)),
+            ("ctrl-tab", (2, 0), Cell(1, 2)),
+            ("ctrl-space", (2, 0), Cell(2, 0)),
+            ("ctrl-space", (2, 0), Nothing),
+            ("space", (2, 0), Cell(2, 0)),
+            ("space", (2, 0), Cell(2, 0)),
+            ("tab", (2, 1), Cell(2, 1)),
+            ("tab", (2, 2), Cell(2, 2)),
+            ("tab", (0, 0), Cell(0, 0)),
+        ];
+        for (key, at, selection) in steps {
+            cx.simulate_keystrokes(key);
+            redraw(cx);
+            let what = format!("rtl {rtl}, {key}");
+            assert_eq!(
+                mirrors_current(cx, &held),
+                Some(at),
+                "{what}: the current cell"
+            );
+            assert_eq!(selection_of(cx, &held), selection, "{what}: the selection");
+        }
+    }
+}
+
+/// K271 (3), (6) and K273 (2), (5): a press with no current cell leaves none
+/// current while the table keeps the focus; then every moving key selects
+/// the first cell, and Space does nothing; replaced rows leave no current
+/// cell, and Down then selects the first. Control and a press on the
+/// selected row of a table that selects rows unselect it, which stays
+/// current, and the table has the focus.
+#[gpui::test]
+fn a_press_on_no_cell_replaced_rows_and_control_with_a_press(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::{Cell, None as Nothing, Row};
+    for key in [
+        "down", "up", "home", "end", "pagedown", "right", "left", "space",
+    ] {
+        let mut app = base.clone();
+        let held = Held::default();
+        let room = Room {
+            cells: true,
+            rtl: false,
+            ..Room::placed(400.)
+        };
+        let cx = mirror_window(&mut app, room, held.clone());
+        let state = state_of(&held);
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
+        let room = bounds(cx, ROOM);
+        let below = gpui::point(room.left() + px(40.), room.bottom() - px(10.));
+        cx.simulate_click(below, Modifiers::none());
+        redraw(cx);
+        assert!(
+            cx.update(|window, cx| {
+                gpui::Focusable::focus_handle(state.read(cx), cx).is_focused(window)
+            }),
+            "{key}: the press below the rows gives the table the focus"
+        );
+        assert_eq!(mirrors_current(cx, &held), None, "{key}: after the press");
+        cx.simulate_keystrokes(key);
+        redraw(cx);
+        let (at, selection) = if key == "space" {
+            (None, Nothing)
+        } else {
+            (Some((0, 0)), Cell(0, 0))
+        };
+        assert_eq!(mirrors_current(cx, &held), at, "{key}: the current cell");
+        assert_eq!(selection_of(cx, &held), selection, "{key}: the selection");
+    }
+
+    let mut app = base.clone();
+    let held = Held::default();
+    let room = Room {
+        rtl: false,
+        ..Room::placed(400.)
+    };
+    let cx = mirror_window(&mut app, room, held.clone());
+    let state = state_of(&held);
+    focus_table(cx, &held);
+    cx.simulate_keystrokes("down");
+    redraw(cx);
+    assert_eq!(mirrors_current(cx, &held), Some((1, 0)));
+    cx.update(|_, cx| state.read(cx).delegate().rows_replaced());
+    redraw(cx);
+    assert_eq!(mirrors_current(cx, &held), None, "replaced rows");
+    cx.simulate_keystrokes("down");
+    redraw(cx);
+    assert_eq!(mirrors_current(cx, &held), Some((0, 0)), "Down after");
+    assert_eq!(selection_of(cx, &held), Row(0), "Down after");
+
+    cx.update(|window, cx| window.blur(cx));
+    redraw(cx);
+    let at = centre(bounds(cx, CELLS[1]));
+    cx.simulate_click(at, Modifiers::control());
+    redraw(cx);
+    assert_eq!(selection_of(cx, &held), Nothing, "Control and a press");
+    assert_eq!(
+        mirrors_current(cx, &held),
+        Some((0, 0)),
+        "Control and a press"
+    );
+    assert!(
+        cx.update(
+            |window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).is_focused(window)
+        ),
+        "the table has the focus"
     );
 }
 
@@ -2043,4 +2226,80 @@ fn right_to_left_a_selected_columns_title_is_bold_at_its_place(cx: &mut TestAppC
         "column 0's section not on list.header(SELECTED)'s fill"
     );
     cx.update(|_, cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+}
+
+/// K267, K271: in a focused table the current, unselected cell is ringed by
+/// `list.item_focus` with `FOCUSED` over the whole cell, inset by its
+/// margin, 2 from the cell's left and right and 1 from its top and bottom
+/// under kde-breeze dark; it moves with the current cell (Control and Tab,
+/// which selects nothing), and there is none before the focus or without
+/// it.
+#[gpui::test]
+fn the_current_cell_is_ringed_while_the_table_has_the_focus(cx: &mut TestAppContext) {
+    use native_theme::WidgetState;
+    const RING: &str = "native-table-current";
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::dark());
+    let part = r.list.item_focus(table_at(WidgetState::FOCUSED));
+    assert_eq!(
+        super::super::list_row::margin_of(&part),
+        [1.0, 2.0, 1.0, 2.0],
+        "kde-breeze's ring 1 inside the top and bottom, 2 inside the sides"
+    );
+    cx.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+    let held: Rc<RefCell<Option<PartedState>>> = Rc::default();
+    let kept = held.clone();
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::dark())),
+        Box::new(move |window, cx| {
+            let parts = TableParts::of(cx, gpui_component::Size::default());
+            let source_parts = parts.clone();
+            let state = window.use_keyed_state("ringed", cx, |window, cx| {
+                let source = PartedThree {
+                    parts: source_parts,
+                    sorted: false,
+                    selected: None,
+                    weights: Rc::default(),
+                };
+                TableMirror::state(source, window, cx).cell_selectable(true)
+            });
+            *kept.borrow_mut() = Some(state.clone());
+            let table = TableMirror::data_table(&state, cx);
+            div()
+                .w(px(400.))
+                .h(px(200.))
+                .child(TablePlace::new(&state, &parts, table, cx))
+                .into_any_element()
+        }),
+    );
+    let state = held.borrow().clone().expect("the table was drawn");
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    redraw(cx);
+    assert!(!shown_selector(cx, RING), "before the focus");
+    cx.update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).focus(window, cx));
+    redraw(cx);
+    let pad = gpui_component::Size::default().table_cell_padding();
+    let ringed = |cx: &mut VisualTestContext, cell: &'static str| {
+        let (ring, cell) = (bounds(cx, RING), bounds(cx, cell));
+        let sides = [
+            f32::from(ring.left() - cell.left() + pad.left),
+            f32::from(cell.right() + pad.right - ring.right()),
+            f32::from(ring.top() - cell.top() + pad.top),
+            f32::from(cell.bottom() + pad.bottom - ring.bottom()),
+        ];
+        assert_eq!(sides, [2.0, 2.0, 1.0, 1.0], "{cell:?}: {ring:?}");
+    };
+    ringed(cx, CELLS[0]);
+    cx.simulate_keystrokes("ctrl-tab");
+    redraw(cx);
+    ringed(cx, CELLS[1]);
+    cx.update(|window, cx| window.blur(cx));
+    redraw(cx);
+    assert!(!shown_selector(cx, RING), "without the focus");
+}
+
+/// Whether an element tagged `selector` was laid out.
+fn shown_selector(cx: &mut VisualTestContext, selector: &'static str) -> bool {
+    cx.debug_bounds(selector).is_some()
 }

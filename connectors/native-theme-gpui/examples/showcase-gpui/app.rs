@@ -2057,6 +2057,8 @@ impl Showcase {
                 selected: None,
                 #[cfg(feature = "widgets")]
                 focus: None,
+                #[cfg(feature = "widgets")]
+                current: Default::default(),
             };
             let list = ListState::new(delegate, window, cx);
             #[cfg(feature = "widgets")]
@@ -2073,6 +2075,8 @@ impl Showcase {
                 selected: Some(BASIC_LIST_SELECTED),
                 #[cfg(feature = "widgets")]
                 focus: None,
+                #[cfg(feature = "widgets")]
+                current: Default::default(),
             };
             let mut state = ListState::new(delegate, window, cx);
             state.set_selected_index(
