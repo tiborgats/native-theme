@@ -933,8 +933,15 @@ pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
         (Some("sizes"), _) => Some("px"),
         (
             Some(
-                "padding" | "margin" | "row_padding" | "header_padding" | "footer_padding"
-                | "title_padding" | "highlight_margin" | "field_inset",
+                "padding"
+                | "margin"
+                | "row_padding"
+                | "header_padding"
+                | "footer_padding"
+                | "footer_button_margin"
+                | "title_padding"
+                | "highlight_margin"
+                | "field_inset",
             ),
             "top" | "right" | "bottom" | "left",
         ) => Some("px"),

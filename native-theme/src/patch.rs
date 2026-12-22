@@ -1521,6 +1521,7 @@ widget_patch! {
             header_padding: Edges => padding,
             footer_padding: Edges => padding,
             header_footer_from_outer_edge: bool => none,
+            footer_button_margin: Edges => padding,
             area_line: Stroke => stroke,
             close_button: bool => none,
         }
@@ -2370,6 +2371,7 @@ impl Rescale {
         self.optional_gap(&mut theme.sidebar.icon_room);
         self.optional_padding(&mut theme.dialog.header_padding);
         self.optional_padding(&mut theme.dialog.footer_padding);
+        self.optional_padding(&mut theme.dialog.footer_button_margin);
         self.optional_padding(&mut theme.group_box.title_padding);
         self.optional_padding(&mut theme.combo_box.row_padding);
         self.optional_gap(&mut theme.dialog.window_margin);

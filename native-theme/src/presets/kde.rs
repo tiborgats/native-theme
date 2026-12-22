@@ -3352,6 +3352,13 @@ const DIALOG_HEADER_PADDING: Edges = Edges::new(8.0, 8.0, 9.0, 8.0);
 // (Dialog.qml at kirigami v6.33.0)
 const DIALOG_FOOTER_PADDING: f32 = 8.0;
 
+/// A dialog footer button's frame inside the box the footer lays it in, on every side.
+// `dialog.footer_button_margin`: kde-more.md K261 (measured 2026-12-22 at 7 to 14 pt, scales 1,
+// 1.25 and 2): the footer's buttons are the push button's own box, its frame 1 inside on every
+// side (K180), the footer's padding 8 and the gap 6 counted from the boxes (K255's image: Cancel's
+// box x 404 to 487 and rows 318 to 351, its line at x 405 and 486 and rows 319 and 350)
+const DIALOG_FOOTER_BUTTON_MARGIN: f32 = 1.0;
+
 /// A dialog's least distance from the window's edge: `largeSpacing` 8.
 // `dialog.window_margin`: kde-more.md K136, K189: `absoluteMaximumWidth` and
 // `absoluteMaximumHeight`, the window's width and height less `Platform.Units.largeSpacing * 2`
@@ -10406,6 +10413,7 @@ fn dialog(
     // footer's paddings count from the outer edge, the 1 px line inside them (a header 51 high
     // with its close button, the button 8 below the outer top and 8 in from the outer right edge)
     dialog.header_footer_from_outer_edge = Some(true);
+    dialog.footer_button_margin = Some(Edges::all(DIALOG_FOOTER_BUTTON_MARGIN));
     dialog.area_line = Some(Stroke::uniform(DIALOG_AREA_LINE_WIDTH, c.popover_border));
     // kde-more.md K136: a flat tool button, `window-close-symbolic`, at the title's right, shown
     // by default (DialogHeaderTopContent.qml at kirigami v6.33.0)

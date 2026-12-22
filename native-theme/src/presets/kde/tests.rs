@@ -6274,6 +6274,62 @@ fn a_dialog_s_header_and_footer_count_from_the_panel_s_outer_edge() -> TestResul
     Ok(())
 }
 
+/// kde-more.md K261 (measured 2026-12-22 at scales 1, 1.25 and 2): a dialog's footer is its
+/// buttons' box and its padding of 8, the box the push button's with an icon (K180, K67), its
+/// frame 1 inside on every side: the boxes 32, 32, 34, 34, 36, 38, 38, 42, 42 and the footers 48,
+/// 48, 50, 50, 52, 54, 54, 58, 58 at 7, 8, 9, 10, 10.5, 11, 12, 13.5 and 14 pt; the frames 9 from
+/// the outer bottom and right edges and 8 apart.
+#[test]
+fn a_dialog_s_footer_is_its_buttons_boxes_and_its_padding() -> TestResult {
+    let readings = [
+        (7.0, 32.0, 48.0),
+        (8.0, 32.0, 48.0),
+        (9.0, 34.0, 50.0),
+        (10.0, 34.0, 50.0),
+        (10.5, 36.0, 52.0),
+        (11.0, 38.0, 54.0),
+        (12.0, 38.0, 54.0),
+        (13.5, 42.0, 58.0),
+        (14.0, 42.0, 58.0),
+    ];
+    let rest = ButtonQuery::new(WidgetState::NONE);
+    for (points, measured_box, measured_footer) in readings {
+        let theme = ui_at_points(points);
+        let dialog = &theme.dialog;
+        let padding = dialog.footer_padding.ok_or("no footer padding")?;
+        let margin = dialog
+            .footer_button_margin
+            .ok_or("no footer button margin")?;
+        assert_eq!(dialog.button_icons, Some(true));
+        let button = &theme.button;
+        let body = button.body(rest);
+        let stroke = uniform_width(&body.stroke).ok_or("the button's stroke is not uniform")?;
+        let content =
+            label_box(button, button.label(rest).line_height, 1.0).max(button.icon(rest).size);
+        let frame = content + body.padding.top + body.padding.bottom + 2.0 * stroke;
+        let boxed = margin.top + frame + margin.bottom;
+        assert_eq!(boxed, measured_box, "{points} pt: the button's box");
+        assert_eq!(
+            padding.top + boxed + padding.bottom,
+            measured_footer,
+            "{points} pt: the footer"
+        );
+        assert_eq!(
+            padding.bottom + margin.bottom,
+            9.0,
+            "{points} pt: the frame from the bottom"
+        );
+        assert_eq!(
+            padding.right + margin.right,
+            9.0,
+            "{points} pt: the frame from the right"
+        );
+        let apart = margin.right + dialog.button_gap + margin.left;
+        assert_eq!(apart, 8.0, "{points} pt: the frames apart");
+    }
+    Ok(())
+}
+
 /// The open list of a combo box is the menu's panel without padding, its rows 30 with the text 3
 /// from the side and 6 above and below, at most 10 (kde-more.md K131, K132).
 #[test]
