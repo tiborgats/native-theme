@@ -415,8 +415,10 @@ fn an_egui_button_in_a_tool_margin_matches_a_tool_button() -> TestResult {
 /// (egui's top panel in the toolbar's frame round a `Role::Toolbar` row, as the showcase's) the
 /// button and 12, 42 at 10 pt; beside the icon button, 34, the row the taller of the two, each
 /// button centred in it, the odd point below: at 10 pt 30 high 2 below the row's top and 2 above
-/// its bottom, before the icon button and after it, at 9 pt 2 and 3, at 11 pt 0 and 1, and the
-/// icon button at 13.5 pt 1 and 2.
+/// its bottom, before the icon button and after it, at 9 pt 2 and 3, at 10.5 pt 1 and 1, at
+/// 11 pt 0 and 1, and the icon button at 13.5 pt 1 and 2; the same at scales 1 and 2, the top
+/// the row's and floor(spare / 2) in whole points, as Qt's integer centring (the half point at
+/// scale 2 below, never above). Hack's 28 is not tested: the tests have no Hack.
 #[test]
 fn a_text_only_tool_button_is_its_own_height_centred_in_its_row() -> TestResult {
     use native_theme_egui::{PanelSide, Surface};
@@ -425,7 +427,7 @@ fn a_text_only_tool_button_is_its_own_height_centred_in_its_row() -> TestResult 
     let text = |words: &'static str| Button::new(words).kind(ButtonKind::Tool);
     let pictured_high = 34.0;
     let mut wrong = Vec::new();
-    for (points, high) in [
+    for (points, high, ppp) in [
         (9.0, 29.0),
         (10.0, 30.0),
         (10.5, 32.0),
@@ -433,9 +435,13 @@ fn a_text_only_tool_button_is_its_own_height_centred_in_its_row() -> TestResult 
         (12.0, 34.0),
         (13.5, 37.0),
         (14.0, 38.0),
-    ] {
+    ]
+    .into_iter()
+    .flat_map(|(points, high)| [1.0, 2.0].map(|ppp| (points, high, ppp)))
+    {
         let theme = rows::breeze(points);
         let ctx = installed(&theme);
+        ctx.set_pixels_per_point(ppp);
         let lay = |with_icon: bool| {
             let mut got = (egui::Rect::NOTHING, Vec::new(), egui::Rect::NOTHING);
             for _ in 0..3 {
@@ -460,8 +466,10 @@ fn a_text_only_tool_button_is_its_own_height_centred_in_its_row() -> TestResult 
             }
             got
         };
-        let case = format!("{points} pt");
-        // each button's frame 1 inside its box (K149, K266)
+        let case = format!("{points} pt at {ppp}");
+        // each button's frame 1 inside its box (K149, K266), its top whole points below the
+        // row's, so at scale 2 not on the half egui's `Align::Center` takes
+        // (design-device-pixel-rules §2)
         let centred = |wrong: &mut Vec<String>, frame: egui::Rect, row: egui::Rect, high: f32| {
             let above = ((row.height() - high) / 2.0).floor();
             let (top, bottom) = (
