@@ -1321,7 +1321,8 @@ k251_replay_ran() {
 run_check "K251 replay ran (native-theme, Linux features)" \
     k251_replay_ran -p native-theme --features "$NT_FEATURES"
 # The iced connector's figures in Noto Sans (K251's widths, K257's and
-# K258's natural widths and spaces, K259's rows, K260's forms) are checked
+# K258's natural widths and spaces, K259's rows, K260's forms, K263's ends
+# of a label) are checked
 # only where the face iced's font system draws Noto Sans in is static Noto
 # Sans Regular (drop_down::tests::not_static_noto_sans), and otherwise pass
 # with a line "skipped: ... not static Noto Sans Regular" in their captured
@@ -1336,6 +1337,7 @@ iced_noto_figures_ran() {
         widgets::drop_down::tests::k250s_texts_are_as_wide_as_qt_measures_them \
         widgets::drop_down::bounding::tests::the_shaping_language_chooses_k260s_form \
         widgets::drop_down::bounding::tests::a_text_is_shaped_in_qts_language \
+        widgets::drop_down::bounding::tests::a_labels_end_is_read_as_qt_reads_it \
         widgets::button::tests::a_text_tool_button_is_k258s_width_from_7_to_14_pt \
         widgets::button::tests::a_text_tool_buttons_space_is_k258s_whatever_its_text \
         widgets::tab_bar::tests::a_tabs_label_is_qts_natural_width_from_7_to_14_pt \
@@ -1346,7 +1348,7 @@ iced_noto_figures_ran() {
     if printf "%s\n" "$output" | grep "not static Noto Sans Regular"; then
         return 1
     fi
-    if ! printf "%s\n" "$output" | grep -q "test result: ok. 10 passed"; then
+    if ! printf "%s\n" "$output" | grep -q "test result: ok. 11 passed"; then
         printf "%s\n" "$output"
         return 1
     fi
