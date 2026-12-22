@@ -15136,8 +15136,26 @@ fn painted_edge(cx: &mut VisualTestContext, selector: &'static str) -> Option<gp
 /// order, since `scene_quads` is not in paint order on GPUI Fast. A box with
 /// a border is one quad here, whatever pieces the core recorded it as
 /// (`scene_read::rebuild_quads`).
+#[cfg(not(feature = "widgets"))]
 fn painted_edges(cx: &mut VisualTestContext, selector: &'static str) -> Vec<gpui::Hsla> {
     let bounds = bounds_of(cx, selector);
+    edges_over(cx, bounds)
+}
+
+/// The Basic drop-down's field under `r`: its box, `basic-select`, less
+/// `combo_box.field(NONE).margin` (kde-more.md K250, K254).
+fn drop_down_field(cx: &mut VisualTestContext, r: &native_theme::ResolvedTheme) -> Bounds<Pixels> {
+    let b = bounds_of(cx, "basic-select");
+    let m = r.combo_box.field(native_theme::WidgetState::NONE).margin;
+    Bounds::from_corners(
+        point(b.left() + px(m.left), b.top() + px(m.top)),
+        point(b.right() - px(m.right), b.bottom() - px(m.bottom)),
+    )
+}
+
+/// The border colours of the boxes painted exactly over `bounds`, in their
+/// draw order.
+fn edges_over(cx: &mut VisualTestContext, bounds: Bounds<Pixels>) -> Vec<gpui::Hsla> {
     cx.update(|window, _cx| {
         let bounds = bounds.scale(window.scale_factor());
         let mut quads: Vec<gpui::Quad> = scene_quads(window)
@@ -15325,11 +15343,10 @@ fn a_hovered_drop_down_takes_the_hover_border(cx: &mut TestAppContext) {
                 "kde-breeze light already edges its hovered drop-down in colors.window.foreground, so the patched case would pass on the unpatched theme"
             );
         }
-        let field = "basic-select";
         hover(&mut cx, point(px(4.), px(4.)));
         draw(&mut cx);
         let over_the_trigger = |cx: &mut VisualTestContext| {
-            let bounds = bounds_of(cx, field);
+            let bounds = drop_down_field(cx, &r);
             cx.update(|window, _cx| {
                 let bounds = bounds.scale(window.scale_factor());
                 scene_quads(window)
@@ -15347,11 +15364,11 @@ fn a_hovered_drop_down_takes_the_hover_border(cx: &mut TestAppContext) {
             0,
             "{preset}: a drop-down at rest is edged in combo_box.field(HOVER).stroke.color"
         );
-        let at = bounds_of(&mut cx, field).center();
-        hover(&mut cx, at);
+        let field = drop_down_field(&mut cx, &r);
+        hover(&mut cx, field.center());
         draw(&mut cx);
         assert_eq!(
-            painted_edges(&mut cx, field).last(),
+            edges_over(&mut cx, field).last(),
             Some(&hovered),
             "{preset}: a hovered drop-down is not edged in combo_box.field(HOVER).stroke.color"
         );
@@ -17461,18 +17478,17 @@ fn a_hovered_drop_down_stroked_as_none_draws_no_edge(cx: &mut TestAppContext) {
         rest.is_some_and(|edge| !edge.is_transparent()),
         "kde-breeze light no longer edges its drop-down: {rest:?}"
     );
-    let field = "basic-select";
     hover(&mut cx, point(px(4.), px(4.)));
     draw(&mut cx);
-    let at_rest = painted_edges(&mut cx, field);
+    let field = drop_down_field(&mut cx, &r);
+    let at_rest = edges_over(&mut cx, field);
     assert!(
         rest.is_some_and(|rest| at_rest.contains(&rest)),
         "a drop-down at rest is not edged in combo_box.field(NONE).stroke.color: {at_rest:?}"
     );
-    let at = bounds_of(&mut cx, field).center();
-    hover(&mut cx, at);
+    hover(&mut cx, field.center());
     draw(&mut cx);
-    let hovered = painted_edges(&mut cx, field);
+    let hovered = edges_over(&mut cx, field);
     assert!(
         hovered.is_empty(),
         "a hovered drop-down whose HOVER rule states no stroke is edged: {hovered:?}"

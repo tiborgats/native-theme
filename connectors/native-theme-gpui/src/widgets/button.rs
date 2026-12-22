@@ -316,8 +316,27 @@ fn icon_at(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> native_theme
 /// [`Unmapped`](crate::Unmapped), naming the side, where the theme states a
 /// side that is not a finite length of 0 or more.
 fn tool_margin(r: &ResolvedTheme) -> Mapped<[f32; 4]> {
+    margin_of(
+        &r.toolbar.button(WidgetState::NONE),
+        [
+            "toolbar.button(NONE).margin.top",
+            "toolbar.button(NONE).margin.right",
+            "toolbar.button(NONE).margin.bottom",
+            "toolbar.button(NONE).margin.left",
+        ],
+    )
+}
+
+/// `part`'s margin, top, right, bottom, left, 0 on a side the theme leaves
+/// unstated.
+///
+/// # Errors
+///
+/// [`Unmapped`](crate::Unmapped), naming the side by `homes`, where the
+/// theme states a side that is not a finite length of 0 or more.
+pub(super) fn margin_of(part: &PartStyle, homes: [&'static str; 4]) -> Mapped<[f32; 4]> {
     use native_theme::PartStated;
-    let part = r.toolbar.button(WidgetState::NONE);
+    let [top, right, bottom, left] = homes;
     let m = &part.margin;
     let side = |bit: PartStated, v: f32, home: &'static str| {
         if !part.stated.contains(bit) {
@@ -330,26 +349,10 @@ fn tool_margin(r: &ResolvedTheme) -> Mapped<[f32; 4]> {
         }
     };
     Ok([
-        side(
-            PartStated::MARGIN_TOP,
-            m.top,
-            "toolbar.button(NONE).margin.top",
-        )?,
-        side(
-            PartStated::MARGIN_RIGHT,
-            m.right,
-            "toolbar.button(NONE).margin.right",
-        )?,
-        side(
-            PartStated::MARGIN_BOTTOM,
-            m.bottom,
-            "toolbar.button(NONE).margin.bottom",
-        )?,
-        side(
-            PartStated::MARGIN_LEFT,
-            m.left,
-            "toolbar.button(NONE).margin.left",
-        )?,
+        side(PartStated::MARGIN_TOP, m.top, top)?,
+        side(PartStated::MARGIN_RIGHT, m.right, right)?,
+        side(PartStated::MARGIN_BOTTOM, m.bottom, bottom)?,
+        side(PartStated::MARGIN_LEFT, m.left, left)?,
     ])
 }
 

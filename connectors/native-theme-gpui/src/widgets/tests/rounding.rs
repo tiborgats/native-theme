@@ -727,8 +727,9 @@ pub(super) mod baselines {
     /// max(text line + 2, 20) + 12 high (K254: 32, 32, 32, 32, 34, 35, 36,
     /// 39, 40 at 7, 8, 9, 10, 10.5, 11, 12, 13.5 and 14 pt): an editable
     /// one's frame the whole widget, a plain one's 2 less, at least 30
-    /// (kde.md U80). At a fractional scale gpui puts the height on a whole
-    /// device pixel.
+    /// (kde.md U80), 1 inside the widget (`combo_box.field`'s margin, K250),
+    /// so a plain one's box is the widget too. At a fractional scale gpui
+    /// puts the height on a whole device pixel.
     #[gpui::test]
     fn the_fields_are_as_high_as_breezes(base: &mut TestAppContext) {
         fn height(h: f32) -> (f32, [(&'static str, Content); 4]) {
@@ -827,7 +828,14 @@ pub(super) mod baselines {
                     ));
                 }
             }
-            let high = widget - 2.0;
+            // The drop-down's box; kit's select is the frame alone.
+            let high = |name: &str| {
+                if name == "drop-down" {
+                    widget
+                } else {
+                    widget - 2.0
+                }
+            };
             let colour = crate::to_hsla(r.combo_box.label(WidgetState::NONE).color);
             let combos: [(&str, Content); 2] = [
                 ("drop-down", |window, cx| {
@@ -858,6 +866,7 @@ pub(super) mod baselines {
                 }),
             ];
             for (name, field) in combos {
+                let high = high(name);
                 for (scale, (drawn, _)) in SCALES.into_iter().zip(drawn(base, &r, colour, field)) {
                     if (drawn - high).abs() * scale > 0.51 {
                         off.push(format!(

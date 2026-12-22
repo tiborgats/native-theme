@@ -1503,7 +1503,9 @@ pub(super) fn match_ranges(text: &str, query: &str) -> Vec<std::ops::Range<usize
 ///
 /// * **Trigger:** `combo_box.field` at its state (DISABLED, OPEN, FOCUSED or
 ///   FOCUS_VISIBLE) through an answering [`PartFrame`], padded by its
-///   padding inside its line; the chosen title in `combo_box.label`'s font
+///   padding inside its line, `combo_box.field(NONE).margin` inside the
+///   box, which takes the pointer there and from whose field the list hangs
+///   (K250, K254); the chosen title in `combo_box.label`'s font
 ///   and colour, under the pointer `combo_box.label(HOVER)`'s, or the
 ///   placeholder in `input.placeholder`'s; the arrow `marks.arrow` at
 ///   `combo_box.chevron`'s size and stroke in its colour, under the pointer
@@ -1667,12 +1669,34 @@ fn inside(part: &PartStyle, home: &'static str) -> [f32; 4] {
     super::button::bands_inside(part, home).map(Option::unwrap_or_default)
 }
 
+/// The room round a drop-down's field inside its box, top, right, bottom,
+/// left: `combo_box.field(NONE).margin`, 0 on a side unstated, as Breeze
+/// draws a plain `QComboBox`'s frame 1 inside its widget (kde-more.md K250,
+/// K254). The box takes the pointer there.
+///
+/// # Errors
+///
+/// [`Unmapped`](crate::Unmapped), naming the side, where the theme states a
+/// side that is not a finite length of 0 or more.
+fn field_margin(r: &ResolvedTheme) -> crate::Mapped<[f32; 4]> {
+    super::button::margin_of(
+        &r.combo_box.field(WidgetState::NONE),
+        [
+            "combo_box.field(NONE).margin.top",
+            "combo_box.field(NONE).margin.right",
+            "combo_box.field(NONE).margin.bottom",
+            "combo_box.field(NONE).margin.left",
+        ],
+    )
+}
+
 /// What a drop-down sized to its rows takes besides its widest title, and
 /// the font it is measured in, where the theme states
 /// `combo_box.text_end_room` (kde-more.md K250).
 struct RowsRoom {
     font: LabelFont,
-    /// Its field's line and padding on the leading side and that room.
+    /// Its field's line and padding on the leading side and that room, and
+    /// a plain one's field margin ([`field_margin`]) at both sides.
     around: f32,
     /// The family gpui is asked to draw the text in, its weight and slant:
     /// the system's face of them measures a text as Qt does (K251).
@@ -1712,6 +1736,13 @@ impl RowsRoom {
         // The leading side: the left, the right right to left.
         let leading = |[_, right, _, left]: [f32; 4]| if rtl { right } else { left };
         let padding = leading(crate::padding_of(&field).map(Option::unwrap_or_default));
+        // A plain one's box is its field and the field's margin round it.
+        let margin = if editable {
+            f32::default()
+        } else {
+            let [_, right, _, left] = field_margin(r).ok()?;
+            right + left
+        };
         Some(Self {
             #[cfg(all(
                 feature = "system-fonts",
@@ -1723,7 +1754,7 @@ impl RowsRoom {
                 text.style,
             ),
             font,
-            around: padding + leading(inside(&field, home)) + room,
+            around: padding + leading(inside(&field, home)) + room + margin,
         })
     }
 
@@ -1873,8 +1904,16 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
             window,
             cx,
         );
+        // The list hangs from the field, inside the box's margin.
+        let field = match theme.map(field_margin) {
+            Some(Ok([top, right, bottom, left])) => Bounds::from_corners(
+                gpui::point(bounds.left() + px(left), bounds.top() + px(top)),
+                gpui::point(bounds.right() - px(right), bounds.bottom() - px(bottom)),
+            ),
+            _ => bounds,
+        };
         let panel =
-            share.map(|share| panel(&state, &id, theme, search_placeholder, (bounds, share), cx));
+            share.map(|share| panel(&state, &id, theme, search_placeholder, (field, share), cx));
         let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
         let room = theme.and_then(|r| RowsRoom::of(r, false, rtl));
         let width =
@@ -2729,7 +2768,7 @@ fn themed(
     } else {
         PartFrame::answering((id.clone(), "field"), &look.field, "combo_box.field")
     };
-    let Ok(frame) = frame else {
+    let (Ok(frame), Ok(margin)) = (frame, field_margin(r)) else {
         return Err((trigger, label));
     };
     let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
@@ -2833,9 +2872,17 @@ fn themed(
         Some(ring) => ring.draw(row, window),
         None => row,
     };
+    let [margin_top, margin_right, margin_bottom, margin_left] = margin;
     Ok(trigger
         .flex()
-        .when_some(resting.min_size[0], |t, w| t.min_w(px(w)))
+        .pt(px(margin_top))
+        .pr(px(margin_right))
+        .pb(px(margin_bottom))
+        .pl(px(margin_left))
+        .when_some(least, |t, h| t.min_h(px(h + margin_top + margin_bottom)))
+        .when_some(resting.min_size[0], |t, w| {
+            t.min_w(px(w + margin_left + margin_right))
+        })
         .when(disabled, |t| {
             t.when_some(look.disabled_opacity, |t, o| t.opacity(o))
         })

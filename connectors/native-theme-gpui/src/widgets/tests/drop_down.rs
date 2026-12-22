@@ -235,6 +235,16 @@ fn fill_of(part: &native_theme::PartStyle) -> Hsla {
     crate::fill(part, "fill").expect("a stated fill")
 }
 
+/// The field of a drop-down whose box is `b` under `r`: the box less
+/// `combo_box.field(NONE).margin` (K250, K254).
+fn field_in(b: Bounds<Pixels>, r: &native_theme::ResolvedTheme) -> Bounds<Pixels> {
+    let m = r.combo_box.field(WidgetState::NONE).margin;
+    Bounds::from_corners(
+        point(b.left() + px(m.left), b.top() + px(m.top)),
+        point(b.right() - px(m.right), b.bottom() - px(m.bottom)),
+    )
+}
+
 fn line_of(part: &native_theme::PartStyle) -> Hsla {
     crate::stroke_color_of(part).expect("a stated line")
 }
@@ -280,7 +290,7 @@ fn check_trigger(cx: &mut TestAppContext, ctx: &ThemeContext) {
             cx.simulate_mouse_move(point(px(600.), px(600.)), None, Modifiers::default());
             settle(cx);
         }
-        let trigger = bounds(cx, "dd");
+        let trigger = field_in(bounds(cx, "dd"), &r);
         let quad = framed(cx, trigger).expect("the field is painted with its line");
         let want = field(state);
         assert!(
@@ -344,7 +354,7 @@ fn the_open_list_is_the_list_part(cx: &mut TestAppContext) {
     let (v, _) = drop_window(cx, Setup::kde());
     settle(v);
     open(v);
-    let trigger = bounds(v, "dd");
+    let trigger = field_in(bounds(v, "dd"), &r);
     let panel = bounds(v, "native-drop-down-panel");
     let list = r.combo_box.list(WidgetState::NONE);
     let quad = framed(v, panel).expect("the panel is painted with its line");
@@ -413,9 +423,47 @@ fn the_list_opens_above_at_the_lower_edge(cx: &mut TestAppContext) {
     );
     settle(cx);
     open(cx);
-    let trigger = bounds(cx, "dd");
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let trigger = field_in(bounds(cx, "dd"), &r);
     let panel = bounds(cx, "native-drop-down-panel");
     assert_eq!(panel.origin.y + panel.size.height, trigger.origin.y);
+}
+
+/// kde-breeze's drop-down box is K254's widget, its field 1 inside it
+/// (`combo_box.field`'s margin, K250): the box the field's least height and
+/// 2 high, 2 wider than the field, the field's frame drawn 1 inside it and
+/// nothing over the margin; a press in the margin opens the list, which
+/// hangs from the field: from the box's left edge to its right one (the
+/// list's side margins of -1), from the field's foot, the box's last row.
+#[gpui::test]
+fn a_drop_downs_box_is_k254s_widget_its_field_1_inside(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let field = r.combo_box.field(WidgetState::NONE);
+    assert_eq!(field.margin, native_theme::Edges::all(1.0), "K250");
+    let least = field.min_size[1].expect("a least height");
+    let (cx, _) = drop_window(cx, Setup::kde());
+    settle(cx);
+    let at = bounds(cx, "dd");
+    assert_eq!(f32::from(at.size.height), least + 2.0, "the box");
+    let inner = field_in(at, &r);
+    assert_eq!(inner.size.height, at.size.height - px(2.0));
+    assert!(framed(cx, inner).is_some(), "the frame 1 inside the box");
+    assert!(filled(cx, at).is_none(), "nothing over the margin");
+    cx.simulate_click(
+        point(at.left() + px(0.5), at.center().y),
+        Modifiers::default(),
+    );
+    settle(cx);
+    assert!(
+        cx.debug_bounds("native-drop-down-panel").is_some(),
+        "a press in the margin opens"
+    );
+    let panel = bounds(cx, "native-drop-down-panel");
+    assert_eq!(
+        (panel.left(), panel.right(), panel.top()),
+        (at.left(), at.right(), at.bottom() - px(1.0)),
+        "the list from the field"
+    );
 }
 
 /// K185, closed: Down, Up, Alt+Up, End, Home and a letter choose without
@@ -1237,7 +1285,8 @@ fn a_list_above_keeps_its_height_under_a_search(cx: &mut TestAppContext) {
     );
     settle(cx);
     open(cx);
-    let trigger = bounds(cx, "dd");
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let trigger = field_in(bounds(cx, "dd"), &r);
     let before = bounds(cx, "native-drop-down-panel");
     assert_eq!(before.bottom(), trigger.top(), "above");
     cx.simulate_input("nord");
@@ -1757,11 +1806,17 @@ fn a_drop_down_counts_its_placeholder_and_without_rows_seven_xs(cx: &mut TestApp
     ] {
         let lead = crate::padding_of(&field)[3].unwrap_or_default();
         let band = crate::widgets::button::bands_inside(&field, field_home)[3].unwrap_or_default();
-        let want = lead + band + text + 30.;
+        // A plain one's box is its field and the field's margin (K250).
+        let margin = if field_home == "combo_box.field" {
+            field.margin.left + field.margin.right
+        } else {
+            0.
+        };
+        let want = lead + band + text + 30. + margin;
         let drawn = f32::from(bounds(cx, id).size.width);
         assert!(
             (drawn - want).abs() < 0.01,
-            "{id}: {drawn} wide, {want} by its text ({lead} + {band} + {text} + 30)"
+            "{id}: {drawn} wide, {want} by its text ({lead} + {band} + {text} + 30 + {margin})"
         );
     }
 }
@@ -1837,11 +1892,17 @@ fn a_drop_down_sizes_itself_to_its_rows(cx: &mut TestAppContext) {
         let text = qt_widest(&font, &NAMES, scale)
             .unwrap_or_else(|| f32::from(bounds(cx, titles).size.width));
         assert!(text > 0., "{id}: the rows' text is measured");
-        let want = lead + band + text + 30.;
+        // A plain one's box is its field and the field's margin (K250).
+        let margin = if field_home == "combo_box.field" {
+            field.margin.left + field.margin.right
+        } else {
+            0.
+        };
+        let want = lead + band + text + 30. + margin;
         let drawn = f32::from(bounds(cx, id).size.width);
         assert!(
             (drawn - want).abs() < 0.01,
-            "{id}: {drawn} wide, {want} by its rows ({lead} + {band} + {text} + 30)"
+            "{id}: {drawn} wide, {want} by its rows ({lead} + {band} + {text} + 30 + {margin})"
         );
     }
 }
@@ -1945,7 +2006,7 @@ fn right_to_left_the_arrow_is_at_the_left_edge(cx: &mut TestAppContext) {
     {
         let (v, _) = drop_window(cx, Setup::kde());
         settle(v);
-        let trigger = bounds(v, "dd");
+        let trigger = field_in(bounds(v, "dd"), &r);
         let arrow = bounds(v, "dd-arrow");
         let band = crate::widgets::button::bands_inside(
             &r.combo_box.field(WidgetState::NONE),

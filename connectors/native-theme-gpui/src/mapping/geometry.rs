@@ -657,7 +657,10 @@ builders! {
     /// scale of 1 or less the stated height replaces upstream's own `h_8` for
     /// `Size::Medium` (`input_size`, `sizing.rs:256-257`, `:281-284`), which
     /// the trigger sets before the refinement (`select.rs:574` → `:576`,
-    /// `combobox.rs:1042` → `:1044`); at least `min_size[0]` wide.
+    /// `combobox.rs:1042` → `:1044`); at least `min_size[0]` wide. Its
+    /// `margin`, the room round the frame (kde-more.md K250), is the
+    /// caller's to lay: a margin in the refinement is put on whole device
+    /// pixels side by side, the box short of Breeze's at 1.25 and 1.5.
     ///
     /// The stated padding sides reach the trigger: upstream pads it
     /// (`input_size`, `select.rs:574`, `combobox.rs:1042`) before the
