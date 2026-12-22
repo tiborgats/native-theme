@@ -88,6 +88,19 @@ pub(crate) fn svg_of(
     stroke: Option<f32>,
     turn: Turn,
 ) -> Result<String, Unwritten> {
+    svg_along(shape, size, stroke, turn, 1.0)
+}
+
+/// [`svg_of`] with each line drawn over `share` of its length from its
+/// first point, one dash with the line's ends; a share of 1 the whole
+/// line, undashed. A box is whole at every share.
+fn svg_along(
+    shape: &MarkShape,
+    size: f32,
+    stroke: Option<f32>,
+    turn: Turn,
+    share: f32,
+) -> Result<String, Unwritten> {
     if !length(size) {
         return Err(Unwritten::Values);
     }
@@ -111,6 +124,16 @@ pub(crate) fn svg_of(
                 if points.len() < 2 {
                     continue;
                 }
+                let mut dash = String::new();
+                if share < 1.0 {
+                    let long: f32 = points
+                        .iter()
+                        .zip(points.iter().skip(1))
+                        .map(|([ax, ay], [bx, by])| (bx - ax).hypot(by - ay) * size)
+                        .sum();
+                    let drawn = long * share.max(0.0);
+                    let _ = write!(dash, " stroke-dasharray=\"{drawn},{long}\"");
+                }
                 let mut list = String::new();
                 for [x, y] in points {
                     let _ = write!(list, "{},{} ", x * size, y * size);
@@ -118,7 +141,7 @@ pub(crate) fn svg_of(
                 let _ = write!(
                     out,
                     "<polyline fill=\"none\" stroke=\"#000\" stroke-width=\"{width}\" \
-                     stroke-linecap=\"{cap}\" stroke-linejoin=\"miter\" points=\"{}\"/>",
+                     stroke-linecap=\"{cap}\" stroke-linejoin=\"miter\"{dash} points=\"{}\"/>",
                     list.trim_end()
                 );
             }
@@ -150,11 +173,15 @@ pub(crate) fn svg_of(
     Ok(out)
 }
 
-/// A mark written once: its handle and its size in logical pixels.
+/// A mark written once: its handle, its size in logical pixels and what it
+/// was written from.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Written {
     pub(crate) handle: svg::Handle,
     pub(crate) size: f32,
+    shape: MarkShape,
+    stroke: Option<f32>,
+    turn: Turn,
 }
 
 impl Written {
@@ -184,7 +211,32 @@ impl Written {
         Ok(Self {
             handle: svg::Handle::from_memory(svg.into_bytes()),
             size,
+            shape: shape.clone(),
+            stroke,
+            turn,
         })
+    }
+
+    /// The mark as it stands `progress` of the way to being drawn, as Qt
+    /// draws Breeze's check mark (K178): its lines along
+    /// `min(1, progress · w)` of their length, `w` their width in logical
+    /// pixels, as a dash pattern counts in widths of the pen (`qpen.cpp`);
+    /// boxes whole.
+    pub(crate) fn drawn_along(&self, progress: f32) -> Self {
+        let whole = self.clone();
+        let Some(share) = self.stroke.map(|width| progress * width) else {
+            return whole;
+        };
+        if share >= 1.0 {
+            return whole;
+        }
+        match svg_along(&self.shape, self.size, self.stroke, self.turn, share) {
+            Ok(svg) => Self {
+                handle: svg::Handle::from_memory(svg.into_bytes()),
+                ..whole
+            },
+            Err(_) => whole,
+        }
     }
 
     /// The mark drawn centred on `centre` in `color` at `opacity` (the

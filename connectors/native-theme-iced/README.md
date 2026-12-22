@@ -1106,9 +1106,7 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   the `radio` helper keep iced's own look for those). iced has no mark for a
   mixed box: where the theme states no `marks.mixed` (all but
   `kde-breeze`), a mixed `widgets::Checkbox` draws its box alone, in the
-  mixed state's fill and line. The check mark of a `widgets::Checkbox`
-  stands whole from the first frame of the change, where Breeze draws it
-  along while it fades in. iced's button tells its content no status,
+  mixed state's fill and line. iced's button tells its content no status,
   so `expander_arrow` takes the hovered state from the application.
   `iced_aw` 0.14.1's `NumberInput` has a public `ignore_buttons` setter
   but keeps the field private, so `number_arrows` paints its arrows at the

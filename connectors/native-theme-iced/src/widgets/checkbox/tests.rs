@@ -1384,6 +1384,59 @@ fn a_running_check_goes_on_to_mixed() -> TestResult {
     Ok(())
 }
 
+/// K178: from unchecked the check mark is drawn along its line while it
+/// fades in: none in the first frame; 30 ms on (c 0.3, 0.6 of the line at
+/// Breeze's pen of 2) the left arm stands off the fill and the right end
+/// does not; 50 ms on the whole line at half; whole at 100 ms. From
+/// partially checked it is whole at once.
+#[test]
+fn the_check_mark_is_drawn_along_while_it_fades_in() -> TestResult {
+    let r = kde();
+    let none = mouse::Cursor::Unavailable;
+    let mut t = Timed::new(checked_box(&r, Checked::Off)?, SIZE)?;
+    let b = indicator(&t.window).ok_or("no indicator")?;
+    let size = r.checkbox.checkmark(WidgetState::CHECKED).size;
+    let centre = b.center();
+    let x0 = (centre.x - size.round() / 2.0).round() as u32;
+    let y0 = (centre.y - size.round() / 2.0).round() as u32;
+    // On the line (4, 8) to (7, 11) to (12.5, 5.5) of 16: the pixels whose
+    // centres lie 2.1 and 10.6 along its 12.0.
+    let left = (x0 + 5, y0 + 9);
+    let end = (x0 + 11, y0 + 6);
+    // Clear of every mark and of the line.
+    let fill = (b.x as u32 + 8, b.y as u32 + 3);
+    let _ = t.at(0, none);
+    t.window.rebuild(checked_box(&r, Checked::On)?);
+    let first = t.at(100, none);
+    assert_eq!(first.px(left), first.px(fill), "a mark in the first frame");
+    assert_eq!(first.px(end), first.px(fill), "a mark in the first frame");
+    let early = t.at(130, none);
+    assert_ne!(early.px(left), early.px(fill), "the left arm at 30 ms");
+    assert_eq!(early.px(end), early.px(fill), "the right end at 30 ms");
+    let half = t.at(150, none);
+    assert_ne!(half.px(end), half.px(fill), "the right end at 50 ms");
+    let mark = to_color(r.checkbox.checkmark(WidgetState::CHECKED).color);
+    assert!(!near(Some(half.px(end)), mark), "whole at 50 ms");
+    let whole = t.at(200, none);
+    assert!(near(Some(whole.px(end)), mark), "the right end at 100 ms");
+    assert!(near(Some(whole.px(left)), mark), "the left arm at 100 ms");
+    assert!(!t.redraw);
+
+    let mut t = Timed::new(checked_box(&r, Checked::Mixed)?, SIZE)?;
+    let _ = t.at(0, none);
+    t.window.rebuild(checked_box(&r, Checked::On)?);
+    let at_once = t.at(100, none);
+    assert!(
+        near(Some(at_once.px(end)), mark),
+        "from mixed, the right end"
+    );
+    assert!(
+        near(Some(at_once.px(left)), mark),
+        "from mixed, the left arm"
+    );
+    Ok(())
+}
+
 /// kde-breeze whose check box, radio button and switch move by `timing`
 /// over 100 ms.
 fn moved_by(timing: native_theme::Timing) -> ResolvedTheme {
