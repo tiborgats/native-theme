@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **native-theme**: kde-breeze's push button states a margin of 1 on every side: its frame is drawn 1 inside the box Qt sizes, at least 84 wide; a dialog's footer padding and button gap reach the buttons' boxes.
 - **native-theme**: kde-breeze's tab padding counts from the inner edge of the selected tab's line, which every tab keeps room for, so a label stands 8 from its tab's sides in every state.
 - **native-theme**: a patch that changes a widget's face (`Theme::with_patch`, `ResolvedTheme::apply_patch`) takes the lengths the preset derived from that face with it: an editable combo box's height and a tab's padding above and below follow the patched label's line, and the tab's padding, a text box's height and a calendar row's height are left unstated where the patch changes their face and states no value of its own (the tab's also where the patched line leaves no room above the label).
-- **native-theme**: under `text-width`, a glyph whose `hmtx` left side bearing is not its `glyf` box's left, a format-2 charmap, a format-4 one ttf-parser reads otherwise than FreeType, and a natural width that ends in white space reaching past its advance give `None`.
+- **native-theme**: under `text-width`, a glyph whose `hmtx` left side bearing, or that of the glyph whose advance it takes, is not its `glyf` box's left, a glyph that takes the advance of a glyph of no contour, a format-2 charmap and a format-4 one ttf-parser reads otherwise than FreeType give `None`.
 
 ## [0.8.2] - 2026-12-13
 
