@@ -803,7 +803,7 @@ fn continuous_radius<'a>(
 /// The properties and fields measured in logical pixels (docs/archive/v0.8.0-spec.md
 /// §§2, 4-5; `PartStyle`, `TextStyle`, `IconStyle` and the widgets' metrics
 /// document each "in logical pixels"), by their last segment.
-const LENGTHS: [&str; 57] = [
+const LENGTHS: [&str; 63] = [
     "arrow_room",
     "step_column",
     "arrow_column",
@@ -861,6 +861,12 @@ const LENGTHS: [&str; 57] = [
     "text_inset",
     "label_end_inset",
     "text_box_height",
+    "line_gap",
+    "line_width",
+    "mid_width",
+    "text_end_room",
+    "edit_arrow_inset",
+    "fill_corners",
 ];
 
 /// The properties and fields shown without a unit: an opacity, a weight or
@@ -869,8 +875,9 @@ const LENGTHS: [&str; 57] = [
 /// (`timings.tooltip_hide_per_char.after_chars`) or of a curve's steps
 /// (`Timing::Steps`), a timing curve's control points
 /// (`Timing::CubicBezier`, in its square of one by one), a share of a
-/// colour's alpha or of its brightest channel.
-const UNITLESS: [&str; 15] = [
+/// colour's alpha or of its brightest channel, a width in advances of the
+/// body font's "x" (`calendar.year_field_chars`).
+const UNITLESS: [&str; 16] = [
     "cubic_bezier",
     "opacity",
     "disabled_opacity",
@@ -886,6 +893,7 @@ const UNITLESS: [&str; 15] = [
     "steps",
     "checked_fill_alpha",
     "dark_text_above",
+    "year_field_chars",
 ];
 
 /// The unit a number at `segments` is shown in, by its property's kind: `ms`
