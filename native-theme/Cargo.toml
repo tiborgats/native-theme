@@ -191,8 +191,8 @@ harness = false
 name = "icon_sources"
 required-features = ["toml"]
 
-# K251's replay: Qt's measured widths against `fonts::qt_bounding_width` in
-# the system's Noto Sans.
+# K251's replays: Qt's measured widths against `fonts::qt_bounding_width` in
+# the system's Noto Sans and the repository's Fira Mono.
 [[test]]
 name = "text_width"
 required-features = ["text-width", "system-fonts"]
