@@ -84,6 +84,11 @@ pub(crate) fn qt_darker_stored(color: [u16; 4], factor: i32) -> [u8; 4] {
     darker_stored(color, factor).map(to_8bit)
 }
 
+/// [`qt_darker_stored`] as Qt holds it, its 16-bit channels.
+pub(crate) fn qt_darker_held(color: [u16; 4], factor: i32) -> [u16; 4] {
+    darker_stored(color, factor)
+}
+
 /// The 16-bit channels `R', G', B', A'` Qt holds for `darker(factor)` of the colour it holds as
 /// `color`.
 fn darker_stored(color: [u16; 4], factor: i32) -> [u16; 4] {

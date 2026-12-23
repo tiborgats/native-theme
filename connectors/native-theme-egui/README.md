@@ -804,6 +804,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   52 on a contrasting ground. Under a translucent line the composite is exact at
   scale 1 and one tone where Breeze draws two at scale 2, about half those
   differences (computed, not measured).
+- **The run-out after a touch drag is egui's:** egui coasts only after a drag
+  on a touch screen, slowing by its own time constant
+  (`spacing.scroll.kinetic.decay_time`, 0 under reduced motion), where Qt
+  Quick's flick slows at a constant rate; the model has no field for it.
 - **Scroll bars:** from right to left a vertical scroll bar stays at the right
   (egui's `ScrollArea` has no side option); its line is drawn on the inner side.
   egui senses the pointer in the handle's strip alone, not in the rest of the

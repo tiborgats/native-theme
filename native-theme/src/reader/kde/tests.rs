@@ -2,6 +2,8 @@ use super::*;
 
 use crate::geometry::Stroke;
 use crate::kde::{create_kde_parser, parse_icon_sizes_from_content, read_kconfig};
+use crate::paint::Paint;
+use crate::query::WidgetState;
 use crate::reader::FaceLineMetrics;
 use crate::roles::StatusKind;
 
@@ -233,7 +235,16 @@ fn malformed() {
     let got = overrides_from_kdeglobals(&parsed(MALFORMED), None, None);
     // `abc,def,ghi`, `252,252`, an empty value and `256,0,0` are no colours; `forceFontDPI`
     // is no kdeglobals setting the reader reads. The title bars are the Window set's, its text
-    // KColorScheme's default where the file's is no colour.
+    // KColorScheme's default where the file's is no colour. Each colour not read is reported.
+    let not_read = |key: &str, value: &str| {
+        DiagnosticEntry::new(
+            "kdeglobals",
+            format!(
+                "[{key} {value:?} is not a colour the reader reads (red, green and blue, each 0 \
+                 to 255, comma-separated); it is not read"
+            ),
+        )
+    };
     let colors = OsColors {
         surfaces: Some(OsSurfaceOverrides {
             window: Some(SurfaceColors::new(rgb(49, 54, 59), None, None, None, None)),
@@ -245,6 +256,12 @@ fn malformed() {
     };
     let want = SystemOverrides {
         theme_name: Some(Arc::from("Malformed")),
+        diagnostics: vec![
+            not_read("Colors:Window] ForegroundNormal", "abc,def,ghi"),
+            not_read("Colors:View] ForegroundNormal", "252,252"),
+            not_read("Colors:Button] BackgroundNormal", ""),
+            not_read("Colors:Button] ForegroundNormal", "256,0,0"),
+        ],
         ..expected(Scheme::Dark, Some(colors))
     };
     assert_eq!(got, want);
@@ -338,6 +355,14 @@ fn every_fixture_gives_its_context_and_snapshot() -> TestResult {
             "{name}"
         );
         assert_eq!(snapshot.overrides.scheme, Some(scheme), "{name}");
+        // Every value of the fixtures reads as written, Breeze's own scheme files' among them;
+        // only the malformed one's do not.
+        assert_eq!(
+            snapshot.overrides.diagnostics.is_empty(),
+            name != "malformed-values.ini",
+            "{name}: {:?}",
+            snapshot.overrides.diagnostics
+        );
         files = files.saturating_add(1);
     }
     assert_eq!(
@@ -437,6 +462,68 @@ fn scalars_as_the_0_7_2_reader_parses_them() {
     assert_eq!(blink("[KDE]\nCursorBlinkRate=0\n"), (None, Some(0)));
     assert_eq!(blink("[KDE]\nCursorBlinkRate=fast\n"), (None, None));
 
+    // DoubleClickInterval (kde-more.md K361, K83; P20): read as written from 0 to 2147483647, as
+    // Qt reads it; no key states nothing; any other value states nothing and is reported: no
+    // whole number (Qt takes it as no key), negative (Qt holds it), past 2147483647 (Qt wraps it).
+    for (content, want) in [
+        ("[KDE]\nDoubleClickInterval=250\n", Some(250)),
+        ("[KDE]\nDoubleClickInterval=900\n", Some(900)),
+        ("[KDE]\nDoubleClickInterval= 400 \n", Some(400)),
+        ("[KDE]\nDoubleClickInterval=+250\n", Some(250)),
+        ("[KDE]\nDoubleClickInterval=0\n", Some(0)),
+        ("[KDE]\nDoubleClickInterval=1\n", Some(1)),
+        ("[KDE]\nDoubleClickInterval=100000\n", Some(100_000)),
+        (
+            "[KDE]\nDoubleClickInterval=2147483647\n",
+            Some(2_147_483_647),
+        ),
+        ("[KDE]\nCursorBlinkRate=1000\n", None),
+    ] {
+        let o = read(content);
+        assert_eq!(o.double_click_ms, want, "{content:?}");
+        assert!(o.diagnostics.is_empty(), "{content:?}");
+    }
+    let (no_number, negative, past) = (
+        "is not a whole number of milliseconds",
+        "is negative, which Qt holds as an interval whose effect was not measured",
+        "is past 2147483647, which Qt wraps into its 32-bit integer",
+    );
+    for (value, why) in [
+        ("slow", no_number),
+        ("250ms", no_number),
+        ("2.5e2", no_number),
+        ("0x10", no_number),
+        ("250.5", no_number),
+        ("", no_number),
+        ("-1", negative),
+        ("-250", negative),
+        ("2147483648", past),
+        ("4294967546", past),
+    ] {
+        let o = read(&format!("[KDE]\nDoubleClickInterval={value}\n"));
+        assert_eq!(o.double_click_ms, None, "{value:?}");
+        assert_eq!(
+            o.diagnostics,
+            [DiagnosticEntry::new(
+                "kdeglobals",
+                format!(
+                    "[KDE] DoubleClickInterval {value:?} {why}; the double-click interval is not read"
+                )
+            )],
+            "{value:?}"
+        );
+    }
+    let interval = |content: &str| {
+        crate::preset::Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(read(content))
+            .resolve(&ThemeContext::light())
+            .timings
+            .double_click_ms
+    };
+    assert_eq!(interval("[KDE]\nDoubleClickInterval=250\n"), Some(250));
+    assert_eq!(interval(BREEZE_LIGHT), Some(400));
+    assert_eq!(interval("[KDE]\nDoubleClickInterval=slow\n"), Some(400));
+
     // AnimationDurationFactor: the value, a non-finite one refused.
     assert_eq!(
         read("[KDE]\nAnimationDurationFactor=0\n").animation_scale,
@@ -458,6 +545,147 @@ fn scalars_as_the_0_7_2_reader_parses_them() {
     );
     // An empty icon theme names none.
     assert_eq!(read("[Icons]\nTheme=\n").icon_theme, None);
+}
+
+/// A value the reader does not read as written is reported, one entry each in `kdeglobals`'s
+/// diagnostics, and dropped as before, of each kind of key: an integer (`CursorBlinkRate`), a
+/// number (`AnimationDurationFactor`, an effect's amount), a colour, a KConfig boolean (read as
+/// KConfig reads it, true), a font and a word of `XftHintStyle`; a value of its kind, an empty
+/// hint style (the vendor default) and a key the reader reads only elsewhere are not reported.
+#[test]
+fn a_value_that_does_not_read_is_reported() {
+    let read = |content: &str| overrides_from_kdeglobals(&parsed(content), None, None);
+    let reported = |content: &str| {
+        read(content)
+            .diagnostics
+            .into_iter()
+            .map(|entry| {
+                assert_eq!(entry.source, "kdeglobals", "{content:?}");
+                entry.message
+            })
+            .collect::<Vec<_>>()
+    };
+    let o = read("[KDE]\nCursorBlinkRate=fast\n");
+    assert_eq!((o.caret_blink_on_ms, o.caret_blink_off_ms), (None, None));
+    assert_eq!(
+        reported("[KDE]\nCursorBlinkRate=fast\n"),
+        [
+            "[KDE] CursorBlinkRate \"fast\" is not a whole number from -2147483648 to \
+             2147483647; it is not read"
+        ]
+    );
+    assert_eq!(
+        reported("[KDE]\nCursorBlinkRate=2147483648\n"),
+        [
+            "[KDE] CursorBlinkRate \"2147483648\" is not a whole number from -2147483648 to \
+             2147483647; it is not read"
+        ]
+    );
+    let o = read("[Colors:View]\nBackgroundNormal=white\nForegroundNormal=35,38,41\n");
+    assert_eq!(
+        o.color_schemes.first().map(|(_, c)| surfaces(c).view),
+        Some(Some(SurfaceColors::new(
+            None,
+            rgb(35, 38, 41),
+            None,
+            None,
+            None
+        )))
+    );
+    assert_eq!(
+        reported("[Colors:View]\nBackgroundNormal=white\nForegroundNormal=35,38,41\n"),
+        [
+            "[Colors:View] BackgroundNormal \"white\" is not a colour the reader reads (red, \
+             green and blue, each 0 to 255, comma-separated); it is not read"
+        ]
+    );
+    let antialiased = |content: &str| read(content).text_rendering.and_then(|r| r.antialiasing);
+    assert_eq!(
+        antialiased("[General]\nXftAntialias=maybe\nXftSubPixel=rgb\n"),
+        Some(Antialiasing::Subpixel)
+    );
+    assert_eq!(
+        reported("[General]\nXftAntialias=maybe\nXftSubPixel=rgb\n"),
+        [
+            "[General] XftAntialias \"maybe\" is none of false, no, off, 0 nor their \
+             counterparts true, yes, on, 1; it is read as true, as KConfig reads every value but \
+             the four false words"
+        ]
+    );
+    // Three fields: `QFont::fromString` refuses three to nine.
+    assert_eq!(read("[General]\nfont=Noto Sans,10,-1\n").ui_font, None);
+    assert_eq!(
+        reported("[General]\nfont=Noto Sans,10,-1\n"),
+        [
+            "[General] font \"Noto Sans,10,-1\" is not a QFont string that states a font; it is \
+             not read"
+        ]
+    );
+    assert_eq!(
+        reported(
+            "[KDE]\nAnimationDurationFactor=inf\n[ColorEffects:Disabled]\nIntensityAmount=a \
+             lot\n[General]\nXftHintStyle=hintsome\n"
+        ),
+        [
+            "[KDE] AnimationDurationFactor \"inf\" is not a finite number; it is not read",
+            "[General] XftHintStyle \"hintsome\" is not one of hintnone, hintslight, \
+             hintmedium, hintfull; it is not read",
+            "[ColorEffects:Disabled] IntensityAmount \"a lot\" is not a finite number; it is \
+             not read",
+        ]
+    );
+    for content in [
+        "[KDE]\nCursorBlinkRate= 1000 \nAnimationDurationFactor=0.5\n",
+        "[General]\nXftAntialias=TRUE\nXftHintStyle=\nfont=Noto Sans,10,-1,5,400,0,0,0,0,0\n",
+        "[Colors:Window]\nBackgroundNormal=239, 240, 241\n",
+        "[WM]\nactiveBackground=no colour\n[Colors:Header]\nBackgroundNormal=222,224,226\n",
+        "[General]\nAccentColor=blue\n",
+    ] {
+        assert_eq!(reported(content), Vec::<String>::new(), "{content:?}");
+    }
+    assert_eq!(
+        reported("[WM]\nactiveBackground=no colour\n"),
+        [
+            "[WM] activeBackground \"no colour\" is not a colour the reader reads (red, green \
+             and blue, each 0 to 255, comma-separated); it is not read"
+        ]
+    );
+}
+
+/// Each colour key of the inventory ([`COLOUR_KEYS`]), alone in a file at a value that is no
+/// colour, is reported once, naming it; so are a whole number of an `i64` (an effect), a finite
+/// `f64` (`frameContrast`) and a word of `XftSubPixel` that are not of their kind (the review of
+/// round 24, minor 5).
+#[test]
+fn each_key_s_value_that_does_not_read_is_reported_once() {
+    let reported = |content: &str| {
+        overrides_from_kdeglobals(&parsed(content), None, None)
+            .diagnostics
+            .into_iter()
+            .map(|entry| entry.message)
+            .collect::<Vec<_>>()
+    };
+    let not_a_colour = "is not a colour the reader reads (red, green and blue, each 0 to 255, \
+                        comma-separated); it is not read";
+    for (section, key, _) in COLOUR_KEYS {
+        assert_eq!(
+            reported(&format!("[{section}]\n{key}=no colour\n")),
+            [format!("[{section}] {key} \"no colour\" {not_a_colour}")],
+            "{section} {key}"
+        );
+    }
+    assert_eq!(
+        reported("[ColorEffects:Inactive]\nIntensityEffect=1.5\n"),
+        ["[ColorEffects:Inactive] IntensityEffect \"1.5\" is not a whole number; it is not read"]
+    );
+    assert_eq!(
+        reported("[KDE]\nframeContrast=NaN\n"),
+        ["[KDE] frameContrast \"NaN\" is not a finite number; it is not read"]
+    );
+    assert_eq!(
+        reported("[General]\nXftSubPixel=rbg\n"),
+        ["[General] XftSubPixel \"rbg\" is not one of none, rgb, bgr, vrgb, vbgr; it is not read"]
+    );
 }
 
 /// Every colour setting of the inventory (`[Colors:*]` and `[WM]`) and its
@@ -965,24 +1193,218 @@ fn a_bitmap_face_gives_hheas_values_and_its_strikes() -> TestResult {
     Ok(())
 }
 
-/// Design run 15, Q1: what FreeType gives a bitmap face with `USE_TYPO_METRICS` or with another
-/// bitmap table was not measured, so such a face gives none, with the cause.
+/// The strikes of AR PL New Sung's `EBLC` table, which kde-more.md K321's faces have
+/// (`kde-measure/k266-k267/out_a2a6_m43_x1.txt`, its `D` lines): ascender and descender at 11 to
+/// 16 px per em.
+const NEW_SUNG_STRIKES: [(i8, i8, u8, u8); 6] = [
+    (9, -2, 11, 11),
+    (10, -2, 12, 12),
+    (10, -3, 13, 13),
+    (11, -3, 14, 14),
+    (12, -3, 15, 15),
+    (13, -3, 16, 16),
+];
+
+/// kde-more.md K321 (measured, `kde-measure/k266-k267/out_a2a6_m43_x1.txt`): AR PL New Sung's
+/// tables (1024; `hhea` 900, -159, 6; typo 900, -124, 80; win 900, 124) patched, and Noto Color
+/// Emoji's (2048; `hhea` 1900, -500, 0; `fsSelection` 0x40; win 1900, 500; one `CBLC` strike of
+/// 109 px per em, 101 and -27). With `USE_TYPO_METRICS`, and with `hhea` 0 and 0, FreeType takes
+/// the typo pair and its gap with the strikes; `bdat` with `bloc` reads as `EBLC` with `EBDT`; a
+/// `CBLC` table, beside `EBLC` or not, gives its strikes in order of size with the pair Qt takes
+/// from the tables. Each of these is the line metrics the preset's test
+/// `faces_with_embedded_bitmaps_lay_k321_s_lines` lays every measured row of from.
 #[test]
-fn an_unmeasured_bitmap_face_gives_no_line_metrics() {
+fn bitmap_faces_of_the_kinds_k321_measured_give_their_line_metrics() -> TestResult {
     let head = head_table(1024);
     let hhea = hhea_table(900, -159, 6);
+    let plain = os2_table(0, [900, -124, 80], [900, 124]);
     let typo = os2_table(0x80, [900, -124, 80], [900, 124]);
-    let read = |os2: Option<&[u8]>, bitmaps: &EmbeddedBitmaps| {
-        qt_line_metrics(Some(&head), Some(&hhea), os2, bitmaps)
+    let eblc = eblc_table(&NEW_SUNG_STRIKES)?;
+    let strikes = NEW_SUNG_STRIKES.map(|(ascender, descender, ppem, _)| {
+        StrikeLineMetrics::new(ppem, i32::from(ascender), -i32::from(descender))
+    });
+    let typo_metrics = FaceLineMetrics::new(1024, 900, 124).with_line_gap(80);
+    let hhea_metrics = FaceLineMetrics::new(1024, 900, 159).with_line_gap(6);
+    let with =
+        |tags: &[&[u8; 4]]| embedded_bitmaps(|tag| tags.contains(&tag).then_some(eblc.as_slice()));
+    let face = |hhea: &[u8], os2: &[u8], bitmaps: EmbeddedBitmaps| {
+        qt_line_metrics(Some(&head), Some(hhea), Some(os2), &bitmaps)
     };
+    let eblc_face = with(&[b"EBLC"]);
+    assert_eq!(eblc_face, EmbeddedBitmaps::Strikes(strikes.to_vec()));
     assert_eq!(
-        read(Some(&typo), &EmbeddedBitmaps::Strikes(Vec::new())),
-        Err("the face has embedded bitmaps and takes OS/2's typo metrics")
+        face(&hhea, &typo, eblc_face.clone()),
+        Ok(typo_metrics.clone().with_freetype_strikes(strikes)),
+        "typo"
     );
     assert_eq!(
-        read(None, &EmbeddedBitmaps::Unmeasured),
-        Err("the face has embedded bitmaps in a `CBLC` or `bdat` table")
+        face(&hhea_table(0, 0, 6), &plain, eblc_face),
+        Ok(typo_metrics.with_freetype_strikes(strikes)),
+        "hhea0"
     );
+    let bdat_face = with(&[b"bdat", b"bloc"]);
+    assert_eq!(bdat_face, EmbeddedBitmaps::Strikes(strikes.to_vec()));
+    assert_eq!(
+        face(&hhea, &plain, bdat_face),
+        Ok(hhea_metrics.with_freetype_strikes(strikes)),
+        "bdat"
+    );
+    // The same records again as `CBLC`, beside `EBLC`.
+    let cblc_face = with(&[b"CBLC", b"EBLC"]);
+    assert_eq!(cblc_face, EmbeddedBitmaps::ColorStrikes(strikes.to_vec()));
+    assert_eq!(
+        face(&hhea, &plain, cblc_face),
+        Ok(FaceLineMetrics::new(1024, 900, 124).with_color_strikes(strikes)),
+        "cblc"
+    );
+    let emoji_cblc = eblc_table(&[(101, -27, 109, 109)])?;
+    let emoji = embedded_bitmaps(|tag| (tag == b"CBLC").then_some(emoji_cblc.as_slice()));
+    let emoji_strike = StrikeLineMetrics::new(109, 101, 27);
+    assert_eq!(emoji, EmbeddedBitmaps::ColorStrikes(vec![emoji_strike]));
+    assert_eq!(
+        qt_line_metrics(
+            Some(&head_table(2048)),
+            Some(&hhea_table(1900, -500, 0)),
+            Some(&os2_table(0x40, [1900, -500, 0], [1900, 500])),
+            &emoji,
+        ),
+        Ok(FaceLineMetrics::new(2048, 1900, 500).with_color_strikes([emoji_strike])),
+        "Noto Color Emoji"
+    );
+    // A `CBLC` table whose strikes are out of order was not measured.
+    let reversed: Vec<_> = NEW_SUNG_STRIKES.into_iter().rev().collect();
+    let reversed = eblc_table(&reversed)?;
+    assert_eq!(
+        embedded_bitmaps(|tag| (tag == b"CBLC").then_some(reversed.as_slice())),
+        EmbeddedBitmaps::Unmeasured(
+            "the face has colour bitmaps whose strikes are not in order of size"
+        )
+    );
+    Ok(())
+}
+
+/// What FreeType gives the bitmap faces kde-more.md K321 did not measure, so such a face gives
+/// none, with the cause (limits.md, the fonts' line metrics): a `bdat` table without `bloc` or
+/// beside `EBLC`; an `EBLC` table whose face has `hhea` and the typo pair both 0 and 0, or
+/// `USE_TYPO_METRICS` with a typo pair of 0 and 0; a `CBLC` table with no strike, with a strike
+/// of two sizes or one whose ascender is not above 0 or whose descender is above 0 (a flat one
+/// among others too), with two strikes of one size (where one of them would be dropped from an
+/// `EBLC` table too), with its strikes out of order, or holding fewer whole records than it
+/// counts (K352): a strike left out would change the strike taken at the sizes below it.
+#[test]
+fn an_unmeasured_bitmap_face_gives_no_line_metrics() -> TestResult {
+    const NO_TYPO: &str = "the face has embedded bitmaps and no typo pair FreeType can take";
+    const NO_STRIKE: &str = "the face has colour bitmaps with no strike";
+    const TWO_SIZES: &str = "the face has colour bitmaps with a strike of two sizes";
+    const OF_THE_OTHER_SIGN: &str = "the face has colour bitmaps with a strike whose ascender is \
+                                     not above 0 or whose descender is above 0";
+    const ONE_SIZE: &str = "the face has colour bitmaps with two strikes of one size";
+    const OUT_OF_ORDER: &str = "the face has colour bitmaps whose strikes are not in order of size";
+    const SHORT: &str =
+        "the face has colour bitmaps whose table holds fewer strikes than it counts";
+    let head = head_table(1024);
+    let hhea = hhea_table(900, -159, 6);
+    let zero_typo = os2_table(0, [0, 0, 0], [900, 124]);
+    let read = |hhea: &[u8], os2: &[u8], bitmaps: &EmbeddedBitmaps| {
+        qt_line_metrics(Some(&head), Some(hhea), Some(os2), bitmaps)
+    };
+    let strikes = EmbeddedBitmaps::Strikes(Vec::new());
+    assert_eq!(
+        read(&hhea_table(0, 0, 6), &zero_typo, &strikes),
+        Err(NO_TYPO)
+    );
+    assert_eq!(
+        read(&hhea, &os2_table(0x80, [0, 0, 0], [900, 124]), &strikes),
+        Err(NO_TYPO)
+    );
+    let eblc = eblc_table(&NEW_SUNG_STRIKES)?;
+    let of =
+        |tags: &[&[u8; 4]]| embedded_bitmaps(|tag| tags.contains(&tag).then_some(eblc.as_slice()));
+    for (tags, cause) in [
+        (
+            &[b"bdat"][..],
+            "the face has embedded bitmaps in a `bdat` table without `bloc`",
+        ),
+        (
+            &[b"bdat", b"bloc", b"EBLC"][..],
+            "the face has embedded bitmaps in a `bdat` and an `EBLC` table",
+        ),
+    ] {
+        let found = of(tags);
+        assert_eq!(found, EmbeddedBitmaps::Unmeasured(cause), "{tags:?}");
+        assert_eq!(read(&hhea, &zero_typo, &found), Err(cause), "{tags:?}");
+    }
+    let mut short = eblc_table(&[(9, -2, 11, 11), (10, -2, 12, 12)])?;
+    short.splice(4..8, 6_u32.to_be_bytes());
+    let mut cut = eblc_table(&[(9, -2, 11, 11), (10, -2, 12, 12)])?;
+    cut.truncate(8 + 48 + 47);
+    for (strikes, cause) in [
+        (eblc_table(&[(9, -2, 11, 11), (10, -2, 11, 11)])?, ONE_SIZE),
+        (
+            eblc_table(&[(9, -2, 11, 11), (0, 0, 11, 11)])?,
+            OF_THE_OTHER_SIGN,
+        ),
+        (eblc_table(&[(9, -2, 11, 11), (10, -2, 11, 12)])?, TWO_SIZES),
+        (
+            eblc_table(&[(9, -2, 11, 11), (0, 0, 12, 12), (10, -3, 13, 13)])?,
+            OF_THE_OTHER_SIGN,
+        ),
+        (eblc_table(&[(0, 0, 11, 11)])?, OF_THE_OTHER_SIGN),
+        (eblc_table(&[(9, 2, 11, 11)])?, OF_THE_OTHER_SIGN),
+        (eblc_table(&[(-1, -9, 11, 11)])?, OF_THE_OTHER_SIGN),
+        (
+            eblc_table(&[(10, -3, 13, 13), (9, -2, 11, 11)])?,
+            OUT_OF_ORDER,
+        ),
+        (short, SHORT),
+        (cut, SHORT),
+        (eblc_table(&[])?, NO_STRIKE),
+    ] {
+        assert_eq!(
+            embedded_bitmaps(|tag| (tag == b"CBLC").then_some(strikes.as_slice())),
+            EmbeddedBitmaps::Unmeasured(cause),
+            "{strikes:?}"
+        );
+    }
+    Ok(())
+}
+
+/// K352 (measured, `kde-measure/k266-k267/out_p5_m43cblc_x1.txt`): `CBLC` tables whose strikes
+/// leave gaps between their sizes give their strikes, as a table of consecutive strikes does:
+/// AR PL New Sung's strikes kept at 11 and 16 (9, -2; 13, -3), at 11, 13 and 16, and all six
+/// with 11's ascender and descender 8 and -1 and 16's 15 and -5. The preset's test
+/// `colour_strikes_with_gaps_lay_k352_s_lines` lays K352's figures from them. The same strikes
+/// out of order were not measured, and are refused.
+#[test]
+fn colour_strikes_with_gaps_between_their_sizes_are_read() -> TestResult {
+    let strike = |(ascender, descender, ppem, _): (i8, i8, u8, u8)| {
+        StrikeLineMetrics::new(ppem, i32::from(ascender), -i32::from(descender))
+    };
+    let [s11, s12, s13, s14, s15, s16] = NEW_SUNG_STRIKES;
+    let changed = [(8, -1, 11, 11), s12, s13, s14, s15, (15, -5, 16, 16)];
+    // a descender of 0 is read by the same rule, not measured (every measured one is -1 to -27)
+    let flat_below = vec![(9, 0, 11, 11)];
+    for records in [
+        vec![s11, s16],
+        vec![s11, s13, s16],
+        changed.to_vec(),
+        flat_below,
+    ] {
+        let cblc = eblc_table(&records)?;
+        let strikes: Vec<_> = records.into_iter().map(strike).collect();
+        assert_eq!(
+            embedded_bitmaps(|tag| (tag == b"CBLC").then_some(cblc.as_slice())),
+            EmbeddedBitmaps::ColorStrikes(strikes)
+        );
+    }
+    let out_of_order = eblc_table(&[s16, s13, s11])?;
+    assert_eq!(
+        embedded_bitmaps(|tag| (tag == b"CBLC").then_some(out_of_order.as_slice())),
+        EmbeddedBitmaps::Unmeasured(
+            "the face has colour bitmaps whose strikes are not in order of size"
+        )
+    );
+    Ok(())
 }
 
 /// A face has embedded bitmaps where its `EBLC`, `CBLC` or `bdat` table has
@@ -990,12 +1412,18 @@ fn an_unmeasured_bitmap_face_gives_no_line_metrics() {
 /// (`QFontEngine::initializeHeightMetrics` at qtbase v6.12.1).
 #[test]
 fn an_empty_bitmap_table_is_no_embedded_bitmap() {
+    const NO_STRIKE: &str = "the face has colour bitmaps with no strike";
     let bytes: &[u8] = &[0, 2, 0, 0];
     let empty: &[u8] = &[];
     for (tag, found) in [
         (b"EBLC", EmbeddedBitmaps::Strikes(Vec::new())),
-        (b"CBLC", EmbeddedBitmaps::Unmeasured),
-        (b"bdat", EmbeddedBitmaps::Unmeasured),
+        (b"CBLC", EmbeddedBitmaps::Unmeasured(NO_STRIKE)),
+        (
+            b"bdat",
+            EmbeddedBitmaps::Unmeasured(
+                "the face has embedded bitmaps in a `bdat` table without `bloc`",
+            ),
+        ),
     ] {
         let of = |bytes| embedded_bitmaps(|t| (t == tag).then_some(bytes));
         assert_eq!(of(bytes), found, "{tag:?}");
@@ -1005,10 +1433,15 @@ fn an_empty_bitmap_table_is_no_embedded_bitmap() {
         embedded_bitmaps(|t| (t == b"head").then_some(bytes)),
         EmbeddedBitmaps::Absent
     );
-    // Both kinds: which one FreeType takes was not measured.
+    // A `bloc` table alone is no bitmap Qt tells.
+    assert_eq!(
+        embedded_bitmaps(|t| (t == b"bloc").then_some(bytes)),
+        EmbeddedBitmaps::Absent
+    );
+    // Both kinds: the `CBLC` table's, here none.
     assert_eq!(
         embedded_bitmaps(|t| (t == b"EBLC" || t == b"CBLC").then_some(bytes)),
-        EmbeddedBitmaps::Unmeasured
+        EmbeddedBitmaps::Unmeasured(NO_STRIKE)
     );
 }
 
@@ -1525,6 +1958,102 @@ fn breeze_s_own_scheme_through_the_reader_is_the_preset() {
         read.name = plain.name.clone();
         assert_eq!(read, plain, "{scheme:?}");
     }
+}
+
+/// kde-more.md K343 (measured 2026-12-23, scales 1 and 2): Breeze's own schemes with
+/// `[ColorEffects:Inactive] Enable=true` (the probe's `cfg-lightie` and `cfg-darkie`, each its
+/// scheme's file with that line alone changed): an inactive window's tool bar follows the effected
+/// Inactive group, light / dark: its ground #ecedee / #222528, the auto-raised button's icon
+/// recoloured in the window's text #28292a / #f6f6f6, hovered #606162 / #fafafa, the pressed fill
+/// #b7d9ec / #2a4e62, the checked fill #d3d4d5 / #3d3f42 in a frame #cfcfcf / #545659, each within
+/// one 8-bit step, a fill laid over the ground; the hover line, which the effects do not reach,
+/// #3daee9 in both.
+#[test]
+fn an_inactive_window_s_tool_bar_follows_the_effected_inactive_group() -> TestResult {
+    fn srgb(color: Color) -> u32 {
+        let [r, g, b, _] = color.to_srgb8();
+        u32::from_be_bytes([0, r, g, b])
+    }
+    // a fill over the bar's ground, blended in 8-bit sRGB as Qt's raster engine paints it
+    fn paint(paint: &Paint, ground: Color) -> Option<u32> {
+        let Paint::Solid(color) = paint else {
+            return None;
+        };
+        let [r, g, b, a] = color.to_srgb8();
+        let [gr, gg, gb, _] = ground.to_srgb8();
+        let over = |own: u8, under: u8| {
+            let mixed =
+                (u32::from(own) * u32::from(a) + u32::from(under) * (255 - u32::from(a)) + 127)
+                    / 255;
+            u8::try_from(mixed).unwrap_or(u8::MAX)
+        };
+        Some(u32::from_be_bytes([
+            0,
+            over(r, gr),
+            over(g, gg),
+            over(b, gb),
+        ]))
+    }
+    fn line(stroke: &Stroke) -> Option<u32> {
+        match stroke {
+            Stroke::Uniform { color, .. } => Some(srgb(*color)),
+            _ => None,
+        }
+    }
+    let off = "[ColorEffects:Inactive]\nChangeSelectionColor=true\nColor=112,111,110\n\
+               ColorAmount=0.025\nColorEffect=2\nContrastAmount=0.1\nContrastEffect=2\n\
+               Enable=false\n";
+    let schemes: [(&str, Scheme, [u32; 7]); 2] = [
+        (
+            BREEZE_LIGHT_COLORS,
+            Scheme::Light,
+            [
+                0xecedee, 0x28292a, 0x606162, 0xb7d9ec, 0xd3d4d5, 0xcfcfcf, 0x3daee9,
+            ],
+        ),
+        (
+            BREEZE_DARK_COLORS,
+            Scheme::Dark,
+            [
+                0x222528, 0xf6f6f6, 0xfafafa, 0x2a4e62, 0x3d3f42, 0x545659, 0x3daee9,
+            ],
+        ),
+    ];
+    for (content, scheme, want) in schemes {
+        assert_eq!(content.matches(off).count(), 1, "{scheme:?}");
+        let on = content.replace(off, &off.replace("Enable=false", "Enable=true"));
+        let overrides = overrides_from_kdeglobals(&parsed(&on), None, None);
+        let ctx = ThemeContext::default()
+            .with_scheme(scheme)
+            .with_window_active(false);
+        let theme = crate::preset::Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(overrides)
+            .resolve(&ctx);
+        let bar = &theme.toolbar;
+        let Paint::Solid(ground) = bar.bar(WidgetState::NONE).fill else {
+            return Err("the bar's ground is not one colour".into());
+        };
+        let got = [
+            Some(srgb(ground)),
+            theme.colors.window.foreground.map(srgb),
+            Some(srgb(bar.button_icon(WidgetState::HOVER).color)),
+            paint(
+                &bar.button(WidgetState::HOVER | WidgetState::PRESSED).fill,
+                ground,
+            ),
+            paint(&bar.button(WidgetState::CHECKED).fill, ground),
+            line(&bar.button(WidgetState::CHECKED).stroke),
+            line(&bar.button(WidgetState::HOVER).stroke),
+        ];
+        for (got, want) in got.into_iter().zip(want) {
+            let near = got.is_some_and(|got| {
+                let (got, want) = (got.to_be_bytes(), want.to_be_bytes());
+                got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 1)
+            });
+            assert!(near, "{scheme:?}: {got:06x?}, measured {want:06x}");
+        }
+    }
+    Ok(())
 }
 
 /// kde.md R9: `kwinrc`'s `[org.kde.kdecoration2]` `BorderSizeAuto` and `BorderSize`, as written,

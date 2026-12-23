@@ -1275,6 +1275,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   and `widgets::WheelChain` only. Elsewhere gpui-base bounces by build target
   (macOS, iOS and Android), never under reduced motion, and hands the wheel on
   at an area's end.
+- **Composed text is underlined by gpui-base's own line:** 1 px, solid, in the
+  text's colour, in gpui-component's inputs and `widgets::TextField`, a fixed
+  `UnderlineStyle` with no setting, so it equals KDE's line only where the
+  font's underline is 1 px thick.
 - **Text rendering:** `apply` sets the `App`'s text rendering mode from the
   theme's `typography.rendering` (KDE's from `kdeglobals`): LCD where it
   states a subpixel order or subpixel antialiasing, greyscale otherwise, and

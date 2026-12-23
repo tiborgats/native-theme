@@ -564,7 +564,10 @@ line, and the button that the box of the whole label is rounded up to an even he
 (`ButtonWidget::even_label_box`): Breeze measures the text centred on an empty rectangle and Qt returns the whole
 pixels round it (`pushButtonSizeFromContents`, `QFontMetrics::size` with `Qt::AlignCenter`), so its frame is 32, 32,
 34, 36, 36, 40 and 40 high at 9, 10, 10.5, 11, 12, 13.5 and 14 pt with one line, and 48, 50, 54, 56, 58, 64 and 66 with
-two. A tab's label and a menu section's label state the font
+two. Its least width, the frame's 82, applies to a button with a label: a push button that shows its icon alone has no
+least width and is as wide as its icon, the padding and the lines (`ButtonWidget::body`, §2.6; K262, platform-facts.md
+(§2.3); breezestyle.cpp `Style::pushButtonSizeFromContents` at breeze v6.8.4, where the least width stands under
+`hasText`; K180, measured: an icon alone 31 x 32 at every font). A tab's label and a menu section's label state the font
 height, as `input`'s text does (`QTabBar::tabSizeHint` and Breeze's section take `QFontMetrics::height()`): a tab is
 32 at 13.5 pt and never under 30. A menu item's padding is 4 above and 5 below: Breeze adds one pixel to the content's
 height and its whole-number centring leaves it under the content, so the 18 px line stands 5 below the item's top and

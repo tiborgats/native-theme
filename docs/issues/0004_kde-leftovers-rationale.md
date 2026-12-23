@@ -481,6 +481,15 @@ painting, lacks a value that can be reproduced, or does not fit the budget (§4)
   compositing); with the 16-bit Inactive Highlight at 0.3 both come out exactly
   (`docs/evidence/breeze-offscreen/2026-12-01/`, `l2_qt.txt`, `l2_recompute.txt`). No
   value changed.
+  *0.8.3 (2026-12-23):* exact. Qt's raster turns the 16-bit colour at 0.3 into an 8-bit
+  premultiplied source, (58, 67, 73) / (8, 20, 26) at 77, and lays it as
+  `s + bytemul(ground, 178)`; that source held as a straight colour, unrounded, composites
+  in floating point over any opaque ground, rounded once, to Qt's pixel. The preset states
+  the fill so (`raster_fill` in `src/presets/kde.rs`): #ecf5fb / #16232b over Base, exact.
+  "A see-through paint cannot carry it" was true only of an 8-bit holding. The focused
+  view's hovered row (#c4e6f8 / #204357 over Base, #bee0f2 / #264a5e over the alternate
+  row), the side bar's and the disabled row's hover box (#f6f7f7 / #17191c) had the same
+  one-step defect and are stated the same way.
 - **A selected row under the pointer (L3).** Breeze fills it with
   `Highlight.lighter(110)`, #44bfff (`st:4876`; measured). The reader would compute it
   with `QColor::lighter`, which is Qt's (LGPL): only a clean-room description may be
