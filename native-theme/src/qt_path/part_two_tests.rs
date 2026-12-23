@@ -1150,32 +1150,8 @@ fn g9_and_g7_composites_are_the_grabs() -> TestResult {
         let (x, y) = pixel(at)?;
         let mut got = Vec::new();
         let mut laid = None;
-        // The passes of commands without a system clip, which the listing leaves out: they are
-        // listed as laid unless a later opaque pass of 255 covers them (the third part's 2.1:
-        // the two readings then give the same pixel).
-        let mut unlisted = Vec::new();
         for (i, c) in commands.iter().enumerate() {
             if !c.clip.iter().any(|r| r.contains(x, y)) {
-                continue;
-            }
-            let covers = c
-                .layers
-                .iter()
-                .any(|(_, source, layer)| source[3] == 255 && layer.passes(x, y).contains(&255));
-            if covers {
-                unlisted.clear();
-            }
-            if c.unclipped {
-                for (label, source, layer) in c.layers.iter().filter(|(_, s, _)| s[3] != 0) {
-                    for coverage in layer.passes(x, y) {
-                        unlisted.push(format!("c{i}:{label}:{coverage}"));
-                        laid = match laid {
-                            None if coverage == 255 && source[3] == 255 => Some([255; 3]),
-                            other => other,
-                        }
-                        .and_then(|ground| qt_raster_composite(ground, *source, &[coverage]));
-                    }
-                }
                 continue;
             }
             // A colour whose alpha is 0 after the opacity is skipped (the third part's 2.2), as
@@ -1183,7 +1159,10 @@ fn g9_and_g7_composites_are_the_grabs() -> TestResult {
             let drawn = c.layers.iter().filter(|(_, source, _)| source[3] != 0);
             for (label, source, layer) in drawn {
                 for coverage in layer.passes(x, y) {
-                    got.push(format!("c{i}:{label}:{coverage}"));
+                    // The listing leaves out the passes of commands without a system clip.
+                    if !c.unclipped {
+                        got.push(format!("c{i}:{label}:{coverage}"));
+                    }
                     laid = match laid {
                         None if coverage == 255 && source[3] == 255 => Some([255; 3]),
                         other => other,
@@ -1192,7 +1171,6 @@ fn g9_and_g7_composites_are_the_grabs() -> TestResult {
                 }
             }
         }
-        got.extend(unlisted);
         let got = got.join(" ");
         let grabbed = rgb(seen.trim_start_matches("grab "))?;
         if got != passes || laid != Some(grabbed) || verdict != "exact" {

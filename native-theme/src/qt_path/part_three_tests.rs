@@ -408,6 +408,47 @@ fn qpainterpath_s_dropped_elements_are_dropped() -> TestResult {
     Ok(())
 }
 
+/// `addRect` tests x, y, w and h, not the far edges: Qt's (9.9e127, 0, 9.9e127, 1) holds a
+/// move and four lines, two of them at 1.98e128 (drawn through Qt 6.12.1 for this crate), and
+/// (9.9e127, 0, 1e128, 1) nothing.
+#[test]
+fn add_rect_keeps_far_edges_past_the_limit() {
+    let mut path = QtPath::new();
+    path.add_rect([9.9e127, 0.0, 9.9e127, 1.0]);
+    assert_eq!(
+        path.elements(),
+        [
+            QtPathElement::MoveTo([9.9e127, 0.0]),
+            QtPathElement::LineTo([1.98e128, 0.0]),
+            QtPathElement::LineTo([1.98e128, 1.0]),
+            QtPathElement::LineTo([9.9e127, 1.0]),
+            QtPathElement::LineTo([9.9e127, 0.0]),
+        ]
+    );
+    let mut wide = QtPath::new();
+    wide.add_rect([9.9e127, 0.0, 1e128, 1.0]);
+    assert!(wide.elements().is_empty());
+}
+
+/// An offset that is not finite is `None` on every route of the wide pen, an empty path's and a
+/// lone move's among them.
+#[test]
+fn the_wide_pen_tests_the_offset_first() {
+    let device = DevicePixels::new(0, 0, 9, 9);
+    let mut lone = QtPath::new();
+    lone.move_to([2.0, 2.0]);
+    let mut line = lone.clone();
+    line.line_to([6.0, 2.0]);
+    for path in [QtPath::new(), lone, line] {
+        for offset in [[f64::NAN, 0.0], [0.0, f64::INFINITY]] {
+            let pen = qt_wide_pen_path(&path, 1.0, offset, 2.0, QtPenJoin::Bevel, device);
+            assert_eq!(pen, None, "{:?}", path.elements());
+        }
+        let pen = qt_wide_pen_path(&path, 1.0, [0.0; 2], 2.0, QtPenJoin::Bevel, device);
+        assert!(pen.is_some(), "{:?}", path.elements());
+    }
+}
+
 /// Section Z (the third part's section 8): a thin square-capped piece whose ends truncate to
 /// one 26.6 position draws nothing; `drawLine` of ends fuzzily one point draws one pixel at 255,
 /// `drawPath` (whose `lineTo` drops the line) and `drawPolyline` (a piece of equal ends)
@@ -607,10 +648,9 @@ fn a_clip_path_seen_through_a_narrower_clip_is_qt_s() -> TestResult {
                 Ok(<[f64; 4]>::try_from(numbers(text)).map_err(|_| "a rectangle")?)
             };
             clip = if let Some(r) = call.strip_prefix("setClipRect(") {
-                let [x, y, w, h] = rect_of(r)?;
-                let pixels =
-                    DevicePixels::new(x as i64, y as i64, (x + w) as i64 - 1, (y + h) as i64 - 1);
-                clip.with_rect(pixels)
+                let mut path = QtPath::new();
+                path.add_rect(rect_of(r)?);
+                clip.with_rect(qt_clip_rect(&path, s, [dx, dy], device).ok_or("no rect")?)
             } else if let Some(r) = call.strip_prefix("setClipPath(addRect(") {
                 let mut path = QtPath::new();
                 path.add_rect(rect_of(r)?);

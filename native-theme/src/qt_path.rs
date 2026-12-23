@@ -244,7 +244,9 @@ impl QtPath {
     /// The rectangle `rect` (`[x, y, w, h]`) as `QPainterPath::addRect` adds it: nothing where
     /// the width and the height are both 0, or a value is one `QPainterPath` ignores; else a
     /// move to (x, y) ([`QtPath::move_to`]'s rule) and four lines, to (x + w, y),
-    /// (x + w, y + h), (x, y + h) and (x, y), kept whatever their length, the subpath closed.
+    /// (x + w, y + h), (x, y + h) and (x, y), kept whatever their length, and kept where a far
+    /// edge reaches 10^128 (Qt tests x, y, w and h alone: `addRect` of (9.9e127, 0, 9.9e127, 1)
+    /// holds all four lines), the subpath closed.
     pub fn add_rect(&mut self, rect: [f64; 4]) {
         let [x, y, w, h] = rect;
         if !usable(&[[x, y], [w, h]]) || (w == 0.0 && h == 0.0) {
@@ -252,7 +254,7 @@ impl QtPath {
         }
         self.move_to([x, y]);
         for point in [[x + w, y], [x + w, y + h], [x, y + h], [x, y]] {
-            self.push_line(point);
+            self.elements.push(QtPathElement::LineTo(point));
         }
         self.closed = true;
     }
@@ -816,9 +818,10 @@ pub enum QtPenJoin {
 /// within and beyond the limit: every pixel near a vertex exact).
 ///
 /// `None` where `width × scale` is 1 or less (Qt's thin line drawer lays such a pen,
-/// [`crate::qt_thin_pen_path`]; [`crate::qt_pen_path`] takes either), a width not above 0, a
-/// mitre limit that is not finite, a lines-only path one of whose lines [`crate::qt_wide_line`]
-/// does not cover, and every case where [`qt_fill_path`] is `None`.
+/// [`crate::qt_thin_pen_path`]; [`crate::qt_pen_path`] takes either), a width not above 0, an
+/// offset that is not finite (on every route), a mitre limit that is not finite, a lines-only
+/// path one of whose lines [`crate::qt_wide_line`] does not cover, and every case where
+/// [`qt_fill_path`] is `None`.
 #[must_use]
 pub fn qt_wide_pen_path(
     path: &QtPath,
@@ -829,6 +832,9 @@ pub fn qt_wide_pen_path(
     clip: DevicePixels,
 ) -> Option<QtPathCoverage> {
     if !width.is_finite() || !scale.is_finite() || width <= 0.0 || width * scale <= 1.0 {
+        return None;
+    }
+    if !finite(&offset) {
         return None;
     }
     if let QtPenJoin::Miter(limit) = join
