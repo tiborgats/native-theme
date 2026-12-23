@@ -110,10 +110,13 @@ impl<'a> Table<'a> {
     /// `QTableWidget`'s (kde-more.md K275 (7), K277), and that row reports a click
     /// ([`Rows::row`]), which the application selects it on; where every row after them is
     /// disabled, not measured, the nearest before them that is not. The view keeps the focus and
-    /// scrolls as far as shows the new current row wholly at the place it held before the
-    /// removal, as far as the view scrolls: none where that place is in view (K275 (7), K277;
-    /// where the rows are not equally high, the place of the row as many further down as were
-    /// removed before it). Untold, the current item keeps its row's number, and none is current
+    /// scrolls to the place the new current row held before the removal, as little as shows
+    /// that place, as far as the view scrolls: none where it is in view, and where the current
+    /// row lay above the view the new one stays above it, as KDE's view does (K275 (7), K277,
+    /// KA1-7, KA1-19, KA1-20: one row and a block, below and above the view; where the rows are
+    /// not equally high, the place of the row as many further down as were removed before it).
+    /// egui keeps the cells' `item_spacing` between that place and the view's edge, where KDE
+    /// stands at the row's own edge. Untold, the current item keeps its row's number, and none is current
     /// where the rows end before it ([`Table::row_count`]).
     pub fn rows_removed(mut self, at: usize, count: usize) -> Self {
         self.changes.push(Change::Removed { at, count });
@@ -835,11 +838,11 @@ fn show_themed<R>(
     if let Some(back) = left {
         leave(&ctx, ui.layer_id(), (before, kept.body), back);
     }
-    // the row made current where its row was removed is chosen, and the body scrolls as far as
-    // shows it wholly at the place it held before the removal, as many rows further down as were
-    // removed before it, as far as the body scrolls (kde-more.md K275 (7), K277: four values
-    // that fit this reading alone; where the rows are not equally high, the place of the row
-    // that many further down)
+    // the row made current where its row was removed is chosen, and the body scrolls to the
+    // place it held before the removal, as many rows further down as were removed before it, as
+    // little as shows that place, as far as the body scrolls (kde-more.md K275 (7), K277,
+    // KA1-7, KA1-19, KA1-20; where the rows are not equally high, the place of the row that many
+    // further down)
     let mut ahead = 0;
     if let Some(removed) = after_removal
         && !replaced

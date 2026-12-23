@@ -1627,10 +1627,100 @@ fn a_removal_scrolls_to_the_new_rows_place_before_it() -> TestResult {
     assert_eq!(window.selected(), Some(6), "the next enabled row chosen");
     assert_eq!(window.current()?, [(6, 0)]);
     let moved = top - window.cell(0, 0)?.top();
+    // half a point: the rows are laid on the pixel grid, a point at scale 1, far finer than a
+    // row's stride
     assert!(
         (moved - 2.0 * stride).abs() < 0.5,
         "scrolled {moved}, two rows of {stride}"
     );
+    Ok(())
+}
+
+/// KA1-7 (a block holding the current row, `removeRows(5, 2)`: the list's view from row 0 to
+/// row 2), the place the new current row held before the removal: six whole rows in view from
+/// row 0, row 5 current at the bottom, rows 5 and 6 removed: the old row 7, now 5, is current and
+/// chosen, and the view scrolls two rows, to show the place it held, the row 7's; in a body that
+/// lays every row and in one that lays the rows in view alone.
+#[test]
+fn a_block_removed_scrolls_to_the_new_rows_place_before_it() -> TestResult {
+    use egui::Key;
+    for lazy in [false, true] {
+        let mut window = Window::of(12, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        window.click_cell(4, 0, false)?;
+        window.key(Key::ArrowDown);
+        window.rest();
+        let view = *window.view.borrow();
+        let stride = window.cell(1, 0)?.top() - window.cell(0, 0)?.top();
+        assert!(window.in_view(5)?, "lazy {lazy}: row 5 in view");
+        let bottom = window.cell(5, 0)?.bottom();
+        assert!(
+            bottom + stride > view.bottom(),
+            "lazy {lazy}: row 5 at the bottom"
+        );
+        let top = window.cell(3, 0)?.top();
+        window.change(false, 5, 2);
+        window.rest();
+        assert_eq!(
+            window.selected(),
+            Some(5),
+            "lazy {lazy}: the old row 7 chosen"
+        );
+        assert_eq!(window.current()?, [(5, 0)], "lazy {lazy}");
+        let moved = top - window.cell(3, 0)?.top();
+        // half a point, as in [`a_removal_scrolls_to_the_new_rows_place_before_it`]
+        assert!(
+            (moved - 2.0 * stride).abs() < 0.5,
+            "lazy {lazy}: scrolled {moved}, two rows of {stride}"
+        );
+    }
+    Ok(())
+}
+
+/// KA1-20 (the current row removed above the view: row 2 current, the view scrolled to row 6,
+/// row 2 removed: the view at row 3 and the new current row 2, the old 3, selected one row above
+/// it): the view scrolls up as far as shows the place the new current row held before the
+/// removal, the row 3's, and no further, so the new current row stays one row above the view,
+/// chosen at once; in a body that lays every row and in one that lays the rows in view alone.
+#[test]
+fn a_removal_above_the_view_leaves_the_new_row_one_above_it() -> TestResult {
+    for lazy in [false, true] {
+        let mut window = Window::of(16, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        window.click_cell(2, 0, false)?;
+        let stride = window.cell(1, 0)?.top() - window.cell(0, 0)?.top();
+        window.wheel(6.0 * stride);
+        let view = *window.view.borrow();
+        let top = window.cell(6, 0)?.top();
+        assert!(
+            (top - view.top()).abs() < 0.5,
+            "lazy {lazy}: the view from row 6, at {top} in {view:?}"
+        );
+        window.change(false, 2, 1);
+        window.rest();
+        assert_eq!(
+            window.selected(),
+            Some(2),
+            "lazy {lazy}: the old row 3 chosen"
+        );
+        let view = *window.view.borrow();
+        let top = window.cell(3, 0)?.top();
+        // egui's `scroll_to_rect` keeps the cells' `item_spacing.y`, which egui_extras gives the
+        // body's scroll area, between the row and the view's edge, where KDE's view stands at
+        // the row itself: so much of the new current row shows
+        let margin = window.ctx.global_style().spacing.item_spacing.y;
+        assert!(
+            (top - view.top() - margin).abs() < 0.5,
+            "lazy {lazy}: the view from {margin} above row 3, at {top} in {view:?}"
+        );
+        let row_2 = window.cell(2, 0).map(|cell| cell.bottom());
+        assert!(
+            row_2.is_err() || row_2.is_ok_and(|bottom| bottom <= view.top() + margin + 0.5),
+            "lazy {lazy}: row 2 above the view but the margin"
+        );
+    }
     Ok(())
 }
 
