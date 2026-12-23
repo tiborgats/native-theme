@@ -3968,15 +3968,14 @@ const CARD_PADDING_HORIZONTAL: f32 = 7.0;
 // v6.31.0; units.cpp:39; DefaultCardBackground.qml:65)
 const CARD_PADDING_VERTICAL: f32 = 7.0;
 
-/// An expander header's least height: its height at a text scale of 1, by the row rule the
-/// connectors share (the stated height there, the taller of it and the title's line with its
-/// padding above).
+/// The least of an expander header's heights: the header is the title's line with its padding
+/// above and below ([`EXPANDER_HEADER_PADDING_VERTICAL`]), at least this.
 // `expander.header_height`: kde.md D24, U86: the check box's size 20 at least, its contents grown
 // by `CheckBox_FocusMarginWidth` 2 above and below, 22 at the default font
 // (kcollapsiblegroupbox.cpp:313 at v6.31.0; breezestyle.cpp:3310, :3313; breezemetrics.h:87-88 at
 // breeze v6.8.2); kde-more.md K201, measured: the header 22 high with the default font's title
 // (line 18) in light, dark and the test scheme
-const EXPANDER_HEADER_MIN_HEIGHT: f32 = 22.0;
+const EXPANDER_HEADER_MIN_HEIGHT: f32 = 20.0;
 
 /// An expander header's padding above and below.
 // `expander.header` padding: kde.md D24: `CheckBox_FocusMarginWidth` 2 (breezestyle.cpp:3310,
@@ -7835,10 +7834,17 @@ fn button(
         .rule(primary(), [fill(roles.accent.fill)])
         // The same fill stated for the states a toolkit gives a fill of its own, so that
         // `from_state` reports it there and a connector lays it: hovered, as Breeze's hover changes
-        // only the pen (kde.md D25; kde-more.md K193: the fill moves on `down` alone; K418: the
-        // hovered Primary #3daee9), and pressed, where the plain pressed fill above is replaced.
+        // only the pen (kde.md D25; platform-facts.md §2.3); pressed and checked by the model's
+        // design alone (platform-facts.md §2.3, the fill in every state but the disabled one),
+        // Breeze's own pressed fill (kde-more.md K193) and checked fill (the rules above) not
+        // applied to the Primary, which Breeze does not have.
         .rules(
-            [WidgetState::HOVER, WidgetState::PRESSED].map(|state| {
+            [
+                WidgetState::HOVER,
+                WidgetState::PRESSED,
+                WidgetState::CHECKED,
+            ]
+            .map(|state| {
                 RuleSelector::on(state).matcher(ButtonMatcher {
                     variant: Some(ButtonVariant::Primary),
                     shape: None,
@@ -11813,9 +11819,13 @@ fn expander(
     // KCollapsibleGroupBox paints the arrow and the title only, sets State_MouseOver alone and
     // never State_Sunken (kcollapsiblegroupbox.cpp:153-182 at kwidgetsaddons v6.30.0), stated
     // for `HOVER` and `PRESSED` (spec §2, `from_state`).
+    // `expander.header_height`: kde.md D24: the title's line and 2 above and below, at least 20
+    // (22 at the default font, kde-more.md K201)
+    let header_height = EXPANDER_HEADER_MIN_HEIGHT
+        .max(typography.body.line_height + 2.0 * EXPANDER_HEADER_PADDING_VERTICAL);
     let header = RuleBuilder::new(PartStyle::default())
         .base([
-            PartProp::MinSize([None, Some(EXPANDER_HEADER_MIN_HEIGHT)]),
+            PartProp::MinSize([None, Some(header_height)]),
             PartProp::PaddingSides(
                 Edges::symmetric(EXPANDER_HEADER_PADDING_VERTICAL, 0.0),
                 EdgeFlags::TOP | EdgeFlags::BOTTOM,

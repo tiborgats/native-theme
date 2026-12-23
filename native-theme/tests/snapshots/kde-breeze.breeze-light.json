@@ -632,6 +632,15 @@
         },
         {
           "states": [
+            "checked"
+          ],
+          "variant": "primary",
+          "body": {
+            "fill": "#3daee9"
+          }
+        },
+        {
+          "states": [
             "disabled"
           ],
           "body": {

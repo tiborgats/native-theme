@@ -64,7 +64,8 @@ const UNNAMED_SCHEME: &str = "KDE";
 /// `kwinrc` as KConfig cascades it (`kde::read_kwinrc`), its window border
 /// size ([`decoration_border_size`]); `breezerc` as KConfig cascades it
 /// (`kde::read_breezerc`), Breeze's animations and busy bars
-/// ([`breeze_style`]); the session's type ([`lay_session`]); fontconfig's hint style for the UI
+/// ([`breeze_style`]); the environment's session type and Qt's double-click
+/// distance ([`lay_environment`]); fontconfig's hint style for the UI
 /// font ([`fontconfig_hinting`]); with `system-fonts`, the system font
 /// database's face of each font string's style name ([`name_faces`],
 /// `fonts::face_by_style_name`) and each font's face's line metrics
@@ -104,20 +105,7 @@ pub(crate) fn read(with_portal_accent: bool) -> Result<SystemSnapshot, Error> {
     if let Some(breezerc) = read_breezerc() {
         breeze_style(&breezerc, &ini, &mut snapshot.overrides);
     }
-    let set = |name: &str| std::env::var_os(name).is_some_and(|value| !value.is_empty());
-    lay_session(
-        &mut snapshot.overrides,
-        crate::detect::session_type().as_deref(),
-        set("WAYLAND_DISPLAY"),
-        set("DISPLAY"),
-    );
-    snapshot.overrides.double_click_distance_px = qt_double_click_distance(
-        std::env::var_os(QT_DBL_CLICK_DIST).as_deref(),
-    )
-    .unwrap_or_else(|diagnostic| {
-        snapshot.overrides.diagnostics.push(diagnostic);
-        None
-    });
+    lay_environment(&mut snapshot.overrides, |name| std::env::var_os(name));
     let data_dirs = data_dirs();
     let in_use = ini
         .get("General", "ColorScheme")
@@ -669,31 +657,40 @@ fn start_drag_distance(ini: &Ini) -> Result<Option<f32>, DiagnosticEntry> {
 /// it; no kdeglobals or `kcminputrc` key tried changes it).
 const QT_DBL_CLICK_DIST: &str = "QT_DBL_CLICK_DIST";
 
-/// The double-click distance `value` of [`QT_DBL_CLICK_DIST`] states: a whole
-/// number from 0 to 2147483647, as written, in logical pixels. Not set
-/// states nothing (the preset's 5 applies). Any other value states nothing
-/// and is reported: one that is no whole number, or past 2147483647, or not
-/// Unicode, whose effect was not measured.
+/// The double-click distance `value` of [`QT_DBL_CLICK_DIST`] states, in
+/// logical pixels, as Qt reads it (kde-more.md K545, K547, measured): a whole
+/// decimal number with an optional sign and spaces before and after it
+/// (`" 7"`, `"7 "`, `"+7"` as 7, `"-3"` as -3, 1000 as 1000), negative ones
+/// stated as read. Not set states nothing (the preset's 5 applies). A value
+/// Qt does not take (`"7.5"`, `"7abc"`, empty) states nothing, as Qt keeps
+/// its 5, and is reported; so is a whole number outside -2147483648 to
+/// 2147483647, or a value that is not Unicode, whose effect was not measured.
+/// A negative distance and one above 12 were read back, not tried with input
+/// (limits.md, "`QT_DBL_CLICK_DIST` below 0 or above 12 is stated as read,
+/// its effect on input unmeasured").
 fn qt_double_click_distance(
     value: Option<&std::ffi::OsStr>,
 ) -> Result<Option<f32>, DiagnosticEntry> {
     let Some(value) = value else {
         return Ok(None);
     };
-    if let Some(px) = value
-        .to_str()
-        .and_then(|text| text.parse::<u32>().ok())
-        .and_then(|px| i32::try_from(px).ok())
-    {
-        return Ok(Some(f64::from(px) as f32));
-    }
+    let why = match value.to_str().map(|text| text.trim_matches(' ')) {
+        None => "is not Unicode, a value whose effect was not measured",
+        Some(text) => {
+            let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
+            if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+                "is not a whole number, which Qt does not take: the double-click distance stays \
+                 Qt's 5 (K545)"
+            } else if let Ok(px) = text.parse::<i32>() {
+                return Ok(Some(f64::from(px) as f32));
+            } else {
+                "is past -2147483648 to 2147483647, a distance whose effect was not measured"
+            }
+        }
+    };
     Err(DiagnosticEntry::new(
         ENVIRONMENT_SOURCE,
-        format!(
-            "${QT_DBL_CLICK_DIST} {value:?} is not a whole number of pixels from 0 to \
-             2147483647, a distance whose effect was not measured; the double-click distance is \
-             not read"
-        ),
+        format!("${QT_DBL_CLICK_DIST} {value:?} {why}; the double-click distance is not read"),
     ))
 }
 
@@ -1344,16 +1341,41 @@ pub(crate) fn decoration_border_size(kwinrc: &Ini) -> (Option<bool>, Option<Arc<
     )
 }
 
+/// The environment `var` gives (`std::env::var_os` in [`read`]) laid into
+/// `overrides`: the session's type from `$XDG_SESSION_TYPE` (not Unicode as
+/// not set), `$WAYLAND_DISPLAY` and `$DISPLAY` (set where not empty) by
+/// [`lay_session`], and the double-click distance [`QT_DBL_CLICK_DIST`]
+/// states ([`qt_double_click_distance`]), what it cannot read reported.
+fn lay_environment(
+    overrides: &mut SystemOverrides,
+    var: impl Fn(&str) -> Option<std::ffi::OsString>,
+) {
+    let set = |name: &str| var(name).is_some_and(|value| !value.is_empty());
+    let session_type = var("XDG_SESSION_TYPE").and_then(|value| value.into_string().ok());
+    lay_session(
+        overrides,
+        session_type.as_deref(),
+        set("WAYLAND_DISPLAY"),
+        set("DISPLAY"),
+    );
+    overrides.double_click_distance_px =
+        qt_double_click_distance(var(QT_DBL_CLICK_DIST).as_deref()).unwrap_or_else(|diagnostic| {
+            overrides.diagnostics.push(diagnostic);
+            None
+        });
+}
+
 /// The source of the diagnostic of a session type the reader does not know
 /// ([`lay_session`]).
 const SESSION_SOURCE: &str = "session type";
 
 /// The running session's type `session_type` (`$XDG_SESSION_TYPE`,
-/// [`crate::detect::session_type`]) laid into `overrides`: `x11` and
+/// [`lay_environment`]) laid into `overrides`: `x11` and
 /// `wayland` as `kde_x11_session`, where Qt and KWin Wayland place a
 /// submenu differently (K481 to K483). Where the type is `tty` (logind's
-/// for a session started from a console, `startx` among them) or not set,
-/// the displays the session reaches decide: a Wayland display
+/// for a session started from a console, `startx` among them),
+/// `unspecified` (logind's where none was given), empty or not set, the
+/// displays the session reaches decide: a Wayland display
 /// (`wayland_display`, `$WAYLAND_DISPLAY` set) as `wayland`, else an X
 /// display (`x_display`, `$DISPLAY` set) as `x11`. Another type, or none
 /// with no display, states nothing and is reported: the preset then places
@@ -1364,7 +1386,7 @@ fn lay_session(
     wayland_display: bool,
     x_display: bool,
 ) {
-    let unknown = match session_type {
+    let unknown = match session_type.filter(|kind| !kind.is_empty()) {
         Some("x11") => {
             overrides.kde_x11_session = Some(true);
             return;
@@ -1373,7 +1395,7 @@ fn lay_session(
             overrides.kde_x11_session = Some(false);
             return;
         }
-        Some(other) if other != "tty" => {
+        Some(other) if !matches!(other, "tty" | "unspecified") => {
             format!("$XDG_SESSION_TYPE {other:?} is neither x11 nor wayland")
         }
         _ if wayland_display || x_display => {

@@ -159,7 +159,7 @@ pub struct SystemOverrides {
     pub drag_threshold_px: Option<f32>,
     /// How far the pointer may move between the two presses of a double
     /// click, on each axis, in logical pixels (Qt's `QT_DBL_CLICK_DIST`
-    /// under KDE).
+    /// under KDE, negative where it is).
     pub double_click_distance_px: Option<f32>,
     /// The title bar's buttons (GNOME's `button-layout`, KDE's `kwinrc`).
     pub caption_layout: Option<CaptionLayout>, // GNOME button-layout / KDE kwinrc

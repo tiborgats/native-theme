@@ -341,8 +341,11 @@ fn detect_kde_icon_theme() -> Result<String, SourceFailure> {
 /// first of them first; Plasma 6 names its `kdedefaults` folder there, which
 /// holds the distribution's defaults, the icon theme among them, and a
 /// `kdedefaults` folder no entry names is not read, as KConfig does not read
-/// it, K530), the first file that states it winning, each file read by
-/// `read`.
+/// it, K530), the first file that holds the key winning, each file read by
+/// `read`. An empty value is a value, as KConfig takes it (K548, measured):
+/// it hides the files below it and names no theme, so the theme is not
+/// detected (Qt then reports `hicolor`, which no rule of this crate
+/// substitutes).
 ///
 /// Uses simple line parsing — no `configparser` dependency required — so this
 /// works without the `kde` feature enabled.
@@ -363,12 +366,17 @@ fn kde_icon_theme(
     let mut reasons = Vec::new();
     for path in &paths {
         match read(path) {
-            Ok(content) => match crate::icons::ini_value(&content, "Icons", "Theme") {
+            Ok(content) => match ini_entry(&content, "Icons", "Theme") {
+                Some("") => {
+                    reasons.push(format!(
+                        "{}: `[Icons] Theme` is empty, which names no theme and hides the files \
+                         below it (K548)",
+                        path.display()
+                    ));
+                    break;
+                }
                 Some(theme) => return Ok(theme.to_string()),
-                None => reasons.push(format!(
-                    "{}: `[Icons] Theme` is absent or empty",
-                    path.display()
-                )),
+                None => reasons.push(format!("{}: `[Icons] Theme` is absent", path.display())),
             },
             Err(e) => reasons.push(format!("{}: unreadable ({e})", path.display())),
         }
@@ -377,6 +385,27 @@ fn kde_icon_theme(
         source: KDE_SOURCE.to_string(),
         reason: reasons.join(", "),
     })
+}
+
+/// The value of `key` in the `[section]` group of the INI `content`,
+/// trimmed, empty where it is written empty: `None` only where the group or
+/// the key is missing.
+#[cfg(all(target_os = "linux", not(feature = "kde")))]
+fn ini_entry<'a>(content: &'a str, section: &str, key: &str) -> Option<&'a str> {
+    let mut in_section = false;
+    for line in content.lines().map(str::trim) {
+        if let Some(group) = line.strip_prefix('[') {
+            in_section = group.strip_suffix(']') == Some(section);
+            continue;
+        }
+        if in_section
+            && let Some((name, value)) = line.split_once('=')
+            && name.trim() == key
+        {
+            return Some(value.trim());
+        }
+    }
+    None
 }
 
 /// Query gsettings for icon-theme with the given schema.
@@ -587,8 +616,47 @@ mod tests {
         .to_string();
         assert!(failure.contains("kdeglobals"), "got: {failure}");
         assert!(
-            failure.contains("`[Icons] Theme` is absent or empty"),
+            failure.contains("`[Icons] Theme` is absent"),
             "got: {failure}"
+        );
+    }
+
+    /// kde-more.md K548 (measured): an empty `[Icons] Theme` in the user's file hides the
+    /// system's name and names no theme; an empty one in the system's file under the user's
+    /// name leaves the user's name.
+    #[cfg(not(feature = "kde"))]
+    #[test]
+    fn kde_takes_an_empty_theme_as_a_value_that_hides_the_files_below() {
+        let dir = PathBuf::from("/cfg");
+        let layered = |user: &'static str, system: &'static str| {
+            kde_icon_theme(Some(&dir), None, move |path: &Path| {
+                Ok(if path == Path::new("/cfg/kdeglobals") {
+                    user
+                } else {
+                    system
+                }
+                .to_string())
+            })
+        };
+        let hidden = layered("[Icons]\nTheme=\n", "[Icons]\nTheme=breeze-dark\n")
+            .unwrap_err()
+            .to_string();
+        assert!(
+            hidden.contains("/cfg/kdeglobals: `[Icons] Theme` is empty"),
+            "got: {hidden}"
+        );
+        assert!(!hidden.contains("/etc/xdg"), "got: {hidden}");
+        assert_eq!(
+            layered("[Icons]\nTheme=breeze-dark\n", "[Icons]\nTheme=\n"),
+            Ok("breeze-dark".to_string())
+        );
+        assert_eq!(
+            layered("[Icons]\n", "[Icons]\nTheme=breeze-dark\n"),
+            Ok("breeze-dark".to_string())
+        );
+        assert!(
+            layered("[Icons]\n", "[Icons]\nTheme=\n").is_err(),
+            "an empty system name names none"
         );
     }
 

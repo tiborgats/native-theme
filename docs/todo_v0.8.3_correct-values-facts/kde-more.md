@@ -2537,3 +2537,47 @@ Files (all in `kde-measure/k266-k267/`): `batch_q10_xrun.sh`, `batch_q10_xrun2.s
 | KQ-10.6 | K542 |
 | KQ-10.7 | K543 |
 | KQ-10.8 | K544 |
+
+## 29. Probe Q12: `QT_DBL_CLICK_DIST`'s parsing and real effect, its unit at scale 2, an empty `[Icons] Theme` in the KConfig cascade
+
+Measured 2026-12-23 (output files written 14:32:54 to 14:37:37 CET), Qt 6.12.1, PySide6 6.12.1, the style `breeze`, `QT_QPA_PLATFORMTHEME=kde`, scheme light; real X input on a private Xvfb for the presses; no Qt or KDE C++ source read (D10). Rows K545 to K548, one per draft row of `kde-measure/batch/q12-rows.md` (KQ-12.1 to KQ-12.4), in that order, after K544.
+
+**Set-up.** `batch_q12_xrun.sh` (a copy of `batch_q10_xrun2.sh`) starts a private Xvfb :98 (1600 x 1000 x 24), runs
+`batch_q12_probe.py` (a copy of `batch_q10_probe.py`) with the platform xcb, and stops the Xvfb by its PID. Per run it
+writes `cfg-q12light-<tag>/kdeglobals` = `cfg-light/kdeglobals` with `DoubleClickInterval=400` in `[KDE]` and its
+`[Icons]` line `Theme=breeze` kept, deleted or replaced; for the icon theme it writes a system file
+`cfg-q12light-<tag>-sys/kdeglobals` and sets `XDG_CONFIG_DIRS` to that folder. One environment assignment per run,
+exported quoted. The view for real input is K537's `qlist`; the presses are K541's case `dist`: two left presses on
+row 2's centre, hold 40 ms, press to press 200 ms, the second press moved dx device px right; 5 runs a move.
+
+Files (all in `kde-measure/k266-k267/`): `batch_q12_xrun.sh`, `batch_q12_probe.py`; outputs
+`out_q12_hints_light-<tag>.txt`, `out_q12_dist_m5_light-<tag>.txt`, `out_q12_dist_s2q12_light-s2-env-d12.txt`,
+`out_q12_icons_light-<tag>.txt`, their `err_q12_*` (empty), `xvfb_q12.log`; folders `cfg-q12light-*`, `cache/q12light-*`.
+
+**The crate today** names what core round 33 made of the row. **The verdict** gives the draft's finding as it words it.
+
+| # | element | property | the value the source gives | source | the crate today | verdict | visible effect |
+|---|---|---|---|---|---|---|---|
+| K545 | the application (Plasma's platform theme, private kdeglobals, scale 1) | `QStyleHints::mouseDoubleClickDistance()` as read with `QT_DBL_CLICK_DIST` set to each value | Case `hints`, one run a value (the first line of every `dist` output reads the same for its value). The variable's text (`repr`) → the hint: `'0'` → **0**; `'1'` → **1**; `'1000'` → **1000**; `'+5'` → **5**; `' 5'` → **5**; `'5.5'` → **5**; `'abc'` → **5**; `'-3'` → **-3**. Because 5 is also the hint with the variable unset (`out_q12_hints_light-base.txt`), five more values tell a parse from the fallback: `' 7'` → 7, `'7 '` → 7, `'+7'` → 7, `'7.5'` → 5, `'7abc'` → 5, `''` (set, empty) → 5. So a whole decimal integer with an optional sign and surrounding spaces is taken as is, negative ones included and with no upper clamp (1000); anything else (a fraction, trailing letters, letters, empty) is ignored and the default 5 stays. `startDragDistance` stays 10 and the interval 400 in every run | measured, `out_q12_hints_light-env-{d0,d1,d1000,dplus5,dsp5,d5p5,dabc,dm3,dsp7,d7sp,dplus7,d7p5,d7abc,dempty}.txt`, `out_q12_hints_light-base.txt` | the KDE reader parses `QT_DBL_CLICK_DIST` as here: spaces about it, an optional sign, decimal digits; a negative value stated as read; anything else reported, the preset's 5 kept (core round 33) | **new**: the variable's accepted forms; `5.5` is not rounded or cut to 5, it is rejected (as `7.5` → 5 shows) | - |
+| K546 | `qlist` (real X input, scale 1) | the double click at `QT_DBL_CLICK_DIST` 0, 1 and +5 for horizontal moves 0, 1, 2, 5, 6 px | Case `dist m5`, 5 runs a move. **0** (hint 0): move 0 double click 5 of 5; 1, 2, 5, 6: 0 of 5 each. **1** (hint 1): 0 and 1: 5 of 5 each; 2, 5, 6: 0 of 5 each. **+5** (hint 5): 0, 1, 2, 5: 5 of 5 each; 6: 0 of 5. Control, variable unset (hint 5): the same as +5 (0, 1, 2, 5 yes, 6 no, 5 of 5 each). The press positions confirm each move exactly (logical = device at scale 1); a missed double click gives Press, Release, Press, Release and `pressed`, `clicked` twice. So a move equal to the distance is still a double click and one px more is not, at every value tried; 0 means "no move at all" | measured, `out_q12_dist_m5_light-{env-d0,env-d1,env-dplus5,base}.txt` | `UiTimings::double_click_distance_px`: a move at most the distance is a double click (core round 33's docs and reader) | **new**: 0 still allows a double click on the same pixel; the comparison is "at most the distance" (Q10's 5 yes / 6 no now holds at 0 and 1 too) | - |
+| K547 | `qlist` at `QT_SCALE_FACTOR=2` (screen dpr 2.0), `QT_DBL_CLICK_DIST=12` | the hint, and whether the value is logical or device px | Case `hints`: `mouseDoubleClickDistance` **12**. Case `dist s2q12`, horizontal moves in DEVICE (X) px, 5 runs a move, logical moves read from the events: device 0 (logical 0) 5 of 5, 12 (6) 5 of 5, 13 (6.5) 5 of 5, 24 (12) 5 of 5, **25 (12.5) 0 of 5**. A device-px limit would have refused 13; the limit is at 12 logical = 24 device px, and half a logical px more (12.5) is already refused. **The value is in logical px**, scaled by the scale factor as the default 5 was in KQ-10.6 | measured, `out_q12_hints_light-s2-env-d12.txt`, `out_q12_dist_s2q12_light-s2-env-d12.txt` | the reader states the value in logical px, as K542's default | **new**: `QT_DBL_CLICK_DIST` is logical px | - |
+| K548 | the application under Plasma's platform theme; user file `$XDG_CONFIG_HOME/kdeglobals`, system file `$XDG_CONFIG_DIRS/kdeglobals` (only `[Icons]` with one `Theme` line) | which icon theme the application uses when one layer has an empty `[Icons] Theme` | Case `icons`, one run a layout; read: `QIcon::themeName()` and `kreadconfig6 --file kdeglobals --group Icons --key Theme` (and with `--default NOTSET`) in the same environment. User / system → `themeName` (kreadconfig6, its `--default` run): **`Theme=` / `Theme=breeze-dark` → `hicolor` (`''`, `''`)**; **`Theme=breeze-dark` / `Theme=` → `breeze-dark`** (`breeze-dark`, `breeze-dark`). Controls: no key (empty `[Icons]` group) / `breeze-dark` → `breeze-dark` (`breeze-dark` twice); `Theme=` / no system file → `hicolor` (`''`, `''`); no key / no system file → `breeze` (`''`, `NOTSET`); `Theme=breeze` / `breeze-dark` → `breeze`; `Theme=breeze-dark` / no system file → `breeze-dark`; no key / `Theme=` → `hicolor` (`''`, `''`); the unchanged base (`Theme=breeze`, no system file) → `breeze`. So KConfig takes an empty value as a value: an empty user entry masks the system file's name (the cascade does not fall through it), and `kreadconfig6`'s default is not used for it. The application then reports `hicolor` for an empty name (whether Plasma's platform theme or Qt itself picks `hicolor` was not settled), and `breeze` only when no layer has the key. `fallbackThemeName` is `breeze` in every run; the four icons asked (`document-open`, `edit-copy`, `go-next`, `application-exit`) are found in every run, so with `hicolor` they come through the fallback | measured, `out_q12_icons_light-{base,ic-uempty-sysdark,ic-udark-sysempty,ic-unone-sysdark,ic-uempty-nosys,ic-unone-nosys,ic-ubreeze-sysdark,ic-udark-nosys,ic-unone-sysempty}.txt`; the files as written in `cfg-q12light-ic-*/kdeglobals` and `cfg-q12light-ic-*-sys/kdeglobals` | the KDE reader's KConfig cascade and the icon theme's fallback without the `kde` feature: the first file holding the key wins, empty too; an empty name is no named theme (core round 33) | **new**: an empty `[Icons] Theme=` in the user's kdeglobals is not "unset": it hides a system-wide name and the application reports `hicolor` | - (which glyphs are drawn was not shown, see Not measured) |
+
+**Not measured.**
+
+- K545: one run a value (a read-back, no input); not tried: `0x7`, `07`, values above 1000, a tab as the space.
+  Whether Qt or Plasma's platform theme parses the variable was not settled (no source read).
+- K546: only horizontal moves; the negative value `-3` and `1000` were read back only, never tried with real input.
+- K547: only horizontal; only scale 2; no device move between 13 and 24 other than these was run.
+- K548: which glyphs are drawn is not shown (the mean colour of a 22 px pixmap of each icon is the same in every
+  layout, breeze-dark included). Not run: dark scheme, immutable `[$i]` entries, a theme name that is not installed,
+  more than one folder in `XDG_CONFIG_DIRS`.
+
+### Section 29's rows by their draft numbers
+
+| draft | row |
+|---|---|
+| KQ-12.1 | K545 |
+| KQ-12.2 | K546 |
+| KQ-12.3 | K547 |
+| KQ-12.4 | K548 |

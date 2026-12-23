@@ -536,8 +536,9 @@ pub(crate) fn gsettings_get(
 )]
 pub(crate) const LINUX_FONT_DPI: f32 = 96.0;
 
-/// The session type, `$XDG_SESSION_TYPE` (`x11`, `wayland`, …).
-#[cfg(all(target_os = "linux", any(feature = "kde", feature = "portal")))]
+/// The session type, `$XDG_SESSION_TYPE` (`x11`, `wayland`, …), as the GNOME
+/// reader takes it (the KDE reader reads it through its own lookup).
+#[cfg(all(target_os = "linux", feature = "portal"))]
 pub(crate) fn session_type() -> Option<String> {
     std::env::var("XDG_SESSION_TYPE").ok()
 }

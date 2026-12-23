@@ -448,6 +448,10 @@ fn the_session_type_tells_where_a_submenu_opens() {
         (None, [false, true], Some(true)),
         (Some("tty"), [true, false], Some(false)),
         (None, [true, true], Some(false)),
+        // Empty as not set; logind's `unspecified` as `tty`.
+        (Some(""), [false, true], Some(true)),
+        (Some("unspecified"), [true, false], Some(false)),
+        (Some("unspecified"), [false, true], Some(true)),
     ] {
         let mut overrides = SystemOverrides::default();
         let [wayland, x] = displays;
@@ -458,6 +462,12 @@ fn the_session_type_tells_where_a_submenu_opens() {
     for (session, displays, message) in [
         (
             None,
+            [false, false],
+            "$XDG_SESSION_TYPE is not set, nor $WAYLAND_DISPLAY or $DISPLAY: a submenu opens \
+             where KWin Wayland places it (measured)",
+        ),
+        (
+            Some(""),
             [false, false],
             "$XDG_SESSION_TYPE is not set, nor $WAYLAND_DISPLAY or $DISPLAY: a submenu opens \
              where KWin Wayland places it (measured)",
@@ -487,18 +497,29 @@ fn the_session_type_tells_where_a_submenu_opens() {
     }
 }
 
-/// Probe Q10 (K543): `QT_DBL_CLICK_DIST` sets Qt's double-click distance under Plasma, read as
-/// a whole number of logical pixels; not set states nothing (the preset's 5); any other value
-/// states nothing and is reported.
+/// Probes Q10 and Q12 (K543, K545): `QT_DBL_CLICK_DIST` sets Qt's double-click distance under
+/// Plasma, read as Qt reads it, a whole number with an optional sign and spaces about it, in
+/// logical pixels; not set states nothing (the preset's 5); a value Qt does not take states
+/// nothing and is reported, as is one past Qt's whole numbers or not Unicode.
 #[test]
 fn qt_s_double_click_distance_variable_is_read() {
     use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
     for (value, want) in [
         (None, None),
         (Some("12"), Some(12.0)),
         (Some("2"), Some(2.0)),
         (Some("0"), Some(0.0)),
+        (Some("1"), Some(1.0)),
+        (Some("1000"), Some(1000.0)),
+        (Some("+5"), Some(5.0)),
+        (Some(" 5"), Some(5.0)),
+        (Some(" 7"), Some(7.0)),
+        (Some("7 "), Some(7.0)),
+        (Some("+7"), Some(7.0)),
+        (Some("-3"), Some(-3.0)),
         (Some("2147483647"), Some(2_147_483_647.0)),
+        (Some("-2147483648"), Some(-2_147_483_648.0)),
     ] {
         assert_eq!(
             qt_double_click_distance(value.map(OsStr::new)),
@@ -506,20 +527,41 @@ fn qt_s_double_click_distance_variable_is_read() {
             "{value:?}"
         );
     }
-    for value in ["-1", "far", " 5", "5.5", "", "2147483648"] {
+    let reported = |value: &OsStr, why: &str| {
+        Err(DiagnosticEntry::new(
+            ENVIRONMENT_SOURCE,
+            format!("$QT_DBL_CLICK_DIST {value:?} {why}; the double-click distance is not read"),
+        ))
+    };
+    for value in ["5.5", "abc", "7.5", "7abc", "", " ", "+", "-", "+-5", "5 5"] {
         assert_eq!(
             qt_double_click_distance(Some(OsStr::new(value))),
-            Err(DiagnosticEntry::new(
-                ENVIRONMENT_SOURCE,
-                format!(
-                    "$QT_DBL_CLICK_DIST {value:?} is not a whole number of pixels from 0 to \
-                     2147483647, a distance whose effect was not measured; the double-click \
-                     distance is not read"
-                )
-            )),
+            reported(
+                OsStr::new(value),
+                "is not a whole number, which Qt does not take: the double-click distance stays \
+                 Qt's 5 (K545)"
+            ),
             "{value:?}"
         );
     }
+    for value in ["2147483648", "-2147483649"] {
+        assert_eq!(
+            qt_double_click_distance(Some(OsStr::new(value))),
+            reported(
+                OsStr::new(value),
+                "is past -2147483648 to 2147483647, a distance whose effect was not measured"
+            ),
+            "{value:?}"
+        );
+    }
+    let bytes = OsStr::from_bytes(&[0xff]);
+    assert_eq!(
+        qt_double_click_distance(Some(bytes)),
+        reported(
+            bytes,
+            "is not Unicode, a value whose effect was not measured"
+        )
+    );
     let resolved = |distance: Option<f32>| {
         let overrides = SystemOverrides {
             double_click_distance_px: distance,
@@ -533,6 +575,52 @@ fn qt_s_double_click_distance_variable_is_read() {
     };
     assert_eq!(resolved(Some(12.0)), Some(12.0));
     assert_eq!(resolved(None), Some(5.0));
+}
+
+/// `read()`'s environment: the session type and its displays, and `QT_DBL_CLICK_DIST`, each by
+/// its name; an empty display is not set, a session type that is not Unicode is not set, a
+/// distance it cannot read is reported.
+#[test]
+fn the_environment_is_laid_by_its_names() {
+    use std::ffi::OsString;
+    use std::os::unix::ffi::OsStringExt;
+    let laid = |vars: &[(&str, OsString)]| {
+        let mut overrides = SystemOverrides::default();
+        lay_environment(&mut overrides, |name| {
+            vars.iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| value.clone())
+        });
+        overrides
+    };
+    let all = laid(&[
+        ("XDG_SESSION_TYPE", "wayland".into()),
+        ("DISPLAY", ":0".into()),
+        (QT_DBL_CLICK_DIST, "12".into()),
+    ]);
+    assert_eq!(all.kde_x11_session, Some(false));
+    assert_eq!(all.double_click_distance_px, Some(12.0));
+    assert!(all.diagnostics.is_empty());
+    let displays = laid(&[
+        ("XDG_SESSION_TYPE", OsString::from_vec(vec![0xff])),
+        ("WAYLAND_DISPLAY", "".into()),
+        ("DISPLAY", ":0".into()),
+    ]);
+    assert_eq!(displays.kde_x11_session, Some(true));
+    assert_eq!(displays.double_click_distance_px, None);
+    assert!(displays.diagnostics.is_empty());
+    let unread = laid(&[
+        ("WAYLAND_DISPLAY", "wayland-0".into()),
+        (QT_DBL_CLICK_DIST, "far".into()),
+    ]);
+    assert_eq!(unread.kde_x11_session, Some(false));
+    assert_eq!(unread.double_click_distance_px, None);
+    let reported: Vec<Result<Option<f32>, DiagnosticEntry>> =
+        unread.diagnostics.into_iter().map(Err).collect();
+    assert_eq!(
+        reported,
+        [qt_double_click_distance(Some(std::ffi::OsStr::new("far")))]
+    );
 }
 
 #[test]

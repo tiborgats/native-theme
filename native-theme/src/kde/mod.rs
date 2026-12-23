@@ -170,7 +170,11 @@ pub(crate) fn caret_blink(ini: &configparser::ini::Ini) -> crate::SystemOverride
 }
 
 /// The icon theme `ini` names: `[Icons] Theme`, `None` where it is absent or
-/// empty.
+/// empty. In KConfig's cascade ([`read_kconfig_files`]) an empty value is a
+/// value: it hides a name in the files below it (K548, measured), so the
+/// reader states no icon theme and `kde-breeze` lays its scheme's own
+/// (`breeze`, `breeze-dark`), where Qt reports `hicolor` (limits.md, "An
+/// empty `[Icons] Theme` gives the scheme's own icon theme").
 pub(crate) fn icon_theme(ini: &configparser::ini::Ini) -> Option<String> {
     ini.get("Icons", "Theme").filter(|s| !s.is_empty())
 }
@@ -644,6 +648,35 @@ mod tests {
         assert!(reduce_motion(&ini));
         assert_eq!(window_background_is_dark(&ini), Some(true));
         assert_eq!(icon_theme(&ini).as_deref(), Some("breeze-dark"));
+        Ok(())
+    }
+
+    /// kde-more.md K548 (measured): KConfig takes an empty `[Icons] Theme` as a value, so an
+    /// empty one in the user's file hides the system's name and names no theme, and an empty one
+    /// in the system's file under the user's name leaves the user's name.
+    #[test]
+    fn an_empty_icon_theme_hides_the_files_below() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = temp_config_dir("empty-icons");
+        std::fs::create_dir_all(dir.join("xdg"))?;
+        let xdg = dir.join("xdg");
+        let files = kdeglobals_files_pure(
+            Some(xdg.to_str().ok_or("a UTF-8 path")?),
+            Some(dir.join("kdeglobals")),
+        );
+        let layered = |user: &str, system: &str| -> Result<_, Box<dyn std::error::Error>> {
+            std::fs::write(dir.join("kdeglobals"), user)?;
+            std::fs::write(xdg.join("kdeglobals"), system)?;
+            Ok(kconfig_files_icon_theme(&files))
+        };
+        assert!(layered("[Icons]\nTheme=\n", "[Icons]\nTheme=breeze-dark\n")?.is_err());
+        assert_eq!(
+            layered("[Icons]\nTheme=breeze-dark\n", "[Icons]\nTheme=\n")?,
+            Ok("breeze-dark".to_owned())
+        );
+        assert_eq!(
+            layered("[Icons]\n", "[Icons]\nTheme=breeze-dark\n")?,
+            Ok("breeze-dark".to_owned())
+        );
         Ok(())
     }
 

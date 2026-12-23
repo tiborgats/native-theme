@@ -109,13 +109,14 @@ fn a_flat_button_draws_breeze_s_flat_frame() {
     }
 }
 
-/// A Primary button keeps its accent fill hovered and pressed, and states it there (its
-/// `from_state` fill bit), so that a connector lays it rather than its toolkit's own hover or
-/// press fill (iced drew its #008fd2): Breeze's hover changes only the pen (kde.md D25;
-/// kde-more.md K193, K418, the hovered Primary #3daee9). At rest the fill is the variant's, not
-/// a state's.
+/// A Primary button keeps its accent fill hovered, pressed and checked, and states it there (its
+/// `from_state` fill bit), so that a connector lays it rather than its toolkit's own hover, press
+/// or checked fill (iced drew its #008fd2): hovered as Breeze's hover changes only the pen
+/// (kde.md D25; platform-facts.md §2.3), pressed and checked by the model's design alone
+/// (platform-facts.md §2.3), Breeze's own pressed fill (kde-more.md K193) not applied to the
+/// Primary. At rest the fill is the variant's, not a state's.
 #[test]
-fn a_primary_button_states_its_fill_hovered_and_pressed() {
+fn a_primary_button_states_its_fill_hovered_pressed_and_checked() {
     for theme in both_schemes() {
         let scheme = theme.context.scheme;
         let rest = theme.button.body(ButtonQuery::primary());
@@ -130,6 +131,8 @@ fn a_primary_button_states_its_fill_hovered_and_pressed() {
             WidgetState::PRESSED,
             WidgetState::PRESSED | WidgetState::HOVER,
             WidgetState::PRESSED | WidgetState::CHECKED,
+            WidgetState::CHECKED,
+            WidgetState::CHECKED | WidgetState::HOVER,
         ] {
             let body = theme.button.body(ButtonQuery::primary().state(state));
             assert_eq!(body.fill, rest.fill, "{scheme:?} {state:?}");
@@ -142,6 +145,8 @@ fn a_primary_button_states_its_fill_hovered_and_pressed() {
                 .body(ButtonQuery::primary().state(state).asking(
                     if state.contains(WidgetState::PRESSED) {
                         WidgetState::PRESSED
+                    } else if state.contains(WidgetState::CHECKED) {
+                        WidgetState::CHECKED
                     } else {
                         WidgetState::HOVER
                     },
@@ -12677,6 +12682,27 @@ fn an_expander_header_is_22_high_at_the_default_font() {
         let header = theme.expander.header(WidgetState::NONE);
         assert_eq!(header.min_size, [None, Some(22.0)]);
         assert_eq!((header.padding.top, header.padding.bottom), (2.0, 2.0));
+    }
+}
+
+/// kde.md D24: the expander header follows the UI font, the title's line and 2 above and below,
+/// at least the check box's 20: 20 at a 7 pt body (line 13), 26 at a 12 pt one (16 px, line 22).
+#[test]
+fn an_expander_header_follows_the_ui_font() {
+    for (pt, line, height) in [(7.0, 13.0, 20.0), (12.0, 22.0, 26.0)] {
+        let theme = light_with(SystemOverrides {
+            ui_font: Some(OsFont::new(
+                Some(Arc::from(FONT_FAMILY)),
+                Some(FontSize::Pt(pt)),
+                None,
+                None,
+                None,
+            )),
+            ..SystemOverrides::default()
+        });
+        assert_eq!(theme.typography.body.line_height, line, "{pt} pt");
+        let header = theme.expander.header(WidgetState::NONE);
+        assert_eq!(header.min_size, [None, Some(height)], "{pt} pt");
     }
 }
 

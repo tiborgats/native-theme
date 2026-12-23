@@ -144,7 +144,9 @@ pub struct UiTimings {
     /// states it: the toolkit's own. Of the bundled presets only `kde-breeze`
     /// states it: Qt's 5 px, measured on KDE, which none of the kdeglobals
     /// and `kcminputrc` keys tried changes; the KDE reader reads Qt's
-    /// `QT_DBL_CLICK_DIST`, which does.
+    /// `QT_DBL_CLICK_DIST`, which does, as Qt reads it: at 0 only a second
+    /// press on the same pixel is a double click, and a negative value is
+    /// stated as Qt reads it, its effect on input not measured.
     pub double_click_distance_px: Option<f32>,
     /// The delay before an overlay scroll bar hides, in milliseconds.
     pub scrollbar_auto_hide_ms: Option<u32>,
