@@ -501,6 +501,7 @@ the follow-up probes) leave unmeasured of the lines and frames iced's connector 
 | native-theme-iced src/widgets/dialog.rs, the title | At 0.8 a dialog's title's ink lies on whole device rows | U | Probe G3 (KG-3.1): KDE places the heading's ink continuously, its first row (threshold 60) ceil(s Y + a) and its last floor(s Y + b), one a and b per scale (at 0.8 a in (3.8, 4], b in [15.4, 15.6); Noto Sans 13.5 pt, 18 px, baselineOffset 19.234375), not on a device row, 11 or 12 rows high. iced's renderer draws each glyph's origin on a whole device row (cosmic-text 0.15.0 `LayoutGlyph::physical`; `draw` in iced_tiny_skia 0.14.1 `src/text.rs`, as `paragraph_top` cites them), so the title's ink is 11 rows wherever it stands, and by those sources a place the connector left unsnapped would be rounded there too. The trial at 0.8 (ten window heights, the title's box top taken for KDE's Y): the ink lies within a row of KDE's, 5 of 10 places one row off (the last row one higher where KDE's is 12 rows high, at 3 places; the first one lower, at 2), the dialog standing in the overlay as KDE's (67d8927eb) | iced | - | NEW | probe G3 (KG-3.1); K269 (4); P21f; the test `at_four_fifths_the_titles_ink_lies_within_a_row_of_kdes`; not tried: the title laid unsnapped, which by those sources the renderer rounds to a device row as the connector's baseline does | - |
 | native-theme-iced src/widgets/dialog.rs, the panel | Below scale 1 a dialog's panel lies at its logical place and size, not as KDE lays a window | D | No longer true: below scale 1 the dialog stands in the window's overlay, which is the window's logical size as KDE lays a window, r(r(s v) / s) (`scale::window_length`), at Math.round((overlay − panel) / 2), drawn at s × that place with its border as Qt Quick draws a rectangle's, the line's area over each pixel over the shadow, not Qt's thin pen and not cut to a span (`scale::with_scene_graph`), so its fill starts on ceil(s (x + 1)), ceil(s (y + 1)) (67d8927eb; the test `below_one_the_panel_stands_in_the_overlay_as_kirigamis`). Kirigami's dialog is an item of the window's overlay (K412), not a window of its own: its box laid by WIN, from r(s × X), would put the fill a device pixel off where s × X ends in a half (0.5, x 305: 154 against KDE's 153), so WIN is the overlay's alone (docs/archive/todo_closed.md, *Closed items from Limits: several crates*, closed 2026-12-23) | iced | - | NEW | the ruling on scales below 1, part 2, sections 1 and 3 (WIN for overlays: build); K269 (3); K412; `out_p21f_k269_place.txt`, `out_p21e_k269_dialog_light_x0.75.txt` | - |
 | native-theme-iced src/widgets/menu.rs, the panel | Below scale 1 the menu of `menu::panel` in an application's own bar lies where `iced_aw` lays it, not as KDE lays a window | U | KDE's menu is a window of its own, laid by rule WIN (r(s × X), r(s × L)). The crate's bar (`menu::bar`) lays its menus so (c4dd6b5a7): `iced_aw` paints no panel there, the first entry drawn paints the panel's fill, line and shadow at `scale::on_window(panel)`, and each entry draws moved with it (the test `below_one_a_bars_menu_is_laid_as_a_window`); what stays `iced_aw`'s there is where a press lands, at the rows' logical place, less than a device pixel off, and the rows' width, up to half a device pixel off the panel's. A menu of `menu::panel` in an application's own `MenuBar`, paired with `menu::style`, keeps `iced_aw`'s panel at the logical place, unsnapped. Tried: painting that panel from its entries, as the bar's are: such a menu knows no more than its entries, so its box is known only once the last is drawn, and a layer laid then lies over the rows; the first entry cannot lay it ahead where `iced_aw` cuts the menu to a slice | iced | - | NEW | the ruling on scales below 1, part 2, section 3 (the kit's own popovers: the layout's U row); review 32, S1; iced_aw 0.14.1 `menu_tree.rs`, `Menu::draw` (the background, then the entries in a layer cut to the entries' box) | - |
+| native-theme src/presets/kde.rs, the Primary button's rule | Under kde-breeze a hovered Primary button's fill is the toolkit's own | E | The preset's Primary rule states the fill at rest and means it to stay in every state but the disabled one (its comment), but states none on HOVER, so `from_state` reports the hovered fill unstated and a connector leaves it to its toolkit: iced draws its own strengthened accent, #008fd2, where the theme's fill is #3daee9; no source gives #008fd2. A connector cannot take the rest fill for an unstated state, as Adwaita and windows-11 leave hover to the toolkit. Core states the fill on HOVER (and on PRESSED, where the plain PRESSED rule's fill wins over the Primary one) in kde-breeze's rules | native-theme | S | NEW | iced round 32, B4 (`mapping/styles.rs` `button_source`, `state_layer`); review 32, S3 | 0.8.3 |
 
 ## The ruling on the class (d) items (2026-12-23)
 
@@ -567,19 +568,20 @@ folders (KQ-7.5), Breeze's Qt Quick check box under both keys and Kirigami under
 
 ## Counts
 
-The second row of design run 13 is sized by part, so it stands in no size column; the row of iced's shadow at a box's
-edge is not sized; the row of a plain list's hovered line at its rounded corners (core round 28) is sized with the rows
-it goes with, so it stands in no size column either.
+The second row of design run 13 is sized by part; four NEW rows of class E on gpui's tables (a screen reader, the rows
+and the row headers right to left, the keys that move the current cell alone) are not sized; the row of a plain list's
+hovered line at its rounded corners (core round 28) is sized with the rows it goes with. So these six stand in no size
+column.
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 122 | 71 | 25 | 27 | 13 |
+| E | 123 | 72 | 26 | 27 | 13 |
 | M | 36 | 29 | 26 | 2 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 34 | 31 | 0 | 0 | 0 |
 | D | 59 | 46 | 0 | 0 | 0 |
 | F | 38 | 16 | 0 | 1 | 0 |
-| all | 294 | 193 | 51 | 30 | 14 |
+| all | 295 | 194 | 52 | 30 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

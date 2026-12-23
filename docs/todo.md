@@ -5524,6 +5524,13 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       that panel from its entries: its box is known only once the last entry is drawn, and a layer laid then
       lies over the rows; release in the sorting: closed when `iced_aw` lays its menus on device pixels.
       Entered as the row's own `[toolkit]`.
+- [ ] [error 0.8.3] (limits, 2026-12-23: Under kde-breeze a hovered Primary button's fill is the toolkit's own)
+      native-theme src/presets/kde.rs, the Primary button's rule: the rule states the fill at rest and means
+      it to stay in every state but the disabled one, but states none on HOVER, so `from_state` reports the
+      hovered fill unstated and iced draws its own accent, #008fd2, where the theme's fill is #3daee9.
+      Fix in core: kde-breeze rules for `variant=Primary` on HOVER, and on PRESSED where the plain PRESSED
+      rule's fill wins (check what `from_state` reports there). Crate: native-theme; size S; checked: iced
+      round 32, B4; review 32, S3; release in the sorting: 0.8.3.
 ### Limits: connectors/native-theme-iced/README.md and the connector's contract
 
 - [ ] [error 0.8.3] (limits L117) iced README, Limits: iced has no popover and no status bar. The connector
