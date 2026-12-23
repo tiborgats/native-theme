@@ -1372,13 +1372,17 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   it, and nothing is shown at its end (kde-more.md KP-16, KP-17); a change
   of the rows does not end it, nor the focus leaving the view (Tab out of
   a list, the application's, another window activated), nor a press and
-  release on the handle that moves nothing. A table keeps Tab, which so
-  ends it. KDE counts the interval from the press; the connector counts
+  release on the handle that moves nothing, nor the application setting
+  the value the view is at, nor a key sent while another widget holds
+  the focus. A table keeps Tab, which so ends it; a Tab a list leaves to
+  what is round it ends it at the next frame where the list still holds
+  the focus then (iced moves the focus on Tab only where the application
+  does). KDE counts the interval from the press; the connector counts
   from the first frame iced draws after the press, as iced's mouse events
-  carry no time. Not measured: a side bar's rows (no wait); intervals
-  other than 400 ms; whether KDE ends it at a key's press or its release
-  (the connector at the press); the 57 to 147 ms the scroll came after
-  the interval in the offscreen run. A theme that states no interval: no
+  carry no time. Not measured: a side bar's rows (no wait); what ends the
+  wait at other intervals than 400 ms; whether KDE ends it at a key's
+  press or its release (the connector at the press); the 57 to 147 ms
+  the scroll came after the interval in the offscreen run. A theme that states no interval: no
   wait, and a press scrolls nothing; a change to such a theme ends a
   wait.
 - **Keys onto a disabled row:** a list's Home, End, Page Up and Page Down

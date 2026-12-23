@@ -32,7 +32,7 @@ use super::rows::{
 };
 use super::scroll::{
     DISABLED_VIEW, Scroll, ScrollLook, asked, offset_of, operate_disabled, reaches_disabled,
-    scroll_look, scroll_looks, scroll_with, unfocus_disabled,
+    scroll_look, scroll_looks, scroll_with, take_operated, unfocus_disabled,
 };
 use super::text_field::{state_mut, state_of};
 use super::text_line::TextLine;
@@ -1779,7 +1779,9 @@ where
         }
         operation.container(self.id.as_ref(), layout.bounds());
         let count = self.headers.len();
-        let offset = tree.children.get(count).and_then(offset_of);
+        if let Some(child) = tree.children.get_mut(count) {
+            let _ = take_operated(child);
+        }
         operation.traverse(&mut |operation| {
             let mut operate = |operation: &mut dyn Operation| {
                 let split = count.min(tree.children.len());
@@ -1808,8 +1810,9 @@ where
                 operate_disabled(operation, operate);
             }
         });
-        // The application's scroll ends a wait (KP-16).
-        if tree.children.get(count).and_then(offset_of) != offset
+        // The application's scroll ends a wait (KP-16); a change of the
+        // rows, which holds the view to them, does not.
+        if tree.children.get_mut(count).is_some_and(take_operated)
             && let Some(state) = state_mut::<State>(tree)
         {
             state.current.unwait();
@@ -2040,7 +2043,7 @@ where
             let held = (focus.field && focus.window, over);
             self.look.frame.frame(&mut state.frame, held, *now, shell);
             match self.look.double_click {
-                Some(interval) => match state.current.waited(*now, interval) {
+                Some(interval) => match state.current.waited(*now, interval, held.0) {
                     Some(Waited::Until(end)) => shell.request_redraw_at(end),
                     Some(Waited::Ended) => {
                         ended = self.current(state).map(|(row, _)| (row, None));
@@ -2065,8 +2068,8 @@ where
         }
         state.over = over;
         let taken = !was_captured && shell.is_event_captured();
-        if ends_a_wait(event, state.focus.field && state.focus.window, taken) {
-            state.current.unwait();
+        if let Some(ending) = ends_a_wait(event, state.focus.field && state.focus.window, taken) {
+            state.current.end_by(ending);
         }
         // Where a row's place before a change of the rows is not known, its
         // place now; the row current at the end of a wait after what this

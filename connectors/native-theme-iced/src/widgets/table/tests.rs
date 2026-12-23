@@ -8,7 +8,7 @@ use native_theme::{ListRule, MotionPreference, Preset, ThemeContext};
 
 use super::*;
 use crate::widgets::drop_down::tests::{key_event, near, over, send, send_told};
-use crate::widgets::list::tests::assert_kept_in_the_corners;
+use crate::widgets::list::tests::{ScrollTo, assert_kept_in_the_corners, wheel_by};
 use crate::widgets::text_field::tests::{
     El, Swatch, TestResult, Timed, Window, assert_between,
     assert_focus_fades_from_the_hovered_line, kde, lined,
@@ -1974,8 +1974,8 @@ fn pressed_under_the_rows(
 /// the left one: on a cell of row 2 it gives the table the focus and
 /// chooses the row; under the rows it gives the focus and makes no cell
 /// current, and Down then chooses the first row. The table keeps neither
-/// press from what is round it, and one outside the table leaves its focus
-/// (not measured), where a left one there takes it.
+/// press from what is round it, and one outside the table takes no focus
+/// away (not measured), where a left one there takes it.
 #[test]
 fn the_right_and_middle_buttons_press_as_the_left() -> TestResult {
     let r = kde();
@@ -3067,14 +3067,22 @@ fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
     Ok(())
 }
 
-/// KP-16, KP-17: any key the focused table receives (Down, F5, which
-/// changes nothing, and Tab, which the table keeps) or a change of its
-/// scroll during the wait a press started ends the wait, and nothing is
-/// shown at its end; a change of the rows does not, and the row current at
-/// the end is shown whole, though wholly out of view. A right press starts
-/// the wait as a left one. Row 1 pressed, in a view of 5.5 rows; then the
-/// case, before eight rows are put above the others, which move the
-/// current row out of view below.
+/// KP-16, KP-17: any key the focused table receives (Down, F5 and a lone
+/// Shift, which change nothing, and Tab, which the table keeps) or a
+/// change of its scroll during the wait a press started (the wheel, a drag
+/// of the handle, a press on the groove below it, the application's
+/// `scroll_to` to another place) ends the wait, and nothing is shown at its
+/// end; a change of the rows does not, and the row current at the end is
+/// shown whole, though wholly out of view; nor does a key sent while
+/// another widget holds the focus, a press and release on the scroll bar's
+/// handle that moves nothing (the view scrolled by the wheel before the
+/// row's press), nor `scroll_to` the place the view is at. A right press
+/// starts the wait as a left one. Row 1 pressed, in a view of 5.5 rows;
+/// then the case, before eight rows are put above the others, which move
+/// the current row out of view below. Last, rows removed at the bottom of
+/// a view at the rows' end, which holds the view to the rows' end, with an
+/// operation run before the next frame, as iced runs a widget task right
+/// after the view is rebuilt: no wait ended.
 #[test]
 fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResult {
     let r = kde();
@@ -3100,12 +3108,40 @@ fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResul
     };
     let start = iced_core::time::Instant::now();
     let away = mouse::Cursor::Unavailable;
-    for between in ["nothing", "right", "Down", "wheel", "F5", "Tab"] {
+    let named = |named| key_event(keyboard::Key::Named(named), None, false);
+    let area_of = |window: &Window<'_>| {
+        (Layout::new(&window.node).children().last())
+            .map(|area| area.bounds())
+            .ok_or("no area")
+    };
+    for between in [
+        "nothing",
+        "right",
+        "Down",
+        "wheel",
+        "F5",
+        "F5 elsewhere",
+        "Shift",
+        "Tab",
+        "handle",
+        "drag",
+        "groove",
+        "scroll_to",
+        "scroll_to the same",
+    ] {
         let (mut window, _) = table_of(&r, spec(&keys, None))?;
         let _ = window.redraw_at(start);
         let (_, _, rows) = nodes(&window);
         let cell = cell_at(&rows, 1)?;
-        let point = Point::new(cell.center_x(), cell.center_y());
+        let first = if between == "handle" {
+            let _ = send(&mut window, wheel_by(-10.0), at(cell.center()));
+            let _ = window.redraw_at(start);
+            10.0
+        } else {
+            0.0
+        };
+        assert_eq!(scrolled_y(&window)?, first, "{between}: before the press");
+        let point = Point::new(cell.center_x(), cell.center_y() - first);
         if between == "right" {
             let right = mouse::Button::Right;
             let _ = send(
@@ -3135,45 +3171,126 @@ fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResul
                 2
             }
             "wheel" => {
-                let wheel = Event::Mouse(mouse::Event::WheelScrolled {
-                    delta: mouse::ScrollDelta::Pixels { x: 0.0, y: -10.0 },
-                });
-                let _ = send(&mut window, wheel, at(point));
+                let _ = send(&mut window, wheel_by(-10.0), at(point));
                 1
             }
             "F5" => {
-                let f5 = key_event(keyboard::Key::Named(key::Named::F5), None, false);
-                let _ = send(&mut window, f5, away);
+                let _ = send(&mut window, named(key::Named::F5), away);
+                1
+            }
+            "F5 elsewhere" => {
+                window.operate_chained(focusable::unfocus());
+                assert_eq!(window.focused(), None, "the focus away");
+                let _ = send(&mut window, named(key::Named::F5), away);
+                1
+            }
+            "Shift" => {
+                let _ = send(&mut window, named(key::Named::Shift), away);
                 1
             }
             "Tab" => {
-                let tab = key_event(keyboard::Key::Named(key::Named::Tab), None, false);
-                assert!(send(&mut window, tab, away), "the table keeps Tab");
+                assert!(
+                    send(&mut window, named(key::Named::Tab), away),
+                    "the table keeps Tab"
+                );
+                1
+            }
+            "handle" | "drag" | "groove" => {
+                let area = area_of(&window)?;
+                // The vertical bar's middle column, near the handle's top
+                // or, for the groove, below the handle.
+                let x = area.x + area.width - 10.0;
+                let point = if between == "groove" {
+                    Point::new(x, area.y + area.height * 0.8)
+                } else {
+                    Point::new(x, area.y + 20.0)
+                };
+                let moved = |position| Event::Mouse(mouse::Event::CursorMoved { position });
+                let _ = send(&mut window, moved(point), at(point));
+                assert!(
+                    send(&mut window, press(), at(point)),
+                    "{between}: the bar takes the press"
+                );
+                match between {
+                    "handle" => {
+                        assert_eq!(scrolled_y(&window)?, first, "the press moves nothing");
+                    }
+                    "groove" => {
+                        assert!(scrolled_y(&window)? > 0.0, "the groove's press scrolls");
+                    }
+                    _ => {
+                        let down = Point::new(point.x, point.y + 30.0);
+                        let _ = send(&mut window, moved(down), at(down));
+                        assert!(scrolled_y(&window)? > 0.0, "the drag scrolls");
+                        let _ = send(&mut window, moved(point), at(point));
+                    }
+                }
+                let _ = send(&mut window, release(), at(point));
+                1
+            }
+            "scroll_to" | "scroll_to the same" => {
+                let to = if between == "scroll_to" { 10.0 } else { 0.0 };
+                window.operate_chained(ScrollTo(to));
+                assert_eq!(scrolled_y(&window)?, to, "{between}");
                 1
             }
             _ => 1,
         };
         let _ = window.redraw_at(start + tick);
         let before = scrolled_y(&window)?;
-        assert_eq!(
-            before,
-            if between == "wheel" { 10.0 } else { 0.0 },
-            "{between}"
-        );
+        if between == "groove" {
+            assert!(before > 0.0, "groove: scrolled");
+        } else {
+            let scrolled = matches!(between, "wheel" | "handle" | "scroll_to");
+            assert_eq!(before, if scrolled { 10.0 } else { 0.0 }, "{between}");
+        }
         let _ = rebuilt(&mut window, &r, spec(&inserted, Some(current + 8)))?;
         let _ = window.redraw_at(start + tick + tick);
         assert_eq!(scrolled_y(&window)?, before, "{between}: at the insert");
         let _ = window.redraw_at(start + interval);
         let after = scrolled_y(&window)?;
-        if matches!(between, "nothing" | "right") {
+        if matches!(
+            between,
+            "nothing" | "right" | "F5 elsewhere" | "handle" | "scroll_to the same"
+        ) {
             assert!(
                 after > before,
-                "the row out of view shown at the end: {after}"
+                "{between}: the row out of view shown at the end: {after}"
             );
         } else {
             assert_eq!(after, before, "{between}: at the end");
         }
     }
+
+    let (mut window, _) = table_of(&r, spec(&keys, None))?;
+    let _ = window.redraw_at(start);
+    let area = area_of(&window)?;
+    let _ = send(&mut window, wheel_by(-1000.0), at(area.center()));
+    let _ = window.redraw_at(start);
+    let at_end = scrolled_y(&window)?;
+    assert!(at_end > 0.0, "the view at the rows' end");
+    let (_, _, rows) = nodes(&window);
+    let cell = cell_at(&rows, 10)?;
+    let point = Point::new(cell.center_x(), cell.center_y() - at_end);
+    let _ = send(&mut window, press(), at(point));
+    let _ = send(&mut window, release(), at(point));
+    let _ = rebuilt(&mut window, &r, spec(&keys, Some(10)))?;
+    let _ = window.redraw_at(start);
+    let fewer: Vec<u32> = (0..11).collect();
+    let _ = rebuilt(&mut window, &r, spec(&fewer, Some(10)))?;
+    window.operate_chained(focusable::focus(widget::Id::new(ID)));
+    let _ = window.redraw_at(start + tick);
+    let held = scrolled_y(&window)?;
+    assert!(held < at_end, "the view held to the rows' end");
+    let more: Vec<u32> = (100..108).chain(fewer.iter().copied()).collect();
+    let _ = rebuilt(&mut window, &r, spec(&more, Some(18)))?;
+    let _ = window.redraw_at(start + tick + tick);
+    let _ = window.redraw_at(start + interval);
+    let after = scrolled_y(&window)?;
+    assert!(
+        after > at_end,
+        "removed rows: row 18 shown at the end: {after}"
+    );
     Ok(())
 }
 

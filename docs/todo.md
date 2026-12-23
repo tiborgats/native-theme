@@ -5709,8 +5709,8 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       right, middle; the current row's too) and by none on a disabled row or under the rows; any key the
       focused view receives, one that changes nothing too, or any change of its scroll ends the wait with
       nothing shown; a change of the rows, the focus leaving the view and a press on the handle that moves
-      nothing do not. Not measured: a side bar's rows (no wait), intervals other than 400 ms, a key's press
-      against its release. Crate: iced (built: the list's and the table's wait, tests
+      nothing do not. Not measured: a side bar's rows (no wait), what ends the wait at other intervals than
+      400 ms, a key's press against its release. Crate: iced (built: the list's and the table's wait, tests
       `a_press_shows_the_current_row_one_double_click_later`,
       `a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not`); size S; checked: KP-1, KP-16,
       KP-17, the ruling on the probes P1 to P8 (§2.1, §5). Run: KP-17's set-up on a page list's rows, at
