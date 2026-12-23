@@ -1285,6 +1285,61 @@ fn the_year_field_is_breezes_raised_box(cx: &mut TestAppContext) {
     );
 }
 
+/// Below scale 1 the year's raised box draws its light, middle and dark lines
+/// whole device pixels wide from its top down, max(1, r(s × w)) each within
+/// r(s × 4) (the ruling on scales below 1, section 4.4; K241 and probe P18):
+/// 1, 2 and none at 0.75, 1, 1 and none at 0.5, where gpui's snapping of
+/// the logical lines drew 1, 1, 1 at 0.75.
+#[gpui::test]
+fn below_scale_one_the_year_boxs_lines_are_whole_device_pixels(base: &mut TestAppContext) {
+    let r = kde();
+    let Some(bevel) = r.calendar.year_bevel else {
+        panic!("kde-breeze states the year's box (K241)");
+    };
+    let (light, mid, dark) = (
+        crate::hsla(bevel.light),
+        crate::hsla(bevel.mid),
+        crate::hsla(bevel.dark),
+    );
+    for (scale, want) in [(0.75_f32, [1.0, 2.0, 0.0]), (0.5, [1.0, 1.0, 0.0])] {
+        let mut app = base.clone();
+        let (cx, _) = opened(&mut app, Some(&r), DateLocale::default());
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        click(cx, "native-year");
+        redraw(cx);
+        let popup = bounds(cx, "date-year-field").scale(scale);
+        let quads = cx.update(|window, _| scene_read::scene_quads(window));
+        let middle = popup.center().x;
+        // The rows each colour holds down the box's middle column, from its
+        // top to its middle.
+        let rows = |colour: gpui::Hsla| -> f32 {
+            quads
+                .iter()
+                .filter(|q| q.background.as_solid() == Some(colour))
+                .filter(|q| q.bounds.left() <= middle && q.bounds.right() > middle)
+                .filter(|q| q.bounds.top() >= popup.top() && q.bounds.bottom() < popup.center().y)
+                .map(|q| q.bounds.size.height.0.round())
+                .fold(0.0, |a, b| a + b)
+        };
+        let top = quads
+            .iter()
+            .filter(|q| q.background.as_solid() == Some(light))
+            .map(|q| q.bounds.top())
+            .fold(popup.center().y, |a, b| if b < a { b } else { a });
+        assert_eq!(
+            top,
+            popup.top(),
+            "the light line on the box's top at {scale}"
+        );
+        assert_eq!(
+            [rows(light), rows(mid), rows(dark)],
+            want,
+            "the device rows of the top's lines at {scale}"
+        );
+    }
+}
+
 /// A press beside the open month's menu or year's field, and one on the
 /// year's own button, close those alone; the next press on the button opens
 /// them again.

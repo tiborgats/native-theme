@@ -999,7 +999,8 @@ impl Bevel {
     /// bottom, the dark ones from the light ones' ends on; `mid_width` in the
     /// middle colour all round; `line` dark at the top and the left and light
     /// at the right and the bottom (kde-more.md K241, a `QFrame` box raised).
-    fn lines(&self, b: Bounds<Pixels>) -> Vec<(Bounds<Pixels>, Hsla)> {
+    /// Below scale 1 the three are whole device pixels ([`Bevel::widths`]).
+    fn lines(&self, b: Bounds<Pixels>, scale: f32) -> Vec<(Bounds<Pixels>, Hsla)> {
         let (x, y) = (f32::from(b.left()), f32::from(b.top()));
         let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
         let at = |left: f32, top: f32, wide: f32, high: f32| {
@@ -1008,22 +1009,57 @@ impl Bevel {
                 gpui::size(px(wide.max(0.0)), px(high.max(0.0))),
             )
         };
-        let (l, m) = (self.line, self.mid_width);
-        let k = l + m;
-        vec![
-            (at(0.0, 0.0, w, l), self.light),
-            (at(0.0, 0.0, l, h), self.light),
-            (at(w - l, l, l, h - l), self.dark),
-            (at(l, h - l, w - l, l), self.dark),
-            (at(l, l, w - 2.0 * l, m), self.mid),
-            (at(l, h - l - m, w - 2.0 * l, m), self.mid),
-            (at(l, l, m, h - 2.0 * l), self.mid),
-            (at(w - l - m, l, m, h - 2.0 * l), self.mid),
-            (at(k, k, w - 2.0 * k, l), self.dark),
-            (at(k, k, l, h - 2.0 * k), self.dark),
-            (at(w - k - l, k + l, l, h - 2.0 * k - l), self.light),
-            (at(k + l, h - k - l, w - 2.0 * k - l, l), self.light),
-        ]
+        let [o, m, i] = self.widths(scale);
+        let k = o + m;
+        let mut lines = vec![
+            (at(0.0, 0.0, w, o), self.light),
+            (at(0.0, 0.0, o, h), self.light),
+            (at(w - o, o, o, h - o), self.dark),
+            (at(o, h - o, w - o, o), self.dark),
+            (at(o, o, w - 2.0 * o, m), self.mid),
+            (at(o, h - o - m, w - 2.0 * o, m), self.mid),
+            (at(o, o, m, h - 2.0 * o), self.mid),
+            (at(w - o - m, o, m, h - 2.0 * o), self.mid),
+        ];
+        if i > 0.0 {
+            lines.extend([
+                (at(k, k, w - 2.0 * k, i), self.dark),
+                (at(k, k, i, h - 2.0 * k), self.dark),
+                (at(w - k - i, k + i, i, h - 2.0 * k - i), self.light),
+                (at(k + i, h - k - i, w - 2.0 * k - i, i), self.light),
+            ]);
+        }
+        lines
+    }
+
+    /// The outer, middle and inner lines' widths at `scale`, in logical
+    /// pixels: the stated ones at 1 and above; below 1 each
+    /// max(1, r(scale × its width)) device pixels, halves up, from the outside
+    /// in, the three within r(scale × their sum), so the inner one is the
+    /// first to go (the ruling on scales below 1, section 4.4: KDE's raised box
+    /// 1, 1, 0 device pixels at 0.5 and 1, 2, 0 at 0.75, kde-more.md K241 and
+    /// probe P18; at 1 and 2 the stated widths give its 1, 2, 1 and 2, 4, 2).
+    fn widths(&self, scale: f32) -> [f32; 3] {
+        let (l, m) = (self.line.max(0.0), self.mid_width.max(0.0));
+        if scale >= 1.0 {
+            return [l, m, l];
+        }
+        let device = device_scale(scale);
+        let r = |logical: f32| (device * f64::from(logical) + 0.5).floor();
+        let mut room = r(2.0 * l + m);
+        let mut take = |logical: f32| {
+            let lines = if logical > 0.0 {
+                r(logical).max(1.0)
+            } else {
+                0.0
+            };
+            let lines = lines.min(room).max(0.0);
+            room -= lines;
+            (lines / device) as f32
+        };
+        let outer = take(l);
+        let mid = take(m);
+        [outer, mid, take(l)]
     }
 }
 
@@ -1097,7 +1133,7 @@ impl YearBox {
         let frame = gpui::canvas(
             |_, _, _| {},
             move |bounds, (), window, _| {
-                for (line, colour) in bevel.lines(bounds) {
+                for (line, colour) in bevel.lines(bounds, window.scale_factor()) {
                     window.paint_quad(gpui::fill(line, colour));
                 }
             },
