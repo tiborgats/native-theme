@@ -3193,6 +3193,119 @@ fn a_key_a_bar_s_open_menu_does_not_take_goes_on_to_the_window() -> TestResult {
     Ok(())
 }
 
+/// An empty widget whose overlay takes every key press while `on` holds:
+/// another overlay beside a bar's open menu.
+struct Grabs(Rc<Cell<bool>>);
+
+/// [`Grabs`]' overlay.
+struct Grabbing(Rc<Cell<bool>>);
+
+impl Widget<(), Theme, iced::Renderer> for Grabs {
+    fn size(&self) -> Size<Length> {
+        Size::new(Length::Shrink, Length::Shrink)
+    }
+
+    fn layout(
+        &mut self,
+        _tree: &mut Tree,
+        _renderer: &iced::Renderer,
+        _limits: &layout::Limits,
+    ) -> layout::Node {
+        layout::Node::new(Size::ZERO)
+    }
+
+    fn draw(
+        &self,
+        _tree: &Tree,
+        _renderer: &mut iced::Renderer,
+        _theme: &Theme,
+        _style: &renderer::Style,
+        _layout: Layout<'_>,
+        _cursor: mouse::Cursor,
+        _viewport: &Rectangle,
+    ) {
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        _tree: &'b mut Tree,
+        _layout: Layout<'b>,
+        _renderer: &iced::Renderer,
+        _viewport: &Rectangle,
+        _translation: Vector,
+    ) -> Option<overlay::Element<'b, (), Theme, iced::Renderer>> {
+        Some(overlay::Element::new(Box::new(Grabbing(Rc::clone(
+            &self.0,
+        )))))
+    }
+}
+
+impl overlay::Overlay<(), Theme, iced::Renderer> for Grabbing {
+    fn layout(&mut self, _renderer: &iced::Renderer, _bounds: Size) -> layout::Node {
+        layout::Node::new(Size::ZERO)
+    }
+
+    fn draw(
+        &self,
+        _renderer: &mut iced::Renderer,
+        _theme: &Theme,
+        _style: &renderer::Style,
+        _layout: Layout<'_>,
+        _cursor: mouse::Cursor,
+    ) {
+    }
+
+    fn update(
+        &mut self,
+        event: &Event,
+        _layout: Layout<'_>,
+        _cursor: mouse::Cursor,
+        _renderer: &iced::Renderer,
+        _clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, ()>,
+    ) {
+        if self.0.get() && matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. })) {
+            shell.capture_event();
+        }
+    }
+}
+
+/// Review 40, S1: a key `File`'s open menu passes on that another overlay
+/// beside it takes reaches no widget of the window, and leaves nothing
+/// behind: once Escape has closed the menu and that overlay takes no more
+/// keys, the focused field types the same key.
+#[test]
+fn a_passed_key_another_overlay_takes_leaves_no_later_one_dropped() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    use iced_core::keyboard::key::Named;
+    let r = kde();
+    let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+    let element = mnemonic_bar(&r, vec![("&File", vec![row("&New"), row("&Open")])])
+        .map_err(|e| format!("{e:?}"))?;
+    let grabs = Rc::new(Cell::new(false));
+    let field = iced_widget::text_input("", "")
+        .on_input(|_| ())
+        .width(200.0);
+    let column =
+        iced_widget::column![element, El::new(Grabs(Rc::clone(&grabs))), field].spacing(40.0);
+    let element = crate::window_scale(Some(1.0), framed(column, None));
+    let mut window = Window::new(element, SIZE)?;
+    let file = titles(&window).first().ok_or("no File")?.center();
+    let _ = click(&mut window, Point::new(file.x + 20.0, file.y + 105.0));
+    let _ = typed_at(&mut window, letter("f", Modifiers::ALT), file);
+    assert_eq!(open_title(&window)?, Some(0), "Alt+F opens File");
+    grabs.set(true);
+    let (captured, told) = send_told(&mut window, letter("x", Modifiers::empty()), at(file));
+    assert!(captured, "the other overlay takes x");
+    assert_eq!(told, 0, "x reaches no widget");
+    grabs.set(false);
+    let _ = key_at(&mut window, Named::Escape, file);
+    assert_eq!(open_title(&window)?, None, "Escape closes");
+    let (_, told) = send_told(&mut window, letter("x", Modifiers::empty()), at(file));
+    assert_eq!(told, 1, "the focused field types x");
+    Ok(())
+}
+
 /// K580: with no mnemonics a letter in an open menu does nothing: the
 /// current row stays and nothing is triggered.
 #[test]

@@ -142,6 +142,27 @@ pub(crate) fn pass_by_menu(event: &Event) -> bool {
         .unwrap_or(false)
 }
 
+/// How many key presses open menus have passed on and the window's widgets
+/// have not met yet ([`pass_by_menu`]); `None` where the list cannot be
+/// read.
+fn passed_count() -> Option<usize> {
+    PASSED
+        .try_with(|passed| passed.try_borrow().ok().map(|passed| passed.len()))
+        .ok()
+        .flatten()
+}
+
+/// Forgets the key presses passed on after the first `kept`: another
+/// overlay took them, and iced hands a captured event to no widget, so no
+/// widget meets them (review 40, S1).
+fn forget_passed_after(kept: usize) {
+    let _ = PASSED.try_with(|passed| {
+        if let Ok(mut passed) = passed.try_borrow_mut() {
+            passed.truncate(kept);
+        }
+    });
+}
+
 /// Whether an open menu passed the key press `event` on past the window's
 /// widgets ([`pass_by_menu`]), forgetting it and every press passed before
 /// it: iced hands a batch's events to the overlays before the widgets, in
@@ -637,6 +658,10 @@ where
         cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
+        // iced draws between batches of events, never between a batch's
+        // overlays and its widgets: a key passed on and not met by now was
+        // taken by an overlay out of this one's reach.
+        forget_passed_after(0);
         with_stated(self.scale, || {
             self.content
                 .as_widget()
@@ -793,6 +818,7 @@ where
         shell: &mut Shell<'_, Message>,
     ) {
         let scale = self.scale;
+        let kept = passed_count();
         let left = one_focus(
             &mut self.content,
             event,
@@ -811,6 +837,13 @@ where
                 });
             },
         );
+        // A key a menu passed on that another overlay, a sibling of the
+        // menu's or one round it, took reaches no widget.
+        if shell.is_event_captured()
+            && let Some(kept) = kept
+        {
+            forget_passed_after(kept);
+        }
         if left {
             shell.request_redraw();
         }
