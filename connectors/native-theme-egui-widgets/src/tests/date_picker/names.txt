@@ -10,7 +10,7 @@
 # s the device pixel ratio, dir l (left to right) or r; W and H the table's logical size, x0 and Y its corner in the
 # window, which is the popup's panel; columns and rows are device pixels from the window's corner.
 # g: the ground row read; its columns first to last hold the names' ground over the table's Base at share 1, but those
-#   listed; the columns round them hold none of it. Columns on a tie of Qt's doubles (K386, KF-1.4, K387) hold what the
+#   listed; the columns round them hold none of it. Columns on a tie of Qt's doubles (K386, K422, K387) hold what the
 #   probe read there.
 # l: the line's row; the line holds the columns first to last at alpha a over the ground at share b (b where the
 #   line leaves more than 0.05), but those listed. P21b's check read no line, and P10 lists the line by its ends
@@ -25,7 +25,7 @@
 #   where no edge of a cell lies (the seams near 24.4 and 32.6); F2's readings (out_f2_ends_light_x0.2_rtl) show ink of
 #   the names in rows 9 and 10 above the line at those columns (289 at 8, right to left).
 #
-# The line's row below 0.5 with the table 1 to 3 logical pixels lower (F2: the draft rows KF-2.1, KF-2.2 in
+# The line's row below 0.5 with the table 1 to 3 logical pixels lower (F2: the draft rows K424, K425 in
 # kde-measure/batch/f1f5-rows.md; out_f2_ends_light_*), one reading a line: s dir W x0 Y H n<the line's row, the lowest the probe lists>.
 #
 # At 1 and above, one reading a line: s dir W x0 e<the last device column holding the ground>.

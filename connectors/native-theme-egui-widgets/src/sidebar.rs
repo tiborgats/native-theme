@@ -89,7 +89,7 @@ pub struct SidebarResponse {
     /// clicked, or one Up, Down, Home or End moved to (none where it cannot move), or the current
     /// one at Space or Ctrl+Space where it is not shown selected; none at the Ctrl+Space or
     /// Ctrl+press that deselects the selected item, nor at a Space on the selected one, nor at a
-    /// double click's second press, which chooses nothing (KQ-6.5, KG-6.2; [`Sidebar`]).
+    /// double click's second press, which chooses nothing (K504, K447; [`Sidebar`]).
     pub chosen: Option<usize>,
     /// The current item, where Enter or Return was pressed on it in this pass, by its place as
     /// [`Self::chosen`]: it is activated, and nothing is chosen or deselected (kde-more.md
@@ -157,8 +157,8 @@ pub struct SidebarResponse {
 ///   unless `sidebar.container` states none.
 /// - *Presses:* a press of the left, the right or the middle button on an item answers it as
 ///   chosen and gives the side bar the focus in the pass the button goes down in, as KDE's page
-///   list changes its page at the press (KQ-1.3, KQ-1.4); the release adds nothing; a double click's
-///   second press chooses nothing (KQ-6.5, KG-6.2). A press and its release in
+///   list changes its page at the press (K466, K467); the release adds nothing; a double click's
+///   second press chooses nothing (K504, K447). A press and its release in
 ///   one pass (a tap) are a press; an assistive technology's click chooses as a press does.
 /// - *The current item* not selected, while the side bar holds the focus in an active window, is
 ///   ringed by `sidebar.item_focus` asked with the item's flags and `FOCUSED`, `FOCUS_VISIBLE`
@@ -172,7 +172,7 @@ pub struct SidebarResponse {
 ///   the side bar keeps that itself, the item still selected in the application's terms. The
 ///   next key that chooses (Space, a second Ctrl+Space too; not Enter or Return, which activate
 ///   it, K360), the next press on an item (a Ctrl+press too; but a double click's second press,
-///   which chooses nothing, KQ-6.5, KG-6.2), or the application choosing another item selects
+///   which chooses nothing, K504, K447), or the application choosing another item selects
 ///   again; a key that cannot move leaves it deselected (K301).
 ///
 /// AccessKit sees a list of list items, each selected or not. Where the theme states neither
@@ -239,10 +239,10 @@ impl<'a> Sidebar<'a> {
             .filter(|&at| Some(at) == chosen);
         // a press on an item scrolls nothing; the double-click interval and 100 ms after it
         // (`timings.row_reveal_wait_ms()`, counted from the press, each press on an item
-        // starting it anew; KQ-6.4) the side bar scrolls the least that shows the item current then whole,
-        // as a list's does, KDE's page list too (kde-more.md K303, K348; KQ-1.3); a double
+        // starting it anew; K503) the side bar scrolls the least that shows the item current then whole,
+        // as a list's does, KDE's page list too (kde-more.md K303, K348; K466); a double
         // click's second press, a key the side bar receives or a scroll of its view ends the wait
-        // with no scroll (K362, K363; KQ-1.2)
+        // with no scroll (K362, K363; K465)
         let wait_id = id.with("wait");
         let mut wait: Wait = ui.data(|d| d.get_temp(wait_id)).unwrap_or_default();
         let interval = r
@@ -319,11 +319,11 @@ impl<'a> Sidebar<'a> {
         wait.after(ui, &laid, interval, reveal);
         ui.data_mut(|d| d.insert_temp(wait_id, wait));
         // a press of any button on an item chooses it and takes the focus at once, as KDE's page
-        // list changes its page at the press, the release adding nothing (KQ-1.3, KQ-1.4); egui
+        // list changes its page at the press, the release adding nothing (K466, K467); egui
         // takes the focus from a widget at a click it does not hover, as the side bar's own
         // response under its rows, so the click's end on an item keeps it; a double click's
         // second press chooses nothing, leaves the current item where it is, where a key moved
-        // it since the first too, and toggles nothing (KQ-6.5, KG-6.2); where a key took the
+        // it since the first too, and toggles nothing (K504, K447); where a key took the
         // focus elsewhere while the button was held, the release leaves it there
         let held = ui.memory(|m| m.has_focus(id));
         let response = ui.interact(rect, id, egui::Sense::focusable_noninteractive());
@@ -465,7 +465,7 @@ struct Wait {
     /// The last left press on an item that was not a double click's second.
     last_press: Option<views::Press>,
     /// Whether the last press on an item was a double click's second, which chooses nothing
-    /// (KQ-6.5, KG-6.2), kept until the next press.
+    /// (K504, K447), kept until the next press.
     second: bool,
     /// How far the scroll area round the rows was scrolled at the press that started the wait
     /// ([`scroll_offset`]).
@@ -596,9 +596,9 @@ impl Laid {
 
     /// How many items a page moves over in a view `view` high, as KDE's page list: the items it
     /// holds whole, a stride their first's height and the gap under it, less one (kde-more.md
-    /// K275 (3); KQ-1.6: 5 of rows 26 in 161, 1 of rows 60 in 161); none where it holds one
-    /// whole and a part of the next (KQ-6.7, KQ-6.8: nothing moves), one where it holds less
-    /// than one whole or exactly one (KQ-6.7, KQ-6.8); with one item, one.
+    /// K275 (3); K469: 5 of rows 26 in 161, 1 of rows 60 in 161); none where it holds one
+    /// whole and a part of the next (K506, K507: nothing moves), one where it holds less
+    /// than one whole or exactly one (K506, K507); with one item, one.
     fn page(&self, view: f32) -> usize {
         match (self.items.first(), self.items.get(1)) {
             (Some(a), Some(b)) if b.top() > a.top() => {
@@ -630,7 +630,7 @@ fn drawn(r: &ResolvedTheme) -> bool {
 /// for a key that cannot move, Up or Home on the first item, Down or End on the last, which
 /// changes nothing (kde-more.md K301: KDE's page list keeps such an item unselected after
 /// Ctrl+Space); Page Down and Page Up, with Ctrl too, `page` items further, as far as the last
-/// and the first (KQ-1.6); and whether Ctrl+Space, Space and Enter were pressed. The keys are
+/// and the first (K469); and whether Ctrl+Space, Space and Enter were pressed. The keys are
 /// used, but Enter.
 fn walk(
     ui: &egui::Ui,

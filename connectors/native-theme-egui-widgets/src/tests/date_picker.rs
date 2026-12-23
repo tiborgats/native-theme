@@ -274,7 +274,7 @@ fn right_to_left_mirrors_the_columns_and_not_the_keys() -> TestResult {
     Ok(())
 }
 
-/// kde-more.md K357 (probe P11, repeated by Q2, KQ-2.3): at 1.25 and 1.5 every part of KDE's
+/// kde-more.md K357 (probe P11, repeated by Q2, K477): at 1.25 and 1.5 every part of KDE's
 /// calendar mirrors from right to left, at x' = W − x − w in logical points, the arrows
 /// swapped; so do the calendar's days and arrows here, at 1 and 2 too (K327).
 #[test]
@@ -729,7 +729,7 @@ fn readings(kind: Kind) -> impl Iterator<Item = (&'static str, Vec<&'static str>
         })
 }
 
-/// The draft rows KF-2.1 and KF-2.2 (F2): below 0.5 the line under the names lies on the row
+/// The draft rows K424 and K425 (F2): below 0.5 the line under the names lies on the row
 /// ceil(s × c) − 1, c = top + 23, in every reading at 0.4, 0.3 and 0.2 with the table at tops
 /// 37 to 40, both ways, in the table 167 high the probes read, its line at the cell's 22.857.
 #[test]
@@ -921,7 +921,7 @@ impl Reading {
 /// 0 to 11 and 240 from the panel's left, at tops 37 to 40), the ground's share over the view's
 /// to 0.02, the ground and the line ending on KDE's column, the line's row, its alpha and the
 /// ground under it in every column, and the rows wholly ground; the columns on a tie of Qt's
-/// doubles too (K386, KF-1.4, K387, P21d), where the fill is Qt's (`native_theme::qt_aliased_rect`); but the
+/// doubles too (K386, K422, K387, P21d), where the fill is Qt's (`native_theme::qt_aliased_rect`); but the
 /// line's columns at 0.2 the head of `date_picker/names.txt` names `?`, the names' ink. The
 /// rows are as high as the calendar lays them under kde-breeze in the probes' window
 /// ([`row_height`], [`PROBES_WINDOW`]), which is KDE's table's seventh in every reading.
@@ -997,15 +997,15 @@ fn below_one_the_names_row_lays_kdes_cells() -> TestResult {
 }
 
 /// The logical height of the window the probes read KDE's table in, a picker over a button
-/// (`batch_a7a12_a7.py`'s host; KQ-4.5): every reading's table is [`row_height`]'s in it.
+/// (`batch_a7a12_a7.py`'s host; K488): every reading's table is [`row_height`]'s in it.
 const PROBES_WINDOW: f64 = 291.0;
 
 /// Below scale 1 KDE's table is seven rows of h + 6 and what its window gains or loses by its
 /// round trip to whole device pixels ([`row_height`]): the eleven readings of the 10 pt table
-/// in the probes' window (KQ-4.5: 167 at 0.2, 0.3 and 0.4, 169 at 0.5 and 0.6, 168 at 0.7,
+/// in the probes' window (K488: 167 at 0.2, 0.3 and 0.4, 169 at 0.5 and 0.6, 168 at 0.7,
 /// 0.75, 0.8, 0.9, 1, 1.25 and 1.5), the picker as a window of its own, 237 high, at the 16
 /// scales read below 1, and the 8, 9, 11, 12 and 14 pt tables in the probes' windows of
-/// their fonts at 0.5, 0.75, 1 and 2 (`q4-rows.md`, KQ-4.1 to KQ-4.5).
+/// their fonts at 0.5, 0.75, 1 and 2 (`q4-rows.md`, K484 to K488).
 #[test]
 fn kdes_table_takes_its_windows_rounding() {
     let table = |scale: f64, row: f32, window: f64| 7.0 * row_height(scale, row, window);
@@ -1150,7 +1150,7 @@ fn the_rows_height_decides_kdes_tie_columns() -> TestResult {
 /// in their order, each on its whole device pixels from the popup panel's corner, in the names'
 /// ground or the line at the layer's alpha, for the table it lays out, its rows as high as
 /// [`row_height`] says in the popup that holds them, its height with the rows at their own
-/// (KQ-4.2), both ways, at scales from 0.9 to 0.3; and what the layers leave of the row is the
+/// (K485), both ways, at scales from 0.9 to 0.3; and what the layers leave of the row is the
 /// view's ground.
 #[test]
 fn below_one_the_calendar_paints_the_names_layers() -> TestResult {
@@ -1192,7 +1192,7 @@ fn below_one_the_calendar_paints_the_names_layers() -> TestResult {
                 .ok_or(format!("no panel at {ppp}, {rtl}"))?;
             let scale: f64 = ppp.to_string().parse()?;
             // the popup's height with its rows at their own height, the window's that holds the
-            // table (KQ-4.2)
+            // table (K485)
             let window = panel.height() + 7.0 * (at_one - monday.height());
             let height = row_height(scale, at_one, f64::from(window));
             if (f64::from(monday.height()) - height).abs() > 1e-4 {

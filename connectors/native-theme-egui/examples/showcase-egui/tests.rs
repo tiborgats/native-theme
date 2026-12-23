@@ -9592,7 +9592,7 @@ fn wheel(harness: &mut Harness<'_, App>, delta: egui::Vec2) {
     });
 }
 
-/// Probe Q1 (KQ-1.9): from a view scrolled part of a row the Basic list pages the rows its
+/// Probe Q1 (K472): from a view scrolled part of a row the Basic list pages the rows its
 /// view's height holds whole less one, as from a whole-row scroll (KDE's list 5 of 6.5), not
 /// the fewer it shows whole then: under kde-breeze, three rows in view, the fourth row current
 /// and cut 7 points at the top, Page Down reaches the sixth, then shown whole by the least
@@ -9672,7 +9672,7 @@ fn a_page_of_the_basic_list_from_a_view_scrolled_part_of_a_row() -> Result<(), S
     Ok(())
 }
 
-/// Probes Q1 and Q6 (KQ-1.2, KQ-6.6): under kde-breeze a double click on a row of the Basic
+/// Probes Q1 and Q6 (K465, K505): under kde-breeze a double click on a row of the Basic
 /// list the view shows in part, its second press 5 points right of the first, ends the wait its
 /// first press began with no scroll; a second press 6 points off is no double click and starts
 /// the wait anew, whose end shows the row whole.
@@ -9731,7 +9731,7 @@ fn a_double_click_on_the_basic_list_ends_the_wait_with_no_scroll() -> Result<(),
 
 /// The design ruling on probes P1 to P8, R1 (kde-more.md K303, K348): a press on a
 /// row of the Basic list the view shows in part scrolls nothing; the double-click interval
-/// (kde-breeze's `timings.double_click_ms`, 400, K83) and 100 ms after the press (KQ-6.4) the
+/// (kde-breeze's `timings.double_click_ms`, 400, K83) and 100 ms after the press (K503) the
 /// list scrolls the least that shows it whole, its bottom at the view's; under windows-11, which
 /// states no interval, a press scrolls nothing.
 #[test]
@@ -9968,7 +9968,7 @@ fn the_basic_list_is_one_tab_stop() -> Result<(), String> {
     Ok(())
 }
 
-/// The R1 rule on the Basic list under kde-breeze: a key's release ends no wait (KG-4.1): Ctrl
+/// The R1 rule on the Basic list under kde-breeze: a key's release ends no wait (K444): Ctrl
 /// let go after a Ctrl+Shift+click, Shift still held, and then
 /// Shift; a Ctrl pressed again ends it.
 #[test]
@@ -10187,7 +10187,7 @@ fn a_scroll_moving_at_the_press_ends_no_wait_in_the_basic_list() -> Result<(), S
     Ok(())
 }
 
-/// KG-6.2, on the Basic list (one row selected, as a `QListWidget` in `SingleSelection`) under
+/// K447, on the Basic list (one row selected, as a `QListWidget` in `SingleSelection`) under
 /// kde-breeze: a Ctrl double click on the selected row deselects it once, the second click
 /// changing nothing more, also with its presses 350 ms apart, within the theme's 400 ms and
 /// past egui's own 300 (review U, should 3); a plain double click on another row selects it.

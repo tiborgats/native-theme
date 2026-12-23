@@ -1384,7 +1384,7 @@ and many have since drifted, as the archive's [README](README.md) warns.
       it does, a KDE font with a `styleName` renders another weight than the
       reader reports. No user report.
   *Closed 2026-12-23, fixed (the ruling on the class (d) items, reviews/design-d-items.md, item 2):* K99 to K101,
-      and the probe's KQ-2.6 in a `QLabel`: the style name wins the face, whatever weight and style the string's
+      and the probe's K480 in a `QLabel`: the style name wins the face, whatever weight and style the string's
       fields hold. 084705d74 makes the reader take the face the name names (`reader/kde.rs` `name_faces`,
       `with_named_face`; tests `a_style_name_names_the_face_s_weight`, `a_style_name_no_face_has_keeps_the_fields`,
       `the_style_name_is_matched_with_its_case`). What is left: where the string's weight field asks for 700 or more
@@ -1565,7 +1565,7 @@ and many have since drifted, as the archive's [README](README.md) warns.
       row for it, and no theme value reaches it (the connector's README says so). No
       platform fact gives a submenu's offset from its menu, and the model has no
       leaf for it. Gather it, then a model leaf (E4).
-  *Closed 2026-12-23, measured (2e61d502a):* probe Q3 (KQ-3.1 to KQ-3.3) measured a `QMenu` submenu under
+  *Closed 2026-12-23, measured (2e61d502a):* probe Q3 (K481 to K483) measured a `QMenu` submenu under
       Breeze at scale 1: under KWin Wayland it overlaps its menu by 4 px, its top edge level with the item
       that opened it; on X11 by 5 px, its first item level with the item; confirming K84 and K85. The
       model's leaf is `menu.submenu_offset`, which native-theme-egui-widgets' `menu::SubMenu` takes
@@ -1583,7 +1583,7 @@ and many have since drifted, as the archive's [README](README.md) warns.
       Crate: egui; size S; checked: the reviews of round 1 (minor 4) and round 2 (item 1), test
       `below_one_the_names_row_lays_kdes_cells`; release in the sorting: 0.8.3. Entered for 0.8.3, the KDE
       release: what a measurement must settle is settled before its release (the rationale's C14).
-  *Closed 2026-12-23, measured (a6665d16a):* probe Q4 (KQ-4.1 to KQ-4.5, 264 runs at 22 scales and six
+  *Closed 2026-12-23, measured (a6665d16a):* probe Q4 (K484 to K488, 264 runs at 22 scales and six
       fonts) found the rule: KDE's table is its hint 7 (h + 6) plus what its window gains or loses by the round
       trip round(round(s Wh) / s), half up; the per-scale readings were the probes' window's (Wh 291).
       `date_picker::row_height` lays it where the theme states the rows' height, Wh the popup's height with the
@@ -1597,9 +1597,9 @@ and many have since drifted, as the archive's [README](README.md) warns.
       K187, K188: `kde-measure/design-run-6/` holds scale 1 only, left to right; release in the sorting:
       0.8.3. Since: kde-more.md K327 (51a324c7c) confirms K242's sizes and baselines at 1.25, 1.5 and 2 and
       right to left at 1 and 2; right to left at 1.25 and 1.5 is not measured (K327's verdict).
-  *Closed 2026-12-23, measured:* K357 (probe P11) and KQ-2.3 (probe Q2, a repeat) read right to left at 1.25 and
+  *Closed 2026-12-23, measured:* K357 (probe P11) and K477 (probe Q2, a repeat) read right to left at 1.25 and
       1.5: every part mirrors (x' = 284 - x - w), baselines on K242's rule both ways; K327 the sizes at 1.25, 1.5
-      and 2; KQ-4.1 to KQ-4.5 below 1. egui's calendar mirrors at 1, 1.25, 1.5 and 2 (test
+      and 2; K484 to K488 below 1. egui's calendar mirrors at 1, 1.25, 1.5 and 2 (test
       `right_to_left_every_part_mirrors_at_every_scale`); gpui's and iced's calendars were not checked here.
 - [x] [measure 0.8.3] (backlog 2589) **egui 0.37's rubber band, for the facts.** egui 0.37 gives a scroll
       area momentum and overscroll, `spacing.scroll.kinetic` (`decay_time` 0.5,
@@ -3691,7 +3691,7 @@ and many have since drifted, as the archive's [README](README.md) warns.
       font's `pixelSize` read from the item; the level-1 heading's `pixelSize` at 8 and 12 pt beside it,
       which tells the fit from its cause. Lane: core; checked: K334 (4), the test
       `the_dialog_s_title_is_as_high_as_kirigami_s`.
-  *Closed 2026-12-23, fixed (9e663a346; probe Q2, KQ-2.1, KQ-2.2):* the item's font holds f × body
+  *Closed 2026-12-23, fixed (9e663a346; probe Q2, K475, K476):* the item's font holds f × body
       unrounded (1.35, 1.2), and its text is laid at px = r(4/3 × r(2 f b) / 2), the nearest half point, for
       both levels (16 of 16 readings at bodies of 7 to 14 pt; unrounded 10, whole point 14). `heading_size`
       lays the title and the headline so, the half point now measured, no longer a fit; the test checks both
@@ -3703,7 +3703,7 @@ and many have since drifted, as the archive's [README](README.md) warns.
 
 - [x] [error 0.8.3] Item 2 of the ruling on the class (d) items: where a KDE font string's weight field asks
       for 700 or more over a lighter named face, or its style field for italic or oblique over an upright
-      one, Qt emboldens or slants the named face artificially (K99 to K101; the probe's KQ-2.6: the Regular
+      one, Qt emboldens or slants the named face artificially (K99 to K101; the probe's K480: the Regular
       face's stem 4.312 to 6.277 px at 36 pt, not the Bold face's 7.238), and the reader reports the named
       face's weight and style and drops the request without a word. Core: `with_named_face`
       (`reader/kde.rs`) pushes one diagnostic through the reader's existing channel, naming the role, the
@@ -4151,7 +4151,7 @@ and many have since drifted, as the archive's [README](README.md) warns.
       so the model's passes do not carry Breeze's arithmetic of that frame. Crate: native-theme; size S;
       checked: the test; Source to read (clean room): breezestyle.cpp `drawIndicatorCheckBoxPrimitive`,
       breezehelper.cpp `renderCheckBox` at breeze v6.8.4; release in the sorting: 0.8.3.
-  *Closed 2026-12-23, fixed (24568e0e9; probe H4 (c), KH-4.3):* the frame recorded and replayed shows the
+  *Closed 2026-12-23, fixed (24568e0e9; probe H4 (c), K463):* the frame recorded and replayed shows the
       passes landing in 8 bits one after the other, and Qt's painter opacity 0.5 on an opaque colour is
       bytemul(s, 127) + bytemul(d, 128) (1,681 of 1,681 grey pairs); the test lays the passes so at c 0.5
       (`passes_pixel8`, `opacity_half8`) and all six measured pixels are exact, light and dark, the dark 1 px
@@ -4171,11 +4171,11 @@ and many have since drifted, as the archive's [README](README.md) warns.
       where #2b2327 is measured (K223): the model lays the status line at alpha 0.2 as a layer of its own
       through Qt's raster, 7 of the 8 fills exact. The message is an opacity layer of the status colour held
       in 16 bits over the inner rectangle, drawn by Qt Quick's software scene graph through QPainter's raster
-      (KH-4.2, `disabled-sweep/m3_quick.py`); QPainter at opacity 0.2 with the 16-bit colours lays all 8
+      (K462, `disabled-sweep/m3_quick.py`); QPainter at opacity 0.2 with the 16-bit colours lays all 8
       (over 31 the 8-bit 93 gives 44, the 16-bit 23788 gives 43). No closed form of that blend was found:
       the strict review of core round 26 tried 11 arithmetics (best 23 of 24 channels), probe H4 its 8- and
       16-bit forms. Clean room: Qt's compositing, whose description is to settle it. Crate: native-theme;
-      size S; checked: the test; KH-4.2 (`out_h4_msg_{dark,light}_x1.txt`, `out_h4_msgfit.txt`,
+      size S; checked: the test; K462 (`out_h4_msg_{dark,light}_x1.txt`, `out_h4_msgfit.txt`,
       `out_h4_opacity.txt`); release in the sorting: 0.8.3.
   *Closed 2026-12-23, fixed (33442b8e2; df5c1d595, the clean room's description of Qt 6.12.1's compositing):*
       the message lays the status colour at the item's opacity 0.2 as Qt's raster lays a colour at a painter
@@ -4188,7 +4188,7 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `disabled-sweep/out_m3_{light,dark}_x1.txt`) read light Error #eaced2, dark Information #263f4c and
       dark Success #223f31 where the preset lays #ebced1, #263f4d and #213f32; of the 8 fills Qt's raster
       kernel gives 4, the preset 5 (the strict review of core round 26). The message is drawn as the
-      disabled one is (KH-4.2), its status colour at the item's opacity, through Qt's opacity blend on a
+      disabled one is (K462), its status colour at the item's opacity, through Qt's opacity blend on a
       16-bit source, which has no closed form yet. Clean room: Qt's compositing, whose description is to
       settle it. Crate: native-theme; size S; checked: the readings beside the preset's fills, no test
       asserts them; release in the sorting: 0.8.3.
@@ -4260,7 +4260,7 @@ and many have since drifted, as the archive's [README](README.md) warns.
       was not read. Crate: native-theme; size S; checked: G2 (`run10-pre/out_g2_summary.txt`, `rb` rows);
       Run: probe H4's frame replay on a radio button's ring at the readings' columns, the coverage of each
       pass; release in the sorting: 0.8.3.
-  *Closed 2026-12-23, measured (probe Q7, KQ-7.1, KQ-7.2; core round 29):* the radio's layers are the check
+  *Closed 2026-12-23, measured (probe Q7, K509, K510; core round 29):* the radio's layers are the check
       box's; its ring covers G2's column 115 (fill) and 243 (pen) of 255 at scale 1, and at scale 2 0 and 243
       at x0, 243 and 255 at x0 + 1, where the check box's straight side has 128 and 255. The model's passes at
       those coverages, each landing in 8 bits through Qt's kernel, give G2's radio readings exactly: #c3c9cb /
@@ -4876,7 +4876,7 @@ platform (`native-theme/src/watch/`).
       above the end is K334's (column j while j + 0.5 <= s × E), in place of `short_at_one` and the stroker's
       rule; below 1 the row is Qt's layout of KDE's recorded cells (K382 to K387, K400), each cell's fill at
       alpha 1 and its pen and line at alpha s on their device pixels, the table's span cut, and below 0.5 the
-      line on ceil(s × (top + 23)) − 1 (KF-2.1, KF-2.2). Tests `from_one_up_the_names_end_on_kdes_last_column`
+      line on ceil(s × (top + 23)) − 1 (K424, K425). Tests `from_one_up_the_names_end_on_kdes_last_column`
       (160 tables at 1 to 2), `below_one_the_names_row_lays_kdes_cells` (638 readings at 0.9 to 0.2, 250,024
       columns), `below_half_the_line_lies_on_kdes_row` (72), `below_one_the_calendar_paints_the_names_layers`.
       What is left: limits.md's rows of 2026-12-23 (the tie columns, class F and M). Since fd166c7f3 the pen
@@ -4888,9 +4888,9 @@ platform (`native-theme/src/watch/`).
       of Qt agree) egui-widgets, `date_picker`, the names' ground and line: Below scale 1 a seam column on a tie
       of Qt's doubles where both builds of Qt agree is not where the fused model puts it. In 23 readings (12
       listed in limits.md's row, at 0.7 and 0.75) both builds give one ground share and the fused model another
-      (KF-1.4 in kde-measure/batch/f1f5-rows.md, to be numbered). A clean-room description of Qt's aliased fill
+      (K422, kde-more.md; the draft row in kde-measure/batch/f1f5-rows.md). A clean-room description of Qt's aliased fill
       is being made; one port in native-theme follows, beside `indicator_passes`, and the calendar then calls
-      it. Crate: egui, native-theme; size M; checked: KF-1.4; the columns are `?` in the fixture of
+      it. Crate: egui, native-theme; size M; checked: K422; the columns are `?` in the fixture of
       `below_one_the_names_row_lays_kdes_cells`, not compared; release in the sorting: 0.8.3. Entered for
       0.8.3, the KDE release: what a measurement must settle is settled before its release (the rationale's
       C14).

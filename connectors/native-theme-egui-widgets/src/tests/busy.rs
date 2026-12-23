@@ -244,7 +244,7 @@ fn the_busy_bar_stands_still_under_reduced_motion() -> TestResult {
 
 /// Without a period (`indeterminate_period_ms` unstated) the stripes stand still and nothing is
 /// noted; with one of 0, the theme's "the stripes stand still" (Breeze's `ProgressBarAnimated`
-/// off, KQ-5.4), they stand still too and nothing is noted either.
+/// off, K492), they stand still too and nothing is noted either.
 #[test]
 fn a_period_of_0_is_a_still_bar_and_no_note() -> TestResult {
     let home = Note::unmapped("progress_bar.indeterminate_period_ms");

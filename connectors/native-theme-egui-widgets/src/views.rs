@@ -5,12 +5,12 @@ use native_theme_egui::egui;
 use native_theme_egui::native_theme::UiTimings;
 
 /// How far, in points, a second press may lie from the first and still make a double click
-/// (KQ-6.6: `QStyle`'s `mouseDoubleClickDistance` 5; 4 and 5 px to the right a double click,
+/// (K505: `QStyle`'s `mouseDoubleClickDistance` 5; 4 and 5 px to the right a double click,
 /// 6 px and more none).
 const DOUBLE_CLICK_DISTANCE: f32 = 5.0;
 
 /// How long, in seconds, the wait a press on a row starts lasts: the theme's
-/// [`UiTimings::row_reveal_wait_ms`], the double-click interval and 100 ms (KQ-6.4); none where
+/// [`UiTimings::row_reveal_wait_ms`], the double-click interval and 100 ms (K503); none where
 /// the theme states no interval.
 pub(crate) fn reveal_wait(timings: &UiTimings) -> Option<f64> {
     timings
@@ -48,9 +48,9 @@ pub(crate) struct Press {
 
 impl Press {
     /// Whether a left press on `row` at `time` and `at` is the second of a double click after
-    /// this one: on the same row (KQ-6.3: on a row beside it, however near, none), less than
-    /// `interval` seconds after it (KQ-6.1: exactly the interval none, the release playing no
-    /// part) and within [`DOUBLE_CLICK_DISTANCE`] of it (KQ-6.6; only moves across measured,
+    /// this one: on the same row (K502: on a row beside it, however near, none), less than
+    /// `interval` seconds after it (K500: exactly the interval none, the release playing no
+    /// part) and within [`DOUBLE_CLICK_DISTANCE`] of it (K505; only moves across measured,
     /// the distance taken as a straight line).
     pub(crate) fn second(&self, row: usize, time: f64, at: egui::Pos2, interval: f64) -> bool {
         row == self.row

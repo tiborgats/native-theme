@@ -349,7 +349,7 @@ fn press_of(button: egui::PointerButton, pos: egui::Pos2, pressed: bool) -> egui
     }
 }
 
-/// KQ-1.3, KQ-1.4: KDE's page list changes its page at the press, of the left, the right or the
+/// K466, K467: KDE's page list changes its page at the press, of the left, the right or the
 /// middle button, and takes the focus there; the release chooses nothing more.
 #[test]
 fn a_press_of_any_button_chooses_a_row_at_once() -> TestResult {
@@ -1141,7 +1141,7 @@ fn enter_activates_and_space_selects_the_deselected_item() -> TestResult {
 }
 
 /// K278: a press on the item Ctrl+Space deselected chooses it and selects it again, a plain one
-/// and a Ctrl+press alike (review Q, minor 2; KQ-1.3: at the press): drawn in
+/// and a Ctrl+press alike (review Q, minor 2; K466: at the press): drawn in
 /// `sidebar.item(SELECTED | HOVER)` again, under the pointer, its ring gone (review R, minor 3).
 #[test]
 fn a_press_on_the_deselected_item_selects_it_again() -> TestResult {
@@ -1163,7 +1163,7 @@ fn a_press_on_the_deselected_item_selects_it_again() -> TestResult {
     Ok(())
 }
 
-/// KQ-6.5: a double click's second press, after a key moved the current item off the pressed
+/// K504: a double click's second press, after a key moved the current item off the pressed
 /// one, chooses nothing and leaves the current item where the key put it: a press on Display,
 /// Down to Sound, a press on Display again within the interval; Up then reaches Display, not
 /// Network.
@@ -1212,7 +1212,7 @@ fn a_third_press_after_a_double_click_chooses() -> TestResult {
     Ok(())
 }
 
-/// KG-6.2: a Ctrl double click on the selected item deselects it once: the second press toggles
+/// K447: a Ctrl double click on the selected item deselects it once: the second press toggles
 /// nothing, the item still drawn unselected and ringed.
 #[test]
 fn a_ctrl_double_click_leaves_the_item_deselected() -> TestResult {
@@ -1296,11 +1296,11 @@ fn chord(key: egui::Key, modifiers: egui::Modifiers) -> egui::RawInput {
     input
 }
 
-/// Probe Q1 (KQ-1.6): the side bar takes Page Down and Page Up, with Ctrl too, and moves its
+/// Probe Q1 (K469): the side bar takes Page Down and Page Up, with Ctrl too, and moves its
 /// current item by the items its view holds whole less one, choosing the item reached, the
 /// focus kept: in a view of 6.2 items' strides by 5 (KDE's flat page list, rows 26 in 161:
 /// 0 to 5, 10, 11 and back 6, 1, 0), in one of 2.68 by 1 (its list face, rows 60 in 161: 0 to
-/// 1, 2, 3 and back); probe Q6 (KQ-6.7, KQ-6.8): in a view of one item and a part of the next
+/// 1, 2, 3 and back); probe Q6 (K506, K507): in a view of one item and a part of the next
 /// (1.5 strides) nothing moves, in one of less than one item (0.85) or of exactly one, its
 /// height, by one, in one of two items and a part (2.3) by one.
 #[test]
@@ -1374,11 +1374,11 @@ fn the_sidebar_pages_by_its_whole_items_less_one() -> TestResult {
     Ok(())
 }
 
-/// Probes Q1 and Q6 (KQ-1.3, KQ-6.4): a press on an item the side bar's view shows in part
+/// Probes Q1 and Q6 (K466, K503): a press on an item the side bar's view shows in part
 /// scrolls nothing; the double-click interval and 100 ms after the press (kde-breeze's
 /// `timings.double_click_ms`, 400: 500 ms) the view scrolls the least that shows it whole, as
 /// KDE's page list does; a double click, its second press 5 points from the first, ends the
-/// wait with no scroll (KQ-1.2, KQ-6.6), and so does a key; a second press 6 points off is no
+/// wait with no scroll (K465, K505), and so does a key; a second press 6 points off is no
 /// double click and starts the wait anew from itself; a move of the rows by the layout above
 /// them and above their scroll area, no scroll, ends no wait (review V, minor 2), also one by
 /// part of a device pixel, 6.3 points at scale 1 and 6 at 1.25, which egui's rounding of the

@@ -29,12 +29,12 @@ const BOLD: u16 = 700;
 const PEN: f32 = 1.0;
 /// The height of each row of the grid at the scale `scale`, the theme's rows being `row` high,
 /// in a popup `window` high where its table is at its own height, as Qt lays `KDateTable` (probe
-/// Q4, KQ-4.1 to KQ-4.4, 264 runs at 22 scales and six fonts): the table's own height is its
+/// Q4, K484 to K487, 264 runs at 22 scales and six fonts): the table's own height is its
 /// seven rows, 7 (h + 6) with h the font's height, which the theme's rows are (kde-breeze's
 /// `calendar.cell_min_height`); the window that holds it is round(s × window) device pixels
 /// high, so round(device / s) logical, both rounded half up; the table takes all that the
 /// window has over or under `window`, and its rows each a seventh of it. At 1 and above `row`:
-/// there the table is its own height in every run (KQ-4.3), the round trip giving Qt's whole
+/// there the table is its own height in every run (K486), the round trip giving Qt's whole
 /// logical window back, where egui's popup, laid on whole device pixels, need not be whole
 /// logical pixels high.
 pub(crate) fn row_height(scale: f64, row: f32, window: f64) -> f64 {
@@ -130,7 +130,7 @@ fn nearest(v: f64) -> f64 {
 /// r(fma(s, 7h, s × top)) − 1, r(v) being floor(v + 0.5). So the ground and the line end on the
 /// right cell's floor(r), cut to the table (K383; at 0.4 to 0.2, where the cut decides, K400),
 /// and below 0.5, in KDE's table 167 high, the line lies on ceil(s × (top + 23)) − 1 (the draft
-/// rows KF-2.1, KF-2.2).
+/// rows K424, K425).
 pub(crate) fn names_below_one(
     scale: f64,
     width: f64,

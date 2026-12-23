@@ -447,7 +447,7 @@ impl DatePickerButton<'_> {
         });
         let inner = inner?;
         // the popup's height with its grid at the grid's own height is the window's that holds
-        // KDE's table (KQ-4.2)
+        // KDE's table (K485)
         let around = inner.response.rect.height() - state.table;
         if state.around != Some(around) {
             state.around = Some(around);

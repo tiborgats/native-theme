@@ -2478,11 +2478,11 @@ holds the options weighed and the tests asked for. Core built all three in 995fc
       states `menu.submenu_offset` [-4, -4] (`presets/kde.rs` `MENU_SUBMENU_OFFSET`): Wayland's overlap of 4
       with X11's vertical place. Probe Q3 measured a `QMenu` under Breeze at scale 1: under KWin Wayland
       [-4, 0] (an overlap of 4, the submenu's top level with the item, its first item 4 px lower), on X11
-      [-5, -4] (an overlap of 5, its first item level with the item) (KQ-3.1 to KQ-3.3; K84, K85). No
+      [-5, -4] (an overlap of 5, its first item level with the item) (K481 to K483; K84, K85). No
       reader states `submenu_offset` today; the fix to build: the preset states one session's place, and
       the KDE reader the running session's, told by `$XDG_SESSION_TYPE` (core round 30); the
       connectors take the value as stated (egui: `menu::SubMenu`, test
-      `a_submenu_lies_where_each_session_places_kdes`). Crate: core; size S; checked: KQ-3.1 to KQ-3.3;
+      `a_submenu_lies_where_each_session_places_kdes`). Crate: core; size S; checked: K481 to K483;
       release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (backlog 2606) **A range counterpart in native-theme-egui-widgets.** egui 0.37's
       `RangeSlider` paints its handles through egui's own slider code
@@ -5448,14 +5448,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       row, under the rows or on no row not; any key the view receives while it holds the focus (one that
       changes nothing too) or any scroll of the view that moves it ending it with no scroll at its end; the
       focus leaving, a press on the scroll bar's handle that moves nothing and rows inserted or removed not.
-      A key ends it as it goes down, its release does not (KG-4.1, probe G4). Measured by probes Q1 and
-      Q6 and built: the wait ends the interval and 100 ms after the press (KQ-6.4), a side bar's too as
-      KDE's page list (KQ-1.3); a double click, its second press on the same row less than the interval
+      A key ends it as it goes down, its release does not (K444, probe G4). Measured by probes Q1 and
+      Q6 and built: the wait ends the interval and 100 ms after the press (K503), a side bar's too as
+      KDE's page list (K466); a double click, its second press on the same row less than the interval
       after the first and within 5 points of it, ends it with no scroll and leaves the current item where
-      it is (KQ-1.2, KQ-6.1 to KQ-6.6). Not measured: a double click's reach on a slant (only moves
+      it is (K465, K500 to K505). Not measured: a double click's reach on a slant (only moves
       across); Qt's coarse timer's 5 % either way, not copied; the side bar counts a scroll from one device
       pixel on and reads the nearest scroll area round it, also one that scrolls across alone. Crate:
-      egui-widgets, egui; size S; checked: K303, K348, K362, K363, KG-4.1, KQ-1.2, KQ-1.3, KQ-6.1 to KQ-6.6;
+      egui-widgets, egui; size S; checked: K303, K348, K362, K363, K444, K465, K466, K500 to K505;
       the tests `a_double_clicks_second_press_after_a_key_leaves_the_current_item`,
       `a_ctrl_double_click_leaves_the_item_deselected`, `a_third_press_after_a_double_click_chooses`,
       `a_press_shows_its_row_whole_one_double_click_interval_later`,
@@ -5511,16 +5511,16 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       own (the rationale's C13).
 - [ ] [error 0.8.3] (limits, 2026-12-23: Below scale 1 a table's titles and columns stand off KDE's whole
       logical places) egui-widgets `table::Table`: Qt lays a header's sections on whole logical pixels
-      (KG-10.1); egui lays a table's columns below 1 where its layout puts them, half a point off at some scales
+      (K454); egui lays a table's columns below 1 where its layout puts them, half a point off at some scales
       (at 0.8 the column line at 95.0 for KDE's 94.5; from right to left at 0.9 the line between two titles at
       186.5 for 187), so the device column a line falls on, and from right to left whether G10's clip keeps it,
       can differ from KDE's. The rules on the place (PEN, CHILD, G10) are built. Crate: egui-widgets; size M;
-      checked: K152, K256, KG-10.1; round U's report; release in the sorting: 0.8.3.
+      checked: K152, K256, K454; round U's report; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 the device row a selected row's edge cuts is its fill)
       egui-widgets `table::Table`: below 1 KDE's table gives the device row an edge between two rows cuts
       wholly to one row, and where it goes to a selected row draws a lighter tint than the fill #c2e0f5:
-      #c5e2f5 at 0.75, #c7e2f5 at 0.6 (KQ-6.9), not coverage blends, no closed form found; egui draws the
-      fill. Crate: egui-widgets; size S; checked: KQ-6.9 (probe Q6); the test
+      #c5e2f5 at 0.75, #c7e2f5 at 0.6 (K508), not coverage blends, no closed form found; egui draws the
+      fill. Crate: egui-widgets; size S; checked: K508 (probe Q6); the test
       `below_one_the_rows_meet_on_whole_device_rows`. Sources to read: a probe of the tint at other scales,
       dark, a list view and the view with the focus; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 a label's text row is laid on whole device pixels, its
@@ -5532,24 +5532,24 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `QCheckBox`'s and a `QLineEdit`'s text box (device rows, the control's height) at 0.9 to 0.5, light, at a
       window y as K417's 50; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A hovered cell on a selected row of a view without the focus is
-      not measured) egui-widgets `table::Table`: KQ-2.4 read a selected row's hovered cell (#44bfff, the
+      not measured) egui-widgets `table::Table`: K478 read a selected row's hovered cell (#44bfff, the
       row's other cells #3daee9) in a focused table alone; egui asks that cell `SELECTED`, `HOVER` and
       `UNFOCUSED_VIEW` in a view without the focus and draws what the theme states. Crate: egui-widgets;
-      size S; checked: KQ-2.4 (probe Q2, cases T1, T2); the test
+      size S; checked: K478 (probe Q2, cases T1, T2); the test
       `on_a_selected_row_the_hover_lights_the_cell_under_the_pointer` (focused). Sources to read: a probe of
-      KQ-2.4's table with the focus elsewhere in an active window, light and dark; release in the sorting:
+      K478's table with the focus elsewhere in an active window, light and dark; release in the sorting:
       0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: Whether a press of another button between two left presses ends a
       double click is not measured) egui-widgets `views::Press::second`, the side bar and the table: they
       keep the last left press through a right or a middle press, so left, right, left on one row within the
       interval make a double click; probe Q6 ran left presses alone. Crate: egui-widgets; size S; checked:
-      KQ-6.1 to KQ-6.6; the tests `a_double_clicks_second_press_after_a_key_leaves_the_current_item`,
-      `a_third_press_after_a_double_click_chooses`. Sources to read: a probe of KQ-6.1's view with a right
+      K500 to K505; the tests `a_double_clicks_second_press_after_a_key_leaves_the_current_item`,
+      `a_third_press_after_a_double_click_chooses`. Sources to read: a probe of K500's view with a right
       press between two left presses 200 ms apart, at 400 ms; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: Whether a press on a side bar's section heading or between its
       items takes the focus is not measured) egui-widgets `sidebar::Sidebar`: a press on a section heading or
-      in the item gap inside the rows' rectangle takes no focus; KQ-1.4 read a press under the rows alone
-      (the focus taken). Crate: egui-widgets; size S; checked: KQ-1.3, KQ-1.4; the test
+      in the item gap inside the rows' rectangle takes no focus; K467 read a press under the rows alone
+      (the focus taken). Crate: egui-widgets; size S; checked: K466, K467; the test
       `a_section_header_takes_no_pointer_and_its_style`. Sources to read: a probe of a `QListView` with
       `setSpacing`, a press between two items, and of a view with section headings; release in the sorting:
       0.8.3.
@@ -5811,7 +5811,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       tokens, backlog.md 3815; release in the sorting: 0.8.3+0.8.4+0.8.5, the parts left 0.8.4 and 0.8.5.
 - [ ] [error 0.8.3] (limits, 2026-12-23: A plain list's hovered line at its rounded corners) the
       connectors' rounded edges: K306's list readings #e5e7e9 (light, at (5, 95)) and #1d2124 (dark, at
-      (5, 76) and (4, 77)) are corner pixels of the rounded hover box (KH-4.1). Qt's thin line drawer cuts a
+      (5, 76) and (4, 77)) are corner pixels of the rounded hover box (K461). Qt's thin line drawer cuts a
       corner's curve into straight pieces and composites each on its own, so a pixel two pieces meet takes
       two passes in 8-bit steps (220 then 23 at (5, 95), 25 then 216 at (5, 76)), not one at the pen's
       coverage: the clean room's description of Qt 6.12.1's compositing, Appendix A, gives all 328 pen pixels
@@ -5820,47 +5820,47 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       the corner pixels. Goes with limits.md's rows "On `tiny-skia` the pixels a box's edge crosses are
       covered in quarters" (iced's cover cells) and "A part a toolkit's own widget draws ends its fill where
       the toolkit does" (gpui's and egui's rounded edges). Crate: gpui, egui, iced; size with those rows;
-      checked: KH-4.1 (`out_h4_list_{dark,light}_x1.txt`, `out_h4_fit.txt`), the description's section 4
+      checked: K461 (`out_h4_list_{dark,light}_x1.txt`, `out_h4_fit.txt`), the description's section 4
       and Appendix A; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: Qt's artificial bold above weight 700) reader/kde.rs,
-      `with_named_face`: KQ-2.6 and KQ-7.10 to KQ-7.12 read weight 700 over faces of 300, 400 and 500,
+      `with_named_face`: K480 and K518 to K520 read weight 700 over faces of 300, 400 and 500,
       weights 500 to 699 (no bold), and the italic field over an upright and an Italic face; the reader
       reports a weight above 700 over a lighter face, and oblique over an upright one, by the design
       ruling's rule, marked not measured. Whether Qt emboldens weight 800 or 900 over a lighter face, and
-      slants an upright face for oblique, was not read. Crate: native-theme; size S; checked: KQ-2.6
-      (`kde-measure/batch/q2-rows.md`), KQ-7.10 to KQ-7.12 (`kde-measure/batch/q7-rows.md`), the test
-      `an_unmeasured_artificial_bold_or_slant_is_marked`; Run: KQ-2.6's probe at weights 800 and 900 and
+      slants an upright face for oblique, was not read. Crate: native-theme; size S; checked: K480
+      (`kde-measure/batch/q2-rows.md`), K518 to K520 (`kde-measure/batch/q7-rows.md`), the test
+      `an_unmeasured_artificial_bold_or_slant_is_marked`; Run: K480's probe at weights 800 and 900 and
       with the oblique field; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: breezerc's `AnimationSteps` on a push button's leaving fade and
-      at 0 or below) reader/kde.rs, `animation_steps`; presets/kde.rs, `breeze_steps`: KQ-7.8 measured the
+      at 0 or below) reader/kde.rs, `animation_steps`; presets/kde.rs, `breeze_steps`: K516 measured the
       key at 5, 10 and 20 on a check box's and a field's fades, and the preset lays it on every digitized
       fade (K49). A push button's leaving fade, which the model steps too, was not measured with the key; a
       value of 0 or below is reported and not read, the model keeping 10 steps, and what Breeze shows then
-      was not read. Crate: native-theme; size S; checked: KQ-7.8, the tests
+      was not read. Crate: native-theme; size S; checked: K516, the tests
       `breezerc_s_animation_steps_are_read` and `breeze_s_digitized_animations_take_breezerc_s_steps`; Run:
-      KQ-7.8's probe on a push button's leaving fade at 5 and 20, and on a check box's fade at
+      K516's probe on a push button's leaving fade at 5 and 20, and on a check box's fade at
       `AnimationSteps` 0 and -5; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: An odd `AnimationDurationFactor`'s reach beyond Breeze's tab
-      fade) reader/kde.rs, `breeze_style`, `animation_duration_factor`: KQ-7.3 measured a factor written
+      fade) reader/kde.rs, `breeze_style`, `animation_duration_factor`: K511 measured a factor written
       empty or `abc` as no key and -1, -0.5 and 0.0 as 0, on a tab's hover fade with no breezerc. The reader
       reads `AnimationsDuration` beside a factor written empty or not a number, which was not run, and reads
       a negative factor as 0, `MotionPreference::None`, which collapses Kirigami's animations too, not
-      measured for a negative factor. Crate: native-theme; size S; checked: KQ-7.3, the tests
+      measured for a negative factor. Crate: native-theme; size S; checked: K511, the tests
       `breezerc_s_animations_and_busy_bar_are_read`, `a_negative_animation_factor_is_read_as_zero`; Run:
-      KQ-7.3's probe with `AnimationsDuration=400` beside `AnimationDurationFactor=` and `=abc`, and KQ-7.4's
+      K511's probe with `AnimationsDuration=400` beside `AnimationDurationFactor=` and `=abc`, and K512's
       Kirigami transition at the factor -1; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: Which breezerc wins where the user's and a system folder both
-      hold a key) kde/mod.rs, `read_breezerc`: KQ-7.5 read a breezerc in `XDG_CONFIG_DIRS` alone; the reader
+      hold a key) kde/mod.rs, `read_breezerc`: K513 read a breezerc in `XDG_CONFIG_DIRS` alone; the reader
       cascades breezerc as KConfig cascades kwinrc, the user's file over the system's, and
       `kdedefaults/breezerc` beneath it, neither of which was read. Crate: native-theme; size S; checked:
-      KQ-5.1, KQ-7.5; Run: KQ-7.5's probe with `AnimationsDuration=400` in the system folder and 50 in the
+      K489, K513; Run: K513's probe with `AnimationsDuration=400` in the system folder and 50 in the
       user's, and with the key in `kdedefaults/breezerc` alone; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: Qt Quick's busy bar under breezerc) presets/kde.rs, the busy
       bar's period: the model has one busy bar, whose period follows breezerc's
       `ProgressBarBusyStepDuration` and `ProgressBarAnimated`; Q5 and Q7 read Qt Widgets' busy bar alone,
-      and whether Qt Quick's (qqc2-desktop-style) reads the two keys was not read (KQ-7.4 read Qt Quick's
-      check box, button, delegate and switch). Crate: native-theme; size S; checked: KQ-5.2, KQ-5.4,
-      KQ-7.4; Run: KQ-7.4's set-up with a `ProgressBar` with `indeterminate: true` at
+      and whether Qt Quick's (qqc2-desktop-style) reads the two keys was not read (K512 read Qt Quick's
+      check box, button, delegate and switch). Crate: native-theme; size S; checked: K490, K492,
+      K512; Run: K512's set-up with a `ProgressBar` with `indeterminate: true` at
       `ProgressBarBusyStepDuration=400` and `ProgressBarAnimated=false`; release in the sorting: 0.8.3.
 ### Limits: Comments of the readers, watchers and icon code
 
@@ -5977,7 +5977,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [toolkit] (limits, 2026-12-23: Qt's artificial bold or slant on a named face is reported, not drawn)
       reader/kde.rs, `with_named_face`: where a font string asks a weight of 700 or more of a lighter named
       face, or italic or oblique of an upright one, Qt draws the named face emboldened or slanted
-      artificially (KQ-2.6; KQ-7.10 to KQ-7.12: over Medium too, nothing at 500 to 699, no second slant
+      artificially (K480; K518 to K520: over Medium too, nothing at 500 to 699, no second slant
       over an Italic face). The model has no word for it and no connector could draw it: cosmic-text
       0.15.0 and 0.19.0 hold an artificial slant (`CacheKeyFlags::FAKE_ITALIC`) and no artificial bold, and
       none of the three connectors asks a toolkit for either. The font states the named face's weight and

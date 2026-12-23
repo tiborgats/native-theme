@@ -460,8 +460,8 @@ fn the_submenu_lies_4_inside_its_menu_level_with_its_item() {
     );
 }
 
-/// A submenu at the places probe Q3 measured for a `QMenu` under Breeze at scale 1 (KQ-3.1 to
-/// KQ-3.3; kde-more.md K84, K85), each session's as a theme states it in `submenu_offset`:
+/// A submenu at the places probe Q3 measured for a `QMenu` under Breeze at scale 1 (K481 to
+/// K483; kde-more.md K84, K85), each session's as a theme states it in `submenu_offset`:
 /// under KWin Wayland it overlaps its menu by 4 px, its top edge level with the item that
 /// opened it and its first item 4 px lower (the menu's outline on columns 640 and 710, the
 /// submenu's left one on 707, its top row the item's 470); on X11 it overlaps by 5 px, its

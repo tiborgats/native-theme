@@ -654,7 +654,7 @@ fn below_one_the_line_between_two_titles_is_one_device_column() -> TestResult {
     Ok(())
 }
 
-/// Amendments 4, G10 (KG-10.1; review U, should 2): from right to left Qt draws the line
+/// Amendments 4, G10 (K454; review U, should 2): from right to left Qt draws the line
 /// between two titles at the left edge c of the title before, clipped to that title's device
 /// columns (CHILD, K409), so below scale 1 on floor(s × c) only where the fraction of s × c is
 /// under a half: with c 169 (the table at window x 10) absent at 0.5 and 0.75, with c 172 (at
@@ -1305,7 +1305,7 @@ fn the_header_goes_on_beyond_its_last_section() -> TestResult {
     Ok(())
 }
 
-/// Probe H (KH-2.1; review U, probe H's question): the line after the last title is the empty
+/// Probe H (K458; review U, probe H's question): the line after the last title is the empty
 /// area's own, at its left edge, not clipped: below scale 1 one device column at the floor of
 /// the scale times the column it has at 1, at the scale's share of the separator's colour, as
 /// the lines between titles (K404: at 0.5 the empty area at 199 draws column 99 at alpha 0.5,
@@ -5785,7 +5785,7 @@ fn with_rows_across_a_clipped_cell_taller_than_its_row_keeps_the_line_below() ->
     Ok(())
 }
 
-/// KG-5.1: Escape on a table that holds the focus inside a dialog reaches the dialog, which
+/// K445: Escape on a table that holds the focus inside a dialog reaches the dialog, which
 /// closes, where in a window it leaves the view the focus (K381).
 #[test]
 fn escape_on_a_table_in_a_dialog_closes_the_dialog() -> TestResult {
@@ -5877,7 +5877,7 @@ fn escape_on_a_table_in_a_dialog_closes_the_dialog() -> TestResult {
     Ok(())
 }
 
-/// Probe Q6 (KQ-6.9): below scale 1 a striped kde-breeze table's rows meet as KDE's do. With
+/// Probe Q6 (K508): below scale 1 a striped kde-breeze table's rows meet as KDE's do. With
 /// the grid off the device row holding the edge between two rows is wholly one row's colour,
 /// never a blend: the row holding its centre, a centre on the edge going to the upper row
 /// (Base #ffffff, AlternateBase #f7f7f7, a selected row #c2e0f5). With the grid on the line is

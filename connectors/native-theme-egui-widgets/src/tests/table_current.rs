@@ -1700,7 +1700,7 @@ fn the_hover_lights_the_cell_under_the_pointer() -> TestResult {
     Ok(())
 }
 
-/// Probe Q2 (KQ-2.4): on a selected row of a focused table too the hover is the cell's under the
+/// Probe Q2 (K478): on a selected row of a focused table too the hover is the cell's under the
 /// pointer alone, `list.highlight(SELECTED | HOVER)`'s fill, KDE's opaque #44bfff in light and
 /// dark, the row's other cells kde-breeze's selected #3daee9 as at rest.
 #[test]
@@ -1735,7 +1735,7 @@ fn on_a_selected_row_the_hover_lights_the_cell_under_the_pointer() -> TestResult
     Ok(())
 }
 
-/// Probe Q2 (KQ-2.5): a disabled view draws a hover too, on the cell under the pointer alone:
+/// Probe Q2 (K479): a disabled view draws a hover too, on the cell under the pointer alone:
 /// on an unselected row kde-breeze dark's #16191b within a step (`list.highlight(DISABLED |
 /// HOVER)`), on the selected row #222528 (`DISABLED | SELECTED | HOVER`), the row's other cells
 /// as at rest.
@@ -1958,7 +1958,7 @@ fn a_right_press_inside_a_selection_keeps_it() -> TestResult {
 /// Review S, should 5, kde-more.md K300, K380: `Look::chosen_by_press` tells the row a
 /// press chose in the pass it went down in, for an application that selects there, as KDE's
 /// table: a left press on an enabled row not shown selected (on a selected one its release
-/// chooses, KG-6), a right or a middle one on a row not shown selected;
+/// chooses, K446, K447), a right or a middle one on a row not shown selected;
 /// `Look::pressed_row` the row and the button, for a context menu at the press; neither in the
 /// release's pass nor on a disabled row.
 #[test]
@@ -2403,7 +2403,7 @@ fn part_shown(window: &Window) -> Result<(usize, egui::Pos2), String> {
 
 /// The design ruling on probes P1 to P8, R1 (kde-more.md K303, K348): a press on a row shown in
 /// part scrolls nothing; the double-click interval (kde-breeze's `timings.double_click_ms`, 400,
-/// K83) and 100 ms after the press (KQ-6.4: 475 to 527 ms at 400) the view scrolls the least
+/// K83) and 100 ms after the press (K503: 475 to 527 ms at 400) the view scrolls the least
 /// that shows it whole; nothing before; in a body that lays every row and in one that lays the
 /// rows in view alone.
 #[test]
@@ -2421,7 +2421,7 @@ fn a_press_shows_its_row_whole_one_double_click_interval_later() -> TestResult {
             Some(row),
             "lazy {lazy}: the click chooses"
         );
-        // every pass short of the interval and 100 ms (KQ-6.4)
+        // every pass short of the interval and 100 ms (K503)
         while window.ctx.input(|i| i.time) + 1.0 / 30.0 < pressed + 0.5 {
             window.pass(idle());
             assert!(
@@ -2448,7 +2448,7 @@ fn a_press_shows_its_row_whole_one_double_click_interval_later() -> TestResult {
     Ok(())
 }
 
-/// Probes Q1 and Q6 (KQ-1.2, KQ-6.2, KQ-6.6): a double click on a row shown in part, its second
+/// Probes Q1 and Q6 (K465, K501, K505): a double click on a row shown in part, its second
 /// press 5 points right of the first, ends the wait its first press began with no scroll, at
 /// the wait's end and after it; a second press 6 points off is no double click and starts the
 /// wait anew, whose end shows the row whole; in a body that lays every row and in one that lays
@@ -2478,7 +2478,7 @@ fn a_double_click_ends_the_wait_with_no_scroll() -> TestResult {
     Ok(())
 }
 
-/// Probe Q6 (KQ-6.5, KQ-6.3): after a press on row 2 and Up, a second press on row 2 within the
+/// Probe Q6 (K504, K502): after a press on row 2 and Up, a second press on row 2 within the
 /// interval is a double click: it chooses nothing and leaves the current item on row 1, where
 /// the key put it, so Down goes to row 2; a press 4 points from the first but on the row below
 /// is a press on that row, which it chooses; in an application that selects at the press as
@@ -2513,7 +2513,7 @@ fn a_double_click_leaves_the_current_item_where_a_key_put_it() -> TestResult {
     Ok(())
 }
 
-/// Probe Q1 (KQ-1.9): from a view scrolled 7 points into its first row a page is as many rows as
+/// Probe Q1 (K472): from a view scrolled 7 points into its first row a page is as many rows as
 /// the view's height holds whole, floor(viewport / row), not the fewer it shows whole then (the
 /// table 5 of 166 / 30 from the cut row 0 and from row 1); the view then scrolls the least that
 /// shows the row reached whole; Page Up on the cut top row moves nothing and scrolls nothing.
@@ -2572,7 +2572,7 @@ fn a_page_from_a_view_scrolled_part_of_a_row_is_the_rows_its_height_holds() -> T
     Ok(())
 }
 
-/// Probe Q1 (KQ-1.7): a wheel notch over a disabled table of 16 rows in a scroll area scrolls
+/// Probe Q1 (K470): a wheel notch over a disabled table of 16 rows in a scroll area scrolls
 /// the table nothing and the scroll area round it, as a disabled `QTableWidget` in a
 /// `QScrollArea` leaves its value and the scroll area scrolls; over an enabled one the table
 /// scrolls and the scroll area round it does not.
@@ -3025,7 +3025,7 @@ fn a_scroll_moving_at_the_press_ends_no_wait() -> TestResult {
     Ok(())
 }
 
-/// The R1 rule as measured: a key's release ends no wait (KG-4.1): letting go of Ctrl after a
+/// The R1 rule as measured: a key's release ends no wait (K444): letting go of Ctrl after a
 /// Ctrl+click, and of Ctrl with Shift still held, which egui tells as
 /// the modifiers held changing; rows inserted above are followed by the scroll at the wait's end.
 #[test]
@@ -3137,7 +3137,7 @@ fn escape_during_a_held_press_keeps_the_focus_and_ends_the_wait() -> TestResult 
     Ok(())
 }
 
-/// KG-6, a row-selecting `QTableWidget` in `ExtendedSelection` with rows selected and an
+/// K446, K447, a row-selecting `QTableWidget` in `ExtendedSelection` with rows selected and an
 /// application that selects at the press and the release (`Look::chosen_by_press`,
 /// `Look::chosen_by_release`): a left press on a selected row keeps the selection and its
 /// release selects the row alone; the second press of a double click changes nothing more; a
@@ -3216,9 +3216,9 @@ fn a_press_on_a_selected_row_among_several_selects_it_alone_at_the_release() -> 
 }
 
 /// Review U, should 4 and minor 3: a left press with Shift on a row selected among several
-/// chooses it at the press, as KDE's view selects the range there (KQ-1.10); a
+/// chooses it at the press, as KDE's view selects the range there (K473); a
 /// second press on a row the theme's double-click interval after the first is a click of its
-/// own (KH-3.1: presses 400 ms apart are two clicks), one sooner the second of a double click,
+/// own (K460: presses 400 ms apart are two clicks), one sooner the second of a double click,
 /// which chooses nothing.
 #[test]
 fn a_shift_press_and_a_press_an_interval_later_choose_at_the_press() -> TestResult {

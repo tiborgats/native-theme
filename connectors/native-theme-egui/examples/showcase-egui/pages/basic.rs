@@ -70,7 +70,7 @@ pub(crate) const LIST_ROWS: usize = 8;
 pub(crate) const LIST_VISIBLE: usize = 3;
 /// The list's disabled row, its third (`basic.list.row_3`), as in the gpui and iced showcases.
 pub(crate) const LIST_DISABLED: usize = 2;
-/// How far from a double click's first press its second may be, in points (KQ-6.6: 5 pixels a
+/// How far from a double click's first press its second may be, in points (K505: 5 pixels a
 /// double click, 6 two clicks, read at scale 1), as the widgets crate's table.
 const DOUBLE_CLICK_DISTANCE: f32 = 5.0;
 
@@ -2245,7 +2245,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
     // for, ends it, as K363 measured), ends the wait a press started, with no scroll at its end
     // (kde-more.md K362, K363), Escape too; egui tells a modifier as the set held changing,
     // so one that goes down is a set holding one the last did not, and a release, a modifier let
-    // go while another stays held too, ends nothing (KG-4: a key's release ends no wait)
+    // go while another stays held too, ends nothing (K444: a key's release ends no wait)
     let modifiers_id = egui::Id::unique("basic/list/modifiers");
     let before = ui.data(|d| d.get_temp::<egui::Modifiers>(modifiers_id));
     let now = ui.input(|i| i.modifiers);
@@ -2320,7 +2320,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
     }
     // a press on a row scrolls nothing; the double-click interval and 100 ms after it
     // (`timings.row_reveal_wait_ms()`, counted from the press, each press on a row starting it
-    // anew; KQ-6.4) the list scrolls the least that shows the row current then whole, as KDE's
+    // anew; K503) the list scrolls the least that shows the row current then whole, as KDE's
     // views do (kde-more.md K303, K348); none where the theme states no interval
     let seconds = |ms: u32| std::time::Duration::from_millis(ms.into()).as_secs_f64();
     let interval = r.and_then(|r| r.timings.double_click_ms).map(seconds);
@@ -2455,7 +2455,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                 if row.is_pointer_button_down_on() {
                                     // a double click's second press: on the same row, less
                                     // than the interval after the first and within 5 points
-                                    // of it (KQ-6.1, KQ-6.3, KQ-6.6)
+                                    // of it (K500, K502, K505)
                                     if went_down {
                                         let second = left_down
                                             && press_at.is_some_and(|at| {
@@ -2475,14 +2475,14 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                                 .map(|at| (i, press_time, at));
                                         }
                                         // the wait ends interval + 100 ms after the press
-                                        // (KQ-6.4); a double click's second press ends it
-                                        // with no scroll (KQ-1.2, KQ-6.2)
+                                        // (K503); a double click's second press ends it
+                                        // with no scroll (K465, K501)
                                         state.basic_list_wait = reveal
                                             .filter(|_| !second)
                                             .map(|wait| press_time + wait);
                                     }
                                     // the second press leaves the current row where it is,
-                                    // where a key moved it since the first too (KQ-6.5)
+                                    // where a key moved it since the first too (K504)
                                     if !state.basic_list_second {
                                         state.basic_list_current = Some(i);
                                     }
@@ -2506,7 +2506,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                 // takes the selection away, the row kept current, as a
                                 // `QListWidget`'s (kde-more.md K271); a double click's second
                                 // changes nothing more, a Ctrl double click deselecting once
-                                // (KG-6.2), the second press timed as above
+                                // (K447), the second press timed as above
                                 let second = row.clicked_by(egui::PointerButton::Primary)
                                     && state.basic_list_second;
                                 if clicked && !second && chosen != Some(i) {
@@ -2549,7 +2549,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                     }
                     // Escape leaves the list the focus, the current item and the selection, as
                     // KDE's list in a window (K381), where egui would take the focus away; the
-                    // key is not consumed, so a dialog around the list would close (KG-5.1)
+                    // key is not consumed, so a dialog around the list would close (K445)
                     if let Some(row) = held {
                         let escape = egui::EventFilter {
                             escape: true,
@@ -2586,7 +2586,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                         ui.ctx().request_repaint();
                     }
                     // one page: the rows the view's height holds whole less one (kde-more.md
-                    // K275 (3)), from a view scrolled part of a row too (KQ-1.9: 5 of 6.5, as
+                    // K275 (3)), from a view scrolled part of a row too (K472: 5 of 6.5, as
                     // at a whole-row scroll), a row's stride its height and the gap under it;
                     // with one row, the rows drawn
                     let whole = match (rows_drawn.first(), rows_drawn.get(1)) {

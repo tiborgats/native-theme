@@ -442,7 +442,7 @@ struct Cursor {
     /// ([`views::Press::second`]).
     last_press: Option<views::Press>,
     /// Whether the last left press on a row was a double click's second, which ends the wait
-    /// with no scroll (KQ-1.2) and leaves the current item where it is (KQ-6.5), kept until the
+    /// with no scroll (K465) and leaves the current item where it is (K504), kept until the
     /// next press.
     second: bool,
     /// The row a left press without Ctrl or Shift on a row the application showed selected leaves to
@@ -752,7 +752,7 @@ fn step_of(key: egui::Key, modifiers: egui::Modifiers) -> Option<(Step, bool)> {
 
 /// Whether a key went down in this pass: any key, or a modifier, which egui tells only as the
 /// modifiers held changing, from `before`, those held as the last pass ended, to a set holding
-/// one they did not; a release, a modifier let go while another stays held too, is none (KG-4:
+/// one they did not; a release, a modifier let go while another stays held too, is none (K444:
 /// a key's release ends no wait).
 fn key_went_down(input: &egui::InputState, before: egui::Modifiers) -> bool {
     let mut held = before;
@@ -943,7 +943,7 @@ fn show_themed<R>(
     let keyed = ui.is_enabled() && holder.is_some();
     // Escape leaves the view the focus, the current item and the selection, as KDE's view in a
     // window (K381), where egui would take the focus away (`Focus::begin_pass`); the key is not
-    // consumed, so in a dialog it reaches the dialog, which closes, as KDE's (KG-5.1)
+    // consumed, so in a dialog it reaches the dialog, which closes, as KDE's (K445)
     if let Some(holder) = holder.filter(|_| keyed) {
         let escape = egui::EventFilter {
             escape: true,
@@ -1018,7 +1018,7 @@ fn show_themed<R>(
         held.is_some() && row_now.is_some() && (cursor.follow || stepped || gained && by_key);
     // a press on a row scrolls nothing; the double-click interval and 100 ms after it
     // (`timings.row_reveal_wait_ms()`, counted from the press, each press on a row starting it
-    // anew: [`Rows::row`]; KQ-6.4) the body scrolls to the item current then, as little as shows
+    // anew: [`Rows::row`]; K503) the body scrolls to the item current then, as little as shows
     // it, as a key's choice, as KDE's views do (kde-more.md K303, K348); a key the view receives or a scroll
     // of the body ends it with no scroll, rows inserted or removed do not (K362, K363)
     let now = ctx.input(|i| i.time);
@@ -1686,7 +1686,7 @@ fn show_themed<R>(
 /// the last, lie in the device columns of the title it is drawn in, whose logical edges are
 /// `within`'s finite ends, at `pixels_per_point`: a title's columns run from r(s × a) to
 /// r(s × b), r(v) being floor(v + 0.5) (CHILD, kde-more.md K409), as Qt clips the separator to
-/// its section (amendments 4, KG-10.1).
+/// its section (amendments 4, K454).
 pub(crate) fn in_title(columns: (f64, f64), within: egui::Rangef, pixels_per_point: f32) -> bool {
     let scale = native_theme_egui::pixels::device_scale(pixels_per_point);
     let device = |x: f32| (scale * f64::from(x) + 0.5).floor();
@@ -1875,8 +1875,8 @@ fn rest_of_header(
         };
         let line = egui::Rect::from_x_y_ranges(x, header.y_range());
         // one thinner than a device pixel one device column at the floor of the scale times its
-        // column, at its share of the colour, not clipped (the empty area's own line, KH-2.1:
-        // floor(s (H + 199)); KG-10.1 from right to left: floor(s c2))
+        // column, at its share of the colour, not clipped (the empty area's own line, K458:
+        // floor(s (H + 199)); K454 from right to left: floor(s c2))
         let ppp = ui.pixels_per_point();
         let thin = ThinPen::at(line.left(), line.width(), ppp).and_then(|pen| {
             let along = DeviceBox::of_widget(line, ppp)?.y;
@@ -2566,11 +2566,11 @@ impl Look {
     /// the selection; its release on the row chooses it ([`Look::chosen_by_release`]); the
     /// second press of a double click, a left press on the same row less than the double-click
     /// interval after the last, chooses nothing, so a Ctrl double click turns the row over once
-    /// (KG-6.1, KH-3.1). A left press with Shift on a selected row chooses it here, as KDE's view
-    /// selects the range at the press and its release changes nothing (KQ-1.10); a press held
-    /// long acts as a short one (KQ-1.11). In a view that selects one row
+    /// (K446, K460). A left press with Shift on a selected row chooses it here, as KDE's view
+    /// selects the range at the press and its release changes nothing (K473); a press held
+    /// long acts as a short one (K474). In a view that selects one row
     /// (SingleSelection) KDE takes a Ctrl press on the selected row away at its release, not
-    /// at the press (KG-6.2): an application that selects one row deselects it at the row's
+    /// at the press (K447): an application that selects one row deselects it at the row's
     /// click, and selects here only a row it does not show selected.
     /// Such an application selects the row here and at its release, with Ctrl held as for a
     /// Ctrl+click, and passes over the row's click only where it is the pointer's
@@ -2589,7 +2589,7 @@ impl Look {
     /// The row a left press without Ctrl or Shift on a row the application showed selected left to its
     /// release ([`Look::chosen_by_press`]), in the pass the release on it clicks it, read once
     /// the body is laid: an application that selects at the press selects it alone here, as a
-    /// row-selecting `QTableWidget` in `ExtendedSelection` does (KG-6). `None` in every other
+    /// row-selecting `QTableWidget` in `ExtendedSelection` does (K446, K447). `None` in every other
     /// pass, for a release elsewhere and without an atlas.
     #[must_use]
     pub fn chosen_by_release(&self) -> Option<usize> {
@@ -3298,7 +3298,7 @@ impl Rows<'_> {
     /// a view without the focus and `DISABLED` in a disabled one, with its margin, corners and
     /// line; `HOVER` under the pointer in a table that senses clicks, on the cell under it alone,
     /// the rest of the row as at rest, as a table's in Breeze (kde-more.md K275 (1)), on a
-    /// selected row too (KQ-2.4: the cell asked `SELECTED` and `HOVER`; read in a focused view
+    /// selected row too (K478: the cell asked `SELECTED` and `HOVER`; read in a focused view
     /// alone, a view without the focus asks `UNFOCUSED_VIEW` too, not measured); where the
     /// theme states no highlight fill, egui's own hovered or selected row fill; over them, where
     /// the row holds the view's current item and the view holds the focus in an active window,
@@ -3330,7 +3330,7 @@ impl Rows<'_> {
     /// item, scrolling it into view. Rows replaced ([`Table::rows_key`]) leave none; rows
     /// inserted or removed move it with its row ([`Table::rows_inserted`],
     /// [`Table::rows_removed`]). A press on a row scrolls nothing; the double-click interval
-    /// (`timings.double_click_ms`) and 100 ms after the press (KQ-6.4) the body scrolls the least
+    /// (`timings.double_click_ms`) and 100 ms after the press (K503) the body scrolls the least
     /// that shows the
     /// item current then whole, as KDE's views do (kde-more.md K303, K348), so a
     /// pressed row shown in part is shown whole then, and rows inserted in between are followed
@@ -3341,7 +3341,7 @@ impl Rows<'_> {
     /// lone Shift, a letter), Tab among them, and Escape, which leaves the view the focus, the
     /// current item and the selection, as KDE's view in a window (K381), where egui would
     /// take the focus away; a key's release ends nothing, a modifier let go while another stays
-    /// held neither (KG-4); so does a
+    /// held neither (K444); so does a
     /// scroll of the body in between
     /// that moves it, by a wheel, the scroll bar's handle or groove, the application or a removal's own
     /// scroll, even one put back. The focus leaving the view, a press on the handle that moves
@@ -3356,7 +3356,7 @@ impl Rows<'_> {
     /// from it, in the order they were pressed, none with Alt held: Down and Up move to the
     /// next row below and above that is not disabled; PageDown and PageUp a page further, as many
     /// rows as the view's height holds whole, floor(viewport / row), from a view scrolled part of
-    /// a row too (KQ-1.9), Ctrl+Home to the first row's first cell and Ctrl+End to the last row's last, each
+    /// a row too (K472), Ctrl+Home to the first row's first cell and Ctrl+End to the last row's last, each
     /// where that row is disabled to the nearest one short of it that is not (kde-more.md K274
     /// (1), K275 (2)); Home and End to the row's first and last cell, Right and Left to the cell
     /// beside it as the view shows it (from right to left Left to the next column), none of these
@@ -3586,7 +3586,7 @@ impl Rows<'_> {
         }
         // the hover on a row is its cell's under the pointer, the rest of the row as at rest, as
         // a table's in Breeze, in a disabled row too (kde-more.md K275 (1)) and on a selected row
-        // (KQ-2.4: the hovered cell in `Highlight.lighter(110)`, the row's other cells selected)
+        // (K478: the hovered cell in `Highlight.lighter(110)`, the row's other cells selected)
         let pointer = ctx.input(|i| i.pointer.hover_pos());
         let hovered_cell = pointer
             .filter(|_| hovered)
@@ -3646,13 +3646,13 @@ impl Rows<'_> {
 
     /// Whether a press of `button` on the enabled row `index`, which the application shows
     /// `selected` or not, chooses it at the press, as a row-selecting `QTableWidget` in
-    /// `ExtendedSelection` answers (kde-more.md K300, K380, KG-6): a right or a middle press on a
+    /// `ExtendedSelection` answers (kde-more.md K300, K380, K446, K447): a right or a middle press on a
     /// row not selected; a left press, but one without Ctrl or Shift on a selected row, which
     /// keeps the selection and leaves the row to its release ([`Look::chosen_by_release`]), and
     /// the second press of a double click, a left press on the same row less than the
     /// double-click interval after the last and within 5 points of it (the theme's
-    /// `timings.double_click_ms`, egui's own where it states none; KH-3.1, KQ-6.1, KQ-6.3,
-    /// KQ-6.6: [`views::Press::second`]), which changes nothing more. Keeps the left press for
+    /// `timings.double_click_ms`, egui's own where it states none; K460, K500, K502,
+    /// K505: [`views::Press::second`]), which changes nothing more. Keeps the left press for
     /// the next.
     fn pressed(&self, index: usize, button: egui::PointerButton, selected: bool) -> bool {
         use egui::PointerButton::{Middle, Primary, Secondary};
@@ -3725,7 +3725,7 @@ impl Rows<'_> {
         }));
         cursor.columns = cursor.columns.max(cells.len());
         // a page is as many rows as the view's height holds whole, floor(viewport / row), from a
-        // view scrolled part of a row too (KQ-1.9: 5 of 166 / 30), whatever of a row the view
+        // view scrolled part of a row too (K472: 5 of 166 / 30), whatever of a row the view
         // shows across (kde-more.md K274 (1)): a table wider than its view pages as one that
         // fits it
         let view = self.painter.clip_rect();
@@ -3756,15 +3756,15 @@ impl Rows<'_> {
                 .min_by(|(_, (_, a)), (_, (_, b))| off(a).total_cmp(&off(b)))
                 .map(|(place, _)| place);
             // a double click's second press leaves the current item where it is, where a key
-            // moved it off the row since the first too (KQ-6.5)
+            // moved it off the row since the first too (K504)
             if let Some(place) = place.filter(|_| !cursor.second) {
                 cursor.current = Some((index, column(place)));
                 cursor.chosen = None;
                 cursor.follow = false;
             }
             // the press, in the pass it went down in, starts the wait anew ([`Cursor::wait`]),
-            // interval + 100 ms long (KQ-6.4); a double click's second ends it with no scroll
-            // (KQ-1.2, KQ-6.2)
+            // interval + 100 ms long (K503); a double click's second ends it with no scroll
+            // (K465, K501)
             let (went_down, at) = ctx.input(|i| {
                 let pointer = &i.pointer;
                 (

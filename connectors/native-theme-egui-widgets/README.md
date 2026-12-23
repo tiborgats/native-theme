@@ -268,7 +268,7 @@ the view the focus, unless `.focused(..)` leaves that to the application:
   Qt's views alternate, then `list.row` and `list.highlight` of the row's
   state (pressed, selected, and `UNFOCUSED_VIEW` in a view without the
   focus), the hover on the cell under the pointer alone, as a table's in
-  Breeze (K275), on a selected row too (KQ-2.4: kde-breeze's #44bfff on that
+  Breeze (K275), on a selected row too (K478: kde-breeze's #44bfff on that
   cell, the row's others #3daee9); over them, on the current cell of
   the focused view, `list.item_focus`'s line and fill in the cell less its
   margin (kde-breeze dark: a 1 px #23262a line on an unselected row, K267).
@@ -297,17 +297,17 @@ over the row's click only where it is the pointer's,
 assistive technology's click still choose; a left press without Ctrl or
 Shift on a selected row, one of several too, keeps the selection and
 `Look::chosen_by_release` tells the row at its release, to be selected alone,
-and the second press of a double click chooses nothing, KG-6; one with Shift
-chooses at the press, as KDE's view selects the range there, KQ-1.10), and
+and the second press of a double click chooses nothing, K446, K447; one with Shift
+chooses at the press, as KDE's view selects the range there, K473), and
 `Look::pressed_row` the row and the button, for a context menu opened at the
 press, where egui's `Response::context_menu` opens at the release. Escape
 leaves the view the focus, the
 current item and the selection (K381), where egui would take the focus; in a
-`Dialog` the key still reaches the dialog, which closes (KG-5.1).
+`Dialog` the key still reaches the dialog, which closes (K445).
 While the view holds the focus the table takes the keys: Down and Up to the
 next enabled row, PageDown and PageUp a page, as many rows as the view's height
 holds whole (floor(viewport / row), from a view scrolled part of a row too,
-KQ-1.9),
+K472),
 Ctrl+Home and Ctrl+End to the first and the last row, each stopping short of a
 disabled row it would reach, Home, End, Left and Right along the row as the
 screen shows it, Tab and Shift+Tab along the rows past a disabled row (the
@@ -342,12 +342,12 @@ chosen, and nothing scrolls (K289). Rows replaced (`Table::rows_key`) leave
 none current. A press on a
 row scrolls nothing; the double-click interval (`timings.double_click_ms`)
 and 100 ms after it the view scrolls the least that shows the item current
-then whole (K303, K348, KQ-6.4); any key the view receives, a scroll of the
+then whole (K303, K348, K503); any key the view receives, a scroll of the
 view or a double click in between ends that wait with no scroll, the focus
-leaving and rows inserted or removed do not (K362, K363, KQ-1.2; the Limits
+leaving and rows inserted or removed do not (K362, K363, K465; the Limits
 below). A double click's second press is one on the same row less than the
 interval after the first and within 5 points of it; it leaves the current item
-where it is, where a key moved it since the first too (KQ-6.1 to KQ-6.6). The `table` module's documentation (`Rows::row`) states each
+where it is, where a key moved it since the first too (K500 to K505). The `table` module's documentation (`Rows::row`) states each
 rule and what was not measured.
 
 In a disabled `Ui` every part is asked with `DISABLED`, the grid's lines drawn
@@ -419,7 +419,7 @@ egui_extras' own `TableBuilder::striped`.
   egui_extras gives the cells of all rows one `Sense`.
 - A press on a row of a list, a table or a side bar scrolls nothing; the
   double-click interval (`timings.double_click_ms`) and 100 ms after the press
-  (KQ-6.4) the view scrolls the least that shows the current item whole, as
+  (K503) the view scrolls the least that shows the current item whole, as
   KDE's views do (K348, K303): so a
   pressed part-shown row is shown whole then, and a sort, a move or an insert
   made before that moment is followed by the scroll to the item's new place,
@@ -437,12 +437,12 @@ egui_extras' own `TableBuilder::striped`.
   second, and may animate a scroll) until the view stands still or the user
   scrolls it again by the wheel, a press or a drag; an application's scroll in
   that time is not told apart from it. Not measured:
-  other intervals than 250, 400 and 900 ms (KQ-6.4: Qt's coarse timer, 5 %
+  other intervals than 250, 400 and 900 ms (K503: Qt's coarse timer, 5 %
   either way, which egui's exact end does not copy), a double click's reach on
   a slant (only moves across were measured; egui's
   takes it as a straight line); a scroll put back within one egui pass is not
   seen. A key ends it as it goes
-  down; its release ends nothing (KG-4: Ctrl, Shift or a letter let go 120 to
+  down; its release ends nothing (K444: Ctrl, Shift or a letter let go 120 to
   305 ms after the press, the scroll still came), a modifier let go while
   another stays held neither. A theme that states no interval: no wait, and a
   press scrolls nothing.
