@@ -5740,7 +5740,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       toolkit's own widget draws keep the toolkit's end: gpui's and iced's READMEs (*Limits*) list them with
       K215's figures, egui's says egui ends a fill at the stroke's inner edge. iced's `widgets::Button` is
       closed: it ends the fill under an opaque line where the theme's part lays the line (the ruling on the
-      fill's end, 2026-12-23, item 2; test `a_buttons_fill_ends_where_its_parts_line_lies`). iced's segments
+      fill's end, 2026-12-23, item 2; test `a_buttons_fill_ends_where_its_parts_line_lies`), and so is
+      `widgets::TextField`, which paints its box itself (iced round 28, item 3; K215 states `input.field`'s
+      fill at the pen's centre line; test `a_fields_fill_ends_where_its_parts_line_lies`); `TextArea` and the
+      number field keep iced's end. iced's segments
       of a theme that states `segment_gap` are the crate's own parts and end it where `align` says (a guard:
       `a_segments_fill_ends_at_its_lines_inner_edge`); those of a theme without one, a menu bar's title and
       an expander's header draw no line (review 27, S2).

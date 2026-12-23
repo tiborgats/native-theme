@@ -20,10 +20,12 @@ use native_theme::{ResolvedTheme, TextStated, WidgetState};
 
 use super::baseline::FieldText;
 use super::blink::Blink;
+use crate::LineAlign;
 use crate::fade::{Fades, FlagRuns, faded_look};
 use crate::focus_ring::{FocusRing, RingLook};
 use crate::opacity::{Faded as _, ink};
-use crate::paint::Look;
+use crate::paint::{Look, paint_part};
+use crate::widgets::button::line_align_of;
 use crate::{Mapped, RingHomes, Unmapped, part_ring_look, radius_of, to_color};
 
 /// iced's own caret width, 1 logical pixel (iced_widget 0.14.2
@@ -164,6 +166,17 @@ impl FieldFades {
         Self::of(r, &field, "text_area.field(NONE).fades")
     }
 
+    /// The look at `state` of a field whose look at any state `look`
+    /// gives, by its fades' progress in `fades`.
+    pub(crate) fn look(
+        &self,
+        fades: &Fades,
+        state: WidgetState,
+        look: impl Fn(WidgetState) -> Look,
+    ) -> Look {
+        faded_look(self.runs.as_ref(), fades, state, look)
+    }
+
     /// What a style closure answers for its fill and its line in place of
     /// `own`: those [`Self::draw`] last gave, where it gave any, at the
     /// opacity drawn at now.
@@ -259,30 +272,86 @@ pub(crate) fn field_status(state: WidgetState) -> Status {
 /// A style function of iced's field.
 type StyleFn<'a> = Rc<dyn Fn(&Theme, Status) -> text_input::Style + 'a>;
 
+/// The states iced paints a field at ([`field_status`]), each with where
+/// the theme states its line.
+const BOX_STATES: [(WidgetState, &str); 5] = [
+    (WidgetState::NONE, "input.field(NONE).stroke"),
+    (WidgetState::HOVER, "input.field(HOVER).stroke"),
+    (WidgetState::FOCUSED, "input.field(FOCUSED).stroke"),
+    (
+        WidgetState::FOCUSED.union(WidgetState::HOVER),
+        "input.field(FOCUSED | HOVER).stroke",
+    ),
+    (WidgetState::DISABLED, "input.field(DISABLED).stroke"),
+];
+
+/// Where `input.field`'s line lies at each of [`BOX_STATES`], which says
+/// where the field's fill ends under an opaque one: kde-breeze's at the
+/// pen's centre line (kde-more.md K215).
+///
+/// # Errors
+///
+/// [`Unmapped`] where the theme states an alignment iced has no form for.
+fn box_aligns(r: &ResolvedTheme) -> Mapped<[LineAlign; 5]> {
+    let [rest, hover, focus, both, disabled] =
+        BOX_STATES.map(|(state, home)| line_align_of(&r.input.field(state), home));
+    Ok([rest?, hover?, focus?, both?, disabled?])
+}
+
+/// A field's fill and line at `state` in `theme`: `style`'s, by the fades'
+/// progress in `progress`, the fill ending under an opaque line where
+/// `aligns` ([`box_aligns`]) lay the line at that state.
+pub(crate) fn box_look(
+    style: &StyleFn<'_>,
+    fades: &FieldFades,
+    aligns: &[LineAlign; 5],
+    theme: &Theme,
+    progress: &Fades,
+    state: WidgetState,
+) -> Look {
+    fades.look(progress, state, |x| {
+        let own = style(theme, field_status(x));
+        let align = box_align(aligns, x);
+        Look::of_style(Some(own.background), own.border, Arc::from([]), align)
+    })
+}
+
+/// Of `aligns` ([`box_aligns`]), the one at `state`.
+fn box_align(aligns: &[LineAlign; 5], state: WidgetState) -> LineAlign {
+    let [rest, hover, focus, both, disabled] = *aligns;
+    match field_status(state) {
+        Status::Active => rest,
+        Status::Hovered => hover,
+        Status::Focused { is_hovered: false } => focus,
+        Status::Focused { is_hovered: true } => both,
+        Status::Disabled => disabled,
+    }
+}
+
 /// The message of a change of a field's text.
 type OnInput<'a, Message> = Rc<dyn Fn(String) -> Message + 'a>;
 
 /// iced's field showing `value`, and `placeholder` while it is empty, in
-/// `style` with its value, placeholder and selection transparent, as the
-/// field paints them, and its fill and line by `fades`.
+/// `style` with its fill, line, value, placeholder and selection
+/// transparent, as the field paints them.
 fn input_of_style<'a, Message, Renderer>(
     placeholder: &str,
     value: &str,
     style: &StyleFn<'a>,
-    fades: &FieldFades,
 ) -> TextInput<'a, Message, Theme, Renderer>
 where
     Message: Clone,
     Renderer: text::Renderer,
 {
     let inner = Rc::clone(style);
-    let faded = fades.faded();
     TextInput::new(placeholder, value).style(move |theme, status| {
         let own = inner(theme, status);
-        let (background, border) = faded((own.background, own.border));
         text_input::Style {
-            background,
-            border,
+            background: Background::Color(Color::TRANSPARENT),
+            border: Border {
+                color: Color::TRANSPARENT,
+                ..own.border
+            },
             icon: ink(own.icon),
             placeholder: Color::TRANSPARENT,
             value: Color::TRANSPARENT,
@@ -339,6 +408,8 @@ where
     on_submit: Option<Message>,
     style: StyleFn<'a>,
     fades: FieldFades,
+    /// Where the field's line lies at each state iced paints it at.
+    aligns: [LineAlign; 5],
     look: TextLook,
     /// Where the text and the placeholder stand, where the theme says.
     place: Option<FieldText>,
@@ -365,7 +436,8 @@ where
         let (ring, key_ring) = field_rings(r, |state| r.input.field(state), RingHomes::INPUT)?;
         let fades = FieldFades::input(r);
         Ok(Self {
-            input: input_of_style(placeholder, value, &style, &fades),
+            input: input_of_style(placeholder, value, &style),
+            aligns: box_aligns(r)?,
             placeholder: placeholder.to_owned(),
             value: Value::new(value),
             secure: false,
@@ -429,7 +501,7 @@ where
     /// placeholder and its value only when it is made.
     fn remake(&mut self) {
         let value = self.value.to_string();
-        let mut input = input_of_style(&self.placeholder, &value, &self.style, &self.fades)
+        let mut input = input_of_style(&self.placeholder, &value, &self.style)
             .secure(self.secure)
             .line_height(self.line_height)
             .align_x(self.align_x);
@@ -883,11 +955,13 @@ where
         }
     }
 
-    /// iced's field, which paints its fill and border (by the fades) and
-    /// icon; then over it the text or the placeholder and the caret, or in a
-    /// layer clipped to the text box the selection and the text in pieces,
-    /// as iced would paint them and across where it would, up and down where
-    /// the theme's baselines put them.
+    /// The field's fill and line by the fades, the fill ending under an
+    /// opaque line where the theme's `input.field` lays it at the state
+    /// (kde-more.md K215: Breeze's at the pen's centre line); iced's field,
+    /// which paints its icon; then over it the text or the placeholder and
+    /// the caret, or in a layer clipped to the text box the selection and
+    /// the text in pieces, as iced would paint them and across where it
+    /// would, up and down where the theme's baselines put them.
     fn draw(
         &self,
         tree: &Tree,
@@ -905,10 +979,15 @@ where
             return;
         };
         let shown = state.shown.unwrap_or(WidgetState::DISABLED);
-        self.fades.draw(&state.fades, shown, |x| {
-            let own = (self.style)(theme, field_status(x));
-            (own.background, own.border)
-        });
+        let look = box_look(
+            &self.style,
+            &self.fades,
+            &self.aligns,
+            theme,
+            &state.fades,
+            shown,
+        );
+        paint_part(renderer, layout.bounds(), &look);
         Widget::draw(
             &self.input,
             child,

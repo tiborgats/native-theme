@@ -1274,17 +1274,18 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   more); and a part's line inside its box whatever its `StrokeAlign`, over a
   fill that is a shape of its own and ends where the alignment says: under
   the whole line, at its centre line or at its inner edge.
-  `widgets::Button`, which draws its style function's answer, ends it under
-  an opaque line where the theme's part lays the line at that state
-  (kde-breeze's button at the centre line, K215), and at a translucent
+  `widgets::Button` and `widgets::TextField`, which draw their style
+  function's answer, end it under an opaque line where the theme's part
+  lays the line at that state (kde-breeze's button and field at the centre
+  line, K215), and at a translucent
   line's inner edge; a style function of the application's own, with no
   part of the theme behind it, is filled under the whole of an opaque line.
   The segments of a theme that states `segment_gap` are parts of the
   crate's own and end it where `align` says (kde-breeze's at the inner
   edge, K216); those of a theme without one, a menu bar's title and an
   expander's header draw no line. The other parts end their fill where iced
-  does: those iced's own widgets and `iced_aw`'s draw, `widgets::TextField`
-  and `TextArea` among them, at the line's inner edge on `wgpu` and under
+  does: those iced's own widgets and `iced_aw`'s draw, `widgets::TextArea`
+  and the number field among them, at the line's inner edge on `wgpu` and under
   the whole line on `tiny-skia`. Under an opaque line that shows
   on the pixels the line covers partly, the rim of a round corner, where
   Breeze shows what lies behind the part (kde-more.md K215). With the fill

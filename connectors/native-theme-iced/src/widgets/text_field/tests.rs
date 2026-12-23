@@ -822,3 +822,52 @@ fn click_lands_on_letter_after_scrolling() -> TestResult {
     }
     Ok(())
 }
+
+/// The fill's end under the field's opaque line (round 28, item 3, by the
+/// ruling on the fill's end; kde-more.md K215): kde-breeze lays
+/// `input.field`'s line at the centre line, and a TextField's box, its fill
+/// and line, is the box [`crate::part_box`] draws for `input.field` at the
+/// same state on the same bounds, at rest, hovered, with the focus, with
+/// the focus and hovered, and disabled, in both schemes; the fill ends half
+/// the line's width inside the box.
+#[test]
+fn a_fields_fill_ends_where_its_parts_line_lies() -> TestResult {
+    use crate::paint::tests::Recorder;
+    let bounds = Rectangle::new(Point::new(10.0, 10.0), Size::new(150.0, 30.0));
+    let painted = |look: &Look| {
+        let mut recorder = Recorder::default();
+        paint_part(&mut recorder, bounds, look);
+        recorder.0
+    };
+    for context in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
+        let field: TextField<'_, (), iced::Renderer> = TextField::new(&r, "", "")?;
+        for (state, home) in BOX_STATES {
+            let at = format!("{:?} {state:?}", context.scheme);
+            let part = r.input.field(state);
+            assert_eq!(line_align_of(&part, home)?, LineAlign::Center, "{at}");
+            let ours = box_look(
+                &field.style,
+                &field.fades,
+                &field.aligns,
+                &Theme::Light,
+                &Fades::default(),
+                state,
+            );
+            let theirs = Look::of(&part, "input.field(..)", None)?;
+            let quads = painted(&ours);
+            assert_eq!(quads, painted(&theirs), "{at}");
+            let fill = quads
+                .iter()
+                .find(|(quad, _)| quad.border.width == 0.0)
+                .ok_or("no fill")?;
+            let line = quads
+                .iter()
+                .find(|(quad, _)| quad.border.width > 0.0)
+                .ok_or("no line")?;
+            let half = line.0.border.width / 2.0;
+            assert_eq!(fill.0.bounds.x, bounds.x + half, "{at}");
+        }
+    }
+    Ok(())
+}
