@@ -250,6 +250,7 @@
     "tooltip_linger_ms": 300,
     "double_click_ms": 250,
     "drag_threshold_px": 10.0,
+    "double_click_distance_px": 5.0,
     "scrollbar_auto_hide_ms": null,
     "menu_hover_open_ms": 150,
     "menu_hover_close_ms": 300,

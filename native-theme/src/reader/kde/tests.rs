@@ -605,6 +605,54 @@ fn scalars_as_the_0_7_2_reader_parses_them() {
     assert_eq!(interval(BREEZE_LIGHT), Some(400));
     assert_eq!(interval("[KDE]\nDoubleClickInterval=slow\n"), Some(400));
 
+    // StartDragDist (probe Q8, KQ-8.1): read as written from 0 to 2147483647; no key states
+    // nothing, the preset's 10; any other value states nothing and is reported.
+    for (content, want) in [
+        ("[KDE]\nStartDragDist=2\n", Some(2.0)),
+        ("[KDE]\nStartDragDist=5\n", Some(5.0)),
+        ("[KDE]\nStartDragDist= 12 \n", Some(12.0)),
+        ("[KDE]\nStartDragDist=0\n", Some(0.0)),
+        ("[KDE]\nStartDragDistance=2\n", None),
+        ("[KDE]\nDoubleClickInterval=250\n", None),
+    ] {
+        let o = read(content);
+        assert_eq!(o.drag_threshold_px, want, "{content:?}");
+        assert!(o.diagnostics.is_empty(), "{content:?}");
+    }
+    for (value, why) in [
+        ("far", "is not a whole number of pixels"),
+        ("2.5", "is not a whole number of pixels"),
+        (
+            "-1",
+            "is negative, a distance whose effect was not measured",
+        ),
+        (
+            "2147483648",
+            "is past 2147483647, a distance whose effect was not measured",
+        ),
+    ] {
+        let o = read(&format!("[KDE]\nStartDragDist={value}\n"));
+        assert_eq!(o.drag_threshold_px, None, "{value:?}");
+        assert_eq!(
+            o.diagnostics,
+            [DiagnosticEntry::new(
+                "kdeglobals",
+                format!("[KDE] StartDragDist {value:?} {why}; the drag distance is not read")
+            )],
+            "{value:?}"
+        );
+    }
+    let distance = |content: &str| {
+        crate::preset::Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(read(content))
+            .resolve(&ThemeContext::light())
+            .timings
+            .drag_threshold_px
+    };
+    assert_eq!(distance("[KDE]\nStartDragDist=5\n"), Some(5.0));
+    assert_eq!(distance(BREEZE_LIGHT), Some(10.0));
+    assert_eq!(distance("[KDE]\nStartDragDist=far\n"), Some(10.0));
+
     // AnimationDurationFactor: the value, a non-finite one refused.
     assert_eq!(
         read("[KDE]\nAnimationDurationFactor=0\n").animation_scale,

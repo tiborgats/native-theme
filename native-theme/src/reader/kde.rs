@@ -185,7 +185,7 @@ pub(crate) fn context_from_kdeglobals(ini: &Ini) -> ThemeContext {
 /// preference that `[KDE] AnimationDurationFactor = 0` means is the
 /// snapshot's context ([`context_from_kdeglobals`]). A stated value the
 /// reader does not read as written is reported in `diagnostics`
-/// ([`double_click_interval`], [`unread_values`]).
+/// ([`double_click_interval`], [`start_drag_distance`], [`unread_values`]).
 // `allow`, not `expect`, for the reason given on `context_from_kdeglobals`.
 #[cfg_attr(
     not(test),
@@ -208,6 +208,10 @@ pub(crate) fn overrides_from_kdeglobals(
         Ok(interval) => (interval, Vec::new()),
         Err(diagnostic) => (None, vec![diagnostic]),
     };
+    let drag_threshold_px = start_drag_distance(ini).unwrap_or_else(|diagnostic| {
+        diagnostics.push(diagnostic);
+        None
+    });
     diagnostics.extend(unread_values(ini));
     diagnostics.extend(negative_factor_report(ini));
     SystemOverrides {
@@ -235,6 +239,7 @@ pub(crate) fn overrides_from_kdeglobals(
         // A non-finite factor refused.
         animation_scale: animation_duration_factor(ini).filter(|value| value.is_finite()),
         double_click_ms,
+        drag_threshold_px,
         diagnostics,
         ..caret_blink(ini)
     }
@@ -620,8 +625,35 @@ fn double_click_interval(ini: &Ini) -> Result<Option<u32>, DiagnosticEntry> {
     ))
 }
 
+/// The distance a press moves to start a drag that `ini` states, `[KDE]
+/// StartDragDist` in logical pixels, which Plasma's platform theme hands to
+/// Qt (probe Q8, KQ-8.1, measured: `QStyleHints.startDragDistance()` 2, 5
+/// and 12 at the key's 2, 5 and 12, and 10 with no key; no other key tried
+/// changed it). No key states nothing (the preset's 10 applies). A whole
+/// number from 0 to 2147483647, spaces around it allowed, is read as written,
+/// as KConfig reads a whole number ([`double_click_interval`]). Any other
+/// value states nothing and is reported: one that is no whole number, and a
+/// negative one or one past 2147483647, whose effect was not measured.
+fn start_drag_distance(ini: &Ini) -> Result<Option<f32>, DiagnosticEntry> {
+    let Some(value) = ini.get("KDE", "StartDragDist") else {
+        return Ok(None);
+    };
+    let why = match value.trim().parse::<i64>() {
+        Ok(px) => match i32::try_from(px) {
+            Ok(px) if px >= 0 => return Ok(Some(f64::from(px) as f32)),
+            _ if px < 0 => "is negative, a distance whose effect was not measured",
+            _ => "is past 2147483647, a distance whose effect was not measured",
+        },
+        Err(_) => "is not a whole number of pixels",
+    };
+    Err(DiagnosticEntry::new(
+        KDEGLOBALS_SOURCE,
+        format!("[KDE] StartDragDist {value:?} {why}; the drag distance is not read"),
+    ))
+}
+
 /// The source of the diagnostics of a kdeglobals setting the reader cannot
-/// read ([`double_click_interval`], [`unread_values`]).
+/// read ([`double_click_interval`], [`start_drag_distance`], [`unread_values`]).
 const KDEGLOBALS_SOURCE: &str = "kdeglobals";
 
 /// How the reader reads a kdeglobals value, each kind as the read that takes

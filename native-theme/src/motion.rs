@@ -134,6 +134,13 @@ pub struct UiTimings {
     pub double_click_ms: Option<u32>,
     /// The distance a press must move to start a drag, in logical pixels.
     pub drag_threshold_px: Option<f32>,
+    /// How far the pointer may move between the two presses of a double
+    /// click, in logical pixels: a second press at most this far from the
+    /// first, within [`double_click_ms`](Self::double_click_ms), is a double
+    /// click, one farther a click of its own. `None` where no source states
+    /// it: the toolkit's own. Of the bundled presets only `kde-breeze` states
+    /// it: Qt's 5 px, measured on KDE, which no setting changes.
+    pub double_click_distance_px: Option<f32>,
     /// The delay before an overlay scroll bar hides, in milliseconds.
     pub scrollbar_auto_hide_ms: Option<u32>,
     /// The delay before a hovered submenu opens, in milliseconds.
@@ -324,6 +331,7 @@ mod tests {
             tooltip_linger_ms,
             double_click_ms,
             drag_threshold_px,
+            double_click_distance_px,
             scrollbar_auto_hide_ms,
             menu_hover_open_ms,
             menu_hover_close_ms,
@@ -351,6 +359,7 @@ mod tests {
             assert_eq!(ms, None);
         }
         assert_eq!(drag_threshold_px, None);
+        assert_eq!(double_click_distance_px, None);
     }
 
     #[test]

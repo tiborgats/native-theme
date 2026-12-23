@@ -1148,6 +1148,7 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
             tooltip_linger_ms: None,
             double_click_ms: None,
             drag_threshold_px: None,
+            double_click_distance_px: None,
             scrollbar_auto_hide_ms: None,
             menu_hover_open_ms: None,
             menu_hover_close_ms: None,
@@ -2565,6 +2566,22 @@ mod tests {
             (None, None)
         );
         Ok(())
+    }
+
+    /// Probe Q8 (KQ-8.2, KQ-8.3): the double-click distance is Qt's fixed 5 px on KDE, which no
+    /// setting changes; no other bundled preset states one.
+    #[test]
+    fn only_kde_breeze_states_the_double_click_distance() {
+        for preset in Preset::ALL {
+            for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+                let t = Theme::preset(*preset).resolve(&ctx);
+                assert_eq!(
+                    t.timings.double_click_distance_px,
+                    (*preset == Preset::KdeBreeze).then_some(5.0),
+                    "{preset:?}"
+                );
+            }
+        }
     }
 
     #[test]

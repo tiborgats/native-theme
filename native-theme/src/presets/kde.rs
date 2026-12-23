@@ -2333,8 +2333,16 @@ const DOUBLE_CLICK_MS: u32 = 400;
 
 /// The distance a press moves to start a drag where the desktop states none.
 // `timings.drag_threshold_px`: kde-more.md K83: 10 px (khintssettings.cpp at plasma-integration
-// v6.8.4)
+// v6.8.4); probe Q8 (KQ-8.1, measured): `startDragDistance` 10 with no `[KDE] StartDragDist`
 const DRAG_THRESHOLD_PX: f32 = 10.0;
+
+/// How far the pointer may move between the presses of a double click.
+// `timings.double_click_distance_px`: probe Q8 (KQ-8.2, KQ-8.3, measured): Qt's
+// `mouseDoubleClickDistance` reads 5 under Plasma's platform theme with no key and under each of
+// `[KDE] DoubleClickDistance`, `DoubleClickDist`, `StartDragDist`, `StartDragDistance` and
+// `DndBehavior` at 2, 5 and 12, and no Plasma `.kcfg` names a double-click distance; real presses
+// on a list row 200 ms apart: a double click up to 5 px apart (25 of 25), none from 6 px (0 of 20)
+const DOUBLE_CLICK_DISTANCE_PX: f32 = 5.0;
 
 /// The steps Breeze shows its control animations in, where `breezerc` states
 /// none ([`breeze_steps`]).
@@ -6410,6 +6418,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             drag_threshold_px: system
                 .and_then(|s| s.drag_threshold_px)
                 .or(Some(DRAG_THRESHOLD_PX)),
+            double_click_distance_px: Some(DOUBLE_CLICK_DISTANCE_PX),
             scrollbar_auto_hide_ms: None,
             menu_hover_open_ms: Some(MENU_HOVER_OPEN_MS),
             menu_hover_close_ms: Some(MENU_HOVER_CLOSE_MS),

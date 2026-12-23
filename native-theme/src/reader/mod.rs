@@ -154,7 +154,8 @@ pub struct SystemOverrides {
     pub caret_blink_timeout_ms: Option<u32>,
     /// The double-click interval, in milliseconds.
     pub double_click_ms: Option<u32>,
-    /// The distance a press must move to start a drag, in logical pixels.
+    /// The distance a press must move to start a drag, in logical pixels
+    /// (KDE `[KDE] StartDragDist`).
     pub drag_threshold_px: Option<f32>,
     /// The title bar's buttons (GNOME's `button-layout`, KDE's `kwinrc`).
     pub caption_layout: Option<CaptionLayout>, // GNOME button-layout / KDE kwinrc
