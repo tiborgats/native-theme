@@ -36,7 +36,7 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, AppContext as _, Background, Context, Div, DragMoveEvent, Edges, Entity,
-    EntityId, FocusHandle, Focusable as _, Hsla, InteractiveElement as _, IntoElement, MouseButton,
+    EntityId, FocusHandle, Focusable as _, InteractiveElement as _, IntoElement, MouseButton,
     MouseDownEvent, ParentElement as _, Pixels, Render, RenderOnce, SharedString, Stateful,
     StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px,
 };
@@ -111,7 +111,7 @@ pub trait TableSource: Sized + 'static {
     /// none is said. In a [`super::TablePlace`] the mirror draws the strip
     /// in each row at the side the application's first column stands, right
     /// to left at the right (kde-more.md K246), in the header's fill and
-    /// with the header separator's line (K221), and keeps component's own
+    /// with the header separator's line (K152), and keeps component's own
     /// off (`TableState::row_header`, turned off again where the application
     /// turned it on); outside one the strip is component's, at the left.
     fn row_headers(&self, cx: &App) -> bool {
@@ -498,10 +498,11 @@ pub(super) struct Strip {
     /// The cell padding of the table's size, which widens the strip as it
     /// widens component's.
     pub(super) pad: Edges<Pixels>,
-    /// Its fill and its line, where the theme states them
+    /// Its fills and its line, where the theme states them
     /// ([`super::TableParts::strip`]).
-    pub(super) fill: Option<Hsla>,
-    pub(super) line: Option<Hsla>,
+    pub(super) look: super::table_parts::StripLook,
+    /// The table's selection, whose rows' sections are drawn selected.
+    pub(super) selection: TableSelection,
 }
 
 /// The width of a strip of row headers whose cell padding is `pad`:
@@ -1025,12 +1026,11 @@ impl<S: TableSource> TableMirror<S> {
     /// row or below the rows starts none; a key's release, Control's after
     /// Control and a press too, ends nothing, a modifier pressed alone ends
     /// it (probe G4, K444: 5 of 5); the same at intervals of 250 and
-    /// 900 ms (probe Q1, K464, K465). Not measured: a press on an
-    /// enabled row's
-    /// header in a cell-selecting table ([`TableSource::row_headers`]): it
-    /// selects the row and scrolls it into view at once, with no wait, as
-    /// component's strip does (Qt's row
-    /// headers are a widget of their own, `QHeaderView`, not read); a press
+    /// 900 ms (probe Q1, K464, K465). A press on an enabled row's header
+    /// in a cell-selecting table ([`TableSource::row_headers`]) selects the
+    /// row and scrolls it into view at once, with no wait, as component's
+    /// strip does, the row's first cell current, Down then the cell below
+    /// (K273 (1)). Not measured: a press
     /// on content inside a cell that keeps its press (a check box, a
     /// button), which here leaves the cell, its row and the wait as they
     /// were (a widget in a cell of KDE's view, `QAbstractItemView::
@@ -1353,11 +1353,15 @@ impl<S: TableSource> TableMirror<S> {
     /// the strip of row headers the mirror draws ([`TableMirror::show_strip`])
     /// at the side the application's first column stands: a padding as wide
     /// as the strip, the side's own replaced, and the strip's cell in it
-    /// from the element's top to its bottom, over the row's fills. A press
-    /// on an enabled row's cell gives the table the focus and, in a table
-    /// that selects rows, selects the row and scrolls it into view, as a
-    /// press on component's strip; a disabled row's press is the row's
-    /// ([`TableMirror::render_tr`]).
+    /// over the row's fills, from the element's top as high as the row, its
+    /// line at its inner edge and over the row's lower one, as KDE's
+    /// vertical header (kde-more.md K152), the section of a row that holds
+    /// a selected cell in `list.header`'s `SELECTED` fill. A press on an
+    /// enabled row's cell gives the table the focus and, in a table that
+    /// selects rows, selects the row and scrolls it into view, as a press
+    /// on component's strip and on KDE's (K273 (1): the row's first cell
+    /// current, Down then the one below); a disabled row's press is the
+    /// row's ([`TableMirror::render_tr`]).
     fn with_strip(
         &self,
         row: Stateful<Div>,
@@ -1370,17 +1374,24 @@ impl<S: TableSource> TableMirror<S> {
         };
         let rtl = self.rtl;
         let width = strip_width(strip.pad, window);
-        let row = if rtl { row.pr(width) } else { row.pl(width) };
+        let mut row = if rtl { row.pr(width) } else { row.pl(width) };
         let theme = cx.theme();
-        let line = strip.line.unwrap_or(theme.table_row_border);
+        let line = strip.look.line.unwrap_or(theme.table_row_border);
+        let head = theme.tokens.table_head;
+        let selected = match (at, strip.selection) {
+            (StripRow::Row(row_ix), TableSelection::Row(r) | TableSelection::Cell(r, _)) => {
+                r == row_ix
+            }
+            (StripRow::Row(_), TableSelection::Column(_)) => true,
+            _ => false,
+        };
         let cell = div()
             .absolute()
             .top_0()
-            .bottom_0()
             .w(width)
-            .map(|cell| match strip.fill {
+            .map(|cell| match strip.look.fill[usize::from(selected)] {
                 Some(fill) => cell.bg(fill),
-                None => cell.bg(theme.tokens.table_head),
+                None => cell.bg(head),
             })
             .map(|cell| if rtl { cell.right_0() } else { cell.left_0() });
         match at {
@@ -1388,6 +1399,7 @@ impl<S: TableSource> TableMirror<S> {
             StripRow::Header => {
                 let corner = self.corner.get();
                 let cell = cell
+                    .bottom_0()
                     .debug_selector(|| "native-row-header-corner".into())
                     .when_some(corner, |cell, radius| {
                         if rtl {
@@ -1400,9 +1412,18 @@ impl<S: TableSource> TableMirror<S> {
             }
             StripRow::Row(row_ix) => {
                 let table = cx.entity().downgrade();
+                // As high as the row, its lower line too: component lays
+                // the row at the size's height where its own states none.
+                let height = row
+                    .style()
+                    .size
+                    .height
+                    .unwrap_or_else(|| self.source.size(cx).table_row_height().into());
                 let cell = cell
+                    .h(height)
                     .debug_selector(move || format!("native-row-header-{row_ix}"))
                     .border_color(line)
+                    .border_b_1()
                     .map(|cell| {
                         if rtl {
                             cell.border_l_1()

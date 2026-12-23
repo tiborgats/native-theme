@@ -404,14 +404,12 @@ impl TablePlace {
         }
         let mirror = table_state.delegate();
         let size = mirror.source().size(cx);
-        let strip = (table_state.cell_selectable && mirror.source().row_headers(cx)).then(|| {
-            let (fill, line) = parts.strip();
-            Strip {
+        let strip =
+            (table_state.cell_selectable && mirror.source().row_headers(cx)).then(|| Strip {
                 pad: size.table_cell_padding(),
-                fill,
-                line,
-            }
-        });
+                look: parts.strip(),
+                selection: table_state.selection(),
+            });
         mirror.show_strip(strip);
         let unstripped = state.downgrade();
         let rtl = mirror.right_to_left();

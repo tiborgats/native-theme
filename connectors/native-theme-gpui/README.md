@@ -1013,8 +1013,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   K444). A scroll put back before the next frame is not seen. A press
   on an enabled row's header in a cell-selecting
   table selects the row and scrolls it into view at once, with no wait,
-  as gpui-component's strip does (Qt's row headers are a widget of their
-  own, not measured). Two of KDE's
+  as gpui-component's strip and KDE's do, the row's first cell current
+  and Down then the one below (K273 (1)). Two of KDE's
   measured results are taken for defects and not copied (the design
   ruling's D1 and D2). A list's Home, End, Page Up and Page Down where the
   row they would reach is disabled: KDE's list does nothing, even with
@@ -1098,8 +1098,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   (gpui-component's `TableState::a11y_cell`). In a `TablePlace` a
   cell-selecting table's strip of row headers stands at the side of the
   application's first column, right to left at the right, in the
-  header's fill with the header separator's line (`TableSource::row_headers`
-  turns it off); outside one it is gpui-component's, at the left. It draws a 1 px
+  header's fill with the header separator's line at its inner edge and
+  under each section, a section whose row holds a selected cell in the
+  header's selected fill, as KDE's vertical header (K152;
+  `TableSource::row_headers` turns it off); outside one it is gpui-component's, at the left. It draws a 1 px
   line in `border` along the header row's lower edge, outside the cells it
   clips, so a theme whose header has a bottom line of its own (`kde-breeze`)
   shows two lines there, unless `render_header` hands its row through

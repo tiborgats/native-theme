@@ -5214,9 +5214,11 @@ fn right_to_left_the_strip_stands_beside_a_pinned_column_and_does_not_scroll(
     );
 }
 
-/// The strip's fill and its line at its inner edge: under kde-breeze
-/// `list.header`'s fill and `list.header_separator`'s colour (K221), not
-/// the grid's; without a 0.8.0 theme component's `table_row_border`.
+/// The strip's fill and its line at its inner edge and on each section's
+/// last row, over the row's lower line, each section as high as its row:
+/// under kde-breeze `list.header`'s fill and `list.header_separator`'s
+/// colour (K152), not the grid's; without a 0.8.0 theme component's
+/// `table_row_border`.
 #[gpui::test]
 fn the_strip_is_filled_and_lined_as_the_header(base: &mut TestAppContext) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
@@ -5257,6 +5259,15 @@ fn the_strip_is_filled_and_lined_as_the_header(base: &mut TestAppContext) {
         let Some(edged) = quad.iter().find(|q| q.border_widths.right.0 > 0.0) else {
             panic!("unthemed {unthemed}: the strip's line was not painted");
         };
+        assert!(
+            edged.border_widths.bottom.0 > 0.0,
+            "unthemed {unthemed}: the line on the section's last row"
+        );
+        assert_eq!(
+            strip.bottom(),
+            bounds(cx, "native-row-header-1").top(),
+            "unthemed {unthemed}: the section over its row's lower line"
+        );
         if unthemed {
             assert_eq!(edged.border_color, border, "without a theme: the line");
         } else {
@@ -5316,6 +5327,92 @@ fn a_press_on_the_strip_selects_its_row(cx: &mut TestAppContext) {
     cx.simulate_click(cell, Modifiers::none());
     redraw(cx);
     assert_eq!(selection(cx), chosen, "the cell pressed again");
+}
+
+/// Under kde-breeze a section of the strip whose row holds a selected cell
+/// is filled at `list.header(SELECTED)`, the others at rest, as KDE's
+/// vertical header (K152): a selected cell's row, a selected row, every
+/// row where a column is selected. A press on row 1's section makes its
+/// first cell current, the row selected, and Down then the cell below
+/// current and selected alone (K273 (1)).
+#[gpui::test]
+fn a_selected_rows_section_and_a_press_then_down(cx: &mut TestAppContext) {
+    use gpui_component::table::TableSelection;
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::dark());
+    let rest = fill_stated(
+        &r.list.header(table_at(native_theme::WidgetState::NONE)),
+        "list.header",
+    );
+    let chosen = fill_stated(
+        &r.list.header(table_at(native_theme::WidgetState::SELECTED)),
+        "list.header",
+    );
+    assert_ne!(rest, chosen, "precondition: two fills");
+    let (cx, state) = cells_window(cx, false);
+    let fill_of = |cx: &mut VisualTestContext, row: usize| {
+        let section = bounds(
+            cx,
+            [
+                "native-row-header-0",
+                "native-row-header-1",
+                "native-row-header-2",
+            ][row],
+        );
+        cx.update(|window, _| {
+            let section = section.scale(window.scale_factor());
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| q.bounds == section)
+                .find_map(|q| q.background.as_solid())
+        })
+    };
+    let select = |cx: &mut VisualTestContext, selection: TableSelection| {
+        cx.update(|_, cx| {
+            state.update(cx, |table, cx| match selection {
+                TableSelection::Cell(r, c) => table.set_selected_cell(r, c, cx),
+                TableSelection::Row(r) => table.set_selected_row(r, cx),
+                TableSelection::Column(c) => table.set_selected_col(c, cx),
+                TableSelection::None => table.clear_selection(cx),
+            });
+        });
+        redraw(cx);
+    };
+    for (selection, selected) in [
+        (TableSelection::None, [false, false, false]),
+        (TableSelection::Cell(1, 2), [false, true, false]),
+        (TableSelection::Row(2), [false, false, true]),
+        (TableSelection::Column(0), [true, true, true]),
+    ] {
+        select(cx, selection);
+        for (row, selected) in selected.into_iter().enumerate() {
+            assert_eq!(
+                fill_of(cx, row),
+                Some(if selected { chosen } else { rest }),
+                "{selection:?}: row {row}'s section"
+            );
+        }
+    }
+    select(cx, TableSelection::None);
+    wait_ms(cx, 1000);
+    let section = bounds(cx, "native-row-header-1");
+    cx.simulate_click(section.center(), Modifiers::none());
+    redraw(cx);
+    let selection = |cx: &mut VisualTestContext| cx.update(|_, cx| state.read(cx).selection());
+    assert_eq!(selection(cx), TableSelection::Row(1), "the press");
+    assert_eq!(fill_of(cx, 1), Some(chosen), "the pressed row's section");
+    cx.simulate_keystrokes("down");
+    redraw(cx);
+    let first = cx.update(|_, cx| {
+        let table = state.read(cx);
+        (0..3).find(|&laid| table.delegate().column_at(laid, cx) == 0)
+    });
+    assert_eq!(
+        Some(selection(cx)),
+        first.map(|laid| TableSelection::Cell(2, laid)),
+        "Down after the press: row 2's first cell"
+    );
+    assert_eq!(fill_of(cx, 1), Some(rest), "row 1's section after Down");
+    assert_eq!(fill_of(cx, 2), Some(chosen), "row 2's section after Down");
 }
 
 /// A source that shows no strip ([`TableSource::row_headers`] `false`) has

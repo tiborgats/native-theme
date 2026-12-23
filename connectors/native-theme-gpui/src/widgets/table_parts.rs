@@ -229,6 +229,17 @@ impl HeadTitle {
     }
 }
 
+/// The look of the strip of row headers a [`super::TablePlace`]'s table
+/// draws ([`TableParts::strip`]), each where the theme states it.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct StripLook {
+    /// `list.header`'s fill at rest and in a section whose row holds a
+    /// selected cell (`SELECTED`).
+    pub(super) fill: [Option<Hsla>; 2],
+    /// `list.header_separator`'s fill.
+    pub(super) line: Option<Hsla>,
+}
+
 /// What a table's parts paint under a 0.8.0 theme, in an enabled view or a
 /// disabled one.
 pub(super) struct TableLook {
@@ -266,9 +277,8 @@ pub(super) struct TableLook {
     stripes: bool,
     /// `list.rows_end_at_last_column` stated `true`.
     rows_end: bool,
-    /// The strip of row headers' fill and line: `list.header`'s fill and
-    /// `list.header_separator`'s, each where stated.
-    strip: (Option<Hsla>, Option<Hsla>),
+    /// The strip of row headers' fills and line.
+    strip: StripLook,
 }
 
 impl TableLook {
@@ -385,10 +395,16 @@ impl TableLook {
             grid_colour: crate::hsla(grid_colour.unwrap_or(l.grid_color)),
             stripes: l.alternate_rows == Some(true),
             rows_end: l.rows_end_at_last_column == Some(true),
-            strip: (
-                crate::fill_of(&l.header(table(view)), "list.header")?,
-                separator.map(|(fill, _)| fill),
-            ),
+            strip: StripLook {
+                fill: [
+                    crate::fill_of(&l.header(table(view)), "list.header")?,
+                    crate::fill_of(
+                        &l.header(table(view | WidgetState::SELECTED)),
+                        "list.header",
+                    )?,
+                ],
+                line: separator.map(|(fill, _)| fill),
+            },
         })
     }
 }
@@ -578,12 +594,13 @@ impl TableParts {
         })
     }
 
-    /// The fill and the line of the strip of row headers a
+    /// The fills and the line of the strip of row headers a
     /// [`super::TablePlace`]'s table draws ([`super::TableSource::row_headers`]):
-    /// `list.header`'s fill and `list.header_separator`'s, as KDE's vertical
-    /// header (kde-more.md K221), each where the theme states it.
-    pub(super) fn strip(&self) -> (Option<Hsla>, Option<Hsla>) {
-        self.look().map_or((None, None), |look| look.strip)
+    /// `list.header`'s fill, at `SELECTED` in a section whose row holds a
+    /// selected cell, and `list.header_separator`'s, as KDE's vertical
+    /// header (kde-more.md K152), each where the theme states it.
+    pub(super) fn strip(&self) -> StripLook {
+        self.look().map_or(StripLook::default(), |look| look.strip)
     }
 
     /// Whether the table's view has the focus: a selected row of a view
