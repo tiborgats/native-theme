@@ -14,23 +14,27 @@
 ///   first item current, unselected ([`CurrentItem::seen_skipping`]), none
 ///   where every row is disabled; a press on the view that lands on no
 ///   enabled item (the room below the rows, a scroll bar, a column's
-///   header, a disabled row) changes neither the current item nor the
-///   selection, and with none current makes none current
+///   header, a disabled row), with any button, changes neither the current
+///   item nor the selection, and with none current makes none current
 ///   ([`CurrentItem::pressed`]), and no item is current after the rows were
 ///   replaced ([`CurrentItem::replaced`]), until a key or the focus coming
 ///   back;
-/// - a chosen item, by a click on it or on its row's header, is current
+/// - a chosen item, by a press of any button on it or a click on its row's
+///   header, is current
 ///   ([`CurrentItem::chosen`]), and stays current when its selection is
 ///   cleared, across the focus leaving and coming back, and when its row is
 ///   disabled later;
 /// - the keys ([`CurrentItem::key_skipping`]) move it and select the item
 ///   they move to, or do nothing where the item would not change; with no
-///   current item every key that moves makes the first enabled row's first
-///   item current and selected, and Space does nothing; Up and Down step
+///   current item every key that moves, a table's Tab and Shift+Tab with
+///   or without Control, and a list's Control with Left or Right, make the
+///   first enabled row's first item current and selected (KA1-15), and
+///   Space does nothing; Up and Down step
 ///   over disabled rows, and Home, End and the page keys go to the nearest
 ///   enabled row short of their target; a table's Tab and Shift+Tab step
 ///   over disabled rows and wrap to the far end's own cell, and leave the
-///   table where that cell's row is disabled ([`CurrentAct::Leave`]); from
+///   table where that cell's row is disabled, or where the table has no
+///   rows ([`CurrentAct::Leave`]); from
 ///   a disabled current row a table's Left, Right, Home and End, Space and
 ///   Control and Space do nothing;
 /// - rows inserted or removed before it move it with its item
@@ -50,15 +54,17 @@
 /// (kde-more.md K274). Control with a key in a list or in such a table
 /// makes the cell it reaches current and turns that cell's row over: the
 /// row is unselected where it was selected, else selected (K274 (1), (2),
-/// K275 (2), (6), K277); in a table that selects cells Control with a key moves
-/// the current cell alone and leaves the selection (K256, K271 (5), K276
-/// (6), measured where several items are selected).
+/// K275 (2), (6), K277); in a table that selects one cell Control with a
+/// key selects the cell it reaches alone, as the key without Control does,
+/// Control and Home the first enabled row's first cell, Control and End
+/// the last enabled row's last cell (KA1-16, from a selected and an
+/// unselected cell).
 ///
 /// Not measured, and so the connector's own, by the rules above: Control
 /// with Page Up and Page Down, and a list's Control with Home and End; Tab
 /// past two or more disabled rows side by side, and Shift+Tab with the last
 /// row disabled; the row taken where every row after a removed current row
-/// is disabled.
+/// is disabled; several rows removed at once.
 ///
 /// Its place is a row and a column, the column the application's own; a
 /// list's is always column 0.
@@ -72,7 +78,8 @@ pub struct CurrentItem {
 
 /// A key a view takes, for [`CurrentItem::key_skipping`]. Control with a
 /// key turns the row it reaches over in a list and in a table that selects
-/// rows, and moves alone in a table that selects cells ([`CurrentItem`]).
+/// rows, and selects the cell it reaches in a table that selects cells
+/// ([`CurrentItem`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CurrentKey {
     /// One row up.
@@ -157,18 +164,16 @@ pub enum CurrentAct {
     /// The item at the row and the column is current and is to be selected
     /// alone.
     Select(usize, usize),
-    /// The current item moved to the row and the column, the selection as
-    /// it was (Control in a table that selects cells).
-    Moved(usize, usize),
     /// The current item moved to the row and the column, and its row, which
     /// was selected, is to be unselected (Control in a list or a table that
     /// selects rows, kde-more.md K275 (6)).
     MovedUnselect(usize, usize),
     /// The current item, which stays, is to be unselected.
     Unselect,
-    /// The view does not take the key, Tab onto a disabled row: the focus
-    /// goes on to the next widget, or the one before where `back`, the
-    /// current item and the selection as they were (kde-more.md K275 (2)).
+    /// The view does not take the key, Tab onto a disabled row or in a
+    /// table of no rows: the focus goes on to the next widget, or the one
+    /// before where `back`, the current item and the selection as they were
+    /// (kde-more.md K275 (2), KA1-17).
     Leave {
         /// Shift+Tab.
         back: bool,
@@ -263,8 +268,9 @@ impl CurrentItem {
         }
     }
 
-    /// A press of the pointer on the view, called before the press gives it
-    /// the focus, on no enabled item or before the item it chooses is told
+    /// A press of the pointer on the view, of any button (a right press as a
+    /// left one, KA1-15, KA1-22), called before the press gives it the
+    /// focus, on no enabled item or before the item it chooses is told
     /// ([`CurrentItem::chosen`]): the current item stays, and with none
     /// current none is made current until the focus leaves (kde-more.md
     /// K271 (1), K273 (2), K274 (3), (6), K276).
@@ -310,9 +316,12 @@ impl CurrentItem {
     /// enabled row after the removed ones is current in the same column
     /// and is to be selected ([`CurrentAct::Select`]), and where no row
     /// follows the new last row, as KDE's view does (kde-more.md K275 (7),
-    /// K277). Not measured: where every row after them is disabled, the
-    /// nearest enabled row before them is taken; with none enabled none is
-    /// current.
+    /// K277), and shown by the least whole rows that show it whole at the
+    /// place it held before the removal, which KDE's views scroll to (K277
+    /// (M5); [`super::TableMirror::rows_removed`] does it for its table).
+    /// Not measured: several rows removed at once, which these rules are
+    /// applied to; where every row after them is disabled, the nearest
+    /// enabled row before them is taken; with none enabled none is current.
     pub fn removed_skipping(
         &mut self,
         row: usize,
@@ -362,7 +371,8 @@ impl CurrentItem {
     /// previous cell in reading order (K271 (5), K274 (1)), stepping over
     /// disabled rows; past the last enabled one they wrap to the far end's
     /// own cell, (0, 0) or the last, and leave the view where that cell's
-    /// row is disabled (K275 (2), K277). Space selects the current item,
+    /// row is disabled (K275 (2), K277), and a table of no rows does not
+    /// take them (KA1-17). Space selects the current item,
     /// Control and Space toggles it, each nothing on a disabled one (K275
     /// (5)).
     pub fn key_skipping(
@@ -372,7 +382,10 @@ impl CurrentItem {
         disabled: impl Fn(usize) -> bool,
     ) -> CurrentAct {
         if view.rows == 0 || view.columns == 0 {
-            return CurrentAct::Nothing;
+            return match key {
+                CurrentKey::Tab { back, .. } if view.table => CurrentAct::Leave { back },
+                _ => CurrentAct::Nothing,
+            };
         }
         let at = self
             .at
@@ -391,21 +404,24 @@ impl CurrentItem {
                 None => CurrentAct::Nothing,
             };
         }
-        let Some((motion, control)) = key.motion(view) else {
-            return CurrentAct::Nothing;
-        };
-        let alone = control && view.table && !view.whole_rows;
+        let motion = key.motion(view);
         let Some((row, col)) = at else {
+            // A list's Control with Left or Right moves nothing, but with no
+            // current item starts at the first, as the moving keys (KA1-15).
+            let starts = motion.is_some()
+                || matches!(key, CurrentKey::ControlLeft | CurrentKey::ControlRight);
+            if !starts {
+                return CurrentAct::Nothing;
+            }
             let Some(first) = (0..view.rows).find(|&row| !disabled(row)) else {
                 return CurrentAct::Nothing;
             };
             self.at = Some((first, 0));
             self.held_off = false;
-            return if alone {
-                CurrentAct::Moved(first, 0)
-            } else {
-                CurrentAct::Select(first, 0)
-            };
+            return CurrentAct::Select(first, 0);
+        };
+        let Some((motion, control)) = motion else {
+            return CurrentAct::Nothing;
         };
         let target = match Self::target(motion, (row, col), view, &disabled) {
             Ok(Some(target)) => target,
@@ -417,9 +433,8 @@ impl CurrentItem {
         }
         self.at = Some(target);
         let (to_row, to_col) = target;
-        if alone {
-            CurrentAct::Moved(to_row, to_col)
-        } else if control && to_row == row && view.selected {
+        let cells = view.table && !view.whole_rows;
+        if control && !cells && to_row == row && view.selected {
             CurrentAct::MovedUnselect(to_row, to_col)
         } else {
             CurrentAct::Select(to_row, to_col)
@@ -534,7 +549,8 @@ mod tests {
     /// K274 (1), (2): in a table that selects rows, one key right after the
     /// focus: Control with Tab and with Right select the row reached as the
     /// keys without Control do, Shift and Tab wraps to the last cell; in a
-    /// table that selects cells Control with Right moves alone (K256).
+    /// table that selects one cell Control with Right selects the cell it
+    /// reaches alone (KA1-16).
     #[test]
     fn a_row_tables_keys_from_the_first_cell() {
         let tab = |back, select| CurrentKey::Tab { back, select };
@@ -561,9 +577,10 @@ mod tests {
         let mut item = tabbed_into();
         assert_eq!(
             item.key(CurrentKey::ControlRight, TABLE),
-            CurrentAct::Moved(0, 1)
+            CurrentAct::Select(0, 1)
         );
         assert_eq!(item.get(), Some((0, 1)));
+        let mut item = tabbed_into();
         assert_eq!(
             item.key(CurrentKey::ControlRight, LIST),
             CurrentAct::Nothing
@@ -575,8 +592,10 @@ mod tests {
     /// row's (5, 2) Control and Left unselects it, a second selects it
     /// again; plain Left keeps it; Control and Tab inside the selected row
     /// unselects it, onto the next row selects that row; Control and Home
-    /// to another row selects it. In a table that selects cells Control
-    /// with Up, Down and Home moves alone (K256, K276 (6)).
+    /// to another row selects it. In a table that selects one cell Control
+    /// with Up, Down and End selects the cell it reaches alone, from a
+    /// selected and an unselected cell, and Control with Left inside the
+    /// row never unselects (KA1-16).
     #[test]
     fn control_turns_the_reached_row_over() {
         let selected = CurrentView {
@@ -607,20 +626,29 @@ mod tests {
             item.key(CurrentKey::ControlHome, selected),
             CurrentAct::Select(0, 0)
         );
-        for key in [CurrentKey::ControlDown, CurrentKey::ControlUp] {
-            let mut item = CurrentItem::default();
-            item.chosen(2, 1);
-            assert!(
-                matches!(item.key(key, TABLE), CurrentAct::Moved(_, 1)),
-                "{key:?} in a table that selects cells"
-            );
+        let cell = CurrentView {
+            selected: true,
+            ..TABLE
+        };
+        for view in [TABLE, cell] {
+            for (key, act) in [
+                (CurrentKey::ControlDown, CurrentAct::Select(3, 1)),
+                (CurrentKey::ControlUp, CurrentAct::Select(1, 1)),
+                (CurrentKey::ControlLeft, CurrentAct::Select(2, 0)),
+                (CurrentKey::ControlRight, CurrentAct::Select(2, 2)),
+                (CurrentKey::ControlHome, CurrentAct::Select(0, 0)),
+                (CurrentKey::ControlEnd, CurrentAct::Select(4, 2)),
+            ] {
+                let mut item = CurrentItem::default();
+                item.chosen(2, 1);
+                assert_eq!(
+                    item.key(key, view),
+                    act,
+                    "{key:?} in a table that selects one cell, the current cell selected: {}",
+                    view.selected
+                );
+            }
         }
-        let mut item = CurrentItem::default();
-        item.chosen(2, 1);
-        assert_eq!(
-            item.key(CurrentKey::ControlEnd, TABLE),
-            CurrentAct::Moved(4, 2)
-        );
         let mut item = CurrentItem::default();
         item.chosen(2, 0);
         assert_eq!(
@@ -982,7 +1010,7 @@ mod tests {
             let mut item = tabbed_into();
             assert_eq!(item.key(key, view), act, "{key:?} in {view:?}");
             let at = match act {
-                CurrentAct::Select(row, col) | CurrentAct::Moved(row, col) => (row, col),
+                CurrentAct::Select(row, col) => (row, col),
                 _ => (0, 0),
             };
             assert_eq!(item.get(), Some(at), "{key:?}: the current item");
@@ -1023,7 +1051,8 @@ mod tests {
     }
 
     /// K271 (5): Tab and Shift+Tab move along the row and wrap, selecting;
-    /// with Control they move alone in a table that selects cells.
+    /// with Control too in a table that selects one cell, as its other
+    /// Control keys do (KA1-16; Control and Tab not measured there).
     #[test]
     fn tab_moves_along_the_row_and_wraps() {
         let tab = |back, select| CurrentKey::Tab { back, select };
@@ -1037,7 +1066,7 @@ mod tests {
         item.chosen(4, 2);
         assert_eq!(item.key(tab(false, true), TABLE), CurrentAct::Select(0, 0));
         item.chosen(1, 1);
-        assert_eq!(item.key(tab(false, false), TABLE), CurrentAct::Moved(1, 2));
+        assert_eq!(item.key(tab(false, false), TABLE), CurrentAct::Select(1, 2));
         assert_eq!(item.get(), Some((1, 2)));
         assert_eq!(item.key(tab(false, true), LIST), CurrentAct::Nothing);
     }
@@ -1067,6 +1096,73 @@ mod tests {
         item.seen(true, 5);
         assert_eq!(item.get(), None, "replaced rows");
         assert_eq!(item.key(CurrentKey::Down, LIST), CurrentAct::Select(0, 0));
+    }
+
+    /// KA1-15: with no current item a list's Control with Left or Right
+    /// makes its first enabled row current and selects it, and a table's
+    /// Tab, Shift+Tab and Control with either selects the first enabled
+    /// row's cell in column 0; a list's Control with Left or Right from a
+    /// current row does nothing.
+    #[test]
+    fn with_no_current_item_control_and_tab_select_the_first() {
+        let off = |row| row == 0;
+        for key in [CurrentKey::ControlLeft, CurrentKey::ControlRight] {
+            let mut item = CurrentItem::default();
+            assert_eq!(
+                item.key_skipping(key, LIST, off),
+                CurrentAct::Select(1, 0),
+                "{key:?}"
+            );
+            assert_eq!(item.key_skipping(key, LIST, off), CurrentAct::Nothing);
+            assert_eq!(item.get(), Some((1, 0)), "{key:?}: the current row");
+        }
+        for (back, select) in [(false, true), (true, true), (false, false), (true, false)] {
+            for view in [
+                TABLE,
+                CurrentView {
+                    whole_rows: true,
+                    ..TABLE
+                },
+            ] {
+                let mut item = CurrentItem::default();
+                assert_eq!(
+                    item.key_skipping(CurrentKey::Tab { back, select }, view, off),
+                    CurrentAct::Select(1, 0),
+                    "back {back}, select {select}, whole rows {}",
+                    view.whole_rows
+                );
+            }
+        }
+    }
+
+    /// KA1-17: a table of no rows does not take Tab or Shift+Tab, with or
+    /// without Control: the focus goes on to the next widget or the one
+    /// before; its other keys do nothing.
+    #[test]
+    fn a_table_of_no_rows_lets_tab_leave() {
+        let empty = CurrentView { rows: 0, ..TABLE };
+        for (back, select) in [(false, true), (true, true), (false, false), (true, false)] {
+            let mut item = CurrentItem::default();
+            item.seen(true, 0);
+            assert_eq!(
+                item.key(CurrentKey::Tab { back, select }, empty),
+                CurrentAct::Leave { back },
+                "back {back}, select {select}"
+            );
+        }
+        let mut item = CurrentItem::default();
+        assert_eq!(item.key(CurrentKey::Down, empty), CurrentAct::Nothing);
+        assert_eq!(
+            item.key(
+                CurrentKey::Tab {
+                    back: false,
+                    select: true
+                },
+                LIST
+            ),
+            CurrentAct::Nothing,
+            "a list does not take Tab"
+        );
     }
 
     /// K273 (3): right to left Left goes to the next column, Right to the

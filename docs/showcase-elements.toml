@@ -2187,7 +2187,9 @@ name = "List row"
 parent = "basic.list.frame"
 # homes: list.border.padding_*_px: also kde-breeze's list.highlight(NONE).margin.*
 #          (homes_by_preset).
-homes = ["list.container(NONE).fill", "list.item_label(NONE)", "list.item_label(NONE).color", "list.row(NONE).min_size[1]", "list.highlight(HOVER).fill", "list.item_label(HOVER).color", "list.highlight(HOVER).stroke.color", "list.container(NONE).corners", "list.container(NONE).stroke.width", "list.row(NONE).padding.top", "list.highlight(NONE).margin.top", "list.row(NONE).padding.right", "list.highlight(NONE).margin.right", "list.row(NONE).padding.bottom", "list.highlight(NONE).margin.bottom", "list.row(NONE).padding.left", "list.highlight(NONE).margin.left", "typography.line_height_multiplier", "layout.border_width"]
+#        list.item_focus(FOCUSED): the frame round the current row, unselected, while the list holds the
+#          focus (kde-more.md K267).
+homes = ["list.container(NONE).fill", "list.item_label(NONE)", "list.item_label(NONE).color", "list.row(NONE).min_size[1]", "list.highlight(HOVER).fill", "list.item_label(HOVER).color", "list.highlight(HOVER).stroke.color", "list.container(NONE).corners", "list.container(NONE).stroke.width", "list.row(NONE).padding.top", "list.highlight(NONE).margin.top", "list.row(NONE).padding.right", "list.highlight(NONE).margin.right", "list.row(NONE).padding.bottom", "list.highlight(NONE).margin.bottom", "list.row(NONE).padding.left", "list.highlight(NONE).margin.left", "typography.line_height_multiplier", "layout.border_width", "list.item_focus(FOCUSED).fill", "list.item_focus(FOCUSED).stroke.color", "list.item_focus(FOCUSED).stroke.width", "list.item_focus(FOCUSED).margin.top", "list.item_focus(FOCUSED).margin.right", "list.item_focus(FOCUSED).margin.bottom", "list.item_focus(FOCUSED).margin.left", "list.item_focus(FOCUSED).corners"]
 states = ["Normal"]
 part = true
 sample = { fill = [0.6, 0.5], text = { glyph = [0.0, 0.0, 0.5, 1.0] } }
@@ -2230,7 +2232,9 @@ parent = "basic.list.row_2"
 #        list.item_label(DISABLED).color, list.highlight(HOVER|DISABLED): a disabled row of an
 #          enabled list keeps the view's ground, its label and its highlight asked with DISABLED,
 #          under the pointer with HOVER too (kde-more.md K275 (1)).
-homes = ["list.container(NONE).fill", "list.item_label(NONE)", "list.item_label(DISABLED).color", "list.row(NONE).min_size[1]", "list.highlight(HOVER|DISABLED).fill", "list.item_label(HOVER|DISABLED).color", "list.highlight(HOVER|DISABLED).stroke.color", "list.container(NONE).corners", "list.container(NONE).stroke.width", "list.row(NONE).padding.top", "list.highlight(NONE).margin.top", "list.row(NONE).padding.right", "list.highlight(NONE).margin.right", "list.row(NONE).padding.bottom", "list.highlight(NONE).margin.bottom", "list.row(NONE).padding.left", "list.highlight(NONE).margin.left", "typography.line_height_multiplier", "layout.border_width"]
+#        list.item_focus(FOCUSED|DISABLED): the frame round a disabled current row while the list holds
+#          the focus (kde-more.md K275 (1), (5)).
+homes = ["list.container(NONE).fill", "list.item_label(NONE)", "list.item_label(DISABLED).color", "list.row(NONE).min_size[1]", "list.highlight(HOVER|DISABLED).fill", "list.item_label(HOVER|DISABLED).color", "list.highlight(HOVER|DISABLED).stroke.color", "list.container(NONE).corners", "list.container(NONE).stroke.width", "list.row(NONE).padding.top", "list.highlight(NONE).margin.top", "list.row(NONE).padding.right", "list.highlight(NONE).margin.right", "list.row(NONE).padding.bottom", "list.highlight(NONE).margin.bottom", "list.row(NONE).padding.left", "list.highlight(NONE).margin.left", "typography.line_height_multiplier", "layout.border_width", "list.item_focus(FOCUSED|DISABLED).fill", "list.item_focus(FOCUSED|DISABLED).stroke.color", "list.item_focus(FOCUSED|DISABLED).stroke.width", "list.item_focus(FOCUSED|DISABLED).margin.top", "list.item_focus(FOCUSED|DISABLED).margin.right", "list.item_focus(FOCUSED|DISABLED).margin.bottom", "list.item_focus(FOCUSED|DISABLED).margin.left", "list.item_focus(FOCUSED|DISABLED).corners"]
 states = ["Disabled"]
 part = true
 sample = { fill = [0.6, 0.5], text = { glyph = [0.0, 0.0, 0.5, 1.0] } }
@@ -2425,7 +2429,9 @@ name = "Table row"
 parent = "basic.table.header"
 # homes: list.border.padding_*_px: also kde-breeze's list.highlight(NONE).margin.*
 #          (homes_by_preset).
-homes = ["list.container(NONE).fill", "list.item_label(NONE)", "list.item_label(NONE).color", "list.grid_color", "list.row(NONE).min_size[1]", "list.highlight(HOVER).fill", "list.item_label(HOVER).color", "list.highlight(HOVER).stroke.color", "list.row(NONE).padding.top", "list.highlight(NONE).margin.top", "list.row(NONE).padding.right", "list.highlight(NONE).margin.right", "list.row(NONE).padding.bottom", "list.highlight(NONE).margin.bottom", "list.row(NONE).padding.left", "list.highlight(NONE).margin.left", "typography.line_height_multiplier", "layout.border_width"]
+#        list.item_focus(FOCUSED): the frame round the current cell of an unselected row, while the table
+#          holds the focus, in the cell's box without its grid lines (kde-more.md K267).
+homes = ["list.container(NONE).fill", "list.item_label(NONE)", "list.item_label(NONE).color", "list.grid_color", "list.row(NONE).min_size[1]", "list.highlight(HOVER).fill", "list.item_label(HOVER).color", "list.highlight(HOVER).stroke.color", "list.row(NONE).padding.top", "list.highlight(NONE).margin.top", "list.row(NONE).padding.right", "list.highlight(NONE).margin.right", "list.row(NONE).padding.bottom", "list.highlight(NONE).margin.bottom", "list.row(NONE).padding.left", "list.highlight(NONE).margin.left", "typography.line_height_multiplier", "layout.border_width", "list.item_focus(FOCUSED).fill", "list.item_focus(FOCUSED).stroke.color", "list.item_focus(FOCUSED).stroke.width", "list.item_focus(FOCUSED).margin.top", "list.item_focus(FOCUSED).margin.right", "list.item_focus(FOCUSED).margin.bottom", "list.item_focus(FOCUSED).margin.left", "list.item_focus(FOCUSED).corners"]
 states = ["Normal"]
 part = true
 sample = { fill = [0.45, 0.5], text = { glyph = [0.0, 0.0, 0.4, 1.0] } }

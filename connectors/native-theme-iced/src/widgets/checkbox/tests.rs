@@ -1356,6 +1356,42 @@ fn the_checked_fill_fades_in_and_out() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K319 (1), M41: a disabled box fades as an enabled one: its
+/// fill shown as before in the first frame after it is checked, half-way
+/// 50 ms on, settled at 100 ms, on a check box and a radio button.
+#[test]
+fn a_disabled_box_fades_as_an_enabled_one() -> TestResult {
+    let r = kde();
+    let none = mouse::Cursor::Unavailable;
+    let disabled = |which: Control, on: bool| -> Mapped<El<'static>> {
+        let label = iced_widget::text("Label")
+            .size(14.0)
+            .line_height(Pixels(18.0));
+        Ok(match which {
+            Control::Checkbox => {
+                let checked = if on { Checked::On } else { Checked::Off };
+                framed(Checkbox::new(&r, label, checked)?.id(ID))
+            }
+            Control::Radio => framed(Radio::new(&r, label, on)?.id(ID)),
+        })
+    };
+    for which in [Control::Checkbox, Control::Radio] {
+        let mut t = Timed::new(disabled(which, false)?, SIZE)?;
+        let (_, b, _) = placed(&t.window).ok_or("no control")?;
+        let fill = (b.x as u32 + 8, b.y as u32 + 3);
+        let off = t.at(0, none).px(fill);
+        t.window.rebuild(disabled(which, true)?);
+        assert_eq!(t.at(100, none).px(fill), off, "{which:?}: the first frame");
+        assert!(t.redraw, "{which:?}: a fade runs");
+        let half = t.at(150, none).px(fill);
+        let on = t.at(200, none).px(fill);
+        assert!(!t.redraw, "{which:?}: settled");
+        assert_ne!(on, off, "{which:?}");
+        assert_between(half, off, on, 0.5, "checking, disabled");
+    }
+    Ok(())
+}
+
 /// K178: towards partially checked the squares come only at the end; away
 /// from it they are gone in the first frame.
 #[test]

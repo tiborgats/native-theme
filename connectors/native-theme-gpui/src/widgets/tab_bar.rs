@@ -368,7 +368,7 @@ const TAB_RADIUS: f32 = 0.;
 /// The radius of a selected tab's two upper corners, the ones the bar rounds:
 /// one radius for every corner, or the two upper ones alike over two square
 /// lower ones, a tab open to its page (kde-breeze's, kde-more.md K249);
-/// [`Unmapped`](crate::Unmapped) at `home` for any other corners.
+/// [`Unmapped`] at `home` for any other corners.
 fn top_radius(part: &native_theme::PartStyle, home: &'static str) -> Mapped<f32> {
     use native_theme::CornerRadius;
     match part.corners.radius {

@@ -2491,6 +2491,25 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       states it; once it does, `with_move_transition` is the gpui connector's route.
       Found in the GPUI Kit 0.13.0 move (0.8.2).
 
+### KDE: the batch measurement's rows the core still builds (2026-12-23)
+
+Rows of `docs/todo_v0.8.3_correct-values-facts/kde-more.md` whose verdict says "decided, not built yet", each
+named `(KDE Kn)` after its class, as `docs/value-findings.toml` names a value row. The decision stands in the
+work folder's reviews/design-batch-triage.md or reviews/design-probes-p1p8.md at the section and item named;
+the row holds the figures. The connectors' parts of the same rows stand under their crates (*Toolkit
+Connectors*).
+
+- [ ] [error 0.8.3] (KDE K361) The KDE reader fills `timings.double_click_ms` from kdeglobals
+      `[KDE] DoubleClickInterval`: K361 measured that the key reaches Qt (absent 400, `=250` 250, `=900`
+      900, in `QStyleHints.mouseDoubleClickInterval()` and `QApplication.doubleClickInterval()`), and no
+      reader sets `SystemOverrides::double_click_ms` (`reader/mod.rs`) at 5c89e9539, so with the key set
+      the theme states kde-breeze's 400 where KDE's Qt takes the user's interval; the wait after a press on
+      a row (K348, rule R1) runs on it. The read goes through the project's clean room for the file K83
+      cites (khintssettings.cpp); backlog 5892's sentence on the slot is updated. Decided:
+      reviews/design-probes-p1p8.md §3.1 item 4, whose first step, the run, is K361. On v0.8.3-core the
+      entry `[measure 0.8.3] (KDE K303)` asks for that run; it closes into this one. Lane: core; checked:
+      K361 (`batch_p15_dclick.py`, `out_p15_dclick_light_x1_{nokey,dc250,dc900}.txt`).
+
 ## Toolkit Connectors
 
 ### native-theme-egui connector
@@ -4998,6 +5017,24 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       table/state.rs `render_table_row`, table/delegate.rs `render_last_empty_col`; `table.rs` `TablePlace`;
       release in the sorting: -. Entered for 0.8.3, the KDE release: an error is fixed in its release, or
       shown the toolkit's by a trial that is written down (the rationale's C13).
+- [ ] [toolkit] (limits, design run 15: A `TablePlace` table's Control and a press turn the row over also
+      where the application set `TableState::select_on_modifier_click(false)`) gpui's tables, Control and a
+      press where the application turned modifier clicks off: A `TablePlace` table's Control and a press turn
+      the row over also where the application set `TableState::select_on_modifier_click(false)`. The setting is
+      a private field of gpui-component's `TableState`, which the crate cannot read; K274 (2) measured Qt's
+      Control and a press. Crate: gpui; size -; checked: gpui-component 1.0.0 `table/state.rs`
+      `select_on_modifier_click`; `table_mirror.rs` `TableMirror::cell_pressed`; release in the sorting: -.
+      `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own (the
+      rationale's C13).
+- [ ] [toolkit] (limits, design run 15: The List's own keys move a row at a time and stop at the disabled
+      third row) the gpui showcase built without `widgets`, the Basic list's disabled row: The List's own keys
+      move a row at a time and stop at the disabled third row. gpui-component's `List` selects every row its
+      keys and presses reach, whatever `ListItem::disabled` says (`list/list.rs`, `render_list_item`,
+      `select_item`); the showcase refuses the disabled row and puts the List back on the row chosen before,
+      but cannot make the List's keys step over it. With `widgets` the crate's `CurrentItem` moves the keys
+      past it. Crate: showcases; size -; checked: gpui-component 1.0.0 `list/list.rs` read; `support.rs`
+      `SampleListDelegate::set_selected_index`; release in the sorting: -. `[toolkit]`: class U with no
+      release, what was tried and what stopped it being the row's own (the rationale's C13).
 - [ ] [toolkit] (limits, design run 15: The table's parts are gpui-component's (`Unmapped`)) gpui's tables
       under a shown grid with no line after the last column (`list.grid_line_after_last_column` `false`): The
       table's parts are gpui-component's (`Unmapped`). Each `widgets::TableCell` draws the grid's line on its
@@ -5137,16 +5174,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       kde-more.md K290 (Control with the page keys, the list's Control with Home and End) and K291 (Tab and
       Shift+Tab beside several disabled rows) MATCH, the crate's docs to say so (decided, not built yet); the
       case of a removed current row with only disabled rows after it was not looked up here.
-- [ ] [measure 0.8.3] (limits, design run 15: With no current item Tab) gpui's tables and lists, keys with no
-      current item, and a right press: With no current item Tab, Control and Tab, and Control with Left or
-      Right make the first cell current (Control and Tab in a table that selects cells, and Control with Left
-      or Right, without selecting it); a press of the right button on no item does not keep the view from
-      making its first item current. Not measured: K271 (6) measured the other moving keys with no current
-      item, not these, nor a right press. Crate: gpui; size S; checked: `current_item.rs`
-      `CurrentItem::first`; the presses in `table.rs` (`current_keys`) and the showcase's `demo.rs`
-      (`list_with_bars`) hold off for the left button alone; release in the sorting: 0.8.3. Measured since:
-      kde-more.md K293 (51a324c7c), WRONG where its crate column says; gpui's part decided, not built yet
-      (this row to be rewritten from K293).
 - [ ] [measure 0.8.3] (limits, design run 15: Whether a press on them takes the focus as on KDatePicker's
       arrow buttons is not known) gpui's date field, the month's and the year's arrows: Whether a press on
       them takes the focus as on KDatePicker's arrow buttons is not known. K268 and K272 measured the arrows'
@@ -5421,6 +5448,16 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       in iced's font at 16 px. Crate: iced; size S; checked: README: "iced draws a text given no size at its
       own default"; `iced::Settings` takes both at start, the connector offers no call that fills them;
       release in the sorting: 0.8.3.
+- [ ] [toolkit] (limits L141) iced README, *Fonts*: after a theme change, a text that sets no font or size of
+      its own keeps the start's. `native_theme_iced::settings` gives iced the theme's body text as the default
+      font and size at the start; iced fixes both when it makes its renderer: `create_renderer` hands
+      `Settings::default_font` and `default_text_size` to `Renderer::new` (iced_tiny_skia 0.14.1 and iced_wgpu
+      0.14.0, `window/compositor.rs`), which keeps them in private fields and offers no call that changes
+      them after. Tried, as the README's *Fonts* writes it down: the connector can change only the theme, not
+      the renderer; the way round is the application's, a font and a size set on each text where the theme
+      can change (`native_theme_iced::font`, `font_size`). Crate: iced; size -; checked: the two `create_renderer` read;
+      release in the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it
+      being the row's own (the rationale's C13).
 - [ ] [error 0.8.3] (limits L142) iced contract, `UNREAD_HOMES`: No disabled look of a radio button, slider
       and drop-down. Disabled, the three look enabled. Crate: iced; size M; checked: iced_widget 0.14.2
       `Status` of each. Our `radio` is a widget of our own and can have it; the slider and the drop-down need
@@ -5643,14 +5680,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       (7e2c0d7a0, b4b220cf0) and in egui's widgets (578bfb454); iced lays the gap in a `Tooltip` alone
       (435ad45fe), and its README's *Limits* (Lines of a paragraph) say a button's or a check box's label of
       several lines stands at `line_height`.
-- [ ] [error 0.8.3] (limits, design run 6: The year selector is drawn in `menu.panel`'s frame) the connectors'
-      month view: The year selector is drawn in `menu.panel`'s frame. KDE's is a square raised box of three
-      lines a side, 131 x 28 at 10 pt (K241, measured). The core's part is built (core C15:
-      `CalendarWidget::year_popup`, `year_bevel`, `year_field_chars`); open until each connector draws it
-      (egui: built). Crate: connectors; size S; checked: K241; design run 15, Q7; release in the sorting:
-      0.8.3. Open in iced: built in gpui (a1bd8e00a, test `the_year_field_is_breezes_raised_box`) and egui
-      (cdf43b203, `the_year_opens_in_a_raised_box`); iced draws `iced_aw`'s calendar, which has no year field
-      (limits.md's `[toolkit]` row of 2026-12-22).
 - [ ] [error 0.8.4] (limits, design run 6: `ScaleFade`'s start scale is not stated) widgets/dialog.rs,
       `entrance`; the connectors' dialogs: `ScaleFade`'s start scale is not stated. A dialog whose entrance is
       `ScaleFade` with a stated transition is drawn as `Fade`, nothing scaled (no 0.8.3 preset states it); the
@@ -5710,6 +5739,31 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `validateAndInterpret` (qtbase v6.12.1), as `prep/number-field-qt-validator.md` describes it; release in
       the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's
       own (the rationale's C13).
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a row of a list or a table scrolls nothing) the
+      connectors' lists and tables, the scroll after a press: A press on a row scrolls nothing; one
+      double-click interval (`timings.double_click_ms`) after it the view shows the current item whole, as
+      KDE's views do (KP-1, K303). Not measured: whether KDE counts the interval from the press or from the
+      release, whether a second press starts it anew, what a key, a wheel scroll or a removal in between
+      changes, the 10 to 130 ms the scroll came after the interval offscreen, and a press on a disabled row,
+      on no row or on a side bar's row (no wait). Crate: iced (built: the list's and the table's wait, tests
+      `a_press_shows_the_current_row_one_double_click_later`); size S; checked: KP-1, the ruling on the probes
+      P1 to P8 (§2.1, §5). Run: probe P1b (the ruling's §6); release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A side bar's right or middle press acts as a list's) iced's
+      `SideBar`: A side bar's right or middle press acts as a list's: it chooses the row and gives the focus,
+      not kept from what is round the bar (K293, K300, measured on a list); KDE's page list's right and middle
+      presses no K row records. Crate: iced; size S; checked: the review of iced round 24, S2; test
+      `the_right_and_middle_buttons_press_as_a_lists`. Run: K278's page list, a right and a middle press on an
+      item and under the items; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A list with a row current leaves Left and Right to what is round
+      it) iced's `List`: K293 and KP-2 measured Left and Right, with Control and without, on a list with no
+      item current; with an item current no K row records what they do. Crate: iced; size S; checked: test
+      `from_no_current_row_left_and_right_choose_the_first`. Run: K293's list with row 1 current, Left, Right,
+      Ctrl+Left and Ctrl+Right; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A side bar leaves Page Up and Page Down to what is round it)
+      iced's `SideBar`: K278 measured the page list's focus, Tab, Ctrl+Space and Ctrl+click, not its page
+      keys; the side bar answers Up, Down, Home and End alone. Crate: iced; size S; checked: `key_target`.
+      Run: K278's page list of more items than it shows, Page Up and Page Down; release in the sorting:
+      0.8.3.
 
 ### Showcase exceptions: the parity groups
 
