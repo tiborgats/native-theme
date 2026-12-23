@@ -80,8 +80,9 @@ enum Entry<'a> {
     Section(String),
 }
 
-/// What a [`Sidebar`] answers.
+/// What a [`Sidebar`] answers; a field added later is not a breaking change.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct SidebarResponse {
     /// The item chosen in this pass, by its place among the items (the sections not counted): one
     /// clicked, or one Up, Down, Home or End moved to (none where it cannot move), or the current
