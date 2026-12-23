@@ -419,6 +419,13 @@ mod tests {
     use super::*;
     use std::collections::BTreeMap;
 
+    /// The check of a fixture line, shared with `tests/text_width.rs`.
+    mod replay {
+        include!("../../../tests/support/qt_mnemonic_line_replay.rs");
+    }
+
+    use replay::painted;
+
     /// Probe QU's records (kde-more.md K667 to K673): its faces' tables, the figures Qt gave at
     /// each face size and every line it read.
     const FIXTURE: &str = include_str!("../../../tests/fixtures/qt-mnemonic-line.txt");
@@ -433,11 +440,6 @@ mod tests {
         BTreeMap<(&'static str, i64), (LineFigures, i64)>,
         Vec<Vec<&'static str>>,
     );
-
-    /// A row a line was read in: its row (none where only the columns were read) and coverage
-    /// (none where only the columns were read in a row the probe's rule picked) and its first
-    /// and last column.
-    type ReadRow = (Option<i64>, Option<f64>, (i64, i64));
 
     /// The fixture's records.
     fn fixture() -> Fixture {
@@ -554,31 +556,6 @@ mod tests {
         assert_eq!(sweep, 9856);
     }
 
-    /// The rows and columns of a line as the rule paints them: each row with its coverage, and
-    /// the columns; `None` for the columns where the rule leaves the first one open.
-    fn painted(line: QtMnemonicLine) -> (BTreeMap<i64, f64>, Option<(i64, i64)>) {
-        let (top, bottom) = (f64::from(line.top), f64::from(line.top + line.height));
-        if line.antialiased {
-            let rows = (top.floor() as i64..bottom.ceil() as i64)
-                .map(|row| {
-                    let covered = bottom.min(row as f64 + 1.0) - top.max(row as f64);
-                    (row, covered)
-                })
-                .collect();
-            let columns = (
-                f64::from(line.left).floor() as i64,
-                f64::from(line.right).ceil() as i64 - 1,
-            );
-            (rows, Some(columns))
-        } else {
-            let rows = line.aliased_rows().unwrap().map(|row| (row, 1.0)).collect();
-            let columns = line
-                .aliased_columns()
-                .map(|columns| (columns.start, columns.end - 1));
-            (rows, columns)
-        }
-    }
-
     /// Every line QU read follows the rule: 9856 sweep images (seven faces at 44 sizes, four
     /// sub-pixel tops, antialiased and not, at scales 1, 1.25, 1.5 and 2), 160 lines under menu
     /// bar titles, menu entries, push buttons and check boxes (the 12 titles whose glyphs the
@@ -589,130 +566,34 @@ mod tests {
     /// 752 images whose first column lies on a half pixel under a line thicker than 1 pixel take
     /// either first column and the rule's last.
     #[test]
-    fn qu_s_lines_are_the_rule_s() {
+    fn qu_s_lines_are_the_rule_s() -> Result<(), String> {
         let (_, _, lines) = fixture();
         let underlines = underlines();
-        let number = |field: &str| field.parse::<i64>().unwrap();
-        let (mut sweep, mut widget, mut kern, mut either) = (0, 0, 0, 0);
+        let (mut kinds, mut either) = (BTreeMap::new(), 0);
         for fields in &lines {
-            let what = fields[1];
-            let scale: f32 = fields[2].parse().unwrap();
-            let host = match fields[5] {
-                "title" => MnemonicLineHost::MenuBarTitle,
-                "entry" => MnemonicLineHost::MenuEntry,
-                "control" => MnemonicLineHost::Control,
-                other => panic!("{what}: the host {other}"),
-            };
-            let logical = |field: &str| number(field) as f32 / 64.0;
-            let mut drawn = line(
-                underlines[fields[3]],
-                number(fields[4]),
-                scale,
-                host,
-                logical(fields[6]),
-                logical(fields[7])..logical(fields[8]),
+            let at = replay::Drawing::of(fields);
+            let what = format!("{} at {}", fields[1], at.scale);
+            let drawn = line(
+                underlines[at.face],
+                at.px,
+                at.scale,
+                at.host,
+                at.baseline,
+                at.piece,
             )
-            .unwrap();
-            if fields[9] != "-" || fields[10] != "-" {
-                let edge = |field: &str, none: f32| {
-                    if field == "-" {
-                        none
-                    } else {
-                        scale * field.parse::<f32>().unwrap()
-                    }
-                };
-                drawn = drawn
-                    .cut_to_label(
-                        edge(fields[9], f32::NEG_INFINITY),
-                        edge(fields[10], f32::INFINITY),
-                    )
-                    .unwrap();
-            }
-            let (rows, columns) = painted(drawn);
-            if columns.is_none() {
+            .ok_or_else(|| format!("{what}: no line"))?;
+            if replay::check(fields, drawn) {
+                assert!(drawn.wide, "{what}: a tie of a 1-pixel line");
                 either += 1;
             }
-            let read: Vec<ReadRow> = fields[11]
-                .split(',')
-                .map(|row| {
-                    let parts: Vec<&str> = row.split(':').collect();
-                    assert!(
-                        parts.len() == 2 || parts.len() == 3,
-                        "{what}: the row {row}"
-                    );
-                    let (first, last) = parts[parts.len() - 1].split_once("..").unwrap_or(("", ""));
-                    let span = (number(first), number(last));
-                    let read = parts[0] != "-";
-                    let coverage = parts.get(2).and_then(|_| parts[1].parse::<f64>().ok());
-                    assert!(
-                        coverage.is_some() || parts.len() == 2 || parts[1] == "-",
-                        "{what}: the row {row}"
-                    );
-                    (read.then(|| number(parts[0])), coverage, span)
-                })
-                .collect();
-            // the rows the probe's own rule picked, coverage 0.2 or more, where it read no
-            // coverage (the kern case); every row of more than 0.02 where it read them all
-            let picked = read
-                .iter()
-                .any(|(row, coverage, _)| row.is_some() && coverage.is_none());
-            let least = if picked { 0.2 } else { 0.02 };
-            for (row, coverage, span) in &read {
-                if let Some(row) = row {
-                    assert!(
-                        rows.get(row).is_some_and(|rule| !picked || *rule >= least),
-                        "{what} at {scale}: row {row} drawn, not the rule's"
-                    );
-                }
-                if let (Some(row), Some(coverage)) = (row, coverage) {
-                    let rule = rows[row];
-                    assert!(
-                        (rule - coverage).abs() <= 0.02,
-                        "{what} at {scale}: row {row} {coverage}, the rule's {rule}"
-                    );
-                }
-                let Some(columns) = columns else {
-                    let first = (f64::from(drawn.left) - 0.5).floor() as i64 + 1;
-                    let last = (f64::from(drawn.right) - 0.5).floor() as i64;
-                    assert!(drawn.wide, "{what} at {scale}: a tie of a 1-pixel line");
-                    assert!(span.0 == first || span.0 == first - 1, "{what} at {scale}");
-                    assert_eq!(span.1, last, "{what} at {scale}");
-                    continue;
-                };
-                let coverage = coverage.or(row.map(|row| rows[&row]));
-                match (row, coverage) {
-                    (Some(row), Some(coverage)) => {
-                        if coverage >= 0.5 {
-                            assert_eq!(*span, columns, "{what} at {scale}: row {row}");
-                        } else {
-                            assert!(
-                                columns.0 <= span.0 && span.1 <= columns.1,
-                                "{what} at {scale}: row {row} {span:?}, the rule's {columns:?}"
-                            );
-                        }
-                    }
-                    _ => assert_eq!(*span, columns, "{what} at {scale}"),
-                }
-            }
-            if read.iter().all(|(row, _, _)| row.is_some()) {
-                for (row, coverage) in &rows {
-                    assert!(
-                        *coverage < least || read.iter().any(|(read, _, _)| *read == Some(*row)),
-                        "{what} at {scale}: row {row} not drawn"
-                    );
-                }
-            }
-            let kind = what.split(' ').next();
-            assert!(
-                matches!(kind, Some("sweep" | "widget" | "kern")),
-                "the line {what}"
-            );
-            sweep += usize::from(kind == Some("sweep"));
-            widget += usize::from(kind == Some("widget"));
-            kern += usize::from(kind == Some("kern"));
+            *kinds.entry(replay::kind(fields)).or_insert(0) += 1;
         }
-        assert_eq!((sweep, widget, kern), (9856, 160, 144));
+        assert_eq!(
+            kinds,
+            BTreeMap::from([("kern", 144), ("sweep", 9856), ("widget", 160)])
+        );
         assert_eq!(either, 752);
+        Ok(())
     }
 
     /// Noto Sans' tables as QU read them (1000 units per em, underline position -100, thickness
