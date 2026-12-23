@@ -251,7 +251,9 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// begins the row's leading padding before the label, the icon outside it.
 ///
 /// A press on a row chooses it and gives the list the focus, as a press on
-/// the scroll bar gives it; with Control, on the chosen row, it sends
+/// the scroll bar gives it, of the right or the middle button as of the
+/// left, on a row and on no row (KA1-15, KA1-22); with Control, on the
+/// chosen row, it sends
 /// [`List::on_deselect`]'s message, the row staying current (K271). While
 /// the list holds the focus, Up, Down, Home,
 /// End, Page Up and Page Down choose the row above, below, the first, the
@@ -260,7 +262,10 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// rows in view Page Up to row 3), on every press, repeats too, and scroll
 /// it into view; a key that would stay
 /// on the current row chooses nothing (Up on the first row Tab made
-/// current); with no row current each of them chooses the first. Space
+/// current); with no row current each of them chooses the first, and so do
+/// Left and Right, with Control and without, which a list with a row
+/// current leaves to what is round it (KA1-15; without Control not
+/// measured). Space
 /// chooses the current row; with none current it is left to what is round
 /// the list (K271). Control with Space chooses the current row, and on the
 /// chosen row sends [`List::on_deselect`]'s message, the row staying

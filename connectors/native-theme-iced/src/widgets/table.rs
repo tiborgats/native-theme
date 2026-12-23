@@ -25,8 +25,8 @@ use super::mark::{MarkPaint, Turn, Unwritten, Written};
 use super::row::{Fitted, RowLook, fill_inside, inside, paint_row};
 use super::rows::{
     Current, FOCUS_STATES, FrameLook, Keys, Move, RowPaint, RowSet, STATES, distinct, focus_frame,
-    focus_homes, focus_index, index_of, is_control_space, is_disabled, is_space, key_move, key_of,
-    moved_to, paint_ring, span_of, toggled, view_key,
+    focus_homes, focus_index, index_of, is_control_space, is_disabled, is_press, is_release,
+    is_space, key_move, key_of, moved_to, paint_ring, span_of, toggled, view_key,
 };
 use super::scroll::{
     DISABLED_VIEW, Scroll, ScrollLook, asked, offset_of, operate_disabled, reaches_disabled,
@@ -749,7 +749,9 @@ where
 /// or moved to by a key, the first where none was; from no current cell
 /// every moving key makes the first row not disabled current in column 0
 /// and chooses it, and Space and Control with Space choose nothing and are
-/// left to what is round the table (K274 (5)). While the table
+/// left to what is round the table (K274 (5)). A press of the right or
+/// the middle button on a cell or under the rows acts as one of the left
+/// (KA1-15, KA1-22). While the table
 /// holds the focus it is asked `list.item_focus` as a
 /// table, with its highlight's flags and `FOCUSED`, `FOCUS_VISIBLE` too
 /// where a key gave the focus, and the fill and line it states are drawn
@@ -869,12 +871,14 @@ where
     /// they are added or removed after it (kde-more.md K275 (7)). Where the
     /// current cell's own row is gone and other rows are kept, the first row
     /// not disabled after it, else, where no row follows, the new last row,
-    /// is made current, in the same column, scrolled into view and, where
-    /// the application names no chosen row, chosen (K275 (7), K277; where
-    /// every row after it is disabled, the nearest before it, not measured;
-    /// several rows removed at once not measured); in a disabled table it
-    /// is made current alone, neither chosen nor scrolled into view (not
-    /// measured: K275 and K277 measured a focused, enabled view); where none
+    /// is made current, in the same column, and, where the application
+    /// names no chosen row, chosen and scrolled to the place it held before
+    /// the removal, just so far that that place is wholly in view, clamped:
+    /// from below the view that shows it, from above it leaves it one row
+    /// above the view, as KDE's table does (K275 (7), K277 (M5), KA1-20;
+    /// where every row after it is disabled, the nearest before it, not
+    /// measured; several rows removed at once not measured); in a disabled
+    /// table too (KA1-10); where none
     /// of the rows is kept, none is current until a key (K273 (5)), and the
     /// column of the cell next made current is the first. Without a key for
     /// every row, or where two rows have one key, the current row keeps its
@@ -1879,6 +1883,17 @@ where
                     shell.capture_event();
                 }
             }
+            // The right and the middle button act as the left one off the
+            // header (KA1-15, KA1-22).
+            _ if !on_header && is_press(event, Keys::Table) => {
+                if !over {
+                    state.focus.unfocus();
+                } else if self.shared.hit.get() || !shell.is_event_captured() {
+                    empty_press = pressed_cell.is_none();
+                    state.focus.focus();
+                    shell.capture_event();
+                }
+            }
             // A press on the header with any button gives the view the
             // focus; one of another button goes on to the application.
             Event::Mouse(mouse::Event::ButtonPressed(_))
@@ -1914,17 +1929,15 @@ where
             // The first column where a cell is next made current (T1).
             state.column = 0;
         }
-        if let Some(row) = state.current.take_chosen() {
+        if let Some((row, was)) = state.current.take_chosen() {
             // The row made current in place of a removed one is chosen and
-            // shown (K275 (7), K277), where the application names no chosen
-            // row, no cell is pressed and the table is enabled (a disabled
-            // one not measured).
-            if self.shared.enabled
-                && pressed_cell.is_none()
-                && !self.selected.is_some_and(|chosen| rows.enabled(chosen))
-            {
+            // shown at the place it held before the removal (K275 (7), K277
+            // (M5), the ruling's Addendum 2), where the application names
+            // no chosen row and no cell is pressed, in a disabled table too
+            // (KA1-10).
+            if pressed_cell.is_none() && !self.selected.is_some_and(|chosen| rows.enabled(chosen)) {
                 shell.publish((self.on_select)(row));
-                reveal = Some(row);
+                reveal = Some((row, was));
             }
         }
         if let Some((row, column)) = pressed_cell {
@@ -1949,7 +1962,7 @@ where
                 }
                 state.current.set(row);
                 state.column = column;
-                reveal = Some(row);
+                reveal = Some((row, None));
             }
             Step::Toggle => {
                 let current = self.current(state).map(|(row, _)| row);
@@ -1989,11 +2002,20 @@ where
             shell.request_redraw();
         }
         state.over = over;
-        let span = reveal.and_then(|next| {
+        // Where a row's place before a change of the rows is not known, its
+        // place now.
+        let span = reveal.and_then(|(next, was)| {
             let rows = body(layout)?;
             let row = rows.children().nth(next)?.bounds();
-            Some(span_of(rows.bounds(), row))
+            Some(was.unwrap_or_else(|| span_of(rows.bounds(), row)))
         });
+        // The spans of the frame drawn last, laid out anew before a redraw.
+        if let Event::Window(window::Event::RedrawRequested(_)) = event
+            && let Some(rows) = body(layout)
+        {
+            let spans = rows.children().take(self.count);
+            (state.current).lay(spans.map(|row| span_of(rows.bounds(), row.bounds())));
+        }
         if let (Some((top, bottom)), Some(child), Some(area)) =
             (span, tree.children.get_mut(count), layout.children().last())
         {
@@ -2527,32 +2549,24 @@ where
         if !self.shared.enabled {
             state.pressed = None;
         } else if !shell.is_event_captured() {
-            match event {
-                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
-                | Event::Touch(touch::Event::FingerPressed { .. }) => {
-                    if let Some((r, c)) = hit {
-                        state.pressed = Some((r, c));
-                        self.shared.pressed_cell.set(Some((r, c)));
-                        let control = self.shared.modifiers.get().control();
-                        if Some(r) != self.selected {
-                            shell.publish((self.on_select)(r));
-                        } else if control && let Some(deselect) = &self.on_deselect {
-                            // Ctrl+click clears the chosen row's choice and
-                            // leaves the cell current (K271 (3)).
-                            shell.publish(deselect());
-                        }
-                        self.shared.hit.set(true);
-                        shell.capture_event();
+            if is_press(event, Keys::Table) {
+                if let Some((r, c)) = hit {
+                    state.pressed = Some((r, c));
+                    self.shared.pressed_cell.set(Some((r, c)));
+                    let control = self.shared.modifiers.get().control();
+                    if Some(r) != self.selected {
+                        shell.publish((self.on_select)(r));
+                    } else if control && let Some(deselect) = &self.on_deselect {
+                        // Ctrl+click clears the chosen row's choice and
+                        // leaves the cell current (K271 (3)).
+                        shell.publish(deselect());
                     }
-                }
-                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
-                | Event::Touch(
-                    touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. },
-                ) if state.pressed.is_some() => {
-                    state.pressed = None;
+                    self.shared.hit.set(true);
                     shell.capture_event();
                 }
-                _ => {}
+            } else if is_release(event) && state.pressed.is_some() {
+                state.pressed = None;
+                shell.capture_event();
             }
         }
         let shown = (hovered, state.pressed);
