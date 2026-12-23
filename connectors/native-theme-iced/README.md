@@ -160,7 +160,12 @@ look. `container_status`, `checkbox_status` and `progress_bar_status` take a
 `StatusRole` (`Accent`, `Secondary`, `Success`, `Warning`, `Danger`), iced's
 status classes in the theme's colours: the role's fill, and on it the
 role's text where the theme states it, else the text iced pairs with the
-fill. `button_background` is iced's `button::background`, the flat button's
+fill; `container_status`'s box takes the theme's corners and line, a
+status's `message.container` of its kind's (`Danger` the `Error` kind's),
+the accent's and the secondary role's `card.container(NONE)`'s, iced's
+own container's, square and no line, where the theme states them not,
+and returns `Unmapped` for a line or corners iced cannot draw.
+`button_background` is iced's `button::background`, the flat button's
 look over the window's colour.
 
 | Closure shape | Functions | Passed to |
@@ -392,9 +397,10 @@ let controls: Column<'_, Message> = column![
   state with its corners and line, an icon at `sidebar.icon_inset`, the
   label `sidebar.icon_text_gap` after it, section headings between the rows
   (`section`), `sidebar.width` wide where stated. A press chooses a row and
-  takes the focus; a right or middle press as a list's (K300, measured on
-  a list, not on the page list): it chooses the row and goes on to what is
-  round the bar. A press scrolls nothing, then or later: the wait after
+  takes the focus, as a press on its scroll bar does; a right or middle
+  press as a list's (K300, measured on a list, not on the page list): it
+  chooses the row and goes on to what is round the bar (the middle one's
+  going on: not measured). A press scrolls nothing, then or later: the wait after
   which a list or a table shows its current row whole (K303, KP-1) was
   measured on those, not on the page list. Up, Down, Home and End move the selection and scroll it
   into view; Page Up and Page Down go on to what is round the bar (KDE's
@@ -410,10 +416,14 @@ let controls: Column<'_, Message> = column![
   message sent, as KDE's page list does (K278): the bar keeps that state
   itself and frames the row, in dark a #23262a line, its leading side 24
   from the row's edge past a 16 px icon; a second Ctrl+Space or Ctrl+click,
-  Space (not measured in a side bar: a list's, K271), a press on a row, a
-  key that moves to another row, or another `selected` select it again; a
+  Space (sending the row's choice, the same page; on a selected row Space
+  does nothing; kde-more.md KP-14), a press on a row, a key that moves to
+  another row, or another `selected` select it again; Enter and Return
+  change neither the selection nor the page, and go on to the application,
+  as KDE's page list lets them go on to the dialog's default button after
+  its activation, which the side bar has no message of (KP-14, KP-17); a
   key that cannot move, Up, Home or Page Up on the first row, Down or End
-  on the last, leaves it unselected, the page unchanged (KA1-23). A
+  on the last, leaves it unselected, the page unchanged (K301). A
   disabled chosen row is drawn unselected and framed too, in dark a
   #222528 line (the list's colour, K275, K311: KDE's page list draws,
   passes over and frames its disabled item as the list does; the frame of
@@ -437,9 +447,13 @@ let controls: Column<'_, Message> = column![
   of the right or the middle button acts as one of the left, in a list
   and in a table, on a row and on no row, and then goes on to what is
   round the view, so a `mouse_area`'s `on_right_press` round it still has
-  it, as KDE's view sends its context menu event after choosing the row
-  (kde-more.md K293, K300; a press of another button outside the view
-  leaves its focus: not measured); `iced_aw`'s `ContextMenu` keeps the
+  it, as KDE's view sends its context menu event after choosing the row,
+  at the press: on the chosen row it leaves the choice, and its release
+  changes nothing (kde-more.md K293, K300, KP-P20.6; the middle one's going
+  on: not measured; a press of another button outside the view takes no
+  focus away from it: not measured). Escape leaves a focused list or table
+  the focus, its current row and its choice (KP-P20.7). `iced_aw`'s
+  `ContextMenu` keeps the
   right press from the view it wraps, which then chooses no row. With no
   row current a list's Left and Right choose the first row as Up and Down
   do (K293, KP-2); with a row current they go on to what is round the
@@ -862,17 +876,19 @@ their boxes.
   iced's size setters take the extent itself, so a platform minimum passed to
   `Button::height` would make the button exactly that tall: a single-line
   control reaches its minimum height through `control_line_height`, and a
-  button its minimum size through `at_least` + `button_content_min_size`, a
-  floor under its label, and its box through `widgets::button_margin`, the
-  room round its kind's frame (a plain button's `button.body(NONE).margin`:
-  Breeze's frame stands 1 inside its box, K262):
+  button its minimum size through `at_least_axes` + `button_content_min_size`, a
+  floor under its label, no floor on an axis the theme states none for
+  (`at_least`, 0.8.2's form, takes an `iced::Size`, 0 for none), and its box
+  through `widgets::button_margin`, the room round its kind's frame (a plain
+  button's `button.body(NONE).margin`: Breeze's frame stands 1 inside its
+  box, K262):
 
 ```rust,no_run
 use iced::widget::{Column, button, column, container, pick_list, text, text_input};
 use native_theme_iced::native_theme::{ResolvedTheme, WidgetState};
 use native_theme_iced::widgets::{ButtonKind, button_margin};
 use native_theme_iced::{
-    Mapped, at_least, button_content_min_size, button_padding, combo_box_padding,
+    Mapped, at_least_axes, button_content_min_size, button_padding, combo_box_padding,
     control_line_height, input_padding, pick_list_handle, styles,
 };
 
@@ -891,7 +907,7 @@ if let Some(min) = r.input.field(WidgetState::NONE).min_size[1] {
 }
 let floor = button_content_min_size(r)?;
 let save = container(
-    button(at_least(text("Save"), floor))
+    button(at_least_axes(text("Save"), floor))
         .on_press(Message::Save)
         .padding(button_padding(r)?)
         .style(styles::button(r)?),
@@ -1245,17 +1261,29 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   layers are dropped), and `iced_aw`'s card has none. Borders are
   pre-composited for `wgpu`'s fill clipping; on `tiny-skia`, translucent
   `Center`/`Outside` strokes of `styles::*` may show fill underneath.
+  On `tiny-skia` a pixel a box's edge crosses is mixed by its cover taken
+  to a quarter of the pixel on each axis, not by its area (tiny-skia 0.11.4
+  samples a pixel 4 times on each axis): a side on a whole logical pixel
+  at a scale of 1.25, 1.5, 1.75 or 2 lies on a quarter, where that is exact
+  (computed, not drawn), but a round corner's rim, and a side at an eighth
+  of a pixel, miss the area's mix, the hovered Primary button by a mean of
+  19.8 steps of 255 on its edge with its sides at eighths.
   `part_box` draws every shadow layer within one colour step of the CSS
   box-shadow on `wgpu` and `tiny-skia` alike, through iced's default feature
   `web-colors` (without it `wgpu` blends in linear light and misses by
   more); and a part's line inside its box whatever its `StrokeAlign`, over a
   fill that is a shape of its own and ends where the alignment says: under
   the whole line, at its centre line or at its inner edge.
-  The other parts end their fill where iced does: those iced's own widgets
-  and `iced_aw`'s draw, `widgets::TextField` and `TextArea` among them, at
-  the line's inner edge on `wgpu` and under the whole line on `tiny-skia`;
-  `widgets::Button` and the segments, which draw their style function's
-  answer, under the whole of an opaque line. Under an opaque line that shows
+  `widgets::Button`, the segments, a menu bar's title and an expander's
+  header, which draw their style function's answer, end it under an opaque
+  line where the theme's part lays the line at that state (kde-breeze's
+  button at the centre line, K215; its segment at the inner edge, K216),
+  and at a translucent line's inner edge; a style function of the
+  application's own, with no part of the theme behind it, is filled under
+  the whole of an opaque line. The other parts end their fill where iced
+  does: those iced's own widgets and `iced_aw`'s draw, `widgets::TextField`
+  and `TextArea` among them, at the line's inner edge on `wgpu` and under
+  the whole line on `tiny-skia`. Under an opaque line that shows
   on the pixels the line covers partly, the rim of a round corner, where
   Breeze shows what lies behind the part (kde-more.md K215). With the fill
   under the whole line a button is up to 20 steps of 255 off on 56 pixels,
@@ -1263,11 +1291,17 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   inner edge, 19 on 44, 5 on 28 and 56 on 52.
   A pixel the box's edge crosses holds the fill and the line over it and
   the shadow mixed by the areas they cover in it, as the shadow lies under
-  no part of the box (a line on one side alone counts as none there). Under
-  a line of alpha 0.8 or more laid inside the box (`StrokeAlign::Inside`),
-  on an edge that falls between pixels, that pixel would need more than an
-  opaque shadow: it holds an opaque one, up to 15 steps of 255 too light
-  with kde-breeze's dark card shadow (no shipped preset draws such a part).
+  no part of the box (a line on one side alone counts as none there). A
+  part with an outer shadow and no inner one, its line laid inside the box
+  (`StrokeAlign::Inside`) over an opaque fill, is drawn as the box in the
+  line over the fill and the fill inside the line, so that pixel holds one
+  opaque shape. Over a translucent fill, on an edge
+  that falls between pixels, that pixel can need more than an opaque
+  shadow, as iced lays the fill and the line over it each by its own cover:
+  it holds an opaque one, with kde-breeze's dark card shadow under an
+  opaque inside line over a fill of 0.5 1 step of 255 too light at a cover
+  of 0.5 and under 2 at a round corner (computed, not measured; no shipped
+  preset draws such a part).
   It needs the window's scale (`window_scale`): a tree not wrapped, or a scale
   of `None`, draws as at scale 1, which at 1.25 and 2 misses by up to 25
   steps (KDE's shadows, measured). In a scrolled `scrollable` its shadow
@@ -1351,16 +1385,29 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   the least that shows the current row whole, as KDE's views do
   (kde-more.md KP-1, K303): so a pressed row shown in part is shown whole
   then, and a sort, a move or an insert made before that moment is
-  followed by the scroll to the row's new place. Not measured: whether KDE
-  counts the interval from the press or from the release (the connector
-  counts from the first frame after the press, which iced draws at once;
-  the two differ by the length of the click); whether a second press
-  starts it anew (the connector does); what a key, a wheel scroll or a
-  removal in between changes (the connector scrolls to whatever row is
-  current at the end); the 10 to 130 ms the scroll came after the
-  interval in the offscreen run. A press on a disabled row or on no row,
-  and a side bar's rows, start no wait (not measured). A theme that
-  states no interval: no wait, and a press scrolls nothing.
+  followed by the scroll to the row's new place, also one wholly out of
+  view. A second press starts the wait anew, a press on the current row
+  and one with Control or Shift or of the right or middle button start
+  it, a press on a disabled row or under the rows starts none; any key
+  the focused view receives, also one that changes nothing (F5, a lone
+  Shift), and any change of its scroll (the wheel, a drag of the handle,
+  also one dragged back, a press on the groove, the application's) end
+  it, and nothing is shown at its end (kde-more.md KP-16, KP-17); a change
+  of the rows does not end it, nor the focus leaving the view (Tab out of
+  a list, the application's, another window activated), nor a press and
+  release on the handle that moves nothing, nor the application setting
+  the value the view is at, nor a key sent while another widget holds
+  the focus. A table keeps Tab, which so ends it; a Tab a list leaves to
+  what is round it ends it at the next frame where the list still holds
+  the focus then (iced moves the focus on Tab only where the application
+  does). KDE counts the interval from the press; the connector counts
+  from the first frame iced draws after the press, as iced's mouse events
+  carry no time. Not measured: a side bar's rows (no wait); what ends the
+  wait at other intervals than 400 ms; whether KDE ends it at a key's
+  press or its release (the connector at the press); the 57 to 147 ms
+  the scroll came after the interval in the offscreen run. A theme that states no interval: no
+  wait, and a press scrolls nothing; a change to such a theme ends a
+  wait.
 - **Keys onto a disabled row:** a list's Home, End, Page Up and Page Down
   where the row they would reach is disabled: KDE's list does nothing,
   even with enabled rows on the way (kde-more.md K275 (2), (3)), while
@@ -1561,11 +1608,17 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   counted in Qt's.
 - **Lines of a paragraph:** what a font asks for between two lines of a
   paragraph (`line_gap`, 0 for Breeze's own fonts unless hinting rounds
-  them) a `Tooltip` alone lays. iced's `text` and `text_editor` take one line height, so a text
-  of several lines of your own, as a button's or a check box's label too,
-  stands at `line_height` from line to line. A `widgets::TextArea`'s
-  `line_height` holds a gap above 0 already; one below 0, which KDE takes
-  between the lines a paragraph is wrapped into, is not drawn.
+  them) a `Tooltip` lays, and a `widgets::TextLine` between the lines its
+  own line breaks make, as the label of a button, a check box or a tab.
+  iced's `text` and `text_editor` take one line height, so a text of
+  several lines in iced's own `text` stands at `line_height` from line to
+  line. A `widgets::TextArea`'s `line_height` holds a gap above 0 already
+  (`text_area.text`'s line is KDE's text edit's, whose every line holds
+  it); one below 0, which KDE takes between the lines a paragraph is
+  wrapped into and not between two paragraphs, is not drawn: iced lays
+  every line of its editor at the one `line_height` (iced_graphics 0.14.0
+  `src/text/editor.rs`, `Editor::update`, one `cosmic_text::Metrics` for
+  the whole text).
 - **Hinted glyphs:** where KDE hints fonts medium or full, the lines follow
   `ThemeContext::display_scale`; the glyphs' shapes and widths are iced's.
 - **Contrast and transparency:** see [Accessibility](#accessibility).

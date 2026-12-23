@@ -1204,7 +1204,7 @@ fn combo_box_padding_with(r: &ResolvedTheme, chevron: Option<f32>) -> Mapped<ice
 /// axis (`button.body(NONE).min_size`) less its padding
 /// ([`button_padding`]), no less than 0. `None` on an axis the theme states
 /// no minimum for (issue #4's `Z1`: a minimum width and no minimum height),
-/// where [`crate::at_least`], which takes it round the button's label, puts
+/// where [`crate::at_least_axes`], which takes it round the button's label, puts
 /// no floor. The width is for a button that shows text; one that shows an
 /// icon alone has the height alone.
 ///

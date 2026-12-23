@@ -2642,23 +2642,42 @@ impl RoleColors {
 /// A box in the colours of `role`, for `container(..).style(..)`: iced's
 /// status classes (`container::primary`, `secondary`, `success`,
 /// `warning`, `danger`) with the role's fill and the text on it
-/// ([`StatusRole`]), in iced's own geometry, `border::rounded(2)` and no
-/// line. A message or a badge reads the theme's parts `message` and `badge`
-/// instead.
+/// ([`StatusRole`]), in the theme's corners and line: a status's
+/// `message.container` of its kind (`colors.error`'s of
+/// `StatusKind::Error`), the accent's and the secondary role's the card's
+/// (`card.container(NONE)`, as [`container_card`] reads it), each iced's
+/// own container's, square and no line, where the theme states it not. A
+/// message's box of its own, its icon and its text, or a badge, read the
+/// theme's parts `message` and `badge` instead.
+///
+/// # Errors
+///
+/// [`super::Unmapped`] where the part's line or corners are stated in a
+/// form iced cannot draw.
 pub fn container_status(
     r: &ResolvedTheme,
     role: StatusRole,
-) -> impl Fn(&Theme) -> iced_widget::container::Style + Clone + use<> {
+) -> Mapped<impl Fn(&Theme) -> iced_widget::container::Style + Clone + use<>> {
     let colors = RoleColors::of(r, role);
-    move |theme| {
+    let kind = match role {
+        StatusRole::Accent | StatusRole::Secondary => None,
+        StatusRole::Success => Some(StatusKind::Success),
+        StatusRole::Warning => Some(StatusKind::Warning),
+        StatusRole::Danger => Some(StatusKind::Error),
+    };
+    let outline = match kind {
+        Some(kind) => outline_or_iced!(r.message.container(kind), "message.container")?,
+        None => outline_or_iced!(r.card.container(WidgetState::NONE), "card.container(NONE)")?,
+    };
+    Ok(move |theme: &Theme| {
         let (fill, text) = colors.on(theme.extended_palette());
         iced_widget::container::Style {
             background: Some(iced_core::Background::Color(fill)),
             text_color: Some(text),
-            border: iced_core::border::rounded(2),
+            border: outline.over(fill),
             ..iced_widget::container::Style::default()
         }
-    }
+    })
 }
 
 /// [`checkbox`] in the colours of `role`, for `checkbox(..).style(..)`: a

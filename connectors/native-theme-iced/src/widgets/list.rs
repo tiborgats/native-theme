@@ -256,15 +256,22 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// gives it, of the right or the middle button as of the
 /// left, on a row and on no row (kde-more.md K293, K300), which then goes
 /// on to what is round the list, as KDE's view sends its context menu event
-/// after the right one (a press of another button outside the list leaves
-/// its focus: not measured). The press scrolls nothing; one double-click
+/// after the right one (the middle one's going on: not measured; a press
+/// of another button outside the list takes no focus away from it: not
+/// measured). The press scrolls nothing; one double-click
 /// interval later (`timings.double_click_ms`), counted from the first frame
-/// after it, the list scrolls the least that shows the row current then
-/// whole, as KDE's views do (kde-more.md K303, KP-1), so a change of the
-/// rows made before that moment is followed to the current row's new
-/// place; a press while the wait runs starts it anew, and where the theme
-/// states no interval a press scrolls nothing (what is not measured: the
-/// README's *Limits*). With Control, on the
+/// iced draws after it, the list scrolls the least that shows the row
+/// current then whole, as KDE's views do (kde-more.md K303, KP-1), so a
+/// change of the rows made before that moment is followed to the current
+/// row's new place, also one wholly out of view; a press while the wait
+/// runs starts it anew, and any key the focused list receives, also one
+/// that changes nothing, or any change of its scroll ends it with nothing
+/// shown (kde-more.md KP-16, KP-17); the focus leaving the list (Tab, which
+/// the list leaves to what is round it, the application's, the window's)
+/// and a press on the bar's handle that moves nothing do not, and where
+/// the theme states no interval a press scrolls nothing and a wait ends
+/// (what is not measured: the README's *Limits*).
+/// With Control, on the
 /// chosen row, it sends
 /// [`List::on_deselect`]'s message, the row staying current (K271). While
 /// the list holds the focus, Up, Down, Home,
