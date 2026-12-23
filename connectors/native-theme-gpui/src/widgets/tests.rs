@@ -2394,6 +2394,60 @@ fn a_separator_thinner_than_a_device_pixel_is_one_device_pixel(cx: &mut TestAppC
     );
 }
 
+/// The trial of the limits row 'gpui lays each length on a device pixel'
+/// (the ruling on scales below 1, part 2, section 4.1): below 1 gpui rounds
+/// every stated length to whole device pixels before layout, halves toward
+/// zero, where KDE's part spans r(s (x + w)) − r(s x), which changes with x:
+/// a box 6 wide at 0.75 has 4 device pixels where r(4.5) is 5, one 23 high at
+/// 0.5 has 11 where r(11.5) is 12, and three 6 wide in a row at 0.75 end on
+/// 12 where r(13.5) is 14. No stated length mends it, since gpui asks for
+/// the lengths before it gives the places.
+#[gpui::test]
+fn below_one_gpui_lays_each_length_on_a_device_pixel(cx: &mut TestAppContext) {
+    use native_theme::{Preset, ThemeContext};
+    let cx = window_with_next(
+        cx,
+        Preset::KdeBreeze,
+        &ThemeContext::light(),
+        Box::new(|_, _| {
+            div()
+                .flex()
+                .items_start()
+                .child(
+                    div()
+                        .w(px(6.))
+                        .h(px(23.))
+                        .debug_selector(|| "trial-0".into()),
+                )
+                .child(
+                    div()
+                        .w(px(6.))
+                        .h(px(1.))
+                        .debug_selector(|| "trial-1".into()),
+                )
+                .child(
+                    div()
+                        .w(px(6.))
+                        .h(px(1.))
+                        .debug_selector(|| "trial-2".into()),
+                )
+                .into_any_element()
+        }),
+    );
+    let device = |cx: &mut VisualTestContext, scale: f32, name: &'static str| {
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let b = bounds(cx, name);
+        [b.left(), b.right(), b.top(), b.bottom()].map(|v| (f32::from(v) * scale).round())
+    };
+    let [left, right, ..] = device(cx, 0.75, "trial-0");
+    assert_eq!((left, right - left), (0., 4.), "6 wide at 0.75");
+    let [.., right, _, _] = device(cx, 0.75, "trial-2");
+    assert_eq!(right, 12., "three 6 wide at 0.75");
+    let [_, _, top, bottom] = device(cx, 0.5, "trial-0");
+    assert_eq!((top, bottom - top), (0., 11.), "23 high at 0.5");
+}
+
 /// Below scale 1 kde-breeze's separator, 1 wide, is one device pixel at the
 /// scale's share of its colour, as KDE's Qt draws a pen narrower than a
 /// device pixel (kde-more.md K239; the ruling on scales below 1, rule A), at

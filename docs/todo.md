@@ -5817,6 +5817,30 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       keys; the side bar answers Up, Down, Home and End alone. Crate: iced; size S; checked: `key_target`.
       Run: K278's page list of more items than it shows, Page Up and Page Down; release in the sorting:
       0.8.3.
+- [ ] [toolkit] (limits, 2026-12-23: gpui lays each length on a device pixel) gpui, every widget below scale 1:
+      KDE's part spans r(s (x + w)) − r(s x) device pixels, which changes with x; gpui rounds every stated
+      length to whole device pixels before layout, halves toward zero: a box 6 wide at 0.75 has 4 device
+      pixels where KDE's 5, one 23 high at 0.5 has 11 where 12, three 6 wide in a row at 0.75 end on 12 where
+      14. No stated length mends it, since gpui asks for the lengths before it gives the places. Crate: gpui;
+      size -; checked: gpui 0.3.0 `taffy.rs`; the test `below_one_gpui_lays_each_length_on_a_device_pixel`;
+      release in the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it
+      being the row's own (the rationale's C13).
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A press kept by a cell's content leaves the current cell) gpui's
+      `widgets::TableMirror`: the mirror takes a cell's press as it bubbles, so content inside the cell that
+      keeps its press (a check box, a button) leaves the current cell, the selection and the wait as they
+      were; no K row records a press on a widget in a cell of KDE's view (`setIndexWidget`). Crate: gpui;
+      size S; checked: `table_mirror.rs` `TableMirror::cell_pressed`, kde-more.md read. Run: a
+      `QTableWidget` with a `QCheckBox` set in a cell by `setIndexWidget`, a press on the box: which cell is
+      current and selected after it; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: What the bar draws on the tab line's row below 0.5) gpui's
+      `widgets::TabBar`: K252 below 0.5 draws the line in Highlight at the share s over the pixel already
+      there, as the connector does; what the bar has drawn on that row, which decides the colour read, was
+      not taken. Crate: gpui; size S; checked: the ruling on scales below 1, its second amendment, item 4.
+      Run: probe G1; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: Six of K269's 48 title rows at 0.8 lie a device row lower) gpui's
+      `widgets::Dialog`: K269 (4)'s title, its first ink row r(s (Y + 5)), lies a row lower in six readings
+      at 0.8, by the glyphs' placement. Crate: gpui; size S; checked: the ruling on scales below 1, its second
+      amendment, item 6. Run: probe G3; release in the sorting: 0.8.3.
 
 ### Showcase exceptions: the parity groups
 

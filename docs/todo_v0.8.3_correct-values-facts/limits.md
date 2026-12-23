@@ -441,6 +441,19 @@ and `widgets::SideBar`.
 | native-theme-iced src/widgets/rows.rs, `side_key`; src/widgets/list.rs, `List` | A list with a row current leaves Left and Right to what is round it | M | K293 and KP-2 measured Left and Right, with Control and without, on a list with no item current (they make the first enabled row current); with an item current neither records what they do | iced | S | - | the test `from_no_current_row_left_and_right_choose_the_first` (its case with a row current); Run: K293's list with row 1 current, Left, Right, Ctrl+Left and Ctrl+Right | 0.8.3 |
 | native-theme-iced src/widgets/rows.rs, `key_target`; src/widgets/side_bar.rs, `SideBar` | A side bar leaves Page Up and Page Down to what is round it | M | K278 measured the page list's focus, Tab, Ctrl+Space and Ctrl+click, not its page keys; the side bar answers Up, Down, Home and End alone | iced | S | - | `key_target` gives no row for the page keys in a side bar; Run: K278's page list of more items than it shows, Page Up and Page Down | 0.8.3 |
 
+## gpui below scale 1 and the table's cell press (2026-12-23)
+
+Not read from a comment: what the gpui lane's round 15 left of the rulings on scales below 1 (part 2, its amendments 2
+and 3) and of a cell's press taken as it bubbles.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| gpui, every widget below scale 1 | gpui lays each length on a device pixel | U | KDE's part spans r(s (x + w)) − r(s x) device pixels, which changes with x (the ruling on scales below 1, part 2, CHILD); gpui rounds every stated length to whole device pixels before layout, halves toward zero, then each box's outer edges: a box 6 wide at 0.75 has 4 device pixels where KDE's 5, one 23 high at 0.5 has 11 where 12, three 6 wide in a row at 0.75 end on 12 where 14. No stated length mends it, since gpui asks for the lengths before it gives the places; the connector's lines and marks below 1 follow the boxes gpui lays (K201's line under a title row gpui lays 20 high at 0.75, where Qt's is 22) | gpui | - | NEW | gpui 0.3.0 `taffy.rs` ("all authored absolute lengths are rounded in `to_taffy`"); the test `below_one_gpui_lays_each_length_on_a_device_pixel` | - |
+| gpui, `widgets::TableMirror`, a press on a cell's content | A press kept by a cell's content leaves the current cell | M | The mirror takes a cell's press as it bubbles, so content inside the cell that keeps its press (a check box, a button) leaves the current cell, the selection and the wait as they were; no K row records a press on a widget in a cell of KDE's view (`QAbstractItemView::setIndexWidget`) | gpui | S | NEW | `table_mirror.rs` `TableMirror::cell_pressed`; kde-more.md read for a widget in a cell (none). Run: a `QTableWidget` with a `QCheckBox` set in a cell by `setIndexWidget`, a press on the box: which cell is current and selected after it | 0.8.3 |
+| gpui, `widgets::DateField`, the names' row below 1 | At a tie the calendar's end and a widget's far edge follow KDE's Qt build | F | Probe F1: two builds of Qt 6.12.1 differ exactly at the ties: the system's (GCC 16, fused multiply-add) and PyPI's (no fused multiply-add) part in 48 of 1,987 tie-decided columns, the end in 27 of 635 and CHILD's 0.7 tie (x 12, w 13). The value depends on how Qt was compiled; the connector follows the measured KDE build's fused forms (`names_end_column`) | gpui | - | NEW | reviews/report-probe-f1f5.md, KF-1; the ruling on scales below 1, its third amendment, item 1 | - |
+| gpui, `widgets::TabBar`, the focus line below 0.5 | What the bar draws on the tab line's row below 0.5 | M | K252 below 0.5: KDE draws the line in Highlight at the share s over the pixel already there, which the connector does; what the bar itself has drawn on that last row (its ground or its own line), which decides the colour read, was not taken | gpui | S | NEW | the ruling on scales below 1, its second amendment, item 4; `underline.rs` `Underline::rect`. Run: probe G1 (K252's tab bar at 0.4, 0.3, 0.2, the bar drawn without its tabs' line) | 0.8.3 |
+| gpui, `widgets::Dialog`, the title at 0.8 | Six of K269's 48 title rows at 0.8 lie a device row lower | M | K269 (4): the title's logical y is 13 with the close button, 8 without, its first ink row r(s (Y + 5)); at 0.8 six readings lie one row lower, by the glyphs' placement, which no rule here gives | gpui | S | NEW | the ruling on scales below 1, part 2 section 4, its second amendment, item 6. Run: probe G3 (the six readings' glyph rows at 0.8) | 0.8.3 |
+
 ## Counts
 
 The second row of design run 13 is sized by part, so it stands in no size column; the row of iced's shadow at a box's
@@ -449,12 +462,12 @@ edge is not sized.
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
 | E | 142 | 91 | 37 | 35 | 14 |
-| M | 37 | 26 | 21 | 4 | 1 |
+| M | 40 | 29 | 24 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 28 | 25 | 0 | 0 | 0 |
+| U | 30 | 27 | 0 | 0 | 0 |
 | D | 18 | 6 | 0 | 0 | 0 |
-| F | 34 | 12 | 0 | 1 | 0 |
-| all | 264 | 160 | 58 | 40 | 15 |
+| F | 35 | 13 | 0 | 1 | 0 |
+| all | 270 | 166 | 61 | 40 | 15 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
