@@ -556,6 +556,12 @@ fn the_spinner_fades_as_it_stops_and_starts(base: &mut TestAppContext) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
     let fade = r.spinner.fade.expect("kde-breeze states spinner.fade");
     assert!(fade.duration_ms > 1 && fade.delay_ms == 0, "{fade:?}");
+    // The frame the spinner asked for, or the change of `running` the
+    // application tells by a refresh: GPUI Fast draws a view anew only then.
+    let frame = |cx: &mut VisualTestContext| {
+        cx.update(|window, _| window.refresh());
+        redraw(cx);
+    };
     let drawn = |cx: &mut VisualTestContext| {
         cx.debug_bounds("native-spinner-stage").is_some()
             || cx.debug_bounds("native-spinner-indicator").is_some()
@@ -573,13 +579,13 @@ fn the_spinner_fades_as_it_stops_and_starts(base: &mut TestAppContext) {
             cx.executor()
                 .advance_clock(Duration::from_millis(u64::from(ms)));
             cx.run_until_parked();
-            redraw(cx);
+            frame(cx);
         };
         redraw(cx);
         assert_eq!(drawn(cx), first, "first drawn running {first}");
         let room = bounds(cx, "native-spinner").size;
         running.set(!first);
-        redraw(cx);
+        frame(cx);
         assert!(drawn(cx), "running {first}, then not: fading");
         wait(cx, fade.duration_ms - 1);
         assert!(drawn(cx), "running {first}, a ms before the fade's end");
