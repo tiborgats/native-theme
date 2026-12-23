@@ -465,6 +465,19 @@ fn a_rectangular_clip_path_is_whole_pixels() -> TestResult {
     assert!(empty.is_empty(), "the rounded corners share a column");
     let rounded = QtPath::rounded_rect([0.5, 0.5, 20.0, 10.0], [2.0; 2]).ok_or("no path")?;
     assert_eq!(qt_clip_rect(&rounded, 1.0, [0.0; 2], device), None);
+    let tie = 0.499_999_999_999_999_94;
+    let near_half = [[tie, tie], [20.0, tie], [20.0, 10.0], [tie, 10.0]];
+    assert_eq!(
+        qt_clip_rect(&square(&near_half), 1.0, [0.0; 2], device),
+        Some(DevicePixels::new(1, 1, 19, 9)),
+        "Qt's rounding: the sum rounded first, so just below a half is 1"
+    );
+    let past = [[0.0, 0.0], [3e9, 0.0], [3e9, 10.0], [0.0, 10.0]];
+    assert_eq!(
+        qt_clip_rect(&square(&past), 1.0, [0.0; 2], device),
+        None,
+        "a corner past Qt's int"
+    );
     for c in 0..=255 {
         assert_eq!(qt_clip_coverage(c, 255), c);
         assert_eq!(qt_clip_coverage(c, 0), 0);

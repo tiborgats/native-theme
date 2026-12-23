@@ -787,16 +787,18 @@ fn wide_lines(
 /// rectangle, under `QTransform(scale, 0, 0, scale, offset[0], offset[1])` on the device's
 /// pixels `device` (the path fill description's second part, 4.1): a move and three lines (a
 /// fourth back to the start allowed) round a rectangle clockwise on the screen from its top
-/// left corner. Its corners mapped (as every route maps a point, F1) and each rounded half away
-/// from zero, the clip holds the pixels from the smaller up to, not including, the larger, cut
-/// to `device`; no pixel is partly inside, so a drawing under it keeps its passes there and
-/// drops those outside. Empty where the rounded corners share a column or a row. Qt takes it so
-/// where it replaces the clip, or intersects one of rectangles (the caller's: it meets the
-/// system's clip rectangles); any other clip path is antialiased, its coverage
-/// [`qt_fill_path`]'s by the path's own rule, a drawing's coverage under it
+/// left corner. Its corners mapped (as every route maps a point, F1, one rounding: the third
+/// part's section 3) and each rounded half away from zero as Qt rounds, its sum rounded in
+/// double first (0.49999999999999994 is 1), the clip holds the pixels from the smaller up to,
+/// not including, the larger, cut to `device`; no pixel is partly inside, so a drawing under it
+/// keeps its passes there and drops those outside. Empty where the rounded corners share a
+/// column or a row. Qt takes it so where it replaces the clip, or intersects one of rectangles
+/// (the caller's: it meets the system's clip rectangles); any other clip path is antialiased,
+/// its coverage [`qt_fill_path`]'s by the path's own rule, a drawing's coverage under it
 /// [`qt_clip_coverage`].
 ///
-/// `None` where `path` is not such a rectangle or a value is not finite.
+/// `None` where `path` is not such a rectangle, a value is not finite, or a rounded corner
+/// leaves Qt's 32-bit int (Qt's clips then differ from the rounding).
 #[must_use]
 pub fn qt_clip_rect(
     path: &QtPath,
@@ -822,13 +824,10 @@ pub fn qt_clip_rect(
     }
     let [x, y] = p0;
     let (w, h) = (p2[0] - x, p2[1] - y);
-    let round = |v: f64, d: f64| scale.mul_add(v, d).round();
-    let (a, b) = (round(x, offset[0]), round(x + w, offset[0]));
-    let (c, d) = (round(y, offset[1]), round(y + h, offset[1]));
-    if !finite(&[a, b, c, d]) {
-        return None;
-    }
-    let within = |v: f64, low: i64, high: i64| v.max(low as f64).min(high as f64) as i64;
+    let round = |v: f64, d: f64| qround_int(scale.mul_add(v, d));
+    let (a, b) = (round(x, offset[0])?, round(x + w, offset[0])?);
+    let (c, d) = (round(y, offset[1])?, round(y + h, offset[1])?);
+    let within = |v: i64, low: i64, high: i64| v.max(low).min(high);
     let (far_x, far_y) = (device.right.checked_add(1)?, device.bottom.checked_add(1)?);
     let (left, right) = (
         within(a.min(b), device.left, far_x),
