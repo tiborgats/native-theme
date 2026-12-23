@@ -5325,14 +5325,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a row scrolls the current item whole one double-click
       interval later) egui-widgets README, Limits; showcase-egui, the Basic list: A press on a row scrolls
       the current item whole one double-click interval later, by a rule partly not measured. Measured by
-      probes P1b and P17 (KP-16, KP-17) and built: counted from the press; a press of any button on a row
+      probes P1b and P17 (K362, K363) and built: counted from the press; a press of any button on a row
       starting it, with Ctrl or Shift too, on the current row too, a second press anew, one on a disabled
       row, under the rows or on no row not; any key the view receives while it holds the focus (one that
       changes nothing too) or any scroll of the view that moves it ending it with no scroll at its end; the
       focus leaving, a press on the scroll bar's handle that moves nothing and rows inserted or removed not.
       A key ends it as it goes down, its release does not (KG-4.1, probe G4). Not measured: a side bar's
       rows (no wait); other intervals than 400 ms; the 57 to 147 ms the scroll came after the interval
-      offscreen. Crate: egui-widgets, egui; size S; checked: K303, KP-1, KP-16, KP-17, KG-4.1; the tests
+      offscreen. Crate: egui-widgets, egui; size S; checked: K303, K348, K362, K363, KG-4.1; the tests
       `a_press_shows_its_row_whole_one_double_click_interval_later`,
       `a_key_during_the_wait_ends_it_with_no_scroll`, `a_scroll_during_the_wait_ends_it_with_no_scroll`,
       `any_key_ends_the_wait_and_the_focus_leaving_does_not`, `a_right_press_starts_the_wait`,
