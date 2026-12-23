@@ -224,8 +224,9 @@ impl<'a> Table<'a> {
         self
     }
 
-    /// Whether the view holds the focus: its frame is `list.container(FOCUSED)`'s, and a
-    /// selected row of a view without it is `UNFOCUSED_VIEW`'s, its fill and its text. Where not
+    /// Whether the view holds the focus: its frame is `list.container(FOCUSED)`'s, and the rows
+    /// of a view without it are `UNFOCUSED_VIEW`'s, a selected one's fill and text, a hovered
+    /// cell's line and fill (kde-more.md K310). Where not
     /// given, the view holds it while a widget inside the frame (a cell of a table that senses
     /// clicks among them, which takes it when pressed) has egui's focus in an active window, as
     /// the last pass laid it, and a press on its header or its scroll bar gives it the focus;
@@ -3304,9 +3305,11 @@ impl Rows<'_> {
         }
         if selected {
             state = state.union(WidgetState::SELECTED);
-            if !self.look.focused {
-                state = state.union(WidgetState::UNFOCUSED_VIEW);
-            }
+        }
+        // a view without the focus draws its rows from the Inactive group, a hovered one too
+        // (kde-more.md K310)
+        if !self.look.focused {
+            state = state.union(WidgetState::UNFOCUSED_VIEW);
         }
         let dead = disabled && !self.disabled;
         let (current, cells) = self.track(index, &response, (before, laid), (pressed, dead));

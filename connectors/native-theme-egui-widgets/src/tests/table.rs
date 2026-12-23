@@ -604,6 +604,125 @@ fn every_row_state_has_its_highlight() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K308 (M31): a selected row leaves the grid as it is: every pixel the grid's line
+/// paints round row 2 and between its cells, #c4c8cc light and #1c1f21 dark, is that colour
+/// with the row selected too, in a focused view and in one without the focus, while the
+/// highlight fills the cells' pixels inside the lines (within 1 a channel: the line above the
+/// row, where the highlight's antialiased edge ends, is sampled a hair off the pixel's centre).
+#[test]
+fn a_selected_row_leaves_the_grid_as_it_is() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    for (scheme, context, want) in [
+        (
+            egui::Theme::Light,
+            ThemeContext::light(),
+            egui::Color32::from_rgb(0xc4, 0xc8, 0xcc),
+        ),
+        (
+            egui::Theme::Dark,
+            ThemeContext::dark(),
+            egui::Color32::from_rgb(0x1c, 0x1f, 0x21),
+        ),
+    ] {
+        let r = theme.resolve(&context);
+        let grid = native_theme_egui::to_color32(r.list.grid_color);
+        assert_eq!(grid, want, "{scheme:?}");
+        for focused in [true, false] {
+            let picture = |selected: Option<usize>| {
+                let ctx = installed_still(&theme);
+                ctx.set_theme(scheme);
+                let (out, d) = drawn_at(&ctx, idle(), focused, selected);
+                let row = d.rows.get(2).map(|row| row.rect);
+                (super::pixels::Picture::of(&ctx, out.shapes), row)
+            };
+            let (plain, row) = picture(None);
+            let (chosen, _) = picture(Some(2));
+            let row = row.ok_or("row 2")?;
+            let ground = egui::Color32::TRANSPARENT;
+            let round = row.expand2(egui::vec2(0.0, 1.0));
+            let lines: Vec<_> = plain
+                .centres(round)
+                .into_iter()
+                .filter(|&p| plain.at(ground, p) == grid)
+                .collect();
+            let across = lines.iter().filter(|p| row.y_range().contains(p.y)).count();
+            let under = lines.iter().filter(|p| p.y > row.bottom()).count();
+            assert!(
+                across as f32 >= row.height() - 1.0 && under as f32 >= row.width() - 2.0,
+                "{scheme:?}, focused {focused}: {across} across, {under} under"
+            );
+            for p in lines {
+                let got = chosen.at(ground, p);
+                assert!(
+                    super::pixels::apart(got, grid) <= 1,
+                    "{scheme:?}, focused {focused}: {got:?} at {p:?}"
+                );
+            }
+            let state = if focused {
+                S::SELECTED
+            } else {
+                S::SELECTED | S::UNFOCUSED_VIEW
+            };
+            let lit = reads::fill_of(&r.list.highlight(q(state, false)), "test")?
+                .ok_or("a selected row's fill")?;
+            let inside = egui::pos2(row.left() + 4.0, row.center().y);
+            assert_eq!(chosen.at(ground, inside), lit, "{scheme:?}, {focused}");
+        }
+    }
+    Ok(())
+}
+
+/// kde-more.md K310 (M33), scale 2: in a table without the focus the hover is the hovered
+/// cell's alone, its line 1 device pixel on the cell's edge, #1a3b4d dark and #cae4f6 light,
+/// its fill #16232b and #ecf5fb inside it, each within 2 a channel; the row's other cell keeps
+/// the view's ground, #141618 dark (K304) and #ffffff light.
+#[test]
+fn the_hover_at_scale_2_is_breezes() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    for (scheme, line, fill) in [
+        (egui::Theme::Dark, [0x1a, 0x3b, 0x4d], [0x16, 0x23, 0x2b]),
+        (egui::Theme::Light, [0xca, 0xe4, 0xf6], [0xec, 0xf5, 0xfb]),
+    ] {
+        let [line, fill] = [line, fill].map(|[r, g, b]| egui::Color32::from_rgb(r, g, b));
+        let ctx = installed_still(&theme);
+        ctx.set_theme(scheme);
+        ctx.set_pixels_per_point(2.0);
+        let (_, d) = drawn_at(&ctx, idle(), false, None);
+        let row = d.rows.get(1).ok_or("row 1")?.rect;
+        let at = egui::pos2(row.left() + 20.0, row.center().y);
+        let hover = egui::RawInput {
+            events: vec![egui::Event::PointerMoved(at)],
+            focused: true,
+            ..Default::default()
+        };
+        let _ = drawn_at(&ctx, hover.clone(), false, None);
+        let (out, _) = drawn_at(&ctx, hover, false, None);
+        let cell = rects(&out)
+            .into_iter()
+            .find(|s| s.rect.contains(at) && s.rect.width() < 0.75 * row.width())
+            .map(|s| s.rect)
+            .ok_or("no hovered cell")?;
+        let picture = super::pixels::Picture::of(&ctx, out.shapes);
+        let ground = egui::Color32::TRANSPARENT;
+        let y = row.center().y + 0.25;
+        let px = |x: f32| picture.at(ground, egui::pos2(x, y));
+        let near = |got: egui::Color32, want: egui::Color32| super::pixels::apart(got, want) <= 2;
+        let edge = px(cell.left() + 0.25);
+        assert!(near(edge, line), "{scheme:?}: the line {edge:?}");
+        for x in [0.75, 1.25, 10.0] {
+            let inside = px(cell.left() + x);
+            assert!(near(inside, fill), "{scheme:?}: the fill {inside:?} at {x}");
+        }
+        let view = match scheme {
+            egui::Theme::Dark => egui::Color32::from_rgb(0x14, 0x16, 0x18),
+            egui::Theme::Light => egui::Color32::WHITE,
+        };
+        let other = px(cell.right() + 20.0);
+        assert!(near(other, view), "{scheme:?}: the other cell {other:?}");
+    }
+    Ok(())
+}
+
 /// The colour `text` is painted in.
 fn lettered(out: &egui::FullOutput, text: &str) -> Result<egui::Color32, String> {
     let t = painted_text(out, text)?;
