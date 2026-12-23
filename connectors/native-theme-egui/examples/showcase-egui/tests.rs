@@ -932,9 +932,12 @@ fn the_placed_and_the_put_labels_do_not_overlap() -> Result<(), String> {
 
 /// The Containers page's side bar, shorter than its rows, opened under kde-breeze light, whose
 /// scroll bar handle is another in a view without the focus, and the centre of its `Documents`
-/// row's words (its node has no place of its own) and the side bar's width.
+/// row's words (its node has no place of its own) and the side bar's width. At a text-scaling
+/// factor of 1.5 the rows' text is what makes them taller than the side bar's 128 points
+/// (egui's `Resize` default height), whatever icons the host has: without them, at 1, the rows
+/// fit it.
 fn side_bar_harness() -> Result<(Harness<'static, App>, egui::Pos2, f32), String> {
-    let mut harness = open_page_under(Page::Containers, egui::Theme::Light, "kde-breeze");
+    let mut harness = open_page_scaled(Page::Containers, "kde-breeze", 1.5);
     // a window tall enough to show the page's layouts
     harness.set_size(egui::vec2(crate::WINDOW_SIZE.x, 4.0 * crate::WINDOW_SIZE.y));
     harness.run_steps(SETTLE);
@@ -977,7 +980,15 @@ fn side_bar_scroll_bar(
         .collect();
     match found.as_slice() {
         [one] => Ok(*one),
-        _ => Err(format!("the side bar's scroll bars are {found:?}")),
+        _ => {
+            let records = harness.state().registry.records();
+            let rect = |kind: &str| records.iter().find(|r| r.info.kind == kind).map(|r| r.rect);
+            Err(format!(
+                "the side bar's scroll bars are {found:?}: its rows {:?} in a panel {:?}",
+                rect("Sidebar"),
+                rect("side bar panel")
+            ))
+        }
     }
 }
 
@@ -5628,9 +5639,16 @@ fn a_dialog_side_the_theme_leaves_unstated_is_gpui_components_padding() -> Resul
         let padding = padding_of(&r.dialog.panel);
         let [top, right, bottom, left] =
             padding.map(|stated| stated.unwrap_or(DIALOG_PADDING_PX) + line);
+        // a panel as wide as its content is whole points wide (K189), so the widest content, its
+        // text's width a part of a point, ends that part short of the room it is laid in
+        let laid = if r.dialog.width_from_content == Some(true) {
+            egui::emath::GuiRounding::round_ui(body.width()).ceil()
+        } else {
+            body.width()
+        };
         let sides = [
             ("top", body.top() - frame.top(), top),
-            ("right", frame.right() - body.right(), right),
+            ("right", frame.right() - (body.left() + laid), right),
             ("bottom", frame.bottom() - body.bottom(), bottom),
             ("left", body.left() - frame.left(), left),
         ];
@@ -6239,7 +6257,8 @@ fn the_palette_and_about_are_dialogs() -> Result<(), String> {
         (Action::OpenCommandPalette, "Command Palette"),
         (Action::OpenAbout, "About"),
     ] {
-        let mut harness = open(egui::Theme::Light, cli(&[("--theme", "kde-breeze")]));
+        // installed through the Theme row's path, as `--theme` takes no other platform's preset
+        let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
         harness.run_steps(SETTLE);
         let scrim = {
             let r = harness.state().atlas.resolved(egui::Theme::Light);
@@ -21764,7 +21783,8 @@ fn tables_draw_a_stated_horizontal_cell_padding() -> Result<(), String> {
             })
             .ok_or_else(|| format!("{text:?} is not painted in {cell:?}"))
     };
-    // a title inside its cell less the header's sides, centred there (K170)
+    // a title inside its cell less the header's sides, centred there (K170), from the room's
+    // start where it is wider than the room, as `table::Look::title` lays it
     let title_laid = |r: &native_theme::ResolvedTheme,
                       what: &str,
                       cell: egui::Rect,
@@ -21774,10 +21794,11 @@ fn tables_draw_a_stated_horizontal_cell_padding() -> Result<(), String> {
         if r.list.header_align != Some(native_theme::TitleAlign::Center) {
             return Err(format!("{what}: kde-breeze centres its titles (K170)"));
         }
-        let centre = 0.5 * (room.start() + room.end());
+        let left = (0.5 * (room.start() + room.end() - galley.width())).max(*room.start());
         assert!(
-            (galley.center().x - centre).abs() <= SLACK && galley.left() >= room.start() - SLACK,
-            "{what}: the title {galley:?} is not centred in {room:?}"
+            (galley.left() - left).abs() <= SLACK,
+            "{what}: the title {galley:?} is not centred in {room:?}, nor at its start where \
+             wider"
         );
         Ok(())
     };
