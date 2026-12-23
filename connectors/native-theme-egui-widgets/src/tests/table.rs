@@ -5712,3 +5712,95 @@ fn with_rows_across_a_clipped_cell_taller_than_its_row_keeps_the_line_below() ->
     );
     Ok(())
 }
+
+/// KG-5.1: Escape on a table that holds the focus inside a dialog reaches the dialog, which
+/// closes, where in a window it leaves the view the focus (K381).
+#[test]
+fn escape_on_a_table_in_a_dialog_closes_the_dialog() -> TestResult {
+    use crate::dialog::{Dialog, buttons};
+    let ctx = installed_still(&NtTheme::preset(Preset::KdeBreeze));
+    let closed = std::cell::Cell::new(0);
+    let held = std::cell::Cell::new(false);
+    let step = |events: Vec<egui::Event>| {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(900.0, 700.0),
+            )),
+            focused: true,
+            events,
+            ..Default::default()
+        };
+        let _ = pass(&ctx, input, |ui| {
+            let dialog = Dialog::new(egui::Id::unique("form"))
+                .title("Form")
+                .open(closed.get() == 0)
+                .on_close(|| closed.set(closed.get() + 1));
+            let _ = dialog.show(
+                ui.ctx(),
+                |ui| {
+                    held.set(false);
+                    Table::new(ui).row_count(4).show(|builder, look| {
+                        let builder = builder
+                            .sense(egui::Sense::click())
+                            .min_scrolled_height(160.0)
+                            .max_scroll_height(160.0);
+                        look.columns(builder, [tables::Column::exact(120.0); 2])
+                            .header(look.header_height(), |mut row| {
+                                let _ = look.title(&mut row, "Name", None);
+                                let _ = look.title(&mut row, "Size", None);
+                            })
+                            .body(|mut body| {
+                                let rows: Rows<'_> = look.body(&mut body);
+                                let height = look.row_height();
+                                for n in 0..4 {
+                                    body.row(height, |laid| {
+                                        let shown = rows.row(laid, n == 1, |r| {
+                                            let _ = r.col(|ui| {
+                                                let _ = ui.label(format!("{n}"));
+                                            });
+                                            let _ = r.col(|ui| {
+                                                let _ = ui.label("1");
+                                            });
+                                        });
+                                        if shown.has_focus() {
+                                            held.set(true);
+                                        }
+                                    });
+                                }
+                            });
+                    });
+                },
+                |ui| {
+                    let _ = buttons(ui, "OK", "Cancel");
+                },
+            );
+        });
+    };
+    let key = |key: egui::Key| {
+        let strike = |pressed| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        step(vec![strike(true)]);
+        step(vec![strike(false)]);
+        (0..3).for_each(|_| step(Vec::new()));
+    };
+    (0..4).for_each(|_| step(Vec::new()));
+    for _ in 0..6 {
+        if held.get() {
+            break;
+        }
+        key(egui::Key::Tab);
+    }
+    assert!(held.get(), "a Tab gave a row of the table the focus");
+    key(egui::Key::ArrowDown);
+    assert!(held.get(), "the Down kept it in the table");
+    assert_eq!(closed.get(), 0, "open before the Escape");
+    key(egui::Key::Escape);
+    assert_eq!(closed.get(), 1, "Escape closed the dialog");
+    Ok(())
+}

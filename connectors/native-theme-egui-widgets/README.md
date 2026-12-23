@@ -293,13 +293,15 @@ a right press (K380): `Look::chosen_by_press` tells the row a press chose
 in the pass it went down in, for an application that selects there (and passes
 over the row's click only where it is the pointer's,
 `response.clicked_by(egui::PointerButton::Primary)`, so that a key's and an
-assistive technology's click still choose; a left press on a row already
-selected among several is reported too, how KDE's view answers it not
-measured), and
+assistive technology's click still choose; a left press without Ctrl on a
+selected row, one of several too, keeps the selection and
+`Look::chosen_by_release` tells the row at its release, to be selected alone,
+and the second press of a double click chooses nothing, KG-6), and
 `Look::pressed_row` the row and the button, for a context menu opened at the
 press, where egui's `Response::context_menu` opens at the release. Escape
 leaves the view the focus, the
-current item and the selection (K381), where egui would take the focus.
+current item and the selection (K381), where egui would take the focus; in a
+`Dialog` the key still reaches the dialog, which closes (KG-5.1).
 While the view holds the focus the table takes the keys: Down and Up to the
 next enabled row, PageDown and PageUp a page of the rows wholly in view,
 Ctrl+Home and Ctrl+End to the first and the last row, each stopping short of a
@@ -428,12 +430,11 @@ egui_extras' own `TableBuilder::striped`.
   scrolls it again by the wheel, a press or a drag; an application's scroll in
   that time is not told apart from it. Not measured:
   a side bar's rows (they start no wait), other intervals than 400 ms, whether
-  a key ends it as it goes down or as it comes up (here: down), the 57 to 147
-  ms the scroll came after the interval in the offscreen run; a scroll put
-  back within one egui pass is not seen, nor one of less than half a device
-  pixel in the showcase's list. A key's release ends nothing (not measured:
-  letting go of Ctrl after a Ctrl+click), a modifier let go while another
-  stays held neither. A theme that states no interval: no wait, and a
+  the 57 to 147 ms the scroll came after the interval in the offscreen run; a
+  scroll put back within one egui pass is not seen. A key ends it as it goes
+  down; its release ends nothing (KG-4: Ctrl, Shift or a letter let go 120 to
+  305 ms after the press, the scroll still came), a modifier let go while
+  another stays held neither. A theme that states no interval: no wait, and a
   press scrolls nothing.
 - A list's Home, End, Page Up and Page Down where the row they would reach is
   disabled: KDE's list does nothing, even with enabled rows on the way

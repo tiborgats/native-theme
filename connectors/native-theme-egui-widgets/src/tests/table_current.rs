@@ -247,10 +247,28 @@ impl Window {
                         });
                     self.by_press
                         .set((look.chosen_by_press(), look.pressed_row()));
-                    if self.at_press.get()
-                        && let Some(row) = look.chosen_by_press()
-                    {
-                        *self.selected.borrow_mut() = Some(row);
+                    if self.at_press.get() {
+                        let ctrl = self.ctx.input(|i| i.modifiers.ctrl);
+                        let alone = look.chosen_by_release();
+                        let pressed = look.chosen_by_press().filter(|_| alone.is_none());
+                        if let Some(row) = alone.or(pressed) {
+                            let turn = ctrl && pressed.is_some();
+                            if self.multi.get() {
+                                let mut several = self.several.borrow_mut();
+                                if !turn {
+                                    *several = [row].into();
+                                } else if !several.remove(&row) {
+                                    several.insert(row);
+                                }
+                            } else {
+                                let mut selected = self.selected.borrow_mut();
+                                *selected = if turn && *selected == Some(row) {
+                                    None
+                                } else {
+                                    Some(row)
+                                };
+                            }
+                        }
                     }
                     // the row a removal made current, selected alone
                     if let Some(row) = look.chosen_by_removal() {
@@ -1858,7 +1876,8 @@ fn a_right_press_inside_a_selection_keeps_it() -> TestResult {
 
 /// Review S, should 5, kde-more.md K300, K380: `Look::chosen_by_press` tells the row a
 /// press chose in the pass it went down in, for an application that selects there, as KDE's
-/// table: a left press on any enabled row, a right or a middle one on a row not shown selected;
+/// table: a left press on an enabled row not shown selected (on a selected one its release
+/// chooses, KG-6), a right or a middle one on a row not shown selected;
 /// `Look::pressed_row` the row and the button, for a context menu at the press; neither in the
 /// release's pass nor on a disabled row.
 #[test]
@@ -1889,7 +1908,7 @@ fn a_press_tells_its_row_at_the_press() -> TestResult {
     };
     let cases = [
         (1, Primary, Some(1)),
-        (3, Primary, Some(3)),
+        (3, Primary, None),
         (1, Secondary, Some(1)),
         (3, Secondary, None),
         (1, Middle, Some(1)),
@@ -2586,8 +2605,8 @@ fn a_scroll_moving_at_the_press_ends_no_wait() -> TestResult {
     Ok(())
 }
 
-/// The R1 rule as measured: a key's release ends no wait (not measured, taken as ending nothing):
-/// letting go of Ctrl after a Ctrl+click, and of Ctrl with Shift still held, which egui tells as
+/// The R1 rule as measured: a key's release ends no wait (KG-4.1): letting go of Ctrl after a
+/// Ctrl+click, and of Ctrl with Shift still held, which egui tells as
 /// the modifiers held changing; rows inserted above are followed by the scroll at the wait's end.
 #[test]
 fn letting_go_of_a_modifier_ends_no_wait() -> TestResult {
@@ -2693,6 +2712,84 @@ fn escape_during_a_held_press_keeps_the_focus_and_ends_the_wait() -> TestResult 
         assert!(
             window.in_view(0)?,
             "lazy {lazy}: no scroll at the wait's end"
+        );
+    }
+    Ok(())
+}
+
+/// KG-6, a row-selecting `QTableWidget` in `ExtendedSelection` with rows selected and an
+/// application that selects at the press and the release (`Look::chosen_by_press`,
+/// `Look::chosen_by_release`): a left press on a selected row keeps the selection and its
+/// release selects the row alone; the second press of a double click changes nothing more; a
+/// Ctrl press on a selected row deselects it at the press, and a Ctrl double click turns a row
+/// over once.
+#[test]
+fn a_press_on_a_selected_row_among_several_selects_it_alone_at_the_release() -> TestResult {
+    let mut window = Window::new();
+    window.multi.set(true);
+    window.at_press.set(true);
+    window.settle(idle());
+    let at = window.cell(2, 1)?.center();
+    let button = |window: &mut Window, pressed: bool, ctrl: bool| {
+        let mut input = pointer(at, pressed);
+        if ctrl {
+            let held = egui::Event::ModifiersChanged(egui::Modifiers::CTRL);
+            input.events.insert(0, held);
+            for event in &mut input.events {
+                if let egui::Event::PointerButton { modifiers, .. } = event {
+                    *modifiers = egui::Modifiers::CTRL;
+                }
+            }
+        }
+        window.pass(input);
+        window.several.borrow().iter().copied().collect::<Vec<_>>()
+    };
+    let three = || std::collections::BTreeSet::from([1, 2, 3]);
+    window.several.replace(three());
+    assert_eq!(
+        button(&mut window, true, false),
+        [1, 2, 3],
+        "the press keeps them"
+    );
+    assert_eq!(
+        button(&mut window, false, false),
+        [2],
+        "the release, row 2 alone"
+    );
+    window.rest();
+    window.several.replace(three());
+    for (pressed, want, what) in [
+        (true, vec![1, 2, 3], "first press"),
+        (false, vec![2], "first release"),
+        (true, vec![2], "second press"),
+        (false, vec![2], "second release"),
+    ] {
+        assert_eq!(
+            button(&mut window, pressed, false),
+            want,
+            "double click, {what}"
+        );
+    }
+    window.rest();
+    window.several.replace(three());
+    assert_eq!(
+        button(&mut window, true, true),
+        [1, 3],
+        "Ctrl press deselects"
+    );
+    assert_eq!(button(&mut window, false, true), [1, 3], "its release");
+    window.rest();
+    window.several.replace(three());
+    for (pressed, what) in [
+        (true, "first press"),
+        (false, "first release"),
+        (true, "second press"),
+        (false, "second release"),
+    ] {
+        assert_eq!(
+            button(&mut window, pressed, true),
+            [1, 3],
+            "Ctrl double click, {what}"
         );
     }
     Ok(())

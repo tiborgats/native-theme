@@ -9831,8 +9831,8 @@ fn the_basic_list_is_one_tab_stop() -> Result<(), String> {
     Ok(())
 }
 
-/// The R1 rule on the Basic list under kde-breeze: a key's release ends no wait (not measured,
-/// taken as ending nothing): Ctrl let go after a Ctrl+Shift+click, Shift still held, and then
+/// The R1 rule on the Basic list under kde-breeze: a key's release ends no wait (KG-4.1): Ctrl
+/// let go after a Ctrl+Shift+click, Shift still held, and then
 /// Shift; a Ctrl pressed again ends it.
 #[test]
 fn letting_go_of_a_modifier_keeps_the_basic_lists_wait() -> Result<(), String> {
@@ -10047,6 +10047,55 @@ fn a_scroll_moving_at_the_press_ends_no_wait_in_the_basic_list() -> Result<(), S
         );
         harness.input_mut().time = None;
     }
+    Ok(())
+}
+
+/// KG-6.2, on the Basic list (one row selected, as a `QListWidget` in `SingleSelection`) under
+/// kde-breeze: a Ctrl double click on the selected row deselects it once, the second click
+/// changing nothing more; a plain double click on another row selects it.
+#[test]
+fn a_ctrl_double_click_deselects_the_basic_lists_row_once() -> Result<(), String> {
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
+    harness.state_mut().demo_state.basic_list = Some(1);
+    harness.run_steps(30);
+    let place = |harness: &Harness<'static, App>, n: usize| {
+        let name = format!("basic.list.row_{n}");
+        let places = harness.state().registry.places();
+        places.get(name.as_str()).map(|r| r.center()).ok_or(name)
+    };
+    let double = |harness: &mut Harness<'static, App>, at: egui::Pos2, held: egui::Modifiers| {
+        harness.hover_at(at);
+        harness.step();
+        let mut time = harness.ctx.input(|i| i.time) + 0.05;
+        harness.event(egui::Event::ModifiersChanged(held));
+        for pressed in [true, false, true, false] {
+            harness.event(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: held,
+            });
+            time += 0.04;
+            harness.input_mut().time = Some(time);
+            harness.step();
+        }
+        harness.event(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
+        harness.input_mut().time = None;
+        harness.run_steps(30);
+        harness.state().demo_state.basic_list
+    };
+    let at = place(&harness, 2)?;
+    assert_eq!(
+        double(&mut harness, at, egui::Modifiers::CTRL),
+        None,
+        "Ctrl"
+    );
+    let at = place(&harness, 1)?;
+    assert_eq!(
+        double(&mut harness, at, egui::Modifiers::NONE),
+        Some(0),
+        "plain"
+    );
     Ok(())
 }
 

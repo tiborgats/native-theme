@@ -438,6 +438,12 @@ struct Cursor {
     coasting: bool,
     /// The modifiers held as the pass ended ([`key_went_down`]).
     modifiers: egui::Modifiers,
+    /// The row and the time of the last left press on a row that was not a double click's
+    /// second: a left press on the same row within the double-click interval is one.
+    last_press: Option<(usize, f64)>,
+    /// The row a left press without Ctrl on a row the application showed selected leaves to
+    /// its release ([`Look::chosen_by_release`]).
+    release: Option<usize>,
 }
 
 /// How the body scrolls to a row, as little as shows it, the row's edge at the view's as KDE's
@@ -742,8 +748,8 @@ fn step_of(key: egui::Key, modifiers: egui::Modifiers) -> Option<(Step, bool)> {
 
 /// Whether a key went down in this pass: any key, or a modifier, which egui tells only as the
 /// modifiers held changing, from `before`, those held as the last pass ended, to a set holding
-/// one they did not; a release, a modifier let go while another stays held too, is none (the
-/// R1 rule: a release not measured, taken as ending nothing).
+/// one they did not; a release, a modifier let go while another stays held too, is none (KG-4:
+/// a key's release ends no wait).
 fn key_went_down(input: &egui::InputState, before: egui::Modifiers) -> bool {
     let mut held = before;
     input.events.iter().any(|event| match event {
@@ -932,7 +938,8 @@ fn show_themed<R>(
         .filter(|&held| held == stop || kept.body.is_some_and(|body| parent(held) == Some(body)));
     let keyed = ui.is_enabled() && holder.is_some();
     // Escape leaves the view the focus, the current item and the selection, as KDE's view in a
-    // window (K381), where egui would take the focus away (`Focus::begin_pass`)
+    // window (K381), where egui would take the focus away (`Focus::begin_pass`); the key is not
+    // consumed, so in a dialog it reaches the dialog, which closes, as KDE's (KG-5.1)
     if let Some(holder) = holder.filter(|_| keyed) {
         let escape = egui::EventFilter {
             escape: true,
@@ -1258,6 +1265,8 @@ fn show_themed<R>(
                 chosen: cursor.chosen,
                 follow: cursor.follow,
                 wait,
+                last_press: cursor.last_press,
+                release: cursor.release,
                 ..Cursor::default()
             }),
             double_click: r
@@ -1273,6 +1282,7 @@ fn show_themed<R>(
             current_dead: Cell::new(false),
             by_removal,
             by_press: Cell::new(None),
+            by_release: Cell::new(None),
             reveal: Cell::new(match reveal {
                 Some(Reveal::Laid(row)) => Some(row),
                 _ => None,
@@ -1440,6 +1450,10 @@ fn show_themed<R>(
         }
         left.scrolled = top.or(kept.scrolled);
         left.modifiers = ctx.input(|i| i.modifiers);
+        // a release, where or however it came, leaves none to the next
+        if ctx.input(|i| i.pointer.button_released(egui::PointerButton::Primary)) {
+            left.release = None;
+        }
         if let Some(end) = left.wait {
             ctx.request_repaint_after_secs((end - now).max(0.0) as f32);
         }
@@ -2186,9 +2200,12 @@ pub struct Look {
     /// The row made current this pass where rows told removed took the current one
     /// ([`Look::chosen_by_removal`]).
     by_removal: Option<usize>,
-    /// The enabled row the pointer went down on this pass, the button, and whether the
-    /// application showed it selected ([`Look::pressed_row`], [`Look::chosen_by_press`]).
+    /// The enabled row the pointer went down on this pass, the button, and whether the press
+    /// chose it ([`Look::pressed_row`], [`Look::chosen_by_press`]).
     by_press: Cell<Option<(usize, egui::PointerButton, bool)>>,
+    /// The row a left press left to its release, released on it this pass
+    /// ([`Look::chosen_by_release`]).
+    by_release: Cell<Option<usize>>,
     /// The row the body scrolls to this pass, as it lays it, until it is laid
     /// ([`Reveal::Laid`]).
     reveal: Cell<Option<usize>>,
@@ -2357,6 +2374,7 @@ impl Look {
             body_top: Cell::new(None),
             by_removal: None,
             by_press: Cell::new(None),
+            by_release: Cell::new(None),
             reveal: Cell::new(None),
             reveal_edge: Cell::new(None),
         }
@@ -2499,23 +2517,33 @@ impl Look {
     /// ([`Response::clicked`](egui::Response::clicked)) comes at the release, as egui reads a
     /// click and a double click from one flag it sets there: a press of the left button, or of
     /// the right or the middle one on a row the application does not show selected (K380;
-    /// the middle button not measured, as the right). Such an application selects the row here,
-    /// with Ctrl held as for a Ctrl+click, and passes over the row's click only where it is the
-    /// pointer's (`response.clicked_by(egui::PointerButton::Primary)`), so as not to choose
-    /// twice: a key's click ([`Rows::clicked_by_key`]) and an assistive technology's (an
-    /// AccessKit `Click`, which egui reports as a click by no button) still choose. A left press
-    /// on a row already selected among several is reported too; how KDE's `ExtendedSelection`
-    /// view answers it (at the press, or at the release) is not measured. `None` in every other
+    /// the middle button not measured, as the right). A left press without Ctrl on a row the
+    /// application shows selected, one of several too, chooses nothing here and keeps the
+    /// selection; its release on the row chooses it ([`Look::chosen_by_release`]); the second
+    /// press of a double click, a left press on the same row within the double-click interval
+    /// of the last, chooses nothing, so a Ctrl double click turns the row over once (KG-6).
+    /// Such an application selects the row here and at its release, with Ctrl held as for a
+    /// Ctrl+click, and passes over the row's click only where it is the pointer's
+    /// (`response.clicked_by(egui::PointerButton::Primary)`), so as not to choose twice: a
+    /// key's click ([`Rows::clicked_by_key`]) and an assistive technology's (an AccessKit
+    /// `Click`, which egui reports as a click by no button) still choose. `None` in every other
     /// pass, on a disabled row and without an atlas.
     #[must_use]
     pub fn chosen_by_press(&self) -> Option<usize> {
-        use egui::PointerButton::{Middle, Primary, Secondary};
         self.by_press
             .get()
-            .filter(|&(_, button, selected)| {
-                button == Primary || !selected && matches!(button, Secondary | Middle)
-            })
+            .filter(|&(_, _, chose)| chose)
             .map(|(row, _, _)| row)
+    }
+
+    /// The row a left press without Ctrl on a row the application showed selected left to its
+    /// release ([`Look::chosen_by_press`]), in the pass the release on it clicks it, read once
+    /// the body is laid: an application that selects at the press selects it alone here, as a
+    /// row-selecting `QTableWidget` in `ExtendedSelection` does (KG-6). `None` in every other
+    /// pass, for a release elsewhere and without an atlas.
+    #[must_use]
+    pub fn chosen_by_release(&self) -> Option<usize> {
+        self.by_release.get()
     }
 
     /// The inner height of a body row, for `TableBody::row` and `rows`: `list.row`'s least
@@ -3255,7 +3283,7 @@ impl Rows<'_> {
     /// lone Shift, a letter), Tab among them, and Escape, which leaves the view the focus, the
     /// current item and the selection, as KDE's view in a window (K381), where egui would
     /// take the focus away; a key's release ends nothing, a modifier let go while another stays
-    /// held neither (the R1 rule: a release not measured, taken as ending nothing); so does a
+    /// held neither (KG-4); so does a
     /// scroll of the body in between
     /// that moves it, by a wheel, the scroll bar's handle or groove, the application or a removal's own
     /// scroll, even one put back. The focus leaving the view, a press on the handle that moves
@@ -3421,8 +3449,17 @@ impl Rows<'_> {
                     .find(|&button| i.pointer.button_pressed(button))
             });
             if let Some(button) = button {
-                self.look.by_press.set(Some((index, button, selected)));
+                self.look.by_press.set(Some((
+                    index,
+                    button,
+                    self.pressed(index, button, selected),
+                )));
             }
+        }
+        if response.clicked_by(egui::PointerButton::Primary)
+            && self.look.cursor.get().release == Some(index)
+        {
+            self.look.by_release.set(Some(index));
         }
         // asked only where the cell has it not: egui's `request_focus` puts back the default
         // event filter, which would drop the one that keeps the focus at Escape (K381)
@@ -3538,6 +3575,34 @@ impl Rows<'_> {
     /// Ctrl (kde-more.md K276 (6)), where a Ctrl+click turns the row's selection over.
     pub fn clicked_by_key(&self, response: &egui::Response) -> bool {
         self.key_click(response).is_some()
+    }
+
+    /// Whether a press of `button` on the enabled row `index`, which the application shows
+    /// `selected` or not, chooses it at the press, as a row-selecting `QTableWidget` in
+    /// `ExtendedSelection` answers (kde-more.md K300, K380, KG-6): a right or a middle press on a
+    /// row not selected; a left press, but one without Ctrl on a selected row, which keeps the
+    /// selection and leaves the row to its release ([`Look::chosen_by_release`]), and the second
+    /// press of a double click, a left press on the same row within the double-click interval
+    /// of the last (the theme's `timings.double_click_ms`, egui's own where it states none),
+    /// which changes nothing more. Keeps the left press for the next.
+    fn pressed(&self, index: usize, button: egui::PointerButton, selected: bool) -> bool {
+        use egui::PointerButton::{Middle, Primary, Secondary};
+        if button != Primary {
+            return !selected && matches!(button, Secondary | Middle);
+        }
+        let ctx = self.painter.ctx();
+        let (time, ctrl) = ctx.input(|i| (i.time, i.modifiers.ctrl));
+        let delay = ctx.options(|o| o.input_options.max_double_click_delay);
+        let interval = self.look.double_click.unwrap_or(delay);
+        let mut cursor = self.look.cursor.get();
+        let second = cursor
+            .last_press
+            .is_some_and(|(row, at)| row == index && time - at <= interval);
+        cursor.last_press = (!second).then_some((index, time));
+        let to_release = selected && !ctrl && !second;
+        cursor.release = to_release.then_some(index);
+        self.look.cursor.set(cursor);
+        !second && !to_release
     }
 
     /// Where `response`'s click this pass is a key's choice, whether Ctrl was held for the key.

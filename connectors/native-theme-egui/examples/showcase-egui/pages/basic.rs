@@ -2242,8 +2242,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
     // for, ends it, as K363 measured), ends the wait a press started, with no scroll at its end
     // (kde-more.md K362, K363), Escape too; egui tells a modifier as the set held changing,
     // so one that goes down is a set holding one the last did not, and a release, a modifier let
-    // go while another stays held too, ends nothing (the R1 rule: a release not measured, taken
-    // as ending nothing)
+    // go while another stays held too, ends nothing (KG-4: a key's release ends no wait)
     let modifiers_id = egui::Id::unique("basic/list/modifiers");
     let before = ui.data(|d| d.get_temp::<egui::Modifiers>(modifiers_id));
     let now = ui.input(|i| i.modifiers);
@@ -2467,8 +2466,10 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                 }
                                 // a click chooses the row; a Ctrl+click on the selected row
                                 // takes the selection away, the row kept current, as a
-                                // `QListWidget`'s (kde-more.md K271)
-                                if clicked && chosen != Some(i) {
+                                // `QListWidget`'s (kde-more.md K271); a double click's second
+                                // changes nothing more, a Ctrl double click deselecting once
+                                // (KG-6.2)
+                                if clicked && !row.double_clicked() && chosen != Some(i) {
                                     state.basic_list = if ctrl && state.basic_list == Some(i) {
                                         None
                                     } else {
@@ -2507,7 +2508,8 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                         ui.data_mut(|d| d.insert_temp(stops_id, stops));
                     }
                     // Escape leaves the list the focus, the current item and the selection, as
-                    // KDE's list in a window (K381), where egui would take the focus away
+                    // KDE's list in a window (K381), where egui would take the focus away; the
+                    // key is not consumed, so a dialog around the list would close (KG-5.1)
                     if let Some(row) = held {
                         let escape = egui::EventFilter {
                             escape: true,
