@@ -383,6 +383,60 @@ fn an_enabled_rows_hover_covers_its_cell_alone() -> TestResult {
     Ok(())
 }
 
+/// Probe Q2 (KQ-2.4, KQ-2.5) in kde-breeze's row-selecting table, inside
+/// the hovered cell: on an unselected row K217's fill over the cell
+/// (#c4e6f8 / #204357), on the selected row its fill turned #44bfff in both
+/// schemes, the row's other cells kept #3daee9; disabled, a hover drawn
+/// all the same, #eeefef / #16191b on an unselected cell, #fafcfe /
+/// #222528 on the selected one.
+#[test]
+fn a_hovered_cell_is_drawn_as_probe_q2_reads_it() -> TestResult {
+    let rgb = |c: u32| Color::from_rgb8((c >> 16) as u8, (c >> 8) as u8, c as u8);
+    for (ctx, unselected, selected, off, off_selected) in [
+        (
+            ThemeContext::light(),
+            0xc4e6f8,
+            0x44bfff,
+            0xeeefef,
+            0xfafcfe,
+        ),
+        (ThemeContext::dark(), 0x204357, 0x44bfff, 0x16191b, 0x222528),
+    ] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+        for enabled in [true, false] {
+            let spec = Spec {
+                selected: Some(1),
+                enabled,
+                ..three_columns()
+            };
+            let (mut window, _) = table_of(&r, spec)?;
+            window.focus(ID);
+            let (_, _, rows) = nodes(&window);
+            for (row, want) in [
+                (0, if enabled { unselected } else { off }),
+                (1, if enabled { selected } else { off_selected }),
+            ] {
+                let cells = rows.get(row).ok_or("no row")?;
+                let (Some(first), Some(second)) = (cells.first(), cells.get(1)) else {
+                    return Err("no cells".into());
+                };
+                let shot = shot_at(&mut window, at(first.center()));
+                let got = px(&window, &shot, first.x + 3.0, first.y + 3.0);
+                assert!(
+                    near(got, rgb(want), 1.0),
+                    "{:?}, enabled {enabled}, row {row}: {got:02x?}, not {want:06x}",
+                    r.scheme()
+                );
+                if enabled && row == 1 {
+                    let beside = px(&window, &shot, second.x + 3.0, second.y + 3.0);
+                    assert!(near(beside, rgb(0x3daee9), 1.0), "beside: {beside:02x?}");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Each part of a disabled table is the theme's answer with `DISABLED`
 /// (kde-breeze, K222): the headers, their lines and titles, the cells, their
 /// labels and the grid, hovered and selected ones too; it answers no press

@@ -3749,6 +3749,21 @@ and many have since drifted, as the archive's [README](README.md) warns.
 
 ### Closed items from Limits: several crates (rows of limits.md without an id)
 
+- [x] [measure 0.8.3] (limits, design run 6: The calendar is measured at scale 1 only) style.rs,
+      `TextStyle::centre_baseline`; widgets/calendar.rs: The calendar is measured at scale 1 only, the
+      baseline rule at other scales on one control. K187's sizes and places are not measured at other scales
+      (all sizes logical); from right to left its places and keys are (K235). K188's formula is measured at
+      scales 1, 1.25 and 2 on a plain combo box (K240). Crate: native-theme, connectors; size S; checked:
+      K187, K188: `kde-measure/design-run-6/` holds scale 1 only, left to right; release in the sorting:
+      0.8.3. Since: kde-more.md K327 (51a324c7c) confirms K242's sizes and baselines at 1.25, 1.5 and 2 and
+      right to left at 1 and 2; right to left at 1.25 and 1.5 is not measured (K327's verdict).
+  *Closed 2026-12-23, nothing wrong:* K357 (probe P11) measured the rest, right to left at 1.25 and 1.5,
+      light and dark: every part mirrors (x' = 284 - x - w logical, the arrows' icons swapped), the line and
+      the names' ground end at device column 353 (1.25) and 424 (1.5) both ways as K334's rule gives, and 7
+      of 7 baselines sit on K242's 23-high rule both ways; probe Q2 (KQ-2.3) repeated it byte for byte. The
+      calendar's sizes, places and baselines are now measured at every scale named and both ways, the same
+      logical ones as at 1. The row is class F.
+
 - [x] [measure 0.8.3] (limits, design run 15: With no current item a table's Tab) gpui's tables and lists, keys with no
       current item, and a right press: With no current item Tab, Control and Tab, and Control with Left or
       Right make the first cell current (Control and Tab in a table that selects cells, and Control with Left
