@@ -760,6 +760,47 @@ fn every_measured_fira_mono_natural_width_is_qt_s() {
     assert_eq!(qt_natural_width(&face, 0, 13.0, 1.0, [], None), Some(0));
 }
 
+/// `fonts::qt_advance` on the repository's Fira Mono, which needs no system font: a text that
+/// ends in a space takes no overhang (K263), so its natural width as Qt measured it is its
+/// advance rounded up to a whole pixel, at each of the nine sizes (56 rows of
+/// `tests/fixtures/qt-natural-width-fira.txt`); `None` for glyph 0, a sum below 0 and a size
+/// of no pixel.
+#[test]
+fn fira_mono_advances_are_the_natural_widths_of_texts_ending_in_a_space() {
+    let face = fira_mono();
+    let rows = rows(NATURAL_FIRA, 1, NATURAL_POINTS.len());
+    let spaced: Vec<&Row> = rows.iter().filter(|row| row.text.ends_with(' ')).collect();
+    assert_eq!(spaced.len(), 56);
+    let mut count = 0;
+    for row in spaced {
+        for (&points, &qt) in NATURAL_POINTS.iter().zip(&row.widths) {
+            count += 1;
+            let advance = qt_advance(&face, 0, pixels(points), row.glyphs.clone());
+            assert_eq!(
+                advance.map(|advance| advance.div_ceil(64)),
+                Some(qt),
+                "{:?} at {points} pt",
+                row.text
+            );
+        }
+    }
+    assert_eq!(count, 504);
+    let h = ShapedGlyph {
+        glyph_id: 43,
+        x_advance: 600,
+        x_offset: 0,
+    };
+    assert!(qt_advance(&face, 0, 13.0, [h]).is_some());
+    let unknown = ShapedGlyph { glyph_id: 0, ..h };
+    assert_eq!(qt_advance(&face, 0, 13.0, [h, unknown]), None);
+    let back = ShapedGlyph {
+        x_advance: -5_000,
+        ..h
+    };
+    assert_eq!(qt_advance(&face, 0, 13.0, [h, back]), None);
+    assert_eq!(qt_advance(&face, 0, 0.0, [h]), None);
+}
+
 /// The mnemonics stripped as Qt shows a label (K257): each `&` dropped and the character after
 /// it kept, a final `&` dropped; the measured strings that hold one.
 #[test]

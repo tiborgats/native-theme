@@ -1015,9 +1015,10 @@ pub struct TextStyle {
     /// rounded once in the window as above: see
     /// [`InputWidget::text_box_height`](crate::widgets::InputWidget::text_box_height).
     ///
-    /// Across the box, where the platform's text layout starts the pen of a
-    /// centred text is `fonts::qt_centred_pen_x` (behind the `text-width`
-    /// feature), in logical pixels as here.
+    /// Across the box, where KDE's Qt starts the pen of a centred text is
+    /// `fonts::qt_centred_pen_x` (behind the `text-width` feature), in
+    /// logical pixels as here; for the other platforms no rule across is
+    /// stated.
     ///
     /// [`TextProp::CentreBaseline`]: crate::TextProp::CentreBaseline
     pub centre_baseline: Option<f32>,

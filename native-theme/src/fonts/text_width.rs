@@ -310,8 +310,10 @@ pub fn qt_advance(
 /// The lengths are logical: a connector multiplies the pen by the scale. It takes neither the
 /// floor in device pixels (219 of 280 at 1.25, 245 at 1.5, up to 95 px of a text differing) nor
 /// the advance of the font at the device size. The floor lies below what a pixel shows: the
-/// centre not floored, `box_x + (width − advance / 64) / 2`, draws the same pixels. A `width`
-/// that is not a number gives a pen that is not one.
+/// centre not floored, `box_x + (width − advance / 64) / 2`, draws the same pixels. A text wider
+/// than its box starts left of it, the floor taken toward minus infinity (`qt_centred_pen_x(0.0,
+/// 10.0, 1001)` is −2.828125): not measured, none of the 280 texts being wider. A `width` that is
+/// not a number gives a pen that is not one.
 #[must_use]
 pub fn qt_centred_pen_x(box_x: f32, width: f32, advance: u32) -> f32 {
     let offset = ((f64::from(width) * 64.0 - f64::from(advance)) / 2.0).floor() / 64.0;
@@ -328,7 +330,11 @@ pub fn qt_centred_pen_x(box_x: f32, width: f32, advance: u32) -> f32 {
 ///
 /// Measured 2026-12-23 with a 16 px icon and a gap of 4, left to right, in buttons 80 to 83 and
 /// 100 wide: 200 of 200 at scales 1, 1.25, 1.5 and 2 (Noto Sans 7 to 14 pt, Hack 9 and 10 pt);
-/// other icon sizes and gaps, and right to left, not measured. The lengths are logical, as for
+/// other icon sizes and gaps, and right to left, not measured. So whether Qt makes `Te` even or
+/// the whole content `icon + gap + natural_width`, which agree where `icon + gap` is even as
+/// `16 + 4` is, is not known where it is odd: this makes `Te` even. A text wider than the button
+/// starts its content left of it, as [`qt_centred_pen_x`] says (not measured). The lengths are
+/// logical, as for
 /// [`qt_centred_pen_x`]; the icon lies on whole device pixels, its run starting at
 /// `floor(icon_x × s + 0.5)` at the scale `s`. Lengths that are not numbers give positions that
 /// are not.
@@ -621,17 +627,8 @@ impl<D: AsRef<[u8]>> TextWidthFace<D> {
         last: Option<char>,
     ) -> Option<u32> {
         let text = AtSize::new(self.data.as_ref(), self.index, size_px, load(scale)?)?;
-        let (mut sum, mut end) = (0_i64, End::Nothing);
-        for glyph in glyphs {
-            text.known(glyph.glyph_id)?;
-            if glyph.x_advance == 0 {
-                end = End::Mark;
-                continue;
-            }
-            let read = text.read(glyph)?;
-            sum = sum.checked_add(read.advance)?;
-            end = End::Glyph(glyph.glyph_id, read);
-        }
+        let mut end = End::Nothing;
+        let sum = text.advance(glyphs, |glyph| end = glyph)?;
         let overhang = match (end, last) {
             (_, Some(last)) if end_unknown(last) => return None,
             (End::Nothing, _) => 0,
@@ -675,15 +672,7 @@ impl<D: AsRef<[u8]>> TextWidthFace<D> {
     ) -> Option<u32> {
         // the load decides how an outline is scaled, not whether it reads
         let text = AtSize::new(self.data.as_ref(), self.index, size_px, Load::Scaled)?;
-        let mut sum = 0_i64;
-        for glyph in glyphs {
-            text.known(glyph.glyph_id)?;
-            if glyph.x_advance == 0 {
-                continue;
-            }
-            sum = sum.checked_add(text.read(glyph)?.advance)?;
-        }
-        u32::try_from(sum).ok()
+        u32::try_from(text.advance(glyphs, |_| {})?).ok()
     }
 
     /// Whether `glyph` is boxed as the rule boxes it where `text` is loaded: at a device-pixel
@@ -740,6 +729,28 @@ impl<'a> AtSize<'a> {
             scale,
             load,
         })
+    }
+
+    /// The sum of the advances of `glyphs` in 1/64 px, each glyph's own advance scaled with the
+    /// shaper's adjustment, a mark adding nothing; `each` is given each glyph in turn, as what
+    /// the text would end in there. `None` where a glyph is refused or the sum leaves `i64`.
+    fn advance(
+        &self,
+        glyphs: impl IntoIterator<Item = ShapedGlyph>,
+        mut each: impl FnMut(End),
+    ) -> Option<i64> {
+        let mut sum = 0_i64;
+        for glyph in glyphs {
+            self.known(glyph.glyph_id)?;
+            if glyph.x_advance == 0 {
+                each(End::Mark);
+                continue;
+            }
+            let read = self.read(glyph)?;
+            sum = sum.checked_add(read.advance)?;
+            each(End::Glyph(glyph.glyph_id, read));
+        }
+        Some(sum)
     }
 
     /// `Some` for a glyph of the face other than glyph `0`.
@@ -1716,6 +1727,20 @@ mod tests {
         assert_eq!(round_pixel(96), Some(2));
         assert_eq!(round_pixel(-32), Some(0));
         assert_eq!(round_pixel(-33), Some(-1));
+    }
+
+    /// A text wider than its box starts left of it, the floor taken toward minus infinity:
+    /// `(640 − 1001) / 2` is −180.5, so −181/64 px (not measured).
+    #[test]
+    fn a_text_wider_than_its_box_starts_left_of_it() {
+        assert_eq!(qt_centred_pen_x(0.0, 10.0, 1001), -2.828_125);
+        assert_eq!(qt_centred_pen_x(5.0, 10.0, 1001), 2.171_875);
+        // 16 + 4 + 31, made even 32, in 40: floor(-12 / 2) = -6, the pen
+        // floor((32 x 64 - 1984) / 2) / 64 = 0.5 right of -6 + 16 + 4
+        assert_eq!(
+            qt_push_button_with_icon_x(40.0, 16.0, 4.0, 31, 1984),
+            (-6.0, 14.5)
+        );
     }
 
     /// A text that ends in a mark is refused, its overhang not measured; a mark before the end
