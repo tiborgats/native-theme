@@ -3285,6 +3285,10 @@ fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResul
                 match between {
                     "handle" => {
                         assert_eq!(scrolled_y(&window)?, first, "the press moves nothing");
+                        // A move across the bar alone moves nothing
+                        // (review 27, S1).
+                        let across = Point::new(point.x + 3.0, point.y);
+                        let _ = send(&mut window, moved(across), at(across));
                     }
                     "groove" => {
                         assert!(scrolled_y(&window)? > 0.0, "the groove's press scrolls");

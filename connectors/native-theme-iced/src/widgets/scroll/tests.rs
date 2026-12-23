@@ -132,6 +132,44 @@ fn scroll_to_then_a_frame_sends_on_scroll() -> TestResult {
     Ok(())
 }
 
+/// A handle pressed and moved across the bar alone keeps the content's
+/// offset as it was at each of 400 offsets, as Qt's bar takes its value
+/// from the place along it alone (review 27, S1). A guard: iced reports the
+/// translation rounded to whole pixels and the handle is placed from it,
+/// so the offset worked out again from the handle's place comes back
+/// within a hair of that whole number and is shown at it; the arithmetic
+/// before S1 passes this too.
+#[test]
+fn a_move_across_a_held_handle_keeps_the_offset() -> TestResult {
+    use iced_core::widget::operation::scrollable::{AbsoluteOffset, scroll_to};
+    let r = kde();
+    let content = Size::new(100.0, 1237.0);
+    let mut window = Window::new(
+        area(&r, WidgetState::UNFOCUSED_VIEW, Scroll::Vertical, content)?,
+        WINDOW,
+    )?;
+    let _ = redraw(&mut window, mouse::Cursor::Unavailable);
+    let (reach, length) = (content.height - 200.0, 200.0 * 200.0 / content.height);
+    for k in 0..400_u16 {
+        let y = f32::from(k) + 0.5;
+        window.operate(&mut scroll_to(
+            widget::Id::new(ID),
+            AbsoluteOffset {
+                x: None,
+                y: Some(y),
+            },
+        ));
+        let _ = redraw(&mut window, mouse::Cursor::Unavailable);
+        let before = offset(&mut window, ID).ok_or("no offset")?;
+        let middle = (200.0 - length) * y / reach + length / 2.0;
+        let _ = press(&mut window, 190.0, middle);
+        let _ = move_to(&mut window, 187.0, middle);
+        release(&mut window, 187.0, middle);
+        assert_eq!(offset(&mut window, ID), Some(before), "at {y}");
+    }
+    Ok(())
+}
+
 /// kde-breeze's handle (U38 to U40): its share of the 200 px groove, the
 /// view a quarter, a half and nine tenths of the content, and at least 20
 /// (`scrollbar.min_thumb_length`) for content 100 times the view; at the

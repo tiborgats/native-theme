@@ -650,14 +650,36 @@ struct Bars {
     corner: Option<Rectangle>,
 }
 
+/// A handle held: its bar's, vertical or not; how far along the bar the
+/// press and the last move that changed it were; and the offset the press
+/// left ([`Bar::offset_at`]'s, as [`ScrollArea::drag_to`] takes it).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Held {
+    vertical: bool,
+    pressed: f32,
+    last: f32,
+    offset: f32,
+}
+
+impl Held {
+    /// The offset the pointer `along` the bar gives: the press's moved by
+    /// as much of the reach as `along` is of the travel from the press.
+    fn offset_at(&self, bar: &Bar, along: f32) -> f32 {
+        if bar.travel > 0.0 {
+            (self.offset + (along - self.pressed) / bar.travel * bar.reach).clamp(0.0, bar.reach)
+        } else {
+            0.0
+        }
+    }
+}
+
 /// The area's own state.
 #[derive(Debug, Default)]
 struct State {
     /// The content's translation the `Scrollable` last reported.
     offset: Vector,
-    /// The bar whose handle is held (vertical or not), and how far along
-    /// the handle it is held.
-    held: Option<(bool, f32)>,
+    /// The handle held, where one is.
+    held: Option<Held>,
     /// The pointer's index into [`POINTER`] on each bar, vertical first,
     /// and whether it is over the area, at the last frame; what the bars
     /// are drawn in.
@@ -925,16 +947,15 @@ where
         !self.look.overlay || held || cursor.is_over(area)
     }
 
-    /// Moves the content so that the handle of `bar`, held `grab` along it,
-    /// lies under `point`.
+    /// Moves the content of `bar`'s way to `offset` from its start, a view
+    /// from right to left from its right end.
     fn drag_to(
         &mut self,
         tree: &mut Tree,
         layout: Layout<'_>,
         renderer: &Renderer,
-        (bar, point, grab): (Bar, Point, f32),
+        (bar, offset): (Bar, f32),
     ) -> Option<Vector> {
-        let offset = bar.offset_at(bar.along(point) - grab);
         let to = if bar.vertical {
             AbsoluteOffset {
                 x: None,
@@ -959,12 +980,12 @@ where
 /// `area`.
 fn pointer_of(
     bars: &Bars,
-    held: Option<(bool, f32)>,
+    held: Option<Held>,
     cursor: mouse::Cursor,
     area: Rectangle,
 ) -> ([usize; 2], bool) {
     let of = |bar: Option<Bar>, vertical: bool| match bar {
-        Some(_) if held.is_some_and(|(on, _)| on == vertical) => 3,
+        Some(_) if held.is_some_and(|held| held.vertical == vertical) => 3,
         Some(bar) if cursor.is_over(bar.handle) => 2,
         Some(bar) if cursor.is_over(bar.groove) => 1,
         _ => 0,
@@ -1147,13 +1168,20 @@ where
                         // A press on the handle holds it where it is; one
                         // on the groove beside it moves the handle's
                         // middle to the press.
+                        let along = bar.along(point);
+                        let held = |offset: f32| Held {
+                            vertical: bar.vertical,
+                            pressed: along,
+                            last: along,
+                            offset,
+                        };
                         if bar.handle.contains(point) {
-                            state.held = Some((bar.vertical, bar.along(point) - bar.start()));
+                            state.held = Some(held(bar.offset_at(bar.start())));
                         } else {
-                            let grab = bar.length() / 2.0;
-                            state.held = Some((bar.vertical, grab));
+                            let offset = bar.offset_at(along - bar.length() / 2.0);
+                            state.held = Some(held(offset));
                             if let Some(offset) =
-                                self.drag_to(child, inner, renderer, (bar, point, grab))
+                                self.drag_to(child, inner, renderer, (bar, offset))
                             {
                                 state.offset = offset;
                             }
@@ -1170,17 +1198,25 @@ where
             }
             Event::Mouse(mouse::Event::CursorMoved { position })
             | Event::Touch(touch::Event::FingerMoved { position, .. }) => {
-                if let Some((vertical, grab)) = state.held {
-                    let bar = if vertical {
+                // A move that keeps the pointer as far along the bar as the
+                // last one moves nothing, as Qt's bar takes its value from
+                // that alone: an offset worked out again could come back
+                // other by the rounding of its `f32`s.
+                if let Some(held) = &mut state.held {
+                    let bar = if held.vertical {
                         bars.vertical
                     } else {
                         bars.horizontal
                     };
                     if let Some(bar) = bar
-                        && let Some(offset) =
-                            self.drag_to(child, inner, renderer, (bar, *position, grab))
+                        && bar.along(*position) != held.last
                     {
-                        state.offset = offset;
+                        let along = bar.along(*position);
+                        held.last = along;
+                        let offset = held.offset_at(&bar, along);
+                        if let Some(offset) = self.drag_to(child, inner, renderer, (bar, offset)) {
+                            state.offset = offset;
+                        }
                     }
                     shell.request_redraw();
                     ours = true;

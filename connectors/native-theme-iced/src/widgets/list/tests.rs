@@ -3042,7 +3042,11 @@ fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResul
                     let _ = send(&mut window, moved(point), at(point));
                     point
                 } else {
-                    point
+                    // A move across the bar alone moves nothing (review 27,
+                    // S1).
+                    let across = Point::new(point.x + 3.0, point.y);
+                    let _ = send(&mut window, moved(across), at(across));
+                    across
                 };
                 let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
                 let _ = send(&mut window, release, at(end));
