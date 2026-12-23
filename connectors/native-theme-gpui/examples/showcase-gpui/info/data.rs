@@ -462,7 +462,7 @@ pub fn data_table_row(
         _ => info,
     };
     let info = if parted.is_some() {
-        info.config("current cell", "the table's current cell, kept apart from its selection as a Qt table view keeps its current index: (0, 0) when the table takes the focus with none (not by a press below the rows or on a scroll bar), the first cell of a row chosen by a click or a header section, kept when Control and a press unselect the row; the arrow keys, Home, End, Page Up, Page Down, Tab and Shift+Tab move it and select its row, Control with Tab without selecting, Control and Space toggle its row's selection; while the table has the focus and its row is unselected, list.item_focus at FOCUSED frames it (kde-more.md K271, K273; native-theme-gpui/widgets/table.rs, TablePlace; native-theme-gpui/widgets/table_parts.rs, TableParts::cell)")
+        info.config("current cell", "the table's current cell, kept apart from its selection as a Qt table view that selects rows keeps its current index: (0, 0) when the table takes the focus with none, the clicked cell, its row selected; a press on a column's header, below the rows or on a scroll bar changes neither the current cell nor the selection; the arrow keys, Home, End, Page Up and Page Down (by the rows wholly in view), Tab and Shift+Tab move it and select its row; Control with a key or a press turns the row it reaches over, unselected where it was selected, else selected; while the table has the focus and its row is unselected, list.item_focus at FOCUSED frames it (kde-more.md K271, K274, K276, K277; native-theme-gpui/widgets/table.rs, TablePlace; native-theme-gpui/widgets/table_parts.rs, TableParts::cell)")
     } else {
         info
     };
@@ -1338,6 +1338,86 @@ pub fn list_row(
 /// (`unfocused`), each claim held by its value check: `showcase`, as the
 /// crate's lines are no citation the gate reads.
 #[cfg(feature = "widgets")]
+/// The claims of a disabled row of an enabled List under `r`, in a view
+/// without the focus where `unfocused`: its label, and under the pointer
+/// its highlight and label, asked with `DISABLED`, never `SELECTED`
+/// (kde-more.md K275 (1)); its ground the view's.
+fn disabled_row_claims(info: WidgetInfo, r: &NtTheme, unfocused: bool) -> WidgetInfo {
+    let width = |s: WidgetState| stroke_width_of(&r.list.highlight(s));
+    let info = if unfocused {
+        info.colors(stated_claim(
+            "hovered fill",
+            "list.highlight(UNFOCUSED_VIEW|HOVER|DISABLED).fill",
+            state_fill_of(
+                &r.list.highlight(
+                    WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER | WidgetState::DISABLED,
+                ),
+                "list.highlight(UNFOCUSED_VIEW|HOVER|DISABLED).fill",
+            ),
+            "showcase",
+        ))
+        .colors(edge_claim(
+            "hovered edge",
+            "list.highlight(UNFOCUSED_VIEW|HOVER|DISABLED).stroke.color",
+            state_stroke_color_of(&r.list.highlight(
+                WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER | WidgetState::DISABLED,
+            )),
+            width(WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER | WidgetState::DISABLED),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "text",
+            "list.item_label(UNFOCUSED_VIEW|DISABLED).color",
+            text_color_of(
+                &r.list
+                    .item_label(WidgetState::UNFOCUSED_VIEW | WidgetState::DISABLED),
+            ),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "hovered text",
+            "list.item_label(UNFOCUSED_VIEW|HOVER|DISABLED).color",
+            state_text_color_of(&r.list.item_label(
+                WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER | WidgetState::DISABLED,
+            )),
+            "showcase",
+        ))
+    } else {
+        info.colors(stated_claim(
+            "hovered fill",
+            "list.highlight(HOVER|DISABLED).fill",
+            state_fill_of(
+                &r.list.highlight(WidgetState::HOVER | WidgetState::DISABLED),
+                "list.highlight(HOVER|DISABLED).fill",
+            ),
+            "showcase",
+        ))
+        .colors(edge_claim(
+            "hovered edge",
+            "list.highlight(HOVER|DISABLED).stroke.color",
+            state_stroke_color_of(&r.list.highlight(WidgetState::HOVER | WidgetState::DISABLED)),
+            width(WidgetState::HOVER | WidgetState::DISABLED),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "text",
+            "list.item_label(DISABLED).color",
+            text_color_of(&r.list.item_label(WidgetState::DISABLED)),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "hovered text",
+            "list.item_label(HOVER|DISABLED).color",
+            state_text_color_of(
+                &r.list
+                    .item_label(WidgetState::HOVER | WidgetState::DISABLED),
+            ),
+            "showcase",
+        ))
+    };
+    info.config("disabled", "a disabled row of an enabled List: drawn at DISABLED, never selected, under the pointer with HOVER too, over the view's ground; a press on it gives the List the focus and changes neither its current row nor its selection, and the keys step over it or stop short of it (kde-more.md K274 (6), K275, K277; native-theme-gpui/widgets/list_row.rs, ListRow::disabled; native-theme-gpui/widgets/current_item.rs, CurrentItem::key_skipping)")
+}
+
 fn list_row_claims(info: WidgetInfo, r: &NtTheme, selected: bool, unfocused: bool) -> WidgetInfo {
     let width = |s: WidgetState| stroke_width_of(&r.list.highlight(s));
     match (selected, unfocused) {
@@ -1503,8 +1583,9 @@ fn list_row_claims(info: WidgetInfo, r: &NtTheme, selected: bool, unfocused: boo
 /// A row of the List drawn by `native_theme_gpui::widgets::ListRow` under the
 /// installed 0.8.0 theme `r`, reading `label`, in `state`, an alternate row
 /// where `alternate`, in a view without the focus where `unfocused`, the
-/// List's current row where `current`: what the row paints at its state,
-/// from the homes `ListRowLook::of` reads.
+/// List's current row where `current`, a disabled row, never selected,
+/// where `disabled`: what the row paints at its state, from the homes
+/// `ListRowLook::of` reads.
 #[cfg(feature = "widgets")]
 pub fn native_list_row(
     r: &NtTheme,
@@ -1513,18 +1594,25 @@ pub fn native_list_row(
     alternate: bool,
     unfocused: bool,
     current: bool,
+    disabled: bool,
 ) -> WidgetInfo {
-    let selected = matches!(
-        state,
-        ListRowState::Selected | ListRowState::SelectedRightClicked
-    );
+    let selected = !disabled
+        && matches!(
+            state,
+            ListRowState::Selected | ListRowState::SelectedRightClicked
+        );
     let info = WidgetInfo::new("ListRow").variant(match state {
+        _ if disabled => format!("{label}, disabled"),
         ListRowState::Idle => label.to_string(),
         ListRowState::Selected => format!("{label}, selected"),
         ListRowState::RightClicked => format!("{label}, right-clicked"),
         ListRowState::SelectedRightClicked => format!("{label}, selected and right-clicked"),
     });
-    let info = list_row_claims(info, r, selected, unfocused);
+    let info = if disabled {
+        disabled_row_claims(info, r, unfocused)
+    } else {
+        list_row_claims(info, r, selected, unfocused)
+    };
     let info = if alternate {
         info.config("alternate fill", "list.row's fill for an alternate row, over the whole of the row's rectangle: the theme alternates rows (list.alternate_rows true), and this is an odd one (native-theme-gpui/widgets/list_row.rs, ListRow::alternate)")
     } else {
@@ -1539,20 +1627,41 @@ pub fn native_list_row(
         info
     };
     let info = if current && !unfocused && !selected {
-        info.colors(edge_claim(
-            "current item's frame",
-            "list.item_focus(FOCUSED).stroke.color",
-            state_stroke_color_of(&r.list.item_focus(WidgetState::FOCUSED)),
-            stroke_width_of(&r.list.item_focus(WidgetState::FOCUSED)),
-            "showcase",
-        ))
-        .config("current item", "the List's current row, kept apart from its selection as a Qt view keeps its current index: the first when the List takes the focus with none (not by a press below the rows), the row chosen by a click or a key, kept when Control and Space or Control and a press unselect it; the keys move it and select the row they reach (support.rs, list_key; native-theme-gpui/widgets/current_item.rs, CurrentItem); framed while the List has the focus: list.item_focus at the row's state with FOCUSED, its fill and line in the row's rectangle inset by its margin, with its corners, over the highlight (kde-more.md K267, K271; native-theme-gpui/widgets/list_row.rs, ListRow::current)")
+        let info = if disabled {
+            info.colors(edge_claim(
+                "current item's frame",
+                "list.item_focus(FOCUSED|DISABLED).stroke.color",
+                state_stroke_color_of(
+                    &r.list
+                        .item_focus(WidgetState::FOCUSED | WidgetState::DISABLED),
+                ),
+                stroke_width_of(
+                    &r.list
+                        .item_focus(WidgetState::FOCUSED | WidgetState::DISABLED),
+                ),
+                "showcase",
+            ))
+        } else {
+            info.colors(edge_claim(
+                "current item's frame",
+                "list.item_focus(FOCUSED).stroke.color",
+                state_stroke_color_of(&r.list.item_focus(WidgetState::FOCUSED)),
+                stroke_width_of(&r.list.item_focus(WidgetState::FOCUSED)),
+                "showcase",
+            ))
+        };
+        info.config("current item", "the List's current row, kept apart from its selection as a Qt view keeps its current index: the first enabled row when the List takes the focus with none (not by a press below the rows or on a disabled row), the row chosen by a click or a key, kept when Control and Space or Control and a press unselect it; the keys move it, over the disabled row, and select the row they reach, Page Up and Page Down by the rows wholly in view less one (support.rs, list_key; native-theme-gpui/widgets/current_item.rs, CurrentItem); framed while the List has the focus: list.item_focus at the row's state with FOCUSED, its fill and line in the row's rectangle inset by its margin, with its corners, over the highlight (kde-more.md K267, K271, K275; native-theme-gpui/widgets/list_row.rs, ListRow::current)")
     } else {
         info
     };
+    let click = if disabled {
+        "gives the List the focus, nothing else"
+    } else {
+        "selects the row"
+    };
     info.config("highlight", "list.highlight at the row's state, inset in the row's rectangle by its margin, with its corners and its line, hovered and pressed while the pointer is on the row; the row's height, padding and font are list.row(NONE)'s and list.item_label(NONE)'s, so no state changes its size (native-theme-gpui/widgets/list_row.rs, ListRow)")
         .instance("right margin", LIST_OWN_BAR_ROOM)
-        .instance("click", "selects the row")
+        .instance("click", click)
 }
 
 /// The Tree, with the box around it that is its frame. Its geometry line is

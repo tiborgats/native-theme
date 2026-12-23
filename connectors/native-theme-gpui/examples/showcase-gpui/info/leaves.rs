@@ -2107,6 +2107,26 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
         "gpui: list.highlight(HOVER).stroke, an unselected row's outline under the pointer, a box over the row in its suffix, on the corners of its fill (demo::ListRow)",
     ),
     (
+        "basic.list.row_3",
+        &["list.item_label(DISABLED).color"],
+        "gpui: list.item_label(DISABLED).color, the disabled row's label, never selected, in a List that is not disabled (widgets::ListRow::disabled; kde-more.md K275 (1)); without the widgets feature not read: gpui-component's disabled ListItem draws the row (demo::ListRow::disabled)",
+    ),
+    (
+        "basic.list.row_3",
+        &["list.highlight(HOVER|DISABLED).fill"],
+        "gpui: list.highlight(HOVER|DISABLED).fill, the disabled row's fill under the pointer, inset by the highlight's margin (widgets::ListRow::disabled; kde-more.md K275 (1)); without the widgets feature not read: gpui-component's disabled ListItem draws the row (demo::ListRow::disabled)",
+    ),
+    (
+        "basic.list.row_3",
+        &["list.highlight(HOVER|DISABLED).stroke.color"],
+        "gpui: list.highlight(HOVER|DISABLED).stroke.color, the disabled row's outline under the pointer (widgets::ListRow::disabled; kde-more.md K275 (1)); without the widgets feature not read: gpui-component's disabled ListItem draws the row (demo::ListRow::disabled)",
+    ),
+    (
+        "basic.list.row_3",
+        &["list.item_label(HOVER|DISABLED).color"],
+        "gpui: list.item_label(HOVER|DISABLED).color, the disabled row's label under the pointer (widgets::ListRow::disabled; kde-more.md K275 (1)); without the widgets feature not read: gpui-component's disabled ListItem draws the row (demo::ListRow::disabled)",
+    ),
+    (
         "basic.list.row_",
         &["list.container(NONE).corners"],
         "gpui: list.container(NONE).corners, the first row's fill takes the frame's inner radius, this less list.container(NONE).stroke.width, on its top corners and the last row's on its bottom corners (demo::ListRow)",

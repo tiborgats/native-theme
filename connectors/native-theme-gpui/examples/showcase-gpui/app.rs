@@ -834,10 +834,12 @@ const BASIC_NUMBER_STEP: i32 = 1;
 const BASIC_TEXTAREA_ROWS: usize = 3;
 const BASIC_TEXTAREA_TEXT: &str = "Line one\nLine two\nLine three";
 
-/// The Basic page's List: its rows, `Item 1` to `Item 8`, and the one
-/// selected, `Item 2`.
+/// The Basic page's List: its rows, `Item 1` to `Item 8`, the one
+/// selected, `Item 2`, and the one disabled, `Item 3` (`basic.list.row_3`
+/// in docs/showcase-elements.toml, kde-more.md K275 (1)).
 const BASIC_LIST_ROWS: usize = 8;
 const BASIC_LIST_SELECTED: usize = 1;
+const BASIC_LIST_DISABLED: usize = 2;
 
 /// `list` with its own focus handed to its delegate, whose rows are drawn as
 /// a view's without the focus while the list has none.
@@ -2059,6 +2061,7 @@ impl Showcase {
                 focus: None,
                 #[cfg(feature = "widgets")]
                 current: Default::default(),
+                disabled: None,
             };
             let list = ListState::new(delegate, window, cx);
             #[cfg(feature = "widgets")]
@@ -2077,6 +2080,7 @@ impl Showcase {
                 focus: None,
                 #[cfg(feature = "widgets")]
                 current: Default::default(),
+                disabled: Some(BASIC_LIST_DISABLED),
             };
             let mut state = ListState::new(delegate, window, cx);
             state.set_selected_index(

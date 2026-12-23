@@ -29,33 +29,45 @@ thread_local! {
     /// The radius of the outer top corners of the header being rendered,
     /// in a bordered [`super::TablePlace`] ([`with_header_corner`]).
     static HEADER_CORNER: Cell<Option<Pixels>> = const { Cell::new(None) };
-    /// Whether the cell being rendered is its focused view's current one
+    /// What its [`super::TableMirror`] tells of the cell being rendered
     /// ([`with_current_cell`]).
-    static CURRENT_CELL: Cell<bool> = const { Cell::new(false) };
-    /// What a press on the cell being rendered tells its table
-    /// ([`with_current_cell`]).
-    static CELL_PRESS: RefCell<Option<CellPress>> = const { RefCell::new(None) };
+    static CURRENT_CELL: RefCell<CurrentCell> = RefCell::new(CurrentCell::default());
+    /// Whether the row being rendered is disabled ([`with_disabled_row`]).
+    static DISABLED_ROW: Cell<bool> = const { Cell::new(false) };
 }
 
 /// What a press on a table's cell tells its [`super::TableMirror`], before
 /// component's own press: the cell then takes the press where it stops it.
 pub(super) type CellPress = Rc<dyn Fn(&MouseDownEvent, &mut Window, &mut App)>;
 
-/// `render`, the rendering of a table's cell, which is its focused view's
-/// current one where `current`, and whose press `press` tells its table
-/// ([`super::TableMirror`]): the [`TableCell`] made in it then rings itself
-/// and tells its press.
-pub(super) fn with_current_cell<T>(
-    current: bool,
-    press: Option<CellPress>,
-    render: impl FnOnce() -> T,
-) -> T {
-    let outer = CURRENT_CELL.replace(current);
-    let outer_press = CELL_PRESS.replace(press);
-    let cell = render();
+/// What a [`super::TableMirror`] tells of the cell it renders.
+#[derive(Clone, Default)]
+pub(super) struct CurrentCell {
+    /// Whether it is its focused view's current one, unselected.
+    pub(super) current: bool,
+    /// Whether its row is disabled ([`super::TableSource::row_disabled`]).
+    pub(super) disabled: bool,
+    /// What a press on it tells its table.
+    pub(super) press: Option<CellPress>,
+}
+
+/// `render`, the rendering of a table's cell, of which `cell` tells: the
+/// [`TableCell`] made in it then rings itself, draws its disabled row's
+/// look and tells its press.
+pub(super) fn with_current_cell<T>(cell: CurrentCell, render: impl FnOnce() -> T) -> T {
+    let outer = CURRENT_CELL.replace(cell);
+    let rendered = render();
     CURRENT_CELL.set(outer);
-    CELL_PRESS.set(outer_press);
-    cell
+    rendered
+}
+
+/// `render`, the rendering of a table's row, disabled where `disabled`: the
+/// row [`TableParts::row`] makes in it is then drawn as a disabled row.
+pub(super) fn with_disabled_row<T>(disabled: bool, render: impl FnOnce() -> T) -> T {
+    let outer = DISABLED_ROW.replace(disabled);
+    let rendered = render();
+    DISABLED_ROW.set(outer);
+    rendered
 }
 
 /// `render`, the rendering of a table's header, with its outer top corners
@@ -135,6 +147,25 @@ pub(super) struct DisabledRows {
     hover_fill: Option<Hsla>,
 }
 
+/// What a disabled row of an enabled view draws (kde-more.md K275 (1)):
+/// its ground, the view's, over component's hover and selected fills;
+/// under the pointer the hovered cell alone filled and outlined, as an
+/// enabled view's cell hover (K217); its text. Each where stated.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct OffRows {
+    /// `list.row(DISABLED)`'s fill, else `list.container`'s.
+    ground: Option<Hsla>,
+    /// An alternate row's: `list.row(DISABLED)`'s alternate fill.
+    alternate: Option<Hsla>,
+    /// `list.item_label(DISABLED)`'s colour.
+    text: Option<Hsla>,
+    /// In a view with and without the focus: `list.item_label` with
+    /// `DISABLED` and `HOVER`, `list.highlight`'s fill and line there.
+    hover_text: [Option<Hsla>; 2],
+    hover_fill: [Option<Hsla>; 2],
+    hover_edge: [Option<(Hsla, Pixels)>; 2],
+}
+
 /// A header section's title: `list.header_label`'s colour and weight,
 /// each where the theme states it.
 #[derive(Clone, Copy, Default)]
@@ -162,6 +193,8 @@ pub(super) struct TableLook {
     view: WidgetState,
     /// A disabled view's rows.
     pub(super) disabled: Option<DisabledRows>,
+    /// An enabled view's disabled rows.
+    off: OffRows,
     /// The header beyond its last section: `list.header_rest`, with
     /// `list.header`'s fill or line where it states none.
     rest: PartStyle,
@@ -233,6 +266,22 @@ impl TableLook {
             })
         };
         let unfocused = WidgetState::UNFOCUSED_VIEW;
+        let off_state = WidgetState::DISABLED;
+        let off_hover = [
+            off_state | WidgetState::HOVER,
+            off_state | WidgetState::HOVER | unfocused,
+        ];
+        let [hover_fill_focused, hover_fill_unfocused] =
+            [off_state, off_state | unfocused].map(hover_fill);
+        let off = OffRows {
+            ground: crate::fill_of(&l.row(table(off_state)), "list.row")?
+                .or(crate::fill_of(&l.container(view), "list.container")?),
+            alternate: crate::fill_of(&l.row(table(off_state).alternate(true)), "list.row")?,
+            text: crate::text_color_of(&l.item_label(table(off_state))),
+            hover_text: off_hover.map(|state| crate::text_color_of(&l.item_label(table(state)))),
+            hover_fill: [hover_fill_focused?, hover_fill_unfocused?],
+            hover_edge: off_hover.map(edge),
+        };
         let rows = disabled.then(|| {
             Ok::<_, crate::Unmapped>(DisabledRows {
                 ground: crate::fill_of(&l.container(view), "list.container")?,
@@ -261,6 +310,7 @@ impl TableLook {
         Ok(Self {
             view,
             disabled: rows.transpose()?,
+            off,
             rest,
             header,
             header_selected,
@@ -618,10 +668,33 @@ impl TableParts {
     /// In a disabled view the row draws its ground itself, an alternate
     /// one's where the table is striped, and its lower line in
     /// `list.grid_color_disabled`, else `list.grid_color`.
+    ///
+    /// A row a [`super::TableMirror`]'s source names disabled
+    /// ([`super::TableSource::row_disabled`]) in an enabled view is never
+    /// drawn selected: it draws `list.row` with `DISABLED` over component's
+    /// fills, `list.container`'s where the row states none, an alternate
+    /// one's where the table is striped, and its cells
+    /// ([`TableParts::cell`]) draw its text and, under the pointer, its
+    /// hover (kde-more.md K275 (1)).
     pub fn row(&self, row_ix: usize, row: Stateful<Div>, selected: bool) -> Stateful<Div> {
         let Some(look) = self.look() else {
             return row;
         };
+        if DISABLED_ROW.get() && look.disabled.is_none() {
+            let striped = self.striped.unwrap_or(look.stripes) && !row_ix.is_multiple_of(2);
+            let ground = look.off.alternate.filter(|_| striped).or(look.off.ground);
+            return row
+                .relative()
+                .when(look.grid == Some(false), |row| row.border_b_0())
+                .when_some(ground, |row, ground| {
+                    row.child(RowOver {
+                        ground: Some(ground),
+                        fill: None,
+                        hover_fill: None,
+                        edge: None,
+                    })
+                });
+        }
         let focus = usize::from(self.unfocused || self.disabled);
         let (fill, hover_fill, edge) = if selected {
             let at = look.selected.get(focus).copied().unwrap_or_default();
@@ -700,16 +773,25 @@ impl TableParts {
     /// cell ([`super::CurrentItem`]), where unselected and the view enabled,
     /// is ringed by `list.item_focus` with `FOCUSED` over the whole cell,
     /// inset by its margin, as KDE rings a focused table's current,
-    /// unselected cell (kde-more.md K267, K271).
+    /// unselected cell (kde-more.md K267, K271); with `DISABLED` too where
+    /// its row is disabled, which is never drawn selected (K275 (1), (5)).
+    /// A disabled row's cell in an enabled view is lettered
+    /// `list.item_label(DISABLED)`, and under the pointer filled and
+    /// outlined by `list.highlight` and lettered `list.item_label`, each at
+    /// `DISABLED` with `HOVER`, over its whole box, the hovered cell alone
+    /// (K275 (1)).
     pub fn cell(&self, content: impl IntoElement, selected: bool) -> TableCell {
+        let cell = CURRENT_CELL.with_borrow(Clone::clone);
+        let off = cell.disabled && !self.disabled;
         TableCell {
             look: self.look().cloned(),
             unfocused: self.unfocused || self.disabled,
             content: content.into_any_element(),
-            selected,
-            current: CURRENT_CELL.get() && !self.unfocused && !self.disabled,
+            selected: selected && !off,
+            off,
+            current: cell.current && !self.unfocused && !self.disabled,
             paddings: self.padding,
-            press: CELL_PRESS.with_borrow(Clone::clone),
+            press: cell.press,
         }
     }
 }
@@ -767,6 +849,8 @@ pub struct TableCell {
     unfocused: bool,
     content: AnyElement,
     selected: bool,
+    /// Whether its row is disabled in an enabled view.
+    off: bool,
     /// Whether it is its focused view's current cell.
     current: bool,
     paddings: Edges<Pixels>,
@@ -785,65 +869,119 @@ impl TableCell {
 }
 
 impl RenderOnce for TableCell {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let pad = self.paddings;
         let rtl = LayoutDirection::global(cx).is_rtl();
-        let cell = div()
-            .relative()
-            .size_full()
-            .when_some(self.press, |cell, press| {
-                cell.capture_any_mouse_down(move |event, window, cx| press(event, window, cx))
+        // Over component's whole cell, which the content's box reaches out
+        // to by its padding: a press anywhere in the cell is the cell's.
+        let whole = div()
+            .absolute()
+            .top(back(pad.top))
+            .right(back(pad.right))
+            .bottom(back(pad.bottom))
+            .left(back(pad.left))
+            .when_some(self.press, |whole, press| {
+                whole.capture_any_mouse_down(move |event, window, cx| press(event, window, cx))
             });
+        let cell = div().relative().size_full();
         let Some(look) = &self.look else {
-            return cell.child(self.content);
+            return cell.child(whole).child(self.content);
         };
-        let text = look
-            .selected
-            .get(usize::from(self.unfocused))
-            .and_then(|at| at.text)
-            .filter(|_| self.selected)
-            .or(look.disabled.and_then(|rows| rows.text));
+        let focus = usize::from(self.unfocused);
+        let text = if self.off {
+            look.off.text
+        } else {
+            look.selected
+                .get(focus)
+                .and_then(|at| at.text)
+                .filter(|_| self.selected)
+                .or(look.disabled.and_then(|rows| rows.text))
+        };
         let ring = if self.current && !self.selected {
             let line = (look.grid == Some(true)).then_some(rtl);
-            current_ring(pad, line, cx)
+            current_ring(pad, line, self.off, cx)
         } else {
             None
         };
-        cell.when_some(text, |cell, text| cell.text_color(text))
-            .child(self.content)
-            .children(ring)
-            .when(look.grid == Some(true), |cell| {
-                cell.child(
-                    div()
-                        .absolute()
-                        .top(back(pad.top))
-                        .bottom(back(pad.bottom))
-                        .map(|line| {
-                            if rtl {
-                                line.left(back(pad.left))
-                            } else {
-                                line.right(back(pad.right))
-                            }
-                        })
-                        .w(px(GRID_LINE))
-                        .bg(look.grid_colour),
-                )
-            })
+        let cell = if self.off {
+            let scale = window.scale_factor();
+            let hover_fill = look.off.hover_fill.get(focus).copied().flatten();
+            let hover_text = look.off.hover_text.get(focus).copied().flatten();
+            let edge = look.off.hover_edge.get(focus).copied().flatten();
+            let hover = div()
+                .absolute()
+                .inset_0()
+                .when_some(edge, |hover, (_, width)| {
+                    hover.border(width).border_color(gpui::transparent_black())
+                })
+                .hover(move |style| {
+                    let style = match hover_fill {
+                        Some(fill) => style.bg(fill),
+                        None => style,
+                    };
+                    match edge {
+                        Some((edge, width)) => {
+                            style.border_color(pixel_share(edge, f32::from(width), scale))
+                        }
+                        None => style,
+                    }
+                });
+            cell.child(
+                whole
+                    .pt(pad.top)
+                    .pr(pad.right)
+                    .pb(pad.bottom)
+                    .pl(pad.left)
+                    .when_some(text, |whole, text| whole.text_color(text))
+                    .when_some(hover_text, |whole, text| {
+                        whole.hover(move |style| style.text_color(text))
+                    })
+                    .child(hover)
+                    .child(self.content),
+            )
+        } else {
+            cell.when_some(text, |cell, text| cell.text_color(text))
+                .child(whole)
+                .child(self.content)
+        };
+        cell.children(ring).when(look.grid == Some(true), |cell| {
+            cell.child(
+                div()
+                    .absolute()
+                    .top(back(pad.top))
+                    .bottom(back(pad.bottom))
+                    .map(|line| {
+                        if rtl {
+                            line.left(back(pad.left))
+                        } else {
+                            line.right(back(pad.right))
+                        }
+                    })
+                    .w(px(GRID_LINE))
+                    .bg(look.grid_colour),
+            )
+        })
     }
 }
 
 /// The ring of a focused table's current, unselected cell: `list.item_focus`
 /// with `FOCUSED`, over the cell's box, inset by the ring's margin
 /// (kde-more.md K267: 2 inside the cell's left and right, 1 inside its top
-/// and bottom under kde-breeze). The box is component's whole cell, which
+/// and bottom under kde-breeze), with `DISABLED` too where `off`, the
+/// cell's row disabled (K275 (5)). The box is component's whole cell, which
 /// the content's box reaches out to by its padding `pad`, less the grid's
 /// line where `line` says the cell draws one, at its left where it is
 /// `Some(true)` (right to left) and at its right where `Some(false)`: a
 /// mirror of the left-to-right cell, with no offset of its own. `None`
 /// where the theme states neither a fill nor a line for it, or one a
 /// [`PartFrame`] cannot draw, the cell then drawn without it.
-fn current_ring(pad: Edges<Pixels>, line: Option<bool>, cx: &App) -> Option<AnyElement> {
-    let part = ThemeSource::of(cx)?.look(|r| Ok(r.list.item_focus(table(WidgetState::FOCUSED))))?;
+fn current_ring(pad: Edges<Pixels>, line: Option<bool>, off: bool, cx: &App) -> Option<AnyElement> {
+    let state = if off {
+        WidgetState::FOCUSED | WidgetState::DISABLED
+    } else {
+        WidgetState::FOCUSED
+    };
+    let part = ThemeSource::of(cx)?.look(|r| Ok(r.list.item_focus(table(state))))?;
     if !part
         .stated
         .intersects(PartStated::FILL | PartStated::STROKE)

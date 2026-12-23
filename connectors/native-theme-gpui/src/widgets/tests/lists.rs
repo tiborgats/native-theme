@@ -572,31 +572,88 @@ fn right_to_left_a_rows_content_runs_from_the_right(cx: &mut TestAppContext) {
 /// width, where its frame's place is not known, keeps its own look, its
 /// icon drawn by the connector: the frame alone is left out.
 #[gpui::test]
-fn a_current_row_padded_by_a_fraction_keeps_its_look(cx: &mut TestAppContext) {
+fn a_current_row_padded_by_a_fraction_keeps_its_look(base: &mut TestAppContext) {
     use native_theme::icons::IconData;
-    let cx = window_with(
-        cx,
-        Some((Preset::KdeBreeze, ThemeContext::light())),
-        Box::new(|_, _| {
-            let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#d42235"/></svg>"##;
-            div()
-                .w(px(200.))
-                .child(
-                    ListRow::new("one")
-                        .current(true)
-                        .view_focused(true)
-                        .icon(IconData::Svg(svg.as_bytes().to_vec().into()))
-                        .pl(gpui::relative(0.1))
-                        .child("One"),
-                )
-                .into_any_element()
-        }),
-    );
-    redraw(cx);
-    assert!(
-        cx.debug_bounds("native-list-row-icon").is_some(),
-        "the row is component's"
-    );
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let focus = r
+        .list
+        .item_focus(native_theme::ListQuery::new(WidgetState::FOCUSED));
+    let line = crate::state_stroke_color_of(&focus).expect("kde-breeze states the frame's line");
+    for fraction in [false, true] {
+        let mut app = base.clone();
+        let cx = window_with(
+            &mut app,
+            Some((Preset::KdeBreeze, ThemeContext::light())),
+            Box::new(move |_, _| {
+                let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#d42235"/></svg>"##;
+                let row = ListRow::new("one")
+                    .current(true)
+                    .view_focused(true)
+                    .icon(IconData::Svg(svg.as_bytes().to_vec().into()));
+                let row = if fraction {
+                    row.pl(gpui::relative(0.1))
+                } else {
+                    row
+                };
+                div().w(px(200.)).child(row.child("One")).into_any_element()
+            }),
+        );
+        redraw(cx);
+        assert!(
+            cx.debug_bounds("native-list-row-icon").is_some(),
+            "fraction {fraction}: the connector draws the row and its icon"
+        );
+        let window = Bounds::new(gpui::point(px(0.), px(0.)), gpui::size(px(400.), px(400.)));
+        let framed = super::button::quads_within(cx, window)
+            .iter()
+            .any(|q| super::button::same(q.border_color, line));
+        assert_eq!(framed, !fraction, "fraction {fraction}: the frame drawn");
+    }
+}
+
+/// K275 (5), the ruling's F4 and F5: a disabled current row of a focused
+/// view, never selected, is framed by `list.item_focus` with `FOCUSED` and
+/// `DISABLED`, #222528 in dark and #fafcfe in light; a disabled view's
+/// current row is not framed.
+#[gpui::test]
+fn a_disabled_current_row_is_framed(base: &mut TestAppContext) {
+    for (context, colour) in [
+        (ThemeContext::dark(), 0x0022_2528),
+        (ThemeContext::light(), 0x00fa_fcfe),
+    ] {
+        for view_disabled in [false, true] {
+            let mut app = base.clone();
+            let cx = window_with(
+                &mut app,
+                Some((Preset::KdeBreeze, context.clone())),
+                Box::new(move |_, _| {
+                    div()
+                        .w(px(200.))
+                        .child(
+                            ListRow::new("one")
+                                .current(true)
+                                .view_focused(true)
+                                .selected(true)
+                                .disabled(!view_disabled)
+                                .view_disabled(view_disabled)
+                                .child("One"),
+                        )
+                        .into_any_element()
+                }),
+            );
+            redraw(cx);
+            let want: Hsla = gpui::rgb(colour).into();
+            let window = Bounds::new(gpui::point(px(0.), px(0.)), gpui::size(px(400.), px(400.)));
+            let quads = super::button::quads_within(cx, window);
+            let framed = quads
+                .iter()
+                .any(|q| super::button::same(q.border_color, want));
+            assert_eq!(
+                framed, !view_disabled,
+                "{colour:06x}, view disabled {view_disabled}: {quads:?}"
+            );
+        }
+    }
 }
 
 /// Without an installed theme a row is component's `ListItem`.

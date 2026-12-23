@@ -191,7 +191,9 @@ pub(super) fn margin_of(part: &PartStyle) -> [f32; 4] {
 ///   (kde-more.md K267), and where the row's or the caller's leading padding
 ///   is a fraction of the row's width the frame is left out. The row does
 ///   not know how the view took the focus, so it asks without
-///   `FOCUS_VISIBLE`.
+///   `FOCUS_VISIBLE`. A disabled current row, never selected, takes it
+///   with `DISABLED` too (kde-more.md K275 (5)); a disabled view's rows
+///   take none.
 ///
 /// In a view without the focus ([`ListRow::view_focused`]) the row is drawn
 /// at its state with `UNFOCUSED_VIEW`, as Qt draws a view's rows from the
@@ -470,7 +472,7 @@ impl RenderOnce for ListRow {
                 };
                 self.current
                     && !self.unfocused
-                    && !off
+                    && !self.view_disabled
                     && (drawn(&parts.rest) || drawn(&parts.hovered) || drawn(&parts.pressed))
             });
         // In a row with an icon the box begins the row's leading padding

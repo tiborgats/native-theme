@@ -12,7 +12,7 @@ use gpui::{
 };
 use gpui_base::{LayoutDirection, LogicalStyledExt as _};
 use gpui_component::{ActiveTheme as _, Collapsible, Side, StyledExt as _};
-use native_theme::{IconStated, PartStyle, ResolvedTheme, Stroke, WidgetState};
+use native_theme::{IconStated, PartStated, PartStyle, ResolvedTheme, Stroke, WidgetState};
 
 use super::button::bands_inside;
 use super::frame::{FramePointer, padding_inside, pointer_area};
@@ -128,6 +128,15 @@ struct Section {
 /// as a drop-down's list marks its current row; a click takes the mark away
 /// until the next key that moves it. It goes back to the chosen item when
 /// the application chooses another or changes how many there are.
+///
+/// While the sidebar has the focus its current item takes
+/// `sidebar.item_focus` at the item's state with `FOCUSED`, `FOCUS_VISIBLE`
+/// too where the keys gave the focus, at rest, under the pointer and pressed
+/// as the item is asked, over the item's fill: its fill and line in the
+/// item's box inset by its margin, with its corners; in an item with an
+/// icon the box begins the item's leading margin and padding before the
+/// text, the icon outside it, as a list's current row
+/// ([`super::ListRow::current`]; kde-more.md K278).
 ///
 /// gpui-component's `Sidebar` fixes its rows' sizes itself;
 /// `geometry::sidebar` gives it the theme's width. It stands in without a
@@ -503,6 +512,8 @@ impl RenderOnce for Sidebar {
             focused,
             disabled,
             marked: shown.then_some(current),
+            current: (focused && count > 0).then_some(current),
+            by_key,
         };
         let mut ix = 0;
         let mut groups = Vec::new();
@@ -645,6 +656,11 @@ struct RowContext<'a> {
     disabled: bool,
     /// The item a key is at, while that is shown.
     marked: Option<usize>,
+    /// The current item, the one the keys act on, while the sidebar has the
+    /// focus.
+    current: Option<usize>,
+    /// Whether the keys gave the sidebar the focus.
+    by_key: bool,
 }
 
 impl RowContext<'_> {
@@ -691,6 +707,7 @@ impl RowContext<'_> {
         }
         let [top, mut right, bottom, mut left] = room;
         let rtl = LayoutDirection::global(cx).is_rtl();
+        let leading = if rtl { right } else { left };
         let icon = item.icon.map(|icon| {
             if let Some(inset) = self.look.inset {
                 let [_, band_right, _, band_left] =
@@ -739,6 +756,55 @@ impl RowContext<'_> {
                 None => frame,
             }
         });
+        // In an item with an icon the box begins the item's leading margin
+        // and padding before the text, the icon outside it; without one it
+        // is the item's whole box.
+        let lead = match &icon {
+            Some((size, _)) => {
+                let start = if rtl { right } else { left };
+                start + f32::from(*size) + f32::from(self.look.icon_gap) - leading
+            }
+            None => 0.0,
+        };
+        let current = self
+            .current
+            .filter(|current| *current == ix)
+            .and_then(|_| {
+                let mut asked = state | WidgetState::FOCUSED;
+                if self.by_key {
+                    asked |= WidgetState::FOCUS_VISIBLE;
+                }
+                theme?.look(|r| Ok(FrameParts::pointed(asked, |s| r.sidebar.item_focus(s))))
+            })
+            .filter(|parts| {
+                [&parts.rest, &parts.hovered, &parts.pressed]
+                    .iter()
+                    .any(|part| {
+                        part.stated
+                            .intersects(PartStated::FILL | PartStated::STROKE)
+                    })
+            })
+            .and_then(|parts| {
+                let frame =
+                    PartFrame::answering((id.clone(), "current"), &parts, "sidebar.item_focus")
+                        .ok()?;
+                let [top, right, bottom, left] = margin_of(&parts.rest);
+                let (left, right) = if rtl {
+                    (left, right + lead)
+                } else {
+                    (left + lead, right)
+                };
+                let [top, right, bottom, left] = [top, right, bottom, left].map(px);
+                Some(
+                    frame
+                        .sharing(&pointer)
+                        .absolute()
+                        .top(top)
+                        .right(right)
+                        .bottom(bottom)
+                        .left(left),
+                )
+            });
         let places = self.places.clone();
         let place = canvas(
             move |bounds, _, _| {
@@ -790,6 +856,7 @@ impl RowContext<'_> {
             .child(place)
             .child(pointer_area(&pointer))
             .children(frame)
+            .children(current)
             .children(icon.map(|(size, icon)| {
                 div()
                     .flex()
