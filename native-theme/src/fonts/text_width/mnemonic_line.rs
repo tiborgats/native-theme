@@ -8,6 +8,7 @@ use std::ops::Range;
 use ttf_parser::{Face, Tag};
 
 use super::{PIXEL, Scale, ceil_pixel, mul_fix, pixel_size, round_pixel, tags_rise};
+use crate::fonts::qt_line_pair::{LinePair, outline_pair};
 
 /// Where a mnemonic's line is drawn, which decides whether KDE's Qt antialiases it (K639, K671).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -75,22 +76,39 @@ impl QtMnemonicLine {
     }
 
     /// This line cut at its label's rect, whose left and right edges `start` and `end` are in
-    /// device pixels (the scale times the logical edges), as KDE's Qt cuts it where the label is
-    /// drawn wider than its rect (K670): a label whose marked character kerns with a neighbour
-    /// is drawn in pieces wider than the unsplit text it is laid out by (K637, K638). Where the
-    /// label fits its rect the line is not cut, and this is not to be called: Noto Sans `&File`
-    /// at a scale of 1.25 keeps its line's first column, 137, where a title edge at 137.5 lies.
+    /// device pixels (the scale times the logical edges), as KDE's Qt cuts it where the label's
+    /// marked character kerns with a neighbour: the pieces the label is drawn in
+    /// ([`crate::fonts::qt_mnemonic_pieces`]) have advances that sum to more than the unsplit
+    /// text's (K637, K638), whether or not they still fit the rect (K670: Liberation Sans
+    /// `&View`'s title at a scale of 1.25, pieces 28.125 wide in a content rect of 29, its band
+    /// from 242.5 cut to 243). Where the pieces sum to the unsplit advance the line is not cut,
+    /// and this is not to be called: Noto Sans `&File` at a scale of 1.25 keeps its line's first
+    /// column, 137, where a title edge at 137.5 lies. That the kerning, not the label's overflow,
+    /// is what makes Qt cut is the reading of QU's lines (every cut line's glyphs moved, no
+    /// uncut one's did), and a mark whose pieces sum to less was not measured (K674).
     ///
     /// A title's band (antialiased) starts no further left than `start` rounded to a whole
-    /// pixel, halves up, painted whole from there (DejaVu Sans `&File`'s title edge at 137.5:
-    /// from 138); a left-aligned label's band (not antialiased) ends no further right than
-    /// `end` (a check box's or a menu entry's label rect ends at its start plus the label's
-    /// laid-out width rounded up to a whole logical pixel: DejaVu Sans `T&o`, 13.6875 wide from
-    /// 24, ends at 38). `None` where the cut is of a kind that was not measured: the right end
-    /// of an antialiased band, the left end of a band that is not (a centred push button whose
-    /// label kerns at the mark), or where nothing of the band is left.
+    /// pixel, painted whole from there: halves up (DejaVu Sans `&File`'s title edge at 137.5:
+    /// from 138; 222.5 and 247.5 likewise), the only fractions measured but for one edge at a
+    /// quarter, 476.25, kept at 476, so rounding to the nearest is pinned only at halves. A
+    /// left-aligned label's band (not antialiased) ends no further right than `end` (a check
+    /// box's or a menu entry's label rect ends at its start plus the label's laid-out width
+    /// rounded up to a whole logical pixel: DejaVu Sans `T&o`, 13.6875 wide from 24, ends at
+    /// 38). An infinite edge is no edge: `start` of minus infinity, `end` of plus infinity.
+    ///
+    /// Where nothing of the band is left the band comes back of no width, no line drawn. `None`
+    /// where the cut is of a kind that was not measured, the right end of an antialiased band and
+    /// the left end of a band that is not (a centred push button whose label kerns at the mark),
+    /// and where an edge is not a number, or `start` is plus infinity or `end` minus infinity.
     #[must_use]
     pub fn cut_to_label(self, start: f32, end: f32) -> Option<Self> {
+        let no_edge = start.is_nan()
+            || end.is_nan()
+            || (start.is_infinite() && start > 0.0)
+            || (end.is_infinite() && end < 0.0);
+        if no_edge {
+            return None;
+        }
         let mut cut = self;
         if self.antialiased {
             if end < self.right {
@@ -104,7 +122,8 @@ impl QtMnemonicLine {
             }
             cut.right = cut.right.min(end);
         }
-        (cut.left < cut.right).then_some(cut)
+        cut.right = cut.right.max(cut.left);
+        Some(cut)
     }
 }
 
@@ -142,29 +161,27 @@ impl Underline {
     fn of(face: &Face<'_>) -> Option<Self> {
         let metrics = face.underline_metrics()?;
         let thickness = i64::from(metrics.thickness);
-        if thickness <= 0 || thickness.checked_rem_euclid(2)? != 0 {
+        if thickness <= 0 {
             return None;
         }
         Some(Self {
             units_per_em: i64::from(face.units_per_em()),
             position: i64::from(metrics.position),
             thickness,
-            descent: qt_descent(face)?,
+            descent: i64::from(qt_pair(face)?.descent),
         })
     }
 }
 
-/// The descent Qt takes from a face's tables to lay a line, in font units, positive below the
-/// baseline: the KDE reader's pick (`reader::kde::qt_line_metrics`, kde-more.md K175) for a face
-/// without embedded bitmaps: OS/2's pair where the table has 78 bytes, its typo ascender and
-/// descender where `fsSelection` has `USE_TYPO_METRICS` (bit 7), else its win ascent and
-/// descent, else `hhea`'s ascender and descender where the table has 10 bytes, each pair taken
-/// only where it is not 0 and 0. `None` for a face with embedded bitmaps (an `EBLC`, `CBLC` or
-/// `bdat` table that is not empty: Qt keeps FreeType's metrics there, which no underline was
-/// measured with) and where the pair taken sums to 0 or less or none is.
-fn qt_descent(face: &Face<'_>) -> Option<i64> {
-    /// `fsSelection`'s `USE_TYPO_METRICS` bit.
-    const USE_TYPO_METRICS: u16 = 0x80;
+/// The ascent and descent Qt takes from a face's tables to lay a line, in font units: the KDE
+/// reader's pick (kde-more.md K175) for a face without embedded bitmaps: OS/2's pair where the
+/// table has 78 bytes, its typo ascender and descender where `fsSelection` has
+/// `USE_TYPO_METRICS` (bit 7), else its win ascent and descent, else `hhea`'s ascender and
+/// descender where the table has 10 bytes, each pair taken only where it is not 0 and 0. `None`
+/// for a face with embedded bitmaps (an `EBLC`, `CBLC` or `bdat` table that is not empty: Qt
+/// keeps FreeType's metrics there, with which no line was measured) and where the pair taken
+/// sums to 0 or less or none is.
+fn qt_pair(face: &Face<'_>) -> Option<LinePair> {
     let raw = face.raw_face();
     let table = |tag: &[u8; 4]| raw.table(Tag::from_bytes(tag));
     if [b"EBLC", b"CBLC", b"bdat"]
@@ -173,46 +190,77 @@ fn qt_descent(face: &Face<'_>) -> Option<i64> {
     {
         return None;
     }
-    let pair =
-        |ascent: i64, descent: i64| (ascent != 0 || descent != 0).then_some((ascent, descent));
-    let from_os2 = table(b"OS/2")
-        .filter(|os2| os2.len() >= 78)
-        .and_then(|os2| {
-            if be_u16(os2, 62)? & USE_TYPO_METRICS != 0 {
-                pair(be_i16(os2, 68)?, be_i16(os2, 70)?.checked_neg()?)
-            } else {
-                pair(i64::from(be_u16(os2, 74)?), i64::from(be_u16(os2, 76)?))
-            }
-        });
-    let from_hhea = table(b"hhea")
-        .filter(|hhea| hhea.len() >= 10)
-        .and_then(|hhea| pair(be_i16(hhea, 4)?, be_i16(hhea, 6)?.checked_neg()?));
-    let (ascent, descent) = from_os2.or(from_hhea)?;
-    (ascent.checked_add(descent)? > 0).then_some(descent)
+    outline_pair(table(b"hhea"), table(b"OS/2"))
 }
 
-/// The big-endian `u16` at `at` in `table`.
-fn be_u16(table: &[u8], at: usize) -> Option<u16> {
-    let bytes = table.get(at..at.checked_add(2)?)?;
-    Some(u16::from_be_bytes(bytes.try_into().ok()?))
+/// `units` font units at the whole pixel size `px` of a face of `units_per_em`, in 1/64 px, cut
+/// toward zero as Qt cuts a face's ascent and descent (K173); `None` where there are no units
+/// per em or the figure leaves `i64`.
+fn cut_units(units: i64, px: i64, units_per_em: i64) -> Option<i64> {
+    if units_per_em <= 0 {
+        return None;
+    }
+    let fixed = (units as f64 * px as f64 / units_per_em as f64 * PIXEL as f64).trunc();
+    // i64's range as f64: its ends are powers of two and exact
+    (!fixed.is_nan() && fixed.abs() < 2.0_f64.powi(63)).then_some(fixed as i64)
 }
 
-/// The big-endian `i16` at `at` in `table`, widened.
-fn be_i16(table: &[u8], at: usize) -> Option<i64> {
-    be_u16(table, at).map(|value| i64::from(i16::from_be_bytes(value.to_be_bytes())))
+/// Qt's ascent of a face at a size (`QFontMetricsF::ascent`), in logical pixels: how far below
+/// the top of the line box Qt lays a text in the face draws its baseline, unrounded (kde-more.md
+/// K672, probe QU: every one of 9856 images of seven faces at 44 sizes, drawn from tops of 0,
+/// 0.25, 0.5 and 0.75 logical pixels at scales 1, 1.25, 1.5 and 2, has its baseline at the top
+/// plus this ascent, the same at every scale). A connector that lays a label's line box at a
+/// top `y` takes `y` plus this as the label's unrounded baseline, the one
+/// [`qt_mnemonic_line`] takes, whatever device row it then draws the glyphs on (K673).
+///
+/// The ascent is the face's, from its tables as the KDE reader takes a face's line metrics
+/// (K175: OS/2's typo or win pair, by its `USE_TYPO_METRICS` bit, else `hhea`'s), scaled to the
+/// size and cut to 1/64 px toward zero (K173; QU's seven faces each one whole number of units so
+/// cut at all their sizes). It is the one Qt takes at KDE's default hinting, light: with hinting
+/// medium or full at a scale of 1 Qt rounds a face's line metrics to whole pixels (K175), and the
+/// baseline was not measured so.
+/// A face with variation axes is read at its default instance; the caller answers for drawing
+/// it there ([`crate::fonts::TextWidthFace::at_default_instance`]).
+///
+/// `face` and `index` are the face's file and its index in it, `size_px` the size as
+/// [`crate::fonts::qt_bounding_width`] takes it. `None` where the face does not parse or its
+/// table directory's tags do not rise strictly, has embedded bitmaps, no ascent and descent
+/// pair or one that sums to 0 or less, or 0 units per em; where the size is refused as
+/// [`crate::fonts::qt_bounding_width`] refuses it.
+#[must_use]
+pub fn qt_line_ascent(face: &[u8], index: u32, size_px: f32) -> Option<f32> {
+    let face = Face::parse(face, index).ok()?;
+    if !tags_rise(&face) {
+        return None;
+    }
+    let px = pixel_size(size_px)?;
+    let ascent = cut_units(
+        i64::from(qt_pair(&face)?.ascent),
+        px,
+        i64::from(face.units_per_em()),
+    )?;
+    Some((ascent as f64 / PIXEL as f64) as f32)
 }
 
 /// Where KDE's Qt draws the mnemonic's line under a marked character, and how thick
 /// (kde-more.md K667 to K673, probe QU: Qt 6.12.1, Breeze; every one of 9856 images of seven
-/// faces at 44 sizes, four sub-pixel tops, antialiased and not, at scales 1, 1.25, 1.5 and 2,
-/// and 160 of 160 lines under menu bar titles, menu entries, push buttons and check boxes, the
-/// 9 of them a kerned label cuts with [`QtMnemonicLine::cut_to_label`]).
+/// faces at 44 sizes, four sub-pixel tops, antialiased and not, at scales 1, 1.25, 1.5 and 2;
+/// 160 of 160 lines under menu bar titles, menu entries, push buttons and check boxes, the 9 of
+/// them a kerned label moves cut with [`QtMnemonicLine::cut_to_label`]; and 144 of 144 lines
+/// under titles, check boxes and entries whose marked letter kerns, and their twins).
 ///
-/// `face` and `index` are the face the label is drawn in, `size_px` its size as
-/// [`crate::fonts::qt_bounding_width`] takes it, `scale` the device-pixel ratio, `host` what
-/// the label belongs to; `baseline` is the label's baseline, unrounded, and `piece` the pen's
-/// start and end of the piece holding the marked character ([`crate::fonts::qt_mnemonic_pieces`],
-/// its advance [`crate::fonts::qt_advance`]), in logical pixels from the window's top left corner.
+/// `face` and `index` are the face the marked piece is shaped in, which is the label's own
+/// face, or the face Qt falls back to for its script (K640: Hebrew and Arabic labels in Noto
+/// Sans draw their marked letter, and its line, in DejaVu Sans, a row higher), `size_px` the
+/// size as [`crate::fonts::qt_bounding_width`] takes it, `scale` the device-pixel ratio, `host`
+/// what the label belongs to; `baseline` is the label's baseline, unrounded
+/// ([`qt_line_ascent`] gives it from the line box's top), and `piece` the left and right edges
+/// of the piece holding the marked character, whatever its direction
+/// ([`crate::fonts::qt_mnemonic_pieces`], its advance [`crate::fonts::qt_advance`]; K639: a
+/// right-to-left `ק` from 580.4062 to 589.625 is lined from 580 to 589), in logical pixels from
+/// the window's top left corner. A face with variation axes is read at its default instance;
+/// the caller answers for drawing it there
+/// ([`crate::fonts::TextWidthFace::at_default_instance`]).
 ///
 /// The rule, in logical pixels: the face's line is `lineWidth` thick, its `post` table's
 /// `underlineThickness` scaled to the size and rounded to 1/64 px as FreeType scales a length,
@@ -237,12 +285,15 @@ fn be_i16(table: &[u8], at: usize) -> Option<i64> {
 /// The descent is taken from the face's tables as the KDE reader takes a face's line metrics
 /// (K175): OS/2's typo or win pair, by its `USE_TYPO_METRICS` bit, else `hhea`'s. It is the one
 /// Qt takes at KDE's default hinting, light: with hinting medium or full at a scale of 1 Qt
-/// rounds the descent to a whole pixel, and the line was not measured so.
+/// rounds the descent to a whole pixel, and the line was not measured so. Under a fallback face
+/// (K640) the bound by the descent was not measured: the rows K640 recorded lie where the
+/// position puts them.
 ///
 /// `None` where the face does not parse or its table directory's tags do not rise strictly
 /// (as [`crate::fonts::TextWidthFace::new`]), has no `post` table, an underline thickness of 0
-/// or less, or an odd one (the half of it the position takes was not measured off a whole
-/// number), embedded bitmaps (an `EBLC`, `CBLC` or `bdat` table that is not empty: Qt keeps
+/// or less, or an odd one at a size where the half of it the position takes, a whole number of
+/// units down or up, changes the line's place (Qt's half of an odd thickness was not
+/// measured), embedded bitmaps (an `EBLC`, `CBLC` or `bdat` table that is not empty: Qt keeps
 /// FreeType's metrics there, with which no line was measured), no ascent and descent pair, or
 /// one that sums to 0 or less, or 0 units per em; where the size is refused as
 /// [`crate::fonts::qt_bounding_width`] refuses it,
@@ -296,7 +347,16 @@ fn line(
     } else {
         at.line_width
     };
-    let below = ceil_pixel(at.position)?.min(at.descent.checked_sub(thickness)?);
+    let place = |position: i64| Some(ceil_pixel(position)?.min(at.descent.checked_sub(thickness)?));
+    let below = place(at.position)?;
+    if underline.thickness.checked_rem_euclid(2)? != 0 {
+        // half an odd thickness taken up: Qt's half was not measured, so answered only where
+        // taken down or up it puts the line in one place
+        let half = underline.thickness.checked_div_euclid(2)?.checked_add(1)?;
+        if place(underline.at_half(px, half)?.position)? != below {
+            return None;
+        }
+    }
     let logical = |fixed: i64| fixed as f64 / PIXEL as f64;
     let scale = f64::from(scale);
     let device = |logical: f64| (scale * logical) as f32;
@@ -326,26 +386,23 @@ impl Underline {
     /// the thickness each scaled as FreeType scales a length (`FT_MulFix` by
     /// `FT_DivFix(px × 64, unitsPerEm)`), the position negated less half the scaled thickness,
     /// taken down; the line's width the scaled thickness, at least 1 px; the descent cut toward
-    /// zero (K173). `None` where a figure leaves `i64` or there are no units per em.
+    /// zero (K173). Half an odd thickness is taken down. `None` where a figure leaves `i64` or
+    /// there are no units per em.
     fn at(self, px: i64) -> Option<LineFigures> {
+        self.at_half(px, self.thickness.checked_div_euclid(2)?)
+    }
+
+    /// [`Underline::at`] with `half` font units taken off the position as half the thickness.
+    fn at_half(self, px: i64, half: i64) -> Option<LineFigures> {
         let y_scale = Scale::new(px, self.units_per_em)?.x_scale;
         let thickness = mul_fix(self.thickness, y_scale)?;
-        let position = mul_fix(
-            self.position.checked_sub(self.thickness.checked_div(2)?)?,
-            y_scale,
-        )?
-        .checked_neg()?
-        .checked_sub(thickness.checked_div_euclid(2)?)?;
-        let descent =
-            (self.descent as f64 * px as f64 / self.units_per_em as f64 * PIXEL as f64).trunc();
-        // i64's range as f64: its ends are powers of two and exact
-        if descent.is_nan() || descent.abs() >= 2.0_f64.powi(63) {
-            return None;
-        }
+        let position = mul_fix(self.position.checked_sub(half)?, y_scale)?
+            .checked_neg()?
+            .checked_sub(thickness.checked_div_euclid(2)?)?;
         Some(LineFigures {
             position,
             line_width: thickness.max(PIXEL),
-            descent: descent as i64,
+            descent: cut_units(self.descent, px, self.units_per_em)?,
         })
     }
 }
@@ -369,15 +426,17 @@ mod tests {
     /// A face's `head` and `post` figures as the fixture gives them.
     type Tables = (i64, i64, i64);
 
-    /// The fixture's faces, its figures by face and size, and its lines' fields.
+    /// The fixture's faces, its figures by face and size with Qt's ascent there (1/64 px), and its
+    /// lines' fields.
     type Fixture = (
         BTreeMap<&'static str, Tables>,
-        BTreeMap<(&'static str, i64), LineFigures>,
+        BTreeMap<(&'static str, i64), (LineFigures, i64)>,
         Vec<Vec<&'static str>>,
     );
 
-    /// A row a line was read in: its row and coverage (none where only the columns were read)
-    /// and its first and last column.
+    /// A row a line was read in: its row (none where only the columns were read) and coverage
+    /// (none where only the columns were read in a row the probe's rule picked) and its first
+    /// and last column.
     type ReadRow = (Option<i64>, Option<f64>, (i64, i64));
 
     /// The fixture's records.
@@ -396,11 +455,14 @@ mod tests {
                 "figures" => {
                     figures.insert(
                         (fields[1], number(fields[2])),
-                        LineFigures {
-                            position: number(fields[3]),
-                            line_width: number(fields[4]),
-                            descent: number(fields[5]),
-                        },
+                        (
+                            LineFigures {
+                                position: number(fields[3]),
+                                line_width: number(fields[4]),
+                                descent: number(fields[5]),
+                            },
+                            number(fields[6]),
+                        ),
                     );
                 }
                 "line" => lines.push(fields),
@@ -426,7 +488,7 @@ mod tests {
                 let fits: Vec<i64> = (0..=2 * units_per_em)
                     .filter(|descent| {
                         figures.iter().filter(|((name, _), _)| *name == face).all(
-                            |((_, px), qt)| {
+                            |((_, px), (qt, _))| {
                                 underline(*descent).at(*px).unwrap().descent == qt.descent
                             },
                         )
@@ -438,18 +500,58 @@ mod tests {
             .collect()
     }
 
-    /// QU's 245 face sizes (seven faces, 8 to 64 px): `underlinePos`, `lineWidth` and `descent`
-    /// as `QFontMetricsF` gave them follow from the face's `post` table and one whole number of
-    /// descent units (K672).
+    /// Each face's one whole number of ascent units whose cut gives the ascent Qt reported at
+    /// every size QU measured it at.
+    fn ascents() -> BTreeMap<&'static str, i64> {
+        let (faces, figures, _) = fixture();
+        faces
+            .into_iter()
+            .map(|(face, (units_per_em, _, _))| {
+                let fits: Vec<i64> = (0..=3 * units_per_em)
+                    .filter(|ascent| {
+                        figures.iter().filter(|((name, _), _)| *name == face).all(
+                            |((_, px), (_, qt))| cut_units(*ascent, *px, units_per_em) == Some(*qt),
+                        )
+                    })
+                    .collect();
+                assert_eq!(fits.len(), 1, "{face}: ascents {fits:?}");
+                (face, fits[0])
+            })
+            .collect()
+    }
+
+    /// QU's 245 face sizes (seven faces, 8 to 64 px): `underlinePos`, `lineWidth`, `descent`
+    /// and `ascent` as `QFontMetricsF` gave them follow from the face's `post` table and one
+    /// whole number of descent units and one of ascent units, each cut toward zero (K672).
     #[test]
     fn qu_s_figures_follow_the_tables() {
         let (_, figures, _) = fixture();
         let underlines = underlines();
         assert_eq!(underlines.len(), 7);
+        assert_eq!(ascents().len(), 7);
         assert_eq!(figures.len(), 245);
-        for ((face, px), qt) in figures {
+        for ((face, px), (qt, _)) in figures {
             assert_eq!(underlines[face].at(px), Some(qt), "{face} at {px} px");
         }
+    }
+
+    /// Every sweep image QU drew from a top of 0, 0.25, 0.5 or 0.75 logical pixels has its
+    /// baseline at the top plus the face's ascent at its size ([`qt_line_ascent`]'s rule), at
+    /// every scale.
+    #[test]
+    fn qu_s_baselines_lie_an_ascent_below_the_top() {
+        let (faces, _, lines) = fixture();
+        let ascents = ascents();
+        let mut sweep = 0;
+        for fields in lines.iter().filter(|fields| fields[1].starts_with("sweep")) {
+            let (face, px) = (fields[3], fields[4].parse::<i64>().unwrap());
+            let top: f64 = fields[1].rsplit(' ').next().unwrap().parse().unwrap();
+            let ascent = cut_units(ascents[face], px, faces[face].0).unwrap();
+            let baseline: i64 = fields[6].parse().unwrap();
+            assert_eq!(top * 64.0 + ascent as f64, baseline as f64, "{}", fields[1]);
+            sweep += 1;
+        }
+        assert_eq!(sweep, 9856);
     }
 
     /// The rows and columns of a line as the rule paints them: each row with its coverage, and
@@ -479,11 +581,13 @@ mod tests {
 
     /// Every line QU read follows the rule: 9856 sweep images (seven faces at 44 sizes, four
     /// sub-pixel tops, antialiased and not, at scales 1, 1.25, 1.5 and 2), 160 lines under menu
-    /// bar titles, menu entries, push buttons and check boxes (12 of the titles cut at a label
-    /// whose mark kerns, 9 of them where the cut moves the line), and 12 lines of the kern case
-    /// cut at their label (K667 to K671). Rows within 0.02 of the coverage; a row of coverage
-    /// 0.5 or more spans the rule's columns, a fainter one lies within them; the 752 images
-    /// whose first column lies on a half pixel under a line thicker than 1 pixel take either.
+    /// bar titles, menu entries, push buttons and check boxes (the 12 titles whose glyphs the
+    /// split moved cut at their label, 9 of them where the cut moves the line), and 144 lines of
+    /// the kern case under titles, check boxes and entries, those whose pieces sum to more than
+    /// the unsplit text cut at their label (K667 to K671). Rows within 0.02 of the coverage; a
+    /// row of coverage 0.5 or more spans the rule's columns, a fainter one lies within them; the
+    /// 752 images whose first column lies on a half pixel under a line thicker than 1 pixel take
+    /// either first column and the rule's last.
     #[test]
     fn qu_s_lines_are_the_rule_s() {
         let (_, _, lines) = fixture();
@@ -532,23 +636,35 @@ mod tests {
                 .split(',')
                 .map(|row| {
                     let parts: Vec<&str> = row.split(':').collect();
-                    let (first, last) = parts[parts.len() - 1].split_once("..").unwrap();
+                    assert!(
+                        parts.len() == 2 || parts.len() == 3,
+                        "{what}: the row {row}"
+                    );
+                    let (first, last) = parts[parts.len() - 1].split_once("..").unwrap_or(("", ""));
                     let span = (number(first), number(last));
-                    match parts.as_slice() {
-                        ["-", _] => (None, None, span),
-                        [row, coverage, _] => {
-                            (Some(number(row)), Some(coverage.parse().unwrap()), span)
-                        }
-                        _ => panic!("{what}: the row {row}"),
-                    }
+                    let read = parts[0] != "-";
+                    let coverage = parts.get(2).and_then(|_| parts[1].parse::<f64>().ok());
+                    assert!(
+                        coverage.is_some() || parts.len() == 2 || parts[1] == "-",
+                        "{what}: the row {row}"
+                    );
+                    (read.then(|| number(parts[0])), coverage, span)
                 })
                 .collect();
+            // the rows the probe's own rule picked, coverage 0.2 or more, where it read no
+            // coverage (the kern case); every row of more than 0.02 where it read them all
+            let picked = read
+                .iter()
+                .any(|(row, coverage, _)| row.is_some() && coverage.is_none());
+            let least = if picked { 0.2 } else { 0.02 };
             for (row, coverage, span) in &read {
-                if let (Some(row), Some(coverage)) = (row, coverage) {
+                if let Some(row) = row {
                     assert!(
-                        rows.contains_key(row),
+                        rows.get(row).is_some_and(|rule| !picked || *rule >= least),
                         "{what} at {scale}: row {row} drawn, not the rule's"
                     );
+                }
+                if let (Some(row), Some(coverage)) = (row, coverage) {
                     let rule = rows[row];
                     assert!(
                         (rule - coverage).abs() <= 0.02,
@@ -557,13 +673,16 @@ mod tests {
                 }
                 let Some(columns) = columns else {
                     let first = (f64::from(drawn.left) - 0.5).floor() as i64 + 1;
+                    let last = (f64::from(drawn.right) - 0.5).floor() as i64;
                     assert!(drawn.wide, "{what} at {scale}: a tie of a 1-pixel line");
                     assert!(span.0 == first || span.0 == first - 1, "{what} at {scale}");
+                    assert_eq!(span.1, last, "{what} at {scale}");
                     continue;
                 };
+                let coverage = coverage.or(row.map(|row| rows[&row]));
                 match (row, coverage) {
                     (Some(row), Some(coverage)) => {
-                        if *coverage >= 0.5 {
+                        if coverage >= 0.5 {
                             assert_eq!(*span, columns, "{what} at {scale}: row {row}");
                         } else {
                             assert!(
@@ -578,19 +697,21 @@ mod tests {
             if read.iter().all(|(row, _, _)| row.is_some()) {
                 for (row, coverage) in &rows {
                     assert!(
-                        *coverage <= 0.02 || read.iter().any(|(read, _, _)| *read == Some(*row)),
+                        *coverage < least || read.iter().any(|(read, _, _)| *read == Some(*row)),
                         "{what} at {scale}: row {row} not drawn"
                     );
                 }
             }
-            match what.split(' ').next() {
-                Some("sweep") => sweep += 1,
-                Some("widget") => widget += 1,
-                Some("kern") => kern += 1,
-                _ => panic!("the line {what}"),
-            }
+            let kind = what.split(' ').next();
+            assert!(
+                matches!(kind, Some("sweep" | "widget" | "kern")),
+                "the line {what}"
+            );
+            sweep += usize::from(kind == Some("sweep"));
+            widget += usize::from(kind == Some("widget"));
+            kern += usize::from(kind == Some("kern"));
         }
-        assert_eq!((sweep, widget, kern), (9856, 160, 12));
+        assert_eq!((sweep, widget, kern), (9856, 160, 144));
         assert_eq!(either, 752);
     }
 
@@ -662,25 +783,68 @@ mod tests {
         }
     }
 
-    /// K640: a label in DejaVu Sans lies a row higher than one in Noto Sans at the same
-    /// baseline: its underline position 0.2656 rounds up to 1 where Noto Sans' 1.2969 rounds up
-    /// to 2 (K667).
+    /// K640: a Hebrew or Arabic label in Noto Sans 10 pt, its marked letter shaped in DejaVu Sans,
+    /// has its line a row higher than a Latin one, DejaVu Sans' underline position 0.2656 rounding
+    /// up to 1 where Noto Sans' 1.2969 rounds up to 2 (K667), on K639's baselines: a title's
+    /// 20.0469 in the bar, an entry's 19.0469 in its rect (23.0469 in the menu, whose entries
+    /// start 4 down), a push button's 22.0469. The rows K640 recorded, at scales 1 and 2.
     #[test]
-    fn k640_dejavu_sans_line_lies_a_row_higher() {
-        let at = |underline| {
-            line(
-                underline,
-                13,
-                1.0,
-                MnemonicLineHost::MenuEntry,
-                20.0,
-                0.0..9.0,
-            )
-            .unwrap()
-            .aliased_rows()
+    fn k640_a_fallback_face_s_line_lies_a_row_higher() {
+        let fraction = 3.0 / 64.0;
+        let rows = |underline, scale, host, baseline: f32| {
+            let drawn = line(underline, 13, scale, host, baseline, 0.0..9.0).unwrap();
+            painted(drawn).0.into_keys().collect::<Vec<i64>>()
         };
-        assert_eq!(at(NOTO_SANS), Some(22..23));
-        assert_eq!(at(DEJAVU_SANS), Some(21..22));
+        for (host, baseline, latin, fallback) in [
+            (
+                MnemonicLineHost::MenuBarTitle,
+                20.0 + fraction,
+                [vec![22, 23], vec![44, 45, 46]],
+                [vec![21, 22], vec![42, 43, 44]],
+            ),
+            (
+                MnemonicLineHost::MenuEntry,
+                19.0 + fraction,
+                [vec![21], vec![42, 43]],
+                [vec![20], vec![40, 41]],
+            ),
+            (
+                MnemonicLineHost::Control,
+                22.0 + fraction,
+                [vec![24], vec![48, 49]],
+                [vec![23], vec![46, 47]],
+            ),
+        ] {
+            for (n, scale) in [1.0, 2.0].into_iter().enumerate() {
+                assert_eq!(
+                    rows(NOTO_SANS, scale, host, baseline),
+                    latin[n],
+                    "{host:?} {scale}"
+                );
+                assert_eq!(
+                    rows(DEJAVU_SANS, scale, host, baseline),
+                    fallback[n],
+                    "{host:?} {scale}"
+                );
+            }
+        }
+    }
+
+    /// K639: a right-to-left piece is lined from the integer part of its left edge to that of its
+    /// right: `ק` from 580.4062 to 589.625, from 580 to 589.
+    #[test]
+    fn k639_a_right_to_left_piece_is_lined_by_its_edges() {
+        let drawn = line(
+            DEJAVU_SANS,
+            13,
+            1.0,
+            MnemonicLineHost::MenuEntry,
+            23.0 + 3.0 / 64.0,
+            (580.0 + 26.0 / 64.0)..589.625,
+        )
+        .unwrap();
+        assert_eq!((drawn.left, drawn.right), (580.0, 589.0));
+        assert_eq!(drawn.aliased_columns(), Some(580..589));
     }
 
     /// The offset and length of table `tag` in a face's table directory.
@@ -741,11 +905,51 @@ mod tests {
         typo[os2 + 76..os2 + 78].copy_from_slice(&280_u16.to_be_bytes());
         assert_eq!(read(&typo).map(|u| u.descent), Some(280));
         let (post, _) = table(&face, b"post");
-        for thickness in [51_i16, 0, -50] {
-            let mut odd = face.clone();
-            odd[post + 10..post + 12].copy_from_slice(&thickness.to_be_bytes());
-            assert_eq!(read(&odd), None, "thickness {thickness}");
+        for thickness in [0_i16, -50] {
+            let mut none = face.clone();
+            none[post + 10..post + 12].copy_from_slice(&thickness.to_be_bytes());
+            assert_eq!(read(&none), None, "thickness {thickness}");
         }
+        // an odd thickness: answered at 13 px, where half of it taken down or up puts the line
+        // in one place; refused at 40 px, where 25 units put it a row higher than 26
+        let mut odd = face.clone();
+        odd[post + 10..post + 12].copy_from_slice(&51_i16.to_be_bytes());
+        let odd_line =
+            |px| qt_mnemonic_line(&odd, 0, px, 1.0, MnemonicLineHost::Control, 40.0, 2.0..9.0);
+        assert!(odd_line(13.0).is_some());
+        assert_eq!(odd_line(40.0), None);
+        // OS/2 of fewer than 78 bytes: hhea's pair, its descender changed to -270
+        let mut short = face.clone();
+        let records: Vec<usize> = (0..usize::from(u16::from_be_bytes([face[4], face[5]])))
+            .map(|i| 12 + 16 * i)
+            .filter(|at| &face[*at..at + 4] == b"OS/2")
+            .collect();
+        assert_eq!(records.len(), 1);
+        let length = records[0] + 12;
+        short[length..length + 4].copy_from_slice(&77_u32.to_be_bytes());
+        let (hhea, _) = table(&face, b"hhea");
+        short[hhea + 6..hhea + 8].copy_from_slice(&(-270_i16).to_be_bytes());
+        assert_eq!(read(&short).map(|u| u.descent), Some(270));
+        // the records' tags no longer rising: refused
+        let mut unsorted = face.clone();
+        unsorted[12..16].copy_from_slice(b"zzzz");
+        assert_eq!(
+            qt_mnemonic_line(
+                &unsorted,
+                0,
+                13.0,
+                1.0,
+                MnemonicLineHost::Control,
+                20.0,
+                2.0..9.0
+            ),
+            None
+        );
+        assert_eq!(qt_line_ascent(&unsorted, 0, 13.0), None);
+        // the ascent: 935 units at 13 px, 777.92 in 1/64 px cut to 777; hhea's 935 likewise
+        assert_eq!(qt_line_ascent(&face, 0, 13.0), Some(777.0 / 64.0));
+        assert_eq!(qt_line_ascent(&short, 0, 13.0), Some(777.0 / 64.0));
+        assert_eq!(qt_line_ascent(&face, 0, 0.0), None);
         // the first record, DSIG, named EBLC: the tags still rise, and a face with embedded
         // bitmaps is refused
         let mut bitmaps = face.clone();
@@ -788,13 +992,42 @@ mod tests {
             Some(138.0)
         );
         assert_eq!(title.cut_to_label(137.5, 140.0), None);
+        // K670: Liberation Sans &View at 1.25, its pieces kerned within the rect: 242.5 to 243
+        let view = band(10.0, 242.5, false, true);
+        assert_eq!(
+            view.cut_to_label(242.5, f32::INFINITY)
+                .map(|l| (l.left, l.right)),
+            Some((243.0, 250.5))
+        );
+        assert_eq!(
+            title
+                .cut_to_label(150.0, f32::INFINITY)
+                .map(|l| (l.left, l.right)),
+            Some((150.0, 150.0))
+        );
+        for (start, end) in [
+            (f32::NAN, f32::INFINITY),
+            (137.5, f32::NAN),
+            (f32::INFINITY, f32::INFINITY),
+            (137.5, f32::NEG_INFINITY),
+        ] {
+            assert_eq!(title.cut_to_label(start, end), None, "{start} {end}");
+        }
         let entry = band(10.0, 311.25, false, false);
         assert_eq!(
             entry.cut_to_label(300.0, 320.0).map(|l| l.right),
             Some(319.25)
         );
+        assert_eq!(
+            entry
+                .cut_to_label(f32::NEG_INFINITY, f32::INFINITY)
+                .map(|l| l.right),
+            Some(319.25)
+        );
         assert_eq!(entry.cut_to_label(312.0, 330.0), None);
-        assert_eq!(entry.cut_to_label(300.0, 311.0), None);
+        let empty = entry.cut_to_label(300.0, 311.0);
+        assert_eq!(empty.map(|l| (l.left, l.right)), Some((311.25, 311.25)));
+        assert_eq!(empty.and_then(|l| l.aliased_columns()), Some(311..311));
         let at = |scale, piece| line(NOTO_SANS, 13, scale, MnemonicLineHost::Control, 0.0, piece);
         assert!(at(1.0, -1.0..5.0).is_none());
         assert!(at(1.0, 5.0..4.0).is_none());
