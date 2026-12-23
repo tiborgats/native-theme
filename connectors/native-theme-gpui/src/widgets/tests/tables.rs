@@ -554,6 +554,48 @@ fn the_grid_follows_grid_shown(cx: &mut TestAppContext) {
     }
 }
 
+/// K152 below scale 1: the grid's line on logical column X is one device
+/// column on floor(s × (X + 0.5)) at the share s of its colour, in both
+/// directions (the ruling on scales below 1, rule A; its second amendment,
+/// items 1 and 2): X 101 gives 91, 76 and 50 at 0.9, 0.75 and 0.5, X 122
+/// gives 110, 91 and 61, and 30 and 20 for X 101 at 0.3 and 0.2. At 1 the
+/// line is the cell's last logical column, at the whole colour.
+#[test]
+fn below_scale_one_the_grids_line_is_one_device_column_at_the_scale() {
+    use crate::widgets::table_parts::grid_line;
+    let cell = |left: f32, right: f32| {
+        Bounds::from_corners(point(px(left), px(30.)), point(px(right), px(60.)))
+    };
+    for (column, columns) in [
+        (
+            101.,
+            [(0.9, 91.), (0.75, 76.), (0.5, 50.), (0.3, 30.), (0.2, 20.)],
+        ),
+        (
+            122.,
+            [(0.9, 110.), (0.75, 91.), (0.5, 61.), (0.3, 36.), (0.2, 24.)],
+        ),
+    ] {
+        for (scale, at) in columns {
+            for (rtl, whole) in [
+                (false, cell(column - 40., column + 1.)),
+                (true, cell(column, column + 41.)),
+            ] {
+                let (line, share) = grid_line(whole, rtl, scale);
+                let device = [line.left(), line.right()].map(|v| (f32::from(v) * scale).round());
+                assert_eq!(device, [at, at + 1.], "X {column} at {scale}, rtl {rtl}");
+                assert_eq!(share, scale, "X {column} at {scale}: the share");
+                assert_eq!((line.top(), line.bottom()), (px(30.), px(60.)));
+            }
+        }
+    }
+    let (line, share) = grid_line(cell(61., 102.), false, 1.0);
+    assert_eq!(
+        (line.left(), line.right(), share),
+        (px(101.), px(102.), 1.0)
+    );
+}
+
 /// K308: a selected row leaves the grid as it is, focused and not: its cells
 /// keep their lines in `list.grid_color` down their right edges and along
 /// the row, and no border of another colour lies on them.
@@ -723,6 +765,55 @@ fn the_header_answers_the_pointer_only_where_it_sorts(cx: &mut TestAppContext) {
             sorting,
             "sorting {sorting}: the hovered fill"
         );
+    }
+}
+
+/// Below scale 1 kde-breeze's header separator, 1 wide, is one device
+/// column at the scale's share of its colour, the section's last device
+/// column (`QHeaderView` draws an inner one on floor(s × x), x its logical
+/// column: kde-more.md K163, on 74 and 49 for x 99 at 0.75 and 0.5; probe
+/// F5, the ruling on scales below 1, its third amendment, item 5); gpui lays
+/// the section's end where its layout rounds it.
+#[gpui::test]
+fn below_scale_one_the_header_separator_is_one_device_column_at_the_scale(cx: &mut TestAppContext) {
+    let kde = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let separator = crate::fill_of(
+        &kde.list.header_separator(native_theme::WidgetState::NONE),
+        "list.header_separator",
+    )
+    .ok()
+    .flatten();
+    let Some(separator) = separator else {
+        panic!("kde-breeze states the header's separator");
+    };
+    for scale in [0.75_f32, 0.5] {
+        let (_, cx) = parted_window(cx, |_| {}, sorting(None, false));
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let head = whole_cell(bounds(cx, PARTED_HEADS[0]));
+        let end = (f32::from(head.right()) * scale).round();
+        let want = Hsla {
+            a: separator.a * scale,
+            ..separator
+        };
+        // Across the header, the header's lower line (its frame) in the
+        // same colour.
+        let lines: Vec<_> = quads_within(cx, head)
+            .iter()
+            .filter(|q| {
+                q.bounds.size.height > q.bounds.size.width
+                    && q.background
+                        .as_solid()
+                        .is_some_and(|c| (c.h, c.s, c.l) == (separator.h, separator.s, separator.l))
+            })
+            .map(|q| {
+                (
+                    [q.bounds.left().0, q.bounds.right().0].map(f32::round),
+                    q.background.as_solid(),
+                )
+            })
+            .collect();
+        assert_eq!(lines, [([end - 1., end], Some(want))], "at {scale}");
     }
 }
 

@@ -2394,6 +2394,47 @@ fn a_separator_thinner_than_a_device_pixel_is_one_device_pixel(cx: &mut TestAppC
     );
 }
 
+/// Below scale 1 kde-breeze's separator, 1 wide, is one device pixel at the
+/// scale's share of its colour, as KDE's Qt draws a pen narrower than a
+/// device pixel (kde-more.md K239; the ruling on scales below 1, rule A), at
+/// 0.9, 0.75 and 0.5; at 1 its whole colour.
+#[gpui::test]
+fn below_scale_one_the_separator_is_one_device_pixel_at_the_scale(cx: &mut TestAppContext) {
+    use native_theme::{Preset, ThemeContext};
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(r.separator.thickness, 1.0, "kde-breeze's separator");
+    let colour = crate::hsla(r.separator.color);
+    for scale in [1.0_f32, 0.9, 0.75, 0.5] {
+        let cx = window_with_next(
+            cx,
+            Preset::KdeBreeze,
+            &ThemeContext::light(),
+            Box::new(|_, _| {
+                div()
+                    .w(px(200.))
+                    .child(Separator::horizontal())
+                    .into_any_element()
+            }),
+        );
+        let handle = cx.update(|window, _| window.window_handle());
+        cx.simulate_window_scale_factor_change(handle, scale);
+        redraw(cx);
+        let line = bounds(cx, "native-separator").scale(scale);
+        let want = Hsla {
+            a: colour.a * scale,
+            ..colour
+        };
+        let drawn = cx.update(|window, _| {
+            scene_quads(window)
+                .iter()
+                .filter(|q| q.bounds.intersects(&line))
+                .map(|q| (q.bounds.size.height.0.round(), q.background.as_solid()))
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(drawn, [(1.0, Some(want))], "at {scale}");
+    }
+}
+
 /// M9x CI item 11 (M9-165 reopened): at scale 1 the separator is painted as
 /// a filled quad of its colour over its whole box, which every gpui renderer
 /// draws. A border-only quad one device pixel tall, what a line drawn as a

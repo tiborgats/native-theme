@@ -20,7 +20,7 @@ use native_theme::{
     ResolvedTheme, TextStated, TextStyle, TitleAlign, WidgetState,
 };
 
-use super::frame::{Fading, Group, Within, pixel_share};
+use super::frame::{Fading, Group, Within, device_scale, pixel_share, thin_pen};
 use super::table::Layered;
 use super::{FrameParts, Mark, PartFrame, ThemeSource};
 use crate::Mapped;
@@ -997,23 +997,76 @@ impl RenderOnce for TableCell {
                 .child(whole.children(hover.map(|hover| hovered(hover, scale))))
                 .child(self.content)
         };
+        let colour = look.grid_colour;
         cell.children(ring).when(look.grid == Some(true), |cell| {
             cell.child(
-                div()
-                    .absolute()
-                    .top(back(pad.top))
-                    .bottom(back(pad.bottom))
-                    .map(|line| {
-                        if rtl {
-                            line.left(back(pad.left))
-                        } else {
-                            line.right(back(pad.right))
-                        }
-                    })
-                    .w(px(GRID_LINE))
-                    .bg(look.grid_colour),
+                canvas(
+                    |_, _, _| {},
+                    move |whole, (), window, _| {
+                        let (line, share) = grid_line(whole, rtl, window.scale_factor());
+                        let colour = Hsla {
+                            a: colour.a * share,
+                            ..colour
+                        };
+                        window.paint_quad(gpui::fill(line, colour));
+                    },
+                )
+                .absolute()
+                .top(back(pad.top))
+                .right(back(pad.right))
+                .bottom(back(pad.bottom))
+                .left(back(pad.left)),
             )
         })
+    }
+}
+
+/// `colour` as a line `width` wide draws it at `scale`: below scale 1, where
+/// it is narrower than a device pixel, at the share of it the pen covers,
+/// one device pixel on the column gpui lays its box on, as KDE's Qt draws a
+/// header's separator (`QHeaderView`: an inner one on floor(s × x), the
+/// last section's on floor(s × (x + 1)), x its logical column, 28 of 28;
+/// kde-more.md K163; probe F5, the ruling on scales below 1, its third
+/// amendment, item 5); else `colour`.
+pub(super) fn thin_share(colour: Hsla, width: f32, scale: f32) -> Hsla {
+    thin_pen(0.0, 0.0, width, scale)
+        .filter(|_| scale < 1.0)
+        .map_or(colour, |pen| pen.colour(colour))
+}
+
+/// The grid's line down a cell's whole box `whole`, on its last logical
+/// column, right to left its first, at `scale`, and the colour's share it
+/// takes. Below scale 1 it is a pen narrower than a device pixel, as KDE's
+/// Qt draws one: one device column on floor(s × (X + 0.5)), X the line's
+/// logical column, at the share s of its colour, in both directions
+/// (kde-more.md K152, K256; the ruling on scales below 1, rule A, and its
+/// second amendment, items 1 and 2), cut to the cell's device rows.
+pub(super) fn grid_line(whole: Bounds<Pixels>, rtl: bool, scale: f32) -> (Bounds<Pixels>, f32) {
+    let column = if rtl {
+        f32::from(whole.left())
+    } else {
+        f32::from(whole.right()) - GRID_LINE
+    };
+    match thin_pen(0.0, column + GRID_LINE / 2.0, GRID_LINE, scale).filter(|_| scale < 1.0) {
+        Some(pen) => {
+            let s = device_scale(scale);
+            let at = (s * f64::from(column + GRID_LINE / 2.0)).floor();
+            let x = |device: f64| px((device / s) as f32);
+            (
+                Bounds::from_corners(
+                    gpui::point(x(at), whole.top()),
+                    gpui::point(x(at + 1.0), whole.bottom()),
+                ),
+                pen.share,
+            )
+        }
+        None => (
+            Bounds::new(
+                gpui::point(px(column), whole.top()),
+                gpui::size(px(GRID_LINE), whole.size.height),
+            ),
+            1.0,
+        ),
     }
 }
 
@@ -1368,6 +1421,7 @@ impl RenderOnce for HeadCell {
                         // Right to left the empty area beyond the last
                         // section draws its own ([`super::TablePlace`]).
                         if !last || (goes_on && !rtl) {
+                            let fill = thin_share(fill, f32::from(width), window.scale_factor());
                             window.paint_quad(gpui::fill(bounds, fill));
                         }
                     },

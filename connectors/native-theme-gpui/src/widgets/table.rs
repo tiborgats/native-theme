@@ -658,6 +658,8 @@ impl RenderOnce for TablePlace {
                                 gpui::point(px(left), bounds.top()),
                                 gpui::size(width, bounds.size.height),
                             );
+                            let fill =
+                                super::table_parts::thin_share(fill, f32::from(width), scale);
                             window.paint_quad(gpui::fill(line, fill));
                         },
                     )
