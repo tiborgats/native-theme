@@ -32,6 +32,8 @@ struct Window {
     lazy: bool,
     /// Whether a label stands before the table.
     label: Cell<bool>,
+    /// Whether the table is laid in a disabled `Ui`.
+    off: Cell<bool>,
     /// The rows laid disabled ([`Rows::disabled_row`]).
     disabled: RefCell<Vec<usize>>,
     /// Whether the application selects several rows, as an `ExtendedSelection` view: a click
@@ -90,6 +92,7 @@ impl Window {
             data: Cell::new((rows, 0)),
             lazy,
             label: Cell::new(false),
+            off: Cell::new(false),
             disabled: RefCell::new(Vec::new()),
             multi: Cell::new(false),
             several: RefCell::new(std::collections::BTreeSet::new()),
@@ -161,6 +164,9 @@ impl Window {
                 ui.label("a label before the table");
             }
             let shown = ui.scope(|ui| {
+                if self.off.get() {
+                    ui.disable();
+                }
                 let mut table = Table::new(ui).row_count(count).rows_key(key);
                 for &(inserted, at, n) in &changes {
                     table = if inserted {
@@ -197,6 +203,14 @@ impl Window {
                                 }
                             }
                         });
+                    // the row a removal made current, selected alone
+                    if let Some(row) = look.chosen_by_removal() {
+                        if self.multi.get() {
+                            *self.several.borrow_mut() = [row].into();
+                        } else {
+                            *self.selected.borrow_mut() = Some(row);
+                        }
+                    }
                 });
             });
             *self.table.borrow_mut() = shown.response.rect;
@@ -1809,6 +1823,110 @@ fn a_removal_above_the_view_leaves_the_new_row_one_above_it() -> TestResult {
         assert!(
             row_2.is_err() || row_2.is_ok_and(|bottom| bottom <= view.top() + 0.5),
             "lazy {lazy}: no part of row 2 in view"
+        );
+    }
+    Ok(())
+}
+
+/// Review R, must 2, kde-more.md K285, K298: a block removed with the current row, in a body
+/// that lays the rows in view alone, its new current row left outside the view and never laid,
+/// is chosen in the pass the removal is told in ([`tables::Look::chosen_by_removal`]): above the
+/// view, row 2 current, the view from row 6, rows 2 and 3 removed: the old row 4, now 2, chosen,
+/// the view from row 4; below it, the last row wholly in view current, a block of it and more
+/// than a page of rows after it removed: the view scrolls down to the place the new current row held, which
+/// leaves that row above it, chosen. In a body that lays every row alike.
+#[test]
+fn a_block_removed_chooses_its_successor_laid_or_not() -> TestResult {
+    for lazy in [false, true] {
+        let mut window = Window::of(24, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        let stride = window.cell(1, 0)?.top() - window.cell(0, 0)?.top();
+        // above the view
+        window.click_cell(2, 0, false)?;
+        window.wheel(6.0 * stride);
+        let (rows, key) = window.data.get();
+        window.data.set((rows - 2, key));
+        window.changes.borrow_mut().push((false, 2, 2));
+        window.pass(idle());
+        assert_eq!(
+            window.selected(),
+            Some(2),
+            "lazy {lazy}: the old row 4 chosen at once"
+        );
+        window.rest();
+        let view = *window.view.borrow();
+        let top = window.cell(4, 0)?.top();
+        assert!(
+            (top - view.top()).abs() < 0.5,
+            "lazy {lazy}: the view from row 4, at {top} in {view:?}"
+        );
+        // below the view: the last row wholly in view current
+        window.wheel(-24.0 * stride);
+        let last = (0..22).take_while(|&row| window.in_view(row).unwrap_or(false));
+        let Some(last) = last.last() else {
+            return Err(format!("lazy {lazy}: no row in view").into());
+        };
+        window.click_cell(last, 0, false)?;
+        // the rows in view, a part of one too, and one more
+        let count = last + 2;
+        let (rows, key) = window.data.get();
+        window.data.set((rows - count, key));
+        window.changes.borrow_mut().push((false, last, count));
+        window.pass(idle());
+        assert_eq!(
+            window.selected(),
+            Some(last),
+            "lazy {lazy}: the old row {} chosen at once",
+            last + count
+        );
+        window.rest();
+        let view = *window.view.borrow();
+        let bottom = window.cell(last + count, 0)?.bottom();
+        assert!(
+            (bottom - view.bottom()).abs() < 0.5,
+            "lazy {lazy}: row {} ends at {bottom} in {view:?}",
+            last + count
+        );
+        let current = window.cell(last, 0).map(|cell| cell.bottom());
+        assert!(
+            current.is_err() || current.is_ok_and(|bottom| bottom <= view.top() + 0.5),
+            "lazy {lazy}: the new current row above the view"
+        );
+    }
+    Ok(())
+}
+
+/// kde-more.md K288 (the design triage's M13): in a disabled view the current row removed makes
+/// the next row current and chosen at once, and the view scrolls to the place it held before the
+/// removal, as in an enabled one: row 5 current at the view's bottom, the view disabled, row 5
+/// removed: the old row 6 chosen, the view scrolled one row, to the place it held.
+#[test]
+fn a_removal_in_a_disabled_view_chooses_and_scrolls() -> TestResult {
+    for lazy in [false, true] {
+        let mut window = Window::of(12, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        let stride = window.cell(1, 0)?.top() - window.cell(0, 0)?.top();
+        window.click_cell(4, 0, false)?;
+        window.key(egui::Key::ArrowDown);
+        window.rest();
+        assert_eq!(window.selected(), Some(5), "lazy {lazy}: Down");
+        let top = window.cell(3, 0)?.top();
+        window.off.set(true);
+        window.settle(idle());
+        window.change(false, 5, 1);
+        assert_eq!(
+            window.selected(),
+            Some(5),
+            "lazy {lazy}: the old row 6 chosen"
+        );
+        window.rest();
+        let moved = top - window.cell(3, 0)?.top();
+        // half a point, as in [`a_removal_scrolls_to_the_new_rows_place_before_it`]
+        assert!(
+            (moved - stride).abs() < 0.5,
+            "lazy {lazy}: scrolled {moved}, one row of {stride}"
         );
     }
     Ok(())

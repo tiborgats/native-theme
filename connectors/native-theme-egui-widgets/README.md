@@ -300,9 +300,11 @@ Down not measured);
 that selects several rows. Rows the application inserts or removes are told
 with `Table::rows_inserted` and `Table::rows_removed` in the next pass: the
 current item moves with its row, and where its row is removed the next
-enabled row is current and chosen, the view scrolled to the place it
-held before the removal, as KDE's (K275 (7), K277, K285, K297, K298). Rows replaced (`Table::rows_key`) leave
-none current. The `table` module's documentation (`Rows::row`) states each
+enabled row is current and chosen in the same pass, laid or not, in a
+disabled view too (`Look::chosen_by_removal`, K288), the view scrolled to
+the place it held before the removal, its edge at that place's own, as
+KDE's (K275 (7), K277, K285, K297, K298). Rows replaced (`Table::rows_key`)
+leave none current. The `table` module's documentation (`Rows::row`) states each
 rule and what was not measured.
 
 In a disabled `Ui` every part is asked with `DISABLED`, the grid's lines drawn

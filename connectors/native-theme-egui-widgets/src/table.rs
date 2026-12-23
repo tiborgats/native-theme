@@ -107,9 +107,10 @@ impl<'a> Table<'a> {
     /// current item moves with its row where they lay before it and stays where they lay after
     /// it; where its row is among them, the first row after them that is not disabled is
     /// current, in the same column, and where none follows the new last row, as a
-    /// `QTableWidget`'s (kde-more.md K275 (7), K277), and that row reports a click
-    /// ([`Rows::row`]), which the application selects it on; where every row after them is
-    /// disabled, not measured, the nearest before them that is not. The view keeps the focus and
+    /// `QTableWidget`'s (kde-more.md K275 (7), K277), and [`Look::chosen_by_removal`] reports
+    /// that row in the same pass, laid or not, in a disabled view too (K288), which the
+    /// application selects; where every row after them is disabled, not measured, the nearest
+    /// before them that is not. The view keeps the focus and
     /// scrolls to the place the new current row held before the removal, as little as shows
     /// that place, as far as the view scrolls: none where it is in view, and where the current
     /// row lay above the view the new one stays above it, as KDE's view does (K275 (7), K277,
@@ -459,7 +460,8 @@ enum Change {
 /// them is disabled, not measured), none where there is none. `rows`: how many the application
 /// says the body holds now, after all of `changes`, [`Table::row_count`]; each change is read
 /// against the rows as the changes before it left them. Where the current row was removed and
-/// another made current, which its row reports as clicked so that the application selects it,
+/// another made current, which [`Look::chosen_by_removal`] reports so that the application
+/// selects it,
 /// how many rows further down that row lay before the removal: the removed rows where it
 /// follows them, none where it lay before them.
 fn changed(
@@ -862,7 +864,7 @@ fn show_themed<R>(
     }
     let rtl = r.context.direction == Direction::Rtl;
     let row_count = given.row_count;
-    let (mut stepped, mut chosen, left) = if keyed {
+    let (mut stepped, chosen, left) = if keyed {
         take_keys(ui, &mut cursor, (rows, rtl), &disabled_rows)
     } else {
         (false, None, None)
@@ -870,19 +872,21 @@ fn show_themed<R>(
     if let Some(back) = left {
         leave(&ctx, ui.layer_id(), (before, kept.body), back);
     }
-    // the row made current where its row was removed is chosen, and the body scrolls to the
-    // place it held before the removal, as many rows further down as were removed before it, as
-    // little as shows that place, as far as the body scrolls (kde-more.md K275 (7), K277,
-    // K285, K297, K298; where the rows are not equally high, the place of the row that many
-    // further down)
+    // the row made current where its row was removed is chosen at once, laid or not
+    // ([`Look::chosen_by_removal`]), in a disabled view too, and the body scrolls to the place it
+    // held before the removal, as many rows further down as were removed before it, as little as
+    // shows that place, as far as the body scrolls (kde-more.md K275 (7), K277, K285, K288,
+    // K297, K298; where the rows are not equally high, the place of the row that many further
+    // down)
     let mut ahead = 0;
+    let mut by_removal = None;
     if let Some(removed) = after_removal
         && !replaced
         && !gone
         && chosen.is_none()
     {
         stepped = true;
-        chosen = cursor.current.map(|(row, _)| (row, false));
+        by_removal = cursor.current.map(|(row, _)| row);
         ahead = removed;
     }
     // the view taking the focus otherwise than by a press, with no current item, makes the first
@@ -1145,6 +1149,7 @@ fn show_themed<R>(
             disabled_pressed: Cell::new(false),
             key_clicks: RefCell::new(Vec::new()),
             current_dead: Cell::new(false),
+            by_removal,
             reveal: Cell::new(match reveal {
                 Some(Reveal::Laid(row)) => Some(row),
                 _ => None,
@@ -1989,6 +1994,9 @@ pub struct Look {
     /// Whether the current item lies in a disabled row of an enabled view this pass, whose cell
     /// takes no focus.
     current_dead: Cell<bool>,
+    /// The row made current this pass where rows told removed took the current one
+    /// ([`Look::chosen_by_removal`]).
+    by_removal: Option<usize>,
     /// The row the body scrolls to this pass, as it lays it, until it is laid
     /// ([`Reveal::Laid`]).
     reveal: Cell<Option<usize>>,
@@ -2153,6 +2161,7 @@ impl Look {
             disabled_pressed: Cell::new(false),
             key_clicks: RefCell::new(Vec::new()),
             current_dead: Cell::new(false),
+            by_removal: None,
             reveal: Cell::new(None),
             reveal_edge: Cell::new(None),
         }
@@ -2268,6 +2277,16 @@ impl Look {
     #[must_use]
     pub fn width(&self) -> f32 {
         self.width
+    }
+
+    /// The row made current in this pass where rows told removed ([`Table::rows_removed`]) took
+    /// the current one: the application selects it alone, as a `QTableWidget` selects it at once
+    /// (kde-more.md K285, K298), whether or not the body lays it, a body that lays the rows in
+    /// view alone not laying one left above the view, and in a disabled view too (K288). The
+    /// row reports no click for it. `None` in every other pass and without an atlas.
+    #[must_use]
+    pub fn chosen_by_removal(&self) -> Option<usize> {
+        self.by_removal
     }
 
     /// The inner height of a body row, for `TableBody::row` and `rows`: `list.row`'s least
