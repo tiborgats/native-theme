@@ -167,13 +167,7 @@ fn measured_face(fixture: &str, label: &str) -> Option<SystemFace> {
         println!("{SKIPPED} no {family}");
         return None;
     };
-    let face = ttf_parser::Face::parse(&system.data, system.index).expect("the system face");
-    let head = face
-        .raw_face()
-        .table(ttf_parser::Tag::from_bytes(b"head"))
-        .expect("a head table");
-    let number = |at: usize| u32::from_be_bytes(head[at..at + 4].try_into().expect("4 bytes"));
-    let found = (number(4), number(8));
+    let found = head_revision_and_adjustment(&system);
     let measured = measured_head(fixture, label);
     if found == measured && system.weight == asked && system.style == style {
         Some(system)
@@ -185,6 +179,17 @@ fn measured_face(fixture: &str, label: &str) -> Option<SystemFace> {
         );
         None
     }
+}
+
+/// A system face's `head` `fontRevision` and `checkSumAdjustment`.
+fn head_revision_and_adjustment(system: &SystemFace) -> (u32, u32) {
+    let face = ttf_parser::Face::parse(&system.data, system.index).expect("the system face");
+    let head = face
+        .raw_face()
+        .table(ttf_parser::Tag::from_bytes(b"head"))
+        .expect("a head table");
+    let number = |at: usize| u32::from_be_bytes(head[at..at + 4].try_into().expect("4 bytes"));
+    (number(4), number(8))
 }
 
 /// K250's six texts at 10 pt (13 px) in Noto Sans Regular: 8, 29, 62, 156, 30 and 24 px, as
@@ -1191,20 +1196,21 @@ const QU_FACES: [(&str, &str, usize, u32, u32); 7] = [
 ];
 
 /// The system's Regular face of `family`, where it is the file QU measured: of the length, the
-/// `head` revision and the checksum adjustment `QU_FACES` gives (the adjustment makes the whole
-/// file's checksum a constant, so it changes with any byte), at index 0.
+/// `head` revision and the checksum adjustment `QU_FACES` gives, at index 0: the three together
+/// identify the file (the adjustment tracks the file's 32-bit word sum where the tool that wrote
+/// the file recomputed it, not every byte).
 fn qu_face(family: &str, bytes: usize, revision: u32, checksum: u32) -> Option<SystemFace> {
     let Some(system) = system_face(family, 400, FontStyle::Normal) else {
         println!("{SKIPPED} no {family} for probe QU's lines");
         return None;
     };
-    let face = ttf_parser::Face::parse(&system.data, system.index).expect("the system face");
-    let head = face
-        .raw_face()
-        .table(ttf_parser::Tag::from_bytes(b"head"))
-        .expect("a head table");
-    let number = |at: usize| u32::from_be_bytes(head[at..at + 4].try_into().expect("4 bytes"));
-    let found = (system.data.len(), number(4), number(8), system.index);
+    let (found_revision, found_checksum) = head_revision_and_adjustment(&system);
+    let found = (
+        system.data.len(),
+        found_revision,
+        found_checksum,
+        system.index,
+    );
     if found == (bytes, revision, checksum, 0) {
         Some(system)
     } else {

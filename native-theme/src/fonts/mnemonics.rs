@@ -503,10 +503,12 @@ pub fn mnemonic_in_open_menu(
 /// no further ([`MnemonicAction::Nothing`]), where a bar's menu passes it on (K643, probe Q19's
 /// key log: x and Alt+F reach the context menu alone, not the window). Measured there: letters,
 /// Alt and a letter, Shift and a letter trigger its entries, entries sharing a letter become
-/// active in turn, a letter no entry marks, Alt alone and the Alt+letter of a bar title whose
-/// menu holds entries, alone marking the letter, do nothing (K643). `None` besides
-/// [`mnemonic_in_open_menu`]'s cases: Alt and a letter several titles mark, or one title whose
-/// menu holds no entries.
+/// active in turn from no active entry, a letter no entry marks, Alt alone and the Alt+letter of
+/// a bar title whose menu holds entries, alone marking the letter, do nothing (K643). Answered
+/// as a bar's menu, not measured in a context menu: a disabled entry's letter, an entry that
+/// opens a submenu, and a letter entries share with an entry active (K684 to K687). `None`
+/// besides [`mnemonic_in_open_menu`]'s cases: Alt and a letter several titles mark, or one title
+/// whose menu holds no entries.
 #[must_use]
 pub fn mnemonic_in_context_menu(
     entries: &[MnemonicItem],
