@@ -20897,3 +20897,143 @@ source = "kde-more.md K333 (measured 2026-12-23): the description's line is the 
 [[not_taken]]
 row = "KDE K341"
 reason = "partly: the focus line past an elided label, under the close button and into the next tab, is a KDE defect, not copied (D3, as K265's; triage §2.18, limits row L-6): the line spans the text that is drawn; the line's width under a label that fits is the entries KDE K164"
+
+[[entry]]
+row = "KDE K317"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "checkbox.indicator(CHECKED).stroke.color"
+context = { window_active = false }
+value = "#c2e0f5"
+source = "kde-more.md K317 (measured 2026-12-23, scale 1): in a background window the checked and partly checked box and the checked radio button take the Inactive group's Highlight, #c2e0f5 / #1b4155, in the line and at Blend_Value over Button in the fill, #eaf3f9 / #25333c; kde-measure/k266-k267/ out_a2a6_a5_{light,dark}_x1_m39_m41.txt"
+
+[[entry]]
+row = "KDE K317"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "checkbox.indicator(CHECKED).stroke.color"
+context = { window_active = false }
+value = "#1b4155"
+source = "kde-more.md K317 (measured 2026-12-23, scale 1): in a background window the checked and partly checked box and the checked radio button take the Inactive group's Highlight, #c2e0f5 / #1b4155, in the line and at Blend_Value over Button in the fill, #eaf3f9 / #25333c; kde-measure/k266-k267/ out_a2a6_a5_{light,dark}_x1_m39_m41.txt"
+
+[[entry]]
+row = "KDE K317"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "checkbox.indicator(CHECKED).fill"
+context = { window_active = false }
+value = "#eaf3fa"
+source = "kde-more.md K317 (measured 2026-12-23, scale 1): in a background window the checked and partly checked box and the checked radio button take the Inactive group's Highlight, #c2e0f5 / #1b4155, in the line and at Blend_Value over Button in the fill, #eaf3f9 / #25333c; kde-measure/k266-k267/ out_a2a6_a5_{light,dark}_x1_m39_m41.txt; the preset lays the 8-bit Inactive Highlight, so the light fill is #eaf3fa, one step above the measured #eaf3f9 in blue (Qt holds the Inactive Highlight in 16 bits, as the module doc says of L2)"
+
+[[entry]]
+row = "KDE K317"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "checkbox.indicator(CHECKED).fill"
+context = { window_active = false }
+value = "#25333c"
+source = "kde-more.md K317 (measured 2026-12-23, scale 1): in a background window the checked and partly checked box and the checked radio button take the Inactive group's Highlight, #c2e0f5 / #1b4155, in the line and at Blend_Value over Button in the fill, #eaf3f9 / #25333c; kde-measure/k266-k267/ out_a2a6_a5_{light,dark}_x1_m39_m41.txt"
+
+[[entry]]
+row = "KDE K317"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "checkbox.indicator(INDETERMINATE).stroke.color"
+context = { window_active = false }
+value = "#c2e0f5"
+source = "kde-more.md K317 (measured 2026-12-23, scale 1): in a background window the checked and partly checked box and the checked radio button take the Inactive group's Highlight, #c2e0f5 / #1b4155, in the line and at Blend_Value over Button in the fill, #eaf3f9 / #25333c; kde-measure/k266-k267/ out_a2a6_a5_{light,dark}_x1_m39_m41.txt"
+
+[[entry]]
+row = "KDE K317"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "checkbox.indicator(INDETERMINATE).stroke.color"
+context = { window_active = false }
+value = "#1b4155"
+source = "kde-more.md K317 (measured 2026-12-23, scale 1): in a background window the checked and partly checked box and the checked radio button take the Inactive group's Highlight, #c2e0f5 / #1b4155, in the line and at Blend_Value over Button in the fill, #eaf3f9 / #25333c; kde-measure/k266-k267/ out_a2a6_a5_{light,dark}_x1_m39_m41.txt"
+
+[[entry]]
+row = "KDE K317"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "checkbox.indicator(INDETERMINATE).fill"
+context = { window_active = false }
+value = "#eaf3fa"
+source = "kde-more.md K317 (measured 2026-12-23, scale 1): in a background window the checked and partly checked box and the checked radio button take the Inactive group's Highlight, #c2e0f5 / #1b4155, in the line and at Blend_Value over Button in the fill, #eaf3f9 / #25333c; kde-measure/k266-k267/ out_a2a6_a5_{light,dark}_x1_m39_m41.txt; the preset lays the 8-bit Inactive Highlight, so the light fill is #eaf3fa, one step above the measured #eaf3f9 in blue (Qt holds the Inactive Highlight in 16 bits, as the module doc says of L2)"
+
+[[entry]]
+row = "KDE K317"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "checkbox.indicator(INDETERMINATE).fill"
+context = { window_active = false }
+value = "#25333c"
+source = "kde-more.md K317 (measured 2026-12-23, scale 1): in a background window the checked and partly checked box and the checked radio button take the Inactive group's Highlight, #c2e0f5 / #1b4155, in the line and at Blend_Value over Button in the fill, #eaf3f9 / #25333c; kde-measure/k266-k267/ out_a2a6_a5_{light,dark}_x1_m39_m41.txt"
+
+[[entry]]
+row = "KDE K317"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "radio.indicator(CHECKED).stroke.color"
+context = { window_active = false }
+value = "#c2e0f5"
+source = "kde-more.md K317 (measured 2026-12-23, scale 1): in a background window the checked and partly checked box and the checked radio button take the Inactive group's Highlight, #c2e0f5 / #1b4155, in the line and at Blend_Value over Button in the fill, #eaf3f9 / #25333c; kde-measure/k266-k267/ out_a2a6_a5_{light,dark}_x1_m39_m41.txt"
+
+[[entry]]
+row = "KDE K317"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "radio.indicator(CHECKED).stroke.color"
+context = { window_active = false }
+value = "#1b4155"
+source = "kde-more.md K317 (measured 2026-12-23, scale 1): in a background window the checked and partly checked box and the checked radio button take the Inactive group's Highlight, #c2e0f5 / #1b4155, in the line and at Blend_Value over Button in the fill, #eaf3f9 / #25333c; kde-measure/k266-k267/ out_a2a6_a5_{light,dark}_x1_m39_m41.txt"
+
+[[entry]]
+row = "KDE K317"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "radio.indicator(CHECKED).fill"
+context = { window_active = false }
+value = "#eaf3fa"
+source = "kde-more.md K317 (measured 2026-12-23, scale 1): in a background window the checked and partly checked box and the checked radio button take the Inactive group's Highlight, #c2e0f5 / #1b4155, in the line and at Blend_Value over Button in the fill, #eaf3f9 / #25333c; kde-measure/k266-k267/ out_a2a6_a5_{light,dark}_x1_m39_m41.txt; the preset lays the 8-bit Inactive Highlight, so the light fill is #eaf3fa, one step above the measured #eaf3f9 in blue (Qt holds the Inactive Highlight in 16 bits, as the module doc says of L2)"
+
+[[entry]]
+row = "KDE K317"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "radio.indicator(CHECKED).fill"
+context = { window_active = false }
+value = "#25333c"
+source = "kde-more.md K317 (measured 2026-12-23, scale 1): in a background window the checked and partly checked box and the checked radio button take the Inactive group's Highlight, #c2e0f5 / #1b4155, in the line and at Blend_Value over Button in the fill, #eaf3f9 / #25333c; kde-measure/k266-k267/ out_a2a6_a5_{light,dark}_x1_m39_m41.txt"
+
+[[entry]]
+row = "KDE K343"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "toolbar.button(HOVER).stroke.color"
+context = { window_active = false }
+value = "#3daee9"
+source = "kde-more.md K343 (measured 2026-12-23, scales 1 and 2): an auto-raised tool button's hovered line in a background window stays #3daee9, with the Inactive colour effects off (Breeze's default) and on, which do not reach it; with them on read by the reader's test an_inactive_window_s_tool_bar_follows_the_effected_inactive_group (no reader fixture holds the effects); kde-measure/k266-k267/ out_a7a12_a10_inactive_{light,dark,lightie,darkie}_x{1,2}.txt"
+
+[[entry]]
+row = "KDE K343"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "toolbar.button(HOVER).stroke.color"
+context = { window_active = false }
+value = "#3daee9"
+source = "kde-more.md K343 (measured 2026-12-23, scales 1 and 2): an auto-raised tool button's hovered line in a background window stays #3daee9, with the Inactive colour effects off (Breeze's default) and on, which do not reach it; with them on read by the reader's test an_inactive_window_s_tool_bar_follows_the_effected_inactive_group (no reader fixture holds the effects); kde-measure/k266-k267/ out_a7a12_a10_inactive_{light,dark,lightie,darkie}_x{1,2}.txt"

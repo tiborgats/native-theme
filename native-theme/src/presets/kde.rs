@@ -5980,8 +5980,24 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             ctx.window_active,
             motion,
         ),
-        checkbox: checkbox(c, &colors, &typography, &layout, ctx.direction, motion),
-        radio: radio(c, &colors, &typography, &layout, ctx.direction, motion),
+        checkbox: checkbox(
+            c,
+            &colors,
+            &typography,
+            &layout,
+            ctx.direction,
+            ctx.window_active,
+            motion,
+        ),
+        radio: radio(
+            c,
+            &colors,
+            &typography,
+            &layout,
+            ctx.direction,
+            ctx.window_active,
+            motion,
+        ),
         scrollbar: scrollbar(c, ctx.direction, motion),
         list: list(
             c,
@@ -6027,6 +6043,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         ),
         toolbar: toolbar(
             c,
+            &as_read,
             &toolbar_font,
             &layout,
             icon_size(|s| s.toolbar, ICON_TOOLBAR),
@@ -7447,11 +7464,14 @@ fn button(
 /// Disabled Highlight #e3e5e7 / #1f2124, platform-facts.md (§2.21)). A
 /// portal accent replaces neither frame colour (0.7.2's `apply_kde_accent`
 /// leaves both fields on kdeglobals' colours). Each state of `on` (checked,
-/// and for the check box mixed) draws the checked look.
+/// and for the check box mixed) draws the checked look; in a background
+/// window (`window_active` false) in the Inactive group's Highlight, the
+/// unfocused selection (kde-more.md K317).
 fn indicator(
     c: &SchemeColors,
     layout: &LayoutMetrics,
     on: &[WidgetState],
+    window_active: bool,
     motion: Motion,
 ) -> RuleBuilder<PartStyle, PartProp> {
     // `checkbox.indicator` and `radio.indicator` alignment: kde-more.md K211: the brush and the
@@ -7459,6 +7479,30 @@ fn indicator(
     // (breezehelper.cpp `renderCheckBoxBackground`, `renderRadioButtonBackground` at breeze
     // v6.8.4)
     let line = |color| outline(layout, color);
+    // kde-more.md K317 (measured): in a background window the checked and partly checked box and
+    // the checked radio button take the palette's Highlight of the Inactive group, #c2e0f5 /
+    // #1b4155 in the line and at Blend_Value over Button in the fill, under the pointer too, as
+    // the active window's look takes the Active group's (`palette.highlight()`, breezehelper.cpp
+    // `renderCheckBox`, `renderRadioButton` at breeze v6.8.4); pressed there, not measured, by the
+    // same rule over the pressed Button
+    let (checked_line, checked_fill, checked_pressed_fill) = if window_active {
+        (
+            c.selection_background,
+            c.checkbox_checked,
+            c.checkbox_checked_pressed,
+        )
+    } else {
+        let highlight = c.selection_unfocused_background;
+        (
+            highlight,
+            overlay(c.button_background, highlight, BLEND_VALUE),
+            overlay(
+                darker(c.button_background, CHECK_PRESSED_DARKER),
+                highlight,
+                BLEND_VALUE,
+            ),
+        )
+    };
     RuleBuilder::with_exclusive(PartStyle::default(), DISABLED_HOVER)
         // `checkbox.indicator` and `radio.indicator`: platform-facts.md (§2.5),
         // `unchecked_border_color`, kde.md U27: the Button set's face in a 1 px frame of
@@ -7493,7 +7537,7 @@ fn indicator(
             // `checkbox.indicator` checked: platform-facts.md (§2.5): the Highlight overlay in a
             // Highlight frame (breezehelper.cpp `renderCheckBox`, `renderRadioButton` at breeze
             // v6.8.4)
-            [fill(c.checkbox_checked), line(c.selection_background)],
+            [fill(checked_fill), line(checked_line)],
         )
         // `checkbox.hover_border_color`: platform-facts.md (§2.5): focusColor(), `[Colors:View]`
         // DecorationFocus, never DecorationHover, in any check state and while the pointer
@@ -7507,7 +7551,7 @@ fn indicator(
         .rules(
             on.iter()
                 .map(|&state| RuleSelector::on(WidgetState::PRESSED | state)),
-            [fill(c.checkbox_checked_pressed)],
+            [fill(checked_pressed_fill)],
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
@@ -7592,6 +7636,7 @@ fn checkbox(
     typography: &Typography,
     layout: &LayoutMetrics,
     direction: Direction,
+    window_active: bool,
     motion: Motion,
 ) -> CheckboxWidget {
     // `checkbox.indicator_color`: platform-facts.md (§2.5), palette.text(), `[Colors:View]`
@@ -7643,6 +7688,7 @@ fn checkbox(
         c,
         layout,
         &[WidgetState::CHECKED, WidgetState::INDETERMINATE],
+        window_active,
         motion,
     )
     .base([
@@ -7689,6 +7735,7 @@ fn radio(
     typography: &Typography,
     layout: &LayoutMetrics,
     direction: Direction,
+    window_active: bool,
     motion: Motion,
 ) -> RadioWidget {
     // `checkbox.indicator_color`: platform-facts.md (§2.5), palette.text(), `[Colors:View]`
@@ -7731,7 +7778,7 @@ fn radio(
     // renderRadioButtonBackground fills `palette.button().darker(sunken ? 110 : 100)`, a checked
     // one laying its Highlight on that ([`indicator`]) (kde-more.md K166, measured;
     // breezehelper.cpp `renderRadioButtonBackground` at breeze v6.8.4).
-    let indicator = indicator(c, layout, &[WidgetState::CHECKED], motion)
+    let indicator = indicator(c, layout, &[WidgetState::CHECKED], window_active, motion)
         .base([focus])
         .rule(
             RuleSelector::on(WidgetState::HOVER)
@@ -9890,9 +9937,12 @@ fn tab(
 /// toolbar font `font` (0.7.2: `toolbar.font` is `defaults.font` where
 /// unstated), disabled in the tool bar's Disabled WindowText, the icons at
 /// the toolbar's icon size `icon_size` (0.7.2:
-/// `toolbar.icon_size` is `defaults.icon_sizes.toolbar` where unstated).
+/// `toolbar.icon_size` is `defaults.icon_sizes.toolbar` where unstated). The
+/// buttons' Highlight line is that of the scheme as read (`as_read`), before
+/// a background window's effects (kde-more.md K343).
 fn toolbar(
     c: &SchemeColors,
+    as_read: &SchemeColors,
     font: &TextStyle,
     layout: &LayoutMetrics,
     icon_size: f32,
@@ -9919,8 +9969,11 @@ fn toolbar(
         .build();
     // `toolbar.button_hover_border_color`: platform-facts.md (§2.13), Highlight, 1 px: the pen of
     // a hovered, keyboard-focused or pressed flat button (breezehelper.cpp
-    // `Helper::renderButtonFrame` at breeze v6.8.4)
-    let hover_outline = outline(layout, c.selection_background);
+    // `Helper::renderButtonFrame` at breeze v6.8.4); kde-more.md K343 (measured): #3daee9 in a
+    // background window under the Inactive effects too, which the effects do not reach, where the
+    // bar, the icons and the fills follow them
+    let highlight = as_read.selection_background;
+    let hover_outline = outline(layout, highlight);
     let button = RuleBuilder::new(PartStyle::default())
         .base([
             PartProp::Corners(Corners::uniform(TOOLBAR_BUTTON_CORNER_RADIUS)),
@@ -9931,7 +9984,7 @@ fn toolbar(
             // `Helper::renderButtonFrame` at breeze v6.8.4). The line here is the model's device
             // for that constant box, not one Breeze draws: the hovered outline's colour at alpha
             // 0, which draws nothing and holds the outline's width at rest.
-            outline(layout, translucent(c.selection_background, 0.0)),
+            outline(layout, translucent(highlight, 0.0)),
             fade(CONTROL_TRANSITION, motion),
             // kde-more.md K193: as the push button's (`BUTTON_FADES`), the line on the flags whose
             // rules below give the highlighted line, hovered and pressed
@@ -9985,7 +10038,7 @@ fn toolbar(
             // `Helper::renderButtonFrame` at breeze v6.8.4)
             [
                 PartProp::Fill(Paint::None),
-                outline(layout, translucent(c.selection_background, 0.0)),
+                outline(layout, translucent(highlight, 0.0)),
             ],
         )
         .rule(

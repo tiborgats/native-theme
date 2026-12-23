@@ -10093,9 +10093,9 @@ fn a_derived_indicator_s_frame_follows_its_state_s_role() {
 /// DecorationFocus, #3daee9. Disabled, active or not, under the pointer or not: unchecked filled
 /// #f0f0f0 / #272a2e in a line #d6d7d9 / #2d3033 (the radio button's #d7d8da / #2d3033); checked
 /// and partly checked the Disabled Highlight's line #e3e5e7 / #1f2124 and fill #eceded / #24272b,
-/// the mark Disabled Text, #aaabac / #606263. K317's checked and partly checked box at rest in a
-/// background window, the Inactive Highlight's line #c2e0f5 / #1b4155 and its fill at 0.3 over
-/// Button #eaf3f9 / #25333c, is not checked here: the preset keeps the active Highlight's.
+/// the mark Disabled Text, #aaabac / #606263. Checked or partly checked in a background window,
+/// the Inactive Highlight's line #c2e0f5 / #1b4155 and its fill at 0.3 over Button #eaf3f9 /
+/// #25333c, the fill under the pointer too (`out_a2a6_a5_{light,dark}_x1_m39_m41.txt`).
 #[test]
 fn an_indicator_in_a_background_window_and_disabled_is_as_measured() {
     let both = |active: bool| {
@@ -10125,13 +10125,17 @@ fn an_indicator_in_a_background_window_and_disabled_is_as_measured() {
         (
             [0xf0f0f0, 0xd6d7d9, 0xd7d8da],
             [0xe3e5e7, 0xeceded, 0xaaabac],
+            [0xc2e0f5, 0xeaf3f9],
         ),
         (
             [0x272a2e, 0x2d3033, 0x2d3033],
             [0x1f2124, 0x24272b, 0x606263],
+            [0x1b4155, 0x25333c],
         ),
     ];
-    for (i, (unchecked, [d_line, d_fill, mark])) in schemes.into_iter().enumerate() {
+    for (i, (unchecked, [d_line, d_fill, mark], [i_line, i_fill])) in
+        schemes.into_iter().enumerate()
+    {
         let (on, off) = (&active[i], &inactive[i]);
         for (name, checked) in checks {
             let at = |state| format!("{i} {name} {checked:?} {state:?}");
@@ -10141,6 +10145,10 @@ fn an_indicator_in_a_background_window_and_disabled_is_as_measured() {
                 outline_color(&hovered.stroke),
                 0x3daee9,
             );
+            check(at("inactive hover"), solid(&hovered.fill), i_fill);
+            let rest = indicator(off, name, checked);
+            check(at("inactive"), outline_color(&rest.stroke), i_line);
+            check(at("inactive"), solid(&rest.fill), i_fill);
             for theme in [on, off] {
                 for hover in [WidgetState::NONE, WidgetState::HOVER] {
                     let state = WidgetState::DISABLED | hover;

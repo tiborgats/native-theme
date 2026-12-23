@@ -1692,8 +1692,8 @@ fn breeze_s_own_scheme_through_the_reader_is_the_preset() {
 /// Inactive group, light / dark: its ground #ecedee / #222528, the auto-raised button's icon
 /// recoloured in the window's text #28292a / #f6f6f6, hovered #606162 / #fafafa, the pressed fill
 /// #b7d9ec / #2a4e62, the checked fill #d3d4d5 / #3d3f42 in a frame #cfcfcf / #545659, each within
-/// one 8-bit step, a fill laid over the ground. K343's hover line, #3daee9 in both, is not checked
-/// here: the preset gives the effected Highlight, #3eace6.
+/// one 8-bit step, a fill laid over the ground; the hover line, which the effects do not reach,
+/// #3daee9 in both.
 #[test]
 fn an_inactive_window_s_tool_bar_follows_the_effected_inactive_group() -> TestResult {
     fn srgb(color: Color) -> u32 {
@@ -1729,16 +1729,20 @@ fn an_inactive_window_s_tool_bar_follows_the_effected_inactive_group() -> TestRe
     let off = "[ColorEffects:Inactive]\nChangeSelectionColor=true\nColor=112,111,110\n\
                ColorAmount=0.025\nColorEffect=2\nContrastAmount=0.1\nContrastEffect=2\n\
                Enable=false\n";
-    let schemes: [(&str, Scheme, [u32; 6]); 2] = [
+    let schemes: [(&str, Scheme, [u32; 7]); 2] = [
         (
             BREEZE_LIGHT_COLORS,
             Scheme::Light,
-            [0xecedee, 0x28292a, 0x606162, 0xb7d9ec, 0xd3d4d5, 0xcfcfcf],
+            [
+                0xecedee, 0x28292a, 0x606162, 0xb7d9ec, 0xd3d4d5, 0xcfcfcf, 0x3daee9,
+            ],
         ),
         (
             BREEZE_DARK_COLORS,
             Scheme::Dark,
-            [0x222528, 0xf6f6f6, 0xfafafa, 0x2a4e62, 0x3d3f42, 0x545659],
+            [
+                0x222528, 0xf6f6f6, 0xfafafa, 0x2a4e62, 0x3d3f42, 0x545659, 0x3daee9,
+            ],
         ),
     ];
     for (content, scheme, want) in schemes {
@@ -1765,6 +1769,7 @@ fn an_inactive_window_s_tool_bar_follows_the_effected_inactive_group() -> TestRe
             ),
             paint(&bar.button(WidgetState::CHECKED).fill, ground),
             line(&bar.button(WidgetState::CHECKED).stroke),
+            line(&bar.button(WidgetState::HOVER).stroke),
         ];
         for (got, want) in got.into_iter().zip(want) {
             let near = got.is_some_and(|got| {
