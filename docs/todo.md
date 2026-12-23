@@ -5559,6 +5559,16 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `a_pane_drags_past_the_themes_threshold`; iced_widget 0.14.2 and iced_aw 0.14.1 searched for a drag
       distance; release in the sorting: closed when iced's pane grid takes its drag distance from the
       application. Entered as the row's own `[toolkit]`.
+- [ ] [toolkit] (limits, 2026-12-23: Below scale 1 a popup or a dialog of a decorated window, or of any window under Wayland, may lie a device pixel off where KDE places it)
+      native-theme-iced src/scale.rs, `on_window`, `window_scale_at`: `[toolkit]`: on X11 KDE places a popup at
+      the device pixel r(s × g), g its place on the screen with the window held at r(W / s), W the client
+      area's device origin (K558); iced 0.14 gives only the outer position (iced_winit 0.14.1
+      `window::position`, winit's `outer_position`; under KWin 6.8.4 a decorated window's frame is 36 X pixels
+      above the client, KQ-W-5 to KQ-W-7), so the connector knows W only where the application states it
+      through `window_scale_at`, for a window without decorations; under Wayland the compositor places popups
+      (K559). Ask iced for the client area's (inner) position. Crate: iced; size -; checked: K558, K559,
+      KQ-W-5 to KQ-W-7; the test `a_popup_lies_where_kdes_does_beside_a_window_at_a_stated_origin`; release in
+      the sorting: closed when iced gives a window's inner position.
 - [ ] [error 0.8.3] (limits, 2026-12-23: An entry's letters stand a row lower in the 29 px entry than KDE's)
       native-theme-iced `widgets::menu`, an entry's label: under kde-breeze, Noto Sans 10, scale 1, `&New`'s
       ink starts on row 11 of its entry where K613 records KDE's on row 10, and its mnemonic's line, laid on

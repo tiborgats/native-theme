@@ -803,7 +803,12 @@ let controls: Column<'_, Message> = column![
   same scale (`ThemeContext::display_scale`), anew at each change: KDE lays
   its text lines by it where it hints fonts medium or full, and
   `close_button` and `dialog_button_icon` look their icons up at the
-  display's pixels by it (at scale 1 where it is unset):
+  display's pixels by it (at scale 1 where it is unset). `window_scale_at`
+  takes the window's client origin on the screen in physical pixels too,
+  where the application knows it (a window without decorations: iced's
+  `window::position` times `window::scale_factor`, again at each
+  `window::Event::Moved`): below scale 1 a drop-down's list, a menu and a
+  dialog then lie on the physical pixel KDE places them on under X11:
 
 ```rust,no_run
 use iced::widget::{Space, container};
@@ -1405,7 +1410,12 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   8..17, iced 8..18); the connector's own widgets (`widgets::tool_bar`,
   `status_bar`, `card`, `dialog`, `Tooltip`, `Segmented`, and `part_box`
   for any part) draw those surfaces on the span. A drop-down's open list, a window of its own in
-  KDE, starts on the physical pixel nearest its place and is as many
+  KDE, starts on the physical pixel nearest its place from the window's
+  origin, where KDE on X11 rounds its place on the screen (K558) and is
+  a pixel off it where the two roundings differ, unless the application
+  states the window's client origin through `window_scale_at` (a window
+  without decorations: iced gives only a window's outer position; under
+  Wayland nothing gives it), and is as many
   physical pixels wide and high as nearest its size, what is in it laid
   in that box (K132-cont: 150 wide is 113 physical pixels at 0.75); a
   dialog stands in the middle of the window's size as KDE lays a window
