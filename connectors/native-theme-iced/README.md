@@ -1371,8 +1371,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   in that box (K132-cont: 150 wide is 113 physical pixels at 0.75); a
   dialog stands in the middle of the window's size as KDE lays a window
   (801 is 802 at 0.6), its border drawn as Qt Quick draws a rectangle's,
-  over the part of each pixel it covers (K412, K269 (3)); a
-  menu's panel where `iced_aw` lays and fills it. The line after a header's last section is the
+  over the part of each pixel it covers (K412, K269 (3)); a menu of
+  `widgets::menu::bar` is laid as the drop-down's list, its rows moved
+  with its panel (a press lands at their place, less than a physical
+  pixel off), and a menu of `widgets::menu::panel` in an application's
+  own `MenuBar` where `iced_aw` lays and fills it. The line after a header's last section is the
   header's empty rest's own, on its first column, at every scale. From
   right to left a header's sections, their titles and arrows, are drawn
   one column right of their mirrored place, as `QHeaderView` draws them,

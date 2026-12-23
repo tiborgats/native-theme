@@ -5514,15 +5514,16 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       not tried: the title laid unsnapped, which by those sources the renderer rounds as the connector's
       baseline does; release in the sorting: closed when iced's renderer places glyphs off the device
       rows. Entered as the row's own `[toolkit]`.
-- [ ] [toolkit] (limits, 2026-12-23: Below scale 1 a menu's panel lies where `iced_aw` lays it)
-      native-theme-iced src/widgets/menu.rs, the panel: `[toolkit]`: Below scale 1 a menu's panel lies where
-      `iced_aw` lays it, not as KDE lays a window. KDE's menu is a window of its own, laid by rule WIN (r(s ×
-      X), r(s × L)); `iced_aw` 0.14.1 lays the menu and fills its panel itself (its style's
-      `menu_background`) at the logical place, unsnapped; the connector paints the panel's shadow and the
-      rows only. Crate: iced; size -; checked: the ruling on scales below 1, part 2, section 3 (the kit's own
-      popovers: the layout's U row); tried: laying the shadow by WIN (`scale::on_window`), which parts it
-      from the panel `iced_aw` fills; release in the sorting: closed when `iced_aw` lays its menus on device
-      pixels or the connector draws the menu's panel itself. Entered as the row's own `[toolkit]`.
+- [ ] [toolkit] (limits, 2026-12-23: Below scale 1 the menu of `menu::panel` in an application's own bar)
+      native-theme-iced src/widgets/menu.rs, the panel: `[toolkit]`: Below scale 1 the menu of `menu::panel`
+      in an application's own bar lies where `iced_aw` lays it, not as KDE lays a window. KDE's menu is a
+      window of its own, laid by rule WIN (r(s × X), r(s × L)); the crate's `menu::bar` lays its menus so
+      (c4dd6b5a7), a press landing at the rows' logical place, less than a device pixel off. An
+      application's own `MenuBar` with `menu::style` keeps `iced_aw`'s panel at the logical place. Crate:
+      iced; size -; checked: the ruling on scales below 1, part 2, section 3; review 32, S1; tried: painting
+      that panel from its entries: its box is known only once the last entry is drawn, and a layer laid then
+      lies over the rows; release in the sorting: closed when `iced_aw` lays its menus on device pixels.
+      Entered as the row's own `[toolkit]`.
 ### Limits: connectors/native-theme-iced/README.md and the connector's contract
 
 - [ ] [error 0.8.3] (limits L117) iced README, Limits: iced has no popover and no status bar. The connector
