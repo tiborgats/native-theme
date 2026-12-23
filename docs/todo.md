@@ -5365,16 +5365,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `the_names_ground_and_line_end_where_kdes_do` at 0.75; release in the sorting: -. Entered for 0.8.3, the
       KDE release: what a measurement must settle is settled before its release (the rationale's C14).
       kde-more.md K334 (51a324c7c) measured the names' ground and line at 1, 1.25, 1.5 and 2, not below 1.
-- [ ] [toolkit] (limits L239) egui-widgets README, Limits: A table's row pressed is chosen at the release,
-      not at the press. KDE's table makes the row current and selected at the press itself (K300); the table
-      makes its cell current at the press and reports the click at the release, as egui does: egui reads a
-      click and a double click from one flag it sets at the release (`Flags::CLICKED`), so a click reported
-      at the press would be reported twice or take the double click away; so with a right press: KDE's view
-      sends its context menu event at the press (KP-P20.6), egui's `Response::context_menu` opens at the right
-      click, which egui reports at the release. Crate: egui-widgets; size -; checked: K300, KP-P20.6; egui
-      0.38.0 `src/response.rs` (read: `Response::clicked_by`, `Response::double_clicked_by`),
-      `src/containers/popup.rs` (read: `Popup::context_menu`); release in the sorting: -. `[toolkit]`: class U with no release, what
-      was tried and what stopped it being the row's own (the rationale's C13).
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a row scrolls the current item whole one double-click
       interval later) egui-widgets README, Limits; showcase-egui, the Basic list: A press on a row scrolls
       the current item whole one double-click interval later, by a rule partly not measured. Measured by

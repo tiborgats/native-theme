@@ -3505,6 +3505,22 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `DatePicker`, whose year has no field to draw, and that stays as limits.md's `[toolkit]` row of
       2026-12-22 (`iced_aw`'s calendar has no year field) with its own open `[toolkit]` entry.
 
+- [x] [toolkit] (limits L239) egui-widgets README, Limits: A table's row pressed is chosen at the release,
+      not at the press. KDE's table makes the row current and selected at the press itself (K300); the table
+      makes its cell current at the press and reports the click at the release, as egui does: egui reads a
+      click and a double click from one flag it sets at the release (`Flags::CLICKED`), so a click reported
+      at the press would be reported twice or take the double click away; so with a right press: KDE's view
+      sends its context menu event at the press (KP-P20.6), egui's `Response::context_menu` opens at the right
+      click, which egui reports at the release. Crate: egui-widgets; size -; checked: K300, KP-P20.6; egui
+      0.38.0 `src/response.rs` (read: `Response::clicked_by`, `Response::double_clicked_by`),
+      `src/containers/popup.rs` (read: `Popup::context_menu`); release in the sorting: -. `[toolkit]`: class U with no release, what
+      was tried and what stopped it being the row's own (the rationale's C13).
+  *Closed 2026-12-23, fixed (2e191c057):* `table::Look::chosen_by_press` tells the row a press chose in the
+      pass it went down in, for an application that selects at the press as KDE's table (K300), and
+      `Look::pressed_row` the row and the button, for a context menu opened at the press as KDE's view sends
+      its event (KP-P20.6); the row's click stays at the release, as egui's; test
+      `a_press_tells_its_row_at_the_press`; limits.md L239 class D.
+
 ## Post-1.0 / Deferred
 
 ### Change notification
