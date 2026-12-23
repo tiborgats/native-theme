@@ -2684,6 +2684,10 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       function's doc: a new item where the script changes, characters of no script joining the item before
       them, U+200F an item of its own); as one item a text of Latin and Greek is 1 px off Qt's ("Echo Ελλάδα"
       76 against 77 at 13 px). Lane: egui; at 0d6326c3a its `fonts/bounding.rs` passes the text as one item.
+- [ ] [error 0.8.3] (KDE K66) egui, the dialog's button row along its footer: `dialog.button_align` (new in the
+      core, `TitleAlign`; kde-breeze `End`, the buttons at the row's right end, never centred; unstated in the
+      other presets) read and drawn where `dialog::buttons` (native-theme-egui-widgets' `dialog.rs`) lays the buttons, `None` keeping the toolkit's own place.
+      Lane: egui; no file of the crate reads the field (it is new).
 - [ ] [error 0.8.3] (KDE K325) egui, where a centred text starts across (KP-3): the labels the widgets place
       themselves start at the core's pen (`fonts::qt_centred_pen_x`, built in the core, cfb16ab59), a button
       with an icon and a tool button with text beside its icon at the core's places; egui rounds a text's
@@ -3043,6 +3047,10 @@ connectors/native-theme-gpui/README.md*.
       script changes, characters of no script joining the item before them, U+200F an item of its own); as
       one item a text of Latin and Greek is 1 px off Qt's ("Echo Ελλάδα" 76 against 77 at 13 px). Lane: gpui;
       at 0d6326c3a its `widgets/bounding.rs` passes the text as one item.
+- [ ] [error 0.8.3] (KDE K66) gpui, the dialog's button row along its footer: `dialog.button_align` (new in the
+      core, `TitleAlign`; kde-breeze `End`, the buttons at the row's right end, never centred; unstated in the
+      other presets) read and drawn where `widgets/overlay.rs`'s dialog lays the buttons, `None` keeping the toolkit's own place.
+      Lane: gpui; no file of the crate reads the field (it is new).
 - [ ] [error 0.8.3] (KDE K325) gpui, where a centred text starts across (KP-3): the labels the widgets centre
       themselves start at the core's pen, a logical value (`fonts::qt_centred_pen_x`, built in the core,
       cfb16ab59); a push button with an icon and a tool button with text beside its icon, where gpui lays them
@@ -4741,6 +4749,10 @@ iced's parts of those rows is built.
       them, U+200F an item of its own); as one item a text of Latin and Greek is 1 px off Qt's ("Echo Ελλάδα"
       76 against 77 at 13 px). Lane: iced; at 0d6326c3a its `drop_down/bounding.rs` passes the text as one
       item.
+- [ ] [error 0.8.3] (KDE K66) iced, the dialog's button row along its footer: `dialog.button_align` (new in the
+      core, `TitleAlign`; kde-breeze `End`, the buttons at the row's right end, never centred; unstated in the
+      other presets) read and drawn where `widgets/dialog.rs` lays the buttons, `None` keeping the toolkit's own place.
+      Lane: iced; no file of the crate reads the field (it is new).
 - [ ] [error 0.8.3] (KDE K325) iced, where a centred text starts across (KP-3): the labels the widgets place
       themselves start at the core's pen (`fonts::qt_centred_pen_x`, built in the core, cfb16ab59), a button
       with an icon and a tool button with text beside its icon at the core's places, where iced lays them

@@ -2369,6 +2369,7 @@
     "origin": "native",
     "button_gap": 8.0,
     "button_order": "primary_right",
+    "button_align": null,
     "entrance": "scale_fade",
     "entrance_distance": null,
     "entrance_transition": null,

@@ -16519,6 +16519,24 @@ row = "KDE K66"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
+at = "dialog.button_align"
+value = "end"
+source = "kde-more.md K66: from the left Help, Reset, the free space, then the answering buttons, so the buttons stand at the row's right end, never centred (SH_MessageBox_CenterButtons false; qplatformdialoghelper.cpp KdeLayout; qdialogbuttonbox.cpp layoutButtons; breezestyle.cpp styleHint; DialogButtonBox.qml: right); Help and Reset at the left end have no field"
+
+[[entry]]
+row = "KDE K66"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "dialog.button_align"
+value = "end"
+source = "kde-more.md K66: from the left Help, Reset, the free space, then the answering buttons, so the buttons stand at the row's right end, never centred (SH_MessageBox_CenterButtons false; qplatformdialoghelper.cpp KdeLayout; qdialogbuttonbox.cpp layoutButtons; breezestyle.cpp styleHint; DialogButtonBox.qml: right); Help and Reset at the left end have no field"
+
+[[entry]]
+row = "KDE K66"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
 at = "dialog.button_gap"
 value = 6.0
 source = "kde-more.md K66: qqc2's box: gap 6 (DialogButtonBox.qml); confirms kde.md U76"

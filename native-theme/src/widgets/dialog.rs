@@ -2,7 +2,7 @@
 
 use super::WidgetOrigin;
 use crate::geometry::{Edges, Stroke};
-use crate::layout::{DialogButtonOrder, DialogPlacement};
+use crate::layout::{DialogButtonOrder, DialogPlacement, TitleAlign};
 use crate::motion::{DialogEntranceStyle, Transition};
 use crate::style::{IconStyle, PartStyle, TextStyle};
 
@@ -21,6 +21,11 @@ pub struct DialogWidget {
     /// Which end of the button row the primary button takes; `None` where no
     /// source states it.
     pub button_order: Option<DialogButtonOrder>,
+    /// Where the button row's buttons stand along the footer: at its
+    /// leading end, centred, or at its trailing end; `None` where no source
+    /// states it. Buttons a platform sets apart at the other end (KDE's Help
+    /// and Reset) are not stated here.
+    pub button_align: Option<TitleAlign>,
     /// How the dialog moves onto the screen as it opens; `None` where no
     /// source states it.
     pub entrance: Option<DialogEntranceStyle>,
@@ -102,6 +107,7 @@ impl DialogWidget {
             origin,
             button_gap,
             button_order,
+            button_align: None,
             entrance,
             entrance_distance: None,
             entrance_transition: None,

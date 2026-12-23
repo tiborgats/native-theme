@@ -6777,6 +6777,19 @@ fn kirigami_s_dialog_has_its_header_and_footer() {
     }
 }
 
+/// kde-more.md K66: KDE's dialog buttons stand at the row's right end, never centred, OK left of
+/// Cancel.
+#[test]
+fn a_dialog_s_buttons_stand_at_the_row_s_end() {
+    for theme in both_schemes() {
+        assert_eq!(theme.dialog.button_align, Some(TitleAlign::End));
+        assert_eq!(
+            theme.dialog.button_order,
+            Some(DialogButtonOrder::PrimaryLeft)
+        );
+    }
+}
+
 /// kde-more.md K255 (measured): the header's and the footer's paddings count from the panel's
 /// outer edge, its 1 px line inside them: a header 51 high with its close button (a tool button
 /// box of 34, K149), 8 above and 9 below it, the footer 50 high round its 34 high buttons, both

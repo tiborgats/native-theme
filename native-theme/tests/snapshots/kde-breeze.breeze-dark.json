@@ -6427,6 +6427,7 @@
     "origin": "native",
     "button_gap": 6.0,
     "button_order": "primary_left",
+    "button_align": "end",
     "entrance": "none",
     "entrance_distance": 36.0,
     "entrance_transition": {

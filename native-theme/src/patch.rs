@@ -1514,6 +1514,7 @@ widget_patch! {
         set { button_gap: f32 => size }
         opt {
             button_order: DialogButtonOrder => none,
+            button_align: TitleAlign => none,
             entrance: DialogEntranceStyle => none,
             entrance_distance: f32 => size,
             entrance_transition: Transition => transition,

@@ -1166,6 +1166,7 @@ step_arrow.color = "#00ff00"
 tick_length_above_only = 5.0
 
 [widgets.dialog]
+button_align = "center"
 entrance_distance = 8.0
 entrance_transition = { duration_ms = 250, delay_ms = 0, timing = "quad_in_out" }
 button_icons = false
@@ -1398,6 +1399,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
         })
     );
     assert_eq!(dialog.button_icons, Some(false));
+    assert_eq!(dialog.button_align, Some(TitleAlign::Center));
     assert_eq!(dialog.header_padding, Some(Edges::new(1.0, 2.0, 3.0, 4.0)));
     assert_eq!(dialog.footer_padding, Some(Edges::new(4.0, 3.0, 2.0, 1.0)));
     assert_eq!(
@@ -1654,6 +1656,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(dialog.entrance_distance);
     differs_from_base!(dialog.entrance_transition);
     differs_from_base!(dialog.button_icons);
+    differs_from_base!(dialog.button_align);
     differs_from_base!(dialog.header_padding);
     differs_from_base!(dialog.footer_padding);
     differs_from_base!(dialog.area_line);

@@ -73,7 +73,8 @@ pub enum DialogPlacement {
 }
 
 /// Where a title stands along its edge: a group box's along its top edge, a
-/// table header's in its section.
+/// table header's in its section; and where a dialog's buttons stand in
+/// their row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 #[cfg_attr(

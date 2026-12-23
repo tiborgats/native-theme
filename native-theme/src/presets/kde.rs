@@ -3401,6 +3401,13 @@ const DIALOG_ICON_SIZE: f32 = 64.0;
 // qtbase v6.11.0; measured, OK left of Cancel)
 const DIALOG_BUTTON_ORDER: DialogButtonOrder = DialogButtonOrder::PrimaryLeft;
 
+/// Where a dialog's buttons stand in their row.
+// `dialog.button_align`: kde-more.md K66: at the row's right end, after the free space, never
+// centred (qplatformdialoghelper.cpp `KdeLayout`; qdialogbuttonbox.cpp `layoutButtons`;
+// breezestyle.cpp `styleHint`, `SH_MessageBox_CenterButtons` false; DialogButtonBox.qml: right);
+// right to left not measured
+const DIALOG_BUTTON_ALIGN: TitleAlign = TitleAlign::End;
+
 /// How a dialog appears.
 // `dialog.entrance`: platform-facts.md (§2.22): Kirigami.Dialog fades in while rising 2 grid
 // units into place (Dialog.qml:303, :306-311)
@@ -10737,6 +10744,7 @@ fn dialog(
     // `gridUnit * 2 * (1 - opacity)`: the entrance backwards (Dialog.qml at kirigami v6.33.0)
     dialog.exit_transition = Some(transition(KIRIGAMI_TRANSITION, motion));
     dialog.window_margin = Some(DIALOG_WINDOW_MARGIN);
+    dialog.button_align = Some(DIALOG_BUTTON_ALIGN);
     // kde-more.md K189: `implicitWidth` the widest of the content, the header and the footer with
     // the paddings (Dialog.qml at kirigami v6.33.0)
     dialog.width_from_content = Some(true);
