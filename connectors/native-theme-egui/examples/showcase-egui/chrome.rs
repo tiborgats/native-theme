@@ -1302,7 +1302,8 @@ pub(crate) fn separator_line(separator: &egui::Response, width: f32) -> egui::Re
 
 /// The right padding of a menu item the widgets crate draws (`menu::Item`):
 /// `menu.item(NONE).padding.right` where the theme states it, else the scope's
-/// `spacing.button_padding.x`.
+/// `spacing.button_padding.x`. Read for the in-window menu bar alone, as it is built.
+#[cfg(not(all(target_os = "macos", not(test))))]
 fn menu_item_right_padding(ui: &egui::Ui) -> f32 {
     let atlas = native_theme_egui::ThemeAtlas::from_ctx(ui.ctx());
     let [_, right, _, _] = atlas
@@ -1315,7 +1316,9 @@ fn menu_item_right_padding(ui: &egui::Ui) -> f32 {
 
 /// The line of a menu's separator the widgets crate draws (`menu::separator`): the
 /// separator's room less `menu.separator(NONE)`'s margin, as high as its `min_size[1]`, where
-/// the theme states them; else egui's own line in the room's middle ([`separator_line`]).
+/// the theme states them; else egui's own line in the room's middle ([`separator_line`]). Read
+/// for the in-window menu bar alone, as it is built.
+#[cfg(not(all(target_os = "macos", not(test))))]
 fn menu_separator_line(ui: &egui::Ui, separator: &egui::Response) -> egui::Rect {
     let atlas = native_theme_egui::ThemeAtlas::from_ctx(ui.ctx());
     let part = atlas

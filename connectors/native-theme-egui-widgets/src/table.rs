@@ -3277,7 +3277,7 @@ impl Look {
                 // the lines between two columns egui_extras draws in the row's cells, before
                 // their contents, where the column before is not resizable to them
                 // (`StripLayout::add`): upright, in the scope's line, across the row
-                for at in row.slot.0 + 1..row.end.0 {
+                for at in row.slot.0.saturating_add(1)..row.end.0 {
                     list.mutate_shape(egui::layers::ShapeIdx(at), |drawn| {
                         let egui::Shape::LineSegment { points, stroke } = &drawn.shape else {
                             return;
@@ -3781,14 +3781,15 @@ impl Rows<'_> {
         // drawn in the table's frame ([`body_shift`]), where the pointer is tested against the
         // cells as egui laid them
         let shift = self.look.shift.get();
+        let back = egui::vec2(-shift.x, -shift.y);
         self.look.pending.borrow_mut().push(Pending {
             slot,
             around: (above, below),
             end,
-            rect: laid.translate(-shift),
+            rect: laid.translate(back),
             query: query(row_state, striped),
-            current: current.map(|(q, cell)| (q, cell.translate(-shift))),
-            hovered_cell: hovered_cell.map(|cell| (query(state, striped), cell.translate(-shift))),
+            current: current.map(|(q, cell)| (q, cell.translate(back))),
+            hovered_cell: hovered_cell.map(|cell| (query(state, striped), cell.translate(back))),
             striped,
             selected,
             // egui's own fill under the pointer is an enabled row's
