@@ -5392,6 +5392,32 @@ fn an_explicit_accent_moves_only_what_reads_its_settings() {
         )
     );
     assert_eq!(c.caret, None);
+    // kde-more.md K317: the checked box's fills in a background window read the accent's
+    // Inactive Highlight as Qt holds it, over Breeze's Button (the review of round 23, must 1)
+    assert!(LIGHT.change_selection_color);
+    let highlight = inactive_selection_q(
+        LIGHT.window_background,
+        LIGHT.window_background,
+        selection,
+        KdeRoleKind::Background,
+        true,
+    );
+    assert_eq!(
+        c.checkbox_checked_inactive,
+        checked_fill_q(rgba(LIGHT.button_background), highlight)
+    );
+    assert_ne!(c.checkbox_checked_inactive, LIGHT.checkbox_checked_inactive);
+    assert_eq!(
+        c.checkbox_checked_pressed_inactive,
+        checked_fill_q(
+            rgba(darker(LIGHT.button_background, CHECK_PRESSED_DARKER)),
+            highlight
+        )
+    );
+    assert_ne!(
+        c.checkbox_checked_pressed_inactive,
+        LIGHT.checkbox_checked_pressed_inactive
+    );
     assert_eq!(
         c.scrollbar_thumb_focused,
         Some(overlay(
@@ -5409,6 +5435,60 @@ fn an_explicit_accent_moves_only_what_reads_its_settings() {
         ))
     );
     assert_eq!(moved(&c, &LIGHT), Vec::<&str>::new());
+}
+
+/// A layer that lays the Button alone moves the checked box's fills in a background window, which
+/// read it (kde-more.md K317; the review of round 23, must 1): over the Button laid, from the
+/// Inactive Highlight of the Window and the Highlight in force, where the selection changes
+/// colour and where it does not.
+#[test]
+fn the_checked_fills_in_a_background_window_follow_a_laid_button() {
+    let button = hex(0xd0d4d8);
+    for change in [true, false] {
+        let mut c = LIGHT;
+        c.change_selection_color = change;
+        let in_force = |value: Color| Laid {
+            value: Some(value),
+            laid: false,
+        };
+        let s = Settings {
+            window_bg: in_force(c.window_background),
+            highlight: in_force(c.selection_background),
+            button_bg: Laid::stated(Some(button)),
+            ..Settings::default()
+        };
+        derive_enabled(&mut c, &s, Recompute::WhereAnInputIsLaid);
+        let (own, window) = if change {
+            (LIGHT.window_background, LIGHT.window_background)
+        } else {
+            (LIGHT.selection_background, LIGHT.selection_background)
+        };
+        let highlight = inactive_selection_q(
+            own,
+            window,
+            LIGHT.selection_background,
+            KdeRoleKind::Background,
+            change,
+        );
+        assert_eq!(
+            c.checkbox_checked_inactive,
+            checked_fill_q(rgba(button), highlight),
+            "{change}"
+        );
+        assert_eq!(
+            c.checkbox_checked_pressed_inactive,
+            checked_fill_q(rgba(darker(button, CHECK_PRESSED_DARKER)), highlight),
+            "{change}"
+        );
+        assert_ne!(
+            c.checkbox_checked_inactive, LIGHT.checkbox_checked_inactive,
+            "{change}"
+        );
+        assert_eq!(
+            c.selection_unfocused_background, LIGHT.selection_unfocused_background,
+            "{change}: the Highlight not laid"
+        );
+    }
 }
 
 /// Of the Disabled group, the hovered line of each set and the information colour follow an

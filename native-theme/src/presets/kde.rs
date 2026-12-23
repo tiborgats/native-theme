@@ -4808,30 +4808,39 @@ fn lay_inactive_effects_over(
         c.title_bar_frame = raw.title_bar_frame;
         c.title_bar_inactive_frame = raw.title_bar_inactive_frame;
     }
-    if raw.change_selection_color {
-        let tinted = kde_selection_inactive(
-            rgba(raw.window_background),
-            rgba(raw.window_background),
-            rgba(raw.selection_background),
-            background,
-            true,
-        );
-        let highlight = kde_effects(tinted, tinted, KdeGroup::Inactive, background, effects);
-        c.selection_unfocused_background = eight_bit(highlight);
-        c.list_selected_unfocused_hover = unfocused_selected_hover_q(highlight);
-        // kde-more.md K317: the checked box's fills from both colours as Qt holds them (16
-        // bits); the pressed Button `darker(110)` of the Button so held, in 8 bits
-        let button = kde_effects(
-            rgba(raw.button_background),
-            rgba(raw.button_background),
-            KdeGroup::Inactive,
-            background,
-            effects,
-        );
-        let [r, g, b, a] = qt_darker_stored(held(button), CHECK_PRESSED_DARKER);
-        c.checkbox_checked_inactive = checked_fill_q(button, highlight);
-        c.checkbox_checked_pressed_inactive =
-            checked_fill_q(rgba(Color::from_srgb8(r, g, b, a)), highlight);
+    // the inactive Selection before the effects: the Window set tinted where the selection
+    // changes colour, else the Selection as read
+    let change = raw.change_selection_color;
+    let own = if change {
+        raw.window_background
+    } else {
+        raw.selection_background
+    };
+    let tinted = kde_selection_inactive(
+        rgba(own),
+        rgba(own),
+        rgba(raw.selection_background),
+        background,
+        change,
+    );
+    let highlight = kde_effects(tinted, tinted, KdeGroup::Inactive, background, effects);
+    c.selection_unfocused_background = eight_bit(highlight);
+    // kde-more.md K307, K317: the row's hover and the checked box's fills from both colours as Qt
+    // holds them (16 bits); the pressed Button `darker(110)` of the Button so held, in 8 bits.
+    // Where the selection does not change colour, the same path, not measured.
+    c.list_selected_unfocused_hover = unfocused_selected_hover_q(highlight);
+    let button = kde_effects(
+        rgba(raw.button_background),
+        rgba(raw.button_background),
+        KdeGroup::Inactive,
+        background,
+        effects,
+    );
+    let [r, g, b, a] = qt_darker_stored(held(button), CHECK_PRESSED_DARKER);
+    c.checkbox_checked_inactive = checked_fill_q(button, highlight);
+    c.checkbox_checked_pressed_inactive =
+        checked_fill_q(rgba(Color::from_srgb8(r, g, b, a)), highlight);
+    if change {
         c.selection_unfocused_foreground = eight_bit(kde_effects(
             rgba(raw.window_foreground),
             tinted,
@@ -4991,17 +5000,26 @@ fn derive(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
 fn derive_enabled(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
     let (frame_contrast, contrast) = (c.frame_contrast, c.contrast);
     let (background, foreground) = (KdeRoleKind::Background, KdeRoleKind::Foreground);
-    let (unfocused_background, unfocused_foreground) = if c.change_selection_color {
+    let change = c.change_selection_color;
+    // The Inactive Highlight as Qt holds it (16 bits): kde-more.md K307 and K317 derive from it,
+    // not from the 8-bit `selection_unfocused_background`.
+    let highlight_q = |w: Color, hl: Color| {
+        if change {
+            inactive_selection_q(w, w, hl, background, true)
+        } else {
+            inactive_selection_q(hl, hl, hl, background, false)
+        }
+    };
+    let (inactive_highlight, unfocused_foreground) = if change {
         (
             rule.given([s.window_bg, s.highlight])
-                .map(|[w, hl]| inactive_selection(w, w, hl, background, true)),
+                .map(|[w, hl]| highlight_q(w, hl)),
             rule.given([s.window_fg])
                 .map(|[w]| inactive_selection(w, w, w, foreground, true)),
         )
     } else {
         (
-            rule.given([s.highlight])
-                .map(|[hl]| inactive_selection(hl, hl, hl, background, false)),
+            rule.given([s.highlight]).map(|[hl]| highlight_q(hl, hl)),
             rule.given([s.highlight_fg])
                 .map(|[fg]| inactive_selection(fg, fg, fg, foreground, false)),
         )
@@ -5010,25 +5028,24 @@ fn derive_enabled(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
         &mut c.focus_ring,
         rule.given([s.highlight]).map(|[hl]| focus_ring_of(hl)),
     );
-    replace(&mut c.selection_unfocused_background, unfocused_background);
+    replace(
+        &mut c.selection_unfocused_background,
+        inactive_highlight.map(eight_bit),
+    );
     replace(&mut c.selection_unfocused_foreground, unfocused_foreground);
-    // kde-more.md K307, K317: from the Inactive Highlight as Qt holds it (16 bits), not from the
-    // 8-bit `selection_unfocused_background`.
-    let inactive_highlight = if c.change_selection_color {
-        rule.given([s.window_bg, s.highlight])
-            .map(|[w, hl]| inactive_selection_q(w, w, hl, background, true))
-    } else {
-        rule.given([s.highlight])
-            .map(|[hl]| inactive_selection_q(hl, hl, hl, background, false))
-    };
     replace(
         &mut c.list_selected_unfocused_hover,
         inactive_highlight.map(unfocused_selected_hover_q),
     );
-    if let Some((bg, highlight)) = rule
-        .given([s.button_bg])
-        .and_then(|[bg]| inactive_highlight.map(|highlight| (bg, highlight)))
-    {
+    // the fills read the Button too: they run where it or an input of the Highlight is laid
+    let checked = if change {
+        rule.given([s.button_bg, s.window_bg, s.highlight])
+            .map(|[bg, w, hl]| (bg, highlight_q(w, hl)))
+    } else {
+        rule.given([s.button_bg, s.highlight])
+            .map(|[bg, hl]| (bg, highlight_q(hl, hl)))
+    };
+    if let Some((bg, highlight)) = checked {
         c.checkbox_checked_inactive = checked_fill_q(rgba(bg), highlight);
         c.checkbox_checked_pressed_inactive =
             checked_fill_q(rgba(darker(bg, CHECK_PRESSED_DARKER)), highlight);
