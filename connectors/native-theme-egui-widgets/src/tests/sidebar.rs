@@ -881,3 +881,78 @@ fn the_current_unselected_item_is_ringed() -> TestResult {
     assert!(!ringed(&out, rows[2])[0], "no ring without the focus");
     Ok(())
 }
+
+/// The ruling's Addendum 2, K278: Ctrl+Space, or a Ctrl+click on the selected current item,
+/// deselects it in the side bar alone: nothing chosen, the application's selection kept, the
+/// item drawn unselected and ringed in `sidebar.item_focus` (#23262a under kde-breeze dark);
+/// the next key or click chooses and selects again, as does the application choosing another
+/// item.
+#[test]
+fn ctrl_space_and_ctrl_click_deselect_the_current_item() -> TestResult {
+    use super::pixels::Picture;
+    let ring = egui::Color32::from_rgb(0x23, 0x26, 0x2a);
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    ctx.set_theme(egui::Theme::Dark);
+    let ringed = |out: &egui::FullOutput, row: egui::Rect| {
+        let picture = Picture::of(&ctx, out.shapes.clone());
+        picture.at(
+            egui::Color32::BLACK,
+            egui::pos2(row.right() - 2.5, row.center().y),
+        ) == ring
+    };
+    // Ctrl held from the pass's start, let go in the next ([`plain`])
+    let with_ctrl = |mut input: egui::RawInput| {
+        let held = egui::Event::ModifiersChanged(egui::Modifiers::CTRL);
+        input.events.insert(0, held);
+        for event in &mut input.events {
+            match event {
+                egui::Event::Key { modifiers, .. }
+                | egui::Event::PointerButton { modifiers, .. } => {
+                    *modifiers = egui::Modifiers::CTRL
+                }
+                _ => {}
+            }
+        }
+        input
+    };
+    let plain = || {
+        let mut input = idle();
+        let free = egui::Event::ModifiersChanged(egui::Modifiers::NONE);
+        input.events.push(free);
+        input
+    };
+    let _ = bar(&ctx, idle(), Some(1), true);
+    let _ = bar(&ctx, tab(), Some(1), true);
+    let (out, _, rows, _) = bar(&ctx, idle(), Some(1), true);
+    let row = rows[1];
+    assert!(!ringed(&out, row), "selected: no ring");
+    let (_, shown, _, _) = bar(&ctx, with_ctrl(pressed(egui::Key::Space)), Some(1), true);
+    assert_eq!(shown.chosen, None, "Ctrl+Space chooses nothing");
+    let (out, shown, _, _) = bar(&ctx, plain(), Some(1), true);
+    assert!(shown.response.has_focus(), "the focus kept");
+    assert!(ringed(&out, row), "Ctrl+Space: ringed, drawn unselected");
+    let (_, shown, _, _) = bar(&ctx, with_ctrl(pressed(egui::Key::Space)), Some(1), true);
+    assert_eq!(shown.chosen, Some(1), "a second Ctrl+Space selects again");
+    let (out, _, _, _) = bar(&ctx, plain(), Some(1), true);
+    assert!(!ringed(&out, row), "selected again");
+
+    let at = row.center();
+    let _ = bar(&ctx, with_ctrl(pointer(at, true)), Some(1), true);
+    let (_, shown, _, _) = bar(&ctx, with_ctrl(pointer(at, false)), Some(1), true);
+    assert_eq!(shown.chosen, None, "the Ctrl+click chooses nothing");
+    let (out, _, _, _) = bar(&ctx, plain(), Some(1), true);
+    assert!(ringed(&out, row), "Ctrl+click: ringed");
+    let (_, shown, _, _) = bar(&ctx, pressed(egui::Key::ArrowDown), Some(1), true);
+    assert_eq!(shown.chosen, Some(2), "Down chooses the next");
+
+    let _ = bar(&ctx, with_ctrl(pressed(egui::Key::Space)), Some(2), true);
+    let (out, _, rows, _) = bar(&ctx, plain(), Some(2), true);
+    assert!(ringed(&out, rows[2]), "deselected again");
+    let _ = bar(&ctx, idle(), Some(0), true);
+    let (out, _, rows, _) = bar(&ctx, idle(), Some(2), true);
+    assert!(
+        !ringed(&out, rows[2]),
+        "the application's change selects again"
+    );
+    Ok(())
+}

@@ -1436,7 +1436,7 @@ fn the_hover_lights_the_cell_under_the_pointer() -> TestResult {
 /// it move it by their count, removed before it move it back, inserted or removed after it
 /// change nothing; the current row removed, the next enabled row is current in its column and
 /// selected, the last row's removal makes the row before current, and the view keeps the focus
-/// and scrolls no further than it must.
+/// and does not scroll where the new current row's place before the removal is in view.
 #[test]
 fn rows_inserted_and_removed_move_the_current_item() -> TestResult {
     let mut window = Window::of(8, false);
@@ -1559,6 +1559,40 @@ fn a_removal_then_an_insert_in_one_pass_keep_the_row_before() -> TestResult {
     assert!(window.table_focused(), "the focus kept");
     assert_eq!(window.selected(), Some(8), "the row before chosen");
     assert_eq!(window.current()?, [(8, 0)]);
+    Ok(())
+}
+
+/// The ruling's Addendum 2, E4's scroll (K275 (7), K277): the current row removed, the view
+/// scrolls as far as shows the new current row wholly at the place it held before the removal:
+/// row 5 current at the view's bottom, row 6 disabled, row 5 removed: the old row 7 is current
+/// and the view scrolls two rows, where one would show it at its new place.
+#[test]
+fn a_removal_scrolls_to_the_new_rows_place_before_it() -> TestResult {
+    use egui::Key;
+    let mut window = Window::of(12, false);
+    window.height.set(166.0);
+    window.disabled.replace(vec![6]);
+    window.settle(idle());
+    window.click_cell(4, 0, false)?;
+    window.key(Key::ArrowDown);
+    window.rest();
+    assert_eq!(window.selected(), Some(5), "Down");
+    let view = *window.view.borrow();
+    let stride = window.cell(1, 0)?.top() - window.cell(0, 0)?.top();
+    let bottom = window.cell(5, 0)?.bottom();
+    assert!(window.in_view(5)?, "row 5 in view");
+    assert!(bottom + stride > view.bottom(), "row 5 at the bottom");
+    let top = window.cell(0, 0)?.top();
+    window.disabled.replace(vec![5]);
+    window.change(false, 5, 1);
+    window.rest();
+    assert_eq!(window.selected(), Some(6), "the next enabled row chosen");
+    assert_eq!(window.current()?, [(6, 0)]);
+    let moved = top - window.cell(0, 0)?.top();
+    assert!(
+        (moved - 2.0 * stride).abs() < 0.5,
+        "scrolled {moved}, two rows of {stride}"
+    );
     Ok(())
 }
 

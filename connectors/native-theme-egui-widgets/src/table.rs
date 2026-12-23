@@ -110,8 +110,11 @@ impl<'a> Table<'a> {
     /// `QTableWidget`'s (kde-more.md K275 (7), K277), and that row reports a click
     /// ([`Rows::row`]), which the application selects it on; where every row after them is
     /// disabled, not measured, the nearest before them that is not. The view keeps the focus and
-    /// scrolls to the new current row only as far as it must. Untold, the current item keeps its
-    /// row's number, and none is current where the rows end before it ([`Table::row_count`]).
+    /// scrolls as far as shows the new current row wholly at the place it held before the
+    /// removal, as far as the view scrolls: none where that place is in view (K275 (7), K277;
+    /// where the rows are not equally high, the place of the row as many further down as were
+    /// removed before it). Untold, the current item keeps its row's number, and none is current
+    /// where the rows end before it ([`Table::row_count`]).
     pub fn rows_removed(mut self, at: usize, count: usize) -> Self {
         self.changes.push(Change::Removed { at, count });
         self
@@ -427,15 +430,17 @@ enum Change {
 /// before them that is not (where no row follows, the new last row, K277; where every row after
 /// them is disabled, not measured), none where there is none. `rows`: how many the application
 /// says the body holds now, after all of `changes`, [`Table::row_count`]; each change is read
-/// against the rows as the changes before it left them. Whether the current row was removed and
-/// another made current, which its row reports as clicked so that the application selects it.
+/// against the rows as the changes before it left them. Where the current row was removed and
+/// another made current, which its row reports as clicked so that the application selects it,
+/// how many rows further down that row lay before the removal: the removed rows where it
+/// follows them, none where it lay before them.
 fn changed(
     cursor: &mut Cursor,
     disabled: &mut Vec<usize>,
     changes: &[Change],
     rows: Option<usize>,
-) -> bool {
-    let mut chose = false;
+) -> Option<usize> {
+    let mut chose = None;
     // the rows before the changes: those the application holds now less the inserted ones and
     // with the removed ones, else those the last pass laid
     let mut total = match rows {
@@ -484,7 +489,7 @@ fn changed(
                             let after = (at..total).find(enabled);
                             let before = (0..at.min(total)).rev().find(enabled);
                             let row = after.or(before);
-                            chose = row.is_some();
+                            chose = row.map(|row| if row >= at { count } else { 0 });
                             row.map(|row| (row, column))
                         }
                     },
@@ -821,9 +826,20 @@ fn show_themed<R>(
     if let Some(back) = left {
         leave(&ctx, ui.layer_id(), (before, kept.body), back);
     }
-    if after_removal && !replaced && !gone && chosen.is_none() {
+    // the row made current where its row was removed is chosen, and the body scrolls as far as
+    // shows it wholly at the place it held before the removal, as many rows further down as were
+    // removed before it, as far as the body scrolls (kde-more.md K275 (7), K277: four values
+    // that fit this reading alone; where the rows are not equally high, the place of the row
+    // that many further down)
+    let mut ahead = 0;
+    if let Some(removed) = after_removal
+        && !replaced
+        && !gone
+        && chosen.is_none()
+    {
         stepped = true;
         chosen = cursor.current.map(|(row, _)| (row, false));
+        ahead = removed;
     }
     // the view taking the focus otherwise than by a press, with no current item, makes the first
     // row that is not disabled current, its first cell, unselected (kde-more.md K271 (1), K275
@@ -847,7 +863,9 @@ fn show_themed<R>(
     cursor.chosen = cursor.chosen.filter(|&(row, _)| Some(row) == row_now);
     cursor.follow =
         held.is_some() && row_now.is_some() && (cursor.follow || stepped || gained && by_key);
-    let shown_row = row_now.filter(|_| stepped);
+    let shown_row = row_now
+        .filter(|_| stepped)
+        .map(|row| row.saturating_add(ahead));
     // ringed while the view holds the focus in an active window, with `FOCUS_VISIBLE` where a
     // key gave it
     let ring = (focused && ui.is_enabled() && ctx.input(|i| i.focused)).then_some(by_key);

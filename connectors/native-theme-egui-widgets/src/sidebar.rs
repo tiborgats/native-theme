@@ -84,7 +84,9 @@ enum Entry<'a> {
 #[derive(Clone, Debug)]
 pub struct SidebarResponse {
     /// The item chosen in this pass, by its place among the items (the sections not counted): one
-    /// clicked, or one Up, Down, Home or End moved to, or the selected one at Enter or Space.
+    /// clicked, or one Up, Down, Home or End moved to, or the current one at Enter or Space, and
+    /// at Ctrl+Space where it does not deselect it; none at the Ctrl+Space or Ctrl+click that
+    /// deselects the selected item ([`Sidebar`]).
     pub chosen: Option<usize>,
     /// The whole side bar, which holds the keyboard focus.
     pub response: egui::Response,
@@ -135,16 +137,22 @@ pub struct SidebarResponse {
 ///   resting item's text style; it takes no pointer and is never chosen.
 /// - *Keys:* the side bar is one Tab stop. Up, Down, Home and End move from the current item and
 ///   answer the item they reach as chosen, Enter and Space the current one; with none current,
-///   Up and Down reach the first. The current item is the selected one, else, where the
-///   application took the selection away, the one current before, or the one last clicked or
-///   chosen. A focus ring surrounds the side bar unless `sidebar.container` states none.
+///   Up and Down reach the first; Ctrl+Space as below. The current item is the selected one,
+///   else, where the application took the selection away, the one current before, or the one
+///   last clicked or chosen. A focus ring surrounds the side bar unless `sidebar.container`
+///   states none.
 /// - *The current item* not selected, while the side bar holds the focus in an active window, is
 ///   ringed by `sidebar.item_focus` asked with the item's flags and `FOCUSED`, `FOCUS_VISIBLE`
 ///   too where a key gave the focus: its fill and line round the item's rectangle, from the
 ///   text's leading margin and padding on in an item with an icon, inset by its margin and
 ///   rounded by its corners (kde-more.md K278: under kde-breeze dark a 1 px #23262a line; in
-///   light none shows). A page list does not take the selection away itself (Ctrl+Space and
-///   Ctrl+click deselect in KDE's, K278); this side bar leaves that to the application.
+///   light none shows).
+/// - *Deselected:* Ctrl+Space, or a Ctrl+click on the current item, where it is the selected
+///   one, deselects it as KDE's page list does (kde-more.md K278): it stays current and is drawn
+///   without `SELECTED`, so ringed as above, and nothing is chosen, the application's page kept;
+///   the side bar keeps that itself, the item still selected in the application's terms. The
+///   next key that chooses (a second Ctrl+Space too), the next click on an item (a Ctrl+click
+///   too), or the application choosing another item selects again.
 ///
 /// AccessKit sees a list of list items, each selected or not. Where the theme states neither
 /// `sidebar.item` nor `sidebar.container`, or no atlas is installed, each row is egui's own
@@ -198,10 +206,35 @@ impl<'a> Sidebar<'a> {
         let kept = ui
             .data(|d| d.get_temp::<Option<usize>>(current_id))
             .flatten();
-        let current = (selected.iter().position(|s| *s))
-            .or(kept)
-            .filter(|&at| at < selected.len());
-        let moved = walk(ui, id, &selected, current);
+        let chosen = selected.iter().position(|s| *s);
+        let current = chosen.or(kept).filter(|&at| at < selected.len());
+        // the selected item the user deselected (Ctrl+Space, a Ctrl+click on it), kept current
+        // and drawn unselected while the application's page stays, until the next key or click
+        // chooses, or the application chooses another item (kde-more.md K278)
+        let deselected_id = id.with("deselected");
+        let mut deselected = ui
+            .data(|d| d.get_temp::<Option<usize>>(deselected_id))
+            .flatten()
+            .filter(|&at| Some(at) == chosen);
+        let (mut moved, ctrl_space) = walk(ui, id, &selected, current);
+        if ctrl_space && moved.is_none() {
+            if current.is_some() && current == chosen && deselected.is_none() {
+                deselected = current;
+            } else {
+                moved = current;
+            }
+        }
+        if moved.is_some() {
+            deselected = None;
+        }
+        let mut bar = self;
+        let items = bar.entries.iter_mut().filter_map(|entry| match entry {
+            Entry::Item(item) => Some(item),
+            Entry::Section(_) => None,
+        });
+        for (at, item) in items.enumerate() {
+            item.selected &= deselected != Some(at);
+        }
         let lengths = r.filter(|r| drawn(r)).map(Lengths::of);
         let (rect, clicked) = match (atlas.as_ref(), r, lengths) {
             (Some(atlas), Some(r), Some(Ok(lengths))) => {
@@ -209,17 +242,17 @@ impl<'a> Sidebar<'a> {
                 scope::open_in_line(ui, Role::Sidebar, true, |ui| {
                     let metrics = Metrics::of(ui, &lengths, r);
                     let at = (moved, current);
-                    let laid = ui.vertical(|ui| self.painted(ui, id, (atlas, r), &metrics, at));
+                    let laid = ui.vertical(|ui| bar.painted(ui, id, (atlas, r), &metrics, at));
                     (laid.inner, metrics.widest.get())
                 })
             }
             (_, Some(_), _) => scope::open_in_line(ui, Role::Sidebar, true, |ui| {
                 // egui's own rows, as wide as their contents
-                let (rect, clicked, widest) = ui.vertical(|ui| self.stock(ui, moved)).inner;
+                let (rect, clicked, widest) = ui.vertical(|ui| bar.stock(ui, moved)).inner;
                 ((rect, clicked), widest)
             }),
             (_, None, _) => {
-                let (rect, clicked, _) = self.stock(ui, moved);
+                let (rect, clicked, _) = bar.stock(ui, moved);
                 (rect, clicked)
             }
         };
@@ -227,6 +260,21 @@ impl<'a> Sidebar<'a> {
         if clicked.is_some() {
             response.request_focus();
         }
+        // a Ctrl+click on the selected current item deselects it, the page kept; another click
+        // chooses, and selects again
+        let mut clicked = clicked;
+        let ctrl = ui.input(|i| i.modifiers.ctrl);
+        if ctrl && clicked.is_some() && clicked == current && current == chosen {
+            if deselected.is_none() {
+                deselected = clicked;
+                clicked = None;
+            }
+            ui.ctx().request_repaint();
+        }
+        if clicked.is_some() {
+            deselected = None;
+        }
+        ui.data_mut(|d| d.insert_temp(deselected_id, deselected));
         let current = clicked.or(moved).or(current);
         ui.data_mut(|d| d.insert_temp(current_id, current));
         if response.has_focus() {
@@ -357,11 +405,16 @@ fn drawn(r: &ResolvedTheme) -> bool {
 }
 
 /// The item the keys of this pass choose in the side bar `id`, `selected` telling which are,
-/// moving from the `current` one: `None` where it has no focus or no such key was pressed. The
-/// keys are used.
-fn walk(ui: &egui::Ui, id: egui::Id, selected: &[bool], current: Option<usize>) -> Option<usize> {
+/// moving from the `current` one: `None` where it has no focus or no such key was pressed; and
+/// whether Ctrl+Space was pressed. The keys are used.
+fn walk(
+    ui: &egui::Ui,
+    id: egui::Id,
+    selected: &[bool],
+    current: Option<usize>,
+) -> (Option<usize>, bool) {
     if !ui.is_enabled() || !ui.memory(|m| m.has_focus(id)) || selected.is_empty() {
-        return None;
+        return (None, false);
     }
     let last = selected.len().saturating_sub(1);
     let mut at = current;
@@ -372,6 +425,7 @@ fn walk(ui: &egui::Ui, id: egui::Id, selected: &[bool], current: Option<usize>) 
         None => (first, first),
     };
     let mut chosen = None;
+    let ctrl_space = ui.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::Space));
     ui.input_mut(|i| {
         let mut pressed = |key| i.consume_key(egui::Modifiers::NONE, key);
         for (key, to) in [
@@ -390,7 +444,7 @@ fn walk(ui: &egui::Ui, id: egui::Id, selected: &[bool], current: Option<usize>) 
             chosen = at;
         }
     });
-    chosen
+    (chosen, ctrl_space)
 }
 
 /// A length of the side bar where the theme states it: `Ok(None)` where it states none, and
