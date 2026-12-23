@@ -931,7 +931,8 @@ fn a_tab_bar_paints_tab_theme() -> crate::Mapped<()> {
     }
     let look = TabLook::of(&preset_resolved(Preset::KdeBreeze, &ThemeContext::dark()))?;
     assert_ne!(look.idle, look.bar);
-    assert_eq!(look.padding_left, Some(px(7.)));
+    assert_eq!(look.padding_left_stated, Some(px(7.)));
+    assert_eq!(look.padding_left, px(7.), "0.8.2's field, as stated");
     Ok(())
 }
 
@@ -1498,9 +1499,14 @@ fn an_unstated_tab_padding_is_three_quarters_of_a_rem(cx: &mut TestAppContext) {
         return;
     };
     assert_eq!(
-        (look.padding_left, look.padding_right),
+        (look.padding_left_stated, look.padding_right_stated),
         (None, None),
         "macos-tahoe states no tab side padding"
+    );
+    assert_eq!(
+        (look.padding_left, look.padding_right),
+        (px(12.), px(12.)),
+        "0.8.2's fields keep its 12 px where the theme states none"
     );
     let applied = cx.update(|cx| {
         gpui_component::init(cx);

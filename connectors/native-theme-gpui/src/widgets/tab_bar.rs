@@ -22,6 +22,11 @@ use crate::{Mapped, Unmapped, fill, radius, state_fill_of, stated, text_color};
 /// gpui-component's `Root` (tab/tab.rs:118-124, `TabVariant::inner_paddings`).
 const TAB_PADDING: gpui::Rems = rems(0.75);
 
+/// [`TabLook::padding_left`] and [`TabLook::padding_right`] where the theme
+/// states no side padding: gpui-component's for a tab at the default
+/// `Size`, as 0.8.2 gave it (its `TAB_PADDING`, 12 px).
+const TAB_PADDING_0_8_2: f32 = 12.;
+
 /// What a tab bar paints, from `TabWidget`, the selected tab's shape
 /// included: rounded on its top corners and, where the theme states
 /// [`outward_radius`](Self::outward_radius), curving out into the bar at its
@@ -61,10 +66,20 @@ pub struct TabLook {
     pub min_width: Pixels,
     /// `tab.tab(NONE).min_size[1]`.
     pub min_height: Pixels,
-    /// `tab.tab(NONE).padding` left; `None` where unstated, for gpui-component's 0.75 rem.
-    pub padding_left: Option<Pixels>,
-    /// `tab.tab(NONE).padding` right; `None` where unstated, for gpui-component's 0.75 rem.
-    pub padding_right: Option<Pixels>,
+    /// `tab.tab(NONE).padding` left, gpui-component's 12px where unstated,
+    /// as 0.8.2 gave it; the bar draws [`padding_left_stated`]
+    /// (Self::padding_left_stated).
+    pub padding_left: Pixels,
+    /// `tab.tab(NONE).padding` right, gpui-component's 12px where unstated,
+    /// as 0.8.2 gave it; the bar draws [`padding_right_stated`]
+    /// (Self::padding_right_stated).
+    pub padding_right: Pixels,
+    /// `tab.tab(NONE).padding` left; `None` where unstated, for
+    /// gpui-component's 0.75 rem at the window's rem.
+    pub padding_left_stated: Option<Pixels>,
+    /// `tab.tab(NONE).padding` right; `None` where unstated, for
+    /// gpui-component's 0.75 rem at the window's rem.
+    pub padding_right_stated: Option<Pixels>,
     /// `tab.tab(NONE).padding` top, where stated.
     pub padding_top: Option<Pixels>,
     /// `tab.tab(NONE).padding` bottom, where stated.
@@ -298,8 +313,10 @@ impl TabLook {
             radius: length(t.radius)?,
             min_width: length(t.min_width)?,
             min_height: length(t.min_height)?,
-            padding_left: side(left).ok()?,
-            padding_right: side(right).ok()?,
+            padding_left: side(left).ok()?.unwrap_or(px(TAB_PADDING_0_8_2)),
+            padding_right: side(right).ok()?.unwrap_or(px(TAB_PADDING_0_8_2)),
+            padding_left_stated: side(left).ok()?,
+            padding_right_stated: side(right).ok()?,
             padding_top: side(top).ok()?,
             padding_bottom: side(bottom).ok()?,
             gap: side(t.item_gap).ok()?.unwrap_or(px(TAB_GAP)),
@@ -1003,9 +1020,9 @@ impl RenderOnce for TabBar {
         // The tab's sides from its start edge: the left in a left-to-right
         // layout, the right in a right-to-left one.
         let (pad_left, pad_right) = if rtl {
-            (look.padding_right, look.padding_left)
+            (look.padding_right_stated, look.padding_left_stated)
         } else {
-            (look.padding_left, look.padding_right)
+            (look.padding_left_stated, look.padding_right_stated)
         };
         let side_padding = TAB_PADDING.to_pixels(window.rem_size());
         let scale = window.scale_factor();
