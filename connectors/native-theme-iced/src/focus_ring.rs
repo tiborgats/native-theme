@@ -24,6 +24,7 @@ use native_theme::WidgetState;
 
 use crate::opacity::ink;
 use crate::paint::thin_pen;
+use crate::scale::device_scale;
 
 /// The focus ring a focused field is drawn with, as the theme states it:
 /// what [`crate::focus_ring_with`] draws, read from the 0.8.0 model's
@@ -215,8 +216,9 @@ impl UnderlineLook {
         let device = |logical: f32| (logical * scale + 0.5).floor();
         let half = self.width / 2.0;
         let centre = text.y + text.height + self.offset;
-        let on = |logical: f32| (f64::from(scale) * f64::from(logical)).floor() as f32;
-        let (top, bottom, left, right, color) = match thin_pen(self.width, centre, scale) {
+        let on = |logical: f32| (device_scale(scale) * f64::from(logical)).floor() as f32;
+        let row = (centre - half + 0.5).floor();
+        let (top, bottom, left, right, color) = match thin_pen(self.width, row, scale) {
             Some((row, share)) => (
                 row as f32,
                 row as f32 + 1.0,
@@ -1592,7 +1594,12 @@ mod tests {
             }
         }
         let first = text(23.0);
-        for (scale, want) in [(0.75, (19, 19, 40, 0.75)), (0.5, (13, 13, 27, 0.5))] {
+        for (scale, want) in [
+            (0.75, (19, 19, 40, 0.75)),
+            (0.7, (18, 18, 37, 0.7)),
+            (0.6, (15, 15, 32, 0.6)),
+            (0.5, (13, 13, 27, 0.5)),
+        ] {
             let line = underline(3.0).line(first, clip, scale).unwrap_or_default();
             assert_eq!(device(line, scale), want, "at {scale}");
         }
@@ -1627,8 +1634,13 @@ mod tests {
     /// P21c): a title's box 24 to 109 wide and 2 to 20 high, the line's
     /// centre 2 below it, row 16 and columns 18 to 81 at 0.75 and row 11,
     /// columns 12 to 54 at 0.5, where the rounding of each edge left no
-    /// row; collapsed, the header 22 high, the clip leaves it at 0.9, 0.8,
-    /// 0.75, 0.4 and 0.3 and takes it at 0.7, 0.6, 0.5 and 0.2, as KDE.
+    /// row, and on floor(22 × scale) at every scale; collapsed, the header
+    /// 22 high, the line on floor(scale × (top + 22)) shows only where that
+    /// row lies in the widget's device span (the ruling on scales below 1,
+    /// part 2, section 4: K201 and K205): at the top, rows 19, 17, 16 at
+    /// 0.9, 0.8, 0.75, 8 at 0.4 and 6 at 0.3, none at 0.7, 0.6, 0.5, 0.2; a
+    /// check box's 22 high at 50, rows 64 at 0.9 and 57 at 0.8, none at
+    /// 0.75, 0.7, 0.6, 0.5.
     #[test]
     fn the_expanders_line_below_a_pixel_is_cut_by_the_header_as_kdes() {
         let title = Rectangle::new(Point::new(24.0, 2.0), Size::new(85.0, 18.0));
@@ -1638,20 +1650,35 @@ mod tests {
             let drawn = line.line(title, open, scale).unwrap_or_default();
             assert_eq!(device(drawn, scale), want, "at {scale}");
         }
+        let scales = [0.9_f32, 0.8, 0.75, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2];
+        for (scale, row) in scales.into_iter().zip([19, 17, 16, 15, 13, 11, 8, 6, 4]) {
+            let drawn = line.line(title, open, scale).unwrap_or_default();
+            assert_eq!(device(drawn, scale).0, row, "expanded at {scale}");
+        }
         let header = Rectangle::new(Point::ORIGIN, Size::new(300.0, 22.0));
-        for (scale, shown) in [
-            (0.9, true),
-            (0.8, true),
-            (0.75, true),
-            (0.7, false),
-            (0.6, false),
-            (0.5, false),
-            (0.4, true),
-            (0.3, true),
-            (0.2, false),
-        ] {
-            let drawn = line.line(title, header, scale);
-            assert_eq!(drawn.is_some(), shown, "collapsed at {scale}: {drawn:?}");
+        let check = Rectangle::new(Point::new(0.0, 50.0), Size::new(300.0, 22.0));
+        let label = Rectangle::new(Point::new(24.0, 52.0), Size::new(85.0, 18.0));
+        let at_top = [
+            Some(19),
+            Some(17),
+            Some(16),
+            None,
+            None,
+            None,
+            Some(8),
+            Some(6),
+            None,
+        ];
+        let at_fifty = [Some(64), Some(57), None, None, None, None];
+        for (i, scale) in scales.into_iter().enumerate() {
+            let row = |text, clip| {
+                line.line(text, clip, scale)
+                    .map(|drawn| device(drawn, scale).0)
+            };
+            assert_eq!(row(title, header), at_top[i], "collapsed at {scale}");
+            if let Some(want) = at_fifty.get(i) {
+                assert_eq!(row(label, check), *want, "a check box at {scale}");
+            }
         }
     }
 }

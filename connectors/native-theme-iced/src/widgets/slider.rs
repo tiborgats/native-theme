@@ -23,6 +23,7 @@ use crate::fade::{FadedPart, Fades};
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
 use crate::opacity::ink;
 use crate::paint::{Look, paint_part, thin_pen};
+use crate::scale::device_scale;
 use crate::toolkit::styles::faded_as_one;
 use crate::{Mapped, RingHomes, fill_of, part_ring_look, to_color};
 
@@ -936,7 +937,7 @@ where
             let mut line = bounds;
             let whole = (centre - (look.tick_thickness / 2.0).floor()).round();
             let thin = thin_pen(look.tick_thickness, whole, scale);
-            let at = |pixel: f64| (pixel / f64::from(scale)) as f32;
+            let at = |pixel: f64| (pixel / device_scale(scale)) as f32;
             if geometry.vertical {
                 bounds.y = start(centre);
                 if let Some((pixel, _)) = thin {

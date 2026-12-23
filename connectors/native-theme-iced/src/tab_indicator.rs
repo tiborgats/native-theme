@@ -9,7 +9,7 @@ use iced_core::widget::Tree;
 use iced_core::{Border, Color, Element, Length, Rectangle, Size, Theme, Widget, mouse};
 
 use crate::opacity::ink;
-use crate::paint::pen_line;
+use crate::paint::{PenAt, pen_line};
 use crate::scale;
 
 /// The line [`crate::tab_indicator_line()`] draws: its colour, its
@@ -58,7 +58,7 @@ impl IndicatorLook {
             ..tab
         };
         let scale = scale::current();
-        let thin = pen_line(straight, false, scale);
+        let thin = pen_line(straight, false, PenAt::Drawn, scale);
         if self.align == Vertical::Bottom || 2.0 * top_left.max(top_right) <= self.width {
             let (bounds, color) = match thin {
                 Some((bounds, share)) => (bounds, self.color.scale_alpha(share)),

@@ -1119,20 +1119,46 @@ fn no_quad_reaches_outside_the_box() {
     }
 }
 
-/// Rule A of the ruling on scales below 1 (probes P18 and P21c): a pen line
-/// 1 wide is one device pixel on floor(scale × c) at alpha scale, c the
-/// coordinate it is drawn at, at every scale from 0.9 to 0.2, also where
-/// no pixel's centre lies within it: the tab's focus line of K252 (c 24,
-/// 25, 26, 28, 31, 32 on 18, 18, 19, 21, 23, 24 at 0.75 and 12, 12, 13, 14,
-/// 15, 16 at 0.5), K152's grid (101.5 on 76 and 50, 122.5 on 91 and 61),
-/// K201's line (22 on 16 and 11), K130's marks (10, 46, 82 on 7, 34, 61
-/// and 5, 23, 41). At 1 and 2 nothing changes. A table's grid line, 1 wide
-/// on its cell's last column, is that pixel at its share, also in a scroll
-/// area moved by a pixel, and Mid #c4c8cc over white shows P18's #d3d6d9
-/// at 0.75 and #e2e4e6 at 0.5 (K152, K239).
+/// Rule A of the ruling on scales below 1 (probes P18, P21c and P21d; part
+/// 2, PEN): a pen line 1 wide is one device pixel on floor(scale × c) at
+/// alpha scale, c the coordinate it is drawn at, the scale the stated
+/// decimal, at every scale from 0.9 to 0.2, also where no pixel's centre
+/// lies within it: the tab's focus line of K252 (c 24, 25, 26, 28, 31, 32
+/// on 18, 18, 19, 21, 23, 24 at 0.75 and 12, 12, 13, 14, 15, 16 at 0.5),
+/// K152's grid (101.5 on 76 and 50, 122.5 on 91 and 61), K201's line (22
+/// on 16 and 11), K130's marks (10, 46, 82 on 9, 41, 73 at 0.9; 8, 36, 65
+/// at 0.8; 7, 34, 61 at 0.75; 7, 32, 57 at 0.7; 6, 27, 49 at 0.6; 5, 23, 41
+/// at 0.5; 4, 18, 32 at 0.4), K164's line (26 on 23, 20, 19, 18, 15, 13,
+/// 10, 7, 5 from 0.9 to 0.2), c 60 on 54 at 0.9. At 1 and 2 nothing
+/// changes. A table's grid line, 1 wide on its cell's last column, is that
+/// pixel at its share, placed by its middle, also in a scroll area moved by
+/// a pixel; a line placed where it is drawn is not, and Mid #c4c8cc over
+/// white shows P18's #d3d6d9 at 0.75 and #e2e4e6 at 0.5 (K152, K239).
 #[test]
 fn a_pen_line_below_a_pixel_lies_on_the_pixel_that_holds_it() {
     let rows = |c: f32, scale: f32| thin_pen(1.0, c, scale).map(|(row, _)| row);
+    let marks = [
+        (0.9_f32, [9.0, 41.0, 73.0]),
+        (0.8, [8.0, 36.0, 65.0]),
+        (0.75, [7.0, 34.0, 61.0]),
+        (0.7, [7.0, 32.0, 57.0]),
+        (0.6, [6.0, 27.0, 49.0]),
+        (0.5, [5.0, 23.0, 41.0]),
+        (0.4, [4.0, 18.0, 32.0]),
+    ];
+    for (scale, columns) in marks {
+        for (c, column) in [10.0, 46.0, 82.0].into_iter().zip(columns) {
+            assert_eq!(rows(c, scale), Some(column), "K130's mark {c} at {scale}");
+        }
+    }
+    let tab = [23.0, 20.0, 19.0, 18.0, 15.0, 13.0, 10.0, 7.0, 5.0];
+    let scales = [0.9_f32, 0.8, 0.75, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2];
+    for (scale, row) in scales.into_iter().zip(tab) {
+        assert_eq!(rows(26.0, scale), Some(row), "K164's line at {scale}");
+        let (_, share) = thin_pen(1.0, 26.0, scale).unwrap_or_default();
+        assert_eq!(share, scale, "at {scale}");
+    }
+    assert_eq!(rows(60.0, 0.9), Some(54.0));
     for (c, at_three_quarters, at_half) in [
         (24.0, 18.0, 12.0),
         (25.0, 18.0, 12.0),
@@ -1143,9 +1169,6 @@ fn a_pen_line_below_a_pixel_lies_on_the_pixel_that_holds_it() {
         (101.5, 76.0, 50.0),
         (122.5, 91.0, 61.0),
         (22.0, 16.0, 11.0),
-        (10.0, 7.0, 5.0),
-        (46.0, 34.0, 23.0),
-        (82.0, 61.0, 41.0),
     ] {
         assert_eq!(rows(c, 0.75), Some(at_three_quarters), "{c} at 0.75");
         assert_eq!(rows(c, 0.5), Some(at_half), "{c} at 0.5");
@@ -1153,21 +1176,20 @@ fn a_pen_line_below_a_pixel_lies_on_the_pixel_that_holds_it() {
             assert_eq!(rows(c, scale), None, "{c} at {scale}");
         }
     }
-    for scale in [0.9_f32, 0.8, 0.7, 0.6, 0.4, 0.3, 0.2] {
-        let (row, share) = thin_pen(1.0, 26.0, scale).unwrap_or_default();
-        assert_eq!(row, (f64::from(scale) * 26.0).floor(), "at {scale}");
-        assert_eq!(share, scale, "at {scale}");
-    }
     let grid = Rectangle::new(Point::new(101.0, 0.0), Size::new(1.0, 30.0));
-    for (scale, column) in [(0.75_f32, 76.0_f32), (0.5, 50.0)] {
-        let (line, share) = pen_line(grid, true, scale).unwrap_or_default();
+    for (scale, column, drawn, window) in
+        [(0.75_f32, 76.0_f32, 75.0, 22.0), (0.5, 50.0, 50.0, 14.0)]
+    {
+        let (line, share) = pen_line(grid, true, PenAt::Middle, scale).unwrap_or_default();
         assert_eq!((line.x * scale).round(), column, "at {scale}");
         assert_eq!((line.width * scale).round(), 1.0, "at {scale}");
         assert_eq!((line.y, line.height, share), (0.0, 30.0, scale));
+        let (line, _) = pen_line(grid, true, PenAt::Drawn, scale).unwrap_or_default();
+        assert_eq!((line.x * scale).round(), drawn, "drawn at {scale}");
         let foot = Rectangle::new(Point::new(0.0, 30.0), Size::new(80.0, 1.0));
         let (moved, _) =
-            crate::scale::with_scrolled(1.0, || pen_line(foot, false, scale)).unwrap_or_default();
-        let window = (f64::from(scale) * 30.5 - f64::from(scale)).floor() as f32;
+            crate::scale::with_scrolled(1.0, || pen_line(foot, false, PenAt::Middle, scale))
+                .unwrap_or_default();
         assert_eq!(
             ((moved.y - 1.0) * scale).round(),
             window,
@@ -1190,15 +1212,17 @@ fn a_pen_line_below_a_pixel_lies_on_the_pixel_that_holds_it() {
 }
 
 /// The open tab's line 1 wide below scale 1, along the top or the bottom
-/// of a tab 3 to 27 down: one device row on floor(scale × c), c its centre
-/// (3.5 on 2 and 1, 26.5 on 19 and 13), at alpha scale (rule A).
+/// of a tab 3 to 27 down: one device row on floor(scale × c), c the row it
+/// is drawn on (3 on 2, 2 and 1 at 0.8, 0.75 and 0.5; 26 on 20, 19 and 13,
+/// K164: its middle 26.5 would put it on 21 at 0.8), at alpha scale (rule
+/// A; part 2, section 6).
 #[test]
 fn a_tab_line_below_a_pixel_is_one_row_at_its_share() {
     use crate::tab_indicator::{IndicatorLook, indicator_line};
     use iced_core::alignment::Vertical;
     for (align, rows) in [
-        (Vertical::Top, (2.0, 1.0)),
-        (Vertical::Bottom, (19.0, 13.0)),
+        (Vertical::Top, [2.0, 2.0, 1.0]),
+        (Vertical::Bottom, [20.0, 19.0, 13.0]),
     ] {
         let look = IndicatorLook {
             color: Color::from_rgb8(0x3d, 0xae, 0xe9),
@@ -1206,7 +1230,7 @@ fn a_tab_line_below_a_pixel_is_one_row_at_its_share() {
             align,
             radius: Radius::default(),
         };
-        for (scale, row) in [(0.75_f32, rows.0), (0.5, rows.1)] {
+        for (scale, row) in [0.8_f32, 0.75, 0.5].into_iter().zip(rows) {
             let strip = iced_widget::container(indicator_line(look)).padding(3.0);
             let quads = recorded(window_scale(Some(scale), strip), Size::new(100.0, 30.0));
             let [(line, Background::Color(color))] = quads.as_slice() else {
@@ -1224,6 +1248,240 @@ fn a_tab_line_below_a_pixel_is_one_row_at_its_share() {
             );
         }
     }
+}
+
+/// One edge of a frame probe P21c read below scale 1: its line's colour,
+/// the ground, the fill, the frame's box, the logical row (or column) read
+/// across the edge, upright, and per scale the device pixels and colours
+/// KDE drew there.
+struct FrameEdge {
+    name: &'static str,
+    line: u32,
+    ground: u32,
+    fill: Option<u32>,
+    bounds: Rectangle,
+    across: f32,
+    upright: bool,
+    read: &'static [(f32, &'static [(u32, u32)])],
+}
+
+/// The model colour of `rgb`, 0xRRGGBB, opaque.
+fn rgb(rgb: u32) -> ModelColor {
+    let [_, r, g, b] = rgb.to_be_bytes().map(|v| f32::from(v) / 255.0);
+    ModelColor::new(r, g, b, 1.0)
+}
+
+/// Below scale 1 a frame's line is Qt's antialiased pen (probe P21c, model
+/// T, KP-21c.1 and KP-21c.3): a band one device pixel wide at alpha scale,
+/// centred half a logical pixel inside the frame's edge, each device pixel
+/// taking scale × the part of it the band covers, laid over the fill, which
+/// reaches the edge under an inside line: the list's frame (kde.md D42) and
+/// its focus frame (kde-more.md K162) at their left and right edges, a tool
+/// button's hovered frame (K266) at its top and bottom, the calendar's
+/// button (K328) at its left and right, each pixel within 4 steps of KDE's
+/// at 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5: within 3 but at K162's right edge
+/// at 0.75 and 0.6, where T on the half pixel is 4 off (T itself is 1 to
+/// 1.8 steps from Qt's pen, KP-21c.1, and that edge's best place was
+/// 199.484, KP-21c.3).
+#[test]
+fn a_frame_below_a_pixel_is_qts_antialiased_pen() -> Mapped<()> {
+    let list = Rectangle::new(Point::ORIGIN, Size::new(200.0, 160.0));
+    let tool = Rectangle::new(Point::new(0.0, 9.0), Size::new(60.0, 28.0));
+    let calendar = Rectangle::new(Point::new(1.0, 0.0), Size::new(26.0, 30.0));
+    const LIGHT: u32 = 0xffffff;
+    const WINDOW: u32 = 0xeff0f1;
+    const BAR: u32 = 0xdee0e2;
+    let (light, window, bar) = (LIGHT, WINDOW, BAR);
+    let (frame, focus) = (0xc6c8c9_u32, 0x3daee9_u32);
+    let edges = [
+        FrameEdge {
+            name: "D42, left",
+            line: frame,
+            ground: window,
+            fill: Some(light),
+            bounds: list,
+            across: 80.0,
+            upright: true,
+            read: &[
+                (0.9, &[(0, 0xced0d0), (1, LIGHT)]),
+                (0.8, &[(0, 0xd5d6d7), (1, LIGHT)]),
+                (0.75, &[(0, 0xd7d9d9), (1, LIGHT)]),
+                (0.7, &[(0, 0xdbdcdd), (1, LIGHT)]),
+                (0.6, &[(0, 0xe1e3e3), (1, LIGHT)]),
+                (0.5, &[(0, 0xe8e8e9)]),
+            ],
+        },
+        FrameEdge {
+            name: "D42, right",
+            line: frame,
+            ground: window,
+            fill: Some(light),
+            bounds: list,
+            across: 80.0,
+            upright: true,
+            read: &[
+                (0.9, &[(178, LIGHT), (179, 0xcdcfd0)]),
+                (0.8, &[(158, LIGHT), (159, 0xd4d5d6)]),
+                (0.75, &[(148, LIGHT), (149, 0xd7d8d9)]),
+                (0.7, &[(138, LIGHT), (139, 0xdbdcdd)]),
+                (0.6, &[(118, LIGHT), (119, 0xe1e2e3)]),
+                (0.5, &[(99, 0xe7e8e8)]),
+            ],
+        },
+        FrameEdge {
+            name: "K162, left",
+            line: focus,
+            ground: window,
+            fill: Some(light),
+            bounds: list,
+            across: 80.0,
+            upright: true,
+            read: &[
+                (0.9, &[(0, 0x5abaeb), (1, LIGHT)]),
+                (0.8, &[(0, 0x73c4ed), (1, LIGHT)]),
+                (0.75, &[(0, 0x7dc8ef), (1, LIGHT)]),
+                (0.7, &[(0, 0x8acdf0), (1, LIGHT)]),
+                (0.6, &[(0, 0xa0d7f3), (1, LIGHT)]),
+                (0.5, &[(0, 0xb4dff5)]),
+            ],
+        },
+        FrameEdge {
+            name: "K162, right",
+            line: focus,
+            ground: window,
+            fill: Some(light),
+            bounds: list,
+            across: 80.0,
+            upright: true,
+            read: &[
+                (0.9, &[(178, LIGHT), (179, 0x58b9eb)]),
+                (0.8, &[(158, LIGHT), (159, 0x71c3ed)]),
+                (0.75, &[(148, LIGHT), (149, 0x7cc7ee)]),
+                (0.7, &[(138, LIGHT), (139, 0x89ccf0)]),
+                (0.6, &[(118, LIGHT), (119, 0x9ed6f2)]),
+                (0.5, &[(99, 0xb3def5)]),
+            ],
+        },
+        FrameEdge {
+            name: "K266, top",
+            line: focus,
+            ground: bar,
+            fill: None,
+            bounds: tool,
+            across: 30.0,
+            upright: false,
+            read: &[
+                (0.9, &[(7, BAR), (8, 0x54b6e8), (9, 0xd7dee2)]),
+                (0.8, &[(6, BAR), (7, 0x6abce7), (8, 0xd2dce2)]),
+                (0.75, &[(6, 0xb1d2e4), (7, 0x93c9e6), (8, BAR)]),
+                (0.7, &[(5, BAR), (6, 0x7ec2e6), (7, 0xcedbe3)]),
+                (0.6, &[(4, BAR), (5, 0x90c8e5), (6, 0xcddae3)]),
+                (0.5, &[(4, 0xa2cee5), (5, 0xcadae3)]),
+            ],
+        },
+        FrameEdge {
+            name: "K266, bottom",
+            line: focus,
+            ground: bar,
+            fill: None,
+            bounds: tool,
+            across: 30.0,
+            upright: false,
+            read: &[
+                (0.9, &[(31, BAR), (32, 0x7fc2e6), (33, 0xacd1e4), (34, BAR)]),
+                (0.8, &[(28, 0xb6d4e4), (29, 0x85c5e6), (30, BAR)]),
+                (0.75, &[(26, 0xcddbe3), (27, 0x75c0e7), (28, BAR)]),
+                (0.7, &[(24, BAR), (25, 0x73bfe6), (26, 0xd9dee2)]),
+                (0.6, &[(21, 0xa4cee4), (22, 0xb9d4e4)]),
+                (0.5, &[(17, 0xc9dae3), (18, 0xa2cde5)]),
+            ],
+        },
+        FrameEdge {
+            name: "K328, left",
+            line: focus,
+            ground: window,
+            fill: None,
+            bounds: calendar,
+            across: 15.0,
+            upright: true,
+            read: &[
+                (0.9, &[(0, 0xd6e7f0), (1, 0x67bdeb), (2, WINDOW)]),
+                (0.8, &[(0, 0xc3e0ef), (1, 0x8dcced), (2, WINDOW)]),
+                (0.75, &[(0, 0xbdddef), (1, 0x9cd1ee), (2, WINDOW)]),
+                (0.7, &[(0, 0xb7dcee), (1, 0xabd7ee), (2, WINDOW)]),
+                (0.6, &[(0, 0xafd8ee), (1, 0xc6e0ef)]),
+                (0.5, &[(0, 0xadd8ee), (1, 0xd9e8f0)]),
+            ],
+        },
+        FrameEdge {
+            name: "K328, right",
+            line: focus,
+            ground: window,
+            fill: None,
+            bounds: calendar,
+            across: 15.0,
+            upright: true,
+            read: &[
+                (0.9, &[(22, WINDOW), (23, 0x86c9ec), (24, 0xb8dcee)]),
+                (0.8, &[(20, 0xc3e0ef), (21, 0x8dcced)]),
+                (0.75, &[(18, WINDOW), (19, 0x9ad0ed), (20, 0xbfdeef)]),
+                (0.7, &[(17, WINDOW), (18, 0x79c4eb), (19, 0xe9edf0)]),
+                (0.6, &[(15, 0xafd8ee), (16, 0xc6e0ef)]),
+                (0.5, &[(12, 0xd8e8f0), (13, 0xadd8ee)]),
+            ],
+        },
+    ];
+    // iced_tiny_skia 0.14.1's `screenshot` draws its physical size times
+    // the scale again: below 1 only that much of the canvas is drawn.
+    let canvas = Size::new(440.0, 400.0);
+    let mut misses = Vec::new();
+    for edge in &edges {
+        let mut part = PartStyle::default();
+        part.stroke = Stroke::uniform_aligned(1.0, rgb(edge.line), StrokeAlign::Inside);
+        part.stated = PartStated::STROKE;
+        if let Some(fill) = edge.fill {
+            part.fill = Paint::Solid(rgb(fill));
+            part.stated |= PartStated::FILL;
+        }
+        let look = Look::of(&part, "test", None)?;
+        for (scale, pixels) in edge.read {
+            let scale = *scale;
+            let mut renderer = renderer();
+            renderer.reset(Rectangle::with_size(canvas));
+            crate::scale::with_scale(Some(scale), || {
+                paint_part(&mut renderer, edge.bounds, &look);
+            });
+            let wide = (canvas.width * scale).round() as usize;
+            let [_, r, g, b] = edge.ground.to_be_bytes();
+            let ground = Color::from_rgb8(r, g, b);
+            let physical = Size::new(wide as u32, (canvas.height * scale).round() as u32);
+            let rgba = renderer.screenshot(physical, scale, ground);
+            let across = (edge.across * scale).floor() as usize;
+            for (at, want) in *pixels {
+                let (x, y) = if edge.upright {
+                    (*at as usize, across)
+                } else {
+                    (across, *at as usize)
+                };
+                let start = (y * wide + x) * 4;
+                let got = rgba.get(start..start + 3).unwrap_or_default();
+                let want = &want.to_be_bytes()[1..];
+                let off = got
+                    .iter()
+                    .zip(want)
+                    .map(|(got, want)| got.abs_diff(*want))
+                    .max();
+                if got.len() != 3 || off.is_none_or(|off| off > 4) {
+                    misses.push(format!(
+                        "{} at {scale}, pixel {at}: {got:02x?}, KDE {want:02x?}",
+                        edge.name
+                    ));
+                }
+            }
+        }
+    }
+    assert!(misses.is_empty(), "{misses:#?}");
+    Ok(())
 }
 
 /// A line narrower than a device pixel is drawn one device pixel wide, its

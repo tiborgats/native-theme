@@ -34,7 +34,7 @@ use super::mark::{MarkPaint, Turn, Written};
 use super::scroll::reaches_disabled;
 use super::text_field::{state_mut, state_of};
 use crate::opacity::ink;
-use crate::paint::{Look, paint_part, pen_drawn};
+use crate::paint::{Look, PenAt, paint_part, pen_drawn};
 use crate::toolkit::styles::in_state;
 use crate::{Mapped, padding_of, radius_of, state_fill_of, state_text_color_of, text_color_of};
 
@@ -1466,6 +1466,7 @@ where
                 let (bounds, color) = pen_drawn(
                     self.separator_line(item),
                     false,
+                    PenAt::Drawn,
                     look.separator.fill.unwrap_or_else(rule),
                 );
                 renderer.fill_quad(
@@ -1501,6 +1502,7 @@ where
                         height: line,
                     },
                     false,
+                    PenAt::Drawn,
                     look.separator.fill.unwrap_or_else(rule),
                 );
                 renderer.fill_quad(

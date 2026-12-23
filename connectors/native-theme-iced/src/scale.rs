@@ -56,6 +56,19 @@ pub(crate) fn current() -> f32 {
     stated().unwrap_or(UNSTATED)
 }
 
+/// `scale` as the double the platform states it: the shortest decimal that
+/// gives back the `f32` (0.9, not 0.89999997615814209), which Qt holds as a
+/// double. A rule of whole device pixels taken from KDE needs it: floor(s ×
+/// c) by the `f32`'s own value lies a pixel low for 39 of the whole c below
+/// 400 at 0.9 (10, 20, 30, ...) and 32 at 0.7 (the ruling on scales below
+/// 1, part 2, section 2; K130's mark at 10 on 8 at 0.9, KDE 9).
+pub(crate) fn device_scale(scale: f32) -> f64 {
+    match scale.to_string().parse::<f64>() {
+        Ok(stated) => stated,
+        Err(_) => f64::from(scale),
+    }
+}
+
 /// `draw` with the scale `scale` stated, the one stated before restored
 /// after it, also where `draw` unwinds.
 pub(crate) fn with_scale<R>(scale: Option<f32>, draw: impl FnOnce() -> R) -> R {

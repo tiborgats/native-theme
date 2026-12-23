@@ -20,7 +20,7 @@ use native_theme::{
 use crate::fade::{looks, mix_colors};
 use crate::mapping::borders::{corner_radii, line_align};
 use crate::opacity::ink;
-use crate::scale::on_pixels;
+use crate::scale::{device_scale, on_pixels};
 use crate::shadow::{self, Cells, Over, Shape};
 use crate::toolkit::styles::{composite_over, faded_as_one};
 use crate::{LineAlign, Mapped, Unmapped, fill_of, text_color_of, to_color};
@@ -1238,6 +1238,15 @@ fn stroke<Renderer: iced_core::Renderer>(
 ) {
     let scale = crate::scale::current();
     match line {
+        Lines::Uniform { width, color, .. }
+            if pen_ring(
+                renderer,
+                bounds,
+                radii,
+                *width,
+                color.scale_alpha(opacity),
+                scale,
+            ) => {}
         Lines::Uniform { width, color, .. } => {
             let (width, share) = band(*width, scale);
             let [top_left, top_right, bottom_right, bottom_left] = radii;
@@ -1275,27 +1284,263 @@ fn band(width: f32, scale: f32) -> (f32, f32) {
     }
 }
 
-/// Where a straight line a pen draws `width` wide, its centre across it at
-/// `centre` (logical, from the window's origin), lies at `scale` physical
-/// pixels per logical one where it is narrower than a physical pixel: on
-/// the physical pixel `floor(scale × centre)`, computed in `f64`, at the
-/// share `width × scale` of its alpha, as KDE draws such a line below scale
-/// 1, without anti-aliasing, also where no pixel's centre lies within the
-/// line (probe P18: the tab's focus line, the grid, the separators, the
-/// slider's marks; the ruling on scales below 1, rule A). `None` where the
-/// line is a pixel wide or wider, or the scale or the centre not finite.
-pub(crate) fn thin_pen(width: f32, centre: f32, scale: f32) -> Option<(f64, f32)> {
+/// A shape in physical pixels: its left, top, right and bottom edges and
+/// its corners' radii, top left first.
+#[derive(Clone, Copy, Debug)]
+struct Round {
+    edges: [f64; 4],
+    radii: [f64; 4],
+}
+
+impl Round {
+    /// Whether the point (`x`, `y`) lies in the shape.
+    fn holds(&self, x: f64, y: f64) -> bool {
+        let [left, top, right, bottom] = self.edges;
+        if !(x >= left && x < right && y >= top && y < bottom) {
+            return false;
+        }
+        let [top_left, top_right, bottom_right, bottom_left] = self.radii;
+        let on = |cx: f64, cy: f64, radius: f64| (x - cx).hypot(y - cy) <= radius;
+        if x < left + top_left && y < top + top_left {
+            on(left + top_left, top + top_left, top_left)
+        } else if x > right - top_right && y < top + top_right {
+            on(right - top_right, top + top_right, top_right)
+        } else if x > right - bottom_right && y > bottom - bottom_right {
+            on(right - bottom_right, bottom - bottom_right, bottom_right)
+        } else if x < left + bottom_left && y > bottom - bottom_left {
+            on(left + bottom_left, bottom - bottom_left, bottom_left)
+        } else {
+            true
+        }
+    }
+
+    /// How much of the column of physical pixels `i` lies between the
+    /// shape's left and right edges, and of the row `j` between its top and
+    /// bottom.
+    fn overlaps(&self, i: i32, j: i32) -> (f64, f64) {
+        let [left, top, right, bottom] = self.edges;
+        let overlap = |at: i32, from: f64, to: f64| {
+            let at = f64::from(at);
+            ((at + 1.0).min(to) - at.max(from)).max(0.0)
+        };
+        (overlap(i, left, right), overlap(j, top, bottom))
+    }
+}
+
+/// How many points across and down a physical pixel in a corner of
+/// [`pen_ring`]'s line is sampled at.
+const CORNER_SAMPLES: i32 = 16;
+
+/// Draws the line `width` wide in `color` along the inside of the edge of
+/// `bounds`, its corners of `radii`, where it is narrower than a physical
+/// pixel below scale 1, as Qt's antialiased pen draws a frame's line there
+/// (probe P21c, model T, KP-21c.1 and KP-21c.3: kde.md D42, kde-more.md
+/// K162, K266, K328, K172): a band one physical pixel wide centred on the
+/// line's centre, `width / 2` inside the edge, each physical pixel at the
+/// share `width × scale` of the alpha times the part of it the band covers;
+/// along the sides that part exactly, in a rounded corner from
+/// [`CORNER_SAMPLES`]² points of each pixel. `false`, drawing nothing,
+/// at scale 1 and above, or where the line is a pixel wide or wider.
+fn pen_ring<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    bounds: Rectangle,
+    radii: [f32; 4],
+    width: f32,
+    color: Color,
+    scale: f32,
+) -> bool {
     let share = width * scale;
-    (scale.is_finite() && scale > 0.0 && centre.is_finite() && share > 0.0 && share < 1.0)
-        .then(|| ((f64::from(scale) * f64::from(centre)).floor(), share))
+    if !(scale.is_finite() && scale > 0.0 && scale < 1.0 && share > 0.0 && share < 1.0) {
+        return false;
+    }
+    let s = device_scale(scale);
+    let moved = f64::from(crate::scale::scrolled());
+    let half = f64::from(width) / 2.0;
+    let (x, y) = (f64::from(bounds.x), f64::from(bounds.y) - moved);
+    let (w, h) = (f64::from(bounds.width), f64::from(bounds.height));
+    let [left, top, right, bottom] =
+        [x + half, y + half, x + w - half, y + h - half].map(|v| v * s);
+    let centre = radii.map(|radius| (f64::from(radius) - half).max(0.0) * s);
+    let outer = Round {
+        edges: [left - 0.5, top - 0.5, right + 0.5, bottom + 0.5],
+        radii: centre.map(|radius| if radius > 0.0 { radius + 0.5 } else { 0.0 }),
+    };
+    let inner = Round {
+        edges: [left + 0.5, top + 0.5, right - 0.5, bottom - 0.5],
+        radii: centre.map(|radius| (radius - 0.5).max(0.0)),
+    };
+    let floor = |v: f64| v.floor() as i32;
+    let ceil = |v: f64| v.ceil() as i32;
+    let [first, upper, last, lower] = outer.edges;
+    let (columns, rows) = ((floor(first), ceil(last)), (floor(upper), ceil(lower)));
+    let [top_left, top_right, bottom_right, bottom_left] = centre;
+    let corners = [
+        (
+            top_left,
+            [
+                columns.0,
+                rows.0,
+                ceil(left + top_left),
+                ceil(top + top_left),
+            ],
+        ),
+        (
+            top_right,
+            [
+                floor(right - top_right),
+                rows.0,
+                columns.1,
+                ceil(top + top_right),
+            ],
+        ),
+        (
+            bottom_right,
+            [
+                floor(right - bottom_right),
+                floor(bottom - bottom_right),
+                columns.1,
+                rows.1,
+            ],
+        ),
+        (
+            bottom_left,
+            [
+                columns.0,
+                floor(bottom - bottom_left),
+                ceil(left + bottom_left),
+                rows.1,
+            ],
+        ),
+    ];
+    let corners: Vec<[i32; 4]> = corners
+        .into_iter()
+        .filter(|(radius, _)| *radius > 0.0)
+        .map(|(_, square)| square)
+        .collect();
+    let breaks = |edges: [f64; 4], cuts: &mut dyn Iterator<Item = i32>, (from, to): (i32, i32)| {
+        let mut at: Vec<i32> = edges
+            .iter()
+            .flat_map(|edge| [floor(*edge), floor(*edge) + 1])
+            .chain(cuts)
+            .chain([from, to])
+            .map(|at| at.clamp(from, to))
+            .collect();
+        at.sort_unstable();
+        at.dedup();
+        at
+    };
+    let across = breaks(
+        [
+            outer.edges[0],
+            outer.edges[2],
+            inner.edges[0],
+            inner.edges[2],
+        ],
+        &mut corners.iter().flat_map(|[a, _, b, _]| [*a, *b]),
+        columns,
+    );
+    let down = breaks(
+        [
+            outer.edges[1],
+            outer.edges[3],
+            inner.edges[1],
+            inner.edges[3],
+        ],
+        &mut corners.iter().flat_map(|[_, a, _, b]| [*a, *b]),
+        rows,
+    );
+    let cover = |i: i32, j: i32| {
+        let ((outer_x, outer_y), (inner_x, inner_y)) = (outer.overlaps(i, j), inner.overlaps(i, j));
+        outer_x * outer_y - inner_x * inner_y
+    };
+    let sampled = |i: i32, j: i32| {
+        let n = f64::from(CORNER_SAMPLES);
+        let at = |pixel: i32, k: i32| f64::from(pixel) + (f64::from(k) + 0.5) / n;
+        let hits = (0..CORNER_SAMPLES)
+            .flat_map(|a| (0..CORNER_SAMPLES).map(move |b| (a, b)))
+            .filter(|(a, b)| {
+                let (x, y) = (at(i, *a), at(j, *b));
+                outer.holds(x, y) && !inner.holds(x, y)
+            })
+            .count();
+        hits as f64 / (n * n)
+    };
+    let mut fill = |(i0, i1): (i32, i32), (j0, j1): (i32, i32), cover: f64| {
+        if cover <= 0.0 {
+            return;
+        }
+        let logical = |v: i32| (f64::from(v) / s) as f32;
+        let cell = Rectangle {
+            x: logical(i0),
+            y: (f64::from(j0) / s + moved) as f32,
+            width: logical(i1) - logical(i0),
+            height: logical(j1) - logical(j0),
+        };
+        let alpha = (f64::from(share) * cover) as f32;
+        renderer.fill_quad(quad(cell, Border::default()), ink(color.scale_alpha(alpha)));
+    };
+    for x in across.windows(2) {
+        let &[i0, i1] = x else { continue };
+        for y in down.windows(2) {
+            let &[j0, j1] = y else { continue };
+            let cornered = corners
+                .iter()
+                .any(|[a, b, c, d]| i0 >= *a && i0 < *c && j0 >= *b && j0 < *d);
+            if cornered {
+                for i in i0..i1 {
+                    for j in j0..j1 {
+                        fill((i, i + 1), (j, j + 1), sampled(i, j));
+                    }
+                }
+            } else {
+                fill((i0, i1), (j0, j1), cover(i0, j0));
+            }
+        }
+    }
+    true
+}
+
+/// Where a straight line a pen draws `width` wide at `at` across it
+/// (logical, from the window's origin; [`PenAt`] says which coordinate of
+/// the line) lies at `scale` physical pixels per logical one where it is
+/// narrower than a physical pixel: on the physical pixel `floor(scale ×
+/// at)`, computed in `f64` with the scale as stated ([`device_scale`]), at
+/// the share `width × scale` of its alpha, as KDE draws such a line below
+/// scale 1, without anti-aliasing, also where no pixel's centre lies within
+/// the line (probes P18 and P21d: the tab's focus line, the grid, the
+/// separators, the slider's marks, every scale 0.9 to 0.2; the ruling on
+/// scales below 1, rule A, and its part 2, PEN). `None` where the line is a
+/// pixel wide or wider, or the scale or `at` not finite.
+pub(crate) fn thin_pen(width: f32, at: f32, scale: f32) -> Option<(f64, f32)> {
+    let share = width * scale;
+    (scale.is_finite() && scale > 0.0 && at.is_finite() && share > 0.0 && share < 1.0)
+        .then(|| ((device_scale(scale) * f64::from(at)).floor(), share))
+}
+
+/// Which coordinate across a straight line [`thin_pen`] places it by, as
+/// KDE's line of that kind is measured (the ruling on scales below 1, part
+/// 2, section 6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PenAt {
+    /// Where the line is drawn, its row at scale 1: the tab's line (K164,
+    /// K252), a separator (K239), a focus line, a slider's mark (K130).
+    Drawn,
+    /// Half its width on: a table's grid (K152) and its header's lines
+    /// (K338).
+    Middle,
 }
 
 /// The straight line on `line` (in the window, a scroll area's move taken
 /// off y as [`depths`] does) as [`thin_pen`] draws it at `scale`, an
-/// upright one across x, else across y: the pixel it lies on, as wide as
-/// `line` along it, and the share of its alpha. `None` where the line is a
-/// pixel wide or wider.
-pub(crate) fn pen_line(line: Rectangle, upright: bool, scale: f32) -> Option<(Rectangle, f32)> {
+/// upright one across x, else across y, placed by `at`: the pixel it lies
+/// on, as wide as `line` along it, and the share of its alpha. `None` where
+/// the line is a pixel wide or wider.
+pub(crate) fn pen_line(
+    line: Rectangle,
+    upright: bool,
+    at: PenAt,
+    scale: f32,
+) -> Option<(Rectangle, f32)> {
     let moved = if upright {
         0.0
     } else {
@@ -1306,8 +1551,12 @@ pub(crate) fn pen_line(line: Rectangle, upright: bool, scale: f32) -> Option<(Re
     } else {
         (line.y - moved, line.height)
     };
-    let (pixel, share) = thin_pen(width, start + width / 2.0, scale)?;
-    let at = (pixel / f64::from(scale)) as f32;
+    let place = match at {
+        PenAt::Drawn => start,
+        PenAt::Middle => start + width / 2.0,
+    };
+    let (pixel, share) = thin_pen(width, place, scale)?;
+    let at = (pixel / device_scale(scale)) as f32;
     let thin = if upright {
         Rectangle {
             x: at,
@@ -1325,10 +1574,16 @@ pub(crate) fn pen_line(line: Rectangle, upright: bool, scale: f32) -> Option<(Re
 }
 
 /// `line`, a straight line a pen draws in `color`, upright or not, as
-/// [`pen_line`] draws it at the scale drawn at now where it is narrower
-/// than a physical pixel, else as it is: its bounds and colour.
-pub(crate) fn pen_drawn(line: Rectangle, upright: bool, color: Color) -> (Rectangle, Color) {
-    match pen_line(line, upright, crate::scale::current()) {
+/// [`pen_line`] draws it, placed by `at`, at the scale drawn at now where
+/// it is narrower than a physical pixel, else as it is: its bounds and
+/// colour.
+pub(crate) fn pen_drawn(
+    line: Rectangle,
+    upright: bool,
+    at: PenAt,
+    color: Color,
+) -> (Rectangle, Color) {
+    match pen_line(line, upright, at, crate::scale::current()) {
         Some((thin, share)) => (thin, color.scale_alpha(share)),
         None => (line, color),
     }
