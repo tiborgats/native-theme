@@ -970,8 +970,10 @@ fn the_sidebar_is_walked_by_arrows_and_is_one_tab_stop(cx: &mut TestAppContext) 
 /// The current item is the chosen one, so it is unselected only after
 /// Control with Space or with a press on it, which leaves the application's
 /// choice as it was, and the second selects it again; the frame goes with
-/// the focus and comes back with it, the item still unselected; the next
-/// key that moves chooses again (kde-more.md K278).
+/// the focus and comes back with it, the item still unselected; on the
+/// last item Down and End, which cannot move, leave it current and
+/// unselected, choosing nothing (KA1-23); the next key that moves chooses
+/// again (kde-more.md K278).
 #[gpui::test]
 fn a_focused_sidebars_current_item_is_framed(cx: &mut TestAppContext) {
     let r = kde(&ThemeContext::dark());
@@ -1034,6 +1036,15 @@ fn a_focused_sidebars_current_item_is_framed(cx: &mut TestAppContext) {
     settle(cx);
     framed(cx, 2, 2.);
     assert_eq!(*chosen.borrow(), [2], "Control and a press choose nothing");
+    for edge in ["down", "end", "down"] {
+        key(cx, edge);
+        framed(cx, 2, 2.);
+    }
+    assert_eq!(
+        *chosen.borrow(),
+        [2],
+        "a key that cannot move chooses nothing"
+    );
     key(cx, "up");
     assert_eq!(frames(cx), [], "Up chose the one before");
     assert_eq!(*chosen.borrow(), [2, 1]);

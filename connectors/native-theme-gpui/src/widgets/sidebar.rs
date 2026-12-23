@@ -129,9 +129,10 @@ struct Section {
 /// item chooses nothing. Enter and Space do what a click on the current one
 /// does. Control with Space, or with a press on the current item, leaves a
 /// chosen current item current and drawn unselected, the application's
-/// choice unchanged, as KDE's does (K278); the next key, click or Control
-/// with Space or a press on it, or the application choosing another item,
-/// draws it selected again. Control with Space on a current item that is
+/// choice unchanged, as KDE's does (K278); the next key that moves, click
+/// or Control with Space or a press on it, or the application choosing
+/// another item, draws it selected again, and a key that cannot move
+/// leaves it unselected (KA1-23). Control with Space on a current item that is
 /// not chosen chooses it. After a key the current item has the theme's
 /// focus ring where the theme states one for `sidebar.container`; a click
 /// takes it away until the next key. The current item goes back to the
@@ -632,10 +633,12 @@ impl RenderOnce for Sidebar {
                     _ => return,
                 };
                 cx.stop_propagation();
+                // A key that cannot move leaves the item as it was, unselected
+                // too (kde-more.md KA1-23).
                 walk.update(cx, |walk, _| {
                     walk.current = Some(target);
                     walk.shown = Some(true);
-                    walk.unselected = false;
+                    walk.unselected &= target == current;
                 });
                 // The page list chooses the item a key reaches (K278).
                 if target != current
