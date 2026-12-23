@@ -888,10 +888,8 @@ fn chosen_and_hovered_are_the_focused_looks_without_focus() -> TestResult {
 
 /// An image loader for the tests, which have no SVG loader: every image a white square of the
 /// size asked, so that the tint a button gives it is what is drawn.
-#[cfg(all(target_os = "linux", feature = "system-icons"))]
 struct Blank;
 
-#[cfg(all(target_os = "linux", feature = "system-icons"))]
 impl egui::load::ImageLoader for Blank {
     fn id(&self) -> &'static str {
         "native_theme_egui_widgets::tests::Blank"
@@ -962,6 +960,21 @@ fn the_navigation_buttons_are_tool_buttons() -> TestResult {
         run(NAME, Child::kde("breeze"), breeze_icons)?;
         return Ok(());
     }
+    navigation_buttons(true)
+}
+
+/// [`the_navigation_buttons_are_tool_buttons`]'s lines, fills and text where no icon is loaded
+/// and so no host's icon read: on Windows and macOS, and on Linux without `system-icons`; the
+/// month's arrows, its name and the year, the year's steps not drawn without an icon.
+#[cfg(not(all(target_os = "linux", feature = "system-icons")))]
+#[test]
+fn the_navigation_buttons_are_tool_buttons_without_icons() -> TestResult {
+    navigation_buttons(false)
+}
+
+/// The six navigation buttons under kde-breeze light at rest, hovered and pressed, their arrows'
+/// pictures and tints checked where `icons` are loaded ([`the_navigation_buttons_are_tool_buttons`]).
+fn navigation_buttons(icons: bool) -> TestResult {
     let theme = breeze();
     let r = light(&theme);
     let hovered = r.toolbar.button(WidgetState::HOVER);
@@ -1026,7 +1039,13 @@ fn the_navigation_buttons_are_tool_buttons() -> TestResult {
     };
     let names = ["Previous year", "Previous month", "December", "2026"];
     let names = names.into_iter().chain(["Next month", "Next year"]);
-    for name in names {
+    // without icons the year's steps are not drawn (`Parts::step`)
+    let year = |name: &str| name.ends_with(" year");
+    for name in names.clone().filter(|name| !icons && year(name)) {
+        let picker = Picker::of(installed_still(&theme), TODAY, |picker| picker);
+        assert!(picker.named(name).is_err(), "{name} without icons");
+    }
+    for name in names.filter(|name| icons || !year(name)) {
         let arrow = !name.starts_with(|c: char| c.is_ascii_digit()) && name != "December";
         let ctx = installed_still(&theme);
         ctx.set_theme(egui::Theme::Light);
@@ -1035,7 +1054,7 @@ fn the_navigation_buttons_are_tool_buttons() -> TestResult {
         let place = picker.named(name)?;
         // the arrow's picture white, for the button to tint: Breeze's own stylesheet colour, a
         // `currentColor`, would be multiplied by the tint
-        if arrow {
+        if icons && arrow {
             let documents = documents(&picker, place)?;
             assert_eq!(documents.len(), 1, "{name}: one picture");
             for svg in documents {
@@ -1053,7 +1072,7 @@ fn the_navigation_buttons_are_tool_buttons() -> TestResult {
             lines.is_empty() && fills.is_empty(),
             "{name} at rest: {lines:?} {fills:?}"
         );
-        if arrow {
+        if icons && arrow {
             assert_eq!(tints, [rest], "{name} at rest");
         }
         let resting = text(&picker)?;
@@ -1063,7 +1082,7 @@ fn the_navigation_buttons_are_tool_buttons() -> TestResult {
         let (tints, lines, fills) = drawn(&picker, place);
         assert_eq!(lines, [line], "{name} hovered");
         assert!(fills.is_empty(), "{name} hovered: {fills:?}");
-        if arrow {
+        if icons && arrow {
             assert_eq!(tints, [lit], "{name} hovered");
         }
         assert_eq!(text(&picker)?, resting, "{name} hovered");
@@ -1072,7 +1091,7 @@ fn the_navigation_buttons_are_tool_buttons() -> TestResult {
         let (tints, lines, fills) = drawn(&picker, place);
         assert_eq!(lines, [line], "{name} pressed");
         assert_eq!(fills.len(), 1, "{name} pressed: a fill");
-        if arrow {
+        if icons && arrow {
             assert_eq!(tints, [lit], "{name} pressed");
         }
         assert_eq!(text(&picker)?, resting, "{name} pressed");
