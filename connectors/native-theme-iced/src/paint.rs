@@ -1414,7 +1414,7 @@ const FRAME_PEN: f32 = 1.001;
 /// and #a9dbf5 at 0.5 on a whole edge, s / 2 of the pen). `None` for any
 /// other line.
 fn pen_inset(width: f32, align: LineAlign) -> Option<f32> {
-    if width >= 1.0 - f32::EPSILON && width <= FRAME_PEN + f32::EPSILON {
+    if (1.0 - f32::EPSILON..=FRAME_PEN + f32::EPSILON).contains(&width) {
         Some(width / 2.0)
     } else if (width - 0.5).abs() < f32::EPSILON && align == LineAlign::Inside {
         Some(0.0)
