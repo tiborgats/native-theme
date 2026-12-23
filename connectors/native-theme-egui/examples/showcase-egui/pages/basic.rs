@@ -2231,6 +2231,7 @@ impl RowLook {
 fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
     let r = atlas.shown(ui.ctx());
     let mut rows_drawn: Vec<egui::Response> = Vec::new();
+    let mut second_clicked = false;
     let mut labels_drawn: Vec<egui::Rect> = Vec::new();
     let mut dead_row = None;
     let mut bar = None;
@@ -2491,6 +2492,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                 if (pressed || clicked) && !row.has_focus() && !second {
                                     row.request_focus();
                                 }
+                                second_clicked |= second && by_pointer;
                                 // a key's choice is given the focus and brought into view
                                 if chosen == Some(i) && !row.has_focus() {
                                     row.request_focus();
@@ -2513,6 +2515,15 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                             }
                         })
                     });
+                    // egui takes the focus from the current row at the click of a double
+                    // click's second press on another (`SurrenderFocusOn::Clicks`), where KDE's
+                    // view keeps it and the current item (KQ-13.6)
+                    if second_clicked
+                        && let Some(row) = state.basic_list_current.and_then(|i| rows_drawn.get(i))
+                        && !row.has_focus()
+                    {
+                        row.request_focus();
+                    }
                     // a press on the bar or on the disabled row gives the list the focus and
                     // leaves the current item and the selection as they were (kde-more.md K273
                     // (2), K274 (6), K276 (3), (4)): the focus on its row that has it, else the

@@ -9731,12 +9731,17 @@ fn a_double_click_on_the_basic_list_ends_the_wait_with_no_scroll() -> Result<(),
 
 /// Probe Q13: under kde-breeze a press on the Basic list's second row, Down, and a press of the
 /// same button on the second row again within the interval: the second press is a double
-/// click's and changes nothing, the fourth row staying current and selected where the key put
-/// it, of the left button, of the right and of the middle (KQ-13.6, KQ-14.3).
+/// click's and changes nothing, the fourth row staying current, selected and focused where the
+/// key put it, of the left button, of the right and of the middle (KQ-13.6, KQ-14.3); each press
+/// and its release in one pass too.
 #[test]
 fn a_key_between_two_presses_keeps_the_basic_lists_row() -> Result<(), String> {
     use egui::PointerButton::{Middle, Primary, Secondary};
-    for button in [Primary, Secondary, Middle] {
+    let cases = [Primary, Secondary, Middle]
+        .into_iter()
+        .flat_map(|button| [(button, false), (button, true)]);
+    for (button, one_pass) in cases {
+        let what = format!("{button:?}, one pass {one_pass}");
         let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
         let at = harness.state().registry.places()["basic.list.row_2"].center();
         harness.hover_at(at);
@@ -9750,28 +9755,31 @@ fn a_key_between_two_presses_keeps_the_basic_lists_row() -> Result<(), String> {
                     pressed,
                     modifiers: egui::Modifiers::NONE,
                 });
-                harness.input_mut().time = Some(time);
-                harness.step();
+                if !(one_pass && pressed) {
+                    harness.input_mut().time = Some(time);
+                    harness.step();
+                }
             }
         };
         tap(&mut harness, start);
         let state = &harness.state().demo_state;
-        assert_eq!(state.basic_list, Some(1), "{button:?}: the first press");
+        assert_eq!(state.basic_list, Some(1), "{what}: the first press");
         harness.key_press(egui::Key::ArrowDown);
         harness.input_mut().time = Some(start + 0.1);
         harness.step();
         // Down passes over the disabled third row (`pages::basic::LIST_DISABLED`)
         let state = &harness.state().demo_state;
-        assert_eq!(state.basic_list, Some(3), "{button:?}: the key");
+        assert_eq!(state.basic_list, Some(3), "{what}: the key");
         tap(&mut harness, start + 0.15);
         harness.input_mut().time = None;
         harness.run_steps(5);
         let state = &harness.state().demo_state;
-        assert_eq!(state.basic_list, Some(3), "{button:?}: kept selected");
-        assert_eq!(
-            state.basic_list_current,
-            Some(3),
-            "{button:?}: kept current"
+        assert_eq!(state.basic_list, Some(3), "{what}: kept selected");
+        assert_eq!(state.basic_list_current, Some(3), "{what}: kept current");
+        assert!(state.basic_list_focused, "{what}: the list focused");
+        assert!(
+            harness.query_all_by_label("Item 4").any(|n| n.is_focused()),
+            "{what}: the focus kept on the current row"
         );
     }
     Ok(())
