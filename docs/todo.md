@@ -5168,6 +5168,12 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       and K278 measured Control with Space, a click and the moving keys on such an item, not Enter or Space;
       probe P14 measures them. Crate: gpui; size S; checked: `sidebar.rs` `Sidebar` doc, its `keys`; release
       in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, design run 15: A disabled box's check comes and goes at once) gpui's check box
+      and radio, disabled, a check that changes: A disabled box's check comes and goes at once, where KDE
+      fades it as an enabled box's. K319 measured KDE's disabled `QCheckBox` and `QRadioButton` checked and
+      unchecked by code: the fill and the mark fade as an enabled box's, settled at 103 to 131 ms; gpui draws
+      a disabled box as a still box of the disabled look, with no frame to fade. Crate: gpui; size M; checked:
+      `checkbox.rs` `Drawn::of`; K319 (design batch triage 3.2 item 13, M41); release in the sorting: 0.8.3.
 ### Limits: connectors/native-theme-egui/README.md and the crate's mapping document
 
 - [ ] [error 0.8.3] (limits L59) egui README, Limits: A menu's shortcut keeps one colour hovered, pressed and

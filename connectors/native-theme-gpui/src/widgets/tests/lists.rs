@@ -211,6 +211,52 @@ fn a_hovered_rows_line_is_breezes(cx: &mut TestAppContext) {
     }
 }
 
+/// kde-more.md K310 (measured): at scale 2 a hovered row's line is two
+/// device pixels, outside in #64beed then #58b9ec in light and #358fbf then
+/// #3798cb in dark in a view with the focus, #cee6f7 then #cae4f6 and
+/// #1a3849 then #1a3b4d in one without.
+#[cfg(not(feature = "gpui-fast"))]
+#[gpui::test]
+fn a_hovered_rows_line_is_breezes_at_scale_two(cx: &mut TestAppContext) {
+    use super::scroll_bars::{composited, near};
+    for (ctx, focused, want) in [
+        (ThemeContext::light(), true, [0x64beed, 0x58b9ec]),
+        (ThemeContext::dark(), true, [0x358fbf, 0x3798cb]),
+        (ThemeContext::light(), false, [0xcee6f7, 0xcae4f6]),
+        (ThemeContext::dark(), false, [0x1a3849, 0x1a3b4d]),
+    ] {
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        let ground = crate::fill_of(&r.list.container(WidgetState::NONE), "list.container");
+        let Ok(Some(ground)) = ground else {
+            panic!("kde-breeze states the list's fill");
+        };
+        let margin = margin_of(&r.list.highlight(WidgetState::HOVER));
+        let what = format!("{:?}, focused {focused}", ctx.scheme);
+        let cx = window_with(
+            cx,
+            Some((Preset::KdeBreeze, ctx)),
+            Box::new(move |_, _| {
+                div()
+                    .debug_selector(|| ROWS[0].into())
+                    .w(px(200.))
+                    .child(ListRow::new("zero").child("Zero").view_focused(focused))
+                    .into_any_element()
+            }),
+        );
+        cx.simulate_scale_factor_change(2.0);
+        let row = bounds(cx, ROWS[0]);
+        cx.simulate_mouse_move(centre(row), None, Modifiers::default());
+        redraw(cx);
+        let [_, _, _, left] = margin;
+        let x = (f32::from(row.left()) + left) * 2.0 + 0.5;
+        let y = (f32::from(centre(row).y) * 2.0).floor() + 0.5;
+        for (column, want) in want.into_iter().enumerate() {
+            let got = composited(cx, x + column as f32, y, ground);
+            assert!(near(got, want), "{what}, device pixel {column}: {got:02x?}");
+        }
+    }
+}
+
 /// A selected row's highlight, its line in its fill's colour, is whole in its
 /// round corners at each scale: every pixel there that lies wholly inside it
 /// is that colour.

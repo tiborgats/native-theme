@@ -378,6 +378,7 @@ Not read from a comment: the limits that design run 15 leaves (kde-more.md K180,
 | gpui's tables, a press with Shift | In a `TablePlace` table that selects rows a press with Shift was gpui-component's: it selected the row and made the row's first cell current, not the cell pressed, unless the current cell was in that row already | D | - | gpui | - | NEW | KA1-4 (K282) measured it: in SingleSelection a press with Shift acts as a plain press, also with no item current; a `TablePlace` table that selects rows now takes it as one without Shift (`table_mirror.rs` `TableMirror::cell_pressed`, `a_row_tables_press_with_shift_is_a_plain_press`); in a table that selects cells a press with Shift stays gpui-component's, not measured | - |
 | gpui's side bar, a key that cannot move | Up, Down, Home and End on `widgets::Sidebar`'s current item left unselected by Control with Space drew it selected again also where they could not move: Up and Home on the first item, Down and End on the last | D | - | gpui | - | NEW | KA1-23 (K301) measured it: in KDE's page list such a key leaves the item current and unselected, the page unchanged; the side bar's keys now keep it unselected where they do not move (`sidebar.rs` `Sidebar`, `a_focused_sidebars_current_item_is_framed`) | - |
 | gpui's side bar, Enter and Space on an unselected current item | Enter and Space on the current item that Control left unselected draw it selected again, as a click on it does | M | KA1-23 (K301) and K278 measured Control with Space, a click and the moving keys on such an item, not Enter or Space; probe P14 measures them | gpui | S | NEW | `sidebar.rs` `Sidebar` doc, its `keys` | 0.8.3 |
+| gpui's check box and radio, disabled, a check that changes | A disabled box's check comes and goes at once, where KDE fades it as an enabled box's | E | K319 measured KDE's disabled `QCheckBox` and `QRadioButton` checked and unchecked by code: the fill and the mark fade as an enabled box's, settled at 103 to 131 ms; gpui draws a disabled box as a still box of the disabled look (`checkbox.rs` `Drawn::of`, its `still`, and `check_motion`, at once disabled), with no frame to fade | gpui | M | NEW | `checkbox.rs` `Drawn::of`; K319 (design batch triage 3.2 item 13, M41) | 0.8.3 |
 | the gpui showcase built without `widgets`, the Basic list's disabled row | The List's own keys move a row at a time and stop at the disabled third row | U | gpui-component's `List` selects every row its keys and presses reach, whatever `ListItem::disabled` says (`list/list.rs`, `render_list_item`, `select_item`); the showcase refuses the disabled row and puts the List back on the row chosen before, but cannot make the List's keys step over it. With `widgets` the crate's `CurrentItem` moves the keys past it | showcases | - | NEW | gpui-component 1.0.0 `list/list.rs` read; `support.rs` `SampleListDelegate::set_selected_index` | - |
 | gpui's date field, the month's and the year's arrows | Whether a press on them takes the focus as on KDatePicker's arrow buttons was not known, and a press on one gave the calendar's focus trap the focus | D | - | gpui | - | NEW | K330 measured it: a press on an arrow, the month or the year gives no widget the focus, and the release gives it to the day table (the year's to its field); a press on the top row now leaves the focus where it was (`date_field.rs` `navigation`), and an arrow's release focuses the grid (`DateFieldState::go`); the test `an_arrows_press_keeps_the_focus_and_its_release_gives_it_to_the_grid`, seen failing | - |
 
@@ -433,13 +434,13 @@ edge is not sized.
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 142 | 91 | 37 | 34 | 14 |
+| E | 143 | 92 | 37 | 35 | 14 |
 | M | 33 | 26 | 21 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 26 | 23 | 0 | 0 | 0 |
 | D | 18 | 6 | 0 | 0 | 0 |
 | F | 34 | 12 | 0 | 1 | 0 |
-| all | 258 | 158 | 58 | 39 | 15 |
+| all | 259 | 159 | 58 | 40 | 15 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
