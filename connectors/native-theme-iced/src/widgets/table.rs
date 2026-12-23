@@ -2457,7 +2457,14 @@ where
                             x: section.x - scrolled,
                             ..section
                         };
-                        if let Some(color) = paint.line
+                        // The line after the last section is the empty
+                        // rest's own, in the rest's state (F5, K429).
+                        let color = if inner {
+                            paint.line
+                        } else {
+                            look.headers.first().and_then(|rest| rest.line)
+                        };
+                        if let Some(color) = color
                             && (inner || rest.is_some())
                             && let Some((x, wide, at)) =
                                 section_line_at(shown, look.section_line, look.rtl, inner)

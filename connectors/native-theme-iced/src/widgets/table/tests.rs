@@ -4680,6 +4680,58 @@ fn a_hovered_sections_lines_lie_over_its_own_fill() -> TestResult {
     Ok(())
 }
 
+/// A theme whose hovered header states a separator of its own: the hovered
+/// first section's line between it and the second is that colour, and the
+/// line after the hovered last section, the empty rest's own (F5, K429),
+/// keeps the rest's resting colour.
+#[test]
+fn a_hovered_sections_separator_is_its_states_and_the_rests_line_the_rests() -> TestResult {
+    let red = native_theme::Paint::solid(native_theme::Color::rgb(1.0, 0.0, 0.0));
+    let rule = ListRule::new()
+        .states(WidgetState::HOVER)
+        .header_separator(native_theme::PartPatch::new().fill(red));
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(native_theme::ThemePatch::new().list(rule))
+        .resolve(&ThemeContext::light());
+    let resting = over(
+        fill(&r.list.header(q(WidgetState::NONE)))?,
+        fill(&r.list.header_separator(q(WidgetState::NONE)))?,
+    );
+    let spec = Spec {
+        widths: vec![Length::Fixed(100.0), Length::Fixed(100.0)],
+        ..Spec::default()
+    };
+    let (mut window, _) = table_of(&r, spec)?;
+    let (_, headers, _) = nodes(&window);
+    let (first, second) = (
+        *headers.first().ok_or("no header")?,
+        *headers.get(1).ok_or("no second header")?,
+    );
+    let y = first.center_y();
+    let between = first.x + first.width - 1.0;
+    let after = second.x + second.width;
+    let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+    assert!(
+        near(px(&window, &shot, after, y), resting, 2.0),
+        "at rest, the line after the last section"
+    );
+    let shot = shot_at(&mut window, at(first.center()));
+    assert!(
+        near(
+            px(&window, &shot, between, y),
+            Color::from_rgb(1.0, 0.0, 0.0),
+            2.0
+        ),
+        "the hovered first section's separator"
+    );
+    let shot = shot_at(&mut window, at(second.center()));
+    assert!(
+        near(px(&window, &shot, after, y), resting, 2.0),
+        "the line after the hovered last section"
+    );
+    Ok(())
+}
+
 /// From right to left `QHeaderView` draws each section's rect one column
 /// right of its mirrored place, at W − position − size + 1, and the empty
 /// rest up to it (probe G10, K454: sections 102 and 97 in a header 260
