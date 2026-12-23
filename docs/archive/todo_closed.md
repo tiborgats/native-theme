@@ -5051,3 +5051,14 @@ platform (`native-theme/src/watch/`).
   *Closed 2026-12-23, fixed:* the distance is the theme's `timings.double_click_distance_px` (core round 30),
       kde-breeze's 5, per axis in logical pixels, iced's own click's where a theme states none; the wait is
       `row_reveal_wait_ms`; the row is D (test `the_double_click_distance_is_the_themes`).
+
+- [x] [error 0.8.3] (limits, 2026-12-23: Under kde-breeze a hovered Primary button's fill is the toolkit's own)
+      native-theme src/presets/kde.rs, the Primary button's rule: the rule states the fill at rest and means
+      it to stay in every state but the disabled one, but states none on HOVER, so `from_state` reports the
+      hovered fill unstated and iced draws its own accent, #008fd2, where the theme's fill is #3daee9.
+      Fix in core: kde-breeze rules for `variant=Primary` on HOVER, and on PRESSED where the plain PRESSED
+      rule's fill wins (check what `from_state` reports there). Crate: native-theme; size S; checked: iced
+      round 32, B4; review 32, S3; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (core rounds 30 to 34, merged at 2dd215ea5):* kde-breeze states the Primary
+      fill on HOVER and PRESSED; iced paints it (test `kde_breezes_primary_button_keeps_its_fill_hovered_and_pressed`);
+      the row is D.
