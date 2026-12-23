@@ -30,7 +30,7 @@
 //! [`qt_mnemonic_underlines`] its underlined characters and [`qt_mnemonic_pieces`]
 //! the pieces Qt draws it in while the line shows; [`mnemonic_on_closed_bar`] and
 //! [`mnemonic_in_open_menu`] say what a key does to a menu bar and its menus whose
-//! labels carry mnemonics, [`mnemonic_in_window`] what Alt and a letter do to a
+//! labels carry mnemonics, [`mnemonic_in_context_menu`] to a context menu, [`mnemonic_in_window`] what Alt and a letter do to a
 //! window's controls and its menu bar, [`menu_bar_key_on_lit_title`] what the arrows,
 //! Return and Escape do to a title a click or its Alt+letter lit,
 //! [`mnemonic_keys_active`] whether a theme's mnemonics take keys at all and
@@ -64,8 +64,9 @@ pub use mnemonic_label::{
 };
 pub use mnemonics::{
     BarKey, MenuBarAction, MnemonicAction, MnemonicControl, MnemonicControlKind, MnemonicEffect,
-    MnemonicItem, MnemonicKey, MnemonicTarget, menu_bar_key_on_lit_title, mnemonic_in_open_menu,
-    mnemonic_in_window, mnemonic_keys_active, mnemonic_line_shown, mnemonic_on_closed_bar,
+    MnemonicItem, MnemonicKey, MnemonicTarget, menu_bar_key_on_lit_title, mnemonic_in_context_menu,
+    mnemonic_in_open_menu, mnemonic_in_window, mnemonic_keys_active, mnemonic_line_shown,
+    mnemonic_on_closed_bar,
 };
 #[cfg(feature = "text-width")]
 pub use shaping_language::qt_shaping_language;

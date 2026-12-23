@@ -1,6 +1,6 @@
 //! What a key does to a window's controls, its menu bar and its menus whose labels carry
 //! mnemonics, and whether a mnemonic's line shows, as KDE's Qt Widgets under Breeze do it
-//! (kde-more.md K171, K580, K588 to K666, K675 to K683). Pure functions over each label's
+//! (kde-more.md K171, K580, K588 to K666, K675 to K687). Pure functions over each label's
 //! marked character ([`qt_mnemonic`](crate::fonts::qt_mnemonic) reads it with Qt's rule), for
 //! every connector alike: a connector asks these functions what a key does, and does it with its
 //! toolkit.
@@ -183,12 +183,15 @@ pub enum MnemonicEffect {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum MnemonicAction {
-    /// Nothing: the key is taken and nothing changes; Alt alone changes only whether the line
-    /// shows ([`mnemonic_line_shown`]).
+    /// Nothing: the key is used up, it goes to no other widget, and nothing changes; Alt alone
+    /// changes only whether the line shows ([`mnemonic_line_shown`]).
     Nothing,
-    /// No mnemonic: the key goes on to the focused widget as it was typed, a line edit inserting
-    /// the letter (K626), a window without a focused widget doing nothing (K588, K625), a focused
-    /// push button too (K644).
+    /// No mnemonic: the key goes on as it was typed. With the menus closed
+    /// ([`mnemonic_in_window`], [`mnemonic_on_closed_bar`]) to the focused widget, a line edit
+    /// inserting the letter (K626), a window without a focused widget doing nothing (K588, K625),
+    /// a focused push button too (K644). From an open menu of the menu bar
+    /// ([`mnemonic_in_open_menu`]) past the menu to the menu bar and the window, not to the
+    /// focused widget (K682: a focused field stays empty), the menu staying open as it was.
     PassOn,
     /// The menu of the bar's title at this index opens, its first enabled, shown entry active,
     /// separators passed over, none where every entry is disabled (K599, K655, K659).
@@ -217,8 +220,8 @@ pub enum MnemonicAction {
 }
 
 /// What a letter's press went to, kept by the caller for the letter's next press where several
-/// controls or titles share it (K605, K621, K622). A press whose action names no target, one an
-/// open menu took ([`mnemonic_in_open_menu`]) among them, leaves it as it was: after a title's
+/// controls or titles share it (K605, K621, K622). A press whose action names no target, one made
+/// while a menu was open ([`mnemonic_in_open_menu`]) among them, leaves it as it was: after a title's
 /// menu was closed by Escape, the letter's next press takes the turn after that title's (K654,
 /// K675).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -355,7 +358,8 @@ fn title_action(titles: &[MnemonicItem], index: usize) -> MnemonicAction {
 ///   turns first, in the order they were made, then the titles theirs in the bar's order, each
 ///   title's turn as above, whether the bar was made before the controls or after (K622, K651,
 ///   K654, K661, K663, K666, K675, K676, K679, K681); while a menu is open a press of the letter
-///   does nothing and moves no turn ([`mnemonic_in_open_menu`]); after the last title's turn, its
+///   goes on past it, no title or control taking it, and moves no turn
+///   ([`mnemonic_in_open_menu`]); after the last title's turn, its
 ///   menu closed by Escape or the title lit, the first control's turn comes again (K654, K661,
 ///   K665, K675).
 /// - Alt and a letter no enabled, shown control and no title marks: the key goes on; a disabled
@@ -440,11 +444,14 @@ pub fn mnemonic_on_closed_bar(
     mnemonic_in_window(&[], titles, key, last.map(MnemonicTarget::Title))
 }
 
-/// What `key` does in an open menu, its entries `entries`, its active entry `active` (`None` in
-/// a menu a click opened), the window's menu bar titles `titles` (empty where it has none). A
-/// context menu is an open menu as a bar's (K643: letters, Alt and a letter, Shift and a letter
-/// trigger its entries, entries sharing a letter become active in turn, Alt alone and a bar
-/// title's Alt+letter do nothing); an open submenu takes the keys with its own entries (K642).
+/// What `key` does in an open menu of the menu bar, its entries `entries`, its active entry
+/// `active` (`None` in a menu a click opened), the window's menu bar titles `titles`; an open
+/// submenu takes the keys with its own entries (K642). A context menu is answered by
+/// [`mnemonic_in_context_menu`]. A key the menu does not take goes on past it to the menu bar and
+/// the window, the menu staying open with its active entry ([`MnemonicAction::PassOn`]: probes
+/// Q17 to Q22 logged it reaching the `QMenuBar` and the `QMainWindow`, not the focused widget,
+/// K682's focused field staying empty; K605, K607, K608, K642, K651, K654, K682); a key it takes
+/// is used up ([`MnemonicAction::Nothing`] where it changes nothing).
 ///
 /// - Alt alone: nothing (K171, K593, K643).
 /// - A letter, without Alt, with Shift or not, one enabled entry marks: that entry is triggered
@@ -462,17 +469,18 @@ pub fn mnemonic_on_closed_bar(
 ///   then each in turn; nothing triggered. Where that entry opens a submenu, the submenu opens
 ///   too, its first entry active (K642: `&Recent` beside `Re&load`). The same in a submenu as in
 ///   a bar's menu (K684 to K687), measured with the active entry set by the arrow keys.
-/// - A letter, without Alt, no enabled entry marks: nothing, the menu stays open: a letter no
-///   entry marks, another title's (K580: o, marked only in the submenu, and h, the Help title's;
-///   K642: a parent menu's letter in a submenu), a disabled entry's (K608).
+/// - A letter, without Alt, no enabled entry marks: it goes on (`PassOn`), nothing changes, the
+///   menu stays open: a letter no entry marks, another title's (K580: o, marked only in the
+///   submenu, and h, the Help title's; K642: a parent menu's letter in a submenu), a disabled
+///   entry's (K608).
 /// - Alt and a letter one enabled entry marks and no title: as the letter alone (K607: Alt+o
 ///   triggers `&Open`; K642, K643).
 /// - Alt and a letter titles mark, one of them at least with a menu holding entries or two or
-///   more of them, and no entry: nothing, the menu stays open, its active entry kept, and the
-///   letter's turn does not move (K580: Alt+H; K605: Alt+F with a title sharing F open; K642,
-///   K643; K651; K654: Alt+E with `&Edit`'s menu open beside an empty `&Empty`; K682, K683:
-///   Alt+E with `&File`'s menu open, opened by a key or a click, `&Edit` and `&Empty` sharing E,
-///   `&Edit` with entries or without).
+///   more of them, and no entry: it goes on (`PassOn`), the menu stays open, its active entry
+///   kept, no title takes it and the letter's turn does not move (K580: Alt+H; K605: Alt+F with a
+///   title sharing F open; K642; K651; K654: Alt+E with `&Edit`'s menu open beside an empty
+///   `&Empty`; K682, K683: Alt+E with `&File`'s menu open, opened by a key or a click, `&Edit`
+///   and `&Empty` sharing E, `&Edit` with entries or without).
 /// - A letter, with Shift or not, works alike for capital and lower-case marks, accented ones too
 ///   (K645, K656).
 /// - `None`, not measured: several enabled entries sharing the letter where the active entry is
@@ -485,6 +493,47 @@ pub fn mnemonic_in_open_menu(
     titles: &[MnemonicItem],
     active: Option<usize>,
     key: MnemonicKey,
+) -> Option<MnemonicAction> {
+    in_menu(entries, titles, active, key, MenuOpener::Bar)
+}
+
+/// What `key` does in an open context menu, its entries `entries`, its active entry `active`
+/// (`None` as it opens), the window's menu bar titles `titles` (empty where it has none): as
+/// [`mnemonic_in_open_menu`] but that a key no entry takes is taken by the context menu and goes
+/// no further ([`MnemonicAction::Nothing`]), where a bar's menu passes it on (K643, probe Q19's
+/// key log: x and Alt+F reach the context menu alone, not the window). Measured there: letters,
+/// Alt and a letter, Shift and a letter trigger its entries, entries sharing a letter become
+/// active in turn, a letter no entry marks, Alt alone and the Alt+letter of a bar title whose
+/// menu holds entries, alone marking the letter, do nothing (K643). `None` besides
+/// [`mnemonic_in_open_menu`]'s cases: Alt and a letter several titles mark, or one title whose
+/// menu holds no entries.
+#[must_use]
+pub fn mnemonic_in_context_menu(
+    entries: &[MnemonicItem],
+    titles: &[MnemonicItem],
+    active: Option<usize>,
+    key: MnemonicKey,
+) -> Option<MnemonicAction> {
+    in_menu(entries, titles, active, key, MenuOpener::Context)
+}
+
+/// What opened a menu, which decides where a key the menu does not take goes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MenuOpener {
+    /// A menu bar's title, or a menu it opened: the key goes on to the menu bar and the window
+    /// (K605, K607, K642, K651, K654, K682).
+    Bar,
+    /// A context menu: the menu takes it (K643).
+    Context,
+}
+
+/// [`mnemonic_in_open_menu`] and [`mnemonic_in_context_menu`], for a menu `opener` opened.
+fn in_menu(
+    entries: &[MnemonicItem],
+    titles: &[MnemonicItem],
+    active: Option<usize>,
+    key: MnemonicKey,
+    opener: MenuOpener,
 ) -> Option<MnemonicAction> {
     let (ch, alt) = match key {
         MnemonicKey::Alt => return Some(MnemonicAction::Nothing),
@@ -506,20 +555,29 @@ pub fn mnemonic_in_open_menu(
         .copied()
         .filter(|&index| entries.get(index).is_some_and(|entry| entry.enabled))
         .collect();
+    let untaken = match opener {
+        MenuOpener::Bar => MnemonicAction::PassOn,
+        MenuOpener::Context => MnemonicAction::Nothing,
+    };
     if alt {
         let in_titles: Vec<&MnemonicItem> = titles
             .iter()
             .filter(|title| marks(title.mark, ch))
             .collect();
-        let measured = in_titles.len() > 1 || in_titles.iter().any(|title| title.has_submenu);
+        let measured = match opener {
+            MenuOpener::Bar => {
+                in_titles.len() > 1 || in_titles.iter().any(|title| title.has_submenu)
+            }
+            MenuOpener::Context => matches!(in_titles.as_slice(), [title] if title.has_submenu),
+        };
         return match (marked.as_slice(), in_titles.is_empty()) {
-            ([], false) if measured => Some(MnemonicAction::Nothing),
+            ([], false) if measured => Some(untaken),
             ([index], true) if live == [*index] => open_or_trigger(entries, *index),
             _ => None,
         };
     }
     match live.as_slice() {
-        [] => Some(MnemonicAction::Nothing),
+        [] => Some(untaken),
         [index] => open_or_trigger(entries, *index),
         sharers => {
             // the active entry one of them: the next after it; any other, wherever it lies:
@@ -869,15 +927,17 @@ mod tests {
         }
     }
 
-    /// K580: a letter no entry marks does nothing, another title's too, with Alt or not; a letter
-    /// on a menu whose labels mark nothing does nothing.
+    /// K580: a letter no entry marks does nothing in a bar's menu, another title's too, with Alt
+    /// or not, and goes on past the menu to the bar and the window (probe Q17's key log: h, and
+    /// K607's Alt+e, reach the `QMenuBar` and the `QMainWindow`); a letter on a menu whose labels
+    /// mark nothing likewise.
     #[test]
     fn a_letter_no_entry_marks_does_nothing() {
         let help = [title('F'), title('H')];
         for key in [plain('x'), plain('h'), alt('h'), alt('f')] {
             assert_eq!(
                 mnemonic_in_open_menu(&file(), &help, None, key),
-                Some(MnemonicAction::Nothing),
+                Some(MnemonicAction::PassOn),
                 "{key:?}"
             );
         }
@@ -885,15 +945,16 @@ mod tests {
         for ch in ['n', 'o', 'c'] {
             assert_eq!(
                 mnemonic_in_open_menu(&unmarked, &[], None, plain(ch)),
-                Some(MnemonicAction::Nothing),
+                Some(MnemonicAction::PassOn),
                 "{ch}"
             );
         }
     }
 
     /// K606: entries sharing a letter become active in turn, nothing triggered, wrapping over
-    /// them, the first where none is active; K608: a disabled entry's letter does nothing, and a
-    /// disabled entry does not count in a tie.
+    /// them, the first where none is active; K608: a disabled entry's letter does nothing, going
+    /// on to the bar and the window (probe Q17's key log), and a disabled entry does not count in
+    /// a tie.
     #[test]
     fn entries_sharing_a_letter_become_active_in_turn() {
         let b4 = [entry('S'), entry('S'), entry('h'), entry('O')];
@@ -916,7 +977,7 @@ mod tests {
         ];
         assert_eq!(
             mnemonic_in_open_menu(&b5, &[], None, plain('p')),
-            Some(MnemonicAction::Nothing)
+            Some(MnemonicAction::PassOn)
         );
         assert_eq!(
             mnemonic_in_open_menu(&b5, &[], None, plain('d')),
@@ -927,7 +988,7 @@ mod tests {
     /// K642: Q19's S2, `&Recent` (a submenu) beside `Re&load`: from no active entry r makes
     /// Recent active and opens its submenu; from Recent, r makes Reload active; from Reload, r
     /// opens Recent's submenu again. Inside the submenu a parent's letter and another title's
-    /// Alt+letter do nothing.
+    /// Alt+letter do nothing and go on to the bar and the window (probe Q19's key log).
     #[test]
     fn a_submenu_sharing_its_letter_opens_when_its_turn_comes() {
         let s2 = [
@@ -952,8 +1013,8 @@ mod tests {
             (plain('a'), MnemonicAction::Trigger(0)),
             (alt('a'), MnemonicAction::Trigger(0)),
             (plain('g'), MnemonicAction::Trigger(3)),
-            (plain('o'), MnemonicAction::Nothing),
-            (alt('e'), MnemonicAction::Nothing),
+            (plain('o'), MnemonicAction::PassOn),
+            (alt('e'), MnemonicAction::PassOn),
         ] {
             assert_eq!(
                 mnemonic_in_open_menu(&recent, &titles(), Some(0), key),
@@ -1006,7 +1067,10 @@ mod tests {
     }
 
     /// K643: a context menu, the window's bar holding File: p and Alt+p trigger Paste, Shift+p
-    /// too, d steps Delete and Duplicate, x does nothing, Alt alone nothing, Alt+F nothing.
+    /// too, d steps Delete and Duplicate, x does nothing, Alt alone nothing, Alt+F nothing, the
+    /// last three taken by the context menu (probe Q19's key log: x and Alt+F reach it alone),
+    /// where a bar's menu passes x and Alt+F on; Alt and a letter two titles mark, not measured
+    /// there.
     #[test]
     fn a_context_menu_takes_the_keys_as_a_bar_s_menu() {
         let context = [
@@ -1032,11 +1096,32 @@ mod tests {
             (alt('f'), None, MnemonicAction::Nothing),
         ] {
             assert_eq!(
-                mnemonic_in_open_menu(&context, &bar, active, key),
+                mnemonic_in_context_menu(&context, &bar, active, key),
                 Some(want),
                 "{key:?} {active:?}"
             );
         }
+        for key in [plain('x'), alt('f')] {
+            assert_eq!(
+                mnemonic_in_open_menu(&context, &bar, None, key),
+                Some(MnemonicAction::PassOn),
+                "{key:?}"
+            );
+        }
+        let shared = [title('F'), title('F')];
+        assert_eq!(
+            mnemonic_in_context_menu(&context, &shared, None, alt('f')),
+            None
+        );
+        assert_eq!(
+            mnemonic_in_context_menu(
+                &context,
+                &[MnemonicItem::marking(Some('F'))],
+                None,
+                alt('f')
+            ),
+            None
+        );
     }
 
     /// K616 to K620, K624: Alt and a control's letter, each kind's effect.
@@ -1457,7 +1542,7 @@ mod tests {
 
     /// K622, K651: a control and a title sharing a letter: the control takes its turn's effect,
     /// then the title's menu opens, its first entry active; with the menu open the letter does
-    /// nothing.
+    /// nothing and goes on to the bar and the window (probe Q20's key log).
     #[test]
     fn a_control_of_any_kind_and_a_title_sharing_a_letter_take_turns() {
         use MnemonicControlKind as Kind;
@@ -1484,7 +1569,7 @@ mod tests {
         let go = [entry('B'), entry('F')];
         assert_eq!(
             mnemonic_in_open_menu(&go, &bar, Some(0), alt('g')),
-            Some(MnemonicAction::Nothing)
+            Some(MnemonicAction::PassOn)
         );
     }
 
@@ -1538,7 +1623,7 @@ mod tests {
                     });
             }
         }
-        // `&Edit`'s menu open: Alt+E does nothing
+        // `&Edit`'s menu open: Alt+E does nothing and goes on (as K605)
         assert_eq!(
             mnemonic_in_open_menu(
                 &[entry('U'), entry('R')],
@@ -1546,7 +1631,7 @@ mod tests {
                 Some(0),
                 alt('e')
             ),
-            Some(MnemonicAction::Nothing)
+            Some(MnemonicAction::PassOn)
         );
         assert_eq!(
             turns(
@@ -1768,11 +1853,11 @@ mod tests {
     }
 
     /// K654's E2_cycle, a connector's way: Alt+E opens `&Edit`; Alt+E with its menu open does
-    /// nothing and keeps the letter's turn, so after Escape Alt+E lights `&Empty`, then opens
-    /// `&Edit` again, and after Escape lights `&Empty`.
+    /// nothing, going on to the bar and the window, and keeps the letter's turn, so after Escape
+    /// Alt+E lights `&Empty`, then opens `&Edit` again, and after Escape lights `&Empty`.
     #[test]
     fn a_press_into_an_open_menu_keeps_the_letter_s_turn() {
-        use MnemonicAction::{LightTitle, Nothing, OpenTitle};
+        use MnemonicAction::{LightTitle, OpenTitle, PassOn};
         let bar = [title('E'), MnemonicItem::marking(Some('E')), title('H')];
         let menus = [vec![entry('U'), entry('R')], vec![], vec![entry('A')]];
         let steps = [
@@ -1788,7 +1873,7 @@ mod tests {
             session(&[], &bar, &menus, 'e', &steps),
             [
                 Some(OpenTitle(0)),
-                Some(Nothing),
+                Some(PassOn),
                 Some(LightTitle(1)),
                 Some(OpenTitle(0)),
                 Some(LightTitle(1)),
@@ -1825,13 +1910,14 @@ mod tests {
     /// K675, K676: one control (a push button, a radio button not checked) sharing G with two
     /// titles, both with entries or one without, in both bar orders: the control's turn (the
     /// focus), then each title's in the bar's order, wrapping; a press with a menu open does
-    /// nothing and moves no turn; without the control the titles alternate.
+    /// nothing, goes on to the bar and the window, and moves no turn; without the control the
+    /// titles alternate.
     #[test]
     fn a_control_and_two_titles_take_turns_in_the_bar_s_order() {
-        use MnemonicAction::{Control, LightTitle, Nothing, OpenTitle};
+        use MnemonicAction::{Control, LightTitle, OpenTitle, PassOn};
         let open = |index| Some(OpenTitle(index));
         let lit = |index| Some(LightTitle(index));
-        let none = Some(Nothing);
+        let none = Some(PassOn);
         let go = MnemonicItem::marking(Some('G')).with_entries();
         let gone = MnemonicItem::marking(Some('G'));
         let two = q22_bar(&[(go, &q22_go()), (go, &q22_gear())]);
@@ -2014,7 +2100,7 @@ mod tests {
                     focus(0),
                     focus(1),
                     open,
-                    Some(MnemonicAction::Nothing),
+                    Some(MnemonicAction::PassOn),
                     focus(0),
                     focus(1),
                 ],
@@ -2033,10 +2119,10 @@ mod tests {
     /// in the bar's order, wrapping.
     #[test]
     fn a_disabled_title_takes_its_turn_with_no_menu() {
-        use MnemonicAction::{Control, DisabledTitle, Nothing, OpenTitle};
+        use MnemonicAction::{Control, DisabledTitle, OpenTitle, PassOn};
         let open = |index| Some(OpenTitle(index));
         let dis = |index| Some(DisabledTitle(index));
-        let none = Some(Nothing);
+        let none = Some(PassOn);
         let go = title('G').disabled();
         let gear = title('G');
         let alone = q22_bar(&[(go, &q22_go())]);
@@ -2106,13 +2192,14 @@ mod tests {
 
     /// K682, K683: Alt+E with `&File`'s menu open, opened by Alt+F (its first entry active) or a
     /// click (none active), E shared by `&Edit` and `&Empty`, `&Edit` with entries or without:
-    /// nothing; after Escape the letter's first turn, `&Edit`'s.
+    /// nothing, the key going on past the menu to the bar and the window (`PassOn`, the focused
+    /// field not typed into); after Escape the letter's first turn, `&Edit`'s.
     #[test]
     fn alt_and_a_letter_two_other_titles_share_does_nothing_in_an_open_menu() {
-        use MnemonicAction::{LightTitle, Nothing, OpenTitle};
+        use MnemonicAction::{LightTitle, OpenTitle, PassOn};
         let open = |index| Some(OpenTitle(index));
         let lit = |index| Some(LightTitle(index));
-        let none = Some(Nothing);
+        let none = Some(PassOn);
         let empty = MnemonicItem::marking(Some('E'));
         let with_entries = q22_bar(&[(title('E'), &[entry('U'), entry('R')]), (empty, &[])]);
         let without = q22_bar(&[(empty, &[]), (empty, &[])]);
