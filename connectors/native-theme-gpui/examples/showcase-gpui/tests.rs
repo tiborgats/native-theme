@@ -13968,14 +13968,28 @@ fn the_list_input_opens_its_popup_below_the_field(cx: &mut TestAppContext) {
     );
     click(&mut cx, crate::INPUTS_LIST_INPUT);
     press(&mut cx, "down");
-    // Focused, a quad inside the field's frame is edged in `ring`: the
-    // Input's own border where it has one, which a focused Input colours
-    // `ring` (gpui-component styled.rs, `focus_style`), or the theme's focus
-    // line inside a root with none (adwaita's entry: width 0).
-    let ring = read(&mut cx, &showcase, |_, cx| Theme::global(cx).ring);
-    let (ringed, root) = cx.update(|window, _| {
+    // Focused, a quad inside the field's frame is edged in the theme's
+    // focused field line, `input.field(FOCUSED)`'s stroke: the Input's own
+    // border, which the connector colours as the theme states it.
+    let ring = theme(&mut cx, &showcase).and_then(|r| {
+        native_theme_gpui::state_stroke_color_of(&r.input.field(native_theme::WidgetState::FOCUSED))
+    });
+    assert!(ring.is_some(), "the theme states the focused field's line");
+    let Some(ring) = ring else { return };
+    let (ringed, root, edges) = cx.update(|window, _| {
         let across = field.scale(window.scale_factor());
         let quads = scene_quads(window);
+        let edges: Vec<_> = quads
+            .iter()
+            .filter(|q| {
+                q.border_widths.left > gpui::ScaledPixels(0.)
+                    && q.bounds.left() >= across.left()
+                    && q.bounds.top() >= across.top()
+                    && q.bounds.right() <= across.right()
+                    && q.bounds.bottom() <= across.bottom()
+            })
+            .map(|q| (q.border_color, q.bounds))
+            .collect();
         let ringed = quads.iter().any(|q| {
             q.border_color == ring
                 && q.border_widths.left > gpui::ScaledPixels(0.)
@@ -13990,11 +14004,11 @@ fn the_list_input_opens_its_popup_below_the_field(cx: &mut TestAppContext) {
             .into_iter()
             .filter(|q| q.bounds == across)
             .min_by_key(|q| q.order);
-        (ringed, root)
+        (ringed, root, edges)
     });
     assert!(
         ringed,
-        "the focused list Input drew nothing edged in ring {ring:?} inside its field"
+        "the focused list Input drew nothing edged in ring {ring:?} inside its field {field:?}: {edges:?}"
     );
     assert!(
         root.is_some(),

@@ -310,7 +310,7 @@ impl ProgressBar {
 
     /// Whether the bar is indeterminate. The value is then ignored: the
     /// theme's stripes move over the bar where it states them, and stand
-    /// still under reduced motion; else the fill, in the theme's colours and
+    /// still under reduced motion and where the theme's period is 0; else the fill, in the theme's colours and
     /// radius, sweeps across the track once a second on gpui-component's own
     /// motion (progress/progress.rs:154-165), and stands still in the middle
     /// of the track under reduced motion (`App::reduce_motion`, :166-169). It
@@ -429,16 +429,15 @@ impl RenderOnce for ProgressBar {
                         .as_ref()
                         .map(|o| part_bounds(Part::Fill, o, px(0.))),
                 );
-            if still {
-                striped.child(painted(0.)).into_any_element()
-            } else {
-                striped
+            match stripes.period.filter(|_| !still) {
+                None => striped.child(painted(0.)).into_any_element(),
+                Some(period) => striped
                     .with_animation(
                         "native-theme-progress-stripes",
-                        Animation::new(stripes.period).repeat(),
+                        Animation::new(period).repeat(),
                         move |bar, delta| bar.child(painted(delta)),
                     )
-                    .into_any_element()
+                    .into_any_element(),
             }
         } else if loading && !cx.reduce_motion() {
             indicator
@@ -596,19 +595,22 @@ fn value_motion(r: &native_theme::ResolvedTheme) -> Option<Option<super::frame::
 /// `progress_bar.fill(INDETERMINATE)`'s fill, every second in the stripes'
 /// colour, moving one pair in reading direction each
 /// `indeterminate_period_ms`, linearly and without end; still under reduced
-/// motion.
+/// motion and at a period of 0.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Stripes {
     width: Pixels,
     colours: [Hsla; 2],
-    period: Duration,
+    /// `None` where they stand still.
+    period: Option<Duration>,
 }
 
 impl Stripes {
     /// The stripes of a 0.8.0 theme; `None` where it states none, their
     /// width is not above 0, or the indeterminate fill has no colour. Where
     /// the theme states no period, one pair moves in gpui-component's
-    /// sweep's, [`LOADING_PERIOD`]. `state` is none or `DISABLED`.
+    /// sweep's, [`LOADING_PERIOD`]; where it states 0, they stand still
+    /// (Breeze's animation turned off, probe Q5, KQ-5.4). `state` is none
+    /// or `DISABLED`.
     fn of(r: &native_theme::ResolvedTheme, state: WidgetState) -> Option<Self> {
         let p = &r.progress_bar;
         let stripes = p.indeterminate_stripes.as_ref()?;
@@ -623,8 +625,9 @@ impl Stripes {
             _ => stripes.color,
         };
         let period = match p.indeterminate_period_ms {
-            Some(ms) if ms > 0 => Duration::from_millis(u64::from(ms)),
-            _ => LOADING_PERIOD,
+            Some(0) => None,
+            Some(ms) => Some(Duration::from_millis(u64::from(ms))),
+            None => Some(LOADING_PERIOD),
         };
         Some(Self {
             width,

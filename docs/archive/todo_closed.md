@@ -3640,6 +3640,18 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `the_dialog_s_title_is_as_high_as_kirigami_s`, `typography.title1` and `dialog.title`). The level-2 heading
       (`typography.headline`) keeps 1.2 times the body unrounded: none was measured; the entry
       `[measure 0.8.3] (KDE K334)` asks for it.
+- [x] [error 0.8.3] (KDE K334) gpui: (1) the date field's names' ground and the line under them by the
+      device-pixel rule (M56, K334), in place of K242's "one device pixel short at every scale"; (4) verify
+      the dialog's title beside the close button at y = 8 + ceil((34 - h) / 2), h the title's height, at
+      K334's sizes (`overlay/centred.rs`). Decided: reviews/design-batch-triage.md §2.17, §3.2 items 12 and
+      13. Lane: gpui; no file of the crate cites K334 at 5c65addd4.
+  *Closed 2026-12-23, fixed:* both parts stand built and tested in gpui: (1) the names' ground and
+      line end by K334's device-pixel rule at every scale (`date_field.rs`, the tests
+      `the_names_end_follows_k334_at_every_scale`, `the_names_line_and_the_text_follow_kdes_cell_less_one`;
+      below scale 1 the per-cell row stays open in its own limits row, "the names' row below 1, per cell");
+      (4) the title beside the close button at y = 8 + ceil((34 - h) / 2), K334's seven heights at scales
+      1 and 2 (`overlay/centred.rs`, test `the_title_beside_the_close_button_stands_at_k334s_place`), at the
+      heights core's K334 closure now states (`title1_size`).
 - [x] [measure 0.8.3] (KDE K334) Kirigami's level-2 heading, `typography.headline` under kde-breeze with
       a system font: the preset lays it at 1.2 times the body unrounded, where the level-1 heading's eight
       measured heights (K334 (4), K255) hold only at the nearest half point of 1.35 times the body

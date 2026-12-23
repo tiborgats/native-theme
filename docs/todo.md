@@ -3036,11 +3036,6 @@ connectors/native-theme-gpui/README.md*.
       open; the today button's three looks. Decided: reviews/design-batch-triage.md §2.17, §3.2 item 12
       ("compare first, build what differs"). Lane: gpui; no file of the crate cites K328 at
       5c65addd4.
-- [ ] [error 0.8.3] (KDE K334) gpui: (1) the date field's names' ground and the line under them by the
-      device-pixel rule (M56, K334), in place of K242's "one device pixel short at every scale"; (4) verify
-      the dialog's title beside the close button at y = 8 + ceil((34 - h) / 2), h the title's height, at
-      K334's sizes (`overlay/centred.rs`). Decided: reviews/design-batch-triage.md §2.17, §3.2 items 12 and
-      13. Lane: gpui; no file of the crate cites K334 at 5c65addd4.
 - [ ] [error 0.8.3] (KDE K341) gpui's `tab_bar.rs`, the tab's focus line: with a close button it is centred in
       the text rect (x 8, width W - 36), not in the tab; its width is the label's bounding width with 0.5 each
       side; under an elided label it spans the text that is drawn (KDE's line past the label into the next tab
@@ -6023,6 +6018,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       size S; checked: `table_mirror.rs` `TableMirror::cell_pressed`, kde-more.md read. Run: a
       `QTableWidget` with a `QCheckBox` set in a cell by `setIndexWidget`, a press on the box: which cell is
       current and selected after it; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: The spinner appears and vanishes at once) gpui's `widgets::Spinner`:
+      core states `spinner.fade`, the opacity's transition as the spinner starts and stops (kde-breeze's 100 ms,
+      kde-more.md K68); the connector's spinner does not read it. Crate: gpui; size S; checked:
+      `widgets/spinner.rs` `SpinnerLook::of_size`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, 2026-12-23: The selected tab's fill runs under its whole line) gpui's
       `widgets::TabBar`: KDE draws the current tab as one path with a pen and a brush (probe G1, KG-1.1), its
       fill ending at the pen's centre line; where `PartFrame` cannot draw the selected tab's line (kde-breeze's,

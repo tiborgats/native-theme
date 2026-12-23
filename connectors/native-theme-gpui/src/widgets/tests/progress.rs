@@ -118,6 +118,23 @@ fn the_stripes_move_one_pair_per_period(cx: &mut TestAppContext) {
     );
 }
 
+/// A period of 0 (`progress_bar.indeterminate_period_ms`, Breeze's
+/// ProgressBarAnimated off, KQ-5.4): the stripes stand still, with motion
+/// not reduced.
+#[gpui::test]
+fn the_stripes_stand_still_at_a_period_of_0(cx: &mut TestAppContext) {
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |r| r.progress_bar.indeterminate_period_ms = Some(0),
+        Box::new(|_, _| ProgressBar::new("p").loading(true).into_any_element()),
+    );
+    let strips = second_strips(cx, 0);
+    assert!(!strips.is_empty(), "the second stripes are painted");
+    assert_eq!(second_strips(cx, 400), strips, "still");
+}
+
 /// K55: a known value jumps where `progress_bar.fill(NONE)` states 0 ms:
 /// the fill is as wide as the new value on the frame that draws it.
 #[gpui::test]

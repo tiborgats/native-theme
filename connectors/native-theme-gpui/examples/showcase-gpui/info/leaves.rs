@@ -2857,6 +2857,26 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
         &["spinner.stroke_width"],
         "gpui: spinner.stroke_width, the arc's stroke, for a set with no indicator (SpinnerLook::of_size)",
     ),
+    (
+        "",
+        &["spinner.kind"],
+        "gpui: spinner.kind, where it is Icon the set's busy icon turned in place of the arc (SpinnerLook::of_size, widgets::Spinner)",
+    ),
+    (
+        "",
+        &["spinner.room"],
+        "gpui: spinner.room, the square the spinner stands in at Medium, what it draws centred in it (SpinnerLook::of_size, widgets::Spinner)",
+    ),
+    (
+        "",
+        &["spinner.period_ms"],
+        "gpui: spinner.period_ms, one turn of the busy icon at an even speed; still under reduced motion (SpinnerLook::of_size, widgets::Spinner)",
+    ),
+    (
+        "",
+        &["spinner.fade"],
+        "not drawn: widgets::Spinner appears and vanishes at once, where the theme fades it in and out over spinner.fade (a known error of 0.8.3, limits.md)",
+    ),
     // --- splitter: widgets::splitter_handle -----------------------------------------
     (
         "",
