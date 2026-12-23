@@ -414,7 +414,7 @@ fn a_disabled_bar_and_menu_take_the_disabled_parts() -> TestResult {
     Ok(())
 }
 
-/// Probe Q13 (KQ-13.1 to KQ-13.3), a bar of File, View with no entries, and Help: a click on
+/// Probe Q13 (K555 to K557), a bar of File, View with no entries, and Help: a click on
 /// View opens nothing and lights it in the open look, which the pointer leaving, a press
 /// elsewhere, Escape and a second click leave lit; the pointer on Help then opens Help's menu,
 /// and View is out. With File's menu open, the pointer onto View closes File's menu and lights
@@ -519,7 +519,7 @@ fn a_title_with_no_entries_lights_and_holds_the_bar() -> TestResult {
     Ok(())
 }
 
-/// Probe Q14 (KQ-14.6, KQ-14.7), the bar of [`a_title_with_no_entries_lights_and_holds_the_bar`]:
+/// Probe Q14 (K567, K568), the bar of [`a_title_with_no_entries_lights_and_holds_the_bar`]:
 /// View lit by a click takes no key, Left, Right, Up, Down, Enter, Space and Escape leaving it
 /// lit with nothing open; lit by the pointer come onto it from File's menu, or back from Help's,
 /// a press on it too, Left opens File's menu and Right Help's, and Up, Down, Enter and Space do

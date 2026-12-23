@@ -5407,7 +5407,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       class U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
 - [ ] [toolkit] (limits, 2026-12-23: Below and above scale 1 a popup of a window off the screen's origin can
       lie one device pixel off KDE's place) egui's popups, menus and drop-downs: KDE puts a popup at r(s × g),
-      g its global logical place (probe Q13, KQ-13.4 X11, KQ-13.5 KWin Wayland); egui draws it as an `Area` in
+      g its global logical place (probe Q13, K558 X11, K559 KWin Wayland); egui draws it as an `Area` in
       the window's own surface, at the window's device origin plus egui's rounding of its place in the window,
       one device pixel off where the roundings disagree. Wayland tells a client no window place (winit 0.30.13
       `inner_position`); on X11 egui-winit gives it (`ViewportInfo::inner_rect`), so the widgets crate's own
@@ -5427,7 +5427,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       (the rationale's C13).
 - [ ] [toolkit] (limits, 2026-12-23: egui starts a drag past the drag distance as a straight line, KDE past the
       move's sum across and down) egui README, the mapping table; `ThemeAtlas::install`: KDE starts a drag where
-      the move's size across plus its size down is greater than `StartDragDist` (KQ-14.4, KQ-14.5: at 10, (6, 6)
+      the move's size across plus its size down is greater than `StartDragDist` (K565, K566: at 10, (6, 6)
       a drag, (5, 5) and (10, 0) none); egui compares the straight distance from the press with
       `InputOptions::max_click_dist` inside its pointer state, which no hook reaches, and no distance gives
       KDE's rule ((6, 6) is 8.49 straight, (8, 0) 8). The crate's own widgets start no drag of their own past a
@@ -5446,7 +5446,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       class U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
 - [ ] [toolkit] (limits, 2026-12-23: A row taller than the view that a key reaches beyond the rows the body laid
       shows from its top from the frame after the key's) egui-widgets `table::Table`: KDE shows it from its top in
-      the first frame after the key (KQ-14.8); egui_extras scrolls to a row it does not lay, its place in egui's
+      the first frame after the key (K569); egui_extras scrolls to a row it does not lay, its place in egui's
       crate-private pass state, and egui's two passes a frame lay the row first in the second, so the offset that
       shows its top is known only after the frame. Crate: egui-widgets; size -; checked: egui 0.38.0
       `src/context.rs`, `src/containers/scroll_area.rs`, egui_extras 0.38.0 `src/table.rs`, read; the test

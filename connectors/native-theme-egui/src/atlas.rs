@@ -781,7 +781,7 @@ impl ThemeAtlas {
     /// widget that moved past it is no click, and a widget that senses both clicks and drags
     /// (`Sense::click_and_drag`) starts its drag there; one that senses drags alone starts it at
     /// the press, as egui does (egui 0.38.0 `src/interaction.rs`). egui measures the move as a
-    /// straight line, where KDE measures `|dx| + |dy|` from the press (KQ-14.4, KQ-14.5): at a
+    /// straight line, where KDE measures `|dx| + |dy|` from the press (K565, K566): at a
     /// distance of 10 a move of (6, 6), 8.49 straight, starts KDE's drag and is a click in
     /// egui; and egui counts a second click within that straight distance of the first as its
     /// double click. Where the theme states no distance, or one that is negative or not finite

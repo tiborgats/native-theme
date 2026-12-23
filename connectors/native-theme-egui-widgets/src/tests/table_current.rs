@@ -2570,7 +2570,7 @@ fn a_row_taller_than_the_view_is_shown_from_its_top() -> TestResult {
 /// the next pass, showed for two frames the row 12 points below the view's top (Ctrl+End) or
 /// the row after it (Ctrl+Home): the pass that asks for the row's top once more is laid again
 /// at the offset that shows it ([`Cursor::offset`]). The key's own frame shows the rows before,
-/// where KDE's shows the row's top (KQ-14.8): egui_extras' place for a row it does not lay is
+/// where KDE's shows the row's top (K569): egui_extras' place for a row it does not lay is
 /// egui's own until the row is laid, in the frame's second pass (limits.md, the U row "A row
 /// taller than the view that a key reaches beyond the rows the body laid").
 #[test]
@@ -2767,10 +2767,10 @@ fn a_right_press_before_a_double_click_leaves_it_a_double_click() -> TestResult 
     Ok(())
 }
 
-/// Probe Q13 (KQ-13.6): a press on row 3, Down, and a press of the same button on row 3 again
+/// Probe Q13 (K560): a press on row 3, Down, and a press of the same button on row 3 again
 /// within the interval: the second is a double click's, told for row 3, and changes nothing,
 /// row 4 staying current and selected where the key put it, of the left, the right and the
-/// middle button (KQ-14.3).
+/// middle button (K564).
 #[test]
 fn a_key_between_two_presses_keeps_its_row_at_the_double_click() -> TestResult {
     let none = egui::Modifiers::NONE;

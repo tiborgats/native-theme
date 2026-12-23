@@ -287,7 +287,7 @@ under the rows or the scroll bar keeps the current item and the selection. A
 right or a middle click reports a click on a row the application does not show
 selected, which it then selects alone, and none on a selected row, one of
 several too, the selection kept and the row current (K300, K380; the middle
-button's press as the right's, KQ-14.3, on a selected row not measured). A row's click comes at the release, as
+button's press as the right's, K564, on a selected row not measured). A row's click comes at the release, as
 egui reads a click and a double click from one flag it sets there; KDE's table
 selects the row at the press itself (K300) and sends its context menu event at
 a right press (K380): `Look::chosen_by_press` tells the row a press chose

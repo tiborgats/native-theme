@@ -2441,7 +2441,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                 // a press on a row gives the list the focus, as the table's does,
                                 // and makes it current; a right or a middle one as a left one
                                 // (kde-more.md K293: a right press in a list; K300: both in a
-                                // table; KQ-14.3: the list's middle press); a Ctrl+right or
+                                // table; K564: the list's middle press); a Ctrl+right or
                                 // a Ctrl+middle click on the selected row deselects it as a
                                 // Ctrl+click (not measured)
                                 let clicked = row.clicked()
@@ -2517,7 +2517,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                     });
                     // egui takes the focus from the current row at the click of a double
                     // click's second press on another (`SurrenderFocusOn::Clicks`), where KDE's
-                    // view keeps it and the current item (KQ-13.6)
+                    // view keeps it and the current item (K560)
                     if second_clicked
                         && let Some(row) = state.basic_list_current.and_then(|i| rows_drawn.get(i))
                         && !row.has_focus()

@@ -520,10 +520,10 @@ impl<'a> BarTitle<'a> {
     /// (probe Q13): a click opens nothing and lights the title in the open look
     /// (`menu_bar.item(OPEN)`), which a second click, a press elsewhere, Escape and the pointer
     /// leaving leave lit; the pointer on another title of the bar then opens that one's menu.
-    /// A title lit by a click takes no key: Left, Right and Escape leave it lit (KQ-14.6).
+    /// A title lit by a click takes no key: Left, Right and Escape leave it lit (K567).
     /// The pointer moved onto it while another title's menu is open closes that menu and lights
     /// it, the bar taking the keys where the focus is on no widget or on a title, as a
-    /// `QMenuBar` that holds the focus (KQ-14.7): Left opens the menu of the title before it,
+    /// `QMenuBar` that holds the focus (K568): Left opens the menu of the title before it,
     /// Right the one after, round the bar's ends, its first row in focus; Escape puts it out;
     /// Up, Down, Enter and Space do nothing. Left and Right from another title's open menu pass
     /// over it to the next title with entries (not measured). With no atlas installed it is
