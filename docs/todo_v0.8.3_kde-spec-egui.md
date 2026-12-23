@@ -101,9 +101,11 @@ nested immediate viewports keep their parts in the first pass. *Waits for:* noth
 
 Still true: `fonts.rs` installs two faces, from the light theme only, and no cell names another family.
 
-*Built.* For each text style a role cell or a surface reads, the atlas collects family, weight and slant, of both schemes. Those
-equal to the light theme's body keep `FontFamily::Proportional`. Each other one gets a `FontFamily::Name` of ours, and the
-cell's `override_font_id` or `text_styles` entry names it, the switch's label among them.
+*Built.* For each text style a role cell or a surface reads, the atlas collects family, weight and slant, from all four themes
+(each scheme's, for an active window and for one in the background). Those equal to the light theme's body keep
+`FontFamily::Proportional`, and the monospace slot keeps `FontFamily::Monospace` where it equals the light theme's monospace.
+Each other one gets a `FontFamily::Name` of ours, and the cell's `override_font_id` or `text_styles` entry names it; the
+switch's label is among them, and the widgets crate asks `ThemeAtlas::font_family(&TextStyle)` for its family.
 
 - `font_plan_from_system_for(themes: &[&ResolvedTheme]) -> FontPlan` beside today's `font_plan_from_system` for one theme.
   `to_theme` uses all four themes it has.
@@ -111,10 +113,13 @@ cell's `override_font_id` or `text_styles` entry names it, the switch's label am
 - **The public font functions stay as they are.** `window_title_bar_font`, `list_header_font` and `text_role_font` see only a
   `ResolvedTheme`: not whether a face was found, nor whether an atlas is installed. A name nobody bound would be drawn
   as boxes. `ThemeAtlas` gets methods of the same names that take the `egui::Theme` and return the family its provider has, or
-  `Proportional`; the window's title and the table's header (E7) use these.
+  `Proportional`; `ThemeAtlas::role_font_is_italic(theme, role)` says whether the face the role is drawn in still needs the
+  synthetic slant, and the free `role_font_weight` and `role_font_is_italic` stay as they are. The window's title and the
+  table's header (E7) use these.
 
 *Rests on:* `epaint::text::FontProvider::fonts_for_family`, registered once by the plugin with
-`Context::add_font_provider`. Our provider answers for our names only: the widget's face first, then the body's chain.
+`Context::add_font_provider`. Our provider answers for our names only: the widget's face first, then the chain of the family it replaces: the body's,
+for the monospace slot the monospace one.
 
 - It is called while the `Context` is locked, so it never asks the context for the atlas. It has a map of its own,
   which `install` fills before it sets a style.
@@ -122,7 +127,7 @@ cell's `override_font_id` or `text_styles` entry names it, the switch's label am
   loads nothing. So a name is made of every face of its chain, with weight and slant: another face is another name. The map keeps
   the older names, so text that still uses one is drawn.
 - epaint panics on a face it cannot parse (`Family::new`), so the provider hands out only faces `Builder::build` has parsed.
-- The provider's faces count in `widest_glyph`; E1's cap would miss them otherwise.
+- The provider's faces count in `largest_glyph`; E1's cap would miss them otherwise.
 
 *Decided:* a provider, not entries in `FontDefinitions`, because an application's own later `set_fonts` would drop such
 entries and its menus would be drawn as boxes. The reason the old entry gives for waiting is untrue now: an unbound
@@ -130,7 +135,8 @@ family draws boxes by default (`MissingGlyphPolicy::Tofu`) and does not panic.
 
 *Tests:* a menu font of another family is the face the galley uses; a dark variant with another family is drawn in it; a second
 atlas that differs only in the menu's family shows it; the application's `set_fonts` after the install leaves both; the cap
-follows a wide glyph of the menu's face; an installed theme without other families registers nothing new. *Waits for:* E1. **L**
+follows a wide glyph of the menu's face; an installed theme without other families registers nothing new; a dark monospace
+text of another family is drawn in it; a role drawn in an italic face of its own needs no synthetic slant. *Waits for:* E1. **L**
 
 ## E3 — Menus: item, title, frame; tooltip; the drop-down's list
 
@@ -151,10 +157,11 @@ goes.
   `ComboBox` reads as the list's greatest height, as `combo_box.max_rows` (10) times the height of a row; unstated, egui's 200. A row's text stands at
   `combo_box.row_padding` from the row's outer edge (K132: 6 above and below, 3 at the sides, so a row of 30), and the row has no
   margin; unstated, the padding is `list.row`'s own.
-- Where `combo_box.list` is stated, its rows are the list's (K132): `list.row`, `list.highlight` and `list.item_label`, under the
-  pointer at `HOVER`. The chosen row has that same look when the list opens. KDE knows one current row, so our `ComboBox` gives the
-  chosen one its look at rest while the pointer is in the list (`Ui::ui_contains_pointer`). Where no list is stated the rows
-  stay as today.
+- Where `combo_box.list` or `combo_box.item` is stated, a row is drawn by `combo_box::row(ui, selected, atoms)`:
+  `combo_box.item` at `HOVER` for the current row, with `PRESSED` while it is pressed, a property it does not state from
+  `list.highlight(HOVER)` and `list.row`, the text `list.item_label` in every state (K132, K143). KDE knows one current row: the
+  one the pointer was on last, the chosen one until then; `row` keeps it for the open list. A stock `selectable_value` row takes
+  the cell's hovered look and the chosen row's fill; the README names `row`. Where neither is stated the rows stay as today.
 
 **Item (assembled), in the widgets crate:**
 
@@ -164,6 +171,7 @@ pub mod menu {
     impl<'a> Item<'a> {
         pub fn new(atoms: impl egui::IntoAtoms<'a>) -> Self;
         pub fn icon(self, icon: egui::Image<'a>) -> Self;
+        pub fn icon_selected(self, icon: egui::Image<'a>) -> Self;   // drawn where the label takes another colour than at rest
         pub fn shortcut(self, text: impl Into<String>) -> Self;
         pub fn checked(self, checked: bool) -> Self;   // a check box item
         pub fn chosen(self, chosen: bool) -> Self;     // one of an exclusive group
@@ -179,6 +187,8 @@ pub mod menu {
     pub fn separator(ui: &mut egui::Ui) -> egui::Response;
     pub fn section(ui: &mut egui::Ui, text: &str) -> egui::Response;
 }
+// beside it, in `combo_box`:
+pub fn row<'a>(ui: &mut egui::Ui, selected: bool, atoms: impl egui::IntoAtoms<'a>) -> egui::Response;
 ```
 
 - `Item` reads `menu.item`, `menu.item_label`, `menu.shortcut` and `menu.icon` at rest, hovered, pressed and disabled,
@@ -186,7 +196,9 @@ pub mod menu {
   sides of `Frame::inner_margin`. A focused item without a press keeps the hover look; only a press shows the pressed one.
   Its accessibility role is `MenuItem`, with `checked` `MenuItemCheckBox`, with `chosen` `MenuItemRadio`.
 - *A checkable item* (`menu.check_style`): for `Indicator` it draws the whole box of `checkbox.indicator`, or the circle and dot of
-  `radio`, with their hover line on a hovered item, empty where unchecked (K40). For `Mark` it draws `marks.check` alone, where
+  `radio`, with their hover line on a hovered item, empty where unchecked (K40). The
+  indicator is asked with the item's own `HOVER`, `PRESSED` and `DISABLED` and with `CHECKED` where checked, and changes at once
+  (Breeze's `drawMenuItemControl` passes the item's flags and no animation). For `Mark` it draws `marks.check` alone, where
   checked. In every item of a menu that has a checkable one, the indicator's place is `menu.check_column`'s first number from the item's
   leading edge, whatever the item's padding is, and icon and text move by its second (K41: 6 and 19). An item cannot see the
   later ones, so the menu keeps in its data whether the last pass had one. A popup's first pass is its invisible sizing
@@ -208,7 +220,8 @@ pub mod menu {
 
 **Tooltip and other containers.** `pub fn native_tooltip<'a>(response: &egui::Response) -> egui::Tooltip<'a>` in the
 connector: egui's `Tooltip::for_widget` with `popup.frame(Surface::Tooltip)` and `popup.style(Role::Tooltip)`, opened by
-`Popup::open` where the widget is enabled, `Tooltip::should_show_tooltip` allows it and the times below do. A new sealed trait
+`Popup::open` where the widget is enabled, `Tooltip::should_show_tooltip` allows it and the times below do. The base style's
+`interaction.tooltip_grace_time` is `timings.tooltip_reshow_ms`, written in this unit, so that egui's own window contains ours. A new sealed trait
 for `egui::Response` has `on_native_hover_text(self, text)`. `Window` takes `native_frame(Surface::Window)` as today; `Modal`
 gets E16's `Dialog`.
 
@@ -217,7 +230,9 @@ gets E16's `Dialog`.
   (`Context::request_repaint_after_secs`). All these functions are public. The 2000 ms of `tooltip_reshow_ms` count from the
   moment the last tooltip was shown (K98); egui counts from the last pass that showed it. So `native_tooltip` keeps that moment, and
   after the 2000 ms waits the whole `tooltip_show_ms`.
-- *How long it stays:* after `timings.tooltip_hide_ms` (K82) it closes, until the pointer has left the widget. When the pointer leaves
+- *How long it stays:* after `timings.tooltip_hide_ms` (K82) it closes, until the pointer has left the widget;
+  `on_native_hover_text` adds `timings.tooltip_hide_per_char` for its text (40 ms for each character over 100). Unstated: no
+  closing by time, no lingering, egui's delay and grace. When the pointer leaves
   earlier it stays `timings.tooltip_linger_ms` longer (K98: 300); a click, the wheel or a change of focus closes it at once. egui
   allows one tooltip in a layer, the first. So the next widget, once its 20 ms are over, says so in the same record, the lingering
   tooltip closes, and the new one opens in the pass after.
@@ -230,11 +245,12 @@ egui tells no one which container asks. The README says which call to use instea
 *Tests:* each state's fill, outline, label and shortcut colour from the shapes of one pass, for `kde-breeze` light and dark; a
 row with 8 and 20 px of padding ends 20 px from the edge; arrow keys never show the pressed fill; a title is `OPEN` in the
 pass its menu shows; a menu's frame equals `menu.panel`, a list's `combo_box.list`, and without one `menu.panel`; in a list one row is
-highlighted, not two, and over the line; a list of twelve rows shows ten; the submenu's rectangle 4 px inside its menu, its first row
+highlighted, not two, and over the line, the row the pointer left stays the current one, and a newly opened list shows the
+chosen one; a list of twelve rows shows ten; the submenu's rectangle 4 px inside its menu, its first row
 level with the item; the tooltip equals `tooltip.panel`; with a clock set by hand a second tooltip is closed at 19 ms, open in the pass
-after 20, and after the window only at 700; a left tooltip is open at 299 ms and closed at 300, and closed by a click; role and state of each
-kind of item. A menu of three items, the last checkable, has all three texts in one column. *Waits for:* E4 (the helper
-for the look of a pass), E5, E9, E12. **L**
+after 20, and after the window only at 700; a left tooltip is open at 299 ms and closed at 300, and closed by a click; a text of 300 characters stays 18 s, one of 100 stays 10 s; role and state of each
+kind of item; a hovered checked item's box is `checkbox.indicator(HOVER | CHECKED)`. A menu of three items, the last checkable, has all three texts in one column. *Waits for:* E4 (the helper
+for the look of a pass), E5, E9, E12; the core's `tooltip_hide_per_char` for that clause alone. **L**
 
 ## E4 — Buttons that are on
 
@@ -244,15 +260,23 @@ Still true: egui's default `ButtonStyle` writes `selection.*` over every state o
 the state there, so the fill and the label are what is lost, and the checked tool button's own outline.
 
 *Built, prepared:* `button::Button` in the widgets crate, with `new(atoms)`, `kind(ButtonKind)`, `selected(bool)`,
-`enabled(bool)`, `small()` and `min_size(Vec2)`; `#[non_exhaustive] pub enum ButtonKind { Push, Default, Primary, Flat, Tool }`.
+`enabled(bool)`, `small()`, `min_size(Vec2)` and `image_tint_follows_icon_color(bool)`; `#[non_exhaustive] pub enum ButtonKind
+{ Push, Default, Primary, Flat, Tool }`.
 It reads `button.body`, `.label` and `.icon`, or `toolbar.button`, `.button_label` and `.button_icon`, at the state asked, with
-`CHECKED` where selected, and writes them into the scope's `widgets.*` and `selection`. `Button::selected` is still called, so a
+`CHECKED` where selected. A focus that followed a key asks `FOCUS_VISIBLE`, any other `FOCUSED`; the connector's new
+`focus_by_key(ctx, id)` gives the plugin's answer, the one the ring is drawn by. A disabled button opens the `Disabled` cell and
+is faded by egui, the crate's default. It writes them into the scope's `widgets.*` and `selection`. `Button::selected` is still called, so a
 screen reader hears the state. `toolbar_button_checked` stays for applications that use it. The helper that finds the look of a
 pass is built here; E3 and E19 use it.
 
 - A tool button takes `Button::sense(Sense::CLICK)` where `toolbar.button_takes_focus` is `Some(false)`. `Sense::CLICK`
   without `FOCUSABLE` is egui's own way to leave the Tab order.
-- An image in the button takes the state's icon colour as its tint, where the icon has one colour.
+- An image in the button takes the state's icon colour as its tint where the application says it has one colour
+  (`image_tint_follows_icon_color(true)`, off by default, as egui's own `image_tint_follows_text_color`) and the image has
+  no tint of its own.
+- The box of the whole label, all its lines together, is made even each way where `button.even_label_box` is `true` (K180); its
+  lines lie `TextStyle::line_gap` apart (K175), as those of every label our widgets lay. From right to left the contents stand in
+  the other order, the first at the right (K246).
 
 *Tests:* push and tool button, on and off, at rest, hovered, pressed, focused and disabled, against the preset; Tab skips a tool
 button under `kde-breeze` and stops on it where nothing is stated. *Waits for:* E9. **M**
@@ -280,12 +304,17 @@ asks for a frame. The rest of the function stays. *Tests:* the text's and the ar
 - A mark is `slider.tick_length` long, in `slider.tick`'s fill, as wide as `slider.tick`'s least width, else one point. It stands
   at the handle's centre for its value, as far from the rail as `slider.tick`'s margin says (K130: 1 on the side facing the groove, 0 on the far side; written for marks below or right of it and mirrored for the other side), else at the rail's edge. A
   passed mark, up to and with the value, asks `slider.tick` with `CHECKED` (K129: the accent; the others a separator's grey, all of them
-  when disabled); in a range slider the passed ones are those from the low to the high value.
+  when disabled); in a range slider the passed ones are those from the low to the high value. Where the theme states no fill there is no
+  mark. A value outside the range or not finite is left out. Each side that has marks makes the slider taller by what they reach beyond
+  the handle (K130: 3).
+
+*From right to left* (K246) both sliders are mirrored: the lowest value, the fill and the passed marks begin at the right, the
+label is at the left, Right lowers and Left raises; an upright slider stays as it is.
 
 *Decided:* our own range slider, assembled, not egui's overlaid, because `slider_core::paint_handle` takes the fill at rest from
 the rail's slot, and an opaque handle painted over it would still show egui's outline at its edge. Each handle is a response of
 its own, so Tab and a screen reader reach both. *Tests:* both handles' fill and outline by state; handles do not cross; keys
-and `SetValue` per handle; a mark for each value, at the handle's centre and 2 px from the rail, on each side; passed and other marks, enabled and
+and `SetValue` per handle; a mark for each value, at the handle's centre and 1 px from the rail (K130's margin), on each side; passed and other marks, enabled and
 disabled. *Waits for:* E9. **M**
 
 ## E7 — Tables: frame, header, rows
@@ -305,9 +334,21 @@ pub mod table {
         pub fn new(ui: &'a mut egui::Ui) -> Self;
         pub fn focused(self, focused: bool) -> Self;
         pub fn striped(self, striped: bool) -> Self;
+        pub fn backdrop(self, backdrop: egui::Color32) -> Self;
         pub fn show<R>(self, add: impl FnOnce(egui_extras::TableBuilder<'_>, &Look) -> R) -> R;
     }
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)] pub enum Sort { Ascending, Descending }
     impl Look {
+        /// The inner height of a body row, for `TableBody::row` and `rows`.
+        pub fn row_height(&self) -> f32;
+        /// The inner height of the header, for `TableBuilder::header`.
+        pub fn header_height(&self) -> f32;
+        /// How much taller than stated the header is drawn (egui_extras' one cell margin).
+        pub fn header_overrun(&self) -> f32;
+        /// The room inside the frame and its padding that the columns share.
+        pub fn width(&self) -> f32;
+        /// The inner width `title` takes for `text`, for `Column::at_least`.
+        pub fn title_width(&self, text: &str, sorted: Option<Sort>) -> f32;
         pub fn title(&self, row: &mut egui_extras::TableRow<'_, '_>, text: &str, sorted: Option<Sort>)
             -> egui::Response;
         /// Called once, before the first row.
@@ -320,24 +361,40 @@ pub mod table {
 }
 ```
 
-- *Frame:* one `Frame` from `list.container(NONE)` round table and scroll bar; `visuals.table.corner_radius` is its
-  inner radius.
-- *The two lower corners of a scrolled table:* after the body, the corner outside the arc is filled with what lies behind the
-  frame (`UiStack::bg_color` of the caller, or `.backdrop(Color32)`), and the frame's line is stroked once more over it.
-  The band goes.
+- *Frame:* one `Frame` from `list.container(NONE)` (`FOCUSED` with `focused(true)`) round table and scroll bar, its
+  padding between the line and the table; `visuals.table.corner_radius` is its inner radius, less that padding, the top
+  right corner square while the vertical bar stands beside the header.
+- *The four corners of a scrolled table:* after the body, each corner outside the arc is filled with what lies behind the
+  frame (`UiStack::bg_color` of the caller, or `.backdrop(Color32)`), the part's outer shadow layers drawn there again,
+  and the frame's line is stroked once, over it. The band goes.
 - *Title:* `list.header_label`'s font (E2's method) and colour; a hovered or pressed section's `list.header` fill; the line between
-  two titles in `list.header_separator`; the header's own side padding. With `sorted` it gets `marks.arrow`, up for an
-  ascending sort where `list.ascending_arrow_up` is `Some(true)` (K47), in the combo box chevron's size and stroke and the
-  title's colour.
+  two titles in `list.header_separator`, on the last column of the title it ends, from the header's top to the line under the
+  header: in the column line's gap where there is one, else on the last `separator.width` of that title's cell; none
+  before the first title or after the last, with the grid shown or not. The title lays its content by `list.header`'s own
+  padding, counted from the cell's outer edge on all four sides, so a header padded otherwise than the rows is drawn as
+  stated. With `sorted` it gets `marks.arrow` in the combo box chevron's size and stroke, in `list.sort_arrow`'s colour
+  where the theme states one, else the title's: up for an ascending sort where `list.ascending_arrow_up` is `Some(true)`
+  (K47), down where it is `Some(false)`, the descending one the other way. Where it is unstated no arrow is drawn, as
+  egui's header has none and no source says which way it points; the sort is reported to AccessKit in every case.
 - *Row:* egui_extras paints a cell's stripe, hover and selection when the cell is added (`StripLayout::add`), over anything reserved
   before the row. So in our table all three fills are transparent, and `row` draws them itself. `body` keeps a clone of
   the body's painter (`TableBody::ui_mut`), so `row` reserves one shape (`Shape::Noop`) before the first cell, under no cell's clip
   rectangle, and fills it after the last, when `TableRow::response` is known: first the stripe, in the caller's
   `table_stripe_fill`, then `list.row` and `list.highlight` with its margin, corners and outline, at `HOVER`, `PRESSED`, `SELECTED`
-  and, where `focused(false)`, `UNFOCUSED_VIEW`.
-- *Which rows are striped:* the odd ones, counted as egui_extras counts, with the header as row 0. `Table::striped` overrides the style for
-  one table, in place of `TableBuilder::striped`, which shows nothing here.
-- *The line under the header* gets the header's fill painted under it.
+  and, where `focused(false)`, `UNFOCUSED_VIEW`. It reports itself to AccessKit as a row with its chosen state, on the first
+  cell's node, the only one egui_extras lets it reach; the README names that limit.
+- *Heights:* `row_height` is `list.row`'s least height of a table less the cell margin above and below and the row line
+  (K152: 30, of which the line is 1), `header_height` the header's stated height less the margin and the line under the
+  header, else its line box with its own padding less the margin, the line drawn below that (kde.md B22: 6 + 18 + 5 and
+  the line 1); each at least 0, and `header_overrun` says by how much a header stated shorter than the margin and its
+  line is drawn taller. The showcase's `TableRows` goes.
+- *Which rows are striped:* the body's second, fourth and so on (an odd `TableRow::index`), with a header or
+  without, as Qt's views alternate (qtableview.cpp `QTableView::paintEvent`: `alternateBase = (top & 1) &&
+  alternate`; the header is no row there). A stock egui_extras table counts its header as row 0 and so stripes the
+  first body row; the README says so. `Table::striped` overrides the style for one table, in place of
+  `TableBuilder::striped`, which shows nothing here.
+- *The line under the header* gets the header's fill painted under it. Where the title draws the line between two
+  titles, the column line is kept out of the header (transparent there) and given back to the body.
 - *A resize line* takes `splitter.handle`'s colours. egui_extras draws these lines after the body, from `widgets.hovered.fg_stroke`
   and `active.fg_stroke` of the table's `Ui`, and the cells inherit that `Ui`. So `show` sets the two there, and `body` gives the caller's back
   to the body's own `Ui`. `title` does the same in its cell. A header cell an application fills without `title` keeps the splitter's
@@ -359,9 +416,10 @@ would lose the line it draws today. *Built:*
 
 - `pub fn edge_strokes_of(part: &PartStyle) -> [Option<egui::Stroke>; 4]` (top, right, bottom, left) and
   `pub fn paint_edges(painter: &egui::Painter, rect: egui::Rect, part: &PartStyle)`, which fills one thin rectangle per stated
-  side, inside the box whatever the stroke's `align`. The fill is drawn first, on the box inset by 0, half or the whole line's
-  width (`Inside`, `Center`, `Outside`) with its corners' radii less by the same, then the line over it; where a toolkit's own
-  widget draws the part, the contract's border colour, and the limit is recorded (shared §2.5; design run 13).
+  side, inside the box whatever its `align`, which says where the fill ends (`pub fn fill_insets_of(part: &PartStyle) -> [f32; 4]`).
+  A connector draws the fill first, on the box inset by 0, half or the whole line's width with its corners' radii less by the
+  same, then the line over it; where a toolkit's own widget draws the part, the contract's border colour, and the limit is
+  recorded (design run 13, 2026-12-16).
 - `panel_edge` reads the one side stated. egui paints a panel's line on the edge that faces the content, which is the side
   B19 states for a bar at the bottom and S2 for a side bar.
 - A field and any other box of ours draws its sides with `paint_edges`. Frames egui draws get theirs in E10.
@@ -390,7 +448,8 @@ window's back after a nested one. Where the two themes are equal, one compilatio
   `menu_bar_modifier`, and the widgets crate. They have a context and ask
   `pub fn resolved(&self, ctx: &egui::Context) -> Option<&ResolvedTheme>` on `ThemeAtlas`, or its like for styles.
   `ThemeAtlas::role_modifier`, `menu_bar_modifier`, `surface_frame` and `resolved_for` receive only an `egui::Theme` and keep meaning
-  the active window.
+  the active window. The focus ring and an icon's load colour stay the active pair's: no ring is drawn in a window without the
+  focus, and KDE colours icons from the application's palette. The showcase asks `resolved` in place of its own rule.
 - **Maximized, tiled and full-screen windows** (K105 to K107) ask nothing of this connector. The frame of an application's window is
   KWin's, and egui's own `Window` inside it is never maximized. An application that draws its window's frame itself reads
   `window.frame` with its state from the theme.
@@ -410,36 +469,81 @@ never wider than the box's shorter side. It paints the whole box under the part.
 *Built,* in the connector:
 
 ```rust
-pub fn shadow_shape(rect: egui::Rect, corners: [f32; 4], layers: &[ShadowLayer], inset: bool) -> egui::Shape;
+pub fn shadow_shape(rect: egui::Rect, corners: [f32; 4], layers: &[ShadowLayer], inset: bool, under: Under)
+    -> egui::Shape;
+
+/// What a part's shadows are drawn with besides their layers.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Under {
+    /// Physical pixels per point: `FullOutput::pixels_per_point` in the plugin, `Ui::pixels_per_point` in a widget.
+    pub pixels_per_point: f32,
+    /// The width of epaint's soft edge in physical pixels (`TessellationOptions::feathering_size_in_pixels`);
+    /// 0 where it is off.
+    pub feather: f32,
+    /// The alpha of what the part draws over its own edge: the fill's, under a stroke `1 − (1 − f)(1 − s)`,
+    /// 0 with neither.
+    pub cover: f32,
+    /// Where, in points, the shadows can be seen: `Ui::clip_rect` in a widget, `ClippedShape::clip_rect` in the
+    /// plugin; `Rect::EVERYTHING` for all of them.
+    pub clip: egui::Rect,
+}
 ```
 
-`inset` picks the inner layers, which are painted over the fill, or the outer ones, painted under it.
+A box whose layers reach past `clip` draws only the cells inside it (a pixel wider on each side), each as the whole
+box's mesh draws it, and one whose layers reach nowhere into it draws nothing: without it a box larger than any
+screen (a hostile theme's knob, `f32::MAX` across) computed cells along its whole outline and never ended. Its key in
+the cache then holds the clip's place; a box inside its clip is drawn and kept whole.
 
-- **An outset layer is a mesh of our own** (`Shape::Mesh`, coloured vertices). Its inner ring of vertices is the part's outline,
-  the next rings lie outside it, out to three sigma beyond the shadow's own box (the part moved by the offset and grown by the
-  spread), not beyond the part. So nothing is painted inside the part. Each vertex has the colour the
+`corners` are top left, top right, bottom right, bottom left, as `CornerRadius::PerCorner` lists them. `inset`
+picks the inner layers, which are painted over the fill, or the outer ones, painted under it.
+
+- **An outset layer is a mesh of our own** (`Shape::Mesh`, coloured vertices). Its inner ring is the part's outline grown by half
+  of epaint's soft edge, the next rings lie outside it, out to three sigma beyond the shadow's own box (the part moved by the
+  offset and grown by the spread), not beyond the part. So no pixel inside the part is painted. Rings are for a sigma of two
+  physical pixels and more, the range T2 measured. Each vertex has the colour the
   Gaussian's formula gives at its place: along one axis in closed form, across the rounded corners summed. The rings stand
   0.09 sigma apart: T2 measured 0.18 sigma at up to 1.12/255 (the mesh alone 0.26 to 0.39 steps off, the vertices' and the
   pixel's 8 bits adding the rest) and 0.09 sigma at most 0.97/255 (O2). Along the straight sides the vertices may stand
   farther apart than the rings, as the colour does not change along them. A negative spread (K3: -2, K6:
-  -3) and a fractional offset (K8: 0.71) need nothing more, as only the formula changes.
-- **A layer without blur** is the band between the part's outline and the moved, grown box, with epaint's 1 px soft edge.
-- **An inner layer** is the same mesh, inwards. Meshes are kept by size, corners and layers, so a still window computes none.
-- **Our widgets** paint it under themselves: button, drop-down, the handles of slider and switch, expander and card here; a
-  widget of a later unit (table, segmented control, dialog) when it is built. A part's layers are drawn in the states they are stated in
-  (K7: none flat, pressed, checked, disabled or in a background window; K8: none on a pressed handle; K31: none on a pressed
-  or disabled segment).
+  -3) and a fractional offset (K8: 0.71) need nothing more, as only the formula changes. A part's layers are one mesh, each
+  vertex and cell holding them laid over each other, so a pixel is rounded to 8 bits once, as Breeze's shadow is one composited
+  image: drawn and rounded layer by layer, K1, K6, K13 and K14 were 1.02 to 1.61 steps off (measured).
+- **A layer whose sigma is under two physical pixels,** one without blur among them (K7, K8, K14, K31), is drawn in cells:
+  flat quads on whole physical pixels, each holding the formula's mean over its pixel, equal neighbours of a row joined. A cell
+  is read at its pixel's centre, so it is the formula's value but for its 8 bits. epaint's soft edge is not used for it: a ramp
+  along the edge's normal is 0.043 of the layer's contrast off the pixel's mean where the edge runs at 45 degrees (computed: 1.4
+  steps for K7 and K8).
+- **The pixels the part's own edge crosses** (their centre less than half the soft edge from the outline) are cells for every
+  layer: one cell holds the outset layers laid over each other, its alpha times `(1 − c) / (1 − c·O)`, where `c` is the share
+  epaint's soft edge gives the part at that centre and `O` is `Under::cover`. With the part drawn over it, the pixel holds the
+  part and the shadow mixed by `c`. An inner layer leaves these pixels clear.
+- **An inner layer** is the same mesh, inwards. Meshes are kept in a cache of the thread's, by
+  size, corners, layers and `Under`, the least recently used dropped beyond 8 MiB (the iced lane's bound), so a still window
+  computes none.
+- **Our widgets** paint it under themselves: button, drop-down, the handles of slider and switch, and the expander here (the
+  card is a frame, `Surface::Card`, and gets its layers from the plugin); a widget of a later unit (table, segmented control,
+  dialog) when it is built. A part's layers are drawn in the states they are stated in (K7: none flat, pressed, checked, disabled
+  or in a background window; K8: none on a pressed handle; K31: none on a pressed or disabled segment). An inner layer of a part
+  whose label egui draws in the same call (button, drop-down, the expander's header) cannot lie between fill and label: it is not
+  drawn and is noted `Unmapped`; on a handle and on a frame it is drawn. No bundled preset states one.
 - **Frames egui draws** (`Window`, `Modal`, `Popup`, `Tooltip`, menus, lists) carry one `epaint::Shadow`. `Frame::paint` writes it as
   `Shape::Vec([shadow, box])`, but writes the box alone where the shadow is `Shadow::NONE`. So no frame and no style of the
   atlas has `NONE`:
-  - where layers are stated, the carrier is the nearest single layer (its `spread` cannot be negative, so it is never the picture
-    itself);
+  - where layers are stated, the carrier is the list's first outset layer as `epaint::Shadow` holds it, in whole points and with
+    a spread not below 0. It is never the picture itself, and no note is given for what it cannot hold, since the plugin draws the
+    list. Where two parts of one theme would get the same carrier and differ in their layers or in their sides' lines, the later
+    one's `blur` is one more, until it is its own;
   - where the theme states that there is none, or states nothing and egui's own frame has none, the carrier is transparent with an
-    `offset` that is not zero. It paints nothing, and a frame's margins do not count a shadow (`Frame::total_margin`). The offset is
-    the surface's number, so the plugin knows whose box it is.
+    `offset` that is not zero. It paints nothing, and a frame's margins do not count a shadow (`Frame::total_margin`). Its offset is
+    `[n, t]`: `n`, from 1, the part's number in a list of the connector's own, `t` the compiled theme's, so the plugin knows whose
+    box it is and of which theme. Neither is a platform's value.
 - **The plugin's `output_hook`,** which gets `FullOutput::shapes`, finds exactly that pair, the first being the carrier's own rectangle
   for the second. It puts our layers in the carrier's place where some are stated, and paints `paint_edges`' sides over the box where
-  the part states a line on single sides. Both are faded as the pair is: by the carrier's opacity, or where that is transparent by the
+  the part states a line on single sides and every corner between two sides whose lines differ is square: such a frame has no
+  stroke of egui's, and its inner margin holds each side's line besides the padding, as a field's does (E8). A round corner
+  between two differing sides stays `Unmapped`, as in the other two connectors. A stated carrier is sought in the pass's theme
+  first, then in the other three, since `surface_frame` keeps meaning the active window (E9); a transparent one names its
+  theme. Both are faded as the pair is: by the carrier's opacity, or where that is transparent by the
   box's fill against the recipe's. Where the pair is not found, the carrier is what shows. A frame an application builds
   itself calls `paint_edges`.
 - The cells `Role::Menu` and `Role::ComboBoxList` write their own panel's carrier into `visuals.popup_shadow`, which
@@ -449,7 +553,8 @@ pub fn shadow_shape(rect: egui::Rect, corners: [f32; 4], layers: &[ShadowLayer],
 container should have the right shadow too. *Stays:* where a theme states no shadow (`SHADOWS` not set), egui's own; where the bit is set
 and there is no list, none is drawn.
 
-*Tests:* §4's test on the mesh. It is read back on the CPU: the triangles interpolated at each pixel's centre in 8 bits, as
+*Tests:* §4's test on the mesh. It runs at 1, 1.25 and 2 pixels per point. The pixels the part's edge crosses are within one
+step of the mix above, under an opaque stroke without a fill and under a translucent fill. It is read back on the CPU: the triangles interpolated at each pixel's centre in 8 bits, as
 egui's renderers do. (eframe dithers by default, so a window's pixels differ by one more step.) Then: the carrier is replaced in a
 window, a menu, a tooltip and a list, at rest and half faded, and in a nested viewport; a frame without a shadow gets its one line, half
 faded too, and the transparent carrier changes no pixel and no size; a frame of the application's own with another shadow is left
@@ -464,11 +569,12 @@ alone. *Waits for:* E4, E5, E6, E8; O1 and O2 first. **L**
 - **egui's own check box.** In a `Role::Checkbox` scope, where `checkbox.indicator` states a focus, the plugin rings the box egui painted
   and not the whole widget. A scope can hold a button or a field as well, and egui tells nobody in a release build what a widget is
   (`Context::register_widget_info` fills `WidgetRects::info` only with debug assertions and a debug option on). So the plugin looks at
-  what was painted: among the layer's shapes (`Painter::for_each_shape`) the square `RectShape` of `spacing.icon_width` at the
-  focused widget's left edge, centred on its height, which is where `Checkbox` draws it from right to left too. Its rectangle and
-  corners are the ring's. Where no such box was painted, the widget is ringed whole, as today.
-- **Radio buttons:** a new `Role::Radio`, whose cell is `radio.*` and whose ring is `radio.indicator`'s. There the plugin looks for
-  the `CircleShape` of that size in the same place. Our `RadioButton` and the README use the role.
+  what was painted: among the layer's shapes (`Painter::for_each_shape`) the square `RectShape` of `spacing.icon_width` inside the
+  focused widget's rectangle, centred on its height, the leftmost where several match (`Checkbox` draws it at the left from right to
+  left too; a centred or justified layout moves it inward). Its rectangle and corners are the ring's. Where no such box was painted, the widget is ringed whole, as today.
+- **Radio buttons:** a new `Role::Radio`, whose cell holds every value of `radio.*` that egui's radio button draws (fills, lines, the
+  dot, the label, the sizes, the gap, the disabled opacity), so `RadioButton` reads none of them a second time, and whose ring is
+  `radio.indicator`'s. There the plugin looks for the `CircleShape` in the same place. Our `RadioButton` and the README use the role.
 - `register_focus_shape` still wins over both. Our sliders call it with the handle's rectangle; egui's own slider keeps its
   whole rectangle, since nobody can ask where its handle is.
 
@@ -481,13 +587,15 @@ whole; the whole row where no focus is stated on the part. *Waits for:* E6. **M*
 
 *Ends:* backlog 191, 821, 2445 (shape), 2478; exceptions 670, 965.
 
-*Built* in the widgets crate: `marks::shape(rect: egui::Rect, mark: &MarkShape, turn: f32, stroke: egui::Stroke) -> egui::Shape`,
-from `ResolvedTheme::marks`. `rect` is the square the mark's points count in, as large as the part's `IconStyle::size`; the stroke is its
+*Built* in the widgets crate: `marks::shape(ctx: &egui::Context, rect: egui::Rect, mark: &MarkShape, turn: f32, stroke: egui::Stroke)
+-> Option<egui::Shape>`, `None` for a variant this version does not know (the toolkit's own mark then, noted); `turn` in radians,
+clockwise on the screen, about the rect's centre; from `ResolvedTheme::marks`. `rect` is the square the mark's points count in, as large as the part's `IconStyle::size`; the stroke is its
 `stroke_width` and colour.
 
-- `Lines` becomes one `Shape::line` per list. epaint ends a line flat at its last point, so a square end (`round_ends` `false`, K36,
-  K42) moves the first and last point out by half the pen, and a round one gets a filled circle. epaint mitres a right
-  angle. Its path asserts two points, so a list with fewer is left out and noted.
+- `Lines` becomes one stroke per list, made by `epaint::tessellator::Path` from our points and mitre normals, since epaint cuts a
+  right angle at some turns (O7). epaint ends a line flat at its last point, so a square end (`round_ends` `false`, K36,
+  K42) moves the first and last point out by half the pen, and a round one gets a filled circle. Its path asserts two points, so a
+  list with fewer is left out and noted (`Note::Unmapped` at the mark's home, through `fills_unmapped`).
 - `Boxes` becomes one `RectShape` each, without rounding to pixels.
 - `arrow` points down. Right, left and up are the same points turned; right is mirrored where `context.direction` is
   right to left.
@@ -498,11 +606,19 @@ from `ResolvedTheme::marks`. `rect` is the square the mark's points count in, as
 - Our drop-down's chevron (`combo_box.chevron`, K44) and the expander's arrow take `marks.arrow` in their own `IconStyle` (K42: size
   10, stroke 1). Without one the drop-down keeps its chevron, and the expander draws the same chevron instead of `triangle()`, turned as
   today, since no preset's platform draws a triangle (backlog 821). The submenu's arrow is drawn in E3, the sorted title's in E7.
+- *The expander from right to left* (`context.direction`): the header we lay out is mirrored, as
+  KCollapsibleGroupBox's is (kcollapsiblegroupbox.cpp `paintEvent`; the arrow in `SE_CheckBoxIndicator`'s mirrored
+  rectangle): the arrow at the leading end, the right (`arrow_side` `Trailing`: the left), the title beside it, and
+  the closed arrow before the title points left, at the title; open it points down. The body keeps its indent at
+  the left, as KCollapsibleGroupBox's contents margin does. Over egui's own `CollapsingHeader`, which does not
+  mirror, the arrow keeps egui's turn, from right to down.
 - *Not reached:* egui has no tree or spin box with an arrow (`DragValue` has none), so K46 has no place here. A stock
   `egui::ComboBox` takes ours through `ComboBox::icon`, a stock `SubMenuButton` through `from_button`.
 
 *Tests:* the mark's points at 16 px against K36 and K37 and at 10 px against K42; a list of one point draws nothing and does not
-panic; the arrow closed, half open, open, before and after the title, and from right to left; sizes and strokes from the theme.
+panic; the arrow closed, half open, open, before and after the title; from right to left the arrow at
+the header's right end with the title left of it, the closed arrow pointing left, and the body indented from the
+left; sizes and strokes from the theme.
 *Waits for:* E9; O7 first. **M**
 
 ## E13 — Scroll bars
@@ -515,11 +631,18 @@ The time is egui's 0.2 s instead of Breeze's. Splitters and panel lines use the 
 *Built:*
 
 - *Setting:* the `Role::Scrollbar` cell takes `animation_time` and `hover_highlight.easing` from `scrollbar.thumb`'s
-  `transition` (K50: 100 ms, linear, which is `Easing::Linear`).
+  `transition` (K50: 100 ms, linear, which is `Easing::Linear`)
+  and `hover_highlight.delay` from its `delay_ms`; a curve egui's `Easing` lacks keeps egui's own and is reported unmapped
+  (Breeze's ten steps are one).
 - *Layer:* `fn native_scroll<R>(&mut self, area: egui::ScrollArea, focused: bool, add: impl FnOnce(&mut egui::Ui) -> R) ->
-  egui::containers::scroll_area::ScrollAreaOutput<R>` on the extension trait. The bar takes the handle of a focused view
-  (`scrollbar.thumb(NONE)`) or of one without the focus (`UNFOCUSED_VIEW`, today's everywhere); the contents keep the caller's
-  style. Then `paint_edges` draws `scrollbar.track`'s line on the bar's inner side. The bar's rectangle is that of the response
+  egui::containers::scroll_area::ScrollAreaOutput<R>` on the extension trait. It colours the handle egui painted: it finds the
+  handle's `RectShape` in the layer after the area is shown and rewrites its fill and its pen (backlog 1999's S2) from
+  `scrollbar.thumb` in the state it works out itself: the focused view's or not (`UNFOCUSED_VIEW`), the pointer on the bar off the
+  handle (`HOVER_WITHIN`, S4), on the handle, pressed; the colours fade both ways by the part's `fades` (K199), else over its
+  `transition` (K49). Where the shape is not found egui's own handle shows. The contents keep the caller's style. A `ScrollArea`
+  shown without `native_scroll` keeps the cell's handle, the unfocused view's, with egui's own fade. A view that shows its
+  `ScrollArea` itself, as egui_extras' table does, takes `ScrollBars::begin` and `ScrollBars::paint` round it. A press on a bar
+  gives the view the focus (K212): `table::Table` does it itself, an application calls `scroll_bar_focuses_view`. Then `paint_edges` draws `scrollbar.track`'s line on the bar's inner side. The bar's rectangle is that of the response
   `ScrollArea` makes under `output.id.with(0_usize)` for the horizontal and `with(1_usize)` for the vertical bar; another integer
   type gives another id.
 - *Setting:* `spacing.scroll.kinetic.rubber_band` from `layout.overscroll` (K80: none). Under reduced motion it is `false` and
@@ -527,9 +650,14 @@ The time is egui's 0.2 s instead of Breeze's. Splitters and panel lines use the 
   it with the wheel as behaviour (K79), so that half of backlog 2589 is a wish, not an error.
 - *Setting:* `spacing.scroll.fade.strength` is 0, egui's own way to switch it off, where `layout.scroll_edge_fade` is
   `Some(false)` (K91). Otherwise egui's 0.5 stays.
-- *`layout.scroll_chaining`* (K127: the outer area takes over) needs nothing. egui's inner area leaves the wheel alone once it is at
-  its end (`AxisPhysics::wheel` returns `false`), and the outer one takes it. Only with the rubber band on does a touch pad's run-out
-  stay inside. egui has no switch for `Some(false)`; no preset states it.
+- *Layer: `layout.scroll_chaining`* (K127: the outer area takes over). egui's inner area leaves the wheel alone once it is at its
+  end (`AxisPhysics::wheel` returns `false`), and the outer one takes it. But egui spreads one notch over several passes
+  (`WheelState::after_events`), so the rest of the notch that met the inner end went to the outer area, where Qt uses the notch up
+  inside (measured while building): `native_scroll` and `ScrollBars` keep the rest of a notch in the view it moved. Only with
+  the rubber band on does a touch pad's run-out stay inside. egui has no switch for `Some(false)`, which is reported unmapped;
+  no preset states it.
+- *Limit:* from right to left the vertical bar stays at the right: `ScrollArea` has no option for the side. `[toolkit]`; the README
+  and a limits row say so, and the track's line is drawn on the inner side.
 
 *Decided:* the application says whether the view has the focus, since egui's focus belongs to widgets, not to views.
 *Tests:* handle colour focused and not, hovered, half way through the fade; the line's rectangle in both directions; no
@@ -545,9 +673,10 @@ or focused track and thumb.
 neighbour. KDE's -1 lets two neighbours share one line. Each reads `segmented_control.segment` at its state and
 `GroupPosition`: fill (selected and pressed the pale grey, hovered as at rest), line, the outer corners only, padding on all sides,
 shadow; the label its own colour. Segments with a hovered, pressed, selected or focused look are painted after the others, the
-later of two on top (K25). `track` is drawn only where stated; KDE states none. A segment is at least as wide as high
-(K28). The focused segment's blue line is its whole focus look, so no ring is drawn round it (K33). Without a
-`segment_gap` the control is as today. Its segments hold text alone, so K29's icon has no place.
+later of two on top (K25). `track` is drawn only where stated; KDE states none. A segment is at least as wide as high where
+`segmented_control.segment_at_least_square` is `Some(true)` (K28). The focused segment's blue line is its whole focus look, so no ring is drawn round it (K33). Wrapped (`wrap()`), the rows stand egui's `item_spacing.y` apart, and a segment's place in
+the group is its index in the whole control. Without a `segment_gap` the control is one frame with dividers, as before;
+either form mirrors from right to left: the order, the outer corners and the arrow keys. Its segments hold text alone, so K29's icon has no place.
 
 `Switch` reads the outlines of `switch.track` and `switch.thumb` at `HOVER` and `FOCUS_VISIBLE`.
 
@@ -559,19 +688,22 @@ left; the other presets' control unchanged; the outline of each state of the swi
 *Ends:* backlog 31 and 2552 (egui's part), 1649; limits L97, L98 (caret width, hinting); exception 174 (egui's part).
 
 All settings. *Caret:* `visuals.text_cursor.stroke.width` from `caret.width` (K73: 1, egui's is 2).
-*Hinting:* `typography.rendering.hinting` of `FontHinting::None` writes `visuals.text_options.font_hinting` `false`; `Slight` sets `FontTweak::hinting_target` of our faces to `HintingTarget::Smooth` with
-`light`; `Medium` and `Full` keep egui's default target.
+*Hinting:* `typography.rendering.hinting` of `FontHinting::None` writes `visuals.text_options.font_hinting` `false`; `Slight`, `Medium` and
+`Full` keep egui's own, as egui has one style of hinting: a `FontTweak::hinting_target` with `light`, or without `preserve_linear_metrics`,
+draws every pixel of a word as the default target does (Hack and Ubuntu Light at 9, 10 and 13.5 pt, `e15_what_the_hinting_targets_draw` of
+the connector's `tests/text_trials.rs`), and the letters stand by their unfitted advances under each. A limits row says so.
 
 *Composed text* (K92 to K94), where `typography.composition_underline` is stated: under KDE one solid line in the text's own
 colour, as thick as the font's underline, rounded, at least 1 px. egui draws two solid lines of 2 px in its caret's colour, the one outside the active part at half strength
-(`visuals.ime_composition`). Both become `input.text`'s colour, and their width the `post` table's thickness of the installed face at
-the field's text size, which `skrifa` gives (`Metrics::underline`); a colour or a thickness the
-theme states goes first. Unstated, egui's own stays. The wave and the bold of K92's other kinds egui cannot draw, as its two strokes
-are all it has. egui's `TextEdit` marks no misspelled word, so `colors.spelling_error` (K96) has no place here.
+(`visuals.ime_composition`). Both become `input.text`'s colour, and their width the `post` table's thickness of the face egui draws the field's
+text in, at the field's text size, rounded in points and at least 1, which `skrifa` gives (`Metrics::underline`); a colour or a thickness the
+theme states goes first. Unstated, egui's own stays. A kind of `None` draws no line. The wave, the line through and
+the bold of K92's other kinds egui cannot draw, as its two strokes are all it has: its own stay and the kind is reported
+unmapped. egui's `TextEdit` marks no misspelled word, so `colors.spelling_error` (K96) has no place here.
 
 *Not possible by a setting:* text without antialiasing, and colour-fringe (LCD) text. egui-wgpu blends a pixel with one alpha
 (`OneMinusSrcAlpha`), so three coverages cannot reach the screen. Both become `[toolkit]` entries after O5.
-*Tests:* the style's fields for each stated value; one face's tweak; the two strokes for a face of known thickness; nothing written where
+*Tests:* the style's fields for each stated value; the same pixels under each hinting but `None`; the two strokes for a face of known thickness; nothing written where
 nothing is stated. *Waits for:* no unit. **S**
 
 ## E16 — Motion and the dialog
@@ -582,7 +714,7 @@ A spring is read at the linear progress times the duration (§2.5): egui 0.38's 
 
 - *Setting:* the base style's `animation_time` is `motion_tokens.fast`'s duration (K49: 100 ms): egui uses it for its controls, the
   hover fades and the scroll bars. A role cell takes its part's `transition` where stated. `interaction.tooltip_grace_time`
-  is `timings.tooltip_reshow_ms` (K82), for stock tooltips; `native_tooltip` keeps the times itself (E3).
+  is `timings.tooltip_reshow_ms` (K82), for stock tooltips; `native_tooltip` keeps the times itself (E3). E3 writes it.
 - *Reduced motion:* `finish` runs after these values, so its 0 wins. Each fade of our widgets, the marks, a panel's appearing, the
   dialog's entrance and its scrim ask `accessibility().reduce_motion` too and show their end in the first pass. A preset that
   states no duration gives no 0 of its own, and a reader that reports `Reduced` leaves the durations as they are.
@@ -640,13 +772,29 @@ A spring is read at the linear progress times the duration (§2.5): egui 0.38's 
   `dialog.exit_transition` runs, the dialog is still drawn, its content as it is: opacity `1 - eased(exit, t)`, moved down
   by `(1 - opacity) * entrance_distance` for `FadeRise` (opacity alone for `Fade` and `ScaleFade`), the scrim at
   `colors.scrim` times the opacity. `Modal` stays, so the window under it gets no pointer and no Tab until the dialog is
-  gone. The entrance is the same formula with `opacity = eased(entrance, t)`. Unstated, 0 ms or less motion: gone in the
+  gone. A list, a menu or a calendar open over the dialog closes in the pass it starts to leave. The entrance is the same formula with `opacity = eased(entrance, t)`. Unstated, 0 ms or less motion: gone in the
   pass `open` turns false.
-- *Size and keys* (K189): with `dialog.width_from_content` `Some(true)` no width is set, as egui's `Modal` is as wide as its
-  content already. A stated `window_margin` constrains the area to the screen shrunk by it (`Area::constrain_to`), and the
-  body's `ScrollArea` gets the screen's height less twice the margin, the header and the footer as its greatest height.
-  Escape and a click outside the panel close a dialog that has `on_close` (`ModalResponse::should_close`). The buttons
-  mirror right to left (at the left end, OK right of Cancel; not measured).
+- *Size and keys* (K189): with `dialog.width_from_content` `Some(true)` the width is measured: the three areas laid out in
+  egui's sizing pass in the widest room allowed, the panel as wide as the widest took, at least `panel.min_size`. Measured
+  in the pass the dialog opens in, which draws nothing, and while it is open in a frame's first pass, which egui discards
+  (`Context::request_discard`), when the window leaves more room than it was measured in and that room stands, when the
+  scale, the atlas or the scheme has changed, when the body's bar has come or gone with the window's height, and when
+  `Dialog::width_key` has changed; not while a pointer button is down, in the pass it is let go or in one with Tab pressed,
+  but in the next frame; nor while a popup is open, which would go with its widget's place in the sizing pass, but once it
+  has closed. In between the panel is as wide as measured, at most the room, grows in the same frame, by one more pass, to
+  what an area takes beyond it, and does not get narrower; a text that got longer wraps. After a discarded pass of an open
+  dialog the widgets' places of the last drawn pass are written back (`Ui::interact`), so the widget under the pointer keeps
+  its hover. The body scrolls sideways only where the panel is as wide as the room. With `Options::max_passes` 1 an open
+  dialog is not measured again. A stated `window_margin` constrains the area to the screen shrunk by it
+  (`Area::constrain_to`), and the body's `ScrollArea` gets the screen's height less twice the margin, the header and the
+  footer as its greatest height. Escape and a click outside the panel close a dialog that has `on_close`; while a popup is
+  open in it, or was when the press went down, they close the popup alone. Enter presses the focused push button (K177); one
+  that no widget takes presses the default button (`Dialog::default_button`, or a `Button` of `ButtonKind::Default`), never
+  in the pass the dialog opens in, and never by a press held from before, whose repeats egui's own widgets in the dialog do
+  not get either. On opening the first widget gets the focus, the default button where that is a push button; the close
+  button is in the Tab order whatever `toolbar.button_takes_focus` says. `Dialog::scroll_body(false)` leaves the scrolling
+  to a body that scrolls a part of itself. The buttons mirror right to left (at the left end, OK right of Cancel; not
+  measured).
 - *Movement:* the plugin's `on_end_pass` moves the layer's shapes, which is what egui names the hook for
   (`PaintList::transform_after_rounding_range` from the dialog's first shape on, so the scrim stands still; for a window
   `Context::transform_layer_shapes_after_rounding`). Input is not moved.
@@ -680,9 +828,12 @@ E10, E12, E14, E17; O4 and O8 first, O9 for the popups' exit; the core's `exit_t
 
 *Ends:* backlog 493 (egui's part); limits L231.
 
-*Built:* `IconColors::from_theme` of the theme drawn goes into `LoadedIcon` and `IconKey` beside size and tint, and the freedesktop load
-passes it to the loader. `final_svg_bytes` stays as it is; the URI is a hash of the final bytes, so a new colour is a new
-picture. The three tests that assert the stock colour are turned round. *Tests:* one icon of two classes under two schemes
+*Built:* The freedesktop load passes `IconColors::from_theme` of the theme drawn to the loader, and `LoadedIcon` keeps it
+beside size and tint, so a change of scheme loads anew. `IconKey` carries no colours: they are the theme's. `final_svg_bytes` stays as it is; the URI is a hash of the final bytes, so a new colour is a new
+picture. The test that asserts the stock colour of an icon without a colour of its own is turned round, on a fixture
+theme that follows the colour scheme.
+`IconKey::selected(true)` loads with `IconColors::selected()`, for the picture a selected row or a pressed menu item shows
+(`menu::Item::icon_selected`); the showcase's menu items pass it. *Tests:* one icon of two classes under two schemes
 gives two URIs with the right colours; an icon without the sheet keeps its URI. *Waits for:* no unit. **S**
 
 ## E18 — Spinner
@@ -690,14 +841,16 @@ gives two URIs with the right colours; an icon without the sheet keeps its URI. 
 *Ends:* backlog 385 (egui's part).
 
 *Built:* where `spinner.kind` is `Icon`, `Spinner` loads the role `StatusBusy` through the atlas's icon set and theme, which is the cog
-`process-working-symbolic` under KDE (§2.2). It is drawn in the text colour (E17), `spinner.diameter` large (32), in the middle of a square
-of `spinner.room` (36), which is what the widget takes in the layout; without a stated room it takes the diameter. It turns once per
-`spinner.period_ms` (2000) with `Image::rotate`, clockwise (K68, K69). The speed setting does not reach it, but reduced motion stops it. Its
-own icon cache and animation code serve.
+`process-working-symbolic` under KDE (§2.2). It is drawn in the text colour (E17), `spinner.icon_size(room)` large where the
+room is stated, else `spinner.diameter` (both 32 under KDE), in the middle of a square of `spinner.room` (36), which is what the widget takes in the layout; without a stated room it takes the diameter. It turns once per
+`spinner.period_ms` (2000; unstated: once per second, egui's own) with `Image::rotate`, clockwise (K68, K69). The speed setting does not reach it, but reduced motion stops it. Its own icon cache and animation code serve. The kept indicator of the other
+kinds is loaded in the theme's colours too (§3.4), its cache keyed by them.
 
 Where the theme has no such icon, the arc, in the same room. Its stroke is `spinner.stroke_width` where
-`states(SpinnerStrokeWidth)` is `true`; else it is egui's `Spinner`, whose stroke is its own, at `spinner.diameter`.
-`spinner.min_diameter` stays unread, as the widget offers no size it could bound.
+`states(SpinnerStrokeWidth)` is `true`; else our arc with egui's own stroke width, 3.0 (egui 0.38.0 `widgets/spinner.rs`), at `spinner.diameter`;
+it holds still under reduced motion, which egui's `Spinner` does not.
+`spinner.min_diameter` stays unread, as the widget offers no size it could bound. In a disabled `Ui` it is drawn in
+`spinner.disabled_color` in place of egui's fade (K244).
 
 *Its fade* (K68, `spinner.fade`): the spinner fades in from 0 over the fade when it first appears; the new
 `Spinner::running(false)` while it is still shown takes it back to 0 over the same fade and keeps its room; where the
@@ -722,7 +875,7 @@ model's other parts, as K187 measured it:
 | of the calendar | drawn as |
 |---|---|
 | the navigation row above the grid: year back, month back, [6] month, year, [6] month forward, year forward, centred | flat tool buttons (E4); the four arrows icons of 16 px by name, `arrow-left-double`, `arrow-left`, `arrow-right`, `arrow-right-double`, through E16's crate-private `IconProvider`, swapped right to left; where the theme lacks a name or the set is not a freedesktop one, the month buttons draw `marks.arrow` and the year buttons are not shown |
-| the month and the year | flat tool buttons in `calendar.title`'s text (unstated: the body text). The month opens E3's menu of the twelve names over the button, the current month the active row; choosing one keeps the day, cut to the month's last. The year is checkable; checked, a popup in `Surface::Menu`'s frame below it holds one number field with the year selected; Enter takes a year `jiff` holds, Escape or a click outside leaves |
+| the month and the year | flat tool buttons in `calendar.title`'s text (unstated: the body text). The month opens E3's menu of the twelve names over the button, the current month the active row; choosing one keeps the day, cut to the month's last. The year is checkable; checked, a popup below it holds one number field with the year selected, in the raised box of `calendar.year_popup`, `year_bevel` and `year_field_chars` (K241; unstated: in `Surface::Menu`'s frame); Enter takes a year `jiff` holds, Escape or a click outside leaves |
 | the names of the days | **bold** in `colors.window.foreground` on `colors.window.background`, over a 1 px line in `colors.view.foreground` in the row's last pixel row; the free days' names in `calendar.holiday` |
 | a day | a cell of 7 x 7 on `colors.view.background`, `list.item_label`, centred |
 | a day under the pointer, the chosen day | `list.highlight` at `HOVER` and at `SELECTED` with `list.item_label(SELECTED)`, asked without `UNFOCUSED_VIEW` whether the grid has the focus or not, `calendar.highlight_margin` inside the cell (unstated: `list.highlight`'s margin) |
@@ -769,6 +922,14 @@ core's `calendar`. **L**
   the numbers. Unstated `centre_baseline`: nothing moves. Other scales are recorded, not asserted (K188 was measured at
   scale 1).
 
+  *Built:* `text::centred` for what our widgets paint, `text::settled` for what an egui widget inside one of ours paints (its
+  text shapes moved once they are painted), at every scale `floor(s x (H / 2 + centre_baseline) + 0.5)`. A menu row counts from
+  its line with the top on a whole point, a half the lower one (K181: at 8 pt row 19, where the row's own middle gives 18); a
+  colour list's row from its line 4 below the row's top (K214); a field's text, caret and composed text from the box of
+  `input.text_box_height` (K240), its line `input.text`'s, so that Breeze's field is 33 high at 10.5 pt, baseline on row 22. A
+  text in another size than its style's (a size cap) is not moved. What stays egui's, with the trial's numbers: README
+  *Limits*. Tests: `tests/text_rows.rs`, one per widget at 9, 10 and 13.5 pt and scales 1, 1.25, 1.5 and 2.
+
 *Waits for:* nothing; the core's `TextStyle::centre_baseline` for the baseline alone. **S**
 
 ## E21 — The busy progress bar
@@ -776,12 +937,28 @@ core's `calendar`. **L**
 *Ends:* no row of the three files; it draws K56. Today our `ProgressBar` has no state for "unknown", and egui's `animate` pulses the
 fill and turns an arc at its end.
 
-*Built:* `ProgressBar::busy()`. Where `progress_bar.indeterminate_stripes` is stated, the whole bar is one
-`RectShape::with_texture`: a picture of two bands, each as wide as the field says, tiled with `TextureWrapMode::Repeat`, its `uv`
-moved by one pair per `progress_bar.indeterminate_period_ms` (800), in reading direction. epaint rounds the bar's ends by itself.
-The bands take `progress_bar.fill`'s colour and the field's second one. Without the field it is egui's own animated
-bar, as `animate(true)` draws it today. Reduced motion stops either (§2.5). *Tests:* the `uv` at 0, a quarter and a whole period; the bands'
-width at 1 and 2 pixels per point; still under reduced motion; a known value jumps. *Waits for:* no unit. **S**
+*Built:* `ProgressBar::busy()`, a constructor: a busy bar has no value, and reports none. Where `progress_bar.indeterminate_stripes` is stated, the whole bar is one
+`RectShape::with_texture`: a picture of two bands, each as wide as the field says, tiled with `TextureOptions::NEAREST_REPEAT`,
+its `uv` moved by one pair per `progress_bar.indeterminate_period_ms` (800), in the reading direction of the theme
+(`context.direction`); without a period, or with one of 0 (noted), the bands stand still. epaint rounds the bar's ends by itself.
+The first band takes the fill of `progress_bar.fill(INDETERMINATE)`; the second the field's `color`, in a disabled bar
+the fill at `DISABLED` too and `disabled_color` (K223). The track and its line
+are painted first, the bands over the whole bar (K56), then the line `progress_bar.fill(INDETERMINATE)` states; kde-breeze
+states none. Without the field it is egui's own animated bar at 0, `egui::ProgressBar::new(0.0).animate(true)`, with its
+accessibility value cleared. Reduced motion stops either (§2.5).
+
+*The value beside the bar* (K237), off unless asked for: `ProgressBar::show_percentage()` and `text()`, as egui's. Where
+`progress_bar.label_gap` is stated, the text stands in `progress_bar.label` at `NONE` or `DISABLED`, centred in a box as wide as
+the wider of itself and "100%" in whole points, `label_end_inset` before the bar's end; the groove ends `label_gap` before
+the box, and the bar is as wide as without the text. Its baseline is on the row of `centre_baseline`. Unstated, it is egui's own
+text over the bar. A busy bar has neither the text nor room for it. From right to left text, groove and fill are mirrored; egui
+fills from the left. *Its tests:* the three places, both ways; a longer text; the percentage cut, not rounded; both colours;
+the row at 9, 10 and 13.5 pt; the unstated place.
+
+*Tests:* the `uv` at 0, a quarter and a whole period; the bands'
+width at 1 and 2 pixels per point; still under reduced motion; a known value jumps; the busy bar's node has no numeric value,
+with stripes and without; no line lies over the bands under kde-breeze; from right to left the `uv` moves the other way; a
+period of 0 is a still bar and a note. *Waits for:* no unit. **S**
 
 ## E22 — Group box; what egui has no widget for
 
@@ -799,6 +976,12 @@ width at 1 and 2 pixels per point; still under reduced motion; a known value jum
   `stroke_color_of`, `stroke_width_of`, `radius_of`, `padding_of` and `text_color_of`. The showcase's two banners are such messages and are
   drawn so, in place of a card with coloured text. The README names the four and the readers.
 - **A key's label** (`Kbd`): egui has none, and KDE has none (K124). A menu's shortcut is plain text (E3).
+- **The drop-down of colours** (K133, K213, K214; `KColorCombo`). egui has a colour button and no list of colours. *Built* in the widgets crate:
+  `ComboBox::selected_color` shows a colour in the label's room in place of the text, one in no row too; `color_row` and `color_text_row` are
+  the list's rows, and an `Item` with a colour makes `show_index` such a drop-down, with its keys. A row is the text's line and twice
+  `swatch.row_inset` high, its highlight `list.highlight` at `SELECTED` (the current row), `HOVER` and `PRESSED`; the text stands at the left in
+  both directions, and what the text row's choice does, a colour dialog for one, is the application's. A disabled row is never the current
+  one. Unstated, the box fills the label's room and the row's content, square, in the drop-down's own rows.
 
 *Tests:* the group box's frame and the title's place for the three alignments, from left to right and from right to left; unstated, egui's own
 group. *Waits for:* E10. **S**
@@ -816,11 +999,15 @@ group. *Waits for:* E10. **S**
 | `menu.check_style`, `check_column` | E3 | `menu::Item::checked`, `chosen` |
 | `menu.section_label`; the separator's margins | E3 | `menu::section`, `menu::separator` |
 | `combo_box.list`, `row_padding`, `max_rows` | E3 | `Role::ComboBoxList`; `spacing.combo_height` |
+| `combo_box.item` | E3 | `combo_box::row` |
+| `combo_box.swatch` | E22 | `combo_box::ComboBox::selected_color`, `color_row`, `color_text_row`, `Item::color` |
+| `timings.tooltip_hide_per_char` | E3 | `on_native_hover_text` |
 | `tooltip.glides` | E3 | nothing to build: egui's jumps |
 | `list.ascending_arrow_up`, `grid_shown`, `alternate_rows` | E7 | `table::Look::title`; `visuals.table`, `table::Rows` |
 | `slider.tick`'s colours (`CHECKED`: passed) and margin | E6 | `ticks` |
 | `segmented_control.segment_gap` | E14 | `SegmentedControl` |
 | `progress_bar.indeterminate_stripes` | E21 | `ProgressBar::busy` |
+| `progress_bar.label`, `label_gap`, `label_end_inset` | E21 | `ProgressBar::show_percentage`, `text` |
 | `motion_tokens`, `transition` of controls | E16, E13 | `animation_time`; our widgets |
 | `transition` of menu, tooltip and popover panel | E16 | the plugin's fade |
 | `exit_transition` of menu, tooltip and popover, `combo_box.list_exit_transition`; `Timing::QuartOut` | E16 | the plugin's picture of the closed layer (O9); `eased` |
@@ -829,7 +1016,8 @@ group. *Waits for:* E10. **S**
 | `timings`: double click, drag distance | - | egui's `InputOptions` are the application's, as `Options` is; the README shows how to set `max_double_click_delay` and `max_click_dist` from the theme |
 | `dialog.entrance_distance`, `entrance_transition`, `placement`, `button_icons`, `header_padding`, `footer_padding`, `area_line`, `close_button`, `window_margin`, `width_from_content`, `exit_transition` | E16 | `dialog::Dialog`, `dialog::buttons` |
 | `calendar` | E19 | `date_picker::DatePickerButton` |
-| `TextStyle::centre_baseline` | E20 | the labels our widgets paint |
+| `TextStyle::centre_baseline` | E20 | the labels our widgets paint, and those egui's own button, check box, radio button, drop-down or text field paints inside them |
+| `input.text_box_height` | E20 | the text and the caret of the spin box's, the editable drop-down's and the date picker's field |
 | `layout.overscroll`, `scroll_edge_fade` | E13 | `kinetic.rubber_band`, `fade.strength` |
 | `layout.scroll_chaining` | E13 | nothing to build: egui's own way |
 | `sidebar.width` | E8 | `Panel::default_size`, given by the application |
@@ -890,13 +1078,13 @@ K95 and K96 (a misspelled word) and K105 to K107 (the window's frame).
 
 | | not settled by reading | the smallest trial |
 |---|---|---|
-| O1 | whether the pair of shapes is found in `FullOutput::shapes` in every container, with a stated and with a transparent carrier, while fading, and in a nested viewport | one context, one `Window`, `Modal`, `Popup` and `Tooltip`; print the shapes |
-| O2 | whether the mesh stays within 1/255 at a corner whose radius is smaller than sigma | §4's test with blur 24 and radius 5, before any widget uses it |
-| O3 | how a corner of 4.5 looks as 4 or 5, and whether the box as a path (`Shape::Path`) is worth it | the check box of E12 drawn all three ways beside Breeze's |
+| O1 | whether the pair of shapes is found in `FullOutput::shapes` in every container, with a stated and with a transparent carrier, while fading, and in a nested viewport | one context, one `Window`, `Modal`, `Popup` and `Tooltip`; print the shapes. **Settled 2026-12-15:** found (`tests/shadow_trials.rs` of the connector, a plugin's `output_hook`). Each of the four gives exactly one top-level `Shape::Vec([Rect, Rect])` from its second pass on (the first is the sizing pass and draws nothing), with a stated carrier (offset `[0, 2]`, blur 8, spread 1) and with a transparent one (offset `[3, 0]`); the first rectangle is the box moved by the offset and grown by the spread, its blur the carrier's. Fading: the painter's opacity multiplies both, so a stated carrier's alpha falls with the box's fill (first drawn pass 0x0E of 0x3C against 0x3C of 0xFF; a closed `Window` fades out over 8 passes to 0x02 against 0x09), and a transparent carrier stays `#00000000` while the fill fades. Nested immediate viewport: the child's output reaches the same hook first, with its `Window`'s and `Popup`'s pairs; the root's output holds none of them |
+| O2 | whether the mesh stays within 1/255 at a corner whose radius is smaller than sigma | §4's test with blur 24 and radius 5, before any widget uses it. **Settled 2026-12-15:** within 1/255 with the rings, and the vertices along them, 0.09 sigma apart; not at 0.18 (`tests/shadow_trials.rs` of the connector). The mesh as this part's E10 builds it (each vertex the pixel mean of the blurred shadow box at its place: the straight parts in closed form, the corner's rows by Gauss–Legendre on the angle), drawn as egui's renderers draw it (8-bit premultiplied vertices interpolated at each pixel's centre, 8-bit output), against `native_theme_test_fixtures::shadow`; black at alpha 1 over white, a box of 120 by 80, radius 5, blur 24, spreads -3, 0 and 2, offsets 0 and 3. At 0.18 sigma the worst pixel is 1.015 to 1.122 steps off, 2 to 32 pixels per case over one step: the mesh alone is 0.26 to 0.39 steps off (not the quarter step planned), and the two roundings to 8 bits, the vertex's and the pixel's, add the rest. At 0.09 sigma the worst is 0.910 to 0.970, none over one step, nothing inside the box drawn. The small corner is not the cause: radii 0 and 16 measure the same (0.18 sigma up to 1.189; 0.09 sigma 0.906 to 0.978), and blur 4 at 0.09 sigma 0.616 to 0.997. The rings reach 3 sigma beyond the shadow's own box (spread and offset added), not beyond the part's; the tail cut there costs 0.30 steps. Cost at 0.09 sigma: 20,090 to 23,478 vertices for one layer of that box (5,184 to 6,080 at 0.18), the vertices along the straight sides as close as the rings |
+| O3 | how a corner of 4.5 looks as 4 or 5, and whether the box as a path (`Shape::Path`) is worth it | the check box of E12 drawn all three ways beside Breeze's; run with the shared part's first comparison (§6); no unit waits for it |
 | O4 | whether a layer moved in `on_end_pass` is also moved for a nested viewport, and stays sharp at rest | a `Modal` and a `Window` with a clock set by hand |
 | O5 | that LCD and unsmoothed text are out of reach | a `GlyphRasterizer` that returns hard-edged glyphs, and one with a coverage per channel; compare what is drawn |
 | O6 | that whole-pixel rows and the soft edge are out of reach | `TextFormat::line_height` with a fraction; `TessellationOptions::round_text_to_pixels` and `feathering_size_in_pixels` changed |
-| O7 | whether epaint mitres a right angle at every turn (it cuts a corner sharper than 90 degrees, and rounding may call ours that) | K42's arrow turned in steps of one degree |
+| O7 | whether epaint mitres a right angle at every turn (it cuts a corner sharper than 90 degrees, and rounding may call ours that) | K42's arrow turned in steps of one degree. **Settled 2026-12-15:** it does not (`o7_epaint_cuts_a_right_angle_at_some_turns` of the widgets crate: `Shape::line` tessellated at one pixel per point, the square at whole coordinates turned about its centre). K42 at pen 1 in its square of 10 is cut at 163 of 360 turns, pointing down (turn 0) among them; K36 at pen 2 in its box of 16 at 146. So `marks::shape` strokes each line from mitre normals of its own (E12) |
 | O8 | whether the fade taken away from a popup shows steps in its first frames, when egui's own opacity is near 0 | a menu's shapes at 60 and 144 frames a second against the stated curve |
 | O9 | whether a closed popup's last shapes, added again to its layer in `on_end_pass`, are painted above the window's content in a pass in which no `Area` used the layer, and whether a layer that reopens in the same place while its picture fades shows the new content only | a menu closed and reopened, its shapes printed and the picture read back (E16) |
 | - | what 148, 167, 644, 711, 717 and 738 come from | the layout dump (D1) |

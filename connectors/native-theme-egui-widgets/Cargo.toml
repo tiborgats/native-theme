@@ -32,8 +32,16 @@ svg-rasterize  = ["native-theme-egui/svg-rasterize"]
 system-fonts   = ["native-theme-egui/system-fonts"]
 native         = ["native-theme-egui/native"]
 watch          = ["native-theme-egui/watch"]
-serde          = ["native-theme-egui/serde"]
+# With `tables` it also saves what a table keeps of its columns as egui_extras' `serde` saves
+# its widths, and turns that on. Without `tables` nothing uses `dep:serde`, but a Cargo feature
+# cannot ask for two others; the crate is in the graph through `native-theme/serde` then, so
+# nothing more is built.
+serde          = ["native-theme-egui/serde", "dep:serde", "egui_extras?/serde"]
 toml           = ["native-theme-egui/toml"]
+# The 0.8.3 spec, E7: `table::Table`, a layer over egui_extras' table; off by default.
+tables         = ["dep:egui_extras"]
+# The 0.8.3 spec, E19: `date_picker::DatePickerButton`, on jiff's dates; off by default.
+datepicker     = ["dep:jiff"]
 
 [dependencies]
 # egui and native-theme are reached through the connector's re-exports
@@ -42,6 +50,16 @@ toml           = ["native-theme-egui/toml"]
 # egui requirement is the test-only dev-dependency below, which must equal the
 # connector's egui requirement.
 native-theme-egui = { version = "0.8.2", path = "../native-theme-egui", default-features = false }
+# `tables`: egui_extras without its default features (its default pulls `mime_guess2`); it asks
+# egui 0.38.0, as the connector does, so the graph keeps one egui.
+egui_extras = { version = "0.38.0", default-features = false, optional = true }
+# `serde`: a table's kept column widths, saved where egui keeps its persisted data.
+serde = { workspace = true, optional = true }
+# `datepicker`: the date picker's date type, in the version egui_extras 0.38.0 asks for its own.
+# The calendar's "today" is the day in the system's time zone. Windows and `TZ` name that zone, and
+# jiff finds a named one in the system's database (`tzdb-zoneinfo`) or, on Windows, which has none,
+# in its own copy (`tzdb-bundle-platform`); without them it takes UTC.
+jiff = { version = "1.0", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"], optional = true }
 
 [dev-dependencies]
 # The tests read their theme patches with `ThemePatch::from_toml`: the

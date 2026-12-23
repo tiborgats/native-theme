@@ -1,10 +1,15 @@
 //! The chrome: menu bar, toolbar, status bar, side panel, page tabs, overlays (spec §10.4).
 
+use egui::IntoAtoms as _;
 use native_theme::icons::IconSet;
 use native_theme::icons::{IconRole, IconSetChoice};
-use native_theme::{DialogButtonOrder, WidgetState};
-use native_theme_egui::{PanelSide, Role, RoleVariant, Surface};
-use native_theme_egui_widgets::combo_box::ComboBox;
+use native_theme::{IconStated, PartStated, StatusKind, WidgetState};
+use native_theme_egui::convert::{to_corner_radius, to_margin};
+use native_theme_egui::{NativeThemeUiExt as _, PanelSide, Role, RoleVariant, Surface};
+use native_theme_egui_widgets::button::{Button as ThemedButton, ButtonKind, in_tool_margin};
+use native_theme_egui_widgets::combo_box::{self, ComboBox};
+use native_theme_egui_widgets::dialog::Dialog;
+use native_theme_egui_widgets::menu;
 use native_theme_egui_widgets::switch::Switch;
 use native_theme_showcase_support::{cli, rows, status};
 
@@ -12,8 +17,7 @@ use crate::{
     LEFT_PANEL_WIDTH,
     app::{App, ModeChoice, Page, ThemeChoice},
     demo::{self, PanelSeams, Registry},
-    pages::basic::{ToggleOn, toggle_on_at, toggle_on_in},
-    pages::inner_extent,
+    pages::basic::{ToggleOn, toggle_on_at},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -340,24 +344,10 @@ fn menu_bar(app: &mut App, ui: &mut egui::Ui) -> egui::Response {
                     let key = menu.to_lowercase();
                     let title = demo::lined(ui, *menu, egui::TextStyle::Button);
                     // The title of the open menu is the bar's current item, drawn in the bar's
-                    // open look — `menu_bar.item(OPEN).fill` (else `menu_bar.item(HOVER).fill`)
-                    // under `menu_bar.item_label(OPEN).color` where the theme states them
-                    // (`menu_bar_modifier`), the menu cell's hover look otherwise — whether or
-                    // not the pointer is over it, as a desktop menu bar marks the item whose menu
-                    // is open; egui's `MenuButton` has no open state of its own
-                    // (`egui-0.37.0/src/containers/menu.rs:430`). Known from the pass before: the
-                    // popup is keyed by the title's response
-                    // (`egui/src/containers/popup.rs:653-655`).
-                    let flag = egui::Id::unique(("menu title open", key.as_str()));
-                    let opened = ui.ctx().data(|d| d.get_temp::<bool>(flag)).unwrap_or(false);
-                    let resting = ui.visuals().widgets.clone();
-                    if opened {
-                        let w = &mut ui.visuals_mut().widgets;
-                        (w.inactive, w.hovered, w.active) = (w.open, w.open, w.open);
-                    }
-                    let menu_button =
-                        egui::containers::menu::MenuButton::from_button(egui::Button::new(title));
-                    let (title_response, _) = menu_button.ui(ui, |ui| {
+                    // open look, `menu_bar.item(OPEN)` and `menu_bar.item_label(OPEN)`, whether
+                    // or not the pointer is over it, as a desktop menu bar marks the item whose
+                    // menu is open: the widgets crate's `BarTitle`.
+                    let (title_response, _) = menu::BarTitle::new(title).show(ui, |ui| {
                         // The popup's frame, built from the menu's modifier before the body's
                         // cell style replaces it (`egui-0.37.0/src/containers/popup.rs:650-651`).
                         let (margin, stroke) =
@@ -374,35 +364,30 @@ fn menu_bar(app: &mut App, ui: &mut egui::Ui) -> egui::Response {
                             match item {
                                 None => {
                                     let r = open.add(registry, ui, "Separator · menu", |ui| {
-                                        ui.separator()
+                                        menu::separator(ui)
                                     });
                                     if let Some(id) = id {
                                         // The element is the line, not the room around it.
-                                        let width =
-                                            ui.visuals().widgets.noninteractive.bg_stroke.width;
                                         registry.name(id, &r);
-                                        registry.place(ui, id, separator_line(&r, width));
+                                        registry.place(ui, id, menu_separator_line(ui, &r));
                                     }
                                 }
                                 Some(action) => {
-                                    // Label and shortcut each one line box tall, as the menu
-                                    // bar's titles are.
-                                    let lined =
-                                        |text: &str| demo::lined(ui, text, egui::TextStyle::Button);
-                                    let mut button = egui::Button::new(lined(action.label()));
-                                    let shortcut = action
-                                        .shortcut()
-                                        .map(|s| lined(&shortcut_text(ui.ctx(), &s)));
+                                    // The label one line box tall, as the menu bar's titles are.
+                                    let label =
+                                        demo::lined(ui, action.label(), egui::TextStyle::Button);
+                                    let mut item = menu::Item::new(label);
+                                    let shortcut =
+                                        action.shortcut().map(|s| shortcut_text(ui.ctx(), &s));
                                     if let Some(shortcut) = &shortcut {
-                                        button = button.shortcut_text(shortcut.clone());
+                                        item = item.shortcut(shortcut.clone());
                                     }
-                                    let r =
-                                        open.add(registry, ui, "Menu item", |ui| ui.add(button));
+                                    let r = open.add(registry, ui, "Menu item", |ui| ui.add(item));
                                     if let Some(id) = id {
                                         registry.tag(id, &r);
                                         if let Some(shortcut) = &shortcut {
-                                            // egui lays the shortcut out flush right in the
-                                            // button's padding, in the button's font.
+                                            // The item lays the shortcut out flush right in its
+                                            // right padding, in the button's font.
                                             let size = egui::WidgetText::from(shortcut.clone())
                                                 .into_galley(
                                                     ui,
@@ -413,10 +398,10 @@ fn menu_bar(app: &mut App, ui: &mut egui::Ui) -> egui::Response {
                                                     ),
                                                 )
                                                 .size();
-                                            let pad = ui.spacing().button_padding;
+                                            let pad = menu_item_right_padding(ui);
                                             let rect = egui::Rect::from_min_size(
                                                 egui::pos2(
-                                                    r.rect.right() - pad.x - size.x,
+                                                    r.rect.right() - pad - size.x,
                                                     r.rect.center().y - 0.5 * size.y,
                                                 ),
                                                 size,
@@ -447,7 +432,6 @@ fn menu_bar(app: &mut App, ui: &mut egui::Ui) -> egui::Response {
                             registry.place(ui, "chrome.menu.theme", rect);
                         }
                     });
-                    ui.visuals_mut().widgets = resting;
                     menu_seam.record(registry, &title_response, "Menu button");
                     registry.tag(&format!("chrome.menu_bar.{key}"), &title_response);
                     let popup = egui::Popup::default_response_id(&title_response);
@@ -457,11 +441,6 @@ fn menu_bar(app: &mut App, ui: &mut egui::Ui) -> egui::Response {
                     if open_menu.as_deref() == Some(key.as_str()) {
                         egui::Popup::open_id(ui.ctx(), popup);
                         *open_menu = None;
-                    }
-                    let open_now = egui::Popup::is_id_open(ui.ctx(), popup);
-                    if open_now != opened {
-                        ui.ctx().data_mut(|d| d.insert_temp(flag, open_now));
-                        ui.ctx().request_repaint();
                     }
                 }
             })
@@ -496,77 +475,16 @@ fn chrome_button_image(
     }
 }
 
-/// The side-panel toggle while on, a flat button that is checked (0.8.0 spec §10, rule 0a): its
-/// colours, `button.body(CHECKED; variant=Flat).fill` and
-/// `button.label(CHECKED; variant=Flat).color` where a rule states each for that flag alone, as
-/// the Basic page's toggle reads its own ([`ToggleOn`], `pages::basic::toggle_on_at`).
-fn toggle_checked(r: Option<&native_theme::ResolvedTheme>) -> ToggleOn {
+/// The side-panel toggle while on, a flat button that is checked (0.8.0 spec §10, rule 0a), at
+/// rest: its colours, `button.body(CHECKED; variant=Flat).fill` and
+/// `button.label(CHECKED; variant=Flat).color` where the theme states each, as the widgets
+/// crate's button reads them and the Basic page's toggle reads its own ([`ToggleOn`],
+/// `pages::basic::toggle_on_at`).
+pub(crate) fn toggle_checked(r: Option<&native_theme::ResolvedTheme>) -> ToggleOn {
     toggle_on_at(
         r,
         native_theme::ButtonQuery::flat().with_state(WidgetState::CHECKED),
     )
-}
-
-/// The side-panel toggle's colours while on in the state `was` of its previous response,
-/// `(hovered, pressed)`: where the theme states the fill or the label colour for `CHECKED` by
-/// 0.8.0 spec §2's two queries (`from_state`: a rule for [`toggle_checked`]'s `CHECKED`, or the
-/// state's own query asking `CHECKED`), pressed `(CHECKED | PRESSED; variant=Flat)`'s and
-/// hovered `(CHECKED | HOVER; variant=Flat)`'s, each the theme's answer for that state (0.8.0 spec
-/// §10, rule 0), as the Basic page's toggle takes its own (`pages::basic::toggle_on_in`); each
-/// one it states by neither query the resting one, and egui's own selected look where that is
-/// unstated (rule 0a).
-pub(crate) fn toggle_checked_in(
-    r: Option<&native_theme::ResolvedTheme>,
-    was: (bool, bool),
-) -> ToggleOn {
-    toggle_on_in(
-        r,
-        native_theme::ButtonQuery::flat().with_state(WidgetState::CHECKED),
-        was,
-    )
-}
-
-/// The side-panel toggle's outline while on, egui's inactive, hovered and active entries: the
-/// pen `button.body(CHECKED; variant=Flat).stroke` where a rule states it for `CHECKED`, and
-/// under the pointer `(CHECKED | HOVER)`'s and, egui's `active` being press and keyboard focus
-/// alike, `(CHECKED | FOCUS_VISIBLE)`'s where a rule states the flat button's `FOCUS_VISIBLE`
-/// stroke, else `(CHECKED | PRESSED)`'s, as `native_theme_egui::flat_button` lines the flat button, each
-/// where the theme states the stroke for `CHECKED` by 0.8.0 spec §2's two queries (`from_state`:
-/// the resting pen's rule for `CHECKED`, or the state's own query asking `CHECKED`) and then the
-/// theme's answer for that state (0.8.0 spec §10, rule 0), on the button egui fills in `fill`, a
-/// translucent pen laid inside composited over it ([`demo::pen_over`]); each `None` where it
-/// states it by neither, and the scope's own stays ([`demo::state_pen`]).
-pub(crate) fn toggle_checked_pens(
-    r: Option<&native_theme::ResolvedTheme>,
-    fill: egui::Color32,
-) -> [Option<egui::Stroke>; 3] {
-    use native_theme::{ButtonQuery, PartStated};
-    let Some(r) = r else {
-        return [None; 3];
-    };
-    let at = |state| r.button.body(ButtonQuery::flat().with_state(state));
-    let over = |part: &native_theme::PartStyle, pen| demo::pen_over(part, pen, fill);
-    let rest = {
-        let part = at(WidgetState::CHECKED);
-        demo::state_pen(&part).map(|pen| over(&part, pen))
-    };
-    // the pen at `CHECKED | state`, asking `CHECKED`
-    let pen = |state| {
-        let part = r.button.body(
-            ButtonQuery::flat()
-                .with_state(WidgetState::CHECKED | state)
-                .asking(WidgetState::CHECKED),
-        );
-        (rest.is_some() || part.from_state.contains(PartStated::STROKE))
-            .then(|| demo::stated_pen(&part).map(|pen| over(&part, pen)))
-            .flatten()
-    };
-    let active = if demo::state_pen(&at(WidgetState::FOCUS_VISIBLE)).is_some() {
-        WidgetState::FOCUS_VISIBLE
-    } else {
-        WidgetState::PRESSED
-    };
-    [rest, pen(WidgetState::HOVER), pen(active)]
 }
 
 /// The side-panel toggle's icon colour, `button.icon(<state>; variant=Flat).color` in the state
@@ -603,16 +521,19 @@ pub(crate) fn toggle_icon_colour(
     let icon = r.button.icon(ButtonQuery::flat().with_state(state));
     icon.stated
         .contains(IconStated::COLOR)
-        .then(|| native_theme_egui::to_color32(icon.color))
+        .then(|| demo::icon_colour(&icon))
 }
 
 /// The notes naming the checked colours and outline `r` states for the side-panel toggle while
-/// on, `[fill, text, outline]`, each `None` where no rule states it for the state: at the flat
-/// button's own homes, with the theme's values, which the Widget Info rows, at the push button's
-/// homes, do not show, as the gpui showcase names them (`info::buttons::native_ghost_checked`).
-/// Where a value is unstated at rest but drawn under the pointer or pressed, stated for
-/// `CHECKED` by the state's own query asking it (0.8.0 spec §2's two queries,
-/// [`toggle_checked_in`], [`toggle_checked_pens`]), the note names those states' homes and values.
+/// on, `[fill, text, outline]`, each `None` where no rule states it for `CHECKED` in any state
+/// the toggle is drawn in: at the flat button's own homes, with the theme's values, which the
+/// Widget Info rows, at the push button's homes, do not show, as the gpui showcase names them
+/// (`info::buttons::native_ghost_checked`). The widgets crate's button draws, in each state, the
+/// theme's answer for it with `CHECKED` where the theme states the value for `CHECKED` by 0.8.0
+/// spec §2's two queries (`native_theme_egui_widgets::button::Button`): where a value is unstated
+/// at rest but so stated under the pointer (`CHECKED|HOVER`), pressed (`CHECKED|HOVER|PRESSED`)
+/// or focused (`CHECKED|FOCUS_VISIBLE` by a key, `CHECKED|FOCUSED` otherwise), the note names
+/// those states' homes and values.
 pub(crate) fn toggle_stated_notes(
     r: Option<&native_theme::ResolvedTheme>,
 ) -> [Option<(&'static str, String)>; 3] {
@@ -620,9 +541,12 @@ pub(crate) fn toggle_stated_notes(
     let Some(r) = r else {
         return [None, None, None];
     };
-    let at = ButtonQuery::flat().with_state(WidgetState::CHECKED);
     // the query at `CHECKED | state`, asking `CHECKED`
-    let own = |state| at.with_state(state).asking(WidgetState::CHECKED);
+    let at = |state: WidgetState| {
+        ButtonQuery::flat()
+            .with_state(WidgetState::CHECKED | state)
+            .asking(WidgetState::CHECKED)
+    };
     let paint = |fill: &Paint| match fill {
         Paint::Solid(colour) => format!(" {colour}"),
         _ => ", its layers as egui paints them".to_owned(),
@@ -631,28 +555,23 @@ pub(crate) fn toggle_stated_notes(
         Stroke::Uniform { width, color, .. } => format!(" {width} px {color}"),
         _ => " none".to_owned(),
     };
-    let hover = (WidgetState::HOVER, "under the pointer", "HOVER");
-    let press = (WidgetState::PRESSED, "pressed", "PRESSED");
-    let active = if demo::state_pen(
-        &r.button
-            .body(ButtonQuery::flat().with_state(WidgetState::FOCUS_VISIBLE)),
-    )
-    .is_some()
-    {
+    let states = [
+        (WidgetState::HOVER, "under the pointer", "HOVER"),
+        (
+            WidgetState::HOVER | WidgetState::PRESSED,
+            "pressed",
+            "HOVER|PRESSED",
+        ),
         (
             WidgetState::FOCUS_VISIBLE,
-            "pressed or focused",
+            "focused by a key",
             "FOCUS_VISIBLE",
-        )
-    } else {
-        press
-    };
-    // The hovered and pressed values of a value unstated at rest, each `<when> <home> <value>`
-    // where the state's own query states it for `CHECKED`, joined; `None` where neither does.
-    let in_states = |part: &str,
-                     property: &str,
-                     states: [(WidgetState, &str, &str); 2],
-                     value: &dyn Fn(WidgetState) -> Option<String>| {
+        ),
+        (WidgetState::FOCUSED, "focused otherwise", "FOCUSED"),
+    ];
+    // The values of a value unstated at rest, each `<when> <home> <value>` where the state's own
+    // query states it for `CHECKED`, joined; `None` where none does.
+    let in_states = |part: &str, property: &str, value: &dyn Fn(WidgetState) -> Option<String>| {
         let drawn: Vec<String> = states
             .into_iter()
             .filter_map(|(state, when, name)| {
@@ -669,93 +588,74 @@ pub(crate) fn toggle_stated_notes(
             )
         })
     };
-    let on = toggle_checked(Some(r));
-    let fill = match on.fill {
-        Some(_) => Some(format!(
-            "button.body(CHECKED; variant=Flat).fill{}",
-            paint(&r.button.body(at).fill)
+    let fill_at = |state| {
+        let body = r.button.body(at(state));
+        (body.from_state.contains(PartStated::FILL) && demo::drawn_fill(&body).is_some())
+            .then(|| paint(&body.fill))
+    };
+    let text_at = |state| {
+        let label = r.button.label(at(state));
+        (label.from_state.contains(TextStated::COLOR)
+            && native_theme_egui::text_color_of(&label).is_some())
+        .then(|| format!(" {}", label.color))
+    };
+    let pen_at = |state| {
+        let body = r.button.body(at(state));
+        (body.from_state.contains(PartStated::STROKE) && demo::stated_pen(&body).is_some())
+            .then(|| line(&body.stroke))
+    };
+    let rest_or = |home: &str, rest: Option<String>, part: &str, property: &str, value| match rest {
+        Some(value) => Some(format!(
+            "{home}{value} at rest; in each other state the theme's answer for it with \
+             CHECKED, where stated"
         )),
-        None => in_states("body", "fill", [hover, press], &|state| {
-            let body = r.button.body(own(state));
-            (body.from_state.contains(PartStated::FILL) && demo::drawn_fill(&body).is_some())
-                .then(|| paint(&body.fill))
-        }),
-    }
-    .map(|stated| {
-        (
-            "fill while on",
-            format!("{stated}, laid over egui's selected button (chrome::ghost_button)"),
-        )
-    });
-    let text = match on.text {
-        Some(_) => Some(format!(
-            "button.label(CHECKED; variant=Flat).color {}",
-            r.button.label(at).color
-        )),
-        None => in_states("label", "color", [hover, press], &|state| {
-            let label = r.button.label(own(state));
-            (label.from_state.contains(TextStated::COLOR)
-                && native_theme_egui::text_color_of(&label).is_some())
-            .then(|| format!(" {}", label.color))
-        }),
-    }
+        None => in_states(part, property, value),
+    };
+    let fill = rest_or(
+        "button.body(CHECKED; variant=Flat).fill",
+        fill_at(WidgetState::NONE),
+        "body",
+        "fill",
+        &fill_at,
+    )
+    .map(|stated| ("fill while on", format!("{stated} ({DRAWN_BY_WIDGET})")));
+    let text = rest_or(
+        "button.label(CHECKED; variant=Flat).color",
+        text_at(WidgetState::NONE),
+        "label",
+        "color",
+        &text_at,
+    )
     .map(|stated| {
         (
             "text colour while on",
-            format!("{stated}, the label's colour (chrome::ghost_button)"),
+            format!("{stated} ({DRAWN_BY_WIDGET})"),
         )
     });
-    let body = r.button.body(at);
-    let outline = match demo::state_pen(&body) {
-        Some(_) => Some(format!(
-            "button.body(CHECKED; variant=Flat).stroke{}, at rest; under the pointer \
-             (CHECKED|HOVER)'s and pressed or focused (CHECKED|FOCUS_VISIBLE)'s, else \
-             (CHECKED|PRESSED)'s, where a rule states each",
-            line(&body.stroke)
-        )),
-        None => in_states("body", "stroke", [hover, active], &|state| {
-            let part = r.button.body(own(state));
-            (part.from_state.contains(PartStated::STROKE) && demo::stated_pen(&part).is_some())
-                .then(|| line(&part.stroke))
-        }),
-    }
-    .map(|stated| {
-        (
-            "outline while on",
-            format!("{stated}, laid over the scope's entries (chrome::toggle_checked_pens)"),
-        )
-    });
+    let outline = rest_or(
+        "button.body(CHECKED; variant=Flat).stroke",
+        pen_at(WidgetState::NONE),
+        "body",
+        "stroke",
+        &pen_at,
+    )
+    .map(|stated| ("outline while on", format!("{stated} ({DRAWN_BY_WIDGET})")));
     [fill, text, outline]
 }
 
+/// The call that draws a button of the widgets crate, as a note names it.
+const DRAWN_BY_WIDGET: &str = "native-theme-egui-widgets button::Button";
+
 /// A Ghost button, as the gpui showcase's toolbar and status-bar buttons are (parity rule R4),
 /// for a `Ui` made Ghost with `demo::ghost`: unframed at rest (`frame_when_inactive(false)`) and
-/// filled on hover. A toggle that is on (`checked`) is egui's selected button, framed in every
-/// state, with the checked colours [`toggle_checked_in`] reads for its state laid over it where
-/// the theme states them; its label lettered in the checked text colour, an icon in its place
-/// keeping the colour it loads in. Its icon where the set has one, else its tooltip's text as its
-/// label, as gpui's (`showcase-gpui/demo.rs:1367-1370`).
-fn ghost_button(
-    image: Option<egui::Image<'static>>,
-    label: &'static str,
-    checked: Option<ToggleOn>,
-) -> egui::Button<'static> {
-    let text = checked.and_then(|on| on.text);
-    let button = match (image, text) {
-        (Some(image), _) => egui::Button::image(image),
-        (None, Some(color)) => egui::Button::new(egui::RichText::new(label).color(color)),
-        (None, None) => egui::Button::new(label),
-    };
-    match checked {
-        None => button.frame_when_inactive(false),
-        Some(on) => {
-            let button = button.selected(true).frame_when_inactive(true);
-            match on.fill {
-                Some(fill) => button.fill(fill),
-                None => button,
-            }
-        }
+/// filled on hover. Its icon where the set has one, else its tooltip's text as its label, as
+/// gpui's (`showcase-gpui/demo.rs:1367-1370`).
+fn ghost_button(image: Option<egui::Image<'static>>, label: &'static str) -> egui::Button<'static> {
+    match image {
+        Some(image) => egui::Button::image(image),
+        None => egui::Button::new(label),
     }
+    .frame_when_inactive(false)
 }
 
 /// The kind a Ghost button records, as the gpui showcase names its toolbar and status-bar
@@ -779,8 +679,11 @@ fn ghost_kind(drawn: bool, selected: bool) -> &'static str {
 /// row as tall as the scope's `interact_size.y` — `toolbar.bar(NONE).min_size[1]` less the
 /// bar's padding where the theme states a bar height (connector spec §6.10), less `shrink`, the
 /// room the panel's margin grew by in [`chrome_bar`]. Each is a toolbar button
-/// (`demo::toolbar_button`): filled at rest in `toolbar.button(NONE).fill` where the theme
-/// states it, else Ghost, transparent at rest, padded by `button.body(NONE).padding`, and
+/// (`demo::toolbar_button`) inside `toolbar.button(NONE).margin` where the theme states one, its
+/// own height, centred in the row, the odd point below (kde-more.md K266)
+/// (`native_theme_egui_widgets::button::in_tool_margin`, as the widgets crate's tool button):
+/// filled at rest in `toolbar.button(NONE).fill` where the theme states it, else
+/// Ghost, transparent at rest, padded by `button.body(NONE).padding`, and
 /// hovered and pressed in the scope's own fills and outlines.
 /// The icons are gpui's: `SquareTerminal` and `RotateCw` by their names in the chosen set,
 /// Settings by its role, loaded as the Icons page loads them — a freedesktop icon from the
@@ -798,7 +701,6 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui, shrink: f32) {
     } = app;
     let r = atlas.shown(ui.ctx());
     let icon_size = demo::tool_icon_size(r);
-    let padding = demo::tool_padding(r);
     let gap_unstated = toolbar_gap_unstated(ui);
     let toolbar_row = |ui: &mut egui::Ui, bar: demo::Applied, registry: &mut Registry| {
         fit_row(ui, shrink);
@@ -831,9 +733,9 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui, shrink: f32) {
                 let key = egui::Id::unique(("chrome state", id));
                 let was = demo::previous_state(ui, key);
                 let (mut drawn, mut filled) = (None, false);
-                let response = ui
-                    .scope(|ui| {
-                        filled = demo::toolbar_button(ui, padding, r);
+                let response = in_tool_margin(ui, |ui| {
+                    ui.scope(|ui| {
+                        filled = demo::toolbar_button(ui, r);
                         let tint = demo::tool_icon_color(r, was, false);
                         let image = demo::loaded_in(ui, tint, |ui| {
                             icon_size.and_then(|size| {
@@ -844,8 +746,7 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui, shrink: f32) {
                         drawn = image.is_some().then_some(icon_size).flatten();
                         bar.add(registry, ui, kind, |ui| {
                             // framed at rest where the theme fills it at rest
-                            let button =
-                                ghost_button(image, label, None).frame_when_inactive(filled);
+                            let button = ghost_button(image, label).frame_when_inactive(filled);
                             let r = ui.add(button);
                             r.widget_info(|| {
                                 egui::WidgetInfo::labeled(egui::Role::Button, true, label)
@@ -853,7 +754,8 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui, shrink: f32) {
                             r
                         })
                     })
-                    .inner;
+                    .inner
+                });
                 demo::remember_state(ui, key, was, &response);
                 registry.tool_rest_last(filled);
                 if icon_size.is_none() {
@@ -986,7 +888,6 @@ pub(crate) fn status_bar(app: &mut App, ui: &mut egui::Ui) {
             let environment = environment(app, ui.ctx()).join(" · ");
             let title = app.status_title();
             let icon_size = demo::small_icon_size(ui);
-            let padding = demo::tool_padding(app.atlas.shown(ui.ctx()));
             // The model states no status-bar height: the bar sizes to its content, one line of
             // `status_bar.label` (`Body` in the bar's scope) and the side-panel toggle, a tool
             // button (`demo::tool_button`), and its padding. `ui.horizontal` makes its row
@@ -1015,18 +916,15 @@ pub(crate) fn status_bar(app: &mut App, ui: &mut egui::Ui) {
             });
             ui.visuals_mut().override_text_color = shown;
             let line = ui.text_style_height(&egui::TextStyle::Body);
-            let [top, ..] = padding;
             let toggle = icon_size
                 .filter(|_| image.is_some())
-                .map_or(line, |size| demo::tool_button_height(ui, size, top));
+                .map_or(line, |size| demo::tool_button_height(ui, size));
             ui.spacing_mut().interact_size.y = line.max(toggle);
             ui.horizontal(|ui| {
                 let label = "Toggle Side Panel";
                 let open = app.side_panel_visible;
                 let rest = open.then(|| toggle_checked(app.atlas.shown(ui.ctx())));
-                let checked = open.then(|| toggle_checked_in(app.atlas.shown(ui.ctx()), was));
                 let stated = open.then(|| toggle_stated_notes(app.atlas.shown(ui.ctx())));
-                let theme = app.atlas.shown(ui.ctx()).filter(|_| open);
                 let App {
                     registry,
                     side_panel_visible,
@@ -1034,34 +932,25 @@ pub(crate) fn status_bar(app: &mut App, ui: &mut egui::Ui) {
                 } = app;
                 let kind = ghost_kind(image.is_some(), open);
                 let drawn = image.is_some().then_some(icon_size).flatten();
-                let mut flat = Vec::new();
-                let toggle = demo::scoped(
+                // The widgets crate's flat button, held on while the side panel shows: drawn in
+                // the theme's `button.body(<state>; variant=Flat)` and `.label` of the state it
+                // is drawn in, with `CHECKED` while on, its frame hidden at rest while off.
+                let toggle = demo::widget(
                     registry,
                     ui,
                     Role::Button,
                     RoleVariant::Normal,
                     kind,
                     |ui| {
-                        demo::tool_button(ui, padding);
-                        flat = demo::flat(ui);
-                        // While on, the outline the theme states for the checked state, over
-                        // the fill egui paints the button in: the checked fill of its state
-                        // where stated, else egui's selected button's in every state; the
-                        // selected button takes its pen from the entry of its state.
-                        let fill = checked
-                            .and_then(|on| on.fill)
-                            .unwrap_or(ui.visuals().selection.bg_fill);
-                        let pens = toggle_checked_pens(theme, fill);
-                        let w = &mut ui.visuals_mut().widgets;
-                        for (entry, pen) in [&mut w.inactive, &mut w.hovered, &mut w.active]
-                            .into_iter()
-                            .zip(pens)
-                        {
-                            if let Some(pen) = pen {
-                                entry.bg_stroke = pen;
-                            }
-                        }
-                        let r = ui.add(ghost_button(image, label, checked));
+                        let atoms = match image {
+                            Some(image) => image.into_atoms(),
+                            None => label.into_atoms(),
+                        };
+                        let r = ui.add(
+                            ThemedButton::new(atoms)
+                                .kind(ButtonKind::Flat)
+                                .selected(open),
+                        );
                         r.widget_info(|| {
                             egui::WidgetInfo::selected(egui::Role::Button, true, open, label)
                         });
@@ -1069,8 +958,9 @@ pub(crate) fn status_bar(app: &mut App, ui: &mut egui::Ui) {
                     },
                 );
                 demo::remember_state(ui, toggle_key, was, &toggle);
-                registry.ghost_last();
-                registry.flat_last(&flat);
+                if !open {
+                    registry.ghost_last();
+                }
                 // Where the theme states no checked colour, what the toggle that is on is drawn
                 // in instead.
                 let unstated = rest.map(|on| {
@@ -1252,9 +1142,13 @@ pub(crate) fn side_panel(app: &mut App, ui: &mut egui::Ui) {
     // The splitter's line lies after the panel, in room the panel's frame reserves for it in its
     // outer margin (`egui/src/containers/panel.rs:917-925`), which the panel's size holds.
     let splitter = ui.visuals().widgets.noninteractive.bg_stroke.width;
+    // The width the theme states for a side bar (`sidebar.width`), which egui's panel takes from
+    // the application; `LEFT_PANEL_WIDTH` where it states none.
+    let stated_width = demo::value(ui, |r| r.sidebar.width).flatten();
+    let width = stated_width.unwrap_or(LEFT_PANEL_WIDTH);
     let out = egui::Panel::left("side-panel")
         .resizable(true)
-        .default_size(LEFT_PANEL_WIDTH + splitter)
+        .default_size(width + splitter)
         .frame(seams.frame)
         .show_collapsible(ui, &mut visible, |ui| {
             let Some(body) = seams.enter(ui) else {
@@ -1329,11 +1223,11 @@ pub(crate) fn side_panel(app: &mut App, ui: &mut egui::Ui) {
             let room = ui.available_rect_before_wrap();
             let mut inspector =
                 ui.new_child(egui::UiBuilder::new().id_salt("inspector").max_rect(room));
-            let area = egui::ScrollArea::vertical()
-                .auto_shrink([false, false])
-                .show(&mut inspector, |ui| {
-                    padded(ui, margin, |ui| inspector_content(app, ui))
-                });
+            let area = inspector.native_scroll(
+                egui::ScrollArea::vertical().auto_shrink([false, false]),
+                false,
+                |ui| padded(ui, margin, |ui| inspector_content(app, ui)),
+            );
             ui.advance_cursor_after_rect(room);
             // The inspector is the room below the tabs, its scroll bar's included.
             app.registry.place(ui, "chrome.side_panel.inspector", room);
@@ -1348,6 +1242,17 @@ pub(crate) fn side_panel(app: &mut App, ui: &mut egui::Ui) {
     if let Some(out) = out {
         seams.record(&mut app.registry, &out.response, "Side panel");
         app.registry.name("chrome.side_panel", &out.response);
+        let opened = match stated_width {
+            Some(w) => format!(
+                "sidebar.width, {w}px, handed to egui's Panel::default_size; the user resizes it"
+            ),
+            None => format!(
+                "not stated by the theme (sidebar.width): LEFT_PANEL_WIDTH, {LEFT_PANEL_WIDTH}px, \
+                 the gpui showcase's own constant; the user resizes it"
+            ),
+        };
+        app.registry
+            .note_element("chrome.side_panel", "the width it opens at", &opened);
         if let Some(sides) = demo::unstated_sides(padding).filter(|_| stated) {
             let note = match container_margin {
                 Some(margin) => format!(
@@ -1393,6 +1298,43 @@ pub(crate) fn separator_line(separator: &egui::Response, width: f32) -> egui::Re
         separator.rect.center(),
         egui::vec2(separator.rect.width(), width),
     )
+}
+
+/// The right padding of a menu item the widgets crate draws (`menu::Item`):
+/// `menu.item(NONE).padding.right` where the theme states it, else the scope's
+/// `spacing.button_padding.x`.
+fn menu_item_right_padding(ui: &egui::Ui) -> f32 {
+    let atlas = native_theme_egui::ThemeAtlas::from_ctx(ui.ctx());
+    let [_, right, _, _] = atlas
+        .as_ref()
+        .and_then(|a| a.resolved(ui.ctx()))
+        .map(|r| native_theme_egui::padding_of(&r.menu.item(WidgetState::NONE)))
+        .unwrap_or_default();
+    right.unwrap_or(ui.spacing().button_padding.x)
+}
+
+/// The line of a menu's separator the widgets crate draws (`menu::separator`): the
+/// separator's room less `menu.separator(NONE)`'s margin, as high as its `min_size[1]`, where
+/// the theme states them; else egui's own line in the room's middle ([`separator_line`]).
+fn menu_separator_line(ui: &egui::Ui, separator: &egui::Response) -> egui::Rect {
+    let atlas = native_theme_egui::ThemeAtlas::from_ctx(ui.ctx());
+    let part = atlas
+        .as_ref()
+        .and_then(|a| a.resolved(ui.ctx()))
+        .map(|r| r.menu.separator(WidgetState::NONE));
+    match part {
+        Some(part) if matches!(part.min_size, [_, Some(_)]) => {
+            let (m, room) = (&part.margin, separator.rect);
+            egui::Rect::from_min_max(
+                egui::pos2(room.left() + m.left, room.top() + m.top),
+                egui::pos2(room.right() - m.right, room.bottom() - m.bottom),
+            )
+        }
+        _ => separator_line(
+            separator,
+            ui.visuals().widgets.noninteractive.bg_stroke.width,
+        ),
+    }
 }
 
 /// A key binding as the menus and tooltips print it: the modifiers' names and the key's
@@ -1585,7 +1527,8 @@ struct Setting<'a, T> {
 
 /// A theme setting: its label, then the companion crate's drop-down (egui's `ComboBox` as tall
 /// as `combo_box.*` states it, docs/archive/todo_egui-widgets-spec.md §4.6) as wide as the panel in
-/// `Role::ComboBox`, its popup through `popup_style` (§10.4), a `selectable_label` per row.
+/// `Role::ComboBox`, its popup through `popup_style` (§10.4), a `combo_box::row` per row: the
+/// list's one current row with its line, as KDE's (kde-more.md K132).
 /// Returns the row picked.
 fn setting<T: Clone + PartialEq>(
     registry: &mut Registry,
@@ -1601,7 +1544,7 @@ fn setting<T: Clone + PartialEq>(
     let combo = demo::scoped_popup(
         registry,
         ui,
-        Role::ComboBox,
+        (Role::ComboBox, Role::ComboBoxList),
         RoleVariant::Normal,
         setting.kind,
         |ui, modifier, row, registry| {
@@ -1622,15 +1565,15 @@ fn setting<T: Clone + PartialEq>(
             }
             let combo = combo
                 .show_ui(ui, |ui| {
+                    // Truncated to the drop-down's width, the whole text on hover: a longer
+                    // row, an installed icon theme's name, would widen the popup past the
+                    // window.
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
                     for (value, text) in setting.rows {
                         let selected = value == setting.current;
                         if row
                             .add(registry, ui, setting.row_kind, |ui| {
-                                // Truncated to the drop-down's width, the whole text on
-                                // hover: a longer row, an installed icon theme's name, would
-                                // widen the popup past the window.
-                                ui.add(egui::Button::selectable(selected, text).truncate())
-                                    .on_hover_text(text)
+                                combo_box::row(ui, selected, text).on_hover_text(text)
                             })
                             .clicked()
                         {
@@ -1740,7 +1683,6 @@ pub(crate) fn page_tabs(app: &mut App, ui: &mut egui::Ui) {
     let menu_key = egui::Id::unique(("chrome state", "chrome.page_tabs.menu"));
     let was = demo::previous_state(ui, menu_key);
     let caret_colour = toggle_icon_colour(r, false, was);
-    let padding = demo::tool_padding(r);
     let tabs: Vec<(Page, &'static str)> = Page::ALL.map(|page| (page, page.label())).to_vec();
     let current = settings.page;
     let mut from_menu = None;
@@ -1766,7 +1708,7 @@ pub(crate) fn page_tabs(app: &mut App, ui: &mut egui::Ui) {
                 })
             });
             let drawn = caret.is_some().then_some(caret_size).flatten();
-            demo::tool_button(ui, padding);
+            demo::tool_button(ui);
             let flat = demo::flat(ui);
             let button = match caret {
                 Some(image) => egui::Button::image(image),
@@ -1782,7 +1724,9 @@ pub(crate) fn page_tabs(app: &mut App, ui: &mut egui::Ui) {
                 (Role::Menu, RoleVariant::Normal),
                 |ui, item, registry| {
                     for page in Page::ALL {
-                        let button = egui::Button::new(page.label()).selected(page == current);
+                        // the page shown a checked item, as a menu marks the one it shows
+                        let label = demo::lined(ui, page.label(), egui::TextStyle::Button);
+                        let button = menu::Item::new(label).checked(page == current);
                         if item
                             .add(registry, ui, "Menu item · Pages", |ui| ui.add(button))
                             .clicked()
@@ -1880,8 +1824,101 @@ pub(crate) fn central_panel(
     app.registry.untarget(&out.response);
 }
 
-/// The theme errors, one per line, in a card across the content.
+/// What a [`message`] takes of the theme's `message` for its status kind, each where stated.
+struct MessageLook {
+    frame: egui::Frame,
+    label: Option<egui::Color32>,
+    icon: Option<f32>,
+    gap: Option<f32>,
+}
+
+impl MessageLook {
+    /// `None` where the theme states nothing of a message of `kind`.
+    fn of(ui: &egui::Ui, kind: StatusKind) -> Option<Self> {
+        use native_theme_egui::{
+            fill_of, padding_of, radius_of, stroke_color_of, stroke_width_of, text_color_of,
+        };
+        demo::value(ui, |r| {
+            let parts = r.message.parts(kind);
+            let box_ = &parts.container;
+            if box_.stated == PartStated::default() {
+                return None;
+            }
+            let mut frame = egui::Frame::group(ui.style());
+            if let Some(fill) = fill_of(box_, "message.container.fill").ok().flatten() {
+                frame = frame.fill(fill);
+            }
+            if let (Some(width), Some(colour)) = (stroke_width_of(box_), stroke_color_of(box_)) {
+                frame = frame.stroke(egui::Stroke::new(width, colour));
+            }
+            if let Some(radius) = radius_of(box_) {
+                frame = frame.corner_radius(to_corner_radius(frame.corner_radius, radius));
+            }
+            let margin = to_margin(frame.inner_margin, padding_of(box_));
+            let icon = &parts.icon;
+            Some(Self {
+                frame: frame.inner_margin(margin),
+                label: text_color_of(&parts.label),
+                icon: icon.stated.contains(IconStated::SIZE).then_some(icon.size),
+                gap: r.message.icon_text_gap,
+            })
+        })
+        .flatten()
+    }
+}
+
+/// `text` across the content in the theme's `message` of `kind`: the icon of
+/// `IconRole::for_message(kind)` from the chosen icon theme first, where it has one and the theme
+/// states its size. Its frame, its icon and its text are recorded as `frame`, `image` and `words`.
+fn message(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    (kind, look): (StatusKind, &MessageLook),
+    [frame, image, words]: [&'static str; 3],
+    text: String,
+) {
+    let (set, icon_theme) = app.chosen_icons();
+    demo::contained(&mut app.registry, ui, frame, |ui, reg| {
+        let shown = look.frame.show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.horizontal(|ui| {
+                let gap = ui.spacing().item_spacing.x;
+                ui.spacing_mut().item_spacing.x = look.gap.unwrap_or(gap);
+                let role = IconRole::for_message(kind);
+                let icon = look
+                    .icon
+                    .and_then(|size| demo::role_image(ui, role, set, icon_theme.as_deref(), size));
+                if let Some(icon) = icon {
+                    demo::contained(reg, ui, image, |ui, _| ui.add(icon));
+                }
+                demo::contained(reg, ui, words, |ui, _| {
+                    let text = egui::RichText::new(text);
+                    ui.label(match look.label {
+                        Some(colour) => text.color(colour),
+                        None => text,
+                    })
+                });
+            });
+        });
+        shown.response
+    });
+    app.registry.note_last(
+        "message",
+        "read by the showcase with the connector's public readers, as neither egui nor this \
+         crate's companion draws one: message.container's fill, line, corners and padding of the \
+         message's status kind, message.label's colour, message.icon's size and \
+         message.icon_text_gap",
+    );
+}
+
+/// The theme errors, one per line, in an error message across the content, or in a card where the
+/// theme states no message.
 fn theme_error_banner(app: &mut App, ui: &mut egui::Ui, error: String) {
+    if let Some(look) = MessageLook::of(ui, StatusKind::Error) {
+        let names = ["theme error", "Image · theme error", "theme error text"];
+        message(app, ui, (StatusKind::Error, &look), names, error);
+        return;
+    }
     // As the gpui showcase's error banner (`showcase-gpui/demo.rs:3124-3148`):
     // across the content, the chosen icon theme's error icon first, where it
     // has one — `IconRole::DialogError`, the role gpui's `CircleX` maps to
@@ -1912,9 +1949,15 @@ fn theme_error_banner(app: &mut App, ui: &mut egui::Ui, error: String) {
     );
 }
 
-/// The watcher's note, in a card across the content under the errors: in the body text's
-/// colour, since it reports no failed theme, only that the OS's changes are not followed.
+/// The watcher's note, in an information message across the content under the errors, or, where
+/// the theme states no message, in a card in the body text's colour: it reports no failed theme,
+/// only that the OS's changes are not followed.
 fn watcher_note_banner(app: &mut App, ui: &mut egui::Ui, note: String) {
+    if let Some(look) = MessageLook::of(ui, StatusKind::Information) {
+        let names = ["watcher note", "Image · watcher note", "watcher note text"];
+        message(app, ui, (StatusKind::Information, &look), names, note);
+        return;
+    }
     demo::framed(
         &mut app.registry,
         ui,
@@ -1926,53 +1969,6 @@ fn watcher_note_banner(app: &mut App, ui: &mut egui::Ui, note: String) {
             demo::base(reg, ui, "watcher note text", |ui| ui.label(note));
         },
     );
-}
-
-/// A dialog's title row, as gpui-component's `Dialog` draws one (gpui-component 0.9.1
-/// `src/dialog/dialog.rs:806-813`, the `DialogTitle`, and `:846-862`, the Ghost close button) and
-/// the gpui showcase titles its palette and About (`showcase-gpui/demo.rs:2758`, `:2800`): the
-/// title in `dialog.title` of the installed 0.8.0 theme — its size is the dialog role's
-/// `Heading` slot (§5), its colour read from the theme, egui's own heading's where it states
-/// none — and flush right a Ghost close button, the chosen icon theme's `WindowClose` at
-/// `icons.sizes.small`, or "Close" where the icon theme has none or the theme states no such
-/// size (§10.4's icon rule). Added through the dialog body's seam; returns whether the button
-/// was clicked.
-fn dialog_title(
-    reg: &mut Registry,
-    ui: &mut egui::Ui,
-    body: demo::Applied,
-    (set, icon_theme): &(IconSet, Option<String>),
-    title: &'static str,
-) -> bool {
-    let colour = demo::value(ui, |r| native_theme_egui::text_color_of(&r.dialog.title)).flatten();
-    let image = demo::small_icon_size(ui).and_then(|size| {
-        demo::role_image(ui, IconRole::WindowClose, *set, icon_theme.as_deref(), size)
-    });
-    let mut clicked = false;
-    ui.horizontal(|ui| {
-        body.add(reg, ui, "Label · dialog title", |ui| {
-            let text = egui::RichText::new(title).heading();
-            ui.label(match colour {
-                Some(colour) => text.color(colour),
-                None => text,
-            })
-        });
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            demo::ghost(ui);
-            let flat = demo::flat(ui);
-            let button = match image {
-                Some(image) => egui::Button::image(image),
-                None => egui::Button::new("Close"),
-            }
-            .frame_when_inactive(false);
-            let r = body.add(reg, ui, "Button · dialog close", |ui| ui.add(button));
-            reg.ghost_last();
-            reg.flat_last(&flat);
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Close"));
-            clicked = r.clicked();
-        });
-    });
-    clicked
 }
 
 /// What a palette row runs: an action, or a preset to install.
@@ -2034,25 +2030,24 @@ fn palette_groups(app: &App, ctx: &egui::Context) -> [(&'static str, Vec<Palette
     ]
 }
 
-/// The command palette (§10.4), as the gpui showcase's (`showcase-gpui/demo.rs:2741-2778`): a
-/// `Modal` in the dialog surface, its body in `Role::Dialog`, titled "Command Palette" with a
-/// close button, a focused field, then rows in `Role::List` grouped under small weak headers.
+/// The command palette (§10.4), as the gpui showcase's (`showcase-gpui/demo.rs:2741-2778`): the
+/// widgets crate's `Dialog`, called every pass, closed too, so that it leaves as the theme says,
+/// its body in `Role::Dialog`, titled "Command Palette", a focused field, then rows in
+/// `Role::List` grouped under small weak headers, which scroll under the field.
 /// Its keys are those of gpui-component 0.9.1's `Command` (`src/command/state.rs:65-68`): Up and
 /// Down move the highlighted row, Enter runs it, and Escape clears, then closes. They are the
 /// palette's while its field has the focus or nothing has; a row or the close button that has it
-/// keeps egui's own keys. They are matched as egui matches `Modifiers::NONE`, logically, extra
+/// keeps its own keys. They are matched as egui matches `Modifiers::NONE`, logically, extra
 /// Shift and Alt ignored (`egui/src/input_state/mod.rs:682-691`), so Shift+Up and Shift+Down move
 /// the highlight too, and select no text in the field, and Shift+Enter runs the highlighted row,
 /// where gpui-component binds the bare keys.
 pub(crate) fn command_palette(app: &mut App, ui: &mut egui::Ui) {
-    let Some(palette) = app.palette.clone() else {
-        return;
-    };
-    // The four dialog extents, `dialog.panel.min_size` and `max_size` of the installed 0.8.0
-    // theme, as the Overlays page's modal takes them; one the theme states not, egui's own, none.
-    let ([min_w, min_h], [max_w, max_h]) =
-        demo::value(ui, |r| (r.dialog.panel.min_size, r.dialog.panel.max_size))
-            .unwrap_or(([None; 2], [None; 2]));
+    let open = app.palette.is_some();
+    if let Some(palette) = &app.palette {
+        app.palette_shown = Some(palette.clone());
+    }
+    // while it leaves it shows what it showed last
+    let palette = app.palette_shown.clone().unwrap_or_default();
     // A hovered row's outline, the pen a rule states for `list.highlight(HOVER)`
     // (`demo::state_pen`).
     let hover_pen = demo::value(ui, |r| {
@@ -2062,137 +2057,140 @@ pub(crate) fn command_palette(app: &mut App, ui: &mut egui::Ui) {
         )
     })
     .flatten();
-    let groups = palette_groups(app, ui.ctx());
-    let chosen_icons = app.chosen_icons();
+    let groups = app
+        .palette_shown
+        .is_some()
+        .then(|| palette_groups(app, ui.ctx()));
     let mut query = palette.query.clone();
     let mut selected = palette.selected;
     let query_id = egui::Id::unique("command-palette").with("query");
     let mut chosen: Option<Action> = None;
     let mut chosen_theme: Option<ThemeChoice> = None;
-    let mut should_close = false;
-    let mut close_clicked = false;
+    let closed = std::cell::Cell::new(false);
     let App {
         registry, settings, ..
     } = app;
-    demo::surfaced(
+    let shown = demo::surfaced(
         registry,
         ui,
         Surface::Dialog,
         false,
         None,
-        "command palette backdrop",
+        "command palette dialog",
         |ui, chrome, registry| {
-            let inner = |stated: Option<f32>, horizontal| {
-                stated.and_then(|s| inner_extent(s, &chrome.frame, horizontal))
-            };
-            let (min_w, max_w) = (inner(min_w, true), inner(max_w, true));
-            let (min_h, max_h) = (inner(min_h, false), inner(max_h, false));
-            let out = egui::Modal::new(egui::Id::unique("command-palette"))
+            let out = Dialog::new(egui::Id::unique("command-palette"))
+                .title("Command Palette")
+                .open(open)
+                .on_close(|| closed.set(true))
+                .scroll_body(false)
                 .frame(chrome.frame)
-                .show(ui.ctx(), |ui| {
-                    let dialog = demo::styled(
-                        registry,
-                        ui,
-                        Role::Dialog,
-                        RoleVariant::Normal,
-                        "command palette",
-                    );
-                    if let Some(w) = min_w {
-                        ui.set_min_width(w);
-                    }
-                    if let Some(w) = max_w {
-                        ui.set_max_width(w);
-                    }
-                    if let Some(h) = min_h {
-                        ui.set_min_height(h);
-                    }
-                    if let Some(h) = max_h {
-                        ui.set_max_height(h);
-                    }
-                    close_clicked =
-                        dialog_title(registry, ui, dialog, &chosen_icons, "Command Palette");
-                    // Escape: clear the query first; only an empty query lets it close the modal
-                    // (§10.4). It is consumed before the field, so the cleared query is a changed
-                    // one below, and `should_close` sees it only when the query was already
-                    // empty, and still answers a click on the backdrop, which closes whatever the
-                    // query holds.
-                    if !query.is_empty()
-                        && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
-                    {
-                        query.clear();
-                    }
-                    // Up, Down and Enter, consumed before the field reads them: a single-line
-                    // `TextEdit` moves its cursor on Up and Down and gives up the focus on Enter.
-                    let palette_keys = ui.memory(|m| m.focused().is_none_or(|id| id == query_id));
-                    let (down, up, enter) = if palette_keys {
-                        ui.input_mut(|i| {
-                            (
-                                i.count_and_consume_key(
-                                    egui::Modifiers::NONE,
-                                    egui::Key::ArrowDown,
-                                ),
-                                i.count_and_consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
-                                i.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
+                .show(
+                    ui.ctx(),
+                    |ui| {
+                        let dialog = demo::styled(
+                            registry,
+                            ui,
+                            Role::Dialog,
+                            RoleVariant::Normal,
+                            "command palette",
+                        );
+                        // Escape: clear the query first; only an empty query lets it close the
+                        // dialog (§10.4). It is consumed before the field, so the cleared query is a
+                        // changed one below, and the dialog sees it only when the query was already
+                        // empty; a click beside the dialog closes it whatever the query holds.
+                        if open
+                            && !query.is_empty()
+                            && ui.input_mut(|i| {
+                                i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
+                            })
+                        {
+                            query.clear();
+                            // egui takes the focus from any widget on Escape
+                            ui.memory_mut(|m| m.request_focus(query_id));
+                        }
+                        // Up, Down and Enter, consumed before the field reads them: a single-line
+                        // `TextEdit` moves its cursor on Up and Down and gives up the focus on Enter.
+                        let palette_keys =
+                            open && ui.memory(|m| m.focused().is_none_or(|id| id == query_id));
+                        let (down, up, enter) = if palette_keys {
+                            ui.input_mut(|i| {
+                                (
+                                    i.count_and_consume_key(
+                                        egui::Modifiers::NONE,
+                                        egui::Key::ArrowDown,
+                                    ),
+                                    i.count_and_consume_key(
+                                        egui::Modifiers::NONE,
+                                        egui::Key::ArrowUp,
+                                    ),
+                                    i.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
+                                )
+                            })
+                        } else {
+                            (0, 0, false)
+                        };
+                        // as wide as the dialog, whose width the rows give where it is as wide as
+                        // its content
+                        let width = if ui.is_sizing_pass() {
+                            0.0
+                        } else {
+                            ui.available_width()
+                        };
+                        dialog.add(registry, ui, "palette query", |ui| {
+                            ui.add(
+                                egui::TextEdit::singleline(&mut query)
+                                    .id(query_id)
+                                    .hint_text("A page, a preset or a colour mode…")
+                                    .desired_width(width),
                             )
-                        })
-                    } else {
-                        (0, 0, false)
-                    };
-                    let field = dialog.add(registry, ui, "palette query", |ui| {
-                        ui.add(
-                            egui::TextEdit::singleline(&mut query)
-                                .id(query_id)
-                                .hint_text("A page, a preset or a colour mode…")
-                                .desired_width(ui.available_width()),
-                        )
-                    });
-                    registry.note_last(
-                        "padding",
-                        "outside the input scope: the button's padding, one value per axis \
+                        });
+                        registry.note_last(
+                            "padding",
+                            "outside the input scope: the button's padding, one value per axis \
                          (egui-0.37.0 src/theme/default_style.rs:155), button.body(NONE).padding \
                          under the pair rule, egui's own 8 × 2 (src/style.rs:1568) on a pair \
                          the theme states neither side of",
-                    );
-                    if !field.has_focus() && palette.query.is_empty() {
-                        field.request_focus();
-                    }
-                    let needle = query.to_lowercase();
-                    let groups: Vec<_> = groups
-                        .into_iter()
-                        .map(|(header, rows)| {
-                            let rows: Vec<_> = rows
-                                .into_iter()
-                                .filter(|(_, matched, _)| matched.to_lowercase().contains(&needle))
-                                .collect();
-                            (header, rows)
-                        })
-                        .filter(|(_, rows)| !rows.is_empty())
-                        .collect();
-                    let query_changed = query != palette.query;
-                    let count = groups.iter().map(|(_, rows)| rows.len()).sum();
-                    if let Some(highlight) =
-                        palette_highlight(selected, query_changed, down, up, count)
-                    {
-                        selected = highlight;
-                    } else if query_changed {
-                        selected = 0;
-                    }
-                    // The highlighted row is scrolled into view wherever it moved, as gpui's
-                    // `pending_scroll` is set by `select_by` and `reset_selection`.
-                    let reveal = query_changed || down > 0 || up > 0;
-                    let mut index = 0usize;
-                    demo::scoped_container(
-                        registry,
-                        ui,
-                        Role::List,
-                        RoleVariant::Normal,
-                        "palette rows",
-                        |ui, row, registry| {
-                            // The rows scroll within the dialog's height and span its width, as
-                            // gpui's `Command` list's do.
-                            egui::ScrollArea::vertical()
-                                .auto_shrink([false, true])
-                                .show(ui, |ui| {
+                        );
+                        let needle = query.to_lowercase();
+                        let groups: Vec<_> = groups
+                            .into_iter()
+                            .flatten()
+                            .map(|(header, rows)| {
+                                let rows: Vec<_> = rows
+                                    .into_iter()
+                                    .filter(|(_, matched, _)| {
+                                        matched.to_lowercase().contains(&needle)
+                                    })
+                                    .collect();
+                                (header, rows)
+                            })
+                            .filter(|(_, rows)| !rows.is_empty())
+                            .collect();
+                        let query_changed = query != palette.query;
+                        let count = groups.iter().map(|(_, rows)| rows.len()).sum();
+                        if let Some(highlight) =
+                            palette_highlight(selected, query_changed, down, up, count)
+                        {
+                            selected = highlight;
+                        } else if query_changed {
+                            selected = 0;
+                        }
+                        // The highlighted row is scrolled into view wherever it moved, as gpui's
+                        // `pending_scroll` is set by `select_by` and `reset_selection`.
+                        let reveal = query_changed || down > 0 || up > 0;
+                        let mut index = 0usize;
+                        demo::scoped_container(
+                            registry,
+                            ui,
+                            Role::List,
+                            RoleVariant::Normal,
+                            "palette rows",
+                            |ui, row, registry| {
+                                // The rows scroll within the dialog's height and span its width, as
+                                // gpui's `Command` list's do; the focus stays in the field.
+                                let area = egui::ScrollArea::vertical()
+                                    .auto_shrink([ui.is_sizing_pass(), true]);
+                                ui.native_scroll(area, false, |ui| {
                                     ui.with_layout(
                                         egui::Layout::top_down_justified(egui::Align::Min),
                                         |ui| {
@@ -2250,19 +2248,24 @@ pub(crate) fn command_palette(app: &mut App, ui: &mut egui::Ui) {
                                     .response
                                 })
                                 .inner
-                        },
-                    );
-                });
-            should_close = out.should_close();
-            Some(out.backdrop_response)
+                            },
+                        );
+                    },
+                    |_| {},
+                )?;
+            Some(out.response)
         },
     );
-    let close = chosen.is_some() || chosen_theme.is_some() || should_close || close_clicked;
-    app.palette = if close {
-        None
-    } else {
-        Some(PaletteState { query, selected })
-    };
+    if !open {
+        if shown.is_none() {
+            app.palette_shown = None;
+        }
+        return;
+    }
+    let state = PaletteState { query, selected };
+    let close = chosen.is_some() || chosen_theme.is_some() || closed.get();
+    app.palette = (!close).then(|| state.clone());
+    app.palette_shown = Some(state);
     if let Some(choice) = chosen_theme {
         settings.theme = choice;
         let ctx = ui.ctx().clone();
@@ -2320,7 +2323,7 @@ pub(crate) fn preferences(app: &mut App, ui: &mut egui::Ui) {
     // (`window.title(normal)`), each egui's own window title's where the theme states none.
     let r = app.atlas.resolved(ctx.theme());
     let mut title = egui::RichText::new("Preferences");
-    if let Some(font) = r.and_then(|r| native_theme_egui::window_title_bar_font(r).ok()) {
+    if let Ok(font) = app.atlas.window_title_bar_font(ctx.theme()) {
         title = title.font(font);
     }
     if let Some(colour) = r.and_then(|r| native_theme_egui::window_title_bar_text_color(r).ok()) {
@@ -2514,76 +2517,110 @@ const COMPATIBILITY_URL: &str = concat!(
     "/connectors/native-theme-egui/README.md#compatibility"
 );
 
-/// About: a `Modal` in the dialog surface with the crate's name and version, a
-/// `Hyperlink` to the README's Compatibility section, and its buttons in
-/// `dialog_button_order` (§4.7).
+/// About: the widgets crate's `Dialog`, called every pass, closed too, so that it leaves as the
+/// theme says, with the crate's name and version and a button that copies them, a `Hyperlink` to
+/// the README's Compatibility section, and Close, its default button.
 pub(crate) fn about(app: &mut App, ui: &mut egui::Ui) {
-    if !app.about_open {
-        return;
-    }
-    let ctx = ui.ctx().clone();
-    let r = app.atlas.shown(&ctx);
-    // The primary button is Close: at the trailing end on PrimaryRight, the leading on
-    // PrimaryLeft; where the theme states no `dialog.button_order`, egui having none of its own,
-    // in the order the Overlays page's modal writes its buttons where unstated, the primary
-    // first (`pages::overlays::modal_buttons`).
-    let labels = match r.and_then(|r| native_theme_egui::dialog_button_order(r).ok()) {
-        Some(DialogButtonOrder::PrimaryRight) => ["Copy version", "Close"],
-        Some(DialogButtonOrder::PrimaryLeft) | None => ["Close", "Copy version"],
-    };
-    let max_width = r.and_then(|r| r.dialog.panel.max_size[0]);
     let version = concat!(env!("CARGO_PKG_NAME"), " ", env!("CARGO_PKG_VERSION"));
-    let chosen_icons = app.chosen_icons();
-    let mut close = false;
+    let close = std::cell::Cell::new(false);
+    let App {
+        registry,
+        about_open,
+        ..
+    } = app;
     demo::surfaced(
-        &mut app.registry,
+        registry,
         ui,
         Surface::Dialog,
         false,
         None,
         "about",
-        |_, chrome, registry| {
-            let max_w = max_width.and_then(|w| inner_extent(w, &chrome.frame, true));
-            let response = egui::Modal::new(egui::Id::unique("about")).frame(chrome.frame).show(&ctx, |ui| {
-        let body = demo::styled(registry, ui, Role::Dialog, RoleVariant::Normal, "about body");
-        if let Some(w) = max_w {
-            ui.set_max_width(w);
-        }
-        // The gpui showcase's About (`showcase-gpui/demo.rs:2783-2856`): its title, the name
-        // and version, then the description in `dialog.body` — the dialog role's `Body`
-        // slot and text colour (§5) — ending in the link to the Compatibility table at this
-        // version's tag.
-        close |= dialog_title(registry, ui, body, &chosen_icons, "About");
-        body.add(registry, ui, "about version", |ui| ui.label(version));
-        // The link on a line of its own: a widget in a role scope of its own sits in a child
-        // `Ui` a wrapping row cannot carry on to its next line (`demo::Applied`).
-        body.add(registry, ui, "Label · about description", |ui| {
-            ui.label("The egui and egui_extras versions it requires, and those it was verified against, are in")
-        });
-        demo::scoped(registry, ui, Role::Link, RoleVariant::Normal, "compatibility link", |ui| {
-            ui.hyperlink_to(
-                concat!("the README's Compatibility table at v", env!("CARGO_PKG_VERSION")),
-                COMPATIBILITY_URL,
-            )
-        });
-        ui.horizontal(|ui| {
-            for label in labels {
-                if demo::scoped(registry, ui, Role::Button, RoleVariant::Normal, "about button", |ui| ui.button(label)).clicked() {
-                    if label == "Close" {
-                        close = true;
-                    } else {
-                        ui.ctx().copy_text(version.to_string());
-                    }
-                }
-            }
-        });
-    });
-            close |= response.should_close();
-            Some(response.response)
+        |ui, chrome, registry| {
+            // the body and the footer both record what they add
+            let registry = std::cell::RefCell::new(registry);
+            let button = |ui: &mut egui::Ui, label: &str, kind| {
+                demo::widget(
+                    &mut registry.borrow_mut(),
+                    ui,
+                    Role::Button,
+                    RoleVariant::Normal,
+                    "about button",
+                    |ui| ui.add(ThemedButton::new(label).kind(kind)),
+                )
+            };
+            let out = Dialog::new(egui::Id::unique("about"))
+                .title("About")
+                .open(*about_open)
+                .on_close(|| close.set(true))
+                .frame(chrome.frame)
+                .show(
+                    ui.ctx(),
+                    // The gpui showcase's About (`showcase-gpui/demo.rs:2783-2856`): its title,
+                    // the name and version, then the description in `dialog.body` — the dialog
+                    // role's `Body` slot and text colour (§5) — ending in the link to the
+                    // Compatibility table at this version's tag.
+                    |ui| {
+                        let body = demo::styled(
+                            &mut registry.borrow_mut(),
+                            ui,
+                            Role::Dialog,
+                            RoleVariant::Normal,
+                            "about body",
+                        );
+                        ui.horizontal(|ui| {
+                            body.add(&mut registry.borrow_mut(), ui, "about version", |ui| {
+                                ui.label(version)
+                            });
+                            if button(ui, "Copy version", ButtonKind::Push).clicked() {
+                                ui.ctx().copy_text(version.to_string());
+                            }
+                        });
+                        // The link on a line of its own: a widget in a role scope of its own sits
+                        // in a child `Ui` a wrapping row cannot carry on to its next line
+                        // (`demo::Applied`).
+                        let registry = &mut registry.borrow_mut();
+                        body.add(registry, ui, "Label · about description", |ui| {
+                            ui.label(
+                                "The egui and egui_extras versions it requires, and those it was \
+                                 verified against, are in",
+                            )
+                        });
+                        demo::scoped(
+                            registry,
+                            ui,
+                            Role::Link,
+                            RoleVariant::Normal,
+                            "compatibility link",
+                            |ui| {
+                                ui.hyperlink_to(
+                                    concat!(
+                                        "the README's Compatibility table at v",
+                                        env!("CARGO_PKG_VERSION")
+                                    ),
+                                    COMPATIBILITY_URL,
+                                )
+                            },
+                        );
+                    },
+                    |ui| {
+                        // at the end of the dialog's width, which a sizing pass finds out
+                        let layout = if ui.is_sizing_pass() {
+                            egui::Layout::left_to_right(egui::Align::TOP)
+                        } else {
+                            egui::Layout::right_to_left(egui::Align::TOP)
+                        };
+                        ui.with_layout(layout, |ui| {
+                            if button(ui, "Close", ButtonKind::Default).clicked() {
+                                close.set(true);
+                            }
+                        });
+                    },
+                )?;
+            Some(out.response)
         },
     );
-    if close {
-        app.about_open = false;
+    if close.get() {
+        *about_open = false;
     }
 }
 

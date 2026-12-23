@@ -17,10 +17,11 @@ pub(crate) use native_theme_egui::{
 };
 
 use native_theme_egui::Note;
-use native_theme_egui::egui::Color32;
+use native_theme_egui::egui::{Color32, Image};
+use native_theme_egui::native_theme::icons::{gray, lightened};
 use native_theme_egui::native_theme::{
-    CornerRadius, IconStated, IconStyle, PartStated, PartStyle, ResolvedTheme, TextStated,
-    TextStyle,
+    Color, CornerRadius, IconRenderingMode, IconStated, IconStyle, PartStated, PartStyle,
+    ResolvedTheme, TextStated, TextStyle,
 };
 
 /// [`fill_of`] `part` at `home`: the fill where the theme states it, `None` where it does not,
@@ -111,11 +112,80 @@ pub(crate) fn radius(part: &PartStyle, width: Option<f32>, height: Option<f32>) 
     }
 }
 
-/// An icon's colour, where stated.
+/// An icon's colour, where stated: its grey where the theme states
+/// [`IconRenderingMode::Grayscale`], at the stated opacity (kde-breeze's disabled icons are half
+/// their grey, kde-more.md K224).
 pub(crate) fn icon(i: &IconStyle) -> Option<Color32> {
+    icon_ink(i).map(|color| at_icon_opacity(color, i))
+}
+
+/// [`icon`] without its opacity: what an icon is loaded in that a widget shows as a picture, at
+/// the opacity ([`picture`]).
+pub(crate) fn icon_ink(i: &IconStyle) -> Option<Color32> {
+    i.stated.contains(IconStated::COLOR).then(|| {
+        to_color32(if is_grayscale(i) {
+            gray(i.color)
+        } else {
+            i.color
+        })
+    })
+}
+
+/// [`icon_ink`], else `would`, the colour an icon of one colour takes where the theme states
+/// none, through [`unstated_ink`].
+pub(crate) fn icon_ink_or(i: &IconStyle, would: Color32) -> Color32 {
+    icon_ink(i).unwrap_or_else(|| unstated_ink(i, would).unwrap_or(would))
+}
+
+/// Where the theme states no colour for an icon of one colour and draws it lightened
+/// ([`IconRenderingMode::Lightened`]), `native_theme::icons::lightened` of `would`, the colour
+/// the icon takes where the theme states none (the core's `Lightened`); `None` elsewhere.
+pub(crate) fn unstated_ink(i: &IconStyle, would: Color32) -> Option<Color32> {
+    let lit = !i.stated.contains(IconStated::COLOR)
+        && rendering_mode(i) == Some(IconRenderingMode::Lightened);
+    lit.then(|| {
+        let [r, g, b, a] = would.to_srgba_unmultiplied();
+        to_color32(lightened(Color::from_srgb8(r, g, b, a)))
+    })
+}
+
+/// Whether the theme draws the icon in the greys of its colours.
+fn is_grayscale(i: &IconStyle) -> bool {
+    i.stated.contains(IconStated::RENDERING_MODE)
+        && matches!(i.rendering_mode, IconRenderingMode::Grayscale)
+}
+
+/// `color` at the icon's opacity, where stated.
+pub(crate) fn at_icon_opacity(color: Color32, i: &IconStyle) -> Color32 {
+    if i.stated.contains(IconStated::OPACITY) && i.opacity.is_finite() {
+        color.gamma_multiply(i.opacity.clamp(0.0, 1.0))
+    } else {
+        color
+    }
+}
+
+/// A caller's `image` as the theme draws an icon of the style `i`: at its opacity, and where the
+/// theme draws it in greys, the `grey` picture where the caller gives one, where it draws it
+/// lightened, the `lit` one (egui's tint, which multiplies, makes neither).
+pub(crate) fn picture<'a>(
+    image: Image<'a>,
+    (grey, lit): (Option<Image<'a>>, Option<Image<'a>>),
+    i: &IconStyle,
+) -> Image<'a> {
+    let image = match rendering_mode(i) {
+        Some(IconRenderingMode::Grayscale) => grey.unwrap_or(image),
+        Some(IconRenderingMode::Lightened) => lit.unwrap_or(image),
+        _ => image,
+    };
+    let tint = image.image_options().tint;
+    image.tint(at_icon_opacity(tint, i))
+}
+
+/// The rendering mode of the icon, where stated.
+fn rendering_mode(i: &IconStyle) -> Option<IconRenderingMode> {
     i.stated
-        .contains(IconStated::COLOR)
-        .then(|| to_color32(i.color))
+        .contains(IconStated::RENDERING_MODE)
+        .then_some(i.rendering_mode)
 }
 
 /// The window's background, `colors.window.background`, where stated: the ground a disabled

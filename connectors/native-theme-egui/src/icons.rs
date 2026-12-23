@@ -5,6 +5,7 @@
 /// crate re-exports `egui`.
 pub use native_theme::icons::IconData;
 
+use std::any::Any;
 use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap};
 use std::hash::{DefaultHasher, Hasher};
@@ -13,7 +14,7 @@ use std::time::Duration;
 
 use crate::convert::Rgba;
 use native_theme::icons::IconSet;
-use native_theme::icons::{AnimatedIcon, IconProvider, IconRole, TransformAnimation};
+use native_theme::icons::{AnimatedIcon, IconColors, IconProvider, IconRole, TransformAnimation};
 
 use crate::ThemeAtlas;
 
@@ -44,7 +45,8 @@ enum KeyId {
 }
 
 /// The inputs an icon is looked up and coloured by: the role or name, the set, the icon
-/// theme, the size and the tint. They decide the bytes, whose hash alone makes the URI
+/// theme, the size, the tint and whether it is selected. With the colours of the installed
+/// theme they decide the bytes, whose hash alone makes the URI
 /// (spec §9.2), and the role or name gives [`to_image`] its alt text. Constructed through the builder below: private
 /// fields, because a
 /// `#[non_exhaustive]` struct with no constructor cannot be built outside its defining crate
@@ -56,6 +58,7 @@ pub struct IconKey {
     icon_theme: Option<String>,
     size: Option<u32>,
     tint: Option<egui::Color32>,
+    selected: bool,
 }
 
 impl IconKey {
@@ -68,6 +71,7 @@ impl IconKey {
             icon_theme: None,
             size: None,
             tint: None,
+            selected: false,
         }
     }
 
@@ -80,6 +84,7 @@ impl IconKey {
             icon_theme: None,
             size: None,
             tint: None,
+            selected: false,
         }
     }
 
@@ -129,12 +134,24 @@ impl IconKey {
     /// leaves black black. Unset, a bundled set's bytes are used as they are, which is right
     /// for a full-colour icon, and a freedesktop icon, an SF Symbol and a Segoe glyph take the
     /// atlas's text colour. A freedesktop icon whose own stylesheet sets its `color`, as
-    /// nearly every Breeze `currentColor` icon does, keeps it, tint or not, and a full-colour
-    /// one its palette; the tint colours bundled monochrome sets, the freedesktop icons that
-    /// set none and a system set's glyphs (spec §9.2).
+    /// nearly every Breeze `currentColor` icon does, takes no tint: [`custom_icon_to_image_source`]
+    /// loads it in the installed theme's colours where its icon theme follows the colour scheme
+    /// (`FollowsColorScheme` in its `index.theme`, as Breeze's), and it keeps its own
+    /// otherwise, as a full-colour one keeps its palette; the tint colours bundled monochrome
+    /// sets, the freedesktop icons that set none and a system set's glyphs (spec §9.2).
     #[must_use]
     pub fn tint(mut self, tint: egui::Color32) -> Self {
         self.tint = Some(tint);
+        self
+    }
+
+    /// Whether the icon stands on a selected row or item. [`custom_icon_to_image_source`] then
+    /// gives an icon that follows the colour scheme the colours KDE's icon loader swaps for a
+    /// selected one ([`IconColors::selected`]: its text in
+    /// `colors.selection.foreground`); every other icon is the same, selected or not.
+    #[must_use]
+    pub fn selected(mut self, selected: bool) -> Self {
+        self.selected = selected;
         self
     }
 
@@ -201,6 +218,23 @@ fn load_color(ctx: &egui::Context, key: &IconKey) -> Option<Rgba> {
     ThemeAtlas::from_ctx(ctx)?.text_color(ctx.theme())
 }
 
+/// The colours a freedesktop icon of a theme that follows the colour scheme is loaded in
+/// ([`IconColors::from_theme`]): the installed atlas's theme for `ctx.theme()`, whether the
+/// window is active or not, as KDE's icon loader takes the application's palette; a selected
+/// key's swapped ([`IconKey::selected`]). `None` for another set, or with no atlas.
+fn scheme_colors(ctx: &egui::Context, key: &IconKey) -> Option<IconColors> {
+    if key.set != IconSet::Freedesktop {
+        return None;
+    }
+    let atlas = ThemeAtlas::from_ctx(ctx)?;
+    let colors = IconColors::from_theme(atlas.resolved_for(ctx.theme())?);
+    Some(if key.selected {
+        colors.selected()
+    } else {
+        colors
+    })
+}
+
 /// The final bytes of an SVG the application loaded (spec §9.2): a freedesktop icon's
 /// `currentColor` filled in with [`load_color`]'s colour where the document sets no `color` of
 /// its own (`native_theme::icons::fill_current_color`); another set's coloured with the key's
@@ -240,27 +274,30 @@ struct LoadedIcon {
     icon_theme: Option<String>,
     size: Option<u32>,
     color: Option<Rgba>,
+    colors: Option<IconColors>,
+    filtered: Option<Filtered>,
     icon: Arc<IconData>,
 }
 
 /// The named icons [`custom_icon_to_image_source`] loaded, by the provider's name; stored
 /// under `loaded_key()`, dropped by `forget_icons`. It grows by one entry per distinct name,
-/// set, icon theme, size and colour until then, as the URI registry does: a colour that
-/// changes every frame adds an entry every frame.
+/// set, icon theme, size, colour, colours of the scheme and filter until then, as the URI registry
+/// does: a colour that changes every frame adds an entry every frame.
 #[derive(Clone, Default)]
 pub(crate) struct LoadedIcons {
     by_name: HashMap<String, Vec<LoadedIcon>>,
 }
 
 impl LoadedIcons {
-    /// The icon `name` loaded from `set` in this icon theme, at this size, in this colour.
+    /// The icon `name` loaded from `set` in this icon theme, at this size, in this colour and
+    /// these colours of the scheme, or in its greys or lightened.
     fn get(
         &self,
         name: &str,
         set: IconSet,
         icon_theme: Option<&str>,
         size: Option<u32>,
-        color: Option<Rgba>,
+        (color, colors, filtered): (Option<Rgba>, Option<IconColors>, Option<Filtered>),
     ) -> Option<Arc<IconData>> {
         self.by_name
             .get(name)?
@@ -270,6 +307,8 @@ impl LoadedIcons {
                     && kept.icon_theme.as_deref() == icon_theme
                     && kept.size == size
                     && kept.color == color
+                    && kept.colors == colors
+                    && kept.filtered == filtered
             })
             .map(|kept| Arc::clone(&kept.icon))
     }
@@ -306,6 +345,42 @@ impl IconProvider for SvgOnly<'_> {
 /// The `Context` data key of the loaded icons, `Id::unique("native-theme-egui/loaded-icons")`.
 pub(crate) fn loaded_key() -> egui::Id {
     egui::Id::unique("native-theme-egui/loaded-icons")
+}
+
+/// What [`keep`] holds, by its id; stored under `kept_key()`, dropped by `forget_icons`.
+#[derive(Clone, Default)]
+struct Kept {
+    by_id: HashMap<egui::Id, Arc<dyn Any + Send + Sync>>,
+}
+
+/// The `Context` data key of what [`keep`] holds, `Id::unique("native-theme-egui/kept")`.
+fn kept_key() -> egui::Id {
+    egui::Id::unique("native-theme-egui/kept")
+}
+
+/// Keep `value` in `ctx`'s data under `id` until [`forget_icons`], in the place of what `id`
+/// kept: for a widget that loads an icon itself and draws it in every pass, as
+/// `native-theme-egui-widgets`' spinner does. What it was loaded for belongs in `value`, under
+/// an id of its use: an id per theme, colour or size would keep one value for each there was.
+pub fn keep<T: Any + Send + Sync>(ctx: &egui::Context, id: egui::Id, value: Arc<T>) {
+    ctx.data_mut(|d| {
+        d.get_temp_mut_or_default::<Kept>(kept_key())
+            .by_id
+            .insert(id, value);
+    });
+}
+
+/// What [`keep`] holds under `id`; `None` where it holds nothing there, or something else than
+/// a `T`.
+#[must_use]
+pub fn kept<T: Any + Send + Sync>(ctx: &egui::Context, id: egui::Id) -> Option<Arc<T>> {
+    let found = ctx.data_mut(|d| {
+        d.get_temp_mut_or_default::<Kept>(kept_key())
+            .by_id
+            .get(&id)
+            .cloned()
+    })?;
+    found.downcast().ok()
 }
 
 /// The `Context` data key of the stored `TextureHandle` of a raster icon's URI.
@@ -358,7 +433,9 @@ pub fn to_color_image(icon: &IconData) -> Option<egui::ColorImage> {
 /// `ResolvedTheme` for `ctx.theme()` (`native_theme::icons::fill_current_color`; unchanged
 /// where no atlas is installed); full-colour icons and stylesheet-coloured icons are untouched.
 /// A freedesktop icon loaded directly is best loaded with `FreedesktopLoader::color` in the
-/// same colour so symbolic placeholders take it too; [`custom_icon_to_image_source`] loads a
+/// same colour so symbolic placeholders take it too, and with
+/// `FreedesktopLoader::scheme_colors` so Breeze's take the theme's
+/// ([`IconColors::from_theme`]); [`custom_icon_to_image_source`] loads a
 /// provider's icon that way. `IconData::Rgba` → `ImageSource::Texture`, uploaded once via
 /// `Context::load_texture` under the same URI and reused afterwards. `None` for an image with
 /// a side above `max_texture_side` — rejected, never resampled — and for
@@ -451,12 +528,16 @@ pub fn to_image(
 /// [`IconRole`]), loading from the key's icon set and theme at its requested
 /// size ([`custom_icon_to_image`] wraps it in an `egui::Image` with alt text).
 ///
-/// Loads via [`native_theme::icons::load_custom_icon_in`], trying
+/// Loads via [`native_theme::icons::load_custom_icon_with_scheme`], trying
 /// `provider.icon_name(set)` through the set's loader, then
 /// `provider.icon_svg(set)`, with no cross-set fallback. Freedesktop, SF
 /// Symbols, and Segoe glyphs use the key's tint, or `colors.window.foreground`
-/// from the installed atlas for `ctx.theme()` when untinted. Full-colour and
-/// stylesheet-coloured freedesktop icons keep their own colours. The provider's
+/// from the installed atlas for `ctx.theme()` when untinted. A freedesktop icon
+/// coloured by its own stylesheet (Breeze's `current-color-scheme`) is drawn in
+/// the installed theme's colours ([`IconColors::from_theme`], a selected key's
+/// swapped, [`IconKey::selected`]) where the icon theme it is looked up in follows
+/// the colour scheme (`FollowsColorScheme`), and keeps its own elsewhere, as a
+/// full-colour one does. The provider's
 /// own SVG for a system set, freedesktop included, is coloured the same way as a
 /// monochrome icon (`native_theme::icons::colorize_monochrome_svg`), on every
 /// platform, so give a system set a monochrome SVG. Returns `None`
@@ -471,7 +552,7 @@ pub fn to_image(
 /// becomes its alt text — the URI is the hash of the bytes alone (spec §9.2).
 ///
 /// **What a call costs.** The icon a provider's name loads is loaded once per name, set,
-/// icon theme, size and colour — for a freedesktop icon a lookup in the icon theme and a read
+/// icon theme, size, colour and colours of the theme — for a freedesktop icon a lookup in the icon theme and a read
 /// of its file from disk (native-theme's `freedesktop.rs` performance note), for an SF Symbol
 /// or a Segoe glyph a raster the OS draws — and kept in `ctx`'s data until [`forget_icons`],
 /// which the next install of another atlas and [`crate::ThemeAtlas::clear`] call; an icon
@@ -489,6 +570,17 @@ pub fn custom_icon_to_image_source(
     provider: &dyn IconProvider,
     key: &IconKey,
 ) -> Option<egui::ImageSource<'static>> {
+    custom_icon_source(ctx, provider, key, None)
+}
+
+/// [`custom_icon_to_image_source`], the icon in the greys of its colours or lightened where
+/// `filtered` asks for it.
+fn custom_icon_source(
+    ctx: &egui::Context,
+    provider: &dyn IconProvider,
+    key: &IconKey,
+    filtered: Option<Filtered>,
+) -> Option<egui::ImageSource<'static>> {
     let color = match key.set {
         IconSet::Freedesktop | IconSet::SfSymbols | IconSet::SegoeFluent => load_color(ctx, key),
         _ => key.tint_rgba(),
@@ -502,19 +594,30 @@ pub fn custom_icon_to_image_source(
         _ => None,
     };
     let icon_theme = key.icon_theme.as_deref().or(resolved_theme.as_deref());
+    let colors = scheme_colors(ctx, key);
     let load = |provider: &dyn IconProvider| {
-        native_theme::icons::load_custom_icon_in(
+        let icon = native_theme::icons::load_custom_icon_with_scheme(
             provider,
             key.set,
             icon_theme,
+            colors,
             color.map(Into::into),
             key.size,
-        )
+        )?;
+        match filtered {
+            Some(filtered) => in_filter(&icon, filtered),
+            None => Some(icon),
+        }
     };
     let named = provider.icon_name(key.set).and_then(|name| {
         let kept = ctx.data_mut(|d| {
-            d.get_temp_mut_or_default::<LoadedIcons>(loaded_key())
-                .get(name, key.set, icon_theme, key.size, color)
+            d.get_temp_mut_or_default::<LoadedIcons>(loaded_key()).get(
+                name,
+                key.set,
+                icon_theme,
+                key.size,
+                (color, colors, filtered),
+            )
         });
         kept.or_else(|| {
             let icon = Arc::new(load(&NameOnly(name))?);
@@ -523,6 +626,8 @@ pub fn custom_icon_to_image_source(
                 icon_theme: icon_theme.map(str::to_owned),
                 size: key.size,
                 color,
+                colors,
+                filtered,
                 icon: Arc::clone(&icon),
             };
             ctx.data_mut(|d| {
@@ -596,6 +701,101 @@ pub fn custom_icon_to_image(
     Some(egui::Image::new(source).alt_text(key.alt_text()))
 }
 
+/// [`custom_icon_to_image`] in the greys of the icon's colours (`native_theme::icons::gray_icon`),
+/// each pixel as opaque as it was: the picture of a disabled control where the theme draws its
+/// icon so (`IconRenderingMode::Grayscale`, as KDE does), for the widgets crate's
+/// `Item::icon_disabled` and `Button::image_disabled`, which add the opacity the theme states.
+/// Kept as that function keeps an icon.
+///
+/// An SVG that has no grey as an SVG (`gray_icon`'s errors) is rasterised at the key's size in
+/// this window's pixels and those are greyed, with this crate's `svg-rasterize` feature. `None`
+/// without it or without a size ([`IconKey::size`]), and where [`custom_icon_to_image`] gives
+/// `None`: never the icon in its colours.
+#[must_use]
+pub fn custom_icon_to_gray_image(
+    ctx: &egui::Context,
+    provider: &dyn IconProvider,
+    key: &IconKey,
+) -> Option<egui::Image<'static>> {
+    filtered_image(ctx, provider, key, Filter::Gray)
+}
+
+/// [`custom_icon_to_image`] with every colour of the icon lightened
+/// (`native_theme::icons::lightened_icon`), each pixel as opaque as it was: the picture of a
+/// hovered or pressed tool button where the theme draws its icon so
+/// (`IconRenderingMode::Lightened`, as KDE does on an auto-raised tool button, kde-more.md K268),
+/// for the widgets crate's `Button::image_lightened`, which adds the opacity the theme states.
+/// For an icon in its own colours: an icon of one colour takes the colour the theme states,
+/// which is lightened already. Kept as that function keeps an icon.
+///
+/// An SVG that has no lightened form as an SVG (`lightened_icon`'s errors) is rasterised at the
+/// key's size in this window's pixels and those are lightened, with this crate's `svg-rasterize`
+/// feature. `None` without it or without a size ([`IconKey::size`]), and where
+/// [`custom_icon_to_image`] gives `None`: never the icon in its own colours.
+#[must_use]
+pub fn custom_icon_to_lightened_image(
+    ctx: &egui::Context,
+    provider: &dyn IconProvider,
+    key: &IconKey,
+) -> Option<egui::Image<'static>> {
+    filtered_image(ctx, provider, key, Filter::Lightened)
+}
+
+/// [`custom_icon_to_image`] through `filter`, an SVG the filter has no SVG form for rasterised at
+/// the key's size in this window's pixels.
+fn filtered_image(
+    ctx: &egui::Context,
+    provider: &dyn IconProvider,
+    key: &IconKey,
+    filter: Filter,
+) -> Option<egui::Image<'static>> {
+    let ppp = f64::from(ctx.pixels_per_point());
+    // The float-to-int `as` cast saturates (§7.1).
+    let side = key
+        .size
+        .map(|points| (f64::from(points) * ppp).round() as u32);
+    let source = custom_icon_source(ctx, provider, key, Some(Filtered { filter, side }))?;
+    Some(egui::Image::new(source).alt_text(key.alt_text()))
+}
+
+/// What an icon's colours are made into.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Filter {
+    /// Their greys (`native_theme::icons::gray_icon`).
+    Gray,
+    /// Each lightened (`native_theme::icons::lightened_icon`).
+    Lightened,
+}
+
+/// An icon is wanted with its colours made into others.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Filtered {
+    filter: Filter,
+    /// The physical side an SVG that has no filtered form as an SVG is rasterised at.
+    side: Option<u32>,
+}
+
+/// `icon` through its filter; an SVG that has no filtered form as an SVG rasterised first, where
+/// this crate is built to and the side is told.
+fn in_filter(icon: &IconData, filtered: Filtered) -> Option<IconData> {
+    let apply = |icon: &IconData| match filtered.filter {
+        Filter::Gray => native_theme::icons::gray_icon(icon).ok(),
+        Filter::Lightened => native_theme::icons::lightened_icon(icon).ok(),
+    };
+    let made = apply(icon);
+    #[cfg(feature = "svg-rasterize")]
+    let made = made.or_else(|| {
+        let IconData::Svg(svg) = icon else {
+            return None;
+        };
+        let raster = native_theme::rasterize::rasterize_svg(svg, filtered.side?).ok()?;
+        apply(&raster)
+    });
+    #[cfg(not(feature = "svg-rasterize"))]
+    let Filtered { side: _, .. } = filtered;
+    made
+}
+
 /// Drop every icon this crate cached in `ctx`, leaving unrelated application images alone;
 /// [`crate::ThemeAtlas::install`] of an atlas other than the installed one calls it, and
 /// [`crate::ThemeAtlas::clear`]. Two stores, both required: the `bytes://` URIs
@@ -603,10 +803,11 @@ pub fn custom_icon_to_image(
 /// the loader caches (`:3771-3780`), and the stored `TextureHandle`s are removed from
 /// `ctx.data_mut()`, which is what frees their textures — `forget_image` never reaches a
 /// handle this crate stored. The icons [`custom_icon_to_image_source`] loaded go too, so its
-/// next call for each loads it again.
+/// next call for each loads it again, and so does what [`keep`] holds.
 pub fn forget_icons(ctx: &egui::Context) {
     let registry = ctx.data_mut(|d| {
         d.remove::<LoadedIcons>(loaded_key());
+        d.remove::<Kept>(kept_key());
         d.remove_temp::<IconRegistry>(handles_key())
     });
     let Some(registry) = registry else { return };
@@ -959,6 +1160,23 @@ mod tests {
         assert!(spin_angle(&ctx, &spin, false).unwrap().is_finite());
     }
 
+    /// What [`keep`] holds is one value an id, of the type asked for, until [`forget_icons`].
+    #[test]
+    fn kept_values_go_with_the_icons() {
+        let ctx = egui::Context::default();
+        let id = egui::Id::unique("a widget's");
+        assert!(kept::<u32>(&ctx, id).is_none());
+        let first = Arc::new(1_u32);
+        keep(&ctx, id, Arc::clone(&first));
+        assert!(Arc::ptr_eq(&kept::<u32>(&ctx, id).unwrap(), &first));
+        assert!(kept::<String>(&ctx, id).is_none(), "another type");
+        keep(&ctx, id, Arc::new(2_u32));
+        assert_eq!(Arc::strong_count(&first), 1, "replaced");
+        let second = Arc::downgrade(&kept::<u32>(&ctx, id).unwrap());
+        forget_icons(&ctx);
+        assert!(second.upgrade().is_none() && kept::<u32>(&ctx, id).is_none());
+    }
+
     /// T9's `forget_icons` clause: the icons' textures and SVG bytes go, the application's stay.
     #[test]
     fn forget_icons_frees_only_this_crates_textures() {
@@ -1094,10 +1312,235 @@ mod tests {
         }
     }
 
-    /// A freedesktop icon whose own stylesheet sets the `color` its `currentColor` takes
-    /// (Breeze's `current-color-scheme`) keeps that colour, and a full-colour one its palette,
-    /// tint or not; one whose `currentColor` nothing in it resolves takes the tint, else the
-    /// atlas's text colour. The theme is a fixture in a child process
+    /// An icon in Breeze's form, two classes of whose `current-color-scheme` sheet it is drawn
+    /// in: the text and the highlight.
+    #[cfg(all(target_os = "linux", feature = "system-icons"))]
+    const TWO_CLASSES: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><style id="current-color-scheme">.ColorScheme-Text { color:#232629; } .ColorScheme-Highlight { color:#3daee9; }</style><path class="ColorScheme-Text" style="fill:currentColor" d="M2 2h12v6H2z"/><path class="ColorScheme-Highlight" style="fill:currentColor" d="M2 8h12v6H2z"/></svg>"#;
+
+    /// Whether `svg` is `want` with more rules at the end of its sheet, as native-theme writes one
+    /// for each class the sheet has none of.
+    #[cfg(all(target_os = "linux", feature = "system-icons"))]
+    fn is_with_more_classes(svg: &str, want: &str) -> bool {
+        want.split_once("</style>").is_some_and(|(sheet, shapes)| {
+            svg.starts_with(sheet) && svg.ends_with(&format!("</style>{shapes}"))
+        })
+    }
+
+    /// A disabled control's picture is the icon in the greys of its colours, under a URI of its
+    /// own; one that has no grey as an SVG (a rule for `*`) is its greyed pixels at the
+    /// size it is drawn at, or nothing without the rasteriser, never in its colours.
+    #[test]
+    fn a_gray_image_is_the_icons_greys() -> Result<(), Box<dyn std::error::Error>> {
+        const RED: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#d42235" d="M0 0h16v16H0z"/></svg>"##;
+        const STYLED: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><style>* { opacity: 1 }</style><path fill="#d42235" d="M0 0h16v16H0z"/></svg>"##;
+        let ctx = egui::Context::default();
+        ctx.set_zoom_factor(1.5);
+        let mut out = ctx.run_ui(egui::RawInput::default(), |_| {});
+        out.textures_delta.clear();
+        let own = |svg| Provider {
+            name: None,
+            svg: Some(svg),
+        };
+        let key = IconKey::name("red", IconSet::Material).size(16.0);
+        let plain = custom_icon_to_image_source(&ctx, &own(RED), &key).ok_or("the icon")?;
+        let gray = custom_icon_to_gray_image(&ctx, &own(RED), &key).ok_or("its greys")?;
+        let (uri, bytes) = bytes_of(&gray.source(&ctx));
+        let want = native_theme::icons::gray_icon(&svg(RED))?;
+        assert_eq!(bytes, want.bytes());
+        assert_ne!(uri, bytes_of(&plain).0);
+
+        assert!(
+            native_theme::icons::gray_icon(&svg(STYLED)).is_err(),
+            "the premise"
+        );
+        let gray = custom_icon_to_gray_image(&ctx, &own(STYLED), &key);
+        #[cfg(feature = "svg-rasterize")]
+        {
+            let gray = gray.ok_or("its greyed pixels")?;
+            let egui::ImageSource::Texture(texture) = gray.source(&ctx) else {
+                return Err("not a raster".into());
+            };
+            assert_eq!(texture.size, egui::vec2(24.0, 24.0), "16 points at 1.5");
+            let grays = Filtered {
+                filter: Filter::Gray,
+                side: Some(24),
+            };
+            let raster = in_filter(&svg(STYLED), grays).ok_or("a raster")?;
+            let pixel = raster.bytes().get(..4).ok_or("a pixel")?;
+            assert_eq!(pixel, [98, 98, 98, 255], "the grey of #d42235");
+        }
+        #[cfg(not(feature = "svg-rasterize"))]
+        assert!(gray.is_none());
+        Ok(())
+    }
+
+    /// A hovered tool button's picture where the theme draws its icon lightened (K268) is the
+    /// icon with its colours lightened, under a URI of its own, neither the plain nor the grey
+    /// one; one that has no lightened form as an SVG (a rule for `*`) is its lightened pixels at
+    /// the size it is drawn at, each `icons::lightened` of the icon's colour, or nothing without
+    /// the rasteriser, never in its colours.
+    #[test]
+    fn a_lightened_image_is_the_icons_colours_lightened() -> Result<(), Box<dyn std::error::Error>>
+    {
+        const RED: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#d42235" d="M0 0h16v16H0z"/></svg>"##;
+        const STYLED: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><style>* { opacity: 1 }</style><path fill="#d42235" d="M0 0h16v16H0z"/></svg>"##;
+        let ctx = egui::Context::default();
+        ctx.set_zoom_factor(1.5);
+        let mut out = ctx.run_ui(egui::RawInput::default(), |_| {});
+        out.textures_delta.clear();
+        let own = |svg| Provider {
+            name: None,
+            svg: Some(svg),
+        };
+        let key = IconKey::name("red", IconSet::Material).size(16.0);
+        let plain = custom_icon_to_image_source(&ctx, &own(RED), &key).ok_or("the icon")?;
+        let gray = custom_icon_to_gray_image(&ctx, &own(RED), &key).ok_or("its greys")?;
+        let light =
+            custom_icon_to_lightened_image(&ctx, &own(RED), &key).ok_or("its lightened colours")?;
+        let (uri, bytes) = bytes_of(&light.source(&ctx));
+        let want = native_theme::icons::lightened_icon(&svg(RED))?;
+        assert_eq!(bytes, want.bytes());
+        assert_ne!(uri, bytes_of(&plain).0);
+        assert_ne!(uri, bytes_of(&gray.source(&ctx)).0);
+
+        assert!(
+            native_theme::icons::lightened_icon(&svg(STYLED)).is_err(),
+            "the premise"
+        );
+        let light = custom_icon_to_lightened_image(&ctx, &own(STYLED), &key);
+        #[cfg(feature = "svg-rasterize")]
+        {
+            let light = light.ok_or("its lightened pixels")?;
+            let egui::ImageSource::Texture(texture) = light.source(&ctx) else {
+                return Err("not a raster".into());
+            };
+            assert_eq!(texture.size, egui::vec2(24.0, 24.0), "16 points at 1.5");
+            let lit = Filtered {
+                filter: Filter::Lightened,
+                side: Some(24),
+            };
+            let raster = in_filter(&svg(STYLED), lit).ok_or("a raster")?;
+            let pixel = raster.bytes().get(..4).ok_or("a pixel")?;
+            let red = native_theme::Color::from_srgb8(0xd4, 0x22, 0x35, 0xff);
+            let want = native_theme::icons::lightened(red).to_srgb8();
+            assert_eq!(pixel, want, "#d42235 lightened");
+            assert_ne!(want, red.to_srgb8(), "the premise");
+        }
+        #[cfg(not(feature = "svg-rasterize"))]
+        assert!(light.is_none());
+        Ok(())
+    }
+
+    /// E17: an icon of a theme that follows the colour scheme (`FollowsColorScheme`, as Breeze)
+    /// is drawn in the colours of the theme egui draws, two URIs for the two schemes; a selected
+    /// one in the colours KDE's icon loader swaps for it. The same icon of a theme that does not
+    /// follow it keeps its own, and is one URI, selected or not. The themes are fixtures in a
+    /// child process ([`crate::icon_fixture`]).
+    #[cfg(all(target_os = "linux", feature = "system-icons"))]
+    #[test]
+    fn a_breeze_icon_takes_the_schemes_colours() -> Result<(), Box<dyn std::error::Error>> {
+        const NAME: &str = "icons::tests::a_breeze_icon_takes_the_schemes_colours";
+        if crate::icon_fixture::in_child() {
+            let ctx = egui::Context::default();
+            let hex = |c: native_theme::Color| {
+                let [r, g, b, _] = c.to_srgb8();
+                format!("#{r:02x}{g:02x}{b:02x}")
+            };
+            // Colours no theme and no icon file has, so that each case shows where its came from.
+            let breeze = native_theme::Theme::preset(native_theme::Preset::KdeBreeze);
+            let [mut light, light_inactive, mut dark, dark_inactive] =
+                crate::install_tests::schemes(&breeze);
+            for (r, red) in [(&mut light, 0x10), (&mut dark, 0x20)] {
+                let of = |blue| native_theme::Color::from_srgb8(red, 0x77, blue, 0xff);
+                r.colors.window.foreground = Some(of(1));
+                r.colors.selection.background = of(2);
+                r.colors.selection.foreground = of(3);
+            }
+            let atlas = crate::to_theme(&light, &light_inactive, &dark, &dark_inactive)?;
+            atlas.install(&ctx);
+            let loaded = |key: &IconKey| {
+                custom_icon_to_image_source(&ctx, &named("edit-copy"), key)
+                    .map(|source| bytes_of(&source))
+                    .ok_or("the fixture theme has the icon")
+            };
+            let mut uris = BTreeSet::new();
+            for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+                ctx.set_theme(scheme);
+                let colors = &atlas.resolved_for(scheme).ok_or("a theme")?.colors;
+                let text = colors.window.foreground.ok_or("the window's text")?;
+                let (highlight, over) = (colors.selection.background, colors.selection.foreground);
+                let key = IconKey::name("edit-copy", IconSet::Freedesktop);
+                for (selected, text, highlight) in [(false, text, highlight), (true, over, over)] {
+                    let (uri, bytes) = loaded(&key.clone().selected(selected))?;
+                    let want = TWO_CLASSES
+                        .replace("#232629", &hex(text))
+                        .replace("#3daee9", &hex(highlight));
+                    let svg_text = String::from_utf8(bytes)?;
+                    assert!(
+                        is_with_more_classes(&svg_text, &want),
+                        "{scheme:?} {selected}: {svg_text}"
+                    );
+                    uris.insert(uri);
+                    let plain = key.clone().icon_theme("plain").selected(selected);
+                    let (uri, bytes) = loaded(&plain)?;
+                    assert_eq!(String::from_utf8(bytes)?, TWO_CLASSES);
+                    assert_eq!(uri, super::uri(&svg(TWO_CLASSES.as_bytes())));
+                }
+            }
+            assert_eq!(
+                uris.len(),
+                4,
+                "each scheme its own, the selected another: {uris:?}"
+            );
+            return Ok(());
+        }
+        crate::icon_fixture::run(NAME, Child::kde("schemed"), |icons| {
+            for name in ["schemed", "plain"] {
+                let files = [("edit-copy", TWO_CLASSES)];
+                crate::icon_fixture::write_scalable_theme(icons, name, &files)?;
+            }
+            crate::icon_fixture::follow_color_scheme(icons, "schemed")
+        })?;
+        Ok(())
+    }
+
+    /// E17: an icon without a `current-color-scheme` sheet has the bytes and the URI it had
+    /// before the colours were asked for: its `currentColor` in the atlas's text colour, selected
+    /// or not, also in a theme that follows the colour scheme.
+    #[cfg(all(target_os = "linux", feature = "system-icons"))]
+    #[test]
+    fn an_icon_without_the_sheet_keeps_its_uri() -> Result<(), Box<dyn std::error::Error>> {
+        const NAME: &str = "icons::tests::an_icon_without_the_sheet_keeps_its_uri";
+        const BARE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="currentColor" d="M2 2h12v12H2z"/></svg>"#;
+        if crate::icon_fixture::in_child() {
+            let ctx = egui::Context::default();
+            let atlas = crate::install_tests::preset_atlas(native_theme::Preset::KdeBreeze)?;
+            atlas.install(&ctx);
+            for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+                ctx.set_theme(scheme);
+                let text = atlas.text_color(scheme).ok_or("the text colour")?;
+                let want = BARE.replace("currentColor", &hex_rgb(text));
+                let want = uri(&IconData::Svg(Cow::Owned(want.into_bytes())));
+                let key = IconKey::name("bare", IconSet::Freedesktop);
+                for key in [key.clone(), key.selected(true)] {
+                    let source = custom_icon_to_image_source(&ctx, &named("bare"), &key)
+                        .ok_or("the fixture theme has the icon")?;
+                    assert_eq!(bytes_of(&source).0, want, "{key:?}");
+                }
+            }
+            return Ok(());
+        }
+        crate::icon_fixture::run(NAME, Child::kde("schemed"), |icons| {
+            crate::icon_fixture::write_scalable_theme(icons, "schemed", &[("bare", BARE)])?;
+            crate::icon_fixture::follow_color_scheme(icons, "schemed")
+        })?;
+        Ok(())
+    }
+
+    /// In an icon theme that follows the colour scheme, an icon with Breeze's
+    /// `current-color-scheme` sheet takes the theme's colours, not the tint, and a full-colour
+    /// one keeps its palette; one whose `currentColor` nothing in it resolves takes the tint,
+    /// else the atlas's text colour. The theme is a fixture in a child process
     /// ([`crate::icon_fixture`]).
     #[cfg(all(target_os = "linux", feature = "system-icons"))]
     #[test]
@@ -1126,10 +1569,16 @@ mod tests {
                     .map(|source| String::from_utf8_lossy(&bytes_of(&source).1).into_owned())
                     .ok_or_else(|| format!("the fixture theme has no {icon}"))
             };
-            for (icon, svg) in [("styled", STYLED), ("full-colour", FULL_COLOUR)] {
-                let key = IconKey::name(icon, IconSet::Freedesktop);
-                assert_eq!(loaded(icon, &key)?, svg);
-                assert_eq!(loaded(icon, &key.tint(tint))?, svg);
+            let styled = STYLED.replace("#232629", &text);
+            assert_ne!(styled, STYLED, "the premise");
+            let key = IconKey::name("styled", IconSet::Freedesktop);
+            for key in [key.clone(), key.tint(tint)] {
+                let drawn = loaded("styled", &key)?;
+                assert!(is_with_more_classes(&drawn, &styled), "{drawn}");
+            }
+            let key = IconKey::name("full-colour", IconSet::Freedesktop);
+            for key in [key.clone(), key.tint(tint)] {
+                assert_eq!(loaded("full-colour", &key)?, FULL_COLOUR);
             }
             let key = IconKey::name("bare", IconSet::Freedesktop);
             assert_eq!(loaded("bare", &key)?, BARE.replace("currentColor", &text));
@@ -1148,7 +1597,8 @@ mod tests {
                     ("full-colour", FULL_COLOUR),
                     ("bare", BARE),
                 ],
-            )
+            )?;
+            crate::icon_fixture::follow_color_scheme(icons, "colours")
         })?;
         Ok(())
     }

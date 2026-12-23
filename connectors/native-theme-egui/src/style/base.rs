@@ -4,6 +4,7 @@
 //! The five `WidgetVisuals` entries are `states::write_states`'s.
 
 use egui::TextStyle;
+use native_theme::FontHinting;
 
 use super::line::LineAlign;
 use super::states::{
@@ -14,7 +15,7 @@ use super::{push_note, saturates_i8};
 use crate::Note;
 use crate::convert::{
     Rgba, button_padding_outside, clamp_length, finite_or, i8_from_f32_saturating,
-    padding_with_line, to_color32, to_corner_radius, to_margin, u8_from_f32_saturating,
+    padding_with_lines, to_color32, to_corner_radius, to_margin, u8_from_f32_saturating,
     unit_interval,
 };
 
@@ -101,16 +102,28 @@ pub(crate) fn button_padding_of(
     own: egui::Vec2,
     notes: &mut Vec<Note>,
 ) -> egui::Vec2 {
+    let widths = match line_width {
+        Some(width) => [width; 4],
+        None => [0.0; 4],
+    };
+    button_padding_of_lines(paths, sides, widths, own, notes)
+}
+
+/// [`button_padding_of`] with a line of its own width on each side, `line_widths` top, right,
+/// bottom, left, as `convert::padding_with_lines` adds them.
+pub(crate) fn button_padding_of_lines(
+    paths: [&'static str; 4],
+    sides: [Option<f32>; 4],
+    line_widths: [f32; 4],
+    own: egui::Vec2,
+    notes: &mut Vec<Note>,
+) -> egui::Vec2 {
     for (side, path) in sides.into_iter().zip(paths) {
         if side.is_some_and(|v| !v.is_finite()) {
             push_note(notes, Note::ValueSanitised { path });
         }
     }
-    let outside = match line_width {
-        Some(width) => padding_with_line(sides, width),
-        None => padding_with_line(sides, 0.0),
-    };
-    button_padding_outside(own, outside)
+    button_padding_outside(own, padding_with_lines(sides, line_widths))
 }
 
 /// §6.15: the theme's line box less epaint's row, floored at egui's `0.0`
@@ -127,6 +140,7 @@ pub(crate) fn line_spacing(line_height: f32, size: f32, row_height: Option<f32>)
 pub(crate) type Read<T> = Option<(T, &'static str)>;
 
 /// Four sides, top, right, bottom, left, each `None` where unstated, with their places.
+#[derive(Clone, Copy)]
 pub(crate) struct Sides {
     pub values: [Option<f32>; 4],
     pub paths: [&'static str; 4],
@@ -166,10 +180,23 @@ pub(crate) struct BaseSource {
     pub disabled_opacity: Read<f32>,
     pub menu_fill: Option<Rgba>,
     pub overlay_scrollbar: bool,
+    /// Whether a view scrolls past the ends of its content and springs back.
+    pub overscroll: Option<bool>,
+    /// Whether the content fades out at the edges it goes on beyond.
+    pub scroll_edge_fade: Option<bool>,
     pub track: Option<Rgba>,
     pub input_fill: Option<Rgba>,
     pub alternate_row: Option<Rgba>,
     pub caret: Option<Rgba>,
+    pub caret_width: Read<f32>,
+    /// The font hinting (the 0.8.3 spec, E15): `None` turns egui's off, the others leave it on
+    /// (`fonts::face_data` has `Slight`'s part).
+    pub hinting: Option<FontHinting>,
+    /// The line under composed text ([`compose_lines`]), and the colour and size of the field's
+    /// text it takes.
+    pub composition: Option<CompositionLine>,
+    pub input_text: Option<Rgba>,
+    pub input_size: Read<f32>,
     pub blink_on_ms: Option<u32>,
     pub blink_off_ms: Option<u32>,
     pub window_radius: Read<f32>,
@@ -185,11 +212,18 @@ pub(crate) struct BaseSource {
     pub widget_gap: Option<f32>,
     /// The tooltip's delay, in egui's seconds.
     pub tooltip_delay: Option<f32>,
+    /// The window after a tooltip in which the next shows without the delay, in egui's seconds.
+    pub tooltip_grace: Option<f32>,
+    /// How long egui's own fades last, in egui's seconds.
+    pub animation_time: Option<f32>,
     pub button: ButtonStates,
     /// The scroll bar's thumb at rest, hovered and pressed.
     pub thumb: [Read<Rgba>; 3],
     pub title_bar_fill: Option<Rgba>,
     pub line_height: Read<f32>,
+    /// The body's own line box, in logical pixels, where the theme states one: in place of
+    /// `line_height` times the body's size (the 0.8.3 spec's S §3.1, the text line).
+    pub body_line: Read<f32>,
     pub groove_width: Read<f32>,
     pub thumb_width: Read<f32>,
     pub window_shadow: bool,
@@ -198,6 +232,13 @@ pub(crate) struct BaseSource {
     /// states none, and egui's geometry stays.
     pub window_drop: Option<DropShadow>,
     pub popup_drop: Option<DropShadow>,
+}
+
+/// The line `typography.composition_underline` states under composed text.
+pub(crate) struct CompositionLine {
+    pub kind: native_theme::DecorationKind,
+    pub color: Option<Rgba>,
+    pub thickness: Option<f32>,
 }
 
 /// The one outset shadow egui draws (`epaint-0.37.0/src/shadow.rs`, `Shadow`: an offset, a blur
@@ -214,8 +255,11 @@ pub(crate) struct DropShadow {
 }
 
 impl DropShadow {
-    /// egui's `Shadow` of it: each length rounded into its field, a non-finite one `own`'s and
-    /// one the field cannot hold saturated, each reported at the home (§7.2).
+    /// egui's `Shadow` of it, the carrier of the part's layers (the 0.8.3 spec, E10): each
+    /// length rounded into its field, one the field cannot hold saturated, a non-finite one
+    /// `own`'s and reported at the home (§7.2). Nothing is reported for what the field cannot
+    /// hold: the install plugin draws the part's whole list in the carrier's place
+    /// (`shadow::carrier`).
     pub(crate) fn shadow(&self, own: egui::Shadow, notes: &mut Vec<Note>) -> egui::Shadow {
         let path = self.home;
         let mut finite = |v: f32| {
@@ -226,25 +270,10 @@ impl DropShadow {
         };
         let [x, y] = self.offset;
         let (x, y, blur, spread) = (finite(x), finite(y), finite(self.blur), finite(self.spread));
-        let mut saturated = false;
-        let mut offset = |v: Option<f32>, own: i8| {
-            v.map_or(own, |v| {
-                saturated |= saturates_i8(v);
-                i8_from_f32_saturating(v)
-            })
-        };
+        let offset = |v: Option<f32>, own: i8| v.map_or(own, i8_from_f32_saturating);
         let offset = [offset(x, own.offset[0]), offset(y, own.offset[1])];
-        let mut length = |v: Option<f32>, own: u8| {
-            v.map_or(own, |v| {
-                let got = u8_from_f32_saturating(v);
-                saturated |= (f32::from(got) - v).abs() > 0.5;
-                got
-            })
-        };
+        let length = |v: Option<f32>, own: u8| v.map_or(own, u8_from_f32_saturating);
         let (blur, spread) = (length(blur, own.blur), length(spread, own.spread));
-        if saturated {
-            push_note(notes, Note::ValueSaturated { path });
-        }
         egui::Shadow {
             offset,
             blur,
@@ -258,6 +287,90 @@ impl DropShadow {
 fn set_length(sink: &mut f32, read: Read<f32>, own: f32, notes: &mut Vec<Note>) {
     if let Some((v, path)) = read {
         *sink = length(path, v, own, notes);
+    }
+}
+
+/// The five slots of `s`, each in the family the atlas named for the text whose size it holds
+/// (the 0.8.3 spec, E2); a slot whose size the theme leaves unstated, or whose text keeps its
+/// chain, keeps its family.
+pub(crate) fn name_slots(
+    s: &mut egui::Style,
+    src: &BaseSource,
+    families: Option<&crate::fonts::FontFamilies>,
+) {
+    let slots = [
+        TextStyle::Small,
+        TextStyle::Body,
+        TextStyle::Monospace,
+        TextStyle::Button,
+        TextStyle::Heading,
+    ];
+    for (slot, read) in slots.into_iter().zip(src.sizes) {
+        if let (Some(font), Some((_, path))) = (s.text_styles.get_mut(&slot), read) {
+            font.family = crate::fonts::FontFamilies::of(families, path, &font.family);
+        }
+    }
+}
+
+/// The two lines egui draws under text an input method is composing, where the theme states
+/// its line (the 0.8.3 spec, E15; K92 to K94): both the decoration's colour, else the field's
+/// text colour, and its thickness, else that of the underline of the face the field's text is
+/// drawn in, at the text's size; egui's own where neither is known. `None` draws no line; a kind
+/// egui has no line for keeps egui's two and is reported.
+pub(crate) fn compose_lines(
+    s: &mut egui::Style,
+    src: &BaseSource,
+    (defs, families): (
+        Option<&egui::FontDefinitions>,
+        Option<&crate::fonts::FontFamilies>,
+    ),
+    notes: &mut Vec<Note>,
+) {
+    use native_theme::DecorationKind;
+    let Some(line) = &src.composition else {
+        return;
+    };
+    let body = s.text_styles.get(&TextStyle::Body).cloned();
+    let ime = &mut s.visuals.ime_composition;
+    let strokes = [
+        &mut ime.active_underline_stroke,
+        &mut ime.inactive_underline_stroke,
+    ];
+    match line.kind {
+        DecorationKind::None => {
+            for stroke in strokes {
+                *stroke = egui::Stroke::NONE;
+            }
+        }
+        DecorationKind::Underline => {
+            // the font `Role::Input`'s cell gives the field's text (`roles::role_cell_from`)
+            let font = body.map(|body| match src.input_size {
+                Some((size, path)) => egui::FontId::new(
+                    sanitised_size(path, size, body.size, &mut Vec::new()),
+                    crate::fonts::FontFamilies::of(families, path, &body.family),
+                ),
+                None => body,
+            });
+            let face = defs.zip(font).and_then(|(defs, font)| {
+                crate::fonts::FontFamilies::underline_thickness(families, defs, &font)
+            });
+            let path = "typography.composition_underline.thickness";
+            for stroke in strokes {
+                if let Some(color) = line.color.or(src.input_text) {
+                    stroke.color = to_color32(color);
+                }
+                stroke.width = match line.thickness {
+                    Some(stated) => length(path, stated, stroke.width, notes),
+                    None => face.unwrap_or(stroke.width),
+                };
+            }
+        }
+        _ => push_note(
+            notes,
+            Note::Unmapped {
+                path: "typography.composition_underline.kind",
+            },
+        ),
     }
 }
 
@@ -337,12 +450,15 @@ pub(crate) fn base_style_from(
     }
     color(&mut v.window_fill, src.menu_fill); // base owner of window_fill (§5.9)
     // egui paints the scroll-bar groove from `extreme_bg_color`, at the three
-    // `*_background_opacity` when floating and at 1 when solid
-    // (`egui/src/containers/scroll_area.rs:1485-1511`). An overlay bar whose stated track is fully
-    // transparent has no groove: its opacities are written 0 below, and the slot serves its other
-    // readers, `Frame::canvas` (`egui/src/containers/frame.rs:231`) and a role-less `ProgressBar`
-    // (`egui/src/widgets/progress_bar.rs:140`), with egui's own meaning of it, "e.g. TextEdit
-    // background" (`egui/src/style.rs:1513`). A solid bar keeps its stated track there.
+    // `*_background_opacity` when floating and at 1 when solid (egui 0.38.0 `style/scroll.rs`
+    // `ScrollStyle`: `dormant_background_opacity`, `active_background_opacity`,
+    // `interact_background_opacity`; `containers/scroll_area.rs`, the bar's `background_opacity`
+    // block). An overlay bar whose stated track is fully transparent has no groove: its opacities
+    // are written 0 below, and the slot serves its other readers, `Frame::canvas`
+    // (`containers/frame.rs`) and a role-less `ProgressBar` (`widgets/progress_bar.rs`,
+    // `ProgressBar::ui`), with egui's own meaning of it, "e.g. TextEdit background"
+    // (`style/visuals.rs`, `Visuals::light` and `Visuals::dark`). A solid bar keeps its stated
+    // track there.
     let no_groove = src.overlay_scrollbar && src.track.is_some_and(|c| c.a == 0);
     color(
         &mut v.extreme_bg_color,
@@ -352,7 +468,26 @@ pub(crate) fn base_style_from(
     if let Some(c) = src.input_fill {
         v.text_edit_bg_color = Some(to_color32(c));
     }
-    color(&mut v.text_cursor.stroke.color, src.caret); // width stays egui's (§5.4)
+    color(&mut v.text_cursor.stroke.color, src.caret);
+    // a caret of no width would not be seen: a width not above 0 is none
+    if let Some((width, path)) = src.caret_width {
+        let cursor = &mut v.text_cursor.stroke;
+        cursor.width = sanitised_size(path, width, cursor.width, notes);
+    }
+    // one `Context` has one setting for every face (`egui-0.38.0/src/context.rs`, `text_options`)
+    if src.hinting == Some(FontHinting::None) {
+        v.text_options.font_hinting = false;
+    }
+    // code is the monospace text alone, on the ground and in the text's colour: no theme states
+    // a fill, a line, a corner or a margin for it, and Breeze's rich text draws none
+    // (kde-more.md K192), where egui's own `CodeVisuals` boxes it
+    v.code = egui::style::CodeVisuals {
+        bg_color: egui::Color32::TRANSPARENT,
+        stroke: egui::Stroke::NONE,
+        text_color: None,
+        corner_radius: egui::CornerRadius::ZERO,
+        margin: egui::Margin::ZERO,
+    };
     // the caret's blink, the theme's milliseconds as egui's seconds; a theme that states no blink
     // keeps egui's own whole, and egui has no time-out, so `caret.blink_timeout_ms` has no sink
     // (the caret blink's rationale, B5)
@@ -414,6 +549,13 @@ pub(crate) fn base_style_from(
         notes,
     );
     sp.scroll.foreground_color = false; // the handle reads `bg_fill` (§5.5)
+    if let Some(overscroll) = src.overscroll {
+        sp.scroll.kinetic.rubber_band = overscroll;
+    }
+    // a theme that fades its edges states no strength: egui's own stays
+    if src.scroll_edge_fade == Some(false) {
+        sp.scroll.fade.strength = 0.0;
+    }
     if no_groove {
         sp.scroll.dormant_background_opacity = 0.0;
         sp.scroll.active_background_opacity = 0.0;
@@ -442,6 +584,15 @@ pub(crate) fn base_style_from(
     // a theme that states no delay keeps egui's own
     if let Some(delay) = src.tooltip_delay {
         s.interaction.tooltip_delay = delay;
+    }
+    // the 0.8.3 spec's E3: egui's window, counted from the last pass a tooltip showed, then
+    // holds the theme's, counted from the moment one was first shown (`native_tooltip`)
+    if let Some(grace) = src.tooltip_grace {
+        s.interaction.tooltip_grace_time = grace;
+    }
+    // the 0.8.3 spec's E16; under less motion than full `finish` writes 0 over it
+    if let Some(time) = src.animation_time {
+        s.animation_time = time;
     }
 
     let b = &src.button;
@@ -544,8 +695,14 @@ pub(crate) fn base_style_from(
     w.hovered.fg_stroke.width = hovered;
     w.open.fg_stroke.width = width;
 
-    // §6.15: the line spacing, from the Body size the atlas writes and the row `Builder::build` measured
-    if let Some((line_height, path)) = src.line_height {
+    // §6.15: the line spacing, from the Body size the atlas writes and the row `Builder::build`
+    // measured; where the body states its line box, that box as it is (0.8.3, S §3.1)
+    if let Some((line, path)) = src.body_line {
+        if !line.is_finite() {
+            push_note(notes, Note::ValueSanitised { path });
+        }
+        s.spacing.extra_text_line_spacing = line_spacing(line, 1.0, row_height);
+    } else if let Some((line_height, path)) = src.line_height {
         if !line_height.is_finite() {
             push_note(notes, Note::ValueSanitised { path });
         }
@@ -586,6 +743,7 @@ mod tests {
     use super::*;
     use crate::Note;
     use crate::convert::{clamp_length, to_corner_radius, to_margin, unit_interval};
+    use crate::known_notes::unknown;
     use crate::mapping::build::base_source;
     use crate::{fill_of, padding_of, radius_of, stroke_width_of, to_color32};
 
@@ -658,7 +816,7 @@ mod tests {
             let own = scheme.default_style();
             let (s, notes) = build(scheme, &r, None);
             assert!(
-                notes.is_empty(),
+                unknown(preset, &notes).is_empty(),
                 "{preset:?}: a bundled preset needs no sanitising: {notes:?}"
             );
 
@@ -709,10 +867,13 @@ mod tests {
                     .map(to_color32)
                     .or(own.visuals.weak_text_color)
             );
-            assert_eq!(v.window_shadow.color, to_color32(c.shadow));
-            assert_eq!(v.popup_shadow.color, to_color32(c.shadow));
-            let stated_drop = source(&r).window_drop.is_some();
+            let src = source(&r);
+            if src.popup_drop.is_none() {
+                assert_eq!(v.popup_shadow.color, to_color32(c.shadow));
+            }
+            let stated_drop = src.window_drop.is_some();
             if !stated_drop {
+                assert_eq!(v.window_shadow.color, to_color32(c.shadow));
                 assert_eq!(
                     (
                         v.window_shadow.offset,
@@ -778,7 +939,9 @@ mod tests {
             assert_eq!(v.text_cursor.stroke.color, to_color32(c.caret));
             assert_eq!(
                 v.text_cursor.stroke.width,
-                own.visuals.text_cursor.stroke.width
+                r.caret
+                    .width
+                    .unwrap_or(own.visuals.text_cursor.stroke.width)
             );
             let oc = &own.visuals.text_cursor;
             let blink = match (r.caret.blink_on_ms, r.caret.blink_off_ms) {
@@ -877,10 +1040,21 @@ mod tests {
                 "no row height: egui's 0.0 (§6.15)"
             );
 
+            assert_eq!(
+                v.code,
+                egui::style::CodeVisuals {
+                    bg_color: egui::Color32::TRANSPARENT,
+                    stroke: egui::Stroke::NONE,
+                    text_color: None,
+                    corner_radius: egui::CornerRadius::ZERO,
+                    margin: egui::Margin::ZERO,
+                },
+                "{preset:?}: code is its text alone, no box (kde-more.md K192)"
+            );
+
             // untouched: egui's own (§3.4)
             assert_eq!(v.dark_mode, own.visuals.dark_mode);
             assert_eq!(v.text_options, own.visuals.text_options);
-            assert_eq!(v.code, own.visuals.code);
             assert_eq!(v.grid, own.visuals.grid);
             assert_eq!(v.table, own.visuals.table);
             assert_eq!(s.hover_highlight, own.hover_highlight);
@@ -898,14 +1072,28 @@ mod tests {
                 "{preset:?}: timings.tooltip_show_ms in seconds, else egui's own"
             );
             assert_eq!(
+                s.interaction.tooltip_grace_time,
+                r.timings
+                    .tooltip_reshow_ms
+                    .map_or(own.interaction.tooltip_grace_time, |ms| ms as f32 / 1000.0),
+                "{preset:?}: timings.tooltip_reshow_ms in seconds, else egui's own"
+            );
+            assert_eq!(
                 egui::style::Interaction {
                     tooltip_delay: own.interaction.tooltip_delay,
+                    tooltip_grace_time: own.interaction.tooltip_grace_time,
                     ..s.interaction.clone()
                 },
                 own.interaction,
                 "every other Interaction field is egui's own"
             );
-            assert_eq!(s.animation_time, own.animation_time);
+            assert_eq!(
+                s.animation_time,
+                r.motion_tokens
+                    .fast
+                    .map_or(own.animation_time, |t| t.duration_ms as f32 / 1000.0),
+                "{preset:?}: motion_tokens.fast in seconds, else egui's own"
+            );
             assert_eq!(s.override_font_id, None);
             assert_eq!(v.override_text_color, None);
         }
@@ -913,10 +1101,11 @@ mod tests {
     }
 
     /// egui paints the scroll-bar groove from `extreme_bg_color`, at the three
-    /// `*_background_opacity` when floating and at 1 when solid
-    /// (`egui/src/containers/scroll_area.rs:1485-1511`). An overlay bar whose stated track is
-    /// fully transparent has no groove: the opacities are 0 and the slot takes the input
-    /// background, egui's own meaning of it (`egui/src/style.rs:1513`). A solid bar's
+    /// `*_background_opacity` when floating and at 1 when solid (egui 0.38.0 `style/scroll.rs`
+    /// `ScrollStyle`; `containers/scroll_area.rs`, the bar's `background_opacity` block). An
+    /// overlay bar whose stated track is fully transparent has no groove: the opacities are 0 and
+    /// the slot takes the input background, egui's own meaning of it ("e.g. TextEdit background",
+    /// `style/visuals.rs`, `Visuals::light` and `Visuals::dark`). A solid bar's
     /// transparent track (windows-11, kde-breeze) and an opaque one (material-3) stay in the slot.
     #[test]
     fn a_clear_overlay_track_leaves_the_slot_to_the_input_background() -> TestResult {
@@ -1026,7 +1215,7 @@ mod tests {
                 f32::from(ms) / 1000.0,
                 "{preset:?}"
             );
-            assert!(notes.is_empty(), "{preset:?}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{preset:?}: {notes:?}");
         }
         let mut r = resolved(Preset::Adwaita, egui::Theme::Light);
         r.timings.tooltip_show_ms = Some(u32::from(u16::MAX));
@@ -1082,10 +1271,58 @@ mod tests {
         assert!(notes.is_empty(), "adwaita, no hidden duration: {notes:?}");
     }
 
-    /// §6.15: the delta between the theme's line box and the row, floored at egui's 0.0.
+    /// 0.8.3 (S §3.1, the text line): a body that states its line box gets it as it is, the
+    /// multiplier left aside: kde-breeze's 18 at 13 px, less the row; a stated line that is not
+    /// finite is reported and adds nothing.
+    #[test]
+    fn a_stated_body_line_is_the_line_box_as_it_is() {
+        let mut r = resolved(Preset::KdeBreeze, egui::Theme::Light);
+        let body = &r.typography.body;
+        assert!(body.stated.contains(TextStated::LINE_HEIGHT));
+        assert_eq!((body.size_px, body.line_height), (13.0, 18.0));
+        let row = 15.25;
+        let (s, _) = build(egui::Theme::Light, &r, Some(row));
+        assert_eq!(s.spacing.extra_text_line_spacing, 18.0 - row);
+        r.typography.line_height_multiplier = 3.0;
+        let (s, _) = build(egui::Theme::Light, &r, Some(row));
+        assert_eq!(s.spacing.extra_text_line_spacing, 18.0 - row);
+        r.typography.body.line_height = f32::NAN;
+        let (s, notes) = build(egui::Theme::Light, &r, Some(row));
+        assert_eq!(s.spacing.extra_text_line_spacing, 0.0);
+        assert!(notes.contains(&Note::ValueSanitised {
+            path: "typography.body.line_height"
+        }));
+    }
+
+    /// The body's stated line moves no other preset's spacing: where one states it, it is the
+    /// multiplier times the size to a ten-thousandth, as before.
+    #[test]
+    fn no_other_presets_line_spacing_moves() {
+        for &preset in Preset::ALL {
+            if preset == Preset::KdeBreeze {
+                continue;
+            }
+            for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+                let r = resolved(preset, scheme);
+                let t = &r.typography;
+                let row = t.body.size_px;
+                let (s, _) = build(scheme, &r, Some(row));
+                let before = line_spacing(t.line_height_multiplier, t.body.size_px, Some(row));
+                assert!(
+                    (s.spacing.extra_text_line_spacing - before).abs() < 1.0e-4,
+                    "{preset:?} {scheme:?}: {} against {before}",
+                    s.spacing.extra_text_line_spacing
+                );
+            }
+        }
+    }
+
+    /// §6.15: the delta between the theme's line box and the row, floored at egui's 0.0, for a
+    /// body that states no line box of its own.
     #[test]
     fn line_spacing_is_the_theme_line_box_less_the_row() {
         let mut r = resolved(Preset::Adwaita, egui::Theme::Light);
+        r.typography.body.stated = r.typography.body.stated.difference(TextStated::LINE_HEIGHT);
         assert!(r.typography.body.stated.contains(TextStated::SIZE_PX));
         let size = r.typography.body.size_px;
         let row = 1.0 * size; // a row exactly one em tall

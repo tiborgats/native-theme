@@ -1,18 +1,29 @@
 //! [`ComboBox`]: egui's own drop-down, as tall as its text and padding make it.
 
 use native_theme_egui::egui;
-use native_theme_egui::native_theme::{ResolvedTheme as NtResolvedTheme, WidgetState};
-use native_theme_egui::{Role, RoleVariant, ThemeAtlas};
-use native_theme_egui::{padding_of, stroke_width_of};
+use native_theme_egui::native_theme::{
+    Direction, PartStated, PartStyle, ResolvedTheme as NtResolvedTheme, WidgetState,
+};
+use native_theme_egui::{Note, Role, RoleVariant, ThemeAtlas};
+use native_theme_egui::{padding_of, register_popup, stroke_color_over, stroke_width_of};
 
+use crate::marks::{self, Arrow};
 use crate::parts::Parts;
-use crate::scope;
+use crate::{button, keys, layers, look as pass, motion, reads, scope, text};
 
-/// egui's default combo-box arrow is a downward triangle `0.7` of its box wide and `0.45` of it
-/// tall, centred in it (`egui/src/containers/combo_box.rs:472-486`, `paint_default_icon`); the
-/// chevron spans the same rectangle.
-const ARROW_WIDTH: f32 = 0.7;
-const ARROW_HEIGHT: f32 = 0.45;
+mod bars;
+mod color;
+mod edit;
+mod items;
+
+pub use color::{color_row, color_text_row};
+pub use edit::Edited;
+pub use items::Item;
+
+/// The states egui draws the drop-down's button in its active entry in (`Response::widget_state`).
+const ACTIVE: WidgetState = WidgetState::PRESSED
+    .union(WidgetState::FOCUSED)
+    .union(WidgetState::FOCUS_VISIBLE);
 
 /// A drop-down: egui's own `ComboBox` in the `Role::ComboBox` scope, sized to
 /// its text and theme padding (`combo_box`).
@@ -24,8 +35,10 @@ const ARROW_HEIGHT: f32 = 0.45;
 ///
 /// * **Open chevron arrow.** KDE, GNOME, and Windows draw a stroked chevron
 ///   (`docs/platform-facts.md` §2.24) where egui fills a triangle; this widget
-///   paints a chevron over the rectangle egui's triangle spans, in the
-///   interaction state's `fg_stroke`. egui makes the arrow's box square and the
+///   paints the theme's arrow (`marks.arrow`, [`crate::marks::shape`]) in a
+///   square of `combo_box.chevron(NONE)`'s size at its stroke width where the
+///   theme states one, else a chevron over the rectangle egui's triangle
+///   spans, in the interaction state's `fg_stroke`. egui makes the arrow's box square and the
 ///   content as tall as the taller of the text and that box, so where the
 ///   theme's arrow size is taller than the selected text's line, the box is
 ///   that line's height and the spacing before it grows by the difference: the
@@ -36,22 +49,41 @@ const ARROW_HEIGHT: f32 = 0.45;
 ///   inside the border, and where the field's right padding and
 ///   `combo_box.arrow_area_width` are stated, the chevron is centred in a
 ///   column that wide, ending that padding inside the border.
+/// * **Room round the frame.** Where `combo_box.field(NONE)` states a margin, the frame is laid
+///   that far inside the room the drop-down takes, as Breeze draws a plain box's frame 1 inside
+///   its widget (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K250, K254).
+///
+/// Its fill and line change from one state to another by the fades
+/// `combo_box.field` states, else over its `transition`; with neither, at once.
 ///
 /// Layout, interaction, popup management, keyboard handling, and accessibility
-/// (`Role::ComboBox`) are handled by egui. Show it with [`ComboBox::show_ui`].
+/// (`Role::ComboBox`) are handled by egui. Show it with [`ComboBox::show_ui`], a list of texts
+/// with [`ComboBox::show_index`], which has the platform's keys, and one whose text can be typed
+/// with [`ComboBox::show_editable`].
 ///
 /// `.enabled(false)` (or a disabled calling `Ui`) enters the role's `Disabled`
 /// scope and fades the control by `combo_box.disabled_opacity`.
 ///
 /// With no atlas installed, it behaves identically to `egui::ComboBox`.
-#[must_use = "You should call .show_ui()"]
+#[must_use = "You should call .show_ui(), .show_index() or .show_editable()"]
 pub struct ComboBox {
     id_salt: egui::IdSalt,
     selected_text: egui::WidgetText,
+    selected_color: Option<egui::Color32>,
+    /// The list is one of colours.
+    colors: bool,
     width: Option<f32>,
     popup_style: Option<egui::style::StyleModifier>,
     enabled: bool,
     truncate: bool,
+    /// The texts of its rows, where it knows them.
+    rows: Vec<String>,
+}
+
+/// What a closed drop-down shows: the colour where there is one, else the text.
+struct Shown {
+    text: egui::WidgetText,
+    color: Option<egui::Color32>,
 }
 
 impl ComboBox {
@@ -60,10 +92,13 @@ impl ComboBox {
         Self {
             id_salt: egui::IdSalt::new(id_salt),
             selected_text: egui::WidgetText::default(),
+            selected_color: None,
+            colors: false,
             width: None,
             popup_style: None,
             enabled: true,
             truncate: false,
+            rows: Vec::new(),
         }
     }
 
@@ -73,7 +108,25 @@ impl ComboBox {
         self
     }
 
-    /// The drop-down's minimum width, as `egui::ComboBox::width`.
+    /// A drop-down of colours, as `KColorCombo`: the colour shown in place of the text, one in no
+    /// row of the list too; with `None` the text is shown. The colour is a box in the label's room
+    /// at `combo_box.swatch`'s insets and corners, all of it and square where the theme states no
+    /// swatch. Its rows are [`color_row`] and [`color_text_row`], and the list is as high as the
+    /// swatch's `max_rows` of them.
+    pub fn selected_color(mut self, color: impl Into<Option<egui::Color32>>) -> Self {
+        self.selected_color = color.into();
+        self.colors = true;
+        self
+    }
+
+    /// The drop-down's minimum width, as `egui::ComboBox::width`. Unless set, it is wide enough
+    /// for the widest of its rows where it knows them ([`Self::show_index`],
+    /// [`Self::show_editable`]), but no wider than the `Ui`, and at least egui's
+    /// `Spacing::combo_width`. Where the theme states a margin round the frame
+    /// (`combo_box.field(NONE).margin`), the width is the frame's, laid that far inside the room
+    /// it takes; where the frame and the margin would not fit in the `Ui`, the frame narrows by the
+    /// part of the margin that does not fit, up to all of it, so the drop-down takes no more than
+    /// the `Ui`'s width, or than the width where that is wider than the `Ui`.
     pub fn width(mut self, width: f32) -> Self {
         self.width = Some(width);
         self
@@ -112,17 +165,33 @@ impl ComboBox {
         ui: &mut egui::Ui,
         contents: impl FnOnce(&mut egui::Ui) -> R,
     ) -> egui::InnerResponse<Option<R>> {
+        self.drop_down(ui, |_, _| None, contents)
+    }
+
+    /// [`Self::show_ui`], an enabled drop-down of an atlas reading its `keys` first: they are
+    /// given the button's id, may open or close its list, and answer the text it then shows.
+    fn drop_down<R>(
+        self,
+        ui: &mut egui::Ui,
+        keys: impl FnOnce(&egui::Context, egui::Id) -> Option<Shown>,
+        contents: impl FnOnce(&mut egui::Ui) -> R,
+    ) -> egui::InnerResponse<Option<R>> {
         let ComboBox {
             id_salt,
             selected_text,
+            selected_color,
+            colors,
             width,
             popup_style,
             enabled,
             truncate,
+            rows,
         } = self;
-        let theme = ui.ctx().theme();
         let Some(atlas) = ThemeAtlas::from_ctx(ui.ctx()) else {
-            let mut combo = egui::ComboBox::from_id_salt(id_salt).selected_text(selected_text);
+            let mut combo = egui::ComboBox::from_id_salt(id_salt);
+            if selected_color.is_none() {
+                combo = combo.selected_text(selected_text);
+            }
             if let Some(width) = width {
                 combo = combo.width(width);
             }
@@ -132,11 +201,21 @@ impl ComboBox {
             if let Some(style) = popup_style {
                 combo = combo.popup_style(style);
             }
+            let shown = |ui: &mut egui::Ui| {
+                let out = combo.show_ui(ui, contents);
+                if let Some(color) = selected_color {
+                    let spacing = ui.spacing();
+                    let mut room = out.response.rect.shrink2(spacing.button_padding);
+                    room.max.x -= spacing.icon_spacing + spacing.icon_width;
+                    color::paint(ui, room, None, color);
+                    color::speak(ui, out.response.id, color);
+                }
+                out
+            };
             return if enabled {
-                combo.show_ui(ui, contents)
+                shown(ui)
             } else {
-                ui.add_enabled_ui(false, |ui| combo.show_ui(ui, contents))
-                    .inner
+                ui.add_enabled_ui(false, shown).inner
             };
         };
         let variant = if enabled && ui.is_enabled() {
@@ -144,134 +223,808 @@ impl ComboBox {
         } else {
             RoleVariant::Disabled
         };
-        let popup_style =
-            popup_style.unwrap_or_else(|| atlas.role_modifier(theme, Role::ComboBox, variant));
+        let popup_style = popup_style
+            .or_else(|| native_theme_egui::role_modifier(ui, Role::ComboBoxList, variant));
         // Where the border's stated width is not finite, egui's own padding and arrow place
         // stand.
-        let sides = atlas.resolved_for(theme).and_then(Sides::of);
-        scope::open(ui, Role::ComboBox, enabled, |ui| {
-            // The border's width: the stated one, else the scope's resting outline's, the one
-            // egui draws.
-            let border = sides
-                .and_then(|s| s.border)
-                .unwrap_or(ui.visuals().widgets.inactive.bg_stroke.width);
-            // The text `combo_box.field(NONE)`'s left padding inside the border: egui pads its
-            // button by one `button_padding.x` on both sides (`combo_box_dyn`), which the scope
-            // holds as the pair's single value.
-            if let Some(left) = sides.and_then(|s| s.left) {
-                ui.spacing_mut().button_padding.x = left + border;
-            }
-            // The font egui draws the selected text in: `ButtonStyle`'s, the scope's
-            // `override_font_id`, else Body (`egui-0.37.0/src/theme/default_style.rs`,
-            // `StyleProvider<ButtonStyle>`), which `AtomLayoutStyle::apply` puts in place of the
-            // `TextStyle::Button` fallback `combo_box_dyn` sets
-            // (`egui-0.37.0/src/widget_style/mod.rs`).
-            let font = ui
-                .style()
-                .override_font_id
-                .clone()
-                .unwrap_or_else(|| egui::TextStyle::Body.resolve(ui.style()));
-            let text_size = selected_text
-                .clone()
-                .into_galley(
+        let sides = atlas.resolved(ui.ctx()).and_then(Sides::of);
+        let mark = atlas
+            .resolved(ui.ctx())
+            .map(|r| Arrow::of(r, &r.combo_box.chevron(WidgetState::NONE)));
+        // the frame inside its box (K250, K254); one egui cannot lay out is none, and noted
+        let room = (atlas.resolved(ui.ctx()))
+            .and_then(|r| field_margin(r).ok())
+            .unwrap_or(egui::Margin::ZERO);
+        // a width that does not fit in the `Ui` with that room gives the part of the room that
+        // does not fit up from the frame, so the drop-down takes no more than the `Ui`, or than
+        // the width where that is wider
+        let width = width.map(|width| {
+            let fits = ui.available_width() - room.sum().x;
+            width.min(fits.max(width - room.sum().x))
+        });
+        button::in_margin(ui, room, |ui| {
+            scope::open(ui, Role::ComboBox, enabled, |ui| {
+                // egui's id of the button: `from_id_salt` takes the salt it is given as the source
+                // of one of its own (`IdSalt::new`, `egui-0.38.0/src/id_salt.rs`), which
+                // `show_ui_dyn` makes persistent (`egui-0.38.0/src/containers/combo_box.rs:262`).
+                let button_id = ui.make_persistent_id(egui::IdSalt::new(id_salt));
+                let keyed = ui.is_enabled().then(|| keys(ui.ctx(), button_id));
+                let shown = keyed.flatten().unwrap_or(Shown {
+                    text: selected_text,
+                    color: selected_color,
+                });
+                let color = shown.color;
+                let selected_text = if color.is_some() {
+                    egui::WidgetText::default()
+                } else {
+                    shown.text
+                };
+                let swatch = atlas.resolved(ui.ctx()).and_then(|r| r.combo_box.swatch);
+                // The border's width: the stated one, else the scope's resting outline's, the one
+                // egui draws.
+                let border = sides
+                    .and_then(|s| s.border)
+                    .unwrap_or(ui.visuals().widgets.inactive.bg_stroke.width);
+                // The text `combo_box.field(NONE)`'s left padding inside the border: egui pads its
+                // button by one `button_padding.x` on both sides (`combo_box_dyn`), which the scope
+                // holds as the pair's single value.
+                if let Some(left) = sides.and_then(|s| s.left) {
+                    ui.spacing_mut().button_padding.x = left + border;
+                }
+                // The font egui draws the selected text in: `ButtonStyle`'s, the scope's
+                // `override_font_id`, else Body (`egui-0.37.0/src/theme/default_style.rs`,
+                // `StyleProvider<ButtonStyle>`), which `AtomLayoutStyle::apply` puts in place of the
+                // `TextStyle::Button` fallback `combo_box_dyn` sets
+                // (`egui-0.37.0/src/widget_style/mod.rs`).
+                let font = text::button_font(ui.style());
+                let text_size = selected_text
+                    .clone()
+                    .into_galley(
+                        ui,
+                        Some(egui::TextWrapMode::Extend),
+                        f32::INFINITY,
+                        font.clone(),
+                    )
+                    .size();
+                let line = text_size.y;
+                // The room the frame takes, as egui lays the button out by it
+                // (`egui-0.37.0/src/atomics/container_atom.rs`, `ContainerAtom::measure` and
+                // `SizedContainerAtom::paint_at`), in the look egui chooses for this pass, the open
+                // one while the popup is open, else that of the state the drop-down's last response
+                // left (`egui-0.38.0/src/containers/combo_box.rs:368-373`,
+                // `egui-0.38.0/src/theme/mod.rs:26-48`); no class of this drop-down asks for a frame.
+                let open = egui::ComboBox::is_open(ui.ctx(), button_id);
+                let look = if open {
+                    ui.visuals().widgets.open
+                } else if let Some(last) = ui.ctx().read_response(button_id) {
+                    *ui.visuals().widgets.state(last.widget_state())
+                } else {
+                    ui.visuals().widgets.inactive
+                };
+                let margin = scope::button_margin(ui.style(), &look);
+                let end = atlas.resolved(ui.ctx()).and_then(|r| EndRoom::of(r, None));
+                let width = width.or_else(|| rows_width(ui, ui.style(), (sides, end), &rows));
+                let arrow = ui.spacing().icon_width;
+                let arrow_gap = ui.spacing().icon_spacing;
+                let mut combo =
+                    egui::ComboBox::from_id_salt(id_salt).selected_text(selected_text.clone());
+                // the style the open list is laid out in: the context's, which `Popup::show` gives
+                // the popup's `Area`, with the list's laid over it
+                // (`egui-0.38.0/src/containers/popup.rs`, `Popup::show`)
+                let list_style = popup_style.as_ref().map(|modifier| {
+                    let mut style = (*ui.ctx().global_style()).clone();
+                    modifier.apply(&mut style);
+                    style
+                });
+                if let Some(style) = popup_style {
+                    combo = combo.popup_style(style);
+                }
+                if let Some(width) = width {
+                    combo = combo.width(width);
+                }
+                let height = list_style.as_ref().and_then(|list| match swatch {
+                    Some(swatch) if colors => {
+                        rows_height(swatch.max_rows, color::row_height(ui, list, &swatch))
+                    }
+                    _ => shown_height(ui, list, atlas.resolved(ui.ctx())?.combo_box.max_rows?),
+                });
+                if let Some(height) = height {
+                    combo = combo.height(height);
+                }
+                let grow = if line.is_finite() && line < arrow {
+                    let spacing = ui.spacing_mut();
+                    spacing.icon_spacing += arrow - line;
+                    spacing.icon_width = line;
+                    arrow - line
+                } else {
+                    0.0
+                };
+                // The text as egui lays it out: in the drop-down's wrap mode, the `Ui`'s unless it is
+                // truncated (`egui-0.37.0/src/containers/combo_box.rs:365`), in the room egui gives
+                // the drop-down's content — the `Ui`'s available size, at least the drop-down's
+                // minimum width, `width` or else `spacing.combo_width` (`combo_box_dyn`), less the
+                // frame (`egui-0.37.0/src/atomics/container_atom.rs`, `ContainerAtom::measure`) —
+                // less the arrow's box and the spacing before it. A truncated text is one line, as
+                // tall as the whole one, cut to that room; a wrapped one is broken into rows there.
+                let wrap_mode = if truncate {
+                    combo = combo.truncate();
+                    egui::TextWrapMode::Truncate
+                } else {
+                    ui.wrap_mode()
+                };
+                let spacing = ui.spacing();
+                let room = ui
+                    .available_width()
+                    .max(width.unwrap_or(spacing.combo_width))
+                    - margin.sum().x
+                    - spacing.icon_spacing
+                    - spacing.icon_width;
+                let arrow_side = spacing.icon_width;
+                let text_size = selected_text
+                    .into_galley(ui, Some(wrap_mode), room, font)
+                    .size();
+                let arrow_box = std::rc::Rc::new(std::cell::Cell::new(None));
+                let painted = std::rc::Rc::clone(&arrow_box);
+                combo = combo.icon(move |ui, rect, visuals, _open| {
+                    let centre = sides.and_then(|s| s.column_centre(rect, margin.right, border));
+                    let place = paint_chevron(ui, rect, visuals, grow, (centre, mark.as_ref()));
+                    painted.set(Some(place));
+                });
+                let vertical = ui.layout().vertical_align();
+                // the field's outer layers under it, in the state egui draws it in (the 0.8.3 spec,
+                // E10)
+                let mut state = pass::pass_state(ui, button_id);
+                if open {
+                    state |= WidgetState::OPEN;
+                }
+                let resolved = atlas.resolved(ui.ctx());
+                let field = resolved.map(|r| r.combo_box.field(state));
+                let mut look = look;
+                if let Some((r, field)) = resolved.zip(field.as_ref()) {
+                    let widgets = &ui.visuals().widgets;
+                    let of = |state: WidgetState| {
+                        let slot = if state.contains(WidgetState::OPEN) {
+                            widgets.open
+                        } else if state.intersects(ACTIVE) {
+                            widgets.active
+                        } else if state.contains(WidgetState::HOVER) {
+                            widgets.hovered
+                        } else {
+                            widgets.inactive
+                        };
+                        (slot.weak_bg_fill, slot.bg_stroke)
+                    };
+                    let rest = r.combo_box.field(WidgetState::NONE);
+                    let parts = (&rest, field);
+                    let ((fill, line), changing) =
+                        motion::shown(ui.ctx(), (button_id, None), r, parts, state, of);
+                    if changing {
+                        look.weak_bg_fill = fill;
+                        look.bg_stroke = line;
+                        let widgets = &mut ui.visuals_mut().widgets;
+                        for slot in [
+                            &mut widgets.inactive,
+                            &mut widgets.hovered,
+                            &mut widgets.active,
+                            &mut widgets.open,
+                        ] {
+                            slot.weak_bg_fill = fill;
+                            slot.bg_stroke = line;
+                        }
+                    }
+                }
+                let slot = layers::Slot::take(ui);
+                // the keys of a focused, closed drop-down (kde-more.md K185, QComboBox): Space opens
+                // it as egui's click does, Alt+Down and F4 open it, Enter and Return pass on
+                let ctx = ui.ctx().clone();
+                let closed_focus =
+                    !open && ui.is_enabled() && ctx.memory(|m| m.has_focus(button_id));
+                if closed_focus && items::opening(&ctx) {
+                    egui::Popup::open_id(&ctx, popup_id(button_id));
+                }
+                let on_a_row = open && items::row_has_focus(&ctx, popup_id(button_id));
+                let mut list_bars = None;
+                let contents = |ui: &mut egui::Ui| {
+                    register_popup(ui, Role::ComboBoxList);
+                    list_bars = Some(bars::ListBars::begin(ui));
+                    contents(ui)
+                };
+                let rtl = resolved.is_some_and(|r| r.context.direction == Direction::Rtl);
+                let first = text::next_shape(ui);
+                // Enter passes on from the closed drop-down alone: an open list's rows, and a field
+                // in it, take it (K185: Enter chooses the highlighted row and closes)
+                let words = resolved.map(|r| r.combo_box.label(state));
+                let (out, down) = text::settled_round(
                     ui,
-                    Some(egui::TextWrapMode::Extend),
-                    f32::INFINITY,
-                    font.clone(),
-                )
-                .size();
-            let line = text_size.y;
-            // The room the frame takes, as egui lays the button out by it
-            // (`egui-0.37.0/src/atomics/container_atom.rs`, `ContainerAtom::measure` and
-            // `SizedContainerAtom::paint_at`): `ButtonStyle`'s frame, `button_padding` with the
-            // resting stroke and expansion applied without a layout shift
-            // (`egui-0.37.0/src/theme/default_style.rs`, `StyleProvider<ButtonStyle>`), whose
-            // total margin is not `button_padding` where the stroke's width is fractional.
-            let resting = ui.visuals().widgets.inactive;
-            let margin = egui::Frame {
-                inner_margin: egui::Margin::from(ui.spacing().button_padding),
-                ..Default::default()
-            }
-            .apply_stroke_and_expansion_without_layout_shift(resting.bg_stroke, resting.expansion)
-            .total_margin();
-            let arrow = ui.spacing().icon_width;
-            let mut combo = egui::ComboBox::from_id_salt(id_salt)
-                .selected_text(selected_text.clone())
-                .popup_style(popup_style);
-            if let Some(width) = width {
-                combo = combo.width(width);
-            }
-            let grow = if line.is_finite() && line < arrow {
-                let spacing = ui.spacing_mut();
-                spacing.icon_spacing += arrow - line;
-                spacing.icon_width = line;
-                arrow - line
-            } else {
-                0.0
-            };
-            // The text as egui lays it out: in the drop-down's wrap mode, the `Ui`'s unless it is
-            // truncated (`egui-0.37.0/src/containers/combo_box.rs:365`), in the room egui gives
-            // the drop-down's content — the `Ui`'s available size, at least the drop-down's
-            // minimum width, `width` or else `spacing.combo_width` (`combo_box_dyn`), less the
-            // frame (`egui-0.37.0/src/atomics/container_atom.rs`, `ContainerAtom::measure`) —
-            // less the arrow's box and the spacing before it. A truncated text is one line, as
-            // tall as the whole one, cut to that room; a wrapped one is broken into rows there.
-            let wrap_mode = if truncate {
-                combo = combo.truncate();
-                egui::TextWrapMode::Truncate
-            } else {
-                ui.wrap_mode()
-            };
-            let spacing = ui.spacing();
-            let room = ui
-                .available_width()
-                .max(width.unwrap_or(spacing.combo_width))
-                - margin.sum().x
-                - spacing.icon_spacing
-                - spacing.icon_width;
-            let arrow_side = spacing.icon_width;
-            let text_size = selected_text
-                .into_galley(ui, Some(wrap_mode), room, font)
-                .size();
-            let arrow_box = std::rc::Rc::new(std::cell::Cell::new(None));
-            let painted = std::rc::Rc::clone(&arrow_box);
-            combo = combo.icon(move |ui, rect, visuals, _open| {
-                let centre = sides.and_then(|s| s.column_centre(rect, margin.right, border));
-                painted.set(Some(paint_chevron(ui, rect, visuals, grow, centre)));
-            });
-            let vertical = ui.layout().vertical_align();
-            let out = combo.show_ui(ui, contents);
-            // egui paints the selected text and the arrow's box as one block inside the
-            // frame's total margin, the arrow growing to fill the row, so the text starts flush
-            // left; the block, as tall as the taller of the two, is placed by the `Ui` layout's
-            // `align2`, and the text is centred in its cell the block's height
-            // (`egui-0.37.0/src/atomics/container_atom.rs`, `SizedContainerAtom::paint_at`).
-            let button = out.response.rect;
-            let inner = egui::Rect::from_min_max(
-                egui::pos2(button.left() + margin.left, button.top() + margin.top),
-                egui::pos2(
-                    button.right() - margin.right,
-                    button.bottom() - margin.bottom,
-                ),
-            );
-            let block = egui::Align2([egui::Align::Min, vertical]).align_size_within_rect(
-                egui::vec2(inner.width(), text_size.y.max(arrow_side)),
-                inner,
-            );
-            let mut parts = Parts::default();
-            parts.push(
-                "text",
-                egui::Rect::from_min_size(
-                    egui::pos2(inner.left(), block.center().y - 0.5 * text_size.y),
-                    text_size,
-                ),
-            );
-            if let Some(arrow) = arrow_box.get() {
-                parts.push("arrow", arrow);
-            }
-            parts.store(ui.ctx(), out.response.id);
-            out
+                    words.as_ref(),
+                    |own| own,
+                    |ui| {
+                        if closed_focus {
+                            keys::passing_enter(&ctx, || combo.show_ui(ui, contents))
+                        } else {
+                            combo.show_ui(ui, contents)
+                        }
+                    },
+                );
+                let button = out.response.rect;
+                if rtl {
+                    mirror(ui, first, button);
+                }
+                if let Some(list_bars) = list_bars {
+                    list_bars.paint(&ctx, button_id);
+                }
+                if let Some(field) = &field {
+                    let rect = out.response.rect.expand(look.expansion);
+                    slot.fill(ui, field, layers::Drawn::boxed(rect, &look));
+                }
+                if !egui::ComboBox::is_open(ui.ctx(), button_id) {
+                    // with the focus still on the drop-down Enter is egui's click on it, which shuts
+                    // the list with nothing chosen
+                    let asked = color::asked(&ctx, popup_id(button_id));
+                    if on_a_row && !asked && items::enter_passes(&ctx) {
+                        keys::let_enter_pass(&ctx);
+                    }
+                    // a list opened again starts at the chosen row ([`row`])
+                    ui.ctx()
+                        .data_mut(|d| d.remove::<Current>(current_key(popup_id(button_id))));
+                }
+                // egui paints the selected text and the arrow's box as one block inside the
+                // frame's total margin, the arrow growing to fill the row, so the text starts flush
+                // left; the block, as tall as the taller of the two, is placed by the `Ui` layout's
+                // `align2`, and the text is centred in its cell the block's height
+                // (`egui-0.37.0/src/atomics/container_atom.rs`, `SizedContainerAtom::paint_at`). All
+                // of it is egui's place, from left to right, and mirrored last.
+                let placed = |rect| if rtl { mirrored(rect, button) } else { rect };
+                let inner = egui::Rect::from_min_max(
+                    egui::pos2(button.left() + margin.left, button.top() + margin.top),
+                    egui::pos2(
+                        button.right() - margin.right,
+                        button.bottom() - margin.bottom,
+                    ),
+                );
+                let block = egui::Align2([egui::Align::Min, vertical]).align_size_within_rect(
+                    egui::vec2(inner.width(), text_size.y.max(arrow_side)),
+                    inner,
+                );
+                let mut parts = Parts::default();
+                parts.push(
+                    "text",
+                    placed(egui::Rect::from_min_size(
+                        egui::pos2(inner.left(), block.center().y - 0.5 * text_size.y + down),
+                        text_size,
+                    )),
+                );
+                let arrow = arrow_box.get();
+                if let Some(arrow) = arrow {
+                    parts.push("arrow", placed(arrow));
+                }
+                if let Some(color) = color {
+                    // the label's room: inside the field's padding, before the arrow's column
+                    let rest = resolved.map(|r| r.combo_box.field(WidgetState::NONE));
+                    let [top, _, bottom, _] = rest.as_ref().map(padding_of).unwrap_or_default();
+                    let inside = |side: Option<f32>, own: f32| {
+                        let side = side.and_then(scope::length);
+                        side.map_or(own, |side| side + border)
+                    };
+                    let column = sides.and_then(|s| Some(s.right? + border + s.column?));
+                    let right = match (column, arrow) {
+                        (Some(column), _) => button.right() - column,
+                        (None, Some(arrow)) => arrow.left() - arrow_gap,
+                        (None, None) => inner.right(),
+                    };
+                    let room = egui::Rect::from_min_max(
+                        egui::pos2(inner.left(), button.top() + inside(top, margin.top)),
+                        egui::pos2(right, button.bottom() - inside(bottom, margin.bottom)),
+                    );
+                    let place = placed(color::in_field(room, swatch.as_ref(), rtl));
+                    color::paint(ui, place, swatch.as_ref(), color);
+                    parts.push("color", place);
+                    color::speak(ui, out.response.id, color);
+                }
+                parts.store(ui.ctx(), out.response.id);
+                out
+            })
         })
+    }
+}
+
+/// The room round a drop-down's frame inside its box, `combo_box.field(NONE).margin`: each side
+/// where the theme states it (kde-more.md K250, K254: Breeze's outline is the widget less 1 on
+/// each side), none where it does not, as egui's drop-down has none; `Err(home)` at the first
+/// side stated as no length egui's whole-point margin holds. An editable drop-down's frame is its
+/// whole box (`combo_box.edit_height`), with no margin.
+pub(crate) fn field_margin(r: &NtResolvedTheme) -> Result<egui::Margin, &'static str> {
+    button::margin_of(
+        &r.combo_box.field(WidgetState::NONE),
+        button::Homes {
+            top: "combo_box.field(NONE).margin.top",
+            right: "combo_box.field(NONE).margin.right",
+            bottom: "combo_box.field(NONE).margin.bottom",
+            left: "combo_box.field(NONE).margin.left",
+        },
+    )
+}
+
+/// `rect` mirrored in `field`.
+fn mirrored(rect: egui::Rect, field: egui::Rect) -> egui::Rect {
+    let across = field.left() + field.right();
+    rect.translate(egui::vec2(across - rect.left() - rect.right(), 0.0))
+}
+
+/// Mirrors what egui's `ComboBox` drew in `field`, the shapes of `ui`'s layer from `first` on, its
+/// text and the arrow: it has no side option. The field itself is its own mirror image.
+fn mirror(ui: &egui::Ui, first: egui::layers::ShapeIdx, field: egui::Rect) {
+    text::each_shape(ui, first, |shape| {
+        let rect = match &*shape {
+            egui::Shape::Noop | egui::Shape::Rect(_) => return,
+            egui::Shape::Text(text) => text.galley.rect.translate(text.pos.to_vec2()),
+            shape => shape.visual_bounding_rect(),
+        };
+        shape.translate(egui::vec2(mirrored(rect, field).left() - rect.left(), 0.0));
+    });
+}
+
+/// A row of the drop-down's open list, `atoms` its content and `selected` whether it is the
+/// chosen one: the signature of `egui::Ui::selectable_label`, an `egui::Button` with
+/// `.selected(selected)`, so that a screen reader hears the choice.
+///
+/// Where the theme states `combo_box.list` or `combo_box.item`, the list has one current row,
+/// as KDE's (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K132): the row the pointer
+/// was on last or the focus has come to, the chosen one until then; it stays when the pointer leaves the list, and a
+/// pointer that moves to another row takes a row's focus along. The current
+/// row is drawn in `combo_box.item(HOVER)`, with `PRESSED` while a pointer button is down on
+/// it, every other row in `combo_box.item(NONE)`, a disabled one's `DISABLED`; a property the
+/// item does not state comes from the list's rows, `list.highlight(HOVER)` for the current one,
+/// then `list.row` in the row's state; the text is `list.item_label`'s and an image at
+/// `list.item_icon`'s opacity in the row's state (the greys of a disabled row's picture are the
+/// caller's to give, `native_theme::icons::gray_icon`), each where stated, the list's cell's own otherwise. The rows of one list are the rows added to one
+/// popup; [`ComboBox`] starts a list opened again at the chosen row.
+///
+/// Without an atlas, or where the theme states neither, it is
+/// `egui::Button::selectable(selected, atoms)`, `Ui::selectable_label`'s button.
+pub fn row<'a>(
+    ui: &mut egui::Ui,
+    selected: bool,
+    atoms: impl egui::IntoAtoms<'a>,
+) -> egui::Response {
+    list_row(ui, false, selected, atoms)
+}
+
+/// [`row`], which keeps a current row too where the theme states none but the list's keys move
+/// it (`keyed`): that row is then in egui's look of a chosen one.
+fn list_row<'a>(
+    ui: &mut egui::Ui,
+    keyed: bool,
+    selected: bool,
+    atoms: impl egui::IntoAtoms<'a>,
+) -> egui::Response {
+    let atlas = ThemeAtlas::from_ctx(ui.ctx());
+    let r = atlas
+        .as_ref()
+        .and_then(|atlas| atlas.resolved(ui.ctx()))
+        .filter(|r| one_current_row(r));
+    if r.is_none() && !keyed {
+        return ui.add(egui::Button::selectable(selected, atoms));
+    }
+    let rtl = r.is_some_and(|r| r.context.direction == Direction::Rtl);
+    let mut scope = egui::UiBuilder::new();
+    if rtl && ui.layout().is_vertical() {
+        // egui's `Button` puts its content where the `Ui`'s layout does
+        scope = scope.layout(ui.layout().with_cross_align(egui::Align::Max));
+    }
+    ui.scope_builder(scope, |ui| {
+        // The id egui's `Button::atom_ui` gives the row: the scope's next.
+        let id = ui.next_auto_id();
+        let (is_current, shown) = current_row(ui, id, selected);
+        let reveal = |response: egui::Response| {
+            if shown {
+                response.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
+            }
+            response
+        };
+        let Some(r) = r else {
+            return reveal(ui.add(egui::Button::selectable(is_current, atoms)));
+        };
+        let state = if !ui.is_enabled() {
+            WidgetState::DISABLED
+        } else if is_current
+            && ui
+                .ctx()
+                .read_response(id)
+                .is_some_and(|r| r.is_pointer_button_down_on())
+        {
+            WidgetState::HOVER | WidgetState::PRESSED
+        } else if is_current {
+            WidgetState::HOVER
+        } else {
+            WidgetState::NONE
+        };
+        let mut look = RowLook::of(r, state, &mut Vec::new());
+        if !is_current {
+            // egui hides a resting row's frame (`Button::selectable`); a row that is not the
+            // current one keeps it hidden in every state, a focused one too, as KDE highlights
+            // one row (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K132)
+            look.fill = look.fill.or(Some(egui::Color32::TRANSPARENT));
+            look.line = look.line.or(Some(egui::Color32::TRANSPARENT));
+        }
+        look.lay(ui.visuals_mut());
+        let icon = r.list.item_icon(state);
+        let mut atoms = atoms.into_atoms();
+        atoms.map_images(|image| reads::picture(image, (None, None), &icon));
+        if rtl {
+            button::from_right(&mut atoms);
+        }
+        let button = egui::Button::selectable(selected, atoms).frame_when_inactive(is_current);
+        let words = r.list.item_label(state);
+        reveal(text::settled(ui, Some(&words), |ui| ui.add(button)))
+    })
+    .inner
+}
+
+/// Whether the row `id`, the next of the open list `ui` is in, is the list's current one, the
+/// chosen one (`selected`) until the pointer or a key has moved it; and whether it is to be
+/// scrolled into view now. Asked once for each row, in their order.
+fn current_row(ui: &egui::Ui, id: egui::Id, selected: bool) -> (bool, bool) {
+    let key = current_key(ui.layer_id().id);
+    let pass = ui.ctx().cumulative_pass_nr();
+    let mut current: Current = ui
+        .ctx()
+        .data(|d| d.get_temp(key))
+        .unwrap_or_else(Current::opened);
+    // a list not drawn in the last pass was closed: opened again, in a stock
+    // `egui::ComboBox` too, it starts at the chosen row
+    if current.pass.saturating_add(1) < pass {
+        current = Current::opened();
+    }
+    if current.pass != pass {
+        current.rows = std::mem::take(&mut current.seen);
+        current.pass = pass;
+        let pointer = ui.input(|i| i.pointer.latest_pos());
+        if current.led.is_some_and(|at| at != pointer) {
+            current.led = None;
+        }
+        // egui hit-tests this pass's pointer against the last pass's rectangles before any
+        // widget is added (`Context::read_response`), so the row under it is known here,
+        // before the rows above it are drawn
+        let hovered = current
+            .rows
+            .iter()
+            .position(|row| ui.ctx().read_response(*row).is_some_and(|r| r.hovered()));
+        let focused = ui.memory(|m| m.focused());
+        let focused = current.rows.iter().position(|row| focused == Some(*row));
+        if focused.is_some() && focused != current.focused {
+            current.row = focused;
+            current.led = Some(pointer);
+            current.reveal = true;
+        } else if current.led.is_none() && hovered.is_some() {
+            current.row = hovered;
+        }
+        current.focused = focused;
+        // the pointer takes the focus of a row along
+        if current.led.is_none()
+            && focused.is_some()
+            && focused != current.row
+            && let Some((row, id)) = current
+                .row
+                .and_then(|row| Some((row, *current.rows.get(row)?)))
+        {
+            ui.memory_mut(|m| m.request_focus(id));
+            current.focused = Some(row);
+        }
+    }
+    current.seen.push(id);
+    let is_current = current.is_last(selected);
+    let reveal = is_current && current.reveal && !ui.is_sizing_pass();
+    if reveal {
+        current.reveal = false;
+    }
+    ui.ctx().data_mut(|d| d.insert_temp(key, current));
+    (is_current, reveal)
+}
+
+/// Whether the theme states the drop-down's list or its row (`combo_box.list(NONE)`,
+/// `combo_box.item(HOVER)`), so that the list has one current row ([`row`]).
+fn one_current_row(r: &NtResolvedTheme) -> bool {
+    !r.combo_box.list(WidgetState::NONE).stated.is_empty()
+        || !r.combo_box.item(WidgetState::HOVER).stated.is_empty()
+}
+
+/// The id of popup of the drop-down `button_id`: egui's `ComboBox::widget_to_popup_id`
+/// (`egui-0.38.0/src/containers/combo_box.rs`), the id of the popup's `Area` and so of the layer
+/// its rows are in.
+fn popup_id(button_id: egui::Id) -> egui::Id {
+    button_id.with("popup")
+}
+
+/// How many advances of an "x" Qt's drop-down without a row takes for its text
+/// (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K250, measured; qcombobox.cpp
+/// `QComboBoxPrivate::recomputeSizeHint`, qtbase v6.12.1, read for behaviour alone).
+const EMPTY_TEXT: f32 = 7.0;
+
+/// The width a drop-down of `rows` in the role's `style` takes for the widest of them: where the
+/// theme states `combo_box.text_end_room` (`end`), the leading line and padding (`end`'s
+/// `leading`, else the theme's left padding and line as egui pads the button), the widest text
+/// and that room, as Qt measures a row's text (`QFontMetrics::boundingRect`,
+/// `native_theme_egui::fonts::bounding_width`, K251; by its advance where that rule does not
+/// reach the text's face, as a character the face lacks) and takes [`EMPTY_TEXT`] advances of an
+/// "x" in whole pixels without a row (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K250);
+/// else as egui lays it (`egui-0.38.0/src/containers/combo_box.rs`, `combo_box_dyn`), the text in
+/// the theme's left padding on both sides and the arrow's box after it. No wider than `ui`;
+/// `None` without rows where the theme states no `text_end_room`.
+fn rows_width(
+    ui: &egui::Ui,
+    style: &egui::Style,
+    (sides, end): (Option<Sides>, Option<EndRoom>),
+    rows: &[String],
+) -> Option<f32> {
+    let font = text::button_font(style);
+    let laid = |row: &str| {
+        let color = egui::Color32::PLACEHOLDER;
+        ui.fonts_mut(|fonts| fonts.layout_no_wrap(row.to_owned(), font.clone(), color))
+    };
+    let widest = rows
+        .iter()
+        .map(|row| {
+            let measured = end.and_then(|_| bounding_width(ui.ctx(), &font, row));
+            measured.unwrap_or_else(|| laid(row).size().x)
+        })
+        .reduce(f32::max);
+    let words = match (widest, end) {
+        (Some(words), _) => words,
+        (None, Some(_)) => EMPTY_TEXT * laid("x").size().x.round(),
+        (None, None) => return None,
+    };
+    let look = style.visuals.widgets.inactive;
+    let mut padded = style.clone();
+    if let Some(left) = sides.and_then(|s| s.left) {
+        let border = sides.and_then(|s| s.border);
+        padded.spacing.button_padding.x = left + border.unwrap_or(look.bg_stroke.width);
+    }
+    let margin = scope::button_margin(&padded, &look);
+    let spacing = &style.spacing;
+    let width = match end {
+        Some(end) => end.leading.unwrap_or(margin.left) + words + end.room,
+        None => words + margin.sum().x + spacing.icon_spacing + spacing.icon_width,
+    };
+    let room = if ui.is_sizing_pass() {
+        f32::INFINITY
+    } else {
+        ui.max_rect().width()
+    };
+    Some(width.min(room).max(spacing.combo_width))
+}
+
+/// `text` in `font` as Qt's `QFontMetrics::boundingRect` measures it at the scale it is drawn
+/// at ([`text::QtWidth::Bounding`]), kept from pass to pass while it is asked for.
+fn bounding_width(ctx: &egui::Context, font: &egui::FontId, text: &str) -> Option<f32> {
+    text::qt_width(ctx, font, text, text::QtWidth::Bounding)
+}
+
+/// What a drop-down sized to its rows takes beside its widest text where the theme states it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct EndRoom {
+    /// `combo_box.text_end_room`: from the text's end to the trailing edge.
+    pub(crate) room: f32,
+    /// The leading line and padding, where they are not the drop-down's own.
+    pub(crate) leading: Option<f32>,
+}
+
+impl EndRoom {
+    /// `combo_box.text_end_room` where stated and finite, with `leading`.
+    pub(crate) fn of(r: &NtResolvedTheme, leading: Option<f32>) -> Option<Self> {
+        let room = r.combo_box.text_end_room.and_then(scope::length)?;
+        Some(Self { room, leading })
+    }
+}
+
+/// The open list's greatest height, `combo_box.max_rows` rows
+/// (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K132), each a row of one line of a button egui lays out in `list`, the list's style
+/// (`egui-0.38.0/src/theme/default_style.rs`, `StyleProvider<ButtonStyle>`): its text's line,
+/// the Body font's row and `extra_text_line_spacing` (`egui-0.38.0/src/widget_text.rs`,
+/// `WidgetText::into_galley_impl`), rounded to whole pixels as epaint rounds a row
+/// (`epaint-0.38.0/src/text/text_layout.rs`, `galley_from_rows`), within `button_padding`
+/// above and below, at least `interact_size.y`. The drop-down's cell writes `combo_height` from
+/// the row before that rounding, which it cannot know; the `Area` of the list keeps the height
+/// of its first pass (`egui-0.38.0/src/containers/area.rs`, `Prepared::content_ui`), so the
+/// rows are counted here, at the pass's pixel density. `None` where it is not finite.
+fn shown_height(ui: &egui::Ui, list: &egui::Style, max_rows: u32) -> Option<f32> {
+    let padding = list.spacing.button_padding.y;
+    let row = (padding + line(ui, list) + padding).max(list.spacing.interact_size.y);
+    rows_height(max_rows, row)
+}
+
+/// `rows` rows of `row`, where that is finite.
+fn rows_height(rows: u32, row: f32) -> Option<f32> {
+    let height = f64::from(rows) * f64::from(row);
+    (height.is_finite() && height > 0.0).then_some(height as f32)
+}
+
+/// A line of text in `list`'s style, as [`shown_height`] says.
+fn line(ui: &egui::Ui, list: &egui::Style) -> f32 {
+    let font = list
+        .override_font_id
+        .clone()
+        .unwrap_or_else(|| egui::TextStyle::Body.resolve(list));
+    let ppp = ui.ctx().pixels_per_point();
+    let line = ui.fonts_mut(|f| f.row_height(&font)) + list.spacing.extra_text_line_spacing;
+    (line * ppp).round() / ppp
+}
+
+/// Where [`row`] keeps the open list `popup`'s [`Current`].
+fn current_key(popup: egui::Id) -> egui::Id {
+    popup.with("native_theme_egui_widgets::combo_box::Current")
+}
+
+/// An open list's current row, by its number, and its rows of the last pass and of this one.
+#[derive(Clone, Debug, Default)]
+struct Current {
+    /// `None` until the pointer or a key has moved it: the chosen row.
+    row: Option<usize>,
+    /// The row that had the focus in the last pass.
+    focused: Option<usize>,
+    /// The chosen row of a drop-down that knows its rows, in the last pass.
+    of: Option<egui::Id>,
+    /// Its rows in the last pass, each by what makes it the same item (`items::Item::id`).
+    items: Vec<egui::Id>,
+    rows: Vec<egui::Id>,
+    seen: Vec<egui::Id>,
+    pass: u64,
+    /// Where the pointer stood when a key moved the row, which the pointer takes over once it
+    /// has moved.
+    led: Option<Option<egui::Pos2>>,
+    /// The current row is to be scrolled into view.
+    reveal: bool,
+}
+
+impl Current {
+    /// A list just opened: at the chosen row, in view.
+    fn opened() -> Self {
+        Self {
+            reveal: true,
+            ..Self::default()
+        }
+    }
+
+    /// Whether the row drawn last is the current one, `selected` whether it is the chosen one.
+    fn is_last(&self, selected: bool) -> bool {
+        self.row
+            .map_or(selected, |row| row.checked_add(1) == Some(self.seen.len()))
+    }
+
+    /// A key moves the row to `row` before the rows of pass `pass` are drawn, the pointer at
+    /// `pointer`.
+    fn go(&mut self, row: Option<usize>, pointer: Option<egui::Pos2>, pass: u64) {
+        self.row = row;
+        self.led = Some(pointer);
+        self.reveal = true;
+        self.pass = self.pass.max(pass.saturating_sub(1));
+    }
+}
+
+/// The look of a row of the open list in one state ([`row`]): each value where the theme states
+/// it, the list cell's own otherwise.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct RowLook {
+    pub(crate) fill: Option<egui::Color32>,
+    pub(crate) line: Option<egui::Color32>,
+    pub(crate) width: Option<f32>,
+    pub(crate) radius: Option<f32>,
+    pub(crate) text: Option<egui::Color32>,
+}
+
+impl RowLook {
+    /// The row at `state`: `combo_box.item(state)`, then, for a current row (`HOVER`),
+    /// `list.highlight(HOVER)`, then `list.row(state)`, each property where the first of them
+    /// states it; the text `list.item_label(state)`'s. A fill egui cannot paint is a note in
+    /// `unmapped`.
+    pub(crate) fn of(r: &NtResolvedTheme, state: WidgetState, unmapped: &mut Vec<Note>) -> Self {
+        let item = r.combo_box.item(state);
+        let row = r.list.row(state);
+        let highlight = state
+            .contains(WidgetState::HOVER)
+            .then(|| r.list.highlight(WidgetState::HOVER));
+        let parts: Vec<(&PartStyle, &'static str)> = [
+            Some((&item, item_home(state))),
+            highlight
+                .as_ref()
+                .map(|h| (h, "list.highlight(HOVER).fill")),
+            Some((&row, row_home(state))),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let first = |bit: PartStated| parts.iter().find(|(p, _)| p.stated.contains(bit)).copied();
+        let fill = first(PartStated::FILL).and_then(|(p, home)| reads::fill(p, home, unmapped));
+        Self {
+            fill,
+            line: first(PartStated::STROKE)
+                .and_then(|(p, _)| Some(stroke_color_over(p, reads::stroke_color_of(p)?, fill))),
+            width: first(PartStated::STROKE)
+                .and_then(|(p, _)| reads::stroke_width_of(p))
+                .and_then(scope::length),
+            radius: first(PartStated::CORNERS).and_then(|(p, _)| reads::radius_of(p)),
+            text: reads::text_color_of(&r.list.item_label(state)),
+        }
+    }
+
+    /// Lay the look over every state's visuals of `v`, and over the chosen row's
+    /// (`selection.bg_fill`, `selection.stroke`'s colour), so that the row shows it in whatever
+    /// state egui draws it.
+    fn lay(self, v: &mut egui::Visuals) {
+        for w in [
+            &mut v.widgets.inactive,
+            &mut v.widgets.hovered,
+            &mut v.widgets.active,
+        ] {
+            if let Some(fill) = self.fill {
+                w.weak_bg_fill = fill;
+                w.bg_fill = fill;
+            }
+            if let Some(line) = self.line {
+                w.bg_stroke.color = line;
+            }
+            if let Some(width) = self.width {
+                w.bg_stroke.width = width;
+            }
+            if let Some(radius) = self.radius {
+                w.corner_radius = egui::CornerRadius::from(radius);
+            }
+            if let Some(text) = self.text {
+                w.fg_stroke.color = text;
+            }
+        }
+        if let Some(fill) = self.fill {
+            v.selection.bg_fill = fill;
+        }
+        if let Some(text) = self.text {
+            v.selection.stroke.color = text;
+        }
+    }
+}
+
+/// `combo_box.item(state).fill`'s home, for a fill egui cannot paint.
+fn item_home(state: WidgetState) -> &'static str {
+    if state.contains(WidgetState::DISABLED) {
+        "combo_box.item(DISABLED).fill"
+    } else if state.contains(WidgetState::PRESSED) {
+        "combo_box.item(HOVER|PRESSED).fill"
+    } else if state.contains(WidgetState::HOVER) {
+        "combo_box.item(HOVER).fill"
+    } else {
+        "combo_box.item(NONE).fill"
+    }
+}
+
+/// `list.row(state).fill`'s home, for a fill egui cannot paint.
+fn row_home(state: WidgetState) -> &'static str {
+    if state.contains(WidgetState::DISABLED) {
+        "list.row(DISABLED).fill"
+    } else if state.contains(WidgetState::PRESSED) {
+        "list.row(HOVER|PRESSED).fill"
+    } else if state.contains(WidgetState::HOVER) {
+        "list.row(HOVER).fill"
+    } else {
+        "list.row(NONE).fill"
+    }
+}
+
+/// The fills of the open list's rows egui cannot paint ([`RowLook::of`]), in every state
+/// [`row`] draws, where the theme states the list or its row.
+pub(crate) fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) {
+    if one_current_row(r) {
+        for state in [
+            WidgetState::NONE,
+            WidgetState::HOVER,
+            WidgetState::HOVER | WidgetState::PRESSED,
+            WidgetState::DISABLED,
+        ] {
+            let _ = RowLook::of(r, state, unmapped);
+        }
+    }
+    color::noted(r, unmapped);
+    edit::noted(r, unmapped);
+    if let Err(home) = field_margin(r) {
+        unmapped.push(Note::unmapped(home));
     }
 }
 
@@ -291,11 +1044,18 @@ impl Sides {
     /// padding and its stroke's width (none for a stroke stated as none), and
     /// `combo_box.arrow_area_width`, each where stated and finite; a stroke unstated, or stated
     /// per side and not reduced (`Stroke::prevailing`), keeps egui's width. `None` where the
-    /// field's stated stroke width is not finite.
+    /// field's stated stroke width is not finite. From right to left the theme states the sides
+    /// for an arrow at the left; egui's `ComboBox` lays it at the right, the sides with it, and
+    /// [`mirror`] puts both where they belong.
     pub(crate) fn of(r: &NtResolvedTheme) -> Option<Self> {
         let c = &r.combo_box;
         let field = c.field(WidgetState::NONE);
         let [_, right, _, left] = padding_of(&field);
+        let (left, right) = if r.context.direction == Direction::Rtl {
+            (right, left)
+        } else {
+            (left, right)
+        };
         let border = match stroke_width_of(&field) {
             Some(width) => Some(scope::length(width)?),
             None => None,
@@ -320,32 +1080,32 @@ impl Sides {
     }
 }
 
-/// An open chevron in egui's arrow box (`egui/src/containers/combo_box.rs:472-486`, the box of
+/// An open arrow in egui's arrow box (`egui/src/containers/combo_box.rs:472-486`, the box of
 /// its `paint_default_icon`) of the stated arrow size, stroked in the state's `fg_stroke`:
 /// the glyph KDE, GNOME and Windows draw (`docs/platform-facts.md` §2.24, `arrow_icon_size`),
-/// where egui fills a triangle. `rect` is the box egui hands the icon, `grow` shorter than
-/// that size, so the box it stood for is `grow` wider and taller, sharing its right edge and
-/// centre line — or, where the theme places the arrow's column (`Sides::column_centre`), centred
-/// in that column. Returns that box, the arrow's `Parts` rectangle.
+/// where egui fills a triangle. The theme's `marks.arrow` in a square of
+/// `combo_box.chevron(NONE)`'s size at its stroke width where it states one ([`Arrow`]), else
+/// the crate's chevron across the box ([`marks::chevron`]). `rect` is the box egui hands the
+/// icon, `grow` shorter than that size, so the box it stood for is `grow` wider and taller,
+/// sharing its right edge and centre line — or, where the theme places the arrow's column
+/// (`Sides::column_centre`), centred in that column. Returns that box, the arrow's `Parts`
+/// rectangle.
 fn paint_chevron(
     ui: &egui::Ui,
     rect: egui::Rect,
     visuals: &egui::style::WidgetVisuals,
     grow: f32,
-    column_centre: Option<f32>,
+    (column_centre, arrow): (Option<f32>, Option<&Arrow>),
 ) -> egui::Rect {
     let side = egui::vec2(rect.width() + grow, rect.height() + grow);
     let centre = egui::pos2(
         column_centre.unwrap_or(rect.right() - 0.5 * side.x),
         rect.center().y,
     );
-    let arrow = egui::Rect::from_center_size(
-        centre,
-        egui::vec2(side.x * ARROW_WIDTH, side.y * ARROW_HEIGHT),
-    );
-    ui.painter().add(egui::Shape::line(
-        vec![arrow.left_top(), arrow.center_bottom(), arrow.right_top()],
-        visuals.fg_stroke,
-    ));
-    egui::Rect::from_center_size(centre, side)
+    let place = egui::Rect::from_center_size(centre, side);
+    ui.painter().add(match arrow {
+        Some(arrow) => arrow.shape(ui.ctx(), place, 0.0, visuals.fg_stroke),
+        None => marks::chevron(place, 0.0, visuals.fg_stroke),
+    });
+    place
 }

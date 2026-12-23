@@ -45,7 +45,7 @@
 //!         ThemeContext::dark(),
 //!         ThemeContext::dark().with_window_active(false),
 //!     ]
-//!     .map(|context| theme.resolve(&context));
+//!     .map(|context| Box::new(theme.resolve(&context)));
 //!     native_theme_egui::to_theme(&light, &light_inactive, &dark, &dark_inactive)?
 //!         .install(ctx);
 //!     ctx.set_theme(ThemePreference::Dark);
@@ -84,6 +84,7 @@ mod compat;
 mod contract;
 pub mod convert;
 mod ext;
+mod fades;
 pub mod fonts;
 mod mapping;
 // The freedesktop icon-theme fixture the tests run in a child process.
@@ -93,14 +94,20 @@ pub mod icons;
 #[cfg(test)]
 mod install_tests;
 #[cfg(test)]
+mod known_notes;
+#[cfg(test)]
 mod mapping_doc;
 #[cfg(test)]
 mod mapping_tests;
 mod plugin;
+mod popups;
 mod roles;
+mod scroll;
+mod shadow;
 mod style;
 #[cfg(test)]
 mod style_diff;
+mod tooltip;
 #[cfg(feature = "watch")]
 mod watch;
 
@@ -108,9 +115,14 @@ pub use accessors::DefaultButton;
 pub use atlas::Note;
 pub use atlas::{Builder, ThemeAtlas};
 pub use ext::{NativeThemeUiExt, menu_bar_modifier, role_modifier};
+pub use fades::{Blend, FlagFades, Motion, fade, fade_from};
 pub use mapping::*;
-pub use plugin::register_focus_shape;
+pub use plugin::{focus_by_key, register_focus_shape};
+pub use popups::{draw_layer_at, register_popup};
 pub use roles::{PanelSide, Role, RoleVariant, Surface, TextRole};
+pub use scroll::{ScrollBars, press_focuses_view, scroll_bar_focuses_view};
+pub use shadow::{Under, corners_of, edge_cover, shadow_shape};
+pub use tooltip::{NativeThemeResponseExt, native_tooltip};
 #[cfg(feature = "watch")]
 pub use watch::{RebuildError, ThemeWatcher};
 #[cfg(test)]

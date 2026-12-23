@@ -1,9 +1,12 @@
 //! What spec §4.7's free accessors (the crate root's) share: egui's own text size for a
 //! slot, the default button's look, the field margins and frames, and the expander's arrow.
 
+use native_theme::{FlagFade, ResolvedTheme, Transition, WidgetState};
+
 use crate::convert::{
     button_padding_outside, clamp_length, finite_or, padding_with_line, to_corner_radius, to_margin,
 };
+use crate::fades::{FlagFades, Motion, fade};
 
 /// egui's own size for a stock `TextStyle` slot (`egui/src/style.rs:1414-1424`); `None` only
 /// for a key those five never lack.
@@ -105,41 +108,69 @@ fn input_cell_margin(button: &Padded, input: &Padded) -> egui::Margin {
 
 /// A widget's padding as the field margins read it: its four sides, top, right, bottom,
 /// left, each `None` where unstated, and its border's line width, `None` where the theme
-/// states no stroke.
+/// states no stroke or one egui cannot draw as one; and where that border is a line on some
+/// sides only ([`crate::edge_strokes_of`]), its width side by side, `None` on a side with no
+/// line.
 pub(crate) struct Padded {
     pub sides: [Option<f32>; 4],
     pub line_width: Option<f32>,
+    pub edges: Option<[Option<f32>; 4]>,
 }
 
 impl Padded {
     /// The padding measured from the outside of the border
-    /// ([`padding_with_line`]); a stroke the theme states none of adds no width.
+    /// ([`padding_with_line`]); a stroke the theme states none of adds no width, and neither
+    /// does one on some sides only, as the atlas's cells take it.
     fn outside(&self) -> [Option<f32>; 4] {
         match self.line_width {
             Some(width) => padding_with_line(self.sides, width),
             None => padding_with_line(self.sides, 0.0),
         }
     }
+
+    /// [`Self::outside`], but for a border on some sides only each side's own line, which the
+    /// frame leaves to the caller to paint inside its margin.
+    fn framed(&self) -> [Option<f32>; 4] {
+        let Some([top, right, bottom, left]) = self.edges else {
+            return self.outside();
+        };
+        let one = |side: Option<f32>, line: Option<f32>| {
+            let [side, ..] = match line {
+                Some(width) => padding_with_line([side, None, None, None], width),
+                None => padding_with_line([side, None, None, None], 0.0),
+            };
+            side
+        };
+        let [t, r, b, l] = self.sides;
+        [one(t, top), one(r, right), one(b, bottom), one(l, left)]
+    }
 }
 
 /// [`crate::input_margin`] from the button's and the single-line field's paddings.
 pub(crate) fn input_margin_from(button: &Padded, input: &Padded) -> egui::Margin {
-    to_margin(input_cell_margin(button, input), input.outside())
+    to_margin(input_cell_margin(button, input), input.framed())
 }
 
 /// [`crate::text_area_margin`] from [`crate::input_margin`] and the multi-line
-/// field's padding.
+/// field's padding, with its line side by side where it lies on some sides only.
 pub(crate) fn text_area_margin_from(input: egui::Margin, text_area: &Padded) -> egui::Margin {
-    to_margin(input, text_area.outside())
+    to_margin(input, text_area.framed())
 }
 
 /// What [`crate::input_frame`] and [`crate::text_area_frame`] read: the margin
 /// before the state's `expansion − stroke.width`, the focused stroke's colour where the theme
-/// states one, and the field's own border, where it has one.
-pub(crate) struct FieldFrameSource {
+/// states one, the field's own border, where it has one, whether the frame strokes no side,
+/// the field's line lying on some sides only, which the caller paints, and the theme with what
+/// its line changes by: the fades the field states at its base (`PartStyle::stated_fades`), or,
+/// where it says nothing of them, the transition it states in the state it goes to.
+pub(crate) struct FieldFrameSource<'a> {
     pub margin: egui::Margin,
     pub focus: Option<egui::Color32>,
     pub own: Option<OwnBorder>,
+    pub strokeless: bool,
+    pub theme: &'a ResolvedTheme,
+    pub fades: Option<&'a [FlagFade]>,
+    pub transition: &'a dyn Fn(WidgetState) -> Option<Transition>,
 }
 
 /// A field's own border: its width in every state, its resting colour and its corner radius,
@@ -152,7 +183,7 @@ pub(crate) struct OwnBorder {
 
 /// The frame [`crate::input_frame`] and [`crate::text_area_frame`] build from
 /// their source.
-pub(crate) fn field_frame(ui: &egui::Ui, id: egui::Id, src: &FieldFrameSource) -> egui::Frame {
+pub(crate) fn field_frame(ui: &egui::Ui, id: egui::Id, src: &FieldFrameSource<'_>) -> egui::Frame {
     let ctx = ui.ctx();
     // This pass's interaction, before the field is added (`egui/src/context.rs:1350-1355`).
     let response = ctx.read_response(id);
@@ -160,44 +191,77 @@ pub(crate) fn field_frame(ui: &egui::Ui, id: egui::Id, src: &FieldFrameSource) -
     // response exists yet; two accessors in sequence, never one inside the other (§10.3).
     let focused = ctx.input(|i| i.focused) && ctx.memory(|m| m.has_focus(id));
     let style = ui.style();
-    let state: &egui::style::WidgetVisuals = match &response {
-        Some(r) => style.interact(r),
-        // the entries `Widgets::style` gives a focused response and one neither hovered,
-        // pressed nor focused (`egui/src/style.rs:1273-1282`)
-        None if focused => &style.visuals.widgets.active,
-        None => &style.visuals.widgets.inactive,
-    };
-    let stroke = if focused {
-        match src.focus {
-            // at the state's own width, so the frame's total margin never changes on focus
-            Some(color) => egui::Stroke::new(state.bg_stroke.width, color),
-            // the resting stroke where the soft option is `None`: the border does not change
-            None => style.visuals.widgets.inactive.bg_stroke,
+    let widgets = &style.visuals.widgets;
+    // the entry `Widgets::style` gives a response in a state (`egui/src/style.rs:1273-1282`)
+    let entry = |state: WidgetState| {
+        if state.contains(WidgetState::DISABLED) {
+            &widgets.noninteractive
+        } else if state.intersects(WidgetState::PRESSED | WidgetState::FOCUSED) {
+            &widgets.active
+        } else if state.contains(WidgetState::HOVER) {
+            &widgets.hovered
+        } else {
+            &widgets.inactive
         }
-    } else {
-        state.bg_stroke
     };
-    // `own`'s width in every state, its colour at rest: the entry `style.interact` gives a
-    // response neither hovered, pressed nor focused, or a non-interactive one
-    // (`egui/src/style.rs:1273-1282`).
-    let resting = !focused
-        && (std::ptr::eq(state, &style.visuals.widgets.inactive)
-            || std::ptr::eq(state, &style.visuals.widgets.noninteractive));
-    let (stroke, corner_radius) = match &src.own {
-        Some(b) => (
-            egui::Stroke::new(
-                b.width
-                    .map_or(stroke.width, |w| clamp_length(finite_or(w, 0.0))),
-                match b.color {
-                    Some(color) if resting => color,
-                    _ => stroke.color,
-                },
-            ),
-            b.radius.map_or(state.corner_radius, |r| {
-                to_corner_radius(state.corner_radius, r)
-            }),
-        ),
-        None => (stroke, state.corner_radius),
+    let mut state = WidgetState::NONE;
+    if focused {
+        state |= WidgetState::FOCUSED;
+    }
+    if let Some(r) = &response {
+        let given = style.interact(r);
+        if std::ptr::eq(given, &widgets.noninteractive) {
+            state |= WidgetState::DISABLED;
+        } else if std::ptr::eq(given, &widgets.active) && !focused {
+            state |= WidgetState::PRESSED;
+        }
+        if r.hovered() || std::ptr::eq(given, &widgets.hovered) {
+            state |= WidgetState::HOVER;
+        }
+    }
+    let line = |state: WidgetState| {
+        let stroke = if state.contains(WidgetState::FOCUSED) {
+            match src.focus {
+                // at the state's own width, so the frame's total margin never changes on focus
+                Some(color) => egui::Stroke::new(entry(state).bg_stroke.width, color),
+                // the resting stroke where the soft option is `None`: the border does not change
+                None => widgets.inactive.bg_stroke,
+            }
+        } else {
+            entry(state).bg_stroke
+        };
+        let Some(own) = &src.own else {
+            return stroke;
+        };
+        // `own`'s width in every state, its colour at rest and disabled
+        let resting = state.contains(WidgetState::DISABLED)
+            || !state.intersects(WidgetState::HOVER | WidgetState::PRESSED);
+        egui::Stroke::new(
+            own.width
+                .map_or(stroke.width, |w| clamp_length(finite_or(w, 0.0))),
+            match own.color {
+                Some(color) if resting && !state.contains(WidgetState::FOCUSED) => color,
+                _ => stroke.color,
+            },
+        )
+    };
+    let stroke = if src.strokeless {
+        egui::Stroke::NONE
+    } else if let Some(fades) = src.fades {
+        let fades = FlagFades::of(ctx, (id, None), src.theme, fades, state);
+        fades
+            .line(|state| Some(line(state)))
+            .unwrap_or_else(|| line(state))
+    } else {
+        let motion = Motion::of(src.theme, (src.transition)(state), "");
+        fade(ctx, id, line(state), motion.ok().flatten())
+    };
+    let state = entry(state);
+    let corner_radius = match &src.own {
+        Some(OwnBorder {
+            radius: Some(r), ..
+        }) => to_corner_radius(state.corner_radius, *r),
+        _ => state.corner_radius,
     };
     // egui's own frame for a mutable text, built as `StyleProvider<TextEditStyle>` builds it
     // (`egui-0.37.0/src/theme/default_style.rs`)

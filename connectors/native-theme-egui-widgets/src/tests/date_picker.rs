@@ -1,0 +1,1642 @@
+//! E19: the date picker (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K133, K187).
+
+use super::*;
+
+use jiff::civil::{Date, date};
+
+use native_theme_egui::native_theme::{Direction, WidgetState};
+use native_theme_egui::to_color32;
+
+use crate::date_picker::{DatePickerButton, short_at_one};
+use crate::reads;
+
+/// A week's days, the calendar's columns.
+const COLUMNS: f32 = 7.0;
+
+const SCHEMES: [egui::Theme; 2] = [egui::Theme::Light, egui::Theme::Dark];
+
+/// A picker driven pass by pass, today 2026-12-15, a Tuesday.
+struct Picker {
+    ctx: egui::Context,
+    date: Date,
+    out: egui::FullOutput,
+    opener: egui::Rect,
+    changed: bool,
+}
+
+type Change = fn(DatePickerButton<'_>) -> DatePickerButton<'_>;
+
+const TODAY: Date = date(2026, 12, 15);
+
+impl Picker {
+    fn of(ctx: egui::Context, date: Date, change: Change) -> Self {
+        let mut picker = Self {
+            ctx,
+            date,
+            out: egui::FullOutput::default(),
+            opener: egui::Rect::NOTHING,
+            changed: false,
+        };
+        picker.frame(idle(), change);
+        let opener = picker.opener.center();
+        picker.click(opener, change);
+        picker.rest(change);
+        picker
+    }
+
+    fn open(theme: &NtTheme, scheme: egui::Theme, date: Date) -> Self {
+        let ctx = installed_still(theme);
+        ctx.set_theme(scheme);
+        Self::of(ctx, date, |picker| picker)
+    }
+
+    fn frame(&mut self, input: egui::RawInput, change: Change) {
+        let Self { ctx, date, .. } = self;
+        let (out, response) = response(ctx, input, |ui| {
+            ui.add(change(DatePickerButton::new(date).today(TODAY)))
+        });
+        self.out = out;
+        self.opener = response.rect;
+        self.changed |= response.changed();
+    }
+
+    fn rest(&mut self, change: Change) {
+        for _ in 0..3 {
+            self.frame(idle(), change);
+        }
+    }
+
+    fn click(&mut self, at: egui::Pos2, change: Change) {
+        self.frame(moved(at), change);
+        self.frame(pointer(at, true), change);
+        self.frame(pointer(at, false), change);
+    }
+
+    fn press(&mut self, key: egui::Key) {
+        self.frame(pressed(key), |picker| picker);
+        self.rest(|picker| picker);
+    }
+
+    fn click_named(&mut self, name: &str) -> TestResult {
+        let at = self.named(name)?.center();
+        self.click(at, |picker| picker);
+        self.rest(|picker| picker);
+        Ok(())
+    }
+
+    fn type_text(&mut self, text: &str) {
+        let events = vec![egui::Event::Text(text.to_owned())];
+        let typed = egui::RawInput { events, ..idle() };
+        self.frame(typed, |picker| picker);
+    }
+
+    /// The nodes of this pass below the opener, each with its place.
+    fn nodes(&self) -> Vec<(egui::accesskit::Node, egui::Rect)> {
+        let update = self.out.platform_output.accesskit_update.as_ref().unwrap();
+        let below = self.opener.bottom();
+        let place = |node: &egui::accesskit::Node| {
+            let b = node.bounds()?;
+            let min = egui::pos2(b.x0 as f32, b.y0 as f32);
+            Some(egui::Rect::from_min_max(
+                min,
+                egui::pos2(b.x1 as f32, b.y1 as f32),
+            ))
+        };
+        update
+            .nodes
+            .iter()
+            .filter_map(|(_, node)| Some((node.clone(), place(node)?)))
+            .filter(|(_, rect)| rect.center().y > below)
+            .collect()
+    }
+
+    fn named(&self, name: &str) -> Result<egui::Rect, String> {
+        let nodes = self.nodes();
+        let found = nodes.iter().find(|(node, _)| node.label() == Some(name));
+        found
+            .map(|(_, rect)| *rect)
+            .ok_or_else(|| format!("no {name:?} in {:?}", labels(&nodes)))
+    }
+
+    /// The cell of `date`, and whether it is the chosen one.
+    fn day(&self, date: Date) -> Result<(egui::Rect, bool), String> {
+        use egui::accesskit::{Role as AkRole, Toggled};
+        let words = date.to_string();
+        self.nodes()
+            .iter()
+            .find(|(node, _)| {
+                node.role() == AkRole::Button
+                    && node.label() == Some(words.as_str())
+                    && node.toggled().is_some()
+            })
+            .map(|(node, rect)| (*rect, node.toggled() == Some(Toggled::True)))
+            .ok_or_else(|| format!("no day {words}"))
+    }
+
+    fn chosen(&self) -> Option<String> {
+        self.nodes()
+            .iter()
+            .find(|(node, _)| node.role() == egui::accesskit::Role::Grid)
+            .and_then(|(node, _)| node.label().map(str::to_owned))
+    }
+
+    fn is_open(&self) -> bool {
+        self.chosen().is_some()
+    }
+
+    /// The text whose centre lies in `rect`.
+    fn text_in(&self, rect: egui::Rect) -> Result<egui::epaint::TextShape, String> {
+        flat(&self.out.shapes)
+            .into_iter()
+            .find_map(|shape| match shape {
+                egui::Shape::Text(text) if rect.contains(text.visual_bounding_rect().center()) => {
+                    Some(text)
+                }
+                _ => None,
+            })
+            .ok_or_else(|| format!("no text in {rect:?}"))
+    }
+
+    /// The fills of the rectangles whose centre lies in `rect`.
+    fn lit_in(&self, rect: egui::Rect) -> Vec<(egui::Rect, egui::Color32)> {
+        flat(&self.out.shapes)
+            .into_iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::Rect(shape)
+                    if shape.fill != egui::Color32::TRANSPARENT
+                        && rect.contains_rect(shape.rect) =>
+                {
+                    Some((shape.rect, shape.fill))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+}
+
+fn moved(at: egui::Pos2) -> egui::RawInput {
+    egui::RawInput {
+        events: vec![egui::Event::PointerMoved(at)],
+        ..idle()
+    }
+}
+
+fn labels(nodes: &[(egui::accesskit::Node, egui::Rect)]) -> Vec<String> {
+    nodes
+        .iter()
+        .filter_map(|(node, _)| node.label().map(str::to_owned))
+        .collect()
+}
+
+fn colour(text: &egui::epaint::TextShape) -> egui::Color32 {
+    text.galley.job.sections[0].format.color
+}
+
+fn family(text: &egui::epaint::TextShape) -> egui::FontFamily {
+    text.galley.job.sections[0].format.font_id.family.clone()
+}
+
+fn breeze() -> NtTheme {
+    NtTheme::preset(Preset::KdeBreeze)
+}
+
+fn resolved(theme: &NtTheme, scheme: egui::Theme) -> Resolved {
+    theme.resolve(&match scheme {
+        egui::Theme::Light => ThemeContext::light(),
+        egui::Theme::Dark => ThemeContext::dark(),
+    })
+}
+
+#[test]
+fn a_month_starting_on_sunday_and_a_february() -> TestResult {
+    // February 2026 starts on a Sunday, the last column: its first row holds six days of January
+    let picker = Picker::open(&breeze(), egui::Theme::Light, date(2026, 2, 10));
+    let (first, _) = picker.day(date(2026, 1, 26))?;
+    let (sunday, _) = picker.day(date(2026, 2, 1))?;
+    assert_eq!(first.top(), sunday.top());
+    assert!((sunday.left() - first.left() - 6.0 * first.width()).abs() < 0.1);
+    // a leap February starting on a Tuesday, its 29 days, then March
+    let picker = Picker::open(&breeze(), egui::Theme::Light, date(2028, 2, 10));
+    for day in [date(2028, 1, 31), date(2028, 2, 29), date(2028, 3, 12)] {
+        picker.day(day)?;
+    }
+    assert!(picker.day(date(2028, 3, 13)).is_err(), "42 days");
+    // June 2026 starts on a Monday, the first column: a whole week of May stands above it
+    let picker = Picker::open(&breeze(), egui::Theme::Light, date(2026, 6, 10));
+    picker.day(date(2026, 5, 25))?;
+    Ok(())
+}
+
+#[test]
+fn the_keys_move_the_chosen_day() -> TestResult {
+    use egui::Key;
+    for (key, to) in [
+        (Key::ArrowUp, "2026-12-08"),
+        (Key::ArrowDown, "2026-12-22"),
+        (Key::ArrowLeft, "2026-12-14"),
+        (Key::Minus, "2026-12-14"),
+        (Key::ArrowRight, "2026-12-16"),
+        (Key::Plus, "2026-12-16"),
+    ] {
+        let mut picker = Picker::open(&breeze(), egui::Theme::Light, TODAY);
+        picker.press(key);
+        assert_eq!(picker.chosen().as_deref(), Some(to), "{key:?}");
+        assert_eq!(picker.date, TODAY, "{key:?}: not taken yet");
+        picker.press(Key::Enter);
+        assert!(!picker.is_open(), "{key:?}");
+        assert_eq!(picker.date.to_string(), to);
+        assert!(picker.changed);
+    }
+    let mut picker = Picker::open(&breeze(), egui::Theme::Light, date(2020, 2, 2));
+    picker.press(Key::N);
+    assert_eq!(picker.chosen().as_deref(), Some("2026-12-15"));
+    picker.press(Key::Escape);
+    assert!(!picker.is_open());
+    assert_eq!(picker.date, date(2020, 2, 2), "left as it was");
+    assert!(!picker.changed);
+    Ok(())
+}
+
+/// From right to left the columns run from the right, and Left is still a day back.
+#[test]
+fn right_to_left_mirrors_the_columns_and_not_the_keys() -> TestResult {
+    let atlas = atlas_of(&breeze(), |c| c.with_direction(Direction::Rtl));
+    let mut picker = Picker::of(installed_atlas(&atlas), TODAY, |picker| picker);
+    let (monday, _) = picker.day(date(2026, 12, 14))?;
+    let (tuesday, _) = picker.day(TODAY)?;
+    assert!(tuesday.right() <= monday.left() + 0.1);
+    let back = picker.named("Previous month")?;
+    assert!(back.left() > picker.named("Next month")?.right());
+    picker.press(egui::Key::ArrowLeft);
+    assert_eq!(picker.chosen().as_deref(), Some("2026-12-14"));
+    Ok(())
+}
+
+#[test]
+fn no_value_where_the_date_does_not_exist() {
+    let mut picker = Picker::open(&breeze(), egui::Theme::Light, Date::MAX);
+    assert!(picker.day(Date::MAX).is_ok());
+    let days = |picker: &Picker| {
+        let nodes = picker.nodes();
+        nodes.iter().filter(|(n, _)| n.toggled().is_some()).count()
+    };
+    assert!(days(&picker) < 42, "cells past the last date are empty");
+    picker.press(egui::Key::ArrowRight);
+    assert_eq!(picker.chosen(), Some(Date::MAX.to_string()));
+    let first = Picker::open(&breeze(), egui::Theme::Light, Date::MIN);
+    assert!(first.day(Date::MIN).is_ok());
+}
+
+#[test]
+fn the_cell_does_not_grow_hovered_or_chosen() -> TestResult {
+    let mut picker = Picker::open(&breeze(), egui::Theme::Light, TODAY);
+    let wednesday = date(2026, 12, 16);
+    let (rest, chosen) = picker.day(wednesday)?;
+    assert!(!chosen);
+    picker.frame(moved(rest.center()), |picker| picker);
+    assert_eq!(picker.day(wednesday)?.0, rest);
+    picker.press(egui::Key::ArrowRight);
+    assert_eq!(picker.day(wednesday)?, (rest, true));
+    Ok(())
+}
+
+#[test]
+fn the_cell_follows_the_calendars_fields() -> TestResult {
+    let picker = Picker::open(&breeze(), egui::Theme::Light, TODAY);
+    let r = light(&breeze());
+    let (cell, _) = picker.day(TODAY)?;
+    assert_eq!(Some(cell.height()), r.calendar.cell_min_height);
+    let (monday, _) = picker.day(date(2026, 12, 14))?;
+    let (sunday, _) = picker.day(date(2026, 12, 20))?;
+    assert!(
+        (monday.width() - sunday.width()).abs() < 0.01,
+        "equal columns"
+    );
+    let taller = patched_theme(
+        Preset::KdeBreeze,
+        "[widgets.calendar]\ncell_min_height = 40.0\ncell_extra_width = 60.0\n",
+    );
+    let wide = Picker::open(&taller, egui::Theme::Light, TODAY);
+    let (cell, _) = wide.day(TODAY)?;
+    assert_eq!(cell.height(), 40.0);
+    assert!(cell.width() > 60.0, "{cell:?}");
+    Ok(())
+}
+
+#[test]
+fn the_names_row_is_the_windows_and_bold_over_a_line() -> TestResult {
+    for scheme in SCHEMES {
+        let theme = breeze();
+        let picker = Picker::open(&theme, scheme, TODAY);
+        let r = resolved(&theme, scheme);
+        let (monday, _) = picker.day(date(2026, 11, 30))?;
+        let above = monday.translate(egui::vec2(0.0, -monday.height()));
+        let name = picker.text_in(above)?;
+        assert_eq!(name.galley.text(), "Mo");
+        let window = &r.colors.window;
+        assert_eq!(Some(colour(&name)), window.foreground.map(to_color32));
+        let day = picker.text_in(monday)?;
+        let label = r.list.item_label(WidgetState::NONE);
+        let mut bold = label.clone();
+        bold.weight = 700;
+        let atlas = ThemeAtlas::from_ctx(&picker.ctx).ok_or("no atlas")?;
+        assert_eq!(family(&name), atlas.font_family(&bold));
+        assert_eq!(family(&day), atlas.font_family(&label));
+        let fills = flat(&picker.out.shapes);
+        let row = |fill: Option<egui::Color32>, height: f32, bottom: f32| {
+            fills.iter().any(|shape| {
+                matches!(shape, egui::Shape::Rect(s)
+                    if Some(s.fill) == fill
+                        && (s.rect.height() - height).abs() < 0.01
+                        && (s.rect.bottom() - bottom).abs() < 0.01
+                        && s.rect.left() <= monday.left() + 0.1)
+            })
+        };
+        let ground = window.background.map(to_color32);
+        let view = &r.colors.view;
+        assert!(row(ground, monday.height(), monday.top()), "the ground");
+        let line = view.foreground.map(to_color32);
+        // K242: the pen's middle on the row's last-but-one line, its lower edge a pixel's middle
+        assert!(row(line, 1.0, monday.top()), "the line");
+        let days = view.background.map(to_color32);
+        let bottom = monday.top() + 6.0 * monday.height();
+        assert!(row(days, 6.0 * monday.height(), bottom), "the days' ground");
+    }
+    Ok(())
+}
+
+#[test]
+fn sundays_and_free_day_names_take_the_holiday_colour() -> TestResult {
+    for scheme in SCHEMES {
+        let theme = breeze();
+        let r = resolved(&theme, scheme);
+        let holiday = r.calendar.holiday.map(to_color32).ok_or("no holiday")?;
+        let label = |q| native_theme_egui::text_color_of(&r.list.item_label(q));
+        let sunday = date(2026, 12, 13);
+        let picker = Picker::open(&theme, scheme, sunday);
+        let at = |day: Date| -> Result<egui::Color32, String> {
+            Ok(colour(&picker.text_in(picker.day(day)?.0)?))
+        };
+        assert_eq!(at(sunday)?, holiday, "the chosen Sunday");
+        assert_eq!(at(date(2026, 12, 20))?, holiday);
+        assert_eq!(
+            Some(at(date(2027, 1, 3))?),
+            label(WidgetState::DISABLED),
+            "another month's Sunday"
+        );
+        let saturday = date(2026, 12, 19);
+        assert_eq!(Some(at(saturday)?), label(WidgetState::NONE));
+        assert_eq!(
+            Some(at(TODAY)?),
+            native_theme_egui::text_color_of(&r.link.label(WidgetState::VISITED)),
+            "today"
+        );
+        // December's first row is 30 November to 6 December
+        let (cell, _) = picker.day(date(2026, 12, 5))?;
+        let name = picker.text_in(cell.translate(egui::vec2(0.0, -cell.height())))?;
+        assert_eq!((name.galley.text(), colour(&name)), ("Sa", holiday));
+    }
+    Ok(())
+}
+
+/// The names, the days and the two titles on the row of pixels Qt lays them on (K188), at
+/// 9, 10 and 13.5 pt: a name's or a day's in its cell less 1 in height and width (K242).
+#[test]
+fn the_calendars_texts_are_on_their_rows() -> TestResult {
+    for points in [9.0, 10.0, 13.5] {
+        let theme = rows::breeze(points);
+        let r = light(&theme);
+        for ppp in [1.0, 1.25, 1.5, 2.0] {
+            let ctx = installed_still(&theme);
+            ctx.set_pixels_per_point(ppp);
+            let chosen = date(2026, 12, 8);
+            let picker = Picker::of(ctx, chosen, |picker| picker);
+            let day = r.list.item_label(WidgetState::NONE);
+            let title = r.calendar.title.clone();
+            let monday = picker.day(date(2026, 11, 30))?.0;
+            let name = monday.translate(egui::vec2(0.0, -monday.height()));
+            for (cell, style, less) in [
+                (name, &day, 1.0),
+                (picker.day(chosen)?.0, &day, 1.0),
+                (picker.day(date(2026, 12, 16))?.0, &day, 1.0),
+                (picker.named("December")?, &title, 0.0),
+                (picker.named("2026")?, &title, 0.0),
+            ] {
+                let text = picker.text_in(cell)?;
+                let below = style.centre_baseline.ok_or("no baseline stated")?;
+                let middle = cell.center() - egui::Vec2::splat(0.5 * less);
+                let want = ((middle.y + below) * ppp + 0.5).floor();
+                let row = rows::row_of(&text, ppp);
+                let words = text.galley.text();
+                assert!((row - want).abs() < 0.01, "{words}, {points} pt at {ppp}");
+                if less > 0.0 {
+                    let x = text.pos.x + 0.5 * text.galley.size().x;
+                    assert!((x - middle.x).abs() < 0.04, "{words}: {x}, not {middle:?}");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// K242: the line under the names at each scale, its rows of pixels from the table's top: those
+/// whose middle lies in (22.5 s, 23.5 s] of the names' 24.
+#[test]
+fn the_line_under_the_names_is_on_its_rows() -> TestResult {
+    let line = light(&breeze()).colors.view.foreground.map(to_color32);
+    for (ppp, above) in [(1.0, 1.0), (1.25, 2.0), (1.5, 2.0), (2.0, 3.0)] {
+        let ctx = installed_still(&breeze());
+        ctx.set_pixels_per_point(ppp);
+        let picker = Picker::of(ctx, TODAY, |picker| picker);
+        let (monday, _) = picker.day(date(2026, 11, 30))?;
+        assert!((monday.height() - 24.0).abs() < 0.04, "{monday:?}");
+        let found = rects(&picker.out).into_iter().find(|shape| {
+            Some(shape.fill) == line
+                && shape.rect.width() > 5.0 * monday.width()
+                && (shape.rect.bottom() - monday.top()).abs() < 2.0
+        });
+        let found = found.ok_or("no line")?.rect;
+        let top = (monday.top() - 24.0) * ppp;
+        let (from, to) = (found.top() * ppp, found.bottom() * ppp);
+        for edge in [from, to] {
+            assert!((edge - edge.round()).abs() < 0.01, "{edge} at {ppp}");
+        }
+        let in_line = |row: f32| {
+            let middle = row + 0.5 - top;
+            middle > 22.5 * ppp + 0.01 && middle <= 23.5 * ppp + 0.01
+        };
+        for step in 0..=u8::try_from(8)? {
+            let row = (monday.top() * ppp).round() - 6.0 + f32::from(step);
+            let lit = row >= from - 0.01 && row + 1.0 <= to + 0.01;
+            assert_eq!(lit, in_line(row), "row {row} of {from}..{to} at {ppp}");
+        }
+        assert!((monday.top() * ppp - from - above).abs() < 0.8, "at {ppp}");
+    }
+    Ok(())
+}
+
+/// The names' row of a calendar drawn by `theme`, its table, the panel round it, and the
+/// names' line, ground and the view's ground under them.
+struct Names {
+    row: egui::Rect,
+    table: egui::Rect,
+    panel: egui::Rect,
+    line: egui::Rect,
+    ground: egui::Rect,
+    under: egui::Rect,
+}
+
+impl Names {
+    fn of(theme: &NtTheme, rtl: bool, ppp: f32) -> Result<Self, String> {
+        use native_theme_egui::native_theme::MotionPreference;
+        let r = light(theme);
+        let line = r.colors.view.foreground.map(to_color32);
+        let ground = r.colors.window.background.map(to_color32);
+        let view = r.colors.view.background.map(to_color32);
+        let direction = if rtl { Direction::Rtl } else { Direction::Ltr };
+        let atlas = atlas_of(theme, |c| {
+            c.with_direction(direction)
+                .with_motion(MotionPreference::Reduced)
+        });
+        let ctx = installed_atlas(&atlas);
+        ctx.set_pixels_per_point(ppp);
+        let picker = Picker::of(ctx, TODAY, |picker| picker);
+        let (monday, _) = picker.day(date(2026, 11, 30))?;
+        let (sunday, _) = picker.day(date(2026, 12, 6))?;
+        let table = monday.union(sunday);
+        let row = egui::Rect::from_min_max(
+            egui::pos2(table.left(), monday.top() - 24.0),
+            egui::pos2(table.right(), monday.top()),
+        );
+        let shapes = rects(&picker.out);
+        let find = |fill: Option<egui::Color32>, name: &str| {
+            shapes
+                .iter()
+                .find(|shape| {
+                    Some(shape.fill) == fill
+                        && shape.rect.width() > 5.0 * monday.width()
+                        && shape.rect.top() >= row.top() - 0.01
+                        && shape.rect.bottom() <= row.bottom() + 0.01
+                })
+                .map(|shape| shape.rect)
+                .ok_or(format!("no {name} at {ppp}, {rtl}"))
+        };
+        // the panel: the least filled box round the names and the days
+        let panel = shapes
+            .iter()
+            .map(|shape| shape.rect)
+            .filter(|rect| rect.contains_rect(row.union(table)) && *rect != row.union(table))
+            .min_by(|a, b| a.area().total_cmp(&b.area()))
+            .ok_or(format!("no panel at {ppp}, {rtl}"))?;
+        Ok(Self {
+            row,
+            table,
+            panel,
+            line: find(line, "line")?,
+            ground: find(ground, "ground")?,
+            under: find(view, "view")?,
+        })
+    }
+
+    /// Where the line and the names' ground end at scale 1 by KDE's rule ([`short_at_one`]).
+    fn end_at_one(&self, rtl: bool) -> f32 {
+        let (left, right) = (self.table.left().round(), self.table.right().round());
+        let short = short_at_one(
+            f64::from(right - left),
+            f64::from(left - self.panel.left().round()),
+            rtl,
+        );
+        right - if short { 1.0 } else { 0.0 }
+    }
+}
+
+/// K265 and K269's scale-1 rows against the rule KDE's ends follow at scale 1
+/// (design-device-pixel-rules §1): the table's width, its left edge inside the popup, its
+/// direction and whether the ends stop one device pixel short.
+#[test]
+fn kdes_scale_one_ends_follow_the_rule() {
+    let rows = [
+        // K265
+        (283.0, 0.0, false, false),
+        (284.0, 0.0, false, true),
+        (287.0, 0.0, false, false),
+        (290.0, 0.0, false, false),
+        (283.0, 1.0, true, false),
+        (284.0, 0.0, true, false),
+        (287.0, 0.0, true, false),
+        (290.0, 0.0, true, false),
+        // K269
+        (285.0, 0.0, false, false),
+        (286.0, 0.0, false, false),
+        (291.0, 0.0, false, true),
+        (298.0, 0.0, false, true),
+        (300.0, 0.0, false, true),
+        (286.0, 0.0, true, true),
+        (293.0, 0.0, true, true),
+        (285.0, 0.0, true, false),
+        (284.0, 240.0, false, false),
+        (286.0, 10.0, false, false),
+        (286.0, 11.0, false, true),
+        (289.0, 8.0, false, false),
+        (289.0, 9.0, false, true),
+    ];
+    let wrong: Vec<_> = rows
+        .iter()
+        .filter(|&&(width, left, rtl, short)| short_at_one(width, left, rtl) != short)
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+/// At scale 1 the names' ground and line end where KDE's rule says for the width the calendar
+/// is drawn and its left edge inside the panel (K265, K269), both ways, at tables 283 to 300
+/// wide, among which the rule ends some short and some not.
+#[test]
+fn at_scale_one_the_names_end_by_kdes_rule() -> TestResult {
+    let (wide, _) = Names::of(&calendar_extra(30.0), false, 1.0).map(|n| (n.table, n.row))?;
+    let widest = wide.width() / COLUMNS - 30.0;
+    let mut wrong = Vec::new();
+    let mut seen = (false, false);
+    for rtl in [false, true] {
+        for width in 283..=300 {
+            let width = width as f32;
+            let theme = calendar_extra(width / COLUMNS - widest);
+            let names = Names::of(&theme, rtl, 1.0)?;
+            let case = format!("{width} {rtl}: {:?} in {:?}", names.table, names.panel);
+            if (names.table.width() - width).abs() > 0.01 {
+                wrong.push(format!("{case}: not {width} wide"));
+                continue;
+            }
+            let end = names.end_at_one(rtl);
+            if end < names.table.right() {
+                seen.0 = true;
+            } else {
+                seen.1 = true;
+            }
+            for (name, rect) in [("line", names.line), ("ground", names.ground)] {
+                if (rect.left() - names.table.left()).abs() > 0.01
+                    || (rect.right() - end).abs() > 0.01
+                {
+                    wrong.push(format!("{case}: {name} {rect:?}, not to {end}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert_eq!(seen, (true, true), "the rule ends some short and some not");
+    Ok(())
+}
+
+/// kde-breeze with `extra` added to every cell's width.
+fn calendar_extra(extra: f32) -> NtTheme {
+    patched_theme(
+        Preset::KdeBreeze,
+        &format!("[widgets.calendar]\ncell_extra_width = {extra}\n"),
+    )
+}
+
+/// K242, K265, K269: the names' ground and the line under them end half a pen inside the
+/// table's physical right edge, on the device pixel nearest, both ways at every scale but 1,
+/// below it too, which no measurement covers (one device pixel before the edge where it is
+/// whole), at exactly 1 where KDE's rule says ([`short_at_one`]), and never short of its left
+/// edge; the names' ground ends at the line's lower edge, and what the two leave of the names'
+/// row is the view's ground (at scale 2 the device row under the line and the table's last
+/// device column); both ways, at scales 0.75, 1, 1.25, 1.5 and 2.
+#[test]
+fn the_names_ground_and_line_end_where_kdes_do() -> TestResult {
+    let mut wrong = Vec::new();
+    for rtl in [false, true] {
+        for ppp in [0.75, 1.0, 1.25, 1.5, 2.0] {
+            let all = Names::of(&breeze(), rtl, ppp)?;
+            let end = if ppp != 1.0 {
+                ((all.table.right() - 0.5) * ppp + 0.5).floor() / ppp
+            } else {
+                all.end_at_one(rtl)
+            };
+            let Names {
+                row,
+                table,
+                line: found,
+                ground: names,
+                under,
+                ..
+            } = all;
+            let case = format!("{rtl} at {ppp}");
+            for (name, rect) in [("line", found), ("ground", names)] {
+                let ends = (rect.left(), rect.right());
+                if (ends.0 - table.left()).abs() > 0.01 || (ends.1 - end).abs() > 0.01 {
+                    wrong.push(format!("{case}: {name} {ends:?} in {table:?}"));
+                }
+            }
+            if (names.bottom() - found.bottom()).abs() > 0.01
+                || (names.top() - row.top()).abs() > 0.01
+            {
+                wrong.push(format!("{case}: ground {names:?} over {found:?}"));
+            }
+            if (under.min - row.min).length() > 0.01 || (under.max - row.max).length() > 0.01 {
+                wrong.push(format!("{case}: view's ground {under:?} in {row:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
+/// K265: the chosen day's highlight stands 2 inside its cell's left and 1 inside its top, and is
+/// the cell's width less 5 and its height less 3 made whole, a half up
+/// (`calendar.highlight_margin` 1, 3, 2, 2), in a cell whose width ends in more than a half,
+/// in less and in none, at scales 1, 1.25, 1.5 and 2, both ways.
+#[test]
+fn the_highlight_is_the_cell_less_five_made_whole() -> TestResult {
+    use egui::emath::GuiRounding as _;
+    use native_theme_egui::native_theme::MotionPreference;
+    let margin = light(&breeze()).calendar.highlight_margin;
+    let margin = margin.ok_or("no margin")?;
+    assert_eq!(
+        (margin.top, margin.right, margin.bottom, margin.left),
+        (1.0, 3.0, 2.0, 2.0)
+    );
+    let cell_of = |extra: f32, rtl: bool, ppp: f32| -> Result<(Picker, egui::Rect), String> {
+        let theme = patched_theme(
+            Preset::KdeBreeze,
+            &format!("[widgets.calendar]\ncell_extra_width = {extra}\n"),
+        );
+        let direction = if rtl { Direction::Rtl } else { Direction::Ltr };
+        let atlas = atlas_of(&theme, |c| {
+            c.with_direction(direction)
+                .with_motion(MotionPreference::Reduced)
+        });
+        let ctx = installed_atlas(&atlas);
+        ctx.set_pixels_per_point(ppp);
+        let picker = Picker::of(ctx, TODAY, |picker| picker);
+        let (cell, _) = picker.day(TODAY)?;
+        Ok((picker, cell))
+    };
+    let mut wrong = Vec::new();
+    for rtl in [false, true] {
+        for ppp in [1.0, 1.25, 1.5, 2.0] {
+            // the widest name, from a cell that extra makes wider than the rest of the calendar
+            let (_, wide) = cell_of(30.0, rtl, ppp)?;
+            let widest = wide.width() - 30.0;
+            for fraction in [0.571, 0.429, 0.0] {
+                let (picker, cell) = cell_of(48.0 + fraction - widest, rtl, ppp)?;
+                let case = format!("{rtl} at {ppp}, {cell:?}");
+                if (cell.width() - 48.0 - fraction).abs() > 0.01 {
+                    wrong.push(format!("{case}: not {fraction} past 48"));
+                    continue;
+                }
+                let lit = picker.lit_in(cell);
+                let Some((lit, _)) = lit.first() else {
+                    wrong.push(format!("{case}: no highlight"));
+                    continue;
+                };
+                let whole = |length: f32| (length + 0.5).floor();
+                // made whole in logical pixels, then on the device's as every box
+                let want = egui::Rect::from_min_size(
+                    cell.min + egui::vec2(2.0, 1.0),
+                    egui::vec2(whole(cell.width() - 5.0), whole(cell.height() - 3.0)),
+                )
+                .round_to_pixels(ppp);
+                if (lit.min - want.min).length() > 0.01 || (lit.max - want.max).length() > 0.01 {
+                    wrong.push(format!("{case}: {lit:?}, not {want:?}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
+/// K241: the year opens in a raised box of its own, the bare field in it, its lines on whole
+/// pixels in the theme's three colours; and a theme without one keeps a menu's panel.
+#[test]
+fn the_year_opens_in_a_raised_box() -> TestResult {
+    use pixels::{Picture, apart};
+    let theme = breeze();
+    for scheme in SCHEMES {
+        for ppp in [1.0, 1.25, 2.0] {
+            let ctx = installed_still(&theme);
+            ctx.set_theme(scheme);
+            ctx.set_pixels_per_point(ppp);
+            let mut picker = Picker::of(ctx.clone(), TODAY, |picker| picker);
+            let (month, year) = (picker.named("December")?, picker.named("2026")?);
+            picker.click_named("2026")?;
+            let field = picker.named("Select a year")?;
+            assert!((field.left() - year.left()).abs() < 1.0, "{field:?}");
+            let drop = field.top() - year.top();
+            assert!((drop - month.height()).abs() < 1.0, "{drop} under {year:?}");
+            let r = resolved(&theme, scheme);
+            let font = egui::TextStyle::Body.resolve(&ctx.style_of(scheme));
+            let x = ctx.fonts_mut(|fonts| fonts.glyph_width(&font, 'x')).round();
+            assert!((field.width() - 17.0 * x - 12.0).abs() < 0.1, "{field:?}");
+            let line = r.input.text_box_height.ok_or("no text box")?;
+            // K241: 28 at every scale, egui's line box rounded down to a whole device pixel
+            let over = field.height() - line - 10.0;
+            assert!(over.abs() < 0.01, "{field:?} at {ppp}");
+
+            let bevel = r.calendar.year_bevel.ok_or("no bevel")?;
+            let [light, mid, dark] = [bevel.light, bevel.mid, bevel.dark].map(to_color32);
+            let fill = r.colors.view.background.map(to_color32).ok_or("no view")?;
+            let shapes = std::mem::take(&mut picker.out.shapes);
+            let picture = Picture::of(&ctx, shapes);
+            let edge = |at: f32| (at * ppp).round();
+            let (left, top) = (edge(field.left()), edge(field.top()));
+            let (right, bottom) = (edge(field.right()) - 1.0, edge(field.bottom()) - 1.0);
+            let pixel = |x: f32, y: f32| {
+                let at = egui::pos2((x + 0.5) / ppp, (y + 0.5) / ppp);
+                picture.at(egui::Color32::TRANSPARENT, at)
+            };
+            let (half_x, half_y) = (
+                ((left + right) / 2.0).floor(),
+                ((top + bottom) / 2.0).floor(),
+            );
+            let [one, three, four] = [1.0_f32, 3.0, 4.0].map(|at| (at * ppp).round());
+            let mut step = 0.0;
+            while step < four {
+                let (near, far) = if step < one {
+                    (light, dark)
+                } else if step < three {
+                    (mid, mid)
+                } else {
+                    (dark, light)
+                };
+                for (what, at, want) in [
+                    ("left", (left + step, half_y), near),
+                    ("top", (half_x, top + step), near),
+                    ("right", (right - step, half_y), far),
+                    ("bottom", (half_x, bottom - step), far),
+                ] {
+                    let drawn = pixel(at.0, at.1);
+                    assert!(
+                        apart(drawn, want) <= 1,
+                        "{what} {step} at {ppp}, {scheme:?}: {drawn:?}, not {want:?}"
+                    );
+                }
+                step += 1.0;
+            }
+            for (at, want) in [
+                ((left, top), light),
+                ((right, top), light),
+                ((left, bottom), light),
+                ((right, bottom), dark),
+                ((right - four, top + four), fill),
+            ] {
+                let drawn = pixel(at.0, at.1);
+                assert!(
+                    apart(drawn, want) <= 1,
+                    "{at:?} of {field:?} at {ppp}, {scheme:?}: {drawn:?}, not {want:?}"
+                );
+            }
+        }
+    }
+
+    let mut picker = Picker::open(&NtTheme::preset(Preset::Adwaita), SCHEMES[0], TODAY);
+    let year = picker.named("2026")?;
+    picker.click_named("2026")?;
+    let field = picker.named("Select a year")?;
+    assert!(field.top() >= year.bottom(), "{field:?} under {year:?}");
+    Ok(())
+}
+
+#[test]
+fn no_holiday_colour_where_unstated() -> TestResult {
+    let theme = NtTheme::preset(Preset::Adwaita);
+    let r = light(&theme);
+    assert!(r.calendar.holiday.is_none(), "another theme for this test");
+    let picker = Picker::open(&theme, egui::Theme::Light, TODAY);
+    let of = |day: Date| -> Result<egui::Color32, String> {
+        Ok(colour(&picker.text_in(picker.day(day)?.0)?))
+    };
+    assert_eq!(of(date(2026, 12, 20))?, of(date(2026, 12, 21))?);
+    Ok(())
+}
+
+#[test]
+fn chosen_and_hovered_are_the_focused_looks_without_focus() -> TestResult {
+    for scheme in SCHEMES {
+        let theme = breeze();
+        let r = resolved(&theme, scheme);
+        let mut picker = Picker::open(&theme, scheme, TODAY);
+        let (hovered, _) = picker.day(date(2026, 12, 17))?;
+        let (chosen, _) = picker.day(TODAY)?;
+        let unfocused = egui::RawInput {
+            focused: false,
+            ..moved(hovered.center())
+        };
+        picker.frame(unfocused.clone(), |picker| picker);
+        picker.frame(unfocused, |picker| picker);
+        for (cell, q) in [
+            (hovered, WidgetState::HOVER),
+            (chosen, WidgetState::SELECTED),
+        ] {
+            let fill = native_theme_egui::fill_of(&r.list.highlight(q), "list.highlight.fill");
+            let lit = picker.lit_in(cell);
+            assert!(
+                lit.iter().any(|(_, at)| Ok(Some(*at)) == fill),
+                "{q:?}: {lit:?} without {fill:?}"
+            );
+        }
+        let text = picker.text_in(chosen)?;
+        let selected = r.list.item_label(WidgetState::SELECTED);
+        assert_eq!(
+            Some(colour(&text)),
+            native_theme_egui::text_color_of(&selected),
+            "the chosen day's colour wins over today's"
+        );
+    }
+    Ok(())
+}
+
+/// An image loader for the tests, which have no SVG loader: every image a white square of the
+/// size asked, so that the tint a button gives it is what is drawn.
+struct Blank;
+
+impl egui::load::ImageLoader for Blank {
+    fn id(&self) -> &'static str {
+        "native_theme_egui_widgets::tests::Blank"
+    }
+
+    fn load(
+        &self,
+        _ctx: &egui::Context,
+        _uri: &str,
+        _size_hint: egui::SizeHint,
+    ) -> egui::load::ImageLoadResult {
+        let image = egui::ColorImage::filled([16, 16], egui::Color32::WHITE);
+        Ok(egui::load::ImagePoll::Ready {
+            image: std::sync::Arc::new(image),
+        })
+    }
+
+    fn forget(&self, _uri: &str) {}
+
+    fn forget_all(&self) {}
+
+    fn byte_size(&self) -> usize {
+        0
+    }
+}
+
+/// K272: the six navigation buttons are auto-raised tool buttons, under kde-breeze light: at
+/// rest no line and no fill, the arrows' icons #232629; under the pointer a 1 px line in the
+/// selection colour, #3daee9, and the arrows' icons lightened, #595d61; pressed a fill too, the
+/// icons still lightened; the month's and the year's text #232629 throughout.
+#[test]
+fn the_navigation_buttons_are_tool_buttons() -> TestResult {
+    let theme = breeze();
+    let r = light(&theme);
+    let hovered = r.toolbar.button(WidgetState::HOVER);
+    let line = reads::stroke_color_of(&hovered).ok_or("a hovered tool button's line")?;
+    assert_eq!(
+        line,
+        egui::Color32::from_rgb(0x3d, 0xae, 0xe9),
+        "K272's line"
+    );
+    let (rest, lit) = (
+        egui::Color32::from_rgb(0x23, 0x26, 0x29),
+        egui::Color32::from_rgb(0x59, 0x5d, 0x61),
+    );
+    // the tints of the images, the lines and the fills of the rectangles in `rect`
+    let drawn = |picker: &Picker, rect: egui::Rect| {
+        let (mut tints, mut lines, mut fills) = (Vec::new(), Vec::new(), Vec::new());
+        for shape in flat(&picker.out.shapes) {
+            let egui::Shape::Rect(shape) = shape else {
+                continue;
+            };
+            if !rect.expand(1.0).contains_rect(shape.rect) {
+                continue;
+            }
+            if shape.brush.is_some() {
+                tints.push(shape.fill);
+            } else {
+                if !shape.stroke.is_empty() {
+                    lines.push(shape.stroke.color);
+                }
+                if shape.fill.a() > 0 {
+                    fills.push(shape.fill);
+                }
+            }
+        }
+        (tints, lines, fills)
+    };
+    // the SVG documents of the images drawn in `rect`, read by the textures' names, the URIs
+    // they were loaded from
+    let documents = |picker: &Picker, rect: egui::Rect| -> Result<Vec<String>, String> {
+        let mut documents = Vec::new();
+        for shape in flat(&picker.out.shapes) {
+            let egui::Shape::Rect(shape) = shape else {
+                continue;
+            };
+            let Some(brush) = shape.brush.as_ref() else {
+                continue;
+            };
+            if !rect.expand(1.0).contains_rect(shape.rect) {
+                continue;
+            }
+            let texture = brush.fill_texture_id;
+            let manager = picker.ctx.tex_manager();
+            let uri = manager.read().meta(texture).map(|meta| meta.name.clone());
+            let uri = uri.ok_or("the image's texture")?;
+            let bytes = picker.ctx.try_load_bytes(&uri).map_err(|e| e.to_string())?;
+            let egui::load::BytesPoll::Ready { bytes, .. } = bytes else {
+                return Err(format!("{uri}: no bytes"));
+            };
+            documents.push(String::from_utf8_lossy(&bytes).into_owned());
+        }
+        Ok(documents)
+    };
+    let names = ["Previous year", "Previous month", "December", "2026"];
+    let names = names.into_iter().chain(["Next month", "Next year"]);
+    for name in names {
+        let arrow = !name.starts_with(|c: char| c.is_ascii_digit()) && name != "December";
+        let ctx = installed_still(&theme);
+        ctx.set_theme(egui::Theme::Light);
+        ctx.add_image_loader(std::sync::Arc::new(Blank));
+        let mut picker = Picker::of(ctx, TODAY, |picker| picker);
+        let place = picker.named(name)?;
+        // the arrow's picture white, for the button to tint: Breeze's own stylesheet colour, a
+        // `currentColor`, would be multiplied by the tint
+        if arrow {
+            let documents = documents(&picker, place)?;
+            assert_eq!(documents.len(), 1, "{name}: one picture");
+            for svg in documents {
+                assert!(!svg.contains("currentColor"), "{name}: {svg}");
+                assert!(svg.contains("#ffffff"), "{name}: {svg}");
+            }
+        }
+        let text = |picker: &Picker| -> Result<Option<egui::Color32>, String> {
+            (!arrow)
+                .then(|| picker.text_in(place).map(|t| colour(&t)))
+                .transpose()
+        };
+        let (tints, lines, fills) = drawn(&picker, place);
+        assert!(
+            lines.is_empty() && fills.is_empty(),
+            "{name} at rest: {lines:?} {fills:?}"
+        );
+        if arrow {
+            assert_eq!(tints, [rest], "{name} at rest");
+        }
+        let resting = text(&picker)?;
+        assert!(arrow || resting == Some(rest), "{name}: {resting:?}");
+        picker.frame(moved(place.center()), |p| p);
+        picker.rest(|p| p);
+        let (tints, lines, fills) = drawn(&picker, place);
+        assert_eq!(lines, [line], "{name} hovered");
+        assert!(fills.is_empty(), "{name} hovered: {fills:?}");
+        if arrow {
+            assert_eq!(tints, [lit], "{name} hovered");
+        }
+        assert_eq!(text(&picker)?, resting, "{name} hovered");
+        picker.frame(pointer(place.center(), true), |p| p);
+        picker.frame(idle(), |p| p);
+        let (tints, lines, fills) = drawn(&picker, place);
+        assert_eq!(lines, [line], "{name} pressed");
+        assert_eq!(fills.len(), 1, "{name} pressed: a fill");
+        if arrow {
+            assert_eq!(tints, [lit], "{name} pressed");
+        }
+        assert_eq!(text(&picker)?, resting, "{name} pressed");
+    }
+    Ok(())
+}
+
+#[test]
+fn the_month_and_year_take_calendar_title() -> TestResult {
+    let theme = breeze();
+    let picker = Picker::open(&theme, egui::Theme::Light, TODAY);
+    let title = light(&theme).calendar.title;
+    for name in ["December", "2026"] {
+        let text = picker.text_in(picker.named(name)?)?;
+        assert_eq!(text.galley.text(), name);
+        let format = &text.galley.job.sections[0].format;
+        assert_eq!(format.font_id.size, title.size_px, "{name}");
+        assert_eq!(format.line_height, Some(title.line_height), "{name}");
+    }
+    Ok(())
+}
+
+#[test]
+fn the_month_menu_and_the_year_field_set_the_date() -> TestResult {
+    let mut picker = Picker::open(&breeze(), egui::Theme::Light, date(2027, 1, 31));
+    picker.click_named("January")?;
+    picker.click_named("February")?;
+    assert_eq!(picker.chosen().as_deref(), Some("2027-02-28"));
+    assert!(picker.named("June").is_err(), "the menu closed");
+
+    picker.click_named("2027")?;
+    assert!(picker.named("Select a year").is_ok(), "the field is open");
+    picker.type_text("2028");
+    picker.press(egui::Key::Enter);
+    assert_eq!(picker.chosen().as_deref(), Some("2028-02-28"));
+
+    // a year jiff does not hold leaves the field open; Escape leaves it alone
+    picker.click_named("2028")?;
+    picker.type_text("99999");
+    picker.press(egui::Key::Enter);
+    assert!(picker.named("Select a year").is_ok());
+    picker.press(egui::Key::Escape);
+    assert!(picker.named("Select a year").is_err());
+    assert_eq!(picker.chosen().as_deref(), Some("2028-02-28"), "still open");
+
+    // a second press on the button that opened them closes each
+    for name in ["February", "2028"] {
+        let at = picker.named(name)?.center();
+        let before = picker.nodes().len();
+        picker.click(at, |picker| picker);
+        picker.rest(|picker| picker);
+        assert!(picker.nodes().len() > before, "{name} opened");
+        if name == "2028" {
+            picker.click(at, |picker| picker);
+            picker.rest(|picker| picker);
+            assert_eq!(picker.nodes().len(), before, "{name} closed");
+        } else {
+            picker.press(egui::Key::Escape);
+        }
+    }
+    assert!(picker.is_open());
+    Ok(())
+}
+
+/// Escape with the focus in the calendar's date field closes the calendar, and in its year's
+/// field the year's field, the date as it was: the field passes the key on (K264) to what it
+/// stands in, which closes at it (K241 for the year's).
+#[test]
+fn escape_in_the_date_or_the_year_field_closes_what_it_stands_in() -> TestResult {
+    let focused = |picker: &Picker| picker.ctx.memory(|m| m.focused().is_some());
+    let mut picker = Picker::open(&breeze(), egui::Theme::Light, TODAY);
+    picker.click_named("Date")?;
+    picker.type_text("1");
+    assert!(focused(&picker), "the date field has the focus");
+    picker.press(egui::Key::Escape);
+    assert!(!picker.is_open());
+    assert_eq!(picker.date, TODAY);
+    assert!(!picker.changed);
+
+    let mut picker = Picker::open(&breeze(), egui::Theme::Light, TODAY);
+    picker.click_named("2026")?;
+    picker.type_text("2030");
+    assert!(focused(&picker), "the year's field has the focus");
+    picker.press(egui::Key::Escape);
+    assert!(
+        picker.named("Select a year").is_err(),
+        "the year's field closed"
+    );
+    assert_eq!(picker.chosen().as_deref(), Some("2026-12-15"));
+    assert!(!picker.changed);
+    Ok(())
+}
+
+#[test]
+fn a_second_press_and_a_press_outside_close_the_calendar() {
+    let mut picker = Picker::open(&breeze(), egui::Theme::Light, TODAY);
+    assert!(picker.is_open());
+    let opener = picker.opener.center();
+    picker.click(opener, |picker| picker);
+    picker.rest(|picker| picker);
+    assert!(!picker.is_open(), "the opener");
+    picker.click(opener, |picker| picker);
+    picker.rest(|picker| picker);
+    assert!(picker.is_open());
+    picker.click(egui::pos2(900.0, 700.0), |picker| picker);
+    picker.rest(|picker| picker);
+    assert!(!picker.is_open(), "outside");
+}
+
+#[test]
+fn the_bottom_row_sets_today_a_typed_date_and_a_week() -> TestResult {
+    let mut picker = Picker::open(&breeze(), egui::Theme::Light, date(2021, 1, 6));
+    // 1 January 2021 is in the 53rd week of 2020
+    let week = picker.named("Select a week: Week 1")?;
+    picker.click(week.center(), |picker| picker);
+    picker.rest(|picker| picker);
+    picker.click_named("Week 53*")?;
+    assert_eq!(
+        picker.chosen().as_deref(),
+        Some("2020-12-30"),
+        "its Wednesday"
+    );
+    let field = picker.named("Date")?;
+    assert_eq!(picker.text_in(field)?.galley.text(), "2020-12-30");
+
+    picker.click(field.center(), |picker| picker);
+    picker.frame(
+        egui::RawInput {
+            events: vec![egui::Event::Key {
+                key: egui::Key::A,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::COMMAND,
+            }],
+            ..idle()
+        },
+        |picker| picker,
+    );
+    picker.type_text("no date");
+    picker.press(egui::Key::Enter);
+    assert!(
+        picker.is_open(),
+        "a text that does not read changes nothing"
+    );
+    assert_eq!(picker.date, date(2021, 1, 6));
+    for _ in 0.."no date".len() {
+        picker.press(egui::Key::Backspace);
+    }
+    picker.type_text("2022-03-04");
+    picker.press(egui::Key::Enter);
+    assert!(!picker.is_open());
+    assert_eq!(picker.date, date(2022, 3, 4));
+    Ok(())
+}
+
+/// Days that cannot be chosen: a press and Enter change nothing on them, and the calendar moves
+/// over them.
+#[test]
+fn days_that_cannot_be_chosen_do_not_stop_the_calendar() -> TestResult {
+    let only: Change = |picker| picker.choosable(|day| day.month() != 1);
+    let ctx = installed_still(&breeze());
+    let mut picker = Picker::of(ctx, TODAY, only);
+    let next = picker.named("Next month")?.center();
+    picker.click(next, only);
+    picker.rest(only);
+    assert_eq!(picker.chosen().as_deref(), Some("2027-01-15"));
+    let (day, _) = picker.day(date(2027, 1, 20))?;
+    picker.click(day.center(), only);
+    picker.rest(only);
+    picker.frame(pressed(egui::Key::Enter), only);
+    picker.rest(only);
+    assert!(picker.is_open());
+    assert_eq!(picker.date, TODAY);
+    let next = picker.named("Next month")?.center();
+    picker.click(next, only);
+    picker.rest(only);
+    let (day, _) = picker.day(date(2027, 2, 2))?;
+    picker.click(day.center(), only);
+    assert_eq!(picker.date, date(2027, 2, 2));
+    Ok(())
+}
+
+/// A day that cannot be chosen keeps its text's colour, a Sunday's and another month's too, on
+/// `calendar.refused_day_fill` in the chosen day's shape, under the pointer on the hovered one
+/// (kde-more.md K236); a press leaves the calendar open and the date as it was. A theme that
+/// states no such fill letters it as another month's day, on nothing.
+#[test]
+fn a_refused_day_keeps_its_text_on_the_stated_fill() -> TestResult {
+    let only: Change = |picker| picker.choosable(|day| day.day() < 20);
+    let home = native_theme_egui::to_color32;
+    for scheme in SCHEMES {
+        let theme = breeze();
+        let r = resolved(&theme, scheme);
+        let rest = home(r.calendar.refused_day_fill.ok_or("no fill")?);
+        let over = home(r.calendar.refused_day_hover_fill.ok_or("no hovered fill")?);
+        let holiday = home(r.calendar.holiday.ok_or("no holiday")?);
+        let ctx = installed_still(&theme);
+        ctx.set_theme(scheme);
+        let mut picker = Picker::of(ctx, TODAY, only);
+        let (chosen, _) = picker.day(TODAY)?;
+        let (plain, _) = picker.day(date(2026, 12, 17))?;
+        let (refused, _) = picker.day(date(2026, 12, 23))?;
+        let (sunday, _) = picker.day(date(2026, 12, 20))?;
+        let fills = |picker: &Picker, cell| -> Vec<_> {
+            picker.lit_in(cell).into_iter().map(|(_, c)| c).collect()
+        };
+        assert_eq!(fills(&picker, refused), [rest], "{scheme:?}");
+        assert_eq!(fills(&picker, plain), [], "{scheme:?}");
+        assert_eq!(
+            colour(&picker.text_in(refused)?),
+            colour(&picker.text_in(plain)?)
+        );
+        assert_eq!(colour(&picker.text_in(sunday)?), holiday, "{scheme:?}");
+
+        let shape = |picker: &Picker, cell: egui::Rect| {
+            let lit = picker.lit_in(cell);
+            lit.first().map(|(at, _)| at.translate(-cell.min.to_vec2()))
+        };
+        // a refused day in the chosen day's column, so that both cells stand at the same
+        // fraction of a pixel across and their boxes, each laid on whole pixels
+        // (`TessellationOptions::round_rects_to_pixels`), compare exactly across
+        let (below, _) = picker.day(date(2026, 12, 29))?;
+        assert_eq!(below.x_range(), chosen.x_range(), "the same column");
+        let (want, is) = (shape(&picker, chosen), shape(&picker, below));
+        let (want, is) = (want.ok_or("no highlight")?, is.ok_or("no fill")?);
+        // both fills take the whole box: the refused one has no line, and kde-breeze's
+        // highlight lays its line inside its fill; down the rows stand at different fractions
+        // of a pixel, so an edge of one may lie a pixel from the other's there
+        assert_eq!(is.x_range(), want.x_range(), "{scheme:?}");
+        let pixel = 1.0 / picker.out.pixels_per_point;
+        let down = |rect: egui::Rect, by: f32| rect.expand2(egui::vec2(0.0, by + pixel));
+        assert!(down(is, 0.5).contains_rect(want), "{is:?} round {want:?}");
+        assert!(down(want, 1.5).contains_rect(is), "{is:?} round {want:?}");
+
+        picker.frame(moved(refused.center()), only);
+        picker.rest(only);
+        assert_eq!(fills(&picker, refused), [over], "{scheme:?}: hovered");
+        picker.click(refused.center(), only);
+        picker.rest(only);
+        assert!(picker.is_open(), "{scheme:?}");
+        assert_eq!(picker.date, TODAY, "{scheme:?}");
+    }
+    let bare = breeze().with_transform(|r| {
+        r.calendar.refused_day_fill = None;
+    });
+    let r = light(&bare);
+    let picker = Picker::of(installed_still(&bare), TODAY, only);
+    let (refused, _) = picker.day(date(2026, 12, 23))?;
+    assert_eq!(picker.lit_in(refused).len(), 0, "unstated");
+    assert_eq!(
+        Some(colour(&picker.text_in(refused)?)),
+        native_theme_egui::text_color_of(&r.list.item_label(WidgetState::DISABLED))
+    );
+    Ok(())
+}
+
+/// Two pickers on one page, neither with a salt, open each a calendar of its own.
+#[test]
+fn two_pickers_on_one_page_keep_apart() {
+    let ctx = installed_still(&breeze());
+    let (mut a, mut b) = (date(2001, 1, 1), date(2002, 2, 2));
+    let mut places = [egui::Rect::NOTHING; 2];
+    let mut frame = |input: egui::RawInput| {
+        let out = pass(&ctx, input, |ui| {
+            ui.horizontal(|ui| {
+                places[0] = ui.add(DatePickerButton::new(&mut a).today(TODAY)).rect;
+                places[1] = ui.add(DatePickerButton::new(&mut b).today(TODAY)).rect;
+            });
+        });
+        (out, places)
+    };
+    let (_, [_, second]) = frame(idle());
+    let _ = frame(pointer(second.center(), true));
+    let _ = frame(pointer(second.center(), false));
+    let _ = frame(idle());
+    let _ = frame(pressed(egui::Key::ArrowRight));
+    let (out, _) = frame(idle());
+    let update = out.platform_output.accesskit_update.unwrap();
+    let grids: Vec<_> = update
+        .nodes
+        .iter()
+        .filter(|(_, node)| node.role() == egui::accesskit::Role::Grid)
+        .filter_map(|(_, node)| node.label().map(str::to_owned))
+        .collect();
+    assert_eq!(grids, ["2002-02-03"]);
+}
+
+/// With no atlas the calendar is drawn in egui's own style.
+#[test]
+fn without_an_atlas_the_calendar_still_works() -> TestResult {
+    let mut picker = Picker::of(bare(), TODAY, |picker| picker);
+    let (day, _) = picker.day(date(2026, 12, 24))?;
+    picker.click(day.center(), |picker| picker);
+    assert_eq!(picker.date, date(2026, 12, 24));
+    Ok(())
+}
+
+/// The weeks' list opened with the pointer has the keys: they move its row and not the day behind
+/// it, and Enter goes to its week.
+#[test]
+fn the_weeks_opened_by_the_pointer_have_the_keys() -> TestResult {
+    let mut picker = Picker::open(&breeze(), egui::Theme::Light, TODAY);
+    let week = picker.named("Select a week: Week 51")?;
+    picker.click(week.center(), |picker| picker);
+    picker.rest(|picker| picker);
+    picker.press(egui::Key::ArrowDown);
+    assert_eq!(picker.chosen().as_deref(), Some("2026-12-15"), "the list's");
+    picker.press(egui::Key::Enter);
+    assert!(picker.is_open());
+    assert_eq!(picker.chosen().as_deref(), Some("2026-12-22"));
+    picker.press(egui::Key::ArrowRight);
+    assert_eq!(picker.chosen().as_deref(), Some("2026-12-23"), "the days'");
+    Ok(())
+}
+
+/// A text half typed in the date's field is dropped as the focus leaves it.
+#[test]
+fn a_half_typed_date_is_dropped() -> TestResult {
+    let mut picker = Picker::open(&breeze(), egui::Theme::Light, TODAY);
+    let field = picker.named("Date")?;
+    picker.click(field.center(), |picker| picker);
+    picker.type_text("9");
+    picker.rest(|picker| picker);
+    assert_ne!(picker.text_in(field)?.galley.text(), "2026-12-15");
+    picker.press(egui::Key::Tab);
+    assert_eq!(picker.text_in(field)?.galley.text(), "2026-12-15");
+    assert_eq!(picker.date, TODAY);
+    Ok(())
+}
+
+/// A calendar left open with its page is closed when the page is shown again.
+#[test]
+fn a_calendar_does_not_outlive_its_page() {
+    let mut picker = Picker::open(&breeze(), egui::Theme::Light, TODAY);
+    assert!(picker.is_open());
+    for _ in 0..2 {
+        let _ = pass(&picker.ctx, idle(), |ui| {
+            ui.label("Another page");
+        });
+    }
+    picker.rest(|picker| picker);
+    assert!(!picker.is_open());
+}
+
+/// kde-breeze with another font family: the core takes away the lengths it derived from Breeze's
+/// faces (core round 8), the text field's text box and the calendar's least row; the calendar's
+/// row is then its day's line and the list row's padding, the year field the text's line inside
+/// the same frame, its text in the field, and a day is still taken.
+#[test]
+fn after_a_face_patch_the_calendar_keeps_its_own_lengths() -> TestResult {
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[typography]\nfont_family = \"Some Other Sans\"\n",
+    );
+    let r = light(&theme);
+    assert_eq!(r.input.text_box_height, None, "the case");
+    assert_eq!(r.calendar.cell_min_height, None, "the case");
+    let mut picker = Picker::open(&theme, egui::Theme::Light, TODAY);
+    let (cell, _) = picker.day(TODAY)?;
+    let line = picker.text_in(cell)?.galley.size().y;
+    let [top, _, bottom, _] = native_theme_egui::padding_of(&r.list.row(WidgetState::NONE));
+    let row = line + top.ok_or("the row's top")? + bottom.ok_or("the row's bottom")?;
+    assert!((cell.height() - row).abs() < 0.01, "{cell:?}, {row}");
+
+    // the frame round the field's text box, as kde-breeze lays it unpatched
+    let mut base = Picker::open(&breeze(), egui::Theme::Light, TODAY);
+    base.click_named("2026")?;
+    let boxed = light(&breeze())
+        .input
+        .text_box_height
+        .ok_or("Breeze's text box")?;
+    let frame = base.named("Select a year")?.height() - boxed;
+
+    picker.click_named("2026")?;
+    let field = picker.named("Select a year")?;
+    let text = crate::text::line_height(&r.input.text(WidgetState::NONE)).ok_or("no line")?;
+    assert!(
+        (field.height() - text - frame).abs() < 0.01,
+        "{field:?}: {text} and {frame}"
+    );
+    let shown = picker.text_in(field)?.visual_bounding_rect();
+    assert!(field.contains_rect(shown), "{shown:?} in {field:?}");
+    picker.press(egui::Key::Escape);
+
+    let (day, _) = picker.day(date(2026, 12, 21))?;
+    picker.click(day.center(), |picker| picker);
+    assert_eq!(picker.date, date(2026, 12, 21));
+    Ok(())
+}
+
+/// Under a theme that states nothing of a calendar it opens, moves and takes a day.
+#[test]
+fn under_adwaita_the_calendar_works() -> TestResult {
+    let theme = NtTheme::preset(Preset::Adwaita);
+    assert_eq!(light(&theme).calendar.cell_min_height, None, "the case");
+    for scheme in SCHEMES {
+        let mut picker = Picker::open(&theme, scheme, TODAY);
+        picker.press(egui::Key::ArrowDown);
+        picker.click_named("Next month")?;
+        let (day, _) = picker.day(date(2027, 1, 20))?;
+        assert!(day.is_finite() && day.width() > 0.0 && day.height() > 0.0);
+        picker.click(day.center(), |picker| picker);
+        assert_eq!(picker.date, date(2027, 1, 20));
+    }
+    Ok(())
+}
+
+/// The current day is the one in the zone `TZ` names, which jiff looks up in the system's
+/// database: in Kiritimati (UTC+14) always a later one than in Pago Pago (UTC-11).
+#[cfg(target_os = "linux")]
+#[test]
+fn today_is_the_day_in_the_systems_zone() -> TestResult {
+    const CHILD: &str = "NATIVE_THEME_TEST_TODAY";
+    const NAME: &str = "tests::date_picker::today_is_the_day_in_the_systems_zone";
+    const SAID: &str = "today is ";
+    if std::env::var_os(CHILD).is_some() {
+        let today = crate::date_picker::today().ok_or("no day")?;
+        println!("\n{SAID}{today}");
+        return Ok(());
+    }
+    let day_in = |zone: &str| -> Result<Date, Box<dyn std::error::Error>> {
+        let out = std::process::Command::new(std::env::current_exe()?)
+            .args(["--exact", NAME, "--nocapture", "--test-threads=1"])
+            .env(CHILD, "1")
+            .env("TZ", zone)
+            .output()?;
+        let out = String::from_utf8(out.stdout)?;
+        let said = out.lines().find_map(|line| line.strip_prefix(SAID));
+        Ok(said.ok_or(out.as_str())?.parse()?)
+    };
+    let (east, west) = (day_in("Pacific/Kiritimati")?, day_in("Pacific/Pago_Pago")?);
+    assert!(east > west, "{east} and {west}");
+    Ok(())
+}
+
+/// The focus the keys gave the days: no ring on KDE, whose `KDateTable` draws none; elsewhere the
+/// theme's, round the chosen day and not the month.
+#[test]
+fn the_focus_ring_goes_round_the_chosen_day() -> TestResult {
+    use native_theme_egui::native_theme::Stroke;
+    for (preset, ringed) in [(Preset::KdeBreeze, false), (Preset::Adwaita, true)] {
+        let theme = NtTheme::preset(preset);
+        let r = light(&theme);
+        let Stroke::Uniform { width, .. } = r.focus_ring.stroke else {
+            return Err(format!("{preset:?}: the ring is one line").into());
+        };
+        let line = egui::Stroke::new(width, native_theme_egui::focus_ring_color(&r));
+        let mut picker = Picker::open(&theme, egui::Theme::Light, TODAY);
+        picker.press(egui::Key::ArrowRight);
+        assert_eq!(picker.chosen(), Some("2026-12-16".to_owned()), "{preset:?}");
+        let (day, _) = picker.day(date(2026, 12, 16))?;
+        let rings: Vec<_> = rects(&picker.out)
+            .into_iter()
+            .filter(|s| {
+                s.stroke == line
+                    && s.stroke_kind == egui::StrokeKind::Outside
+                    && s.rect.center().y > picker.opener.bottom()
+            })
+            .map(|s| s.rect)
+            .collect();
+        if ringed {
+            assert_eq!(rings, [day.expand(r.focus_ring.offset)], "{preset:?}");
+        } else {
+            assert_eq!(rings, [], "{preset:?}");
+        }
+    }
+    Ok(())
+}
+
+/// Under kde-breeze, with every icon of the navigation and the button to today in the set, the
+/// rows above and under the days are measured by the boxes their buttons and drop-down take,
+/// each frame inside its margin (`toolbar.button(NONE).margin`, `button.body(NONE).margin`,
+/// `combo_box.field(NONE).margin`): the row under the days runs from the days' one edge to the
+/// other, the row above them stands in their middle, both ways. The icon theme is a fixture in a
+/// child process.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+#[test]
+fn the_rows_are_measured_by_their_boxes() -> TestResult {
+    use native_theme_egui::native_theme::icons::IconSet;
+    use native_theme_test_fixtures::{Child, in_child, run, write_scalable_theme};
+    const NAME: &str = "tests::date_picker::the_rows_are_measured_by_their_boxes";
+    const ICON: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M0 0h16v16H0z"/></svg>"#;
+    if in_child() {
+        let theme = breeze().with_transform(|r| {
+            r.icons.set = IconSet::Freedesktop;
+            r.icons.theme = Some(std::sync::Arc::from("with-today"));
+        });
+        let r = light(&theme);
+        let tool = crate::button::tool_margin(&r).map_err(|home| format!("{home} refused"))?;
+        let push = crate::button::box_margin(&r, crate::button::ButtonKind::Push)
+            .map_err(|home| format!("{home} refused"))?;
+        let combo = crate::combo_box::field_margin(&r).map_err(|home| format!("{home} refused"))?;
+        assert!(
+            tool.sum().x > 0.0 && push.sum().x > 0.0 && combo.sum().x > 0.0,
+            "the premise: margins {tool:?}, {push:?}, {combo:?}"
+        );
+        let widen = |rect: egui::Rect, margin: egui::Margin| {
+            (
+                rect.left() - f32::from(margin.left),
+                rect.right() + f32::from(margin.right),
+            )
+        };
+        let span = |a: (f32, f32), b: (f32, f32)| (a.0.min(b.0), a.1.max(b.1));
+        let mut wrong = Vec::new();
+        for rtl in [false, true] {
+            let direction = if rtl { Direction::Rtl } else { Direction::Ltr };
+            let atlas = atlas_of(&theme, |c| {
+                c.with_direction(direction)
+                    .with_motion(native_theme_egui::native_theme::MotionPreference::Reduced)
+            });
+            let picker = Picker::of(installed_atlas(&atlas), TODAY, |picker| picker);
+            let days = picker
+                .nodes()
+                .into_iter()
+                .find(|(node, _)| node.role() == egui::accesskit::Role::Grid)
+                .map(|(_, rect)| rect)
+                .ok_or("no days")?;
+            let weeks = picker
+                .nodes()
+                .into_iter()
+                .find(|(node, _)| {
+                    node.label()
+                        .is_some_and(|label| label.starts_with("Select a week"))
+                })
+                .map(|(_, rect)| rect)
+                .ok_or("no weeks")?;
+            let bottom = span(
+                widen(picker.named("Select the current day")?, push),
+                widen(weeks, combo),
+            );
+            if (bottom.0 - days.left()).abs() > 0.01 || (bottom.1 - days.right()).abs() > 0.01 {
+                wrong.push(format!(
+                    "{rtl}: the row under the days {bottom:?}, the days {days:?}"
+                ));
+            }
+            let top = span(
+                widen(picker.named("Previous year")?, tool),
+                widen(picker.named("Next year")?, tool),
+            );
+            let (before, after) = (top.0 - days.left(), days.right() - top.1);
+            if (before - after).abs() > 0.01 || before < -0.01 {
+                wrong.push(format!(
+                    "{rtl}: the row above the days {top:?}, the days {days:?}"
+                ));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+        return Ok(());
+    }
+    run(NAME, Child::kde("with-today"), |icons| {
+        let named = [
+            "arrow-left",
+            "arrow-left-double",
+            "arrow-right",
+            "arrow-right-double",
+            "go-jump-today",
+        ]
+        .map(|name| (name, ICON));
+        write_scalable_theme(icons, "with-today", &named)
+    })?;
+    Ok(())
+}
+
+/// The navigation's icons by name; a set without them leaves the arrows of the month's buttons
+/// and no year's. The icon themes are fixtures in a child process.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+#[test]
+fn arrows_by_name_and_the_fallback_without_them() -> TestResult {
+    use native_theme_egui::native_theme::icons::IconSet;
+    use native_theme_test_fixtures::{Child, in_child, run, write_scalable_theme};
+    const NAME: &str = "tests::date_picker::arrows_by_name_and_the_fallback_without_them";
+    const ICON: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M0 0h16v16H0z"/></svg>"#;
+    if in_child() {
+        let has = |name: &str| -> Result<[bool; 3], Box<dyn std::error::Error>> {
+            let name = std::sync::Arc::from(name);
+            let theme = breeze().with_transform(move |r| {
+                r.icons.set = IconSet::Freedesktop;
+                r.icons.theme = Some(std::sync::Arc::clone(&name));
+            });
+            let picker = Picker::open(&theme, egui::Theme::Light, TODAY);
+            picker.named("Previous month")?;
+            picker.named("Next month")?;
+            Ok([
+                picker.named("Previous year").is_ok(),
+                picker.named("Next year").is_ok(),
+                picker.named("Select the current day").is_ok(),
+            ])
+        };
+        assert_eq!(has("with-arrows")?, [true; 3]);
+        assert_eq!(has("without-arrows")?, [false; 3]);
+        return Ok(());
+    }
+    run(NAME, Child::kde("with-arrows"), |icons| {
+        let named = [
+            "arrow-left",
+            "arrow-left-double",
+            "arrow-right",
+            "arrow-right-double",
+            "go-jump-today",
+        ]
+        .map(|name| (name, ICON));
+        write_scalable_theme(icons, "with-arrows", &named)?;
+        write_scalable_theme(icons, "without-arrows", &[("other", ICON)])
+    })?;
+    Ok(())
+}

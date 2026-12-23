@@ -1,0 +1,181 @@
+//! The text beside a progress bar's groove ([`ProgressBar::show_percentage`]), K237.
+
+use super::*;
+
+use native_theme_egui::native_theme::{Direction, WidgetState};
+
+/// The bar Qt was measured with.
+const WIDTH: f32 = 280.0;
+
+fn forty(ui: &mut egui::Ui) -> egui::Response {
+    ui.add(ProgressBar::new(0.4).desired_width(WIDTH).show_percentage())
+}
+
+/// kde-breeze read in `direction`, its bars filled in magenta.
+fn kde(direction: Direction) -> egui::Context {
+    let patch = "[[widgets.progress_bar.rules]]\nstates = []\nfill.fill = \"#ff00ff\"\n";
+    let theme = patched_theme(Preset::KdeBreeze, patch);
+    installed_atlas(&atlas_of(&theme, |ctx| ctx.with_direction(direction)))
+}
+
+/// A part's left and right from the bar's left edge.
+fn place(r: &egui::Response, name: &str) -> Result<(f32, f32), String> {
+    let parts = Parts::of(r).ok_or("no parts")?;
+    let rect = parts.get(name).ok_or(format!("no {name}"))?;
+    Ok((rect.left() - r.rect.left(), rect.right() - r.rect.left()))
+}
+
+/// The text is centred in a box as wide as "100%", 2 before the bar's end, the groove ends 4
+/// before that box, and the bar is as wide as without its text; from right to left it is the
+/// same mirrored, the filled part with it.
+#[test]
+fn kde_percentage_stands_at_the_bars_end() -> TestResult {
+    for (direction, rtl) in [(Direction::Ltr, false), (Direction::Rtl, true)] {
+        let ctx = kde(direction);
+        let (out, r) = response(&ctx, at(1.0), forty);
+        assert_eq!(r.rect.width(), WIDTH, "{direction:?}");
+        let mirrored = |(left, right): (f32, f32)| {
+            if rtl {
+                (WIDTH - right, WIDTH - left)
+            } else {
+                (left, right)
+            }
+        };
+        let (left, right) = mirrored(place(&r, "label")?);
+        assert_eq!(right, WIDTH - 2.0, "{direction:?}");
+        assert_eq!((right - left).fract(), 0.0, "{direction:?}");
+        let groove = mirrored(place(&r, "groove")?);
+        assert_eq!(groove, (0.0, left - 4.0), "{direction:?}");
+        let fill = mirrored(place(&r, "fill")?);
+        assert_eq!(fill.0, 0.0, "{direction:?}");
+        assert!((fill.1 - 0.4 * groove.1).abs() < 0.01, "{direction:?}");
+
+        let text = painted_text(&out, "40%")?;
+        let middle = text.pos.x + 0.5 * text.galley.size().x - r.rect.left();
+        let (middle, _) = mirrored((middle, middle));
+        assert!((middle - 0.5 * (left + right)).abs() < 0.01, "{middle}");
+        let full = ctx.fonts_mut(|fonts| {
+            let font = text.galley.job.sections[0].format.font_id.clone();
+            fonts
+                .layout_no_wrap("100%".into(), font, egui::Color32::BLACK)
+                .size()
+                .x
+        });
+        assert_eq!(right - left, full.ceil());
+
+        let drawn = rects(&out)
+            .into_iter()
+            .filter(|s| s.fill == egui::Color32::from_rgb(255, 0, 255))
+            .map(|s| s.rect.x_range())
+            .collect::<Vec<_>>();
+        let parts = Parts::of(&r).ok_or("no parts")?;
+        // on the pixels egui lays a box on, ending under its line where the line's alignment
+        // puts it (kde-more.md K215)
+        let fill = light(&patched_theme(Preset::KdeBreeze, ""))
+            .progress_bar
+            .fill(WidgetState::NONE);
+        let width = native_theme_egui::stroke_width_of(&fill).ok_or("no fill line")?;
+        let inset = crate::indicator::under_line(&fill) * width;
+        let filled = {
+            use egui::emath::GuiRounding as _;
+            let rect = parts.get("fill").ok_or("no fill")?;
+            rect.round_to_pixels(ctx.pixels_per_point()).shrink(inset)
+        };
+        assert_eq!(drawn, [filled.x_range()], "{direction:?}");
+    }
+    Ok(())
+}
+
+/// A text longer than "100%" takes its own width from the groove; the bar keeps its own.
+#[test]
+fn a_longer_text_takes_its_room_from_the_groove() -> TestResult {
+    let ctx = kde(Direction::Ltr);
+    let (out, r) = response(&ctx, at(1.0), |ui| {
+        ui.add(
+            ProgressBar::new(0.4)
+                .desired_width(WIDTH)
+                .text("40% of 12 files"),
+        )
+    });
+    let wide = painted_text(&out, "40% of 12 files")?
+        .galley
+        .size()
+        .x
+        .ceil();
+    let (left, right) = place(&r, "label")?;
+    assert_eq!((left, right), (WIDTH - 2.0 - wide, WIDTH - 2.0));
+    assert_eq!(place(&r, "groove")?, (0.0, left - 4.0));
+    Ok(())
+}
+
+/// The percentage is cut, not rounded, so that 100% is said only at the end.
+#[test]
+fn the_percentage_is_cut() -> TestResult {
+    let ctx = kde(Direction::Ltr);
+    for (progress, words) in [(0.0, "0%"), (0.406, "40%"), (0.999, "99%"), (1.5, "100%")] {
+        let (out, _) = response(&ctx, at(1.0), |ui| {
+            ui.add(ProgressBar::new(progress).show_percentage())
+        });
+        painted_text(&out, words)?;
+    }
+    Ok(())
+}
+
+/// The text is in `progress_bar.label`'s colour, a disabled bar's in the disabled one.
+#[test]
+fn the_text_is_in_the_stated_colour() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let ctx = installed(&theme);
+    let r = theme.resolve(&ThemeContext::light());
+    for (enabled, state) in [(true, WidgetState::NONE), (false, WidgetState::DISABLED)] {
+        let (out, _) = response(&ctx, at(1.0), |ui| ui.add_enabled_ui(enabled, forty).inner);
+        let text = painted_text(&out, "40%")?;
+        let want = native_theme_egui::text_color_of(&r.progress_bar.label(state));
+        assert_eq!(Some(text.galley.job.sections[0].format.color), want);
+        assert_eq!(text.opacity_factor, 1.0, "faded besides");
+    }
+    Ok(())
+}
+
+/// A bar without a text, and a busy one, take the whole length.
+#[test]
+fn a_bar_without_its_text_keeps_the_whole_length() -> TestResult {
+    let ctx = kde(Direction::Ltr);
+    let busy =
+        |ui: &mut egui::Ui| ui.add(ProgressBar::busy().desired_width(WIDTH).show_percentage());
+    let (out, r) = response(&ctx, at(1.0), busy);
+    assert!(painted_text(&out, "0%").is_err());
+    assert_eq!(place(&r, "fill")?, (0.0, WIDTH));
+    let (_, r) = response(&ctx, at(1.0), |ui| {
+        ui.add(ProgressBar::new(1.0).desired_width(WIDTH))
+    });
+    assert_eq!(place(&r, "fill")?, (0.0, WIDTH));
+    let parts = Parts::of(&r).ok_or("no parts")?;
+    assert!(parts.get("label").is_none());
+    Ok(())
+}
+
+/// Where the theme states no place for the text it is egui's own, over a bar of the whole
+/// length.
+#[test]
+fn an_unstated_place_is_eguis_own() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::Material3));
+    let (out, r) = response(&ctx, at(1.0), forty);
+    let text = painted_text(&out, "40%")?;
+    assert!(r.rect.contains(text.pos) || text.pos.x >= r.rect.left());
+    let (left, right) = place(&r, "fill")?;
+    assert!((left, right) == (0.0, 0.4 * WIDTH), "{left} {right}");
+    Ok(())
+}
+
+/// The text's baseline is on the row Qt puts it on, from the bar's middle, at three sizes of the
+/// system's font.
+#[test]
+fn the_text_is_on_the_stated_row() -> TestResult {
+    rows::on_the_row(
+        |r| r.progress_bar.label(WidgetState::NONE),
+        "40%",
+        forty,
+        |_, r| r.rect.center().y,
+    )
+}

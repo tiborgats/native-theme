@@ -17,6 +17,7 @@ use egui::style::WidgetVisuals;
 
 use super::base::{Read, length, radius, stroke};
 use super::cells::Capsule;
+use super::derived::{hold_circle, line_widths};
 use super::line::{Line, LineAlign};
 use super::roles::CellInput;
 use super::states::{
@@ -55,9 +56,12 @@ pub(crate) struct MarkedBox {
     pub mark_width: [Read<f32>; 3],
 }
 
-/// The checked box.
+/// The checked box, or the radio's checked circle, its dot the mark.
 pub(crate) struct CheckedBox {
     pub look: MarkedBox,
+    /// The mark's colour at rest, hovered and pressed, where the `Normal` cell holds none: the
+    /// radio's dot, whose colour an unchecked radio's label would take.
+    pub mark: [Option<Rgba>; 3],
     /// The checked box's fill where the theme states a disabled fill.
     pub disabled_fill: Read<Rgba>,
     /// The checked box's mark where the theme states a disabled mark.
@@ -83,6 +87,8 @@ pub(crate) struct VariantSource {
     pub combo_box: Disabled,
     pub checkbox: Disabled,
     pub checked: CheckedBox,
+    pub radio: Disabled,
+    pub radio_checked: CheckedBox,
     pub input: Disabled,
     pub slider_track: Read<Rgba>,
     pub slider_fill: Option<Rgba>,
@@ -95,6 +101,17 @@ pub(crate) struct VariantSource {
     pub toolbar: Capsule,
     /// The disabled tool button's label, where a rule states it for the state.
     pub toolbar_label: Option<Rgba>,
+}
+
+impl VariantSource {
+    /// The checked box or circle of `role`, for the two that have a cell of their own for it.
+    fn checked_of(&self, role: Role) -> Option<&CheckedBox> {
+        match role {
+            Role::Checkbox => Some(&self.checked),
+            Role::Radio => Some(&self.radio_checked),
+            _ => None,
+        }
+    }
 }
 
 /// `entry`'s outline, `outline` where it lies over the fill the entry paints (`painted`), drawn
@@ -120,26 +137,27 @@ fn outline_over(
 
 /// `entry`'s outline where a rule states one for the disabled state (`line`, lying at `align`):
 /// its width over the entry's ([`stroke`]) and its colour drawn over the fill the entry paints
-/// (`painted`, [`Line::over`]), each where stated.
+/// (`painted`, [`Line::over`]; over none where the entry's fills paint nothing under it), each
+/// where stated.
 fn stated_outline(
     entry: &mut WidgetVisuals,
     (line, align): (StateLine, LineAlign),
-    painted: FillField,
+    painted: Option<FillField>,
     notes: &mut Vec<Note>,
 ) {
     if let Some((width, path)) = line.width {
         entry.bg_stroke = stroke(path, entry.bg_stroke, entry.bg_stroke.color, width, notes);
     }
     if let Some(color) = line.color {
-        let fill = match painted {
+        let fill = painted.map(|painted| match painted {
             FillField::Bg => entry.bg_fill,
             FillField::Weak => entry.weak_bg_fill,
-        };
+        });
         entry.bg_stroke.color = Line {
             color: to_color32(color),
             align,
         }
-        .over(Some(fill));
+        .over(fill);
     }
 }
 
@@ -170,9 +188,7 @@ pub(crate) fn selected_cell(
     input: &CellInput<'_>,
     notes: &mut Vec<Note>,
 ) -> Option<egui::Style> {
-    if role != Role::Checkbox {
-        return None;
-    }
+    let k = src.checked_of(role)?;
     let mut style = normal.clone();
     // The checked box: `checkbox_style` fills from the state's `bg_fill`
     // (`egui/src/widget_style.rs:182`) and outlines from `bg_stroke` (`:184`), and its hover
@@ -181,12 +197,14 @@ pub(crate) fn selected_cell(
     // entry holds the checked fill too (§6.4).
     let own = input.scheme.default_style();
     let unstated = Unstated::Egui(&own.visuals.widgets);
-    marked_box(
-        &mut style.visuals.widgets,
-        &src.checked.look,
-        unstated,
-        notes,
-    );
+    marked_box(&mut style.visuals.widgets, &k.look, unstated, notes);
+    mark_colours(&mut style.visuals, k.mark, unstated, notes);
+    if role == Role::Radio {
+        hold_circle(
+            &mut style.visuals.widgets,
+            line_widths(&normal.visuals.widgets),
+        );
+    }
     Some(style)
 }
 
@@ -291,12 +309,7 @@ pub(crate) struct MixedBox {
 /// The mixed box `m` laid over `v`, the visuals of the unchecked box's scope: egui draws a mixed
 /// box as its unchecked one with a dash in the mark's stroke (egui 0.37.0
 /// `src/widgets/checkbox.rs:135-141`). [`marked_box`] lays the box and its mark's width over the
-/// entries, as the checked box's cell does; the mark's colours go into `fg_stroke` as the
-/// unchecked box's cell writes its check mark ([`write_states_with`]), an unstated hovered or
-/// pressed one what `unstated` gives. Where it states a mark, the label is first held to the
-/// colour it has at rest: egui letters a check box's label in the mark's `fg_stroke` where
-/// `override_text_color` is unset (egui 0.37.0 `src/theme/default_style.rs:182-186`,
-/// `src/widget_text.rs:831-835`).
+/// entries, as the checked box's cell does, and [`mark_colours`] the mark's colours.
 pub(crate) fn mixed_cell(
     v: &mut egui::Visuals,
     m: &MixedBox,
@@ -304,7 +317,22 @@ pub(crate) fn mixed_cell(
     notes: &mut Vec<Note>,
 ) {
     marked_box(&mut v.widgets, &m.look, unstated, notes);
-    let [idle, hover, active] = m.mark;
+    mark_colours(v, m.mark, unstated, notes);
+}
+
+/// A mark's colours at rest, hovered and pressed laid over `v`: into `fg_stroke` as the
+/// unchecked box's cell writes its check mark ([`write_states_with`]), an unstated hovered or
+/// pressed one what `unstated` gives. Where one is stated, the label is first held to the
+/// colour it has at rest: egui letters a check box's label in the mark's `fg_stroke` where
+/// `override_text_color` is unset (egui 0.37.0 `src/theme/default_style.rs:182-186`,
+/// `src/widget_text.rs:831-835`), and a radio's in the dot's (egui 0.38.0
+/// `src/widgets/radio_button.rs`, `fallback_text_color`).
+fn mark_colours(
+    v: &mut egui::Visuals,
+    [idle, hover, active]: [Option<Rgba>; 3],
+    unstated: Unstated<'_>,
+    notes: &mut Vec<Note>,
+) {
     if idle.is_some() || hover.is_some() || active.is_some() {
         if v.override_text_color.is_none() {
             v.override_text_color = Some(v.widgets.inactive.fg_stroke.color);
@@ -409,18 +437,15 @@ fn every_entry(w: &mut egui::style::Widgets) -> [&mut WidgetVisuals; 5] {
 }
 
 /// The `SelectedDisabled` cell of `role`, from its `Selected` cell `selected`, or `None` where
-/// the role's checked look is not a cell of its own: every role but `Checkbox`, whose
-/// `SelectedDisabled` cell is its `Disabled` one.
+/// the role's checked look is not a cell of its own: every role but `Checkbox` and `Radio`,
+/// whose `SelectedDisabled` cell is its `Disabled` one.
 pub(crate) fn selected_disabled_cell(
     role: Role,
     selected: &egui::Style,
     src: &VariantSource,
     notes: &mut Vec<Note>,
 ) -> Option<egui::Style> {
-    if role != Role::Checkbox {
-        return None;
-    }
-    let k = &src.checked;
+    let k = src.checked_of(role)?;
     let mut style = selected.clone();
     let v = &mut style.visuals;
     // The label in the disabled checked box's own disabled text colour where the theme states
@@ -453,7 +478,7 @@ pub(crate) fn selected_disabled_cell(
         );
     }
     if let Some(border) = k.disabled_border {
-        stated_outline(&mut v.widgets.inactive, border, FillField::Bg, notes);
+        stated_outline(&mut v.widgets.inactive, border, Some(FillField::Bg), notes);
     }
     // A disabled mark the theme states is drawn in its own colour. egui 0.37.0 letters the
     // label in the mark's `fg_stroke` where `override_text_color` is unset
@@ -465,6 +490,9 @@ pub(crate) fn selected_disabled_cell(
             v.override_text_color = Some(w.fg_stroke.color);
         }
         w.fg_stroke.color = to_color32(mark);
+    }
+    if role == Role::Radio {
+        hold_circle(&mut v.widgets, line_widths(&selected.visuals.widgets));
     }
     Some(style)
 }
@@ -493,7 +521,12 @@ pub(crate) fn disabled_cell(
                 outline_over(&mut v.widgets.inactive, d.outline, d.align, FillField::Weak);
             }
             if let Some(border) = d.border {
-                stated_outline(&mut v.widgets.inactive, border, FillField::Weak, notes);
+                stated_outline(
+                    &mut v.widgets.inactive,
+                    border,
+                    Some(FillField::Weak),
+                    notes,
+                );
             }
             labels(&mut v.widgets, d.text);
             if let Some(fill) = src.primary.fill {
@@ -517,8 +550,13 @@ pub(crate) fn disabled_cell(
         // The box outlines from `bg_stroke` (egui 0.37.0 `src/theme/default_style.rs:198`): the
         // outline a rule states for the disabled state where one does, else the resting one,
         // which egui dims by `disabled_alpha` alone (`src/ui.rs:523-529`, `Ui::disable`).
-        Role::Checkbox => {
-            let d = &src.checkbox;
+        // The radio's circle from the same fields (egui 0.38.0 `src/widgets/radio_button.rs`).
+        Role::Checkbox | Role::Radio => {
+            let d = if role == Role::Radio {
+                &src.radio
+            } else {
+                &src.checkbox
+            };
             if let Some((fill, path)) = d.fill {
                 let fill = to_color32(fill);
                 note_transparent_fill(fill, path, notes);
@@ -526,20 +564,29 @@ pub(crate) fn disabled_cell(
                 outline_over(&mut v.widgets.inactive, d.outline, d.align, FillField::Bg);
             }
             if let Some(border) = d.border {
-                stated_outline(&mut v.widgets.inactive, border, FillField::Bg, notes);
+                stated_outline(&mut v.widgets.inactive, border, Some(FillField::Bg), notes);
             }
             if let Some(text) = d.text.map(to_color32) {
                 v.override_text_color = Some(text);
                 v.widgets.inactive.fg_stroke.color = text;
             }
+            if role == Role::Radio {
+                hold_circle(&mut v.widgets, line_widths(&normal.visuals.widgets));
+            }
         }
         // A `TextEdit` fills from `Visuals::text_edit_bg_color()`
         // (`egui/src/widgets/text_edit/builder.rs:739`) and takes its text colour from
-        // `inactive` in every state (`:480-483`).
+        // `inactive` in every state (`:480-483`). A disabled field is in egui's `Inactive` state and
+        // outlines from `inactive.bg_stroke` (egui 0.38.0 `src/theme/default_style.rs`,
+        // `StyleProvider<TextEditStyle>`): the outline a rule states for the disabled state where
+        // one does, over no fill, as the resting field's cell writes its own; else the resting one.
         Role::Input => {
             let d = &src.input;
             if let Some((fill, _)) = d.fill {
                 v.text_edit_bg_color = Some(to_color32(fill));
+            }
+            if let Some(border) = d.border {
+                stated_outline(&mut v.widgets.inactive, border, None, notes);
             }
             labels(&mut v.widgets, d.text);
         }
@@ -649,6 +696,7 @@ mod tests {
             prefs: &prefs,
             row_height: None,
             defs: None,
+            families: None,
             patch: None,
         };
         let mut notes = Vec::new();
@@ -681,8 +729,8 @@ mod tests {
         }
     }
 
-    /// §6.2, §6.3: only Checkbox has a `Selected` cell of its own; only the nine roles §6.3
-    /// lists and the toolbar, whose disabled tool button has a capsule of its own, have a
+    /// §6.2, §6.3: only Checkbox and Radio have a `Selected` cell of their own; only the nine
+    /// roles §6.3 lists, the radio and the toolbar, whose disabled tool button has a capsule of its own, have a
     /// `Disabled` cell of their own, an `Arc` of its own whatever the theme states for the
     /// disabled state. Every other slot is the `Normal` `Arc`.
     #[test]
@@ -694,10 +742,11 @@ mod tests {
     }
 
     fn cells_share_the_normal_arc(s: &SchemeStyles) {
-        const DISABLED: [Role; 10] = [
+        const DISABLED: [Role; 11] = [
             Role::Button,
             Role::ComboBox,
             Role::Checkbox,
+            Role::Radio,
             Role::Input,
             Role::Slider,
             Role::Switch,
@@ -712,7 +761,7 @@ mod tests {
             let disabled = s.cell(*role, RoleVariant::Disabled);
             assert_eq!(
                 Arc::ptr_eq(normal, selected),
-                *role != Role::Checkbox,
+                !matches!(role, Role::Checkbox | Role::Radio),
                 "{role:?} Selected"
             );
             assert_eq!(
@@ -723,7 +772,7 @@ mod tests {
         }
     }
 
-    /// The `SelectedDisabled` cell, per role: every role but `Checkbox` shares its `Disabled`
+    /// The `SelectedDisabled` cell, per role: every role but `Checkbox` and `Radio` shares its `Disabled`
     /// `Arc`. The checkbox's is its `Selected` cell with the label in the disabled colour a rule
     /// states (for `DISABLED | CHECKED`, else `DISABLED`), and, where the theme states a
     /// disabled checked fill (every bundled preset), that fill and the mark in the label's
@@ -771,7 +820,7 @@ mod tests {
                 let disabled = s.cell(*role, RoleVariant::Disabled);
                 assert_eq!(
                     Arc::ptr_eq(both, disabled),
-                    *role != Role::Checkbox,
+                    !matches!(role, Role::Checkbox | Role::Radio),
                     "{preset:?} {role:?}"
                 );
             }

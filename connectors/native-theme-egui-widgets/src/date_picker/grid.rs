@@ -1,0 +1,652 @@
+//! The grid of a month's days under its row of weekday names: its dates, its look and its
+//! painting.
+
+use jiff::Span;
+use jiff::civil::{Date, Weekday};
+
+use native_theme_egui::egui;
+use native_theme_egui::native_theme::{
+    Direction, ListWidget, PartStyle, ResolvedTheme, TextStated, TextStyle, WidgetState,
+};
+use native_theme_egui::{Note, ThemeAtlas, padding_of, register_focus_shape, to_color32};
+
+use crate::highlight::Highlight;
+use crate::{reads, scope, text};
+
+/// The grid's columns, the days of a week.
+pub(super) const COLUMNS: usize = 7;
+/// A week in days.
+pub(super) const WEEK: i64 = COLUMNS as i64;
+/// The grid's rows of days, the weeks that hold any month and a day before it (kwidgetsaddons
+/// `kdatetable.cpp`, `m_numWeekRows` less the row of names).
+pub(super) const WEEKS: usize = 6;
+/// The weight of a bold face (CSS Fonts 4, `font-weight: bold`).
+const BOLD: u16 = 700;
+/// The pen of the line under the names, in logical pixels, which a cell's contents leave free at
+/// its right and bottom (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K242).
+const PEN: f32 = 1.0;
+
+/// Whether at scale 1 the names' ground and line end one device pixel before the right edge of
+/// a table `width` wide whose left edge stands `left` inside the popup's panel, as KDE's
+/// `KDateTable::paintCell` draws them (kde-more.md K265, K269): its pen round the right cell's
+/// edge less [`PEN`] ends where Qt's line drawer at one device pixel a pen floors a sum of
+/// doubles, the cell added six times one at a time from left to right and six cells in one
+/// product from right to left, which falls one rounding short of the table's last column at
+/// some widths and places (design-device-pixel-rules §1).
+pub(crate) fn short_at_one(width: f64, left: f64, rtl: bool) -> bool {
+    let columns = COLUMNS as f64;
+    let cell = width / columns;
+    let less = cell - f64::from(PEN);
+    let right_cell = if rtl {
+        (columns - 1.0) * cell
+    } else {
+        let mut at = 0.0;
+        for _ in 1..COLUMNS {
+            at += cell;
+        }
+        at
+    };
+    less + (right_cell + left) < left + width - 1.0
+}
+
+/// The left edge of the popup's panel `ui` is in: the outermost frame round it, its content's
+/// room less its inner margin and line, or where there is none, the layer's own left edge.
+fn panel_left(ui: &egui::Ui) -> f32 {
+    let (mut panel, mut layer) = (None, ui.max_rect().left());
+    for stack in ui.stack().iter() {
+        if stack.kind() == Some(egui::UiKind::Frame) {
+            let frame = stack.frame();
+            panel = Some(stack.max_rect.left() - frame.inner_margin.leftf() - frame.stroke.width);
+        }
+        layer = stack.max_rect.left();
+    }
+    panel.unwrap_or(layer)
+}
+
+/// `date` and `days` more; `None` where jiff holds no such date.
+pub(super) fn days_on(date: Date, days: i64) -> Option<Date> {
+    let span = Span::new().try_days(days).ok()?;
+    date.checked_add(span).ok()
+}
+
+/// `date` and `months` more, the day cut to the month's last; `None` where jiff holds no such
+/// date.
+pub(super) fn months_on(date: Date, months: i64) -> Option<Date> {
+    let span = Span::new().try_months(months).ok()?;
+    date.checked_add(span).ok()
+}
+
+/// `date` in the year `year`, the day cut to the month's last; `None` where jiff holds no such
+/// date.
+pub(super) fn in_year(date: Date, year: i16) -> Option<Date> {
+    let years = i64::from(year).checked_sub(i64::from(date.year()))?;
+    let span = Span::new().try_years(years).ok()?;
+    date.checked_add(span).ok()
+}
+
+/// The dates of the grid that shows `date`'s month, row by row, the first column `first`:
+/// the month starts in the first row, in the second where its first day is the first column's
+/// (`kdatetable.cpp`, `KDateTable::setDate`); `None` where jiff holds no such date.
+pub(super) fn dates(date: Date, first: Weekday) -> Vec<Option<Date>> {
+    let start = date.first_of_month();
+    let before = match i64::from(start.weekday().since(first)) {
+        0 => WEEK,
+        days => days,
+    };
+    let mut offset = before.saturating_neg();
+    let mut out = Vec::with_capacity(COLUMNS.saturating_mul(WEEKS));
+    for _ in 0..COLUMNS.saturating_mul(WEEKS) {
+        out.push(days_on(start, offset));
+        offset = offset.saturating_add(1);
+    }
+    out
+}
+
+/// A text's face, line box and colour.
+#[derive(Clone, Debug)]
+pub(super) struct Letters {
+    font: egui::FontId,
+    line: Option<f32>,
+    pub(super) color: egui::Color32,
+    /// The style they are of.
+    pub(super) style: Option<TextStyle>,
+}
+
+impl Letters {
+    /// `style` of the theme of `atlas`, else the body text of `ui`; in `own` where the style
+    /// states no colour.
+    pub(super) fn of(
+        ui: &egui::Ui,
+        atlas: Option<&ThemeAtlas>,
+        style: Option<&TextStyle>,
+        own: egui::Color32,
+    ) -> Self {
+        match atlas.zip(style) {
+            Some((atlas, style)) => Self {
+                font: text::font(ui, atlas, style),
+                line: text::line_height(style),
+                color: reads::text_color_of(style).unwrap_or(own),
+                style: Some(style.clone()),
+            },
+            None => Self {
+                font: egui::TextStyle::Body.resolve(ui.style()),
+                line: None,
+                color: own,
+                style: None,
+            },
+        }
+    }
+
+    pub(super) fn rich(&self, words: impl Into<String>) -> egui::RichText {
+        egui::RichText::new(words)
+            .font(self.font.clone())
+            .line_height(self.line)
+            .color(self.color)
+    }
+
+    /// The size of `words` on one line.
+    pub(super) fn size(&self, ui: &egui::Ui, words: &str) -> egui::Vec2 {
+        text::line(ui, self.rich(words), f32::INFINITY).size()
+    }
+
+    /// `words` centred in the cell `cell` less [`PEN`] each way, in `color`.
+    fn paint(&self, ui: &egui::Ui, cell: egui::Rect, words: &str, color: egui::Color32) {
+        let galley = text::line(ui, self.rich(words).color(color), f32::INFINITY);
+        let size = galley.size();
+        let room = egui::vec2(cell.width() - PEN, cell.height() - PEN);
+        let centre = egui::Rect::from_min_size(cell.min, room);
+        let centre = centre.center();
+        let top = text::centred(ui.ctx(), &galley, centre.y, self.style.as_ref());
+        let at = egui::pos2(centre.x - 0.5 * size.x, top);
+        ui.painter().galley(at, galley, color);
+    }
+}
+
+/// The highlight's distance from each edge of its cell, where stated.
+#[derive(Clone, Copy, Debug, Default)]
+struct Margin {
+    top: Option<f32>,
+    right: Option<f32>,
+    bottom: Option<f32>,
+    left: Option<f32>,
+    /// Whether the highlight's size is made whole (`calendar.highlight_margin`'s).
+    whole: bool,
+}
+
+/// How a month is drawn: each value where the theme states it, else egui's own.
+#[derive(Clone, Debug)]
+pub(super) struct Look {
+    names_ground: egui::Color32,
+    names: Letters,
+    names_line: egui::Color32,
+    ground: egui::Color32,
+    day: Letters,
+    today: Letters,
+    today_color: egui::Color32,
+    chosen_color: egui::Color32,
+    off_color: egui::Color32,
+    holiday: Option<egui::Color32>,
+    chosen: Highlight,
+    chosen_hovered: Highlight,
+    hovered: Highlight,
+    /// A day that cannot be chosen, at rest and under the pointer, where the theme states its
+    /// fill; its text is then as another day's.
+    refused: Option<(Highlight, Highlight)>,
+    margin: Margin,
+    row: f32,
+    extra: Option<f32>,
+    rtl: bool,
+}
+
+/// The look of a day of the plain list at `q`, the grid asking as a list with the focus
+/// (K187: KDateTable is no item view).
+fn highlight(list: &ListWidget, q: WidgetState) -> PartStyle {
+    list.highlight(q)
+}
+
+/// `style` in its bold face.
+fn bold(style: &TextStyle) -> TextStyle {
+    let mut bold = style.clone();
+    bold.weight = BOLD;
+    bold.stated = bold.stated.union(TextStated::WEIGHT);
+    bold
+}
+
+impl Look {
+    pub(super) fn of(
+        ui: &egui::Ui,
+        atlas: Option<&ThemeAtlas>,
+        r: Option<&ResolvedTheme>,
+        unmapped: &mut Vec<Note>,
+    ) -> Self {
+        let v = ui.visuals();
+        let color =
+            |c: Option<Option<native_theme_egui::native_theme::Color>>| c.flatten().map(to_color32);
+        let window = r.map(|r| &r.colors.window);
+        let view = r.map(|r| &r.colors.view);
+        let label = r.map(|r| r.list.item_label(WidgetState::NONE));
+        let heavy = label.as_ref().map(bold);
+        let words = v.text_color();
+        let window_text = color(window.map(|w| w.foreground)).unwrap_or(words);
+        let of = |style: Option<TextStyle>, own: egui::Color32| {
+            style.as_ref().and_then(reads::text_color_of).unwrap_or(own)
+        };
+        let day = Letters::of(ui, atlas, label.as_ref(), words);
+        let part = |q: WidgetState| r.map(|r| highlight(&r.list, q));
+        let selected = Highlight {
+            fill: Some(v.selection.bg_fill),
+            line: egui::Stroke::NONE,
+            corners: v.widgets.inactive.corner_radius,
+            under_line: 0.0,
+        };
+        let pointed = Highlight {
+            fill: Some(v.widgets.hovered.weak_bg_fill),
+            ..selected
+        };
+        let mut look =
+            |q: WidgetState, own: Highlight| Highlight::of(part(q).as_ref(), own, unmapped);
+        let chosen = look(WidgetState::SELECTED, selected);
+        let chosen_hovered = look(WidgetState::SELECTED.union(WidgetState::HOVER), selected);
+        let hovered = look(WidgetState::HOVER, pointed);
+        let refused = r.and_then(|r| {
+            let rest = r.calendar.refused_day_fill?;
+            let over = r.calendar.refused_day_hover_fill.unwrap_or(rest);
+            let filled = |fill| Highlight {
+                fill: Some(to_color32(fill)),
+                line: egui::Stroke::NONE,
+                ..chosen
+            };
+            Some((filled(rest), filled(over)))
+        });
+        let margin = match r.and_then(|r| r.calendar.highlight_margin) {
+            Some(m) => Margin {
+                top: scope::length(m.top),
+                right: scope::length(m.right),
+                bottom: scope::length(m.bottom),
+                left: scope::length(m.left),
+                whole: true,
+            },
+            None => part(WidgetState::NONE)
+                .map(|part| margin_of(&part))
+                .unwrap_or_default(),
+        };
+        let line = day.size(ui, "0").y;
+        let own_row = match r {
+            Some(r) => {
+                let [top, _, bottom, _] = padding_of(&r.list.row(WidgetState::NONE));
+                [top, bottom]
+                    .into_iter()
+                    .flatten()
+                    .filter_map(scope::length)
+                    .fold(line, |height, side| height + side)
+            }
+            None => line.max(ui.spacing().interact_size.y),
+        };
+        let stated_row = r
+            .and_then(|r| r.calendar.cell_min_height)
+            .and_then(scope::length);
+        Self {
+            names_ground: color(window.map(|w| w.background)).unwrap_or(v.panel_fill),
+            names: Letters {
+                color: window_text,
+                ..Letters::of(ui, atlas, heavy.as_ref(), window_text)
+            },
+            names_line: color(view.map(|w| w.foreground)).unwrap_or(words),
+            ground: color(view.map(|w| w.background)).unwrap_or(v.extreme_bg_color),
+            today: Letters::of(ui, atlas, heavy.as_ref(), words),
+            today_color: of(
+                r.map(|r| r.link.label(WidgetState::VISITED)),
+                v.hyperlink_color,
+            ),
+            chosen_color: of(
+                r.map(|r| r.list.item_label(WidgetState::SELECTED)),
+                v.selection.stroke.color,
+            ),
+            off_color: of(
+                r.map(|r| r.list.item_label(WidgetState::DISABLED)),
+                v.weak_text_color(),
+            ),
+            holiday: r.and_then(|r| r.calendar.holiday).map(to_color32),
+            chosen,
+            chosen_hovered,
+            hovered,
+            refused,
+            margin,
+            row: stated_row.map_or(own_row, |row| row.max(line)),
+            extra: r
+                .and_then(|r| r.calendar.cell_extra_width)
+                .and_then(scope::length),
+            rtl: r.is_some_and(|r| r.context.direction == Direction::Rtl),
+            day,
+        }
+    }
+
+    pub(super) fn rtl(&self) -> bool {
+        self.rtl
+    }
+
+    /// The least size of a cell under the names `names`.
+    pub(super) fn cell(&self, ui: &egui::Ui, names: &[String; COLUMNS]) -> egui::Vec2 {
+        let widest = names
+            .iter()
+            .map(|name| self.names.size(ui, name).x)
+            .fold(0.0, f32::max);
+        let column = self.extra.map_or(widest, |extra| widest + extra);
+        egui::vec2(column.max(self.day.size(ui, "88").x), self.row)
+    }
+
+    /// The colour of `date`'s text in the month of `shown`, `known` telling the days that can be
+    /// chosen.
+    fn color(&self, date: Date, shown: Date, today: Option<Date>, known: bool) -> egui::Color32 {
+        if date.month() != shown.month() || (!known && self.refused.is_none()) {
+            return self.off_color;
+        }
+        if let Some(holiday) = self.holiday.filter(|_| date.weekday() == Weekday::Sunday) {
+            holiday
+        } else if date == shown {
+            self.chosen_color
+        } else if today == Some(date) {
+            self.today_color
+        } else {
+            self.day.color
+        }
+    }
+
+    /// The row of names over `rect`, the first column's day `first`, the days `free` in the
+    /// holiday colour.
+    fn paint_names(&self, ui: &egui::Ui, rect: egui::Rect, month: &Month<'_>) {
+        let painter = ui.painter();
+        let none = egui::CornerRadius::ZERO;
+        // what the names' ground and the line leave of the row is the view's ground, as the
+        // days' (K265: the table's Base)
+        painter.rect_filled(rect, none, self.ground);
+        let ppp = ui.pixels_per_point();
+        // a pen round the middle of the row's last-but-one line: the rows of pixels whose middle
+        // it covers, its lower edge included
+        let on_pixel = |at: f32| (at * ppp + 0.5).floor() / ppp;
+        // the ground and the line end where the pen round the right edge less one ends, half a
+        // pen inside the table's physical right edge, both ways: at every scale but 1 on the
+        // device pixel nearest, one before the edge where it is whole (K242, K265, K269; below 1
+        // no measurement covers it, and the rule for the stroker stands); at exactly 1 one
+        // device pixel before it where Qt's sum falls short ([`short_at_one`]); never short of
+        // its left edge
+        let mut short = rect;
+        if ppp != 1.0 {
+            short.max.x = on_pixel(rect.right() - 0.5 * PEN);
+        } else if short_at_one(
+            // the table's whole pixels, as Qt's are, not the sums' rounding of its cells
+            f64::from(rect.right().round() - rect.left().round()),
+            f64::from(rect.left().round() - panel_left(ui).round()),
+            self.rtl,
+        ) {
+            short.max.x -= 1.0 / ppp;
+        }
+        let (middle, half) = (rect.bottom() - PEN, 0.5 * PEN);
+        let line = egui::Rect::from_min_max(
+            egui::pos2(short.left(), on_pixel(middle - half)),
+            egui::pos2(short.right(), on_pixel(middle + half)),
+        );
+        // the names' ground down to the line's lower edge (K265: at scale 2 the device row under
+        // the line is the view's)
+        let ground = egui::Rect::from_min_max(short.min, egui::pos2(short.right(), line.bottom()));
+        painter.rect_filled(ground, none, self.names_ground);
+        for (column, day) in month.first.cycle_forward().take(COLUMNS).enumerate() {
+            let at = usize::try_from(day.to_monday_zero_offset()).ok();
+            let Some(name) = at.and_then(|at| month.names.get(at)) else {
+                continue;
+            };
+            let color = match self.holiday {
+                Some(holiday) if month.free.contains(&day) => holiday,
+                _ => self.names.color,
+            };
+            self.names.paint(ui, self.column(rect, column), name, color);
+        }
+        painter.rect_filled(line, none, self.names_line);
+    }
+
+    /// The column `column` of the row `rect`, counted from the leading side.
+    fn column(&self, rect: egui::Rect, column: usize) -> egui::Rect {
+        let width = rect.width() / COLUMNS as f32;
+        let from = column as f32 * width;
+        let left = if self.rtl {
+            rect.right() - from - width
+        } else {
+            rect.left() + from
+        };
+        egui::Rect::from_min_max(
+            egui::pos2(left, rect.top()),
+            egui::pos2(left + width, rect.bottom()),
+        )
+    }
+
+    /// The highlight's place in `cell`: where the margin is `calendar.highlight_margin`, its size
+    /// the cell's less the margins made whole in logical pixels, a half up, from its left and top
+    /// edges, as KDE draws it in a cell of any width (kde-more.md K265: x + 2 to
+    /// x + 2 + round(w - 5) in a cell at x and w wide), from right to left too.
+    fn inside(&self, cell: egui::Rect) -> egui::Rect {
+        let Margin {
+            top,
+            right,
+            bottom,
+            left,
+            whole,
+        } = self.margin;
+        let mut lit = cell;
+        if let Some(top) = top {
+            lit.min.y += top;
+        }
+        if let Some(right) = right {
+            lit.max.x -= right;
+        }
+        if let Some(bottom) = bottom {
+            lit.max.y -= bottom;
+        }
+        if let Some(left) = left {
+            lit.min.x += left;
+        }
+        if whole {
+            let made = |length: f32| (length + 0.5).floor().max(0.0);
+            if left.is_some() && right.is_some() {
+                lit.max.x = lit.min.x + made(lit.width());
+            }
+            if top.is_some() && bottom.is_some() {
+                lit.max.y = lit.min.y + made(lit.height());
+            }
+        }
+        lit
+    }
+}
+
+/// `part`'s margin, where stated.
+fn margin_of(part: &PartStyle) -> Margin {
+    use native_theme_egui::native_theme::PartStated as S;
+    let m = part.margin;
+    let stated = |bit: S, side: f32| {
+        part.stated
+            .contains(bit)
+            .then_some(side)
+            .and_then(scope::length)
+    };
+    Margin {
+        top: stated(S::MARGIN_TOP, m.top),
+        right: stated(S::MARGIN_RIGHT, m.right),
+        bottom: stated(S::MARGIN_BOTTOM, m.bottom),
+        left: stated(S::MARGIN_LEFT, m.left),
+        whole: false,
+    }
+}
+
+/// What a grid shows.
+pub(super) struct Month<'a> {
+    /// The chosen day, in the month shown.
+    pub(super) shown: Date,
+    pub(super) today: Option<Date>,
+    pub(super) first: Weekday,
+    /// The days' names, Monday's first.
+    pub(super) names: &'a [String; COLUMNS],
+    pub(super) free: &'a [Weekday],
+    /// Whether a date can be chosen.
+    pub(super) choosable: &'a dyn Fn(Date) -> bool,
+    /// A date as a screen reader hears it.
+    pub(super) words: &'a dyn Fn(Date) -> String,
+}
+
+/// What the pointer or a key did to a grid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Act {
+    /// The day became the chosen one of the grid.
+    Move(Date),
+    /// The day was taken.
+    Accept(Date),
+}
+
+/// The grid `id` of `month`, as wide as `width`.
+pub(super) fn show(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    look: &Look,
+    month: &Month<'_>,
+    width: f32,
+) -> Option<Act> {
+    let mut act = keys(ui, id, month);
+    let rows = WEEKS.saturating_add(1) as f32;
+    let (_, rect) = ui.allocate_space(egui::vec2(width, rows * look.row));
+    let grid = ui.interact(rect, id, egui::Sense::focusable_noninteractive());
+    let _ = ui.ctx().accesskit_node_builder(id, |node| {
+        node.set_role(egui::accesskit::Role::Grid);
+        node.set_label((month.words)(month.shown));
+    });
+    if grid.has_focus() {
+        let arrows = egui::EventFilter {
+            horizontal_arrows: true,
+            vertical_arrows: true,
+            ..Default::default()
+        };
+        ui.memory_mut(|m| m.set_focus_lock_filter(id, arrows));
+    }
+    let row = |n: usize| {
+        let top = rect.top() + n as f32 * look.row;
+        egui::Rect::from_min_max(
+            egui::pos2(rect.left(), top),
+            egui::pos2(rect.right(), top + look.row),
+        )
+    };
+    look.paint_names(ui, row(0), month);
+    let days = egui::Rect::from_min_max(row(1).min, rect.max);
+    ui.painter()
+        .rect_filled(days, egui::CornerRadius::ZERO, look.ground);
+    let dates = dates(month.shown, month.first);
+    for (week, dates) in dates.chunks(COLUMNS).enumerate() {
+        for (column, date) in dates.iter().enumerate() {
+            let Some(date) = *date else {
+                continue;
+            };
+            let cell = look.column(row(week.saturating_add(1)), column);
+            let known = (month.choosable)(date);
+            let sense = if known {
+                egui::Sense::CLICK
+            } else {
+                egui::Sense::hover()
+            };
+            let response = ui.interact(cell, id.with((week, column)), sense);
+            let chosen = date == month.shown;
+            response.widget_info(|| {
+                let words = (month.words)(date);
+                egui::WidgetInfo::selected(
+                    egui::Role::Button,
+                    ui.is_enabled() && known,
+                    chosen,
+                    words,
+                )
+            });
+            if response.clicked() {
+                act = Some(Act::Accept(date));
+            }
+            if chosen {
+                // a focus ring goes round the day the keys move, not round the whole month
+                register_focus_shape(ui.ctx(), id, look.inside(cell), look.chosen.corners);
+            }
+            let over = response.hovered();
+            let lit = match (chosen, known && over) {
+                (true, true) => Some(&look.chosen_hovered),
+                (true, false) => Some(&look.chosen),
+                (false, true) => Some(&look.hovered),
+                (false, false) => {
+                    let refused = look.refused.as_ref().filter(|_| !known);
+                    refused.map(|(rest, lit)| if over { lit } else { rest })
+                }
+            };
+            if let Some(lit) = lit {
+                lit.paint(ui, look.inside(cell));
+            }
+            let in_month = date.month() == month.shown.month();
+            let letters = if in_month && month.today == Some(date) {
+                &look.today
+            } else {
+                &look.day
+            };
+            let color = look.color(date, month.shown, month.today, known);
+            letters.paint(ui, cell, &date.day().to_string(), color);
+        }
+    }
+    act
+}
+
+/// What the keys of this pass do to the grid `id` while it has the focus (`kdatetable.cpp`,
+/// `KDateTable::keyPressEvent`): Up and Down a week, Left, Right, Minus and Plus a day, the same
+/// ways from right to left, N today, Enter and Return take the day. The keys are used; a step to
+/// a date jiff does not hold is none.
+fn keys(ui: &egui::Ui, id: egui::Id, month: &Month<'_>) -> Option<Act> {
+    if !ui.is_enabled() || !ui.memory(|m| m.has_focus(id)) {
+        return None;
+    }
+    let mut at = month.shown;
+    let mut act = None;
+    ui.input_mut(|i| {
+        i.events.retain(|event| {
+            let egui::Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } = event
+            else {
+                return true;
+            };
+            if modifiers.command || modifiers.ctrl || modifiers.alt {
+                return true;
+            }
+            let to = match key {
+                egui::Key::ArrowUp => days_on(at, WEEK.saturating_neg()),
+                egui::Key::ArrowDown => days_on(at, WEEK),
+                egui::Key::ArrowLeft | egui::Key::Minus => days_on(at, -1),
+                egui::Key::ArrowRight | egui::Key::Plus => days_on(at, 1),
+                egui::Key::N => month.today,
+                egui::Key::Enter => {
+                    if (month.choosable)(at) {
+                        act = Some(Act::Accept(at));
+                    }
+                    return false;
+                }
+                _ => return true,
+            };
+            if let Some(to) = to {
+                at = to;
+                act = Some(Act::Move(at));
+            }
+            false
+        });
+    });
+    act
+}
+
+/// The fills of `list.highlight` egui cannot paint, for `crate::fills_unmapped`.
+pub(super) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
+    for q in [
+        WidgetState::SELECTED,
+        WidgetState::SELECTED.union(WidgetState::HOVER),
+        WidgetState::HOVER,
+    ] {
+        let _ = reads::fill(&highlight(&r.list, q), "list.highlight.fill", unmapped);
+    }
+}

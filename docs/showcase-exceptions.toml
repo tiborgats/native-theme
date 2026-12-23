@@ -107,11 +107,13 @@ wrap = "native-theme models no wrapping layout (spec §3a); the feature is not e
 
 # The containers and `Ui` layout methods of egui 0.38.0 no page of the egui
 # showcase calls (the connector spec §10.4: "each places other widgets and
-# paints nothing of its own"): the container `Aligned`. Every other name the
+# paints nothing of its own"): the container `Aligned`, and `Modal`, which the
+# showcase shows inside the widgets crate's `Dialog`. Every other name the
 # three universes discover is shown. An egui-family line cited without a
 # version, written from 0.7.2 to 0.8.1, is egui 0.37.0's.
 [egui]
 Aligned = "a layout wrapper with no visual surface: it places its contents within the parent's available space and draws nothing of its own (egui 0.37.0 src/containers/aligned.rs:40)"
+Modal = "shown through the widgets crate's `Dialog`, which shows its panel and its scrim in an `egui::Modal` (connectors/native-theme-egui-widgets/src/dialog.rs, `Dialog::show`): the Overlays page's dialog, the command palette and About"
 
 [egui_ui]
 

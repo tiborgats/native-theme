@@ -13,15 +13,30 @@ that no `Style` reaches, this crate draws it:
 
 | Widget | What it adds over plain egui |
 |---|---|
+| `button::Button` | Each state's own look of a push, default, primary, flat or tool button, on or off (egui paints a selected button in its selection colours in every state, and one look for a press and a focus), and a tool button out of the Tab order where the theme says |
 | `switch::Switch` | Native toggle switch (egui has no switch widget) |
-| `slider::Slider` | Independent knob colour and rest/hover/focus outlines (egui ties knob fill to the rail and stroke to value text) |
-| `spinner::Spinner` | Theme stroke width, plus animated indicator playback when the icon set provides one |
+| `slider::Slider` | Independent knob colour and rest/hover/focus outlines (egui ties knob fill to the rail and stroke to value text), the rail's and the value's own lines (egui draws none), and the theme's tick marks (egui draws none) |
+| `slider::RangeSlider` | The same two-knob slider, each knob in its own state and a focus stop of its own, with tick marks |
+| `spinner::Spinner` | The theme's spinner: the icon theme's busy icon, turned in its room, where the theme's is one (KDE's cog), else the icon set's animated indicator, or an arc at the theme's stroke width; it fades in, and out when stopped, where the theme says |
 | `segmented_control::SegmentedControl` | Joined segmented control (egui has none) |
 | `links::link`, `links::hyperlink` | Theme hover, pressed, disabled, and visited link colours |
-| `combo_box::ComboBox` | Theme height, side padding, and stroked open chevron (egui uses a filled triangle in a square box) |
-| `radio_button::RadioButton` | Independent indicator width and dot diameter (egui ties dot size to the checkbox checkmark box) |
-| `progress_bar::ProgressBar` | Theme corner radius, minimum width, and optional track outline (egui draws no outline) |
-| `expander::Expander` | Theme arrow side, arrow gap, body indent, and outer frame (egui's `CollapsingHeader` shares one indent and frames only the header) |
+| `combo_box::ComboBox` | Theme height, side padding, and the theme's arrow, else a stroked open chevron (egui uses a filled triangle in a square box) |
+| `combo_box::ComboBox::show_index` | A drop-down that knows its rows, with the platform's keys: the arrows, Home, End and a letter choose without opening it, and move the highlight of the open list, which stays with its item while the rows change (`Item::id` for a row whose text is a live value; else its text, the n-th of rows alike staying the n-th) |
+| `combo_box::ComboBox::show_editable` | A drop-down whose text can be typed, which egui does not have |
+| `combo_box::row` | The open list's one current row, the row the pointer was on last or the focus has come to, the chosen one until then, in `combo_box.item`'s look (egui highlights the hovered row and the chosen one apart) |
+| `combo_box::ComboBox::selected_color`, `combo_box::color_row`, `color_text_row` | A drop-down of colours, which egui does not have: the colour as a box in the field and in each row; `Item::color` gives the same to `show_index` |
+| `dialog::Dialog`, `dialog::buttons` | A dialog with a title, a close button, a body that scrolls between two lines and a button row in the platform's order, which comes in and leaves as the theme says, gives the focus to its first widget and back once it is gone, and has a default button Enter presses (`Dialog::default_button`); as wide as its content where the theme says so, measured again while it is open when `Dialog::width_key` changes; mirrored from right to left, the body's widgets at the right (egui's `Modal` is one area without a title, gives nothing the focus, fades in and is gone at once) |
+| `radio_button::RadioButton` | egui's own in the connector's `Role::Radio` scope; the dot grows and fades in as the theme states it (egui changes at once) |
+| `check_box::CheckBox` | The theme's check and half-checked marks, in their size and pen (egui draws its own from fixed points), and the theme's way from one to the next: the mark drawn along, the fill and the hover line fading (egui changes at once) |
+| `progress_bar::ProgressBar` | Theme corner radius, minimum width, and optional track outline and the fill's own line, each fill ending under its line where the line's alignment puts it, or a line on each side stated alone (egui draws no outline); filled from the right where the theme reads from right to left (egui fills from the left); its percentage or a text beside the groove, where the theme states the text's place (egui's lies over the bar); `ProgressBar::busy`, a bar whose end is unknown, in the theme's moving stripes (egui pulses its fill and turns an arc) and reporting no value |
+| `expander::Expander` | Theme arrow side, arrow gap, body indent, outer frame, and the theme's arrow, else a stroked chevron (egui's `CollapsingHeader` shares one indent, frames only the header and draws a filled triangle) |
+| `group_box::group_box` | A frame round related controls with its title inside, where the theme lays it (egui's `Ui::group` is a frame with no title) |
+| `sidebar::Sidebar` | A side bar's rows: each as wide as its panel, in the theme's margin, padding, corners and each state's look, the icon and text where the theme places them, section headings, and one Tab stop walked by Up, Down, Home and End (egui's `selectable_label` is a button as wide as its text, each a Tab stop of its own) |
+| `spin_box::SpinBox` | A number field with an arrow up and one down, each in its own state, its keys, and a held arrow's repeat and the wheel where the theme says; typed text checked as KDE's Qt checks it (refused, unfinished or a number of the range), Escape passed on, the decimal and group separators the application's (`decimal_separator`, `group_separator`; `.` and `,` where unset; a digit, a sign, `e` or `E`, and white space as the decimal one, refused and reported by `SpinBox::fault`; white space such as U+00A0 taken as the group one) (egui's `DragValue` is a number dragged in a button, without arrows) |
+| `tab::label_on_row`, `tab::least_width`, `tab::label` | A tab's label with its baseline on the pixel row the theme states, the font's ascent and descent centred in the tab (egui centres the text line); a text-only tab's least width, its label's natural width as Qt sizes it in the tab's padding, at least the tab's least width (egui's `Button` reads no least width from the style), and its label at that natural width (egui lays some texts a fraction of a pixel wider) |
+| `date_picker::DatePickerButton` | A date on a button that opens the theme's calendar, with KDE's keys, a button to today, a field for a typed date and the year's weeks, every name of it the application's to translate (egui has no date picker; egui_extras' writes its sizes, its names and the mark on today in itself) |
+| `marks::shape` | The theme's marks and arrows as egui shapes, for egui's own `ComboBox` and `CollapsingHeader` through their `icon` |
+| `menu::Item`, `menu::SubMenu`, `menu::BarTitle`, `menu::separator`, `menu::section` | A menu's rows in each state's look with the theme's two paddings, check column, icon swap, submenu arrow, delay and place, an open menu-bar title, the separator's line and a heading; one highlighted row, which the pointer and the keys share, Right and Left go from a menu of a bar to the next, and from right to left Left opens a submenu and Right closes it (egui pads an entry alike on both sides, opens a submenu at once and closes it on the next row, draws a title from the pointer alone, highlights a row for the pointer and one for the focus, and its keys leave no menu of a bar) |
 
 Every widget reads the `ResolvedTheme` of the installed `ThemeAtlas` in the
 colour scheme egui is drawing, and contains no colour, radius or metric of its
@@ -70,15 +85,63 @@ is transparent; a stroke stated as `Stroke::None` is no outline.
 
 | Widget | Theme tokens read | Fallback when unstated |
 |---|---|---|
-| `switch::Switch` | `switch.track` & `switch.thumb` (fills, outlines, sizes, track corners; at rest, checked, hovered, disabled), `switch.label` colour (else `typography.body.color`) and size, `switch.label_gap`, `switch.label_side`, `switch.label_gap_stretches` | `egui::Checkbox` where the track size, checked thumb size, track or checked thumb fill, or one-radius track corners are unstated, or the label size is not a positive finite number |
-| `radio_button::RadioButton` | `radio.indicator` width, fill and stroke (rest, hovered, pressed), `radio.dot` diameter and checked fill, `radio.label` colour, `radio.label_gap`, `radio.disabled_opacity`, laid over its `Role::Checkbox` cell | the `Role::Checkbox` cell's circle, dot, label colour and `icon_spacing` |
-| `progress_bar::ProgressBar` | `progress_bar.track` minimum width, corners, and stroke | egui's minimum width, pill radius, no outline |
-| `spinner::Spinner` | `spinner.color`, `diameter`, `stroke_width`, plus `colors.window.foreground` for freedesktop `currentColor` indicators | egui's text colour |
-| `slider::Slider` | `slider.track`, `active_track`, and `thumb` fills, sizes, and thumb rest/hover/focus outlines | egui's slider dimensions and colours |
-| `segmented_control::SegmentedControl` | `segmented_control.track` padding, `segment` hover fill, corners and whether its vertical padding is stated, `separator` fill, `colors.window.background` as the ground a disabled control fades over | no track padding; each segment rounded only where it meets the outline; with no ground, egui's own fade of a disabled `Ui` |
-| `links::link`, `links::hyperlink` | `link.label` colours (rest, hover, pressed, visited, disabled) & underline, `link.container` fill & hover fill | egui's link colour, no background |
-| `combo_box::ComboBox` | `combo_box.field` left/right padding & stroke width, `combo_box.arrow_area_width` | egui's padding, arrow layout, and scope stroke width |
-| `expander::Expander` | `expander.arrow_side`, `arrow_gap`, `content_indent`, `frame_enabled`, header padding, arrow size/colour, container fill, stroke colour & outset shadows; above a text scale of 1, the title's line box | none of the four layout fields stated: `egui::CollapsingHeader` in `Role::Expander` with `expander_icon` |
+| `button::Button` | `button.body` fill, outline, corners and outer shadows, `button.label` colour and `button.icon` colour and opacity, its greys by `Button::image_disabled` (the `Primary` or `Flat` variant, `DEFAULT` for a dialog's default button), or `toolbar.button`, `.button_label` and `.button_icon` for a tool button (a picture in its own colours lightened by `Button::image_lightened` where the state's `IconRenderingMode::Lightened` is stated, K268), each at the state of the pass (rest, hovered, pressed, focused by a key or otherwise, disabled), with `CHECKED` while on; `button.body(NONE)`'s least width where it shows a text, and its margin round a push button's frame, inside the box it takes (K180, K262: Breeze's frame 1 inside a box 84 wide at least); `button.even_label_box`, the box round all lines of a push button's text made even each way; `toolbar.button_takes_focus`; `toolbar.button_label_spaces` beside a text-only tool button's label at its natural width (`native_theme_egui::fonts::natural_width`, K257), in advances of the space as Qt gives it (`native_theme_egui::fonts::space_advance`, K258; egui's own, rounded, where that rule does not reach the face); `toolbar.button(NONE).margin` round a tool button, and round an application's own egui button by `button::in_tool_margin`, the two each its own height, centred in the row, the odd point below (K266), and so where the theme states none; from right to left (`context.direction`) the first of its contents at the right | the `Role::Button` or `Role::Toolbar` cell's look for the state |
+| `switch::Switch` | `switch.track` & `switch.thumb` (fills, outlines, sizes, track corners, the thumb's shadows; at rest, checked, hovered, disabled, the outlines also with a focus a key gave), `switch.label` colour (else `typography.body.color`) and size, `switch.label_gap`, `switch.label_side`, `switch.label_gap_stretches` | `egui::Checkbox` where the track size, checked thumb size, track or checked thumb fill, or one-radius track corners are unstated, or the label size is not a positive finite number |
+| `radio_button::RadioButton` | over the connector's `Role::Radio` cell (`radio.indicator`, `radio.dot`, `radio.label`, `radio.label_gap`, `radio.disabled_opacity`): `radio.checked_fill_alpha`, `radio.hover_line_over` and `radio.indicator(NONE)`'s transition and fades, `radio.container`'s padding and least size round the two, and the focus line under the label with the fades it states; from right to left (`context.direction`) mirrored, the circle at the right | the `Role::Radio` cell's circle and dot, changing at once |
+| `progress_bar::ProgressBar` | `progress_bar.track` minimum width, corners, and stroke, side by side where it is stated per side; `progress_bar.fill(NONE)`'s stroke; its text: `progress_bar.label` at `NONE` and `DISABLED`, `progress_bar.label_gap`, `progress_bar.label_end_inset`; `context.direction`; busy: `progress_bar.indeterminate_stripes` width and colour, disabled its `disabled_color`, `progress_bar.fill(INDETERMINATE)` fill, corners and stroke, `progress_bar.track(INDETERMINATE)`, `progress_bar.indeterminate_period_ms` | egui's minimum width, pill radius, no outline, its text over the bar; busy without stripes: egui's animated bar at 0 |
+| `spinner::Spinner` | `spinner.kind`, `room`, `icon_sizes`, `period_ms`, `fade`, `color`, in a disabled `Ui` `disabled_color`, `diameter`, `stroke_width`, plus, for a freedesktop icon, the theme's colours (`IconColors::from_theme`) and `colors.window.foreground` for its `currentColor` | an indicator or an arc; no more room than the drawing; one turn a second; there and gone at once; egui's stroke, 3, and its text colour |
+| `slider::Slider`, `slider::RangeSlider` | `slider.track`, `active_track`, and `thumb` fills, sizes, `track` and `active_track` strokes (at `NONE`, and at `DISABLED` where a rule states them), margin (the handle's space), thumb rest/hover/focus outlines and the thumb's shadows; with `ticks`, `slider.tick_length`, `slider.tick_length_above_only` and `slider.tick`'s fill (passed: `CHECKED`; `DISABLED`), least width and margin (for a `vertical()` one, its `orientation=Vertical` margin); its label on `typography.body`'s baseline; from right to left (`context.direction`) the lowest value at the right, the label at the left, Right lowering the value | egui's slider dimensions and colours; a mark one point wide at the rail's edge, and none where no fill is stated |
+| `segmented_control::SegmentedControl` | `segmented_control.segment_gap` and, with it, `segment` fill, line, corners, padding, least width and height and shadows and `label` colour, each at the segment's state and place, `segment_at_least_square`, `track` fill and line; without it `track` padding, `segment` hover fill, corners and whether its vertical padding is stated, `separator` fill, and for a disabled control the `track`, `separator`, `segment` and `label` colours a rule states; `colors.window.background` as the ground a disabled control fades over | one frame round the segments where `segment_gap`, or a side of a segment's padding, is unstated; no room for a segment's line, least width or least height where unstated; no track padding; each segment rounded only where it meets the outline; with no ground, egui's own fade of a disabled `Ui` |
+| `links::link`, `links::hyperlink` | `link.label` colours (rest, hover, pressed, visited, disabled) & underline, `link.container` fill & hover fill; the row of `link.label`'s baseline | egui's link colour, no background |
+| `check_box::CheckBox` | `marks.check` and `marks.mixed` in `checkbox.checkmark(NONE)`'s size and pen, in the colour egui strokes its own mark in, `checkbox.checked_fill_alpha`, `checkbox.hover_line_over` and `checkbox.indicator(NONE)`'s transition and fades, `checkbox.container`'s padding and least size round the two, and the focus line under the label with the fades it states; from right to left (`context.direction`) mirrored, the box at the right; over egui's `Checkbox` in its `Role::Checkbox` cell | no mark stated: `egui::Checkbox`'s own; no transition or fades stated: each state at once |
+| `combo_box::ComboBox` | `combo_box.field` left/right padding, margin round its frame, stroke width & outer shadows, `combo_box.arrow_area_width`, `combo_box.text_end_room` for its width by its rows (each text as Qt's `QFontMetrics::boundingRect` measures it, `native_theme_egui::fonts::bounding_width`, from the face's own advances, kerning and glyph boxes in 1/64 px, the outlines loaded as FreeType loads them at the window's pixels per point; by its advance where no face heads the font's family, that face does not parse, has no `glyf` outlines, has variation axes or lacks a character, where the text mixes scripts (spaces, digits and marks belong to any), holds a right-to-left character or a bidi control, where the size is not a positive number of pixels, where a glyph has no metrics, or at 1 pixel per point where a glyph is one FreeType's auto-hinter does not hint as Latin; without a row seven advances of an "x"), `marks.arrow` in `combo_box.chevron(NONE)`'s size and pen; its open list in `Role::ComboBoxList`, `combo_box.max_rows` rows high; a row's image at `list.item_icon`'s opacity; `combo_box.list_enter_reaches_parent` | egui's padding, arrow layout, and scope stroke width; no margin: the frame is the box; no `text_end_room`: egui's width, the padding on both sides and the arrow's box; a chevron 0.7 × 0.45 of the arrow's box; egui's list height; the Enter that chose a row is used |
+| `combo_box::ComboBox::show_editable` | `input.field`'s frame as `SpinBox`'s, `combo_box.edit_chevron`'s size, pen, colour and fades at `HOVER` and `DISABLED`, `marks.arrow`, `combo_box.edit_arrow_inset` with `arrow_area_width`, its width by its rows with `input.field`'s leading line and padding, `combo_box.edit_height` its height, the same list | no `edit_arrow_inset`: the drop-down's column; no `edit_chevron` colour: the text's; no `edit_height`: the text field's height |
+| `combo_box::row` | `combo_box.item` at `HOVER` (with `PRESSED`) for the current row, `NONE` and `DISABLED` for the others, each property it leaves unstated from `list.highlight(HOVER)` and `list.row`; `list.item_label`'s colour | neither `combo_box.list` nor `combo_box.item` stated: `Ui::selectable_label`'s button |
+| `combo_box::ComboBox::selected_color`, `color_row`, `color_text_row` | `combo_box.swatch`: the box's edges in the field and in a row, its corners, the highlight's edges, the text's place and its black or white over a colour, the rows shown; `list.highlight` at `SELECTED`, `HOVER` and `PRESSED`; `list.item_label`'s colour | no `combo_box.swatch`: a square box in the label's room and in the content's room of `combo_box::row` |
+| `dialog::Dialog` | `dialog.panel` (fill, outline, corners, shadows, padding, least and greatest size), `dialog.header_padding` and `dialog.footer_padding` (both stated; each from the panel's outer edge, its line inside it, as Kirigami lays them, where `dialog.header_footer_from_outer_edge` is `Some(true)`, else from the line's inner edge), `dialog.area_line`, `dialog.title`, `dialog.close_button` (a tool button in `toolbar.button(NONE).margin`, its icon `toolbar.button_icon(NONE)`'s size), `dialog.window_margin`, `dialog.width_from_content`, `dialog.entrance`, `.entrance_distance`, `.entrance_transition` and `.exit_transition`, `colors.scrim`; under any theme the panel stands on whole points, the half an odd room leaves rounded up, and a title beside the close button is centred with the odd point above, as Kirigami's (K269, under every preset until 0.8.4) | `egui::Modal`'s frame, scrim and width; one padding round the whole; the header's and footer's paddings from the line's inner edge where `dialog.header_footer_from_outer_edge` is unstated; no line, no close button; there and gone at once |
+| `dialog::buttons` | `dialog.button_order`, `dialog.button_gap` between the buttons' boxes, each frame in `button.body(NONE).margin` (K261), `dialog.button_icons` with `button.icon`'s size and colour, the button's look with `DEFAULT` for the default one, `context.direction` | the accepting button left of the rejecting one, egui's gap, no icons |
+| `menu::Item`, `menu::SubMenu` | `menu.item` fill, outline and corners at rest, hovered, pressed, disabled (`OPEN` with `HOVER` while a submenu shows), `menu.item(NONE)` padding and height, `menu.item_label`, `menu.shortcut` and `menu.icon` of the state (its size and opacity; its greys by `Item::icon_disabled`), `menu.icon_text_gap`, `menu.check_style`, `menu.check_column`, `checkbox.indicator`, `checkbox.checkmark`, `radio.indicator`, `radio.dot` and `marks.check` with the item's state and `CHECKED`; `menu.submenu_arrow` and `marks.arrow`, `menu.submenu_offset`, `timings.menu_hover_open_ms` and `menu_hover_close_ms` | egui's padding, height and text colour, no fill, the indicator leading the row, egui's triangle, its 2-point gap, no wait to open, closed as soon as the pointer does not move towards it |
+| `menu::BarTitle` | `menu_bar.item(OPEN)` and `menu_bar.item_label(OPEN)` while its menu shows, both at `DISABLED` in a disabled bar, with `HOVER` under the pointer | the scope's `widgets.open` |
+| `menu::separator`, `menu::section` | `menu.separator` fill, height and margin, at `DISABLED` in a disabled menu; `menu.section_label` colour and size | `Ui::separator`; `Ui::weak` text |
+| `expander::Expander` | `expander.arrow_side`, `arrow_gap`, `content_indent`, `frame_enabled`, header padding, `marks.arrow` in the arrow's size, pen and colour, container fill, stroke colour & shadows, the header's outer shadows; above a text scale of 1, the title's line box; from right to left (`context.direction`) the header mirrored, as KCollapsibleGroupBox's, the body still indented from the left; the focus line `expander.header` states under its title | none of the four layout fields stated: `egui::CollapsingHeader` in `Role::Expander`, its icon the theme's arrow; no `marks.arrow`: a chevron |
+| `group_box::group_box` | `Surface::GroupBox`'s frame (`group_box.container`, its colours at `DISABLED` too), `group_box.title` at rest and `DISABLED`, `group_box.title_align`, `group_box.title_padding`, `context.direction` | nothing stated: `Ui::group` with the title as a label; no `title_align`: the leading side; no `title_padding`: the first line inside the container's padding, egui's item spacing under it |
+| `sidebar::Sidebar` | `sidebar.item` fill, line and corners at rest, `HOVER`, `PRESSED`, `SELECTED`, `FOCUS_VISIBLE`, `UNFOCUSED_VIEW` and `DISABLED`, its margin, padding and least height at rest; `sidebar.item_label` of the state, `sidebar.item_icon`'s size and colour, `sidebar.icon_inset`, `icon_text_gap`, `icon_room`, `item_gap`, `sidebar.section_header` (else `item_label`); `sidebar.container`'s `Focus(None)` for no ring round it; `context.direction`. The side bar's own fill and line are its panel's: show it in a `Panel` framed by `Surface::Panel`, not resizable where the line is to keep its colour under the pointer | nothing stated, or a length stated as no finite length: egui's selectable `Button` per row; no margin, least height or icon room: none; no padding: egui's `button_padding`; no icon size, icon gap or row gap: egui's `icon_width`, `icon_spacing`, `item_spacing`; no `icon_inset`: the padding |
+| `spin_box::SpinBox` | `input.field`'s frame as `connector::input_frame` draws it, with its fades and least height; `input.text`'s line and baseline, `input.text_box_height`; `input.step_column`, `input.step_arrow`'s size, pen, colour and fades at `HOVER`, `PRESSED` and `DISABLED`, `marks.arrow`; `timings.spin_repeat_delay_ms` and `spin_repeat_interval_ms`, `input.wheel_steps`; `context.direction` | no `step_column`: a column an icon wide inside egui's padding; no `step_arrow` colour: the text's; no `marks.arrow`: a chevron; no repeat times: one step a press; no `wheel_steps`: the wheel is the page's |
+| `tab::label_on_row`, `tab::least_width`, `tab::label` | `tab.label`'s size and `centre_baseline` in the tab's state (`SELECTED`, `DISABLED`); `tab.tab(NONE).min_size[0]` and the scope's padding, the label's natural width (`native_theme_egui::fonts::natural_width`, K257) | no `centre_baseline`: egui's own place; no least width: the label and the padding; no natural width (a face or text the rule does not reach): egui's laid width |
+| `date_picker::DatePickerButton` | `menu.panel` through `Role::Menu`; `calendar.title`, `calendar.cell_min_height`, `calendar.cell_extra_width`, `calendar.highlight_margin`, `calendar.holiday`, `calendar.refused_day_fill` and `refused_day_hover_fill` under a day that cannot be chosen; `calendar.year_popup`'s fill, corners and padding, `calendar.year_bevel`, `calendar.year_field_chars` and `input.text_box_height` for the year's box; `list.item_label` at rest, `SELECTED` and `DISABLED`, `list.highlight` at `HOVER` and `SELECTED`; `link.label(VISITED)` for today; `colors.window` under the days' names, `colors.view` under the days; `button.icon(NONE)`'s size, else `marks.arrow`; the arrows and the month's and year's names tool buttons, `toolbar.button` and `toolbar.button_icon`'s colour of each state, the icon lightened where the theme draws it so (K272); `context.direction` | egui's body text, selection and hover fills, hyperlink and weak text colours; no `highlight_margin`: `list.highlight`'s margin; no `cell_min_height`: the list row's height; no `refused_day_fill`: no fill, and `list.item_label(DISABLED)`'s text; no `year_bevel`: the theme's field in `menu.panel` |
+
+### The theme's marks on egui's own widgets
+
+`marks::shape` draws a mark of the theme (`marks.check`, `.mixed`, `.arrow`) in
+a square, turned clockwise by an angle in radians, at a pen and colour. A stock
+`egui::ComboBox` takes the theme's arrow through `ComboBox::icon`, and a stock
+`egui::CollapsingHeader` through `CollapsingHeader::icon` (turned by its
+openness) in the same way:
+
+```rust,no_run
+use native_theme_egui_widgets::connector::{egui, ThemeAtlas};
+use native_theme_egui_widgets::marks;
+
+fn fruit(ui: &mut egui::Ui, choice: &mut usize) {
+    egui::ComboBox::from_id_salt("fruit")
+        .selected_text(["Apple", "Banana"][*choice])
+        .icon(|ui, rect, visuals, _open| {
+            let ctx = ui.ctx();
+            let atlas = ThemeAtlas::from_ctx(ctx);
+            let arrow = atlas.as_ref().and_then(|a| a.resolved(ctx)?.marks.arrow.clone());
+            let square = egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(rect.height()));
+            if let Some(shape) = arrow
+                .and_then(|arrow| marks::shape(ctx, square, &arrow, 0.0, visuals.fg_stroke))
+            {
+                ui.painter().add(shape);
+            }
+        })
+        .show_ui(ui, |ui| {
+            ui.selectable_value(choice, 0, "Apple");
+            ui.selectable_value(choice, 1, "Banana");
+        });
+}
+```
 
 ### Rendering notes
 
@@ -86,39 +149,265 @@ is transparent; a stroke stated as `Stroke::None` is no outline.
   solely of gradients falls back to egui's default and is reported via
   `fills_unmapped` (`Note::Unmapped`). No bundled preset uses gradient-only
   fills on these widgets.
+- **A dialog that grows in:** `dialog.entrance = "scale_fade"` with a stated
+  transition is drawn as a fade: the model states no scale to start from.
 - **Switch state glyphs:** `switch.show_state_glyphs` is not drawn (the model
   does not specify glyph artwork) and is reported via `Switch::glyphs_unmapped`.
-- **Switch label typography:** the label is lettered in egui's `Proportional`
-  family at `switch.label(NONE)`'s size, as the connector's role fonts are; a
-  family, weight or slant `switch.label` states is not drawn.
+- **The row a text stands on:** where its text style states
+  `centre_baseline` (kde-breeze), a one-line text of these widgets is moved by
+  whole pixels onto the row Qt lays it on; a field's, a spin box's and an
+  editable drop-down's stands in `input.text_box_height` in the field's
+  middle, its line `input.text`'s. Elsewhere, and in a text lettered in a size
+  other than the style's (`ThemeAtlas::text_size_cap`), nothing moves. Texts
+  that are egui's own `Label` or `Link` keep egui's row: a slider's label, what
+  an application puts in a dialog (its message too), a link, the cells it fills
+  in a table (see
+  [`native-theme-egui` Limits](../native-theme-egui/README.md#limits)).
+- **Switch label typography:** the label is lettered at `switch.label(NONE)`'s
+  size in the family the atlas draws that text style in
+  (`ThemeAtlas::font_family`): its own face where it states another family,
+  weight or slant than the body's and the atlas's font plan has one, egui's
+  `Proportional` otherwise.
 - **Translucent outlines:** egui ends a fill at its stroke's inner edge, so a
-  translucent stroke laid inside (or across) the edge of a radio button's
-  circle, a drop-down, a segmented control's frame and dividers, or an
+  translucent stroke laid inside (or across) the edge of a drop-down, a segmented control's frame and dividers, or an
   expander's frame is drawn composited over that part's fill; one laid outside
   is drawn as stated (see
   [`native-theme-egui` Limits](../native-theme-egui/README.md#limits)).
-- **Expander shadows:** a framed expander casts every outset layer of
-  `expander.container(NONE)`'s shadows; an inset layer is not drawn, as egui's
-  `Shadow` has no inset form.
+- **Shadows:** the button's body, the drop-down's field, the slider's and the
+  switch's handle and the expander's header and frame draw the layers their
+  part states in the state they are drawn in
+  (`native_theme_egui::shadow_shape`): the outer ones under the part, a
+  handle's and a framed expander's inner ones over its fill. An inner layer of
+  the button's body, the drop-down's field or the expander's header is not
+  drawn, the label lying on the fill, and is reported as a `Note::Unmapped`.
 
 ## Features
 
 Forwards all `native-theme-egui` features one to one, with the same defaults
 (`material-icons`, `lucide-icons`, `system-icons`, `system-fonts` on;
-`svg-rasterize`, `native`, `watch`, `serde`, `toml` off). Adds none of its own.
+`svg-rasterize`, `native`, `watch`, `serde`, `toml` off), and two of its own,
+off by default: `tables`, which adds `table::Table` and re-exports
+`egui_extras` 0.38.0 (without its default features) as `table::egui_extras`,
+and `datepicker`, which adds `date_picker::DatePickerButton` and re-exports
+`jiff` 1 (without its default features). With `tables`, `serde` also saves
+the column widths a table keeps as egui's persisted data, and turns on
+`egui_extras`' own `serde`.
+
+## Tables
+
+`table::Table` (feature `tables`) is a layer over `egui_extras::TableBuilder`:
+widths, resizing, scrolling and virtual rows stay egui_extras', but from right
+to left, where the table resizes its columns itself. `show` opens the
+`Role::List` scope, draws `list.container`'s frame round table and scroll bar
+(`FOCUSED` while a widget in it has egui's focus, or as `.focused(..)` says,
+`HOVER` under the pointer), the bar as `scrollbar` states it, and hands the
+closure the builder and a `Look`. A press on the header or the scroll bar gives
+the view the focus, unless `.focused(..)` leaves that to the application:
+
+- `Look::row_height()` and `Look::header_height()` are the inner heights
+  `TableBody::row`/`rows` and `TableBuilder::header` take, from `list.row` and
+  `list.header` of a table (kde-breeze: rows of 30 with their grid line).
+- `Look::title(&mut row, text, sorted)` draws a title in its own cell: the
+  label by `list.header`'s padding and `list.header_align`, a hovered, pressed
+  or selected section's fill, the line before it in `list.header_separator`,
+  and with `Sort` the theme's arrow as `list.ascending_arrow_up` turns it (none
+  where unstated). While a row is selected (every column then holds a selected
+  cell) the titles are in `list.header_label(SELECTED)`'s face (kde-breeze:
+  bold, kde-more.md K248), and `Look::title_width` measures a title in that
+  face whether a row is selected or not. It speaks to AccessKit as a column
+  header with its sort.
+- `Look::columns(builder, columns)` adds the columns, each a `table::Column`
+  (egui_extras' `Column` with the same builder methods, which the table can read
+  back), in the order the theme reads them: left to right each egui_extras' own;
+  right to left a resizable column's handle stands at its left edge and resizes
+  it with its right edge fixed, within its range, in egui_extras' cursor and
+  line, a double-click sizing it by its contents with its right edge fixed
+  (K246), the table keeping its width, which goes on where the reading
+  direction turns (and with the `serde` feature is saved as egui_extras saves
+  its own); the line at rest is the column line alone. A row's fill, its
+  highlight and the grid end at the last column's far edge, and run across
+  the view where the theme states `list.rows_end_at_last_column` false, with
+  egui_extras' lines above and below each row of `Rows::row`, told by where
+  they lie (a row laid without it and a plain table in a cell keep egui_extras'
+  own lines between them); nothing is drawn below the
+  last row either way; the grid has a line at that edge where it states
+  `list.grid_line_after_last_column` true, as kde-breeze does after Breeze's
+  grid (K256; unstated, egui_extras' own, none); a column without `clip` is dragged
+  no narrower than its cells used less egui_extras' 8 px a frame, and at rest
+  is at least as wide as they, as egui_extras sizes one from left to right. A
+  table wider than its view keeps its right edge at the view's and overflows
+  it at the left, as it overflows at the right from left to right; in a
+  `ScrollArea` that scrolls across, which egui gives a widget no way to ask,
+  say so with `Table::in_horizontal_scroll_area(true)`: the table then
+  overflows at the right, where scrolling reaches every column, and the area
+  is kept as far from the table's right edge as it was, starting at it, as
+  Qt's view scrolls from its right edge (K246), the edge held in every pass
+  while a column is resized or the view changes, as far as the area can
+  scroll: scrolled to its start, the table's right edge moves in its place and
+  no room opens before the table; its titles are cut there by
+  their cells and the area, not by the frame. The option is taken only inside
+  a `ScrollArea`, and egui keeps one scroll a pass, which another area that
+  scrolls across and ends first takes (the method's documentation says
+  which). A column that takes the room
+  the others leave (`Column::remainder`) gives up what another takes, as
+  egui_extras'. `Look::width` is the view's room in both directions.
+  And `Look::each_col(&mut row, count, |row, index| ..)` lays a
+  header's or a body row's cells in that order, each with its index in the
+  application's order: from right to left (`context.direction`) the first column
+  stands at the right, a cell's contents at its right (`TableBuilder::cell_layout`
+  mirrored; an application that sets its own cell layout gives it through
+  `Look::cell_layout(layout)`, which mirrors it, as egui_extras keeps the
+  layout given last), a title's arrow at its section's left and the line before a title
+  at its right, and columns that leave room in the view stand at its right edge,
+  the header's rest at their left (kde-more.md K246).
+- `Look::body(&mut body)`, once before the first row, gives `Rows`;
+  `Rows::row(row, selected, |row| ..)` lays the cells and draws the row's
+  fills under them: the stripe (`Table::striped`, or the style's
+  `visuals.table.striped`, which the connector writes from
+  `list.alternate_rows`) on the body's second, fourth and following rows, as
+  Qt's views alternate, then `list.row` and `list.highlight` of the row's
+  state (hovered, pressed, selected, and `UNFOCUSED_VIEW` in a view without
+  the focus); over them, on the current item of the focused view, the row one
+  of whose cells a key gave the focus to (a Tab into the view lands on the
+  first row; a click focuses a row, not by a key), `list.item_focus`'s line and
+  fill in the row less its margin (kde-breeze dark: a 1 px #23262a line on an
+  unselected row, K267).
+- `Rows::disabled_row(row, |row| ..)` is a row that cannot be chosen among rows
+  that can: drawn in the theme's disabled look, its cells (`DisabledRow::col`)
+  disabled, its response reporting no click. An application that moves the
+  selection by the arrow keys has to pass over it.
+
+In a disabled `Ui` every part is asked with `DISABLED`, the grid's lines drawn
+in `list.grid_color_disabled`.
+
+Where the columns end before the view (`TableBuilder::auto_shrink(false)`), the
+header goes on to the view's edge in `list.header_rest`, after the last title's
+own separator; in the header's own look where the theme states none.
+
+A stock egui_extras table counts its header as row 0 and so stripes the first
+body row; `TableRow::index` restarts with each `rows` call, so a body filled by
+`rows` after single `row`s restarts the stripes. The resize lines take
+`splitter.handle`'s colours. Where the theme states the line between two titles
+(`list.header_separator`), the titles draw it, and neither the column lines nor
+the resize lines enter the header; elsewhere egui_extras' lines cross it. `Look::header_overrun` says how much taller than stated a header is
+drawn whose stated height is less than the cell margin above and below and its
+line (egui_extras lays one margin round every cell). The frame's top right
+corner is square while the vertical scroll bar stands beside the header. A
+header cell an application fills without
+`title` keeps those colours for a widget under the pointer. A row speaks to
+AccessKit on its first cell's node, the only one egui_extras lets it reach.
+The frame's four corners are filled outside their arcs with the backdrop
+(`Table::backdrop`, else the calling `Ui`'s background), the outer shadow
+layers `list.container` states are drawn again in each corner's square, and
+the frame's line is drawn once over them, so a row fill scrolled to the edge
+does not stick out. The row fills are laid once the table is drawn and cut to
+the frame's inside, so a table built with `TableBuilder::edge_margin(false)`
+keeps them inside the line too. A title's section fill lies over
+egui_extras' `header_fill`; the title meeting the frame's top right corner is
+the one whose cell reaches the header's right edge as the last pass laid it.
+Where the theme states no arrow size, the arrow is egui's
+`Spacing::icon_width` square. Without an atlas, `Table::striped` is passed to
+egui_extras' own `TableBuilder::striped`.
 
 ## Limits
 
 - Existing calls to built-in `egui` widgets are unchanged; opt in per call site
   with `ui.add(..)`.
 - Third-party egui widget crates are unaffected.
+- Every widget lays itself out in its role's scope, which egui does not wrap: in a
+  wrapping row (`Ui::horizontal_wrapped`, or a right-to-left layout with
+  `main_wrap`) a widget starts the next line by the width it took in the pass
+  before, so in its very first pass it may run past the row's end. In a layout
+  that wraps into columns (top-down or bottom-up with `main_wrap`) the widgets do
+  not wrap: each stays in the column it is added to.
 - Bare `links::link` has no visited colour (`egui::Link` carries no URL), and
   egui always underlines links on hover or focus.
 - On macOS, `Spinner` renders an arc rather than discrete radial fins (the theme
   model carries no fin geometry).
+- `table::Table` mirrors itself from right to left only where the application
+  gives its columns through `Look::columns` and lays each row's cells by
+  `Look::each_col` (`DisabledRow::each_col`), and gives a cell layout of its own
+  through `Look::cell_layout`: egui_extras 0.38's `StripLayout` lays the cells
+  from the left in the order they are added, and its builder cannot be asked the
+  cell layout it was given. The builder cannot be asked whether it is resizable,
+  whether its body scrolls, its salt, or reset either: `Table::resizable`,
+  `Table::vscroll`, `Table::id_salt` and `Look::reset` take their place, and a
+  table's resizable columns are resizable from right to left where either says
+  so. Where the application gives `TableBuilder::vscroll` alone, the table tells
+  from the first pass egui_extras shares the room left over in whether it sets
+  the scroll bar's room aside, and keeps that until `Table::vscroll` says
+  otherwise. The widths a table keeps are keyed
+  as egui_extras keys its own, by the `Ui`'s scope and the salt, so two tables
+  in one `Ui` need salts of their own. A table whose columns leave room in its view,
+  or lack it, stands at the right again a pass after the view's width or an
+  automatic column's width changes; what a column's cells use is measured where
+  they are laid through `Look::each_col`.
+- A disabled row of a table that senses clicks is still a stop of the Tab key:
+  egui_extras gives the cells of all rows one `Sense`.
+- `CheckBox` and a `menu` row's box draw corners of any stated radius
+  (kde-breeze's 4.5), where egui's own `Checkbox` rounds it to a whole point;
+  epaint covers a corner's pixels by the distance of their centre from the edge
+  and not by area, up to 15 of 255 from Breeze's pixels.
+- Kirigami's dialog is at every moment as wide as its widest area's implicit
+  width. egui lays a body out in the room it is given and cannot be asked what
+  it would like, so `Dialog` measures its width when it opens and when the
+  window gives it more room or brings or removes the body's bar, the scale or the
+  theme changes or `Dialog::width_key` changes; in between it grows for what stands out of it and
+  does not get narrower, a text that got longer wraps, and what takes the room
+  it finds (a `TextEdit`, wrapped rows) keeps the width it was measured in. Give
+  a text that counts `Label::extend()`, or a key of its number of digits: each
+  change of the key costs its frame a second pass, and from the third such frame
+  in a row on a debug build paints egui's "PERF WARNING", so a key is to change
+  rarely. What fills its room in a sizing
+  pass too (`TextEdit::desired_width(f32::INFINITY)`, a `ProgressBar` without
+  `desired_width`, a layout from the far end) makes the dialog as wide as the
+  window lets it be: give it a width. A text longer than the window allows makes
+  the dialog as wide as its longest broken line, KDE's as wide as the limit.
+  While the window is being enlarged the dialog is measured once its size stands.
+  With `Options::max_passes` 1 an open dialog is not measured again and grows a
+  frame late.
+- `DatePickerButton` knows no locale: its week starts on Monday, Saturday and
+  Sunday are free, its names are English and its dates ISO 8601 unless the
+  application says otherwise.
 - `SegmentedControl` dividers use `segmented_control.separator(NONE).fill`,
-  else the control's border colour.
-- `Slider` does not draw tick marks.
+  else the control's border colour; there are none where the theme states
+  `segmented_control.segment_gap`, whose segments are boxes of their own that
+  far apart, wrapped into rows egui's `Spacing::item_spacing` apart. Below 0 two
+  neighbours overlap, and the pointer there is on the later one. A segment holds
+  a text, no icon, so a theme's icon size and its gap to the label have no place
+  in it.
+- egui's own `Checkbox` and `RadioButton` in the connector's scope keep their
+  indicator at the left from right to left too and have no room round them: they
+  are as high as their label's line or their indicator (18 at the default font
+  under kde-breeze, where this crate's `CheckBox` and `RadioButton` are 22, and
+  mirrored).
+- An `egui::Button` in the connector's `Role::Tab` scope has its label in the
+  middle of the tab only where the `Ui` centres it: a row as `Ui::horizontal`'s
+  and a top-down layout do; a row aligned to its top or bottom
+  (`Layout::left_to_right(Align::Min)` or `Align::Max`) lays it at the tab's top
+  or bottom, the 1 to 2 pt egui's whole-point padding leaves all on one side,
+  which no `Style` field reaches (egui's `AtomLayoutStyle::align2` is of its
+  experimental feature). Add the tab through `tab::label_on_row`, which puts the
+  label on the theme's row in every layout.
+- A text field's text stands at the left of its field from right to left too,
+  right of the arrows: KDE puts it by the text's own direction, which egui's
+  `TextEdit` does not tell, so a Hebrew or Arabic text has the wrong side.
+- The busy `ProgressBar`'s bands are a texture repeated by egui's `TextureOptions::NEAREST_REPEAT`,
+  two bands wide; WebGL 1 repeats only a texture whose sides are powers of two, which this one
+  need not be (not checked on a device).
+- The `menu` rows are `menu.item(NONE).margin`'s top and bottom apart where the
+  theme states both, egui's `Spacing::item_spacing` apart otherwise. An item's
+  and a heading's (`menu::section`) text are drawn in the family the atlas
+  draws `menu.item_label` and `menu.section_label` in
+  (`ThemeAtlas::font_family`), so a heading's weight is drawn where the font
+  plan has a face of it. For a pressed item's icon in the
+  theme's selected colours, give `Item::icon_selected` the icon loaded a second
+  time in those colours, and for a disabled one's, where the theme draws it in
+  greys, `Item::icon_disabled` (a button's: `Button::image_disabled`) the
+  connector's `icons::custom_icon_to_gray_image`, and for a hovered or pressed
+  tool button's, where the theme draws it lightened, `Button::image_lightened`
+  the connector's `icons::custom_icon_to_lightened_image`: egui's tint
+  multiplies, so it cannot lighten an icon and makes no greys.
 
 ## Links
 

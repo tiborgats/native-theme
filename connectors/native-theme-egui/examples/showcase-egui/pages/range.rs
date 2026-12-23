@@ -1,14 +1,17 @@
 //! Range (spec §10.4's palette table): `Role::Slider`, `Role::ProgressBar`, `Role::Spinner`,
-//! egui's own widgets (the range slider among them) and the companion crate's slider, progress
-//! bar and spinner.
+//! egui's own widgets (the range slider among them) and the companion crate's slider and range
+//! slider, with tick marks, progress bar and spinner.
 
 use native_theme_egui::{Role, RoleVariant, ThemeAtlas};
 use native_theme_egui_widgets::progress_bar::ProgressBar;
-use native_theme_egui_widgets::slider::Slider;
+use native_theme_egui_widgets::slider::{RangeSlider, Slider, TickSide};
 use native_theme_egui_widgets::spinner::Spinner;
 
 use super::{DemoState, caption};
 use crate::demo::{self, Registry};
+
+/// The values the sliders with tick marks mark: demo data, a mark at each quarter of the range.
+const TICKS: [f64; 5] = [0.0, 25.0, 50.0, 75.0, 100.0];
 
 pub(crate) fn show(
     reg: &mut Registry,
@@ -82,10 +85,34 @@ pub(crate) fn show(
                         .accessible_name("Slider (native-theme-egui-widgets, disabled)")
                 },
             );
+            // The theme's tick marks, which egui's slider does not draw (the 0.8.3 spec's E6):
+            // `slider.tick_length` long at each value, `slider.tick`'s margin from the rail, the
+            // marks up to the value in `slider.tick(CHECKED).fill` and the others in
+            // `slider.tick(NONE).fill`.
+            demo::widget(
+                reg,
+                ui,
+                Role::Slider,
+                normal,
+                "Slider (native-theme-egui-widgets, tick marks)",
+                |ui| {
+                    ui.add(
+                        Slider::new(&mut state.slider, range.clone()).ticks(TICKS, TickSide::Below),
+                    )
+                    .accessible_name("Slider (native-theme-egui-widgets, tick marks)")
+                },
+            );
         });
-        demo::scoped(reg, ui, Role::Slider, normal, "Slider (vertical)", |ui| {
-            ui.add(egui::Slider::new(&mut state.vertical, range.clone()).vertical())
-                .accessible_name("Slider (vertical)")
+        // The companion crate's vertical slider: K130's slider turned, its lowest value at the
+        // bottom, the marks left and right of the rail at `slider.tick`'s margin for
+        // `orientation=Vertical`.
+        demo::widget(reg, ui, Role::Slider, normal, "Slider (vertical)", |ui| {
+            ui.add(
+                Slider::new(&mut state.vertical, range.clone())
+                    .vertical()
+                    .ticks(TICKS, TickSide::Both),
+            )
+            .accessible_name("Slider (vertical)")
         });
     });
 
@@ -108,6 +135,41 @@ pub(crate) fn show(
          focused or dragged one slider.thumb(PRESSED).fill (src/widgets/range_slider.rs), each \
          one the theme leaves unstated egui's own where egui's own changes from rest in that \
          state, else slider.thumb(NONE).fill where stated (style::derived::slider_thumb_colours)",
+    );
+
+    // The companion crate's range slider (the 0.8.3 spec's E6): each knob in
+    // `slider.thumb`'s fill and outline for its own state, a focus stop and a `Slider` node of its
+    // own, the fill between them in `slider.active_track`'s, and the theme's tick marks on both
+    // sides, those between the knobs in `slider.tick(CHECKED).fill`.
+    demo::widget(
+        reg,
+        ui,
+        Role::Slider,
+        normal,
+        "RangeSlider (native-theme-egui-widgets, tick marks)",
+        |ui| {
+            ui.add(
+                RangeSlider::new(&mut state.range_low, &mut state.range_high, range.clone())
+                    .ticks(TICKS, TickSide::Both),
+            )
+            .accessible_name("RangeSlider (native-theme-egui-widgets, tick marks)")
+        },
+    );
+    let (mut low, mut high) = (state.range_low, state.range_high);
+    demo::widget(
+        reg,
+        ui,
+        Role::Slider,
+        RoleVariant::Disabled,
+        "RangeSlider (native-theme-egui-widgets, disabled)",
+        |ui| {
+            ui.add(
+                RangeSlider::new(&mut low, &mut high, range.clone())
+                    .enabled(false)
+                    .ticks(TICKS, TickSide::Below),
+            )
+            .accessible_name("RangeSlider (native-theme-egui-widgets, disabled)")
+        },
     );
 
     caption(reg, ui, "ProgressBar (Role::ProgressBar)");
@@ -153,6 +215,36 @@ pub(crate) fn show(
         "ProgressBar (native-theme-egui-widgets, animated)",
         |ui| ui.add(ProgressBar::new(state.progress).animate(true)),
     );
+    // Its percentage beside the groove in the bar's own length, where the theme states its place
+    // (kde-breeze, K237); egui's own text over the bar elsewhere.
+    demo::widget(
+        reg,
+        ui,
+        Role::ProgressBar,
+        normal,
+        "ProgressBar (native-theme-egui-widgets, with its percentage)",
+        |ui| ui.add(ProgressBar::new(state.progress).show_percentage()),
+    );
+    // The companion crate's busy bar (the 0.8.3 spec's E21): the theme's stripes over the whole
+    // bar, moving in the reading direction, still under reduced motion; egui's own bar at 0
+    // where the theme states no stripes.
+    demo::widget(
+        reg,
+        ui,
+        Role::ProgressBar,
+        normal,
+        "ProgressBar (native-theme-egui-widgets, busy)",
+        |ui| ui.add(ProgressBar::busy()),
+    );
+    // Disabled, both kinds of stripes in the theme's disabled colours.
+    demo::widget(
+        reg,
+        ui,
+        Role::ProgressBar,
+        RoleVariant::Disabled,
+        "ProgressBar (native-theme-egui-widgets, busy, disabled)",
+        |ui| ui.add_enabled(false, ProgressBar::busy()),
+    );
 
     caption(reg, ui, "Spinner (Role::Spinner)");
     ui.horizontal(|ui| {
@@ -162,8 +254,8 @@ pub(crate) fn show(
         demo::scoped(reg, ui, Role::Spinner, normal, "ui.spinner", |ui| {
             ui.spinner()
         });
-        // The companion crate's spinner (docs/archive/todo_egui-widgets-spec.md §4.3): the icon set's
-        // indicator at `spinner.diameter`, or an arc at `spinner.stroke_width`.
+        // The companion crate's spinner: the icon set's busy icon, turned, where `spinner.kind` is
+        // an icon, its indicator, or an arc at `spinner.stroke_width`.
         demo::widget(
             reg,
             ui,
@@ -171,6 +263,15 @@ pub(crate) fn show(
             normal,
             "Spinner (native-theme-egui-widgets)",
             |ui| ui.add(Spinner::new()),
+        );
+        // Disabled, in `spinner.disabled_color` where the theme states one.
+        demo::widget(
+            reg,
+            ui,
+            Role::Spinner,
+            RoleVariant::Disabled,
+            "Spinner (native-theme-egui-widgets, disabled)",
+            |ui| ui.add_enabled(false, Spinner::new()),
         );
     });
 }

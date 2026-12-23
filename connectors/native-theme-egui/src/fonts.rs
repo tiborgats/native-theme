@@ -1,8 +1,10 @@
 //! Font registration: a face enters epaint only as bytes, never by an OS family name (spec §8.2);
-//! this crate never emits a `FontFamily::Name`, so at most two faces are installed — the one
-//! matching `typography.body` as `FontFamily::Proportional` and the one matching
-//! `typography.monospace` as `FontFamily::Monospace` — and one weight per family (spec §8.1, §8.3);
-//! and every face is validated with epaint's own parse before epaint sees it, so epaint's
+//! the face matching the light theme's `typography.body` heads `FontFamily::Proportional` and
+//! the one matching its `typography.monospace` heads `FontFamily::Monospace` (spec §8.1, §8.3);
+//! every other text style of the atlas's four themes that asks for another family, weight or
+//! slant, and that the plan has a face for, is drawn in a `FontFamily::Name` of its own, that
+//! face followed by the chain it replaces, which a font provider of this crate hands epaint
+//! (`ThemeFonts`, the 0.8.3 spec, E2); and every face is validated with epaint's own parse before epaint sees it, so epaint's
 //! release-mode parse panic is unreachable (spec §8.2). This crate reads no file itself: the bytes
 //! come from the application ([`FontPlan::face`]) or, with feature `system-fonts`, from
 //! native-theme (`font_plan_from_system`, a plain name: an intra-doc link to a feature-gated
@@ -17,6 +19,11 @@ use native_theme::fonts::{FaceTraits, select_face};
 
 use crate::Note;
 use crate::style::push_note;
+
+mod bounding;
+
+pub(crate) use bounding::release_dropped_faces;
+pub use bounding::{bounding_width, natural_width, space_advance};
 
 /// A byte buffer for one font face.
 #[derive(Clone)]
@@ -135,12 +142,17 @@ impl FontPlan {
         self.faces.len()
     }
 
-    /// [`crate::font_plan_from_system`] for the two faces `requests` asks for: a chain
-    /// asking for none is given none.
+    /// [`crate::font_plan_from_system`] for the faces `requests` asks for, each once.
     #[cfg(feature = "system-fonts")]
-    pub(crate) fn from_system_for(requests: &FaceRequests<'_>) -> Self {
+    pub(crate) fn from_system_for(requests: &[FaceRequest<'_>]) -> Self {
         let mut plan = Self::new();
-        for spec in requests.iter().flatten() {
+        let mut asked: Vec<FaceKey> = Vec::new();
+        for spec in requests {
+            let key = spec.key();
+            if asked.contains(&key) {
+                continue;
+            }
+            asked.push(key);
             let face = match native_theme::fonts::system_face(spec.family, spec.weight, spec.style)
             {
                 Some(face) => Some(face),
@@ -206,9 +218,388 @@ pub(crate) struct FaceRequest<'a> {
     pub(crate) style: FontStyle,
 }
 
+impl FaceRequest<'_> {
+    /// The request, owned.
+    pub(crate) fn key(&self) -> FaceKey {
+        FaceKey {
+            family: Arc::clone(self.family),
+            weight: self.weight,
+            style: self.style,
+        }
+    }
+}
+
 /// The faces a theme asks the `Proportional` and the `Monospace` chain for, in that order;
 /// `None` for a chain that keeps egui's own face.
 pub(crate) type FaceRequests<'a> = [Option<FaceRequest<'a>>; 2];
+
+/// A text style's family, weight and slant, owned: what [`FontNames`] names a family for.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct FaceKey {
+    pub(crate) family: Arc<str>,
+    pub(crate) weight: u16,
+    pub(crate) style: FontStyle,
+}
+
+impl FaceKey {
+    /// The request of this key, borrowed.
+    fn request(&self) -> FaceRequest<'_> {
+        FaceRequest {
+            family: &self.family,
+            weight: self.weight,
+            style: self.style,
+        }
+    }
+}
+
+/// Which of egui's two chains a text style's family replaces: the monospace slot's
+/// `typography.monospace` the `Monospace` chain, every other text the `Proportional` one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Chain {
+    Proportional,
+    Monospace,
+}
+
+impl Chain {
+    /// egui's family of the chain.
+    pub(crate) fn family(self) -> FontFamily {
+        match self {
+            Self::Proportional => FontFamily::Proportional,
+            Self::Monospace => FontFamily::Monospace,
+        }
+    }
+}
+
+/// A family the atlas named for a text style: the name, the slant of the face it is drawn in,
+/// and that face, the head of its chain, which epaint measures the family's row by
+/// (`epaint-0.38.0/src/text/fonts.rs`, `Fonts::row_height`).
+#[derive(Clone)]
+pub(crate) struct Named {
+    pub(crate) family: FontFamily,
+    pub(crate) style: FontStyle,
+    head: FontData,
+}
+
+/// The families an atlas names (the 0.8.3 spec, E2): one `FontFamily::Name` for each text
+/// style whose family, weight and slant are not those its chain was built from (the light
+/// theme's body for the `Proportional` chain, its monospace text for the `Monospace` one) and
+/// that a face of the plan serves; and each name's faces, the text's own face first, then the
+/// chain it replaces, for [`ThemeFonts`].
+#[derive(Clone, Default)]
+pub(crate) struct FontNames {
+    by_key: std::collections::HashMap<(FaceKey, Chain), Named>,
+    chains: Vec<(Arc<str>, Vec<egui::epaint::text::FontInsert>)>,
+}
+
+impl FontNames {
+    /// The family named for `key` in `chain`, where one is.
+    pub(crate) fn get(&self, key: &FaceKey, chain: Chain) -> Option<&Named> {
+        self.by_key.get(&(key.clone(), chain))
+    }
+
+    /// Each name with its faces.
+    pub(crate) fn chains(&self) -> &[(Arc<str>, Vec<egui::epaint::text::FontInsert>)] {
+        &self.chains
+    }
+
+    /// The families of one theme's texts, by the home of each text's size: `texts` as
+    /// `mapping::build::texts` lists them.
+    pub(crate) fn families(
+        &self,
+        texts: &[(&'static str, Option<FaceKey>, Chain)],
+    ) -> FontFamilies {
+        FontFamilies(
+            texts
+                .iter()
+                .filter_map(|(home, key, chain)| {
+                    let named = self.get(key.as_ref()?, *chain)?;
+                    Some((*home, named.clone()))
+                })
+                .collect(),
+        )
+    }
+}
+
+/// One theme's named families, by the home of the size of the text each is for
+/// (`"menu.item_label(NONE).size_px"`): what a cell writes beside the size it reads there.
+#[derive(Clone, Default)]
+pub(crate) struct FontFamilies(std::collections::HashMap<&'static str, Named>);
+
+impl FontFamilies {
+    /// The family of the text whose size is read at `home`, `own` where the atlas named none.
+    pub(crate) fn of(families: Option<&Self>, home: &str, own: &FontFamily) -> FontFamily {
+        families
+            .and_then(|f| f.0.get(home))
+            .map_or(own, |named| &named.family)
+            .clone()
+    }
+
+    /// egui's row height for `font` ([`body_row_height`]): measured on the head face of its
+    /// family where that is one of these names, on the head of `defs`' `Proportional` chain
+    /// otherwise.
+    pub(crate) fn row_height(
+        families: Option<&Self>,
+        defs: &FontDefinitions,
+        font: &egui::FontId,
+    ) -> Option<f32> {
+        row_height_of(Self::head(families, defs, font)?, font.size)
+    }
+
+    /// The thickness of the underline of `font`, as Qt Widgets draws it (K94): what the `post`
+    /// table of the face [`Self::row_height`] measures gives at the font's size, rounded, at
+    /// least 1, in points. `None` for a face that does not parse or states none.
+    pub(crate) fn underline_thickness(
+        families: Option<&Self>,
+        defs: &FontDefinitions,
+        font: &egui::FontId,
+    ) -> Option<f32> {
+        use skrifa::MetadataProvider as _;
+        let data = Self::head(families, defs, font)?;
+        let face = skrifa::FontRef::from_index(data.bytes(), data.index).ok()?;
+        let size = skrifa::instance::Size::new(font.size * data.tweak.scale);
+        let underline = face
+            .metrics(size, &drawn_location(&face, data))
+            .underline?
+            .thickness;
+        underline.is_finite().then(|| underline.round().max(1.0))
+    }
+
+    /// The face `font` is drawn in: the head of its family where that is one of these names,
+    /// of `defs`' `Proportional` chain otherwise.
+    fn head<'a>(
+        families: Option<&'a Self>,
+        defs: &'a FontDefinitions,
+        font: &egui::FontId,
+    ) -> Option<&'a FontData> {
+        match families.and_then(|f| f.0.values().find(|n| n.family == font.family)) {
+            Some(named) => Some(&named.head),
+            None => proportional_head(defs),
+        }
+    }
+}
+
+/// The `FontData` of `face` for a text asking for `weight`: its bytes, its index in a
+/// collection, and the weight's `wght` coordinate (spec §8.3); a face that cannot reach the
+/// weight, its own being another and it having no `wght` axis, is a
+/// [`Note::FontWeightAxisUnsupported`].
+fn face_data(face: &PlannedFace, weight: u16, notes: &mut Vec<Note>) -> FontData {
+    let mut data = match &face.bytes {
+        FontBytes::Static(bytes) => FontData::from_static(bytes),
+        FontBytes::Shared(bytes) => FontData::from_blob(Arc::new(Arc::clone(bytes)), face.index),
+    };
+    data.index = face.index;
+    let own_weight_serves = face.weight == Some(weight);
+    if !own_weight_serves && !supports_weight_axis(&data) {
+        push_note(
+            notes,
+            Note::FontWeightAxisUnsupported {
+                family: Arc::clone(&face.family),
+            },
+        );
+    }
+    data.tweak.coords = weight_coords(weight);
+    data
+}
+
+/// A face's name by its content, for epaint's face store, which keeps the first face installed
+/// under a name (`epaint-0.38.0/src/text/face_store.rs`, `FaceStore::install`): its file's
+/// length, its index, its table directory (each table's tag, checksum and length, as
+/// [`LargestGlyphKey`] reads it) and its tweak. So another face, or the same face drawn at
+/// another weight, is another name, and a name never draws the face an earlier atlas put under
+/// it.
+fn content_name(data: &FontData) -> String {
+    use std::hash::{Hash as _, Hasher as _};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    data.bytes().len().hash(&mut hasher);
+    data.index.hash(&mut hasher);
+    if let Ok(face) = skrifa::FontRef::from_index(data.bytes(), data.index) {
+        for t in face.table_directory.table_records() {
+            (t.tag(), t.checksum(), t.length()).hash(&mut hasher);
+        }
+    }
+    format!("{:?}", data.tweak).hash(&mut hasher);
+    format!("native-theme-egui/face/{:016x}", hasher.finish())
+}
+
+/// [`FontNames`] for the texts `wanted` asks for, each a text style's family, weight and slant
+/// with the chain it replaces, from the faces of `plan`; `defs`, the definitions
+/// [`definitions_for`] made of the plan, hold the chains; `base` is what each chain was built
+/// from (the light theme's body and monospace text). A text equal to its chain's base keeps the
+/// chain, and so does one whose face is the chain's own head without a `wght` axis (it would be
+/// drawn the same; a weight the face cannot reach is noted); one with no face of its family in
+/// the plan keeps it too and is a
+/// [`Note::FontFamilyUnavailable`], as [`definitions_for`] reports the body's; an empty plan
+/// names nothing and notes nothing, as it asks for nothing (spec §4.9).
+pub(crate) fn name_faces(
+    wanted: &[(FaceKey, Chain)],
+    plan: &FontPlan,
+    defs: &FontDefinitions,
+    base: &[Option<FaceKey>; 2],
+) -> (FontNames, Vec<Note>) {
+    use egui::epaint::text::FontInsert;
+    let mut names = FontNames::default();
+    let mut notes = Vec::new();
+    if plan.faces.is_empty() {
+        return (names, notes);
+    }
+    let all: Vec<&PlannedFace> = plan.faces.iter().collect();
+    let valid: Vec<&PlannedFace> = plan
+        .faces
+        .iter()
+        .filter(|face| parses(face.bytes(), face.index))
+        .collect();
+    let mut seen: Vec<(&FaceKey, Chain)> = Vec::new();
+    for (key, chain) in wanted {
+        let [proportional, monospace] = base;
+        let built_from = match chain {
+            Chain::Proportional => proportional,
+            Chain::Monospace => monospace,
+        };
+        if built_from.as_ref() == Some(key) || seen.contains(&(key, *chain)) {
+            continue;
+        }
+        seen.push((key, *chain));
+        let spec = key.request();
+        if select(&all, &spec).is_none() {
+            push_note(
+                &mut notes,
+                Note::FontFamilyUnavailable {
+                    family: Arc::clone(&key.family),
+                    substitute: None,
+                },
+            );
+            continue;
+        }
+        // `None` here: every face of the family failed the parse, and `definitions_for` noted
+        // each.
+        let Some(face) = select(&valid, &spec) else {
+            continue;
+        };
+        let head = face_data(face, key.weight, &mut notes);
+        // The face that heads the chain, with no `wght` axis to draw another weight with: the
+        // text is drawn as the chain draws it, and a name would load the face twice.
+        let heads_chain = built_from
+            .as_ref()
+            .and_then(|from| select(&valid, &from.request()))
+            .is_some_and(|from| std::ptr::eq(from, face));
+        if heads_chain && !supports_weight_axis(&head) {
+            continue;
+        }
+        let mut faces = vec![FontInsert {
+            name: content_name(&head),
+            data: head.clone(),
+            families: Vec::new(),
+        }];
+        let rest = defs.families.get(&chain.family()).into_iter().flatten();
+        faces.extend(rest.filter_map(|name| {
+            let data = defs.font_data.get(name)?;
+            parses(data.bytes(), data.index).then_some(())?;
+            Some(FontInsert {
+                name: content_name(data),
+                data: FontData::clone(data),
+                families: Vec::new(),
+            })
+        }));
+        let name: Arc<str> = {
+            use std::hash::{Hash as _, Hasher as _};
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            for face in &faces {
+                face.name.hash(&mut hasher);
+            }
+            format!(
+                "native-theme-egui/{} {} {:?}/{:016x}",
+                key.family,
+                key.weight,
+                key.style,
+                hasher.finish()
+            )
+            .into()
+        };
+        names.by_key.insert(
+            (key.clone(), *chain),
+            Named {
+                family: FontFamily::Name(Arc::clone(&name)),
+                style: face.style,
+                head,
+            },
+        );
+        names.chains.push((name, faces));
+    }
+    (names, notes)
+}
+
+/// The font provider of the atlases installed in one `Context` (the 0.8.3 spec, E2): for a
+/// family an atlas named ([`FontNames`]), its faces, the text's own first; for every other
+/// family nothing, so `FontDefinitions` answers alone. Registered once, by the install plugin's
+/// `setup` (`Context::add_font_provider`); `ThemeAtlas::install` adds each atlas's names before
+/// it sets a style that names them, and keeps the older ones, so text a style still draws in
+/// one is drawn. epaint asks for a family once until its fonts load again
+/// (`epaint-0.38.0/src/text/fonts.rs`, `FontsImpl::family_key`), while the `Context` is locked,
+/// so the provider holds its own map and never asks the `Context`. A poisoned lock is
+/// recovered: the map holds whole values.
+#[derive(Clone, Default)]
+pub(crate) struct ThemeFonts(
+    Arc<
+        std::sync::RwLock<std::collections::HashMap<Arc<str>, Vec<egui::epaint::text::FontInsert>>>,
+    >,
+);
+
+impl ThemeFonts {
+    /// The provider of `ctx`: the one the install plugin registered and keeps
+    /// (`plugin::NativeThemePlugin::fonts`), which outlives a reset of egui's memory; before the
+    /// plugin is registered, the one in `ctx`'s data ([`ThemeFonts::in_data`]), which its
+    /// `setup` registers. Not to be called while the plugin is locked (inside its hooks).
+    pub(crate) fn of(ctx: &egui::Context) -> Self {
+        ctx.with_plugin::<crate::plugin::NativeThemePlugin, _>(|p| p.fonts.clone())
+            .flatten()
+            .unwrap_or_else(|| Self::in_data(ctx))
+    }
+
+    /// The provider kept in `ctx`'s data, made there where it has none.
+    pub(crate) fn in_data(ctx: &egui::Context) -> Self {
+        let key = egui::Id::unique("native-theme-egui/fonts");
+        ctx.data_mut(|data| data.get_temp_mut_or_default::<Self>(key).clone())
+    }
+
+    /// Add `names`' families, keeping the ones added before.
+    pub(crate) fn add(&self, names: &FontNames) {
+        if names.chains().is_empty() {
+            return;
+        }
+        let mut map = self
+            .0
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for (name, faces) in names.chains() {
+            map.entry(Arc::clone(name)).or_insert_with(|| faces.clone());
+        }
+    }
+
+    /// The names it has, for the tests.
+    #[cfg(test)]
+    pub(crate) fn names(&self) -> Vec<Arc<str>> {
+        self.0
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .keys()
+            .cloned()
+            .collect()
+    }
+}
+
+impl egui::epaint::text::FontProvider for ThemeFonts {
+    fn fonts_for_family(&self, family: &FontFamily) -> Vec<egui::epaint::text::FontInsert> {
+        let FontFamily::Name(name) = family else {
+            return Vec::new();
+        };
+        self.0
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(name)
+            .cloned()
+            .unwrap_or_default()
+    }
+}
 
 /// The face among `faces` that `select_face` picks for `spec`, by the rule on [`FontPlan`]:
 /// every face described at width `5`, its own weight, or the asked weight for a variable face.
@@ -287,23 +678,7 @@ pub(crate) fn definitions_for(
         let Some(face) = select(&valid, spec) else {
             continue;
         };
-        let mut data = match &face.bytes {
-            FontBytes::Static(bytes) => FontData::from_static(bytes),
-            FontBytes::Shared(bytes) => {
-                FontData::from_blob(Arc::new(Arc::clone(bytes)), face.index)
-            }
-        };
-        data.index = face.index;
-        let own_weight_serves = face.weight == Some(spec.weight);
-        if !own_weight_serves && !supports_weight_axis(&data) {
-            push_note(
-                &mut notes,
-                Note::FontWeightAxisUnsupported {
-                    family: Arc::clone(&face.family),
-                },
-            );
-        }
-        data.tweak.coords = weight_coords(spec.weight);
+        let data = face_data(face, spec.weight, &mut notes);
         defs.font_data.insert(key.to_owned(), Arc::new(data));
         // Prepend without an index: the rest of the chain follows.
         let chain = defs.families.entry(family).or_default();
@@ -360,14 +735,23 @@ pub fn weight_coords(css_weight: u16) -> VariationCoords {
 /// empty chain, a face epaint cannot parse, or a row that is not finite and positive (a zero
 /// `units_per_em`, which spec §8.2 drops before it gets here; kept for totality).
 pub(crate) fn body_row_height(defs: &egui::FontDefinitions, size: f32) -> Option<f32> {
-    use egui::emath::GuiRounding as _;
-    use skrifa::MetadataProvider as _;
+    row_height_of(proportional_head(defs)?, size)
+}
 
+/// The head face of `defs`' `Proportional` chain.
+fn proportional_head(defs: &egui::FontDefinitions) -> Option<&FontData> {
     let name = defs
         .families
         .get(&egui::FontFamily::Proportional)?
         .first()?;
-    let data = defs.font_data.get(name)?;
+    defs.font_data.get(name).map(|data| &**data)
+}
+
+/// [`body_row_height`] of the face `data` at `size` points.
+fn row_height_of(data: &FontData, size: f32) -> Option<f32> {
+    use egui::emath::GuiRounding as _;
+    use skrifa::MetadataProvider as _;
+
     let face = skrifa::FontRef::from_index(data.bytes(), data.index).ok()?;
     let m = face.metrics(
         skrifa::instance::Size::unscaled(),
@@ -378,31 +762,66 @@ pub(crate) fn body_row_height(defs: &egui::FontDefinitions, size: f32) -> Option
     (row.is_finite() && row > 0.0).then_some(row)
 }
 
-/// The widest glyph of a set of faces (M7-04), each width the maximum over the faces.
+/// One extent, the width or the height, of the largest glyph of a set of faces (M7-04), the
+/// maximum over the faces.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct WidestGlyph {
+pub(crate) struct GlyphExtent {
     /// In em of the font size: per face, times its `FontTweak::scale`, since epaint draws a
     /// glyph at `font_size × tweak.scale × pixels_per_point` (`epaint/src/text/font.rs:567`).
     pub(crate) em: f32,
     /// In em of the face's own pixels per em, without `FontTweak::scale`: what a whole pixel
-    /// more per em, as TrueType hinting can round to, adds to the glyph's width.
+    /// more per em, as TrueType hinting can round to, adds to the glyph's extent.
     pub(crate) unscaled_em: f32,
 }
 
-/// The widest glyph any face of `defs` can draw (M7-04): the maximum over the faces of
-/// [`face_widest_glyph`]. A face that does not parse or gives no finite positive width is
-/// passed over; `None` when no face gives one.
-pub(crate) fn widest_glyph(defs: &egui::FontDefinitions) -> Option<WidestGlyph> {
+impl GlyphExtent {
+    /// The larger of `self` and `other`, each field by itself.
+    fn max(self, other: Self) -> Self {
+        Self {
+            em: self.em.max(other.em),
+            unscaled_em: self.unscaled_em.max(other.unscaled_em),
+        }
+    }
+}
+
+/// The width of the widest glyph and the height of the tallest of a set of faces (M7-04, the
+/// egui part of the 0.8.3 spec, E1), which need not be one glyph or one face.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct LargestGlyph {
+    pub(crate) width: GlyphExtent,
+    pub(crate) height: GlyphExtent,
+}
+
+/// The largest glyph any face of `defs` can draw (M7-04): the maximum over the faces of
+/// [`face_largest_glyph`]. A face that does not parse or gives no finite positive width and
+/// height is passed over; `None` when no face gives them.
+#[cfg(test)]
+pub(crate) fn largest_glyph(defs: &egui::FontDefinitions) -> Option<LargestGlyph> {
+    largest_glyph_of(defs, &FontNames::default())
+}
+
+/// [`largest_glyph`] over the faces of `defs` and those `names` hands the provider (the 0.8.3
+/// spec, E2: the cap covers every face a text can be drawn in).
+pub(crate) fn largest_glyph_of(
+    defs: &egui::FontDefinitions,
+    names: &FontNames,
+) -> Option<LargestGlyph> {
+    let named = names
+        .chains()
+        .iter()
+        .flat_map(|(_, faces)| faces.iter().map(|face| &face.data));
     defs.font_data
         .values()
-        .filter_map(|data| face_widest_glyph(data))
-        .reduce(|a, b| WidestGlyph {
-            em: a.em.max(b.em),
-            unscaled_em: a.unscaled_em.max(b.unscaled_em),
+        .map(|data| &**data)
+        .chain(named)
+        .filter_map(face_largest_glyph)
+        .reduce(|a, b| LargestGlyph {
+            width: a.width.max(b.width),
+            height: a.height.max(b.height),
         })
 }
 
-/// A face's identity for [`widest_glyph_memo`]: its file's length, its index in a
+/// A face's identity for [`largest_glyph_memo`]: its file's length, its index in a
 /// collection, its table directory — each table's tag, checksum and length
 /// (`read-fonts-0.41.0/generated/font.rs:162-171`), the checksum computed over the table's
 /// bytes — and the normalised coordinates of the location it is drawn at. By content, not by
@@ -411,49 +830,53 @@ pub(crate) fn widest_glyph(defs: &egui::FontDefinitions) -> Option<WidestGlyph> 
 /// file's own statement, trusted as its `head` box is for a static face; reading them costs
 /// one pass over the directory where hashing the bytes would read the whole file.
 #[derive(Clone, PartialEq, Eq, Hash)]
-struct WidestGlyphKey {
+struct LargestGlyphKey {
     len: usize,
     index: u32,
     tables: Vec<(skrifa::Tag, u32, u32)>,
     location: Vec<i16>,
 }
 
-/// The process-wide memo of the outline-bound faces' widest glyph, in font units: `compute`
-/// runs once per [`WidestGlyphKey`], as native-theme loads its font database once per process
+/// The process-wide memo of the outline-bound faces' largest glyph, `[width, height]` in font
+/// units: `compute` runs once per [`LargestGlyphKey`], as native-theme loads its font database once per process
 /// (`native-theme/src/fonts.rs:158-165`). It is never evicted: it grows by one entry per face
 /// and location the process builds an atlas with — nothing for a fixed set of themes after
 /// each one's first build, but without bound under a font picker or a continuous weight
 /// control. An entry holds no font bytes; its key is 12 bytes per table of the face's
 /// directory (a few dozen tables) and 2 per variation axis, a few hundred bytes in all. A
 /// poisoned lock is recovered: the map holds plain values, written whole.
-fn widest_glyph_memo(key: WidestGlyphKey, compute: impl FnOnce() -> Option<f32>) -> Option<f32> {
+fn largest_glyph_memo(
+    key: LargestGlyphKey,
+    compute: impl FnOnce() -> Option<[f32; 2]>,
+) -> Option<[f32; 2]> {
     use std::collections::HashMap;
     use std::sync::{Mutex, OnceLock, PoisonError};
-    static MEMO: OnceLock<Mutex<HashMap<WidestGlyphKey, Option<f32>>>> = OnceLock::new();
+    static MEMO: OnceLock<Mutex<HashMap<LargestGlyphKey, Option<[f32; 2]>>>> = OnceLock::new();
     let memo = MEMO.get_or_init(Mutex::default);
-    if let Some(width) = memo
+    if let Some(size) = memo
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .get(&key)
     {
-        return *width;
+        return *size;
     }
-    let width = compute();
+    let size = compute();
     memo.lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .insert(key, width);
-    width
+        .insert(key, size);
+    size
 }
 
-/// One face's widest glyph. Parsed as [`body_row_height`] parses its face.
+/// One face's largest glyph, the width of its widest and the height of its tallest. Parsed as
+/// [`body_row_height`] parses its face.
 ///
 /// * A face with `gvar`, `CFF` or `CFF2` — the faces whose outlines skrifa itself draws for a
-///   glyph's bounds (`skrifa-0.44.0/src/metrics.rs:352-356`): [`widest_control_box`] of all its
+///   glyph's bounds (`skrifa-0.44.0/src/metrics.rs:352-356`): [`largest_control_box`] of all its
 ///   glyphs at the location the face is drawn at, its `FontTweak::coords` through
 ///   `AxisCollection::location`, as epaint forms it (`epaint/src/text/font.rs:574-578`). A
 ///   `gvar` face's `head` box bounds its default instance only, and a CFF outline's control
-///   box need not lie inside `head`'s. Every glyph is drawn once for this, so the width is
-///   kept for the process per face content and location ([`widest_glyph_memo`]). The first
+///   box need not lie inside `head`'s. Every glyph is drawn once for this, so the size is
+///   kept for the process per face content and location ([`largest_glyph_memo`]). The first
 ///   build with a face pays for every glyph: measured on the maintainer's Linux host in a
 ///   release build, about 2 ms for Adwaita Sans (2 937 glyphs, `gvar`), 60 ms for Source Han
 ///   Sans JP (17 944, `CFF`) and 0.3 s for Noto Sans CJK SC (65 535, `CFF`), at a load average
@@ -462,7 +885,7 @@ fn widest_glyph_memo(key: WidestGlyphKey, compute: impl FnOnce() -> Option<f32>)
 ///   outlines do not vary: its `head` box, skrifa's `Metrics::bounds`
 ///   (`skrifa-0.44.0/src/metrics.rs:72-102`, read from `head` at `:116-122`), which the
 ///   OpenType `head` table defines over all glyph bounding boxes.
-fn face_widest_glyph(data: &FontData) -> Option<WidestGlyph> {
+fn face_largest_glyph(data: &FontData) -> Option<LargestGlyph> {
     use skrifa::MetadataProvider as _;
     use skrifa::raw::TableProvider as _;
 
@@ -472,9 +895,9 @@ fn face_widest_glyph(data: &FontData) -> Option<WidestGlyph> {
         skrifa::instance::LocationRef::default(),
     );
     let outline_bound = face.gvar().is_ok() || face.cff().is_ok() || face.cff2().is_ok();
-    let width = if outline_bound {
+    let [width, height] = if outline_bound {
         let location = drawn_location(&face, data);
-        let key = WidestGlyphKey {
+        let key = LargestGlyphKey {
             len: data.bytes().len(),
             index: data.index,
             tables: face
@@ -485,18 +908,24 @@ fn face_widest_glyph(data: &FontData) -> Option<WidestGlyph> {
                 .collect(),
             location: location.coords().iter().map(|c| c.to_bits()).collect(),
         };
-        widest_glyph_memo(key, || {
+        largest_glyph_memo(key, || {
             let outlines = face.outline_glyphs();
-            widest_control_box(outlines.iter().map(|(_, glyph)| glyph), &location)
+            largest_control_box(outlines.iter().map(|(_, glyph)| glyph), &location)
         })?
     } else {
         let bounds = metrics.bounds?;
-        bounds.x_max - bounds.x_min
+        [bounds.x_max - bounds.x_min, bounds.y_max - bounds.y_min]
     };
-    let unscaled_em = width / f32::from(metrics.units_per_em);
-    let em = unscaled_em * data.tweak.scale;
-    (unscaled_em.is_finite() && unscaled_em > 0.0 && em.is_finite() && em > 0.0)
-        .then_some(WidestGlyph { em, unscaled_em })
+    let extent = |units: f32| {
+        let unscaled_em = units / f32::from(metrics.units_per_em);
+        let em = unscaled_em * data.tweak.scale;
+        (unscaled_em.is_finite() && unscaled_em > 0.0 && em.is_finite() && em > 0.0)
+            .then_some(GlyphExtent { em, unscaled_em })
+    };
+    Some(LargestGlyph {
+        width: extent(width)?,
+        height: extent(height)?,
+    })
 }
 
 /// The variation location epaint draws `data`'s face at: its `FontTweak::coords` through
@@ -507,15 +936,16 @@ fn drawn_location(face: &skrifa::FontRef<'_>, data: &FontData) -> skrifa::instan
     face.axes().location(data.tweak.coords.as_ref())
 }
 
-/// The widest of `glyphs`' control boxes, in font units, each outline drawn unhinted at
-/// `location` into skrifa's `ControlBoundsPen` — the box epaint measures
-/// (`epaint/src/text/font.rs:266`) and the one skrifa's own `GlyphMetrics::bounds` takes for
-/// such a face (`skrifa-0.44.0/src/metrics.rs:384-393`), from one outline collection rather
-/// than one per glyph. A glyph that fails to draw or draws nothing is passed over.
-pub(crate) fn widest_control_box<'a>(
+/// The largest width and the largest height of `glyphs`' control boxes, `[width, height]` in
+/// font units, each outline drawn unhinted at `location` into skrifa's `ControlBoundsPen` —
+/// the box epaint measures (`epaint-0.38.0/src/text/font_face.rs:147`) and the one skrifa's
+/// own `GlyphMetrics::bounds` takes for such a face (`skrifa-0.44.0/src/metrics.rs:384-393`),
+/// from one outline collection rather than one per glyph. A glyph that fails to draw or draws
+/// nothing is passed over.
+pub(crate) fn largest_control_box<'a>(
     glyphs: impl IntoIterator<Item = skrifa::outline::OutlineGlyph<'a>>,
     location: &skrifa::instance::Location,
-) -> Option<f32> {
+) -> Option<[f32; 2]> {
     glyphs
         .into_iter()
         .filter_map(|glyph| {
@@ -526,9 +956,9 @@ pub(crate) fn widest_control_box<'a>(
             );
             glyph.draw(settings, &mut pen).ok()?;
             let bounds = pen.bounding_box()?;
-            Some(bounds.x_max - bounds.x_min)
+            Some([bounds.x_max - bounds.x_min, bounds.y_max - bounds.y_min])
         })
-        .reduce(f32::max)
+        .reduce(|[w, h], [x, y]| [w.max(x), h.max(y)])
 }
 
 #[cfg(test)]
@@ -558,93 +988,103 @@ mod tests {
         assert_eq!(body_row_height(&egui::FontDefinitions::empty(), 13.0), None);
     }
 
-    /// M7-04: for egui's default faces, all static TrueType, the widest glyph is the widest
-    /// `head` box, read here from the table itself (`skrifa::raw::tables::head`), over
-    /// `unitsPerEm`, and times the face's `FontTweak::scale` for `em`; a definitions with no
-    /// face, or with bytes that do not parse, has none.
+    /// M7-04, E1: for egui's default faces, all static TrueType, the largest glyph is the
+    /// widest and the tallest `head` box, read here from the table itself
+    /// (`skrifa::raw::tables::head`), over `unitsPerEm`, and times the face's
+    /// `FontTweak::scale` for `em`; a definitions with no face, or with bytes that do not parse,
+    /// has none.
     #[test]
-    fn widest_glyph_of_static_faces_is_the_widest_head_box() {
+    fn largest_glyph_of_static_faces_is_the_largest_head_box() {
         use skrifa::raw::TableProvider as _;
         let defs = egui::FontDefinitions::default();
-        let (mut em, mut unscaled_em) = (0.0_f32, 0.0_f32);
+        let zero = GlyphExtent {
+            em: 0.0,
+            unscaled_em: 0.0,
+        };
+        let (mut width, mut height) = (zero, zero);
         for data in defs.font_data.values() {
             let parsed = skrifa::FontRef::from_index(data.bytes(), data.index);
             assert!(parsed.is_ok(), "egui's own face parses");
             let Ok(face) = parsed else { continue };
             assert!(face.fvar().is_err() && face.cff().is_err() && face.cff2().is_err());
             let head = face.head().unwrap();
-            let w = f32::from(head.x_max() - head.x_min()) / f32::from(head.units_per_em());
-            unscaled_em = unscaled_em.max(w);
-            em = em.max(w * data.tweak.scale);
+            let upem = f32::from(head.units_per_em());
+            let w = f32::from(head.x_max() - head.x_min()) / upem;
+            let h = f32::from(head.y_max() - head.y_min()) / upem;
+            width.unscaled_em = width.unscaled_em.max(w);
+            width.em = width.em.max(w * data.tweak.scale);
+            height.unscaled_em = height.unscaled_em.max(h);
+            height.em = height.em.max(h * data.tweak.scale);
         }
-        assert!(em > 0.0);
-        assert_eq!(widest_glyph(&defs), Some(WidestGlyph { em, unscaled_em }));
-        assert_eq!(widest_glyph(&egui::FontDefinitions::empty()), None);
+        assert!(width.em > 0.0 && height.em > 0.0);
+        assert_eq!(largest_glyph(&defs), Some(LargestGlyph { width, height }));
+        assert_eq!(largest_glyph(&egui::FontDefinitions::empty()), None);
         let mut garbage = egui::FontDefinitions::empty();
         garbage.font_data.insert(
             "garbage".to_owned(),
             Arc::new(egui::FontData::from_static(b"garbage")),
         );
-        assert_eq!(widest_glyph(&garbage), None);
+        assert_eq!(largest_glyph(&garbage), None);
     }
 
-    /// M7-04: a `gvar`, `CFF` or `CFF2` face's widest glyph is the widest control box of its
-    /// own outlines at the location it is drawn at, recomputed here with a pen of the test's
-    /// own over every glyph's unhinted outline (`OutlineGlyph::draw`). Over the system faces
-    /// the platform presets select (feature `system-fonts`), each at its plan's weight and at
-    /// `wght` 100 and 900.
+    /// M7-04, E1: a `gvar`, `CFF` or `CFF2` face's largest glyph is the widest and the
+    /// tallest control box of its own outlines at the location it is drawn at, recomputed here
+    /// with a pen of the test's own over every glyph's unhinted outline (`OutlineGlyph::draw`).
+    /// Over the system faces the platform presets select (feature `system-fonts`), each at its
+    /// plan's weight and at `wght` 100 and 900.
     ///
     /// That the location is applied is checked on `W`: `drawn_location` must be the location
-    /// asked for, and `widest_control_box` of `W` there must equal the test's own width at that
+    /// asked for, and `largest_control_box` of `W` there must equal the test's own box at that
     /// location; where the test's own widths at 100 and 900 differ, so must the production
     /// ones. Only a face whose `W` changes width with weight discriminates (a monospace face
     /// need not); on this host Adwaita Sans does, while its widest glyph (2.458 em) is the same
     /// at every weight. A host with no such face checks only the equalities and says so.
     #[cfg(feature = "system-fonts")]
     #[test]
-    fn widest_glyph_of_outline_bound_faces_is_the_widest_control_box_at_its_location()
-    -> Result<(), crate::Unmapped> {
+    fn largest_glyph_of_outline_bound_faces_is_the_largest_control_box_at_its_location()
+    -> Result<(), Box<dyn std::error::Error>> {
         use native_theme::{Preset, Theme, ThemeContext};
         use skrifa::MetadataProvider as _;
         use skrifa::raw::TableProvider as _;
+        /// The least and the largest `x` and `y` drawn, `[x_min, x_max, y_min, y_max]`.
         #[derive(Default)]
-        struct XPen(Option<(f32, f32)>);
-        impl XPen {
-            fn x(&mut self, x: f32) {
-                let (lo, hi) = self.0.unwrap_or((x, x));
-                self.0 = Some((lo.min(x), hi.max(x)));
+        struct BoxPen(Option<[f32; 4]>);
+        impl BoxPen {
+            fn at(&mut self, x: f32, y: f32) {
+                let [x0, x1, y0, y1] = self.0.unwrap_or([x, x, y, y]);
+                self.0 = Some([x0.min(x), x1.max(x), y0.min(y), y1.max(y)]);
             }
         }
-        impl skrifa::outline::OutlinePen for XPen {
-            fn move_to(&mut self, x: f32, _: f32) {
-                self.x(x);
+        impl skrifa::outline::OutlinePen for BoxPen {
+            fn move_to(&mut self, x: f32, y: f32) {
+                self.at(x, y);
             }
-            fn line_to(&mut self, x: f32, _: f32) {
-                self.x(x);
+            fn line_to(&mut self, x: f32, y: f32) {
+                self.at(x, y);
             }
-            fn quad_to(&mut self, cx: f32, _: f32, x: f32, _: f32) {
-                self.x(cx);
-                self.x(x);
+            fn quad_to(&mut self, cx: f32, cy: f32, x: f32, y: f32) {
+                self.at(cx, cy);
+                self.at(x, y);
             }
-            fn curve_to(&mut self, cx0: f32, _: f32, cx1: f32, _: f32, x: f32, _: f32) {
-                self.x(cx0);
-                self.x(cx1);
-                self.x(x);
+            fn curve_to(&mut self, cx0: f32, cy0: f32, cx1: f32, cy1: f32, x: f32, y: f32) {
+                self.at(cx0, cy0);
+                self.at(cx1, cy1);
+                self.at(x, y);
             }
             fn close(&mut self) {}
         }
-        /// The test's own width of `glyph` at `location`.
-        fn own_width(
+        /// The test's own `[width, height]` of `glyph` at `location`.
+        fn own_box(
             glyph: &skrifa::outline::OutlineGlyph<'_>,
             location: &skrifa::instance::Location,
-        ) -> Option<f32> {
-            let mut pen = XPen::default();
+        ) -> Option<[f32; 2]> {
+            let mut pen = BoxPen::default();
             let settings = skrifa::outline::DrawSettings::unhinted(
                 skrifa::instance::Size::unscaled(),
                 location,
             );
             glyph.draw(settings, &mut pen).ok()?;
-            pen.0.map(|(lo, hi)| hi - lo)
+            pen.0.map(|[x0, x1, y0, y1]| [x1 - x0, y1 - y0])
         }
         let (mut checked, mut discriminating) = (0, 0);
         for preset in [
@@ -675,20 +1115,23 @@ mod tests {
                 for wght in [None, Some(100.0), Some(900.0)] {
                     let data = at(wght);
                     let location = drawn_location(&face, &data);
-                    let want = outlines
+                    let [width, height] = outlines
                         .iter()
-                        .filter_map(|(_, glyph)| own_width(&glyph, &location))
-                        .fold(0.0_f32, f32::max);
-                    let got = face_widest_glyph(&data).unwrap();
-                    assert_eq!(got.unscaled_em, want / upem, "{key} {name} {wght:?}");
-                    assert_eq!(
-                        got.em,
-                        want / upem * data.tweak.scale,
-                        "{key} {name} {wght:?}"
-                    );
+                        .filter_map(|(_, glyph)| own_box(&glyph, &location))
+                        .fold([0.0_f32; 2], |[w, h], [x, y]| [w.max(x), h.max(y)]);
+                    let got = face_largest_glyph(&data).ok_or("the face's largest glyph")?;
+                    for (extent, want) in [(got.width, width), (got.height, height)] {
+                        assert_eq!(extent.unscaled_em, want / upem, "{key} {name} {wght:?}");
+                        assert_eq!(
+                            extent.em,
+                            want / upem * data.tweak.scale,
+                            "{key} {name} {wght:?}"
+                        );
+                    }
                     println!(
-                        "widest glyph: {key} {name}: {} em at {:?}",
-                        got.unscaled_em,
+                        "largest glyph: {key} {name}: {} em wide, {} em tall at {:?}",
+                        got.width.unscaled_em,
+                        got.height.unscaled_em,
                         data.tweak.coords.as_ref()
                     );
                 }
@@ -707,8 +1150,9 @@ mod tests {
                     let location = drawn_location(&face, &at(Some(wght)));
                     let asked = face.axes().location([(Tag::new(b"wght"), wght)]);
                     assert_eq!(location.coords(), asked.coords(), "{key} {name} {wght}");
-                    own.push(own_width(&w, &asked).unwrap());
-                    production.push(widest_control_box([w.clone()], &location).unwrap());
+                    own.push(own_box(&w, &asked).ok_or("the test's own box of W")?);
+                    production
+                        .push(largest_control_box([w.clone()], &location).ok_or("the box of W")?);
                 }
                 assert_eq!(production, own, "{key} {name}");
                 if own.first() != own.last() {
@@ -718,7 +1162,7 @@ mod tests {
             }
         }
         println!(
-            "widest glyph: {checked} outline-bound faces checked, {discriminating} with a `W` that changes width with weight"
+            "largest glyph: {checked} outline-bound faces checked, {discriminating} with a `W` that changes width with weight"
         );
         Ok(())
     }

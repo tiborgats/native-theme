@@ -9,11 +9,18 @@
 //! widgets through egui's `Style`; this crate draws what no `Style` can produce,
 //! because egui draws it from a hardcoded value or not at all:
 //!
+//! * [`button::Button`]: egui's button in the theme's look of each state, on or
+//!   off; egui paints a selected button in its selection colours in every state
+//!   and one look for a press and a focus.
 //! * [`switch::Switch`]: a switch; egui has no switch or toggle widget.
 //! * [`slider::Slider`]: a slider whose knob has its own colour and the outline the
 //!   theme states at rest, hovered and focused; egui paints the resting knob in the
-//!   rail's and strokes it in the colour that letters its value.
-//! * [`spinner::Spinner`]: the icon set's animated indicator where it has one, else
+//!   rail's and strokes it in the colour that letters its value; with the
+//!   theme's tick marks where asked for, which egui does not draw.
+//! * [`slider::RangeSlider`]: the same slider with two knobs, each a focus stop
+//!   of its own, the fill between them.
+//! * [`spinner::Spinner`]: the icon theme's busy icon, turned, where the theme's spinner is
+//!   one; else the icon set's animated indicator where it has one, else
 //!   an arc at the theme's stroke width, which `egui::Spinner` hardcodes.
 //! * [`segmented_control::SegmentedControl`]: a segmented control; egui has none.
 //! * [`links::link`] and [`links::hyperlink`]: egui's links in their hover,
@@ -22,14 +29,45 @@
 //! * [`combo_box::ComboBox`]: egui's drop-down at the height the theme states,
 //!   which egui's square arrow box can exceed, with the open chevron the
 //!   platforms draw where egui draws a filled triangle.
-//! * [`radio_button::RadioButton`]: egui's radio button with the dot the theme
-//!   states; egui sizes it from the check mark's box.
+//! * [`dialog::Dialog`] and [`dialog::buttons`]: a dialog with a title, a close button, a body
+//!   that scrolls and a button row, which comes in and leaves as the theme says; egui's `Modal`
+//!   is one area that fades in and is gone at once.
+//! * [`radio_button::RadioButton`]: egui's radio button whose dot grows and
+//!   fades in as the theme states; egui's changes at once.
+//! * [`check_box::CheckBox`]: egui's check box with the theme's check and
+//!   half-checked marks; egui draws its own from fixed points.
+//! * [`marks::shape`]: the theme's marks and arrows as egui shapes, which the
+//!   check box, the drop-down and the expander draw, and which a stock
+//!   `egui::ComboBox` or `egui::CollapsingHeader` takes through its `icon`.
 //! * [`progress_bar::ProgressBar`]: egui's progress bar with the outline the
-//!   theme states; egui draws none.
+//!   theme states; egui draws none. Its busy form ([`progress_bar::ProgressBar::busy`])
+//!   moves the theme's stripes over the whole bar, where egui pulses its fill.
 //! * [`expander::Expander`]: an expander whose arrow side, arrow gap, body indent
 //!   and frame are the theme's; egui's `CollapsingHeader` ties the arrow, the
 //!   title and the body to one indent, leads with its arrow and frames the header
 //!   alone.
+//! * [`menu::Item`], [`menu::SubMenu`], [`menu::BarTitle`], [`menu::separator`] and
+//!   [`menu::section`]: a menu's rows in the theme's look of each state, with the theme's two
+//!   paddings, check column, submenu arrow, delay and place; egui pads a menu entry alike on
+//!   both sides and draws a menu-bar title from the pointer alone.
+//! * [`group_box::group_box`]: a frame round related controls in the theme's group box, its title
+//!   inside it where the theme lays it; egui's `Ui::group` is a frame with no title.
+//! * [`sidebar::Sidebar`]: a side bar's rows in the theme's look of each state, one Tab stop;
+//!   egui's `selectable_label` is a button as wide as its text.
+//! * [`spin_box::SpinBox`]: a number in the theme's field with an arrow up and one down; egui's
+//!   `DragValue` is a number dragged in a button.
+//! * [`tab::label_on_row`]: a tab's label with its baseline on the pixel row the theme's
+//!   `tab.label` stands on; egui centres a button's text line, not the font's ascent and
+//!   descent. [`tab::least_width`]: a text-only tab's least width, its label's natural width as
+//!   Qt sizes it in the tab's padding; egui's `Button` reads no least width from the style.
+//!   [`tab::label`]: its label at that natural width, where egui lays some texts a fraction of a
+//!   pixel wider.
+//! * `table::Table` (feature `tables`): egui_extras' table in the list's frame, with the
+//!   theme's titles, sort arrow, stripes and row highlights; egui_extras paints its rows'
+//!   fills in one look and its header in none of its states.
+//! * `date_picker::DatePickerButton` (feature `datepicker`): a date on a button that opens the
+//!   theme's calendar; egui_extras' date picker writes its sizes, its names and the mark on
+//!   today in itself.
 //!
 //! Add it beside the connector and install the connector's atlas as its crate
 //! documentation shows ([`to_theme`](native_theme_egui::to_theme), then
@@ -43,13 +81,20 @@
 //! and egui's own where it does not (see the README's *What each widget reads*
 //! section). It contains no colour, no radius, and no metric of its own.
 //! **With no atlas installed, every widget renders as egui's own
-//! counterpart** — [`switch::Switch`] as `egui::Checkbox`,
-//! [`slider::Slider`] as `egui::Slider`, [`spinner::Spinner`] as
+//! counterpart** — [`button::Button`] as `egui::Button`, [`switch::Switch`] as `egui::Checkbox`,
+//! [`slider::Slider`] as `egui::Slider`, [`slider::RangeSlider`] as
+//! `egui::RangeSlider`, [`spinner::Spinner`] as
 //! `egui::Spinner`, [`segmented_control::SegmentedControl`] as unscoped
 //! buttons, the [`links`] functions as egui's `Link` and `Hyperlink`,
 //! [`combo_box::ComboBox`] as `egui::ComboBox`, [`radio_button::RadioButton`]
-//! as `egui::RadioButton`, [`progress_bar::ProgressBar`] as
-//! `egui::ProgressBar`, [`expander::Expander`] as `egui::CollapsingHeader`.
+//! as `egui::RadioButton`, [`check_box::CheckBox`] as `egui::Checkbox`,
+//! [`progress_bar::ProgressBar`] as `egui::ProgressBar`, [`dialog::Dialog`] as `egui::Modal`
+//! with its title and buttons as egui's own,
+//! [`expander::Expander`] as `egui::CollapsingHeader`, [`group_box::group_box`] as `Ui::group`
+//! with its title as a label, [`spin_box::SpinBox`] as `egui::DragValue`, the
+//! [`sidebar::Sidebar`]'s rows as selectable `egui::Button`s, the [`menu`] rows as
+//! egui's own
+//! `Button`, `Checkbox`, `RadioButton`, `SubMenuButton`, `MenuButton` and `Ui::separator`.
 //!
 //! ```rust,no_run
 //! use native_theme_egui_widgets::connector::egui;
@@ -60,11 +105,11 @@
 //! }
 //! ```
 //!
-//! Every widget but the drop-down and the expander is an
+//! Every widget but the drop-down, the expander and the dialog is an
 //! [`egui::Widget`](native_theme_egui::egui::Widget) added with `ui.add(..)`, so
-//! `ui.add_sized` and `ui.add_enabled` take them too. The drop-down and the
-//! expander take their contents as a closure and, as egui's own, are shown with
-//! [`combo_box::ComboBox::show_ui`] and [`expander::Expander::show`]; the links
+//! `ui.add_sized` and `ui.add_enabled` take them too. Those three
+//! take their contents as a closure and, as egui's own, are shown with
+//! [`combo_box::ComboBox::show_ui`], [`expander::Expander::show`] and [`dialog::Dialog::show`]; the links
 //! are functions returning an `egui::Widget`. No extension trait on `egui::Ui`
 //! is provided: `Ui::button` and its siblings are inherent methods, which Rust
 //! resolves before a trait's, so a trait method of the same name would be
@@ -100,8 +145,8 @@
 //! colours of its own on GNOME. Under `ui.add_enabled(false, w)` the fade is
 //! the calling `Ui`'s, which egui applied before the widget's scope opened.
 //!
-//! A [`switch::Switch`], [`radio_button::RadioButton`] or [`slider::Slider`]
-//! built with `.enabled(false)` or added to a disabled `Ui` is faded as one
+//! A [`switch::Switch`], [`radio_button::RadioButton`], [`slider::Slider`] or
+//! [`slider::RangeSlider`] built with `.enabled(false)` or added to a disabled `Ui` is faded as one
 //! widget over its backdrop, the window's `colors.window.background` unless
 //! `.backdrop(..)` names another ([`fade::fade_as_one`]): its thumb or dot
 //! keeps its colour on the track or circle, a knob its own over the backdrop,
@@ -115,8 +160,8 @@
 //! but by its own `segmented_control.disabled_opacity`, the `Ui`'s fade taken
 //! back. A disabled checked radio button opens the connector's
 //! `SelectedDisabled` scope: where the theme states no disabled fill for the
-//! checked circle (`checkbox.indicator`, or `radio.indicator` laid over it), it
-//! is its checked self, the checked fill and its dot, faded.
+//! checked circle (`radio.indicator`), it is its checked self, the checked fill
+//! and its dot, faded.
 
 #![warn(missing_docs)]
 #![forbid(unsafe_code)]
@@ -128,36 +173,80 @@
 #![deny(clippy::todo)]
 #![deny(clippy::unimplemented)]
 
+pub mod button;
+pub mod check_box;
 pub mod combo_box;
+#[cfg(feature = "datepicker")]
+pub mod date_picker;
+pub mod dialog; // Tier C: `Dialog`, `buttons`
 pub mod expander;
 pub mod fade;
+pub mod group_box; // Tier C: `group_box`
 pub mod links; // Tier W: `link`, `hyperlink`
+pub mod marks;
+pub mod menu;
 pub mod parts;
 pub mod progress_bar;
 pub mod radio_button;
 pub mod segmented_control;
+pub mod sidebar; // Tier P: `Sidebar`, `SidebarItem`
 pub mod slider;
+pub mod spin_box; // Tier C: `SpinBox`
 pub mod spinner;
 pub mod switch;
+pub mod tab; // Tier W: `label_on_row`, `least_width`, `label`
+#[cfg(feature = "tables")]
+pub mod table;
 
+mod contained;
+mod field;
+mod focus_line;
+mod highlight;
+mod indicator;
+mod keys;
+mod layers;
+mod look;
+mod motion;
+mod popups;
 mod reads;
 mod scope;
+mod text;
 
+#[cfg(feature = "datepicker")]
+pub use jiff;
 pub use native_theme_egui as connector;
+#[doc(hidden)]
+pub use scope::row_room;
 
 /// The fills the crate's widgets read of the theme `r` that egui cannot paint, each a
 /// [`Note::Unmapped`](connector::Note::Unmapped) at its home, the channel the atlas reports its
 /// own on ([`ThemeAtlas::notes`](connector::ThemeAtlas::notes)): a fill the theme states as
 /// layers that are all gradients, which have no single colour for egui to paint
-/// (docs/archive/v0.8.0-spec.md §10, rule 4). The [`switch::Switch`], [`radio_button::RadioButton`],
-/// [`slider::Slider`], [`segmented_control::SegmentedControl`], the [`expander::Expander`]'s
-/// frame and the links ([`links::link`], [`links::hyperlink`]) draw egui's own there, as where
+/// (docs/archive/v0.8.0-spec.md §10, rule 4). A [`radio_button::RadioButton`]'s are the atlas's,
+/// its scope's cell holding them. The [`switch::Switch`], [`slider::Slider`], [`segmented_control::SegmentedControl`], the [`expander::Expander`]'s
+/// frame, the links ([`links::link`], [`links::hyperlink`]) and the drop-down's rows
+/// ([`combo_box::row`]) draw egui's own there, as where
 /// the theme states no fill (rule 0); a
 /// switch whose fill at `switch.track(NONE)`, `switch.track(CHECKED)` or
 /// `switch.thumb(CHECKED)` is one is egui's own `Checkbox`. The segmented control's
 /// `segmented_control.segment(NONE).corners` is noted too where the theme states them in a form
 /// egui cannot draw as one radius, each segment then rounding only the corners it shares with
-/// the outline. Empty where every value they read is mapped. The switch's state glyphs are
+/// the outline. A mark (`marks.check`, `marks.mixed`, `marks.arrow`) is noted where
+/// [`marks::shape`] does not draw it as stated: a shape this version does not know, which the
+/// widgets draw egui's own in place of, and a line of fewer than two points or a value that is
+/// not finite, left out ([`marks::shape`]). The busy [`progress_bar::ProgressBar`] notes
+/// `progress_bar.fill(INDETERMINATE).fill` stated as gradients alone, where it draws egui's own
+/// bar, and an `indeterminate_period_ms` of 0, where its stripes stand still; a
+/// [`spinner::Spinner`] that is an icon a `spinner.period_ms` of 0, where it stands still. A part's
+/// `transition`, or one of its `fades`, whose timing draws no curve is noted, and a part's
+/// `fades` that name a property other than its fill and line: there the look changes at once. A
+/// `group_box.title_align` this version does not know is noted: [`group_box::group_box`] then
+/// lays the title at the leading side. A [`sidebar::Sidebar`]'s row fill of gradients alone is
+/// noted, the row then unfilled, and a length of its rows stated as no finite length, where its
+/// rows are egui's own selectable buttons. A side of `toolbar.button(NONE).margin` stated as no
+/// length egui's whole-point margin holds is noted: a tool button ([`button::ButtonKind::Tool`],
+/// [`button::in_tool_margin`]) then has no margin. Empty where every
+/// value they read is mapped. The switch's state glyphs are
 /// [`switch::Switch::glyphs_unmapped`]'s.
 #[must_use]
 pub fn fills_unmapped(r: &connector::native_theme::ResolvedTheme) -> Vec<connector::Note> {
@@ -166,10 +255,19 @@ pub fn fills_unmapped(r: &connector::native_theme::ResolvedTheme) -> Vec<connect
     slider::Look::noted(r, &mut unmapped);
     links::Look::noted(r, &mut unmapped);
     segmented_control::Look::noted(r, &mut unmapped);
-    expander::Look::noted(r, &mut unmapped);
-    for (checked, disabled) in [(false, false), (true, false), (false, true), (true, true)] {
-        radio_button::Over::noted(r, checked, disabled, &mut unmapped);
-    }
+    expander::noted(r, &mut unmapped);
+    button::Look::noted(r, &mut unmapped);
+    marks::noted(r, &mut unmapped);
+    combo_box::noted(r, &mut unmapped);
+    menu::noted(r, &mut unmapped);
+    progress_bar::noted(r, &mut unmapped);
+    spinner::noted(r, &mut unmapped);
+    motion::noted(r, &mut unmapped);
+    group_box::noted(r, &mut unmapped);
+    spin_box::noted(r, &mut unmapped);
+    sidebar::noted(r, &mut unmapped);
+    #[cfg(feature = "datepicker")]
+    date_picker::noted(r, &mut unmapped);
     unmapped
 }
 

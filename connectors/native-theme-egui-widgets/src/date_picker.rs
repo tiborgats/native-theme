@@ -1,0 +1,919 @@
+//! [`DatePickerButton`]: a date on a button, which opens the theme's calendar (the 0.8.3 spec,
+//! E19; `docs/todo_v0.8.3_correct-values-facts/kde-more.md` K133, K187, K241, K242; feature
+//! `datepicker`).
+
+use jiff::ZonedDateTime;
+use jiff::civil::{Date, Weekday};
+
+use native_theme_egui::egui;
+use native_theme_egui::icons::IconKey;
+use native_theme_egui::native_theme::{ResolvedTheme, WidgetState};
+use native_theme_egui::{
+    NativeThemeResponseExt as _, Note, Role, RoleVariant, ThemeAtlas, register_popup, role_modifier,
+};
+
+use crate::button::{Button, ButtonKind};
+use crate::combo_box::ComboBox;
+use crate::marks::Arrow;
+use crate::{dialog, field, menu, popups, scope, text};
+
+mod grid;
+mod year_box;
+
+#[cfg(test)]
+pub(crate) use grid::short_at_one;
+use grid::{Act, COLUMNS, Letters, Look, Month, WEEK, days_on, in_year, months_on};
+use year_box::YearBox;
+
+/// The months of a year.
+const MONTHS: usize = 12;
+/// The room between the buttons that go back, the month and the year, and the buttons that go on,
+/// in logical pixels (kwidgetsaddons `kdatepicker.cpp`, `KDatePicker::initWidget`).
+const GROUP_GAP: f32 = 6.0;
+
+/// The names a [`DatePickerButton`]'s calendar gives its controls, which a screen reader hears
+/// and a tooltip shows; English by default. A later version may name more of them, so start from
+/// the default and set what the application translates:
+///
+/// ```rust
+/// use native_theme_egui_widgets::date_picker::Labels;
+///
+/// let mut labels = Labels::default();
+/// labels.previous_month = "Előző hónap".to_owned();
+/// labels.next_month = "Következő hónap".to_owned();
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[allow(missing_docs, reason = "each field is the control it names")]
+#[non_exhaustive]
+pub struct Labels {
+    pub previous_year: String,
+    pub previous_month: String,
+    pub month: String,
+    pub year: String,
+    pub next_month: String,
+    pub next_year: String,
+    pub today: String,
+    pub date: String,
+    pub week: String,
+}
+
+impl Default for Labels {
+    fn default() -> Self {
+        Self {
+            previous_year: "Previous year".into(),
+            previous_month: "Previous month".into(),
+            month: "Select a month".into(),
+            year: "Select a year".into(),
+            next_month: "Next month".into(),
+            next_year: "Next year".into(),
+            today: "Select the current day".into(),
+            date: "Date".into(),
+            week: "Select a week".into(),
+        }
+    }
+}
+
+type Words<'a> = Box<dyn Fn(Date) -> String + 'a>;
+type Parse<'a> = Box<dyn Fn(&str) -> Option<Date> + 'a>;
+
+/// A button showing a date, which opens the theme's calendar under it.
+///
+/// **Tier P.** egui has no date picker, and egui_extras' keeps its popup private: the circle
+/// round today, the selected day's text colour, the sizes and the days' names are written in it
+/// (`egui_extras-0.38.0/src/datepicker/popup.rs`). Here the calendar is put together from
+/// `calendar`, `list`, `link` and the widgets of this crate, as KDE's `KDatePicker` lays it:
+///
+/// - *The popup* is a menu's (`Role::Menu`): its panel, and its way in and out. Above the days
+///   stand the buttons a year and a month back, the month and the year in `calendar.title`, and
+///   the buttons a month and a year on, their icons by name (`arrow-left` and the like, at
+///   `button.icon`'s size); an icon set without those names leaves `marks.arrow` on the month's
+///   buttons and no year's. The month opens a menu of the months, the year a field in a menu's
+///   panel, or, where the theme states `calendar.year_bevel`, the bare text in a box of that
+///   bevel, `calendar.year_popup`'s fill, corners and padding, `calendar.year_field_chars` wide.
+/// - *The days:* the names in bold, the free days' in `calendar.holiday`, as the Sundays of the
+///   month; the chosen day and the one under the pointer on `list.highlight`,
+///   `calendar.highlight_margin` inside its cell, its size the cell's less the margins made whole,
+///   a half up; today in bold in the visited link's colour; a
+///   day of another month in `list.item_label(DISABLED)`'s colour. One that cannot be chosen
+///   ([`Self::choosable`]) lies on `calendar.refused_day_fill`, under the pointer on
+///   `calendar.refused_day_hover_fill`, its text as it would be; where the theme states no such
+///   fill it has none, and the text of another month's day.
+/// - *Under the days* a button to today (`go-jump-today`, where the icon set has it), a field
+///   that takes a typed date, and the year's weeks.
+/// - *Keys* with the focus in the days: Up, Down a week; Left, Right, Minus, Plus a day, from
+///   right to left too; N today; Enter takes the day. Escape closes the calendar.
+///
+/// The calendar moves about on a day of its own: the date changes at a click on a day, at Enter
+/// in the days or at Enter after a typed date that reads, and the calendar closes; the response
+/// is then `changed()`. A second press on a button that opened something closes it.
+///
+/// The locale is the application's: [`Self::first_weekday`], [`Self::free_days`], the names and
+/// [`Self::format`]. The defaults are ISO 8601's week, Saturday and Sunday free, English names
+/// and ISO 8601 dates.
+///
+/// What the theme leaves unstated is egui's own; without an atlas all of it is.
+///
+/// ```rust,no_run
+/// use native_theme_egui_widgets::connector::egui;
+/// use native_theme_egui_widgets::date_picker::DatePickerButton;
+/// use native_theme_egui_widgets::jiff::civil::Date;
+///
+/// fn due(ui: &mut egui::Ui, date: &mut Date) {
+///     if ui.add(DatePickerButton::new(date)).changed() {
+///         // save it
+///     }
+/// }
+/// ```
+#[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
+pub struct DatePickerButton<'a> {
+    date: &'a mut Date,
+    id_salt: Option<egui::IdSalt>,
+    enabled: bool,
+    first: Weekday,
+    free: Vec<Weekday>,
+    days: [String; COLUMNS],
+    months: [String; MONTHS],
+    labels: Labels,
+    today: Option<Date>,
+    format: Words<'a>,
+    parse: Parse<'a>,
+    week_label: Box<dyn Fn(i8) -> String + 'a>,
+    choosable: Box<dyn Fn(Date) -> bool + 'a>,
+}
+
+impl<'a> DatePickerButton<'a> {
+    /// A button for `date`.
+    pub fn new(date: &'a mut Date) -> Self {
+        Self {
+            date,
+            id_salt: None,
+            enabled: true,
+            first: Weekday::Monday,
+            free: vec![Weekday::Saturday, Weekday::Sunday],
+            days: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map(String::from),
+            months: [
+                "January",
+                "February",
+                "March",
+                "April",
+                "May",
+                "June",
+                "July",
+                "August",
+                "September",
+                "October",
+                "November",
+                "December",
+            ]
+            .map(String::from),
+            labels: Labels::default(),
+            today: None,
+            format: Box::new(|date| date.to_string()),
+            parse: Box::new(|text| text.trim().parse().ok()),
+            week_label: Box::new(|week| format!("Week {week}")),
+            choosable: Box::new(|_| true),
+        }
+    }
+
+    /// What the open calendar is kept under, in place of the button's own id: for a button whose
+    /// place in its `Ui` changes while its calendar is open.
+    pub fn id_salt(mut self, id_salt: impl egui::AsIdSalt) -> Self {
+        self.id_salt = Some(egui::IdSalt::new(id_salt));
+        self
+    }
+
+    /// `false` shows the disabled button and opens no calendar.
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+
+    /// The day a week starts with; Monday unless set.
+    pub fn first_weekday(mut self, first: Weekday) -> Self {
+        self.first = first;
+        self
+    }
+
+    /// The days whose names take the holiday colour; Saturday and Sunday unless set.
+    pub fn free_days(mut self, free: &[Weekday]) -> Self {
+        self.free = free.to_vec();
+        self
+    }
+
+    /// The short names of the seven days, Monday's first.
+    pub fn day_names(mut self, names: [String; COLUMNS]) -> Self {
+        self.days = names;
+        self
+    }
+
+    /// The names of the twelve months, January's first.
+    pub fn month_names(mut self, names: [String; MONTHS]) -> Self {
+        self.months = names;
+        self
+    }
+
+    /// The names of the calendar's controls.
+    pub fn labels(mut self, labels: Labels) -> Self {
+        self.labels = labels;
+        self
+    }
+
+    /// The current day; the system's, in its time zone, unless set.
+    pub fn today(mut self, today: Date) -> Self {
+        self.today = Some(today);
+        self
+    }
+
+    /// A date's text on the button, in the calendar's field and for a screen reader; ISO 8601's
+    /// unless set.
+    pub fn format(mut self, format: impl Fn(Date) -> String + 'a) -> Self {
+        self.format = Box::new(format);
+        self
+    }
+
+    /// The date a text typed in the calendar's field means, `None` for a text that does not
+    /// read; ISO 8601's unless set.
+    pub fn parse(mut self, parse: impl Fn(&str) -> Option<Date> + 'a) -> Self {
+        self.parse = Box::new(parse);
+        self
+    }
+
+    /// The name of the week of an ISO 8601 number; "Week 1" and so on unless set.
+    pub fn week_label(mut self, label: impl Fn(i8) -> String + 'a) -> Self {
+        self.week_label = Box::new(label);
+        self
+    }
+
+    /// Which dates can be chosen; every one unless set. The calendar still moves over the others.
+    pub fn choosable(mut self, choosable: impl Fn(Date) -> bool + 'a) -> Self {
+        self.choosable = Box::new(choosable);
+        self
+    }
+}
+
+impl std::fmt::Debug for DatePickerButton<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DatePickerButton")
+            .field("date", &self.date)
+            .field("enabled", &self.enabled)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What a picker keeps between passes.
+#[derive(Clone, Debug, Default)]
+struct State {
+    /// The calendar's day; `None` while it is closed.
+    shown: Option<Date>,
+    month_open: bool,
+    /// How far the month's row lay below the top of its menu.
+    month_drop: f32,
+    /// The year field's text while it is open.
+    year: Option<String>,
+    /// The date field's text while it is edited.
+    typed: Option<String>,
+    /// The drop-down of the weeks.
+    weeks: Option<egui::Id>,
+    widths: Widths,
+    /// The pass that last showed the button.
+    pass: u64,
+}
+
+impl State {
+    /// Whether the month's menu, the year's field or the weeks' list is open over the calendar.
+    fn covered(&self, ctx: &egui::Context) -> bool {
+        self.month_open
+            || self.year.is_some()
+            || self
+                .weeks
+                .is_some_and(|weeks| egui::ComboBox::is_open(ctx, weeks))
+    }
+}
+
+/// The current day in the system's time zone.
+pub(crate) fn today() -> Option<Date> {
+    ZonedDateTime::try_from(std::time::SystemTime::now())
+        .ok()
+        .map(|now| now.date())
+}
+
+/// Enters the popup `id` of a calendar, `is_open` after this pass, among the crate's
+/// ([`popups`]); the Escape that may have closed it is used.
+fn keep(ctx: &egui::Context, id: egui::Id, is_open: bool) {
+    popups::set(ctx, id, is_open);
+    if !is_open {
+        ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+    }
+}
+
+/// What the calendar's rows above and under the days took.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Widths {
+    navigation: f32,
+    jump: f32,
+    /// What the date's field needs at least.
+    field: f32,
+    weeks: f32,
+}
+
+impl egui::Widget for DatePickerButton<'_> {
+    fn ui(self, ui: &mut egui::Ui) -> egui::Response {
+        let words = (self.format)(*self.date);
+        let mut response = ui.add(Button::new(words).enabled(self.enabled));
+        let id = match self.id_salt {
+            Some(salt) => ui.make_persistent_id(salt),
+            None => response.id,
+        };
+        let key = id.with("native_theme_egui_widgets::date_picker::State");
+        let mut state: State = ui.ctx().data(|d| d.get_temp(key)).unwrap_or_default();
+        let pass = ui.ctx().cumulative_pass_nr();
+        if state.pass.saturating_add(1) < pass {
+            // the page with the button was left: its calendar went with it
+            state = State::default();
+        }
+        let fresh = response.clicked() && state.shown.is_none();
+        if response.clicked() {
+            state = State {
+                shown: fresh.then_some(*self.date),
+                ..State::default()
+            };
+        }
+        if state.shown.is_some() && crate::dialog::leaves(ui) {
+            state = State::default();
+            popups::set(ui.ctx(), id.with("calendar"), false);
+        }
+        if !response.enabled() {
+            state.shown = None;
+        }
+        if let Some(shown) = state.shown {
+            let taken = self.popup(ui, &response, id, (shown, fresh), &mut state);
+            if let Some(date) = taken
+                && date != *self.date
+            {
+                *self.date = date;
+                response.mark_changed();
+                // the button was drawn with the date before
+                ui.ctx().request_repaint();
+            }
+        }
+        state.pass = pass;
+        ui.ctx().data_mut(|d| d.insert_temp(key, state));
+        response
+    }
+}
+
+/// Where a step of the calendar goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Step {
+    YearBack,
+    MonthBack,
+    MonthOn,
+    YearOn,
+}
+
+impl Step {
+    /// The step from `date`; `None` where jiff holds no such date.
+    fn from(self, date: Date) -> Option<Date> {
+        let year = i64::try_from(MONTHS).ok()?;
+        match self {
+            Self::YearBack => months_on(date, year.checked_neg()?),
+            Self::MonthBack => months_on(date, -1),
+            Self::MonthOn => months_on(date, 1),
+            Self::YearOn => months_on(date, year),
+        }
+    }
+
+    /// The freedesktop name of its icon, which points the way the calendar's columns run.
+    fn icon(self, rtl: bool) -> &'static str {
+        match (self, rtl) {
+            (Self::YearBack, false) | (Self::YearOn, true) => "arrow-left-double",
+            (Self::MonthBack, false) | (Self::MonthOn, true) => "arrow-left",
+            (Self::MonthOn, false) | (Self::MonthBack, true) => "arrow-right",
+            (Self::YearOn, false) | (Self::YearBack, true) => "arrow-right-double",
+        }
+    }
+
+    fn is_year(self) -> bool {
+        matches!(self, Self::YearBack | Self::YearOn)
+    }
+}
+
+/// The picker as its popup draws it.
+struct Parts<'a, 'b> {
+    picker: &'a DatePickerButton<'b>,
+    id: egui::Id,
+    themed: Option<(&'a ThemeAtlas, &'a ResolvedTheme)>,
+    look: Look,
+    today: Option<Date>,
+}
+
+impl DatePickerButton<'_> {
+    /// The open calendar under `opener`, showing `shown`: the date taken in this pass.
+    /// `state.shown` is `None` after it where the calendar closed.
+    fn popup(
+        &self,
+        ui: &egui::Ui,
+        opener: &egui::Response,
+        id: egui::Id,
+        (shown, fresh): (Date, bool),
+        state: &mut State,
+    ) -> Option<Date> {
+        let ctx = ui.ctx();
+        // what stands on the calendar takes a press outside it and Escape alone
+        let covered = state.covered(ctx);
+        let atlas = ThemeAtlas::from_ctx(ctx);
+        let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ctx));
+        let today = self.today.or_else(today);
+        let calendar = id.with("calendar");
+        let popup = menu_popup(ui, opener, calendar)
+            .kind(egui::PopupKind::Popup)
+            .open(true)
+            .close_behavior(egui::PopupCloseBehavior::IgnoreClicks);
+        let inner = popup.show(|ui| {
+            register_popup(ui, Role::Menu);
+            let parts = Parts {
+                picker: self,
+                id,
+                themed: atlas.as_ref().zip(r),
+                look: Look::of(ui, atlas.as_ref(), r, &mut Vec::new()),
+                today,
+            };
+            parts.show(ui, shown, fresh, state)
+        });
+        let inner = inner?;
+        let elsewhere = inner.response.clicked_elsewhere();
+        let escaped = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        let left = !fresh && !covered && (elsewhere || escaped);
+        if inner.inner.is_some() || left {
+            state.shown = None;
+            // a press elsewhere takes the focus where it goes
+            if !elsewhere {
+                opener.request_focus();
+            }
+        }
+        keep(ctx, calendar, state.shown.is_some());
+        inner.inner
+    }
+}
+
+/// A popup in a menu's panel under `opener`.
+fn menu_popup<'a>(ui: &egui::Ui, opener: &egui::Response, id: egui::Id) -> egui::Popup<'a> {
+    let popup = egui::Popup::from_response(opener).id(id).gap(0.0);
+    match role_modifier(ui, Role::Menu, RoleVariant::Normal) {
+        Some(style) => popup.style(style),
+        None => popup,
+    }
+}
+
+/// `response` named `name`, which a tooltip shows.
+fn named(response: egui::Response, name: &str) -> egui::Response {
+    response.accessible_name(name).on_native_hover_text(name)
+}
+
+impl Parts<'_, '_> {
+    /// The calendar: the date taken.
+    fn show(&self, ui: &mut egui::Ui, shown: Date, fresh: bool, state: &mut State) -> Option<Date> {
+        ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+        let picker = self.picker;
+        let cell = self.look.cell(ui, &picker.days);
+        let before = state.widths;
+        let width = (COLUMNS as f32 * cell.x)
+            .max(before.navigation)
+            .max(before.jump + before.field + before.weeks);
+        let grid = self.id.with("days");
+
+        let mut date = self.navigation(ui, width, shown, state).unwrap_or(shown);
+        let moved = date != shown;
+        let month = Month {
+            shown: date,
+            today: self.today,
+            first: picker.first,
+            names: &picker.days,
+            free: &picker.free,
+            choosable: &*picker.choosable,
+            words: &*picker.format,
+        };
+        let mut taken = None;
+        match grid::show(ui, grid, &self.look, &month, width) {
+            Some(Act::Move(to)) => date = to,
+            Some(Act::Accept(day)) => taken = Some(day),
+            None => {}
+        }
+        let (to, entered) = self.bottom(ui, width, date, state);
+        taken = taken.or(entered);
+        let jumped = to.is_some();
+        date = to.unwrap_or(date);
+        if date != shown {
+            state.typed = None;
+        }
+        state.shown = Some(date);
+
+        // the days have the keyboard as long as nothing on the calendar has taken it, and again
+        // after each step (`kdatepicker.cpp`, `KDatePicker::setDate`'s callers)
+        let covered = state.covered(ui.ctx());
+        let alone = ui.memory(|m| m.focused()).is_none();
+        if fresh || !covered && (moved || jumped || alone) {
+            ui.memory_mut(|m| m.request_focus(grid));
+        }
+        if state.widths != before {
+            ui.ctx()
+                .request_discard("the date picker's rows took another width");
+        }
+        taken
+    }
+
+    /// A row of the calendar `width` wide, its contents from the leading side.
+    fn row<R>(&self, ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+        let layout = if self.look.rtl() {
+            egui::Layout::right_to_left(egui::Align::Center)
+        } else {
+            egui::Layout::left_to_right(egui::Align::Center)
+        };
+        let height = ui.spacing().interact_size.y;
+        ui.allocate_ui_with_layout(egui::vec2(width, height), layout, add)
+            .inner
+    }
+
+    /// The icon `name` of the atlas's set, at the size of a button's, loaded white for the
+    /// button to tint ([`Button::image_tint_follows_icon_color`]): a freedesktop icon whose own
+    /// stylesheet sets its colour (Breeze's `current-color-scheme`) takes no tint as it is
+    /// loaded, so its `currentColor`, black and implicit fills are made white too
+    /// (`native_theme::icons::colorize_monochrome_svg`).
+    fn icon(&self, ui: &egui::Ui, name: &'static str) -> Option<egui::Image<'static>> {
+        use native_theme_egui::icons::{custom_icon_to_image_source, to_image_source};
+        use native_theme_egui::native_theme::Color;
+        use native_theme_egui::native_theme::icons::{IconData, colorize_monochrome_svg};
+        let (atlas, r) = self.themed?;
+        let icon = r.button.icon(WidgetState::NONE);
+        let size = dialog::stated_size(&icon).unwrap_or(ui.spacing().icon_width);
+        let ctx = ui.ctx();
+        let mut key = IconKey::name(name, atlas.icon_set())
+            .size(size)
+            .tint(egui::Color32::WHITE);
+        if let Some(theme) = atlas.icon_theme(ctx.theme()) {
+            key = key.icon_theme(theme);
+        }
+        let source = match custom_icon_to_image_source(ctx, &dialog::Named(name), &key)? {
+            egui::ImageSource::Bytes { uri, bytes } if uri.ends_with(".svg") => {
+                let [red, green, blue, alpha] = egui::Color32::WHITE.to_srgba_unmultiplied();
+                let white = Color::from_srgb8(red, green, blue, alpha);
+                let svg = colorize_monochrome_svg(&bytes, white);
+                to_image_source(ctx, &key, &IconData::Svg(svg.into()))?
+            }
+            source => source,
+        };
+        let image = egui::Image::new(source).alt_text(name);
+        Some(image.fit_to_exact_size(egui::Vec2::splat(size)))
+    }
+
+    /// The button that makes `step`, an auto-raised tool button as `KDatePicker`'s (kde-more.md
+    /// K272): its icon in `toolbar.button_icon`'s colour of its state, else the colour it
+    /// letters a label in, lightened under the pointer and pressed where the theme draws it so
+    /// (`IconRenderingMode::Lightened`); none for a year where the icon set has no icon for it.
+    fn step(&self, ui: &mut egui::Ui, step: Step, name: &str) -> Option<egui::Response> {
+        let rtl = self.look.rtl();
+        if let Some(icon) = self.icon(ui, step.icon(rtl)) {
+            let button = Button::new(icon)
+                .kind(ButtonKind::Tool)
+                .image_tint_follows_icon_color(true);
+            return Some(named(ui.add(button), name));
+        }
+        if step.is_year() {
+            return None;
+        }
+        let side = ui.spacing().interact_size.y;
+        let button = Button::new("")
+            .kind(ButtonKind::Tool)
+            .min_size(egui::Vec2::splat(side));
+        let response = ui.add(button);
+        let width = ui.spacing().icon_width;
+        let place = egui::Rect::from_center_size(response.rect.center(), egui::Vec2::splat(width));
+        let quarter = std::f32::consts::FRAC_PI_2;
+        let turn = if (step == Step::MonthBack) == rtl {
+            -quarter
+        } else {
+            quarter
+        };
+        let stroke = ui.visuals().widgets.inactive.fg_stroke;
+        let shape = match self.themed {
+            Some((_, r)) => Arrow::of(r, &r.combo_box.chevron(WidgetState::NONE)).shape(
+                ui.ctx(),
+                place,
+                turn,
+                stroke,
+            ),
+            None => crate::marks::chevron(place, turn, stroke),
+        };
+        ui.painter().add(shape);
+        Some(named(response, name))
+    }
+
+    /// The row above the days: the date a button of it, the month's menu or the year's field
+    /// goes to from `date`.
+    fn navigation(
+        &self,
+        ui: &mut egui::Ui,
+        width: f32,
+        date: Date,
+        state: &mut State,
+    ) -> Option<Date> {
+        let labels = &self.picker.labels;
+        let taken = state.widths.navigation;
+        let mut to = None;
+        let mut sum = GROUP_GAP + GROUP_GAP;
+        self.row(ui, width, |ui| {
+            ui.add_space((0.5 * (width - taken)).max(0.0));
+            // each button measured by the box it takes, its margin round its frame
+            let mut step = |ui: &mut egui::Ui, step: Step, name: &str| {
+                let laid = ui.scope(|ui| self.step(ui, step, name));
+                if let Some(button) = laid.inner {
+                    if button.clicked() {
+                        to = step.from(date);
+                    }
+                    sum += laid.response.rect.width();
+                }
+            };
+            step(ui, Step::YearBack, &labels.previous_year);
+            step(ui, Step::MonthBack, &labels.previous_month);
+            ui.add_space(GROUP_GAP);
+            let months = ui.scope(|ui| self.months(ui, date, state));
+            let (chosen, drop) = months.inner;
+            let years = ui.scope(|ui| self.years(ui, date, drop, state));
+            ui.add_space(GROUP_GAP);
+            step(ui, Step::MonthOn, &labels.next_month);
+            step(ui, Step::YearOn, &labels.next_year);
+            sum += months.response.rect.width() + years.response.rect.width();
+            to = to.or(chosen).or(years.inner);
+        });
+        state.widths.navigation = sum;
+        to
+    }
+
+    /// The month's or the year's button, `calendar.title` in its text.
+    fn title(&self, ui: &egui::Ui) -> Letters {
+        let title = self.themed.map(|(_, r)| r.calendar.title.clone());
+        let own = ui.visuals().text_color();
+        Letters::of(ui, self.themed.map(|(atlas, _)| atlas), title.as_ref(), own)
+    }
+
+    /// The month of `date` and, where it is open, the menu of the months over it: the date with
+    /// the month chosen, and the height of the button's frame.
+    fn months(&self, ui: &mut egui::Ui, date: Date, state: &mut State) -> (Option<Date>, f32) {
+        let picker = self.picker;
+        let title = self.title(ui);
+        let current = usize::try_from(date.month().saturating_sub(1)).ok();
+        let name = current.and_then(|at| picker.months.get(at));
+        let name = name.map_or("", String::as_str);
+        let widest = picker
+            .months
+            .iter()
+            .map(|name| title.size(ui, name).x)
+            .fold(0.0, f32::max);
+        let padding = scope::open(ui, Role::Toolbar, true, |ui| ui.spacing().button_padding.x);
+        let button = Button::new(title.rich(name))
+            .kind(ButtonKind::Tool)
+            .min_size(egui::vec2(padding + widest + padding, 0.0));
+        let button = text::settled(ui, title.style.as_ref(), |ui| ui.add(button));
+        button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), name));
+        let button = button.on_native_hover_text(&picker.labels.month);
+        let height = button.rect.height();
+        let fresh = button.clicked() && !state.month_open;
+        if button.clicked() {
+            state.month_open = fresh;
+        }
+        if !state.month_open {
+            return (None, height);
+        }
+        // the current month over the button (`QMenu::exec` at the active action)
+        let (x, align) = if self.look.rtl() {
+            (button.rect.right(), egui::RectAlign::BOTTOM_END)
+        } else {
+            (button.rect.left(), egui::RectAlign::BOTTOM_START)
+        };
+        let at = egui::pos2(x, button.rect.top() - state.month_drop);
+        let mut open = true;
+        let mut chosen = None;
+        let menu = self.id.with("months");
+        let inner = menu_popup(ui, &button, menu)
+            .kind(egui::PopupKind::Menu)
+            .layout(egui::Layout::top_down_justified(egui::Align::Min))
+            .at_position(at)
+            .align(align)
+            .open_bool(&mut open)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
+            .show(|ui| {
+                register_popup(ui, Role::Menu);
+                let mut drop = None;
+                for (at, name) in picker.months.iter().enumerate() {
+                    let row = ui.add(menu::Item::new(name.as_str()));
+                    if Some(at) == current {
+                        drop = Some(row.rect.top());
+                        if fresh {
+                            row.request_focus();
+                        }
+                    }
+                    if row.clicked() {
+                        chosen = Some(at);
+                    }
+                }
+                drop
+            });
+        if let Some(inner) = inner
+            && let Some(top) = inner.inner
+        {
+            state.month_drop = top - inner.response.rect.top();
+        }
+        state.month_open = open && chosen.is_none();
+        keep(ui.ctx(), menu, state.month_open);
+        let to = chosen.zip(current).and_then(|(to, from)| {
+            let months = i64::try_from(to)
+                .ok()?
+                .checked_sub(i64::try_from(from).ok()?)?;
+            months_on(date, months)
+        });
+        (to, height)
+    }
+
+    /// The year of `date` and, where it is open, the field that takes another: the date in that
+    /// year. The field stands under the button in a menu's panel, or in the theme's raised box as
+    /// far under the button's top as the month's button, `drop`, is high (K241).
+    fn years(&self, ui: &mut egui::Ui, date: Date, drop: f32, state: &mut State) -> Option<Date> {
+        let title = self.title(ui);
+        let year = date.year().to_string();
+        let button = Button::new(title.rich(year.as_str()))
+            .kind(ButtonKind::Tool)
+            .selected(state.year.is_some());
+        let button = text::settled(ui, title.style.as_ref(), |ui| ui.add(button))
+            .on_native_hover_text(&self.picker.labels.year);
+        let width = button.rect.width();
+        let fresh = button.clicked() && state.year.is_none();
+        if button.clicked() {
+            state.year = fresh.then(|| year.clone());
+        }
+        let mut text = state.year.take()?;
+        let id = self.id.with("year");
+        let mut open = true;
+        let mut to = None;
+        let popup = self.id.with("years");
+        let raised = self.themed.and_then(|(_, r)| YearBox::of(r));
+        let panel = if raised.is_some() {
+            let (x, align) = if self.look.rtl() {
+                (button.rect.right(), egui::RectAlign::BOTTOM_END)
+            } else {
+                (button.rect.left(), egui::RectAlign::BOTTOM_START)
+            };
+            egui::Popup::from_response(&button)
+                .id(popup)
+                .frame(egui::Frame::NONE)
+                .at_position(egui::pos2(x, button.rect.top() + drop))
+                .align(align)
+                .gap(0.0)
+        } else {
+            menu_popup(ui, &button, popup)
+        };
+        panel
+            .kind(egui::PopupKind::Popup)
+            .open_bool(&mut open)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+                register_popup(ui, Role::Menu);
+                let response = match &raised {
+                    Some(raised) => raised.show(ui, id, &mut text),
+                    None => field::single_line(ui, id, &mut text, width).0,
+                };
+                let response = response.accessible_name(&self.picker.labels.year);
+                if fresh {
+                    field::select_all(ui.ctx(), id, &text);
+                }
+                if field::entered(ui, &response) {
+                    let year = text.trim().parse().ok();
+                    to = year.and_then(|year| in_year(date, year));
+                    if to.is_none() {
+                        field::select_all(ui.ctx(), id, &text);
+                    }
+                }
+            });
+        if open && to.is_none() {
+            state.year = Some(text);
+        }
+        keep(ui.ctx(), popup, state.year.is_some());
+        to
+    }
+
+    /// The row under the days: the date its button, its typed text or its weeks go to from
+    /// `date`, and the date taken.
+    fn bottom(
+        &self,
+        ui: &mut egui::Ui,
+        width: f32,
+        date: Date,
+        state: &mut State,
+    ) -> (Option<Date>, Option<Date>) {
+        let picker = self.picker;
+        let before = state.widths;
+        let (mut to, mut taken) = (None, None);
+        state.widths.jump = 0.0;
+        self.row(ui, width, |ui| {
+            // the button and the drop-down measured by the boxes they take, each frame's margin
+            // round it
+            if let Some(icon) = self.icon(ui, "go-jump-today") {
+                let laid = ui.scope(|ui| named(ui.add(Button::new(icon)), &picker.labels.today));
+                state.widths.jump = laid.response.rect.width();
+                if laid.inner.clicked() {
+                    to = self.today;
+                }
+            }
+            let mut text = match &state.typed {
+                Some(typed) => typed.clone(),
+                None => (picker.format)(date),
+            };
+            let id = self.id.with("date");
+            let room = (width - state.widths.jump - before.weeks).max(0.0);
+            let (response, fits) = field::single_line(ui, id, &mut text, room);
+            let response = response.accessible_name(&picker.labels.date);
+            // a text being typed makes the calendar no wider
+            if state.typed.is_none() {
+                state.widths.field = fits;
+            }
+            if response.changed() {
+                state.typed = Some(text.clone());
+            }
+            if field::entered(ui, &response) {
+                taken = (picker.parse)(&text).filter(|date| (picker.choosable)(*date));
+                if taken.is_none() {
+                    ui.memory_mut(|m| m.request_focus(id));
+                }
+            }
+            if state.typed.is_some() && !ui.memory(|m| m.has_focus(id)) {
+                // a text left half typed is dropped, the date shown again
+                state.typed = None;
+                ui.ctx().request_repaint();
+            }
+            let laid = ui.scope(|ui| self.weeks(ui, date));
+            let (week, response) = laid.inner;
+            to = to.or(week);
+            state.widths.weeks = laid.response.rect.width();
+            state.weeks = Some(response.id);
+        });
+        (to, taken)
+    }
+
+    /// The drop-down of the weeks of `date`'s year: the day of the chosen week on `date`'s
+    /// weekday.
+    fn weeks(&self, ui: &mut egui::Ui, date: Date) -> (Option<Date>, egui::Response) {
+        let picker = self.picker;
+        let label = |day: Date| {
+            let week = day.iso_week_date();
+            let mut label = (picker.week_label)(week.week());
+            if week.year() != date.year() {
+                label.push('*');
+            }
+            label
+        };
+        let weeks = weeks_of(date);
+        let shown = weeks.iter().position(|day| same_week(*day, date));
+        let mut chosen = shown.unwrap_or(weeks.len());
+        let response = ComboBox::from_id_salt(self.id.with("weeks")).show_index(
+            ui,
+            &mut chosen,
+            weeks.len(),
+            |row| weeks.get(row).map(|day| label(*day)).unwrap_or_default(),
+        );
+        let day = weeks.get(chosen).filter(|_| response.changed());
+        let to = day.and_then(|day| {
+            let days = i64::from(date.weekday().to_monday_zero_offset())
+                .checked_sub(i64::from(day.weekday().to_monday_zero_offset()))?;
+            days_on(*day, days)
+        });
+        let name = format!("{}: {}", picker.labels.week, label(date));
+        (to, response.accessible_name(name))
+    }
+}
+
+/// Whether `a` and `b` are in one ISO 8601 week.
+fn same_week(a: Date, b: Date) -> bool {
+    let (a, b) = (a.iso_week_date(), b.iso_week_date());
+    a.year() == b.year() && a.week() == b.week()
+}
+
+/// A day of each week of `date`'s year: every seventh from 1 January, and the year's last where
+/// its week is not yet among them (`kdatepicker.cpp`, `KDatePickerPrivate::fillWeeksCombo`).
+fn weeks_of(date: Date) -> Vec<Date> {
+    let last = date.last_of_year();
+    let first = date.first_of_year();
+    let mut out: Vec<Date> = std::iter::successors(Some(first), |day| {
+        days_on(*day, WEEK).filter(|d| *d <= last)
+    })
+    .collect();
+    if out.last().is_some_and(|day| !same_week(*day, last)) {
+        out.push(last);
+    }
+    out
+}
+
+/// The fills the calendar reads of the theme `r` that egui cannot paint, each a
+/// [`Note::Unmapped`] at its home.
+pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
+    grid::noted(r, unmapped);
+    year_box::noted(r, unmapped);
+}

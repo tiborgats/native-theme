@@ -7,6 +7,7 @@ use native_theme::icons::IconSet;
 use native_theme_egui::icon_size;
 use native_theme_egui::icons::IconContext;
 use native_theme_egui::{Role, RoleVariant};
+use native_theme_egui_widgets::button::{Button as ThemedButton, ButtonKind};
 use native_theme_egui_widgets::segmented_control::SegmentedControl;
 use native_theme_egui_widgets::switch::Switch;
 
@@ -84,13 +85,20 @@ pub(crate) fn show(
             "button (shortcut text)",
             |ui| ui.add(Button::new("Save").shortcut_text(shortcut).min_size(min)),
         );
-        demo::scoped(
+        // The companion crate's button of the primary kind.
+        demo::widget(
             reg,
             ui,
             Role::Button,
             normal,
             "button (suggested action)",
-            |ui| ui.add(Button::new("Suggested").selected(true).min_size(min)),
+            |ui| {
+                ui.add(
+                    ThemedButton::new("Suggested")
+                        .kind(ButtonKind::Primary)
+                        .min_size(min),
+                )
+            },
         );
         demo::scoped(
             reg,
@@ -100,6 +108,30 @@ pub(crate) fn show(
             "button (disabled)",
             |ui| ui.add_enabled(false, Button::new("Button").min_size(min)),
         );
+        // The companion crate's, its icon's greys where the theme draws a disabled one so.
+        let image = size.and_then(|size| {
+            demo::role_image(ui, IconRole::ActionSave, *set, icon_theme.as_deref(), size)
+        });
+        if let (Some(image), Some(size)) = (image, size) {
+            let grey =
+                demo::gray_image(ui, IconRole::ActionSave, *set, icon_theme.as_deref(), size);
+            demo::widget(
+                reg,
+                ui,
+                Role::Button,
+                RoleVariant::Disabled,
+                "button (disabled, icon and text)",
+                |ui| {
+                    let mut button = ThemedButton::new((image, "Save"))
+                        .enabled(false)
+                        .min_size(min);
+                    if let Some(grey) = grey {
+                        button = button.image_disabled(grey);
+                    }
+                    ui.add(button)
+                },
+            );
+        }
     });
     ui.horizontal_wrapped(|ui| {
         // egui's own kinds, at egui's own size: `Ui::button`, `Ui::small_button` and
@@ -128,7 +160,38 @@ pub(crate) fn show(
             "ui.toggle_value",
             "egui's own width, its label's and padding; button.body(NONE).min_size[0] is not applied",
         );
+        // The companion crate's, of two lines, whose box the theme can ask to be even
+        // (`button.even_label_box`).
+        demo::widget(reg, ui, Role::Button, normal, "button (two lines)", |ui| {
+            ui.add(ThemedButton::new("Two\nlines").min_size(min))
+        });
     });
+
+    // The companion crate's tool buttons in two groups, the line between them the theme's.
+    caption(reg, ui, "Tool bar (Role::Toolbar)");
+    demo::scoped_container(
+        reg,
+        ui,
+        Role::Toolbar,
+        normal,
+        "tool bar",
+        |ui, bar, reg| {
+            ui.horizontal(|ui| {
+                let tool = |ui: &mut egui::Ui, reg: &mut Registry, label| {
+                    bar.add(reg, ui, "tool button", |ui| {
+                        ui.add(ThemedButton::new(label).kind(ButtonKind::Tool))
+                    })
+                };
+                tool(ui, reg, "Cut");
+                let last = tool(ui, reg, "Copy");
+                bar.add(reg, ui, "tool bar separator", |ui| {
+                    demo::tool_separator(ui, last.rect.y_range())
+                });
+                tool(ui, reg, "Find");
+            })
+            .response
+        },
+    );
 
     caption(reg, ui, "Selectable (the base style)");
     ui.horizontal_wrapped(|ui| {

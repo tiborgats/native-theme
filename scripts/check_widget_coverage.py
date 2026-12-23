@@ -1191,6 +1191,14 @@ def egui_extras_widgets(src):
     return sorted((found & public) | free)
 
 
+# native-theme-egui-widgets' table, named by its path: `Table::show` hands its
+# closure the `TableBuilder` it made in the theme's scope (`src/table.rs`), and
+# the closure reaches `header` or `body` on it.
+WIDGETS_TABLE = (
+    r"\bnative_theme_egui_widgets::table::Table\b[\s\S]*?\bTable::new\s*\([^;]*?"
+    r"\.show\s*\(\s*(?:move\s*)?\|\s*(\w+)\b[\s\S]*?\b\1\b[^;]*?\.(?:header|body)\s*\("
+)
+
 # egui widgets the showcase builds without naming their type: each pattern is
 # the call that returns one, as `GPUI_VIA`'s are.
 EGUI_VIA = {
@@ -1210,8 +1218,21 @@ EGUI_VIA = {
     # egui_extras: `TableBuilder::header` returns a `Table` and
     # `TableBuilder::body` builds one (table.rs:452, :527, :554), so a table
     # is shown where a `TableBuilder` chain reaches either call.
-    "Table": r"\bTableBuilder::new\s*\([^;]*?\.(?:header|body)\s*\(",
+    "Table": r"\bTableBuilder::new\s*\([^;]*?\.(?:header|body)\s*\(|" + WIDGETS_TABLE,
+    "TableBuilder": WIDGETS_TABLE,
 }
+
+# egui_extras' `Table` has no public constructor, so a `Table::new` is another
+# crate's: only its pattern counts.
+EGUI_ONLY_VIA = {"Table"}
+
+
+def shows_egui(haystack, name, roots):
+    """Whether the egui showcase constructs `name`: `shows_gpui`'s rule with
+    `EGUI_VIA`, and for a name of `EGUI_ONLY_VIA` its pattern alone."""
+    if name in EGUI_ONLY_VIA:
+        return bool(re.search(EGUI_VIA[name], haystack))
+    return shows_gpui(haystack, name, roots, EGUI_VIA)
 
 
 def shows_ui_method(haystack, name):
@@ -1581,6 +1602,26 @@ def self_test():
         ):
             expect(f"gpui: `{text}` shows {name}", shows_gpui(text, name), want)
 
+        # the widget crate's table counts by its path, once its builder is used
+        path = "use native_theme_egui_widgets::table::Table;\n"
+        built = "Table::new(ui).show(|b, look| { let w = 1.0; b.column(w).body(|_| {}); });"
+        empty = "Table::new(ui).show(|b, look| {});"
+        for text, name, want in (
+            (path + built, "Table", True),
+            (path + built, "TableBuilder", True),
+            (built, "Table", False),
+            (built, "TableBuilder", False),
+            (path + empty, "Table", False),
+            (path + empty, "TableBuilder", False),
+            ("TableBuilder::new(ui).column(w).body(|_| {});", "Table", True),
+            ("TableBuilder::new(ui).column(w);", "Table", False),
+        ):
+            expect(
+                f"egui: `{text}` shows {name}",
+                shows_egui(text, name, {"egui", "egui_extras"}),
+                want,
+            )
+
     for line in failures:
         print("  FAIL " + line)
     if failures:
@@ -1649,7 +1690,7 @@ def main():
     egui_roots = toolkit_roots(egui_show, ("egui", "egui_extras"))
 
     def shows_in_egui(haystack, name):
-        return shows_gpui(haystack, name, egui_roots, EGUI_VIA)
+        return shows_egui(haystack, name, egui_roots)
 
     gpui_roots = toolkit_roots(gpui_show)
 

@@ -6,6 +6,7 @@
 //! parts too, for `--dump-layout` and Widget Info.
 
 use egui::Button;
+use egui::IntoAtoms as _;
 use egui::class::Classes;
 use egui::widget_style::{ButtonStyle, CheckboxStyle, StyleArgs, TextEditStyle, WidgetState};
 use native_theme::WidgetState as NtState;
@@ -13,22 +14,26 @@ use native_theme::icons::IconRole;
 use native_theme::icons::IconSet;
 use native_theme::{ListKind, ListQuery, ListVariant, PartStated, ResolvedTheme};
 use native_theme_egui::convert::{to_corner_radius, to_margin};
-use native_theme_egui::{Role, RoleVariant, Surface, TextRole};
-use native_theme_egui_widgets::combo_box::ComboBox;
+use native_theme_egui::{NativeThemeUiExt as _, Role, RoleVariant, Surface, TextRole};
+use native_theme_egui_widgets::button::{Button as ThemedButton, ButtonKind, in_tool_margin};
+use native_theme_egui_widgets::check_box::CheckBox;
+use native_theme_egui_widgets::combo_box::{self, ComboBox};
 use native_theme_egui_widgets::expander::Expander;
-use native_theme_egui_widgets::fade::fade_as_one;
 use native_theme_egui_widgets::links;
 use native_theme_egui_widgets::parts::Parts;
 use native_theme_egui_widgets::progress_bar::ProgressBar;
 use native_theme_egui_widgets::radio_button::RadioButton;
 use native_theme_egui_widgets::segmented_control::SegmentedControl;
 use native_theme_egui_widgets::slider::Slider;
+use native_theme_egui_widgets::spin_box::SpinBox;
 use native_theme_egui_widgets::spinner::Spinner;
 use native_theme_egui_widgets::switch::Switch;
+use native_theme_egui_widgets::table::Table;
+use native_theme_egui_widgets::table::egui_extras::Column;
 
-use super::data::TableHeader;
 use super::{
-    DemoState, Framed, button_min_size, caption, field_frame, input_min_size, text_area_frame,
+    DemoState, Field, Framed, button_min_size, caption, field_frame, input_min_size,
+    paint_field_edges, text_area_frame,
 };
 use crate::app::OldAtlas;
 use crate::demo::{self, Registry};
@@ -68,8 +73,9 @@ pub(crate) const LIST_VISIBLE: usize = 3;
 pub(crate) const AREA_TEXT: &str = "Line one\nLine two\nLine three";
 const AREA_ROWS: usize = 3;
 
-/// The number input's value and step: data of the page.
+/// The number input's value, range and step: data of the page.
 pub(crate) const NUMBER: f64 = 42.0;
+const NUMBER_RANGE: std::ops::RangeInclusive<f64> = 0.0..=100.0;
 const NUMBER_STEP: f64 = 1.0;
 
 /// The table's header and rows, and the row shown selected (the second): data of the page.
@@ -294,7 +300,7 @@ fn group(
         // The companion crate's slider (docs/archive/todo_egui-widgets-spec.md §4.2).
         6 => slider(reg, state, ui),
         7 => switches(reg, atlas, ui),
-        8 => number_input(reg, state, atlas, ui),
+        8 => number_input(reg, state, ui),
         9 => spinner(reg, ui),
         10 => segmented(reg, state, ui),
         11 => card(reg, atlas, ui),
@@ -305,7 +311,7 @@ fn group(
         16 => icons_group(reg, state, atlas, ui, chosen),
         17 => tabs(reg, state, atlas, ui),
         18 => expander(reg, ui),
-        _ => table_group(reg, atlas, ui),
+        _ => table_group(reg, ui),
     }
 }
 
@@ -519,67 +525,40 @@ fn place_parts(
 }
 
 /// A text-only button in the button role's `variant`, the element `id`, its label placed as
-/// `<id>.label`: `make` builds it from its label `text`, one line box tall (`demo::lined`), at
-/// least `min` large.
+/// `<id>.label`: `add` adds it with its label `text`, one line box tall (`demo::lined`).
 fn text_button(
     reg: &mut Registry,
     ui: &mut egui::Ui,
     (id, kind, variant): (&str, &'static str, RoleVariant),
-    (text, min): (&str, egui::Vec2),
-    make: impl FnOnce(&egui::Ui, egui::RichText) -> Button<'static>,
-    enabled: bool,
+    text: &str,
+    add: impl FnOnce(&mut egui::Ui, egui::RichText) -> egui::Response,
 ) -> egui::Response {
-    wrap_before(ui, id);
     let mut label = None;
+    // `demo::scoped` wraps the row before the button where it does not fit
     let response = demo::scoped(reg, ui, Role::Button, variant, kind, |ui| {
         // The label on one line, as the other two showcases set it: in a wrapping row egui
         // would wrap it to the room left (`TextWrapMode::Wrap`), where the row wraps before the
-        // button instead (`wrap_before`).
+        // button instead (`demo::wrap_before`).
         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
         let text = demo::lined(ui, text, egui::TextStyle::Button);
-        let button = make(ui, text.clone()).min_size(min);
-        let r = ui.add_enabled(enabled, button);
+        let r = add(ui, text.clone());
         label = Some(button_label(ui, &r, text));
         r
     });
     reg.tag(id, &response);
-    remember_width(ui, id, response.rect);
     if let Some(label) = label {
         reg.place(ui, &format!("{id}.label"), label);
     }
     response
 }
 
-/// In a wrapping row (`Ui::horizontal_wrapped`), starts a new line before the item `key` where
-/// the width it took in the last pass no longer fits beside what the line holds. An item added
-/// through a scope — every role scope, `Ui::scope` — is allocated after it is laid out and
-/// never wraps by itself (`egui/src/ui.rs:2203-2215`, `scope_dyn`: the child takes the room
-/// before the wrap, and the row only advances past it); a first pass, with no width yet, lays
-/// the line out as it comes.
-fn wrap_before(ui: &mut egui::Ui, key: &str) {
-    let id = egui::Id::unique(("basic wrap", key));
-    let Some(width) = ui.ctx().data(|d| d.get_temp::<f32>(id)) else {
-        return;
-    };
-    let line_start = ui.max_rect().left();
-    let at = ui.cursor().left();
-    if at > line_start + 0.5 && at + width > ui.max_rect().right() + 1e-3 {
-        // A new line `item_spacing.y` under this one and as tall, inside the row's room: `end_row`
-        // opens it with no height below the room so far (`egui/src/layout.rs:769-778`), and a
-        // scope takes the room between the line's top and the room's bottom
-        // (`available_from_cursor_max_rect`, `:446-450`), which would lift its item.
-        let height = ui.cursor().height();
-        ui.end_row();
-        ui.set_row_height(height);
-        let bottom = ui.cursor().bottom();
-        ui.expand_to_include_y(bottom);
-    }
-}
-
-/// The width of the item `key`, laid out at `rect`, for [`wrap_before`] in the next pass.
-fn remember_width(ui: &egui::Ui, key: &str, rect: egui::Rect) {
-    let id = egui::Id::unique(("basic wrap", key));
-    ui.ctx().data_mut(|d| d.insert_temp(id, rect.width()));
+/// [`demo::in_row`] for the item `key` of this page added through a scope of its own.
+fn in_row<R>(
+    ui: &mut egui::Ui,
+    key: &str,
+    add: impl FnOnce(&mut egui::Ui) -> egui::InnerResponse<R>,
+) -> egui::InnerResponse<R> {
+    demo::in_row(ui, egui::Id::unique(("basic wrap", key)), add)
 }
 
 /// Buttons (the toggle buttons and a dialog's default button their third row), check boxes,
@@ -595,45 +574,26 @@ fn buttons(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
     // application's, per call (connector spec §5.3, `Button::min_size`); egui's own, none, where
     // the theme states none.
     let min = button_min_size(r);
-    let plain = |_: &egui::Ui, text: egui::RichText| Button::new(text);
-    // The primary button: egui's selected button, outlined per call (`Button::stroke`, which
-    // overrides egui's on-hover effects) in the state of its previous response, kept in the
-    // page's memory as the dialog's default button's below, in the pen [`primary_pen`] reads
-    // over the fill egui paints it in, focused `FOCUS_VISIBLE`'s; where the theme states no pen
-    // for the state, the button scope's own.
-    let primary_key = egui::Id::unique(("basic state", "basic.buttons.primary"));
-    let primary_was = demo::previous_state(ui, primary_key);
-    let primary_at = |(hovered, pressed, focused): (bool, bool, bool)| {
-        let state = if focused {
-            NtState::FOCUS_VISIBLE
-        } else if pressed {
-            NtState::PRESSED
-        } else if hovered {
-            NtState::HOVER
-        } else {
-            NtState::NONE
-        };
-        move |ui: &egui::Ui, text: egui::RichText| {
-            // egui's selected button is filled in the scope's selection fill in every state
-            // (`egui-0.37.0/src/theme/default_style.rs`, `CLASS_SELECTED`).
-            let fill = ui.visuals().selection.bg_fill;
-            let pen = r.and_then(|r| primary_pen(r, state, fill));
-            let button = Button::new(text).selected(true);
-            match pen {
-                Some(pen) => button.stroke(pen),
-                None => button,
-            }
-        }
+    // The plain buttons: the widgets crate's push button, as the toggle pair beside them, so
+    // the group is drawn alike (its outer shadow, which egui's own button cannot draw).
+    let plain =
+        |ui: &mut egui::Ui, text: egui::RichText| ui.add(ThemedButton::new(text).min_size(min));
+    // The primary button: the widgets crate's button of the primary kind, in the theme's
+    // `button.body(<state>; variant=Primary)`, `.label` and `.icon` of the state it is drawn in.
+    let primary = |ui: &mut egui::Ui, text: egui::RichText| {
+        ui.add(
+            ThemedButton::new(text)
+                .kind(ButtonKind::Primary)
+                .min_size(min),
+        )
     };
 
     heading(reg, ui, "basic.buttons.heading", "Buttons");
     ui.horizontal_wrapped(|ui| {
         let kind = ("basic.buttons.default", "button (enabled)", normal);
-        text_button(reg, ui, kind, ("Button", min), plain, true);
+        text_button(reg, ui, kind, "Button", plain);
         let kind = ("basic.buttons.primary", "button (suggested action)", normal);
-        let primary = primary_at(primary_was);
-        let response = text_button(reg, ui, kind, ("Primary", min), primary, true);
-        demo::remember_state(ui, primary_key, primary_was, &response);
+        text_button(reg, ui, kind, "Primary", primary);
     });
     ui.horizontal_wrapped(|ui| {
         let kind = (
@@ -641,9 +601,11 @@ fn buttons(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
             "button (disabled)",
             RoleVariant::Disabled,
         );
-        text_button(reg, ui, kind, ("Disabled", min), plain, false);
+        text_button(reg, ui, kind, "Disabled", |ui, text| {
+            ui.add(ThemedButton::new(text).enabled(false).min_size(min))
+        });
         let kind = ("basic.buttons.tooltip", "tooltip button", normal);
-        let owner = text_button(reg, ui, kind, ("Tooltip", min), plain, true);
+        let owner = text_button(reg, ui, kind, "Tooltip", plain);
         let bubble = demo::surfaced(
             reg,
             ui,
@@ -670,85 +632,40 @@ fn buttons(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
             reg.tag("basic.buttons.tooltip.bubble", &bubble);
         }
     });
-    // A toggle button: `Off` a button at rest, `On` the same button held on: egui's own selected
-    // button (`Button::selected`), with the checked colours [`toggle_on_in`] reads for the state
-    // of its previous response laid over it per call where the theme states them, and the
-    // checked outline [`toggle_on_pen`] reads likewise (0.8.0 spec §10, rule 0).
-    let checked = native_theme::ButtonQuery::new(NtState::CHECKED);
-    let on = toggle_on_at(r, checked);
-    let on_key = egui::Id::unique(("basic state", "basic.buttons.toggle_on"));
-    let on_was = demo::previous_state(ui, on_key);
-    let ToggleOn {
-        fill: on_fill,
-        text: on_text,
-    } = toggle_on_in(r, checked, on_was);
-    let on_pen = toggle_on_pen(r, checked, on_was);
+    // A toggle button: `Off` the widgets crate's button held off, `On` the same button held on,
+    // drawn in the theme's `button.body(<state>|CHECKED)` and `.label` of the state it is drawn
+    // in, and heard as a toggle (`Button::selected`).
+    let on = toggle_on_at(r, native_theme::ButtonQuery::new(NtState::CHECKED));
     // A dialog's default button, the one Enter activates: where the theme gives it a look of its
-    // own, per call, since `Button::fill` and `Button::stroke` override egui's on-hover effects,
-    // in the state of its previous response, kept in the page's memory (focus before hover, as
-    // egui's `Widgets::style` tests them); pressed, no fill and no label colour, so the button
-    // role's pressed pair shows. Where the theme gives it none, the primary button.
-    let state_key = egui::Id::unique(("basic state", "basic.buttons.dialog_default"));
-    let was = demo::previous_state(ui, state_key);
-    let (hovered, pressed, focused) = was;
-    // `None`, the primary button, also where the theme states the look in a form egui cannot
-    // draw (`native_theme_egui::Unmapped`).
-    let look = r.and_then(|r| native_theme_egui::default_button(r).ok().flatten());
+    // own (a rule stating `button.body(DEFAULT).fill`), the widgets crate's default button, the
+    // push button's parts asked with `DEFAULT` in the state it is drawn in; else, also where the
+    // theme states that look in a form egui cannot draw (`native_theme_egui::Unmapped`), the
+    // primary button, as the gpui showcase's (`demo::dialog_default_button`).
+    let own_look = r.is_some_and(|r| matches!(native_theme_egui::default_button(r), Ok(Some(_))));
+    let default_kind = if own_look {
+        ButtonKind::Default
+    } else {
+        ButtonKind::Primary
+    };
+    let default = |ui: &mut egui::Ui, text: egui::RichText| {
+        ui.add(ThemedButton::new(text).kind(default_kind).min_size(min))
+    };
     ui.horizontal_wrapped(|ui| {
-        let kind = ("basic.buttons.toggle_off", "toggle button (off)", normal);
-        text_button(reg, ui, kind, ("Off", min), plain, true);
-        let kind = ("basic.buttons.toggle_on", "toggle button (on)", normal);
-        let held = |ui: &egui::Ui, text: egui::RichText| {
-            let text = match on_text {
-                Some(color) => text.color(color),
-                None => text,
-            };
-            let button = Button::new(text).selected(true);
-            // The checked outline over the fill egui paints the button in: the checked fill
-            // where stated, else egui's selected button's.
-            let button = match &on_pen {
-                Some((part, pen)) => button.stroke(demo::pen_over(
-                    part,
-                    *pen,
-                    on_fill.unwrap_or(ui.visuals().selection.bg_fill),
-                )),
-                None => button,
-            };
-            match on_fill {
-                Some(fill) => button.fill(fill),
-                None => button,
+        let held = |on: bool| {
+            move |ui: &mut egui::Ui, text: egui::RichText| {
+                ui.add(ThemedButton::new(text).selected(on).min_size(min))
             }
         };
-        let response = text_button(reg, ui, kind, ("On", min), held, true);
-        demo::remember_state(ui, on_key, on_was, &response);
+        let kind = ("basic.buttons.toggle_off", "toggle button (off)", normal);
+        text_button(reg, ui, kind, "Off", held(false));
+        let kind = ("basic.buttons.toggle_on", "toggle button (on)", normal);
+        text_button(reg, ui, kind, "On", held(true));
         let kind = (
             "basic.buttons.dialog_default",
             "button (dialog default)",
             normal,
         );
-        let response = match look {
-            Some(d) => {
-                let own = move |_: &egui::Ui, text: egui::RichText| {
-                    if pressed {
-                        return Button::new(text).stroke(d.hover_stroke);
-                    }
-                    let stroke = if focused {
-                        d.focus_stroke
-                    } else if hovered {
-                        d.hover_stroke
-                    } else {
-                        d.stroke
-                    };
-                    Button::new(text.color(d.text)).fill(d.fill).stroke(stroke)
-                };
-                text_button(reg, ui, kind, ("OK", min), own, true)
-            }
-            None => {
-                let primary = primary_at(was);
-                text_button(reg, ui, kind, ("OK", min), primary, true)
-            }
-        };
-        demo::remember_state(ui, state_key, was, &response);
+        text_button(reg, ui, kind, "OK", default);
     });
     // Where the theme states no checked colour, what the toggle is drawn in instead.
     let unstated = [
@@ -760,9 +677,10 @@ fn buttons(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
     }
 }
 
-/// A toggle button while on, the Basic page's or the status bar's side-panel toggle: the colours
-/// a rule of the installed 0.8.0 theme states for the checked state, each `None` where none
-/// does, and so egui's own selected button's.
+/// A toggle button while on, the Basic page's, the edit switch or the status bar's side-panel
+/// toggle, at rest: the colours the installed 0.8.0 theme states for the checked state, each
+/// `None` where it states none, and so egui's own selected button's, which the widgets crate's
+/// button keeps there (`native_theme_egui_widgets::button::Button`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ToggleOn {
     pub(crate) fill: Option<egui::Color32>,
@@ -800,14 +718,14 @@ impl ToggleOn {
     }
 }
 
-/// A toggle button's colours while on, of the installed 0.8.0 theme `r`
-/// (docs/platform-facts.md §2.3), each asked with `on`, a query with the checked flag alone: the
-/// fill a rule states for `button.body(on)`, the text colour a rule states for
-/// `button.label(on)`. Neither falls back to another state's: what the theme leaves unstated,
-/// and both without an installed 0.8.0 theme, is egui's own way of drawing a button that is on,
-/// its selected button (`Button::selected`, egui-0.37.0 `src/theme/default_style.rs`:
-/// `visuals.selection`'s fill and stroke), as the connector themes it (0.8.0 spec §10, rules 0 and
-/// 0a).
+/// A toggle button's colours while on, at rest, of the installed 0.8.0 theme `r`
+/// (docs/platform-facts.md §2.3), each asked with `on`, a query with the checked flag alone:
+/// the fill a rule states for `button.body(on)`, the text colour a rule states for
+/// `button.label(on)`, as the widgets crate's button reads them at rest
+/// (`native_theme_egui_widgets::button::Button`). Neither falls back to another state's: what
+/// the theme leaves unstated, and both without an installed 0.8.0 theme, is egui's own way of
+/// drawing a button that is on, its selected button (`Button::selected`: `visuals.selection`'s
+/// fill and stroke), as the connector themes it (0.8.0 spec §10, rules 0 and 0a).
 pub(crate) fn toggle_on_at(
     r: Option<&native_theme::ResolvedTheme>,
     on: native_theme::ButtonQuery,
@@ -815,83 +733,6 @@ pub(crate) fn toggle_on_at(
     ToggleOn {
         fill: r.and_then(|r| demo::drawn_state_fill(&r.button.body(on))),
         text: r.and_then(|r| native_theme_egui::state_text_color_of(&r.button.label(on))),
-    }
-}
-
-/// A toggle button's colours while on, of the installed 0.8.0 theme `r`, in the state
-/// `(hovered, pressed)` of its previous response, `on` a query with the checked flag alone: at
-/// rest each colour [`toggle_on_at`] finds stated for `on`; pressed the theme's answer for `on`
-/// with `PRESSED` added, else hovered for `on` with `HOVER` added, where the theme states the
-/// colour for the checked flag by 0.8.0 spec §2's two queries (`from_state`): [`toggle_on_at`]
-/// finds it stated for `on`, or the state's own query asking `on`'s flag has the bit; as egui's
-/// selected button takes neither state of its own (`Button::fill` and `RichText::color`
-/// override every on-hover effect, 0.8.0 spec §10, rule 0). Where that answer is stated in a form
-/// egui cannot paint (`Unmapped`), or the theme states the colour by neither query, the one stated
-/// for `on`, that colour alone, as [`edit_look_at`] takes the edit switch's (rule 0, per
-/// property), and `None` where it states none there, egui's own selected look (rule 0a).
-pub(crate) fn toggle_on_in(
-    r: Option<&native_theme::ResolvedTheme>,
-    on: native_theme::ButtonQuery,
-    (hovered, pressed): (bool, bool),
-) -> ToggleOn {
-    use native_theme::{PartStated, TextStated};
-    let rest = toggle_on_at(r, on);
-    let flag = if pressed {
-        NtState::PRESSED
-    } else if hovered {
-        NtState::HOVER
-    } else {
-        return rest;
-    };
-    let Some(r) = r else {
-        return rest;
-    };
-    let at = on.with_state(flag).asking(on.state);
-    let (body, label) = (r.button.body(at), r.button.label(at));
-    ToggleOn {
-        fill: (rest.fill.is_some() || body.from_state.contains(PartStated::FILL))
-            .then(|| demo::drawn_fill(&body))
-            .flatten()
-            .or(rest.fill),
-        text: (rest.text.is_some() || label.from_state.contains(TextStated::COLOR))
-            .then(|| native_theme_egui::text_color_of(&label))
-            .flatten()
-            .or(rest.text),
-    }
-}
-
-/// A toggle button's outline while on, of the installed 0.8.0 theme `r`, in the state `(hovered,
-/// pressed)` of its previous response, `on` a query with the checked flag alone, with the part
-/// that states it: at rest the pen a rule states for `button.body(on)`; pressed the theme's
-/// answer for `on` with `PRESSED` added, else hovered for `on` with `HOVER` added, where the
-/// theme states the stroke for the checked flag by 0.8.0 spec §2's two queries (`from_state`: a
-/// rule for `on`, or the state's own query asking `on`'s flag), as [`toggle_on_in`] takes the
-/// colours, since `Button::stroke` overrides every on-hover effect (0.8.0 spec §10, rule 0). `None`
-/// where it states the stroke by neither, or for the state in a form egui cannot draw, never
-/// another state's pen, and egui's own selected button's pen stays: the widget state's
-/// `visuals.widgets.*.bg_stroke`, which egui keeps for a selected button (egui 0.37.0
-/// `src/style.rs`, `Style::interact_selectable`; rule 0a).
-pub(crate) fn toggle_on_pen(
-    r: Option<&native_theme::ResolvedTheme>,
-    on: native_theme::ButtonQuery,
-    (hovered, pressed): (bool, bool),
-) -> Option<(native_theme::PartStyle, egui::Stroke)> {
-    use native_theme::PartStated;
-    let r = r?;
-    let rest = r.button.body(on);
-    let pen = demo::state_pen(&rest);
-    let flag = if pressed {
-        NtState::PRESSED
-    } else if hovered {
-        NtState::HOVER
-    } else {
-        return pen.map(|pen| (rest, pen));
-    };
-    let part = r.button.body(on.with_state(flag).asking(on.state));
-    if pen.is_some() || part.from_state.contains(PartStated::STROKE) {
-        demo::stated_pen(&part).map(|own| (part, own))
-    } else {
-        None
     }
 }
 
@@ -938,23 +779,33 @@ fn checkboxes(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
     ] {
         let mut value = checked;
         let mut parts = Vec::new();
-        let response = demo::scoped(reg, ui, Role::Checkbox, variant, kind, |ui| {
+        // The companion crate's check box (the 0.8.3 spec's E12): egui's, its mark the theme's
+        // `marks.check` where stated, faded as one over the page while disabled (the rule its
+        // switch and radio button follow too); it opens the checkbox scope itself.
+        let response = demo::widget(reg, ui, Role::Checkbox, variant, kind, |ui| {
             let text = demo::lined(ui, label, egui::TextStyle::Body);
-            let r = if !enabled {
-                ui.scope(|ui| {
-                    // The check box faded as one over the page (the companion crate's rule,
-                    // which its switch and radio button follow too).
-                    fade_as_one(ui, ground);
-                    ui.add(egui::Checkbox::new(&mut value, text.clone()))
-                })
-                .inner
-            } else {
-                ui.add(egui::Checkbox::new(&mut value, text.clone()))
-            };
-            parts = checkbox_parts(ui, &r, text, checked);
+            let r = ui.add(
+                CheckBox::new(&mut value, text.clone())
+                    .enabled(enabled)
+                    .backdrop(ground),
+            );
+            if Parts::of(&r).is_none() {
+                parts = checkbox_parts(ui, &r, text, checked);
+            }
             r
         });
         reg.tag(id, &response);
+        place_parts(
+            reg,
+            ui,
+            id,
+            &response,
+            &[
+                ("indicator", "indicator"),
+                ("mark", "mark"),
+                ("label", "label"),
+            ],
+        );
         for (part, rect) in parts {
             reg.place(ui, &format!("{id}.{part}"), rect);
         }
@@ -981,7 +832,7 @@ fn radios(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
         } else {
             normal
         };
-        let r = demo::widget(reg, ui, Role::Checkbox, variant, "RadioButton", |ui| {
+        let r = demo::widget(reg, ui, Role::Radio, variant, "RadioButton", |ui| {
             let text = demo::lined(ui, label, egui::TextStyle::Body);
             ui.add(RadioButton::new(selected, text))
         });
@@ -1084,20 +935,12 @@ fn field<'a>(
         .framed(frame)
 }
 
-/// A `TextEdit` of `ui` lays each row out `row_height + extra_text_line_spacing` tall
-/// (`egui/src/widgets/text_edit/builder.rs:488-490`, `:512-514`); the connector writes the
-/// spacing only where the line box, the font's size times the installed 0.8.0 theme's line
-/// height (`native_theme_egui::line_height`), is taller than the font's own row (§6.15). Where the row is
-/// taller — a face whose row exceeds the theme's line box — the spacing is the negative
-/// difference, written per field, so each row is one line box tall, as a label's is
-/// (`demo::lined`). Without an installed 0.8.0 theme, egui's own spacing.
-fn line_box_rows(ui: &mut egui::Ui) {
-    let Some(line_height) = demo::value(ui, native_theme_egui::line_height) else {
-        return;
-    };
+/// `text` in rows as tall as a `TextEdit` of `ui` lays them, its font's row and the `Ui`'s
+/// `extra_text_line_spacing` (`egui/src/widgets/text_edit/builder.rs`), whatever set that.
+fn edit_rows(ui: &egui::Ui, text: &str) -> egui::RichText {
     let font = egui::FontSelection::Default.resolve(ui.style());
     let row = ui.fonts_mut(|f| f.row_height(&font));
-    ui.spacing_mut().extra_text_line_spacing = font.size * line_height - row;
+    egui::RichText::new(text).line_height(Some(row + ui.spacing().extra_text_line_spacing))
 }
 
 /// The frame a `TextEdit` of `ui` draws in: `frame` where the page hands it one, else egui's own,
@@ -1120,21 +963,18 @@ fn drawn_frame(ui: &egui::Ui, frame: Option<egui::Frame>) -> egui::Frame {
 
 /// Where a `TextEdit` of `ui` laid `text` out: at the start of its frame's content, on the
 /// row's centre line for a single-line field, at its top for a multi-line one
-/// (`egui/src/widgets/text_edit/builder.rs`), in the field's font, each row one line box tall
-/// (`line_box_rows`).
+/// (`egui/src/widgets/text_edit/builder.rs`), in the field's font, each row as tall as `text`
+/// gives it, the rows the `TextEdit` lays ([`edit_rows`]): a single-line field's at the field's
+/// line the `Role::Input` scope sets, a text area's at its own.
 fn field_text(
     ui: &egui::Ui,
     field: &egui::Response,
     frame: &egui::Frame,
-    text: &str,
+    text: egui::RichText,
     centred: bool,
 ) -> egui::Rect {
     let inner = inside(field.rect, frame.total_margin());
-    let size = text_size(
-        ui,
-        demo::lined(ui, text, egui::TextStyle::Body),
-        egui::FontSelection::Default,
-    );
+    let size = text_size(ui, text, egui::FontSelection::Default);
     let top = if centred {
         inner.center().y - 0.5 * size.y
     } else {
@@ -1158,11 +998,12 @@ fn text_field(
     let edit_id = ui.make_persistent_id(id);
     let mut text = None;
     let response = demo::scoped(reg, ui, Role::Input, variant, kind, |ui| {
-        line_box_rows(ui);
+        // the scope lays the field's text at the field's line (K253)
         let frame = field_frame(ui, edit_id, r, native_theme_egui::input_frame);
         let field = add(ui, edit_id, frame).accessible_name(kind);
+        paint_field_edges(ui, &field, r, (Field::Input, frame.is_some()));
         let frame = drawn_frame(ui, frame);
-        text = Some(field_text(ui, &field, &frame, shown, true));
+        text = Some(field_text(ui, &field, &frame, edit_rows(ui, shown), true));
         field
     });
     reg.tag(id, &response);
@@ -1181,7 +1022,7 @@ fn text_inputs(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: 
     heading(reg, ui, "basic.text_inputs.heading", "Text inputs");
     let kind = ("basic.text_inputs.placeholder", "TextEdit (hint)", normal);
     text_field(reg, ui, kind, r, "Placeholder", |ui, id, frame| {
-        let hint = demo::lined(ui, "Placeholder", egui::TextStyle::Body);
+        let hint = edit_rows(ui, "Placeholder");
         ui.add(field(&mut state.basic_hint, id, r, frame).hint_text(hint))
     });
     let kind = ("basic.text_inputs.filled", "TextEdit (single line)", normal);
@@ -1211,8 +1052,9 @@ fn text_inputs(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: 
 }
 
 /// The Text area group: its frame `native_theme_egui::text_area_frame` of the installed 0.8.0 theme
-/// ([`text_area_frame`]), egui's own where the theme states none egui can take, its notes under
-/// *Not themeable*.
+/// ([`text_area_frame`]), egui's own where the theme states none egui can take, its lines at the
+/// text area's own line (`native_theme_egui::text_area_line`, `text_area.text(NONE).line_height`
+/// where stated), its notes under *Not themeable*.
 fn text_area(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
     let r = atlas.shown(ui.ctx());
     let normal = RoleVariant::Normal;
@@ -1222,9 +1064,12 @@ fn text_area(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &m
     let mut notes = Vec::new();
     let kind = "TextEdit (multiline)";
     let area = demo::scoped(reg, ui, Role::Input, normal, kind, |ui| {
-        line_box_rows(ui);
+        // the scope lays a single-line field's text at the field's line; a text area's lines
+        // are its own, the line Qt lays a `QPlainTextEdit`'s blocks at (K174)
+        let line = r.and_then(|r| native_theme_egui::text_area_line(ui, r).err());
         let frame;
         (frame, notes) = text_area_frame(ui, id, r);
+        notes.extend(line.map(|e| native_theme_egui::Note::unmapped(e.home())));
         let field = ui
             .add(
                 egui::TextEdit::multiline(&mut state.basic_area)
@@ -1234,8 +1079,15 @@ fn text_area(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &m
                     .framed(frame),
             )
             .accessible_name(kind);
+        paint_field_edges(ui, &field, r, (Field::TextArea, frame.is_some()));
         let frame = drawn_frame(ui, frame);
-        text = Some(field_text(ui, &field, &frame, AREA_TEXT, false));
+        text = Some(field_text(
+            ui,
+            &field,
+            &frame,
+            edit_rows(ui, AREA_TEXT),
+            false,
+        ));
         field
     });
     reg.notes_last("frame", &notes);
@@ -1289,7 +1141,8 @@ fn combo_min_width(r: Option<&native_theme::ResolvedTheme>) -> Option<f32> {
 
 /// The Drop-down group: the companion crate's drop-down (docs/archive/todo_egui-widgets-spec.md §4.6),
 /// egui's own `ComboBox` in the combo-box scope, as tall as its text and padding make it, at
-/// least `combo_box.field(NONE).min_size[1]`, where egui's square arrow box would make it taller.
+/// least `combo_box.field(NONE).min_size[1]`, where egui's square arrow box would make it taller;
+/// its rows `combo_box::row`, the list's one current row with its line (kde-more.md K132).
 fn drop_down(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
     let r = atlas.shown(ui.ctx());
     let normal = RoleVariant::Normal;
@@ -1303,7 +1156,7 @@ fn drop_down(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &m
     let combo = demo::scoped_popup(
         reg,
         ui,
-        Role::ComboBox,
+        (Role::ComboBox, Role::ComboBoxList),
         normal,
         "ComboBox",
         |ui, modifier, row, reg| {
@@ -1317,7 +1170,13 @@ fn drop_down(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &m
                 .show_ui(ui, |ui| {
                     for (i, fruit) in FRUITS.into_iter().enumerate() {
                         row.add(reg, ui, "ComboBox row", |ui| {
-                            ui.selectable_value(&mut state.basic_combo, i, fruit)
+                            let chosen = state.basic_combo == i;
+                            let mut picked = combo_box::row(ui, chosen, fruit);
+                            if picked.clicked() && !chosen {
+                                state.basic_combo = i;
+                                picked.mark_changed();
+                            }
+                            picked
                         });
                     }
                 })
@@ -1332,57 +1191,40 @@ fn drop_down(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &m
 
 /// The switches, the number input, the spinner, the segmented control, a card.
 /// The Number input group.
-fn number_input(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
-    let [_, height] = atlas
-        .shown(ui.ctx())
-        .map_or([None, None], |r| r.input.field(NtState::NONE).min_size);
-    let normal = RoleVariant::Normal;
-
-    // A number input: egui's `DragValue`, the number field egui has, in the input role's
-    // scope, `BASIC_WIDTH` wide and `input.field(NONE).min_size[1]` tall (its `interact_size`,
-    // which `DragValue` sizes its button by, `egui/src/widgets/drag_value.rs`), the scope's own
-    // height where the installed 0.8.0 theme states none, stepping by 1. egui draws it as a
-    // button whose text a drag or a click edits: no step buttons.
+fn number_input(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
+    // the companion crate's spin box (egui's own number widget, `DragValue`, has no arrows),
+    // `BASIC_WIDTH` wide, stepping by 1
     heading(reg, ui, "basic.number_input.heading", "Number input");
-    let shown = format!("{}", state.basic_number);
-    let mut text = None;
-    let number = demo::scoped(reg, ui, Role::Input, normal, "DragValue", |ui| {
-        let interact = &mut ui.spacing_mut().interact_size;
-        interact.x = BASIC_WIDTH;
-        if let Some(height) = height {
-            interact.y = height;
-        }
-        // The field's frame as a text field's: `DragValue` is a `Button`, which pads by the
-        // scope's `button_padding` with its stroke inside (`egui-0.37.0/src/theme/default_style.rs`,
-        // `StyleProvider<ButtonStyle>`), as a plain `TextEdit` in the scope does
-        // (`StyleProvider<TextEditStyle>`): the «input» cell's, `input.field(NONE).padding` under
-        // the pair rule. A `Button` fills with the state's `weak_bg_fill`, where a `TextEdit`
-        // fills with `text_edit_bg_color`.
-        let fill = ui.visuals().text_edit_bg_color();
-        let widgets = &mut ui.visuals_mut().widgets;
-        for state in [
-            &mut widgets.inactive,
-            &mut widgets.hovered,
-            &mut widgets.active,
-        ] {
-            state.weak_bg_fill = fill;
-        }
-        let r = ui
-            .add(egui::DragValue::new(&mut state.basic_number).speed(NUMBER_STEP))
-            .accessible_name("DragValue");
-        text = Some(button_label(ui, &r, &shown));
-        r
-    });
+    let number = demo::widget(
+        reg,
+        ui,
+        Role::Input,
+        RoleVariant::Normal,
+        "spin box",
+        |ui| {
+            ui.add(
+                SpinBox::new(&mut state.basic_number, NUMBER_RANGE)
+                    .step(NUMBER_STEP)
+                    .width(BASIC_WIDTH),
+            )
+            .accessible_name("spin box")
+        },
+    );
     reg.tag("basic.number_input.field", &number);
-    if let Some(text) = text {
-        reg.place(ui, "basic.number_input.field.text", text);
-    }
+    place_parts(
+        reg,
+        ui,
+        "basic.number_input.field",
+        &number,
+        &[("text", "text")],
+    );
 }
 
 /// The Segmented control group: the companion crate's segmented control
 /// (docs/archive/todo_egui-widgets-spec.md §4.4): one control of joined buttons in one
 /// `Role::SegmentedControl` scope, whose cell carries the segment height, padding and colours;
-/// one outline in `border`, `separator_width` dividers between the segments; a radio group. Its
+/// one outline in `border`, `separator_width` dividers between the segments, or, where the theme
+/// states `segment_gap`, each segment a box of its own and no divider; a radio group. Its
 /// segments stay on one row at their own widths, as the platforms' segmented controls do; the
 /// page's column count gives the control a column it overruns by at most the section gap less
 /// `layout.widget_gap` ([`column_count`], M9-166).
@@ -1452,8 +1294,9 @@ fn tabs(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
 }
 
 /// The Spinner group: the companion crate's spinner (docs/archive/todo_egui-widgets-spec.md §4.3),
-/// the icon set's loading indicator at `spinner.diameter`, or an arc at
-/// `spinner.stroke_width`, which egui's `Spinner` hardcodes.
+/// the icon set's busy icon, turned in `spinner.room`, where `spinner.kind` is an icon, its loading
+/// indicator at `spinner.diameter`, or an arc at `spinner.stroke_width`, which egui's `Spinner`
+/// hardcodes.
 fn spinner(reg: &mut Registry, ui: &mut egui::Ui) {
     heading(reg, ui, "basic.spinner.heading", "Spinner");
     let spinner = demo::widget(
@@ -1565,34 +1408,6 @@ fn list_group(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &
     list(reg, state, atlas, ui);
 }
 
-/// The primary button's outline in `state` (`NONE`, `HOVER`, `PRESSED` or `FOCUS_VISIBLE`) of
-/// the installed 0.8.0 theme `r`, on the button egui fills in `fill`: `button.body(<state>;
-/// variant=Primary).stroke`, its width and colour, at rest where stated and hovered, pressed or
-/// focused where a rule states it for the state (0.8.0 spec §2, `from_state`), one stroke of one
-/// colour, a translucent one laid inside composited over `fill` ([`demo::pen_over`]); none where
-/// its width is not positive. `None` where the theme states none for the state, or in no form egui
-/// can draw, and the button scope's own stays: egui changes the outline between rest, hover and
-/// press, a focused button taking the pressed entry (`egui-0.37.0/src/style.rs`,
-/// `Widgets::light`; `src/widget_style/mod.rs:212-222`), so an unstated state keeps egui's
-/// treatment of it, not the rest pen (0.8.0 spec §10, rule 0).
-fn primary_pen(r: &ResolvedTheme, state: NtState, fill: egui::Color32) -> Option<egui::Stroke> {
-    let part = r
-        .button
-        .body(native_theme::ButtonQuery::primary().with_state(state));
-    let pen = if state == NtState::NONE {
-        demo::stated_pen(&part)
-    } else {
-        demo::state_pen(&part)
-    }?;
-    Some(demo::pen_over(&part, pen, fill))
-}
-
-/// The outline a rule of the installed 0.8.0 theme `r` states for a toolbar button in `state`
-/// (`toolbar.button(<state>).stroke`, [`demo::state_pen`]).
-fn tool_pen(r: &ResolvedTheme, state: NtState) -> Option<egui::Stroke> {
-    demo::state_pen(&r.toolbar.button(state))
-}
-
 /// The Icons group's first row: five icon-only tool buttons, as the toolbar's
 /// (`crate::chrome`'s toolbar): the chosen set's Copy, Paste, Delete, Edit and Save at
 /// `toolbar.button_icon(NONE).size` of the installed 0.8.0 theme ([`demo::tool_icon_size`]; where it
@@ -1602,13 +1417,15 @@ fn tool_pen(r: &ResolvedTheme, state: NtState) -> Option<egui::Stroke> {
 /// ([`demo::toolbar_button`]: filled at rest where `toolbar.button(NONE).fill` is stated),
 /// its icon loaded in `toolbar.button_icon(<state>).color` where stated, in the state of its
 /// previous response ([`demo::tool_icon_color`]). Edit is an edit-mode switch
-/// (`DemoState::basic_edit`), on at start: while on it is egui's selected button
-/// (`Button::selected`) in the colours of [`edit_look_at`] for the state of its previous
-/// response, each one the theme leaves unstated egui's own, which its Widget Info names; and
-/// lined in the pen a rule states for the checked state at rest (`toolbar.button(CHECKED)`),
-/// under the pointer (`CHECKED | HOVER`) and pressed (`CHECKED | PRESSED`), each unstated one the
-/// scope's own ([`tool_pen`]). Save is disabled, the one that is never enabled, in the toolbar's
-/// Disabled cell ([`demo::disabled_toolbar_button`]), its icon loaded in
+/// (`DemoState::basic_edit`), on at start: the widgets crate's tool button
+/// (`native_theme_egui_widgets::button::Button`, `ButtonKind::Tool`), drawn in the theme's
+/// `toolbar.button(<state>)` and `.button_label` of the state it is drawn in, with `CHECKED`
+/// while on, each value the theme leaves unstated the toolbar scope's own, which its Widget Info
+/// names while on ([`edit_look`]), its icon loaded white and tinted by the button in the icon
+/// colour the theme states for the state, else its label's
+/// (`Button::image_tint_follows_icon_color`). Save is disabled, the one that is never enabled, in the toolbar's
+/// Disabled cell ([`demo::disabled_toolbar_button`]), its icon in the greys of its colours where
+/// the theme states that mode for it ([`demo::disabled_tool_gray_image`]), else loaded in
 /// `toolbar.button_icon(DISABLED).color` where a rule states it for the state
 /// ([`demo::disabled_tool_icon_color`]); an OS icon theme's is drawn in the disabled colour the
 /// theme states over its own ([`demo::disabled_tool_tint`], [`demo::role_image_in`]).
@@ -1621,7 +1438,6 @@ fn icon_buttons(
 ) {
     let r = atlas.shown(ui.ctx());
     let size = demo::tool_icon_size(r);
-    let padding = demo::tool_padding(r);
     let (set, icon_theme) = chosen;
     let image_at = |ui: &egui::Ui, role| {
         size.and_then(|size| demo::role_image(ui, role, *set, icon_theme.as_deref(), size))
@@ -1660,12 +1476,13 @@ fn icon_buttons(
                     let key = egui::Id::unique(("basic state", id));
                     let was = demo::previous_state(ui, key);
                     let (mut drawn, mut filled) = (false, false);
-                    wrap_before(ui, id);
-                    let response = ui
-                        .scope(|ui| {
+                    // wrapped in its row by the box it takes, its margin round its frame, as
+                    // `in_tool_margin` lays it
+                    let response = in_tool_margin(ui, |ui| {
+                        ui.scope(|ui| {
                             // One line, as `text_button`'s label.
                             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                            filled = demo::toolbar_button(ui, padding, r);
+                            filled = demo::toolbar_button(ui, r);
                             let tint = demo::tool_icon_color(r, was, false);
                             let image = demo::loaded_in(ui, tint, |ui| image_at(ui, role));
                             drawn = image.is_some();
@@ -1681,12 +1498,12 @@ fn icon_buttons(
                                 r
                             })
                         })
-                        .inner;
+                        .inner
+                    });
                     demo::remember_state(ui, key, was, &response);
                     reg.tool_rest_last(filled);
                     unsized_note(reg);
                     reg.tag(id, &response);
-                    remember_width(ui, id, response.rect);
                     if let Some(size) = size.filter(|_| drawn) {
                         crate::chrome::place_icon(reg, ui, id, &response, size);
                     }
@@ -1695,70 +1512,54 @@ fn icon_buttons(
                 let id = "basic.icons.edit";
                 let on = state.basic_edit;
                 let key = egui::Id::unique(("basic state", id));
-                let was = demo::previous_state(ui, key);
-                let (fill, text) = edit_look_at(r, was);
-                let (mut drawn, mut filled) = (false, false);
-                wrap_before(ui, id);
-                let response = ui
-                    .scope(|ui| {
-                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                        filled = demo::toolbar_button(ui, padding, r);
-                        // E9: while on, the pens a rule states for the checked state at rest,
-                        // under the pointer and pressed. `Button::fill` leaves the stroke to the
-                        // scope; only `Button::stroke` overrides it
-                        // (`egui-0.37.0/src/widgets/button.rs:161`).
-                        if let Some(r) = r.filter(|_| on) {
-                            let w = &mut ui.visuals_mut().widgets;
-                            for (entry, state) in [
-                                (&mut w.inactive, NtState::CHECKED),
-                                (&mut w.hovered, NtState::CHECKED.union(NtState::HOVER)),
-                                (&mut w.active, NtState::CHECKED.union(NtState::PRESSED)),
-                            ] {
-                                if let Some(pen) = tool_pen(r, state) {
-                                    entry.bg_stroke = pen;
-                                }
-                            }
-                        }
-                        // The text while on, egui's selected button's where unstated, before the
-                        // icon is loaded in the scope's text colour, or in the icon colour the
-                        // theme states for the state.
-                        if on {
-                            let own = ui.visuals().selection.stroke.color;
-                            ui.visuals_mut().override_text_color = Some(text.unwrap_or(own));
-                        }
-                        let tint = demo::tool_icon_color(r, was, on);
-                        let image =
-                            demo::loaded_in(ui, tint, |ui| image_at(ui, IconRole::ActionEdit));
-                        drawn = image.is_some();
-                        let kind = if on {
-                            "icon button, checked"
-                        } else {
-                            "icon button"
-                        };
-                        bar.add(reg, ui, kind, |ui| {
-                            let button = match image {
-                                Some(image) => Button::image(image),
-                                None => Button::new("Edit"),
-                            }
-                            .selected(on);
-                            let button = match fill.filter(|_| on) {
-                                Some(fill) => button.fill(fill),
-                                None => button,
-                            };
-                            let r = ui.add(button);
-                            r.widget_info(|| {
-                                egui::WidgetInfo::selected(egui::Role::Button, true, on, "Edit")
-                            });
-                            r
-                        })
-                    })
-                    .inner;
+                let was: (bool, bool) = demo::previous_state(ui, key);
+                // The icon loaded white and tinted by the switch: in the colour the theme states
+                // for the icon at the state it is drawn in, else the one it letters a label in
+                // there (`Button::image_tint_follows_icon_color`). White in its bytes too, as an
+                // icon whose own stylesheet colours it takes no tint where it is loaded
+                // (`demo::role_image_in`), and the switch's tint multiplies.
+                let image = size.and_then(|size| {
+                    demo::role_image_in(
+                        ui,
+                        (IconRole::ActionEdit, *set),
+                        icon_theme.as_deref(),
+                        size,
+                        egui::Color32::WHITE,
+                    )
+                });
+                let drawn = image.is_some();
+                let kind = if on {
+                    "icon button, checked"
+                } else {
+                    "icon button"
+                };
+                // wrapped in its row by the box it takes, as the crate's tool button lays itself
+                let response = bar.add(reg, ui, kind, |ui| {
+                    let atoms = match image {
+                        Some(image) => image.into_atoms(),
+                        None => "Edit".into_atoms(),
+                    };
+                    let r = ui.add(
+                        ThemedButton::new(atoms)
+                            .kind(ButtonKind::Tool)
+                            .selected(on)
+                            .image_tint_follows_icon_color(true),
+                    );
+                    r.widget_info(|| {
+                        egui::WidgetInfo::selected(egui::Role::Button, true, on, "Edit")
+                    });
+                    r
+                });
                 demo::remember_state(ui, key, was, &response);
                 if response.clicked() {
                     state.basic_edit = !on;
                 }
-                // Not at rest transparent while it is on.
+                // Off, its frame hidden at rest, as a Ghost button's, where the theme fills a
+                // toolbar button at rest in nothing.
                 if !on {
+                    let filled = r
+                        .and_then(|r| demo::drawn_fill(&r.toolbar.button(NtState::NONE)))
+                        .is_some();
                     reg.tool_rest_last(filled);
                 }
                 unsized_note(reg);
@@ -1776,7 +1577,6 @@ fn icon_buttons(
                     }
                 }
                 reg.tag(id, &response);
-                remember_width(ui, id, response.rect);
                 if let Some(size) = size.filter(|_| drawn) {
                     crate::chrome::place_icon(reg, ui, id, &response, size);
                 }
@@ -1786,7 +1586,8 @@ fn icon_buttons(
                 // which egui draws in its resting entry, faded by the cell's `disabled_alpha`.
                 let id = "basic.icons.save";
                 let (mut drawn, mut filled) = (false, false);
-                wrap_before(ui, id);
+                // the margin inside the cell, whose style sets the row a button's margin counts in;
+                // `demo::scoped` wraps the row before it by the box it takes
                 let response = demo::scoped(
                     reg,
                     ui,
@@ -1794,34 +1595,52 @@ fn icon_buttons(
                     RoleVariant::Disabled,
                     "icon button, disabled",
                     |ui| {
-                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                        filled = demo::disabled_toolbar_button(ui, padding, r);
-                        let tint = r.and_then(demo::disabled_tool_icon_color);
-                        // An OS icon theme's icon in the disabled colour the theme states, over
-                        // a colour its own stylesheet sets (`demo::disabled_tool_tint`).
-                        let os_tint = r
-                            .and_then(demo::disabled_tool_tint)
-                            .filter(|_| *set == IconSet::Freedesktop);
-                        let image = match (os_tint, size) {
-                            (Some(colour), Some(size)) => demo::role_image_in(
-                                ui,
-                                (IconRole::ActionSave, *set),
-                                icon_theme.as_deref(),
-                                size,
-                                colour,
-                            ),
-                            _ => demo::loaded_in(ui, tint, |ui| image_at(ui, IconRole::ActionSave)),
-                        };
-                        drawn = image.is_some();
-                        let button = match image {
-                            Some(image) => Button::image(image),
-                            None => Button::new("Save"),
-                        };
-                        let r = ui.add_enabled(false, button);
-                        r.widget_info(|| {
-                            egui::WidgetInfo::labeled(egui::Role::Button, false, "Save")
-                        });
-                        r
+                        // the cell sets the bar's row again, which the row's buttons are not
+                        ui.spacing_mut().interact_size.y = 0.0;
+                        in_tool_margin(ui, |ui| {
+                            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                            filled = demo::disabled_toolbar_button(ui, r);
+                            let tint = r.and_then(demo::disabled_tool_icon_color);
+                            // An OS icon theme's icon in the disabled colour the theme states, over
+                            // a colour its own stylesheet sets (`demo::disabled_tool_tint`).
+                            let os_tint = r
+                                .and_then(demo::disabled_tool_tint)
+                                .filter(|_| *set == IconSet::Freedesktop);
+                            // In its greys where the theme draws a disabled icon so.
+                            let save = (IconRole::ActionSave, *set);
+                            let grey = r.zip(size).and_then(|(r, size)| {
+                                demo::disabled_tool_gray_image(
+                                    ui,
+                                    r,
+                                    save,
+                                    icon_theme.as_deref(),
+                                    size,
+                                )
+                            });
+                            let image = match (os_tint, size) {
+                                _ if grey.is_some() => grey,
+                                (Some(colour), Some(size)) => demo::role_image_in(
+                                    ui,
+                                    (IconRole::ActionSave, *set),
+                                    icon_theme.as_deref(),
+                                    size,
+                                    colour,
+                                ),
+                                _ => demo::loaded_in(ui, tint, |ui| {
+                                    image_at(ui, IconRole::ActionSave)
+                                }),
+                            };
+                            drawn = image.is_some();
+                            let button = match image {
+                                Some(image) => Button::image(image),
+                                None => Button::new("Save"),
+                            };
+                            let r = ui.add_enabled(false, button);
+                            r.widget_info(|| {
+                                egui::WidgetInfo::labeled(egui::Role::Button, false, "Save")
+                            });
+                            r
+                        })
                     },
                 );
                 if filled {
@@ -1835,7 +1654,6 @@ fn icon_buttons(
                 }
                 unsized_note(reg);
                 reg.tag(id, &response);
-                remember_width(ui, id, response.rect);
                 if let Some(size) = size.filter(|_| drawn) {
                     crate::chrome::place_icon(reg, ui, id, &response, size);
                 }
@@ -1845,16 +1663,16 @@ fn icon_buttons(
     );
 }
 
-/// The Basic page's edit-mode switch's colours while on, of the installed 0.8.0 theme `r`, each
-/// asked with the checked flag alone and `None` where no rule states it: the fill
-/// `toolbar.button(CHECKED).fill`, the toolbar's checked fill, and the text colour
-/// `toolbar.button_label(CHECKED).color`, the toolbar's checked label, where a rule states it,
-/// else `button.label(CHECKED).color`, the checked button text (the table of homes'
-/// `toolbar.button_checked_background` and `button.checked_text_color`), as iced's tool button
-/// letters it (`styles::toolbar_button_from`). Neither falls back to a state other than the
-/// checked one: what the theme leaves unstated, and both without an installed 0.8.0 theme, is
-/// egui's own selected button's, as the toggle's ([`toggle_on_at`],
-/// 0.8.0 spec §10, rules 0 and 0a).
+/// The Basic page's edit-mode switch's colours while on, at rest, of the installed 0.8.0 theme
+/// `r`, each asked with the checked flag alone and `None` where no rule states it, as the widgets
+/// crate's tool button reads them at rest: the fill `toolbar.button(CHECKED).fill`, the
+/// toolbar's checked fill, and the text colour `toolbar.button_label(CHECKED).color`, the
+/// toolbar's checked label, where a rule states it, else `button.label(CHECKED).color`, the
+/// checked button text (the table of homes' `toolbar.button_checked_background` and
+/// `button.checked_text_color`), as iced's tool button letters it
+/// (`styles::toolbar_button_from`). Neither falls back to a state other than the checked one:
+/// what the theme leaves unstated, and both without an installed 0.8.0 theme, is egui's own
+/// selected button's, as the toggle's ([`toggle_on_at`], 0.8.0 spec §10, rules 0 and 0a).
 pub(crate) fn edit_look(r: Option<&ResolvedTheme>) -> ToggleOn {
     ToggleOn {
         fill: r.and_then(|r| demo::drawn_state_fill(&r.toolbar.button(NtState::CHECKED))),
@@ -1864,33 +1682,6 @@ pub(crate) fn edit_look(r: Option<&ResolvedTheme>) -> ToggleOn {
                     native_theme_egui::state_text_color_of(&r.button.label(NtState::CHECKED))
                 })
         }),
-    }
-}
-
-/// The Basic page's edit-mode switch's fill and text colour while on, in the state `(hovered,
-/// pressed)` of its previous response, of the installed 0.8.0 theme `r`: where the theme states
-/// the fill for `CHECKED` by 0.8.0 spec §2's two queries (`from_state`: a rule for `CHECKED`, or
-/// the state's own query asking `CHECKED`), `(HOVER|CHECKED)`'s under the pointer and
-/// `(PRESSED|CHECKED)`'s pressed, and the labels likewise from `toolbar.button_label`
-/// (`native_theme_egui::toolbar_button_checked`), as egui's selected button takes neither state of its own
-/// (0.8.0 spec §10, rule 0); each unstated one [`edit_look`]'s, the same in every state, as egui's
-/// own selected look is, and so is each one `native_theme_egui::toolbar_button_checked` reports
-/// stated in a form egui cannot paint (`Unmapped`, which the Theme tab lists), that colour alone,
-/// as [`toggle_on_in`] takes the On toggle's (0.8.0 spec §10, rule 0, per property).
-pub(crate) fn edit_look_at(
-    r: Option<&ResolvedTheme>,
-    (hovered, pressed): (bool, bool),
-) -> (Option<egui::Color32>, Option<egui::Color32>) {
-    let look = edit_look(r);
-    match r.map(native_theme_egui::toolbar_button_checked) {
-        Some(checked) => {
-            let (fill, text) = checked.at(hovered, pressed);
-            (
-                fill.ok().flatten().or(look.fill),
-                text.ok().flatten().or(look.text),
-            )
-        }
-        None => (look.fill, look.text),
     }
 }
 
@@ -1934,17 +1725,16 @@ fn icons(
                 else {
                     continue;
                 };
-                wrap_before(ui, id);
                 // Drawn in the base style it is recorded with: the row's own height above is
                 // the row's alone, not the icon's.
-                let icon = ui
-                    .scope(|ui| {
+                let icon = in_row(ui, id, |ui| {
+                    ui.scope(|ui| {
                         *ui.style_mut() = ui.ctx().global_style().as_ref().clone();
                         demo::base(reg, ui, "Image · icon", |ui| ui.add(image))
                     })
-                    .inner;
+                })
+                .inner;
                 reg.tag(id, &icon);
-                remember_width(ui, id, icon.rect);
             }
         });
     });
@@ -2044,9 +1834,9 @@ fn expander(reg: &mut Registry, ui: &mut egui::Ui) {
 }
 
 /// The Table group.
-fn table_group(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
+fn table_group(reg: &mut Registry, ui: &mut egui::Ui) {
     heading(reg, ui, "basic.table.heading", "Table");
-    table(reg, atlas, ui);
+    table(reg, ui);
 }
 
 /// The Card group: the card surface's frame (`card.container(NONE)`),
@@ -2101,20 +1891,33 @@ pub(crate) fn list_query(variant: ListVariant, state: NtState) -> ListQuery {
     })
 }
 
+/// `NONE`, `DISABLED` in a disabled `Ui`: the state a list's frame and bar are asked at.
+fn view_state(ui: &egui::Ui) -> NtState {
+    if ui.is_enabled() {
+        NtState::NONE
+    } else {
+        NtState::DISABLED
+    }
+}
+
 /// The frame a list of `variant` draws, of the installed 0.8.0 theme `r`:
-/// `list.container(NONE)`'s fill, stroke and corners, each where the theme states it, else
+/// `list.container(view)`'s fill, stroke and corners, each where the theme states it, else
 /// egui's own, a frame with none (`Frame::NONE`), and all of them without an installed 0.8.0
 /// theme; no padding of its own (a row pads its text). With it, the radius of its inside, its
 /// corners' radius less its stroke's width (egui lays a frame's content inside its stroke, and
 /// the frame has no margin), none where that is not a positive length; a pill's inside is a
 /// pill, the same largest radius (`native_theme_egui::radius_of`), which epaint clamps to each fill.
-pub(crate) fn list_frame(r: Option<&ResolvedTheme>, variant: ListVariant) -> (egui::Frame, f32) {
+pub(crate) fn list_frame(
+    r: Option<&ResolvedTheme>,
+    variant: ListVariant,
+    view: NtState,
+) -> (egui::Frame, f32) {
     let mut frame = egui::Frame::NONE;
     let own = f32::from(frame.corner_radius.nw);
     let Some(r) = r else {
         return (frame, own);
     };
-    let part = r.list.container(list_query(variant, NtState::NONE));
+    let part = r.list.container(list_query(variant, view));
     if let Some(fill) = demo::drawn_fill(&part) {
         frame = frame.fill(fill);
     }
@@ -2145,23 +1948,20 @@ pub(crate) fn inner_corners(inner: f32, [nw, ne, sw, se]: [bool; 4]) -> egui::Co
     }
 }
 
-/// A list or table row's height, its text's inset and its line box, of the installed 0.8.0
-/// theme `r`, for a body row or, `header`, the table's header, of a list of `variant`: the
-/// stated height, `list.row(NONE).min_size[1]` (the header's `list.header(NONE).min_size[1]`,
-/// else the row's, as a header the theme gives no height is a row), grown above a text scale of
-/// 1 to hold the row's line, its padding and `rule`, the width of a line drawn inside it
-/// (`demo::grown`, as gpui's table and list rows grow); else as tall as its content, the
-/// platform's "sizes to content" (docs/platform-facts.md §2.15): one line box of `font`, the
-/// font as drawn, in `list.item_label(NONE)` (`list.header_label(NONE)`), `demo::line_box`,
-/// and the part's padding above and below it, its text the part's left padding in. A side the
-/// theme leaves unstated is `own`'s: for the list what egui gives a selectable row there, the
-/// scope's `button_padding` (`egui/src/widgets/button.rs:333-337`); for the table the cell
-/// margin's ([`cell_margin`]). `own` is the top, right, bottom and left side. Without an installed
-/// 0.8.0 theme, egui's own line, the font's row height, padded by `own`.
+/// A list row's height, its text's inset and its line box, of the installed 0.8.0 theme `r`, of
+/// a list of `variant`: the stated height, `list.row(NONE).min_size[1]`, grown above a text
+/// scale of 1 to hold the row's line, its padding and `rule`, the width of a line drawn inside
+/// it (`demo::grown`, as gpui's list rows grow); else as tall as its content, the platform's
+/// "sizes to content" (docs/platform-facts.md §2.15): one line box of `font`, the font as drawn,
+/// in `list.item_label(NONE)`, `demo::line_box`, and the row's padding above and below it, its
+/// text the row's left padding in. A side the theme leaves unstated is `own`'s, what egui gives
+/// a selectable row there, the scope's `button_padding` (`egui/src/widgets/button.rs:333-337`).
+/// `own` is the top, right, bottom and left side. Without an installed 0.8.0 theme, egui's own
+/// line, the font's row height, padded by `own`.
 pub(crate) fn row_metrics(
     ui: &egui::Ui,
     r: Option<&ResolvedTheme>,
-    (variant, header): (ListVariant, bool),
+    variant: ListVariant,
     font: &egui::FontId,
     [own_top, _, own_bottom, own_left]: [f32; 4],
     rule: f32,
@@ -2174,14 +1974,9 @@ pub(crate) fn row_metrics(
         Some(r) => {
             let l = &r.list;
             let q = list_query(variant, NtState::NONE);
-            let [_, row_height] = l.row(q).min_size;
-            let (part, label, stated) = if header {
-                let part = l.header(q);
-                let stated = part.min_size[1].or(row_height);
-                (part, l.header_label(q), stated)
-            } else {
-                (l.row(q), l.item_label(q), row_height)
-            };
+            let part = l.row(q);
+            let label = l.item_label(q);
+            let stated = part.min_size[1];
             let [top, _, bottom, left] = native_theme_egui::padding_of(&part);
             let padding_y = top.unwrap_or(own_top) + bottom.unwrap_or(own_bottom);
             let line = demo::line_box(r, &label, font.size);
@@ -2260,6 +2055,8 @@ pub(crate) struct RowLook {
     pub(crate) margin: [Option<f32>; 4],
     pub(crate) corners: Option<f32>,
     pub(crate) own: Vec<&'static str>,
+    /// The flags the row's highlight is asked with.
+    pub(crate) state: NtState,
 }
 
 /// What a row's *Not themeable* line names, where egui's own row gives it a property.
@@ -2275,7 +2072,9 @@ impl RowLook {
     /// `list.item_label(<state>).color` where a rule states them for the state (0.8.0 spec §2,
     /// `from_state`; the state `SELECTED` while `selected`, `HOVER` too while `response` is
     /// hovered, `UNFOCUSED_VIEW` too while the window is not active, egui's
-    /// `InputState::focused`, as every view of an inactive window lacks the keyboard focus),
+    /// `InputState::focused`, as every view of an inactive window lacks the keyboard focus, and
+    /// on the selected row while the list lacks it, `focused` false, as the table's (D38),
+    /// `DISABLED` too in a disabled `ui`),
     /// each one left unstated egui's own selectable row's ([`own_row`]) where egui changes it
     /// from its row at rest, else the row's at rest ([`in_state`]); the margin and corners of
     /// the highlight in that state. Without an installed 0.8.0 theme, egui's own row.
@@ -2283,7 +2082,7 @@ impl RowLook {
         ui: &egui::Ui,
         r: Option<&ResolvedTheme>,
         variant: ListVariant,
-        selected: bool,
+        (selected, focused): (bool, bool),
         response: Option<&egui::Response>,
     ) -> Self {
         let rest = own_row(ui, false, None);
@@ -2297,6 +2096,7 @@ impl RowLook {
                 margin: [None; 4],
                 corners: None,
                 own: vec!["fill", "stroke", "text colour"],
+                state: NtState::NONE,
             };
         };
         let l = &r.list;
@@ -2305,11 +2105,17 @@ impl RowLook {
         } else {
             NtState::UNFOCUSED_VIEW
         };
+        let view = view.union(view_state(ui));
         let label = native_theme_egui::text_color_of(&l.item_label(list_query(variant, view)));
-        let hovered = response.is_some_and(egui::Response::hovered);
+        let hovered = response.is_some_and(|response| {
+            response.hovered() || !response.enabled() && response.contains_pointer()
+        });
         let mut state = view;
         if selected {
             state = state.union(NtState::SELECTED);
+            if !focused {
+                state = state.union(NtState::UNFOCUSED_VIEW);
+            }
         }
         if hovered {
             state = state.union(NtState::HOVER);
@@ -2341,6 +2147,7 @@ impl RowLook {
                 } else {
                     vec!["text colour"]
                 },
+                state,
             };
         }
         let fill = demo::drawn_state_fill(&part);
@@ -2364,6 +2171,7 @@ impl RowLook {
             margin,
             corners,
             own: taken,
+            state,
         }
     }
 
@@ -2409,12 +2217,30 @@ impl RowLook {
 /// tall and inset, in its `RowLook` (0.8.0 spec §5, the list's `row` and `highlight`: the row's
 /// fill where stated, then its highlight inset by its margin), a property the theme leaves unstated
 /// egui's own selectable
-/// row's, which the row's Widget Info names.
+/// row's, which the row's Widget Info names. Its current item (kde-more.md K271) is kept
+/// whatever the selection: a press on a row makes it current, the list taking the focus
+/// otherwise with none current makes the first row current, and the keys move it
+/// ([`list_keys`]), choosing the row they move to.
 fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
     let r = atlas.shown(ui.ctx());
     let mut rows_drawn: Vec<egui::Response> = Vec::new();
     let mut labels_drawn: Vec<egui::Rect> = Vec::new();
     let mut bar = None;
+    // the keys act on the current item while a row holds the focus (kde-more.md K271), the row
+    // a key chose selected and given egui's focus, egui's own move of the focus by an arrow
+    // called off
+    let keyed = if state.basic_list_focused {
+        list_keys(ui, &mut state.basic_list_current)
+    } else {
+        None
+    };
+    if let Some((row, toggled)) = keyed {
+        let deselected = toggled && state.basic_list == Some(row);
+        state.basic_list = (!deselected).then_some(row);
+    }
+    let chosen = keyed.map(|(row, _)| row);
+    let window = ui.input(|i| i.focused);
+    let ctrl = ui.input(|i| i.modifiers.ctrl);
     let frame_response = demo::scoped_container(
         reg,
         ui,
@@ -2427,72 +2253,134 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
             let (row_height, inset, line) = row_metrics(
                 ui,
                 r,
-                (ListVariant::Plain, false),
+                ListVariant::Plain,
                 &font,
                 [padding.y, padding.x, padding.y, padding.x],
                 0.0,
             );
-            let (frame, inner_radius) = list_frame(r, ListVariant::Plain);
+            let (frame, inner_radius) = list_frame(r, ListVariant::Plain, view_state(ui));
             let inner = (BASIC_WIDE - frame.total_margin().sum().x).max(0.0);
             let visible = row_height * LIST_VISIBLE as f32;
             frame
                 .show(ui, |ui| {
                     ui.set_width(inner);
-                    // No fade over the rows at the list's edges: egui fades a scroll area's
-                    // content toward an edge with more beyond it (`ScrollFadeStyle`, strength
-                    // 0.5 over 20 points, `egui/src/style.rs:779-802`,
-                    // `egui/src/containers/scroll_area.rs:1562-1568`), which repaints the rows'
-                    // `list.item_label(NONE).color`; the theme states no such effect.
-                    ui.spacing_mut().scroll.fade.strength = 0.0;
+                    demo::no_unstated_edge_fade(ui, r);
                     let room = ui.max_rect();
                     // The frame's inside: the scroll area fills it, `visible` tall.
                     let edges = egui::Rect::from_min_size(room.min, egui::vec2(inner, visible));
                     // The bar is painted over the frame and not clipped to its arcs, so its track
-                    // stops where its outer side meets them; epaint clamps the frame's radius to
-                    // half its sides.
+                    // stops where its outer side meets them: the groove's, out to the frame's
+                    // line, where it has a fill, else the handle's; epaint clamps the frame's
+                    // radius to half its sides.
                     let arc = inner_radius.min(0.5 * edges.width().min(edges.height()));
-                    let end = arc_inset(arc, ui.spacing().scroll.bar_outer_margin);
+                    let clear = r
+                        .and_then(|r| demo::drawn_fill(&vertical_track(r, view_state(ui))))
+                        .is_some_and(|fill| fill == egui::Color32::TRANSPARENT);
+                    let scroll = ui.spacing().scroll;
+                    let off = if clear || scroll.floating {
+                        scroll.bar_outer_margin
+                    } else {
+                        0.0
+                    };
+                    let end = arc_inset(arc, off);
                     let track =
                         egui::Rect::from_x_y_ranges(edges.x_range(), edges.y_range().shrink(end));
-                    // nested in the page's, which a row scrolled to brings the list into view of
+                    // nested in the page's, which a row scrolled to brings the list into view of;
+                    // the list has the focus where one of its rows has it
                     let area = demo::nested_scroll(ui, |ui| {
-                        egui::ScrollArea::vertical()
+                        let area = egui::ScrollArea::vertical()
                             .id_salt("basic/list")
                             .auto_shrink([false, false])
                             .min_scrolled_height(visible)
                             .max_height(visible)
-                            .scroll_bar_rect(track)
-                            .show(ui, |ui| {
-                                ui.spacing_mut().item_spacing.y = 0.0;
-                                for i in 0..LIST_ROWS {
-                                    let text = format!("Item {}", i.saturating_add(1));
-                                    let selected = state.basic_list == i;
-                                    let mut note = None;
-                                    let row = rows.add(reg, ui, "List row", |ui| {
-                                        let (row, label, own) = list_row(
-                                            ui,
-                                            r,
-                                            (edges, inner_radius),
-                                            &text,
-                                            selected,
-                                            (row_height, inset, line),
-                                            &font,
-                                        );
-                                        labels_drawn.push(label);
-                                        note = own;
-                                        row
-                                    });
-                                    if let Some(note) = note {
-                                        reg.note_last(OWN_ROW, &note);
-                                    }
-                                    if row.clicked() {
-                                        state.basic_list = i;
-                                    }
-                                    rows_drawn.push(row);
+                            .scroll_bar_rect(track);
+                        ui.native_scroll(area, state.basic_list_focused, |ui| {
+                            ui.spacing_mut().item_spacing.y = 0.0;
+                            for i in 0..LIST_ROWS {
+                                let text = format!("Item {}", i.saturating_add(1));
+                                let selected = state.basic_list == Some(i);
+                                let focused = state.basic_list_focused;
+                                // ringed while the list holds the focus in an active window
+                                let current =
+                                    focused && window && state.basic_list_current == Some(i);
+                                let mut note = None;
+                                let row = rows.add(reg, ui, "List row", |ui| {
+                                    let (row, label, own) = list_row(
+                                        ui,
+                                        r,
+                                        (edges, inner_radius),
+                                        &text,
+                                        (selected, focused, current),
+                                        (row_height, inset, line),
+                                        &font,
+                                    );
+                                    labels_drawn.push(label);
+                                    note = own;
+                                    row
+                                });
+                                if let Some(note) = note {
+                                    reg.note_last(OWN_ROW, &note);
                                 }
-                            })
+                                // a press on a row gives the list the focus, as the table's does,
+                                // and makes it current
+                                if row.is_pointer_button_down_on() {
+                                    state.basic_list_current = Some(i);
+                                }
+                                if row.is_pointer_button_down_on() || row.clicked() {
+                                    row.request_focus();
+                                }
+                                // a key's choice is given the focus and brought into view
+                                if chosen == Some(i) && !row.has_focus() {
+                                    row.request_focus();
+                                    row.scroll_to_me(None);
+                                }
+                                // a click chooses the row; a Ctrl+click on the selected row
+                                // takes the selection away, the row kept current, as a
+                                // `QListWidget`'s (kde-more.md K271)
+                                if row.clicked() && chosen != Some(i) {
+                                    state.basic_list = if ctrl && state.basic_list == Some(i) {
+                                        None
+                                    } else {
+                                        Some(i)
+                                    };
+                                }
+                                rows_drawn.push(row);
+                            }
+                        })
                     });
-                    bar = scroll_bar(ui, &area, room, track.y_range());
+                    // a press on the bar gives the list the focus: its row that has it, else the
+                    // selected one
+                    // (the selected row, else the current one, else the first)
+                    let held = rows_drawn.iter().find(|row| row.has_focus());
+                    let at_rest = state.basic_list.or(state.basic_list_current);
+                    let at_rest = at_rest.and_then(|i| rows_drawn.get(i));
+                    if let Some(row) = held.or(at_rest).or_else(|| rows_drawn.first()) {
+                        native_theme_egui::scroll_bar_focuses_view(ui, area.id, row.id);
+                    }
+                    let held = rows_drawn.iter().find(|row| row.has_focus());
+                    let focused = held.is_some() && window;
+                    // the list taking the focus otherwise than by a press (a Tab or Shift+Tab
+                    // into it, the window activated) with no current item makes the first row
+                    // current, unselected; a key's focus goes on to the current row, where the
+                    // keys act (kde-more.md K271)
+                    let pressed =
+                        ui.input(|i| i.pointer.any_pressed()) && ui.rect_contains_pointer(edges);
+                    if focused && !state.basic_list_focused && !pressed {
+                        let current = *state.basic_list_current.get_or_insert_default();
+                        let by_key = held
+                            .is_some_and(|row| native_theme_egui::focus_by_key(ui.ctx(), row.id));
+                        if by_key
+                            && let Some(row) = rows_drawn.get(current)
+                            && !row.has_focus()
+                        {
+                            row.request_focus();
+                            row.scroll_to_me(None);
+                        }
+                    }
+                    if std::mem::replace(&mut state.basic_list_focused, focused) != focused {
+                        ui.ctx().request_repaint();
+                    }
+                    bar = scroll_bar(ui, r, &area, room, track.y_range());
                 })
                 .response
         },
@@ -2514,6 +2402,71 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
     }
 }
 
+/// The keys of a list on its current item `current` (kde-more.md K271, a `QListWidget`'s), each
+/// taken from egui's input so no row acts on it too, an arrow's move of egui's focus called
+/// off: Down and Up to the row below and above, PageDown and PageUp `LIST_VISIBLE` rows, the
+/// rows the view holds, further, Home and End to the first and the last row, Space keeps it,
+/// each choosing the row it leaves current, and Ctrl+Space turns the current row's selection
+/// over (kde-more.md K273 (4)); at an edge a key changes nothing. With no current item every
+/// moving key makes the first row current and chooses it, and Space and Ctrl+Space do nothing.
+/// The keys act in the order they were pressed; one with Alt or the Mac's Command held is left
+/// to the application, as Ctrl with any but Space; Shift, not measured, is ignored. The row the
+/// last key chose, and whether Ctrl+Space chose it.
+fn list_keys(ui: &egui::Ui, current: &mut Option<usize>) -> Option<(usize, bool)> {
+    use egui::Key;
+    let last = LIST_ROWS.saturating_sub(1);
+    let taken = |key: Key, modifiers: egui::Modifiers| {
+        let moving = matches!(
+            key,
+            Key::ArrowDown | Key::ArrowUp | Key::PageDown | Key::PageUp | Key::Home | Key::End
+        );
+        let free = !modifiers.alt && !modifiers.mac_cmd;
+        free && (key == Key::Space || moving && !modifiers.ctrl)
+    };
+    let keys = ui.input_mut(|i| {
+        let mut keys = Vec::new();
+        i.events.retain(|event| match event {
+            egui::Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } if taken(*key, *modifiers) => {
+                keys.push((*key, modifiers.ctrl));
+                false
+            }
+            _ => true,
+        });
+        keys
+    });
+    let moving = keys.iter().any(|&(key, _)| key != Key::Space);
+    if moving && !ui.input(|i| i.key_pressed(Key::Tab)) {
+        ui.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
+    }
+    let mut chosen = None;
+    for (key, ctrl) in keys {
+        let to = match (*current, key) {
+            (None, Key::Space) => None,
+            (None, _) => Some(0),
+            (Some(row), Key::ArrowDown) => Some(row.saturating_add(1).min(last)),
+            (Some(row), Key::ArrowUp) => Some(row.saturating_sub(1)),
+            (Some(row), Key::PageDown) => Some(row.saturating_add(LIST_VISIBLE).min(last)),
+            (Some(row), Key::PageUp) => Some(row.saturating_sub(LIST_VISIBLE)),
+            (Some(_), Key::Home) => Some(0),
+            (Some(_), Key::End) => Some(last),
+            (Some(row), _) => Some(row),
+        };
+        let Some(to) = to else {
+            continue;
+        };
+        if key == Key::Space || Some(to) != *current {
+            *current = Some(to);
+            chosen = Some((to, ctrl));
+        }
+    }
+    chosen
+}
+
 /// How far in from an edge of a rounded rectangle's inside, of radius `inner`, a square end lying
 /// `off` in from the adjacent edge meets the corner's arc: none where it lies past the arc.
 fn arc_inset(inner: f32, off: f32) -> f32 {
@@ -2525,15 +2478,24 @@ fn arc_inset(inner: f32, off: f32) -> f32 {
     (inner - along).max(0.0)
 }
 
+/// `scrollbar.track` of a vertical bar in `state`.
+fn vertical_track(r: &ResolvedTheme, state: NtState) -> native_theme::PartStyle {
+    let vertical = native_theme::Orientation::Vertical;
+    r.scrollbar
+        .track(native_theme::StyleQuery::new(state).orientation(vertical))
+}
+
 /// Where a vertical `ScrollArea` of `ui` whose output is `area`, laid out in `room`, its bar on
 /// `track` (`ScrollArea::scroll_bar_rect`), painted its solid bar at rest (egui-0.38.0
 /// `src/containers/scroll_area.rs`, `Prepared::end`, `calculate_handle_rect`): the groove from
 /// the content's right edge to `room`'s, as tall as the track, and the thumb across the groove
 /// less the bar's inner and outer margins, as long as the view's share of the content, measured
 /// on the track, and at least `handle_min_length`, at the track's top while nothing is scrolled.
-/// `None` for a floating bar, which is not shown at rest.
+/// `native_scroll` moves the thumb across to the middle of what the line of the theme `r`'s track
+/// leaves of the groove, on whole physical pixels. `None` for a floating bar, which is not shown at rest.
 fn scroll_bar(
     ui: &egui::Ui,
+    r: Option<&ResolvedTheme>,
     area: &egui::scroll_area::ScrollAreaOutput<()>,
     room: egui::Rect,
     track: egui::Rangef,
@@ -2556,6 +2518,14 @@ fn scroll_bar(
         track.min..=track.max - length,
     );
     let thumb = egui::Rect::from_x_y_ranges(cross, start..=start + length);
+    let [_, right, _, left] = r
+        .map(|r| native_theme_egui::edge_strokes_of(&vertical_track(r, view_state(ui))))
+        .unwrap_or_default()
+        .map(|line| line.map(|line| line.width).unwrap_or_default());
+    let mut thumb = thumb;
+    thumb.min.x += left.midpoint(-right);
+    thumb.max.x += left.midpoint(-right);
+    let thumb = egui::emath::GuiRounding::round_to_pixels(thumb, ui.pixels_per_point());
     Some((groove, thumb))
 }
 
@@ -2599,21 +2569,33 @@ fn in_view(
 /// highlight's margin ([`RowLook::highlight_box`]); where the highlight's corners are stated,
 /// the whole box is filled and outlined, rounded by them, and the scroll area's clip, the view,
 /// cuts it, as Breeze clips a row to the view; elsewhere what the view shows of the box is
-/// ([`in_view`]). Its response, its text's rectangle, and its *Not themeable* line where egui's
-/// own row gives it a property.
+/// ([`in_view`]); over it, where the row is the current item of the list holding the focus in
+/// an active window (`current`), `list.item_focus` asked with the highlight's flags and
+/// `FOCUSED`, `FOCUS_VISIBLE` too where a key gave the focus ([`paint_item_focus`]; kde-more.md
+/// K267: under kde-breeze dark a 1 px #23262a line on an unselected row alone), round the row
+/// less the part's margin: no row of the list carries a leading icon, so the box is the whole
+/// row. `focused`: whether the list held the keyboard focus in the last pass. Its
+/// response, its text's rectangle, and its *Not themeable* line where egui's own row gives it a
+/// property.
 fn list_row(
     ui: &mut egui::Ui,
     r: Option<&ResolvedTheme>,
     (edges, inner): (egui::Rect, f32),
     text: &str,
-    selected: bool,
+    (selected, focused, current): (bool, bool, bool),
     (height, inset, line): (f32, f32, f32),
     font: &egui::FontId,
 ) -> (egui::Response, egui::Rect, Option<String>) {
     let size = egui::vec2(ui.available_width(), height);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, text));
-    let look = RowLook::of(ui, r, ListVariant::Plain, selected, Some(&response));
+    let look = RowLook::of(
+        ui,
+        r,
+        ListVariant::Plain,
+        (selected, focused),
+        Some(&response),
+    );
     // The row first, square across its whole rectangle as Breeze paints it, then its highlight.
     if let Some(fill) = look.row
         && let Some((shown, corners)) = in_view(ui, rect, (edges, inner))
@@ -2657,8 +2639,60 @@ fn list_row(
             );
         }
     }
+    // The current item of the focused list over the highlight, whatever gave the focus, with
+    // `FOCUS_VISIBLE` where a key gave it (kde-more.md K267).
+    if let Some(r) = r
+        && current
+    {
+        let held = ui.memory(egui::Memory::focused);
+        let mut flags = NtState::FOCUSED;
+        if held.is_some_and(|held| native_theme_egui::focus_by_key(ui.ctx(), held)) {
+            flags = flags.union(NtState::FOCUS_VISIBLE);
+        }
+        let part = r
+            .list
+            .item_focus(list_query(ListVariant::Plain, look.state.union(flags)));
+        paint_item_focus(ui, &part, rect);
+    }
     let label = paint_cell_text(ui, text, font, look.text, (rect, inset, line), None);
     (response, label, look.own_note())
+}
+
+/// `list.item_focus`'s fill and line, `part` asked for the current item, in the row `row` less
+/// its margin on each side the theme states it, rounded by its corners; nothing where it states
+/// neither.
+fn paint_item_focus(ui: &egui::Ui, part: &native_theme::PartStyle, row: egui::Rect) {
+    let fill = demo::drawn_fill(part);
+    let pen = demo::stated_pen(part).filter(|pen| pen.width > 0.0);
+    if fill.is_none() && pen.is_none() {
+        return;
+    }
+    let side = |bit: PartStated, v: f32| part.stated.contains(bit).then_some(v);
+    let m = &part.margin;
+    let mut ring = row;
+    if let Some(top) = side(PartStated::MARGIN_TOP, m.top) {
+        ring.min.y += top;
+    }
+    if let Some(right) = side(PartStated::MARGIN_RIGHT, m.right) {
+        ring.max.x -= right;
+    }
+    if let Some(bottom) = side(PartStated::MARGIN_BOTTOM, m.bottom) {
+        ring.max.y -= bottom;
+    }
+    if let Some(left) = side(PartStated::MARGIN_LEFT, m.left) {
+        ring.min.x += left;
+    }
+    ring.max = ring.max.max(ring.min);
+    let corners = native_theme_egui::radius_of(part).map_or(egui::CornerRadius::ZERO, |radius| {
+        to_corner_radius(egui::CornerRadius::ZERO, radius)
+    });
+    if let Some(fill) = fill {
+        ui.painter().rect_filled(ring, corners, fill);
+    }
+    if let Some(pen) = pen {
+        ui.painter()
+            .rect_stroke(ring, corners, pen, egui::StrokeKind::Inside);
+    }
 }
 
 /// `text` painted in `font` and `colour`, one `line` tall, `inset` in from `rect`'s left and
@@ -2688,327 +2722,90 @@ fn paint_cell_text(
     cell
 }
 
-/// The space round a table cell's content, top, right, bottom and left, in `ui`, the table's
-/// `Role::List` scope: `visuals.table.cell_margin`, the theme's `list.row(NONE)` padding of the
-/// table on a side it states and egui's own on one it does not (0.8.0 spec §10, rule 0), which
-/// egui_extras lays round each cell's inner rect and paints its fills across (egui_extras-0.38.0
-/// `src/layout.rs`, `StripLayout::outer_rect`, `StripLayout::add`).
-pub(crate) fn cell_margin(ui: &egui::Ui) -> [f32; 4] {
-    let margin = ui.visuals().table.cell_margin;
-    [margin.top, margin.right, margin.bottom, margin.left].map(f32::from)
-}
-
-/// A table cell's sides across, the Basic, Data and Theme Map tables' alike, of the installed
-/// 0.8.0 theme `r`, in `ui`, the table's scope: a body row's left and right side, the cell
-/// margin's ([`cell_margin`]), and the header's, `list.header(NONE)`'s padding of the table
-/// (`ListVariant::Table`) on a side the theme states, else a body row's. The Basic table draws
-/// them whole. An egui_extras table lays its margin round every cell of the header and the body
-/// alike (egui_extras-0.38.0 `src/table.rs`, `new_table_ui`), so a header cell adds what its side
-/// is larger by ([`Self::cell`]), and one smaller than the margin's cannot be drawn there: the
-/// cell shows the margin's, which a note on the table says ([`Self::header_cut`]).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct CellSides {
-    /// The header's left and right side.
-    header: [f32; 2],
-    /// A body row's left and right side, the margin's.
-    body: [f32; 2],
-}
-
-impl CellSides {
-    pub(crate) fn of(ui: &egui::Ui, r: Option<&ResolvedTheme>) -> Self {
-        let [_, right, _, left] = cell_margin(ui);
-        let body = [left, right];
-        let header = r.map_or(body, |r| {
-            let q = list_query(ListVariant::Table, NtState::NONE);
-            let [_, header_right, _, header_left] =
-                native_theme_egui::padding_of(&r.list.header(q));
-            [header_left.unwrap_or(left), header_right.unwrap_or(right)]
-        });
-        Self { header, body }
-    }
-
-    /// The left and right side of the header (`header`) or a body row.
-    pub(crate) fn sides(&self, header: bool) -> [f32; 2] {
-        if header { self.header } else { self.body }
-    }
-
-    /// Whether the header's left or right side is smaller than the margin's, which an egui_extras
-    /// table's header cell shows in its place.
-    pub(crate) fn header_cut(&self) -> bool {
-        let ([left, right], [own_left, own_right]) = (self.header, self.body);
-        left < own_left || right < own_right
-    }
-
-    /// What a header (`header`) or body cell's left and right side add, inside an egui_extras
-    /// cell, to the margin egui_extras lays round it.
-    fn excess(&self, header: bool) -> [f32; 2] {
-        let ([left, right], [own_left, own_right]) = (self.sides(header), self.body);
-        [(left - own_left).max(0.0), (right - own_right).max(0.0)]
-    }
-
-    /// The width the sides of a header (`header`) or body cell take inside an egui_extras
-    /// column, whose width is its cells' inner width: what they add to the margin
-    /// ([`Self::cell`]), nothing in a body cell.
-    pub(crate) fn inside(&self, header: bool) -> f32 {
-        self.excess(header).iter().sum()
-    }
-
-    /// An egui_extras cell's content, `add`, in `ui`, the cell of the header (`header`) or a
-    /// body row: between what its sides add to the margin, so a column takes them with its
-    /// widest content (egui_extras-0.38.0 `src/table.rs`, `TableRow::col`, the widths its cells
-    /// used) and a clipped one cuts its text short the right side in; else, and in every body
-    /// cell, the content as egui_extras lays it.
-    pub(crate) fn cell<R>(
-        &self,
-        ui: &mut egui::Ui,
-        header: bool,
-        add: impl FnOnce(&mut egui::Ui) -> R,
-    ) -> R {
-        let [left, right] = self.excess(header);
-        if left + right <= 0.0 {
-            return add(ui);
-        }
-        ui.add_space(left);
-        let mut room = ui.available_rect_before_wrap();
-        room.max.x = (room.max.x - right).max(room.min.x);
-        let inner = ui.scope_builder(
-            egui::UiBuilder::new().max_rect(room).layout(*ui.layout()),
-            add,
-        );
-        ui.expand_to_include_x(inner.response.rect.right() + right);
-        inner.inner
-    }
-}
-
-/// A table header section's fill, of the installed 0.8.0 theme `r`: pressed, which needs the
-/// pointer on it, `list.header(HOVER | PRESSED).fill`, hovered `list.header(HOVER).fill`, each
-/// where a rule states it for the state (0.8.0 spec §2, `from_state`), of the table
-/// (`ListVariant::Table`); `None` at rest, where no rule states it, and without an installed
-/// 0.8.0 theme: egui's own header has no hover (`egui_extras/src/table.rs:490-506`).
-pub(crate) fn header_section_fill(
-    r: Option<&ResolvedTheme>,
-    hovered: bool,
-    pressed: bool,
-) -> Option<egui::Color32> {
-    let state = if pressed {
-        NtState::HOVER.union(NtState::PRESSED)
-    } else if hovered {
-        NtState::HOVER
-    } else {
-        return None;
-    };
-    demo::drawn_state_fill(&r?.list.header(list_query(ListVariant::Table, state)))
-}
-
-/// The table: a header and two rows, the second selected, `BASIC_WIDE` across the list's
-/// frame (`list_frame`), the two columns half the width inside it each, in one `Role::List`
-/// scope, of the installed 0.8.0 theme, a table's (`ListVariant::Table`). egui_extras'
-/// `TableBuilder` draws from the scope's `visuals.table` (the Data page's table), which cannot
-/// hold all the theme states of a table, so this one is painted here as the list's rows are, its
-/// lines inside the cells they close where a `TableBuilder`'s take room of their own
-/// (egui-0.38.0 `src/style/table_style.rs`, `TableStyle`, "For table widgets"): the header in
-/// `list.header(NONE).fill` where stated, its titles in `list.header_label(NONE)` (the Data page's
-/// `TableHeader`), `row_metrics` tall, the rows `row_metrics` tall, each cell's text between its
-/// sides ([`CellSides`]: in by its left, cut short its right in from the column's edge), each row
-/// in its `RowLook` (the row's own fill where stated, then over it the selected one's highlight
-/// inset by its margin and, where stated, rounded by its corners), the header's fill rounded at
-/// the top and the last row's highlight at the bottom where they meet the frame and the highlight
-/// states no corners (`inner_corners`); each header section hovered and pressed in its fill where
-/// a rule states it (`header_section_fill`), rounded where the section meets the frame's top
-/// corner; a vertical `list.grid_color` line between the columns through the header and the rows
-/// and a horizontal one under the header, each `separator.thickness` wide, inside the cell it
-/// closes, the header's share of them in `list.header_separator(NONE).fill` where the theme states
-/// it (E7). Without an installed 0.8.0 theme, egui's own: no fills and no grid.
-fn table(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
-    let r = atlas.shown(ui.ctx());
-    let table = ListVariant::Table;
+/// The table: a header and two rows, the second selected, `BASIC_WIDE` across, the two columns
+/// half the width inside its frame each, in the widget crate's `table::Table` (the 0.8.3 spec,
+/// E7), as the theme states a table (`ListVariant::Table`): `list.container`'s frame, the header
+/// `Look::header_height` tall with its titles (`Look::title`: `list.header_label`'s font and
+/// colour, the section's fill in its state, the line between two titles), the rows
+/// `Look::row_height` tall in their `list.row` and `list.highlight` (`Rows::row`), the grid's
+/// lines egui_extras' from the list cell's `visuals.table`. The cells sense clicks, so a hovered
+/// or pressed row and section take their fills; the selection stays the second row. Without an
+/// installed 0.8.0 theme, egui_extras' own table.
+fn table(reg: &mut Registry, ui: &mut egui::Ui) {
     let mut places: Vec<(String, egui::Rect)> = Vec::new();
-    let mut own_notes: Vec<String> = Vec::new();
+    let overrun = std::cell::Cell::new(0.0_f32);
     let frame_response = demo::scoped_container(
         reg,
         ui,
         Role::List,
         RoleVariant::Normal,
         "Table",
-        |ui, _rows, _reg| {
-            let item_font = egui::TextStyle::Body.resolve(ui.style());
-            let head = TableHeader::of(ui, r);
-            let rest = list_query(table, NtState::NONE);
-            let grid = r.map(|r| {
-                egui::Stroke::new(
-                    r.separator.thickness,
-                    native_theme_egui::to_color32(r.list.grid_color),
-                )
-            });
-            let grid_width = grid.map_or(egui::Stroke::NONE.width, |s| s.width);
-            let header_fill = r.and_then(|r| demo::drawn_fill(&r.list.header(rest)));
-            let header_line_colour =
-                r.and_then(|r| demo::drawn_fill(&r.list.header_separator(rest)));
-            let own = cell_margin(ui);
-            let sides = CellSides::of(ui, r);
-            let (row_height, _, line) = row_metrics(ui, r, (table, false), &item_font, own, 0.0);
-            // the grid's line under the header lies inside it
-            let (header_height, _, header_line) =
-                row_metrics(ui, r, (table, true), &head.font, own, grid_width);
-            // a cell's text between its two sides
-            let between = |cell: egui::Rect, header: bool| {
-                let [left, right] = sides.sides(header);
-                (left, cell.width() - left - right)
-            };
-            let (frame, inner_radius) = list_frame(r, table);
-            let inner = (BASIC_WIDE - frame.total_margin().sum().x).max(0.0);
-            frame
-                .show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    let rows = 1.0 + TABLE_ROWS.len() as f32;
-                    let height = header_height + (rows - 1.0) * row_height;
-                    let (rect, _) =
-                        ui.allocate_exact_size(egui::vec2(inner, height), egui::Sense::hover());
-                    let mid = rect.left() + 0.5 * inner;
-                    let painter = ui.painter();
-                    let header =
-                        egui::Rect::from_min_size(rect.min, egui::vec2(inner, header_height));
-                    if let Some(fill) = header_fill {
-                        painter.rect_filled(
-                            header,
-                            inner_corners(inner_radius, [true, true, false, false]),
-                            fill,
-                        );
-                    }
-                    places.push(("basic.table.header".to_string(), header));
-                    for (i, (text, id)) in TABLE_HEADER
-                        .into_iter()
-                        .zip(["basic.table.header.name", "basic.table.header.size"])
-                        .enumerate()
-                    {
-                        let cell = if i == 0 {
-                            egui::Rect::from_x_y_ranges(header.left()..=mid, header.y_range())
-                        } else {
-                            egui::Rect::from_x_y_ranges(mid..=header.right(), header.y_range())
-                        };
-                        // egui_extras' header row has no hover
-                        // (`egui_extras/src/table.rs:490-506`): each section is filled here
-                        // (`header_section_fill`); it takes no focus, as iced's and gpui's do not
-                        let response = ui.interact(
-                            cell,
-                            ui.scope_id().with(("table-head", i)),
-                            egui::Sense::CLICK,
-                        );
-                        let fill = header_section_fill(
-                            r,
-                            response.hovered(),
-                            response.is_pointer_button_down_on(),
-                        );
-                        if let Some(fill) = fill {
-                            painter.rect_filled(
-                                cell,
-                                inner_corners(inner_radius, [i == 0, i == 1, false, false]),
-                                fill,
-                            );
-                        }
-                        let (inset, room) = between(cell, true);
-                        paint_cell_text(
-                            ui,
-                            text,
-                            &head.font,
-                            head.color,
-                            (cell, inset, header_line),
-                            Some(room),
-                        );
-                        places.push((id.to_string(), cell));
-                    }
-                    for (i, cells) in TABLE_ROWS.iter().enumerate() {
-                        let top = header.bottom() + i as f32 * row_height;
-                        let row = egui::Rect::from_min_size(
-                            egui::pos2(rect.left(), top),
-                            egui::vec2(inner, row_height),
-                        );
-                        let look = RowLook::of(ui, r, table, i == TABLE_SELECTED, None);
-                        if let Some(note) = look.own_note()
-                            && !own_notes.contains(&note)
-                        {
-                            own_notes.push(note);
-                        }
-                        let last = i.saturating_add(1) == TABLE_ROWS.len();
-                        // the row first, across the whole of it, then its highlight
-                        if let Some(fill) = look.row {
-                            painter.rect_filled(
-                                row,
-                                inner_corners(inner_radius, [false, false, last, last]),
-                                fill,
-                            );
-                        }
-                        let lit = look.highlight_box(row);
-                        let corners = look.corners.map_or_else(
-                            || inner_corners(inner_radius, [false, false, last, last]),
-                            |radius| to_corner_radius(egui::CornerRadius::ZERO, radius),
-                        );
-                        if let Some(fill) = look.fill {
-                            painter.rect_filled(lit, corners, fill);
-                        }
-                        if look.stroke.width > 0.0 {
-                            painter.rect_stroke(
-                                lit,
-                                corners,
-                                look.stroke,
-                                egui::StrokeKind::Inside,
-                            );
-                        }
-                        for (j, text) in cells.iter().enumerate() {
-                            let cell = if j == 0 {
-                                egui::Rect::from_x_y_ranges(row.left()..=mid, row.y_range())
-                            } else {
-                                egui::Rect::from_x_y_ranges(mid..=row.right(), row.y_range())
-                            };
-                            let (inset, room) = between(cell, false);
-                            paint_cell_text(
-                                ui,
-                                text,
-                                &item_font,
-                                look.text,
-                                (cell, inset, line),
-                                Some(room),
-                            );
-                        }
-                        places.push((format!("basic.table.row_{}", i.saturating_add(1)), row));
-                    }
-                    // The grid: under the header, and between the columns from top to bottom,
-                    // each inside the cell it closes. Over the header, in
-                    // `list.header_separator(NONE).fill` where the theme states it (E7), Breeze's
-                    // translucent section line laid over the header's fill: the column line is
-                    // split at the line under the header, so no pixel takes that colour twice.
-                    let Some(stroke) = grid else {
-                        return;
-                    };
-                    let x = mid - 0.5 * grid_width;
-                    match header_line_colour {
-                        Some(c) => {
-                            let head = egui::Stroke::new(grid_width, c);
-                            painter.hline(
-                                header.x_range(),
-                                header.bottom() - 0.5 * grid_width,
-                                head,
-                            );
-                            painter.vline(x, header.top()..=header.bottom() - grid_width, head);
-                            painter.vline(x, header.bottom()..=rect.bottom(), stroke);
-                        }
-                        None => {
-                            painter.hline(
-                                header.x_range(),
-                                header.bottom() - 0.5 * grid_width,
-                                stroke,
-                            );
-                            painter.vline(x, rect.y_range(), stroke);
-                        }
-                    }
-                })
-                .response
+        |ui, list, reg| {
+            ui.set_max_width(BASIC_WIDE);
+            let lines = ui.visuals().table;
+            let spacing = 2.0 * lines.cell_margin.sum().x + lines.column_stroke.width;
+            ui.scope(|ui| {
+                Table::new(ui).show(|builder, look| {
+                    overrun.set(look.header_overrun());
+                    let half = (0.5 * (look.width() - spacing)).max(0.0);
+                    builder
+                        .id_salt("basic/table")
+                        .vscroll(false)
+                        .sense(egui::Sense::click())
+                        .cell_layout(super::data::cells_of(look))
+                        .columns(Column::exact(half), TABLE_HEADER.len())
+                        .header(look.header_height(), |mut header| {
+                            let mut whole: Option<egui::Rect> = None;
+                            let titles: Vec<_> = TABLE_HEADER
+                                .into_iter()
+                                .zip(["basic.table.header.name", "basic.table.header.size"])
+                                .collect();
+                            look.each_col(&mut header, titles.len(), |header, i| {
+                                let Some(&(text, id)) = titles.get(i) else {
+                                    return;
+                                };
+                                let title = look.title(header, text, None);
+                                list.record(reg, &title, "table header");
+                                let cell = title.rect;
+                                whole = Some(whole.map_or(cell, |w| w.union(cell)));
+                                places.push((id.to_string(), cell));
+                            });
+                            if let Some(whole) = whole {
+                                places.push(("basic.table.header".to_string(), whole));
+                            }
+                        })
+                        .body(|mut body| {
+                            let rows = look.body(&mut body);
+                            for (i, cells) in TABLE_ROWS.iter().enumerate() {
+                                body.row(look.row_height(), |row| {
+                                    let row = rows.row(row, i == TABLE_SELECTED, |row| {
+                                        look.each_col(row, cells.len(), |row, i| {
+                                            let Some(text) = cells.get(i) else {
+                                                return;
+                                            };
+                                            row.col(|ui| {
+                                                list.add(reg, ui, "table cell", |ui| {
+                                                    ui.label(*text)
+                                                });
+                                            });
+                                        });
+                                    });
+                                    let id = format!("basic.table.row_{}", i.saturating_add(1));
+                                    places.push((id, row.rect));
+                                });
+                            }
+                        });
+                });
+            })
+            .response
         },
     );
-    // The rows are painted, not recorded: the table's record names what egui's own row gives
-    // them, as each list row's does.
-    for note in &own_notes {
-        reg.note_last(OWN_ROW, note);
+    for (what, note) in super::data::TABLE_NOTES {
+        reg.note_last(what, note);
+    }
+    if overrun.get() > 0.0 {
+        let (what, note) = super::data::HEADER_SHORT_NOTE;
+        reg.note_last(what, note);
     }
     reg.tag("basic.table.frame", &frame_response);
     for (id, rect) in places {

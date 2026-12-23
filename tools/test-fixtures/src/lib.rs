@@ -222,6 +222,21 @@ pub fn write_scalable_theme(icons: &Path, name: &str, files: &[(&str, &str)]) ->
     Ok(())
 }
 
+/// Makes the theme `name`, already written into `icons`, one that follows the
+/// colour scheme as Breeze does: `FollowsColorScheme=true` in its
+/// `index.theme`.
+///
+/// # Errors
+///
+/// An error from reading or writing the file.
+pub fn follow_color_scheme(icons: &Path, name: &str) -> io::Result<()> {
+    let index = icons.join(name).join("index.theme");
+    let text = std::fs::read_to_string(&index)?;
+    let header = "[Icon Theme]\n";
+    let follows = format!("{header}FollowsColorScheme=true\n");
+    std::fs::write(&index, text.replacen(header, &follows, 1))
+}
+
 /// Writes the theme `name` into `icons` with one fixed-size directory per
 /// size of `files`, each `(size, file, bytes)` as `<size>/<file>` in the
 /// directory `<size>` (`Size=<size>`, `Type=Fixed`), so a lookup takes the

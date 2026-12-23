@@ -13,6 +13,10 @@ use native_theme::{
     Preset, ResolvedTheme as NtResolved, Scheme, Theme as NtTheme, ThemeContext, ThemePatch,
 };
 
+mod escape;
+mod tabs;
+mod text;
+
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 /// A 0.8.0 theme resolved for each scheme, for an active and an inactive window: light, light
@@ -143,9 +147,13 @@ fn the_builder_defaults_are_the_documented_ones() -> TestResult {
     assert_eq!(atlas.accessibility(), &AccessibilityPreferences::default());
     assert_eq!(atlas.os_mode(), None);
     assert_eq!(atlas.fonts(), None);
-    // No conversion runs on kde-breeze that emits a note; a later task that makes one emit
-    // here changes this line with its reason.
-    assert!(atlas.notes().is_empty(), "{:?}", atlas.notes());
+    // kde-breeze gives the notes of its own values alone (`known_notes`), each listed there with
+    // the unit that takes it off.
+    assert!(
+        crate::known_notes::are_own(Preset::KdeBreeze, atlas.notes()),
+        "{:?}",
+        atlas.notes()
+    );
     let again = build()?;
     assert_eq!(atlas.notes(), again.notes());
     assert_eq!(atlas.clone().name(), atlas.name());
@@ -160,7 +168,7 @@ fn the_atlas_is_send_and_sync() {
     assert_send_sync::<ThemeAtlas>();
 }
 
-/// `surface_frame` is total over the eleven surfaces and both themes, and every frame equals
+/// `surface_frame` is total over the twelve surfaces and both themes, and every frame equals
 /// itself (no `NaN`); `style::frames`'s tests and T10 pin the values.
 #[test]
 fn surface_frame_is_total_over_both_themes() -> TestResult {
@@ -877,6 +885,7 @@ fn the_ring_marks_keyboard_focus_only_while_the_window_has_it() -> TestResult {
         stated,
         Some((ring.stroke.color, ring.stroke.width, ring.offset))
     );
+    let ring = button_ring(&atlas, theme)?;
     let base_radius = atlas
         .scheme(theme)
         .base
@@ -935,7 +944,11 @@ fn the_ring_marks_keyboard_focus_only_while_the_window_has_it() -> TestResult {
     );
     let painted = rings.first().ok_or("the one ring")?;
     assert_eq!(painted.rect, button.rect.expand(ring.offset));
-    assert_eq!(painted.corner_radius, grown(base_radius, ring.offset));
+    assert_eq!(
+        painted.corner_radius,
+        ring.corners
+            .unwrap_or_else(|| grown(base_radius, ring.offset))
+    );
 
     // The window loses the OS keyboard focus: egui keeps the focused widget, the ring goes.
     let button = pass_ui(&ctx, window_focus(false), &mut show);
@@ -990,6 +1003,24 @@ fn keyboard_only_ring(
         .ok_or("kde-breeze states a focus ring")?;
     assert!(ring.keyboard_only);
     Ok(ring.stroke)
+}
+
+/// The ring the plugin draws round a button in no scope at a focus by key: the button body's
+/// own where it states one (kde-breeze's band, N4), else the scheme's.
+fn button_ring(
+    atlas: &ThemeAtlas,
+    theme: egui::Theme,
+) -> Result<crate::atlas::FocusRing, Box<dyn std::error::Error>> {
+    use crate::plugin::PartRing;
+    let ring = match atlas
+        .scheme(theme)
+        .part_rings(Role::Button, RoleVariant::Normal)
+        .keyboard
+    {
+        PartRing::Own(ring) => ring,
+        PartRing::Global => atlas.focus_ring(theme).copied(),
+    };
+    Ok(ring.ok_or("a ring round a focused button")?)
 }
 
 /// T14 (b), D4: under a theme that says keyboard only, a text edit a click focuses (press,
@@ -1136,7 +1167,7 @@ fn shift_tab_rings_a_pass_late_through_a_pointer_move() -> TestResult {
     let (ctx, atlas, probe) = ring_harness(Preset::KdeBreeze)?;
     let theme = ctx.theme();
     let stroke = keyboard_only_ring(&atlas, theme)?;
-    let offset = atlas.focus_ring(theme).ok_or("a ring")?.offset;
+    let offset = button_ring(&atlas, theme)?.offset;
     let mut show = |ui: &mut egui::Ui| {
         in_window(ui, |ui| {
             let first = ui.button("first");
@@ -1306,6 +1337,15 @@ fn the_ring_takes_the_innermost_scope_s_radius() -> TestResult {
         Some(custom_rect.expand(offset))
     );
     assert_eq!(corner(&rings), Some(grown(custom_radius, offset)));
+
+    // `Rect::NOTHING` is no ring.
+    let rings = ring_after_tab(Preset::Adwaita, &mut |ui| {
+        let response = ui.button("b");
+        let (nothing, radius) = (egui::Rect::NOTHING, egui::CornerRadius::ZERO);
+        crate::register_focus_shape(ui.ctx(), response.id, nothing, radius);
+        response
+    })?;
+    assert_eq!(rings.first().map(|r| r.rect), None);
     Ok(())
 }
 
@@ -2086,7 +2126,13 @@ mod t6_fonts {
                         .ok_or("a Body size")?
                         .size;
                     let row = ctx.fonts_mut(|f| f.row_height(&FontId::proportional(size)));
-                    let want = t.typography.line_height_multiplier * size;
+                    // the body's own line where stated (0.8.3, S §3.1), else the multiplier's
+                    let body = &t.typography.body;
+                    let want = if body.stated.contains(native_theme::TextStated::LINE_HEIGHT) {
+                        body.line_height
+                    } else {
+                        t.typography.line_height_multiplier * size
+                    };
                     let expected = clamp_length(want - row);
                     for style in std::iter::once(&scheme.base).chain(scheme.cells.iter().flatten())
                     {
@@ -2169,6 +2215,370 @@ mod t6_fonts {
         );
         Ok(())
     }
+
+    /// E2's themes: kde-breeze's four, each laid over with `patch` (a TOML theme patch, empty
+    /// for none).
+    fn breeze_with(patch: &str) -> Result<[ResolvedTheme; 4], Box<dyn std::error::Error>> {
+        let mut theme = Theme::preset(Preset::KdeBreeze);
+        if !patch.is_empty() {
+            theme = theme.with_patch(native_theme::ThemePatch::from_toml(patch)?);
+        }
+        Ok(schemes(&theme))
+    }
+
+    /// The patch that sets the menu items' family to `family`, all else the body's.
+    fn menu_family(family: &str) -> String {
+        format!("[[widgets.menu.rules]]\nstates = []\nitem_label.family = \"{family}\"\n")
+    }
+
+    /// E2's plan for `t`: Ubuntu Light for the body text, egui's `Hack` for the family "Hack",
+    /// both at the body's weight and slant, on `base` where given.
+    fn plan_with_hack(t: &ResolvedTheme) -> Result<FontPlan, &'static str> {
+        let body = &t.typography.body;
+        Ok(plan_for(t, epaint_default_fonts::UBUNTU_LIGHT)?.face(
+            "Hack",
+            body.weight,
+            slant(body.style)?,
+            FontBytes::Static(hack()),
+        ))
+    }
+
+    /// The atlas of `themes` with `plan`, installed into a new `Context`, two passes run.
+    fn installed(
+        themes: &[ResolvedTheme; 4],
+        plan: FontPlan,
+    ) -> Result<(egui::Context, ThemeAtlas), Box<dyn std::error::Error>> {
+        let [light, light_inactive, dark, dark_inactive] = themes;
+        let atlas = ThemeAtlas::builder(light, light_inactive, dark, dark_inactive)
+            .fonts(plan)
+            .build()?;
+        let ctx = egui::Context::default();
+        atlas.install(&ctx);
+        for _ in 0..2 {
+            let _ = pass(&ctx, egui::RawInput::default(), |_| {});
+        }
+        Ok((ctx, atlas))
+    }
+
+    /// Whether `font` draws as `Hack`, egui's monospace face: an `i` as wide as a `W`, where
+    /// Ubuntu Light's `i` is narrower. epaint's glyph names no face; the advances tell them apart.
+    fn draws_as_hack(ctx: &egui::Context, font: &FontId) -> bool {
+        ctx.fonts_mut(|f| {
+            let (i, w) = (f.glyph_width(font, 'i'), f.glyph_width(font, 'W'));
+            i > 0.0 && i == w
+        })
+    }
+
+    /// The `Body` font of `role`'s `Normal` cell of the scheme `theme`.
+    fn cell_body(
+        atlas: &ThemeAtlas,
+        theme: egui::Theme,
+        role: Role,
+    ) -> Result<FontId, &'static str> {
+        atlas
+            .scheme(theme)
+            .cell(role, RoleVariant::Normal)
+            .text_styles
+            .get(&TextStyle::Body)
+            .cloned()
+            .ok_or("a Body slot")
+    }
+
+    /// T6 (f), E2:a menu whose items state another family than the body's is drawn in that family's
+    /// face, in a `FontFamily::Name` the atlas made, where the body stays in its own.
+    #[test]
+    fn a_menu_font_of_another_family_is_the_face_the_galley_uses()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let themes = breeze_with(&menu_family("Hack"))?;
+        let (ctx, atlas) = installed(&themes, plan_with_hack(&themes[0])?)?;
+        assert!(
+            !atlas
+                .notes()
+                .iter()
+                .any(|n| matches!(n, Note::FontFamilyUnavailable { .. })),
+            "{:?}",
+            atlas.notes()
+        );
+        let menu = cell_body(&atlas, egui::Theme::Light, Role::Menu)?;
+        assert!(matches!(menu.family, FontFamily::Name(_)), "{menu:?}");
+        let mut in_scope = None;
+        let _ = pass(&ctx, egui::RawInput::default(), |ui| {
+            use crate::NativeThemeUiExt as _;
+            ui.native_scope(Role::Menu, RoleVariant::Normal, |ui| {
+                in_scope = Some(TextStyle::Body.resolve(ui.style()));
+            });
+        });
+        let in_scope = in_scope.ok_or("the scope ran")?;
+        assert_eq!(in_scope.family, menu.family);
+        assert!(draws_as_hack(&ctx, &in_scope), "the menu's text is in Hack");
+        let body = FontId::new(in_scope.size, FontFamily::Proportional);
+        assert!(
+            !draws_as_hack(&ctx, &body),
+            "the body's text is in Ubuntu Light"
+        );
+        assert_eq!(
+            atlas.font_family(&themes[0].menu.item_label(WidgetState::NONE)),
+            menu.family
+        );
+        assert_eq!(
+            atlas.font_family(&themes[0].typography.body),
+            FontFamily::Proportional
+        );
+        Ok(())
+    }
+
+    /// T6 (f), E2, backlog 5654:a dark theme whose body is of another family than the light one's is
+    /// drawn in it.
+    #[test]
+    fn a_dark_variant_with_another_family_is_drawn_in_it() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let mut themes = breeze_with("")?;
+        for t in &mut themes[2..] {
+            t.typography.body.family = Arc::from("Hack");
+        }
+        let (ctx, atlas) = installed(&themes, plan_with_hack(&themes[0])?)?;
+        ctx.set_theme(egui::Theme::Dark);
+        let _ = pass(&ctx, egui::RawInput::default(), |_| {});
+        let mut body = None;
+        let _ = pass(&ctx, egui::RawInput::default(), |ui| {
+            body = Some(TextStyle::Body.resolve(ui.style()));
+        });
+        let body = body.ok_or("the pass ran")?;
+        assert!(matches!(body.family, FontFamily::Name(_)), "{body:?}");
+        assert!(draws_as_hack(&ctx, &body), "the dark body is in Hack");
+        let light = atlas.scheme(egui::Theme::Light).base.text_styles[&TextStyle::Body].clone();
+        assert_eq!(light.family, FontFamily::Proportional);
+        assert!(!draws_as_hack(&ctx, &light));
+        Ok(())
+    }
+
+    /// T6 (f), E2:an atlas that differs from the installed one only in the menu's family shows its
+    /// own: the fonts it sets are equal, so nothing reloads, and its name is new.
+    #[test]
+    fn a_second_atlas_that_differs_only_in_the_menus_family_shows_it()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let a = breeze_with(&menu_family("Hack"))?;
+        let (ctx, first) = installed(&a, plan_with_hack(&a[0])?)?;
+        let b = breeze_with(&menu_family("Plan Sans"))?;
+        let body = &b[0].typography.body;
+        let plan = plan_with_hack(&b[0])?.face(
+            "Plan Sans",
+            body.weight,
+            slant(body.style)?,
+            FontBytes::Static(epaint_default_fonts::UBUNTU_LIGHT),
+        );
+        let [light, light_inactive, dark, dark_inactive] = &b;
+        let second = ThemeAtlas::builder(light, light_inactive, dark, dark_inactive)
+            .fonts(plan)
+            .build()?;
+        assert_eq!(first.fonts(), second.fonts(), "the same definitions");
+        second.install(&ctx);
+        for _ in 0..2 {
+            let _ = pass(&ctx, egui::RawInput::default(), |_| {});
+        }
+        let (was, now) = (
+            cell_body(&first, egui::Theme::Light, Role::Menu)?,
+            cell_body(&second, egui::Theme::Light, Role::Menu)?,
+        );
+        assert_ne!(was.family, now.family);
+        assert!(
+            draws_as_hack(&ctx, &was),
+            "the first menu's name still draws"
+        );
+        assert!(
+            !draws_as_hack(&ctx, &now),
+            "the second menu is in its own face"
+        );
+        assert_eq!(crate::fonts::ThemeFonts::of(&ctx).names().len(), 2);
+        Ok(())
+    }
+
+    /// E2: the monospace text style is drawn in egui's monospace chain, which the atlas builds
+    /// from it, and the body in the proportional one, where no other text in the monospace face
+    /// made the atlas name it (kde-breeze's monospace face is Hack, which the plan holds).
+    #[test]
+    fn the_monospace_text_is_in_the_monospace_family() -> Result<(), Box<dyn std::error::Error>> {
+        let themes = breeze_with("")?;
+        let (_, atlas) = installed(&themes, plan_with_hack(&themes[0])?)?;
+        let typography = &themes[0].typography;
+        assert_eq!(&*typography.monospace.family, "Hack");
+        assert_eq!(
+            atlas.font_family(&typography.monospace),
+            FontFamily::Monospace
+        );
+        assert_eq!(
+            atlas.font_family(&typography.body),
+            FontFamily::Proportional
+        );
+        Ok(())
+    }
+
+    /// E2: after the application resets egui's memory, which holds the provider's map in its
+    /// data, an install hands its names to the provider egui asks: the menu's family still
+    /// draws in its own face.
+    #[test]
+    fn a_named_family_draws_after_a_memory_reset_and_an_install()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let themes = breeze_with(&menu_family("Hack"))?;
+        let (ctx, atlas) = installed(&themes, plan_with_hack(&themes[0])?)?;
+        ctx.memory_mut(|m| *m = egui::Memory::default());
+        atlas.install(&ctx);
+        for _ in 0..2 {
+            let _ = pass(&ctx, egui::RawInput::default(), |_| {});
+        }
+        let menu = cell_body(&atlas, egui::Theme::Light, Role::Menu)?;
+        assert!(draws_as_hack(&ctx, &menu), "the menu's name");
+        Ok(())
+    }
+
+    /// T6 (f), E2:fonts the application sets after the install leave the atlas's names drawing, and
+    /// the application's own `Name` family too.
+    #[test]
+    fn the_applications_set_fonts_after_the_install_leaves_both()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let themes = breeze_with(&menu_family("Hack"))?;
+        let (ctx, atlas) = installed(&themes, plan_with_hack(&themes[0])?)?;
+        let app = FontFamily::Name("app".into());
+        let mut defs = FontDefinitions::default();
+        defs.font_data.insert(
+            "app-face".to_owned(),
+            Arc::new(FontData::from_static(hack())),
+        );
+        defs.families
+            .insert(app.clone(), vec!["app-face".to_owned()]);
+        ctx.set_fonts(defs);
+        let _ = pass(&ctx, egui::RawInput::default(), |_| {});
+        let menu = cell_body(&atlas, egui::Theme::Light, Role::Menu)?;
+        assert!(draws_as_hack(&ctx, &menu), "the menu's name");
+        assert!(
+            draws_as_hack(&ctx, &FontId::new(menu.size, app)),
+            "the application's"
+        );
+        Ok(())
+    }
+
+    /// T6 (f), E2, M7-04:the text-size cap counts the faces of the named families: with the menu in
+    /// the face whose largest glyph is the larger, the atlas's largest glyph is that face's.
+    #[test]
+    fn the_cap_follows_a_wide_glyph_of_the_menus_face() -> Result<(), Box<dyn std::error::Error>> {
+        let only = |bytes: &'static [u8]| {
+            let mut defs = FontDefinitions::empty();
+            defs.font_data
+                .insert("f".to_owned(), Arc::new(FontData::from_static(bytes)));
+            crate::fonts::largest_glyph(&defs)
+        };
+        let (hack_glyph, ubuntu) = (
+            only(hack()).ok_or("Hack's largest glyph")?,
+            only(epaint_default_fonts::UBUNTU_LIGHT).ok_or("Ubuntu's largest glyph")?,
+        );
+        // the wider face for the menu, the other for the body
+        let (menu_bytes, body_bytes) = if hack_glyph.width.em > ubuntu.width.em {
+            (hack(), epaint_default_fonts::UBUNTU_LIGHT)
+        } else {
+            (epaint_default_fonts::UBUNTU_LIGHT, hack())
+        };
+        let (wide, narrow) = (only(menu_bytes), only(body_bytes));
+        assert!(
+            wide.zip(narrow)
+                .is_some_and(|(w, n)| w.width.em > n.width.em),
+            "the menu's face is the wider: {wide:?} {narrow:?}"
+        );
+        let build = |patch: &str| -> Result<ThemeAtlas, Box<dyn std::error::Error>> {
+            let themes = breeze_with(patch)?;
+            let body = &themes[0].typography.body;
+            let plan = plan_for(&themes[0], body_bytes)?
+                .face(
+                    "Wide",
+                    body.weight,
+                    slant(body.style)?,
+                    FontBytes::Static(menu_bytes),
+                )
+                .with_base(FontDefinitions::empty());
+            let [light, light_inactive, dark, dark_inactive] = &themes;
+            Ok(
+                ThemeAtlas::builder(light, light_inactive, dark, dark_inactive)
+                    .fonts(plan)
+                    .build()?,
+            )
+        };
+        let (with_menu, without) = (build(&menu_family("Wide"))?, build("")?);
+        let width = |g: Option<crate::fonts::LargestGlyph>| g.map(|g| g.width);
+        assert_eq!(width(without.largest_glyph()), width(narrow));
+        assert_eq!(width(with_menu.largest_glyph()), width(wide));
+        Ok(())
+    }
+
+    /// T6 (f), E2:a dark theme whose monospace text is of another family than the light one's is drawn
+    /// in it, in the `Monospace` slot, where the light one keeps `FontFamily::Monospace`.
+    #[test]
+    fn a_dark_monospace_text_of_another_family_is_drawn_in_it() -> TestResult {
+        let mut themes = breeze_with("")?;
+        for t in &mut themes[2..] {
+            t.typography.monospace.family = Arc::from("Plan Sans");
+        }
+        let mono = &themes[2].typography.monospace;
+        let plan = plan_with_hack(&themes[0])?.face(
+            "Plan Sans",
+            mono.weight,
+            slant(mono.style)?,
+            FontBytes::Static(epaint_default_fonts::UBUNTU_LIGHT),
+        );
+        let (ctx, atlas) = installed(&themes, plan)?;
+        let slot = |theme| atlas.scheme(theme).base.text_styles[&TextStyle::Monospace].clone();
+        let (light, dark) = (slot(egui::Theme::Light), slot(egui::Theme::Dark));
+        assert_eq!(light.family, FontFamily::Monospace);
+        assert!(matches!(dark.family, FontFamily::Name(_)), "{dark:?}");
+        assert!(
+            !draws_as_hack(&ctx, &dark),
+            "the dark monospace text is in Plan Sans"
+        );
+        Ok(())
+    }
+
+    /// T6 (f), E2:a role drawn in an italic face of its own needs no synthetic slant; where the plan
+    /// has no italic face, the upright one the family is drawn in still needs it.
+    #[test]
+    fn a_role_drawn_in_an_italic_face_of_its_own_needs_no_synthetic_slant() -> TestResult {
+        let themes =
+            breeze_with("[[widgets.menu.rules]]\nstates = []\nitem_label.style = \"italic\"\n")?;
+        let body = &themes[0].typography.body;
+        assert_eq!(body.style, NtSlant::Normal, "the body is upright");
+        assert!(crate::role_font_is_italic(&themes[0], Role::Menu));
+        let italic = plan_for(&themes[0], epaint_default_fonts::UBUNTU_LIGHT)?.face(
+            &body.family,
+            body.weight,
+            FontStyle::Italic,
+            FontBytes::Static(hack()),
+        );
+        let (_, atlas) = installed(&themes, italic)?;
+        let menu = cell_body(&atlas, egui::Theme::Light, Role::Menu)?;
+        assert!(matches!(menu.family, FontFamily::Name(_)), "{menu:?}");
+        assert!(!atlas.role_font_is_italic(egui::Theme::Light, Role::Menu));
+        let upright = plan_for(&themes[0], epaint_default_fonts::UBUNTU_LIGHT)?;
+        let (_, atlas) = installed(&themes, upright)?;
+        assert!(atlas.role_font_is_italic(egui::Theme::Light, Role::Menu));
+        Ok(())
+    }
+
+    /// T6 (f), E2: a theme with no text style in another family, weight or slant than its chain's
+    /// face names nothing: the provider holds no name, and the fonts no `Name` family. kde-breeze
+    /// does state texts at 700 (`menu.section_label` among them) over its 400 body; with the
+    /// body's face alone in the plan, one without a `wght` axis, each selects the chain's own
+    /// head, which would draw it the same, and `fonts::name_faces` keeps such a text in the chain
+    /// (its weight noted) rather than naming it.
+    #[test]
+    fn an_installed_theme_without_other_families_registers_nothing_new() -> TestResult {
+        let themes = breeze_with("")?;
+        let plan = plan_for(&themes[0], epaint_default_fonts::UBUNTU_LIGHT)?;
+        let (ctx, _) = installed(&themes, plan)?;
+        assert!(crate::fonts::ThemeFonts::of(&ctx).names().is_empty());
+        let families = ctx.fonts(|f| f.families());
+        assert!(
+            !families.iter().any(|f| matches!(f, FontFamily::Name(_))),
+            "{families:?}"
+        );
+        Ok(())
+    }
 }
 
 /// §13 T18 (b)–(f), (h) and T4 (c).
@@ -2200,13 +2610,14 @@ mod t18_accessors {
     /// The TOML patch stating `prop = value` on the text `role`'s widget draws, spelled out
     /// here so the test does not read it through the accessor: the label, text or body at
     /// rest; `None` for the eight roles that draw the body text (`typography.body`, which no
-    /// patch sets) and for `Role::Window`, whose title no patch reaches (`ThemePatch` takes no
-    /// `widgets.window` table).
+    /// patch sets), for `Role::Window`, whose title no patch reaches (`ThemePatch` takes no
+    /// `widgets.window` table), and for `Role::ComboBoxList`, whose text is `Role::ComboBox`'s.
     fn role_text_patch(role: Role, prop: &str, value: &str) -> Option<String> {
         let (widget, part, ruled) = match role {
             Role::Button => ("button", "label", true),
             Role::Input => ("input", "text", true),
             Role::Checkbox => ("checkbox", "label", true),
+            Role::Radio => ("radio", "label", true),
             Role::Menu => ("menu", "item_label", true),
             Role::Tooltip => ("tooltip", "text", false),
             Role::Tab => ("tab", "label", true),
@@ -2219,6 +2630,7 @@ mod t18_accessors {
             Role::Expander => ("expander", "header_label", true),
             Role::Link => ("link", "label", true),
             Role::List => ("list", "item_label", true),
+            Role::ComboBoxList => return None,
             Role::Dialog => ("dialog", "body", false),
             Role::Window
             | Role::Scrollbar
@@ -2381,6 +2793,7 @@ mod t18_accessors {
             &Padded {
                 sides: [Some(5.0), None, Some(5.0), Some(5.0)],
                 line_width: Some(2.0),
+                edges: None,
             },
         );
         assert_eq!(
@@ -2410,6 +2823,52 @@ mod t18_accessors {
         let frame = frame.ok_or("the pass ran")??;
         assert_eq!(frame.stroke, egui::Stroke::new(2.0, colour));
         assert_eq!(frame.corner_radius, egui::CornerRadius::same(7));
+        Ok(())
+    }
+
+    /// T18 (b), the multi-line field's line: in a `Role::Input` scope, which lays text at the
+    /// single-line field's line, `text_area_line` sets `extra_text_line_spacing` to
+    /// `text_area.text(NONE).line_height` less epaint's row of the scope's Body font, floored at
+    /// 0, where the theme states that line, and leaves the scope's where it states none; each
+    /// case on some preset.
+    #[test]
+    fn t18_b_text_area_line_is_the_text_areas() -> TestResult {
+        let (mut stated, mut unstated) = (0, 0);
+        for &preset in Preset::ALL {
+            let theme = Theme::preset(preset);
+            let [t, ..] = schemes(&theme);
+            let line = t.text_area.text(WidgetState::NONE);
+            let ctx = egui::Context::default();
+            theme_atlas(&theme)?.install(&ctx);
+            let mut got = None;
+            let _ = pass(&ctx, egui::RawInput::default(), |ui| {
+                ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
+                    let scope = ui.spacing().extra_text_line_spacing;
+                    let font = egui::TextStyle::Body.resolve(ui.style());
+                    let row = ui.ctx().fonts_mut(|f| f.row_height(&font));
+                    let done = crate::text_area_line(ui, &t);
+                    got = Some((scope, row, done, ui.spacing().extra_text_line_spacing));
+                });
+            });
+            let (scope, row, done, spacing) = got.ok_or("the pass ran")?;
+            done?;
+            if line.stated.contains(TextStated::LINE_HEIGHT) {
+                stated += 1;
+                assert_eq!(
+                    spacing,
+                    (line.line_height - row).max(0.0),
+                    "{preset:?}: line {}, row {row}",
+                    line.line_height
+                );
+            } else {
+                unstated += 1;
+                assert_eq!(spacing, scope, "{preset:?}: the scope's line");
+            }
+        }
+        assert!(
+            stated > 0 && unstated > 0,
+            "stated {stated}, unstated {unstated}: the test proves nothing"
+        );
         Ok(())
     }
 
@@ -2448,6 +2907,7 @@ mod t18_accessors {
         let button = Padded {
             sides: crate::padding_of(&body),
             line_width: crate::stroke_width_of(&body),
+            edges: None,
         };
         let sides = [Some(3.0), None, Some(f32::NAN), Some(7.0)];
         let m = input_margin_from(
@@ -2455,6 +2915,7 @@ mod t18_accessors {
             &Padded {
                 sides,
                 line_width: Some(1.5),
+                edges: None,
             },
         );
         assert_eq!((m.left, m.top), (9, 5));
@@ -2490,7 +2951,11 @@ mod t18_accessors {
         let mut expected = Vec::new();
         for (i, role) in Role::all().iter().enumerate() {
             let weight = 100 + u16::try_from(i)?;
-            if let Some(patch) = role_text_patch(*role, "weight", &weight.to_string()) {
+            if *role == Role::ComboBoxList {
+                // the list's rows draw the drop-down's text, `Role::ComboBox`'s (B3)
+                let list = 100 + u16::try_from(Role::ComboBox.index())?;
+                expected.push((*role, Some(list)));
+            } else if let Some(patch) = role_text_patch(*role, "weight", &weight.to_string()) {
                 patches.push(patch);
                 expected.push((*role, Some(weight)));
             } else if reads_the_defaults_font(*role) {
@@ -3333,7 +3798,7 @@ mod t13_accessibility {
     /// unscaled atlas's, and the base style's five are exactly the scaled theme's own (`mapping::
     /// build::base_source`: `typography.caption`, `.body`, `.monospace`, `button.label(NONE)`,
     /// `typography.headline`, the last two over the body), so the connector scales nothing again.
-    /// `all_styles` lists both atlases in one order: the base and the 25 × 3 cells per scheme.
+    /// `all_styles` lists both atlases in one order: the base and the 27 × 3 cells per scheme.
     #[test]
     fn t13a_every_text_size_is_scaled() -> TestResult {
         for &preset in Preset::ALL {
@@ -3411,6 +3876,7 @@ mod t13_accessibility {
             Role::Button => vec![(Override, t.button.label(none))],
             Role::Input => vec![(Slot(TextStyle::Body), t.input.text(none))],
             Role::Checkbox => vec![(Override, t.checkbox.label(none))],
+            Role::Radio => vec![(Override, t.radio.label(none))],
             Role::Menu => vec![(Slot(TextStyle::Body), t.menu.item_label(none))],
             Role::Tooltip => vec![(Slot(TextStyle::Body), t.tooltip.text.clone())],
             Role::Popover => vec![(Slot(TextStyle::Body), t.popover.text.clone())],
@@ -3423,7 +3889,7 @@ mod t13_accessibility {
             Role::Toolbar => vec![(Slot(TextStyle::Body), t.toolbar.button_label(none))],
             Role::StatusBar => vec![(Slot(TextStyle::Body), t.status_bar.label.clone())],
             Role::List => vec![(Slot(TextStyle::Body), t.list.item_label(none))],
-            Role::ComboBox => vec![(Override, t.combo_box.label(none))],
+            Role::ComboBox | Role::ComboBoxList => vec![(Override, t.combo_box.label(none))],
             Role::SegmentedControl => vec![(Override, t.segmented_control.label(none))],
             Role::Expander => vec![(Slot(TextStyle::Button), t.expander.header_label(none))],
             Role::Link => vec![(Override, t.link.label(none))],
@@ -3492,12 +3958,18 @@ mod t13_accessibility {
     }
 
     /// T13 (b): `style_diff` between the two atlases reports the text sizes, `animation_time`,
-    /// `scroll_animation` and — where their values move — the two values that follow the Body row
+    /// `scroll_animation`, the scroll areas' coasting and springing back and — where their values move — the two values that follow the Body row
     /// height, `spacing.extra_text_line_spacing` (§6.15) and the `Role::Slider` cells' `expansion`
     /// (§6.6), and the `Role::Menu`, `Role::List` and `Role::Expander` cells' vertical
     /// `button_padding`, which a stated row or header height narrows at a text scale of 1 or
-    /// less and leaves the theme's above it (`style::roles::fit_row_padding`), and nothing
-    /// else — in the base styles, the 75 cells and the 11 surface frames (`atlas_diff`), none of
+    /// less and leaves the theme's above it (`style::roles::fit_row_padding`), the `Role::Tab`
+    /// cells' vertical `button_padding` and `interact_size.y`, which kde-breeze states as the
+    /// room round the label's text line in a tab max(30, F + 8) high and that height
+    /// (kde-more.md K252; `style::roles::tab_height`), the
+    /// `Role::ComboBox` cells' `combo_height` and the `Role::ComboBoxList` cells'
+    /// `interact_size.y`, which count a list's rows of Body text (`style::roles::list_row`), the
+    /// width of the lines under composed text, which is the field's text's underline
+    /// (`style::base::compose_lines`), and nothing else — in the base styles, the 78 cells and the 11 surface frames (`atlas_diff`), none of
     /// whose fields may move: scaling never turns into a zoom of every length.
     #[test]
     fn t13b_scaling_moves_only_text_sizes_and_what_follows_them() -> TestResult {
@@ -3508,21 +3980,34 @@ mod t13_accessibility {
                 atlas_diff(&atlas(&theme, plain)?, &atlas(&theme, scaled)?)
             {
                 let is_slider = matches!(location, Location::Cell(_, Role::Slider, _));
+                // a tab's padding above and below is what its height leaves of the text line
+                // (kde-more.md K182, K252), so it follows the text's size where the theme says so
                 let is_row = matches!(
                     location,
-                    Location::Cell(_, Role::Menu | Role::List | Role::Expander, _)
+                    Location::Cell(_, Role::Menu | Role::List | Role::Expander | Role::Tab, _)
                 );
                 let is_frame = matches!(location, Location::Frame(..));
-                let allowed = !is_frame
-                    && ((path.starts_with("text_styles[") && path.ends_with(".size"))
-                        || path == "override_font_id.size"
-                        || path == "animation_time"
-                        || path.starts_with("scroll_animation.")
-                        || path == "spacing.extra_text_line_spacing"
-                        || (is_slider
-                            && path.starts_with("visuals.widgets.")
-                            && path.ends_with(".expansion"))
-                        || (is_row && path == "spacing.button_padding.y"));
+                let is_list_rows = match location {
+                    Location::Cell(_, Role::ComboBox, _) => path == "spacing.combo_height",
+                    Location::Cell(_, Role::ComboBoxList, _) => path == "spacing.interact_size.y",
+                    Location::Cell(_, Role::Tab, _) => path == "spacing.interact_size.y",
+                    _ => false,
+                };
+                let allowed = is_list_rows
+                    || !is_frame
+                        && ((path.starts_with("text_styles[") && path.ends_with(".size"))
+                            || path == "override_font_id.size"
+                            || path == "animation_time"
+                            || path.starts_with("scroll_animation.")
+                            || path == "spacing.scroll.kinetic.decay_time"
+                            || path == "spacing.scroll.kinetic.rubber_band"
+                            || path == "spacing.extra_text_line_spacing"
+                            || (path.starts_with("visuals.ime_composition.")
+                                && path.ends_with("_underline_stroke.width"))
+                            || (is_slider
+                                && path.starts_with("visuals.widgets.")
+                                && path.ends_with(".expansion"))
+                            || (is_row && path == "spacing.button_padding.y"));
                 assert!(allowed, "{key} {location:?}: scaling moved `{path}`");
             }
         }
@@ -3532,8 +4017,9 @@ mod t13_accessibility {
     /// T13 (c): with a motion other than `Full` (`ThemeContext::motion`, 0.7.2's
     /// `reduce_motion`), every style — role styles included, because `scroll_animation` is read
     /// from the `Ui`'s own style (`egui/src/ui.rs:1401`) — has `animation_time == 0.0` and
-    /// `scroll_animation == ScrollAnimation::none()`; with full motion both keep egui's defaults
-    /// (`egui/src/style.rs:1440`; `ScrollAnimation::default`).
+    /// `scroll_animation == ScrollAnimation::none()`; with full motion the first is
+    /// `motion_tokens.fast`'s duration where stated, else egui's, and the second keeps egui's
+    /// default (`egui/src/style.rs:1440`; `ScrollAnimation::default`).
     #[test]
     fn t13c_reduced_motion_stops_every_animation() -> TestResult {
         for &preset in Preset::ALL {
@@ -3549,10 +4035,15 @@ mod t13_accessibility {
                     );
                 }
             }
-            for (loc, s) in all_styles(&atlas(&theme, plain)?) {
+            let full = atlas(&theme, plain)?;
+            for (loc, s) in all_styles(&full) {
                 let egui_own = scheme_of(&loc).default_style();
+                let fast = full
+                    .resolved_for(scheme_of(&loc))
+                    .and_then(|r| r.motion_tokens.fast);
                 assert_eq!(
-                    s.animation_time, egui_own.animation_time,
+                    s.animation_time,
+                    fast.map_or(egui_own.animation_time, |t| t.duration_ms as f32 / 1000.0),
                     "{preset:?} {loc:?}"
                 );
                 assert_eq!(
@@ -3735,8 +4226,15 @@ mod t13_accessibility {
                     let _ = pass(&ctx, egui::RawInput::default(), |_| {});
                     let row = ctx.fonts_mut(|f| f.row_height(&FontId::proportional(size))); // egui/src/context.rs:1114
                     let multiplier = t.typography.line_height_multiplier;
-                    let want = multiplier * size;
-                    let expected = if multiplier.is_finite() {
+                    // the body's own line where stated (0.8.3, S §3.1), else the multiplier's
+                    let body = &t.typography.body;
+                    let stated = body.stated.contains(native_theme::TextStated::LINE_HEIGHT);
+                    let want = if stated {
+                        body.line_height
+                    } else {
+                        multiplier * size
+                    };
+                    let expected = if stated || multiplier.is_finite() {
                         clamp_length(want - row)
                     } else {
                         0.0
@@ -3801,10 +4299,10 @@ fn huge_text_atlas() -> Result<ThemeAtlas, crate::Unmapped> {
     ThemeAtlas::builder(light, light_inactive, dark, dark_inactive).build()
 }
 
-/// M7-04's gate: a pass drawing `"W"` at a stated 30000 px completes. epaint rasterises a
-/// glyph at its full size and asserts it fits the font atlas's width
-/// (`epaint/src/texture_atlas.rs:226-231`), which a 30000 px `W` never does; the install
-/// plugin lowers the Body size to the cap before the pass.
+/// M7-04's gate: a pass drawing `"W"` at a stated 30000 px completes, and the Body size is
+/// lowered to the cap before it. epaint skips a glyph larger than 1024 px
+/// (`epaint-0.38.0/src/text/glyph_atlas.rs:392-394`), which a 30000 px `W` is, and asserts
+/// that a glyph fits the font atlas's width (`epaint-0.38.0/src/texture_atlas.rs:226-231`).
 #[test]
 fn a_huge_stated_text_size_draws() -> TestResult {
     let atlas = huge_text_atlas()?;
@@ -3899,6 +4397,70 @@ fn a_doubled_pixels_per_point_halves_the_cap() -> TestResult {
     Ok(())
 }
 
+/// Whether each glyph of `text` laid out at `size` points, in the pass in progress, has a place
+/// in the font atlas: a glyph epaint skips has an empty `UvRect`
+/// (`epaint-0.38.0/src/text/glyph_atlas.rs:392-394`).
+fn glyphs_placed(ctx: &egui::Context, text: &str, size: f32) -> Vec<bool> {
+    let galley = ctx.fonts_mut(|f| {
+        f.layout_no_wrap(
+            text.to_owned(),
+            egui::FontId::proportional(size),
+            egui::Color32::WHITE,
+        )
+    });
+    galley
+        .rows
+        .iter()
+        .flat_map(|placed| &placed.row.glyphs)
+        .map(|glyph| !glyph.uv_rect.is_nothing())
+        .collect()
+}
+
+/// E1 (the egui part of the 0.8.3 spec): with no font plan the cap is derived from egui's own
+/// faces, whose `head` boxes the test reads from the table itself: at 1 and 2 pixels per
+/// point it is `floor((1024 − 2 − (1/2 + 1/128) × u) / (pixels_per_point × e))`, `e` the
+/// widest box in em of the size and `u` the same before `FontTweak::scale`, and the same of
+/// the tallest box, the lower of the two. A `W` at the cap has its pixels in the font atlas;
+/// at 2048 px per em, where it is wider than the 1024 px epaint draws, it has none, so the
+/// check tells the two apart.
+#[test]
+fn text_at_the_cap_has_pixels_at_one_and_two_pixels_per_point() -> TestResult {
+    use skrifa::raw::TableProvider as _;
+    let defs = egui::FontDefinitions::default();
+    let [mut wide, mut wide_unscaled, mut tall, mut tall_unscaled] = [0.0_f32; 4];
+    for data in defs.font_data.values() {
+        let head = skrifa::FontRef::from_index(data.bytes(), data.index)?.head()?;
+        let upem = f32::from(head.units_per_em());
+        let width = f32::from(head.x_max() - head.x_min()) / upem;
+        let height = f32::from(head.y_max() - head.y_min()) / upem;
+        wide = wide.max(width * data.tweak.scale);
+        wide_unscaled = wide_unscaled.max(width);
+        tall = tall.max(height * data.tweak.scale);
+        tall_unscaled = tall_unscaled.max(height);
+    }
+    let cap_of = |ppp: f32, em: f32, unscaled: f32| {
+        ((1024.0 - 2.0 - (0.5 + 1.0 / 128.0) * unscaled) / (ppp * em)).floor()
+    };
+    let atlas = huge_text_atlas()?;
+    let ctx = egui::Context::default();
+    atlas.install(&ctx);
+    for ppp in [1.0_f32, 2.0] {
+        let want = cap_of(ppp, wide, wide_unscaled).min(cap_of(ppp, tall, tall_unscaled));
+        let (mut cap, mut at_cap, mut past) = (None, Vec::new(), Vec::new());
+        let _ = pass(&ctx, input_at(ppp), |ui| {
+            cap = atlas.text_size_cap();
+            if let Some(cap) = cap {
+                at_cap = glyphs_placed(ui.ctx(), "W", cap);
+                past = glyphs_placed(ui.ctx(), "W", 2048.0 / ppp);
+            }
+        });
+        assert_eq!(cap, Some(want), "{ppp} pixels per point");
+        assert_eq!(at_cap, vec![true], "at the cap, {ppp} pixels per point");
+        assert_eq!(past, vec![false], "past 1024 px, {ppp} pixels per point");
+    }
+    Ok(())
+}
+
 /// M7-04: a zoom set in one pass takes effect inside the next pass's `begin_pass`
 /// (`egui/src/context.rs:438-441`), after `input_hook`; the plugin's `on_begin_pass` derives
 /// the cap again from the pass's own `pixels_per_point`, and that pass draws.
@@ -3912,8 +4474,8 @@ fn a_zoom_change_is_capped_in_its_own_pass() -> TestResult {
     });
     let one = atlas.text_size_cap().expect("derived at zoom 1");
     // At 8× the zoom-1 cap, a `W` (measured: 0.849 em in egui's Ubuntu-Light, whose `head`
-    // box is 3.678 em wide) is wider than the 2048 px atlas egui's default `max_texture_side`
-    // gives (`egui/src/input_state/mod.rs:349`).
+    // box is 3.678 em wide) is wider than the 1024 px epaint draws
+    // (`egui::epaint::text::MAX_GLYPH_SIZE`).
     ctx.set_zoom_factor(8.0);
     let _ = pass(&ctx, input_at(1.0), |ui| {
         ui.label("W");
@@ -4406,6 +4968,35 @@ fn drawn_row_height(atlas: &ThemeAtlas, role: Role, scheme: egui::Theme) -> (f32
         });
     }
     (height, label)
+}
+
+/// 0.8.3 (S §3.1, the text line): under kde-breeze a body text's line is its stated 18, so a
+/// body label of three lines is 54 high at one pixel per point. egui adds one spacing in points
+/// to the face's row, which epaint measures at each scale on its own whole physical pixels, and
+/// the atlas knows no scale: measured 2026-12-16, three lines are 52.78 high at 1.25, 54 at 1.5
+/// and 52.5 at 2 (the 0.8.3 spec's E20, trial O6), so only 1 is asserted. Without `system-fonts`
+/// `to_theme` gives the atlas no faces, so no row to measure, and the lines stay egui's.
+#[cfg(feature = "system-fonts")]
+#[test]
+fn a_kde_body_label_is_three_stated_lines_high() -> TestResult {
+    let atlas = preset_atlas(Preset::KdeBreeze)?;
+    let t = atlas
+        .resolved_for(egui::Theme::Light)
+        .cloned()
+        .ok_or("no 0.8.0 theme")?;
+    let line = t.typography.body.line_height;
+    assert_eq!(line, 18.0, "kde-breeze's body line (K173)");
+    let ctx = egui::Context::default();
+    atlas.install(&ctx);
+    ctx.set_theme(egui::Theme::Light);
+    let mut label = 0.0;
+    for _ in 0..3 {
+        let _ = pass(&ctx, egui::RawInput::default(), |ui| {
+            label = ui.label("one\ntwo\nthree").rect.height();
+        });
+    }
+    assert_eq!(label, 3.0 * line, "three body lines");
+    Ok(())
 }
 
 /// A stated `menu.item(NONE).max_size[1]` and `list.row(NONE).min_size[1]` are the drawn height
@@ -4958,8 +5549,16 @@ fn egui_s_own_row_height_stands_where_the_theme_states_none() -> TestResult {
 fn patched_ring_harness(
     patch: native_theme::ThemePatch,
 ) -> Result<(egui::Context, ThemeAtlas, LayerProbe), Box<dyn std::error::Error>> {
-    use native_theme::{Preset, ThemeContext};
-    let theme = native_theme::Theme::preset(Preset::KdeBreeze).with_patch(patch);
+    ring_harness_on(native_theme::Preset::KdeBreeze, patch)
+}
+
+/// [`patched_ring_harness`] on `preset`.
+fn ring_harness_on(
+    preset: native_theme::Preset,
+    patch: native_theme::ThemePatch,
+) -> Result<(egui::Context, ThemeAtlas, LayerProbe), Box<dyn std::error::Error>> {
+    use native_theme::ThemeContext;
+    let theme = native_theme::Theme::preset(preset).with_patch(patch);
     let [light, light_inactive, dark, dark_inactive] = [
         ThemeContext::light(),
         ThemeContext::light().with_window_active(false),
@@ -5004,9 +5603,10 @@ fn triggered_ring(
 
 /// FR4: where the part a role's cell reads states a ring of its own at the focused state, the
 /// plugin paints it round a widget in that role's scope in place of the global ring, on the
-/// same geometry (the widget's rect grown by the ring's offset); a role whose part states none
-/// paints none; another role keeps the global ring; a widget in no scope takes the button body's
-/// ring, as it takes its look.
+/// same geometry (the widget's rect grown by the ring's offset); a role whose part states none,
+/// or one the ring cannot draw (the tab's line, K164), paints none; a role whose part states
+/// nothing of a focus (the tool bar's button) keeps the global ring; a widget in no scope takes
+/// the button body's ring, as it takes its look.
 #[test]
 fn a_parts_own_ring_is_drawn_in_place_of_the_global_one() -> Result<(), Box<dyn std::error::Error>>
 {
@@ -5028,6 +5628,7 @@ fn a_parts_own_ring_is_drawn_in_place_of_the_global_one() -> Result<(), Box<dyn 
     for role in [
         Some(Role::Button),
         Some(Role::Tab),
+        Some(Role::Toolbar),
         Some(Role::Checkbox),
         None,
     ] {
@@ -5076,7 +5677,17 @@ fn a_parts_own_ring_is_drawn_in_place_of_the_global_one() -> Result<(), Box<dyn 
                 );
             }
             Some(Role::Tab) => {
-                assert_eq!(owns.len(), 0, "the tab states no ring of its own");
+                // the tab's own focus is a line under its label (kde-more.md K164), which the
+                // ring cannot draw: noted, and in place of the global ring
+                assert_eq!(owns.len(), 0, "the tab's line is no ring");
+                assert_eq!(globals.len(), 0, "the global ring");
+            }
+            Some(Role::Toolbar) => {
+                assert_eq!(
+                    owns.len(),
+                    0,
+                    "the tool bar's button states no ring of its own"
+                );
                 assert_eq!(globals.len(), 1, "the global ring");
             }
             _ => assert_eq!(
@@ -5114,27 +5725,29 @@ fn a_parts_own_ring_is_read_at_the_focus_s_state() -> Result<(), Box<dyn std::er
                 .tab(ring(FocusKind::Fill)),
         );
     let (ctx, atlas, _) = patched_ring_harness(patch)?;
+    let (_, bare, _) = patched_ring_harness(ThemePatch::new())?;
     let rings = |role, variant| atlas.scheme(ctx.theme()).part_rings(role, variant);
-    let own = |ring: PartRing| matches!(ring, PartRing::Own(Some(_)));
+    let bare_rings = |role, variant| bare.scheme(ctx.theme()).part_rings(role, variant);
+    let magenta = |ring: PartRing| matches!(ring, PartRing::Own(Some(ring)) if ring.stroke.color == egui::Color32::from_rgb(255, 0, 255));
     let button = rings(Role::Button, RoleVariant::Normal);
     assert_eq!(
         button.pointer,
-        PartRing::Global,
-        "a pointer focus asks at FOCUSED"
+        bare_rings(Role::Button, RoleVariant::Normal).pointer,
+        "a pointer focus asks at FOCUSED, which the rule leaves kde-breeze's"
     );
     assert!(
-        own(button.keyboard),
+        magenta(button.keyboard),
         "a keyboard focus asks at FOCUS_VISIBLE"
     );
     let checked = rings(Role::Checkbox, RoleVariant::Selected);
     assert!(
-        own(checked.pointer) && own(checked.keyboard),
+        magenta(checked.pointer) && magenta(checked.keyboard),
         "the checked box's"
     );
     assert_eq!(
         rings(Role::Checkbox, RoleVariant::Normal),
-        crate::plugin::PartRings::default(),
-        "the unchecked box states none"
+        bare_rings(Role::Checkbox, RoleVariant::Normal),
+        "the unchecked box keeps kde-breeze's"
     );
     let tab = rings(Role::Tab, RoleVariant::Normal);
     assert_eq!(
@@ -5154,36 +5767,46 @@ fn a_parts_own_ring_is_read_at_the_focus_s_state() -> Result<(), Box<dyn std::er
     Ok(())
 }
 
-/// FR4: egui has no radio role, so a ring `radio.indicator` states of its own is not drawn and
-/// is noted unmapped at its home, at the state it is stated for: a rule for `FOCUS_VISIBLE`
-/// notes `radio.indicator(FOCUS_VISIBLE).focus` and not the `FOCUSED` one, which the unpatched
-/// kde-breeze notes neither of.
+/// FR4: the radio's scope reads the ring `radio.indicator` states of its own, at the state it is
+/// stated for: a rule for `FOCUS_VISIBLE` gives a keyboard focus that ring over adwaita, which
+/// states none, and leaves a pointer's the scheme's; kde-breeze states both (N4), and neither is
+/// noted unmapped.
 #[test]
-fn a_radios_own_ring_is_noted_unmapped() -> Result<(), Box<dyn std::error::Error>> {
+fn a_radios_own_ring_is_its_scope_s() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::plugin::PartRing;
     use native_theme::{FocusKind, PartPatch, RadioRule, ThemePatch, WidgetState};
-    let noted = |atlas: &ThemeAtlas, path: &str| {
+    let rings = |ctx: &egui::Context, atlas: &ThemeAtlas| {
         atlas
-            .notes()
-            .iter()
-            .any(|note| matches!(note, crate::Note::Unmapped { path: p } if *p == path))
+            .scheme(ctx.theme())
+            .part_rings(Role::Radio, RoleVariant::Normal)
     };
-    let [pointer, keyboard] = [
-        "radio.indicator(FOCUSED).focus",
-        "radio.indicator(FOCUS_VISIBLE).focus",
-    ];
-    let (_, bare, _) = patched_ring_harness(ThemePatch::new())?;
+    let (ctx, kde, _) = patched_ring_harness(ThemePatch::new())?;
+    let both = rings(&ctx, &kde);
     assert!(
-        !noted(&bare, pointer) && !noted(&bare, keyboard),
-        "the unpatched kde-breeze states no radio ring"
+        matches!(both.pointer, PartRing::Own(Some(_)))
+            && matches!(both.keyboard, PartRing::Own(Some(_))),
+        "kde-breeze's radio ring, both states"
+    );
+    assert!(
+        !kde.notes().iter().any(
+            |note| matches!(note, crate::Note::Unmapped { path } if path.starts_with("radio."))
+        ),
+        "{:?}",
+        kde.notes()
     );
     let patch = ThemePatch::new().radio(
         RadioRule::new()
             .states(WidgetState::FOCUS_VISIBLE)
             .indicator(PartPatch::new().focus(magenta_ring(FocusKind::Ring, 2.0, 0.0))),
     );
-    let (_, atlas, _) = patched_ring_harness(patch)?;
-    assert!(noted(&atlas, keyboard), "{keyboard} noted unmapped");
-    assert!(!noted(&atlas, pointer), "{pointer} is not stated");
+    let (ctx, atlas, _) = ring_harness_on(Preset::Adwaita, patch)?;
+    let ruled = rings(&ctx, &atlas);
+    assert_eq!(ruled.pointer, PartRing::Global, "stated for no pointer");
+    assert!(
+        matches!(ruled.keyboard, PartRing::Own(Some(ring)) if ring.stroke.width == 2.0),
+        "{:?}",
+        ruled.keyboard
+    );
     Ok(())
 }
 
@@ -5249,5 +5872,1192 @@ fn a_parts_own_ring_is_shown_as_its_trigger_says() -> Result<(), Box<dyn std::er
             "{trigger:?}: the global ring is not drawn"
         );
     }
+    Ok(())
+}
+
+/// The selected tab, a `Button::selected` in the `Role::Tab` scope, is drawn with the upper
+/// radius kde-breeze states for `tab.tab(SELECTED)`, whose lower corners are square (K249), in
+/// both schemes; the unselected one beside it too, its corners being the scope's.
+#[test]
+fn the_selected_tab_takes_its_stated_corners() -> TestResult {
+    use native_theme::WidgetState;
+    let atlas = preset_atlas(Preset::KdeBreeze)?;
+    for (theme, ctx_of) in [
+        (egui::Theme::Light, ThemeContext::light()),
+        (egui::Theme::Dark, ThemeContext::dark()),
+    ] {
+        let r = NtTheme::preset(Preset::KdeBreeze).resolve(&ctx_of);
+        let selected = r.tab.tab(WidgetState::SELECTED);
+        let radius = crate::radius_of(&crate::mapping::build::drawn_tab(&selected))
+            .ok_or("kde-breeze states the tab's corners")?;
+        let fill = crate::fill_of(&selected, "tab.tab(SELECTED).fill")?
+            .ok_or("kde-breeze states the selected tab's fill")?;
+        let want = crate::convert::to_corner_radius(egui::CornerRadius::ZERO, radius);
+        assert_ne!(want, egui::CornerRadius::ZERO, "the test proves nothing");
+        let ctx = bare_context();
+        ctx.set_theme(theme);
+        atlas.install(&ctx);
+        let out = pass(&ctx, egui::RawInput::default(), |ui| {
+            ui.native_scope(Role::Tab, RoleVariant::Normal, |ui| {
+                let _ = ui.add(egui::Button::new("Tab").selected(true));
+            });
+        });
+        let drawn: Vec<&RectShape> = out
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect) if rect.fill == fill => Some(rect),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(drawn.len(), 1, "{theme:?}: {drawn:?}");
+        assert_eq!(drawn[0].corner_radius, want, "{theme:?}");
+    }
+    Ok(())
+}
+
+/// E9: what the inactive themes of [`background_atlas`] state over kde-breeze: the selection,
+/// the tool bar's fill, the button's fill and the default button's.
+const BACKGROUND_PATCH: &str = r##"
+[colors.selection]
+background = "#123456"
+
+[[widgets.toolbar.rules]]
+bar.fill = "#234567"
+
+[[widgets.button.rules]]
+body.fill = "#345678"
+
+[[widgets.button.rules]]
+states = ["default"]
+body.fill = "#456789"
+"##;
+
+/// E9: kde-breeze for an active window, and for an inactive one kde-breeze with
+/// [`BACKGROUND_PATCH`], with the four themes it was built from.
+fn background_atlas() -> Result<(ThemeAtlas, [NtResolved; 4]), Box<dyn std::error::Error>> {
+    let [light, _, dark, _] = schemes(&NtTheme::preset(Preset::KdeBreeze));
+    let [_, light_inactive, _, dark_inactive] =
+        schemes(&patched(Preset::KdeBreeze, BACKGROUND_PATCH)?);
+    let atlas = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive).build()?;
+    Ok((atlas, [light, light_inactive, dark, dark_inactive]))
+}
+
+/// What a pass reads of the atlas in one `Ui`: the top panel's frame, the button cell's
+/// resting fill and the theme `resolved` gives.
+fn read_in(ui: &mut egui::Ui) -> (egui::Frame, egui::Color32, Option<NtResolved>) {
+    let frame = ui.native_frame(Surface::Panel(crate::PanelSide::Top));
+    let fill = ui
+        .native_scope(Role::Button, RoleVariant::Normal, |ui| {
+            ui.visuals().widgets.inactive.weak_bg_fill
+        })
+        .inner;
+    let resolved = ThemeAtlas::from_ctx(ui.ctx()).and_then(|a| a.resolved(ui.ctx()).cloned());
+    (frame, fill, resolved)
+}
+
+/// What [`read_in`] reads of one pair of the atlas.
+fn read_of(
+    atlas: &ThemeAtlas,
+    theme: egui::Theme,
+    active: bool,
+    resolved: &NtResolved,
+) -> (egui::Frame, egui::Color32, Option<NtResolved>) {
+    let styles = atlas.scheme_in(theme, active);
+    (
+        styles.frame(Surface::Panel(crate::PanelSide::Top)),
+        styles
+            .cell(Role::Button, RoleVariant::Normal)
+            .visuals
+            .widgets
+            .inactive
+            .weak_bg_fill,
+        Some(resolved.clone()),
+    )
+}
+
+/// E9: a pass of a window without the focus draws in the inactive pair: the base style egui
+/// builds the root `Ui` from, a surface's frame, a role's cell and `resolved`; the default
+/// button and the selection of `resolved` are the inactive theme's. A focused pass draws in
+/// the active pair again.
+#[test]
+fn the_unfocused_viewport_draws_the_inactive_pair() -> TestResult {
+    let (atlas, [light, light_inactive, ..]) = background_atlas()?;
+    let theme = egui::Theme::Light;
+    assert_ne!(
+        read_of(&atlas, theme, true, &light),
+        read_of(&atlas, theme, false, &light_inactive),
+        "the test proves nothing"
+    );
+    let ctx = bare_context();
+    ctx.set_theme(theme);
+    atlas.install(&ctx);
+    for focused in [false, true, false] {
+        let (resolved, want) = if focused {
+            (&light, &atlas.scheme_in(theme, true).base)
+        } else {
+            (&light_inactive, &atlas.scheme_in(theme, false).base)
+        };
+        let mut seen = None;
+        let _ = pass(&ctx, window_focus(focused), |ui| seen = Some(read_in(ui)));
+        assert_eq!(
+            seen.ok_or("the pass ran")?,
+            read_of(&atlas, theme, focused, resolved),
+            "focused {focused}"
+        );
+        assert!(Arc::ptr_eq(&ctx.style_of(theme), want), "focused {focused}");
+        let default = crate::default_button(resolved)?.ok_or("a default button")?;
+        let shown = atlas.resolved(&ctx).ok_or("an atlas")?;
+        assert_eq!(crate::default_button(shown)?, Some(default));
+        assert_eq!(
+            shown.colors.selection.background,
+            resolved.colors.selection.background
+        );
+    }
+    Ok(())
+}
+
+/// E9: an immediate viewport without the focus inside a focused root: what is read inside the
+/// child is the inactive pair's, and what the root reads after the child's pass the active
+/// pair's again.
+#[test]
+fn one_focused_one_unfocused_viewport_in_one_pass() -> TestResult {
+    let (atlas, [light, light_inactive, ..]) = background_atlas()?;
+    let theme = egui::Theme::Light;
+    let ctx = bare_context();
+    ctx.set_theme(theme);
+    ctx.set_embed_viewports(false);
+    egui::Context::set_immediate_viewport_renderer(|ctx, viewport| {
+        let mut input = egui::RawInput {
+            viewport_id: viewport.ids.this,
+            focused: false,
+            ..egui::RawInput::default()
+        };
+        input.viewports.insert(
+            viewport.ids.this,
+            egui::ViewportInfo {
+                parent: Some(viewport.ids.parent),
+                ..egui::ViewportInfo::default()
+            },
+        );
+        let mut show = viewport.viewport_ui_cb;
+        let _ = pass(ctx, input, |ui| show(ui));
+    });
+    atlas.install(&ctx);
+    let (mut child, mut child_style, mut after, mut after_style) = (None, None, None, None);
+    let _ = pass(&ctx, window_focus(true), |ui| {
+        ui.ctx().show_viewport_immediate(
+            egui::ViewportId::from_hash_of("background child"),
+            egui::ViewportBuilder::default(),
+            |ui, _| {
+                child = Some(read_in(ui));
+                child_style = Some(ui.ctx().style_of(theme));
+            },
+        );
+        after = Some(read_in(ui));
+        after_style = Some(ui.ctx().style_of(theme));
+    });
+    assert_eq!(
+        child.ok_or("the child's pass ran")?,
+        read_of(&atlas, theme, false, &light_inactive)
+    );
+    assert!(Arc::ptr_eq(
+        &child_style.ok_or("the child's pass ran")?,
+        &atlas.scheme_in(theme, false).base
+    ));
+    assert_eq!(
+        after.ok_or("the pass ran")?,
+        read_of(&atlas, theme, true, &light)
+    );
+    assert!(Arc::ptr_eq(
+        &after_style.ok_or("the pass ran")?,
+        &atlas.scheme_in(theme, true).base
+    ));
+    Ok(())
+}
+
+/// E9: an application's `TextStyle::Name` key, set before the install or after it, is in the
+/// style of every pass through a loss of the focus and its return, and resolves there and in
+/// a role's scope.
+#[test]
+fn a_name_key_resolves_across_a_focus_loss() -> TestResult {
+    let (atlas, _) = background_atlas()?;
+    let key = egui::TextStyle::Name("app-caption".into());
+    let font = egui::FontId::proportional(11.0);
+    let add = |ctx: &egui::Context| {
+        for theme in [egui::Theme::Dark, egui::Theme::Light] {
+            ctx.style_mut_of(theme, |style| {
+                style.text_styles.insert(key.clone(), font.clone());
+            });
+        }
+    };
+    for before_install in [true, false] {
+        let ctx = bare_context();
+        ctx.set_theme(egui::Theme::Light);
+        if before_install {
+            add(&ctx);
+            atlas.install(&ctx);
+        } else {
+            atlas.install(&ctx);
+            add(&ctx);
+        }
+        for focused in [true, false, true, false, true] {
+            let mut held = (false, false);
+            let _ = pass(&ctx, window_focus(focused), |ui| {
+                let root = ui.style().text_styles.contains_key(&key);
+                let scoped = ui
+                    .native_scope(Role::Button, RoleVariant::Normal, |ui| {
+                        ui.style().text_styles.contains_key(&key)
+                    })
+                    .inner;
+                if root && scoped {
+                    let _ = key.resolve(ui.style());
+                }
+                held = (root, scoped);
+            });
+            assert_eq!(held, (true, true), "before {before_install}, {focused}");
+            let style = ctx.style_of(egui::Theme::Light);
+            assert_eq!(
+                style.text_styles.get(&key),
+                Some(&font),
+                "before {before_install}, {focused}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// E9: a spacing the application changed after the install stays through a loss of the focus
+/// and its return: its style is never replaced.
+#[test]
+fn a_spacing_the_application_changed_survives_both_states() -> TestResult {
+    let (atlas, _) = background_atlas()?;
+    let theme = egui::Theme::Light;
+    let ctx = bare_context();
+    ctx.set_theme(theme);
+    atlas.install(&ctx);
+    let _ = pass(&ctx, window_focus(true), |_| {});
+    let spacing = egui::vec2(31.0, 17.0);
+    ctx.style_mut_of(theme, |style| style.spacing.item_spacing = spacing);
+    let mine = ctx.style_of(theme);
+    for focused in [false, true, false, true] {
+        let _ = pass(&ctx, window_focus(focused), |_| {});
+        let style = ctx.style_of(theme);
+        assert!(Arc::ptr_eq(&style, &mine), "focused {focused}");
+        assert_eq!(style.spacing.item_spacing, spacing, "focused {focused}");
+    }
+    Ok(())
+}
+
+/// E9: a text size above the cap is lowered in the inactive pair's style too, which a swap
+/// sets.
+#[test]
+fn a_size_above_the_cap_stays_lowered_after_a_swap() -> TestResult {
+    use native_theme::{ButtonRule, TextPatch};
+    let huge = NtTheme::preset(Preset::KdeBreeze).with_patch(
+        ThemePatch::new().button(ButtonRule::new().label(TextPatch::new().size_px(30000.0))),
+    );
+    let [mut light, _, mut dark, _] = schemes(&huge);
+    let [_, mut light_inactive, _, mut dark_inactive] = schemes(
+        &huge
+            .clone()
+            .with_patch(ThemePatch::from_toml(BACKGROUND_PATCH)?),
+    );
+    for t in [
+        &mut light,
+        &mut light_inactive,
+        &mut dark,
+        &mut dark_inactive,
+    ] {
+        t.typography.body.size_px = 30000.0;
+    }
+    let atlas = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive).build()?;
+    let theme = egui::Theme::Light;
+    let ctx = egui::Context::default();
+    ctx.set_theme(theme);
+    atlas.install(&ctx);
+    for focused in [true, false, true, false] {
+        let mut body = None;
+        let _ = pass(&ctx, window_focus(focused), |ui| {
+            body = ui
+                .style()
+                .text_styles
+                .get(&egui::TextStyle::Body)
+                .map(|f| f.size);
+        });
+        let cap = atlas.text_size_cap().ok_or("derived in the pass")?;
+        assert!(cap < 30000.0, "{cap}");
+        assert_eq!(body, Some(cap), "focused {focused}: the root Ui's");
+        let style = ctx.style_of(theme);
+        let size = style
+            .text_styles
+            .get(&egui::TextStyle::Body)
+            .ok_or("a Body size")?
+            .size;
+        assert_eq!(size, cap, "focused {focused}: the context's");
+    }
+    Ok(())
+}
+
+/// E9: no base style is set while the window's state stays: two passes in each state leave
+/// the context's style the same `Arc`.
+#[test]
+fn no_style_is_set_while_the_state_stays() -> TestResult {
+    let (atlas, _) = background_atlas()?;
+    let ctx = bare_context();
+    atlas.install(&ctx);
+    for focused in [false, true] {
+        let _ = pass(&ctx, window_focus(focused), |_| {});
+        let first = [egui::Theme::Dark, egui::Theme::Light].map(|t| ctx.style_of(t));
+        let _ = pass(&ctx, window_focus(focused), |_| {});
+        let second = [egui::Theme::Dark, egui::Theme::Light].map(|t| ctx.style_of(t));
+        for (a, b) in first.iter().zip(&second) {
+            assert!(Arc::ptr_eq(a, b), "focused {focused}");
+        }
+    }
+    Ok(())
+}
+
+/// E9: where a theme for an inactive window equals the active one but for its context, one
+/// compilation serves both; where they differ, each has its own.
+#[test]
+fn equal_themes_share_one_compilation() -> TestResult {
+    let [light, _, dark, _] = schemes(&NtTheme::preset(Preset::KdeBreeze));
+    let inactive = |r: &NtResolved| {
+        let mut r = r.clone();
+        r.context = r.context.clone().with_window_active(false);
+        r
+    };
+    let (light_inactive, dark_inactive) = (inactive(&light), inactive(&dark));
+    assert_ne!(light, light_inactive, "the contexts differ");
+    let atlas = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive).build()?;
+    let (patched, _) = background_atlas()?;
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        assert!(std::ptr::eq(
+            atlas.scheme_in(theme, true),
+            atlas.scheme_in(theme, false)
+        ));
+        assert!(!std::ptr::eq(
+            patched.scheme_in(theme, true),
+            patched.scheme_in(theme, false)
+        ));
+    }
+    Ok(())
+}
+
+// ---- E10: the carriers and the plugin's shadows (the 0.8.3 spec) ----------------------------
+
+/// Every output a pass hands the plugins after the install plugin's, kept in order.
+#[derive(Clone, Default)]
+struct Outputs(std::sync::Arc<std::sync::Mutex<Vec<Vec<egui::epaint::ClippedShape>>>>);
+
+impl egui::Plugin for Outputs {
+    fn debug_name(&self) -> &'static str {
+        "the E10 tests' recorder"
+    }
+
+    fn output_hook(&mut self, _ctx: &egui::Context, output: &mut egui::FullOutput) {
+        if let Ok(mut kept) = self.0.lock() {
+            kept.push(output.shapes.clone());
+        }
+    }
+}
+
+impl Outputs {
+    /// The outputs kept since the last call.
+    fn take(&self) -> Vec<Vec<egui::epaint::ClippedShape>> {
+        self.0
+            .lock()
+            .map(|mut kept| std::mem::take(&mut *kept))
+            .unwrap_or_default()
+    }
+}
+
+/// `theme` installed on a bare context, with a recorder after it.
+fn shadow_harness_of(
+    theme: &NtTheme,
+) -> Result<(egui::Context, ThemeAtlas, Outputs), crate::Unmapped> {
+    let ctx = bare_context();
+    let atlas = theme_atlas(theme)?;
+    atlas.install(&ctx);
+    let outputs = Outputs::default();
+    ctx.add_plugin(outputs.clone());
+    Ok((ctx, atlas, outputs))
+}
+
+/// kde-breeze installed on a bare context, with a recorder after it.
+fn shadow_harness() -> Result<(egui::Context, ThemeAtlas, Outputs), crate::Unmapped> {
+    shadow_harness_of(&NtTheme::preset(Preset::KdeBreeze))
+}
+
+/// One pass at `time` on 800 by 600 points.
+fn at_time(time: f64) -> egui::RawInput {
+    egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(800.0, 600.0),
+        )),
+        time: Some(time),
+        predicted_dt: 1.0 / 60.0,
+        ..Default::default()
+    }
+}
+
+/// The frames the plugin drew our layers for: `[mesh, box, ..]`, with the mesh's largest
+/// alpha.
+fn drawn_frames(shapes: &[egui::epaint::ClippedShape]) -> Vec<(egui::epaint::RectShape, u8)> {
+    shapes
+        .iter()
+        .filter_map(|clipped| match &clipped.shape {
+            egui::Shape::Vec(v) => match v.as_slice() {
+                [egui::Shape::Mesh(mesh), egui::Shape::Rect(frame), ..] => {
+                    let alpha = mesh.vertices.iter().map(|v| v.color.a()).max()?;
+                    Some((frame.clone(), alpha))
+                }
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect()
+}
+
+/// The pairs `Frame::paint` wrote that are still in the output: `[shadow, box]`.
+fn left_pairs(shapes: &[egui::epaint::ClippedShape]) -> usize {
+    shapes
+        .iter()
+        .filter(|clipped| {
+            matches!(&clipped.shape, egui::Shape::Vec(v)
+                if matches!(v.as_slice(), [egui::Shape::Rect(_), egui::Shape::Rect(_)]))
+        })
+        .count()
+}
+
+/// E10: no style and no frame of any preset's atlas holds `Shadow::NONE`, which `Frame::paint`
+/// would draw without its carrier: the base styles, every cell and every frame, in both schemes
+/// and both window states.
+#[test]
+fn no_style_and_no_frame_of_the_atlas_has_shadow_none() -> TestResult {
+    let none = egui::Shadow::NONE;
+    for preset in Preset::ALL {
+        let atlas = preset_atlas(*preset)?;
+        for theme in [egui::Theme::Light, egui::Theme::Dark] {
+            for active in [true, false] {
+                let s = atlas.scheme_in(theme, active);
+                let at = format!("{preset:?} {theme:?} active {active}");
+                let styles = std::iter::once(&s.base).chain(s.cells.iter().flatten());
+                for style in styles {
+                    assert_ne!(style.visuals.window_shadow, none, "{at}");
+                    assert_ne!(style.visuals.popup_shadow, none, "{at}");
+                }
+                for surface in Surface::all() {
+                    assert_ne!(s.frame(*surface).shadow, none, "{at} {surface:?}");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// E10: kde-breeze's window, menu, tool tip and drop-down list are drawn with their layers in
+/// the carrier's place, once each, the box kept: a `Window`, a `Popup` frame in the menu's cell,
+/// a `Tooltip` and a `Popup` frame in the list's cell; no pair is left.
+#[test]
+fn the_carrier_is_replaced_in_a_window_a_menu_a_tooltip_and_a_list() -> TestResult {
+    use crate::NativeThemeUiExt as _;
+    type Show = fn(&mut egui::Ui);
+    let shows: [(&str, Show); 4] = [
+        ("window", |ui| {
+            egui::Window::new("window")
+                .default_pos([100.0, 100.0])
+                .show(ui.ctx(), |ui| ui.label("in a window"));
+        }),
+        ("menu", |ui| {
+            ui.native_scope(Role::Menu, RoleVariant::Normal, |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| ui.label("in a menu"));
+            });
+        }),
+        ("tooltip", |ui| {
+            egui::Tooltip::always_open(
+                ui.ctx().clone(),
+                egui::LayerId::background(),
+                egui::Id::unique("tooltip owner"),
+                egui::PopupAnchor::Position(egui::pos2(300.0, 300.0)),
+            )
+            .show(|ui| ui.label("in a tooltip"));
+        }),
+        ("list", |ui| {
+            ui.native_scope(Role::ComboBoxList, RoleVariant::Normal, |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| ui.label("in a list"));
+            });
+        }),
+    ];
+    for (name, show) in shows {
+        let (ctx, _, outputs) = shadow_harness()?;
+        let mut time = 0.0;
+        for _ in 0..12 {
+            let _ = pass(&ctx, at_time(time), show);
+            time += 1.0;
+        }
+        let kept = outputs.take();
+        let last = kept.last().ok_or("a pass")?;
+        let drawn = drawn_frames(last);
+        assert_eq!(drawn.len(), 1, "{name}: one frame drawn with its layers");
+        assert!(drawn.iter().all(|(_, alpha)| *alpha > 0), "{name}");
+        assert_eq!(left_pairs(last), 0, "{name}: no carrier left");
+    }
+    Ok(())
+}
+
+/// E10: a frame shown at half opacity has its layers at half their alpha, as the pair was
+/// faded: kde-breeze's tool tip frame at rest and under `Ui::multiply_opacity(0.5)`.
+#[test]
+fn the_layers_fade_as_the_pair_does() -> TestResult {
+    let mut alphas = Vec::new();
+    for opacity in [1.0, 0.5] {
+        let (ctx, atlas, outputs) = shadow_harness()?;
+        let frame = atlas.surface_frame(egui::Theme::Light, Surface::Tooltip);
+        let _ = pass(&ctx, at_time(0.0), |ui| {
+            ui.scope(|ui| {
+                ui.multiply_opacity(opacity);
+                frame.show(ui, |ui| ui.label("faded"));
+            });
+        });
+        let kept = outputs.take();
+        let last = kept.last().ok_or("a pass")?;
+        let [(_, alpha)] = drawn_frames(last)[..] else {
+            return Err(format!("opacity {opacity}: one frame drawn").into());
+        };
+        alphas.push(f32::from(alpha));
+    }
+    let [rest, half] = alphas[..] else {
+        return Err("two passes".into());
+    };
+    assert!((half - 0.5 * rest).abs() <= 1.0, "{half} against {rest}");
+    Ok(())
+}
+
+/// E10: in an immediate viewport nested in the root one, the child's window is drawn with its
+/// layers in the child's output, from the child's own pass.
+#[test]
+fn the_carrier_is_replaced_in_a_nested_viewport() -> TestResult {
+    let (ctx, _, outputs) = shadow_harness()?;
+    ctx.set_embed_viewports(false);
+    let child = egui::ViewportId::from_hash_of("E10 child");
+    egui::Context::set_immediate_viewport_renderer(move |ctx, viewport| {
+        let mut input = at_time(ctx.input(|i| i.time));
+        input.viewport_id = viewport.ids.this;
+        input
+            .viewports
+            .insert(viewport.ids.this, egui::ViewportInfo::default());
+        let mut show = viewport.viewport_ui_cb;
+        ctx.run_ui(input, |ui| show(ui)).textures_delta.clear();
+    });
+    let mut time = 0.0;
+    for _ in 0..6 {
+        let _ = pass(&ctx, at_time(time), |ui| {
+            ui.ctx()
+                .show_viewport_immediate(child, egui::ViewportBuilder::default(), |ui, _| {
+                    egui::Window::new("nested")
+                        .default_pos([50.0, 50.0])
+                        .show(ui.ctx(), |ui| ui.label("in a nested window"));
+                });
+        });
+        time += 1.0;
+    }
+    let kept = outputs.take();
+    let [.., child_out, root_out] = kept.as_slice() else {
+        return Err(format!("{} outputs", kept.len()).into());
+    };
+    assert_eq!(drawn_frames(child_out).len(), 1, "the child's window");
+    assert_eq!(left_pairs(child_out), 0, "no carrier left in the child");
+    assert!(drawn_frames(root_out).is_empty(), "nothing in the root");
+    Ok(())
+}
+
+/// E10: a transparent carrier paints nothing and changes no size: every frame of every preset
+/// whose carrier is transparent has the margins it would have with `Shadow::NONE`, and the
+/// carrier's own rectangle is transparent.
+#[test]
+fn the_transparent_carrier_changes_no_pixel_and_no_size() -> TestResult {
+    let rect = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(50.0, 20.0));
+    for preset in Preset::ALL {
+        let atlas = preset_atlas(*preset)?;
+        for theme in [egui::Theme::Light, egui::Theme::Dark] {
+            for surface in Surface::all() {
+                let frame = atlas.surface_frame(theme, *surface);
+                if frame.shadow.color.a() != 0 {
+                    continue;
+                }
+                let none = egui::Frame {
+                    shadow: egui::Shadow::NONE,
+                    ..frame
+                };
+                let at = format!("{preset:?} {theme:?} {surface:?}");
+                assert_eq!(frame.total_margin(), none.total_margin(), "{at}");
+                let shape = frame.shadow.as_shape(rect, frame.corner_radius);
+                assert_eq!(shape.fill.a(), 0, "{at}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// E10: a frame whose part states a line on one side and no shadow gets that one line from the
+/// plugin, faded as the frame is: kde-breeze's popover panel patched to a 2 px line inside its
+/// top, square corners and no shadows; its frame strokes nothing, holds the line in its inner
+/// margin and notes nothing, and its line is drawn on the box's top, at rest and at half
+/// opacity. Test data, no platform's value.
+#[test]
+fn a_frame_without_a_shadow_gets_its_one_line() -> TestResult {
+    use native_theme::{
+        Color, Corners, Paint, PartStated, Stroke as NtStroke, StrokeAlign, StrokeSide,
+    };
+    const LINE: Color = Color::rgb(0.5, 0.25, 0.75);
+    const WIDTH: f32 = 2.0;
+    let theme = NtTheme::preset(Preset::KdeBreeze).with_transform(|r| {
+        let none = StrokeSide::default;
+        let top = StrokeSide {
+            width: WIDTH,
+            paint: Paint::Solid(LINE),
+        };
+        let panel = &mut r.popover.panel;
+        panel.stroke = NtStroke::sides(top, none(), none(), none(), StrokeAlign::Inside);
+        panel.corners = Corners::uniform(0.0);
+        panel.shadows = Some(std::sync::Arc::from([]));
+        panel.stated |= PartStated::STROKE | PartStated::CORNERS | PartStated::SHADOWS;
+    });
+    let plain = theme_atlas(&NtTheme::preset(Preset::KdeBreeze))?;
+    let mut lines = Vec::new();
+    for opacity in [1.0, 0.5] {
+        let (ctx, atlas, outputs) = shadow_harness_of(&theme)?;
+        assert!(
+            !atlas.notes().iter().any(|n| matches!(n,
+                crate::Note::Unmapped { path } if path.starts_with("popover.panel"))),
+            "{:?}",
+            atlas.notes()
+        );
+        let frame = atlas.surface_frame(egui::Theme::Light, Surface::Popover);
+        let own = plain.surface_frame(egui::Theme::Light, Surface::Popover);
+        assert_eq!(frame.stroke, egui::Stroke::NONE);
+        assert_eq!(
+            f32::from(frame.inner_margin.top),
+            (f32::from(own.inner_margin.top) + WIDTH).round()
+        );
+        let _ = pass(&ctx, at_time(0.0), |ui| {
+            ui.scope(|ui| {
+                ui.multiply_opacity(opacity);
+                frame.show(ui, |ui| ui.label("one line"));
+            });
+        });
+        let kept = outputs.take();
+        let last = kept.last().ok_or("a pass")?;
+        let drawn: Vec<(egui::Rect, egui::Rect, egui::Color32)> = last
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Vec(v) => match v.as_slice() {
+                    // no layer stated, so the transparent carrier goes: the box and its line
+                    [egui::Shape::Rect(frame), egui::Shape::Rect(line)] => {
+                        Some((frame.rect, line.rect, line.fill))
+                    }
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect();
+        let [(frame_rect, line, colour)] = drawn[..] else {
+            return Err(format!("opacity {opacity}: one frame and its line: {drawn:?}").into());
+        };
+        // on the box as the tessellator rounds it to pixels, at 1 pixel per point
+        let frame_rect = egui::emath::GuiRounding::round_to_pixels(frame_rect, 1.0);
+        assert_eq!(line.min, frame_rect.min, "opacity {opacity}");
+        assert_eq!(line.max.x, frame_rect.max.x, "opacity {opacity}");
+        assert_eq!(line.height(), WIDTH, "opacity {opacity}");
+        lines.push(colour);
+    }
+    let [rest, half] = lines[..] else {
+        return Err("two passes".into());
+    };
+    assert_eq!(rest, crate::to_color32(LINE));
+    assert_eq!(half, rest.gamma_multiply(0.5));
+    Ok(())
+}
+
+/// E10: a frame of the application's own whose shadow no table holds is left as `Frame::paint`
+/// wrote it.
+#[test]
+fn an_applications_own_frame_with_another_shadow_is_left_alone() -> TestResult {
+    let (ctx, _, outputs) = shadow_harness()?;
+    let own = egui::Shadow {
+        offset: [3, 3],
+        blur: 7,
+        spread: 0,
+        color: egui::Color32::RED,
+    };
+    let _ = pass(&ctx, at_time(0.0), |ui| {
+        egui::Frame::NONE
+            .fill(egui::Color32::WHITE)
+            .shadow(own)
+            .show(ui, |ui| ui.label("its own"));
+    });
+    let kept = outputs.take();
+    let last = kept.last().ok_or("a pass")?;
+    assert!(drawn_frames(last).is_empty());
+    assert_eq!(left_pairs(last), 1);
+    Ok(())
+}
+
+/// E10, Q8: an inner layer of the push button's body, the drop-down's field or the expander's
+/// header, whose label egui draws with the fill, is noted `Unmapped` at its home when the atlas
+/// is built, at the state that states it; an outer one is not, and kde-breeze states none.
+/// Test data, no platform's value.
+#[test]
+fn an_inner_layer_under_a_label_is_noted() -> TestResult {
+    let unmapped = |atlas: &ThemeAtlas| -> Vec<&'static str> {
+        atlas
+            .notes()
+            .iter()
+            .filter_map(|n| match n {
+                crate::Note::Unmapped { path } if path.ends_with(".shadows") => Some(*path),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(
+        unmapped(&theme_atlas(&NtTheme::preset(Preset::KdeBreeze))?),
+        Vec::<&str>::new()
+    );
+    let layer = "[{ offset_y = 1.0, blur = 2.0, inset = true, color = \"#000000\" }]";
+    for (patch, home) in [
+        (
+            format!("[[widgets.button.rules]]\nstates = []\nbody.shadows = {layer}\n"),
+            "button.body(NONE).shadows",
+        ),
+        (
+            format!("[[widgets.combo_box.rules]]\nstates = [\"hover\"]\nfield.shadows = {layer}\n"),
+            "combo_box.field(HOVER).shadows",
+        ),
+        (
+            format!("[[widgets.expander.rules]]\nstates = []\nheader.shadows = {layer}\n"),
+            "expander.header(NONE).shadows",
+        ),
+    ] {
+        let notes = theme_atlas(&patched(Preset::KdeBreeze, &patch)?)?;
+        assert!(
+            unmapped(&notes).contains(&home),
+            "{home}: {:?}",
+            unmapped(&notes)
+        );
+    }
+    let outer = "[[widgets.button.rules]]\nstates = []\n\
+                 body.shadows = [{ offset_y = 1.0, blur = 2.0, color = \"#000000\" }]\n";
+    assert_eq!(
+        unmapped(&theme_atlas(&patched(Preset::KdeBreeze, outer)?)?),
+        Vec::<&str>::new()
+    );
+    Ok(())
+}
+
+/// What presses the long-press tests give: the mouse's or a finger's.
+#[derive(Clone, Copy)]
+enum PressBy {
+    Mouse,
+    Touch,
+}
+
+/// The events egui-winit sends for a press (`down`) or a release at `at` (egui-winit 0.38.0
+/// `src/lib.rs`, `State::on_touch`): the mouse's move and button; a finger's touch, then the
+/// pointer it moves and presses, and at its end the pointer's release and `PointerGone`.
+fn press_events(by: PressBy, at: egui::Pos2, down: bool) -> Vec<egui::Event> {
+    let button = egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed: down,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let touch = egui::Event::Touch {
+        device_id: egui::TouchDeviceId(1),
+        id: egui::TouchId(0),
+        phase: if down {
+            egui::TouchPhase::Start
+        } else {
+            egui::TouchPhase::End
+        },
+        pos: at,
+        force: None,
+    };
+    match (by, down) {
+        (PressBy::Mouse, _) => vec![egui::Event::PointerMoved(at), button],
+        (PressBy::Touch, true) => vec![touch, egui::Event::PointerMoved(at), button],
+        (PressBy::Touch, false) => vec![touch, button, egui::Event::PointerGone],
+    }
+}
+
+/// One pass of a button on `ctx`, in `viewport`, at `time`, with `events`: the button's
+/// response.
+fn press_pass(
+    ctx: &egui::Context,
+    viewport: egui::ViewportId,
+    time: f64,
+    events: Vec<egui::Event>,
+) -> Result<egui::Response, &'static str> {
+    let mut input = egui::RawInput {
+        events,
+        viewport_id: viewport,
+        ..at_time(time)
+    };
+    input
+        .viewports
+        .insert(viewport, egui::ViewportInfo::default());
+    let mut shown = None;
+    let _ = pass(ctx, input, |ui| {
+        shown = Some(ui.add(egui::Button::new("Press")));
+    });
+    shown.ok_or("the pass ran")
+}
+
+/// What one press of a button in the root viewport gave.
+struct Held {
+    /// Per look, whether the button was long-touched.
+    long_touched: Vec<bool>,
+    /// Whether it was pressed at the last look.
+    pressed: bool,
+    /// Whether it was dragged at any look.
+    dragged: bool,
+    /// Whether its release clicked.
+    clicked: bool,
+    /// `InputOptions::max_click_duration` after each pass, as the application reads it.
+    limits: Vec<f64>,
+}
+
+/// A button pressed at `start` + 0.1 s by `by`, looked at `looks` seconds after the press and
+/// released `held` seconds after it; before each look a pass of viewport `between`, where one is
+/// given, with no input.
+fn hold(
+    ctx: &egui::Context,
+    by: PressBy,
+    start: f64,
+    (looks, held): (&[f64], f64),
+    between: Option<egui::ViewportId>,
+) -> Result<Held, &'static str> {
+    let root = egui::ViewportId::ROOT;
+    let limit = || ctx.options(|o| o.input_options.max_click_duration);
+    let middle = press_pass(ctx, root, start, Vec::new())?.rect.center();
+    let mut limits = vec![limit()];
+    let pressed_at = start + 0.1;
+    let _ = press_pass(ctx, root, pressed_at, press_events(by, middle, true))?;
+    limits.push(limit());
+    let (mut long_touched, mut pressed, mut dragged) = (Vec::new(), false, false);
+    for look in looks {
+        if let Some(other) = between {
+            let _ = press_pass(ctx, other, pressed_at + look, Vec::new())?;
+            limits.push(limit());
+        }
+        let seen = press_pass(ctx, root, pressed_at + look, Vec::new())?;
+        limits.push(limit());
+        long_touched.push(seen.long_touched());
+        pressed = seen.is_pointer_button_down_on();
+        dragged |= seen.dragged();
+    }
+    let released = press_pass(
+        ctx,
+        root,
+        pressed_at + held,
+        press_events(by, middle, false),
+    )?;
+    limits.push(limit());
+    Ok(Held {
+        long_touched,
+        pressed,
+        dragged,
+        clicked: released.clicked(),
+        limits,
+    })
+}
+
+/// The hold the second comparison with Breeze found no click after (its report, row 5: a tab
+/// held 1.2 s did not switch), longer than egui's own `InputOptions::max_click_duration`.
+const LONG_HOLD: f64 = 1.2;
+
+/// A press held still clicks at its release however long it was held, as Qt's
+/// `QAbstractButton::mouseReleaseEvent` (qtbase v6.12.1 `qabstractbutton.cpp`) asks no time,
+/// and the button stays pressed while it is held (K193); the limit is set aside inside each
+/// pass only, so the application reads egui's own between passes.
+#[test]
+fn a_long_mouse_press_clicks_and_stays_pressed() -> TestResult {
+    let ctx = egui::Context::default();
+    preset_atlas(Preset::KdeBreeze)?.install(&ctx);
+    let own = egui::InputOptions::default().max_click_duration;
+    let held = hold(
+        &ctx,
+        PressBy::Mouse,
+        0.0,
+        (&[LONG_HOLD], LONG_HOLD + 0.1),
+        None,
+    )?;
+    assert!(held.pressed, "pressed while held");
+    assert!(!held.dragged, "a press held still is no drag");
+    assert!(held.clicked, "the release clicks");
+    assert!(held.limits.iter().all(|l| *l == own), "{:?}", held.limits);
+    Ok(())
+}
+
+/// A finger keeps egui's limit: held still past it, it is egui's long touch (a context menu)
+/// and its release no click; a tap clicks; the mouse's long press after it still clicks.
+#[test]
+fn a_long_touch_stays_egui_s() -> TestResult {
+    let ctx = egui::Context::default();
+    preset_atlas(Preset::KdeBreeze)?.install(&ctx);
+    let own = egui::InputOptions::default().max_click_duration;
+    let touch = hold(
+        &ctx,
+        PressBy::Touch,
+        0.0,
+        (&[own - 0.3, own + 0.1], own + 0.2),
+        None,
+    )?;
+    assert_eq!(touch.long_touched, vec![false, true]);
+    assert!(!touch.clicked, "a long touch's release is no click");
+    let tap = hold(&ctx, PressBy::Touch, 2.0, (&[], own - 0.5), None)?;
+    assert!(tap.clicked, "a tap clicks");
+    let mouse = hold(
+        &ctx,
+        PressBy::Mouse,
+        4.0,
+        (&[LONG_HOLD], LONG_HOLD + 0.1),
+        None,
+    )?;
+    assert!(mouse.clicked, "the mouse's long press after a touch clicks");
+    for limits in [&touch.limits, &tap.limits, &mouse.limits] {
+        assert!(limits.iter().all(|l| *l == own), "{limits:?}");
+    }
+    Ok(())
+}
+
+/// An atlas built with `Builder::keep_click_limit` keeps egui's limit for the mouse too, with
+/// the limit set before the installs or after them, and through a second install: a limit of
+/// 1 s, not egui's own, so a press held longer is no click.
+#[test]
+fn a_kept_click_limit_holds_for_the_mouse() -> TestResult {
+    let own = 1.0;
+    assert_ne!(own, egui::InputOptions::default().max_click_duration);
+    assert!(own < LONG_HOLD, "or the hold is a click");
+    let [light, light_inactive, dark, dark_inactive] = schemes(&NtTheme::preset(Preset::KdeBreeze));
+    let keeping = || {
+        ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive)
+            .keep_click_limit()
+            .build()
+    };
+    for set_before in [true, false] {
+        let ctx = egui::Context::default();
+        let set = || ctx.options_mut(|o| o.input_options.max_click_duration = own);
+        if set_before {
+            set();
+        }
+        keeping()?.install(&ctx);
+        keeping()?.install(&ctx);
+        if !set_before {
+            set();
+        }
+        let held = hold(
+            &ctx,
+            PressBy::Mouse,
+            0.0,
+            (&[LONG_HOLD], LONG_HOLD + 0.1),
+            None,
+        )?;
+        assert!(!held.clicked, "set before: {set_before}");
+        assert!(held.limits.iter().all(|l| *l == own), "{:?}", held.limits);
+    }
+    Ok(())
+}
+
+/// A limit the application set is the one a finger keeps.
+#[test]
+fn a_long_touch_keeps_the_application_s_limit() -> TestResult {
+    let ctx = egui::Context::default();
+    let set = LONG_HOLD + 0.3;
+    ctx.options_mut(|o| o.input_options.max_click_duration = set);
+    preset_atlas(Preset::KdeBreeze)?.install(&ctx);
+    let touch = hold(
+        &ctx,
+        PressBy::Touch,
+        0.0,
+        (&[set - 0.5, set + 0.1], set + 0.2),
+        None,
+    )?;
+    assert_eq!(touch.long_touched, vec![false, true]);
+    assert!(touch.limits.iter().all(|l| *l == set), "{:?}", touch.limits);
+    Ok(())
+}
+
+/// A mouse press held past egui's limit, then a finger's touch in the same window: with the
+/// touch's event alone the press stays the mouse's, so it is no long touch and its release
+/// clicks; with the press egui-winit makes of the touch (`press_events`) the press is the
+/// finger's, egui's long touch once held past the limit.
+#[test]
+fn a_touch_during_a_long_mouse_press() -> TestResult {
+    let own = egui::InputOptions::default().max_click_duration;
+    let root = egui::ViewportId::ROOT;
+    for emulated in [false, true] {
+        let ctx = egui::Context::default();
+        preset_atlas(Preset::KdeBreeze)?.install(&ctx);
+        let limit = || ctx.options(|o| o.input_options.max_click_duration);
+        let middle = press_pass(&ctx, root, 0.0, Vec::new())?.rect.center();
+        let _ = press_pass(&ctx, root, 0.1, press_events(PressBy::Mouse, middle, true))?;
+        let touched_at = 0.1 + LONG_HOLD;
+        let touch = if emulated {
+            press_events(PressBy::Touch, middle, true)
+        } else {
+            press_events(PressBy::Touch, middle, true)
+                .into_iter()
+                .filter(|event| matches!(event, egui::Event::Touch { .. }))
+                .collect()
+        };
+        let mut limits = vec![limit()];
+        let mut long_touched = Vec::new();
+        for (time, events) in [
+            (touched_at, touch),
+            (touched_at + own - 0.3, Vec::new()),
+            (touched_at + own + 0.1, Vec::new()),
+        ] {
+            long_touched.push(press_pass(&ctx, root, time, events)?.long_touched());
+            limits.push(limit());
+        }
+        let released = press_pass(
+            &ctx,
+            root,
+            touched_at + own + 0.2,
+            vec![egui::Event::PointerButton {
+                pos: middle,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        )?;
+        limits.push(limit());
+        assert_eq!(
+            long_touched,
+            vec![false, false, emulated],
+            "emulated: {emulated}"
+        );
+        assert_eq!(released.clicked(), !emulated, "emulated: {emulated}");
+        assert!(limits.iter().all(|l| *l == own), "{limits:?}");
+    }
+    Ok(())
+}
+
+/// A limit the application writes during a pass is the one put back, written in the root's
+/// pass alone or before an immediate viewport's pass nested in it, whose `input_hook` finds it
+/// in the option while the root's set-aside one is still held.
+#[test]
+fn a_limit_written_during_a_pass_is_put_back() -> TestResult {
+    let own = egui::InputOptions::default().max_click_duration;
+    let written = LONG_HOLD + 0.3;
+    assert_ne!(written, own, "or the test proves nothing");
+    for nested in [false, true] {
+        let ctx = egui::Context::default();
+        ctx.set_embed_viewports(false);
+        egui::Context::set_immediate_viewport_renderer(|ctx, viewport| {
+            let mut input = egui::RawInput {
+                viewport_id: viewport.ids.this,
+                ..egui::RawInput::default()
+            };
+            input.viewports.insert(
+                viewport.ids.this,
+                egui::ViewportInfo {
+                    parent: Some(viewport.ids.parent),
+                    ..egui::ViewportInfo::default()
+                },
+            );
+            let mut show = viewport.viewport_ui_cb;
+            let _ = pass(ctx, input, |ui| show(ui));
+        });
+        preset_atlas(Preset::KdeBreeze)?.install(&ctx);
+        let mut lifted = None;
+        let _ = pass(&ctx, at_time(0.0), |ui| {
+            lifted = Some(ui.ctx().options(|o| o.input_options.max_click_duration));
+            ui.ctx()
+                .options_mut(|o| o.input_options.max_click_duration = written);
+            if nested {
+                ui.ctx().show_viewport_immediate(
+                    egui::ViewportId::from_hash_of("child"),
+                    egui::ViewportBuilder::default(),
+                    |_, _| {},
+                );
+            }
+        });
+        assert_eq!(lifted, Some(f64::INFINITY), "nested: {nested}");
+        let after = ctx.options(|o| o.input_options.max_click_duration);
+        assert_eq!(after, written, "nested: {nested}");
+        let _ = pass(&ctx, at_time(1.0), |_| {});
+        let next = ctx.options(|o| o.input_options.max_click_duration);
+        assert_eq!(next, written, "the next pass, nested: {nested}");
+    }
+    Ok(())
+}
+
+/// Once the atlas is cleared, egui's limit holds for the mouse again.
+#[test]
+fn a_cleared_atlas_gives_the_click_limit_back() -> TestResult {
+    let ctx = egui::Context::default();
+    preset_atlas(Preset::KdeBreeze)?.install(&ctx);
+    let long = (&[LONG_HOLD][..], LONG_HOLD + 0.1);
+    assert!(hold(&ctx, PressBy::Mouse, 0.0, long, None)?.clicked);
+    ThemeAtlas::clear(&ctx);
+    let after = hold(&ctx, PressBy::Mouse, 2.0, long, None)?;
+    assert!(!after.clicked, "a press held past egui's limit is no click");
+    let own = egui::InputOptions::default().max_click_duration;
+    assert!(after.limits.iter().all(|l| *l == own), "{:?}", after.limits);
+    Ok(())
+}
+
+/// The touch is each viewport's own: a pass of another viewport between two of the touched
+/// one's leaves the touched one its long touch.
+#[test]
+fn a_long_touch_survives_another_viewport_s_pass() -> TestResult {
+    let ctx = egui::Context::default();
+    preset_atlas(Preset::KdeBreeze)?.install(&ctx);
+    let own = egui::InputOptions::default().max_click_duration;
+    let other = egui::ViewportId::from_hash_of("untouched viewport");
+    let touch = hold(
+        &ctx,
+        PressBy::Touch,
+        0.0,
+        (&[own - 0.3, own + 0.1], own + 0.2),
+        Some(other),
+    )?;
+    assert_eq!(touch.long_touched, vec![false, true]);
+    assert!(!touch.clicked);
+    assert!(touch.limits.iter().all(|l| *l == own), "{:?}", touch.limits);
+    Ok(())
+}
+
+/// kde-more.md K132: the chosen row of a drop-down's open list in egui's own `ComboBox`, a
+/// selected `selectable_label` in `Role::ComboBoxList`, is lettered in
+/// `combo_box.item_label(SELECTED)`'s colour, #232629 on #bcdff1 in light, where egui letters a
+/// selected row in `visuals.selection.stroke` (`Style::interact_selectable`); the base's
+/// selected text stays the selection's foreground.
+#[test]
+fn a_chosen_row_of_an_open_list_is_lettered_as_the_list_states() -> TestResult {
+    use native_theme::WidgetState;
+    let [light, ..] = schemes(&NtTheme::preset(Preset::KdeBreeze));
+    let stated = crate::state_text_color_of(&light.combo_box.item_label(WidgetState::SELECTED))
+        .ok_or("kde-breeze states no chosen row's text")?;
+    let ctx = egui::Context::default();
+    preset_atlas(Preset::KdeBreeze)?.install(&ctx);
+    ctx.set_theme(egui::Theme::Light);
+    let mut seen = None;
+    let _ = pass(&ctx, egui::RawInput::default(), |ui| {
+        let base = ui.visuals().selection.stroke.color;
+        ui.native_scope(Role::ComboBoxList, RoleVariant::Normal, |ui| {
+            let row = ui.selectable_label(true, "row");
+            let lettered = ui.style().interact_selectable(&row, true).fg_stroke.color;
+            seen = Some((base, lettered));
+        });
+    });
+    let (base, lettered) = seen.ok_or("the pass ran")?;
+    assert_eq!(lettered, stated);
+    assert_eq!(lettered, egui::Color32::from_rgb(0x23, 0x26, 0x29));
+    assert_ne!(base, lettered, "the base's selected text is not the list's");
     Ok(())
 }
