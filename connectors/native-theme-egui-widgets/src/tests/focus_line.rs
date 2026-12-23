@@ -338,7 +338,10 @@ fn span_rows(rect: egui::Rect, ppp: f32) -> Result<(f32, f32), &'static str> {
 /// only where that row is inside the box's device span (CHILD): a check box 22 high at y 50 has
 /// it on row 64 at 0.9 and 57 at 0.8, none at 1; a radio button at y 78 none. At the scales where egui lays the label's row
 /// taller than at 1 (its text rows on whole device pixels), so the control more than 22 high,
-/// the line is drawn only on the control's last device row.
+/// the line is drawn only on the control's last device row. Below 0.8 this encodes egui's
+/// place, not KDE's figures: KDE shows no line at 0.75 to 0.5 (K417), where the taller control
+/// holds it (limits, 2026-12-23: Below 0.8 a focused check box shows its label's line where
+/// KDE's shows none).
 #[test]
 fn below_one_a_labels_focus_line_shows_where_its_row_is_the_controls_last() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
@@ -375,7 +378,10 @@ fn below_one_a_labels_focus_line_shows_where_its_row_is_the_controls_last() -> T
 /// the column that holds the title box's left edge to the one that holds its right, at alpha s;
 /// an open expander shows it at every scale, a closed one, whose box is the header, only where
 /// that row is inside the header's device span (CHILD). The figures of KDE's header 22 high are
-/// `mapping_tests.rs`'s, on `focus_underline_rect` itself.
+/// `mapping_tests.rs`'s, on `focus_underline_rect` itself. This encodes egui's place, not KDE's
+/// figures: the header is 20 high, kde-breeze's stated height, so a closed expander shows no
+/// line below 1, where KDE's 22 high one shows it at 0.9 and 0.8 at y 50 (K416; limits,
+/// 2026-12-23: The expander's header is kde-breeze's stated 20 high, KDE's 22).
 #[test]
 fn below_one_an_expanders_line_shows_where_its_row_is_in_the_box() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);

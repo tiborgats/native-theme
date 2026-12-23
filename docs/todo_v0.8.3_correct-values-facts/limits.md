@@ -492,6 +492,17 @@ Not read from a comment: probe Q3 (kde-measure batch q3-rows.md), the measuremen
 |---|---|---|---|---|---|---|---|---|
 | native-theme src/presets/kde.rs, `MENU_SUBMENU_OFFSET` | kde-breeze's submenu place is neither session's | E | kde-breeze states `menu.submenu_offset` [-4, -4], Wayland's overlap with X11's vertical place. A `QMenu` under Breeze at scale 1 opens its submenu under KWin Wayland at [-4, 0] (an overlap of 4, its top edge level with the item, its first item 4 px lower) and on X11 at [-5, -4] (an overlap of 5, its first item level with the item); the preset states one session's, the KDE reader the running session's (`$XDG_SESSION_TYPE`) | core | S | NEW | KQ-3.1 to KQ-3.3 (K84, K85); the connectors take the value as stated: egui's test `a_submenu_lies_where_each_session_places_kdes` lays both | 0.8.3 |
 
+## The egui lane below scale 1 and the table's Escape (2026-12-23)
+
+Not read from a comment: the review of egui round U (should 6, minor 4) and the round's own builds.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| egui-widgets src/expander.rs, `Expander`; native-theme src/presets/kde.rs, `EXPANDER_HEADER_MIN_HEIGHT` | The expander's header is kde-breeze's stated 20 high, KDE's 22 | E | `KCollapsibleGroupBox`'s header is 22 high, the title's line 18 and 2 above and below (K201); kde-breeze states 20 (the check box's size) and the row rule every connector keeps (ledger M9-150: the stated height is the header's at a text scale of 1, gpui's `geometry::accordion_title` too) lays it 20 high, so below 1 a closed expander's focus line never shows, where KDE's shows it at 0.9 and 0.8 at y 50 (K416). Tried: egui's header at the taller of the stated height and the title's line box with its padding; it breaks the row rule's test `the_header_is_its_stated_height_by_the_row_rule`, which holds egui to gpui's height; the value or the rule is core's and the connectors' together | core, egui-widgets, gpui | S | NEW | K201, K416; the test `below_one_an_expanders_line_shows_where_its_row_is_in_the_box` encodes egui's place | 0.8.3 |
+| egui-widgets src/check_box.rs, `CheckBox`; src/focus_line.rs | Below 0.8 a focused check box shows its label's line where KDE's shows none | E | KDE's check box at y 50 shows the line on floor(s (y + 22)) at 0.9 and 0.8 and at none of 1, 0.75, 0.7, 0.6, 0.5 (K417): the row lies past the control's 22 rows. egui lays the label's text rows on whole device pixels, so below 1 its row is taller than at 1 (22.66 at 0.75) and the control's last device row holds the line at 0.75 to 0.2, where it is drawn. KDE's text row below 1 is not read: a probe of a `QCheckBox`'s and a `QLineEdit`'s text row at 0.75 to 0.5 settles whether the fix is the row's height or the line's place | egui-widgets | M | NEW | K205, K417; the test `below_one_a_labels_focus_line_shows_where_its_row_is_the_controls_last` encodes egui's place | 0.8.3 |
+| egui-widgets src/table.rs, `Rows::row` | A press that moves a table's focus to another cell leaves Escape's filter off for one pass | U | KDE's view keeps the focus at Escape (K381). The table sets egui's event filter that keeps it on the cell that holds the focus, but egui sets a filter only on a widget that had the focus in the last pass too (egui 0.38.0 `Memory::set_focus_lock_filter`), and `request_focus` puts back the default one: an Escape in the pass right after a press that moved the focus to another cell drops it. One frame, not reachable by hand | egui-widgets | - | NEW | egui 0.38.0 `memory/mod.rs` `set_focus_lock_filter`, `request_focus`, read; review U, minor 4 | - |
+| egui-widgets src/table.rs, `show_themed`, the titles | Below scale 1 a table's titles and columns stand off KDE's whole logical places | E | Qt lays a header's sections on whole logical pixels (KG-10.1: sections at 71 to 168 and 168 to 270 in the window); egui lays a table's columns below 1 where its own layout puts them, half a point off at some scales (at 0.8 the column line at 95.0 for KDE's 94.5; from right to left at 0.9 the line between two titles at 186.5 for 187), so the device column a line falls on, and from right to left whether G10's clip keeps it, can differ from KDE's. The rules on the place (PEN, CHILD, G10) are built; the places are not | egui-widgets | M | NEW | K152, K256, KG-10.1; round U's report; the test `from_right_to_left_below_one_a_titles_line_is_cut_to_its_title` holds the rule at KDE's places | 0.8.3 |
+
 ## Counts
 
 The second row of design run 13 is sized by part, so it stands in no size column; the row of iced's shadow at a box's
@@ -499,13 +510,13 @@ edge is not sized.
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 132 | 81 | 34 | 28 | 14 |
+| E | 135 | 84 | 35 | 30 | 14 |
 | M | 38 | 31 | 26 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 28 | 25 | 0 | 0 | 0 |
+| U | 29 | 26 | 0 | 0 | 0 |
 | D | 32 | 19 | 0 | 0 | 0 |
 | F | 35 | 13 | 0 | 1 | 0 |
-| all | 270 | 169 | 60 | 33 | 15 |
+| all | 274 | 173 | 61 | 35 | 15 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

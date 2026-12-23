@@ -5360,6 +5360,37 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `ComboBoxWidget::edit_height_for` and `height_for` (v0.8.3-core 07418c417) once merged. Crate:
       egui-widgets; size M; checked: K314; egui 0.38.0 `containers/combo_box.rs` `selected_text`; release in
       the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: The expander's header is kde-breeze's stated 20 high, KDE's 22)
+      egui-widgets `Expander`, kde-breeze `EXPANDER_HEADER_MIN_HEIGHT`: `KCollapsibleGroupBox`'s header is 22
+      high, the title's line 18 and 2 above and below (K201); kde-breeze states 20 and the row rule every
+      connector keeps (ledger M9-150) lays it 20 high, so below 1 a closed expander's focus line never shows,
+      where KDE's shows it at 0.9 and 0.8 at y 50 (K416). Tried: egui's header at the taller of the stated
+      height and the title's line box with its padding; it breaks
+      `the_header_is_its_stated_height_by_the_row_rule`, which holds egui to gpui's height. Build: the value or
+      the rule, in core and the connectors together. Crate: core, egui-widgets, gpui; size S; checked: K201,
+      K416; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: Below 0.8 a focused check box shows its label's line where KDE's shows
+      none) egui-widgets `CheckBox`: KDE's check box at y 50 shows the line on floor(s (y + 22)) at 0.9 and 0.8
+      and at none of 1, 0.75, 0.7, 0.6, 0.5 (K417); egui lays the label's text rows on whole device pixels, so
+      below 1 the control is taller than 22 (22.66 at 0.75) and its last device row holds the line at 0.75 to
+      0.2. Run: a probe of a `QCheckBox`'s and a `QLineEdit`'s text row at 0.75 to 0.5, which settles whether
+      the row's height or the line's place is built. Crate: egui-widgets; size M; checked: K205, K417, the test
+      `below_one_a_labels_focus_line_shows_where_its_row_is_the_controls_last`; release in the sorting: 0.8.3.
+- [ ] [toolkit] (limits, 2026-12-23: A press that moves a table's focus to another cell leaves Escape's filter
+      off for one pass) egui-widgets `table::Rows::row`: KDE's view keeps the focus at Escape (K381); egui sets
+      an event filter only on a widget that had the focus in the last pass too (egui 0.38.0
+      `Memory::set_focus_lock_filter`), and `request_focus` puts back the default one, so an Escape in the pass
+      right after a press that moved the focus to another cell drops it. One frame, not reachable by hand.
+      Crate: egui-widgets; size -; checked: egui 0.38.0 `memory/mod.rs`, read; review U, minor 4; release in
+      the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's
+      own (the rationale's C13).
+- [ ] [error 0.8.3] (limits, 2026-12-23: Below scale 1 a table's titles and columns stand off KDE's whole
+      logical places) egui-widgets `table::Table`: Qt lays a header's sections on whole logical pixels
+      (KG-10.1); egui lays a table's columns below 1 where its layout puts them, half a point off at some scales
+      (at 0.8 the column line at 95.0 for KDE's 94.5; from right to left at 0.9 the line between two titles at
+      186.5 for 187), so the device column a line falls on, and from right to left whether G10's clip keeps it,
+      can differ from KDE's. The rules on the place (PEN, CHILD, G10) are built. Crate: egui-widgets; size M;
+      checked: K152, K256, KG-10.1; round U's report; release in the sorting: 0.8.3.
 ### Limits: connectors/native-theme-iced/README.md and the connector's contract
 
 - [ ] [error 0.8.3] (limits L117) iced README, Limits: iced has no popover and no status bar. The connector
