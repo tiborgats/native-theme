@@ -580,10 +580,12 @@ impl<S: TableSource> TableMirror<S> {
     /// moves it; a selected row removed is selected no more. The current
     /// cell's own row removed, the first enabled row after them, where none
     /// follows the new last row, is current in the same column, selected
-    /// and shown whole at the place it held before the removal
-    /// ([`TableMirror::reveal_moved`]; kde-more.md K275 (7), K277 (M5);
-    /// [`super::CurrentItem::removed_skipping`]). Not measured: several
-    /// rows removed at once, which the same rules are applied to.
+    /// and shown whole at the place it held before the removal, by the
+    /// least whole rows, none where it was in view whole (kde-more.md K275
+    /// (7), K277 (M5); [`super::CurrentItem::removed_skipping`]). Not
+    /// measured: several rows removed at once, which the same rules are
+    /// applied to; a row that was above the view, scrolled to the top at
+    /// its new place.
     pub fn rows_removed(
         table: &mut TableState<Self>,
         row: usize,
