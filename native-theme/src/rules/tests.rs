@@ -389,6 +389,7 @@ fn stated_bits_follow_the_applied_properties() {
         PartProp::Transition(None),
         PartProp::Fades(None),
         PartProp::Cursor(Cursor::Pointer),
+        PartProp::StrokeInset(0.5),
     ];
     let all: RuleSet<PartStyle, PartProp> = RuleSet::new(
         PartStyle::default(),
@@ -1820,7 +1821,8 @@ fn style_sizes() {
         size_of::<TextStyle>(),
         size_of::<IconStyle>()
     );
-    assert!(size_of::<PartStyle>() <= 256);
+    // 264, not 256, since `stroke_inset` (design-pen-inset.md); Clone stays allocation-free.
+    assert!(size_of::<PartStyle>() <= 264);
 }
 
 #[test]

@@ -826,6 +826,13 @@ pub struct PartStyle {
     /// are none: the part is still drawn by its fades, every change at once.
     /// [`stated_fades`](Self::stated_fades) reads both.
     pub fades: Option<Arc<[FlagFade]>>, // 16 B
+    /// How far inside the outline the stroke's centre line lies, in logical
+    /// pixels; `None`: half the stroke's width. Paint only: layout, the
+    /// margin and the padding (counted the stroke's width inside the outline)
+    /// do not read it. One value for every side, a complex stroke's too; a
+    /// rule that changes the stroke's width and not its inset keeps the
+    /// inset.
+    pub stroke_inset: Option<f32>, // 8 B
     /// The pointer cursor.
     pub cursor: Cursor, // 1 B
     /// Which properties the theme states.
@@ -834,7 +841,7 @@ pub struct PartStyle {
     /// flag of the query; for a query asking about flags, which the theme
     /// states for them.
     pub from_state: PartStated, // 4 B
-} // Total <= 256 B (256 B as laid out by rustc 1.100, `from_state` and `fades` included); zero heap allocation on Clone.
+} // Total <= 264 B (264 B as laid out by rustc 1.100, `from_state`, `fades` and `stroke_inset` included; 256 B until `stroke_inset`); zero heap allocation on Clone.
 
 impl Default for PartStyle {
     fn default() -> Self {
@@ -853,6 +860,7 @@ impl Default for PartStyle {
             ripple: None,
             transition: None,
             fades: None,
+            stroke_inset: None,
             cursor: Cursor::Default,
             stated: PartStated::default(),
             from_state: PartStated::default(),
@@ -936,9 +944,11 @@ impl PartStated {
     pub const MAX_SIZE: Self = Self(1 << 19);
     /// `fades` is stated.
     pub const FADES: Self = Self(1 << 20);
+    /// `stroke_inset` is stated.
+    pub const STROKE_INSET: Self = Self(1 << 21);
     /// Every bit, [`MIN_SIZE`](Self::MIN_SIZE) and
     /// [`MAX_SIZE`](Self::MAX_SIZE) included.
-    pub const ALL: Self = Self((1 << 21) - 1);
+    pub const ALL: Self = Self((1 << 22) - 1);
 }
 
 bit_set!(PartStated, u32);
@@ -1391,7 +1401,7 @@ mod tests {
         assert_eq!(!s & s, PartStated::default());
         assert_eq!((!s).union(s), PartStated::ALL);
         assert_eq!((!PartStated::default()).bits(), PartStated::ALL.bits());
-        assert_eq!((!PartStated::default()).bits() >> 21, 0);
+        assert_eq!((!PartStated::default()).bits() >> 22, 0);
         assert_eq!(PartStated::from_bits_truncate(u32::MAX), PartStated::ALL);
         let mut t = PartStated::default();
         t |= PartStated::CURSOR;
@@ -1421,6 +1431,7 @@ mod tests {
             PartStated::MIN_SIZE,
             PartStated::MAX_SIZE,
             PartStated::FADES,
+            PartStated::STROKE_INSET,
         ]
         .into_iter()
         .fold(PartStated::default(), |acc, b| acc | b);

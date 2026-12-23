@@ -294,11 +294,15 @@ pub struct StrokeSide {
 /// How far a part's fill runs under its stroke.
 ///
 /// The stroke lies at one place whatever its alignment: a band of its width
-/// along the inside of the part's outline (its box rounded by its corners).
-/// It never reaches outside the box, no alignment moves layout, and the
-/// part's padding starts at the band's inner edge. The alignment names the
-/// stroke's place against the edge of the fill; the stroke is painted over
-/// the fill.
+/// centred on its centre line, which lies
+/// [`stroke_inset`](crate::PartStyle::stroke_inset) inside the part's
+/// outline (its box rounded by its corners), half the width where that is
+/// unstated, the band then along the inside of the outline. Where
+/// `stroke_inset` is less than half the width, the band reaches outside the
+/// box by the difference; layout reserves no room for it. No alignment and
+/// no inset moves layout: the part's padding starts the stroke's width
+/// inside the outline. The alignment names the stroke's place against the
+/// edge of the fill; the stroke is painted over the fill.
 ///
 /// Under an opaque stroke the three paint the same picture on every pixel
 /// the stroke covers whole. They differ where a translucent stroke shows
@@ -320,13 +324,15 @@ pub enum StrokeAlign {
     #[default]
     Inside,
     /// The stroke is centred on the fill's edge: the fill ends at the
-    /// stroke's centre line, half the width inside the outline, its corners'
-    /// radii less by that half, not below 0 (one path painted with a brush
-    /// and a pen, as Qt's painter does).
+    /// stroke's centre line ([`PartStyle::stroke_inset`](crate::PartStyle::stroke_inset),
+    /// half the width where unstated), its corners' radii less by that
+    /// inset, not below 0 (one path painted with a brush and a pen, as Qt's
+    /// painter does).
     Center,
     /// The stroke lies round the fill: the fill ends at the stroke's inner
-    /// edge, the whole width inside the outline, its corners' radii less by
-    /// the width, not below 0 (CSS `background-clip: padding-box`).
+    /// edge, the whole width inside the outline where the inset is unstated,
+    /// its corners' radii less by that distance, not below 0 (CSS
+    /// `background-clip: padding-box`).
     Outside,
 }
 

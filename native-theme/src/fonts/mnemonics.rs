@@ -1,6 +1,6 @@
 //! What a key does to a window's controls, its menu bar and its menus whose labels carry
 //! mnemonics, and whether a mnemonic's line shows, as KDE's Qt Widgets under Breeze do it
-//! (kde-more.md K171, K580, K588 to K646). Pure functions over each label's marked character
+//! (kde-more.md K171, K580, K588 to K659). Pure functions over each label's marked character
 //! ([`qt_mnemonic`](crate::fonts::qt_mnemonic) reads it with Qt's rule), for every connector
 //! alike: a connector asks these functions what a key does, and does it with its toolkit.
 //!
@@ -12,10 +12,11 @@
 //!
 //! A case no probe has measured is answered `None`, never guessed: among them Alt and Shift with
 //! a letter in an open menu, Alt with a letter several entries or an entry and a title mark there,
-//! a disabled title sharing its letter, a marked title whose menu holds no entries, a tie among
-//! controls other than push buttons and check boxes, a control other than a push button sharing
-//! its letter with a title, a control and a title sharing a letter past their first two presses,
-//! and a tie whose last press went elsewhere.
+//! a disabled title sharing its letter, a tie of three or more controls not all push buttons or
+//! check boxes, a check box or a checked radio button tied with another kind, a check box sharing
+//! its letter with a title, a control and a title sharing a letter past their first two presses
+//! (but a push button's with a title whose menu holds no entries), and a tie whose last press went
+//! elsewhere.
 
 use crate::query::Direction;
 use crate::typography::MnemonicUnderline;
@@ -156,17 +157,23 @@ pub enum MnemonicEffect {
     /// A radio button that is not checked is checked and takes the focus (K618).
     CheckAndFocus,
     /// The control takes the focus and nothing else: a checked radio button (K618), a push
-    /// button or a check box sharing its letter (K621, K622, K644).
+    /// button, a check box or a radio button sharing its letter (K621, K622, K644, K647, K651).
     Focus,
-    /// A group box that cannot be checked gives the focus to its first child (K619: an enabled
-    /// line edit). A group box without a child, or whose first child is disabled or takes no
-    /// focus, was not measured: a connector does not act on the effect there.
+    /// A group box that cannot be checked gives the focus to its first child, in the order the
+    /// children were made, that is shown and takes the focus (K619, K657): a hidden child or one
+    /// taking no focus (a label) is passed over; a disabled one in front stops it, nothing taking
+    /// the focus; without such a child nothing changes. The key is used up in every case, and
+    /// the group box keeps its turn in a tie (K650, K652).
     FocusFirstChild,
-    /// A label gives the focus to its buddy (K620: an enabled, shown line edit). A disabled or
-    /// hidden buddy was not measured: a connector does not act on the effect there.
+    /// A label gives the focus to its buddy (K620); a buddy disabled, hidden or taking no focus
+    /// takes nothing and nothing changes, the key used up, the label keeping its turn in a tie
+    /// (K652, K658).
     FocusBuddy,
-    /// A tab that is not the current one becomes current; the focus stays where it was (K624).
+    /// A tab that is not the current one becomes current; the focus stays where it was (K624,
+    /// K649).
     ShowTab,
+    /// The control takes its turn in a tie and nothing changes: the current tab's title (K649).
+    Nothing,
 }
 
 /// What a key does.
@@ -180,13 +187,18 @@ pub enum MnemonicAction {
     /// the letter (K626), a window without a focused widget doing nothing (K588, K625), a focused
     /// push button too (K644).
     PassOn,
-    /// The menu of the bar's title at this index opens, its first entry active (K599). Whether a
-    /// disabled first entry is passed over was not measured.
+    /// The menu of the bar's title at this index opens, its first enabled, shown entry active,
+    /// separators passed over, none where every entry is disabled (K599, K655, K659).
     OpenTitle(usize),
+    /// The bar's title at this index, whose menu holds no entries, is lit with no menu open, as a
+    /// click lights it; the focus stays where it was and the bar takes no key
+    /// ([`menu_bar_key_on_lit_title`] with the bar not focused) (K653, K654).
+    LightTitle(usize),
     /// The open menu's entry at this index is triggered, and every menu closes.
     Trigger(usize),
     /// The open menu's entry at this index becomes its active entry and opens its submenu, the
-    /// submenu's first entry active, nothing triggered (K580, K642); the submenu's keys are then
+    /// submenu's first enabled, shown entry active (none where every entry is disabled), nothing
+    /// triggered (K580, K642, K659); the submenu's keys are then
     /// its own ([`mnemonic_in_open_menu`] with its entries).
     OpenSubmenu(usize),
     /// The open menu's entry at this index becomes the active one, nothing triggered; Return
@@ -213,7 +225,7 @@ impl MnemonicAction {
     #[must_use]
     pub fn target(self) -> Option<MnemonicTarget> {
         match self {
-            Self::OpenTitle(index) => Some(MnemonicTarget::Title(index)),
+            Self::OpenTitle(index) | Self::LightTitle(index) => Some(MnemonicTarget::Title(index)),
             Self::Control(index, _) => Some(MnemonicTarget::Control(index)),
             _ => None,
         }
@@ -265,6 +277,31 @@ fn effect(kind: MnemonicControlKind) -> Option<MnemonicEffect> {
     }
 }
 
+/// The effect a control of `kind` has on its turn where it shares its letter (K621, K647 to
+/// K652): a push button, a check box and a radio button that is not checked take the focus alone,
+/// the others what they do alone, the current tab nothing; `None` for a checked radio button, not
+/// measured in a tie.
+fn turn_effect(kind: MnemonicControlKind) -> Option<MnemonicEffect> {
+    match kind {
+        MnemonicControlKind::Button
+        | MnemonicControlKind::CheckBox
+        | MnemonicControlKind::Radio { checked: false } => Some(MnemonicEffect::Focus),
+        MnemonicControlKind::Radio { checked: true } => None,
+        MnemonicControlKind::Tab { current: true } => Some(MnemonicEffect::Nothing),
+        other => effect(other),
+    }
+}
+
+/// What the press reaching the bar's title at `index` does: its menu opens, or, where the menu
+/// holds no entries, the title is lit with no menu (K653).
+fn title_action(titles: &[MnemonicItem], index: usize) -> MnemonicAction {
+    if titles.get(index).is_some_and(|title| title.has_submenu) {
+        MnemonicAction::OpenTitle(index)
+    } else {
+        MnemonicAction::LightTitle(index)
+    }
+}
+
 /// What `key` does to a window whose menus are all closed: its controls `controls` in the order
 /// they were made, its menu bar's titles `titles` (empty in a dialog), `last` what this letter's
 /// previous press went to ([`MnemonicAction::target`]; `None` at the first press). The same in a
@@ -282,23 +319,30 @@ fn effect(kind: MnemonicControlKind) -> Option<MnemonicEffect> {
 ///   focused, or a checkable one toggled and focused (K619); a label's buddy focused (K620); a tab
 ///   that is not current made current, the focus kept (K624); the current tab's title: nothing
 ///   (K624).
-/// - Alt and a letter one enabled title whose menu holds entries marks and no control: its menu
-///   opens (K590, K171).
+/// - Alt and a letter one enabled title marks and no control: its menu opens (K590, K171), or,
+///   where it holds no entries, the title is lit with no menu, the focus kept (K653).
 /// - Alt and a letter several enabled, shown push buttons or check boxes mark and no title: the
 ///   next of them after `last` takes the focus alone, in the order they were made, wrapping, the
 ///   first at the first press (K621, K644: Space then presses it).
+/// - Alt and a letter two enabled, shown controls mark and no title, neither a check box nor a
+///   checked radio button: each in turn after `last`, in the order they were made, wrapping, the
+///   first at the first press, takes its turn's effect: a push button or a radio button the focus
+///   alone, a label its buddy's focus, a group box its first child's focus, a checkable group box
+///   toggled and focused, a tab made current, the current tab nothing (K647 to K652).
 /// - Alt and a letter several enabled titles mark and no control: the next of them after `last`
-///   opens, in the bar's order, wrapping, the first at the first press (K605).
-/// - Alt and a letter one push button and one title mark: the button takes the focus first, the
-///   title's menu opens at the next press (K622).
+///   opens, or is lit where its menu holds no entries, in the bar's order, wrapping, the first at
+///   the first press (K605, K654).
+/// - Alt and a letter one control other than a check box and one title mark: the control takes
+///   its turn's effect first, the title's menu opens (or the title is lit) at the next press
+///   (K622, K651, K654); a push button's turn comes again after a title whose menu holds no
+///   entries (K654).
 /// - Alt and a letter a disabled title alone marks: nothing, no menu (K609).
 /// - Alt and a letter no enabled, shown control and no title marks: the key goes on; a disabled
 ///   control or one on a tab not shown neither reacts nor counts in a tie (K623, K624, K626, K588).
-/// - `None`, not measured: a disabled title sharing its letter; a marked title whose menu holds
-///   no entries (K610 lit `&Empty` only by click and arrows); a tie among controls that are not
-///   all push buttons or check boxes; a control other than a push button sharing its letter with a
-///   title; a control and a title sharing a letter past those two presses or with more sharers; a
-///   tie whose `last` is not among the sharers.
+/// - `None`, not measured: a disabled title sharing its letter; a tie of three or more controls
+///   not all push buttons or check boxes; a check box or a checked radio button tied with another
+///   kind or sharing its letter with a title; a control and a title sharing a letter past those
+///   two presses (but K654's) or with more sharers; a tie whose `last` is not among the sharers.
 #[must_use]
 pub fn mnemonic_in_window(
     controls: &[MnemonicControl],
@@ -331,18 +375,19 @@ pub fn mnemonic_in_window(
         let alone = live_controls.is_empty() && live_titles.is_empty() && dead_titles.len() == 1;
         return alone.then_some(MnemonicAction::Nothing);
     }
-    if live_titles
-        .iter()
-        .any(|&index| titles.get(index).is_none_or(|title| !title.has_submenu))
-    {
-        return None;
-    }
     let kind = |index: usize| controls.get(index).map(|control| control.kind);
-    let measured_in_a_tie = |index: &usize| {
+    let button_or_check_box = |index: &usize| {
         matches!(
             kind(*index),
             Some(MnemonicControlKind::Button | MnemonicControlKind::CheckBox)
         )
+    };
+    // the kinds measured tied in pairs and beside a title (K647 to K652): all but a check box and
+    // a checked radio button
+    let turn = |index: usize| {
+        kind(index)
+            .filter(|kind| *kind != MnemonicControlKind::CheckBox)
+            .and_then(turn_effect)
     };
     let last_control = |last: Option<MnemonicTarget>| match last {
         None => Some(None),
@@ -361,19 +406,42 @@ pub fn mnemonic_in_window(
                 MnemonicAction::Control(*index, effect)
             }),
         ),
-        ([], [index]) => Some(MnemonicAction::OpenTitle(*index)),
-        (sharers, []) if sharers.iter().all(measured_in_a_tie) => {
+        ([], [index]) => Some(title_action(titles, *index)),
+        (sharers, []) if sharers.iter().all(button_or_check_box) => {
             next_after(sharers, last_control(last)?)
                 .map(|index| MnemonicAction::Control(index, MnemonicEffect::Focus))
         }
-        ([], sharers) => next_after(sharers, last_title(last)?).map(MnemonicAction::OpenTitle),
-        ([control], [title]) if kind(*control) == Some(MnemonicControlKind::Button) => match last {
-            None => Some(MnemonicAction::Control(*control, MnemonicEffect::Focus)),
-            Some(MnemonicTarget::Control(index)) if index == *control => {
-                Some(MnemonicAction::OpenTitle(*title))
+        (&[first, second], []) => {
+            let (first_turn, second_turn) = (turn(first)?, turn(second)?);
+            let next = next_after(&[first, second], last_control(last)?)?;
+            let effect = if next == first {
+                first_turn
+            } else {
+                second_turn
+            };
+            Some(MnemonicAction::Control(next, effect))
+        }
+        ([], sharers) => {
+            next_after(sharers, last_title(last)?).map(|index| title_action(titles, index))
+        }
+        (&[control], &[title]) => {
+            let control_turn = MnemonicAction::Control(control, turn(control)?);
+            let empty_title = titles.get(title).is_some_and(|title| !title.has_submenu);
+            match last {
+                None => Some(control_turn),
+                Some(MnemonicTarget::Control(index)) if index == control => {
+                    Some(title_action(titles, title))
+                }
+                Some(MnemonicTarget::Title(index))
+                    if index == title
+                        && empty_title
+                        && kind(control) == Some(MnemonicControlKind::Button) =>
+                {
+                    Some(control_turn)
+                }
+                Some(_) => None,
             }
-            Some(_) => None,
-        },
+        }
         _ => None,
     }
 }
@@ -381,10 +449,10 @@ pub fn mnemonic_in_window(
 /// What `key` does to a menu bar whose menus are all closed, its titles `titles`, in a window
 /// without other controls; `last` the title this letter's previous press opened. As
 /// [`mnemonic_in_window`] with no controls: Alt alone nothing (K171, K593); Alt and a letter one
-/// enabled title marks opens its menu (K590), several the next after `last`, wrapping (K605); a
-/// disabled title's letter nothing (K609); a letter without Alt, Alt and Shift with a letter, or
-/// one no title marks goes on (K625, K603, K645, K588); a marked title whose menu holds no
-/// entries `None`, not measured.
+/// enabled title marks opens its menu (K590), or lights it where its menu holds no entries (K653),
+/// several the next after `last`, wrapping (K605, K654); a disabled title's letter nothing (K609);
+/// a letter without Alt, Alt and Shift with a letter, or one no title marks goes on (K625, K603,
+/// K645, K588).
 #[must_use]
 pub fn mnemonic_on_closed_bar(
     titles: &[MnemonicItem],
@@ -417,11 +485,14 @@ pub fn mnemonic_on_closed_bar(
 ///   K642: a parent menu's letter in a submenu), a disabled entry's (K608).
 /// - Alt and a letter one enabled entry marks and no title: as the letter alone (K607: Alt+o
 ///   triggers `&Open`; K642, K643).
-/// - Alt and a letter titles whose menus hold entries mark and no entry: nothing, the menu stays
-///   open (K580: Alt+H; K605: Alt+F with a title sharing F open; K642, K643).
+/// - Alt and a letter titles mark, one of them at least with a menu holding entries, and no
+///   entry: nothing, the menu stays open (K580: Alt+H; K605: Alt+F with a title sharing F open;
+///   K642, K643; K651; K654: Alt+E with `&Edit`'s menu open beside an empty `&Empty`).
+/// - A letter, with Shift or not, works alike for capital and lower-case marks, accented ones too
+///   (K645, K656).
 /// - `None`, not measured: several enabled entries sharing the letter where the active entry is
 ///   not one of them; Alt and Shift with a letter; Alt with a letter several entries, a disabled
-///   entry, both an entry and a title, a title whose menu holds no entries, or neither mark.
+///   entry, both an entry and a title, only titles whose menus hold no entries, or neither mark.
 #[must_use]
 pub fn mnemonic_in_open_menu(
     entries: &[MnemonicItem],
@@ -454,7 +525,7 @@ pub fn mnemonic_in_open_menu(
             .iter()
             .filter(|title| marks(title.mark, ch))
             .collect();
-        let titles_hold_entries = in_titles.iter().all(|title| title.has_submenu);
+        let titles_hold_entries = in_titles.iter().any(|title| title.has_submenu);
         return match (marked.as_slice(), in_titles.is_empty()) {
             ([], false) if titles_hold_entries => Some(MnemonicAction::Nothing),
             ([index], true) if live == [*index] => open_or_trigger(entries, *index),
@@ -503,8 +574,9 @@ pub enum BarKey {
     Escape,
 }
 
-/// What a key does to a menu bar whose title at `lit` a click lit without opening a menu (a
-/// title with an empty menu, K556), the bar holding the keyboard focus (`bar_focused`: after
+/// What a key does to a menu bar whose title at `lit` a click or its Alt+letter lit without
+/// opening a menu (a title with an empty menu, K556, K653: lit by Alt+letter, the bar does not
+/// take the focus), the bar holding the keyboard focus (`bar_focused`: after
 /// Escape from a menu Left or Right had moved to, K634) or not, its titles `titles` laid out in
 /// `direction`.
 ///
@@ -1106,10 +1178,8 @@ mod tests {
             mnemonic_in_window(&window, &bar, alt('f'), Some(MnemonicTarget::Title(0))),
             None
         );
-        // a marked title whose menu holds no entries (K610 lit `&Empty` only by click and arrows)
+        // Alt with only a title whose menu holds no entries, another menu open
         let empty = [title('F'), MnemonicItem::marking(Some('E'))];
-        assert_eq!(mnemonic_on_closed_bar(&empty, alt('e'), None), None);
-        assert_eq!(mnemonic_in_window(&[], &empty, alt('e'), None), None);
         assert_eq!(mnemonic_in_open_menu(&file(), &empty, None, alt('e')), None);
         // a disabled title beside a live control sharing its letter
         let tools = [title('F'), title('T').disabled()];
@@ -1117,33 +1187,303 @@ mod tests {
             mnemonic_in_window(&[control('T', Kind::Button)], &tools, alt('t'), None),
             None
         );
-        // ties among kinds other than push buttons and check boxes, and such a kind beside a title
-        for kind in [
-            Kind::Radio { checked: false },
-            Kind::Radio { checked: true },
-            Kind::Label,
-            Kind::GroupBox,
-            Kind::CheckableGroupBox,
-            Kind::Tab { current: false },
+        // a checked radio button tied or beside a title, a check box tied with another kind or
+        // beside a title, three controls not all push buttons or check boxes
+        let checked = Kind::Radio { checked: true };
+        for tie in [
+            [control('G', checked), control('G', Kind::Button)],
+            [control('G', Kind::CheckBox), control('G', Kind::Label)],
         ] {
-            let tie = [control('G', kind), control('G', Kind::Button)];
+            assert_eq!(mnemonic_in_window(&tie, &[], alt('g'), None), None);
+        }
+        let three = [
+            control('G', Kind::Label),
+            control('G', Kind::Button),
+            control('G', Kind::Button),
+        ];
+        assert_eq!(mnemonic_in_window(&three, &[], alt('g'), None), None);
+        for kind in [checked, Kind::CheckBox] {
             assert_eq!(
-                mnemonic_in_window(&tie, &[], alt('g'), None),
-                None,
-                "{kind:?}"
-            );
-            let beside_a_title = [control('F', kind)];
-            assert_eq!(
-                mnemonic_in_window(&beside_a_title, &bar, alt('f'), None),
+                mnemonic_in_window(&[control('F', kind)], &bar, alt('f'), None),
                 None,
                 "{kind:?}"
             );
         }
-        let check_box_and_title = [control('F', Kind::CheckBox)];
+        // a control other than a push button after a title whose menu holds no entries
+        let empty_f = [MnemonicItem::marking(Some('F'))];
+        let label = [control('F', Kind::Label)];
         assert_eq!(
-            mnemonic_in_window(&check_box_and_title, &bar, alt('f'), None),
+            mnemonic_in_window(&label, &empty_f, alt('f'), Some(MnemonicTarget::Title(0))),
             None
         );
+    }
+
+    /// The turns of `window`'s letter `ch` over `presses` presses, from the first; a tab made
+    /// current becomes the current one of the window's tabs, as one tab bar's.
+    fn turns(
+        mut window: Vec<MnemonicControl>,
+        titles: &[MnemonicItem],
+        ch: char,
+        presses: usize,
+    ) -> Vec<Option<MnemonicAction>> {
+        let mut last = None;
+        let mut actions = Vec::new();
+        for _ in 0..presses {
+            let action = mnemonic_in_window(&window, titles, alt(ch), last);
+            if let Some(MnemonicAction::Control(shown, MnemonicEffect::ShowTab)) = action {
+                for (index, control) in window.iter_mut().enumerate() {
+                    if let MnemonicControlKind::Tab { current } = &mut control.kind {
+                        *current = index == shown;
+                    }
+                }
+            }
+            last = action.and_then(MnemonicAction::target);
+            actions.push(action);
+        }
+        actions
+    }
+
+    /// K647 to K650, K652: two controls of other kinds sharing a letter take turns in the order
+    /// they were made, wrapping, each its turn's effect: a radio button the focus, not checked; a
+    /// label its buddy's focus; a tab made current, the current one nothing; a group box its first
+    /// child's focus; a checkable group box toggled and focused.
+    #[test]
+    fn two_controls_of_other_kinds_sharing_a_letter_take_turns() {
+        use MnemonicControlKind as Kind;
+        use MnemonicEffect as Effect;
+        let radio = Kind::Radio { checked: false };
+        let tab = Kind::Tab { current: false };
+        let current = Kind::Tab { current: true };
+        let on = |index, effect| Some(MnemonicAction::Control(index, effect));
+        for (kinds, want) in [
+            (
+                [radio, radio],
+                [
+                    on(0, Effect::Focus),
+                    on(1, Effect::Focus),
+                    on(0, Effect::Focus),
+                ],
+            ),
+            (
+                [radio, Kind::Button],
+                [
+                    on(0, Effect::Focus),
+                    on(1, Effect::Focus),
+                    on(0, Effect::Focus),
+                ],
+            ),
+            (
+                [Kind::Button, radio],
+                [
+                    on(0, Effect::Focus),
+                    on(1, Effect::Focus),
+                    on(0, Effect::Focus),
+                ],
+            ),
+            (
+                [Kind::Label, Kind::Button],
+                [
+                    on(0, Effect::FocusBuddy),
+                    on(1, Effect::Focus),
+                    on(0, Effect::FocusBuddy),
+                ],
+            ),
+            (
+                [Kind::Label, Kind::Label],
+                [
+                    on(0, Effect::FocusBuddy),
+                    on(1, Effect::FocusBuddy),
+                    on(0, Effect::FocusBuddy),
+                ],
+            ),
+            (
+                [tab, Kind::Button],
+                [
+                    on(0, Effect::ShowTab),
+                    on(1, Effect::Focus),
+                    on(0, Effect::Nothing),
+                ],
+            ),
+            (
+                [current, Kind::Button],
+                [
+                    on(0, Effect::Nothing),
+                    on(1, Effect::Focus),
+                    on(0, Effect::Nothing),
+                ],
+            ),
+            (
+                [tab, tab],
+                [
+                    on(0, Effect::ShowTab),
+                    on(1, Effect::ShowTab),
+                    on(0, Effect::ShowTab),
+                ],
+            ),
+            (
+                [current, tab],
+                [
+                    on(0, Effect::Nothing),
+                    on(1, Effect::ShowTab),
+                    on(0, Effect::ShowTab),
+                ],
+            ),
+            (
+                [Kind::GroupBox, Kind::Button],
+                [
+                    on(0, Effect::FocusFirstChild),
+                    on(1, Effect::Focus),
+                    on(0, Effect::FocusFirstChild),
+                ],
+            ),
+            (
+                [Kind::Button, Kind::CheckableGroupBox],
+                [
+                    on(0, Effect::Focus),
+                    on(1, Effect::ToggleAndFocus),
+                    on(0, Effect::Focus),
+                ],
+            ),
+        ] {
+            let window = kinds.map(|kind| control('G', kind)).to_vec();
+            assert_eq!(turns(window, &[], 'g', 3), want, "{kinds:?}");
+        }
+    }
+
+    /// K622, K651: a control and a title sharing a letter: the control takes its turn's effect,
+    /// then the title's menu opens, its first entry active; with the menu open the letter does
+    /// nothing.
+    #[test]
+    fn a_control_of_any_kind_and_a_title_sharing_a_letter_take_turns() {
+        use MnemonicControlKind as Kind;
+        use MnemonicEffect as Effect;
+        let bar = [title('G')];
+        for (kind, effect) in [
+            (Kind::Button, Effect::Focus),
+            (Kind::Radio { checked: false }, Effect::Focus),
+            (Kind::Label, Effect::FocusBuddy),
+            (Kind::Tab { current: false }, Effect::ShowTab),
+            (Kind::Tab { current: true }, Effect::Nothing),
+            (Kind::GroupBox, Effect::FocusFirstChild),
+            (Kind::CheckableGroupBox, Effect::ToggleAndFocus),
+        ] {
+            assert_eq!(
+                turns(vec![control('G', kind)], &bar, 'g', 2),
+                [
+                    Some(MnemonicAction::Control(0, effect)),
+                    Some(MnemonicAction::OpenTitle(0))
+                ],
+                "{kind:?}"
+            );
+        }
+        let go = [entry('B'), entry('F')];
+        assert_eq!(
+            mnemonic_in_open_menu(&go, &bar, Some(0), alt('g')),
+            Some(MnemonicAction::Nothing)
+        );
+    }
+
+    /// K653: Alt and the letter of a title whose menu holds no entries lights it, no menu, again
+    /// too; another title's letter opens its menu. K654: such a title takes its turn among titles
+    /// and beside a push button, whose turn then comes again. K655: a title whose entries are all
+    /// disabled opens its menu.
+    #[test]
+    fn a_title_without_entries_is_lit_with_no_menu() {
+        let empty = MnemonicItem::marking(Some('E'));
+        let bar = [title('F'), empty, title('H')];
+        assert_eq!(
+            mnemonic_on_closed_bar(&bar, alt('e'), None),
+            Some(MnemonicAction::LightTitle(1))
+        );
+        assert_eq!(
+            mnemonic_on_closed_bar(&bar, alt('e'), Some(1)),
+            Some(MnemonicAction::LightTitle(1))
+        );
+        assert_eq!(
+            mnemonic_on_closed_bar(&bar, alt('h'), None),
+            Some(MnemonicAction::OpenTitle(2))
+        );
+        for (shared, want) in [
+            (
+                [title('E'), empty, title('H')],
+                [
+                    MnemonicAction::OpenTitle(0),
+                    MnemonicAction::LightTitle(1),
+                    MnemonicAction::OpenTitle(0),
+                ],
+            ),
+            (
+                [empty, title('E'), title('H')],
+                [
+                    MnemonicAction::LightTitle(0),
+                    MnemonicAction::OpenTitle(1),
+                    MnemonicAction::LightTitle(0),
+                ],
+            ),
+        ] {
+            let mut last = None;
+            for want in want {
+                let action = mnemonic_on_closed_bar(&shared, alt('e'), last);
+                assert_eq!(action, Some(want), "{shared:?}");
+                last = action
+                    .and_then(MnemonicAction::target)
+                    .and_then(|target| match target {
+                        MnemonicTarget::Title(index) => Some(index),
+                        MnemonicTarget::Control(_) => None,
+                    });
+            }
+        }
+        // `&Edit`'s menu open: Alt+E does nothing
+        assert_eq!(
+            mnemonic_in_open_menu(
+                &[entry('U'), entry('R')],
+                &[title('E'), empty],
+                Some(0),
+                alt('e')
+            ),
+            Some(MnemonicAction::Nothing)
+        );
+        assert_eq!(
+            turns(
+                vec![control('E', MnemonicControlKind::Button)],
+                &[title('F'), empty],
+                'e',
+                3
+            ),
+            [
+                Some(MnemonicAction::Control(0, MnemonicEffect::Focus)),
+                Some(MnemonicAction::LightTitle(1)),
+                Some(MnemonicAction::Control(0, MnemonicEffect::Focus)),
+            ]
+        );
+        let void = [MnemonicItem::marking(Some('V')).with_entries()];
+        assert_eq!(
+            mnemonic_on_closed_bar(&void, alt('v'), None),
+            Some(MnemonicAction::OpenTitle(0))
+        );
+    }
+
+    /// K656: Shift with an accented or a plain capital triggers the entry marking its letter in
+    /// either case, in a menu a click or Alt+letter opened.
+    #[test]
+    fn shift_with_a_capital_triggers_a_mark_of_either_case() {
+        for marks in [['Ö', 'É', 'C'], ['ö', 'é', 'c']] {
+            let menu = marks.map(entry);
+            for active in [None, Some(0)] {
+                for (key, want) in [('Ö', 0), ('É', 1), ('C', 2), ('ö', 0), ('é', 1)] {
+                    let key = if key.is_uppercase() {
+                        shifted(key)
+                    } else {
+                        plain(key)
+                    };
+                    assert_eq!(
+                        mnemonic_in_open_menu(&menu, &[], active, key),
+                        Some(MnemonicAction::Trigger(want)),
+                        "{marks:?} {active:?} {key:?}"
+                    );
+                }
+            }
+        }
     }
 
     /// K635: Q18's bar (File, Edit, View empty, Help), View lit by a click: with the bar focused
