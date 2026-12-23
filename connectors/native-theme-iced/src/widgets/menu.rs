@@ -1149,6 +1149,132 @@ struct Record {
 /// A bar's [`Record`], shared by its menus and its overlay.
 type Spots = Rc<RefCell<Record>>;
 
+impl Record {
+    /// The open menus of a frame about to be drawn, each one's entries' box
+    /// in `panels` by depth: each panel as `look` lays it as a window, how
+    /// far that moved it, none painted yet, and the deepest under `cursor`.
+    fn lay(&mut self, panels: Vec<Option<Rectangle>>, look: &MenuLook, cursor: mouse::Cursor) {
+        self.panels = panels;
+        let laid: Vec<_> = (self.panels.iter().enumerate())
+            .map(|(depth, items)| {
+                items.map(|items| {
+                    let (panel, window) = panel_of(items, look.pads(depth).0, look.popup_placement);
+                    (items, window, Shift::of(panel, window))
+                })
+            })
+            .collect();
+        self.menus = laid
+            .iter()
+            .map(|laid| laid.map(|(_, window, _)| window))
+            .collect();
+        self.moves = (laid.iter())
+            .map(|laid| laid.map(|(_, _, shift)| shift))
+            .collect();
+        self.painted = vec![false; laid.len()];
+        self.pointed = laid.iter().rposition(|laid| {
+            laid.is_some_and(|(items, _, shift)| cursor.is_over(shift.shown(items)))
+        });
+    }
+
+    /// `cursor` where `iced_aw` laid out what is drawn under it: in the
+    /// deepest open menu as drawn ([`Record::menus`]), moved back by that
+    /// menu's move and no farther right than its entries' box as laid out,
+    /// whose rows are drawn as much wider as the panel laid as a window;
+    /// elsewhere, and before a draw has recorded the menus, as it is. So
+    /// `iced_aw` opens the submenu of the row drawn under the pointer, and
+    /// a row of a bar's menu meets it where it is laid out.
+    fn back(&self, cursor: mouse::Cursor) -> mouse::Cursor {
+        let Some(point) = cursor.position() else {
+            return cursor;
+        };
+        let deepest =
+            (self.menus.iter()).rposition(|menu| menu.is_some_and(|menu| menu.contains(point)));
+        let laid = deepest.and_then(|depth| {
+            let shift = self.moves.get(depth).copied().flatten()?;
+            let items = self.panels.get(depth).copied().flatten()?;
+            let right = (items.x + items.width).next_down();
+            Some(Point::new(
+                (point.x - shift.moved.x).min(right),
+                point.y - shift.moved.y,
+            ))
+        });
+        laid.map_or(cursor, mouse::Cursor::Available)
+    }
+
+    /// What `event` does as the release of the left button, as
+    /// `QMenu::mouseReleaseEvent` and `QMenuPrivate::mouseEventTaken`
+    /// (qtbase v6.12.1 `src/widgets/widgets/qmenu.cpp`) have it, `pressed`
+    /// the depth of the menu a press of it went down in, which a press
+    /// sets and a release takes. The press went down in the deepest open
+    /// menu under the pointer. The release goes to the deepest open menu,
+    /// or to the one the press went down in where the pointer is over that
+    /// one and not over the deepest. A release in another menu than the
+    /// press's does nothing; in the press's menu, over an item that
+    /// publishes a message it acts on that item, whichever the press went
+    /// down on, and closes the menus; over no item (the panel's padding and
+    /// line, outside the menu) it closes them without acting; over a
+    /// separator, a disabled row or a submenu's row it does nothing. A
+    /// release no press in a menu came before does nothing. `iced_aw`
+    /// would close the menus at the release after any press on a row that
+    /// publishes, wherever the release is, and on the panel's padding not
+    /// at all.
+    fn release(
+        &self,
+        pressed: &mut Option<usize>,
+        event: &Event,
+        cursor: mouse::Cursor,
+    ) -> Release {
+        let inside = |depth: usize, point: Point| {
+            self.menus
+                .get(depth)
+                .copied()
+                .flatten()
+                .is_some_and(|panel| panel.contains(point))
+        };
+        match event {
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
+                *pressed = cursor.position().and_then(|point| {
+                    (0..self.menus.len())
+                        .rev()
+                        .find(|depth| inside(*depth, point))
+                });
+                Release::Keep
+            }
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
+                let (Some(down), Some(point), Some(deepest)) = (
+                    pressed.take(),
+                    cursor.position(),
+                    self.menus.iter().rposition(Option::is_some),
+                ) else {
+                    return Release::Keep;
+                };
+                let menu = if !inside(deepest, point) && inside(down, point) {
+                    down
+                } else {
+                    deepest
+                };
+                if menu != down {
+                    return Release::Keep;
+                }
+                let on_item = self
+                    .items
+                    .iter()
+                    .any(|item| item.depth == menu && item.shown.contains(point));
+                let acts = self
+                    .rows
+                    .iter()
+                    .any(|spot| spot.depth == menu && spot.acts && spot.shown.contains(point));
+                match (on_item, acts) {
+                    (false, _) => Release::Close,
+                    (true, true) => Release::Act(menu),
+                    (true, false) => Release::Keep,
+                }
+            }
+            _ => Release::Keep,
+        }
+    }
+}
+
 /// A row as drawn: its bounds as `iced_aw` laid it out, which tells one
 /// row from another and is where `iced_aw` hands the pointer, its box as
 /// drawn, which the pointer is tested against, the depth of its menu,
@@ -1459,6 +1585,7 @@ impl MenuLook {
 }
 
 /// What an entry draws.
+#[derive(Clone)]
 enum Drawn<Message> {
     Row {
         label: String,
@@ -4180,72 +4307,10 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         true
     }
 
-    /// What `event` does as the release of the left button, as
-    /// `QMenu::mouseReleaseEvent` and `QMenuPrivate::mouseEventTaken`
-    /// (qtbase v6.12.1 `src/widgets/widgets/qmenu.cpp`) have it. The press
-    /// went down in the deepest open menu under the pointer. The release
-    /// goes to the deepest open menu, or to the one the press went down in
-    /// where the pointer is over that one and not over the deepest. A
-    /// release in another menu than the press's does nothing; in the
-    /// press's menu, over an item that publishes a message it acts on that
-    /// item, whichever the press went down on, and closes the menus; over
-    /// no item (the panel's padding and line, outside the menu) it closes
-    /// them without acting; over a separator, a disabled row or a
-    /// submenu's row it does nothing. A release no press in a menu came
-    /// before does nothing. `iced_aw` would close the menus at the release
-    /// after any press on a row that publishes, wherever the release is,
-    /// and on the panel's padding not at all.
+    /// What `event` does as the release of the left button
+    /// ([`Record::release`]).
     fn release(&mut self, event: &Event, cursor: mouse::Cursor) -> Release {
-        let record = self.spots.borrow();
-        let inside = |depth: usize, point: Point| {
-            record
-                .menus
-                .get(depth)
-                .copied()
-                .flatten()
-                .is_some_and(|panel| panel.contains(point))
-        };
-        match event {
-            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
-                self.wait.pressed = cursor.position().and_then(|point| {
-                    (0..record.menus.len())
-                        .rev()
-                        .find(|depth| inside(*depth, point))
-                });
-                Release::Keep
-            }
-            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
-                let (Some(down), Some(point), Some(deepest)) = (
-                    self.wait.pressed.take(),
-                    cursor.position(),
-                    record.menus.iter().rposition(Option::is_some),
-                ) else {
-                    return Release::Keep;
-                };
-                let menu = if !inside(deepest, point) && inside(down, point) {
-                    down
-                } else {
-                    deepest
-                };
-                if menu != down {
-                    return Release::Keep;
-                }
-                let on_item = record
-                    .items
-                    .iter()
-                    .any(|item| item.depth == menu && item.shown.contains(point));
-                let acts = record
-                    .rows
-                    .iter()
-                    .any(|spot| spot.depth == menu && spot.acts && spot.shown.contains(point));
-                match (on_item, acts) {
-                    (false, _) => Release::Close,
-                    (true, true) => Release::Act(menu),
-                    (true, false) => Release::Keep,
-                }
-            }
-            _ => Release::Keep,
-        }
+        (self.spots.borrow()).release(&mut self.wait.pressed, event, cursor)
     }
 
     /// The row whose submenu is open from the menu at `depth`. `iced_aw`
@@ -4454,30 +4519,10 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         }
     }
 
-    /// `cursor` where `iced_aw` laid out what is drawn under it: in the
-    /// deepest open menu as drawn ([`Record::menus`]), moved back by that
-    /// menu's move and no farther right than its entries' box as laid out,
-    /// whose rows are drawn as much wider as the panel laid as a window;
-    /// elsewhere, and before a draw has recorded the menus, as it is. So
-    /// `iced_aw` opens the submenu of the row drawn under the pointer, and
-    /// a row of a bar's menu meets it where it is laid out.
+    /// `cursor` where `iced_aw` laid out what is drawn under it
+    /// ([`Record::back`]).
     fn back(&self, cursor: mouse::Cursor) -> mouse::Cursor {
-        let Some(point) = cursor.position() else {
-            return cursor;
-        };
-        let record = self.spots.borrow();
-        let deepest =
-            (record.menus.iter()).rposition(|menu| menu.is_some_and(|menu| menu.contains(point)));
-        let laid = deepest.and_then(|depth| {
-            let shift = record.moves.get(depth).copied().flatten()?;
-            let items = record.panels.get(depth).copied().flatten()?;
-            let right = (items.x + items.width).next_down();
-            Some(Point::new(
-                (point.x - shift.moved.x).min(right),
-                point.y - shift.moved.y,
-            ))
-        });
-        laid.map_or(cursor, mouse::Cursor::Available)
+        self.spots.borrow().back(cursor)
     }
 
     /// Whether the submenu the pointer `left` is still to stay: until the
@@ -4622,27 +4667,7 @@ where
                     .chain([keyed.current])
                     .collect()
             });
-            record.panels = open_menus(layout);
-            let laid: Vec<_> = (record.panels.iter().enumerate())
-                .map(|(depth, items)| {
-                    items.map(|items| {
-                        let (panel, window) =
-                            panel_of(items, self.look.pads(depth).0, self.look.popup_placement);
-                        (items, window, Shift::of(panel, window))
-                    })
-                })
-                .collect();
-            record.menus = laid
-                .iter()
-                .map(|laid| laid.map(|(_, window, _)| window))
-                .collect();
-            record.moves = (laid.iter())
-                .map(|laid| laid.map(|(_, _, shift)| shift))
-                .collect();
-            record.painted = vec![false; laid.len()];
-            record.pointed = laid.iter().rposition(|laid| {
-                laid.is_some_and(|(items, _, shift)| cursor.is_over(shift.shown(items)))
-            });
+            record.lay(open_menus(layout), &self.look, cursor);
         }
         self.inner
             .as_overlay()
