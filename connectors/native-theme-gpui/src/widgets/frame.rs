@@ -1336,14 +1336,6 @@ impl ThinPen {
             ..colour
         }
     }
-
-    /// The line as a row, from `left` to `right`.
-    pub(crate) fn row(self, left: Pixels, right: Pixels) -> Bounds<Pixels> {
-        Bounds::from_corners(
-            gpui::point(left, px(self.start)),
-            gpui::point(right.max(left), px(self.end)),
-        )
-    }
 }
 
 /// A straight line a pen `width` wide draws at `scale` (a grid line, a
