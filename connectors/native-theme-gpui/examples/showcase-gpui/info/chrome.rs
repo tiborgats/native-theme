@@ -858,26 +858,26 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:2732",
+                "native-theme-gpui/widgets/menu.rs:2715",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:2739",
+                "native-theme-gpui/widgets/menu.rs:2722",
             ))
         } else {
             info
         };
         return info
-            .color(claim("menu bg", "popover", t.popover, "native-theme-gpui/widgets/menu.rs:2383"))
+            .color(claim("menu bg", "popover", t.popover, "native-theme-gpui/widgets/menu.rs:2366"))
             .color(claim(
                 "menu item text",
                 "popover_foreground",
                 t.popover_foreground,
-                "native-theme-gpui/widgets/menu.rs:2736",
+                "native-theme-gpui/widgets/menu.rs:2719",
             ))
-            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:2740"))
+            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:2723"))
             .config(
                 "look",
                 match look {
@@ -916,13 +916,13 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:2537",
+                "native-theme-gpui/widgets/menu.rs:2520",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:2588",
+                "native-theme-gpui/widgets/menu.rs:2571",
             ))
             .config(
                 "danger row",

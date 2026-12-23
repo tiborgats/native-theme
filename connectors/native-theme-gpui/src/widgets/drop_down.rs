@@ -78,6 +78,9 @@ pub struct DropDownLook {
     chevron_size: Option<f32>,
     /// `combo_box.arrow_area_width`.
     column: Option<f32>,
+    /// `combo_box.arrow_inset`: the column's distance from the field's
+    /// trailing edge, its line within it.
+    arrow_inset: Option<f32>,
     /// `combo_box.disabled_opacity`.
     disabled_opacity: Option<f32>,
     /// `combo_box.label(NONE)`'s font.
@@ -137,6 +140,10 @@ impl DropDownLook {
                 .combo_box
                 .arrow_area_width
                 .filter(|w| w.is_finite() && *w >= 0.0),
+            arrow_inset: r
+                .combo_box
+                .arrow_inset
+                .filter(|inset| inset.is_finite() && *inset >= 0.0),
             disabled_opacity: r
                 .combo_box
                 .disabled_opacity
@@ -2822,13 +2829,14 @@ fn themed(
     } else {
         (left, right, bands[3], bands[1])
     };
-    // The arrow's column lies at the line's inner edge, the trailing
-    // padding between it and the label (K45); without a column the arrow is
-    // the row's last content, inside the padding.
-    let trail_inset = if look.column.is_some() {
-        trail_band
-    } else {
-        trail + trail_band
+    // The arrow's column lies `combo_box.arrow_inset` from the field's
+    // trailing edge, where stated (K250), else at the line's inner edge, the
+    // trailing padding between it and the label (K45); without a column the
+    // arrow is the row's last content, inside the padding.
+    let trail_inset = match (look.column, look.arrow_inset) {
+        (Some(_), Some(inset)) => inset,
+        (Some(_), None) => trail_band,
+        (None, _) => trail + trail_band,
     };
     let (start, end) = (px(lead + lead_band), px(trail_inset));
     let row = frame

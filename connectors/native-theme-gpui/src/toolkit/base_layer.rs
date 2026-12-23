@@ -294,15 +294,16 @@ mod tests {
     }
 
     /// 3813: the thumb's own corners where the theme states them, KDE's
-    /// pill as gpui-component's full radius, which gpui-base clamps to half
-    /// the thumb; the layout's radius only where they are unstated.
+    /// 4.5005 (probe FP2: the path's 4 and the pen's half, which gpui-base
+    /// clamps to half the thumb, circular); the layout's radius only where
+    /// they are unstated.
     #[test]
     fn a_stated_thumb_corner_is_the_thumb_radius() -> Mapped<()> {
         let kde = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
         assert_eq!(
             crate::base_layer::scrollbar_geometry(&kde)?.thumb_radius,
-            px(crate::mapping::PILL_RADIUS),
-            "kde-breeze's pill"
+            px(4.5005),
+            "kde-breeze's handle"
         );
         let unstated = every_resolved()
             .into_iter()

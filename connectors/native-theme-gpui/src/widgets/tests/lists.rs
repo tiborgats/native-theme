@@ -559,6 +559,14 @@ fn a_rows_highlight_takes_the_corners_it_meets(cx: &mut TestAppContext) {
     let Some(quad) = filled(cx, zero, fill) else {
         panic!("the selected row's highlight is not drawn");
     };
+    // The line lies on its stated inset, half its width out from its centre
+    // line (`PartStyle::stroke_inset`), its corners' radii less by as much.
+    let width = crate::stroke_width(&chosen, "list.highlight").expect("a stated width");
+    let out = match chosen.stroke_inset {
+        Some(inset) => width / 2. - inset,
+        None => 0.,
+    };
+    let own = own + out;
     let radii = quad.corner_radii;
     for (corner, radius) in [
         ("top left", radii.top_left),

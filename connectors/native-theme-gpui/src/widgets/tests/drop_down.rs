@@ -258,7 +258,8 @@ fn open(cx: &mut VisualTestContext) {
 
 /// The field is `combo_box.field` at rest, disabled and open, in both
 /// schemes, as tall as its least height; the arrow's column is
-/// `arrow_area_width` wide at the line's inner edge (K45).
+/// `arrow_area_width` wide, `arrow_inset` from the field's trailing edge
+/// (K250: Breeze's line of 1, not the 1.001 pen).
 #[gpui::test]
 fn the_trigger_is_the_field_part_with_its_arrow_column(cx: &mut TestAppContext) {
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
@@ -309,9 +310,10 @@ fn check_trigger(cx: &mut TestAppContext, ctx: &ThemeContext) {
             "{state:?}: the least height"
         );
         let arrow = bounds(cx, "dd-arrow");
-        let band =
-            crate::widgets::button::bands_inside(&field(WidgetState::NONE), "combo_box.field")[1]
-                .unwrap_or_default();
+        let inset = r
+            .combo_box
+            .arrow_inset
+            .expect("kde-breeze states arrow_inset");
         assert_eq!(
             Some(f32::from(arrow.size.width)),
             r.combo_box.arrow_area_width,
@@ -319,8 +321,8 @@ fn check_trigger(cx: &mut TestAppContext, ctx: &ThemeContext) {
         );
         assert_eq!(
             arrow.origin.x + arrow.size.width,
-            trigger.origin.x + trigger.size.width - px(band),
-            "the column at the line's inner edge"
+            trigger.origin.x + trigger.size.width - px(inset),
+            "the column arrow_inset from the field's edge"
         );
     }
 }
@@ -1996,9 +1998,9 @@ fn the_editable_keys_are_qcomboboxs(cx: &mut TestAppContext) {
     assert_eq!(edited.opened.enters.get(), 2, "and reaches the parent");
 }
 
-/// Right to left the arrow's column is on the left: in a drop-down at the
-/// line's inner edge (K45), in an editable combo box `edit_arrow_inset` from
-/// the edge (K250).
+/// Right to left the arrow's column is on the left: in a drop-down
+/// `arrow_inset` from the field's edge, in an editable combo box
+/// `edit_arrow_inset` from the edge (K250).
 #[gpui::test]
 fn right_to_left_the_arrow_is_at_the_left_edge(cx: &mut TestAppContext) {
     cx.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
@@ -2008,16 +2010,15 @@ fn right_to_left_the_arrow_is_at_the_left_edge(cx: &mut TestAppContext) {
         settle(v);
         let trigger = field_in(bounds(v, "dd"), &r);
         let arrow = bounds(v, "dd-arrow");
-        let band = crate::widgets::button::bands_inside(
-            &r.combo_box.field(WidgetState::NONE),
-            "combo_box.field",
-        )[3]
-        .unwrap_or_default();
+        let inset = r
+            .combo_box
+            .arrow_inset
+            .expect("kde-breeze states arrow_inset");
         assert_eq!(
             Some(f32::from(arrow.size.width)),
             r.combo_box.arrow_area_width
         );
-        assert_eq!(arrow.origin.x, trigger.origin.x + px(band), "drop-down");
+        assert_eq!(arrow.origin.x, trigger.origin.x + px(inset), "drop-down");
     }
     let (v, _) = edit_window(cx);
     settle(v);

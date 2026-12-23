@@ -50,10 +50,16 @@ fn ends_as_stated(
     };
     let fill = fill_of(part, "part").ok().flatten();
     assert!(fill.is_some(), "{what}: no fill");
+    // The line's outer edge lies in from the box by its stated inset less
+    // half its width (`PartStyle::stroke_inset`), at the box without one.
+    let outer = match part.stroke_inset {
+        Some(inset) => inset - width / 2.,
+        None => 0.,
+    };
     let share = match align {
-        StrokeAlign::Center => width / 2.,
-        StrokeAlign::Outside => width,
-        _ => 0.,
+        StrokeAlign::Center => outer + width / 2.,
+        StrokeAlign::Outside => outer + width,
+        _ => outer,
     };
     let (line_fill, ends, bands, scale) = cx.update(|window, _| {
         let scale = window.scale_factor();

@@ -102,7 +102,8 @@ fn ground_of(r: &native_theme::ResolvedTheme) -> Option<gpui::Hsla> {
 
 /// The check mark fills the indicator inside `checkbox.indicator(NONE)
 /// .padding` where the theme states it (adwaita's 3), and inside its border
-/// where it does not (kde-breeze).
+/// where it does not (kde-breeze, the 16 box inside Breeze's 1.001 pen,
+/// probe FP, K215).
 #[test]
 fn the_check_mark_fills_the_indicator_inside_its_padding() {
     use native_theme::{Preset, ThemeContext};
@@ -115,7 +116,10 @@ fn the_check_mark_fills_the_indicator_inside_its_padding() {
         .map(|l| (l.mark_size, l.mark_padded))
     };
     assert_eq!(look(Preset::Adwaita), Ok((px(20. - 3. - 3.), true)));
-    assert_eq!(look(Preset::KdeBreeze), Ok((px(16. - 1. - 1.), false)));
+    assert_eq!(
+        look(Preset::KdeBreeze),
+        Ok((px(16. - 1.001 - 1.001), false))
+    );
 }
 
 /// Whether a rule states `bit` of the part `part` gives for `flag`, by spec
@@ -5946,14 +5950,36 @@ fn an_indeterminate_checkbox_draws_the_checked_box_and_a_dash(cx: &mut TestAppCo
         );
         let indicator = bounds(cx, "native-checkbox-indicator");
         let mark = bounds(cx, "native-checkbox-mark");
+        // A fill that ends within a device pixel is painted as a path, under
+        // the line, at most two device pixels in from the box
+        // (`frame::take_fill_paths`).
+        crate::widgets::frame::take_fill_paths();
+        redraw(cx);
+        let paths = crate::widgets::frame::take_fill_paths();
         let (fill, edge, ends) = cx.update(|window, _| {
             let scale = window.scale_factor();
             let indicator = indicator.scale(scale);
             let quads = part_quads(window);
+            let under_the_line = |at: &gpui::Bounds<gpui::ScaledPixels>| {
+                [
+                    at.left().0 - indicator.left().0,
+                    at.top().0 - indicator.top().0,
+                    indicator.right().0 - at.right().0,
+                    indicator.bottom().0 - at.bottom().0,
+                ]
+                .iter()
+                .all(|gap| (0.0..=2.0).contains(gap))
+            };
             let fill = quads
                 .iter()
                 .find(|q| q.bounds == indicator && !q.background.is_transparent())
-                .and_then(|q| q.background.as_solid());
+                .and_then(|q| q.background.as_solid())
+                .or_else(|| {
+                    paths
+                        .iter()
+                        .find(|(at, _)| under_the_line(at))
+                        .map(|(_, colour)| *colour)
+                });
             // A line of the fill's own colour is the fill, drawn to the edge.
             let edge = quads
                 .iter()
@@ -7632,9 +7658,9 @@ fn a_checked_toolbar_buttons_icon_takes_the_checked_text(cx: &mut TestAppContext
 /// E9: a checked toolbar Button takes the checked pen, a
 /// [`checked_toolbar_button`] holding an `Icon`, under kde-breeze light and
 /// dark: the box over the Button's bounds is edged in
-/// `toolbar.button(CHECKED).stroke.color`, #d1d1d2 and #535659, 1 px wide
-/// (`button.body(NONE).stroke.width`, which `toolbar_button_rest` gives the
-/// border).
+/// `toolbar.button(CHECKED).stroke.color`, #d1d1d2 and #535659, Breeze's
+/// 1.001 pen wide (probe FP, K215; `button.body(NONE).stroke.width`, which
+/// `toolbar_button_rest` gives the border).
 #[gpui::test]
 fn a_checked_toolbar_button_takes_the_checked_pen(cx: &mut TestAppContext) {
     use crate::{state_stroke_color_of, stroke_width_of};
@@ -7655,27 +7681,30 @@ fn a_checked_toolbar_button_takes_the_checked_pen(cx: &mut TestAppContext) {
         );
         assert_eq!(
             stroke_width_of(&r.button.body(WidgetState::NONE)),
-            Some(1.),
+            Some(1.001),
             "kde-breeze {mode:?}: the width"
         );
         let build = checked_toolbar_button(|| vec![Icon::new(IconName::Copy).into_any_element()]);
         let cx = window_with(cx, Some((Preset::KdeBreeze, ctx)), build);
         let button = bounds(cx, "checked-edit");
-        let edges: Vec<(gpui::Hsla, f32)> = cx.update(|window, _| {
+        let edges: Vec<(gpui::Hsla, f32, f32)> = cx.update(|window, _| {
             let scale = window.scale_factor();
             let at = button.scale(scale);
             scene_quads(window)
                 .into_iter()
                 .filter(|q| q.bounds == at && q.border_widths.top.0 > 0.)
-                .map(|q| (q.border_color, q.border_widths.top.0 / scale))
+                .map(|q| {
+                    let laid = crate::widgets::frame::snapped_stroke(1.001, scale);
+                    (q.border_color, q.border_widths.top.0 / scale, laid)
+                })
                 .collect()
         });
         assert!(
             !edges.is_empty()
                 && edges
                     .iter()
-                    .all(|&(colour, width)| Some(colour) == checked_pen && width == 1.),
-            "kde-breeze {mode:?}: the checked button's edges {edges:?} are not the checked pen, 1 px wide"
+                    .all(|&(colour, width, laid)| Some(colour) == checked_pen && width == laid),
+            "kde-breeze {mode:?}: the checked button's edges {edges:?} are not the checked pen, 1.001 wide as gpui lays it"
         );
     }
 }

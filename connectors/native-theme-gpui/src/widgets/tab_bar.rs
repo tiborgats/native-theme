@@ -14,6 +14,7 @@ use gpui_base::{LayoutDirection, LogicalStyledExt as _, Tab as BaseTab, Tabs as 
 use gpui_component::StyledExt as _;
 use native_theme::TabIndicatorSide;
 
+use super::frame::round_half_toward_zero;
 use super::{Part, PartBounds, ThemeSource, length, outer_edge, over, part_bounds_above};
 use crate::{Mapped, Unmapped, fill, radius, state_fill_of, stated, text_color};
 
@@ -694,10 +695,7 @@ fn focus_stays_on_selected(r: &native_theme::ResolvedTheme) -> bool {
 /// the label's top margin and the bottom border; the bottom margin takes
 /// what the rounding of the others lost.
 fn bottom_margin(padding: [f32; 2], line: f32, laid: [f32; 3], scale: f32) -> Pixels {
-    let device = |logical: f32| {
-        let v = logical * scale;
-        (v.abs() - 0.5).ceil().copysign(v)
-    };
+    let device = |logical: f32| round_half_toward_zero(logical * scale);
     let stroke = |logical: f32| {
         if logical == 0.0 {
             0.0

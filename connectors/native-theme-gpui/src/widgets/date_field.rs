@@ -24,7 +24,7 @@ use jiff::{Span, ZonedDateTime};
 use native_theme::{ButtonQuery, ListQuery, ResolvedTheme, WidgetState};
 
 use super::drop_down::{Trigger, dressed};
-use super::frame::{FramePointer, device_scale, pointer_area, snapped};
+use super::frame::{FramePointer, device_scale, pointer_area, round_half_toward_zero, snapped};
 use super::list_row::margin_of;
 use super::menu::{ButtonMenu, ButtonState, MenuItem};
 use super::named_icon::{ByName, Named, icon_size, named_icon, on_a_button};
@@ -108,7 +108,7 @@ fn in_cell(text: gpui::AnyElement, less: f32, baseline: Option<f32>) -> impl Int
                     let scale = window.scale_factor();
                     let row = (scale * (middle + baseline) + 0.5).floor();
                     let down = scale * (half_line + baseline);
-                    let down = (down.abs() - 0.5).ceil().copysign(down);
+                    let down = round_half_toward_zero(down);
                     (row - down) / scale
                 }
                 None => middle - half_line,

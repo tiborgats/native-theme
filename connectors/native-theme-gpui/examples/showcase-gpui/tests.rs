@@ -4221,14 +4221,31 @@ fn the_basic_controls_paint_the_themes_colours(cx: &mut TestAppContext) {
     // A new theme's colours are drawn at once, not faded to.
     cx.run_until_parked();
     draw(&mut cx);
+    let mut as_paths = Vec::new();
     for ((control, home, _), sentinel) in BASIC_FILLS
         .iter()
         .zip([box_on, box_off, track_on, track_off, rail])
     {
+        let painted = painted_fill(&mut cx, control);
+        if painted.is_none() {
+            as_paths.push((*control, *home, sentinel));
+            continue;
+        }
         assert_eq!(
-            painted_fill(&mut cx, control),
+            painted,
             Some(crate::info::stated(sentinel)),
             "{control} is not painted in the patched {home}"
+        );
+    }
+    // A fill that ends within a device pixel is painted as a path (the
+    // 1.001 pen's, kde-more.md K215), which official GPUI hands no test and
+    // `painted_fill` does not read: the control's Widget Info claims it.
+    for (control, home, sentinel) in as_paths {
+        let info = settle_on(&mut cx, &showcase, control);
+        assert_eq!(
+            info.as_ref().and_then(|info| claim_of(info, home)),
+            Some(crate::info::stated(sentinel)),
+            "{control} is painted in no quad and its info does not claim the patched {home}: {info:?}"
         );
     }
     for (control, home, sentinel) in [
@@ -4252,9 +4269,15 @@ fn the_basic_controls_paint_the_themes_colours(cx: &mut TestAppContext) {
                 crate::support::resolved(cx).and_then(|r| drawn_fill(&part(r)))
             })
             .filter(|c| !c.is_transparent());
+            let painted = match painted_fill(&mut cx, control) {
+                // A path, as above: the info's claim.
+                None => settle_on(&mut cx, &showcase, control)
+                    .and_then(|info| claim_of(&info, home))
+                    .filter(|c| !c.is_transparent()),
+                painted => painted,
+            };
             assert_eq!(
-                painted_fill(&mut cx, control),
-                want,
+                painted, want,
                 "{preset}: {control} is not painted in {home}"
             );
         }
@@ -27637,22 +27660,22 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.indicator(HOVER|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:826",
+                "native-theme-gpui/widgets/checkbox.rs:887",
             ),
             (
                 "radio.indicator(HOVER|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:828",
+                "native-theme-gpui/widgets/checkbox.rs:889",
             ),
         )
     } else if drawn_state_fill(&indicator(WidgetState::HOVER.into())).is_some() {
         at(
             (
                 "checkbox.indicator(HOVER).fill",
-                "native-theme-gpui/widgets/checkbox.rs:825",
+                "native-theme-gpui/widgets/checkbox.rs:886",
             ),
             (
                 "radio.indicator(HOVER).fill",
-                "native-theme-gpui/widgets/checkbox.rs:827",
+                "native-theme-gpui/widgets/checkbox.rs:888",
             ),
         )
     } else {
@@ -27763,7 +27786,7 @@ fn checkbox_homes(
     } else {
         (
             "colors.window.foreground_muted",
-            "native-theme-gpui/widgets/checkbox.rs:805",
+            "native-theme-gpui/widgets/checkbox.rs:866",
         )
     };
     let mark_ruled = two_queries(
@@ -27785,7 +27808,7 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.checkmark(DISABLED|CHECKED).color",
-                "native-theme-gpui/widgets/checkbox.rs:768",
+                "native-theme-gpui/widgets/checkbox.rs:829",
             ),
             (
                 "radio.dot(DISABLED|CHECKED).fill",
@@ -28164,17 +28187,17 @@ fn a_theme_drawn_buttons_info_prints_its_look() {
     let edge = |part: &PartStyle| {
         stroke_color_of(part).filter(|_| stroke_width_of(part).is_some_and(|w| w > 0.0))
     };
-    const BODY: Leaf = ("button.body", "native-theme-gpui/widgets/button.rs:287");
-    const LABEL: Leaf = ("button.label", "native-theme-gpui/widgets/button.rs:296");
-    const ICON: Leaf = ("button.icon", "native-theme-gpui/widgets/button.rs:305");
-    const TOOL_BODY: Leaf = ("toolbar.button", "native-theme-gpui/widgets/button.rs:285");
+    const BODY: Leaf = ("button.body", "native-theme-gpui/widgets/button.rs:290");
+    const LABEL: Leaf = ("button.label", "native-theme-gpui/widgets/button.rs:299");
+    const ICON: Leaf = ("button.icon", "native-theme-gpui/widgets/button.rs:308");
+    const TOOL_BODY: Leaf = ("toolbar.button", "native-theme-gpui/widgets/button.rs:288");
     const TOOL_LABEL: Leaf = (
         "toolbar.button_label",
-        "native-theme-gpui/widgets/button.rs:294",
+        "native-theme-gpui/widgets/button.rs:297",
     );
     const TOOL_ICON: Leaf = (
         "toolbar.button_icon",
-        "native-theme-gpui/widgets/button.rs:303",
+        "native-theme-gpui/widgets/button.rs:306",
     );
     let mut wrong = Vec::new();
     let mut checked = 0usize;

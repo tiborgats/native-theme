@@ -14,6 +14,7 @@ use gpui::{
 use gpui_component::table::{DataTable, TableDelegate as _, TableSelection, TableState};
 use gpui_component::{ActiveTheme as _, h_flex};
 
+use super::frame::round_half_toward_zero;
 use super::table_mirror::{Strip, TableMirror, TableSource, strip_width};
 use super::table_parts::{EmptyArea, TableParts};
 use super::{CurrentAct, CurrentKey, PartFrame};
@@ -663,10 +664,7 @@ impl RenderOnce for TablePlace {
         // halves toward zero (gpui 0.3.0 and GPUI Fast `util.rs`
         // `round_to_device_pixel`), so the box is as wide as those, and the
         // table has nothing to scroll where its columns fit.
-        let device = |logical: Pixels| {
-            let v = f32::from(logical) * scale;
-            (v.abs() - 0.5).ceil().copysign(v)
-        };
+        let device = |logical: Pixels| round_half_toward_zero(f32::from(logical) * scale);
         let laid = columns.iter().copied().map(device).sum::<f32>() + device(strip);
         let width = px((laid + 2.0 * line * scale) / scale);
         // Right to left the empty area's line stays where the columns'

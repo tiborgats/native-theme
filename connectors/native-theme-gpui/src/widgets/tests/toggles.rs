@@ -245,26 +245,37 @@ fn indicator_quad(cx: &mut VisualTestContext) -> gpui::Quad {
 }
 
 /// The indicator's lines, each a quad as large as its box, and the fills
-/// under them, each in the order it is painted.
+/// under them, each in the order it is painted: the fills painted as
+/// quads, then those painted as paths, which end within a device pixel
+/// (`frame::take_fill_paths`, read off a frame drawn again).
 fn indicator_passes(cx: &mut VisualTestContext) -> (Vec<gpui::Quad>, Vec<Hsla>) {
     let b = bounds(cx, "native-checkbox-indicator");
+    crate::widgets::frame::take_fill_paths();
+    redraw(cx);
+    let paths = crate::widgets::frame::take_fill_paths();
     let mut quads = cx.update(|window, _| scene_quads(window));
     quads.sort_by_key(|q| q.order);
     let want = cx.update(|window, _| b.scale(window.scale_factor()));
     let lined = |q: &gpui::Quad| q.border_widths.top.0 > 0.0;
-    let within = |q: &gpui::Quad| {
+    let within = |at: &gpui::Bounds<gpui::ScaledPixels>| {
         let gaps = [
-            q.bounds.left().0 - want.left().0,
-            q.bounds.top().0 - want.top().0,
-            want.right().0 - q.bounds.right().0,
-            want.bottom().0 - q.bounds.bottom().0,
+            at.left().0 - want.left().0,
+            at.top().0 - want.top().0,
+            want.right().0 - at.right().0,
+            want.bottom().0 - at.bottom().0,
         ];
         gaps.iter().all(|gap| (0.0..=2.0).contains(gap))
     };
     let fills = quads
         .iter()
-        .filter(|q| within(q))
+        .filter(|q| within(&q.bounds))
         .filter_map(|q| q.background.as_solid())
+        .chain(
+            paths
+                .iter()
+                .filter(|(at, _)| within(at))
+                .map(|(_, colour)| *colour),
+        )
         .filter(|c| c.a > 0.0)
         .collect();
     quads.retain(|q| q.bounds == want && lined(q));

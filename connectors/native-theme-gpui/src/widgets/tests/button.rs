@@ -210,9 +210,11 @@ fn check_quads(
     let (fill, line) = wanted(part, whole);
     // An opaque line of the fill's colour is the fill, drawn to the edge.
     let opaque = crate::line_of(part, "button.body").is_some_and(|(_, line)| line.a >= 1.0);
-    let line = line.filter(|line| !(opaque && fill == Some(*line)));
+    let one_colour = line.is_some_and(|line| opaque && fill == Some(line));
+    let line = line.filter(|_| !one_colour);
     if let Some(fill) = fill.filter(|f| f.a > 0.0) {
-        let filled = quads_on(cx, b.inset(px(fill_inset(part))));
+        let inset = if one_colour { 0.0 } else { fill_inset(part) };
+        let filled = quads_on(cx, b.inset(px(inset)));
         assert!(
             filled
                 .iter()
