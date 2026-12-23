@@ -258,6 +258,9 @@ pub(super) struct TableLook {
     stripes: bool,
     /// `list.rows_end_at_last_column` stated `true`.
     rows_end: bool,
+    /// The strip of row headers' fill and line: `list.header`'s fill and
+    /// `list.header_separator`'s, each where stated.
+    strip: (Option<Hsla>, Option<Hsla>),
 }
 
 impl TableLook {
@@ -374,6 +377,10 @@ impl TableLook {
             grid_colour: crate::hsla(grid_colour.unwrap_or(l.grid_color)),
             stripes: l.alternate_rows == Some(true),
             rows_end: l.rows_end_at_last_column == Some(true),
+            strip: (
+                crate::fill_of(&l.header(table(view)), "list.header")?,
+                separator.map(|(fill, _)| fill),
+            ),
         })
     }
 }
@@ -561,6 +568,14 @@ impl TableParts {
             ground: look.disabled.and_then(|rows| rows.ground),
             rows_end: look.rows_end,
         })
+    }
+
+    /// The fill and the line of the strip of row headers a
+    /// [`super::TablePlace`]'s table draws ([`super::TableSource::row_headers`]):
+    /// `list.header`'s fill and `list.header_separator`'s, as KDE's vertical
+    /// header (kde-more.md K221), each where the theme states it.
+    pub(super) fn strip(&self) -> (Option<Hsla>, Option<Hsla>) {
+        self.look().map_or((None, None), |look| look.strip)
     }
 
     /// Whether the table's view has the focus: a selected row of a view

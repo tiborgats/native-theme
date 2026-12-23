@@ -36,7 +36,7 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, AppContext as _, Background, Context, Div, DragMoveEvent, Edges, Entity,
-    EntityId, FocusHandle, Focusable as _, InteractiveElement as _, IntoElement, MouseButton,
+    EntityId, FocusHandle, Focusable as _, Hsla, InteractiveElement as _, IntoElement, MouseButton,
     MouseDownEvent, ParentElement as _, Pixels, Render, RenderOnce, SharedString, Stateful,
     StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px,
 };
@@ -104,6 +104,18 @@ pub trait TableSource: Sized + 'static {
     /// table's room below the last one.
     fn row_disabled(&self, row_ix: usize, cx: &App) -> bool {
         false
+    }
+
+    /// Whether a table that selects cells (`TableState::cell_selectable`)
+    /// shows its strip of row headers; component's default, `true`, where
+    /// none is said. In a [`super::TablePlace`] the mirror draws the strip
+    /// in each row at the side the application's first column stands, right
+    /// to left at the right (kde-more.md K246), in the header's fill and
+    /// with the header separator's line (K221), and keeps component's own
+    /// off (`TableState::row_header`, turned off again where the application
+    /// turned it on); outside one the strip is component's, at the left.
+    fn row_headers(&self, cx: &App) -> bool {
+        true
     }
 
     /// The size the table is drawn at (`DataTable::with_size`), whose cell
@@ -474,6 +486,44 @@ pub struct TableMirror<S: TableSource> {
     /// The presses the [`super::TablePlace`] holding the table saw last
     /// ([`TableMirror::pressed`]).
     presses: Cell<Presses>,
+    /// The strip of row headers the mirror draws, where a
+    /// [`super::TablePlace`] holding a table that selects cells shows one.
+    strip: Cell<Option<Strip>>,
+}
+
+/// The strip of row headers a [`TableMirror`] draws in a
+/// [`super::TablePlace`] ([`TableSource::row_headers`]).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Strip {
+    /// The cell padding of the table's size, which widens the strip as it
+    /// widens component's.
+    pub(super) pad: Edges<Pixels>,
+    /// Its fill and its line, where the theme states them
+    /// ([`super::TableParts::strip`]).
+    pub(super) fill: Option<Hsla>,
+    pub(super) line: Option<Hsla>,
+}
+
+/// The width of a strip of row headers whose cell padding is `pad`:
+/// component's (`TableState::render_row_header_cell`), `w_3` but no
+/// narrower than its cell padding and its line, `border_r_1`, which layout
+/// keeps whole.
+pub(super) fn strip_width(pad: Edges<Pixels>, window: &Window) -> Pixels {
+    gpui::rems(0.75)
+        .to_pixels(window.rem_size())
+        .max(px(f32::from(pad.left) + f32::from(pad.right) + 1.))
+}
+
+/// Which row a [`TableMirror`]'s strip of row headers is drawn in.
+#[derive(Clone, Copy)]
+enum StripRow {
+    /// The header: the corner, filled and with no line.
+    Header,
+    /// A row of the table's.
+    Row(usize),
+    /// A row below the last one that fills a striped table's height: room
+    /// and no cell, as component draws none there.
+    Filler,
 }
 
 /// The last press in a [`super::TablePlace`]'s room, on a cell or anywhere
@@ -524,6 +574,7 @@ impl<S: TableSource> TableMirror<S> {
             laid: Cell::new(0),
             wait: None,
             presses: Cell::new(Presses::default()),
+            strip: Cell::new(None),
         }
     }
 
@@ -973,8 +1024,9 @@ impl<S: TableSource> TableMirror<S> {
     /// it (probe G4, K444: 5 of 5); the same at intervals of 250 and
     /// 900 ms (probe Q1, K464, K465). Not measured: a press on an
     /// enabled row's
-    /// header in a cell-selecting table, which is component's: it selects
-    /// the row and scrolls it into view at once, with no wait (Qt's row
+    /// header in a cell-selecting table ([`TableSource::row_headers`]): it
+    /// selects the row and scrolls it into view at once, with no wait, as
+    /// component's strip does (Qt's row
     /// headers are a widget of their own, `QHeaderView`, not read); a press
     /// on content inside a cell that keeps its press (a check box, a
     /// button), which here leaves the cell, its row and the wait as they
@@ -1042,6 +1094,11 @@ impl<S: TableSource> TableMirror<S> {
             _ => false,
         };
         mirror.with_current(|current| current.chosen(row, col));
+        // component's rule, a second press on the selected cell selecting
+        // its row where the table shows no strip of row headers
+        // (`TableState::on_cell_click`), by the source's wish, as the place
+        // keeps component's strip off.
+        let strip = mirror.source.row_headers(cx);
         let plain = !(control || modifiers.shift);
         if control && chosen {
             // Unselected at the release over the row, as KDE's views that
@@ -1051,7 +1108,7 @@ impl<S: TableSource> TableMirror<S> {
             let mut presses = mirror.presses.get();
             presses.unselect = Some((row, press.button));
             mirror.presses.set(presses);
-        } else if !cells || (chosen && plain && !table.row_header && table.row_selectable) {
+        } else if !cells || (chosen && plain && !strip && table.row_selectable) {
             table.set_selected_row(row, cx);
         } else {
             table.set_selected_cell(row, laid, cx);
@@ -1280,6 +1337,88 @@ impl<S: TableSource> TableMirror<S> {
     /// the last column, `placed`: the table then lays no box after it.
     pub(super) fn place(&self, placed: bool) {
         self.placed.set(placed);
+    }
+
+    /// The strip of row headers the mirror draws, the one the
+    /// [`super::TablePlace`] holding the table shows, `None` for none.
+    pub(super) fn show_strip(&self, strip: Option<Strip>) {
+        self.strip.set(strip);
+    }
+
+    /// `row`, the element the source handed for the header or a row, with
+    /// the strip of row headers the mirror draws ([`TableMirror::show_strip`])
+    /// at the side the application's first column stands: a padding as wide
+    /// as the strip, the side's own replaced, and the strip's cell in it
+    /// from the element's top to its bottom, over the row's fills. A press
+    /// on an enabled row's cell gives the table the focus and, in a table
+    /// that selects rows, selects the row and scrolls it into view, as a
+    /// press on component's strip; a disabled row's press is the row's
+    /// ([`TableMirror::render_tr`]).
+    fn with_strip(
+        &self,
+        row: Stateful<Div>,
+        at: StripRow,
+        window: &Window,
+        cx: &mut TableCx<'_, S>,
+    ) -> Stateful<Div> {
+        let Some(strip) = self.strip.get() else {
+            return row;
+        };
+        let rtl = self.rtl;
+        let width = strip_width(strip.pad, window);
+        let row = if rtl { row.pr(width) } else { row.pl(width) };
+        let theme = cx.theme();
+        let line = strip.line.unwrap_or(theme.table_row_border);
+        let cell = div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .w(width)
+            .map(|cell| match strip.fill {
+                Some(fill) => cell.bg(fill),
+                None => cell.bg(theme.tokens.table_head),
+            })
+            .map(|cell| if rtl { cell.right_0() } else { cell.left_0() });
+        match at {
+            StripRow::Filler => row,
+            StripRow::Header => {
+                let corner = self.corner.get();
+                let cell = cell
+                    .debug_selector(|| "native-row-header-corner".into())
+                    .when_some(corner, |cell, radius| {
+                        if rtl {
+                            cell.rounded_tr(radius)
+                        } else {
+                            cell.rounded_tl(radius)
+                        }
+                    });
+                row.child(super::table::Layered::new(cell))
+            }
+            StripRow::Row(row_ix) => {
+                let table = cx.entity().downgrade();
+                let cell = cell
+                    .debug_selector(move || format!("native-row-header-{row_ix}"))
+                    .border_color(line)
+                    .map(|cell| {
+                        if rtl {
+                            cell.border_l_1()
+                        } else {
+                            cell.border_r_1()
+                        }
+                    })
+                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                        let _ = table.update(cx, |table, cx| {
+                            table.focus_handle(cx).focus(window, cx);
+                            if table.row_selectable {
+                                table.set_selected_row(row_ix, cx);
+                                Self::reveal(table, row_ix, cx);
+                            }
+                        });
+                        cx.stop_propagation();
+                    });
+                row.child(cell)
+            }
+        }
     }
 
     /// Where the [`super::TablePlace`] holding the table sets the radius of
@@ -1740,9 +1879,10 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
                 source.row_disabled(row, cx)
             })
         });
-        super::table_parts::with_header_corner(self.corner.get(), || {
+        let header = super::table_parts::with_header_corner(self.corner.get(), || {
             self.source.render_header(window, cx)
-        })
+        });
+        self.with_strip(header, StripRow::Header, window, cx)
     }
 
     fn group_headers(&self, cx: &App) -> Option<Vec<Vec<ColumnGroup>>> {
@@ -1836,12 +1976,19 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         window: &mut Window,
         cx: &mut TableCx<'_, S>,
     ) -> Stateful<Div> {
-        let disabled = row_ix < self.source.rows_count(cx) && self.source.row_disabled(row_ix, cx);
+        let laid = row_ix < self.source.rows_count(cx);
+        let disabled = laid && self.source.row_disabled(row_ix, cx);
         let state = super::table_parts::RowState {
             disabled,
             chosen: !disabled && self.followed.get() == TableSelection::Row(row_ix),
         };
         let row = super::table_parts::with_row(state, || self.source.render_tr(row_ix, window, cx));
+        let at = if laid {
+            StripRow::Row(row_ix)
+        } else {
+            StripRow::Filler
+        };
+        let row = self.with_strip(row, at, window, cx);
         if !(disabled && self.held.get()) {
             return row;
         }

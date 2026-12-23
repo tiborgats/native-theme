@@ -14,7 +14,7 @@ use gpui::{
 use gpui_component::table::{DataTable, TableDelegate as _, TableSelection, TableState};
 use gpui_component::{ActiveTheme as _, h_flex};
 
-use super::table_mirror::{TableMirror, TableSource};
+use super::table_mirror::{Strip, TableMirror, TableSource, strip_width};
 use super::table_parts::{EmptyArea, TableParts};
 use super::{CurrentAct, CurrentKey, PartFrame};
 
@@ -225,7 +225,10 @@ impl Element for Layered {
 /// Where the columns are wider than the room the box is the room, and the
 /// table scrolls. The box's width is the columns' rounded up to a whole
 /// device pixel, with a cell-selecting table's strip of row headers
-/// (`TableState::cell_selectable`, `TableState::row_header`), and the
+/// (`TableState::cell_selectable`, [`TableSource::row_headers`]), which
+/// the mirror draws at the side the application's first column stands,
+/// right to left at the right (kde-more.md K246), component's own kept off
+/// (`TableState::row_header`), and the
 /// table's box after its last column (`TableDelegate::render_last_empty_col`)
 /// is none. The place sets the table's border itself, none unless asked
 /// ([`TablePlace::bordered`]), whatever the table was given
@@ -283,6 +286,8 @@ pub struct TablePlace {
     /// The cell padding of a cell-selecting table's row headers, where it
     /// shows them.
     row_header: Option<Edges<Pixels>>,
+    /// Turns component's strip of row headers off, before the table renders.
+    unstripped: Box<dyn FnOnce(&mut App)>,
     header: Pixels,
     area: Option<EmptyArea>,
     /// The table, given its border.
@@ -398,6 +403,17 @@ impl TablePlace {
             TableMirror::follow_selection(table_state, cx);
         }
         let mirror = table_state.delegate();
+        let size = mirror.source().size(cx);
+        let strip = (table_state.cell_selectable && mirror.source().row_headers(cx)).then(|| {
+            let (fill, line) = parts.strip();
+            Strip {
+                pad: size.table_cell_padding(),
+                fill,
+                line,
+            }
+        });
+        mirror.show_strip(strip);
+        let unstripped = state.downgrade();
         let rtl = mirror.right_to_left();
         let area = parts.empty_area();
         // Right to left the table stands at the room's right whatever the
@@ -405,7 +421,6 @@ impl TablePlace {
         // own end, the left one.
         let placed = rtl || area.as_ref().is_some_and(|area| area.rows_end);
         mirror.place(placed);
-        let size = mirror.source().size(cx);
         let groups = match mirror.group_headers(cx) {
             Some(rows) => rows.len(),
             None => 0,
@@ -430,8 +445,10 @@ impl TablePlace {
             ends: rtl && ends,
             row: row_selected,
             columns,
-            row_header: (table_state.cell_selectable && table_state.row_header)
-                .then(|| size.table_cell_padding()),
+            row_header: strip.map(|strip| strip.pad),
+            unstripped: Box::new(move |cx| {
+                let _ = unstripped.update(cx, |table, _| table.row_header = false);
+            }),
             header: px(f32::from(row) * groups.saturating_add(1) as f32),
             area,
             table: Box::new(move |bordered| table.bordered(bordered).into_any_element()),
@@ -625,6 +642,7 @@ impl RenderOnce for TablePlace {
             row,
             columns,
             row_header,
+            unstripped,
             header,
             area,
             table,
@@ -633,14 +651,10 @@ impl RenderOnce for TablePlace {
             current,
         } = self;
         super::keys::claim(cx);
+        unstripped(cx);
         let scale = window.scale_factor();
-        // component's strip of row headers (`TableState::render_row_header_cell`):
-        // `w_3`, but no narrower than its cell padding and its line on the
-        // right, `border_r_1`, which layout keeps whole.
         let strip = match row_header {
-            Some(pad) => gpui::rems(0.75)
-                .to_pixels(window.rem_size())
-                .max(px(f32::from(pad.left) + f32::from(pad.right) + 1.)),
+            Some(pad) => strip_width(pad, window),
             None => px(0.),
         };
         // The table's line on each side, component's `border_1`, where it

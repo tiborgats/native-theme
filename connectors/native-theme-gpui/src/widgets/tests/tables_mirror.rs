@@ -114,6 +114,10 @@ impl TableSource for Three {
         self.asked.borrow_mut().visible.push(visible_range);
     }
 
+    fn row_headers(&self, _: &App) -> bool {
+        self.room.strip
+    }
+
     fn group_headers(&self, _: &App) -> Option<Vec<Vec<gpui_component::table::ColumnGroup>>> {
         use gpui_component::table::ColumnGroup;
         self.room.grouped.then(|| {
@@ -226,6 +230,10 @@ struct Room {
     rtl: bool,
     /// The theme's preset, in its light scheme.
     preset: Preset,
+    /// Whether no 0.8.0 theme is installed, the preset unused.
+    unthemed: bool,
+    /// [`TableSource::row_headers`].
+    strip: bool,
 }
 
 impl Room {
@@ -247,6 +255,8 @@ impl Room {
             scrolled_to: None,
             by_mirror: false,
             rtl: true,
+            unthemed: false,
+            strip: true,
         }
     }
 }
@@ -268,7 +278,7 @@ fn mirror_window_asked(
     cx.update(|cx| direction.set_global(cx));
     window_with(
         cx,
-        Some((room.preset, ThemeContext::light())),
+        (!room.unthemed).then_some((room.preset, ThemeContext::light())),
         Box::new(move |window, cx| {
             let asked = asked.clone();
             let state = window.use_keyed_state("mirror", cx, |window, cx| {
@@ -755,11 +765,17 @@ fn a_placed_table_has_nothing_to_scroll(base: &mut TestAppContext) {
         let most = cx.update(|_, cx| state.read(cx).horizontal_scroll_handle.max_offset());
         assert_eq!(most.x, px(0.), "room {ix}: the columns scroll");
         let place = bounds(cx, "native-table-place-box");
-        // The column at the box's right edge: the first right to left.
+        // The column at the box's right edge: the first right to left,
+        // then against the strip of row headers where it is shown.
         let right = if room.rtl { 0 } else { 2 };
+        let edge = if room.rtl && room.cells {
+            bounds(cx, "native-row-header-0").left()
+        } else {
+            place.right()
+        };
         assert_eq!(
             head(cx, right).right(),
-            place.right(),
+            edge,
             "room {ix}: column {right} not at the box's right edge"
         );
     }
@@ -5030,4 +5046,262 @@ fn a_disabled_rows_ground_and_cell_hover(cx: &mut TestAppContext) {
     };
     assert!(fills(cx, parted_cell(1, 1)), "the hovered cell");
     assert!(!fills(cx, parted_cell(1, 0)), "the cell beside it");
+}
+
+/// The ruling on the strip of row headers (design D, Question 2; K246): a
+/// [`TablePlace`]'s table that selects cells has the strip at the side its
+/// first column stands, right to left at the box's inner right edge, its
+/// first frame too, the application's first column against it and its last
+/// at the box's left edge; the header's corner as high as the header; the
+/// box as wide in both directions, the columns and the strip.
+#[gpui::test]
+fn the_strip_of_row_headers_stands_beside_the_first_column(base: &mut TestAppContext) {
+    let mut widths = Vec::new();
+    for rtl in [true, false] {
+        let mut app = base.clone();
+        let room = Room {
+            rtl,
+            cells: true,
+            ..Room::placed(400.)
+        };
+        let cx = mirror_window(&mut app, room, Held::default());
+        // The first frame, the window's own.
+        let what = if rtl {
+            "right to left"
+        } else {
+            "left to right"
+        };
+        let place = bounds(cx, "native-table-place-box");
+        let strip = bounds(cx, "native-row-header-0");
+        let corner = bounds(cx, "native-row-header-corner");
+        let heads = [head(cx, 0), head(cx, 1), head(cx, 2)];
+        if rtl {
+            assert_eq!(strip.right(), place.right(), "{what}: the strip");
+            assert_eq!(heads[0].right(), strip.left(), "{what}: column 0");
+            assert_eq!(heads[2].left(), place.left(), "{what}: column 2");
+        } else {
+            assert_eq!(strip.left(), place.left(), "{what}: the strip");
+            assert_eq!(heads[0].left(), strip.right(), "{what}: column 0");
+            assert_eq!(heads[2].right(), place.right(), "{what}: column 2");
+        }
+        assert_eq!(
+            (corner.left(), corner.right()),
+            (strip.left(), strip.right()),
+            "{what}: the corner over the strip"
+        );
+        assert_eq!(corner.top(), place.top(), "{what}: the corner's top");
+        assert_eq!(
+            corner.bottom(),
+            bounds(cx, ROW).top(),
+            "{what}: the corner as high as the header"
+        );
+        assert_eq!(
+            place.size.width,
+            px(WIDTHS.iter().sum::<f32>()) + strip.size.width,
+            "{what}: the box"
+        );
+        widths.push(place.size.width);
+    }
+    assert_eq!(widths[0], widths[1], "the box in both directions");
+}
+
+/// The ruling's test with a column pinned at the start, right to left: the
+/// strip stands right of the pinned column, Left from it reaches the
+/// application's next column, and a scroll sideways leaves the strip where
+/// it is.
+#[gpui::test]
+fn right_to_left_the_strip_stands_beside_a_pinned_column_and_does_not_scroll(
+    cx: &mut TestAppContext,
+) {
+    let held = Held::default();
+    let room = Room {
+        cells: true,
+        fixed: true,
+        ..Room::placed(250.)
+    };
+    let cx = mirror_window(cx, room, held.clone());
+    redraw(cx);
+    let place = bounds(cx, "native-table-place-box");
+    let strip = bounds(cx, "native-row-header-0");
+    assert_eq!(strip.right(), place.right(), "the strip");
+    assert_eq!(head(cx, 0).right(), strip.left(), "the pinned column");
+    let state = state_of(&held);
+    focus_table(cx, &held);
+    cx.update(|_, cx| {
+        state.update(cx, |table, cx| {
+            let laid = table.delegate().column_at(0, cx);
+            table.set_selected_cell(0, laid, cx);
+        });
+    });
+    redraw(cx);
+    assert_eq!(current_cell(cx, &held), Some((0, 0)), "precondition");
+    cx.simulate_keystrokes("left");
+    redraw(cx);
+    assert_eq!(current_cell(cx, &held), Some((0, 1)), "Left");
+    let opened = cx.update(|_, cx| state.read(cx).horizontal_scroll_handle.offset().x);
+    assert!(opened < px(0.), "the table opened unscrolled");
+    cx.update(|_, cx| {
+        state
+            .read(cx)
+            .horizontal_scroll_handle
+            .set_offset(point(px(0.), px(0.)))
+    });
+    redraw(cx);
+    redraw(cx);
+    assert_eq!(head(cx, 2).left(), place.left(), "scrolled to column 2");
+    assert_eq!(
+        bounds(cx, "native-row-header-0"),
+        strip,
+        "the strip after the scroll"
+    );
+}
+
+/// The strip's fill and its line at its inner edge: under kde-breeze
+/// `list.header`'s fill and `list.header_separator`'s colour (K221), not
+/// the grid's; without a 0.8.0 theme component's `table_row_border`.
+#[gpui::test]
+fn the_strip_is_filled_and_lined_as_the_header(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let fill = fill_stated(
+        &r.list.header(table_at(native_theme::WidgetState::NONE)),
+        "list.header",
+    );
+    let line = fill_stated(
+        &r.list
+            .header_separator(table_at(native_theme::WidgetState::NONE)),
+        "list.header_separator",
+    );
+    // The clones share one app, whose theme stays installed: the window
+    // with none first.
+    for unthemed in [true, false] {
+        let mut app = base.clone();
+        let room = Room {
+            rtl: false,
+            cells: true,
+            unthemed,
+            ..Room::placed(400.)
+        };
+        let cx = mirror_window(&mut app, room, Held::default());
+        redraw(cx);
+        let strip = bounds(cx, "native-row-header-0");
+        let (quad, border) = cx.update(|window, cx| {
+            let strip = strip.scale(window.scale_factor());
+            // gpui paints a box's fill and its border as two quads.
+            let quads: Vec<_> = scene_quads(window)
+                .into_iter()
+                .filter(|q| q.bounds == strip)
+                .collect();
+            (
+                quads,
+                gpui_component::ActiveTheme::theme(cx).table_row_border,
+            )
+        });
+        let Some(edged) = quad.iter().find(|q| q.border_widths.right.0 > 0.0) else {
+            panic!("unthemed {unthemed}: the strip's line was not painted");
+        };
+        if unthemed {
+            assert_eq!(edged.border_color, border, "without a theme: the line");
+        } else {
+            assert_eq!(edged.border_color, line, "kde-breeze: the line");
+            assert!(
+                quad.iter().any(|q| q.background.as_solid() == Some(fill)),
+                "kde-breeze: the fill"
+            );
+        }
+    }
+}
+
+/// A press on an enabled row's strip gives the table the focus and selects
+/// the row, as a press on component's strip; on a disabled row's, the
+/// focus alone; a second press on the selected cell, the double-click
+/// interval later, keeps the cell selected while the strip is shown.
+#[gpui::test]
+fn a_press_on_the_strip_selects_its_row(cx: &mut TestAppContext) {
+    use gpui_component::table::TableSelection;
+    let (cx, state) = cells_window(cx, false);
+    redraw(cx);
+    let focused = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).is_focused(window))
+    };
+    assert!(!focused(cx), "precondition: the table has no focus");
+    let strip = bounds(cx, "native-row-header-0");
+    cx.simulate_click(strip.center(), Modifiers::none());
+    redraw(cx);
+    assert!(focused(cx), "the focus");
+    let selection = |cx: &mut VisualTestContext| cx.update(|_, cx| state.read(cx).selection());
+    assert_eq!(selection(cx), TableSelection::Row(0), "row 0's strip");
+    cx.update(|_, cx| {
+        state.update(cx, |table, cx| {
+            table.delegate_mut().source_mut().disabled = Some(1);
+            cx.notify();
+        });
+    });
+    wait_ms(cx, 1000);
+    let strip = bounds(cx, "native-row-header-1");
+    cx.simulate_click(strip.center(), Modifiers::none());
+    redraw(cx);
+    assert_eq!(
+        selection(cx),
+        TableSelection::Row(0),
+        "a disabled row's strip"
+    );
+    wait_ms(cx, 1000);
+    let cell = bounds(cx, CELLS[0]).center();
+    cx.simulate_click(cell, Modifiers::none());
+    redraw(cx);
+    let chosen = selection(cx);
+    assert!(
+        matches!(chosen, TableSelection::Cell(0, _)),
+        "the cell: {chosen:?}"
+    );
+    wait_ms(cx, 1000);
+    cx.simulate_click(cell, Modifiers::none());
+    redraw(cx);
+    assert_eq!(selection(cx), chosen, "the cell pressed again");
+}
+
+/// A source that shows no strip ([`TableSource::row_headers`] `false`) has
+/// none, the box narrower by it; component's strip, which the application
+/// turns on (`TableState::row_header`), is off again at the next frame,
+/// and no frame lays two strips.
+#[gpui::test]
+fn the_place_keeps_components_strip_off(base: &mut TestAppContext) {
+    for strip in [true, false] {
+        let mut app = base.clone();
+        let held = Held::default();
+        let room = Room {
+            cells: true,
+            strip,
+            ..Room::placed(400.)
+        };
+        let cx = mirror_window(&mut app, room, held.clone());
+        redraw(cx);
+        let place = bounds(cx, "native-table-place-box");
+        let shown = cx.debug_bounds("native-row-header-0");
+        assert_eq!(shown.is_some(), strip, "strip {strip}: the mirror's strip");
+        let own = shown.map_or(px(0.), |shown| shown.size.width);
+        assert_eq!(
+            place.size.width,
+            px(WIDTHS.iter().sum::<f32>()) + own,
+            "strip {strip}: the box"
+        );
+        let first = head(cx, 0);
+        let state = state_of(&held);
+        cx.update(|_, cx| {
+            state.update(cx, |table, cx| {
+                table.row_header = true;
+                cx.notify();
+            });
+        });
+        redraw(cx);
+        assert!(
+            !cx.update(|_, cx| state.read(cx).row_header),
+            "strip {strip}: component's strip turned off"
+        );
+        assert_eq!(
+            head(cx, 0),
+            first,
+            "strip {strip}: column 0 after the frame"
+        );
+    }
 }
