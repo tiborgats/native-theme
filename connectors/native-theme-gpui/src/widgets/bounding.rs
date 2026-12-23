@@ -498,14 +498,14 @@ pub(super) mod tests {
     /// category Cf: U+00AD, U+200B, U+2060), has no natural width: the core
     /// refuses it, and the label keeps gpui's own layout. "First" alone is
     /// K257's. Skipped where the face is not static Noto Sans Regular, its
-    /// reason printed after "K257 gpui check skipped:", on which
+    /// reason printed after "Noto Sans figures skipped:", on which
     /// `scripts/check_release.sh` fails.
     #[test]
     fn a_label_ending_in_a_tab_a_return_or_a_format_character_is_refused() {
         let family = match noto_sans() {
             Ok(family) => family,
             Err(reason) => {
-                println!("K257 gpui check skipped: {reason}");
+                println!("Noto Sans figures skipped: {reason}");
                 return;
             }
         };

@@ -1202,6 +1202,65 @@ fn a_text_tool_button_keeps_its_height_in_a_tool_bar(base: &mut TestAppContext) 
     assert!(halves.is_empty(), "{halves:#?}");
 }
 
+/// K266's Hack row: under kde-breeze with Hack 10 pt as the system's UI
+/// font, its line metrics the face's (2048, 1901 and 483, K175), a
+/// text-only tool button is 28 high, K174's text line + 12, and a bar of
+/// them 40, the button 6 below its top, at scales 1 and 2. The height is
+/// the theme's, so the face need not be installed.
+#[gpui::test]
+fn a_text_tool_button_in_hack_is_k266s_28_high(cx: &mut TestAppContext) {
+    use crate::widgets::ToolbarItem;
+    use gpui_component::StyledExt as _;
+    use native_theme::{FaceLineMetrics, FontSize, OsFont, SystemOverrides};
+    let mut system = SystemOverrides::default();
+    system.ui_font = Some(
+        OsFont::new(
+            Some(std::sync::Arc::from("Hack")),
+            Some(FontSize::Pt(10.0)),
+            None,
+            None,
+            None,
+        )
+        .with_line_metrics(FaceLineMetrics::new(2048, 1901, 483)),
+    );
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_system_overrides(system)
+        .resolve(&ThemeContext::light());
+    let bar = crate::geometry::toolbar(&r).expect("kde-breeze's tool bar maps");
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            let toolbar = gpui_component::toolbar::Toolbar::new("bar")
+                .refine_style(&bar)
+                .content(ToolbarItem::new(
+                    Button::new("save").toolbar().label("Save"),
+                ))
+                .content(ToolbarItem::new(Button::new("w").toolbar().label("W")));
+            div()
+                .flex()
+                .flex_col()
+                .items_start()
+                .child(div().debug_selector(|| "the-bar".to_owned()).child(toolbar))
+                .into_any_element()
+        }),
+    );
+    for scale in [1.0_f32, 2.0] {
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let the_bar = bounds(cx, "the-bar");
+        assert_eq!(f32::from(the_bar.size.height), 40.0, "the bar at {scale}");
+        for name in ["save", "w"] {
+            let b = bounds(cx, name);
+            assert_eq!(
+                (f32::from(b.size.height), f32::from(b.top() - the_bar.top())),
+                (28.0, 6.0),
+                "{name} at {scale}"
+            );
+        }
+    }
+}
+
 /// K266 with the items in a `ToolbarGroup` stretched to the row
 /// (`self_stretch`): beside a 22 px icon button outside the group, the
 /// group's text buttons keep their height, their top half the spare room
@@ -1271,7 +1330,8 @@ fn a_stretched_tool_bar_group_places_its_items_as_kde(base: &mut TestAppContext)
 /// padding 4): at 10 pt "First", "Second" and "Third" 45, 63 and 50; at 7
 /// to 14 pt and scales 1, 1.25 and 2, within half a device pixel, where
 /// gpui puts a box; skipped where the system's face is not static Noto Sans
-/// Regular.
+/// Regular, its reason printed after "Noto Sans figures skipped:", on which
+/// `scripts/check_release.sh` fails.
 #[cfg(all(
     feature = "system-fonts",
     any(target_os = "linux", target_os = "freebsd")
@@ -1281,7 +1341,7 @@ fn a_text_tool_button_is_k258s_width_from_7_to_14_pt(base: &mut TestAppContext) 
     use super::rounding::baselines::breeze_spaced;
     use crate::widgets::bounding::tests::{K257, noto_sans};
     if let Err(reason) = noto_sans() {
-        println!("skipped: {reason}");
+        println!("Noto Sans figures skipped: {reason}");
         return;
     }
     const LABELS: [&str; 3] = ["First", "Second", "Third"];
