@@ -2813,6 +2813,64 @@ where
         + image::Renderer<Handle = image::Handle>
         + 'a,
 {
+    bar_disabled_recording(r, titles, Spots::default())
+}
+
+/// A disabled menu bar as [`bar_disabled`] makes it, each title shown from
+/// a label read as [`mnemonic_bar`] reads it. It takes no key: a letter a
+/// title marks goes on past it to the window, as a disabled KDE bar's
+/// (kde-more.md K690: the bar is passed to `native_theme::fonts`'
+/// mnemonic functions with no titles, not as titles each disabled), and
+/// where the theme states a mnemonic mode its titles' marked characters
+/// are underlined as an enabled bar's, in the disabled title's colour,
+/// while Alt is held, always or never, as it says (K609, K690).
+///
+/// # Errors
+///
+/// As [`bar`].
+pub fn mnemonic_bar_disabled<'a, Message, Renderer>(
+    r: &ResolvedTheme,
+    titles: Vec<&str>,
+) -> Mapped<Element<'a, Message, Theme, Renderer>>
+where
+    Message: Clone + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>
+        + 'a,
+{
+    let text = TextLook::of(r, &r.menu.item_label(WidgetState::NONE));
+    let mode = r.typography.mnemonic_underline;
+    let spots = Spots::default();
+    let titles = titles
+        .into_iter()
+        .map(|label| {
+            let (shown, marks) = Marks::read(label);
+            Element::new(MarkedTitle {
+                text,
+                shown,
+                marks,
+                mode,
+                spots: Rc::clone(&spots),
+            })
+        })
+        .collect();
+    bar_disabled_recording(r, titles, spots)
+}
+
+/// [`bar_disabled`], its titles reading Alt from `spots`.
+fn bar_disabled_recording<'a, Message, Renderer>(
+    r: &ResolvedTheme,
+    titles: Vec<Element<'a, Message, Theme, Renderer>>,
+    spots: Spots,
+) -> Mapped<Element<'a, Message, Theme, Renderer>>
+where
+    Message: Clone + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>
+        + 'a,
+{
     let look = menu_look(r)?;
     let pointed = Rc::new(Cell::new(None));
     let mut roots = Vec::with_capacity(titles.len());
@@ -2832,7 +2890,7 @@ where
         empty: Vec::new(),
         keys: Rc::from([]),
         marks: Rc::from([]),
-        spots: Spots::default(),
+        spots,
         delay: None,
         close: None,
         enabled: false,
@@ -3105,10 +3163,15 @@ struct Closing {
     since: Option<Instant>,
 }
 
-/// The state of a disabled bar: none, and no [`Wait`], so that the menus of
-/// a bar that is disabled while one is open are gone with the bar's own
-/// state.
-struct Disabled;
+/// The state of a disabled bar: whether Alt is held, which a bar made anew
+/// at a view hands its [`Record`] (kde-more.md K690: a disabled bar's
+/// titles show the line while Alt is held), and no [`Wait`], so that the
+/// menus of a bar that is disabled while one is open are gone with the
+/// bar's own state.
+#[derive(Default)]
+struct Disabled {
+    alt: bool,
+}
 
 /// The pointer off an open submenu and the row it opened from: that row, its
 /// menu's depth, and a place on that menu's side away from the submenu,
@@ -3352,7 +3415,7 @@ where
         if self.enabled {
             tree::State::new(Wait::default())
         } else {
-            tree::State::new(Disabled)
+            tree::State::new(Disabled::default())
         }
     }
 
@@ -3364,6 +3427,9 @@ where
         if let Some(wait) = state_mut::<Wait>(tree) {
             self.open.set(wait.title);
             self.spots.borrow_mut().alt = wait.alt;
+        }
+        if let Some(disabled) = state_mut::<Disabled>(tree) {
+            self.spots.borrow_mut().alt = disabled.alt;
         }
         tree.diff_children(std::slice::from_ref(&self.content));
     }
@@ -3454,6 +3520,9 @@ where
         if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
             if let Some(wait) = state_mut::<Wait>(tree) {
                 wait.alt = modifiers.alt();
+            }
+            if let Some(disabled) = state_mut::<Disabled>(tree) {
+                disabled.alt = modifiers.alt();
             }
             let mut record = self.spots.borrow_mut();
             if record.alt != modifiers.alt() {

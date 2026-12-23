@@ -1031,6 +1031,69 @@ fn a_disabled_bar_asks_every_title_so() -> TestResult {
     Ok(())
 }
 
+/// K690 (core round 42): a disabled bar takes no letter, Alt and a title's
+/// letter going on past it, uncaptured, and opening nothing; its titles'
+/// marked characters are underlined while Alt is held, in the disabled
+/// title's colour, as an enabled bar's (K609), through a view too.
+#[test]
+fn a_disabled_bar_s_letters_go_on_its_lines_shown_while_alt_is_held() -> TestResult {
+    use crate::widgets::drop_down::tests::over;
+    use iced_core::keyboard::Modifiers;
+    let r = kde();
+    let disabled = WidgetState::DISABLED;
+    let fill = crate::fill_of(&r.menu_bar.bar(disabled), "fill")?.ok_or("no bar fill")?;
+    let label = text_color_of(&r.menu_bar.item_label(disabled)).ok_or("no label colour")?;
+    let under = rgb(over(Color::WHITE, fill));
+    let ink = rgb(over(over(Color::WHITE, fill), label));
+    let made = || mnemonic_bar_disabled(&r, vec!["&File", "&Edit"]);
+    let mut window = Window::new(framed(made()?, None), SIZE)?;
+    let file = *titles(&window).first().ok_or("no title")?;
+    let off = Point::new(300.0, 300.0);
+    for key in ["f", "e"] {
+        assert!(
+            !send(&mut window, letter(key, Modifiers::ALT), at(off)),
+            "Alt+{key} goes on"
+        );
+        assert_eq!(open(&mut window).len(), 0, "Alt+{key} opens nothing");
+    }
+    let rest = shot(&mut window, mouse::Cursor::Unavailable);
+    let alt = Event::Keyboard(keyboard::Event::ModifiersChanged(Modifiers::ALT));
+    assert!(!send(&mut window, alt, at(off)), "Alt goes on");
+    let held = shot(&mut window, mouse::Cursor::Unavailable);
+    window.rebuild(framed(made()?, None));
+    assert_eq!(
+        shot(&mut window, mouse::Cursor::Unavailable),
+        held,
+        "Alt held through a view"
+    );
+    let mut changed = 0;
+    for y in file.y as u32..(file.y + file.height) as u32 {
+        for x in file.x as u32..(file.x + file.width) as u32 {
+            let (was, now) = (
+                window.pixel(&rest, 1.0, x, y),
+                window.pixel(&held, 1.0, x, y),
+            );
+            let (Some(was), Some(now)) = (was, now) else {
+                return Err(format!("no pixel at {x}, {y}").into());
+            };
+            if was == now {
+                continue;
+            }
+            changed += 1;
+            let between = (0..3).all(|c| {
+                let (lo, hi) = (under[c].min(ink[c]), under[c].max(ink[c]));
+                (lo.saturating_sub(2)..=hi.saturating_add(2)).contains(&now[c])
+            });
+            assert!(
+                between,
+                "{now:?} at {x}, {y} is not the disabled label {ink:?} over the bar {under:?}"
+            );
+        }
+    }
+    assert!(changed > 0, "no line under File with Alt held");
+    Ok(())
+}
+
 /// What an operation over the open menu records: each entry's id with its
 /// box, and the texts the operation is handed in it.
 #[derive(Default)]
