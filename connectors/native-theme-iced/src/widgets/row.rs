@@ -337,20 +337,24 @@ pub(crate) fn paint_cell<Renderer: iced_core::Renderer>(
     paint_row_in(renderer, (row, row, true), view, frame, inner_radius, look);
 }
 
-/// [`paint_row`] of a list's or a side bar's item, whose painting KDE's
-/// `QListView` clips below scale 1 to the item's rect less 1 on each side,
+/// [`paint_row`] of a list's or a side bar's item, its painting cut below
+/// scale 1 to the item inset by the margins of `row_look`, the row's own
+/// highlight ([`RowLook::highlight_box`]), on the sides it states them:
+/// KDE's `QListView` clips there to the item's rect less 1 on each side,
 /// snapped to device pixels (probe G9, KG-9.1: K267's focus rectangle;
-/// KG-9.2: K310's hover box); a table clips a cell's to the cell's rect
-/// (KG-8.1).
+/// KG-9.2: K310's hover box), which is kde-breeze's highlight box, its
+/// margin 1 on every side (kde-more.md K150, kde.md U37); a theme whose
+/// highlight states no margin is cut to the item's rect. A table clips a
+/// cell's to the cell's rect (KG-8.1).
 pub(crate) fn paint_list_row<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
-    row: Rectangle,
+    (row, row_look): (Rectangle, &RowLook),
     view: Rectangle,
     frame: Rectangle,
     inner_radius: f32,
     look: &RowLook,
 ) {
-    let clip = row.shrink(1.0);
+    let clip = row_look.highlight_box(row);
     paint_row_in(
         renderer,
         (row, clip, false),

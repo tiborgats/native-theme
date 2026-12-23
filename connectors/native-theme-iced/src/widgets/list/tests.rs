@@ -336,6 +336,48 @@ fn below_one_a_rows_hover_box_is_cut_to_the_row_less_one() -> TestResult {
     Ok(())
 }
 
+/// The cut of probe G9 is the row's highlight box, the theme's highlight
+/// margins: adwaita's list highlight states none, so below scale 1 its
+/// selected row's fill reaches the device row the row's top lies in, where
+/// kde-breeze's (margin 1) leaves the view's ground.
+#[test]
+fn below_one_a_highlight_without_margins_is_not_cut() -> TestResult {
+    let mut tried = 0;
+    for (scale, selected) in [0.5_f32, 0.75, 0.6]
+        .into_iter()
+        .flat_map(|scale| (1..3).map(move |selected| (scale, selected)))
+    {
+        let device = |y: f32| (f64::from(scale) * f64::from(y)).round() as u32;
+        let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+        let ground = fill(&r.list.container(WidgetState::NONE))?;
+        let chosen = fill(
+            &r.list
+                .highlight(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW),
+        )?;
+        assert_ne!(ground, chosen);
+        let rows: Vec<_> = (0..3).map(|_| ListRow::new(label("Row"))).collect();
+        let list = List::new(&r, rows, Some(selected), |_| ())?.id(widget::Id::new(ID));
+        let element: Element<'static, (), Theme, iced::Renderer> = list.into();
+        let element = crate::widgets::window_scale(Some(scale), element);
+        let mut window = Window::new(element, SIZE)?;
+        let row = nodes(&window).1.get(selected).ok_or("no row")?.bounds();
+        // A row whose clip less 1 would start a device row lower.
+        if device(row.y + 1.0) == device(row.y) {
+            continue;
+        }
+        tried += 1;
+        let shot = window.shot(scale);
+        let x = (row.center_x() * scale) as u32;
+        let top = window.pixel(&shot, scale, x, device(row.y));
+        assert!(
+            !near(top, ground, 2.0),
+            "at {scale}, row {selected}'s top device row: {top:?}"
+        );
+    }
+    assert!(tried > 0, "no row to try");
+    Ok(())
+}
+
 /// Without the focus the selected row is `list.highlight(SELECTED |
 /// UNFOCUSED_VIEW)`; with it, `list.highlight(SELECTED)` (L2), and the
 /// frame's line turns `list.container(FOCUSED)`'s (K162).

@@ -2392,7 +2392,7 @@ where
             }
             paint_list_row(
                 renderer,
-                bounds,
+                (bounds, &paint.look),
                 clip,
                 frame,
                 look.inner_radius,
@@ -2428,7 +2428,14 @@ where
                         look.rtl,
                     )
                 });
-                paint_list_row(renderer, item, clip, frame, look.inner_radius, focus);
+                paint_list_row(
+                    renderer,
+                    (item, &paint.look),
+                    clip,
+                    frame,
+                    look.inner_radius,
+                    focus,
+                );
             }
         }
         let header_style = renderer::Style {
