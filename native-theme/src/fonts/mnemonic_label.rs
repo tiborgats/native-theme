@@ -79,6 +79,9 @@ pub fn qt_mnemonic_underlines(text: &str) -> Vec<Range<usize>> {
 /// in, so it moves left by half the width the split adds; a label laid from its start keeps its
 /// start (K638).
 ///
+/// The line under the marked piece is `fonts::qt_mnemonic_line`'s (behind the `text-width`
+/// feature): where and how thick Qt draws it from the face's tables (K667 to K673).
+///
 /// One piece, the whole text, where the label marks nothing; none for an empty text. `None` for a
 /// label with several marks: how Qt splits it was not measured.
 #[must_use]

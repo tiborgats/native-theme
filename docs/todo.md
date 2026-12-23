@@ -5958,6 +5958,18 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       non-KDE presets too, whose toolkits' rules for such a line were not gathered; the model states no datum
       naming a theme's raster rules to keep it to Breeze's. Crate: egui; size S; checked: review AB question
       2, the test `a_thin_pens_line_is_k416s_colour`; release in the sorting: 0.8.4.
+- [ ] [measure 0.8.3] (KDE K674) fonts/text_width/mnemonic_line.rs, `qt_mnemonic_line`: what probe QU left
+      open about the mnemonic's line, each refused (`None`) or named there: the first column at an exact
+      half pixel under a line thicker than 1 px, not antialiased (`QtMnemonicLine::aliased_columns`); a
+      title's right edge cutting its band and a left cut of a band that is not antialiased
+      (`QtMnemonicLine::cut_to_label`); a face whose `underlineThickness` is odd, 0 or less, or that has
+      embedded bitmaps; the descent under hinting medium or full at scale 1; a pen left of the window's
+      edge; the light scheme, disabled labels, other faces than QU's seven, other controls than push
+      buttons and check boxes. Crate: native-theme; size S; checked: kde-more.md K667 to K674, the tests
+      `qu_s_lines_are_the_rule_s` and `the_face_s_tables_are_read_as_qt_reads_them`; Run: QU's `sweep` at
+      scale 1.25 with the pen x on a half pixel at 40 pt and more, its `kern` case with a centred push
+      button and a title whose last letter kerns at its right edge, faces with an odd thickness and with
+      embedded bitmaps, `hintstyle` medium and full; release in the sorting: 0.8.3.
 ### Limits: Comments of the readers, watchers and icon code
 
 - [ ] [measure 0.8.4] (limits L230) macos.rs, colours: A pattern colour cannot be converted. Whether any

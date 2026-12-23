@@ -13,6 +13,9 @@
 mod autofit;
 mod glyf;
 mod gsub;
+mod mnemonic_line;
+
+pub use mnemonic_line::{MnemonicLineHost, QtMnemonicLine, qt_mnemonic_line};
 
 use std::fmt;
 use std::ops::Range;
@@ -731,19 +734,7 @@ impl<D: AsRef<[u8]>> TextWidthFace<D> {
     /// `taken` takes it.
     fn read(data: D, index: u32, taken: impl FnOnce(&Face<'_>) -> bool) -> Option<Self> {
         let face = Face::parse(data.as_ref(), index).ok()?;
-        // FreeType finds a table by a scan of the directory, the first record of a tag winning
-        // (FreeType 2.15.0 `ttload.c` `tt_face_lookup_table`, `tt_face_load_font_dir`), and
-        // ttf-parser by halves, the last of a tag kept: the two find the same tables where the
-        // tags rise strictly
-        let records = face.raw_face().table_records;
-        if records
-            .into_iter()
-            .zip(records.into_iter().skip(1))
-            .any(|(before, after)| before.tag >= after.tag)
-        {
-            return None;
-        }
-        if !taken(&face) {
+        if !tags_rise(&face) || !taken(&face) {
             return None;
         }
         Outlines::new(&face)?;
@@ -1066,6 +1057,18 @@ impl<'a> AtSize<'a> {
             extent,
         })
     }
+}
+
+/// Whether the tags of `face`'s table directory rise strictly. FreeType finds a table by a scan
+/// of the directory, the first record of a tag winning (FreeType 2.15.0 `ttload.c`
+/// `tt_face_lookup_table`, `tt_face_load_font_dir`), and ttf-parser by halves, the last of a tag
+/// kept: the two find the same tables where the tags rise strictly.
+fn tags_rise(face: &Face<'_>) -> bool {
+    let records = face.raw_face().table_records;
+    records
+        .into_iter()
+        .zip(records.into_iter().skip(1))
+        .all(|(before, after)| before.tag < after.tag)
 }
 
 /// The whole pixel size Qt gives FreeType for `size_px`: rounded to hundredths, then to a whole
