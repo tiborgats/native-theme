@@ -5425,15 +5425,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `PointerState::begin_pass`), read; the test `a_drag_starts_past_the_themes_distance`; release in the
       sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own
       (the rationale's C13).
-- [ ] [toolkit] (limits, 2026-12-23: egui starts a drag past the drag distance as a straight line, KDE past the
-      move's sum across and down) egui README, the mapping table; `ThemeAtlas::install`: KDE starts a drag where
-      the move's size across plus its size down is greater than `StartDragDist` (K565, K566: at 10, (6, 6)
-      a drag, (5, 5) and (10, 0) none); egui compares the straight distance from the press with
-      `InputOptions::max_click_dist` inside its pointer state, which no hook reaches, and no distance gives
-      KDE's rule ((6, 6) is 8.49 straight, (8, 0) 8). The crate's own widgets start no drag of their own past a
-      distance. Crate: egui; size -; checked: egui 0.38.0 `src/input_state/mod.rs` (`PointerState::begin_pass`),
-      read; release in the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped
-      it being the row's own (the rationale's C13).
 ### Limits: connectors/native-theme-egui-widgets/README.md
 
 - [ ] [toolkit] (limits, 2026-12-23: Below scale 1 what an application lays in a table's body cell, and where
@@ -5443,14 +5434,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       egui-widgets; size -; checked: egui 0.38.0 `containers/scroll_area.rs` (`ScrollArea::begin`), egui_extras
       0.38.0 `src/table.rs`, read; the tests `below_one_the_body_is_drawn_in_the_headers_frame`,
       `below_one_a_scrolled_body_moves_its_rows_by_whole_device_pixels`; release in the sorting: -. `[toolkit]`:
-      class U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
-- [ ] [toolkit] (limits, 2026-12-23: A row taller than the view that a key reaches beyond the rows the body laid
-      shows from its top from the frame after the key's) egui-widgets `table::Table`: KDE shows it from its top in
-      the first frame after the key (K569); egui_extras scrolls to a row it does not lay, its place in egui's
-      crate-private pass state, and egui's two passes a frame lay the row first in the second, so the offset that
-      shows its top is known only after the frame. Crate: egui-widgets; size -; checked: egui 0.38.0
-      `src/context.rs`, `src/containers/scroll_area.rs`, egui_extras 0.38.0 `src/table.rs`, read; the test
-      `a_tall_row_beyond_the_laid_rows_is_painted_from_its_top_at_once`; release in the sorting: -. `[toolkit]`:
       class U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
 - [ ] [measure 0.8.4] (limits L105) egui-widgets README, Rendering notes: `switch.show_state_glyphs` is not
       drawn. No preset states it. macOS, iOS and GNOME have a setting that puts marks on switches; what each

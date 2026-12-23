@@ -780,12 +780,20 @@ impl ThemeAtlas {
     /// click or drag for every egui widget, as KDE's setting does for Qt's views: a press on any
     /// widget that moved past it is no click, and a widget that senses both clicks and drags
     /// (`Sense::click_and_drag`) starts its drag there; one that senses drags alone starts it at
-    /// the press, as egui does (egui 0.38.0 `src/interaction.rs`). egui measures the move as a
-    /// straight line, where KDE measures `|dx| + |dy|` from the press (K565, K566): at a
-    /// distance of 10 a move of (6, 6), 8.49 straight, starts KDE's drag and is a click in
-    /// egui; and egui counts a second click within that straight distance of the first as its
-    /// double click. Where the theme states no distance, or one that is negative or not finite
+    /// the press, as egui does (egui 0.38.0 `src/interaction.rs`). KDE measures the move as
+    /// `|dx| + |dy|` from the press (K565, K566: at 10 a move of (6, 6), 8.49 straight, drags),
+    /// egui as a straight line, so in a pass where a move goes farther than the distance across
+    /// plus down the plugin sets the distance over √2, which that move's straight line exceeds,
+    /// and egui starts the drag there. egui counts a second click within its distance of the
+    /// first, as a straight line, as its double click. Where the theme states no distance, or one that is negative or not finite
     /// (reported, `Note::ValueSanitised`), the application's stays.
+    ///
+    /// **Three passes a frame.** `install` raises `Options::max_passes` (egui's own 2) to three
+    /// where the application has fewer; more are kept, and a value the application sets after
+    /// `install` is its own: a view's key shows the row it reaches in the key's
+    /// own frame, as KDE's view (kde-more.md K569), which takes egui a pass for the key, one
+    /// laid at its scroll and, for a row taller than the view, one at the offset that shows its
+    /// top. A pass is run again only where one asks for it (`Context::request_discard`).
     ///
     /// **The colour-scheme choice stays egui's.** `install` never touches
     /// `Options::theme_preference`, which is serde-persisted (`egui/src/memory/mod.rs:206`
@@ -838,6 +846,7 @@ impl ThemeAtlas {
         });
         // 4. The install plugin (`egui/src/context.rs:2047`).
         ctx.add_plugin(crate::plugin::NativeThemePlugin::default());
+        crate::plugin::raise_passes(ctx);
         // 5. The icons this crate cached: a recoloured icon has new bytes and a URI of its own,
         //    and egui drops a URI's texture and bytes only when told to (§10.3 step 5).
         crate::icons::forget_icons(ctx);

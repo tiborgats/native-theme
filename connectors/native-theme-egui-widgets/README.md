@@ -348,7 +348,8 @@ leaving and rows inserted or removed do not (K362, K363, K465; the Limits
 below). A double click's second press is one of the same button on the same
 row less than the interval after the first and within the theme's double-click
 distance of it on each axis (`timings.double_click_distance_px`, kde-breeze's 5
-points; any distance where the theme states none, as egui's), with no press of another button between and the first no double click's
+points; where the theme states none, or one that is negative or not finite, less than
+egui's `InputOptions::max_click_dist` as a straight line, as egui pairs clicks), with no press of another button between and the first no double click's
 second itself; a left one leaves the current item where it is, where a key
 moved it since the first too, a right or a middle one the wait running, and
 `Look::double_clicked` tells each (K500 to K505, K537, K541, K542; probe

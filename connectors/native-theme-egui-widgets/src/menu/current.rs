@@ -265,6 +265,7 @@ impl Bar {
                 d.remove::<Id>(id.with("egui_menu_bar_open_menu"));
             }
         });
+        bar.keep_focus_before(ui);
         bar
     }
 
@@ -409,12 +410,33 @@ impl Bar {
         ctx.request_repaint();
     }
 
-    /// Whether a key of this pass reaches the bar: where the focus is on no widget or on a
-    /// title of a bar, as a `QMenuBar` that holds the focus (probe Q14: a focused line edit
-    /// keeps every key).
-    pub(super) fn takes_keys(ui: &egui::Ui) -> bool {
+    /// Whether a key of this pass reaches the bar: where the focus is on no widget, on a title
+    /// of a bar or on a row of a menu, and was so before a menu of the bar opened, as a
+    /// `QMenuBar` that holds the focus (K568: a line edit focused before keeps every key, where
+    /// egui takes its focus at the click on a title).
+    pub(super) fn takes_keys(self, ui: &egui::Ui) -> bool {
         let drawn = Drawn::of(ui.ctx());
-        ui.memory(|m| m.focused()).is_none_or(|id| drawn.title(id))
+        let ours = |id: Id| drawn.title(id) || drawn.row(id).is_some();
+        let before = ui
+            .data(|d| d.get_temp::<Option<Id>>(self.before_key()))
+            .flatten();
+        ui.memory(|m| m.focused()).is_none_or(ours) && before.is_none_or(ours)
+    }
+
+    /// Where the focus held while no menu of the bar is open and no title lit is kept.
+    fn before_key(self) -> Id {
+        self.id.with("native_theme_egui_widgets::menu::before")
+    }
+
+    /// Keeps the focus of this pass as the one held before a menu of the bar opened, where none
+    /// is open and no title lit; not in a pass a button is released in, where egui takes a
+    /// text field's focus at a click on a title.
+    fn keep_focus_before(self, ui: &egui::Ui) {
+        let released = ui.input(|i| i.pointer.any_released());
+        if !released && self.open_menu(ui).is_none() && self.lit(ui).is_none() {
+            let focused = ui.memory(|m| m.focused());
+            ui.data_mut(|d| d.insert_temp(self.before_key(), focused));
+        }
     }
 
     /// Left or Right of this pass, with no modifier, taken from the pass's input, so that the

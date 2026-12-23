@@ -635,6 +635,142 @@ fn a_title_with_no_entries_takes_the_keys_only_from_an_open_menu() -> TestResult
     Ok(())
 }
 
+/// Review Z, S3 and minor 4, the bar of [`a_title_with_no_entries_lights_and_holds_the_bar`]
+/// over a text field (K568): (b) with File's first row focused by Down, the pointer onto View
+/// lights it and the bar takes the keys, Left opening File's menu; Left and Right open the next
+/// menu with its first row focused; (a) with the text field focused before File's click, the
+/// pointer onto View lights it and no key reaches the bar: Left opens nothing and two Escapes
+/// leave View lit.
+#[test]
+fn the_bar_takes_the_keys_by_the_focus_before_its_menu_opened() -> TestResult {
+    use egui::Key::{ArrowDown, ArrowLeft, ArrowRight, Escape};
+    use std::rc::Rc;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let open = native_theme_egui::fill_of(&r.menu_bar.item(WidgetState::OPEN), "menu_bar.item")?
+        .ok_or("no open fill")?;
+    let key = |key: egui::Key| {
+        vec![egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }]
+    };
+    let click = |at: egui::Pos2| [button(at, true), button(at, false)];
+    // a fresh window: a pass of its bar over a text field; the menus shown in the last pass with
+    // their first rows, the titles' places, the field's place
+    let window = || {
+        let ctx = installed(&theme);
+        let shown = Rc::new(RefCell::new(Vec::new()));
+        let titles = Rc::new(RefCell::new(Vec::new()));
+        let field = Rc::new(Cell::new(egui::Rect::NOTHING));
+        let text = Rc::new(RefCell::new(String::from("text")));
+        let clock = Rc::new(Cell::new(0.0));
+        let (s, t, f, c) = (
+            Rc::clone(&shown),
+            Rc::clone(&titles),
+            Rc::clone(&field),
+            ctx.clone(),
+        );
+        let step = move |events: Vec<egui::Event>| {
+            clock.set(clock.get() + 0.25);
+            let add = |ui: &mut egui::Ui| {
+                s.borrow_mut().clear();
+                let style =
+                    native_theme_egui::role_modifier(ui, Role::Menu, RoleVariant::Normal).unwrap();
+                let bar = egui::MenuBar::new().config(MenuConfig::new().style(style));
+                bar.ui(ui, |ui| {
+                    let file = BarTitle::new("File").show(ui, |ui| {
+                        let row = ui.add(Item::new("Open"));
+                        s.borrow_mut().push(("File", row.id));
+                    });
+                    let view = BarTitle::new("View").empty(ui);
+                    let help = BarTitle::new("Help").show(ui, |ui| {
+                        let row = ui.add(Item::new("About"));
+                        s.borrow_mut().push(("Help", row.id));
+                    });
+                    *t.borrow_mut() = vec![file.0.rect, view.rect, help.0.rect];
+                });
+                ui.add_space(100.0);
+                let edit = ui.text_edit_singleline(&mut *text.borrow_mut());
+                f.set(edit.rect);
+            };
+            pass(&c, at_with(clock.get(), events), add)
+        };
+        (step, shown, titles, field, ctx)
+    };
+    let (step, _, titles, _, _) = window();
+    let _ = step(Vec::new());
+    let _ = step(Vec::new());
+    let [file, view, _] =
+        <[egui::Rect; 3]>::try_from(titles.borrow().clone()).map_err(|_| "three titles")?;
+    let lit = |out: &egui::FullOutput| fill_over(out, view).is_some_and(|s| s.fill == open);
+    let names = |shown: &RefCell<Vec<(&'static str, egui::Id)>>| {
+        shown
+            .borrow()
+            .iter()
+            .map(|(name, _)| *name)
+            .collect::<Vec<_>>()
+    };
+    // (b) and minor 4
+    for (down, pressed, want) in [
+        (true, ArrowLeft, "File"),
+        (false, ArrowLeft, "File"),
+        (false, ArrowRight, "Help"),
+    ] {
+        let what = format!("Down {down}, {pressed:?}");
+        let (step, shown, _, _, ctx) = window();
+        let _ = step(Vec::new());
+        for events in click(file.center()) {
+            let _ = step(events);
+        }
+        let _ = step(Vec::new());
+        if down {
+            let _ = step(key(ArrowDown));
+            let _ = step(Vec::new());
+            let first = shown.borrow().first().map(|(_, id)| *id);
+            assert_eq!(ctx.memory(|m| m.focused()), first, "{what}: File's row");
+        }
+        let _ = step(moved(view.center()));
+        let _ = step(Vec::new());
+        let out = step(Vec::new());
+        assert!(lit(&out) && shown.borrow().is_empty(), "{what}: View lit");
+        let _ = step(key(pressed));
+        let _ = step(Vec::new());
+        let _ = step(Vec::new());
+        assert_eq!(names(&shown), [want], "{what}");
+        let first = shown.borrow().first().map(|(_, id)| *id);
+        assert_eq!(ctx.memory(|m| m.focused()), first, "{what}: the first row");
+    }
+    // (a)
+    let (step, shown, _, field, ctx) = window();
+    let _ = step(Vec::new());
+    let _ = step(Vec::new());
+    for events in click(field.get().center()) {
+        let _ = step(events);
+    }
+    let _ = step(Vec::new());
+    assert!(ctx.memory(|m| m.focused()).is_some(), "the field focused");
+    for events in click(file.center()) {
+        let _ = step(events);
+    }
+    let _ = step(Vec::new());
+    assert_eq!(names(&shown), ["File"], "File's menu");
+    let _ = step(moved(view.center()));
+    let _ = step(Vec::new());
+    let out = step(Vec::new());
+    assert!(lit(&out) && shown.borrow().is_empty(), "View lit");
+    for pressed in [ArrowLeft, Escape, Escape] {
+        let _ = step(key(pressed));
+        let out = step(Vec::new());
+        assert!(names(&shown).is_empty(), "{pressed:?}: nothing opens");
+        assert!(lit(&out), "{pressed:?}: View lit");
+    }
+    Ok(())
+}
+
 /// A title is drawn open (`menu_bar.item(OPEN)`) in the pass its menu shows.
 #[test]
 fn a_title_is_open_in_the_pass_its_menu_shows() {

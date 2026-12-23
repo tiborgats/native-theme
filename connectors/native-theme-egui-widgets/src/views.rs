@@ -7,13 +7,24 @@ use native_theme_egui::egui;
 use native_theme_egui::native_theme::UiTimings;
 
 /// The rule a press pairs with the one before by: the theme's double-click interval in
-/// seconds, egui's `InputOptions::max_double_click_delay` where it states none, and its
-/// double-click distance in points on each axis, none where it states none, as egui pairs
-/// clicks by their times alone.
+/// seconds, egui's `InputOptions::max_double_click_delay` where it states none, and how near
+/// it went down ([`Near`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Pairing {
     interval: f64,
-    distance: Option<f32>,
+    near: Near,
+}
+
+/// How near a press pairs with the one before.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Near {
+    /// At most this many points from it on each axis: the theme's double-click distance.
+    Axes(f32),
+    /// Less than this many points from it as a straight line: egui's
+    /// `InputOptions::max_click_dist`, as egui pairs clicks (egui 0.38.0
+    /// `src/input_state/mod.rs`, `PointerState::click_count`), where the theme states no
+    /// distance, or one that is negative or not finite (reported where the atlas is built).
+    Straight(f32),
 }
 
 impl Pairing {
@@ -22,10 +33,14 @@ impl Pairing {
             || ctx.options(|o| o.input_options.max_double_click_delay),
             |ms| std::time::Duration::from_millis(ms.into()).as_secs_f64(),
         );
-        Self {
-            interval,
-            distance: timings.double_click_distance_px,
-        }
+        let near = timings
+            .double_click_distance_px
+            .filter(|distance| distance.is_finite() && *distance >= 0.0)
+            .map_or_else(
+                || Near::Straight(ctx.options(|o| o.input_options.max_click_dist)),
+                Near::Axes,
+            );
+        Self { interval, near }
     }
 }
 
@@ -52,17 +67,17 @@ pub(crate) fn reveal_at(press: f64, wait: f64) -> f64 {
 /// bottom from above and leave it where it overlaps the view. egui keeps `spacing`, its
 /// content's `item_spacing.y`, between the rectangle and the view's edge it scrolls it to
 /// (egui-0.38.0 `src/containers/scroll_area.rs`, `Prepared::end`): the rectangle asked is moved
-/// by as much into the view.
+/// by as much into the view. Whether it asked for a scroll.
 pub(crate) fn scroll_to_row(
     response: &egui::Response,
     rect: egui::Rect,
     view: egui::Rect,
     (spacing, animation): (f32, egui::style::ScrollAnimation),
-) {
+) -> bool {
     let half = 0.5 / response.ctx.pixels_per_point();
     let (edge, by) = if rect.height() > view.height() {
         if (rect.top() - view.top()).abs() < half {
-            return;
+            return false;
         }
         (egui::Align::TOP, spacing)
     } else if rect.top() < view.top() && rect.bottom() < view.bottom() {
@@ -70,11 +85,12 @@ pub(crate) fn scroll_to_row(
     } else if rect.bottom() > view.bottom() && rect.top() > view.top() {
         (egui::Align::BOTTOM, -spacing)
     } else {
-        return;
+        return false;
     };
     let mut asked = response.clone();
     asked.rect = rect.translate(egui::vec2(0.0, by));
     asked.scroll_to_me_animation(Some(edge), animation);
+    true
 }
 
 /// A press of any button, as Qt pairs presses (K549 to K553): its button, when
@@ -94,13 +110,16 @@ impl Press {
     /// press by `rule`: the same button (K537: another button's press between breaks the pair),
     /// less than the interval after it (K500: exactly the interval none, the release playing
     /// no part), at most the distance from it on each axis (K505, K541, K542: across and down
-    /// apart, not a straight line; a move equal to the distance pairs, K546), and this one no
-    /// double-click press itself (K549, K550: the press after one is always plain). Rows and
-    /// their state play no part.
+    /// apart, not a straight line; a move equal to the distance pairs, K546; egui's rule where
+    /// the theme states none, [`Near::Straight`]), and this one no double-click press itself
+    /// (K549, K550: the press after one is always plain). Rows and their state play no part.
     fn pairs(&self, button: egui::PointerButton, time: f64, at: egui::Pos2, rule: Pairing) -> bool {
-        let near = rule.distance.is_none_or(|distance| {
-            (at.x - self.at.x).abs() <= distance && (at.y - self.at.y).abs() <= distance
-        });
+        let near = match rule.near {
+            Near::Axes(distance) => {
+                (at.x - self.at.x).abs() <= distance && (at.y - self.at.y).abs() <= distance
+            }
+            Near::Straight(distance) => at.distance_sq(self.at) < distance * distance,
+        };
         !self.double && button == self.button && time - self.time < rule.interval && near
     }
 }
@@ -158,8 +177,9 @@ impl Presses {
     /// than the double-click interval after it (`double_click_ms`, egui's
     /// `InputOptions::max_double_click_delay` where it states none; K500: exactly the interval
     /// none, the release playing no part), at most the double-click distance from it on each
-    /// axis (`double_click_distance_px`, kde-breeze's Qt's 5, K505, K541, K542; any distance
-    /// where it states none, as egui pairs clicks by their times alone), and that one no
+    /// axis (`double_click_distance_px`, kde-breeze's Qt's 5, K505, K541, K542; where it states
+    /// none, or one that is negative or not finite, less than egui's
+    /// `InputOptions::max_click_dist` from it as a straight line, as egui pairs clicks), and that one no
     /// double-click press itself (K549, K550: the press after one is always plain); rows and
     /// their state play no part. A pass takes them once, before its rows are told
     /// ([`Presses::on`]); a second call in the same pass takes them again, not twice. A pass

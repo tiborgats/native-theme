@@ -7019,6 +7019,11 @@ fn a_cleared_atlas_gives_the_click_limit_back() -> TestResult {
 /// and drags, the press at `start` + 0.1 s: whether it was dragged and whether it clicked, and
 /// `InputOptions::max_click_dist` inside the moving pass and after each pass.
 fn moved(ctx: &egui::Context, start: f64, by: f32) -> (bool, bool, f32, Vec<f32>) {
+    moved_by(ctx, start, egui::vec2(by, 0.0))
+}
+
+/// [`moved`] by `by` across and down.
+fn moved_by(ctx: &egui::Context, start: f64, by: egui::Vec2) -> (bool, bool, f32, Vec<f32>) {
     /// One pass of the widget at `time` with `events`: its response and the pass's distance.
     fn run(
         ctx: &egui::Context,
@@ -7043,7 +7048,7 @@ fn moved(ctx: &egui::Context, start: f64, by: f32) -> (bool, bool, f32, Vec<f32>
         return (false, false, inside, Vec::new());
     };
     let mut after = vec![distance()];
-    let to = from + egui::vec2(by, 0.0);
+    let to = from + by;
     let (mut dragged, mut clicked, mut during) = (false, false, inside);
     let presses = [
         press_events(PressBy::Mouse, from, true),
@@ -7115,6 +7120,39 @@ fn a_drag_starts_past_the_themes_distance() -> TestResult {
     Ok(())
 }
 
+/// K565, K566: KDE starts a drag where the move from the press, across plus down, is greater
+/// than the distance: at kde-breeze's 10, (6, 6), 8.49 as a straight line, and (5, 6) drag,
+/// (5, 5), (3, 7) and (10, 0) click; every sign the same (review Z, S4).
+#[test]
+fn a_drag_starts_past_the_distance_across_plus_down() -> TestResult {
+    let ctx = egui::Context::default();
+    preset_atlas(Preset::KdeBreeze)?.install(&ctx);
+    let own = egui::InputOptions::default().max_click_dist;
+    let mut start = 0.0;
+    for (by, drags) in [
+        (egui::vec2(6.0, 6.0), true),
+        (egui::vec2(5.0, 6.0), true),
+        (egui::vec2(3.0, 8.0), true),
+        (egui::vec2(5.0, 5.0), false),
+        (egui::vec2(3.0, 7.0), false),
+        (egui::vec2(10.0, 0.0), false),
+        (egui::vec2(11.0, 0.0), true),
+    ] {
+        for sign in [
+            egui::vec2(1.0, 1.0),
+            egui::vec2(-1.0, 1.0),
+            egui::vec2(1.0, -1.0),
+        ] {
+            let by = by * sign;
+            let (dragged, clicked, _, after) = moved_by(&ctx, start, by);
+            start += 1.0;
+            assert_eq!((dragged, clicked), (drags, !drags), "{by:?}");
+            assert!(after.iter().all(|d| *d == own), "{by:?}: {after:?}");
+        }
+    }
+    Ok(())
+}
+
 /// A drag distance that is negative or not finite is none: the application's own governs the
 /// pass, and the atlas reports it (`Note::ValueSanitised`).
 #[test]
@@ -7140,6 +7178,30 @@ fn a_drag_distance_that_is_negative_or_not_finite_is_reported() -> TestResult {
         let (_, _, during, after) = moved(&ctx, 0.0, 10.0);
         assert_eq!(during, own, "{hostile}");
         assert!(after.iter().all(|d| *d == own), "{hostile}: {after:?}");
+    }
+    Ok(())
+}
+
+/// A double-click distance that is negative or not finite is reported
+/// (`Note::ValueSanitised`); the views of the widgets crate then pair presses by egui's own
+/// rule (review Z, S2).
+#[test]
+fn a_double_click_distance_that_is_negative_or_not_finite_is_reported() -> TestResult {
+    for hostile in [f32::NAN, f32::INFINITY, -3.0] {
+        let mut hostile_schemes = schemes(&NtTheme::preset(Preset::KdeBreeze));
+        for t in &mut hostile_schemes {
+            t.timings.double_click_distance_px = Some(hostile);
+        }
+        let [t, t_inactive, dark, dark_inactive] = &hostile_schemes;
+        let atlas = ThemeAtlas::builder(t, t_inactive, dark, dark_inactive).build()?;
+        let path = "timings.double_click_distance_px";
+        assert!(
+            atlas
+                .notes()
+                .contains(&crate::Note::ValueSanitised { path }),
+            "{hostile}: {:?}",
+            atlas.notes()
+        );
     }
     Ok(())
 }

@@ -943,21 +943,76 @@ impl NativeThemePlugin {
     /// at 10, a move of 10 px no drag, 11 a drag). The distance is the application's own where
     /// the theme states none, or none egui can take ([`drag_distance`]).
     ///
+    /// KDE measures the move across plus down (K565, K566: at 10, (6, 6) a drag, (5, 5) none),
+    /// egui as a straight line, which is never longer: so the theme's distance D is set in a
+    /// pass where no move of `input` from its press goes farther than D across plus down, and
+    /// D/√2 in one where one does, which that move's straight line, at least its sum over √2,
+    /// exceeds; egui keeps a press that moved too far for a click so until its release
+    /// (`PointerState::begin_pass`, `has_moved_too_much_for_a_click`).
+    ///
     /// The application's own is the option, unless it is the distance the pass in progress set
     /// (an immediate viewport's pass runs inside its parent's), which keeps the one that pass set
     /// aside. `output_hook` puts it back.
-    fn set_click_distance(&mut self, ctx: &Context, atlas: Option<&ThemeAtlas>) {
+    fn set_click_distance(
+        &mut self,
+        ctx: &Context,
+        input: &egui::RawInput,
+        atlas: Option<&ThemeAtlas>,
+    ) {
         let set = ctx.options(|o| o.input_options.max_click_dist);
         let own = match self.click_distance {
             Some((own, ours)) if ours.to_bits() == set.to_bits() => own,
             _ => set,
         };
-        let distance = atlas
+        let distance = match atlas
             .and_then(|atlas| atlas.resolved(ctx))
             .and_then(drag_distance)
-            .unwrap_or(own);
+        {
+            Some(distance) if moves_past(ctx, input, distance) => {
+                distance * std::f32::consts::FRAC_1_SQRT_2
+            }
+            Some(distance) => distance,
+            None => own,
+        };
         self.click_distance = Some((own, distance));
         ctx.options_mut(|o| o.input_options.max_click_dist = distance);
+    }
+}
+
+/// Whether a move of the pass `input` begins lies farther than `distance` across plus down from
+/// the press it follows, as KDE's drag starts (K565, K566): the press held from the viewport's
+/// last pass (`PointerState::press_origin`) or one of the pass, up to its release.
+fn moves_past(ctx: &Context, input: &egui::RawInput, distance: f32) -> bool {
+    let mut origin = ctx.input_for(input.viewport_id, |i| i.pointer.press_origin());
+    let mut past = false;
+    for event in &input.events {
+        match *event {
+            egui::Event::PointerButton { pos, pressed, .. } => {
+                origin = pressed.then_some(pos);
+            }
+            egui::Event::PointerMoved(pos) => {
+                if let Some(at) = origin {
+                    past |= (pos.x - at.x).abs() + (pos.y - at.y).abs() > distance;
+                }
+            }
+            _ => {}
+        }
+    }
+    past
+}
+
+/// The passes egui may run in a frame while an atlas is installed: a view's key shows the row it
+/// reaches in the key's own frame, as KDE's (K569), where the key's pass asks the scroll, the
+/// next lays the row at the place egui's scroll gives, and a row taller than the view needs a
+/// third at the offset that shows its top (native-theme-egui-widgets' table, `Cursor::offset`).
+pub(crate) const PASSES: std::num::NonZeroUsize = std::num::NonZeroUsize::MIN.saturating_add(2);
+
+/// Raises `Options::max_passes` to [`PASSES`] where the application has fewer, as an atlas is
+/// installed: egui reads it once as a frame begins (egui 0.38.0 `src/context.rs`,
+/// `Context::run_dyn`). More are kept, and a value the application sets afterwards is its own.
+pub(crate) fn raise_passes(ctx: &Context) {
+    if ctx.options(|o| o.max_passes) < PASSES {
+        ctx.options_mut(|o| o.max_passes = PASSES);
     }
 }
 
@@ -1032,8 +1087,8 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     /// `native_pixels_per_point` (`1.0` where none is given) × `zoom_factor`
     /// (`egui/src/context.rs:451-455`).
     ///
-    /// Then egui's click limit for the pass (K193, `NativeThemePlugin::set_click_limit`), and
-    /// its click distance, the theme's drag distance (K544,
+    /// Then egui's click limit for the pass (K193, `NativeThemePlugin::set_click_limit`), its
+    /// click distance, the theme's drag distance (K544,
     /// `NativeThemePlugin::set_click_distance`).
     ///
     /// Then the text field a `Role::Input` scope held focused in the last pass, where the field
@@ -1090,7 +1145,7 @@ impl egui::plugin::Plugin for NativeThemePlugin {
         ));
         self.forget_closed_viewports(ctx, input.viewport_id);
         self.set_click_limit(ctx, input, atlas.as_ref());
-        self.set_click_distance(ctx, atlas.as_ref());
+        self.set_click_distance(ctx, input, atlas.as_ref());
         let field = ctx.data_mut(|d| {
             let key = field_key_of(input.viewport_id);
             let field = d.get_temp::<Id>(key);

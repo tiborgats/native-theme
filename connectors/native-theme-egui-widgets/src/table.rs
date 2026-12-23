@@ -985,6 +985,7 @@ fn show_themed<R>(
     } else {
         (false, None, None)
     };
+    let key_step = stepped;
     if let Some(back) = left {
         leave(&ctx, ui.layer_id(), (before, kept.body), back);
     }
@@ -1060,6 +1061,11 @@ fn show_themed<R>(
         }
         None => Reveal::Beyond { row, edge: None },
     });
+    // a key's scroll is shown in the key's own frame, as KDE's view, which sets the scroll in the
+    // key's handler and paints the row in the first frame after it (K569): made at once, and the
+    // pass, laid at the offset before, discarded where it asks for one, so that egui lays the
+    // frame again at the new offset (`Context::request_discard`)
+    let at_once = key_step && reveal.is_some();
     // the row egui_extras scrolled to in the pass before, asked for once more as this pass lays
     // it ([`Cursor::beyond`])
     let again = kept
@@ -1297,6 +1303,8 @@ fn show_themed<R>(
             body_top: Cell::new(None),
             ring,
             row_pressed: Cell::new(false),
+            current_cell: Cell::new(None),
+            refocus: Cell::new(false),
             laid_rows: RefCell::new(Vec::new()),
             disabled_pressed: Cell::new(false),
             key_clicks: RefCell::new(Vec::new()),
@@ -1310,6 +1318,7 @@ fn show_themed<R>(
                 None => again,
             }),
             reveal_again: reveal.is_none() && again.is_some(),
+            reveal_at_once: at_once,
             reveal_offset: Cell::new(None),
             content_top: Cell::new(None),
             // where the body does not scroll, its scroll area takes the target and no delta
@@ -1341,6 +1350,12 @@ fn show_themed<R>(
                 // an infinite range by 0); which row the body lays is known only once it is
                 // laid, so every such scroll is made at once
                 builder = builder.scroll_to_row(row, None).animate_scrolling(false);
+                if at_once {
+                    ctx.request_discard("a table's key scrolls to a row it does not lay");
+                }
+            }
+            if at_once {
+                builder = builder.animate_scrolling(false);
             }
             if let Some(offset) = kept.offset.filter(|_| given.vscroll != Some(false)) {
                 builder = builder.vertical_scroll_offset(offset);
@@ -1348,6 +1363,14 @@ fn show_themed<R>(
             add(builder, &look)
         });
         let out = laid_out.inner;
+        // a double click's second press leaves the focus on the current item's cell, which egui
+        // takes from it at a click elsewhere (`SurrenderFocusOn::Clicks`)
+        if look.refocus.get()
+            && let Some(cell) = look.current_cell.get()
+            && !ctx.memory(|m| m.has_focus(cell))
+        {
+            ctx.memory_mut(|m| m.request_focus(cell));
+        }
         let mut span = None;
         // how many columns the body laid, which tells the rightmost title
         let mut columns = None;
@@ -2364,6 +2387,11 @@ pub struct Look {
     ring: Option<bool>,
     /// Whether the pointer went down on a row this pass.
     row_pressed: Cell<bool>,
+    /// The cell of the current item, where this pass laid it in a row that is not disabled.
+    current_cell: Cell<Option<egui::Id>>,
+    /// Whether a double click's second press or its release on a row this pass leaves egui's
+    /// focus on [`Look::current_cell`] rather than on the row's cell.
+    refocus: Cell<bool>,
     /// The rows this pass laid, each its `TableRow::index` and whether it is a disabled row.
     laid_rows: RefCell<Vec<(usize, bool)>>,
     /// Whether the pointer went down on a disabled row of an enabled view this pass.
@@ -2397,6 +2425,9 @@ pub struct Look {
     /// Whether that row is the one egui_extras scrolled to in the pass before
     /// ([`Cursor::beyond`]).
     reveal_again: bool,
+    /// Whether a key chose that row this pass: its scroll is made at once and the pass discarded
+    /// where it asks for one.
+    reveal_at_once: bool,
     /// The body's scroll offset down that shows that row from its top, where this pass laid it
     /// elsewhere ([`Cursor::offset`]).
     reveal_offset: Cell<Option<f32>>,
@@ -2564,6 +2595,8 @@ impl Look {
             cursor: Cell::new(Cursor::default()),
             ring: None,
             row_pressed: Cell::new(false),
+            current_cell: Cell::new(None),
+            refocus: Cell::new(false),
             laid_rows: RefCell::new(Vec::new()),
             disabled_pressed: Cell::new(false),
             key_clicks: RefCell::new(Vec::new()),
@@ -2576,6 +2609,7 @@ impl Look {
             by_release: Cell::new(None),
             reveal: Cell::new(None),
             reveal_again: false,
+            reveal_at_once: false,
             reveal_offset: Cell::new(None),
             content_top: Cell::new(None),
             reveal_edge: Cell::new(None),
@@ -2761,7 +2795,9 @@ impl Look {
     /// second press of the same button on the same row, less than the theme's double-click
     /// interval (`timings.double_click_ms`, egui's own where it states none) after the first
     /// and within its double-click distance of it on each axis (`timings.double_click_distance_px`,
-    /// kde-breeze's 5 points, K505, K541, K542; any where it states none), with no press of another
+    /// kde-breeze's 5 points, K505, K541, K542; where it states none, or one that is negative or
+    /// not finite, less than egui's `InputOptions::max_click_dist` as a straight line, as egui
+    /// pairs clicks), with no press of another
     /// button between (K537) and the first no double click's second itself; a right or a
     /// middle one too, which leaves the wait the first press started running. A press on a
     /// disabled row is paired as any other, spending the pair, but makes nothing current or
@@ -3755,9 +3791,16 @@ impl Rows<'_> {
             self.look.by_release.set(Some(index));
         }
         // asked only where the cell has it not: egui's `request_focus` puts back the default
-        // event filter, which would drop the one that keeps the focus at Escape (K381)
+        // event filter, which would drop the one that keeps the focus at Escape (K381); a double
+        // click's second press and its release leave it on the current item's cell, where a key
+        // moved it since the first too (K560), once the body is laid ([`Look::refocus`])
         if (pressed || !disabled && (response.clicked() || other)) && !response.has_focus() {
-            response.request_focus();
+            let cursor = self.look.cursor.get();
+            if cursor.kept || cursor.second {
+                self.look.refocus.set(true);
+            } else {
+                response.request_focus();
+            }
         }
         // a disabled cell senses nothing, so egui finds none between two of them
         let within = disabled
@@ -3800,7 +3843,11 @@ impl Rows<'_> {
                 let ctx = self.painter.ctx();
                 ctx.request_discard("a table's row taller than its view, shown from its top");
             }
-            views::scroll_to_row(&response, laid, view, self.scroll);
+            let asked = views::scroll_to_row(&response, laid, view, self.scroll);
+            if asked && self.look.reveal_at_once {
+                let ctx = self.painter.ctx();
+                ctx.request_discard("a table's key scrolls to a row it lays");
+            }
         }
         // a press on a disabled row of an enabled view gives the view the focus and leaves the
         // current item and the selection as they were, none current where none was (kde-more.md
@@ -4046,6 +4093,9 @@ impl Rows<'_> {
         let Some((cell, rect)) = found else {
             return (None, rects);
         };
+        if !dead {
+            self.look.current_cell.set(Some(cell));
+        }
         // a disabled row's cell takes no focus: the view's own stop holds it
         // ([`show_themed`]), the keys acting from the row
         if dead {

@@ -2569,10 +2569,10 @@ fn a_row_taller_than_the_view_is_shown_from_its_top() -> TestResult {
 /// frame after the key's, at the place it keeps, where egui_extras' scroll alone, laid again in
 /// the next pass, showed for two frames the row 12 points below the view's top (Ctrl+End) or
 /// the row after it (Ctrl+Home): the pass that asks for the row's top once more is laid again
-/// at the offset that shows it ([`Cursor::offset`]). The key's own frame shows the rows before,
-/// where KDE's shows the row's top (K569): egui_extras' place for a row it does not lay is
-/// egui's own until the row is laid, in the frame's second pass (limits.md, the U row "A row
-/// taller than the view that a key reaches beyond the rows the body laid").
+/// at the offset that shows it ([`Cursor::offset`]). The key's own frame shows it so too, as
+/// KDE's (K569): the key's pass is discarded, egui's second pass lays the row at egui_extras'
+/// place and is discarded in turn, and the third, which the install plugin allows, lays it at
+/// that offset (review Z, S5).
 #[test]
 fn a_tall_row_beyond_the_laid_rows_is_painted_from_its_top_at_once() -> TestResult {
     let mut window = Window::of(16, true);
@@ -2619,9 +2619,59 @@ fn a_tall_row_beyond_the_laid_rows_is_painted_from_its_top_at_once() -> TestResu
             kept.iter().any(|(text, _)| *text == own),
             "{key:?}: {kept:?}"
         );
-        for (frame, labels) in frames.iter().enumerate().skip(1) {
+        for (frame, labels) in frames.iter().enumerate() {
             assert_eq!(labels, kept, "{key:?}, frame {frame}");
         }
+    }
+    Ok(())
+}
+
+/// K569 for a row the body laid: Ctrl+End, Ctrl+Home and Down to a row out of the view of a body
+/// that lays every row paint the row whole in the key's own frame, as KDE's view paints it in the
+/// first frame after the key, where egui's scroll alone showed the view as it was (review Z,
+/// the report's last note).
+#[test]
+fn a_key_shows_a_laid_row_in_its_own_frame() -> TestResult {
+    let mut window = Window::of(16, false);
+    window.height.set(100.0);
+    window.settle(idle());
+    window.click_cell(0, 0, false)?;
+    window.rest();
+    let ctrl = egui::Modifiers::CTRL;
+    let none = egui::Modifiers::NONE;
+    let mut steps = vec![(ctrl, egui::Key::End, 15), (ctrl, egui::Key::Home, 0)];
+    let mut row = 0;
+    while window.in_view(row + 1)? {
+        row += 1;
+    }
+    steps.extend((1..=row + 1).map(|row| (none, egui::Key::ArrowDown, row)));
+    for (modifiers, key, row) in steps {
+        let mut input = pressed(key);
+        if let Some(egui::Event::Key { modifiers: m, .. }) = input.events.first_mut() {
+            *m = modifiers;
+        }
+        input
+            .events
+            .insert(0, egui::Event::ModifiersChanged(modifiers));
+        window.pass(input);
+        assert_eq!(window.selected(), Some(row), "{modifiers:?} {key:?}");
+        // the frame's painted text, as egui laid its last pass (a response's rectangle is the
+        // pass before's)
+        let view = *window.view.borrow();
+        let own = format!("{row}, 0");
+        let whole = window.out.shapes.iter().any(|clipped| {
+            matches!(&clipped.shape, egui::Shape::Text(text) if text.galley.text() == own && {
+                let rect = text.visual_bounding_rect();
+                rect.top() >= view.top() - 0.5 && rect.bottom() <= view.bottom() + 0.5
+            })
+        });
+        assert!(
+            whole,
+            "{modifiers:?} {key:?}: row {row} painted in the view"
+        );
+        let mut input = idle();
+        input.events.push(egui::Event::ModifiersChanged(none));
+        window.settle(input);
     }
     Ok(())
 }
@@ -2797,6 +2847,17 @@ fn a_key_between_two_presses_keeps_its_row_at_the_double_click() -> TestResult {
         assert_eq!(window.selected(), Some(4), "{button:?}: row 4 kept");
         let current = window.current()?.first().map(|c| c.0);
         assert_eq!(current, Some(4), "{button:?}: row 4 current");
+        // egui's focus stays on the current row's cell (review Z, S6)
+        let held = window.ctx.memory(|m| m.focused());
+        let row_four = window
+            .cells
+            .borrow()
+            .get(&4)
+            .map(|cells| cells.iter().map(|c| c.id).collect::<Vec<_>>());
+        assert!(
+            row_four.is_some_and(|ids| held.is_some_and(|held| ids.contains(&held))),
+            "{button:?}: the focus on row 4, {held:?}"
+        );
     }
     Ok(())
 }

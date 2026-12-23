@@ -429,6 +429,7 @@ pub(crate) fn base_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> BaseSourc
     let field_text = r.input.text(WidgetState::NONE);
     note_unchained(r, notes);
     note_drag_distance(r, notes);
+    note_double_click_distance(r, notes);
     BaseSource {
         sizes: [
             size(
@@ -703,6 +704,19 @@ fn note_drag_distance(r: &ResolvedTheme, notes: &mut Vec<Note>) {
         .is_some_and(|d| !(d.is_finite() && d >= 0.0))
     {
         let path = "timings.drag_threshold_px";
+        push_note(notes, Note::ValueSanitised { path });
+    }
+}
+
+/// A double-click distance (`timings.double_click_distance_px`) that is negative or not finite,
+/// which the widgets crate's views do not pair presses by: they take egui's own rule, less than
+/// `InputOptions::max_click_dist` as a straight line (`views::Presses`).
+fn note_double_click_distance(r: &ResolvedTheme, notes: &mut Vec<Note>) {
+    if r.timings
+        .double_click_distance_px
+        .is_some_and(|d| !(d.is_finite() && d >= 0.0))
+    {
+        let path = "timings.double_click_distance_px";
         push_note(notes, Note::ValueSanitised { path });
     }
 }

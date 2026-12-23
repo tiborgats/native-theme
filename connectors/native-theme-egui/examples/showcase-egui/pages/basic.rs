@@ -2332,7 +2332,8 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
         )
     });
     // every press of the pass paired with the one before by the theme's double-click interval
-    // and distance (egui's own rule where it states them not), as the table's
+    // and distance (egui's own rule where it states them not: its delay, and its click distance
+    // as a straight line), as the table's
     // (`views::Presses`)
     state.basic_list_presses.take(ui.ctx(), &timings);
     // so does a scroll of the list that moves it (K362, K363: a wheel, the scroll bar's

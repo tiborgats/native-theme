@@ -522,8 +522,9 @@ impl<'a> BarTitle<'a> {
     /// leaving leave lit; the pointer on another title of the bar then opens that one's menu.
     /// A title lit by a click takes no key: Left, Right and Escape leave it lit (K567).
     /// The pointer moved onto it while another title's menu is open closes that menu and lights
-    /// it, the bar taking the keys where the focus is on no widget or on a title, as a
-    /// `QMenuBar` that holds the focus (K568): Left opens the menu of the title before it,
+    /// it, the bar taking the keys where the focus is on no widget, on a title or on a row of a
+    /// menu, and was so before the menu opened, as a `QMenuBar` that holds the focus (K568: a
+    /// text field focused before keeps the keys, and the title stays lit): Left opens the menu of the title before it,
     /// Right the one after, round the bar's ends, its first row in focus; Escape puts it out;
     /// Up, Down, Enter and Space do nothing. Left and Right from another title's open menu pass
     /// over it to the next title with entries (not measured). With no atlas installed it is
@@ -550,7 +551,7 @@ impl<'a> BarTitle<'a> {
             let state = title_look(ui, r, last.as_ref(), shown);
             let words = r.menu_bar.item_label(state);
             let response = text::settled(ui, Some(&words), |ui| ui.add(egui::Button::new(atoms)));
-            let takes = Bar::takes_keys(ui);
+            let takes = bar.takes_keys(ui);
             if onto.is_some() {
                 lit = Some((response.id, takes));
                 // a title laid before this one drew the menu closed here open in this pass

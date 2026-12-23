@@ -1296,8 +1296,9 @@ fn presses_pair_per_button_and_per_axis() -> TestResult {
 
 /// `views::Presses` pairs by the theme's `timings.double_click_distance_px` (kde-breeze's
 /// 5, K505, K541, K542): a stated 2 pairs a second press 2 across and 2 down and not one 3
-/// across; at 0 only one on the same point (K546); and one stated nowhere pairs a press 40
-/// points off, as egui pairs clicks by their times alone.
+/// across; at 0 only one on the same point (K546); and where none is stated, or one negative
+/// or not finite, egui's rule: less than `InputOptions::max_click_dist` as a straight line, at
+/// 6 a press 4 across and 4 down (5.66) and not one 5 and 5 (7.07) (review Z, M1 and S2).
 #[test]
 fn presses_pair_within_the_themes_distance() {
     use crate::views::Presses;
@@ -1306,6 +1307,7 @@ fn presses_pair_within_the_themes_distance() {
         timings.double_click_ms = Some(400);
         timings.double_click_distance_px = distance;
         let ctx = egui::Context::default();
+        ctx.options_mut(|o| o.input_options.max_click_dist = 6.0);
         let mut presses = Presses::default();
         let at = egui::pos2(50.0, 50.0);
         let mut doubled = None;
@@ -1327,10 +1329,20 @@ fn presses_pair_within_the_themes_distance() {
     assert!(!pairs(Some(2.0), egui::vec2(0.0, 3.0)), "3 down");
     assert!(pairs(Some(0.0), egui::Vec2::ZERO), "0: the same point");
     assert!(!pairs(Some(0.0), egui::vec2(1.0, 0.0)), "0: a point off");
-    assert!(
-        pairs(None, egui::vec2(40.0, 40.0)),
-        "none stated: any distance"
-    );
+    for distance in [None, Some(-3.0), Some(f32::NAN), Some(f32::INFINITY)] {
+        assert!(
+            pairs(distance, egui::vec2(4.0, 4.0)),
+            "{distance:?}: 4 and 4"
+        );
+        assert!(
+            !pairs(distance, egui::vec2(5.0, 5.0)),
+            "{distance:?}: 5 and 5"
+        );
+        assert!(
+            !pairs(distance, egui::vec2(6.0, 0.0)),
+            "{distance:?}: 6 across"
+        );
+    }
 }
 
 /// Review X, should 3: a double click's second press chooses nothing, of the right and the
