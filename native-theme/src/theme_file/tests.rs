@@ -716,7 +716,7 @@ fn a_busy_bar_s_motion_is_read_written_and_checked() -> TestResult {
     Ok(())
 }
 
-/// Probe Q9 (KQ-9.9): `indeterminate_reversed` is read, written and laid over its base on the
+/// Probe Q9 (K532): `indeterminate_reversed` is read, written and laid over its base on the
 /// progress bar; what is not a boolean is the reader's error.
 #[test]
 fn a_busy_bar_s_direction_is_read_written_and_checked() -> TestResult {

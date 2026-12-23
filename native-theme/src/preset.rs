@@ -2506,7 +2506,7 @@ mod tests {
 
     /// The design ruling on the class (d) items, items 19 and 18: kde-breeze states that its busy
     /// bar's stripes move whatever the motion preference is (kde-more.md K56, K110), in the
-    /// reading direction (K56; KQ-9.9) and that a full-screen window has no title bar (K107); no
+    /// reading direction (K56; K532) and that a full-screen window has no title bar (K107); no
     /// other bundled preset states any of them.
     #[test]
     fn only_kde_breeze_states_the_busy_bar_s_motion_and_the_full_screen_title_bar() {
@@ -2533,7 +2533,7 @@ mod tests {
         }
     }
 
-    /// The row reveal wait is KDE's measured rule (KQ-6.4), stated wherever the double-click
+    /// The row reveal wait is KDE's measured rule (K503), stated wherever the double-click
     /// interval is: of the bundled presets only kde-breeze states the interval, 400 ms (K83),
     /// and so the wait, 500 ms. Another preset does not take the interval a reader's overrides
     /// carry, so KDE's rule reaches no other platform's theme.
@@ -2568,7 +2568,7 @@ mod tests {
         Ok(())
     }
 
-    /// Probe Q8 (KQ-8.2, KQ-8.3): the double-click distance is Qt's fixed 5 px on KDE, which no
+    /// Probe Q8 (K522, K523): the double-click distance is Qt's fixed 5 px on KDE, which no
     /// setting changes; no other bundled preset states one.
     #[test]
     fn only_kde_breeze_states_the_double_click_distance() {

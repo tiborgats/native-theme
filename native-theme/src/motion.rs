@@ -173,7 +173,7 @@ pub struct UiTimings {
 
 /// What KDE's list and table views wait beyond the double-click interval
 /// before they scroll a pressed, partly shown row whole, in milliseconds.
-// KQ-6.4 (probe Q6, real input, measured): the scroll comes on a coarse Qt timer of the interval +
+// K503 (probe Q6, real input, measured): the scroll comes on a coarse Qt timer of the interval +
 // 100 ms started at the press, at the intervals 250, 400 and 900 (333 to 371, 475 to 527 and 950 to
 // 1052 ms after the press)
 const KDE_ROW_REVEAL_EXTRA_MS: u32 = 100;
@@ -182,7 +182,7 @@ impl UiTimings {
     /// The wait after a press on a partly shown row of a list or a table
     /// before the view scrolls that row whole, counted from the press, in
     /// milliseconds: KDE's measured rule, the double-click interval plus 100
-    /// ms (probe Q6, KQ-6.4: about 350, 500 and 1000 ms at the intervals 250,
+    /// ms (probe Q6, K503: about 350, 500 and 1000 ms at the intervals 250,
     /// 400 and 900, on Qt's coarse timer, ± 5 %). A further press that is no
     /// double click starts the wait anew; a double click on the row ends it
     /// with nothing scrolled.
@@ -302,7 +302,7 @@ mod tests {
         assert_eq!(c.shape, None);
     }
 
-    /// Probe Q6 (KQ-6.4): the row reveal wait is the double-click interval plus 100 ms, about
+    /// Probe Q6 (K503): the row reveal wait is the double-click interval plus 100 ms, about
     /// 350, 500 and 1000 ms at 250, 400 and 900; unstated without an interval.
     #[test]
     fn the_row_reveal_wait_is_the_interval_and_100_ms() {

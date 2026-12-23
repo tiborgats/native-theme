@@ -122,7 +122,7 @@ pub(crate) fn read_kdeglobals() -> Option<configparser::ini::Ini> {
 }
 
 /// Whether `ini` asks for reduced motion: `[KDE] AnimationDurationFactor`
-/// is 0 or below, which Breeze and Qt Quick take as 0 (KQ-7.3, KQ-9.5;
+/// is 0 or below, which Breeze and Qt Quick take as 0 (K511, K528;
 /// `-inf`, which no probe read, as -1).
 pub(crate) fn reduce_motion(ini: &configparser::ini::Ini) -> bool {
     ini.get("KDE", "AnimationDurationFactor")
@@ -236,9 +236,9 @@ pub(crate) fn read_kwinrc() -> Option<configparser::ini::Ini> {
 /// `breezerc` as KConfig reads it, cascaded as [`read_kwinrc`] cascades
 /// `kwinrc`; `None` when none of the files can be read. Breeze names the file
 /// (`kcfgfile name="breezerc"` in breeze.kcfg at breeze v6.8.4) and reads it
-/// from the user's config directory (KQ-5.1, measured); the files beneath it
-/// are KConfig's cascade of every file ([`kconfig_files_pure`]; KQ-7.5,
-/// KQ-9.7, measured: a key in a config dir's `breezerc` alone is read, the
+/// from the user's config directory (K489, measured); the files beneath it
+/// are KConfig's cascade of every file ([`kconfig_files_pure`]; K513,
+/// K530, measured: a key in a config dir's `breezerc` alone is read, the
 /// user's wins over it, and a `kdedefaults/breezerc` no config dir names is
 /// not read).
 pub(crate) fn read_breezerc() -> Option<configparser::ini::Ini> {
@@ -261,7 +261,7 @@ pub(crate) fn read_breezerc() -> Option<configparser::ini::Ini> {
 /// `:403-413` at 512d45ad). Plasma puts `kdedefaults` beside the user's file
 /// first in `$XDG_CONFIG_DIRS` (plasma-workspace
 /// `startkde/startplasma.cpp:419-426` at 8bd4f86a), and it is read only
-/// where `config_dirs` names it, as KConfig reads it (KQ-9.7, measured with
+/// where `config_dirs` names it, as KConfig reads it (K530, measured with
 /// `breezerc` and kdeglobals: a `kdedefaults` folder no path names is not
 /// read; the user's file wins over a config dir's, and a key the user's file
 /// lacks is taken from a config dir's). Every KConfig file of the user's
@@ -613,7 +613,7 @@ mod tests {
 
     /// Without `$XDG_CONFIG_DIRS`, or with only relative entries, the config
     /// dirs are `/etc/xdg`; `kdedefaults`, which no path names, is not read
-    /// (KQ-9.7).
+    /// (K530).
     #[test]
     fn kdeglobals_files_default_to_etc_xdg() {
         let expected = paths(&["/etc/xdg/kdeglobals", "/home/u/.config/kdeglobals"]);
@@ -691,7 +691,7 @@ mod tests {
         Ok(())
     }
 
-    /// Probe Q9 (KQ-9.7): the user's `breezerc` and kdeglobals win over a
+    /// Probe Q9 (K530): the user's `breezerc` and kdeglobals win over a
     /// config dir's, a key a config dir's file alone holds is read, and a
     /// `kdedefaults` folder the config dirs do not name is not read.
     #[test]

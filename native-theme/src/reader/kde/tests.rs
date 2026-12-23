@@ -373,7 +373,7 @@ fn every_fixture_gives_its_context_and_snapshot() -> TestResult {
     Ok(())
 }
 
-/// A factor of 0 or below means no motion (KQ-7.3, KQ-9.5; `-inf` as -1), for the reader's
+/// A factor of 0 or below means no motion (K511, K528; `-inf` as -1), for the reader's
 /// context and for `detect_reduced_motion`'s `kde::reduce_motion` alike.
 #[test]
 fn a_zero_or_negative_animation_factor_means_no_motion() {
@@ -398,7 +398,7 @@ fn a_zero_or_negative_animation_factor_means_no_motion() {
     assert_eq!(motion(""), MotionPreference::Full);
 }
 
-/// Probe Q7 (KQ-7.3): a factor below 0 Breeze takes as 0, no fade: the reader reads it as 0 and
+/// Probe Q7 (K511): a factor below 0 Breeze takes as 0, no fade: the reader reads it as 0 and
 /// reports it; a factor written empty or not a number is reported as before and states nothing,
 /// as Breeze takes it as no key.
 #[test]
@@ -433,7 +433,7 @@ fn a_negative_animation_factor_is_read_as_zero() {
     }
 }
 
-/// Probe Q3 (KQ-3.1 to KQ-3.3): KWin Wayland and X11 place a submenu differently, so the reader
+/// Probe Q3 (K481 to K483): KWin Wayland and X11 place a submenu differently, so the reader
 /// carries which of the two the session is; any other session type, or none, states nothing and
 /// is reported.
 #[test]
@@ -605,7 +605,7 @@ fn scalars_as_the_0_7_2_reader_parses_them() {
     assert_eq!(interval(BREEZE_LIGHT), Some(400));
     assert_eq!(interval("[KDE]\nDoubleClickInterval=slow\n"), Some(400));
 
-    // StartDragDist (probe Q8, KQ-8.1): read as written from 0 to 2147483647; no key states
+    // StartDragDist (probe Q8, K521): read as written from 0 to 2147483647; no key states
     // nothing, the preset's 10; any other value states nothing and is reported.
     for (content, want) in [
         ("[KDE]\nStartDragDist=2\n", Some(2.0)),
@@ -1102,7 +1102,7 @@ fn named_face_reports(font: &str, source: &str) -> Vec<String> {
         .collect()
 }
 
-/// The design ruling on the class (d) items, item 2 (KQ-2.6): a string that asks weight 700 of
+/// The design ruling on the class (d) items, item 2 (K480): a string that asks weight 700 of
 /// the face "Regular" or "Light" is drawn by Qt as that face emboldened; the font states the
 /// face's weight, and the reader reports what Qt adds. A weight the face has is not reported.
 #[test]
@@ -1118,7 +1118,7 @@ fn an_artificial_bold_is_reported() {
             [format!(
                 "[General] font: Qt draws Noto Sans \"{name}\", weight {weight}, emboldened \
                  artificially, as the string asks weight 700; the font states the face as it is \
-                 (KQ-2.6)"
+                 (K480)"
             )]
         );
     }
@@ -1138,7 +1138,7 @@ fn an_artificial_bold_is_reported() {
     );
 }
 
-/// The ruling's item 2 (KQ-2.6): a string whose italic field asks a slant of an upright named
+/// The ruling's item 2 (K480): a string whose italic field asks a slant of an upright named
 /// face is drawn by Qt as that face slanted; the font states the face's upright style, and the
 /// reader reports the slant.
 #[test]
@@ -1152,12 +1152,12 @@ fn an_artificial_slant_is_reported() {
         named_face_reports(font, FONT_FACE_SOURCE),
         [
             "[General] font: Qt draws Noto Sans \"Regular\", weight 400, slanted artificially, \
-             as the string asks italic; the font states the face as it is (KQ-2.6)"
+             as the string asks italic; the font states the face as it is (K480)"
         ]
     );
 }
 
-/// Probes Q7 and Q9 (KQ-7.10 to KQ-7.12, KQ-9.10 to KQ-9.12): weight 700, 800 or 900 over a face
+/// Probes Q7 and Q9 (K518 to K520, K533 to K535): weight 700, 800 or 900 over a face
 /// below 700, Light, Regular, Medium and SemiBold measured, is one artificial bold; 500 to 699
 /// over Regular, 600 over Light and Medium draw the face plain, 800 and 900 over Bold the Bold
 /// face plain, and the italic or oblique field over the Italic face adds no slant: nothing
@@ -1182,7 +1182,7 @@ fn an_unmeasured_artificial_bold_or_slant_is_marked() {
             [format!(
                 "[General] font: Qt draws Noto Sans \"{name}\", weight {weight}, emboldened \
                  artificially, as the string asks weight {asked}{mark}; the font states the face \
-                 as it is (KQ-2.6)"
+                 as it is (K480)"
             )],
             "{asked} {name}"
         );
@@ -1215,7 +1215,7 @@ fn an_unmeasured_artificial_bold_or_slant_is_marked() {
         ),
         [
             "[General] font: Qt draws Noto Sans \"Regular\", weight 400, slanted artificially, \
-             as the string asks oblique; the font states the face as it is (KQ-2.6)"
+             as the string asks oblique; the font states the face as it is (K480)"
         ]
     );
 }
@@ -2375,11 +2375,11 @@ fn breeze_settings(
     )
 }
 
-/// Probe Q5 (KQ-5.1, KQ-5.7): `breezerc`'s `[Style]` `AnimationsEnabled`, `AnimationsDuration`,
+/// Probe Q5 (K489, K495): `breezerc`'s `[Style]` `AnimationsEnabled`, `AnimationsDuration`,
 /// `ProgressBarAnimated` and `ProgressBarBusyStepDuration`, as written, each `None` where absent;
 /// `AnimationsDuration` not where kdeglobals states `[KDE] AnimationDurationFactor` as a number,
-/// below 0 too (KQ-5.11), and read where the factor is written empty or not a number, which Breeze
-/// takes as no key (KQ-7.3).
+/// below 0 too (K499), and read where the factor is written empty or not a number, which Breeze
+/// takes as no key (K511).
 #[test]
 fn breezerc_s_animations_and_busy_bar_are_read() {
     let all = "[Style]\nAnimationsEnabled=false\nAnimationsDuration=400\nAnimationSteps=5\n\
@@ -2465,10 +2465,10 @@ fn breezerc_s_values_not_read_as_written_are_reported() {
     }
 }
 
-/// Probe Q7 (KQ-7.6, KQ-7.7): Breeze's own odd durations, read as Breeze takes them.
+/// Probe Q7 (K514, K515): Breeze's own odd durations, read as Breeze takes them.
 /// `AnimationsDuration` 0 no fade, 1 the end at the first frame, both as written, and any
 /// negative value a 250 ms fade; `ProgressBarBusyStepDuration` 0 the stripes still, 1 and the
-/// other short periods as written (probe Q9, KQ-9.9: the preset folds them as Breeze's frames
+/// other short periods as written (probe Q9, K532: the preset folds them as Breeze's frames
 /// show them), any negative value 250 ms a period. A value read otherwise than written is
 /// reported.
 #[test]
@@ -2527,7 +2527,7 @@ fn breeze_steps_read(breezerc: &str, kdeglobals: &str) -> (Option<u16>, Vec<Stri
     )
 }
 
-/// Probes Q7 and Q9 (KQ-7.8, KQ-9.3): `breezerc`'s `[Style] AnimationSteps` is read as written
+/// Probes Q7 and Q9 (K516, K526): `breezerc`'s `[Style] AnimationSteps` is read as written
 /// from 0 to 65535, whatever the factor (5 steps at the factor 0.5 too), 0 not digitized; below 0
 /// it is read as 0, as Breeze shows it, and reported; past 65535 or not a number (`abc`, which
 /// Breeze takes as no key) it is reported and not read.

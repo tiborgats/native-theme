@@ -149,7 +149,7 @@ pub(crate) fn snapshot_from_kdeglobals(
 
 /// The context the system is in by the settings `ini` states: the scheme of
 /// [`overrides_from_kdeglobals`], and `MotionPreference::None` where
-/// `[KDE] AnimationDurationFactor` is 0 or below (KQ-7.3), the 0.7.2 reader's
+/// `[KDE] AnimationDurationFactor` is 0 or below (K511), the 0.7.2 reader's
 /// `accessibility.reduce_motion` (`kde::reduce_motion`). Every other field is
 /// the default, as the 0.7.2 reader leaves the rest of its `accessibility`
 /// block: a text scale of 1.0, no high contrast, no reduced transparency.
@@ -563,9 +563,9 @@ fn scheme(ini: &Ini) -> Scheme {
 
 /// `[KDE] AnimationDurationFactor` as the 0.7.2 reader parses it
 /// (`kde::reduce_motion`), a value below 0 as 0, as Breeze and Qt Quick take
-/// it (KQ-7.3, KQ-9.5: -1 and -0.5 end a fade at once, as 0 and 0.0 do;
+/// it (K511, K528: -1 and -0.5 end a fade at once, as 0 and 0.0 do;
 /// `-inf`, which no probe read, as -1); `None` for a value written empty or
-/// not a number, which Breeze takes as no key (KQ-7.3: 100 ms, the factor 1).
+/// not a number, which Breeze takes as no key (K511: 100 ms, the factor 1).
 fn animation_duration_factor(ini: &Ini) -> Option<f32> {
     ini.get("KDE", "AnimationDurationFactor")
         .and_then(|value| value.trim().parse::<f32>().ok())
@@ -627,7 +627,7 @@ fn double_click_interval(ini: &Ini) -> Result<Option<u32>, DiagnosticEntry> {
 
 /// The distance a press moves to start a drag that `ini` states, `[KDE]
 /// StartDragDist` in logical pixels, which Plasma's platform theme hands to
-/// Qt (probe Q8, KQ-8.1, measured: `QStyleHints.startDragDistance()` 2, 5
+/// Qt (probe Q8, K521, measured: `QStyleHints.startDragDistance()` 2, 5
 /// and 12 at the key's 2, 5 and 12, and 10 with no key; no other key tried
 /// changed it). No key states nothing (the preset's 10 applies). A whole
 /// number from 0 to 2147483647, spaces around it allowed, is read as written,
@@ -1302,7 +1302,7 @@ const SESSION_SOURCE: &str = "session type";
 /// The running session's type `session_type` (`$XDG_SESSION_TYPE`,
 /// [`crate::detect::session_type`]) laid into `overrides`: `x11` and
 /// `wayland` as `kde_x11_session`, where Qt and KWin Wayland place a
-/// submenu differently (KQ-3.1 to KQ-3.3). Another type, or none, states
+/// submenu differently (K481 to K483). Another type, or none, states
 /// nothing and is reported: the preset then places a submenu as KWin
 /// Wayland does.
 fn lay_session(overrides: &mut SystemOverrides, session_type: Option<&str>) {
@@ -1325,7 +1325,7 @@ fn lay_session(overrides: &mut SystemOverrides, session_type: Option<&str>) {
 }
 
 /// The group of `breezerc` that holds Breeze's settings (breeze.kcfg at
-/// breeze v6.8.4; KQ-5.1).
+/// breeze v6.8.4; K489).
 const BREEZE_STYLE: &str = "Style";
 
 /// The source of the diagnostics of a `breezerc` setting the reader cannot
@@ -1333,16 +1333,16 @@ const BREEZE_STYLE: &str = "Style";
 const BREEZERC_SOURCE: &str = "breezerc";
 
 /// Breeze's settings `breezerc` states in `[Style]`, laid into `overrides`
-/// (breeze.kcfg at breeze v6.8.4; KQ-5.1, KQ-5.7): `AnimationsEnabled` and
+/// (breeze.kcfg at breeze v6.8.4; K489, K495): `AnimationsEnabled` and
 /// `ProgressBarAnimated`, KConfig booleans as [`kconfig_bool`] reads them,
 /// `AnimationsDuration` and `ProgressBarBusyStepDuration` in milliseconds
 /// ([`animations_ms`], [`busy_step_ms`]), and `AnimationSteps`
 /// ([`animation_steps`]). `AnimationsDuration` is read only where
 /// `kdeglobals` states `[KDE] AnimationDurationFactor` as no number: with a
 /// factor Breeze's animations take 100 ms times it whatever
-/// `AnimationsDuration` states (KQ-5.11, measured with the factor 0.5 and 1),
+/// `AnimationsDuration` states (K499, measured with the factor 0.5 and 1),
 /// and a factor written empty or not a number Breeze takes as no key
-/// (KQ-7.3). `AnimationSteps` is read whatever the factor (KQ-7.8: 5 steps at
+/// (K511). `AnimationSteps` is read whatever the factor (K516: 5 steps at
 /// 0.5 too). A value the reader does not read as written is reported.
 pub(crate) fn breeze_style(breezerc: &Ini, kdeglobals: &Ini, overrides: &mut SystemOverrides) {
     let factor_stated = animation_duration_factor(kdeglobals).is_some_and(f32::is_finite);
@@ -1374,15 +1374,15 @@ pub(crate) fn breeze_style(breezerc: &Ini, kdeglobals: &Ini, overrides: &mut Sys
 }
 
 /// The time Breeze takes for an animation, or a busy bar's period, where
-/// `breezerc` states a negative one: 250 ms (KQ-7.6: `AnimationsDuration`
-/// -1, -50 and -1000 fade in 250 ms; KQ-7.7: `ProgressBarBusyStepDuration`
+/// `breezerc` states a negative one: 250 ms (K514: `AnimationsDuration`
+/// -1, -50 and -1000 fade in 250 ms; K515: `ProgressBarBusyStepDuration`
 /// -1, -100 and -1000 move the stripes 28 px in 250 ms). Where the 250 comes
 /// from was not read.
 const BREEZE_NEGATIVE_MS: u32 = 250;
 
 /// `AnimationsDuration` stated as the whole number `ms`, and why it is not
-/// read as written: from 1 up as written (KQ-5.9: 50 to 400; KQ-7.6: 1 ends
-/// at the first frame); 0 as 0, no fade (KQ-7.6); below 0 as
+/// read as written: from 1 up as written (K497: 50 to 400; K514: 1 ends
+/// at the first frame); 0 as 0, no fade (K514); below 0 as
 /// [`BREEZE_NEGATIVE_MS`].
 fn animations_ms(ms: i32) -> (Option<u32>, Option<&'static str>) {
     match u32::try_from(ms) {
@@ -1395,8 +1395,8 @@ fn animations_ms(ms: i32) -> (Option<u32>, Option<&'static str>) {
 }
 
 /// `ProgressBarBusyStepDuration` stated as the whole number `ms`, and why it
-/// is not read as written: from 0 up as written (KQ-5.2: 400 to 1600; KQ-7.7:
-/// 0 the stripes standing still; KQ-9.9: 2 to 30, the period Breeze moves
+/// is not read as written: from 0 up as written (K490: 400 to 1600; K515:
+/// 0 the stripes standing still; K532: 2 to 30, the period Breeze moves
 /// them in, which its 16 ms frames fold, as the preset shows them); below 0
 /// as [`BREEZE_NEGATIVE_MS`].
 fn busy_step_ms(ms: i32) -> (Option<u32>, Option<&'static str>) {
@@ -1413,10 +1413,10 @@ fn busy_step_ms(ms: i32) -> (Option<u32>, Option<&'static str>) {
 }
 
 /// `AnimationSteps` stated as the whole number `steps`, and why it is not
-/// read as written: from 0 to 65535 as written (KQ-7.8, KQ-9.1: 5, 10 and 20
-/// measured, the fade's progress shown in multiples of 1 / steps; KQ-9.3: 1
+/// read as written: from 0 to 65535 as written (K516, K524: 5, 10 and 20
+/// measured, the fade's progress shown in multiples of 1 / steps; K526: 1
 /// one jump, 0 not digitized, a linear fade); below 0 as 0, as Breeze shows
-/// it (KQ-9.3: -3 and -5 not digitized); past 65535, more than
+/// it (K526: -3 and -5 not digitized); past 65535, more than
 /// `Timing::Steps` holds, not read.
 fn animation_steps(steps: i32) -> (Option<u16>, Option<&'static str>) {
     match u16::try_from(steps) {
@@ -1593,7 +1593,7 @@ fn name_faces(
 const FONT_FACE_SOURCE: &str = "font face";
 
 /// The weights of the faces Qt's artificial bold was read over: Light,
-/// Regular, Medium and SemiBold (KQ-2.6, KQ-7.10, KQ-7.11, KQ-9.12; no face
+/// Regular, Medium and SemiBold (K480, K518, K519, K535; no face
 /// of 601 to 699 was installed, none below 300 run).
 #[cfg(any(test, feature = "system-fonts"))]
 const EMBOLDENED_FACES_READ: std::ops::RangeInclusive<u16> = 300..=600;
@@ -1612,8 +1612,8 @@ const UNMEASURED_FACE: &str = " (not measured: faces of weight 300 to 600 were r
 /// cannot state: where the string asks a weight of 700 or more of a face
 /// below 700, Qt emboldens the face artificially, one fixed step whatever
 /// the weight asked, and where it asks italic or oblique of an upright face,
-/// Qt slants it, oblique as italic (KQ-2.6, KQ-7.10 to KQ-7.12, KQ-9.10 to
-/// KQ-9.12, measured: 700, 800 and 900 the same pixels over Regular, 700 over
+/// Qt slants it, oblique as italic (K480, K518 to K520, K533 to
+/// K535, measured: 700, 800 and 900 the same pixels over Regular, 700 over
 /// Light, Medium and SemiBold, nothing at 500 to 699, the Bold face plain at
 /// 800 and 900; the italic and the oblique field the same slant over an
 /// upright face, and no second slant over an Italic one). An artificial bold
@@ -1665,7 +1665,7 @@ fn with_named_face(
     let added = (!added.is_empty()).then(|| {
         format!(
             "Qt draws {family} \"{name}\", weight {weight}, {}; the font states the face as it \
-             is (KQ-2.6)",
+             is (K480)",
             added.join(" and ")
         )
     });

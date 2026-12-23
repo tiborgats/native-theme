@@ -365,7 +365,7 @@ fn a_pixel_ui_font_keeps_its_unit_in_the_headings() {
     );
 }
 
-/// kde-more.md K334 (4), K255, KQ-2.1, KQ-2.2 (measured): a dialog's title, Kirigami's level-1
+/// kde-more.md K334 (4), K255, K475, K476 (measured): a dialog's title, Kirigami's level-1
 /// heading, and the headline, its level-2 heading, are laid at Kirigami's pixel sizes and as
 /// high as Kirigami's at bodies of 7, 8, 9, 10, 11, 12, 13.5 and 14 pt, each heading at the
 /// nearest half point of 1.35 and 1.2 times the body ([`heading_size`]): level 1's 10.8 pt laid
@@ -5263,7 +5263,7 @@ fn timings(overrides: SystemOverrides) -> [(Option<Timing>, u32); 4] {
     ]
 }
 
-/// Probes Q7 and Q9 (KQ-7.8, KQ-9.1 to KQ-9.4, measured on a check box's, a field's, a slider
+/// Probes Q7 and Q9 (K516, K524 to K527, measured on a check box's, a field's, a slider
 /// handle's and a push button's fades): Breeze's digitized animations take `breezerc`'s
 /// `AnimationSteps` (1, 5, 10, 20), their duration unchanged, at the factor 0.5 too, and are
 /// linear where it is 0, as the reader reads 0 and below; a tab bar's two stay linear (K49).
@@ -5291,7 +5291,7 @@ fn breeze_s_digitized_animations_take_breezerc_s_steps() {
     }
 }
 
-/// Probe Q3 (KQ-3.1 to KQ-3.3; K84, K85): a submenu opens where the session places it. Under
+/// Probe Q3 (K481 to K483; K84, K85): a submenu opens where the session places it. Under
 /// KWin Wayland, Plasma 6.8's only session and so the place without a reader, it overlaps its
 /// menu by 4 px, its top edge level with the item's; on X11 by 5 px, its first item level with
 /// the item, the panel 4 px higher.
@@ -5314,12 +5314,12 @@ fn a_submenu_opens_where_the_session_places_it() {
     }
 }
 
-/// Probe Q5 (KQ-5.9 to KQ-5.11, measured on a tab's hover fade): Breeze's animations last
+/// Probe Q5 (K497 to K499, measured on a tab's hover fade): Breeze's animations last
 /// `breezerc`'s `AnimationsDuration` where kdeglobals states no factor (the reader then gives it),
 /// and 100 ms times the factor where it does (the reader then does not); `AnimationsEnabled`
 /// false ends them at once. Kirigami's animations follow the factor alone, and the busy bar's
-/// period none of these (KQ-5.6, KQ-5.7). Overrides holding both a factor and a duration, as the
-/// reader never gives them, take the factor (KQ-5.11: 100 ms times 0.5, not 400 ms times it).
+/// period none of these (K494, K495). Overrides holding both a factor and a duration, as the
+/// reader never gives them, take the factor (K499: 100 ms times 0.5, not 400 ms times it).
 #[test]
 fn breeze_s_animations_follow_breezerc_and_the_factor() {
     let with = |enabled, duration, scale| SystemOverrides {
@@ -5352,7 +5352,7 @@ fn breeze_s_animations_follow_breezerc_and_the_factor() {
     }
 }
 
-/// Probe Q5 (KQ-5.2, KQ-5.4, measured): a busy bar's stripes take `breezerc`'s
+/// Probe Q5 (K490, K492, measured): a busy bar's stripes take `breezerc`'s
 /// `ProgressBarBusyStepDuration` for one period and stand still, a period of 0, where its
 /// `ProgressBarAnimated` is false; Breeze's animations keep their 100 ms.
 #[test]
@@ -5378,12 +5378,12 @@ fn the_busy_bar_s_period_follows_breezerc() {
     }
 }
 
-/// Probe Q9 (KQ-9.9, measured on Qt Widgets' busy bar, its paints every 15 to 17 ms): Breeze
+/// Probe Q9 (K532, measured on Qt Widgets' busy bar, its paints every 15 to 17 ms): Breeze
 /// takes every step duration as written and moves the stripes 28 × 16 / d px a frame, which is
 /// seen as the nearer pair's move, wrapped into (−14, 14] px. The seven readings: 2, 8 and 16 ms
 /// still, 5 ms rightwards at about 80 ms a pair (seen 80 to 85), 15 ms rightwards (fitted 240.0),
 /// 17 ms leftwards (fitted 272.2), 30 ms half a pair a frame, leftwards at 34 ms (fitted 34.3);
-/// from 32 ms up the period is d, rightwards; 0 and 1 still (KQ-7.7).
+/// from 32 ms up the period is d, rightwards; 0 and 1 still (K515).
 #[test]
 fn a_short_busy_step_is_seen_folded_by_breeze_s_frames() {
     for (step, period, reversed) in [
@@ -5468,7 +5468,7 @@ fn passes8(ground: u32, source: [u8; 4], coverages: &[u32]) -> Option<u32> {
 
 /// The coverage of a pixel a paint covers half of, in 255ths: 128, the
 /// brush's coverage probe H4 (a) read by a white mask on a list's straight
-/// sides (KH-4.1), which gives the measured pixels of K219's, K275's and
+/// sides (K461), which gives the measured pixels of K219's, K275's and
 /// C12.4's half-covered lines; a table's half pen on the bottom and right side
 /// fits 127 (K275, K306), and a list's line there is a pen over 252, read the
 /// same way ([`a_hovered_disabled_row_shows_k275_s_pixels`]).
@@ -8613,7 +8613,7 @@ fn a_disabled_part_is_drawn_in_the_measured_colours() -> TestResult {
             // The status line at the item's opacity 0.2, not at the colour's alpha 0.2: the dark
             // error's red, 23788 in 16 bits, is the source 18 at the opacity (alpha 13055 of
             // 65535) and 19 at the alpha (13107), over the Disabled Window's 31 18 + 25 = 43, as
-            // measured, where the alpha gave 44 (probe H4 (b), KH-4.2).
+            // measured, where the alpha gave 44 (probe H4 (b), K462).
             assert_eq!(rgb8(drawn), want, "{scheme:?} {kind:?}: {drawn:?}");
             exact.extend([
                 ("message line", line(theme.message.container(query)), edge),
@@ -9351,13 +9351,13 @@ fn one_rule_draws_both_kinds_of_disabled_rows() {
 /// and the pen over 3 on the pixel inside the bottom and right side, whose fill
 /// is whole; a table's half pen: the half-covered layer at 128 on the top and
 /// left side and at 127 on the bottom and right side. The list's coverages,
-/// 128 and 255, 128 and 252, 255 and 3, are readings: probe H4 (a), KH-4.1,
+/// 128 and 255, 128 and 252, 255 and 3, are readings: probe H4 (a), K461,
 /// recorded the brush's and the pen's coverage by a white mask and replays the
 /// list's line to the pixel; they give the kept grabs
 /// (`kde-measure/k266-k267/img/k275_list_hover_*`, `a2_m29_list_hover_*`),
 /// which a few other pairs would give too (the strict review of core round
 /// 27). The table's half pen is fitted to its grabs. K306's list readings
-/// #e5e7e9 and #1d2124 are corner pixels (KH-4.1), which the connectors draw;
+/// #e5e7e9 and #1d2124 are corner pixels (K461), which the connectors draw;
 /// its straight sides read #e4e6e8 and #1e2124.
 #[test]
 fn a_hovered_disabled_row_shows_k275_s_pixels() -> TestResult {
@@ -13055,13 +13055,13 @@ fn passes_pixel(
 /// `opacity`, as Qt's raster lays it ([`raster_source8`], [`passes8`]): at
 /// 0.5 an opaque paint over the whole pixel is `bytemul(s, 127) + bytemul(d,
 /// 128)` per channel, as probe H4 (c) measured on 1,681 of 1,681 grey pairs
-/// (KH-4.3).
+/// (K463).
 fn at_opacity8(ground: u32, paint: Color, opacity: f32, coverage: u32) -> Option<u32> {
     passes8(ground, raster_source8(rgba(paint), opacity)?, &[coverage])
 }
 
 /// A pixel of `window` after `passes` as Qt's raster lays them, each pass
-/// landing in 8 bits one after the other (probe H4 (c), KH-4.3): each pass's
+/// landing in 8 bits one after the other (probe H4 (c), K463): each pass's
 /// fill over `fill_coverage` of 255 of the pixel at its alpha, then its line
 /// over the whole pixel; at opacity 1 each as stated ([`lay8`]), at another
 /// opacity each colour as Qt holds it at the pass's opacity
@@ -13078,7 +13078,7 @@ fn passes_pixel8(
 
 /// [`passes_pixel8`] on a pixel each pass's fill covers `fill` of 255 of and
 /// its line `line` (`[fill, line]`): a radio button's ring on G2's column
-/// (probe Q7, KQ-7.1: 115 and 243 at scale 1).
+/// (probe Q7, K509: 115 and 243 at scale 1).
 fn passes_pixel8_at(
     part: PartAt<'_>,
     passes: &[IndicatorPass],
@@ -13169,10 +13169,10 @@ fn an_indicator_s_line_while_checked_under_the_pointer_is_breeze_s() -> TestResu
 /// tint on its inner half, their mean on a 1 px line at scale 1, within 1 step at every tenth of
 /// `c`. At `c` 0.5 the passes laid as Qt's raster lays them ([`passes_pixel8`]: each pass landing
 /// in 8 bits, a fill over half the pixel at 128 of 255, the fill and the line at opacity 0.5 by
-/// [`at_opacity8`]; probe H4 (c), KH-4.3, whose recorded frame replays to the dark 1 px line's
+/// [`at_opacity8`]; probe H4 (c), K463, whose recorded frame replays to the dark 1 px line's
 /// #4c5257) give every measured pixel exactly, light and dark; in real arithmetic the mean of the
 /// halves gave the dark line's red 75, and [`lay8`] for the line at 0.5 gave 75 too. The radio
-/// button has the check box's lines and passes (probe Q7, KQ-7.1, KQ-7.2: the same four layers);
+/// button has the check box's lines and passes (probe Q7, K509, K510: the same four layers);
 /// its ring covers G2's column otherwise, the fill 115 and the pen 243 of 255 at scale 1, and at
 /// scale 2 0 and 243 at x0, 243 and 255 at x0 + 1 (white masks), and the passes at those
 /// coverages give G2's radio readings exactly: #c3c9cb / #4a5155 at scale 1, #c7c9ca / #4b4d50
@@ -13185,7 +13185,7 @@ fn an_indicator_s_whole_line_pixels_while_the_check_fades_are_breeze_s() -> Test
         [0xc6c8c9, 0xbcc6cb, 0xc1c7ca],
         [0x4c4e51, 0x4b555c, 0x4c5257],
     ];
-    // the radio at `c` 0.5, KQ-7.1: [fill, pen] coverages and the light and dark pixels
+    // the radio at `c` 0.5, K509: [fill, pen] coverages and the light and dark pixels
     let radio_measured: [([u32; 2], [u32; 2]); 3] = [
         ([115, 243], [0xc3c9cb, 0x4a5155]),
         ([0, 243], [0xc7c9ca, 0x4b4d50]),
