@@ -1062,8 +1062,9 @@ pub(super) fn thin_share(colour: Hsla, width: f32, scale: f32) -> Hsla {
 /// out (gpui 0.3.0 `taffy.rs`, "Pre-layout metric snapping"), so that place
 /// is not known to it: the line is drawn at every scale, on floor(s × c)
 /// from gpui's whole device pixel, the section's first device column,
-/// which in the 8 of K454's readings where KDE draws the line lies one
-/// column left of KDE's (limits, 'gpui's tables right to left below 1, a
+/// which in the 8 of K454's readings where KDE draws the line lies one or
+/// two device columns left of KDE's: one in 6, two at 0.5 at 13 and 0.9
+/// at 10 (limits, 'gpui's tables right to left below 1, a
 /// section's separator').
 pub(super) fn rtl_section_line(whole: Bounds<Pixels>, scale: f32) -> Bounds<Pixels> {
     let s = device_scale(scale);

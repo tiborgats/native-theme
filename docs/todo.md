@@ -6077,8 +6077,8 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       on floor(s × c) only where the fraction of s × c is below one half, c the section's rect's logical
       left edge in the window (K454: absent in 4 of 12 readings, 0.5 and 0.75 with the header at x 10,
       0.8 and 0.9 at 13); gpui rounds every stated length to device pixels before layout, so the logical
-      place is lost and the line is drawn at every scale, one device column left of KDE's where KDE draws
-      it; the empty area's line on KDE's column in 9 of the 12, one left in 3 (the columns gpui lays,
+      place is lost and the line is drawn at every scale, one or two device columns left of KDE's where
+      KDE draws it (one in 6 of those 8 readings, two at 0.5 at 13 and 0.9 at 10); the empty area's line on KDE's column in 9 of the 12, one left in 3 (the columns gpui lays,
       recorded in the test). Crate: gpui; size -; checked: gpui 0.3.0
       `taffy.rs`; the tests `the_header_separators_lie_as_breezes_in_both_directions`,
       `right_to_left_the_header_lines_are_k454s`; release in the sorting: -. `[toolkit]`: class U with no

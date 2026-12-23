@@ -524,8 +524,8 @@ impl TableSource for GTen {
 /// left below 1, a section's separator'), on the device columns gpui lays
 /// its boxes at, recorded here as gpui draws them: the empty area's on
 /// KDE's column in 9 of 12, one left of it at 0.5 and 0.8 at 13 and 0.75
-/// at 10; the sections' one column left of KDE's in the 8 readings where
-/// KDE draws it.
+/// at 10; the sections' one or two device columns left of KDE's in the 8
+/// readings where KDE draws it: one in 6, two at 0.5 at 13 and 0.9 at 10.
 #[gpui::test]
 fn right_to_left_the_header_lines_are_k454s(base: &mut TestAppContext) {
     // (scale, header at x, KDE's columns as read, gpui's columns).
