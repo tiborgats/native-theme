@@ -141,16 +141,17 @@
 //!   rationale, L2: such a view's rows are "drawn … from the Inactive
 //!   group"). Against the rationale's measurements the rule gives the
 //!   outline's edge pixel exactly (#cce5f7 / #1a3a4b, under E5's
-//!   half-covered pixel) and the row's fill within one 8-bit step: over the
-//!   view through `kcu_overlay` the stored fill gives #edf6fc against the
-//!   measured #ecf5fb in light, and #16232b, exact, in dark. The step is
-//!   Qt's raster's, not the colour's: Qt's 8-bit premultiplied raster lays the
-//!   Inactive Highlight as it holds it (16 bits) at 0.3 over Base #ffffff to
-//!   #ecf5fb, where the stored fill, its alpha 77 / 255, laid as a
-//!   translucent paint is laid, gives #edf6fc from the 16-bit colour too
-//!   (236.51, 245.55, 251.90; computed); a translucent fill, laid over the row's own
-//!   background (Base, or an alternate row's), cannot hold that raster's
-//!   rounding (`docs/evidence/breeze-offscreen/2026-12-01/`).
+//!   half-covered pixel) and the row's fill exactly (#ecf5fb / #16232b over
+//!   Base). The fill is the paint Qt's raster lays: Qt turns the Inactive
+//!   Highlight as it holds it (16 bits) at 0.3 into an 8-bit premultiplied
+//!   source, (58, 67, 73) / (8, 20, 26) at 77, and lays it as
+//!   `s + bytemul(ground, 255 - 77)`; the preset states that source as a
+//!   straight colour held unrounded (`raster_fill`), which a source-over
+//!   composite in floating point over any opaque ground, rounded once, lays
+//!   as Qt's pixel, Base or an alternate row's alike
+//!   (`docs/evidence/breeze-offscreen/2026-12-01/`). Held in 8 bits it is not:
+//!   the colour at alpha 77 / 255 gave #edf6fc. A focused view's hovered row,
+//!   a side bar's and a disabled row's hover box are stated the same way.
 //! - `L3`, a selected row under the pointer: `Highlight.lighter(110)`
 //!   (breezestyle.cpp:4876 at breeze f0b1d75), through the clean-room
 //!   `qt_lighter`, on Breeze's colours and on the system's; in a view without
@@ -246,7 +247,7 @@ use crate::paint::Paint;
 use crate::palette::Palette;
 use crate::platform::KdeRoleKind;
 use crate::platform::kcu_mix::{kcu_mix_of_mix, kcu_mix_qreal};
-use crate::platform::kcu_overlay::{alpha_in_steps, kcu_overlay};
+use crate::platform::kcu_overlay::{alpha_in_steps, kcu_overlay, raster_source};
 use crate::platform::kde_accent::{
     AccentGroup, AccentKey, AccentKeys, AccentSet, AccentSetInput, AccentSets, KdeAccentInput,
     kde_accent, kde_accent_wm, kde_accent_written, kde_has_accent,
@@ -362,6 +363,12 @@ struct SchemeColors {
     list_header_separator: Color,
     list_row_hover: Color,
     list_row_hover_frame: Color,
+    /// A hovered row's fill in a view without the focus: the Inactive
+    /// Highlight at 0.3 as Qt's raster lays it ([`raster_fill`]).
+    list_row_unfocused_hover: Color,
+    /// A disabled row's hover box: the Disabled Highlight at 0.3 as Qt's
+    /// raster lays it.
+    list_row_disabled_hover: Color,
     view_disabled_foreground: Color,
     list_grid: Color,
     /// The light line of a raised frame, as `list_grid` its middle.
@@ -856,13 +863,26 @@ const LIGHT: SchemeColors = SchemeColors {
     list_header_separator: srgb8(0x2326_2933),
     // `list.hover_background`: platform-facts.md (§2.15): [Colors:Selection] BackgroundNormal
     // 61,174,233 (BreezeLight.colors:87, breeze v6.7.5) at alpha Blend_Value 0.3, a focused
-    // view's hovered row (breezestyle.cpp:4871-4875 at breeze f0b1d75; measured)
-    list_row_hover: srgb8(0x3dae_e94d),
+    // view's hovered row (breezestyle.cpp:4871-4875 at breeze f0b1d75; measured), as Qt's raster
+    // lays it: the premultiplied source (18, 52, 70) at 77 ([`raster_fill`]), over Base #ffffff
+    // the measured #c4e6f8 (kde.md U21)
+    list_row_hover: premultiplied8(0x1234_464d),
     // `list.hover_border_color`: platform-facts.md (§2.15): hover_border_color,
     // [Colors:Selection] BackgroundNormal 61,174,233 (BreezeLight.colors:87) at alpha 0.8, the
     // 1 px outline of a hovered, unselected row (breezestyle.cpp:4880-4884 at breeze f0b1d75;
-    // measured)
-    list_row_hover_frame: srgb8(0x3dae_e9cc),
+    // measured), as Qt's raster lays it: the premultiplied source (49, 139, 186) at 204
+    // ([`raster_fill`]), over the row's fill on a colour combo box's panel the measured #57b8ea
+    // (kde-more.md K213)
+    list_row_hover_frame: premultiplied8(0x318b_bacc),
+    // `list.highlight` HOVER in a view without the focus: issue #4's L2, E5: the Inactive
+    // Highlight (16 bits) at 0.3 as Qt's raster lays it, the premultiplied source (58, 67, 73) at
+    // 77 ([`raster_fill`]), over Base #ffffff the measured #ecf5fb
+    // (docs/evidence/breeze-offscreen/2026-12-01/)
+    list_row_unfocused_hover: premultiplied8(0x3a43_494d),
+    // `list.highlight` on a disabled row, hovered: kde-more.md K219, K275: the Disabled
+    // Highlight at 0.3 as Qt's raster lays it, the premultiplied source (68, 69, 69) at 77
+    // ([`raster_fill`]), over Base #ffffff the measured #f6f7f7
+    list_row_disabled_hover: premultiplied8(0x4445_454d),
     // `list.disabled_text_color`: platform-facts.md (§2.1.6): Disabled [Colors:View]
     // ForegroundNormal, KColorScheme 6.31.0
     // `input.disabled_text_color`: kde.md U13: Disabled Text (qlineedit.cpp:1985 at qtbase
@@ -1111,11 +1131,13 @@ const LIGHT: SchemeColors = SchemeColors {
     // `sidebar.hover_background`: kde.md U21: KDE's sidebars are item views, so a hovered row is
     // Highlight at 0.3 (kfileplacesview.cpp:161 at kio v6.31.0; DefaultListItemBackground.qml at
     // qqc2-desktop-style v6.31.0; breezestyle.cpp:4873-4874 at breeze v6.8.2; measured 2026-11-13,
-    // 2026-11-20)
-    sidebar_hover: srgb8(0x3dae_e94d),
+    // 2026-11-20), as Qt's raster lays it: the premultiplied source (18, 52, 70) at 77
+    // ([`raster_fill`])
+    sidebar_hover: premultiplied8(0x1234_464d),
     // `sidebar.item` HOVER outline: kde.md U21: Highlight at 0.8 (breezestyle.cpp:4883 at breeze
-    // v6.8.2)
-    sidebar_hover_frame: srgb8(0x3dae_e9cc),
+    // v6.8.2), as Qt's raster lays it: the premultiplied source (49, 139, 186) at 204
+    // ([`raster_fill`])
+    sidebar_hover_frame: premultiplied8(0x318b_bacc),
     // `popover.border.color`: platform-facts.md §2.16 border.color: qqc2-desktop-style's Popup
     // strokes linearInterpolation(backgroundColor, textColor, frameContrast 0.2) of the Window set
     // (Popup.qml:50, colorutils.cpp:61-80), #c2c5c9
@@ -1541,13 +1563,26 @@ const DARK: SchemeColors = SchemeColors {
     list_header_separator: srgb8(0xfcfc_fc33),
     // `list.hover_background`: platform-facts.md (§2.15): [Colors:Selection] BackgroundNormal
     // 61,174,233 (BreezeDark.colors:88, breeze v6.7.5) at alpha Blend_Value 0.3, a focused
-    // view's hovered row (breezestyle.cpp:4871-4875 at breeze f0b1d75; measured)
-    list_row_hover: srgb8(0x3dae_e94d),
+    // view's hovered row (breezestyle.cpp:4871-4875 at breeze f0b1d75; measured), as Qt's raster
+    // lays it: the premultiplied source (18, 52, 70) at 77 ([`raster_fill`]), over Base #141618
+    // the measured #204357 (kde.md U21)
+    list_row_hover: premultiplied8(0x1234_464d),
     // `list.hover_border_color`: platform-facts.md (§2.15): hover_border_color,
     // [Colors:Selection] BackgroundNormal 61,174,233 (BreezeDark.colors:88) at alpha 0.8, the 1
     // px outline of a hovered, unselected row (breezestyle.cpp:4880-4884 at breeze f0b1d75;
-    // measured)
-    list_row_hover_frame: srgb8(0x3dae_e9cc),
+    // measured), as Qt's raster lays it: the premultiplied source (49, 139, 186) at 204
+    // ([`raster_fill`]), over the row's fill on a colour combo box's panel the measured #399acd
+    // (kde-more.md K213)
+    list_row_hover_frame: premultiplied8(0x318b_bacc),
+    // `list.highlight` HOVER in a view without the focus: issue #4's L2, E5: the Inactive
+    // Highlight (16 bits) at 0.3 as Qt's raster lays it, the premultiplied source (8, 20, 26) at
+    // 77 ([`raster_fill`]), over Base #141618 the measured #16232b
+    // (docs/evidence/breeze-offscreen/2026-12-01/)
+    list_row_unfocused_hover: premultiplied8(0x0814_1a4d),
+    // `list.highlight` on a disabled row, hovered: kde-more.md K219, K275: the Disabled
+    // Highlight at 0.3 as Qt's raster lays it, the premultiplied source (9, 10, 11) at 77
+    // ([`raster_fill`]), over Base #141618 the measured #17191c
+    list_row_disabled_hover: premultiplied8(0x090a_0b4d),
     // `list.disabled_text_color`: platform-facts.md (§2.1.6): Disabled [Colors:View]
     // ForegroundNormal, KColorScheme 6.31.0
     // `input.disabled_text_color`: kde.md U13: Disabled Text (qlineedit.cpp:1985 at qtbase
@@ -1772,9 +1807,10 @@ const DARK: SchemeColors = SchemeColors {
     // `toolbar.separator` DISABLED: kde-more.md K239 (measured), as in the light scheme
     toolbar_separator_disabled: srgb8(0x3538_3bff),
     // `sidebar.hover_background`, `sidebar.item` HOVER outline: kde.md U21, as in the light
-    // scheme: Highlight at 0.3 and at 0.8
-    sidebar_hover: srgb8(0x3dae_e94d),
-    sidebar_hover_frame: srgb8(0x3dae_e9cc),
+    // scheme: Highlight at 0.3, as Qt's raster lays it (the premultiplied source (18, 52, 70) at
+    // 77, [`raster_fill`]), and at 0.8 so laid (the source (49, 139, 186) at 204)
+    sidebar_hover: premultiplied8(0x1234_464d),
+    sidebar_hover_frame: premultiplied8(0x318b_bacc),
     // `popover.border.color`: platform-facts.md §2.16 border.color: qqc2-desktop-style's Popup
     // strokes linearInterpolation(backgroundColor, textColor, frameContrast 0.2) of the Window set
     // (Popup.qml:50, colorutils.cpp:61-80), #474c51
@@ -4182,6 +4218,21 @@ const fn srgb8(rgba: u32) -> Color {
     )
 }
 
+/// The colour whose 8-bit premultiplied pixel is `rgba`, `0xRRGGBBAA`, its
+/// alpha not 0: each colour channel over the alpha, the alpha over 255,
+/// unrounded, as [`raster_fill`] states Qt's raster source.
+const fn premultiplied8(rgba: u32) -> Color {
+    const SCALE: f32 = u8::MAX as f32;
+    let [r, g, b, a] = rgba.to_be_bytes();
+    let alpha = a as f32;
+    Color::new(
+        r as f32 / alpha,
+        g as f32 / alpha,
+        b as f32 / alpha,
+        alpha / SCALE,
+    )
+}
+
 /// The system's colours `os` laid over `c` field by field, as 0.7.2's KDE
 /// reader lays its result over the preset (`src/kde/colors.rs`,
 /// `populate_colors`; spec §8, "The KDE part"): a colour the system states
@@ -4829,6 +4880,10 @@ fn lay_inactive_effects_over(
     // holds them (16 bits); the pressed Button `darker(110)` of the Button so held, in 8 bits.
     // Where the selection does not change colour, the same path, not measured.
     c.list_selected_unfocused_hover = unfocused_selected_hover_q(highlight);
+    replace(
+        &mut c.list_row_unfocused_hover,
+        raster_fill(highlight, BLEND_VALUE),
+    );
     let button = kde_effects(
         rgba(raw.button_background),
         rgba(raw.button_background),
@@ -5037,6 +5092,10 @@ fn derive_enabled(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
         &mut c.list_selected_unfocused_hover,
         inactive_highlight.map(unfocused_selected_hover_q),
     );
+    replace(
+        &mut c.list_row_unfocused_hover,
+        inactive_highlight.and_then(|hl| raster_fill(hl, BLEND_VALUE)),
+    );
     // the fills read the Button too: they run where it or an input of the Highlight is laid
     let checked = if change {
         rule.given([s.button_bg, s.window_bg, s.highlight])
@@ -5109,12 +5168,12 @@ fn derive_enabled(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
     replace(
         &mut c.list_row_hover,
         rule.given([s.highlight])
-            .map(|[hl]| translucent(hl, BLEND_VALUE)),
+            .and_then(|[hl]| raster_fill(rgba(hl), BLEND_VALUE)),
     );
     replace(
         &mut c.list_row_hover_frame,
         rule.given([s.highlight])
-            .map(|[hl]| translucent(hl, LIST_HOVER_OUTLINE_ALPHA)),
+            .and_then(|[hl]| raster_fill(rgba(hl), LIST_HOVER_OUTLINE_ALPHA)),
     );
     replace(
         &mut c.list_header_hover,
@@ -5306,16 +5365,17 @@ fn derive_s_3_2(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
         rule.given([s.view_bg, s.view_fg])
             .map(|[bg, fg]| mix(fg, bg, ARROW_SHADE)),
     );
-    // kde.md U21, R7: a sidebar's hovered row, Highlight at 0.3 outlined at 0.8.
+    // kde.md U21, R7: a sidebar's hovered row, Highlight at 0.3 as Qt's raster lays it, outlined
+    // at 0.8.
     replace(
         &mut c.sidebar_hover,
         rule.given([s.highlight])
-            .map(|[hl]| translucent(hl, BLEND_VALUE)),
+            .and_then(|[hl]| raster_fill(rgba(hl), BLEND_VALUE)),
     );
     replace(
         &mut c.sidebar_hover_frame,
         rule.given([s.highlight])
-            .map(|[hl]| translucent(hl, LIST_HOVER_OUTLINE_ALPHA)),
+            .and_then(|[hl]| raster_fill(rgba(hl), LIST_HOVER_OUTLINE_ALPHA)),
     );
     // kde-more.md K14: Qt.darker(the View background at 0.6, 1.1).
     replace(
@@ -5426,6 +5486,13 @@ fn derive_disabled_group(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
         &mut c.disabled_highlight,
         rule.given([s.window_bg])
             .map(|[window]| eight_bit(highlight_q(window))),
+    );
+    // kde-more.md K219, K275: a disabled row's hover box, the Disabled Highlight at Blend_Value as
+    // Qt's raster lays it.
+    replace(
+        &mut c.list_row_disabled_hover,
+        rule.given([s.window_bg])
+            .and_then(|[window]| raster_fill(highlight_q(window), BLEND_VALUE)),
     );
     // kde.md R5: `checked_background` on the Disabled Button under the Disabled Highlight;
     // kde-more.md K37 (measured #eceded / #24272b): both in Qt's 16 bits, painted through its 8-bit
@@ -5762,6 +5829,15 @@ fn mix(a: Color, b: Color, bias: f64) -> Color {
 /// `c` at `alpha`, held in 8 bits.
 fn translucent(c: Color, alpha: f32) -> Color {
     eight_bit(rgba(c.with_alpha(alpha)))
+}
+
+/// The colour `c` (as Qt holds it, 16 bits) at `alpha` as Qt's raster lays
+/// it source-over: its 8-bit premultiplied source as a straight colour,
+/// unrounded ([`raster_source`]), which a source-over composite over any
+/// opaque ground, rounded once, lays as Qt's pixel; `None` only where
+/// [`raster_source`]'s arithmetic overflows, which no colour does.
+fn raster_fill([r, g, b, _]: [f32; 4], alpha: f32) -> Option<Color> {
+    raster_source([r, g, b, alpha]).map(|[r, g, b, a]| Color::new(r, g, b, a))
 }
 
 /// `QColor::lighter(factor)` of `c` held in 8 bits ([`qt_lighter`]).
@@ -7929,9 +8005,8 @@ fn row_highlight<M: Default>(
     // `L2`: a view without the focus draws its rows from the Inactive group
     // (docs/issues/0004_kde-leftovers-rationale.md, L2), so its hovered row takes the inactive
     // selection colour at the alphas of a focused view's (E5): derived, the outline's measured
-    // pixel exact and the fill's within one 8-bit step, Qt's 8-bit premultiplied raster's rounding,
-    // which a translucent fill cannot hold (the module doc, L2;
-    // docs/evidence/breeze-offscreen/2026-12-01/).
+    // pixel exact, the fill as Qt's raster lays it, so its measured pixel exact too (the module
+    // doc, L2; docs/evidence/breeze-offscreen/2026-12-01/).
     let inactive_highlight = c.selection_unfocused_background;
     let disabled_highlight = c.disabled_highlight;
     let unfocused_selected = WidgetState::SELECTED.union(WidgetState::UNFOCUSED_VIEW);
@@ -7958,10 +8033,7 @@ fn row_highlight<M: Default>(
         )
         .rules(
             pointer(WidgetState::UNFOCUSED_VIEW),
-            [
-                fill(translucent(inactive_highlight, BLEND_VALUE)),
-                corners.clone(),
-            ],
+            [fill(c.list_row_unfocused_hover), corners.clone()],
         )
         // `list.hover_border_color` in a view without the focus: issue #4's L2, E5: the inactive
         // selection at the focused view's outline alpha (breezestyle.cpp
@@ -7980,7 +8052,7 @@ fn row_highlight<M: Default>(
         .rules(
             pointer(WidgetState::DISABLED).map(|s| s.except(WidgetState::SELECTED)),
             [
-                fill(translucent(disabled_highlight, BLEND_VALUE)),
+                fill(c.list_row_disabled_hover),
                 outline(
                     layout,
                     translucent(disabled_highlight, LIST_HOVER_OUTLINE_ALPHA),
@@ -11007,9 +11079,10 @@ fn combo_box(
             // plain list's hovered row has its line at 0.8; the delegate draws it on
             // `State_Selected`, so the current row the keyboard moves looks the same; a press
             // changes nothing (breezestyle.cpp `ComboBoxItemDelegate::paint`,
-            // `drawPanelItemViewItemPrimitive` at breeze v6.8.4)
+            // `drawPanelItemViewItemPrimitive` at breeze v6.8.4); the fill as Qt's raster lays it,
+            // the list's hovered row's
             [
-                fill(translucent(c.selection_background, BLEND_VALUE)),
+                fill(c.list_row_hover),
                 outline(layout, c.selection_background),
                 PartProp::Corners(Corners::uniform(COMBO_ROW_RADIUS)),
             ],

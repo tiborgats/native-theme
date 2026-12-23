@@ -3439,12 +3439,12 @@ fn a_colour_combo_box_s_list_states_kcolorcombo_s_four_facts() -> TestResult {
 /// `out_kp_*`, light and dark, scales 1 and 2): a colour combo box's row is the list's in a view
 /// with the focus: nothing at rest; under the pointer, pressed or not, Highlight at 0.3 in a line
 /// at 0.8; the current row #3daee9, under the pointer #44bfff, a press adding nothing; corners 5;
-/// over the list's panel each within one step of the measured pixel, which is Qt's raster of the
-/// two paints where the test composites them in floats ([`near_pixel`]). Not exact either way:
-/// laid through `kcu_overlay` (8-bit premultiplied) the light hover's fill gives #bce0f1 against
-/// the measured #bcdff1 (round 24), where the review of round 23 computed Qt's raster as the
-/// measured #bcdff1 and the float composite as #bddff1; which raster step Qt takes there is not
-/// settled.
+/// both paints as Qt's raster lays them ([`raster_fill`]: the 8-bit premultiplied sources (18, 52,
+/// 70) at 77 and (49, 139, 186) at 204, held unrounded), so over the list's panel the fill, and the
+/// line over that pixel, composited here in floats and rounded once, are the measured pixels
+/// exactly. Held in 8 bits (#3daee94d, #3daee9cc) they were one step off (#bddff1 against
+/// #bcdff1); `kcu_overlay` of the 8-bit colour at its 8-bit alpha gave #bce0f1, Qt's raster of a
+/// paint whose alpha is 77 / 255, not 0.3.
 #[test]
 fn a_colour_combo_box_s_row_is_highlighted_as_the_list_s() -> TestResult {
     let (hover, pressed, selected) = (
@@ -3466,13 +3466,25 @@ fn a_colour_combo_box_s_row_is_highlighted_as_the_list_s() -> TestResult {
             let row = look(state);
             let fill = solid(&row.fill).ok_or("no fill")?;
             let line = outline_color(&row.stroke).ok_or("no line")?;
-            assert_eq!(fill.to_srgb8(), srgb8(0x3dae_e94d).to_srgb8(), "{state:?}");
-            assert_eq!(line.to_srgb8(), srgb8(0x3dae_e9cc).to_srgb8(), "{state:?}");
+            assert_eq!(fill.to_premultiplied_srgb8(), [18, 52, 70, 77], "{state:?}");
+            assert_eq!(
+                line.to_premultiplied_srgb8(),
+                [49, 139, 186, 204],
+                "{state:?}"
+            );
             assert_eq!(row.corners, Corners::uniform(5.0), "{state:?}");
             let filled = fill.composite_over(hex(panel));
-            assert!(near_pixel(filled, hovered_fill), "{scheme:?} {filled:?}");
-            let lined = line.composite_over(filled);
-            assert!(near_pixel(lined, hovered_line), "{scheme:?} {lined:?}");
+            assert_eq!(
+                filled.to_srgb8(),
+                hex(hovered_fill).to_srgb8(),
+                "{scheme:?} {filled:?}"
+            );
+            let lined = line.composite_over(hex(hovered_fill));
+            assert_eq!(
+                lined.to_srgb8(),
+                hex(hovered_line).to_srgb8(),
+                "{scheme:?} {lined:?}"
+            );
         }
         for (state, color) in [
             (selected, 0x3daee9),
@@ -3649,13 +3661,27 @@ fn outline_color(stroke: &Stroke) -> Option<Color> {
 }
 
 /// Whether each channel of `got` is within one 8-bit step of the measured
-/// pixel `measured`, `0xRRGGBB`. The step is for a pixel the probe read
-/// where Qt laid a translucent paint over another through its 8-bit
-/// premultiplied raster, against `got`, the theme's paints composited here
-/// in floats and rounded once (`Color::composite_over`, [`edge`]): the two
-/// round apart by up to a step, and the theme carries the paint, not the
-/// raster's pixel. A caller that compares a colour the theme states itself
-/// names its own reason; exact values are asserted with `assert_eq`.
+/// pixel `measured`, `0xRRGGBB`. A whole-pixel paint the theme states as
+/// Qt's raster lays it ([`raster_fill`]) is asserted exactly; the step is
+/// left where the probe's pixel is not one such paint over an opaque ground
+/// (round 25 ran every caller at no tolerance: 40 pixels of 9 tests
+/// differ, each by one step), so the float composite here (`edge`,
+/// `Color::composite_over`, rounded once) and Qt's 8-bit raster round
+/// apart:
+/// - an antialiased pen's partly covered pixel (a line centred on an edge,
+///   a half pen, a ring's edge): Qt scales the pen's source by the coverage
+///   in its own 8-bit arithmetic, which [`edge`]'s share does not model
+///   (the scroll bar handle's line, float (183.8, 185.6, 186.6) against
+///   #b8baba);
+/// - a translucent paint the preset holds in 8 bits and Qt lays at a
+///   16-bit alpha, or one over a ground that is itself a rounded composite
+///   (a disabled view's scroll bar track line over Base: float (228.4,
+///   228.6, 228.8) against #e4e4e4);
+/// - a pixel the probe read twice apart (K275's #1c2022 and #1d2022 for one
+///   line), which no one value meets exactly.
+///
+/// A caller that compares an opaque colour the theme states itself names its
+/// own reason.
 fn near_pixel(got: Color, measured: u32) -> bool {
     let [_, r, g, b] = measured.to_be_bytes();
     let [got_r, got_g, got_b, _] = got.to_srgb8();
@@ -3673,27 +3699,25 @@ const UNFOCUSED_HOVER: WidgetState = WidgetState::HOVER.union(WidgetState::UNFOC
 /// `docs/issues/0004_kde-leftovers-rationale.md` (L2) measures the row #ecf5fb /
 /// #16232b and the outline's pixel #cce5f7 / #1a3a4b. The outline's pixel is
 /// exact, the line lying half a pixel in over a half-covered edge pixel (E5).
-/// The fill is within one 8-bit step: Qt's 8-bit premultiplied raster lays
-/// the Inactive Highlight as it holds it (16 bits) at 0.3, where the theme
-/// stores a translucent fill whose raster rounding a paint over the row's own
-/// background cannot hold (the module doc's L2); through `kcu_overlay` the
-/// stored fill gives #edf6fc against
-/// Qt's #ecf5fb in light and #16232b, exact, in dark (this test composites in
-/// floating point, #edf6fc / #16232a;
-/// `docs/evidence/breeze-offscreen/2026-12-01/`).
+/// The fill is exact too: it is the Inactive Highlight as Qt holds it (16
+/// bits) at 0.3 as Qt's raster lays it, the 8-bit premultiplied source (58,
+/// 67, 73) / (8, 20, 26) at 77 held unrounded ([`raster_fill`]; the module
+/// doc's L2; `docs/evidence/breeze-offscreen/2026-12-01/`).
 #[test]
 fn a_hovered_row_in_a_view_without_the_focus_is_drawn_from_the_inactive_group() -> TestResult {
     let [light, dark] = both_schemes();
-    for (theme, inactive_highlight, row_pixel, edge_pixel) in [
+    for (theme, inactive_highlight, source, row_pixel, edge_pixel) in [
         (
             light,
             Color::from_srgb8(0xc2, 0xe0, 0xf5, 0xff),
+            [58, 67, 73, 77],
             0x00ec_f5fb,
             [0xcc, 0xe5, 0xf7, 0xff],
         ),
         (
             dark,
             Color::from_srgb8(0x1b, 0x41, 0x55, 0xff),
+            [8, 20, 26, 77],
             0x0016_232b,
             [0x1a, 0x3a, 0x4b, 0xff],
         ),
@@ -3702,19 +3726,16 @@ fn a_hovered_row_in_a_view_without_the_focus_is_drawn_from_the_inactive_group() 
         let row = theme.list.highlight(ListQuery::new(UNFOCUSED_HOVER));
         let fill = solid(&row.fill).ok_or("no fill")?;
         let stroke = outline_color(&row.stroke).ok_or("no outline")?;
-        assert_eq!(
-            fill.to_srgb8(),
-            inactive_highlight.with_alpha(0.3).to_srgb8(),
-            "{scheme:?}"
-        );
+        assert_eq!(fill.to_premultiplied_srgb8(), source, "{scheme:?}");
         assert_eq!(
             stroke.to_srgb8(),
             inactive_highlight.with_alpha(0.8).to_srgb8(),
             "{scheme:?}"
         );
         let view = theme.colors.view.background.ok_or("no view background")?;
-        assert!(
-            near_pixel(fill.composite_over(view), row_pixel),
+        assert_eq!(
+            fill.composite_over(view).to_srgb8(),
+            hex(row_pixel).to_srgb8(),
             "{scheme:?} {fill:?}"
         );
         let half_covered = fill.with_alpha(fill.a * 0.5).composite_over(view);
@@ -3722,6 +3743,53 @@ fn a_hovered_row_in_a_view_without_the_focus_is_drawn_from_the_inactive_group() 
             stroke.composite_over(half_covered).to_srgb8(),
             edge_pixel,
             "{scheme:?} {stroke:?}"
+        );
+    }
+    Ok(())
+}
+
+/// A focused view's hovered row, Highlight at 0.3, as Qt's raster lays it
+/// ([`raster_fill`]: the 8-bit premultiplied source (18, 52, 70) at 77, held
+/// unrounded): over Base and over an alternate row, composited here in
+/// floating point and rounded once, the measured pixels exact, #c4e6f8 /
+/// #204357 and #bee0f2 / #264a5e (kde.md U21;
+/// `docs/issues/0004_kde-hand-overrides-rationale.md`); the side bar's
+/// hovered item the same fill.
+#[test]
+fn a_focused_view_s_hovered_row_is_qt_s_raster_pixel() -> TestResult {
+    for (theme, [base_px, alternate_px]) in both_schemes()
+        .into_iter()
+        .zip([[0xc4e6f8, 0xbee0f2], [0x204357, 0x264a5e]])
+    {
+        let scheme = theme.context.scheme;
+        for (alternate, measured) in [(false, base_px), (true, alternate_px)] {
+            let query = ListQuery::new(WidgetState::HOVER).alternate(alternate);
+            let fill = solid(&theme.list.highlight(query).fill).ok_or("no fill")?;
+            assert_eq!(fill.to_premultiplied_srgb8(), [18, 52, 70, 77]);
+            let ground = solid(
+                &theme
+                    .list
+                    .row(ListQuery::new(WidgetState::NONE).alternate(alternate))
+                    .fill,
+            )
+            .or(theme.colors.view.background)
+            .ok_or("no ground")?;
+            assert_eq!(
+                fill.composite_over(ground).to_srgb8(),
+                hex(measured).to_srgb8(),
+                "{scheme:?} alternate {alternate}"
+            );
+        }
+        let item = theme.sidebar.item(WidgetState::HOVER);
+        assert_eq!(
+            solid(&item.fill),
+            solid(
+                &theme
+                    .list
+                    .highlight(ListQuery::new(WidgetState::HOVER))
+                    .fill
+            ),
+            "{scheme:?}"
         );
     }
     Ok(())
@@ -3759,8 +3827,8 @@ fn a_hovered_row_without_the_focus_is_over_the_hovered_row_and_under_the_selecti
 }
 
 /// `L2` on a colour scheme other than Breeze's: the hovered row of a view
-/// without the focus takes that scheme's inactive selection colour at 0.3 and
-/// at 0.8 (E5). The file states no inactive selection; KColorScheme builds it
+/// without the focus takes that scheme's inactive selection colour at 0.3, as
+/// Qt's raster lays it, and at 0.8 (E5). The file states no inactive selection; KColorScheme builds it
 /// from the file's Window and Selection colours, and 0.7.2's KDE reader gives
 /// #6d3b0e on this file (`selection_inactive_background`).
 #[cfg(all(target_os = "linux", feature = "kde"))]
@@ -3781,7 +3849,10 @@ fn a_hovered_row_without_the_focus_follows_the_system_s_inactive_selection() -> 
     let row = theme.list.highlight(ListQuery::new(UNFOCUSED_HOVER));
     let fill = solid(&row.fill).ok_or("no fill")?;
     let stroke = outline_color(&row.stroke).ok_or("no outline")?;
-    assert_eq!(fill.to_srgb8(), inactive.with_alpha(0.3).to_srgb8());
+    // The fill is Qt's raster source of that colour as Qt holds it (16 bits) at 0.3, the same
+    // source as the 8-bit #6d3b0e's.
+    assert_eq!(fill.to_premultiplied_srgb8(), [33, 18, 4, 77]);
+    assert_eq!(fill, raster(inactive));
     assert_eq!(stroke.to_srgb8(), inactive.with_alpha(0.8).to_srgb8());
     // `S3` on the same file: the plain handle's fill, derived, in a view without the focus; in
     // the view that has it, derived from the file's Window background #31363b and View
@@ -5114,6 +5185,17 @@ fn hex(rgb: u32) -> Color {
     Color::from_srgb8(r, g, b, u8::MAX)
 }
 
+/// `c` at Blend_Value as Qt's raster lays it ([`raster_fill`]); its `None`
+/// reads as transparent, which no fill a test compares with is.
+fn raster(c: Color) -> Color {
+    raster_at(c, BLEND_VALUE)
+}
+
+/// `c` at `alpha` as Qt's raster lays it, as [`raster`].
+fn raster_at(c: Color, alpha: f32) -> Color {
+    raster_fill(rgba(c), alpha).unwrap_or_default()
+}
+
 /// A light palette whose every slot has a colour of its own.
 fn distinct_palette() -> Palette {
     Palette {
@@ -5256,10 +5338,10 @@ fn s_3_2_under_the_palette(p: &Palette) -> Vec<(&'static str, Color)> {
             "segment_disabled_foreground",
             disabled(p.foreground_muted, window, foreground, &fx),
         ),
-        ("sidebar_hover", translucent(p.selection_bg, BLEND_VALUE)),
+        ("sidebar_hover", raster(p.selection_bg)),
         (
             "sidebar_hover_frame",
-            translucent(p.selection_bg, LIST_HOVER_OUTLINE_ALPHA),
+            raster_at(p.selection_bg, LIST_HOVER_OUTLINE_ALPHA),
         ),
         (
             "view_disabled_background",
@@ -5395,10 +5477,10 @@ fn an_explicit_accent_moves_only_what_reads_its_settings() {
         assert_eq!(decoration, accent);
     }
     assert_eq!(c.link_pressed, darker(c.link, LINK_PRESSED_DARKER));
-    assert_eq!(c.sidebar_hover, translucent(selection, BLEND_VALUE));
+    assert_eq!(c.sidebar_hover, raster(selection));
     assert_eq!(
         c.sidebar_hover_frame,
-        translucent(selection, LIST_HOVER_OUTLINE_ALPHA)
+        raster_at(selection, LIST_HOVER_OUTLINE_ALPHA)
     );
     assert_eq!(
         c.segment_disabled_selected_frame,
@@ -6081,6 +6163,8 @@ fn derivations_on_breeze_s_own_settings() {
         ("window_dark", |c| c.window_dark),
         ("list_row_hover", |c| c.list_row_hover),
         ("list_row_hover_frame", |c| c.list_row_hover_frame),
+        ("list_row_unfocused_hover", |c| c.list_row_unfocused_hover),
+        ("list_row_disabled_hover", |c| c.list_row_disabled_hover),
         ("list_header_hover", |c| c.list_header_hover),
         ("list_header_pressed", |c| c.list_header_pressed),
         ("list_header_separator", |c| c.list_header_separator),
@@ -7064,7 +7148,8 @@ fn a_combo_box_s_list_is_the_menu_s_panel_without_padding() {
 }
 
 /// The hovered row of a combo box's list and its current row, which the keyboard moves, are
-/// Highlight at 0.3 in an opaque 1 px line of Highlight, corners 5, pressed or not; at rest it
+/// Highlight at 0.3, as Qt's raster lays it ([`raster_fill`]), in an opaque 1 px line of
+/// Highlight, corners 5, pressed or not; at rest it
 /// draws nothing (kde-more.md K132, K143: breezestyle.cpp `ComboBoxItemDelegate::paint` on
 /// `State_Selected` at breeze v6.8.4).
 #[test]
@@ -7078,7 +7163,7 @@ fn a_combo_box_s_hovered_row_has_an_opaque_highlight_line() {
             let row = theme.combo_box.item(state);
             assert_eq!(
                 row.fill,
-                Paint::Solid(translucent(c.selection_background, BLEND_VALUE)),
+                Paint::Solid(raster(c.selection_background)),
                 "{state:?}"
             );
             assert_eq!(
@@ -7110,8 +7195,8 @@ struct DisabledRow {
 /// A disabled row of a combo box's list is lettered in the Disabled Text in every state; a plain
 /// one draws no highlight in any, which it states, and a colour combo box's, a list's row, draws
 /// under the pointer the hovered row's highlight in the Disabled group's Highlight, held the same,
-/// in a view with or without the focus, each pixel the measured one within a step (kde-more.md
-/// K219).
+/// in a view with or without the focus: the fill as Qt's raster lays it ([`raster_fill`]), its
+/// pixel the measured one exactly, each line's pixel within a step (kde-more.md K219).
 #[test]
 fn a_disabled_row_s_look_is_breeze_s() -> TestResult {
     let disabled = WidgetState::DISABLED;
@@ -7179,11 +7264,15 @@ fn a_disabled_row_s_look_is_breeze_s() -> TestResult {
         let fill = solid(&row.fill).ok_or("no solid fill")?;
         let line = outline_color(&row.stroke).ok_or("no uniform line")?;
         let align = uniform_align(&row.stroke).ok_or("no uniform line")?;
-        assert_eq!(fill, translucent(hex(want.highlight), 0.3), "{scheme:?}");
+        assert_eq!(fill, raster(hex(want.highlight)), "{scheme:?}");
         assert_eq!(line, translucent(hex(want.highlight), 0.8), "{scheme:?}");
         let panel = hex(want.panel);
+        assert_eq!(
+            fill.composite_over(panel).to_srgb8(),
+            hex(want.fill).to_srgb8(),
+            "{scheme:?} fill"
+        );
         for (name, got, want) in [
-            ("fill", fill.composite_over(panel), want.fill),
             (
                 "line",
                 edge(panel, fill, line, fill_share(align)),
@@ -8737,7 +8826,7 @@ fn one_rule_draws_both_kinds_of_disabled_rows() {
             assert_eq!(shown, look(hovered | WidgetState::UNFOCUSED_VIEW));
             assert_eq!(
                 solid(&shown.0),
-                Some(translucent(c.disabled_highlight, BLEND_VALUE)),
+                Some(c.list_row_disabled_hover),
                 "{variant:?}"
             );
         }
@@ -8745,9 +8834,10 @@ fn one_rule_draws_both_kinds_of_disabled_rows() {
 }
 
 /// The pointer on a disabled row of an enabled view, focused or not, shows the
-/// measured pixels over the view's Base, each within a step (kde-more.md K275
-/// (1)): the hovered row's fill and line in a list, `[light, dark]`, and the
-/// hovered cell's fill and half pen in a table, each line's measured pixels.
+/// measured pixels over the view's Base (kde-more.md K275 (1)): the hovered
+/// row's fill exact, laid as Qt's raster lays it ([`raster_fill`]), and its
+/// line in a list, `[light, dark]`, and the hovered cell's fill and half pen in
+/// a table, each line's measured pixels within a step ([`near_pixel`]).
 #[test]
 fn a_hovered_disabled_row_shows_k275_s_pixels() -> TestResult {
     let hovered = WidgetState::DISABLED | WidgetState::HOVER;
@@ -8773,10 +8863,10 @@ fn a_hovered_disabled_row_shows_k275_s_pixels() -> TestResult {
                 let width = uniform_width(&part.stroke).ok_or("no uniform line")?;
                 let pen = line.with_alpha(line.a * width.min(1.0));
                 let pixel = fill.composite_over(base);
-                assert!(
-                    near_pixel(pixel, fill_px),
-                    "{scheme:?} {variant:?} {state:?} fill: {:?}, measured {fill_px:06x}",
-                    pixel.to_srgb8()
+                assert_eq!(
+                    pixel.to_srgb8(),
+                    hex(fill_px).to_srgb8(),
+                    "{scheme:?} {variant:?} {state:?} fill"
                 );
                 let pixel = edge(base, fill, pen, fill_share(align));
                 for &want in measured {
@@ -9076,7 +9166,12 @@ fn a_message_is_a_fifth_of_its_status_colour_inside_its_line() {
 /// in 0.7, whether checked or not; checked under the pointer, the checked line; the text WindowText
 /// always (kde-more.md K122: controls/private/DefaultChipBackground.qml at kirigami v6.33.0). The
 /// composites over the window are within a step of the drawn pixels: Qt Quick's scene graph
-/// blends the translucent fill and line in 8 bits, the test in floats rounded once.
+/// blends the translucent fill and line itself, not through QPainter's raster, so
+/// [`raster_fill`] does not answer it (Highlight at 0.2 through the raster gives #cbe3f0 against
+/// the measured #cbe3ef). The step is the theme's 8-bit alpha: at 0.3 exactly the pressed fill
+/// is 185.6, 220.2, 238.6 over #eff0f1, the measured #badcef, where 77 / 255 gives 185.25, #b9;
+/// and no one alpha is exact in both schemes, the dark pressed fill's blue at 0.3 being 96.5
+/// against the measured 96 (#294d60).
 #[test]
 fn a_tag_s_states_are_kirigami_s_chip() {
     let composites = [
@@ -9909,6 +10004,8 @@ fn a_scheme_unlike_breeze_moves_every_derived_colour() {
         ("list_selected_unfocused_hover", |c| {
             c.list_selected_unfocused_hover
         }),
+        ("list_row_unfocused_hover", |c| c.list_row_unfocused_hover),
+        ("list_row_disabled_hover", |c| c.list_row_disabled_hover),
         ("window_alternate", |c| c.window_alternate),
         ("button_decoration_hover", |c| c.button_decoration_hover),
         ("window_decoration_focus", |c| c.window_decoration_focus),
