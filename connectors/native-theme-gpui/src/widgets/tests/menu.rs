@@ -1929,38 +1929,48 @@ fn the_highlight_goes_with_the_pointer(cx: &mut TestAppContext) {
 
 /// S5 of the G9 review (`QMenu::keyPressEvent`): in a submenu, the key
 /// towards the next menu asks the bar for it on a row without a submenu,
-/// and the one back closes the submenu alone.
+/// and the one back closes the submenu alone (K576); right to left Left
+/// and Right swap.
 #[gpui::test]
-fn right_in_a_submenu_asks_for_the_bars_next_menu(cx: &mut TestAppContext) {
-    let r = kde();
-    let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
-    let menu = open(cx, &stage, |b| {
-        b.submenu("More", |b| b.item(MenuItem::new("Inner")))
-    });
-    let seen: Rc<RefCell<Vec<MenuEvent>>> = Rc::default();
-    let heard = seen.clone();
-    cx.update(|window, cx| {
-        window
-            .subscribe(&menu, cx, move |_, e: &MenuEvent, _, _| {
-                heard.borrow_mut().push(*e)
-            })
-            .detach();
-    });
-    let is_open = |cx: &mut VisualTestContext| menu.read_with(cx, |m, _| m.submenu().is_some());
-    for key in ["down", "right"] {
-        activate_key(cx, key);
+fn right_in_a_submenu_asks_for_the_bars_next_menu(base: &mut TestAppContext) {
+    for rtl in [false, true] {
+        let mut app = base.clone();
+        set_direction(&mut app, rtl);
+        let r = kde();
+        let (cx, stage) = stage(&mut app, &r, Rc::new(Cell::new(40.)));
+        let menu = open(cx, &stage, |b| {
+            b.submenu("More", |b| b.item(MenuItem::new("Inner")))
+        });
+        let seen: Rc<RefCell<Vec<MenuEvent>>> = Rc::default();
+        let heard = seen.clone();
+        cx.update(|window, cx| {
+            window
+                .subscribe(&menu, cx, move |_, e: &MenuEvent, _, _| {
+                    heard.borrow_mut().push(*e)
+                })
+                .detach();
+        });
+        let is_open = |cx: &mut VisualTestContext| menu.read_with(cx, |m, _| m.submenu().is_some());
+        let (towards, back) = (mirrored("right", rtl), mirrored("left", rtl));
+        for key in ["down", towards] {
+            activate_key(cx, key);
+            redraw(cx);
+        }
+        assert!(is_open(cx), "rtl {rtl}: {towards} did not open the submenu");
+        activate_key(cx, back);
         redraw(cx);
+        assert!(!is_open(cx), "rtl {rtl}: {back} did not close the submenu");
+        assert_eq!(
+            *seen.borrow(),
+            [],
+            "rtl {rtl}: {back} closed it and asked the bar too"
+        );
+        for key in [towards, towards] {
+            activate_key(cx, key);
+            redraw(cx);
+        }
+        assert_eq!(*seen.borrow(), [MenuEvent::Neighbour(true)], "rtl {rtl}");
     }
-    assert!(is_open(cx), "Right did not open the submenu");
-    activate_key(cx, "left");
-    redraw(cx);
-    assert!(!is_open(cx), "Left did not close the submenu");
-    assert_eq!(*seen.borrow(), [], "Left closed it and asked the bar too");
-    for key in ["right", "right"] {
-        activate_key(cx, key);
-        redraw(cx);
-    }
-    assert_eq!(*seen.borrow(), [MenuEvent::Neighbour(true)]);
 }
 
 /// S7 of the G9 review: a submenu of a menu laid in place closes when the
@@ -2888,24 +2898,36 @@ fn a_menu_closes_as_the_pointer_reaches_an_empty_title(cx: &mut TestAppContext) 
 /// Right Help's, each with its first row highlighted, a second Left or
 /// Right the next menu round the bar; Up, Down, Enter and Space do nothing.
 /// With an element focused before, no key reaches the bar. A title lit by a
-/// click takes no key, with nothing focused too (K567).
+/// click takes no key, with nothing focused too (K567). Right to left Left
+/// and Right swap, as the titles' order does.
 #[gpui::test]
 fn the_keys_on_a_lit_empty_title(cx: &mut TestAppContext) {
     let r = kde();
     let open_fill = fill(&r.menu_bar.item(WidgetState::OPEN), "menu_bar.item(OPEN)");
     let do_nothing = ["up", "down", "enter", "space", "left", "right", "escape"];
     // (how View is lit, whether an element had the focus, the keys, then
-    // the menus opened in turn, or none where View stays lit).
-    let cases: [(&str, bool, &[&str], &[usize]); 6] = [
-        ("hover", false, &["left", "left"], &[0, 2]),
-        ("hover", false, &["right", "right"], &[2, 0]),
-        ("hover", false, &["up", "down", "enter", "space"], &[]),
-        ("hover", true, &do_nothing, &[]),
-        ("click", false, &do_nothing, &[]),
-        ("click", true, &do_nothing, &[]),
+    // the menus opened in turn, or none where View stays lit; right to
+    // left).
+    type Case<'a> = (&'a str, bool, &'a [&'a str], &'a [usize], bool);
+    let cases: [Case; 8] = [
+        ("hover", false, &["left", "left"], &[0, 2], false),
+        ("hover", false, &["right", "right"], &[2, 0], false),
+        ("hover", false, &["right", "right"], &[0, 2], true),
+        ("hover", false, &["left", "left"], &[2, 0], true),
+        (
+            "hover",
+            false,
+            &["up", "down", "enter", "space"],
+            &[],
+            false,
+        ),
+        ("hover", true, &do_nothing, &[], false),
+        ("click", false, &do_nothing, &[], false),
+        ("click", true, &do_nothing, &[], false),
     ];
-    for (how, focused, keys, menus) in cases {
+    for (how, focused, keys, menus, rtl) in cases {
         let mut app = cx.clone();
+        set_direction(&mut app, rtl);
         let (cx, bar, _) = empty_title_stage(&mut app);
         if !focused {
             cx.update(|window, cx| window.blur(cx));
@@ -2947,7 +2969,10 @@ fn the_keys_on_a_lit_empty_title(cx: &mut TestAppContext) {
                 opened.push(ix);
             }
         }
-        assert_eq!(opened, menus, "{how}, {focused}, {keys:?}");
+        assert_eq!(
+            opened, menus,
+            "{how}, {focused}, {keys:?}, right to left {rtl}"
+        );
         if menus.is_empty() {
             assert!(
                 filled(cx, view, open_fill),
@@ -3024,20 +3049,44 @@ fn the_bars_empty_part_as_kdes(cx: &mut TestAppContext) {
     );
 }
 
+/// Sets the reading direction, right to left where `rtl`.
+fn set_direction(cx: &mut TestAppContext, rtl: bool) {
+    let direction = if rtl {
+        gpui_base::LayoutDirection::Rtl
+    } else {
+        gpui_base::LayoutDirection::Ltr
+    };
+    cx.update(|cx| direction.set_global(cx));
+}
+
+/// `key` as it reads right to left where `rtl`: Left and Right swapped.
+fn mirrored(key: &'static str, rtl: bool) -> &'static str {
+    match key {
+        "left" if rtl => "right",
+        "right" if rtl => "left",
+        key => key,
+    }
+}
+
 /// Probe Q15 (K575): in File's menu opened by a click, with nothing
 /// focused before, Right lights View, whose menu has no rows, with nothing
 /// open; Right again opens Help's menu, its first row highlighted, and
 /// Right again File's, wrapping; Left goes round the other way, View lit in
-/// its turn.
+/// its turn. Right to left the two keys swap, as the titles' order does.
 #[gpui::test]
 fn the_arrows_walk_the_titles_and_light_the_empty_one(cx: &mut TestAppContext) {
     let r = kde();
     let open_fill = fill(&r.menu_bar.item(WidgetState::OPEN), "menu_bar.item(OPEN)");
-    for (keys, steps) in [
-        ("right", [None, Some(2), Some(0)]),
-        ("left", [Some(2), None, Some(0)]),
-    ] {
+    let cases = [false, true].map(|rtl| {
+        [
+            ("right", [None, Some(2), Some(0)]),
+            ("left", [Some(2), None, Some(0)]),
+        ]
+        .map(|(key, steps)| (rtl, mirrored(key, rtl), steps))
+    });
+    for (rtl, keys, steps) in cases.into_iter().flatten() {
         let mut app = cx.clone();
+        set_direction(&mut app, rtl);
         let (cx, bar, _) = empty_title_stage(&mut app);
         cx.update(|window, cx| window.blur(cx));
         let (file, view) = (
@@ -3054,17 +3103,13 @@ fn the_arrows_walk_the_titles_and_light_the_empty_one(cx: &mut TestAppContext) {
                 b.open_menu()
                     .map(|(ix, menu)| (ix, menu.read(cx).highlighted()))
             });
-            assert_eq!(
-                open.map(|(ix, _)| ix),
-                step,
-                "{keys} {}: the menu open",
-                n + 1
-            );
+            let what = format!("right to left {rtl}, {keys} {}", n + 1);
+            assert_eq!(open.map(|(ix, _)| ix), step, "{what}: the menu open");
             match open {
                 Some((_, highlighted)) => {
-                    assert_eq!(highlighted, Some(0), "{keys} {}: the first row", n + 1)
+                    assert_eq!(highlighted, Some(0), "{what}: the first row")
                 }
-                None => assert!(filled(cx, view, open_fill), "{keys} {}: View lit", n + 1),
+                None => assert!(filled(cx, view, open_fill), "{what}: View lit"),
             }
         }
     }
