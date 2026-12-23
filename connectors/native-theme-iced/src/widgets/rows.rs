@@ -689,8 +689,9 @@ pub(crate) fn key_move(
 
 /// Whether `event` presses a row or a view: the left button or a finger,
 /// and the right and the middle button too, which a KDE list or table takes
-/// as the left one, on a row and on no row (K293, K300; a side bar's
-/// as a list's, measured on a list, not on the page list).
+/// as the left one, on a row and on no row (K293, K300), KDE's page list
+/// too, also for a double click after a key (probe Q14, KQ-14.1 to
+/// KQ-14.3).
 pub(crate) fn is_press(event: &Event) -> bool {
     matches!(
         event,
