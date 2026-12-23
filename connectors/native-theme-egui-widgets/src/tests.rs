@@ -393,6 +393,27 @@ fn rects(out: &egui::FullOutput) -> Vec<egui::epaint::RectShape> {
         .collect()
 }
 
+/// How far past each side of its box `part`'s line reaches where its centre lies at the stated
+/// inset (`PartStyle::stroke_inset`; Breeze's frame pen, probe FP): half its width less the
+/// inset, 0 where none is stated or there is no line (radio: 1.001 at 0.5, 0.0005).
+fn pen_reach(part: &native_theme_egui::native_theme::PartStyle) -> f32 {
+    let width = native_theme_egui::stroke_width_of(part).unwrap_or_default();
+    match part.stroke_inset {
+        Some(inset) if width > 0.0 => 0.5 * width - inset,
+        _ => 0.0,
+    }
+}
+
+/// `rect`'s edges on 1/1024 of a point (frame-pen design §5), for a box laid from a path's
+/// points and its line's half width in `f32`.
+fn gridded(rect: egui::Rect) -> egui::Rect {
+    let grid = |v: f32| (v * 1024.0).round() / 1024.0;
+    egui::Rect::from_min_max(
+        egui::pos2(grid(rect.min.x), grid(rect.min.y)),
+        egui::pos2(grid(rect.max.x), grid(rect.max.y)),
+    )
+}
+
 /// A rectangle, or the outline of one whose corners' radius is no whole number of points
 /// ([`crate::indicator::Outline::Rounded`]): its own rectangle, the line's edge's, its corners
 /// left out.
@@ -838,11 +859,15 @@ fn the_radio_circle_is_the_stated_radio_width() -> TestResult {
         [Some(width), Some(width)]
     );
     let [fill, _] = checked_radio_fills(&r, WidgetState::CHECKED)?;
+    // the 1.001 pen centred 0.5 inside the box reaches 0.0005 past it (probe FP)
+    let reach = pen_reach(&r.radio.indicator(WidgetState::CHECKED));
     let ctx = installed(&theme);
     let (out, r) = response(&ctx, at(0.0), |ui| ui.add(RadioButton::new(true, "Radio")));
     let place = Parts::of(&r).and_then(|parts| parts.get("indicator"));
     let circle = indicator::drawn(&out, place.ok_or("no circle")?.center());
-    assert_eq!((circle.fill, circle.across), (Some(fill), width));
+    assert_eq!(circle.fill, Some(fill));
+    let want = width + 2.0 * reach;
+    assert!((circle.across - want).abs() < 1e-4, "{circle:?}, {want}");
     Ok(())
 }
 
@@ -858,15 +883,17 @@ fn the_radio_dot_is_the_themes() -> TestResult {
     let r = light(&theme);
     assert_eq!(dot_size(&r), [Some(6.0); 2]);
     let [width, _] = r.radio.indicator(WidgetState::NONE).min_size;
+    let reach = pen_reach(&r.radio.indicator(WidgetState::CHECKED));
     let [fill, dot_fill] = checked_radio_fills(&r, WidgetState::CHECKED)?;
     let ctx = installed(&theme);
     let (out, resp) = response(&ctx, at(0.0), |ui| ui.add(RadioButton::new(true, "Radio")));
     let place = Parts::of(&resp).and_then(|parts| parts.get("indicator"));
     let centre = place.ok_or("no circle")?.center();
     let circle = indicator::drawn(&out, centre);
+    // the 1.001 pen centred 0.5 inside the 16 px box reaches 0.0005 past it (probe FP)
     assert_eq!(
         (circle.fill, Some(circle.across)),
-        (Some(fill), width),
+        (Some(fill), width.map(|w| w + 2.0 * reach)),
         "the circle"
     );
     let dot = indicator::dot(&out).ok_or("no dot")?;
@@ -2301,14 +2328,20 @@ fn the_progress_bar_is_outlined_as_stated() -> TestResult {
         .fill_line
         .ok_or("kde-breeze's fill has no line")?;
     assert_eq!(outline.len(), 2, "{outline:#?}");
+    // each 1.001 pen centred 0.5 in, the groove's stated inset (probe FP), so 0.0005 past it
     let groove = outline.first().ok_or("no outline")?;
-    assert_eq!(groove.rect, bar.rect);
+    let reach = |part| pen_reach(&part);
+    let (track_reach, fill_reach) = (
+        reach(r.progress_bar.track(WidgetState::NONE)),
+        reach(r.progress_bar.fill(WidgetState::NONE)),
+    );
+    assert_eq!(gridded(groove.rect), gridded(bar.rect.expand(track_reach)));
     assert_eq!(groove.stroke, egui::Stroke::new(width, colour));
     let filled = Parts::of(&bar)
         .and_then(|parts| parts.get("fill"))
         .ok_or("no fill part")?;
     let lined = outline.get(1).ok_or("no fill line")?;
-    assert_eq!(lined.rect, filled);
+    assert_eq!(gridded(lined.rect), gridded(filled.expand(fill_reach)));
     assert_eq!(lined.stroke, egui::Stroke::new(line_width, line));
     assert!(rects(&out).iter().any(|r| r.fill == fill));
 
@@ -2502,11 +2535,11 @@ fn the_slider_paints_the_themes_knob() -> TestResult {
         .find(|s| s.fill == track)
         .ok_or("no rail")?;
     // the fill ends under the rail's line where the theme's alignment puts it (kde-more.md K215)
+    // and the line's centre the groove's stated 0.5 in (probe FP)
     let line = sl.track_line.ok_or("no rail line")?;
-    assert_eq!(
-        rail.rect.height(),
-        rail_height - 2.0 * line.under * line.line.width
-    );
+    let half = 0.5 * line.line.width;
+    let end = crate::indicator::fill_end(line.line.width, line.under, line.inset.unwrap_or(half));
+    assert_eq!(rail.rect.height(), rail_height - 2.0 * end);
     assert_ne!(thumb, track);
     let knob = circles(&out)
         .into_iter()
@@ -2801,9 +2834,9 @@ fn literals(code: &str) -> Vec<String> {
 /// dot divisor `3.0`, egui's collapsing-header arrow share `0.75` and egui's slider knob divisor
 /// `2.5`; and, each only as the value of its one named constant ([`NAMED_LITERALS`]), an empty
 /// drop-down's advances, the calendar's, Qt's mitre limit `2.0`, egui's separator room `6.0`, the
-/// fraction of a pixel Qt's baseline lies past the glyphs' row under Noto Sans 10 (K639), the
-/// percent in a whole, the
-/// spin box's ten steps and its group separators' reach, and egui_extras' shrinkage a frame.
+/// 1/1024 px a mnemonic's pen advances are summed to (frame-pen design §5), the percent in a
+/// whole, the spin box's ten steps and its group separators' reach, and egui_extras' shrinkage a
+/// frame.
 #[test]
 fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
     let allowed = [
@@ -2839,7 +2872,8 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 /// order: the advances of an "x" an empty drop-down takes (`combo_box::EMPTY_TEXT`), the
 /// calendar's gap, twelve months, bold weight, seven days and six weeks (`date_picker`), Qt's
 /// mitre limit (`marks::MITRE_LIMIT`), egui's separator room
-/// (`menu::EGUI_SEPARATOR_SPACING`), egui's least width of a progress bar
+/// (`menu::EGUI_SEPARATOR_SPACING`), a mnemonic's 1/1024 px grid (`menu::mnemonic::GRID`),
+/// egui's least width of a progress bar
 /// (`progress_bar::EGUI_PROGRESS_BAR_FLOOR`), the percent in a whole (`progress_bar::WHOLE`),
 /// the spin box's ten steps (`spin_box::PAGE`), the reach from zero from which it reads group
 /// separators (`spin_box::numbers::GROUPED_FROM`), egui_extras' allowance for a column
@@ -2853,7 +2887,7 @@ const NAMED_LITERALS: [(&str, &str, &str); 14] = [
     ("date_picker/grid.rs", "WEEKS: usize", "6"),
     ("marks.rs", "MITRE_LIMIT: f32", "2.0"),
     ("menu.rs", "EGUI_SEPARATOR_SPACING: f32", "6.0"),
-    ("menu/mnemonic.rs", "QT_BASELINE_PAST_ROW: f32", "0.0469"),
+    ("menu/mnemonic.rs", "GRID: f32", "1024.0"),
     ("progress_bar.rs", "EGUI_PROGRESS_BAR_FLOOR: f32", "96.0"),
     ("progress_bar.rs", "WHOLE: f32", "100.0"),
     ("spin_box.rs", "PAGE: f64", "10.0"),

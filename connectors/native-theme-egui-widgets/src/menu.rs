@@ -21,7 +21,7 @@ use native_theme_egui::native_theme::{
 use native_theme_egui::{Note, Role, ThemeAtlas, padding_of, register_popup, stroke_color_over};
 
 use crate::fade::outer_fade;
-use crate::indicator::{Outline, under_line};
+use crate::indicator::{Outline, line_inset, under_line};
 use crate::{look, marks, reads, scope, text};
 
 mod current;
@@ -1238,14 +1238,16 @@ impl Indicator {
                     .map(|v| to_corner_radius(own.corner_radius, v))
                     .unwrap_or(own.corner_radius);
                 let outline = Outline::stated_box(rect, &part, radius);
-                outline.paint(painter, Some(fill), stroke, under_line(&part));
+                let bed = (under_line(&part), line_inset(&part));
+                outline.paint_at(painter, Some(fill), stroke, bed);
                 if on {
                     self.mark(ui, r, rect);
                 }
             }
             Check::Radio(_) => {
                 let circle = Outline::Circle(rect.center(), 0.5 * rect.width());
-                circle.paint(painter, Some(fill), stroke, under_line(&part));
+                let bed = (under_line(&part), line_inset(&part));
+                circle.paint_at(painter, Some(fill), stroke, bed);
                 if on {
                     let dot = r.radio.dot(q);
                     let color = reads::fill(&dot, "radio.dot.fill", &mut unmapped)

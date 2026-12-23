@@ -82,13 +82,15 @@ fn every_line_lies_inside_its_part_over_the_fill_its_align_says() -> TestResult 
     Ok(())
 }
 
-/// A busy bar's bands end under the fill's line as a fill does, every band staying in its place.
+/// A busy bar's bands end under the fill's line as a fill does, every band staying in its place:
+/// the line's centre half its width in, as the patch states it over kde-breeze's 0.5.
 #[test]
 fn the_bands_of_a_busy_bar_end_under_their_line() -> TestResult {
     for (align, end) in ALIGNED {
         let patch = format!(
             "[[widgets.progress_bar.rules]]\nstates = []\n\
-             fill.stroke = {{ width = 2.0, color = \"#00ff0080\", align = \"{align}\" }}\n"
+             fill.stroke = {{ width = 2.0, color = \"#00ff0080\", align = \"{align}\" }}\n\
+             fill.stroke_inset = 1.0\n"
         );
         let theme = patched_theme(Preset::KdeBreeze, &patch);
         let stripes = light(&theme)

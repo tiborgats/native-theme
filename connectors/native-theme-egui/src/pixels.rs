@@ -305,6 +305,80 @@ fn current_tab_path(
     )
 }
 
+/// The radius egui's `CornerRadius` holds for a pill (`u8::MAX`), which [`rounded_box`] takes
+/// as half the box's shorter side, circular, not cut per axis.
+const PILL: f32 = 255.0;
+
+/// The path a frame is drawn on, as points for egui's closed path (`PathShape`): `inset` inside
+/// `rect`, each corner (`radii`, the outline's, in logical pixels) less `inset`, cut to half the
+/// path's side on each axis alone, a quarter
+/// ellipse where it is longer than half of one side only (`native_theme::CornerRadius`: the
+/// scroll bar thumb's path 6.999 across, its corners 3.4995 across and 4.0 along), built as
+/// Qt's `drawRoundedRect` builds it (`native_theme::QtPath::rounded_box`, clockwise from the top
+/// side's left end) and each cubic flattened within `tolerance` points, as epaint flattens its
+/// own (`TessellationOptions::bezier_tolerance`). A radius of [`PILL`] (`u8::MAX`) or more is half the
+/// outline's shorter side, as epaint draws a pill. `None` where a value is not finite, the
+/// inset or a radius is below 0, or the path has no width or height.
+#[must_use]
+pub fn rounded_box(
+    rect: Rect,
+    radii: egui::epaint::CornerRadiusF32,
+    inset: f32,
+    tolerance: f32,
+) -> Option<Vec<egui::Pos2>> {
+    use native_theme::{QtBoxPath, QtPath, QtPathElement};
+    let i = f64::from(inset);
+    let (w, h) = (
+        f64::from(rect.width()) - 2.0 * i,
+        f64::from(rect.height()) - 2.0 * i,
+    );
+    if !(i >= 0.0 && w > 0.0 && h > 0.0 && tolerance.is_finite() && tolerance > 0.0) {
+        return None;
+    }
+    let pill = 0.5 * f64::from(rect.width().min(rect.height()));
+    let mut cut = [[0.0; 2]; 4];
+    // Qt's order: top-left, top-right, bottom-right, bottom-left
+    let order = [radii.nw, radii.ne, radii.se, radii.sw];
+    for (corner, radius) in cut.iter_mut().zip(order) {
+        if !(radius.is_finite() && radius >= 0.0) {
+            return None;
+        }
+        let outline = if radius >= PILL {
+            pill
+        } else {
+            f64::from(radius)
+        };
+        let r = (outline - i).max(0.0);
+        *corner = [r.min(w / 2.0), r.min(h / 2.0)];
+    }
+    let corner = [f64::from(rect.left()) + i, f64::from(rect.top()) + i, w, h];
+    let path = QtPath::rounded_box(corner, cut, QtBoxPath::TopClockwise)?;
+    let point = |[x, y]: [f64; 2]| egui::pos2(x as f32, y as f32);
+    let mut points: Vec<egui::Pos2> = Vec::new();
+    for element in path.elements() {
+        match *element {
+            QtPathElement::MoveTo(at) | QtPathElement::LineTo(at) => points.push(point(at)),
+            QtPathElement::CubicTo(c1, c2, end) => {
+                let start = points.last().copied()?;
+                let curve = egui::epaint::CubicBezierShape::from_points_stroke(
+                    [start, point(c1), point(c2), point(end)],
+                    false,
+                    egui::Color32::TRANSPARENT,
+                    egui::Stroke::NONE,
+                );
+                points.extend(curve.flatten(Some(tolerance)).into_iter().skip(1));
+            }
+            _ => return None,
+        }
+    }
+    // the path's last point is its first: a closed egui path joins them itself
+    if points.len() > 1 && points.first() == points.last() {
+        points.pop();
+    }
+    points.dedup();
+    (points.len() > 2).then_some(points)
+}
+
 /// Every stroke of `shapes` thinner than a device pixel at `pixels_per_point` made one device
 /// pixel wide at Qt's whole pass of its alpha ([`ThinPen::share`]; rule PEN: Qt draws a pen of at most a
 /// device pixel as a thin line, a pen 1.001 wide below scale 1 too, kde-more.md K394 to K417).
@@ -674,5 +748,54 @@ mod tests {
             panic!("a colour function");
         };
         assert_eq!(color(rect, rect.min), quarter);
+    }
+
+    /// The scroll bar thumb's path (probe FP2, H4 (a)): 0.5005 inside the 8 px handle, 6.999
+    /// across, its corners 4.5005 less the inset cut across the bar to 3.4995 and kept at 4.0
+    /// along it; a pill's radius is half the shorter side, circular; a path that has no room or
+    /// a radius below 0 is none.
+    #[test]
+    fn a_frame_s_corners_are_cut_per_axis() -> Result<(), String> {
+        use egui::epaint::CornerRadiusF32 as Radii;
+        let near = |a: egui::Pos2, b: egui::Pos2| (a - b).length() < 1e-4;
+        let handle = Rect::from_min_size(egui::pos2(206.0, 10.0), egui::vec2(8.0, 40.0));
+        let points = rounded_box(handle, Radii::same(4.5005), 0.5005, 0.1).ok_or("no path")?;
+        let bounds = Rect::from_points(&points);
+        assert!(
+            near(bounds.min, egui::pos2(206.5005, 10.5005)),
+            "{bounds:?}"
+        );
+        assert!(
+            near(bounds.max, egui::pos2(213.4995, 49.4995)),
+            "{bounds:?}"
+        );
+        // the top's middle, the left side's ends: 3.4995 across, 4.0 along
+        for at in [(210.0, 10.5005), (206.5005, 14.5005), (206.5005, 45.4995)] {
+            let at = egui::pos2(at.0, at.1);
+            assert!(points.iter().any(|p| near(*p, at)), "{at:?} in {points:?}");
+        }
+        // no point of the left side above 4.0 along the bar: the corner is an ellipse
+        let left: Vec<_> = points
+            .iter()
+            .filter(|p| (p.x - 206.5005).abs() < 1e-4)
+            .collect();
+        assert!(
+            left.iter()
+                .all(|p| p.y >= 14.5005 - 1e-4 && p.y <= 45.4995 + 1e-4),
+            "{left:?}"
+        );
+        let pill = rounded_box(handle, Radii::same(255.0), 0.0, 0.1).ok_or("no pill")?;
+        let top = pill
+            .iter()
+            .filter(|p| (p.y - 14.0).abs() < 1e-4 && p.x < 210.0);
+        assert!(top.count() > 0, "the left side starts 4 down: {pill:?}");
+        assert_eq!(rounded_box(handle, Radii::same(4.0), 4.0, 0.1), None);
+        let negative = Radii {
+            ne: -1.0,
+            ..Radii::same(4.0)
+        };
+        assert_eq!(rounded_box(handle, negative, 0.5, 0.1), None);
+        assert_eq!(rounded_box(handle, Radii::same(4.0), f32::NAN, 0.1), None);
+        Ok(())
     }
 }

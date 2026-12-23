@@ -30,7 +30,9 @@ use native_theme_egui::{
     register_focus_shape,
 };
 
-use crate::indicator::{Outline, inset, item_focus_shapes, under_line, under_side_line};
+use crate::indicator::{
+    Outline, inset, item_focus_shapes, line_inset, under_line, under_side_line,
+};
 use crate::{layers, marks, motion, reads, scope, text, views};
 
 /// A column's sort, which a sorted title shows ([`Look::title`]).
@@ -1713,7 +1715,7 @@ fn show_themed<R>(
     slot.fill(ui, &part, drawn);
     let edge = Outline::Box(rect, painted.corner_radius);
     let hidden = egui::Stroke::new(painted.stroke.width, egui::Color32::TRANSPARENT);
-    let fill = edge.shapes(ui.painter(), Some(painted.fill), hidden, end);
+    let fill = edge.shapes_at(ui.painter(), Some(painted.fill), hidden, (end, None));
     ui.painter().set(ground, egui::Shape::Vec(fill));
     corners(ui, rect, &painted, backdrop, (&part, drawn));
     ctx.data_mut(|d| {
@@ -2165,7 +2167,8 @@ fn corners(
         squares.push(egui::Rect::from_two_pos(corner, centre));
     }
     layers::paint_outer_in(ui, part, drawn, &squares);
-    Outline::Box(rect, radius).paint(painter, None, frame.stroke, under_line(part));
+    let bed = (under_line(part), line_inset(part));
+    Outline::Box(rect, radius).paint_at(painter, None, frame.stroke, bed);
 }
 
 /// The query of a table's part in `state`, of an `alternate` row or not.
@@ -3480,7 +3483,8 @@ impl Look {
             _ => egui::Stroke::NONE,
         };
         let lit = Outline::Box(lit, corners);
-        lit.shapes(&self.measure, fill, line, under_line(&highlight))
+        let bed = (under_line(&highlight), line_inset(&highlight));
+        lit.shapes_at(&self.measure, fill, line, bed)
     }
 }
 

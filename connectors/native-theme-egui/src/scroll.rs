@@ -2,7 +2,7 @@
 //! `egui::ScrollArea` added for a bar's track and handle are found in their layer once it is
 //! shown and rewritten, so the bar's place, its length and its input stay egui's.
 
-use egui::epaint::RectShape;
+use egui::epaint::{CornerRadiusF32, RectShape};
 use egui::layers::ShapeIdx;
 use egui::{Color32, CornerRadius, Id, Rect, Sense, Shape, Stroke, Ui, Vec2};
 use native_theme::{
@@ -540,6 +540,15 @@ fn box_shape(
     use egui::emath::GuiRounding as _;
     let pixels_per_point = painter.pixels_per_point();
     let rect = rect.round_to_pixels(pixels_per_point);
+    let pixels = line.width * pixels_per_point;
+    let drawn = if pixels < 1.0 {
+        Stroke::new(1.0 / pixels_per_point, line.color.gamma_multiply(pixels))
+    } else {
+        line
+    };
+    if let Some(shape) = path_shape(painter, (rect, corners), fill, (line, drawn), part) {
+        return shape;
+    }
     // epaint rounds a corner by half the shorter side at most, the fill's by what is left of it
     let most = 0.5 * rect.width().min(rect.height());
     let [inset, ..] = fill_insets_of(part);
@@ -559,20 +568,79 @@ fn box_shape(
             .into(),
     ];
     if !line.is_empty() {
-        let pixels = line.width * pixels_per_point;
-        let line = if pixels < 1.0 {
-            Stroke::new(1.0 / pixels_per_point, line.color.gamma_multiply(pixels))
-        } else {
-            line
-        };
         shapes.push(Shape::rect_stroke(
             rect,
             corners,
-            line,
+            drawn,
             egui::StrokeKind::Inside,
         ));
     }
     Shape::Vec(shapes)
+}
+
+/// [`box_shape`] on the path Qt draws the box on ([`crate::pixels::rounded_box`]): the line,
+/// `drawn` as `line` is drawn, centred on the path `part`'s stroke inset inside `rect` (half the
+/// line's width where none is stated), the fill ending where [`fill_insets_of`] ends it, moved
+/// by as much as that inset differs from half the line's width, every corner `part` states
+/// (else `corners`) cut to half the path's side on each axis. `None` where `part` states its
+/// corners in a way this does not read (concentric), or the path cannot be laid.
+fn path_shape(
+    painter: &egui::Painter,
+    (rect, corners): (Rect, CornerRadius),
+    fill: Color32,
+    (line, drawn): (Stroke, Stroke),
+    part: &PartStyle,
+) -> Option<Shape> {
+    use crate::pixels::rounded_box;
+    let radii = radii_of(part, corners)?;
+    let tolerance = painter.ctx().tessellation_options(|o| o.bezier_tolerance);
+    let half = 0.5 * line.width;
+    let inset = part.stroke_inset.filter(|v| v.is_finite()).unwrap_or(half);
+    let [under, ..] = fill_insets_of(part);
+    let fill_end = if under > 0.0 {
+        under + inset - half
+    } else {
+        0.0
+    };
+    let mut shapes = vec![Shape::convex_polygon(
+        rounded_box(rect, radii, fill_end, tolerance)?,
+        fill,
+        Stroke::NONE,
+    )];
+    if !line.is_empty() {
+        shapes.push(Shape::closed_line(
+            rounded_box(rect, radii, inset, tolerance)?,
+            drawn,
+        ));
+    }
+    Some(Shape::Vec(shapes))
+}
+
+/// The radii of `part`'s outline where it states them, else `corners`'; a pill's `u8::MAX`,
+/// which [`crate::pixels::rounded_box`] takes as half the shorter side. `None` for a concentric
+/// radius, which needs the container's.
+fn radii_of(part: &PartStyle, corners: CornerRadius) -> Option<CornerRadiusF32> {
+    use native_theme::CornerRadius as Stated;
+    if !part.stated.contains(PartStated::CORNERS) {
+        return Some(corners.into());
+    }
+    match part.corners.radius {
+        Stated::None => Some(CornerRadiusF32::ZERO),
+        Stated::Uniform(r) => Some(CornerRadiusF32::same(r)),
+        Stated::PerCorner {
+            top_left,
+            top_right,
+            bottom_right,
+            bottom_left,
+        } => Some(CornerRadiusF32 {
+            nw: top_left,
+            ne: top_right,
+            se: bottom_right,
+            sw: bottom_left,
+        }),
+        Stated::Pill => Some(CornerRadiusF32::same(f32::from(u8::MAX))),
+        _ => None,
+    }
 }
 
 /// `stroke` with its left and right sides swapped.

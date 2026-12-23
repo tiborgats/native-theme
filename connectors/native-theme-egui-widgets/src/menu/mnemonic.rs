@@ -18,6 +18,10 @@ use native_theme_egui::native_theme::fonts::{self, MnemonicAction, MnemonicItem,
 use super::current::Bar;
 use crate::text;
 
+/// The parts of a logical pixel the pen's advances are summed to before they are compared: the
+/// frame-pen design's §5 sums a round layout to 1/1024 px before it rounds.
+const GRID: f32 = 1024.0;
+
 /// A label written with Qt's `&` marks.
 #[derive(Clone, Debug)]
 pub(super) struct Marked(egui::RichText);
@@ -215,7 +219,7 @@ impl Marked {
         // the pen's advance over the pieces drawn and over the unsplit text the label is laid
         // out by, each to 1/1024 px (frame-pen design §5); egui's rectangle holds the latter
         // only on its 1/32 grid
-        let to_grid = |v: f32| (v * 1024.0).round() / 1024.0;
+        let to_grid = |v: f32| (v * GRID).round() / GRID;
         let drawn = to_grid(row.row.glyphs.iter().map(|g| g.advance_width).sum());
         let whole = {
             let job = self.job(ui, egui::FontSelection::FontId(font.clone()), None);

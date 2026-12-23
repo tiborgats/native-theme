@@ -70,12 +70,16 @@ fn kde_percentage_stands_at_the_bars_end() -> TestResult {
             .collect::<Vec<_>>();
         let parts = Parts::of(&r).ok_or("no parts")?;
         // on the pixels egui lays a box on, ending under its line where the line's alignment
-        // puts it (kde-more.md K215)
+        // puts it (kde-more.md K215), from the line's centre at its stated inset (probe FP)
         let fill = light(&patched_theme(Preset::KdeBreeze, ""))
             .progress_bar
             .fill(WidgetState::NONE);
         let width = native_theme_egui::stroke_width_of(&fill).ok_or("no fill line")?;
-        let inset = crate::indicator::under_line(&fill) * width;
+        let inset = crate::indicator::fill_end(
+            width,
+            crate::indicator::under_line(&fill),
+            crate::indicator::line_centre(&fill, width),
+        );
         let filled = {
             use egui::emath::GuiRounding as _;
             let rect = parts.get("fill").ok_or("no fill")?;

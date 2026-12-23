@@ -343,11 +343,18 @@ fn no_line_lies_over_the_bands_under_kde_breeze() -> TestResult {
             .all(|r| r.stroke.width == 0.0 || !r.rect.intersects(bar.rect)),
         "{over:#?}"
     );
-    // kde-breeze's track has its 1 px line (U55), painted first.
+    // kde-breeze's track has its 1 px line (U55), painted first, its 1.001 pen centred on the
+    // groove's stated 0.5 in (probe FP), so reaching 0.0005 past the bar
+    let reach = super::pen_reach(
+        &light(&NtTheme::preset(Preset::KdeBreeze))
+            .progress_bar
+            .track(native_theme_egui::native_theme::WidgetState::NONE),
+    );
+    let lined = super::gridded(bar.rect.expand(reach));
     assert!(
         under
             .iter()
-            .any(|r| r.rect == bar.rect && r.stroke.width > 0.0)
+            .any(|r| super::gridded(r.rect) == lined && r.stroke.width > 0.0)
     );
     Ok(())
 }

@@ -403,9 +403,11 @@ fn range_handles_take_the_thumbs_fill_and_outline_by_state() -> TestResult {
     let fill = parts.get("fill").ok_or("no fill")?;
     assert!((fill.left() - a.center.x).abs() < 1e-4 && (fill.right() - b.center.x).abs() < 1e-4);
     let active = sl.fill_color.ok_or("no active track")?;
-    // the fill ends under its line where the theme's alignment puts it (kde-more.md K215)
+    // the fill ends under its line where the theme's alignment puts it (kde-more.md K215), the
+    // line's centre the groove's stated 0.5 in (probe FP)
     let line = sl.fill_line.ok_or("no active track line")?;
-    let inset = line.under * line.line.width;
+    let half = 0.5 * line.line.width;
+    let inset = crate::indicator::fill_end(line.line.width, line.under, line.inset.unwrap_or(half));
     let (out, _) = response(&ctx, at(0.0), |ui| {
         ui.add(RangeSlider::new(&mut low, &mut high, 0.0..=100.0))
     });

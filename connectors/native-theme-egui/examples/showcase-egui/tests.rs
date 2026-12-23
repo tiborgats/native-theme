@@ -9543,9 +9543,14 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
             let width = drawn_width(&harness, width);
             let ppp = harness.ctx.pixels_per_point();
             let edge = egui::emath::GuiRounding::round_to_pixels(frame, ppp);
+            // egui's rectangle, or Qt's path at the frame's stated inset (probe FP)
             assert!(
-                after.iter().any(|s| matches!(s, egui::Shape::Rect(r)
-                    if r.stroke.width == width && r.fill.a() == 0 && near_rect(r.rect, edge))),
+                after
+                    .iter()
+                    .filter_map(as_rect_shape)
+                    .any(|(r, _)| r.stroke.width == width
+                        && r.fill.a() == 0
+                        && near_rect(r.rect, edge)),
                 "{preset}: the frame's line once more over the corners"
             );
         }
@@ -9682,13 +9687,47 @@ fn past_an_arc(
     })
 }
 
-/// Each two shapes painted one after the other that are rectangles, or rectangles drawn as one
-/// shape, as `native_scroll` draws a bar's track and its thumb: each one's whole box, and the
-/// fill of its first rectangle.
+/// The box a closed path is drawn in: its points' bounds, grown by half its line's width (the
+/// line centred on the path, `native_theme_egui::pixels::rounded_box`).
+fn path_outline(path: &egui::epaint::PathShape) -> egui::Rect {
+    let bounds = egui::Rect::from_points(&path.points);
+    if path.stroke.is_empty() {
+        bounds
+    } else {
+        bounds.expand(0.5 * path.stroke.width)
+    }
+}
+
+/// A rectangle as it is, or a closed path in a solid colour as the box it is drawn in
+/// ([`path_outline`]), its corners square; and whether it was a path.
+fn as_rect_shape(shape: &egui::Shape) -> Option<(egui::epaint::RectShape, bool)> {
+    match shape {
+        egui::Shape::Rect(r) => Some((r.clone(), false)),
+        egui::Shape::Path(p) if p.closed => match p.stroke.color {
+            egui::epaint::ColorMode::Solid(color) => Some((
+                egui::epaint::RectShape::new(
+                    path_outline(p),
+                    egui::CornerRadius::ZERO,
+                    p.fill,
+                    egui::Stroke::new(p.stroke.width, color),
+                    egui::StrokeKind::Inside,
+                ),
+                true,
+            )),
+            egui::epaint::ColorMode::UV(_) => None,
+        },
+        _ => None,
+    }
+}
+
+/// Each two shapes painted one after the other that are rectangles or closed paths, or such
+/// drawn as one shape, as `native_scroll` draws a bar's track and its thumb: each one's whole
+/// box, and the fill of its first.
 fn box_pairs(harness: &Harness<'_, App>) -> impl Iterator<Item = [(egui::Rect, egui::Color32); 2]> {
     let boxed = |shape: &egui::Shape| {
         let rect = |shape: &egui::Shape| match shape {
             egui::Shape::Rect(r) => Some((r.rect, r.fill)),
+            egui::Shape::Path(path) => Some((path_outline(path), path.fill)),
             _ => None,
         };
         match shape {
@@ -10856,22 +10895,20 @@ fn table_frame(harness: &Harness<'_, App>, kind: &str) -> Result<egui::Rect, Str
         .find(|r| r.info.kind == title)
         .map(|r| r.whole)
         .ok_or_else(|| format!("the table {kind:?} records no title"))?;
+    // a rectangle, or a line on Qt's path at the frame's stated inset (probe FP)
     flat_shapes(harness)
-        .into_iter()
-        .filter_map(|s| match s {
-            egui::Shape::Rect(s)
-                if s.rect.expand(0.5).contains_rect(record)
-                    && if frame.stroke.is_empty() {
-                        s.fill == frame.fill
-                    } else {
-                        s.stroke.width == drawn_width(harness, frame.stroke.width)
-                            && s.stroke.color.a() > 0
-                            && s.fill.a() == 0
-                    } =>
-            {
-                Some(s.rect)
-            }
-            _ => None,
+        .iter()
+        .filter_map(as_rect_shape)
+        .filter_map(|(s, _)| {
+            (s.rect.expand(0.5).contains_rect(record)
+                && if frame.stroke.is_empty() {
+                    s.fill == frame.fill
+                } else {
+                    s.stroke.width == drawn_width(harness, frame.stroke.width)
+                        && s.stroke.color.a() > 0
+                        && s.fill.a() == 0
+                })
+            .then_some(s.rect)
         })
         .min_by(|a, b| a.area().total_cmp(&b.area()))
         .ok_or_else(|| format!("no frame round the table {kind:?}'s title at {record:?}"))
@@ -11014,11 +11051,9 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
 
             let rects = |harness: &Harness<'_, App>| -> Vec<egui::epaint::RectShape> {
                 flat_shapes(harness)
-                    .into_iter()
-                    .filter_map(|shape| match shape {
-                        egui::Shape::Rect(r) => Some(r),
-                        _ => None,
-                    })
+                    .iter()
+                    .filter_map(as_rect_shape)
+                    .map(|(r, _)| r)
                     .collect()
             };
             // The fills of `row` in `colour`: what is wrong with them, a cell's each where
@@ -11103,15 +11138,18 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
             }
             // the frame's line, drawn once after the table and its corners (`table::Table`)
             if !frame.stroke.is_empty() {
-                let lines = rects(&harness)
+                // egui's rectangle at the frame's corners, or Qt's path at its stated inset
+                // (probe FP), its corners in its points
+                let lines = flat_shapes(&harness)
                     .iter()
-                    .filter(|r| {
+                    .filter_map(as_rect_shape)
+                    .filter(|(r, on_path)| {
                         // in the focused view's colour while the window has the focus
                         near_rect(r.rect, framed)
                             && r.stroke.width == drawn_width(&harness, frame.stroke.width)
                             && r.stroke.color.a() > 0
                             && r.fill.a() == 0
-                            && r.corner_radius == frame.corner_radius
+                            && (*on_path || r.corner_radius == frame.corner_radius)
                     })
                     .count();
                 if lines != 1 {
@@ -11584,6 +11622,15 @@ fn the_theme_maps_scrolled_table_keeps_inside_the_frames_corners() -> Result<(),
                 }
                 egui::Shape::Rect(r)
                     if line > 0.0 && r.stroke.width == line && near_rect(r.rect, frame) =>
+                {
+                    Some(Drawn::Line)
+                }
+                // the line on Qt's path at the frame's stated inset (probe FP)
+                egui::Shape::Path(ref p)
+                    if line > 0.0
+                        && p.closed
+                        && p.stroke.width == line
+                        && near_rect(path_outline(p), frame) =>
                 {
                     Some(Drawn::Line)
                 }

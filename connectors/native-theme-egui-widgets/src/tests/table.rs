@@ -302,8 +302,9 @@ fn the_frame_and_a_row_are_filled_as_far_as_their_align_says() -> TestResult {
             Preset::KdeBreeze,
             &format!(
                 "[[widgets.list.rules]]\nstates = []\ncontainer.fill = \"#ff00ff\"\n\
-                 container.{stroke}\n\n[[widgets.list.rules]]\nstates = [\"selected\"]\n\
-                 highlight.fill = \"#0000ff\"\nhighlight.{stroke}\n"
+                 container.{stroke}\ncontainer.stroke_inset = 1.0\n\n\
+                 [[widgets.list.rules]]\nstates = [\"selected\"]\n\
+                 highlight.fill = \"#0000ff\"\nhighlight.{stroke}\nhighlight.stroke_inset = 1.0\n"
             ),
         );
         let ctx = installed_still(&theme);
@@ -1981,6 +1982,22 @@ fn top_at(out: &egui::FullOutput, p: egui::Pos2) -> Option<egui::Color32> {
                 egui::Shape::Rect(r) if r.fill.a() > 0 && inside_rounded(&r, p) => {
                     top = Some(r.fill);
                 }
+                // a fill on Qt's path (`pixels::rounded_box`): a convex polygon
+                egui::Shape::Path(path) if path.closed && path.fill.a() > 0 => {
+                    let n = path.points.len();
+                    let sides = (0..n).filter_map(|i| {
+                        let (a, b) = (path.points.get(i)?, path.points.get((i + 1) % n)?);
+                        Some((*b - *a).x * (p - *a).y - (*b - *a).y * (p - *a).x)
+                    });
+                    let (mut neg, mut pos) = (false, false);
+                    for side in sides {
+                        neg |= side < 0.0;
+                        pos |= side > 0.0;
+                    }
+                    if n > 2 && !(neg && pos) {
+                        top = Some(path.fill);
+                    }
+                }
                 egui::Shape::Mesh(m) => {
                     for t in m.indices.chunks(3) {
                         let v = |i: Option<&u32>| {
@@ -2085,13 +2102,16 @@ fn the_four_corners_at_rest_and_half_scrolled() -> TestResult {
                 );
             }
         }
+        // the pen of 1 centred on the frame's stated 0.5005 in (probe FP)
+        let reach = pen_reach(&r.list.container(q(S::NONE, false)));
+        let lined = gridded(egui::emath::GuiRounding::round_to_pixels(frame, 1.0).expand(reach));
         let line = flat(&out.shapes)
             .into_iter()
-            .filter(|s| {
-                matches!(s, egui::Shape::Rect(r)
-                    if r.stroke.width > 0.0
-                        && r.stroke.color != egui::Color32::TRANSPARENT
-                        && r.rect == egui::emath::GuiRounding::round_to_pixels(frame, 1.0))
+            .filter_map(|s| as_rect(&s))
+            .filter(|r| {
+                r.stroke.width > 0.0
+                    && r.stroke.color != egui::Color32::TRANSPARENT
+                    && gridded(r.rect) == lined
             })
             .count();
         assert_eq!(line, 1, "offset {offset}: the frame's line once");
@@ -2114,7 +2134,7 @@ fn a_translucent_frame_line_is_drawn_once() -> TestResult {
     let lines: Vec<usize> = shapes
         .iter()
         .enumerate()
-        .filter(|(_, s)| matches!(s, egui::Shape::Rect(r) if r.stroke.color == line && r.stroke.width > 0.0))
+        .filter(|(_, s)| as_rect(s).is_some_and(|r| r.stroke.color == line && r.stroke.width > 0.0))
         .map(|(at, _)| at)
         .collect();
     assert_eq!(lines.len(), 1, "one line: {lines:?}");

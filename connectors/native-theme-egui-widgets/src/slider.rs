@@ -15,7 +15,7 @@ use native_theme_egui::{
     stroke_width_of,
 };
 
-use crate::indicator::{Outline, under_line};
+use crate::indicator::{Outline, line_inset, under_line};
 use crate::parts::Parts;
 use crate::{layers, motion, reads, scope, text};
 
@@ -480,11 +480,14 @@ impl Look {
 }
 
 /// The line round a slider's rail or its trailing fill: the line inside the part's edge, and
-/// where the fill ends under it ([`under_line`], kde-more.md K215).
+/// where the fill ends under it ([`under_line`], kde-more.md K215), and how far inside the edge
+/// its centre lies where the part states it ([`line_inset`]: the groove's path 0.5 inside it,
+/// probe FP).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct GrooveLine {
     pub(crate) line: egui::Stroke,
     pub(crate) under: f32,
+    pub(crate) inset: Option<f32>,
 }
 
 impl GrooveLine {
@@ -500,6 +503,7 @@ impl GrooveLine {
         (width > 0.0).then(|| Self {
             line: egui::Stroke::new(width, color),
             under: under_line(part),
+            inset: line_inset(part),
         })
     }
 
@@ -1231,13 +1235,17 @@ fn paint_rail(
     let radius = ui.visuals().widgets.inactive.corner_radius;
     let painter = ui.painter();
     // no line: the fill under the whole edge, as egui's own rail
-    let line = |l: Option<GrooveLine>| l.map_or((egui::Stroke::NONE, 1.0), |l| (l.line, l.under));
-    let (line_of_track, under) = line(track_line);
-    Outline::Box(rail, radius).paint(painter, Some(track), line_of_track, under);
+    let line = |l: Option<GrooveLine>| {
+        l.map_or((egui::Stroke::NONE, (1.0, None)), |l| {
+            (l.line, (l.under, l.inset))
+        })
+    };
+    let (line_of_track, bed) = line(track_line);
+    Outline::Box(rail, radius).paint_at(painter, Some(track), line_of_track, bed);
     if let Some(fill) = fill {
-        let (line_of_fill, under) = line(fill_line);
+        let (line_of_fill, bed) = line(fill_line);
         let filled = axis.rect(span, axis.across(rail));
-        Outline::Box(filled, radius).paint(painter, Some(fill), line_of_fill, under);
+        Outline::Box(filled, radius).paint_at(painter, Some(fill), line_of_fill, bed);
     }
 }
 
