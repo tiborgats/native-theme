@@ -49,7 +49,7 @@ impl DevicePixels {
 
 /// The fill's edges as Qt recomputes them, in device pixels, after they are clamped to the
 /// clip's bounding box: the fill's columns and rows are those whose middles lie between them,
-/// a middle on the left or top edge included and one on the right or bottom edge not.
+/// a middle on the left or top edge left out and one on the right or bottom edge included.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct QtFillEdges {
@@ -96,8 +96,9 @@ pub struct QtAliasedRect {
     /// the line Qt draws the fill as is dropped before (it lies outside the clip, or the clip
     /// is empty).
     pub fill_edges: Option<QtFillEdges>,
-    /// The pen, painted after the brush; `None` where none was asked for. Its pixels outside
-    /// the clip's rectangles are dropped, which is the caller's to apply.
+    /// The pen, painted after the brush; `None` where none was asked for or where the pen is
+    /// outside what [`qt_aliased_rect`]'s description covers. Its pixels outside the clip's
+    /// rectangles are dropped, which is the caller's to apply.
     pub pen: Option<QtPen>,
 }
 
@@ -110,11 +111,16 @@ pub struct QtAliasedRect {
 /// clip and the rectangle's mapped corners, a pixel's width round them included.
 ///
 /// `None` for what the description this follows does not cover, or no data checked: a scale,
-/// offset or size that is not finite, a scale or size that is not positive, a pen at a scale
-/// above 1 (a pen wider than a device pixel), neither a clip nor an image, a clip or an image
-/// with a negative corner, a pen whose rectangle's mapped corners lie left of or above the
-/// image's corner or more than a pixel beyond its far edges, and a pen round a rectangle under
-/// 2 device pixels wide or high as Qt's stroker rounds them.
+/// offset or size that is not finite, a scale or size that is not positive, neither a clip nor
+/// an image, a clip or an image with a negative corner, an image `i64::MIN` wide or high, and a
+/// fill whose arithmetic leaves the finite doubles (a rectangle some 1e154 device pixels wide
+/// cut by the clip: its squared length overflows).
+///
+/// The fill is still given where the pen is outside what the description covers; the pen is
+/// then `None`: a pen at a scale above 1 (wider than a device pixel), round a rectangle whose
+/// mapped corners lie left of or above the image's corner or more than a pixel beyond its far
+/// edges, or beyond what Qt's 26.6 fixed point holds in an `i64`, and round a rectangle under 2
+/// device pixels wide or high as Qt's stroker rounds them.
 #[must_use]
 pub fn qt_aliased_rect(
     scale: f64,
@@ -127,16 +133,14 @@ pub fn qt_aliased_rect(
     let [dx, dy] = offset;
     let [width, height] = size;
     let finite = [scale, dx, dy, width, height].iter().all(|v| v.is_finite());
-    if !finite || scale <= 0.0 || width <= 0.0 || height <= 0.0 || (pen && scale > 1.0) {
+    if !finite || scale <= 0.0 || width <= 0.0 || height <= 0.0 {
         return None;
     }
     let bounds = bounds(clip, image)?;
-    let (fill, fill_edges) = match fill_edges(scale, dx, dy, width, height, bounds) {
-        Some(edges) => (fill_pixels(edges), Some(edges)),
-        None => (None, None),
-    };
-    let pen = if pen {
-        Some(pen_outline(scale, dx, dy, width, height, image)?)
+    let fill_edges = fill_edges(scale, dx, dy, width, height, bounds)?;
+    let fill = fill_edges.and_then(fill_pixels);
+    let pen = if pen && scale <= 1.0 {
+        pen_outline(scale, dx, dy, width, height, image)
     } else {
         None
     };
@@ -184,8 +188,8 @@ fn bounds(clip: Option<DevicePixels>, image: Option<[i64; 2]>) -> Option<Option<
 
 /// The fill's edges: the rectangle turned into a horizontal line through its middle, the line
 /// cut to the clip's box widened by half the line's thickness, turned upright and its edges
-/// recomputed from its middle and half-width (F2, F3), then clamped to the box; `None` where
-/// the line is dropped before.
+/// recomputed from its middle and half-width (F2, F3), then clamped to the box; `Some(None)`
+/// where the line is dropped before, `None` where a value on the way is not finite.
 fn fill_edges(
     scale: f64,
     dx: f64,
@@ -193,7 +197,8 @@ fn fill_edges(
     width: f64,
     height: f64,
     bounds: Option<DevicePixels>,
-) -> Option<QtFillEdges> {
+) -> Option<Option<QtFillEdges>> {
+    let finite = |values: &[f64]| values.iter().all(|v| v.is_finite());
     let middle = 0.5 * height;
     let (ax, bx, m) = (
         map(scale, 0.0, dx),
@@ -201,25 +206,33 @@ fn fill_edges(
         map(scale, middle, dy),
     );
     let mut k = height / width;
-    let c = bounds?;
-    if ax == bx || k.is_nan() || k <= 0.0 {
+    if !finite(&[ax, bx, m, k]) {
         return None;
+    }
+    let Some(c) = bounds else {
+        return Some(None);
+    };
+    if ax == bx || k <= 0.0 {
+        return Some(None);
     }
     let (left_bound, right_bound) = (c.left as f64, c.right as f64 + 1.0);
     let (top_bound, bottom_bound) = (c.top as f64, c.bottom as f64 + 1.0);
     let spread = ((bx - ax).abs() * k) * 0.5;
     let ymin = top_bound - spread;
     let ymax = ymin + ((bottom_bound + spread) - ymin);
+    if !finite(&[spread, ymin, ymax]) {
+        return None;
+    }
     let (mut a, mut b) = (ax, bx);
     if a < left_bound {
         if b <= left_bound {
-            return None;
+            return Some(None);
         }
         a = left_bound;
     }
     if a > right_bound {
         if b >= right_bound {
-            return None;
+            return Some(None);
         }
         a = right_bound;
     }
@@ -229,7 +242,7 @@ fn fill_edges(
         b = right_bound;
     }
     if m < ymin || m > ymax || a == b {
-        return None;
+        return Some(None);
     }
     k *= (((ax - bx) * (ax - bx)) / ((a - b) * (a - b))).sqrt();
     let centre = (a + b) * 0.5;
@@ -240,13 +253,16 @@ fn fill_edges(
     let tall = bottom - top;
     let left = (-q).mul_add(tall, centre);
     let right = q.mul_add(tall, centre);
+    if !finite(&[k, top, bottom, left, right]) {
+        return None;
+    }
     let within = |v: f64, low: f64, high: f64| v.max(low).min(high);
-    Some(QtFillEdges {
+    Some(Some(QtFillEdges {
         left: within(left, left_bound, right_bound),
         right: within(right, left_bound, right_bound),
         top: within(top, top_bound, bottom_bound),
         bottom: within(bottom, top_bound, bottom_bound),
-    })
+    }))
 }
 
 /// The device pixels between the fill's edges; `None` where the fill is under 1/64 of a
@@ -514,42 +530,67 @@ mod tests {
         Ok(())
     }
 
-    /// What the description does not cover, or no data checked, is `None`.
+    /// What the description does not cover, or no data checked, is `None`; a pen it does not
+    /// cover is `None` beside the fill it does.
     #[test]
-    fn what_is_not_covered_is_none() {
+    fn what_is_not_covered_is_none() -> TestResult {
         let clip = Some(DevicePixels::new(0, 0, 99, 99));
         let rect = |scale: f64, offset: [f64; 2], size: [f64; 2], pen: bool| {
             qt_aliased_rect(scale, offset, size, pen, clip, None)
         };
-        assert!(
-            rect(1.5, [0.0; 2], [40.0, 23.0], true).is_none(),
-            "a wide pen"
-        );
-        assert!(
-            rect(1.5, [0.0; 2], [40.0, 23.0], false).is_some(),
-            "a fill alone"
+        let fill_alone = |got: Option<QtAliasedRect>, case: &str| -> TestResult {
+            let got = got.ok_or(format!("None: {case}"))?;
+            assert!(got.fill.is_some() && got.pen.is_none(), "{case}: {got:?}");
+            Ok(())
+        };
+        fill_alone(rect(1.5, [0.0; 2], [40.0, 23.0], true), "a wide pen")?;
+        assert_eq!(
+            rect(1.5, [0.0; 2], [40.0, 23.0], true),
+            rect(1.5, [0.0; 2], [40.0, 23.0], false),
+            "a wide pen's fill"
         );
         assert!(
             rect(0.5, [0.0; 2], [-40.0, 23.0], false).is_none(),
             "a negative size"
         );
         assert!(rect(0.5, [f64::NAN, 0.0], [40.0, 23.0], false).is_none());
-        assert!(
-            rect(0.5, [-0.5, 0.0], [40.0, 23.0], true).is_none(),
-            "off the image"
-        );
-        assert!(
-            rect(0.5, [0.0; 2], [2.0, 23.0], true).is_none(),
-            "a thin pen"
-        );
-        assert!(
-            rect(0.5, [0.0; 2], [2.0, 23.0], false).is_some(),
-            "a thin fill"
-        );
+        fill_alone(rect(0.5, [-0.5, 0.0], [40.0, 23.0], true), "off the image")?;
+        fill_alone(rect(0.5, [0.0; 2], [2.0, 23.0], true), "a thin pen")?;
+        let past = rect(0.5, [1e18, 0.0], [40.0, 23.0], true).ok_or("None past 26.6")?;
+        assert_eq!((past.fill, past.pen), (None, None), "past 26.6");
         assert!(qt_aliased_rect(0.5, [0.0; 2], [40.0, 23.0], false, None, None).is_none());
         let far = Some([10, 10]);
-        assert!(qt_aliased_rect(0.5, [0.0; 2], [40.0, 23.0], true, clip, far).is_none());
+        let off = qt_aliased_rect(0.5, [0.0; 2], [40.0, 23.0], true, clip, far);
+        fill_alone(off, "beyond the image's far edges")?;
         let negative = Some(DevicePixels::new(-1, 0, 99, 99));
         assert!(qt_aliased_rect(0.5, [0.0; 2], [40.0, 23.0], false, negative, None).is_none());
+        let least = Some([i64::MIN, 10]);
+        assert!(qt_aliased_rect(0.5, [0.0; 2], [40.0, 23.0], false, None, least).is_none());
+        for width in [1e155, 1e300] {
+            assert!(
+                rect(0.5, [0.0; 2], [width, 23.0], false).is_none(),
+                "{width} wide, its squared length past the doubles"
+            );
+        }
+        Ok(())
+    }
+
+    /// An image and a clip both given cut the fill to where they meet; the pen beyond the
+    /// image's far edges is `None`, and an image round the clip changes nothing.
+    #[test]
+    fn an_image_and_a_clip_cut_the_fill_together() -> TestResult {
+        let clip = Some(DevicePixels::new(0, 0, 99, 99));
+        let got = qt_aliased_rect(0.5, [0.0; 2], [200.0, 200.0], true, clip, Some([50, 60]))
+            .ok_or("None")?;
+        assert_eq!(got.fill, Some(DevicePixels::new(0, 0, 49, 59)));
+        let edges = got.fill_edges.ok_or("no edges")?;
+        let edges = (edges.left, edges.right, edges.top, edges.bottom);
+        assert_eq!(edges, (0.0, 50.0, 0.0, 60.0));
+        assert_eq!(got.pen, None, "the pen past the image");
+        let cell = |image| qt_aliased_rect(0.5, [0.0, 18.5], [41.0, 23.0], true, clip, image);
+        let inside = cell(Some([200, 200])).ok_or("None in the image")?;
+        assert_eq!(Some(inside), cell(None));
+        assert!(inside.fill.is_some() && inside.pen.is_some(), "{inside:?}");
+        Ok(())
     }
 }
