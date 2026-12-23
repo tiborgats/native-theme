@@ -401,12 +401,14 @@ let controls: Column<'_, Message> = column![
   press as a list's, as KDE's page list's (K300, KQ-1.4): it chooses the
   row and goes on to what is round the bar (the middle one's going on: not
   measured); under the rows it takes the focus and chooses nothing. A
-  press scrolls nothing; one double-click interval later the bar shows the
-  chosen row whole, as a list does (KQ-1.3). Up, Down, Home and End move
-  the selection and scroll it into view; Page Up and Page Down by the
-  whole rows the bar shows less one, as a list's, with Control too
-  (KQ-1.6). Rows past the panel's end scroll in the crate's scroll area,
-  inside the panel's line and padding. The rows are
+  press scrolls nothing; the double-click interval and 100 ms later the
+  bar shows the chosen row whole, as a list does (KQ-1.3, KQ-6.4). Up,
+  Down, Home and End move the selection and scroll it into view; Page Up
+  and Page Down by the whole rows the bar shows less one, as a list's,
+  with Control too (KQ-1.6), one row where the bar shows no more than one
+  whole row, its top at the bar's top, none where it shows one and a part
+  (KQ-6.7, KQ-6.8). Rows past the panel's end scroll in the crate's
+  scroll area, inside the panel's line and padding. The rows are
   drawn unfocused while the bar lacks the focus, and the panel draws no
   focus ring where the theme states none (kde-breeze). While the bar holds
   the focus its current row, the chosen one, is framed by
@@ -1351,8 +1353,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   of that pen under it; what a widget draws (its frame, fill, shadow, focus
   line and marks, each row's and header section's) is cut by its physical
   span, taken from the window's origin, and a side bar's frame line by its
-  own column's. A list row's hover box and a list's focus rect
-  are cut to the row's span, where KDE cuts them to the item's rect; on a
+  own column's; a row's or a cell's fill fills each physical row of its
+  span whole, never a blend with the next row's (KQ-6.9), where KDE's
+  selected row's edge rows read a lighter tint (#c5e2f5 at 0.75, #c7e2f5
+  at 0.6, against #c2e0f5) that the connector does not draw. A list
+  row's hover box and a list's focus rect are cut to the row's span, where KDE cuts them to the item's rect; on a
   tab bar's last row KDE draws the current tab's outline and its base
   line, the connector neither; a dialog's title at 0.8 is not placed as
   KDE places its ink. The line after a header's last section is the
@@ -1418,14 +1423,15 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   kde-more.md K275 (7), K289, K273 (5)); with `ListRow::key` or
   `Table::row_keys` it does as KDE's.
 - **The scroll after a press on a row:** a press on a row of a
-  `widgets::List` or a `widgets::Table` scrolls nothing; one double-click
-  interval (`timings.double_click_ms`) after the press the view scrolls
-  the least that shows the current row whole, as KDE's views do
-  (kde-more.md K348, K303): so a pressed row shown in part is shown whole
-  then, and a sort, a move or an insert made before that moment is
-  followed by the scroll to the row's new place, also one wholly out of
-  view. A second press starts the wait anew, a press on the current row
-  and one with Control or Shift or of the right or middle button start
+  `widgets::List`, a `widgets::Table` or a `widgets::SideBar` scrolls
+  nothing; the double-click interval (`timings.double_click_ms`) and
+  100 ms after the press the view scrolls the least that shows the
+  current row whole, as KDE's views do (kde-more.md K348, K303; probe
+  Q6, KQ-6.4: 475 to 527 ms at 400, on a coarse timer): so a pressed row
+  shown in part is shown whole then, and a sort, a move or an insert made
+  before that moment is followed by the scroll to the row's new place,
+  also one wholly out of view. A press on the current row and one with
+  Control or Shift or of the right or middle button start
   it, a press on a disabled row or under the rows starts none; any key
   the focused view receives, also one that changes nothing (F5, a lone
   Shift), and any change of its scroll (the wheel, a drag of the handle,
@@ -1444,23 +1450,22 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   another widget's animation) ends the wait though the focus then leaves
   the list. KDE counts the interval from the press; the connector counts
   from the first frame iced draws after the press, as iced's mouse events
-  carry no time. A double click ends the wait with nothing shown
-  (KQ-1.2); the connector takes a second press of the same button on the
-  same row (a table's cell) while the wait runs for one. That rule is
-  inferred from KQ-1.2 and KH-3.1 (a real press 200 ms after the first is
-  a double click); the second presses on the same row that K362 and
-  KQ-1.2 read as starting the wait anew were QTest's, which Qt took for no
-  double click, and Qt decides by the time since the last press and the
-  double-click distance, not by the wait. A key's press ends it, its
-  release does not (KG-4.1). Not measured: the 50 to 156 ms the scroll
-  came after the interval in the offscreen runs (KQ-1.1); a double click
-  by real input on the wait, and how far apart its presses may lie; a key
-  that ended the wait, then a second press within the interval (the
-  connector starts a new wait); two presses on one row farther apart than
-  the double-click distance (the connector ends the wait); two taps of a
-  finger on one row (the connector takes them for a double click). A
-  theme that states no interval: no wait, and a press scrolls nothing; a
-  change to such a theme ends a wait.
+  carry no time, and tells a double click by a frame it draws at the
+  interval's end. A second press of the same button on the same row (a
+  table's cell) less than the interval after the first and within 5
+  logical pixels of it is a double click (KQ-6.1, KQ-6.6): it ends the
+  wait with nothing shown, starts none, and leaves the current row and
+  the choice as they are, also where a key moved the current row during
+  the wait (KQ-6.2, KQ-6.5); any other second press, on another row too,
+  is a press and starts the wait anew (KQ-6.3). The 5 px are Qt's
+  default, which no theme states. A key's press ends the wait, its
+  release does not (KG-4.1). Not measured: a second press on another
+  cell of a table's row (the connector takes it for a press) and one with
+  Control or Shift held; whether the 5 px count along each axis or as a
+  distance (the connector takes the distance); two taps of a finger on
+  one row (the connector takes them for a double click). A theme that
+  states no interval: no wait, and a press scrolls nothing; a change to
+  such a theme ends a wait.
 - **Keys onto a disabled row:** a list's Home, End, Page Up and Page Down
   where the row they would reach is disabled: KDE's list does nothing,
   even with enabled rows on the way (kde-more.md K275 (2), (3)), while

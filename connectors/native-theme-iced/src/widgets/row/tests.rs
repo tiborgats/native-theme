@@ -50,10 +50,12 @@ fn a_cut_side_moves_out_by_the_cut_up_to_the_line() {
 
 /// Below scale 1 two rows' parts (a stripe) never share a pixel: each is
 /// cut to its own device span, as an item view clips each item's painting
-/// to its rect (rule CHILD; review 29, S2). Rows 15 high at 0.75 meet on
-/// device 11.25: pixel 11 lies in the second row's span alone, so it holds
-/// the second's fill over 3/4 of it and the ground over the rest, nothing
-/// of the first's.
+/// to its rect (rule CHILD; review 29, S2), and each device row is wholly
+/// the row's that holds its centre, a centre on the edge the upper row's
+/// (probe Q6, KQ-6.9). Rows 15 high at 0.75 meet on device 11.25: pixel 11
+/// is wholly the second's fill; rows 30 high at 0.75 meet on 22.5: pixel
+/// 22 is wholly the first's; rows 32 high at 0.6 meet on 19.2: pixel 19 is
+/// wholly the second's.
 #[test]
 fn two_rows_parts_below_a_pixel_share_no_pixel() -> Mapped<()> {
     use iced::advanced::renderer::Headless as _;
@@ -67,25 +69,32 @@ fn two_rows_parts_below_a_pixel_share_no_pixel() -> Mapped<()> {
     };
     let first = fitted(ModelColor::new(1.0, 0.0, 0.0, 1.0))?;
     let second = fitted(ModelColor::new(0.0, 0.0, 1.0, 1.0))?;
-    let scale = 0.75;
     let view = Rectangle::new(Point::ORIGIN, Size::new(400.0, 400.0));
-    let mut renderer = crate::paint::tests::renderer();
-    iced_core::Renderer::reset(&mut renderer, view);
-    crate::scale::with_scale(Some(scale), || {
-        let row = |y: f32| Rectangle::new(Point::new(0.0, y), Size::new(40.0, 15.0));
-        first.paint(&mut renderer, row(0.0), view, view, 0.0);
-        second.paint(&mut renderer, row(15.0), view, view, 0.0);
-    });
-    let physical = iced_core::Size::new(300, 300);
-    let rgba = renderer.screenshot(physical, scale, Color::WHITE);
-    let at = (11 * 300 + 10) * 4;
-    let pixel = rgba.get(at..at + 3).map(<[u8]>::to_vec);
-    let near = |got: u8, want: u8| got.abs_diff(want) <= 2;
-    assert!(
-        pixel.as_deref().is_some_and(
-            |p| matches!(p, [r, g, b] if near(*r, 64) && near(*g, 64) && near(*b, 255))
-        ),
-        "{pixel:?}"
-    );
+    let red = [255, 0, 0];
+    let blue = [0, 0, 255];
+    for (scale, high, pixels) in [
+        (0.75, 15.0, vec![(10, red), (11, blue)]),
+        (0.75, 30.0, vec![(22, red), (23, blue)]),
+        (0.6, 32.0, vec![(18, red), (19, blue)]),
+    ] {
+        let mut renderer = crate::paint::tests::renderer();
+        iced_core::Renderer::reset(&mut renderer, view);
+        crate::scale::with_scale(Some(scale), || {
+            let row = |y: f32| Rectangle::new(Point::new(0.0, y), Size::new(40.0, high));
+            first.paint(&mut renderer, row(0.0), view, view, 0.0);
+            second.paint(&mut renderer, row(high), view, view, 0.0);
+        });
+        let physical = iced_core::Size::new(300, 300);
+        let rgba = renderer.screenshot(physical, scale, Color::WHITE);
+        for (y, want) in pixels {
+            let at = (y * 300 + 10) * 4;
+            let pixel = rgba.get(at..at + 3).map(<[u8]>::to_vec);
+            assert_eq!(
+                pixel.as_deref(),
+                Some(&want[..]),
+                "{scale}, {high}: row {y}"
+            );
+        }
+    }
     Ok(())
 }

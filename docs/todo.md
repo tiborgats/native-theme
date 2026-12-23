@@ -5689,24 +5689,38 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `validateAndInterpret` (qtbase v6.12.1), as `prep/number-field-qt-validator.md` describes it; release in
       the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's
       own (the rationale's C13).
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a row of a list or a table scrolls nothing) the
-      connectors' lists and tables, the scroll after a press: A press on a row scrolls nothing; one
-      double-click interval (`timings.double_click_ms`) after it the view shows the current item whole, as
-      KDE's views do (K348, K303). Measured since by probes P1b and P17 (K362, K363): counted from the
-      press, anew at a second press, started by any press on a row (left with or without Control or Shift,
-      right, middle; the current row's too) and by none on a disabled row or under the rows; any key the
-      focused view receives, one that changes nothing too, or any change of its scroll ends the wait with
-      nothing shown; a change of the rows, the focus leaving the view and a press on the handle that moves
-      nothing do not. Probe Q1 measured since: the same at 250 and 900 ms (KQ-1.1), KDE's page list waits as
-      a list (KQ-1.3), a double click ends the wait with nothing shown (KQ-1.2); built in 318cf1084. Not
-      measured (a key's release ends none: probe G4, KG-4.1): the 50 to 156 ms the scroll came after the
-      interval offscreen, a double click by real input and how far apart its presses may lie. Crate: iced (built: the
-      list's, the table's and the side bar's wait, tests `a_press_shows_the_current_row_one_double_click_later`,
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a row of a list, a table or a side bar scrolls nothing)
+      the connectors' lists and tables, the scroll after a press: A press on a row scrolls nothing; the
+      double-click interval (`timings.double_click_ms`) and 100 ms after it the view shows the current item
+      whole, as KDE's views do (K348, K303, KQ-6.4). Measured by probes P1b and P17 (K362, K363): counted
+      from the press, started by any press on a row (left with or without Control or Shift, right, middle;
+      the current row's too) and by none on a disabled row or under the rows; any key the focused view
+      receives, one that changes nothing too, or any change of its scroll ends the wait with nothing shown;
+      a change of the rows, the focus leaving the view and a press on the handle that moves nothing do not.
+      Probe Q1: the same at 250 and 900 ms (KQ-1.1), KDE's page list waits as a list (KQ-1.3). Probe Q6
+      (real input), built: the wait is interval + 100 ms from the press (KQ-6.4); a second press of the same
+      button on the same row less than the interval after the first and within 5 px of it is a double click
+      (KQ-6.1, KQ-6.6), which ends the wait with nothing shown, starts none and leaves the current row and
+      the choice as they are, also after a key moved the current row (KQ-6.2, KQ-6.5); a second press on
+      another row starts the wait anew (KQ-6.3). A key's release ends none (probe G4, KG-4.1). Not
+      measured: a second press on another cell of a table's row and one with Control or Shift held; whether
+      the 5 px count along each axis or as a distance; two taps of a finger. Crate: iced (built: the list's,
+      the table's and the side bar's wait and double click, tests
+      `a_press_shows_the_current_row_one_double_click_later`,
+      `a_second_press_is_a_double_click_within_the_interval_and_five_pixels`,
       `a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not`,
       `a_press_on_a_row_shown_in_part_shows_it_one_double_click_later`); size S; checked: K348, K362, K363,
-      the ruling on the probes P1 to P8 (§2.1, §5), probe Q1. Run: a double click by real input (H3's Xvfb
-      runner) at two distances, and the press-to-scroll time with real input; release in the sorting:
-      0.8.3.
+      the ruling on the probes P1 to P8 (§2.1, §5), probes Q1 and Q6. Run: a second press on another cell of
+      a table's row, with Control or Shift, after a move across y, and two taps of a finger; release in the
+      sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 a selected row's edge device row is the selected
+      fill) iced README, Limits, Below scale 1: KDE's table at 0.75 and 0.6 fills the device row holding the
+      edge between two rows wholly with the row holding its centre (KQ-6.9), as the connector now does, but
+      a selected row's edge device row reads a lighter tint than its fill (#c5e2f5 at 0.75, #c7e2f5 at 0.6,
+      against #c2e0f5), no coverage blend, which the connector does not draw: no formula fits two readings.
+      Not measured: other scales, dark, the focus on the table. Crate: iced; size S; checked: probe Q6
+      (KQ-6.9), the test `two_rows_parts_below_a_pixel_share_no_pixel`. Run: the selected row's edge rows at
+      0.9, 0.8, 0.7 and 0.5, light and dark; release in the sorting: 0.8.3.
 
 ### Showcase exceptions: the parity groups
 

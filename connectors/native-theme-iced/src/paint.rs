@@ -983,7 +983,10 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
 /// the device span ([`crate::scale::on_span`]) of the widget its painter
 /// states ([`crate::scale::with_widget`]), as KDE's painting is clipped to
 /// the widget there (rule CHILD; K217: a cell's top on device 22.5 at 0.75
-/// leaves row 22 bare).
+/// leaves row 22 bare), and in an item's ([`crate::scale::with_item`]) a
+/// side on the item's own fills the span to its end: each device row the
+/// span holds is wholly the fill's, never a blend (probe Q6, KQ-6.9: two
+/// rows' stripes at 0.75 and 0.6).
 fn body<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
@@ -994,10 +997,39 @@ fn body<Renderer: iced_core::Renderer>(
     let shape = grown(bounds, insets.map(|inset| -inset));
     let scale = crate::scale::current();
     let shape = match crate::scale::widget().filter(|_| scale < 1.0) {
-        Some(widget) => match shape.intersection(&crate::scale::on_span(widget, scale)) {
-            Some(shape) => shape,
-            None => return,
-        },
+        Some(widget) => {
+            let span = crate::scale::on_span(widget, scale);
+            let item = crate::scale::item();
+            let on = |side: f32, of_widget: f32, of_span: f32| {
+                if item && (side - of_widget).abs() < 1e-3 {
+                    of_span
+                } else {
+                    side
+                }
+            };
+            let top = on(shape.y, widget.y, span.y);
+            let left = on(shape.x, widget.x, span.x);
+            let bottom = on(
+                shape.y + shape.height,
+                widget.y + widget.height,
+                span.y + span.height,
+            );
+            let right = on(
+                shape.x + shape.width,
+                widget.x + widget.width,
+                span.x + span.width,
+            );
+            let filled = Rectangle {
+                x: left,
+                y: top,
+                width: right - left,
+                height: bottom - top,
+            };
+            match filled.intersection(&span) {
+                Some(shape) => shape,
+                None => return,
+            }
+        }
         None => shape,
     };
     if !(shape.width > 0.0 && shape.height > 0.0) {

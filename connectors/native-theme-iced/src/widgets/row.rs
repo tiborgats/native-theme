@@ -358,7 +358,8 @@ impl Fitted {
     /// else as [`paint_fitted`] does, below scale 1 cut to the device span of
     /// `bounds`, as an item view clips each item's painting to its rect and
     /// `QHeaderView` each section's (rule CHILD; K217; KG-10.1): two rows'
-    /// stripes then never share a pixel.
+    /// stripes then never share a pixel, each device row wholly one row's
+    /// (probe Q6, KQ-6.9).
     pub(crate) fn paint<Renderer: iced_core::Renderer>(
         &self,
         renderer: &mut Renderer,
@@ -367,7 +368,7 @@ impl Fitted {
         frame: Rectangle,
         inner_radius: f32,
     ) {
-        crate::scale::with_widget(bounds, || {
+        crate::scale::with_item(bounds, || {
             if self.corners {
                 paint_part(renderer, bounds, &self.look);
             } else {

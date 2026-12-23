@@ -36,6 +36,8 @@ thread_local! {
     /// The box of the KDE widget whose parts are being painted, where its
     /// painter states one ([`with_widget`]).
     static WIDGET: Cell<Option<Rectangle>> = const { Cell::new(None) };
+    /// Whether that box is an item view's row or cell ([`with_item`]).
+    static ITEM: Cell<bool> = const { Cell::new(false) };
     /// The last scale [`device_scale`] was asked for and its decimal.
     static DECIMAL: Cell<(f32, f64)> = const { Cell::new((1.0, 1.0)) };
     /// Whether the frame being painted is a view's whose line lies in a
@@ -108,12 +110,24 @@ pub(crate) fn device_scale(scale: f32) -> f64 {
 /// K413). A widget whose part fills its whole box states it; one whose
 /// part lies inside its box (a combo box's margin) states the box.
 pub(crate) fn with_widget<R>(bounds: Rectangle, draw: impl FnOnce() -> R) -> R {
-    with(&WIDGET, Some(bounds), draw)
+    with(&ITEM, false, || with(&WIDGET, Some(bounds), draw))
+}
+
+/// [`with_widget`] of an item view's row or cell, `bounds` its rect: a fill
+/// that reaches its side fills the device rows and columns of its span
+/// whole (probe Q6, KQ-6.9).
+pub(crate) fn with_item<R>(bounds: Rectangle, draw: impl FnOnce() -> R) -> R {
+    with(&ITEM, true, || with(&WIDGET, Some(bounds), draw))
 }
 
 /// The box [`with_widget`] states now, where one does.
 pub(crate) fn widget() -> Option<Rectangle> {
     WIDGET.with(Cell::get)
+}
+
+/// Whether the box [`widget`] gives is an item's ([`with_item`]).
+pub(crate) fn item() -> bool {
+    ITEM.with(Cell::get)
 }
 
 /// `bounds`, in the window less the scroll areas' move along y

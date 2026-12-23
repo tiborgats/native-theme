@@ -26,10 +26,10 @@ use super::list::{focus_states, frame_room, row_states as cell_row_states, row_u
 use super::mark::{MarkPaint, Turn, Unwritten, Written};
 use super::row::{Fitted, RowLook, fill_inside, inside, paint_row};
 use super::rows::{
-    Current, FOCUS_STATES, FrameLook, Keys, Move, RowPaint, RowSet, STATES, Waited, distinct,
-    double_click, ends_a_wait, focus_frame, focus_homes, focus_index, index_of, is_control_space,
-    is_disabled, is_press, is_release, is_space, keeps_press, keeps_release, key_move, key_of,
-    moved_to, paint_ring, press_button, scrolls, span_of, toggled, view_key,
+    Candidate, Current, FOCUS_STATES, FrameLook, Keys, Move, RowPaint, RowSet, STATES, Waited,
+    distinct, double_click, ends_a_wait, focus_frame, focus_homes, focus_index, index_of,
+    is_control_space, is_disabled, is_press, is_release, is_space, keeps_press, keeps_release,
+    key_move, key_of, moved_to, paint_ring, press_button, scrolls, span_of, toggled, view_key,
 };
 use super::scroll::{
     DISABLED_VIEW, Scroll, ScrollLook, asked, offset_of, operate_disabled, reaches_disabled,
@@ -1130,6 +1130,11 @@ struct Shared {
     /// The row and the column of the cell the last press fell on, which the
     /// panel takes as the current cell.
     pressed_cell: Cell<Option<(usize, usize)>>,
+    /// The press a second one makes a double click with now
+    /// ([`Current::double_candidate`]).
+    double: Cell<Option<Candidate>>,
+    /// Whether the last press made a double click, on no cell then.
+    doubled: Cell<bool>,
     /// The current cell's row and column while the table holds the focus at
     /// the last draw, with whether a key gave it.
     current: Cell<Option<(usize, usize, bool)>>,
@@ -1970,6 +1975,9 @@ where
             .focused
             .set(state.focus.field && state.focus.window);
         self.shared.hit.set(false);
+        self.shared.doubled.set(false);
+        let candidate = state.current.double_candidate(self.look.double_click);
+        (self.shared.double).set(candidate.filter(|first| first.near(cursor.position())));
         self.shared.modifiers.set(state.modifiers);
         let hovered = self.header_at(layout, cursor, scrolled);
         let on_header = self
@@ -2022,6 +2030,7 @@ where
         let mut reveal = None;
         let mut ended = None;
         let pressed_cell = self.shared.pressed_cell.take();
+        let doubled = self.shared.doubled.get();
         // A press that gives the focus on no cell: on the header, which in a
         // table choosing rows makes no cell current (K274 (3)), under the
         // rows or on a scroll bar (K273 (2)).
@@ -2037,7 +2046,7 @@ where
                 } else if !over {
                     state.focus.unfocus();
                 } else if self.shared.hit.get() || !shell.is_event_captured() {
-                    empty_press = pressed_cell.is_none();
+                    empty_press = pressed_cell.is_none() && !doubled;
                     state.focus.focus();
                     shell.capture_event();
                 }
@@ -2048,7 +2057,7 @@ where
             // leave its focus (not measured).
             _ if !on_header && is_press(event) => {
                 if over && (self.shared.hit.get() || !shell.is_event_captured()) {
-                    empty_press = pressed_cell.is_none();
+                    empty_press = pressed_cell.is_none() && !doubled;
                     state.focus.focus();
                 }
             }
@@ -2093,18 +2102,23 @@ where
             // (M5), the ruling's Addendum 2), where the application names
             // no chosen row and no cell is pressed, in a disabled table too
             // (K288).
-            if pressed_cell.is_none() && !self.selected.is_some_and(|chosen| rows.enabled(chosen)) {
+            if pressed_cell.is_none()
+                && !doubled
+                && !self.selected.is_some_and(|chosen| rows.enabled(chosen))
+            {
                 shell.publish((self.on_select)(row));
                 reveal = Some((row, was));
             }
         }
-        if let Some((row, column)) = pressed_cell {
+        if doubled {
+            state.current.double_clicked();
+            shell.request_redraw();
+        } else if let Some((row, column)) = pressed_cell {
             state.current.set(row);
             state.column = column;
             let timed = self.look.double_click.is_some();
-            state
-                .current
-                .press((row, column), press_button(event), timed);
+            let point = cursor.position();
+            (state.current).press((row, column), press_button(event), point, timed);
             shell.request_redraw();
         }
         let held = state.focus.field && state.focus.window && !shell.is_event_captured();
@@ -2778,7 +2792,18 @@ where
             state.pressed = None;
         } else if !shell.is_event_captured() {
             if is_press(event) {
-                if let Some((r, c)) = hit {
+                let double = (hit.zip(self.shared.double.get()))
+                    .is_some_and(|(cell, first)| first.takes(cell, press_button(event)));
+                if let Some(cell) = hit.filter(|_| double) {
+                    // A double click: the current cell and the choice stay
+                    // where they are (probe Q6, KQ-6.2, KQ-6.5).
+                    state.pressed = Some(cell);
+                    self.shared.hit.set(true);
+                    self.shared.doubled.set(true);
+                    if keeps_press(event) {
+                        shell.capture_event();
+                    }
+                } else if let Some((r, c)) = hit {
                     state.pressed = Some((r, c));
                     self.shared.pressed_cell.set(Some((r, c)));
                     let control = self.shared.modifiers.get().control();

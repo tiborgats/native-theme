@@ -200,6 +200,14 @@ impl<'a> Window<'a> {
         }
     }
 
+    /// Two frames a minute apart, from now on: a press before them makes no
+    /// double click with the next one (`rows::Current::double_candidate`).
+    pub(crate) fn a_while_later(&mut self) {
+        let now = Instant::now();
+        let _ = self.redraw_at(now);
+        let _ = self.redraw_at(now + Duration::from_secs(60));
+    }
+
     pub(crate) fn redraw_at(&mut self, now: Instant) -> Handled {
         self.frame(now, mouse::Cursor::Unavailable)
     }

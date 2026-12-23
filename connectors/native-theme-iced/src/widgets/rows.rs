@@ -225,16 +225,73 @@ pub(crate) struct Current {
     spans: Vec<(f32, f32)>,
     /// The rows' keys [`Self::spans`] were laid for.
     laid: Option<Vec<u64>>,
-    /// The wait a press on a row started ([`Self::press`]): when it ends,
-    /// none until the first frame after the press.
-    wait: Option<Option<Instant>>,
-    /// The place (row and column) and the button (none for a finger) of
-    /// the press that started the wait ([`Self::press`]).
-    pressed: Option<((usize, usize), Option<mouse::Button>)>,
+    /// Whether the wait the last press on a row started runs
+    /// ([`Self::press`]).
+    wait: bool,
+    /// The last press on a row, which a second one may make a double
+    /// click with ([`Self::double_candidate`]).
+    pressed: Option<Press>,
+    /// When the last frame was drawn ([`Self::waited`]).
+    frame: Option<Instant>,
     /// Whether a Tab the view left to what is round it came while the wait
     /// ran: the wait ends at the next frame where the view still holds the
     /// focus then ([`Ending::AtTheFrame`]).
     tabbed: bool,
+}
+
+/// How much longer than the double-click interval the wait a press on a
+/// row starts runs: KDE's view scrolls the row whole interval + 100 ms
+/// after the press, on a coarse timer (probe Q6, KQ-6.4: 333 to 371 ms at
+/// 250, 475 to 527 at 400, 950 to 1052 at 900, real input).
+const WAIT_PAST_INTERVAL: Duration = Duration::from_millis(100);
+
+/// How far, in logical pixels, a second press may lie from the first for
+/// a double click: Qt's `mouseDoubleClickDistance`, 5 (probe Q6, KQ-6.6:
+/// 4 and 5 px to the right a double click, 6 to 20 none; moves across x
+/// alone were run). Not a value the theme states.
+const DOUBLE_CLICK_DISTANCE: f32 = 5.0;
+
+/// A press on a row ([`Current::press`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Press {
+    /// Its row and column.
+    place: (usize, usize),
+    /// Its button; none for a finger.
+    button: Option<mouse::Button>,
+    /// Where the pointer was, where known.
+    point: Option<Point>,
+    /// The first frame after it, which the connector counts from (iced's
+    /// mouse events carry no time); none until that frame.
+    at: Option<Instant>,
+}
+
+/// A press a second one makes a double click with
+/// ([`Current::double_candidate`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Candidate {
+    place: (usize, usize),
+    button: Option<mouse::Button>,
+    point: Option<Point>,
+}
+
+impl Candidate {
+    /// Whether a press with the pointer at `point`, in the window, lies
+    /// within [`DOUBLE_CLICK_DISTANCE`] of this one (KQ-6.6), where both
+    /// places are known.
+    pub(crate) fn near(&self, point: Option<Point>) -> bool {
+        match (self.point, point) {
+            (Some(first), Some(second)) => first.distance(second) <= DOUBLE_CLICK_DISTANCE,
+            _ => true,
+        }
+    }
+
+    /// Whether a press at `place` by `button`, [`Self::near`] this one,
+    /// makes a double click with it: on the same row (a table's: cell) by
+    /// the same button (KQ-6.3: on another row never one, though Qt sends a
+    /// `MouseButtonDblClick`).
+    pub(crate) fn takes(&self, place: (usize, usize), button: Option<mouse::Button>) -> bool {
+        self.place == place && self.button == button
+    }
 }
 
 /// How a key ends the wait a press started ([`ends_a_wait`]).
@@ -324,33 +381,68 @@ impl Current {
         self.row.is_none()
     }
 
+    /// The last press on a row while a second press may still make a
+    /// double click with it, the theme's double-click interval being
+    /// `interval`: one less than the interval after it (probe Q6, KQ-6.1:
+    /// counted from press to press, exactly the interval none), a wait
+    /// running or not (KQ-6.5: after a key ended it too). The connector
+    /// tells by its frames, a frame drawn at the interval's end
+    /// ([`Self::waited`]): before the first frame after the press, and
+    /// while no frame has been drawn from the interval's end on. None where
+    /// the theme states no interval.
+    pub(crate) fn double_candidate(&self, interval: Option<Duration>) -> Option<Candidate> {
+        let press = self.pressed?;
+        let within = match (press.at, self.frame) {
+            (Some(at), Some(frame)) => frame < at.checked_add(interval?)?,
+            _ => interval.is_some(),
+        };
+        within.then_some(Candidate {
+            place: press.place,
+            button: press.button,
+            point: press.point,
+        })
+    }
+
     /// A press on an enabled row at `place` (its row and column) by
-    /// `button` (none for a finger), the theme stating a double-click
-    /// interval where `timed`: the press scrolls nothing and starts a wait,
-    /// anew where one runs, at whose end the row current then is shown
-    /// whole, as KDE's list and table views and its page list do
-    /// (kde-more.md K303, K348; the ruling on the probes, R1, as K362
-    /// amends it; probe Q1, KQ-1.1, KQ-1.3). Counted from the first frame
-    /// after the press. A press of the same button at the same place while
-    /// the wait runs is a double click: it ends the wait with nothing shown
-    /// and starts none (KQ-1.2).
+    /// `button` (none for a finger), the pointer at `point`, that makes no
+    /// double click, the theme stating a double-click interval where
+    /// `timed`: the press scrolls nothing and starts a wait, anew where one
+    /// runs, at whose end the row current then is shown whole, as KDE's
+    /// list and table views and its page list do (kde-more.md K303, K348;
+    /// the ruling on the probes, R1, as K362 amends it; probe Q1, KQ-1.1,
+    /// KQ-1.3; probe Q6, KQ-6.2, KQ-6.3: a second press that is no double
+    /// click starts it anew). Counted from the first frame after the press.
     pub(crate) fn press(
         &mut self,
         place: (usize, usize),
         button: Option<mouse::Button>,
+        point: Option<Point>,
         timed: bool,
     ) {
-        let double = self.wait.is_some() && self.pressed == Some((place, button));
-        self.wait = (timed && !double).then_some(None);
-        self.pressed = (!double).then_some((place, button));
+        self.wait = timed;
+        self.pressed = Some(Press {
+            place,
+            button,
+            point,
+            at: None,
+        });
         self.tabbed = false;
+    }
+
+    /// A second press that makes a double click with the last
+    /// ([`Self::double_candidate`]): it ends the wait with nothing shown and
+    /// starts none, and a third press makes none with it (probe Q6, KQ-6.2:
+    /// the row stays part-shown; KQ-1.2).
+    pub(crate) fn double_clicked(&mut self) {
+        self.pressed = None;
+        self.unwait();
     }
 
     /// Ends the wait [`Self::press`] started, where one runs, with no row
     /// shown: at a key ([`ends_a_wait`]) and at any change of its scroll
     /// (K362, K363), and where the theme states no interval.
     pub(crate) fn unwait(&mut self) {
-        self.wait = None;
+        self.wait = false;
         self.tabbed = false;
     }
 
@@ -358,36 +450,42 @@ impl Current {
     pub(crate) fn end_by(&mut self, ending: Ending) {
         match ending {
             Ending::Now => self.unwait(),
-            Ending::AtTheFrame => self.tabbed = self.wait.is_some(),
+            Ending::AtTheFrame => self.tabbed = self.wait,
         }
     }
 
     /// The wait [`Self::press`] started, at a frame drawn at `now`, the
     /// theme's double-click interval `interval`, the view holding the
-    /// focus where `focused`: when it ends where it runs on,
-    /// [`Waited::Ended`] once at the frame where it has ended; none where
-    /// none runs, or where a Tab the view left to what is round it came
-    /// since the last frame and the view still holds the focus, which ends
-    /// it with no row shown (K363: any key the focused view receives).
+    /// focus where `focused`: [`Waited::Until`] the next frame it needs,
+    /// at the interval's end ([`Self::double_candidate`]) or at the wait's,
+    /// interval + [`WAIT_PAST_INTERVAL`] after the press;
+    /// [`Waited::Ended`] once at the frame where the wait has ended; none
+    /// where neither runs, or where a Tab the view left to what is round it
+    /// came since the last frame and the view still holds the focus, which
+    /// ends the wait with no row shown (K363: any key the focused view
+    /// receives).
     pub(crate) fn waited(
         &mut self,
         now: Instant,
         interval: Duration,
         focused: bool,
     ) -> Option<Waited> {
+        self.frame = Some(now);
         if std::mem::take(&mut self.tabbed) && focused {
-            self.wait = None;
+            self.wait = false;
         }
-        let end = match self.wait? {
-            Some(end) => end,
-            None => now.checked_add(interval)?,
-        };
-        if now < end {
-            self.wait = Some(Some(end));
-            Some(Waited::Until(end))
+        let press = self.pressed.as_mut()?;
+        let at = *press.at.get_or_insert(now);
+        let double_end = at.checked_add(interval)?;
+        let end = double_end.checked_add(WAIT_PAST_INTERVAL)?;
+        if self.wait && now >= end {
+            self.wait = false;
+            return Some(Waited::Ended);
+        }
+        if now < double_end {
+            Some(Waited::Until(double_end))
         } else {
-            self.wait = None;
-            Some(Waited::Ended)
+            self.wait.then_some(Waited::Until(end))
         }
     }
 
@@ -951,7 +1049,8 @@ const QT_RECT_BOTTOM: f32 = 1.0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Keys {
     /// Up, Down, Home, End, Page Up and Page Down, a page the whole rows
-    /// shown less one, Control changing nothing (KQ-1.6); Up, Down and Home
+    /// shown less one, one row where no more than one whole row is shown,
+    /// Control changing nothing (KQ-1.6, KQ-6.7, KQ-6.8); Up, Down and Home
     /// choose the first row and End the last where none is chosen; Space and
     /// Ctrl+Space select and unselect the chosen row ([`State::deselected`]).
     SideBar,
@@ -1137,12 +1236,15 @@ where
 /// unselected ([`State::deselected`]); the row the last press fell on; the
 /// keyboard's modifiers, as the panel's [`State`] keeps them; which rows
 /// are disabled, a flag a row; the rows' keys, where every row has one and
-/// no two are equal.
+/// no two are equal; the press a second one makes a double click with now
+/// ([`Current::double_candidate`]), and whether the last press made one.
 #[derive(Debug, Default)]
 struct View {
     focused: Rc<Cell<bool>>,
     hit: Rc<Cell<bool>>,
     pressed_row: Cell<Option<usize>>,
+    double: Cell<Option<Candidate>>,
+    doubled: Cell<bool>,
     frame: Rc<Cell<Rectangle>>,
     scrolled: Cell<Vector>,
     current: Cell<Option<(usize, bool)>>,
@@ -1239,7 +1341,9 @@ pub(crate) fn side_key(event: &Event) -> Option<(keyboard::key::Named, bool)> {
 /// rows end in a grid line `grid` wide, for a view answering `keys`: the
 /// one above, below, the first, the last, or a page up or down: in a list
 /// and a side bar as many rows as the view holds whole, counted from the
-/// selected row, less one (kde-more.md K275 (3); KQ-1.6); in a table the row that holds the point
+/// selected row, less one (kde-more.md K275 (3); KQ-1.6), in a side bar
+/// holding no more than one whole row one row (KQ-6.7, KQ-6.8); in a
+/// table the row that holds the point
 /// one view's height above the selected row's last pixel row, its visual
 /// rectangle less the grid line, or below its top, else the first or the
 /// last (qtableview.cpp `moveCursor`, `MovePageUp`, `MovePageDown` and
@@ -1279,6 +1383,17 @@ pub(crate) fn key_target(
         // KDE's page list's (probe Q1, KQ-1.6: 5 rows of 26 in a view 161
         // high, 1 of 60).
         let (page, row) = (page?, rows.get(at)?);
+        if keys == Keys::SideBar && page <= row.height {
+            // A side bar showing no more than one whole row moves one row
+            // a key (probe Q6, KQ-6.7, KQ-6.8: less than one whole row, or
+            // exactly one); one whole row and a part gives a page of none,
+            // and nothing moves.
+            return Some(if key == Named::PageUp {
+                at.saturating_sub(1)
+            } else {
+                at.saturating_add(1).min(last)
+            });
+        }
         let fits = |top: f32, bottom: f32| bottom - top <= page;
         return Some(if key == Named::PageUp {
             (rows.iter().take(at.saturating_add(1)))
@@ -1510,6 +1625,9 @@ where
             .set(state.focus.field && state.focus.window);
         self.view.hit.set(false);
         self.view.pressed_row.set(None);
+        self.view.doubled.set(false);
+        let candidate = state.current.double_candidate(self.look.double_click);
+        (self.view.double).set(candidate.filter(|first| first.near(cursor.position())));
         self.view.modifiers.set(state.modifiers);
         let was_captured = shell.is_event_captured();
         let scrolled = tree.children.first().and_then(offset_of);
@@ -1537,7 +1655,7 @@ where
                 }
             } else if self.view.hit.get() || !shell.is_event_captured() {
                 // On no row: under the rows or on the scroll bar (K273 (2)).
-                empty_press = self.view.pressed_row.get().is_none();
+                empty_press = self.view.pressed_row.get().is_none() && !self.view.doubled.get();
                 state.focus.focus();
                 if kept {
                     shell.capture_event();
@@ -1545,6 +1663,7 @@ where
             }
         }
         let pressed = self.view.pressed_row.get();
+        let doubled = self.view.doubled.get();
         let activated = matches!(event, Event::Window(window::Event::Focused));
         let list = self.look.keys == Keys::List;
         if list {
@@ -1558,16 +1677,25 @@ where
                 // (7), K277 (M5), the ruling's Addendum 2), where the
                 // application names no chosen row and no row is pressed, in
                 // a disabled list too (K288).
-                if pressed.is_none() && !self.selected.is_some_and(|chosen| rows.enabled(chosen)) {
+                if pressed.is_none()
+                    && !doubled
+                    && !self.selected.is_some_and(|chosen| rows.enabled(chosen))
+                {
                     shell.publish((self.on_select)(row));
                     reveal = Some((row, was));
                 }
             }
         }
-        if let Some(row) = pressed {
+        if doubled {
+            state.current.double_clicked();
+            shell.request_redraw();
+        } else if let Some(row) = pressed {
             state.current.set(row);
             let timed = self.look.double_click.is_some();
-            state.current.press((row, 0), press_button(event), timed);
+            let point = cursor.position();
+            state
+                .current
+                .press((row, 0), press_button(event), point, timed);
             shell.request_redraw();
         }
         let side_bar = self.look.keys == Keys::SideBar;
@@ -2174,7 +2302,18 @@ where
             state.pressed = None;
         } else if !shell.is_event_captured() {
             if is_press(event) {
-                if let Some(i) = hit {
+                let double = (hit.zip(self.view.double.get()))
+                    .is_some_and(|(i, first)| first.takes((i, 0), press_button(event)));
+                if let Some(i) = hit.filter(|_| double) {
+                    // A double click: the current row and the choice stay
+                    // where they are (probe Q6, KQ-6.2, KQ-6.5).
+                    state.pressed = Some(i);
+                    self.view.hit.set(true);
+                    self.view.doubled.set(true);
+                    if keeps_press(event) {
+                        shell.capture_event();
+                    }
+                } else if let Some(i) = hit {
                     state.pressed = Some(i);
                     let control = self.view.modifiers.get().control();
                     if Some(i) != self.selected {
