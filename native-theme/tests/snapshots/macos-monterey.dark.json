@@ -240,6 +240,7 @@
     "tooltip_linger_ms": null,
     "double_click_ms": null,
     "drag_threshold_px": null,
+    "double_click_distance_px": null,
     "scrollbar_auto_hide_ms": null,
     "menu_hover_open_ms": null,
     "menu_hover_close_ms": null,
@@ -1290,6 +1291,7 @@
     "indeterminate_period_ms": null,
     "indeterminate_stripes": null,
     "indeterminate_ignores_motion": null,
+    "indeterminate_reversed": null,
     "label_gap": null,
     "label_end_inset": null,
     "track": {

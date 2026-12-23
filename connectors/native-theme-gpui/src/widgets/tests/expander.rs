@@ -45,16 +45,27 @@ fn laid_at(laid: &Laid, part: Part) -> Bounds<Pixels> {
 }
 
 /// The title row grows with its text: at text scales 1, 1.5 and 2.25 under
-/// kde-breeze, which states the header at least 20 tall and padded 2 above
-/// and below (kde.md D24), the row is its title's line and 4, and at least
-/// 20; at scale 1 with KDE's default font that is 22.
+/// kde-breeze, which states the header as its title's line padded 2 above
+/// and below, at least 20 tall (kde.md D24; kde-more.md K201), the row is
+/// its title's line and 4, and at least 20; at scale 1 with KDE's default
+/// font that is 22, the height stated there.
 #[gpui::test]
 fn the_header_grows_with_the_text(cx: &mut TestAppContext) {
     for scale in [1.0, 1.5, 2.25] {
         let ctx = ThemeContext::light().with_text_scale(scale);
         let r = preset_resolved(Preset::KdeBreeze, &ctx);
         let header = r.expander.header(WidgetState::NONE);
-        assert_eq!(header.min_size[1], Some(20.0), "kde-breeze's header height");
+        let stated = header.min_size[1].unwrap_or_default();
+        assert!(
+            stated >= 20.0,
+            "{scale}: kde-breeze's header height {stated}"
+        );
+        if scale == 1.0 {
+            assert_eq!(
+                stated, 22.0,
+                "kde-breeze's header height at the default font"
+            );
+        }
         assert_eq!(
             [header.padding.top, header.padding.bottom],
             [2.0, 2.0],

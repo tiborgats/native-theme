@@ -2333,15 +2333,29 @@ const DOUBLE_CLICK_MS: u32 = 400;
 
 /// The distance a press moves to start a drag where the desktop states none.
 // `timings.drag_threshold_px`: kde-more.md K83: 10 px (khintssettings.cpp at plasma-integration
-// v6.8.4)
+// v6.8.4); probe Q8 (K521, measured): `startDragDistance` 10 with no `[KDE] StartDragDist`;
+// probe Q10 (K544, measured): a list's drag starts at a move greater than the distance, 11 px at 10
 const DRAG_THRESHOLD_PX: f32 = 10.0;
+
+/// How far the pointer may move between the presses of a double click, on
+/// each axis, where `QT_DBL_CLICK_DIST` states none.
+// `timings.double_click_distance_px`: probe Q8 (K522, K523, measured): Qt's
+// `mouseDoubleClickDistance` reads 5 under Plasma's platform theme with no key and under each of
+// `[KDE] DoubleClickDistance`, `DoubleClickDist`, `StartDragDist`, `StartDragDistance` and
+// `DndBehavior` at 2, 5 and 12, and no Plasma `.kcfg` names a double-click distance; real presses
+// on a list row 200 ms apart: a double click up to 5 px apart (25 of 25), none from 6 px (0 of 20);
+// probe Q10 (K541 to K543, measured): a limit per axis ((4, 4) and (0, 5) a double click, (0, 6)
+// and (6, 0) none), in logical pixels (10 device px at scale 2, 11 none), no `kcminputrc` key tried
+// changes it, `QT_DBL_CLICK_DIST` does (the reader's)
+const DOUBLE_CLICK_DISTANCE_PX: f32 = 5.0;
 
 /// The steps Breeze shows its control animations in, where `breezerc` states
 /// none ([`breeze_steps`]).
 // kde-more.md K49: breeze.kcfg `AnimationSteps` 10, `AnimationData::digitize` (`floor(value *
 // steps) / steps`) (breezeanimationdata.h at breeze v6.8.4; measured, design run 8 and 9: 0.1,
-// 0.3, 0.5, 0.6, 0.8, 1 at Qt's 16.7 ms tick, and back the same); KQ-7.8 (measured): the key
-// sets them, 5, 10 and 20 on a check box's and a field's fades
+// 0.3, 0.5, 0.6, 0.8, 1 at Qt's 16.7 ms tick, and back the same); K516 (measured): the key
+// sets them, 5, 10 and 20 on a check box's and a field's fades; K524, K525 (measured): on a
+// push button's leaving fades too, the falling value rounded down, fitted to the recorded frames
 const ANIMATION_STEPS: u16 = 10;
 
 /// Breeze's animation of its Qt Widgets controls: 100 ms, linear, shown in
@@ -3025,25 +3039,70 @@ const PROGRESS_BAR_PADDING_VERTICAL: f32 = 0.0;
 // `progress_bar.indeterminate_period_ms`: kde-more.md K56: 28 px in 800 ms, linear, endless, in
 // reading direction, not changed by the speed setting (breeze.kcfg `ProgressBarBusyStepDuration`,
 // breezebusyindicatorengine.cpp at breeze v6.8.4), so not scaled by `AnimationDurationFactor`;
-// KQ-5.1, KQ-5.2 (measured): breezerc `[Style] ProgressBarBusyStepDuration`'s default, the time of
+// K489, K490 (measured): breezerc `[Style] ProgressBarBusyStepDuration`'s default, the time of
 // one 28 px period
 const PROGRESS_BUSY_PERIOD_MS: u32 = 800;
 
-/// The time a busy bar's stripes take to move one period: `breezerc`'s
-/// `[Style] ProgressBarBusyStepDuration` where the reader read it (KQ-5.2:
-/// 400, 800 and 1600 ms measured; 0 or 1 the stripes standing still, below 0
-/// 250 ms, as the reader reads them, KQ-7.7), else
-/// [`PROGRESS_BUSY_PERIOD_MS`]; 0, the stripes standing still, where its
-/// `ProgressBarAnimated` is false (KQ-5.4), with a factor too (KQ-7.9).
+/// The time between two moves of a busy bar's stripes: Breeze moves them
+/// once an animation tick.
+// K532 (measured, the offscreen platform): 178 to 196 paints in 3 s, every 15 to 17 ms, a mean
+// of 15.98 to 16.00 ms, at every step duration, the stripes' place changing only at those ticks
+const BUSY_FRAME_MS: u32 = 16;
+
+/// The period a busy bar's stripes are seen to move in, and whether against
+/// the reading direction ([`busy_motion`]): `breezerc`'s
+/// `[Style] ProgressBarBusyStepDuration` where the reader read it (K490:
+/// 400, 800 and 1600 ms measured; below 0 250 ms, as the reader reads it,
+/// K515), else [`PROGRESS_BUSY_PERIOD_MS`], seen at [`BUSY_FRAME_MS`]
+/// ([`seen_busy_motion`]); 0, the stripes standing still, where its
+/// `ProgressBarAnimated` is false (K492), with a factor too (K517).
 /// Neither `AnimationDurationFactor` nor `AnimationsEnabled` changes it
-/// (KQ-5.6, KQ-5.7).
-fn busy_period_ms(system: Option<&SystemOverrides>) -> u32 {
+/// (K494, K495), in Qt Quick's busy bar either (K531).
+fn busy_motion(system: Option<&SystemOverrides>) -> (u32, bool) {
     if system.and_then(|s| s.kde_progress_bar_animated) == Some(false) {
-        return 0;
+        return (0, false);
     }
-    system
-        .and_then(|s| s.kde_progress_bar_busy_step_ms)
-        .unwrap_or(PROGRESS_BUSY_PERIOD_MS)
+    seen_busy_motion(
+        system
+            .and_then(|s| s.kde_progress_bar_busy_step_ms)
+            .unwrap_or(PROGRESS_BUSY_PERIOD_MS),
+    )
+}
+
+/// The period a busy bar's stripes are seen to move in, in milliseconds per
+/// stripe pair, and whether against the reading direction, where Breeze
+/// moves them one pair in `step_ms` and shows them once a frame of
+/// [`BUSY_FRAME_MS`] (K532, measured: every step duration is taken as
+/// written, and the stripes move 28 × 16 / `step_ms` px a frame, seen as the
+/// nearer of the pairs, a move wrapped into (−14, 14] px; 0 a frame stands
+/// them still). So from 32 ms up the period is `step_ms` itself; below it
+/// the move a frame is folded: 1, 2, 4, 8 and 16 ms stand still, 5 ms is
+/// seen as 80 ms, 15 as 240, 17 as 272 backwards, 30 as 34 backwards (half a
+/// pair a frame, a flicker). 0 stands them still.
+fn seen_busy_motion(step_ms: u32) -> (u32, bool) {
+    let frame = u64::from(BUSY_FRAME_MS);
+    let step = u64::from(step_ms);
+    let Some(ahead) = frame.checked_rem(step) else {
+        return (0, false);
+    };
+    let behind = step.saturating_sub(ahead);
+    let (moved, reversed) = if ahead.saturating_mul(2) <= step {
+        (ahead, false)
+    } else {
+        (behind, true)
+    };
+    // `frame × step / moved` ms, rounded: at most 16 × 31 below 32 ms, `step_ms` from 32 up
+    // (where `moved` is 16).
+    let period = frame
+        .saturating_mul(step)
+        .saturating_mul(2)
+        .saturating_add(moved)
+        .checked_div(moved.saturating_mul(2))
+        .and_then(|period| u32::try_from(period).ok());
+    match period {
+        Some(period) => (period, reversed),
+        None => (0, false),
+    }
 }
 
 /// Whether a busy bar's stripes move whatever the motion preference is.
@@ -3240,12 +3299,35 @@ const MENU_CHECK_STYLE: MenuCheckStyle = MenuCheckStyle::Indicator;
 // breezemetrics.h `MenuItem_*`, `CheckBox_Size` at breeze v6.8.4)
 const MENU_CHECK_COLUMN: [f32; 2] = [6.0, 19.0];
 
-/// Where a submenu opens: over its menu's edge, its first item level with
-/// the item.
-// `menu.submenu_offset`: kde-more.md K84, K85; S §2.6: an overlap of 4 (Wayland; 5 on X11), the
-// panel 4 higher than the item (qmenu.cpp `QMenu::internalDelayedPopup` at qtbase v6.12.1;
+/// Where a submenu opens under KWin Wayland: 4 px over its menu's edge, its
+/// top edge level with the item's, so its first item 4 px lower. Plasma 6.8
+/// starts no X11 session (`docs/issues/0004_kde-hand-overrides-rationale.md`
+/// §4.1: plasma-workspace v6.8.2 has no X11 session start-up), so this is
+/// the place without a reader, and where the reader read no session type.
+// `menu.submenu_offset`: kde-more.md K84, K85; probe Q3, K481, K482 (measured, KWin 6.8.4,
+// Qt 6.12.1): the positioner anchored at the item's rectangle with no offset, KWin's configure
+// at the item's right edge and top (qwaylandxdgshell.cpp `createPositioner` at qtbase v6.12.1;
 // breezestyle.cpp `pixelMetric`, `PM_MenuHMargin` 4, at breeze v6.8.4)
-const MENU_SUBMENU_OFFSET: [f32; 2] = [-4.0, -4.0];
+const MENU_SUBMENU_OFFSET: [f32; 2] = [-4.0, 0.0];
+
+/// Where a submenu opens on X11: 5 px over its menu's edge, Qt's `right()`
+/// being the item's last pixel, its first item level with the item, so the
+/// panel 4 px higher.
+// `menu.submenu_offset`: kde-more.md K84, K85; probe Q3, K483 (measured, Xvfb, Qt 6.12.1)
+// (qmenu.cpp `QMenu::internalDelayedPopup` at qtbase v6.12.1; breezestyle.cpp `pixelMetric`,
+// `PM_MenuHMargin` 4, at breeze v6.8.4)
+const MENU_SUBMENU_OFFSET_X11: [f32; 2] = [-5.0, -4.0];
+
+/// Where a submenu opens in the session the reader read
+/// (`SystemOverrides::kde_x11_session`): X11's place on an X11 session, else
+/// KWin Wayland's.
+fn submenu_offset(system: Option<&SystemOverrides>) -> [f32; 2] {
+    if system.and_then(|s| s.kde_x11_session) == Some(true) {
+        MENU_SUBMENU_OFFSET_X11
+    } else {
+        MENU_SUBMENU_OFFSET
+    }
+}
 
 /// The alpha of a menu section's text.
 // `menu.section_label`: kde-more.md K89: bold, the text colour at 0.7 (breezestyle.cpp
@@ -3886,10 +3968,13 @@ const CARD_PADDING_HORIZONTAL: f32 = 7.0;
 // v6.31.0; units.cpp:39; DefaultCardBackground.qml:65)
 const CARD_PADDING_VERTICAL: f32 = 7.0;
 
-/// An expander header's least height.
-// `expander.header_height`: kde.md D24, U86: the check box's size 20, its contents grown by
-// `CheckBox_FocusMarginWidth` 2 above and below (kcollapsiblegroupbox.cpp:313 at v6.31.0;
-// breezestyle.cpp:3310, :3313; breezemetrics.h:87-88 at breeze v6.8.2)
+/// The least of an expander header's heights: the header is the title's line with its padding
+/// above and below ([`EXPANDER_HEADER_PADDING_VERTICAL`]), at least this.
+// `expander.header_height`: kde.md D24, U86: the check box's size 20 at least, its contents grown
+// by `CheckBox_FocusMarginWidth` 2 above and below, 22 at the default font
+// (kcollapsiblegroupbox.cpp:313 at v6.31.0; breezestyle.cpp:3310, :3313; breezemetrics.h:87-88 at
+// breeze v6.8.2); kde-more.md K201, measured: the header 22 high with the default font's title
+// (line 18) in light, dark and the test scheme
 const EXPANDER_HEADER_MIN_HEIGHT: f32 = 20.0;
 
 /// An expander header's padding above and below.
@@ -4011,8 +4096,10 @@ const CALENDAR_YEAR_BEVEL_WIDTHS: [f32; 2] = [1.0, 2.0];
 const CALENDAR_YEAR_FIELD_CHARS: f32 = 17.0;
 
 /// The share of the status colour in a message's and a badge's fill.
-// kde-more.md K117, K123: the status colour at `opacity: 0.20` over the set's background
-// (controls/InlineMessage.qml, controls/Badge.qml at kirigami v6.33.0)
+// kde-more.md K117: a message lays the status colour at `opacity: 0.20` over the set's background
+// (controls/InlineMessage.qml at kirigami v6.33.0); K123, K536: a badge's fill is a plain colour,
+// `ColorUtils.tintWithAlpha(Theme.backgroundColor, S, 0.2)` with no opacity (controls/Badge.qml
+// at kirigami v6.33.0; measured round(0.2 S + 0.8 B), 8 of 8)
 const STATUS_FILL_ALPHA: f32 = 0.2;
 
 /// A message's padding, from the line's inner edge.
@@ -6342,6 +6429,9 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             drag_threshold_px: system
                 .and_then(|s| s.drag_threshold_px)
                 .or(Some(DRAG_THRESHOLD_PX)),
+            double_click_distance_px: system
+                .and_then(|s| s.double_click_distance_px)
+                .or(Some(DOUBLE_CLICK_DISTANCE_PX)),
             scrollbar_auto_hide_ms: None,
             menu_hover_open_ms: Some(MENU_HOVER_OPEN_MS),
             menu_hover_close_ms: Some(MENU_HOVER_CLOSE_MS),
@@ -6354,7 +6444,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             MotionTokens {
                 fast: Some(Transition {
                     duration_ms: motion.breeze_ms,
-                    timing: Timing::Steps(motion.breeze_steps),
+                    timing: motion.breeze_steps,
                     ..CONTROL_TRANSITION
                 }),
                 standard: Some(KIRIGAMI_TRANSITION),
@@ -6454,6 +6544,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             icon_size(|s| s.small, MENU_ICON_SIZE),
             ctx.direction,
             motion,
+            submenu_offset(system),
         ),
         menu_bar: menu_bar(c, &colors, ctx.window_active),
         sidebar: sidebar(
@@ -6512,7 +6603,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         ),
         link: link(c, &colors, &typography),
         slider: slider(c, &colors, motion),
-        progress_bar: progress_bar(c, &typography, busy_period_ms(system)),
+        progress_bar: progress_bar(c, &typography, busy_motion(system)),
         splitter: splitter(c),
         separator: separator(c, &layout),
         spinner: spinner(c, motion),
@@ -6770,7 +6861,7 @@ fn scaled(size: FontSize, factor: f32) -> FontSize {
 }
 
 /// The steps of a point in which Kirigami's `Heading` text is laid, a half
-/// point each ([`heading_size`]): measured, KQ-2.1 (probe Q2), the pixel size
+/// point each ([`heading_size`]): measured, K475 (probe Q2), the pixel size
 /// the heading's text is laid at, px = r(4/3 × r(2 f b) / 2), 16 of 16
 /// readings of levels 1 and 2; not read from Kirigami's source.
 const HEADING_STEPS_PER_PT: f32 = 2.0;
@@ -6778,11 +6869,11 @@ const HEADING_STEPS_PER_PT: f32 = 2.0;
 /// Kirigami's `Heading` of the level whose factor is `factor`
 /// ([`HEADING_LEVEL_1_FACTOR`], [`HEADING_LEVEL_2_FACTOR`]) over the body
 /// font's size `size`: its point size times `factor`, at the nearest half
-/// point ([`HEADING_STEPS_PER_PT`]). Measured (KQ-2.1): the item's font holds
+/// point ([`HEADING_STEPS_PER_PT`]). Measured (K475): the item's font holds
 /// the product unrounded, and its text is laid at the half point; level 1 at
 /// bodies of 7 to 14 pt 13, 15, 16, 18, 20, 21, 24 and 25 px, level 2 11, 13,
 /// 15, 16, 17, 19, 21 and 23 px, so the titles' heights of kde-more.md K334
-/// (4) and K255 and level 2's of KQ-2.2, where the product itself is 1 px off
+/// (4) and K255 and level 2's of K476, where the product itself is 1 px off
 /// at level 1's 8 and 12 pt and level 2's 9, 11, 13.5 and 14 pt. A size in
 /// pixels is scaled alone (none was measured).
 fn heading_size(size: FontSize, factor: f32) -> FontSize {
@@ -7342,45 +7433,54 @@ fn selected_tab_line(color: Color) -> PartProp {
 /// `motion` (spec §6, resolution step 2), and Breeze's own animations of its
 /// Qt Widgets controls and tab bars ([`CONTROL_TRANSITION`],
 /// [`TAB_BAR_TRANSITION`]) in `breeze_ms` before it ([`breeze_ms`]), the
-/// controls' digitized ones in `breeze_steps` ([`breeze_steps`]).
+/// controls' digitized ones on the curve `breeze_steps` ([`breeze_steps`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct KdeMotion {
     motion: Motion,
     breeze_ms: u32,
-    breeze_steps: u16,
+    breeze_steps: Timing,
 }
 
 /// The duration of Breeze's animations of its Qt Widgets controls and tab
 /// bars before the user's `AnimationDurationFactor`: 0 where `breezerc`'s
-/// `[Style] AnimationsEnabled` is false, which ends them at once (KQ-5.6's
+/// `[Style] AnimationsEnabled` is false, which ends them at once (K494's
 /// control, a tab's hover fade); else its `AnimationsDuration` where no factor
-/// is stated (KQ-5.9: 50, 100, 200 and 400 ms measured), which the reader
+/// is stated (K497: 50, 100, 200 and 400 ms measured), which the reader
 /// reads only where kdeglobals states none and which is ignored here where
-/// `animation_scale` holds one (KQ-5.11); else 100 ms, which the factor
-/// multiplies (KQ-5.11, [`CONTROL_TRANSITION`]). A busy bar's stripes take
-/// none of these (KQ-5.6, KQ-5.7). Qt Quick's controls Breeze draws (the
+/// `animation_scale` holds one (K499); else 100 ms, which the factor
+/// multiplies (K499, [`CONTROL_TRANSITION`]). A busy bar's stripes take
+/// none of these (K494, K495). Qt Quick's controls Breeze draws (the
 /// qqc2-desktop-style check box's check fade) follow both keys, and
-/// Kirigami's durations and its switch neither (KQ-7.4), as the model lays
+/// Kirigami's durations and its switch neither (K512), as the model lays
 /// them.
 fn breeze_ms(system: Option<&SystemOverrides>) -> u32 {
     if system.and_then(|s| s.kde_style_animations_enabled) == Some(false) {
         return 0;
     }
+    // Only a scale `helpers::motion` takes, finite and not below 0, sets the duration aside.
     system
-        .filter(|s| s.animation_scale.is_none())
+        .filter(|s| {
+            !s.animation_scale
+                .is_some_and(|scale| scale.is_finite() && scale >= 0.0)
+        })
         .and_then(|s| s.kde_style_animations_duration_ms)
         .unwrap_or(CONTROL_TRANSITION.duration_ms)
 }
 
-/// The steps Breeze shows its digitized control animations in: `breezerc`'s
+/// The curve of Breeze's digitized control animations: `breezerc`'s
 /// `[Style] AnimationSteps` where the reader read it, whatever the factor
-/// (KQ-7.8: a check box's and a field's fades in multiples of 1 / steps at 5,
-/// 10 and 20 steps, at the factor 1 and 0.5, their duration unchanged); else
-/// [`ANIMATION_STEPS`]. A tab bar's two animations are not digitized (K49).
-fn breeze_steps(system: Option<&SystemOverrides>) -> u16 {
-    system
-        .and_then(|s| s.kde_style_animation_steps)
-        .unwrap_or(ANIMATION_STEPS)
+/// (K516, K524, K527: a check box's, a field's and a slider handle's
+/// fades and a push button's leaving hover and focus line in multiples of 1 /
+/// steps at 5, 10 and 20 steps, at the factor 1 and 0.5, their duration
+/// unchanged; K526: 1 one jump), linear where it is 0 (K526: 0, -3 and -5
+/// not digitized); else [`ANIMATION_STEPS`]. A tab bar's two animations are
+/// not digitized (K49).
+fn breeze_steps(system: Option<&SystemOverrides>) -> Timing {
+    match system.and_then(|s| s.kde_style_animation_steps) {
+        Some(0) => Timing::Linear,
+        Some(steps) => Timing::Steps(steps),
+        None => Timing::Steps(ANIMATION_STEPS),
+    }
 }
 
 /// A part's transition, `t` under `motion` (spec §6, resolution step 2):
@@ -7394,7 +7494,7 @@ fn fade(t: Transition, motion: KdeMotion) -> PartProp {
 /// its steps, then under the motion ([`KdeMotion`]).
 fn breeze_transition(t: Transition, motion: KdeMotion) -> Transition {
     let timing = match t.timing {
-        Timing::Steps(_) => Timing::Steps(motion.breeze_steps),
+        Timing::Steps(_) => motion.breeze_steps,
         timing => timing,
     };
     transition(
@@ -7732,6 +7832,26 @@ fn button(
         // `primary_background` (egui: "regardless of state", gpui: its active colour derived from
         // it).
         .rule(primary(), [fill(roles.accent.fill)])
+        // The same fill stated for the states a toolkit gives a fill of its own, so that
+        // `from_state` reports it there and a connector lays it: hovered, as Breeze's hover changes
+        // only the pen (kde.md D25; platform-facts.md §2.3); pressed and checked by the model's
+        // design alone (platform-facts.md §2.3, the fill in every state but the disabled one),
+        // Breeze's own pressed fill (kde-more.md K193) and checked fill (the rules above) not
+        // applied to the Primary, which Breeze does not have.
+        .rules(
+            [
+                WidgetState::HOVER,
+                WidgetState::PRESSED,
+                WidgetState::CHECKED,
+            ]
+            .map(|state| {
+                RuleSelector::on(state).matcher(ButtonMatcher {
+                    variant: Some(ButtonVariant::Primary),
+                    shape: None,
+                })
+            }),
+            [fill(roles.accent.fill)],
+        )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
             // `button.body` disabled: kde.md B13, R5: the frame from the Disabled group's Button
@@ -9707,12 +9827,12 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: KdeMotion) -> SliderWidg
 /// the groove with one path of a translucent pen and a brush on the rectangle
 /// inset by half a pixel (`Helper::renderProgressBarGroove`,
 /// breezehelper.cpp at breeze v6.8.4).
-/// Busy, Breeze's stripes move one pair in `busy_period_ms`
-/// ([`busy_period_ms`]).
+/// Busy, Breeze's stripes are seen to move one pair in `busy_period_ms`,
+/// against the reading direction where `busy_reversed` ([`busy_motion`]).
 fn progress_bar(
     c: &SchemeColors,
     typography: &Typography,
-    busy_period_ms: u32,
+    (busy_period_ms, busy_reversed): (u32, bool),
 ) -> ProgressBarWidget {
     let track = RuleBuilder::new(PartStyle::default())
         .base([
@@ -9804,6 +9924,9 @@ fn progress_bar(
     stripes.disabled_color = Some(c.disabled_highlight);
     bar.indeterminate_stripes = Some(stripes);
     bar.indeterminate_ignores_motion = Some(PROGRESS_BUSY_IGNORES_MOTION);
+    // kde-more.md K56: in the reading direction; K532 (measured): backwards where a frame's move
+    // is past half a pair ([`seen_busy_motion`])
+    bar.indeterminate_reversed = Some(busy_reversed);
     // `progress_bar.label`: kde-more.md K237 (measured): the general font in Text, the Disabled
     // Text in a disabled bar (breezestyle.cpp `drawProgressBarLabelControl` at breeze v6.8.4)
     bar.label = RuleBuilder::new(label(&typography.body, Some(c.view_foreground)))
@@ -9926,15 +10049,16 @@ fn spinner(c: &SchemeColors, motion: KdeMotion) -> SpinnerWidget {
 /// group's arrow colour on a disabled one (kde-more.md K43), Breeze's 1 px pen
 /// (K42); separators in `separatorColor()` with Breeze's room round them
 /// ([`MENU_SEPARATOR_MARGIN`]); a checkable item shows the whole check box or
-/// radio button in its column (K40, K41); a submenu overlaps its menu (K84,
-/// K85); a section's text is bold at 0.7 (K89), laid at `section_line`, the
+/// radio button in its column (K40, K41); a submenu overlaps its menu at
+/// `submenu_offset`, the session's place ([`submenu_offset`]; K84, K85,
+/// K481 to K483); a section's text is bold at 0.7 (K89), laid at `section_line`, the
 /// height of the menu font's bold face (K184), and centred by `section_face`,
 /// that bold face (K188). Items change at once (kde-more.md K51). The item's
 /// padding is on the physical sides of `direction`.
 #[allow(
     clippy::too_many_arguments,
     reason = "the section's line is the menu font's height and its face the bold one, which the \
-              font's style does not hold"
+              font's style does not hold; the submenu's place is the session's"
 )]
 fn menu(
     c: &SchemeColors,
@@ -9947,6 +10071,7 @@ fn menu(
     icon_size: f32,
     direction: Direction,
     motion: KdeMotion,
+    submenu_offset: [f32; 2],
 ) -> MenuWidget {
     let panel = RuleBuilder::new(PartStyle::default())
         // `menu.panel` stroke: kde.md D30, D1, U27: `frameOutlineColor`, the mix of Window and
@@ -10098,7 +10223,7 @@ fn menu(
     );
     menu.check_style = Some(MENU_CHECK_STYLE);
     menu.check_column = Some(MENU_CHECK_COLUMN);
-    menu.submenu_offset = Some(MENU_SUBMENU_OFFSET);
+    menu.submenu_offset = Some(submenu_offset);
     menu.section = Some(MENU_SECTION);
     menu.arrow_column = Some(MENU_ARROW_COLUMN);
     menu.label_inset = Some(MENU_LABEL_INSET);
@@ -11694,9 +11819,13 @@ fn expander(
     // KCollapsibleGroupBox paints the arrow and the title only, sets State_MouseOver alone and
     // never State_Sunken (kcollapsiblegroupbox.cpp:153-182 at kwidgetsaddons v6.30.0), stated
     // for `HOVER` and `PRESSED` (spec §2, `from_state`).
+    // `expander.header_height`: kde.md D24: the title's line and 2 above and below, at least 20
+    // (22 at the default font, kde-more.md K201)
+    let header_height = EXPANDER_HEADER_MIN_HEIGHT
+        .max(typography.body.line_height + 2.0 * EXPANDER_HEADER_PADDING_VERTICAL);
     let header = RuleBuilder::new(PartStyle::default())
         .base([
-            PartProp::MinSize([None, Some(EXPANDER_HEADER_MIN_HEIGHT)]),
+            PartProp::MinSize([None, Some(header_height)]),
             PartProp::PaddingSides(
                 Edges::symmetric(EXPANDER_HEADER_PADDING_VERTICAL, 0.0),
                 EdgeFlags::TOP | EdgeFlags::BOTTOM,
@@ -11906,8 +12035,9 @@ fn status_color(c: &SchemeColors, kind: StatusKind) -> Color {
     }
 }
 
-/// The fill of a badge of `kind`: its status colour at [`STATUS_FILL_ALPHA`] over the window's
-/// background, opaque (kde-more.md K123: the message's fill, K117).
+/// The fill of a badge of `kind`: its status colour mixed [`STATUS_FILL_ALPHA`] into the window's
+/// background, opaque, a plain colour and not a layer at an opacity (kde-more.md K123, K536:
+/// Badge.qml's `tintWithAlpha`, measured round(0.2 S + 0.8 B)).
 fn status_fill(c: &SchemeColors, kind: StatusKind) -> Color {
     over(
         translucent(status_color(c, kind), STATUS_FILL_ALPHA),
@@ -11932,7 +12062,7 @@ fn status_disabled(as_read: &SchemeColors, kind: StatusKind) -> [[u16; 4]; 2] {
 /// A message's fill: Kirigami's inner rectangle in `ground`, then the status colour `line` over it
 /// at the item's opacity [`STATUS_FILL_ALPHA`], both as Qt holds them, as Qt's raster lays a
 /// colour at a painter opacity ([`raster_over`]: the opacity folded into the alpha as ⌊256 · o⌋,
-/// not the colour's alpha 0.2; kde-more.md K117, K223; probe H4 (b), KH-4.2, the eight disabled
+/// not the colour's alpha 0.2; kde-more.md K117, K223; probe H4 (b), K462, the eight disabled
 /// and the eight enabled fills of the disabled sweep exact). `None` where the raster lays none.
 fn message_fill(ground: [f32; 4], line: [f32; 4]) -> Option<Color> {
     raster_over(ground, line, STATUS_FILL_ALPHA).map(eight_bit)
@@ -11963,7 +12093,7 @@ fn status_disabled_look(
     // `[ColorEffects:Disabled]`, round that colour at 0.2 over the Disabled Window, in Qt's 16 bits:
     // 8-bit arithmetic gives #d6e1dd for success's fill in light; the badge's measured pixels. The
     // message lays the line's colour over the Disabled Window at the item's opacity 0.2 through
-    // Qt's raster, the message's measured pixels (KH-4.2) (controls/InlineMessage.qml,
+    // Qt's raster, the message's measured pixels (K462) (controls/InlineMessage.qml,
     // controls/Badge.qml at kirigami v6.33.0; BreezeLight.colors at breeze v6.8.4)
     fill_colour
         .map(fill)

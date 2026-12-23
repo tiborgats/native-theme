@@ -1,0 +1,457 @@
+# Probe P21c: the edges of frames below scale 1 under Qt 6.12.1 (PySide6), per scale the ground outside (O), the
+# fill (F) and the device pixels measured across the edge. Copied unchanged from the probe's output
+# out_p21c_frames.txt (scratch-keep/todo_v0.8.3_correct-values/kde-measure/k266-k267/), these comment lines added.
+# native-theme's qt_pen tests read D42's list frame and K162's focus frame (`qt_thin_pen_box`).
+== D42 list frame, left (light): window logical (0, 2), inside to the right/below
+   P (scale 2, farthest from O in the window: 0:#c6c8c9 1:#c6c8c9 2:#ffffff 3:#ffffff) = #c6c8c9
+   s 0.9: O #eff0f1 F #ffffff measured 0:#ced0d0 1:#ffffff | best c 0.5000..0.5000 worst 0 steps
+   s 0.8: O #eff0f1 F #ffffff measured 0:#d5d6d7 1:#ffffff | best c 0.5000..0.5000 worst 0 steps
+   s 0.75: O #eff0f1 F #ffffff measured 0:#d7d9d9 1:#ffffff | best c 0.5000..0.5156 worst 0 steps
+   s 0.7: O #eff0f1 F #ffffff measured 0:#dbdcdd 1:#ffffff | best c 0.5000..0.5312 worst 0 steps
+   s 0.6: O #eff0f1 F #ffffff measured 0:#e1e3e3 1:#ffffff | best c 0.4688..0.5156 worst 1 steps
+   s 0.5: O #eff0f1 F #ffffff measured 0:#e8e8e9 | best c 0.5000..0.5156 worst 0 steps
+   ONE c for [0.9, 0.8, 0.75, 0.7, 0.6, 0.5]: c 0.4844..0.5156 (logical), worst 1 steps; per scale at c 0.4844: 0.9 1, 0.8 1, 0.75 1, 0.7 1, 0.6 1, 0.5 1
+     s 0.9: device s*c 0.4359; emulated 0:#cfd0d1 1:#ffffff | rule A at the same c: 0:#cacccd 1:#ffffff (worst 4 steps)
+     s 0.8: device s*c 0.3875; emulated 0:#d5d7d7 1:#ffffff | rule A at the same c: 0:#d0d2d3 1:#ffffff (worst 5 steps)
+     s 0.75: device s*c 0.3633; emulated 0:#d8d9da 1:#ffffff | rule A at the same c: 0:#d2d5d6 1:#ffffff (worst 5 steps)
+     s 0.7: device s*c 0.3391; emulated 0:#dcddde 1:#ffffff | rule A at the same c: 0:#d6d7d8 1:#ffffff (worst 5 steps)
+     s 0.6: device s*c 0.2906; emulated 0:#e1e3e4 1:#ffffff | rule A at the same c: 0:#dbdcdd 1:#ffffff (worst 7 steps)
+     s 0.5: device s*c 0.2422; emulated 0:#e7e8e9 | rule A at the same c: 0:#e0e1e3 (worst 8 steps)
+== D42 list frame, right (light): window logical (198, 200), inside to the left/above
+   P (scale 2, farthest from O in the window: 396:#ffffff 397:#ffffff 398:#c6c8c9 399:#c6c8c9) = #c6c8c9
+   s 0.9: O #eff0f1 F #ffffff measured 178:#ffffff 179:#cdcfd0 | best c 199.5000..199.5000 worst 0 steps
+   s 0.8: O #eff0f1 F #ffffff measured 158:#ffffff 159:#d4d5d6 | best c 199.5000..199.5000 worst 0 steps
+   s 0.75: O #eff0f1 F #ffffff measured 148:#ffffff 149:#d7d8d9 | best c 199.4844..199.4844 worst 0 steps
+   s 0.7: O #eff0f1 F #ffffff measured 138:#ffffff 139:#dbdcdd | best c 199.5000..199.5000 worst 0 steps
+   s 0.6: O #eff0f1 F #ffffff measured 118:#ffffff 119:#e1e2e3 | best c 199.4375..199.5156 worst 1 steps
+   s 0.5: O #eff0f1 F #ffffff measured 99:#e7e8e8 | best c 199.4531..199.5000 worst 0 steps
+   ONE c for [0.9, 0.8, 0.75, 0.7, 0.6, 0.5]: c 199.4844..199.5000 (logical), worst 1 steps; per scale at c 199.4844: 0.9 1, 0.8 1, 0.75 0, 0.7 1, 0.6 1, 0.5 0
+     s 0.9: device s*c 179.5359; emulated 178:#ffffff 179:#cdcecf | rule A at the same c: 178:#ffffff 179:#cacccd (worst 3 steps)
+     s 0.8: device s*c 159.5875; emulated 158:#ffffff 159:#d3d5d5 | rule A at the same c: 158:#ffffff 159:#d0d2d3 (worst 4 steps)
+     s 0.75: device s*c 149.6133; emulated 148:#ffffff 149:#d7d8d9 | rule A at the same c: 148:#ffffff 149:#d2d4d6 (worst 5 steps)
+     s 0.7: device s*c 139.6391; emulated 138:#ffffff 139:#dadcdc | rule A at the same c: 138:#ffffff 139:#d5d7d8 (worst 6 steps)
+     s 0.6: device s*c 119.6906; emulated 118:#ffffff 119:#e1e1e3 | rule A at the same c: 118:#ffffff 119:#dbdcdd (worst 6 steps)
+     s 0.5: device s*c 99.7422; emulated 99:#e7e8e8 | rule A at the same c: 99:#e0e1e2 (worst 7 steps)
+== K162 focus frame, left (light): window logical (0, 2), inside to the right/below
+   P (scale 2, farthest from O in the window: 0:#3daee9 1:#3daee9 2:#ffffff 3:#ffffff) = #3daee9
+   s 0.9: O #eff0f1 F #ffffff measured 0:#5abaeb 1:#ffffff | best c 0.5000..0.5000 worst 0 steps
+   s 0.8: O #eff0f1 F #ffffff measured 0:#73c4ed 1:#ffffff | best c 0.5000..0.5000 worst 0 steps
+   s 0.75: O #eff0f1 F #ffffff measured 0:#7dc8ef 1:#ffffff | best c 0.5000..0.5156 worst 0 steps
+   s 0.7: O #eff0f1 F #ffffff measured 0:#8acdf0 1:#ffffff | best c 0.5000..0.5000 worst 0 steps
+   s 0.6: O #eff0f1 F #ffffff measured 0:#a0d7f3 1:#ffffff | best c 0.4688..0.5156 worst 1 steps
+   s 0.5: O #eff0f1 F #ffffff measured 0:#b4dff5 | best c 0.5000..0.5156 worst 0 steps
+   ONE c for [0.9, 0.8, 0.75, 0.7, 0.6, 0.5]: c 0.5000..0.5000 (logical), worst 1 steps; per scale at c 0.5000: 0.9 0, 0.8 0, 0.75 0, 0.7 0, 0.6 1, 0.5 0
+     s 0.9: device s*c 0.4500; emulated 0:#5abaeb 1:#ffffff | rule A at the same c: 0:#4fb5ea 1:#ffffff (worst 11 steps)
+     s 0.8: device s*c 0.4000; emulated 0:#73c4ed 1:#ffffff | rule A at the same c: 0:#63bdec 1:#ffffff (worst 16 steps)
+     s 0.75: device s*c 0.3750; emulated 0:#7dc8ef 1:#ffffff | rule A at the same c: 0:#6cc0ee 1:#ffffff (worst 17 steps)
+     s 0.7: device s*c 0.3500; emulated 0:#8acdf0 1:#ffffff | rule A at the same c: 0:#75c5ee 1:#ffffff (worst 21 steps)
+     s 0.6: device s*c 0.3000; emulated 0:#a0d6f3 1:#ffffff | rule A at the same c: 0:#89ccf0 1:#ffffff (worst 23 steps)
+     s 0.5: device s*c 0.2500; emulated 0:#b4dff5 | rule A at the same c: 0:#9cd4f2 (worst 24 steps)
+== K162 focus frame, right (light): window logical (198, 200), inside to the left/above
+   P (scale 2, farthest from O in the window: 396:#ffffff 397:#ffffff 398:#3daee9 399:#3daee9) = #3daee9
+   s 0.9: O #eff0f1 F #ffffff measured 178:#ffffff 179:#58b9eb | best c 199.5000..199.5000 worst 0 steps
+   s 0.8: O #eff0f1 F #ffffff measured 158:#ffffff 159:#71c3ed | best c 199.5000..199.5000 worst 0 steps
+   s 0.75: O #eff0f1 F #ffffff measured 148:#ffffff 149:#7cc7ee | best c 199.4844..199.4844 worst 0 steps
+   s 0.7: O #eff0f1 F #ffffff measured 138:#ffffff 139:#89ccf0 | best c 199.5000..199.5000 worst 0 steps
+   s 0.6: O #eff0f1 F #ffffff measured 118:#ffffff 119:#9ed6f2 | best c 199.4844..199.5000 worst 1 steps
+   s 0.5: O #eff0f1 F #ffffff measured 99:#b3def5 | best c 199.4688..199.4844 worst 0 steps
+   ONE c for [0.9, 0.8, 0.75, 0.7, 0.6, 0.5]: c 199.4844..199.5000 (logical), worst 2 steps; per scale at c 199.4844: 0.9 2, 0.8 2, 0.75 0, 0.7 2, 0.6 1, 0.5 0
+     s 0.9: device s*c 179.5359; emulated 178:#ffffff 179:#56b8eb | rule A at the same c: 178:#ffffff 179:#4fb5ea (worst 9 steps)
+     s 0.8: device s*c 159.5875; emulated 158:#ffffff 159:#6fc2ed | rule A at the same c: 158:#ffffff 159:#63bdec (worst 14 steps)
+     s 0.75: device s*c 149.6133; emulated 148:#ffffff 149:#7cc7ee | rule A at the same c: 148:#ffffff 149:#6cc0ee (worst 16 steps)
+     s 0.7: device s*c 139.6391; emulated 138:#ffffff 139:#87ccf0 | rule A at the same c: 138:#ffffff 139:#75c5ee (worst 20 steps)
+     s 0.6: device s*c 119.6906; emulated 118:#ffffff 119:#9ed5f2 | rule A at the same c: 118:#ffffff 119:#89ccf0 (worst 21 steps)
+     s 0.5: device s*c 99.7422; emulated 99:#b3def5 | rule A at the same c: 99:#9cd4f2 (worst 23 steps)
+== K310 list hover box, left (light): window logical (2.3, 5.4), inside to the right/below
+   P (K344: alpha 0.2; scale 2 window 4:#ffffff 5:#ffffff, inner tone #ffffff over F None: colour #ffffff) = #33ffffff
+   P: Highlight #3daee9 at alpha 0.13, fitted with c (worst 13 steps on a 1/32 grid) = #213daee9
+   s 0.9: O #ffffff F #ecf5fb measured 2:#ffffff 3:#d9ecf8 4:#ecf5fb | best c 3.7062..3.8937 worst 7 steps
+   s 0.8: O #ffffff F #ecf5fb measured 1:#ffffff 2:#e1f0f9 3:#e4f1fa 4:#ecf5fb | best c 3.2062..3.3156 worst 6 steps
+   s 0.75: O #ffffff F #ecf5fb measured 1:#ffffff 2:#dcecf8 3:#e9f4fa 4:#ecf5fb | best c 2.9094..3.2219 worst 7 steps
+   s 0.7: O #ffffff F #ecf5fb measured 1:#ffffff 2:#daecf8 3:#ecf5fb | best c 2.8625..3.4875 worst 10 steps
+   s 0.6: O #ffffff F #ecf5fb measured 1:#ffffff 2:#e2f0f9 3:#ecf5fb | best c 3.6281..4.0656 worst 4 steps
+   s 0.5: O #ffffff F #ecf5fb measured 1:#ffffff 2:#e7f2fa | best c 4.5656..4.8937 worst 2 steps
+   ONE c for [0.9, 0.8, 0.75, 0.7, 0.6, 0.5]: c 3.5344..3.5500 (logical), worst 13 steps; per scale at c 3.5344: 0.9 8, 0.8 13, 0.75 13, 0.7 11, 0.6 6, 0.5 13
+     s 0.9: device s*c 3.1809; emulated 2:#f7fcfe 3:#e1f2fa 4:#ecf5fb | rule A at the same c: 2:#ffffff 3:#daeef9 4:#ecf5fb (worst 2 steps)
+     s 0.8: device s*c 2.8275; emulated 1:#ffffff 2:#eef8fc 3:#e7f3fa 4:#ecf5fb | rule A at the same c: 1:#ffffff 2:#e8f5fc 3:#ecf5fb 4:#ecf5fb (worst 8 steps)
+     s 0.75: device s*c 2.6508; emulated 1:#ffffff 2:#e9f6fc 3:#eaf4fb 4:#ecf5fb | rule A at the same c: 1:#ffffff 2:#e6f4fc 3:#ecf5fb 4:#ecf5fb (worst 10 steps)
+     s 0.7: device s*c 2.4741; emulated 1:#fefefe 2:#e5f4fb 3:#ecf5fb | rule A at the same c: 1:#ffffff 2:#e5f3fb 3:#ecf5fb (worst 11 steps)
+     s 0.6: device s*c 2.1206; emulated 1:#f9fcfe 2:#e6f2fa 3:#ecf5fb | rule A at the same c: 1:#ffffff 2:#e0f1f9 3:#ecf5fb (worst 2 steps)
+     s 0.5: device s*c 1.7672; emulated 1:#f2f9fd 2:#e9f4fb | rule A at the same c: 1:#eef7fc 2:#ecf5fb (worst 17 steps)
+== K266 tool button hover, top (light): window logical (8, 11), inside to the right/below
+   P (scale 2, farthest from O in the window: 16:#dee0e2 17:#dee0e2 18:#3daee9 19:#3daee9 20:#dee0e2 21:#dee0e2) = #3daee9
+   s 0.9: O #dee0e2 F - measured 7:#dee0e2 8:#54b6e8 9:#d7dee2 | best c 9.5000..9.5000 worst 0 steps
+   s 0.8: O #dee0e2 F - measured 6:#dee0e2 7:#6abce7 8:#d2dce2 | best c 9.5000..9.5000 worst 0 steps
+   s 0.75: O #dee0e2 F - measured 6:#b1d2e4 7:#93c9e6 8:#dee0e2 | best c 9.5000..9.5156 worst 0 steps
+   s 0.7: O #dee0e2 F - measured 5:#dee0e2 6:#7ec2e6 7:#cedbe3 | best c 9.5000..9.5000 worst 0 steps
+   s 0.6: O #dee0e2 F - measured 4:#dee0e2 5:#90c8e5 6:#cddae3 | best c 9.4844..9.5000 worst 0 steps
+   s 0.5: O #dee0e2 F - measured 4:#a2cee5 5:#cadae3 | best c 9.5000..9.5156 worst 0 steps
+   ONE c for [0.9, 0.8, 0.75, 0.7, 0.6, 0.5]: c 9.5000..9.5000 (logical), worst 0 steps; per scale at c 9.5000: 0.9 0, 0.8 0, 0.75 0, 0.7 0, 0.6 0, 0.5 0
+     s 0.9: device s*c 8.5500; emulated 7:#dee0e2 8:#54b6e8 9:#d7dee2 | rule A at the same c: 7:#dee0e2 8:#4db3e8 9:#dee0e2 (worst 7 steps)
+     s 0.8: device s*c 7.6000; emulated 6:#dee0e2 7:#6abce7 8:#d2dce2 | rule A at the same c: 6:#dee0e2 7:#5db8e7 8:#dee0e2 (worst 13 steps)
+     s 0.75: device s*c 7.1250; emulated 6:#b1d2e4 7:#93c9e6 8:#dee0e2 | rule A at the same c: 6:#dee0e2 7:#66bae8 8:#dee0e2 (worst 45 steps)
+     s 0.7: device s*c 6.6500; emulated 5:#dee0e2 6:#7ec2e6 7:#cedbe3 | rule A at the same c: 5:#dee0e2 6:#6dbde6 7:#dee0e2 (worst 17 steps)
+     s 0.6: device s*c 5.7000; emulated 4:#dee0e2 5:#90c8e5 6:#cddae3 | rule A at the same c: 4:#dee0e2 5:#7ec2e6 6:#dee0e2 (worst 18 steps)
+     s 0.5: device s*c 4.7500; emulated 4:#a2cee5 5:#cadae3 | rule A at the same c: 4:#8ec7e6 5:#dee0e2 (worst 20 steps)
+== K266 tool button hover, bottom (light): window logical (35, 38), inside to the left/above
+   P (scale 2, farthest from O in the window: 70:#dee0e2 71:#dee0e2 72:#3daee9 73:#3daee9 74:#dee0e2 75:#dee0e2) = #3daee9
+   s 0.9: O #dee0e2 F - measured 31:#dee0e2 32:#7fc2e6 33:#acd1e4 34:#dee0e2 | best c 36.5000..36.5000 worst 0 steps
+   s 0.8: O #dee0e2 F - measured 28:#b6d4e4 29:#85c5e6 30:#dee0e2 | best c 36.4844..36.5000 worst 1 steps
+   s 0.75: O #dee0e2 F - measured 26:#cddbe3 27:#75c0e7 28:#dee0e2 | best c 36.4844..36.4844 worst 0 steps
+   s 0.7: O #dee0e2 F - measured 24:#dee0e2 25:#73bfe6 26:#d9dee2 | best c 36.5000..36.5156 worst 0 steps
+   s 0.6: O #dee0e2 F - measured 21:#a4cee4 22:#b9d4e4 | best c 36.4844..36.5000 worst 0 steps
+   s 0.5: O #dee0e2 F - measured 17:#c9dae3 18:#a2cde5 | best c 36.4688..36.4844 worst 0 steps
+   ONE c for [0.9, 0.8, 0.75, 0.7, 0.6, 0.5]: c 36.4844..36.5156 (logical), worst 3 steps; per scale at c 36.4844: 0.9 3, 0.8 1, 0.75 0, 0.7 2, 0.6 0, 0.5 0
+     s 0.9: device s*c 32.8359; emulated 31:#dee0e2 32:#7ec2e6 33:#afd1e5 34:#dee0e2 | rule A at the same c: 31:#dee0e2 32:#4db3e8 33:#dee0e2 34:#dee0e2 (worst 50 steps)
+     s 0.8: device s*c 29.1875; emulated 28:#b7d4e4 29:#85c5e6 30:#dee0e2 | rule A at the same c: 28:#dee0e2 29:#5db8e7 30:#dee0e2 (worst 40 steps)
+     s 0.75: device s*c 27.3633; emulated 26:#cddbe3 27:#75c0e7 28:#dee0e2 | rule A at the same c: 26:#dee0e2 27:#66bae8 28:#dee0e2 (worst 17 steps)
+     s 0.7: device s*c 25.5391; emulated 24:#dee0e2 25:#71bee7 26:#dbdfe3 | rule A at the same c: 24:#dee0e2 25:#6dbde6 26:#dee0e2 (worst 6 steps)
+     s 0.6: device s*c 21.8906; emulated 21:#a4cee4 22:#b9d4e4 | rule A at the same c: 21:#7ec2e6 22:#dee0e2 (worst 38 steps)
+     s 0.5: device s*c 18.2422; emulated 17:#c9dae3 18:#a2cde5 | rule A at the same c: 17:#dee0e2 18:#8ec7e6 (worst 21 steps)
+== K328 calendar button hover, left (light): window logical (0, 3), inside to the right/below
+   P (scale 2, farthest from O in the window: 0:#eff0f1 1:#eff0f1 2:#3daee9 3:#3daee9 4:#eff0f1 5:#eff0f1) = #3daee9
+   s 0.9: O #eff0f1 F - measured 0:#d6e7f0 1:#67bdeb 2:#eff0f1 | best c 1.5000..1.5000 worst 0 steps
+   s 0.8: O #eff0f1 F - measured 0:#c3e0ef 1:#8dcced 2:#eff0f1 | best c 1.4844..1.5000 worst 1 steps
+   s 0.75: O #eff0f1 F - measured 0:#bdddef 1:#9cd1ee 2:#eff0f1 | best c 1.5000..1.5156 worst 0 steps
+   s 0.7: O #eff0f1 F - measured 0:#b7dcee 1:#abd7ee 2:#eff0f1 | best c 1.5000..1.5156 worst 0 steps
+   s 0.6: O #eff0f1 F - measured 0:#afd8ee 1:#c6e0ef | best c 1.4844..1.5000 worst 0 steps
+   s 0.5: O #eff0f1 F - measured 0:#add8ee 1:#d9e8f0 | best c 1.5000..1.5156 worst 0 steps
+   ONE c for [0.9, 0.8, 0.75, 0.7, 0.6, 0.5]: c 1.5000..1.5000 (logical), worst 1 steps; per scale at c 1.5000: 0.9 0, 0.8 1, 0.75 0, 0.7 0, 0.6 0, 0.5 0
+     s 0.9: device s*c 1.3500; emulated 0:#d6e7f0 1:#67bdeb 2:#eff0f1 | rule A at the same c: 0:#eff0f1 1:#4eb5ea 2:#eff0f1 (worst 25 steps)
+     s 0.8: device s*c 1.2000; emulated 0:#c4e0ef 1:#8dcced 2:#eff0f1 | rule A at the same c: 0:#eff0f1 1:#61bbea 2:#eff0f1 (worst 44 steps)
+     s 0.75: device s*c 1.1250; emulated 0:#bdddef 1:#9cd1ee 2:#eff0f1 | rule A at the same c: 0:#eff0f1 1:#6abeeb 2:#eff0f1 (worst 50 steps)
+     s 0.7: device s*c 1.0500; emulated 0:#b7dcee 1:#abd7ee 2:#eff0f1 | rule A at the same c: 0:#eff0f1 1:#72c2eb 2:#eff0f1 (worst 57 steps)
+     s 0.6: device s*c 0.9000; emulated 0:#afd8ee 1:#c6e0ef | rule A at the same c: 0:#85c8ec 1:#eff0f1 (worst 42 steps)
+     s 0.5: device s*c 0.7500; emulated 0:#add8ee 1:#d9e8f0 | rule A at the same c: 0:#96cfed 1:#eff0f1 (worst 23 steps)
+== K328 calendar button hover, right (light): window logical (25, 27.7), inside to the left/above
+   P (scale 2, farthest from O in the window: 50:#eff0f1 51:#eff0f1 52:#3daee9 53:#3daee9 54:#eff0f1 55:#eff0f1) = #3daee9
+   s 0.9: O #eff0f1 F - measured 22:#eff0f1 23:#86c9ec 24:#b8dcee | best c 26.5000..26.5000 worst 0 steps
+   s 0.8: O #eff0f1 F - measured 20:#c3e0ef 21:#8dcced | best c 26.4844..26.5000 worst 1 steps
+   s 0.75: O #eff0f1 F - measured 18:#eff0f1 19:#9ad0ed 20:#bfdeef | best c 26.4844..26.4844 worst 0 steps
+   s 0.7: O #eff0f1 F - measured 17:#eff0f1 18:#79c4eb 19:#e9edf0 | best c 26.5000..26.5156 worst 0 steps
+   s 0.6: O #eff0f1 F - measured 15:#afd8ee 16:#c6e0ef | best c 26.4844..26.5000 worst 0 steps
+   s 0.5: O #eff0f1 F - measured 12:#d8e8f0 13:#add8ee | best c 26.4688..26.4844 worst 0 steps
+   ONE c for [0.9, 0.8, 0.75, 0.7, 0.6, 0.5]: c 26.5000..26.5000 (logical), worst 2 steps; per scale at c 26.5000: 0.9 0, 0.8 1, 0.75 2, 0.7 0, 0.6 0, 0.5 1
+     s 0.9: device s*c 23.8500; emulated 22:#eff0f1 23:#86c9ec 24:#b8dcee | rule A at the same c: 22:#eff0f1 23:#4eb5ea 24:#eff0f1 (worst 56 steps)
+     s 0.8: device s*c 21.2000; emulated 20:#c4e0ef 21:#8dcced | rule A at the same c: 20:#eff0f1 21:#61bbea (worst 44 steps)
+     s 0.75: device s*c 19.8750; emulated 18:#eff0f1 19:#9bd1ee 20:#bdddef | rule A at the same c: 18:#eff0f1 19:#6abeeb 20:#eff0f1 (worst 48 steps)
+     s 0.7: device s*c 18.5500; emulated 17:#eff0f1 18:#79c4eb 19:#e9edf0 | rule A at the same c: 17:#eff0f1 18:#72c2eb 19:#eff0f1 (worst 7 steps)
+     s 0.6: device s*c 15.9000; emulated 15:#afd8ee 16:#c6e0ef | rule A at the same c: 15:#85c8ec 16:#eff0f1 (worst 42 steps)
+     s 0.5: device s*c 13.2500; emulated 12:#d9e8f0 13:#acd8ee | rule A at the same c: 12:#eff0f1 13:#96cfed (worst 23 steps)
+== K267 focus rectangle, top (light): window logical (2.6, 4.9), inside to the right/below
+   P (scale 2, farthest from O in the window: 5:#ffffff 6:#ffffff 7:#ffffff 8:#ffffff 9:#ffffff) = #ffffff
+   s 0.9: O #ffffff F - measured 2:#ffffff 3:#ffffff 4:#ffffff | best c 2.6000..4.8969 worst 0 steps
+   s 0.8: O #ffffff F - measured 2:#ffffff 3:#ffffff | best c 2.6000..4.8969 worst 0 steps
+   s 0.75: O #ffffff F - measured 1:#ffffff 2:#ffffff 3:#ffffff | best c 2.6000..4.8969 worst 0 steps
+   s 0.7: O #ffffff F - measured 1:#ffffff 2:#ffffff 3:#ffffff | best c 2.6000..4.8969 worst 0 steps
+   s 0.6: O #ffffff F - measured 1:#ffffff 2:#ffffff | best c 2.6000..4.8969 worst 0 steps
+   s 0.5: O #ffffff F - measured 1:#ffffff 2:#ffffff | best c 2.6000..4.8969 worst 0 steps
+   ONE c for [0.9, 0.8, 0.75, 0.7, 0.6, 0.5]: c 2.6000..4.8969 (logical), worst 0 steps; per scale at c 2.6000: 0.9 0, 0.8 0, 0.75 0, 0.7 0, 0.6 0, 0.5 0
+     s 0.9: device s*c 2.3400; emulated 2:#ffffff 3:#ffffff 4:#ffffff | rule A at the same c: 2:#ffffff 3:#ffffff 4:#ffffff (worst 0 steps)
+     s 0.8: device s*c 2.0800; emulated 2:#ffffff 3:#ffffff | rule A at the same c: 2:#ffffff 3:#ffffff (worst 0 steps)
+     s 0.75: device s*c 1.9500; emulated 1:#ffffff 2:#ffffff 3:#ffffff | rule A at the same c: 1:#ffffff 2:#ffffff 3:#ffffff (worst 0 steps)
+     s 0.7: device s*c 1.8200; emulated 1:#ffffff 2:#ffffff 3:#ffffff | rule A at the same c: 1:#ffffff 2:#ffffff 3:#ffffff (worst 0 steps)
+     s 0.6: device s*c 1.5600; emulated 1:#ffffff 2:#ffffff | rule A at the same c: 1:#ffffff 2:#ffffff (worst 0 steps)
+     s 0.5: device s*c 1.3000; emulated 1:#ffffff 2:#ffffff | rule A at the same c: 1:#ffffff 2:#ffffff (worst 0 steps)
+== K267 focus rectangle, bottom (light): window logical (23.1, 25.4), inside to the left/above
+   P (scale 2, farthest from O in the window: 46:#ffffff 47:#ffffff 48:#ffffff 49:#ffffff 50:#ffffff) = #ffffff
+   s 0.9: O #ffffff F - measured 20:#ffffff 21:#ffffff 22:#ffffff | best c 23.1000..25.3969 worst 0 steps
+   s 0.8: O #ffffff F - measured 18:#ffffff 19:#ffffff 20:#ffffff | best c 23.1000..25.3969 worst 0 steps
+   s 0.75: O #ffffff F - measured 17:#ffffff 18:#ffffff 19:#ffffff | best c 23.1000..25.3969 worst 0 steps
+   s 0.7: O #ffffff F - measured 16:#ffffff 17:#ffffff | best c 23.1000..25.3969 worst 0 steps
+   s 0.6: O #ffffff F - measured 13:#ffffff 14:#ffffff 15:#ffffff | best c 23.1000..25.3969 worst 0 steps
+   s 0.5: O #ffffff F - measured 11:#ffffff 12:#ffffff | best c 23.1000..25.3969 worst 0 steps
+   ONE c for [0.9, 0.8, 0.75, 0.7, 0.6, 0.5]: c 23.1000..25.3969 (logical), worst 0 steps; per scale at c 23.1000: 0.9 0, 0.8 0, 0.75 0, 0.7 0, 0.6 0, 0.5 0
+     s 0.9: device s*c 20.7900; emulated 20:#ffffff 21:#ffffff 22:#ffffff | rule A at the same c: 20:#ffffff 21:#ffffff 22:#ffffff (worst 0 steps)
+     s 0.8: device s*c 18.4800; emulated 18:#ffffff 19:#ffffff 20:#ffffff | rule A at the same c: 18:#ffffff 19:#ffffff 20:#ffffff (worst 0 steps)
+     s 0.75: device s*c 17.3250; emulated 17:#ffffff 18:#ffffff 19:#ffffff | rule A at the same c: 17:#ffffff 18:#ffffff 19:#ffffff (worst 0 steps)
+     s 0.7: device s*c 16.1700; emulated 16:#ffffff 17:#ffffff | rule A at the same c: 16:#ffffff 17:#ffffff (worst 0 steps)
+     s 0.6: device s*c 13.8600; emulated 13:#ffffff 14:#ffffff 15:#ffffff | rule A at the same c: 13:#ffffff 14:#ffffff 15:#ffffff (worst 0 steps)
+     s 0.5: device s*c 11.5500; emulated 11:#ffffff 12:#ffffff | rule A at the same c: 11:#ffffff 12:#ffffff (worst 0 steps)
+== K316 QML combo frame, left (light): window logical (9.4, 13), inside to the right/below
+   P (scale 1, pixel 11 of 0:#ffffff 1:#ffffff 2:#ffffff 3:#ffffff 4:#ffffff 5:#ffffff 6:#ffffff 127:#ffffff 128:#ffffff 129:#ffffff 130:#ffffff 131:#ffffff 132:#ffffff 133:#ffffff) = #3daee9
+   s 0.9: O #ffffff F #fcfcfc measured 8:#ffffff 9:#e1f1f9 10:#69bfec 11:#fcfcfc | best c 11.4938..11.5094 worst 3 steps
+   s 0.8: O #ffffff F #fcfcfc measured 7:#ffffff 8:#c9e5f4 9:#91d0f0 10:#fcfcfc | best c 11.4781..11.4781 worst 5 steps
+   s 0.75: O #ffffff F #fcfcfc measured 7:#ffffff 8:#c3e2f3 9:#a1d6f2 | best c 12.1344..12.1344 worst 5 steps
+   s 0.7: O #ffffff F #fcfcfc measured 6:#ffffff 7:#bbdff1 8:#b2ddf4 9:#fcfcfc | best c 11.4313..11.5094 worst 7 steps
+   s 0.6: O #ffffff F #fcfcfc measured 5:#ffffff 6:#b2dbf0 7:#d0eaf8 | best c 11.4156..11.4313 worst 6 steps
+   s 0.5: O #ffffff F #fcfcfc measured 4:#ffffff 5:#b1dbf1 6:#e4f2f9 | best c 11.4156..11.4625 worst 4 steps
+   ONE c for [0.9, 0.8, 0.75, 0.7, 0.6, 0.5]: c 11.7750..11.7906 (logical), worst 44 steps; per scale at c 11.7750: 0.9 30, 0.8 40, 0.75 44, 0.7 33, 0.6 27, 0.5 18
+     s 0.9: device s*c 10.5975; emulated 8:#ffffff 9:#ffffff 10:#62bded 11:#ecf5fa | rule A at the same c: 8:#ffffff 9:#ffffff 10:#50b6eb 11:#fcfcfc (worst 30 steps)
+     s 0.8: device s*c 9.4200; emulated 7:#ffffff 8:#f1f9fd 9:#72c4ee 10:#fcfcfc | rule A at the same c: 7:#ffffff 8:#ffffff 9:#64beed 10:#fcfcfc (worst 54 steps)
+     s 0.75: device s*c 8.8313; emulated 7:#ffffff 8:#9ed6f4 9:#cde9f8 | rule A at the same c: 7:#ffffff 8:#6ec2ef 9:#fcfcfc (worst 91 steps)
+     s 0.7: device s*c 8.2425; emulated 6:#ffffff 7:#dcf0fb 8:#9ad4f3 9:#fcfcfc | rule A at the same c: 6:#ffffff 7:#ffffff 8:#76c5ee 9:#fcfcfc (worst 68 steps)
+     s 0.6: device s*c 7.0650; emulated 5:#ffffff 6:#cdeaf9 7:#bce2f6 | rule A at the same c: 5:#ffffff 6:#ffffff 7:#8acdf1 (worst 77 steps)
+     s 0.5: device s*c 5.8875; emulated 4:#ffffff 5:#c3e6f8 6:#d8eef9 | rule A at the same c: 4:#ffffff 5:#9ed6f4 6:#fcfcfc (worst 24 steps)
+== K167 side panel line, right (light): window logical (115, 117), inside to the left/above
+   P (scale 2, farthest from O in the window: 230:#ffffff 231:#ffffff 232:#c6c8c9 233:#c6c8c9) = #c6c8c9
+   s 0.9: O #ffffff F - measured 103:#ffffff 104:#dddfdf | best c 116.5000..116.5000 worst 0 steps
+   s 0.8: O #ffffff F - measured 92:#ffffff 93:#dddede | best c 116.7031..116.7500 worst 6 steps
+   s 0.75: O #ffffff F - measured 86:#ffffff 87:#d8dada | best c 116.7969..116.7969 worst 0 steps
+   s 0.7: O #ffffff F - measured 80:#ffffff 81:#d8dadb | best c 116.3906..116.5156 worst 1 steps
+   s 0.6: O #ffffff F - measured 69:#ffffff | best c 116.9375..117.0000 worst 11 steps
+   s 0.5: O #ffffff F - measured 57:#ffffff 58:#e5e5e7 | best c 116.8125..116.9531 worst 2 steps
+   ONE c for [0.9, 0.8, 0.75, 0.7, 0.6, 0.5]: c 116.7969..116.7969 (logical), worst 14 steps; per scale at c 116.7969: 0.9 14, 0.8 9, 0.75 0, 0.7 9, 0.6 14, 0.5 3
+     s 0.9: device s*c 105.1172; emulated 103:#ffffff 104:#ebecec | rule A at the same c: 103:#ffffff 104:#ffffff (worst 34 steps)
+     s 0.8: device s*c 93.4375; emulated 92:#fdfdfd 93:#d4d6d7 | rule A at the same c: 92:#ffffff 93:#d1d3d4 (worst 12 steps)
+     s 0.75: device s*c 87.5977; emulated 86:#ffffff 87:#d8dada | rule A at the same c: 86:#ffffff 87:#d4d6d7 (worst 4 steps)
+     s 0.7: device s*c 81.7578; emulated 80:#ffffff 81:#e1e2e3 | rule A at the same c: 80:#ffffff 81:#d7d8d9 (worst 2 steps)
+     s 0.6: device s*c 70.0781; emulated 69:#f1f1f2 | rule A at the same c: 69:#ffffff (worst 0 steps)
+     s 0.5: device s*c 58.3984; emulated 57:#fcfcfc 58:#e6e6e7 | rule A at the same c: 57:#ffffff 58:#e2e3e4 (worst 3 steps)
+== K172 scroll bar thumb, left (light): window logical (5.4, 9), inside to the right/below
+   P (K344: alpha 0.2; scale 2 window 10:#eff0f1 11:#eff0f1 12:#eff0f1 13:#eff0f1 14:#c6c8c9 15:#a9acac 16:#cbcdcd 17:#cbcdcd, inner tone #a9acac over F #cbcdcd: colour #212828) = #33212828
+   s 0.9: O #eff0f1 F #cbcdcd measured 4:#eff0f1 5:#eff0f1 6:#cccdce 7:#c4c6c6 8:#cbcdcd | best c 7.4938..7.5250 worst 1 steps
+   s 0.8: O #eff0f1 F #cbcdcd measured 4:#eff0f1 5:#dfe0e1 6:#bec0c0 7:#cbcdcd | best c 7.5094..7.5250 worst 0 steps
+   s 0.75: O #eff0f1 F #cbcdcd measured 4:#eff0f1 5:#c9cbcb 6:#c8caca | best c 7.4938..7.5406 worst 1 steps
+   s 0.7: O #eff0f1 F #cbcdcd measured 3:#eff0f1 4:#e8e9e9 5:#c2c2c3 6:#cbcdcd | best c 7.4313..7.5094 worst 1 steps
+   s 0.6: O #eff0f1 F #cbcdcd measured 3:#eff0f1 4:#c7caca 5:#cbcdcd | best c 7.4938..7.4938 worst 0 steps
+   s 0.5: O #eff0f1 F #cbcdcd measured 2:#eff0f1 3:#d8d9da 4:#c7c9c9 | best c 7.4781..7.4938 worst 0 steps
+   ONE c for [0.9, 0.8, 0.75, 0.7, 0.6, 0.5]: c 7.4938..7.5094 (logical), worst 1 steps; per scale at c 7.4938: 0.9 1, 0.8 1, 0.75 1, 0.7 1, 0.6 0, 0.5 0
+     s 0.9: device s*c 6.7444; emulated 4:#eff0f1 5:#eff0f1 6:#cbcccd 7:#c3c6c6 8:#cbcdcd | rule A at the same c: 4:#eff0f1 5:#eff0f1 6:#c3c4c5 7:#cbcdcd 8:#cbcdcd (worst 9 steps)
+     s 0.8: device s*c 5.9950; emulated 4:#eff0f1 5:#dedfe0 6:#bec0c0 7:#cbcdcd | rule A at the same c: 4:#eff0f1 5:#cecfd0 6:#cbcdcd 7:#cbcdcd (worst 17 steps)
+     s 0.75: device s*c 5.6203; emulated 4:#eff0f1 5:#c8caca 6:#c9cbcb | rule A at the same c: 4:#eff0f1 5:#c4c7c7 6:#cbcdcd (worst 5 steps)
+     s 0.7: device s*c 5.2456; emulated 3:#eff0f1 4:#e8e9e9 5:#c2c3c4 6:#cbcdcd | rule A at the same c: 3:#eff0f1 4:#eff0f1 5:#bbbdbe 6:#cbcdcd (worst 8 steps)
+     s 0.6: device s*c 4.4962; emulated 3:#eff0f1 4:#c7caca 5:#cbcdcd | rule A at the same c: 3:#eff0f1 4:#c6c9c9 5:#cbcdcd (worst 1 steps)
+     s 0.5: device s*c 3.7469; emulated 2:#eff0f1 3:#d8d9da 4:#c7c9c9 | rule A at the same c: 2:#eff0f1 3:#d2d3d4 4:#cbcdcd (worst 6 steps)
+== K172 scroll bar thumb, right (light): window logical (13, 16.6), inside to the left/above
+   P (K344: alpha 0.2; scale 2 window 26:#cbcdcd 27:#cbcdcd 28:#a9acac 29:#c6c8c9 30:#eff0f1 31:#eff0f1 32:#eff0f1 33:#eff0f1, inner tone #a9acac over F #cbcdcd: colour #212828) = #33212828
+   s 0.9: O #eff0f1 F #cbcdcd measured 11:#cbcdcd 12:#bdbfbf 13:#dadcdc 14:#eff0f1 | best c 14.5000..14.5000 worst 0 steps
+   s 0.8: O #eff0f1 F #cbcdcd measured 10:#cbcdcd 11:#bfc1c1 12:#ecedee 13:#eff0f1 | best c 14.5000..14.5000 worst 0 steps
+   s 0.75: O #eff0f1 F #cbcdcd measured 9:#cbcdcd 10:#bfc1c1 11:#e4e5e6 12:#eff0f1 | best c 14.5000..14.5156 worst 0 steps
+   s 0.7: O #eff0f1 F #cbcdcd measured 9:#c3c5c5 10:#d8d9da 11:#eff0f1 | best c 14.5156..14.5156 worst 0 steps
+   s 0.6: O #eff0f1 F #cbcdcd measured 7:#cbcdcd 8:#c3c7c7 9:#eaebec | best c 14.4844..14.5781 worst 1 steps
+   s 0.5: O #eff0f1 F #cbcdcd measured 6:#c6c8c8 7:#d8d9da 8:#eff0f1 | best c 14.4688..14.5156 worst 1 steps
+   ONE c for [0.9, 0.8, 0.75, 0.7, 0.6, 0.5]: c 14.4844..14.5000 (logical), worst 1 steps; per scale at c 14.4844: 0.9 1, 0.8 1, 0.75 1, 0.7 1, 0.6 1, 0.5 1
+     s 0.9: device s*c 13.0359; emulated 11:#cbcdcd 12:#bdbfbf 13:#dbdddd 14:#eff0f1 | rule A at the same c: 11:#cbcdcd 12:#cbcdcd 13:#c9cbcb 14:#eff0f1 (worst 17 steps)
+     s 0.8: device s*c 11.5875; emulated 10:#cbcdcd 11:#bfc2c2 12:#ecedee 13:#eff0f1 | rule A at the same c: 10:#cbcdcd 11:#bcbfbf 12:#eff0f1 13:#eff0f1 (worst 3 steps)
+     s 0.75: device s*c 10.8633; emulated 9:#cbcdcd 10:#bfc2c2 11:#e4e5e6 12:#eff0f1 | rule A at the same c: 9:#cbcdcd 10:#b6b9b9 11:#eff0f1 12:#eff0f1 (worst 11 steps)
+     s 0.7: device s*c 10.1391; emulated 9:#c3c5c5 10:#d9dadb 11:#eff0f1 | rule A at the same c: 9:#cbcdcd 10:#ced0d1 11:#eff0f1 (worst 10 steps)
+     s 0.6: device s*c 8.6906; emulated 7:#cbcdcd 8:#c4c6c7 9:#eaebec | rule A at the same c: 7:#cbcdcd 8:#c0c2c3 9:#eff0f1 (worst 5 steps)
+     s 0.5: device s*c 7.2422; emulated 6:#c6c8c8 7:#d9dada 8:#eff0f1 | rule A at the same c: 6:#cbcdcd 7:#d2d4d4 8:#eff0f1 (worst 6 steps)
+== D42 list frame, left (dark): window logical (0, 2), inside to the right/below
+   P (scale 2, farthest from O in the window: 0:#4c4e51 1:#4c4e51 2:#141618 3:#141618) = #4c4e51
+   s 0.9: O #202326 F #141618 measured 0:#444649 1:#141618 | best c 0.5000..0.5000 worst 0 steps
+   s 0.8: O #202326 F #141618 measured 0:#3d3f41 1:#141618 | best c 0.5000..0.5000 worst 0 steps
+   s 0.75: O #202326 F #141618 measured 0:#3b3c3f 1:#141618 | best c 0.4844..0.5312 worst 1 steps
+   s 0.7: O #202326 F #141618 measured 0:#37393c 1:#141618 | best c 0.5000..0.5000 worst 0 steps
+   s 0.6: O #202326 F #141618 measured 0:#303335 1:#141618 | best c 0.4531..0.5312 worst 1 steps
+   s 0.5: O #202326 F #141618 measured 0:#2b2d2f | best c 0.4688..0.5156 worst 0 steps
+   ONE c for [0.9, 0.8, 0.75, 0.7, 0.6, 0.5]: c 0.4844..0.5156 (logical), worst 1 steps; per scale at c 0.4844: 0.9 1, 0.8 1, 0.75 1, 0.7 1, 0.6 1, 0.5 0
+     s 0.9: device s*c 0.4359; emulated 0:#434648 1:#141618 | rule A at the same c: 0:#46494c 1:#141618 (worst 3 steps)
+     s 0.8: device s*c 0.3875; emulated 0:#3c3e42 1:#141618 | rule A at the same c: 0:#424347 1:#141618 (worst 6 steps)
+     s 0.75: device s*c 0.3633; emulated 0:#3a3c3e 1:#141618 | rule A at the same c: 0:#3f4144 1:#141618 (worst 5 steps)
+     s 0.7: device s*c 0.3391; emulated 0:#36383b 1:#141618 | rule A at the same c: 0:#3c3f42 1:#141618 (worst 6 steps)
+     s 0.6: device s*c 0.2906; emulated 0:#2f3235 1:#141618 | rule A at the same c: 0:#37393c 1:#141618 (worst 7 steps)
+     s 0.5: device s*c 0.2422; emulated 0:#2b2d2f | rule A at the same c: 0:#313436 (worst 7 steps)
+== D42 list frame, right (dark): window logical (198, 200), inside to the left/above
+   P (scale 2, farthest from O in the window: 396:#141618 397:#141618 398:#4c4e51 399:#4c4e51) = #4c4e51
+   s 0.9: O #202326 F #141618 measured 178:#141618 179:#454749 | best c 199.5000..199.5000 worst 0 steps
+   s 0.8: O #202326 F #141618 measured 158:#141618 159:#3e4042 | best c 199.5000..199.5000 worst 0 steps
+   s 0.75: O #202326 F #141618 measured 148:#141618 149:#3b3d40 | best c 199.4844..199.4844 worst 0 steps
+   s 0.7: O #202326 F #141618 measured 138:#141618 139:#38393d | best c 199.5000..199.5000 worst 0 steps
+   s 0.6: O #202326 F #141618 measured 118:#141618 119:#313335 | best c 199.5000..199.5000 worst 0 steps
+   s 0.5: O #202326 F #141618 measured 99:#2b2e30 | best c 198.0000..198.0156 worst 0 steps
+   ONE c for [0.9, 0.8, 0.75, 0.7, 0.6, 0.5]: c 199.4844..199.5000 (logical), worst 1 steps; per scale at c 199.4844: 0.9 1, 0.8 1, 0.75 0, 0.7 1, 0.6 1, 0.5 1
+     s 0.9: device s*c 179.5359; emulated 178:#141618 179:#45484a | rule A at the same c: 178:#141618 179:#47494c (worst 3 steps)
+     s 0.8: device s*c 159.5875; emulated 158:#141618 159:#3f4043 | rule A at the same c: 158:#141618 159:#424447 (worst 5 steps)
+     s 0.75: device s*c 149.6133; emulated 148:#141618 149:#3b3d40 | rule A at the same c: 148:#141618 149:#3f4145 (worst 5 steps)
+     s 0.7: device s*c 139.6391; emulated 138:#141618 139:#383a3c | rule A at the same c: 138:#141618 139:#3c3f42 (worst 6 steps)
+     s 0.6: device s*c 119.6906; emulated 118:#141618 119:#313336 | rule A at the same c: 118:#141618 119:#38393d (worst 8 steps)
+     s 0.5: device s*c 99.7422; emulated 99:#2b2d30 | rule A at the same c: 99:#313337 (worst 7 steps)
+== K162 focus frame, left (dark): window logical (0, 2), inside to the right/below
+   P (scale 2, farthest from O in the window: 0:#3daee9 1:#3daee9 2:#141618 3:#141618) = #3daee9
+   s 0.9: O #202326 F #141618 measured 0:#3797c9 1:#141618 | best c 0.5000..0.5000 worst 0 steps
+   s 0.8: O #202326 F #141618 measured 0:#3284ad 1:#141618 | best c 0.5000..0.5000 worst 0 steps
+   s 0.75: O #202326 F #151719 measured 0:#317ca4 1:#141618 | best c 0.5000..0.5156 worst 1 steps
+   s 0.7: O #202326 F #141618 measured 0:#2e7296 1:#141618 | best c 0.5000..0.5000 worst 0 steps
+   s 0.6: O #202326 F #141618 measured 0:#29617e 1:#141618 | best c 0.5000..0.5312 worst 1 steps
+   s 0.5: O #202326 F #171a1d measured 0:#255269 | best c 0.4375..0.4844 worst 1 steps
+   ONE c for [0.9, 0.8, 0.75, 0.7, 0.6, 0.5]: c 0.4844..0.5156 (logical), worst 3 steps; per scale at c 0.4844: 0.9 2, 0.8 3, 0.75 2, 0.7 3, 0.6 2, 0.5 1
+     s 0.9: device s*c 0.4359; emulated 0:#3796c7 1:#141618 | rule A at the same c: 0:#39a0d5 1:#141618 (worst 12 steps)
+     s 0.8: device s*c 0.3875; emulated 0:#3281ac 1:#141618 | rule A at the same c: 0:#3690c0 1:#141618 (worst 19 steps)
+     s 0.75: device s*c 0.3633; emulated 0:#307ba2 1:#151719 | rule A at the same c: 0:#3489b7 1:#151719 (worst 19 steps)
+     s 0.7: device s*c 0.3391; emulated 0:#2d7093 1:#141618 | rule A at the same c: 0:#3282ac 1:#141618 (worst 22 steps)
+     s 0.6: device s*c 0.2906; emulated 0:#285f7c 1:#141618 | rule A at the same c: 0:#2e7297 1:#141618 (worst 25 steps)
+     s 0.5: device s*c 0.2422; emulated 0:#26526a | rule A at the same c: 0:#2b6584 (worst 27 steps)
+== K162 focus frame, right (dark): window logical (198, 200), inside to the left/above
+   P (scale 2, farthest from O in the window: 396:#141618 397:#141618 398:#3daee9 399:#3daee9) = #3daee9
+   s 0.9: O #202326 F #141618 measured 178:#141618 179:#3899cb | best c 199.5000..199.5000 worst 0 steps
+   s 0.8: O #202326 F #141618 measured 158:#141618 159:#3386b0 | best c 199.5000..199.5000 worst 0 steps
+   s 0.75: O #202326 F #141618 measured 148:#141618 149:#317da5 | best c 199.4844..199.4844 worst 0 steps
+   s 0.7: O #202326 F #141618 measured 138:#141618 139:#2f7298 | best c 199.5000..199.5000 worst 0 steps
+   s 0.6: O #202326 F #141618 measured 118:#141618 119:#29617e | best c 199.5000..199.5156 worst 0 steps
+   s 0.5: O #202326 F #141618 measured 99:#25526a | best c 199.4688..199.5000 worst 1 steps
+   ONE c for [0.9, 0.8, 0.75, 0.7, 0.6, 0.5]: c 199.5000..199.5000 (logical), worst 2 steps; per scale at c 199.5000: 0.9 0, 0.8 0, 0.75 2, 0.7 0, 0.6 0, 0.5 1
+     s 0.9: device s*c 179.5500; emulated 178:#141618 179:#3899cb | rule A at the same c: 178:#141618 179:#39a0d5 (worst 10 steps)
+     s 0.8: device s*c 159.6000; emulated 158:#141618 159:#3386b0 | rule A at the same c: 158:#141618 159:#3690c0 (worst 16 steps)
+     s 0.75: device s*c 149.6250; emulated 148:#141618 149:#307ba3 | rule A at the same c: 148:#141618 149:#3489b6 (worst 17 steps)
+     s 0.7: device s*c 139.6500; emulated 138:#141618 139:#2f7298 | rule A at the same c: 138:#141618 139:#3282ac (worst 20 steps)
+     s 0.6: device s*c 119.7000; emulated 118:#141618 119:#29617e | rule A at the same c: 118:#141618 119:#2f7297 (worst 25 steps)
+     s 0.5: device s*c 99.7500; emulated 99:#255169 | rule A at the same c: 99:#2a6383 (worst 25 steps)
+== K310 list hover box, left (dark): window logical (2.3, 5.4), inside to the right/below
+   P (K344: alpha 0.2; scale 2 window 4:#141618 5:#141618, inner tone #141618 over F None: colour #646e78) = #33646e78
+   P: Highlight #3daee9 at alpha 0.12, fitted with c (worst 13 steps on a 1/32 grid) = #1f3daee9
+   s 0.9: O #141618 F #16232b measured 2:#141618 3:#19303c 4:#16232b | best c 3.7375..3.9094 worst 5 steps
+   s 0.8: O #141618 F #16232b measured 1:#141618 2:#182b35 3:#172833 4:#16232b | best c 3.2375..3.3312 worst 6 steps
+   s 0.75: O #141618 F #16232b measured 1:#141618 2:#182f3c 3:#16252e 4:#16232b | best c 2.8625..2.8625 worst 7 steps
+   s 0.7: O #141618 F #16232b measured 1:#141618 2:#18303d 3:#16232b | best c 3.0656..3.1281 worst 9 steps
+   s 0.6: O #141618 F #16232b measured 1:#141618 2:#182a35 3:#16232b | best c 3.6437..4.0812 worst 4 steps
+   s 0.5: O #141618 F #16232b measured 1:#141618 2:#172630 | best c 4.7844..4.8000 worst 1 steps
+   ONE c for [0.9, 0.8, 0.75, 0.7, 0.6, 0.5]: c 3.5187..3.5344 (logical), worst 13 steps; per scale at c 3.5187: 0.9 8, 0.8 12, 0.75 13, 0.7 11, 0.6 5, 0.5 13
+     s 0.9: device s*c 3.1669; emulated 2:#151b20 3:#182b35 4:#16232b | rule A at the same c: 2:#141618 3:#1a303d 4:#16232b (worst 1 steps)
+     s 0.8: device s*c 2.8150; emulated 1:#141618 2:#172129 3:#172731 4:#16232b | rule A at the same c: 1:#141618 2:#182730 3:#16232b 4:#16232b (worst 8 steps)
+     s 0.75: device s*c 2.6391; emulated 1:#141618 2:#18272f 3:#17252d 4:#16232b | rule A at the same c: 1:#141618 2:#192931 3:#16232b 4:#16232b (worst 11 steps)
+     s 0.7: device s*c 2.4631; emulated 1:#141719 2:#182932 3:#16232b | rule A at the same c: 1:#141618 2:#182933 3:#16232b (worst 10 steps)
+     s 0.6: device s*c 2.1112; emulated 1:#151a1d 2:#172931 3:#16232b | rule A at the same c: 1:#141618 2:#172c37 3:#16232b (worst 2 steps)
+     s 0.5: device s*c 1.7594; emulated 1:#162025 2:#17252e | rule A at the same c: 1:#172228 2:#16232b (worst 16 steps)
+== K266 tool button hover, top (dark): window logical (8, 11), inside to the right/below
+   P (scale 2, farthest from O in the window: 16:#292c30 17:#292c30 18:#3daee9 19:#3daee9 20:#292c30 21:#292c30) = #3daee9
+   s 0.9: O #292c30 F - measured 7:#292c30 8:#3a9bce 9:#293137 | best c 9.5000..9.5000 worst 0 steps
+   s 0.8: O #292c30 F - measured 6:#292c30 7:#378ab5 8:#2b363d | best c 9.5000..9.5000 worst 0 steps
+   s 0.75: O #292c30 F - measured 6:#2f5064 7:#336987 8:#292c30 | best c 9.5000..9.5156 worst 0 steps
+   s 0.7: O #292c30 F - measured 5:#292c30 6:#357a9f 7:#2b3942 | best c 9.5000..9.5000 worst 0 steps
+   s 0.6: O #292c30 F - measured 4:#292c30 5:#326b89 6:#2b3a45 | best c 9.4844..9.5000 worst 0 steps
+   s 0.5: O #292c30 F - measured 4:#315d75 5:#2c3c47 | best c 9.5000..9.5156 worst 0 steps
+   ONE c for [0.9, 0.8, 0.75, 0.7, 0.6, 0.5]: c 9.5000..9.5000 (logical), worst 0 steps; per scale at c 9.5000: 0.9 0, 0.8 0, 0.75 0, 0.7 0, 0.6 0, 0.5 0
+     s 0.9: device s*c 8.5500; emulated 7:#292c30 8:#3a9bce 9:#293137 | rule A at the same c: 7:#292c30 8:#3ba1d7 9:#292c30 (worst 9 steps)
+     s 0.8: device s*c 7.6000; emulated 6:#292c30 7:#378ab5 8:#2b363d | rule A at the same c: 6:#292c30 7:#3994c4 8:#292c30 (worst 15 steps)
+     s 0.75: device s*c 7.1250; emulated 6:#2f5064 7:#336987 8:#292c30 | rule A at the same c: 6:#292c30 7:#388dbb 8:#292c30 (worst 52 steps)
+     s 0.7: device s*c 6.6500; emulated 5:#292c30 6:#357a9f 7:#2b3942 | rule A at the same c: 5:#292c30 6:#3787b1 7:#292c30 (worst 18 steps)
+     s 0.6: device s*c 5.7000; emulated 4:#292c30 5:#326b89 6:#2b3a45 | rule A at the same c: 4:#292c30 5:#357a9f 6:#292c30 (worst 22 steps)
+     s 0.5: device s*c 4.7500; emulated 4:#315d75 5:#2c3c47 | rule A at the same c: 4:#336d8d 5:#292c30 (worst 24 steps)
+== K266 tool button hover, bottom (dark): window logical (35, 38), inside to the left/above
+   P (scale 2, farthest from O in the window: 70:#292c30 71:#292c30 72:#3daee9 73:#3daee9 74:#292c30 75:#292c30) = #3daee9
+   s 0.9: O #292c30 F - measured 31:#292c30 32:#35789d 33:#2f5469 34:#292c30 | best c 36.5000..36.5000 worst 0 steps
+   s 0.8: O #292c30 F - measured 28:#2e4c5e 29:#337496 30:#292c30 | best c 36.4844..36.5000 worst 1 steps
+   s 0.75: O #292c30 F - measured 26:#2b3a43 27:#3581a8 28:#292c30 | best c 36.4844..36.4844 worst 0 steps
+   s 0.7: O #292c30 F - measured 24:#292c30 25:#3682aa 26:#2a3035 | best c 36.5000..36.5156 worst 0 steps
+   s 0.6: O #292c30 F - measured 21:#305b73 22:#2e4a5b | best c 36.4844..36.5000 worst 0 steps
+   s 0.5: O #292c30 F - measured 17:#2c3d48 18:#305c74 | best c 36.4688..36.4844 worst 0 steps
+   ONE c for [0.9, 0.8, 0.75, 0.7, 0.6, 0.5]: c 36.5000..36.5000 (logical), worst 2 steps; per scale at c 36.5000: 0.9 0, 0.8 1, 0.75 2, 0.7 0, 0.6 0, 0.5 2
+     s 0.9: device s*c 32.8500; emulated 31:#292c30 32:#35789d 33:#2f5469 34:#292c30 | rule A at the same c: 31:#292c30 32:#3ba1d7 33:#292c30 34:#292c30 (worst 58 steps)
+     s 0.8: device s*c 29.2000; emulated 28:#2e4b5d 29:#337496 30:#292c30 | rule A at the same c: 28:#292c30 29:#3994c4 30:#292c30 (worst 46 steps)
+     s 0.75: device s*c 27.3750; emulated 26:#2b3841 27:#3682aa 28:#292c30 | rule A at the same c: 26:#292c30 27:#388dbb 28:#292c30 (worst 19 steps)
+     s 0.7: device s*c 25.5500; emulated 24:#292c30 25:#3682aa 26:#2a3035 | rule A at the same c: 24:#292c30 25:#3787b1 26:#292c30 (worst 7 steps)
+     s 0.6: device s*c 21.9000; emulated 21:#305b73 22:#2e4a5b | rule A at the same c: 21:#357a9f 22:#292c30 (worst 44 steps)
+     s 0.5: device s*c 18.2500; emulated 17:#2b3c46 18:#315d76 | rule A at the same c: 17:#292c30 18:#336d8d (worst 25 steps)
+== K328 calendar button hover, left (dark): window logical (0, 3), inside to the right/below
+   P (scale 2, farthest from O in the window: 0:#202326 1:#202326 2:#3daee9 3:#3daee9 4:#202326 5:#202326) = #3daee9
+   s 0.9: O #202326 F - measured 0:#243641 1:#368cba 2:#202326 | best c 1.5000..1.5000 worst 0 steps
+   s 0.8: O #202326 F - measured 0:#274557 1:#2f7091 2:#202326 | best c 1.4844..1.5000 worst 1 steps
+   s 0.75: O #202326 F - measured 0:#28495c 1:#2e6582 2:#202326 | best c 1.5000..1.5156 worst 0 steps
+   s 0.7: O #202326 F - measured 0:#294f63 1:#2b5871 2:#202326 | best c 1.5000..1.5156 worst 0 steps
+   s 0.6: O #202326 F - measured 0:#2a556c 1:#274353 | best c 1.4844..1.5000 worst 0 steps
+   s 0.5: O #202326 F - measured 0:#2b576f 1:#24353e | best c 1.5000..1.5156 worst 0 steps
+   ONE c for [0.9, 0.8, 0.75, 0.7, 0.6, 0.5]: c 1.5000..1.5000 (logical), worst 1 steps; per scale at c 1.5000: 0.9 0, 0.8 1, 0.75 0, 0.7 0, 0.6 0, 0.5 0
+     s 0.9: device s*c 1.3500; emulated 0:#243641 1:#368cba 2:#202326 | rule A at the same c: 0:#202326 1:#3aa0d6 2:#202326 (worst 28 steps)
+     s 0.8: device s*c 1.2000; emulated 0:#274456 1:#2f7091 2:#202326 | rule A at the same c: 0:#202326 1:#3792c2 2:#202326 (worst 49 steps)
+     s 0.75: device s*c 1.1250; emulated 0:#28495c 1:#2e6582 2:#202326 | rule A at the same c: 0:#202326 1:#368bb9 2:#202326 (worst 55 steps)
+     s 0.7: device s*c 1.0500; emulated 0:#294f63 1:#2b5871 2:#202326 | rule A at the same c: 0:#202326 1:#3584ae 2:#202326 (worst 61 steps)
+     s 0.6: device s*c 0.9000; emulated 0:#2a556c 1:#274353 | rule A at the same c: 0:#32769b 1:#202326 (worst 47 steps)
+     s 0.5: device s*c 0.7500; emulated 0:#2b576f 1:#24353e | rule A at the same c: 0:#2f6888 1:#202326 (worst 25 steps)
+== K328 calendar button hover, right (dark): window logical (25, 27.7), inside to the left/above
+   P (scale 2, farthest from O in the window: 50:#202326 51:#202326 52:#3daee9 53:#3daee9 54:#202326 55:#202326) = #3daee9
+   s 0.9: O #202326 F - measured 22:#202326 23:#317499 24:#294e62 | best c 26.5000..26.5000 worst 0 steps
+   s 0.8: O #202326 F - measured 20:#274557 21:#2f7091 | best c 26.4844..26.5000 worst 1 steps
+   s 0.75: O #202326 F - measured 18:#202326 19:#2e6583 20:#28495b | best c 26.4844..26.4844 worst 0 steps
+   s 0.7: O #202326 F - measured 17:#202326 18:#337fa7 19:#21272c | best c 26.5000..26.5156 worst 0 steps
+   s 0.6: O #202326 F - measured 15:#2a556c 16:#274353 | best c 26.4844..26.5000 worst 0 steps
+   s 0.5: O #202326 F - measured 12:#24353f 13:#2a566e | best c 26.4688..26.4844 worst 0 steps
+   ONE c for [0.9, 0.8, 0.75, 0.7, 0.6, 0.5]: c 26.4844..26.5000 (logical), worst 2 steps; per scale at c 26.4844: 0.9 2, 0.8 1, 0.75 0, 0.7 2, 0.6 0, 0.5 0
+     s 0.9: device s*c 23.8359; emulated 22:#202326 23:#32769b 24:#294c60 | rule A at the same c: 22:#202326 23:#3aa0d6 24:#202326 (worst 61 steps)
+     s 0.8: device s*c 21.1875; emulated 20:#274456 21:#2f7091 | rule A at the same c: 20:#202326 21:#3792c2 (worst 49 steps)
+     s 0.75: device s*c 19.8633; emulated 18:#202326 19:#2e6583 20:#28495b | rule A at the same c: 18:#202326 19:#368bb9 20:#202326 (worst 54 steps)
+     s 0.7: device s*c 18.5391; emulated 17:#202326 18:#3380a9 19:#20252a | rule A at the same c: 17:#202326 18:#3584ae 19:#202326 (worst 7 steps)
+     s 0.6: device s*c 15.8906; emulated 15:#2a556c 16:#274353 | rule A at the same c: 15:#32769b 16:#202326 (worst 47 steps)
+     s 0.5: device s*c 13.2422; emulated 12:#24353f 13:#2a566e | rule A at the same c: 12:#202326 13:#2f6888 (worst 26 steps)
+== K267 focus rectangle, top (dark): window logical (2.6, 4.9), inside to the right/below
+   P (scale 2, farthest from O in the window: 5:#141618 6:#23262a 7:#23262a 8:#141618 9:#141618) = #23262a
+   s 0.9: O #141618 F - measured 2:#141618 3:#1c1f22 4:#141618 | best c 3.6469..4.1469 worst 3 steps
+   s 0.8: O #141618 F - measured 2:#1c1f22 3:#171a1c | best c 3.5063..3.5063 worst 0 steps
+   s 0.75: O #141618 F - measured 1:#141618 2:#1e2124 3:#15181a | best c 3.5063..3.5063 worst 0 steps
+   s 0.7: O #141618 F - measured 1:#141618 2:#1e2124 3:#141618 | best c 3.5531..3.5688 worst 0 steps
+   s 0.6: O #141618 F - measured 1:#141618 2:#191b1f | best c 4.8500..4.8656 worst 0 steps
+   s 0.5: O #141618 F - measured 1:#141618 2:#15181a | best c 4.0062..4.3969 worst 4 steps
+   ONE c for [0.9, 0.8, 0.75, 0.7, 0.6, 0.5]: c 3.7250..3.9594 (logical), worst 5 steps; per scale at c 3.7250: 0.9 4, 0.8 3, 0.75 3, 0.7 1, 0.6 3, 0.5 5
+     s 0.9: device s*c 3.3525; emulated 2:#16181b 3:#202226 4:#141618 | rule A at the same c: 2:#141618 3:#222428 4:#141618 (worst 6 steps)
+     s 0.8: device s*c 2.9800; emulated 2:#1b1d20 3:#1a1c1f | rule A at the same c: 2:#202227 3:#141618 (worst 5 steps)
+     s 0.75: device s*c 2.7938; emulated 1:#141618 2:#1c1e22 3:#17191c | rule A at the same c: 1:#141618 2:#1f2225 3:#141618 (worst 2 steps)
+     s 0.7: device s*c 2.6075; emulated 1:#141618 2:#1d2024 3:#151719 | rule A at the same c: 1:#141618 2:#1f2224 3:#141618 (worst 1 steps)
+     s 0.6: device s*c 2.2350; emulated 1:#16191b 2:#1a1d1f | rule A at the same c: 1:#141618 2:#1d2023 (worst 5 steps)
+     s 0.5: device s*c 1.8625; emulated 1:#191b1d 2:#16191c | rule A at the same c: 1:#1c1e21 2:#141618 (worst 9 steps)
+== K267 focus rectangle, bottom (dark): window logical (23.1, 25.4), inside to the left/above
+   P (scale 2, farthest from O in the window: 46:#141618 47:#141618 48:#23262a 49:#23262a 50:#141618) = #23262a
+   s 0.9: O #141618 F - measured 20:#141618 21:#1a1c1f 22:#1b1e21 | best c 24.5063..24.5063 worst 0 steps
+   s 0.8: O #141618 F - measured 18:#141618 19:#1f2125 20:#141618 | best c 24.2406..24.4906 worst 1 steps
+   s 0.75: O #141618 F - measured 17:#16181a 18:#1e2123 19:#141618 | best c 24.4906..24.4906 worst 0 steps
+   s 0.7: O #141618 F - measured 16:#181a1c 17:#1b1d20 | best c 24.4906..24.5063 worst 0 steps
+   s 0.6: O #141618 F - measured 13:#141618 14:#1b1d20 15:#141618 | best c 23.9906..24.4125 worst 1 steps
+   s 0.5: O #141618 F - measured 11:#16181a 12:#1a1c1e | best c 24.4750..24.4906 worst 0 steps
+   ONE c for [0.9, 0.8, 0.75, 0.7, 0.6, 0.5]: c 24.3813..24.5531 (logical), worst 2 steps; per scale at c 24.3813: 0.9 2, 0.8 1, 0.75 2, 0.7 2, 0.6 2, 0.5 1
+     s 0.9: device s*c 21.9431; emulated 20:#141618 21:#1c1e21 22:#1a1c1f | rule A at the same c: 20:#141618 21:#222428 22:#141618 (worst 9 steps)
+     s 0.8: device s*c 19.5050; emulated 18:#141618 19:#202226 20:#141618 | rule A at the same c: 18:#141618 19:#202227 20:#141618 (worst 2 steps)
+     s 0.75: device s*c 18.2859; emulated 17:#17181b 18:#1d1f23 19:#141618 | rule A at the same c: 17:#141618 18:#1f2225 19:#141618 (worst 2 steps)
+     s 0.7: device s*c 17.0669; emulated 16:#191a1e 17:#1a1c1f | rule A at the same c: 16:#141618 17:#1f2224 (worst 5 steps)
+     s 0.6: device s*c 14.6288; emulated 13:#141618 14:#1c1f21 15:#161719 | rule A at the same c: 13:#141618 14:#1d2023 15:#141618 (worst 3 steps)
+     s 0.5: device s*c 12.1906; emulated 11:#16191a 12:#191b1e | rule A at the same c: 11:#141618 12:#1c1e21 (worst 3 steps)
+== K316 QML combo frame, left (dark): window logical (9.4, 13), inside to the right/below
+   P (scale 1, pixel 11 of 0:#ffffff 1:#ffffff 2:#ffffff 3:#ffffff 4:#ffffff 5:#ffffff 6:#ffffff 127:#ffffff 128:#ffffff 129:#ffffff 130:#ffffff 131:#ffffff 132:#ffffff 133:#ffffff) = #3daee9
+   s 0.9: O #ffffff F #292c30 measured 8:#ffffff 9:#e1f1f9 10:#479ecc 11:#292c30 | best c 11.4625..11.5094 worst 3 steps
+   s 0.8: O #ffffff F #292c30 measured 7:#ffffff 8:#c9e5f4 9:#4585a6 10:#292c30 | best c 11.4469..11.4781 worst 5 steps
+   s 0.75: O #ffffff F #292c30 measured 7:#ffffff 8:#c3e2f3 9:#3f7693 | best c 12.1344..12.1344 worst 5 steps
+   s 0.7: O #ffffff F #292c30 measured 6:#ffffff 7:#bbdff1 8:#35627c 9:#292c30 | best c 11.4625..11.5094 worst 7 steps
+   s 0.6: O #ffffff F #292c30 measured 5:#ffffff 6:#a6cfe4 7:#2e4a5b | best c 11.4625..11.4625 worst 3 steps
+   s 0.5: O #ffffff F #292c30 measured 4:#ffffff 5:#8fbad1 6:#2c3c47 | best c 11.4469..11.4469 worst 3 steps
+   ONE c for [0.9, 0.8, 0.75, 0.7, 0.6, 0.5]: c 11.8219..11.8219 (logical), worst 50 steps; per scale at c 11.8219: 0.9 30, 0.8 48, 0.75 49, 0.7 50, 0.6 41, 0.5 42
+     s 0.9: device s*c 10.6397; emulated 8:#ffffff 9:#ffffff 10:#57afde 11:#2b3a45 | rule A at the same c: 8:#ffffff 9:#ffffff 10:#49afe4 11:#292c30 (worst 30 steps)
+     s 0.8: device s*c 9.4575; emulated 7:#ffffff 8:#f9fcfe 9:#4fa6d3 10:#292c30 | rule A at the same c: 7:#ffffff 8:#ffffff 9:#4da7d7 10:#292c30 (worst 54 steps)
+     s 0.75: device s*c 8.8664; emulated 7:#ffffff 8:#93c9e5 9:#2f4f62 | rule A at the same c: 7:#ffffff 8:#67bbe8 9:#292c30 (worst 99 steps)
+     s 0.7: device s*c 8.2753; emulated 6:#ffffff 7:#e0f2fb 8:#508dae 9:#292c30 | rule A at the same c: 6:#ffffff 7:#ffffff 8:#4999c3 9:#292c30 (worst 71 steps)
+     s 0.6: device s*c 7.0931; emulated 5:#ffffff 6:#cfebfa 7:#3d667c | rule A at the same c: 5:#ffffff 6:#ffffff 7:#3d82a7 (worst 89 steps)
+     s 0.5: device s*c 5.9109; emulated 4:#ffffff 5:#b9daec 6:#2d4656 | rule A at the same c: 4:#ffffff 5:#95cdeb 6:#292c30 (worst 26 steps)
+== K167 side panel line, right (dark): window logical (115, 117), inside to the left/above
+   P (scale 2, farthest from O in the window: 230:#141618 231:#141618 232:#4c4e51 233:#4c4e51) = #4c4e51
+   s 0.9: O #141618 F - measured 103:#141618 104:#35373a | best c 116.5000..116.5000 worst 0 steps
+   s 0.8: O #141618 F - measured 92:#141618 93:#353739 | best c 116.6875..116.7500 worst 7 steps
+   s 0.75: O #141618 F - measured 86:#141618 87:#3a3c3f | best c 116.7969..116.7969 worst 0 steps
+   s 0.7: O #141618 F - measured 80:#141618 81:#393c3f | best c 116.3750..116.5156 worst 1 steps
+   s 0.6: O #141618 F - measured 69:#141618 | best c 116.9531..117.0000 worst 11 steps
+   s 0.5: O #141618 F - measured 57:#141618 58:#2d2f31 | best c 116.8125..116.9531 worst 2 steps
+   ONE c for [0.9, 0.8, 0.75, 0.7, 0.6, 0.5]: c 116.7969..116.7969 (logical), worst 14 steps; per scale at c 116.7969: 0.9 14, 0.8 10, 0.75 0, 0.7 10, 0.6 14, 0.5 3
+     s 0.9: device s*c 105.1172; emulated 103:#141618 104:#27292c | rule A at the same c: 103:#141618 104:#141618 (worst 34 steps)
+     s 0.8: device s*c 93.4375; emulated 92:#16181a 93:#3e4043 | rule A at the same c: 92:#141618 93:#414246 (worst 13 steps)
+     s 0.75: device s*c 87.5977; emulated 86:#141618 87:#3a3c3f | rule A at the same c: 86:#141618 87:#3e4043 (worst 4 steps)
+     s 0.7: device s*c 81.7578; emulated 80:#141618 81:#323435 | rule A at the same c: 80:#141618 81:#3b3e40 (worst 2 steps)
+     s 0.6: device s*c 70.0781; emulated 69:#222426 | rule A at the same c: 69:#141618 (worst 0 steps)
+     s 0.5: device s*c 58.3984; emulated 57:#17191b 58:#2d2f31 | rule A at the same c: 57:#141618 58:#303235 (worst 4 steps)
+== K172 scroll bar thumb, left (dark): window logical (5.4, 9), inside to the right/below
+   P (K344: alpha 0.2; scale 2 window 10:#202326 11:#202326 12:#202326 13:#202326 14:#4c4e50 15:#6a6c6e 16:#46494b 17:#46494b, inner tone #6a6c6e over F #46494b: colour #faf8fa) = #33faf8fa
+   s 0.9: O #202326 F #46494b measured 4:#202326 5:#202326 6:#46484b 7:#4e5153 8:#46494b | best c 7.5094..7.5094 worst 0 steps
+   s 0.8: O #202326 F #46494b measured 4:#202326 5:#313437 6:#555759 7:#46494b | best c 7.4781..7.5250 worst 1 steps
+   s 0.75: O #202326 F #46494b measured 4:#202326 5:#494c4e 6:#4a4d4f | best c 7.4938..7.5094 worst 1 steps
+   s 0.7: O #202326 F #46494b measured 3:#202326 4:#282b2e 5:#515354 6:#46494b | best c 7.4938..7.4938 worst 0 steps
+   s 0.6: O #202326 F #46494b measured 3:#202326 4:#4b4e50 5:#46494b | best c 7.4313..7.5250 worst 1 steps
+   s 0.5: O #202326 F #46494b measured 2:#202326 3:#3a3c3e 4:#4a4d4f | best c 7.4938..7.4938 worst 0 steps
+   ONE c for [0.9, 0.8, 0.75, 0.7, 0.6, 0.5]: c 7.4938..7.5094 (logical), worst 1 steps; per scale at c 7.4938: 0.9 1, 0.8 1, 0.75 1, 0.7 0, 0.6 1, 0.5 0
+     s 0.9: device s*c 6.7444; emulated 4:#202326 5:#202326 6:#46494b 7:#4d5052 8:#46494b | rule A at the same c: 4:#202326 5:#202326 6:#4f5254 7:#46494b 8:#46494b (worst 10 steps)
+     s 0.8: device s*c 5.9950; emulated 4:#202326 5:#313437 6:#545658 7:#46494b | rule A at the same c: 4:#202326 5:#434548 6:#46494b 7:#46494b (worst 18 steps)
+     s 0.75: device s*c 5.6203; emulated 4:#202326 5:#494b4e 6:#494c4e | rule A at the same c: 4:#202326 5:#4c4f51 6:#46494b (worst 4 steps)
+     s 0.7: device s*c 5.2456; emulated 3:#202326 4:#282b2e 5:#515354 6:#46494b | rule A at the same c: 3:#202326 4:#202326 5:#575a5b 6:#46494b (worst 8 steps)
+     s 0.6: device s*c 4.4962; emulated 3:#202326 4:#4a4d4f 5:#46494b | rule A at the same c: 3:#202326 4:#4b4d50 5:#46494b (worst 1 steps)
+     s 0.5: device s*c 3.7469; emulated 2:#202326 3:#3a3c3e 4:#4a4d4f | rule A at the same c: 2:#202326 3:#3f4143 4:#46494b (worst 5 steps)
+== K172 scroll bar thumb, right (dark): window logical (13, 16.6), inside to the left/above
+   P (K344: alpha 0.2; scale 2 window 26:#46494b 27:#46494b 28:#6a6c6e 29:#4c4e50 30:#202326 31:#202326 32:#202326 33:#202326, inner tone #6a6c6e over F #46494b: colour #faf8fa) = #33faf8fa
+   s 0.9: O #202326 F #46494b measured 11:#46494b 12:#545759 13:#37393d 14:#202326 | best c 14.5000..14.5000 worst 0 steps
+   s 0.8: O #202326 F #46494b measured 10:#46494b 11:#535657 12:#232629 13:#202326 | best c 14.5000..14.5000 worst 0 steps
+   s 0.75: O #202326 F #46494b measured 9:#46494b 10:#535658 11:#2c2f32 12:#202326 | best c 14.4688..14.5469 worst 1 steps
+   s 0.7: O #202326 F #46494b measured 9:#4e5153 10:#393b3e 11:#202326 | best c 14.4844..14.5156 worst 1 steps
+   s 0.6: O #202326 F #46494b measured 7:#46494b 8:#4c5052 9:#24272a | best c 14.4688..14.4688 worst 0 steps
+   s 0.5: O #202326 F #46494b measured 6:#4a4d4f 7:#393b3d 8:#202326 | best c 14.4531..14.4844 worst 1 steps
+   ONE c for [0.9, 0.8, 0.75, 0.7, 0.6, 0.5]: c 14.4844..14.4844 (logical), worst 1 steps; per scale at c 14.4844: 0.9 1, 0.8 1, 0.75 1, 0.7 1, 0.6 1, 0.5 1
+     s 0.9: device s*c 13.0359; emulated 11:#46494b 12:#55585a 13:#363a3c 14:#202326 | rule A at the same c: 11:#46494b 12:#46494b 13:#484b4e 14:#202326 (worst 18 steps)
+     s 0.8: device s*c 11.5875; emulated 10:#46494b 11:#535758 12:#232629 13:#202326 | rule A at the same c: 10:#46494b 11:#55595a 12:#202326 13:#202326 (worst 3 steps)
+     s 0.75: device s*c 10.8633; emulated 9:#46494b 10:#525657 11:#2c2f32 12:#202326 | rule A at the same c: 9:#46494b 10:#5b5f61 11:#202326 12:#202326 (worst 12 steps)
+     s 0.7: device s*c 10.1391; emulated 9:#4f5254 10:#393b3d 11:#202326 | rule A at the same c: 9:#46494b 10:#444548 11:#202326 (worst 11 steps)
+     s 0.6: device s*c 8.6906; emulated 7:#46494b 8:#4c4f52 9:#24272a | rule A at the same c: 7:#46494b 8:#515456 9:#202326 (worst 5 steps)
+     s 0.5: device s*c 7.2422; emulated 6:#4a4d4f 7:#383b3d 8:#202326 | rule A at the same c: 6:#46494b 7:#3e4143 8:#202326 (worst 6 steps)
+done

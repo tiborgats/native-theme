@@ -7,6 +7,12 @@
 //! description names the build it describes: KDE's Qt, compiled with fused multiply-add, which
 //! takes a single-rounding `fma` at three points (F1, the point mapping; F2, the fill's top and
 //! bottom; F3, the fill's left and right edges) and plain rounded operations everywhere else.
+//! The antialiased rectangle and the wide `drawLine` ([`qt_fill_rect`], [`qt_wide_line`]) follow
+//! the path fill description's second part (its section 1) and its vectors RR, RC, C-R and C-W
+//! (`tests/vectors/qt_path_fill_2.txt`), the same rasteriser at the same three points.
+
+use crate::qt_path::QtPathCoverage;
+use crate::qt_pen::QtPenCap;
 
 /// A box of whole device pixels, both ends included on each axis.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -151,6 +157,134 @@ pub fn qt_aliased_rect(
     })
 }
 
+/// The coverage Qt 6.12.1's raster engine lays for the brush of `drawRect(QRectF(x, y, w, h))`
+/// (`rect` `[x, y, w, h]`, logical pixels) under `QTransform(scale, 0, 0, scale, offset[0],
+/// offset[1])` on a 32-bit image, antialiased or not, cut to the clip's box `clip` (device
+/// pixels): Qt's route for `drawRect` and `drawRects` (real or integer), `fillRect` with a
+/// brush or a colour, and `drawRoundedRect` with a radius of 0 or less (the path fill
+/// description's second part, 1.1 to 1.4), not for a rectangle held in a `QPainterPath`
+/// ([`crate::qt_fill_path`]). The rectangle is drawn as one line through its middle, as wide
+/// as the rectangle is high, turned upright; antialiased, each column's covered width and each
+/// row's covered height in 1/65536 of a pixel give a pixel's coverage ⌊⌊height × width × 255 /
+/// 65536⌋ / 65536⌋ (a pixel half covered each way is 63, where a path's fill gives 64); aliased,
+/// the pixels whose middles lie inside at 255, as [`qt_aliased_rect`]'s fill. The colour is the
+/// caller's, one pass at this coverage: for `fillRect` with a colour too its 16 bits a channel
+/// at the painter's opacity ([`crate::qt_raster_source8`]).
+///
+/// `clip` is the device's pixels cut to the bounding box of Qt's clip; pixels outside a clip
+/// of several rectangles or of a path are the caller's to leave out or to scale
+/// ([`crate::qt_clip_coverage`]). A rectangle less than 1/64 of a device pixel wide or high
+/// lays nothing.
+///
+/// `None` for what the description does not cover: a value that is not finite, a scale not
+/// above 0, a clip with a negative corner, an edge beyond 2^47 / 65536 pixels, and a coverage
+/// of more pixels than a path's fill may hold.
+#[must_use]
+pub fn qt_fill_rect(
+    rect: [f64; 4],
+    scale: f64,
+    offset: [f64; 2],
+    antialiased: bool,
+    clip: DevicePixels,
+) -> Option<QtPathCoverage> {
+    if !finite(&rect) || !finite(&[scale, offset[0], offset[1]]) || scale <= 0.0 {
+        return None;
+    }
+    if clip.left < 0 || clip.top < 0 {
+        return None;
+    }
+    let [mut x, mut y, mut w, mut h] = rect;
+    if w < 0.0 {
+        x += w;
+        w = -w;
+    }
+    if h < 0.0 {
+        y += h;
+        h = -h;
+    }
+    if w <= 0.0 || h <= 0.0 {
+        return Some(QtPathCoverage::empty());
+    }
+    let bounds = (!clip.is_empty()).then_some(clip);
+    let Some(edges) = rect_edges([x, y, w, h], scale, offset, bounds)? else {
+        return Some(QtPathCoverage::empty());
+    };
+    laid(edges, clip, antialiased)
+}
+
+/// The coverage Qt 6.12.1's raster engine lays for `drawLine` from `from` to `to` (logical
+/// pixels) with a solid pen `width` logical pixels wide, not cosmetic, ended by `cap`, under
+/// `QTransform(scale, 0, 0, scale, offset[0], offset[1])`, antialiased, cut to the clip's box
+/// `clip`, where `width × scale` is above 1: the line rasteriser of [`qt_fill_rect`], the line
+/// `width × scale` device pixels wide, lengthened by half that at each end for
+/// [`QtPenCap::Square`] (the path fill description's second part, 1.6). Two equal mapped ends
+/// lay a square as wide as the pen for [`QtPenCap::Square`] and nothing for
+/// [`QtPenCap::Flat`].
+///
+/// `None` where `width × scale` is 1 or less (Qt's thin drawer lays the pen,
+/// [`crate::qt_thin_pen_path`]); for a line neither flat nor upright to 1/64 of a device pixel,
+/// which the description does not cover; and where [`qt_fill_rect`] is `None`.
+#[must_use]
+#[allow(clippy::too_many_arguments)]
+pub fn qt_wide_line(
+    from: [f64; 2],
+    to: [f64; 2],
+    scale: f64,
+    offset: [f64; 2],
+    width: f64,
+    cap: QtPenCap,
+    clip: DevicePixels,
+) -> Option<QtPathCoverage> {
+    let values = [
+        from[0], from[1], to[0], to[1], scale, offset[0], offset[1], width,
+    ];
+    if !finite(&values) || scale <= 0.0 || width * scale <= 1.0 {
+        return None;
+    }
+    if clip.left < 0 || clip.top < 0 {
+        return None;
+    }
+    let wide = width * scale;
+    let a = [
+        map(scale, from[0], offset[0]),
+        map(scale, from[1], offset[1]),
+    ];
+    let b = [map(scale, to[0], offset[0]), map(scale, to[1], offset[1])];
+    let square = cap == QtPenCap::Square;
+    let (a, b, rho, square) = if a != b {
+        let length = (b[0] - a[0]).hypot(b[1] - a[1]);
+        (a, b, wide / length, square)
+    } else if square {
+        let half = wide / 2.0;
+        ([a[0] - half, a[1]], [a[0] + half, a[1]], 1.0, false)
+    } else {
+        return Some(QtPathCoverage::empty());
+    };
+    let bounds = (!clip.is_empty()).then_some(clip);
+    let Some(edges) = line_edges(a, b, rho, square, bounds)? else {
+        return Some(QtPathCoverage::empty());
+    };
+    laid(edges, clip, true)
+}
+
+/// The coverage between the fill's edges: [`antialiased`], or every pixel [`fill_pixels`] gives
+/// at 255.
+fn laid(edges: QtFillEdges, clip: DevicePixels, antialiased: bool) -> Option<QtPathCoverage> {
+    if antialiased {
+        return self::antialiased(edges, clip);
+    }
+    let Some(pixels) = fill_pixels(edges) else {
+        return Some(QtPathCoverage::empty());
+    };
+    let mut coverage = QtPathCoverage::zeroed(pixels)?;
+    for y in pixels.top..=pixels.bottom {
+        for x in pixels.left..=pixels.right {
+            coverage.set(x, y, 255)?;
+        }
+    }
+    Some(coverage)
+}
+
 /// A logical coordinate `u` mapped to the device by `scale` and `offset` (F1).
 fn map(scale: f64, u: f64, offset: f64) -> f64 {
     scale.mul_add(u, offset)
@@ -186,10 +320,7 @@ fn bounds(clip: Option<DevicePixels>, image: Option<[i64; 2]>) -> Option<Option<
     Some((!cut.is_empty()).then_some(cut))
 }
 
-/// The fill's edges: the rectangle turned into a horizontal line through its middle, the line
-/// cut to the clip's box widened by half the line's thickness, turned upright and its edges
-/// recomputed from its middle and half-width (F2, F3), then clamped to the box; `Some(None)`
-/// where the line is dropped before, `None` where a value on the way is not finite.
+/// The fill's edges of the rectangle `[0, 0, width, height]` ([`rect_edges`]).
 fn fill_edges(
     scale: f64,
     dx: f64,
@@ -198,71 +329,187 @@ fn fill_edges(
     height: f64,
     bounds: Option<DevicePixels>,
 ) -> Option<Option<QtFillEdges>> {
-    let finite = |values: &[f64]| values.iter().all(|v| v.is_finite());
-    let middle = 0.5 * height;
-    let (ax, bx, m) = (
-        map(scale, 0.0, dx),
-        map(scale, width, dx),
-        map(scale, middle, dy),
-    );
-    let mut k = height / width;
-    if !finite(&[ax, bx, m, k]) {
+    rect_edges([0.0, 0.0, width, height], scale, [dx, dy], bounds)
+}
+
+/// The fill's edges of the rectangle `rect` (`[x, y, w, h]`, `w` and `h` above 0): the
+/// rectangle turned into a horizontal line through its middle, `h / w` times as thick as it is
+/// long, its ends mapped (F1), then drawn as [`line_edges`] draws a line without caps.
+fn rect_edges(
+    rect: [f64; 4],
+    scale: f64,
+    offset: [f64; 2],
+    bounds: Option<DevicePixels>,
+) -> Option<Option<QtFillEdges>> {
+    let [x, y, w, h] = rect;
+    let middle = (y + (y + h)) * 0.5;
+    let m = map(scale, middle, offset[1]);
+    let a = [map(scale, x, offset[0]), m];
+    let b = [map(scale, x + w, offset[0]), m];
+    line_edges(a, b, h / w, false, bounds)
+}
+
+/// A point in device pixels.
+type Point = [f64; 2];
+
+/// Whether every value is finite.
+fn finite(values: &[f64]) -> bool {
+    values.iter().all(|v| v.is_finite())
+}
+
+/// The edges the line rasteriser fills for the line from `a` to `b` (device pixels), `rho`
+/// times as wide as it is long, inside the clip's box `bounds` (the path fill description's
+/// second part, 1.3 and 1.4): lengthened by half its width at each end where `square`; cut
+/// to the box widened by half the line's width across each axis; its relative width kept for
+/// the cut length; a flat line turned upright through its middle (F2) and its relative width
+/// inverted; its left and right edges recomputed from its middle and half-width (F3); all
+/// four clamped to the box. `Some(None)` where nothing is drawn (no box, the ends one point, a
+/// relative width not above 0, or the line cut away); `None` where a value on the way is not
+/// finite, or for a slanted line (neither flat nor upright to 1/64 of a pixel), which the
+/// description does not cover.
+fn line_edges(
+    a: Point,
+    b: Point,
+    rho: f64,
+    square: bool,
+    bounds: Option<DevicePixels>,
+) -> Option<Option<QtFillEdges>> {
+    if !finite(&[a[0], a[1], b[0], b[1], rho]) {
         return None;
     }
     let Some(c) = bounds else {
         return Some(None);
     };
-    if ax == bx || k <= 0.0 {
+    if a == b || rho <= 0.0 {
         return Some(None);
+    }
+    let (mut p, mut q) = (a, b);
+    if square {
+        let half = rho / 2.0;
+        let d = [b[0] - a[0], b[1] - a[1]];
+        p = [a[0] - half * d[0], a[1] - half * d[1]];
+        q = [b[0] + half * d[0], b[1] + half * d[1]];
     }
     let (left_bound, right_bound) = (c.left as f64, c.right as f64 + 1.0);
     let (top_bound, bottom_bound) = (c.top as f64, c.bottom as f64 + 1.0);
-    let spread = ((bx - ax).abs() * k) * 0.5;
-    let ymin = top_bound - spread;
-    let ymax = ymin + ((bottom_bound + spread) - ymin);
-    if !finite(&[spread, ymin, ymax]) {
+    let spread = [
+        ((b[1] - a[1]).abs() * rho) * 0.5,
+        ((b[0] - a[0]).abs() * rho) * 0.5,
+    ];
+    let widened = |low: f64, high: f64, by: f64| {
+        let min = low - by;
+        (min, min + ((high + by) - min))
+    };
+    let (x_min, x_max) = widened(left_bound, right_bound, spread[0]);
+    let (y_min, y_max) = widened(top_bound, bottom_bound, spread[1]);
+    if !finite(&[p[0], p[1], q[0], q[1], x_min, x_max, y_min, y_max]) {
         return None;
     }
-    let (mut a, mut b) = (ax, bx);
-    if a < left_bound {
-        if b <= left_bound {
-            return Some(None);
-        }
-        a = left_bound;
-    }
-    if a > right_bound {
-        if b >= right_bound {
-            return Some(None);
-        }
-        a = right_bound;
-    }
-    if b < left_bound {
-        b = left_bound;
-    } else if b > right_bound {
-        b = right_bound;
-    }
-    if m < ymin || m > ymax || a == b {
+    let Some((p, q)) = crate::qt_pen::rough_clip(p, q, [x_min, y_min, x_max, y_max]) else {
+        return Some(None);
+    };
+    let length = |u: Point, v: Point| (u[0] - v[0]) * (u[0] - v[0]) + (u[1] - v[1]) * (u[1] - v[1]);
+    let cut = length(p, q);
+    if cut == 0.0 {
         return Some(None);
     }
-    k *= (((ax - bx) * (ax - bx)) / ((a - b) * (a - b))).sqrt();
-    let centre = (a + b) * 0.5;
-    let half = (b - a).abs() * 0.5;
-    let top = (-k).mul_add(half, m);
-    let bottom = k.mul_add(half, m);
-    let q = 0.5 * (1.0 / k);
-    let tall = bottom - top;
-    let left = (-q).mul_add(tall, centre);
-    let right = q.mul_add(tall, centre);
-    if !finite(&[k, top, bottom, left, right]) {
+    let mut rho = rho * (length(a, b) / cut).sqrt();
+    let (mut p, mut q) = (p, q);
+    if (64.0 * (q[1] - p[1])).trunc() == 0.0 {
+        let centre = (p[0] + q[0]) * 0.5;
+        let half = (q[0] - p[0]).abs() * 0.5;
+        let middle = p[1];
+        p = [centre, (-rho).mul_add(half, middle)];
+        q = [centre, rho.mul_add(half, middle)];
+        rho = 1.0 / rho;
+    } else if (64.0 * (q[0] - p[0])).trunc() != 0.0 {
+        return None;
+    }
+    if q[1] < p[1] {
+        (p, q) = (q, p);
+    }
+    let tall = q[1] - p[1];
+    let half = 0.5 * rho;
+    let left = (-half).mul_add(tall, p[0]);
+    let right = half.mul_add(tall, p[0]);
+    if !finite(&[rho, p[1], q[1], left, right]) {
         return None;
     }
     let within = |v: f64, low: f64, high: f64| v.max(low).min(high);
     Some(Some(QtFillEdges {
         left: within(left, left_bound, right_bound),
         right: within(right, left_bound, right_bound),
-        top: within(top, top_bound, bottom_bound),
-        bottom: within(bottom, top_bound, bottom_bound),
+        top: within(p[1], top_bound, bottom_bound),
+        bottom: within(q[1], top_bound, bottom_bound),
     }))
+}
+
+/// The antialiased coverage between the fill's edges (the second part's 1.4), in 1/65536 of
+/// a pixel: each column's covered width, each row's covered height, a pixel's coverage
+/// ⌊⌊height × width × 255 / 65536⌋ / 65536⌋; rows past the box's last left out. Empty where the
+/// fill is under 1/64 of a device pixel wide or high; `None` where an edge leaves 47 bits or
+/// the coverage holds more than the pixels a coverage may.
+fn antialiased(edges: QtFillEdges, bounds: DevicePixels) -> Option<QtPathCoverage> {
+    const UNIT: i64 = 65536;
+    let thin = |from: f64, to: f64| (64.0 * (to - from)).trunc() == 0.0;
+    if thin(edges.left, edges.right) || thin(edges.top, edges.bottom) {
+        return Some(QtPathCoverage::empty());
+    }
+    let fx = |v: f64| {
+        let t = (v * 65536.0).trunc();
+        (t.abs() < 1.4e14).then_some(t as i64)
+    };
+    let whole = |v: f64| fx(v)?.checked_div(UNIT);
+    let (il, ir) = (whole(edges.left)?, whole(edges.right)?);
+    let lw = il
+        .checked_add(1)?
+        .checked_mul(UNIT)?
+        .checked_sub(fx(edges.left)?)?;
+    let rw = fx(edges.right)?.checked_sub(ir.checked_mul(UNIT)?)?;
+    let full = UNIT.checked_mul(255)?;
+    let mut columns: Vec<(i64, i64, i64)> = Vec::new();
+    if il == ir {
+        let weight = if lw == UNIT {
+            rw
+        } else {
+            rw.checked_add(lw)?.checked_sub(UNIT)?
+        };
+        columns.push((il, 1, weight.checked_mul(255)?));
+    } else {
+        let across = ir.checked_sub(il)?;
+        if lw == UNIT {
+            columns.push((il, across, full));
+        } else {
+            columns.push((il, 1, lw.checked_mul(255)?));
+            if across > 1 {
+                columns.push((il.checked_add(1)?, across.checked_sub(1)?, full));
+            }
+        }
+        if rw != 0 {
+            columns.push((ir, 1, rw.checked_mul(255)?));
+        }
+    }
+    let (top, bottom) = (fx(edges.top)?, fx(edges.bottom)?);
+    let (first, last) = (
+        top.checked_div(UNIT)?,
+        bottom.checked_div(UNIT)?.min(bounds.bottom),
+    );
+    let mut coverage = QtPathCoverage::zeroed(DevicePixels::new(il, first, ir, last))?;
+    for row in first..=last {
+        let from = row.checked_mul(UNIT)?;
+        let tall = from
+            .checked_add(UNIT)?
+            .min(bottom)
+            .checked_sub(from.max(top))?;
+        for &(column, count, weight) in &columns {
+            let value = tall.checked_mul(weight)?.div_euclid(UNIT).div_euclid(UNIT);
+            let value = u8::try_from(value).ok()?;
+            for x in column..column.checked_add(count)? {
+                coverage.set(x, row, value)?;
+            }
+        }
+    }
+    Some(coverage)
 }
 
 /// The device pixels between the fill's edges; `None` where the fill is under 1/64 of a

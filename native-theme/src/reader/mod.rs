@@ -132,16 +132,19 @@ pub struct SystemOverrides {
     /// as a number, which then sets them alone.
     pub kde_style_animations_duration_ms: Option<u32>,
     /// KDE `breezerc` `[Style] AnimationSteps`, as written: the steps
-    /// Breeze shows its digitized control animations in (not a tab bar's);
-    /// `None` where absent.
+    /// Breeze shows its digitized control animations in (not a tab bar's),
+    /// 0 where Breeze does not digitize them, a linear fade (a negative value
+    /// as 0, as Breeze shows it); `None` where absent.
     pub kde_style_animation_steps: Option<u16>,
     /// KDE `breezerc` `[Style] ProgressBarAnimated`, as written; `None`
     /// where absent. `false` stands a busy bar's stripes still.
     pub kde_progress_bar_animated: Option<bool>,
     /// KDE `breezerc` `[Style] ProgressBarBusyStepDuration`, in
     /// milliseconds, the time a busy bar's stripes take to move one period
-    /// (0 standing still, which Breeze shows for 1 too; a negative value as
-    /// the 250 ms Breeze takes for it); `None` where absent.
+    /// (0 standing still; a negative value as the 250 ms Breeze takes for
+    /// it); `None` where absent. Below 32 ms Breeze's frames fold the motion
+    /// seen (`kde-breeze`'s `progress_bar.indeterminate_period_ms` and
+    /// `indeterminate_reversed`).
     pub kde_progress_bar_busy_step_ms: Option<u32>,
     /// How long the caret shows in a blink, in milliseconds.
     pub caret_blink_on_ms: Option<u32>,
@@ -151,8 +154,13 @@ pub struct SystemOverrides {
     pub caret_blink_timeout_ms: Option<u32>,
     /// The double-click interval, in milliseconds.
     pub double_click_ms: Option<u32>,
-    /// The distance a press must move to start a drag, in logical pixels.
+    /// The distance a press must move to start a drag, in logical pixels
+    /// (KDE `[KDE] StartDragDist`).
     pub drag_threshold_px: Option<f32>,
+    /// How far the pointer may move between the two presses of a double
+    /// click, on each axis, in logical pixels (Qt's `QT_DBL_CLICK_DIST`
+    /// under KDE, negative where it is).
+    pub double_click_distance_px: Option<f32>,
     /// The title bar's buttons (GNOME's `button-layout`, KDE's `kwinrc`).
     pub caption_layout: Option<CaptionLayout>, // GNOME button-layout / KDE kwinrc
     /// KDE `kwinrc` `[org.kde.kdecoration2] BorderSizeAuto`, as written;
@@ -161,6 +169,11 @@ pub struct SystemOverrides {
     /// KDE `kwinrc` `[org.kde.kdecoration2] BorderSize`, as written (KWin's
     /// size names, such as `Normal`, `None`, `NoSides`); `None` where absent.
     pub kde_decoration_border_size: Option<Arc<str>>,
+    /// KDE: whether the session is an X11 one (`$XDG_SESSION_TYPE` `x11`),
+    /// `Some(false)` on a Wayland one (`wayland`); `None` where unset or
+    /// another. X11 and KWin Wayland place a submenu differently
+    /// (`menu.submenu_offset`).
+    pub kde_x11_session: Option<bool>,
     /// The user's scroller style (macOS `NSScroller.preferredScrollerStyle`,
     /// GNOME's overlay-scrolling setting); overrides the preset's
     /// `scrollbar.overlay_mode`.
