@@ -5628,14 +5628,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       (7e2c0d7a0, b4b220cf0) and in egui's widgets (578bfb454); iced lays the gap in a `Tooltip` alone
       (435ad45fe), and its README's *Limits* (Lines of a paragraph) say a button's or a check box's label of
       several lines stands at `line_height`.
-- [ ] [error 0.8.3] (limits, design run 6: The year selector is drawn in `menu.panel`'s frame) the connectors'
-      month view: The year selector is drawn in `menu.panel`'s frame. KDE's is a square raised box of three
-      lines a side, 131 x 28 at 10 pt (K241, measured). The core's part is built (core C15:
-      `CalendarWidget::year_popup`, `year_bevel`, `year_field_chars`); open until each connector draws it
-      (egui: built). Crate: connectors; size S; checked: K241; design run 15, Q7; release in the sorting:
-      0.8.3. Open in iced: built in gpui (a1bd8e00a, test `the_year_field_is_breezes_raised_box`) and egui
-      (cdf43b203, `the_year_opens_in_a_raised_box`); iced draws `iced_aw`'s calendar, which has no year field
-      (limits.md's `[toolkit]` row of 2026-12-22).
 - [ ] [error 0.8.4] (limits, design run 6: `ScaleFade`'s start scale is not stated) widgets/dialog.rs,
       `entrance`; the connectors' dialogs: `ScaleFade`'s start scale is not stated. A dialog whose entrance is
       `ScaleFade` with a stated transition is drawn as `Fade`, nothing scaled (no 0.8.3 preset states it); the

@@ -3456,6 +3456,20 @@ and many have since drifted, as the archive's [README](README.md) warns.
       (635a953da, `a_drop_down_sized_to_its_rows_ends_its_room_after_the_text`,
       `the_editable_arrow_is_its_inset_from_the_trailing_edge`).
 
+- [x] [error 0.8.3] (limits, design run 6: The year selector is drawn in `menu.panel`'s frame) the connectors'
+      month view: The year selector is drawn in `menu.panel`'s frame. KDE's is a square raised box of three
+      lines a side, 131 x 28 at 10 pt (K241, measured). The core's part is built (core C15:
+      `CalendarWidget::year_popup`, `year_bevel`, `year_field_chars`); open until each connector draws it
+      (egui: built). Crate: connectors; size S; checked: K241; design run 15, Q7; release in the sorting:
+      0.8.3. Open in iced: built in gpui (a1bd8e00a, test `the_year_field_is_breezes_raised_box`) and egui
+      (cdf43b203, `the_year_opens_in_a_raised_box`); iced draws `iced_aw`'s calendar, which has no year field
+      (limits.md's `[toolkit]` row of 2026-12-22).
+  *Closed 2026-12-23, fixed (a1bd8e00a, cdf43b203):* gpui draws the year in Breeze's raised box (a1bd8e00a,
+      test `the_year_field_is_breezes_raised_box`) and egui opens it in one (cdf43b203,
+      `the_year_opens_in_a_raised_box`); iced has no month view of its own: it draws `iced_aw` 0.14.1's
+      `DatePicker`, whose year has no field to draw, and that stays as limits.md's `[toolkit]` row of
+      2026-12-22 (`iced_aw`'s calendar has no year field) with its own open `[toolkit]` entry.
+
 ## Post-1.0 / Deferred
 
 ### Change notification
