@@ -543,3 +543,48 @@ fn the_kde_cog_is_still_under_reduced_motion(cx: &mut TestAppContext) {
         assert_eq!(turns, vec![[[1., 0.], [0., 1.]]], "still at {ms} ms");
     }
 }
+
+/// kde-breeze's spinner fades as Kirigami's busy indicator follows its
+/// `running` (kde-more.md K68): first drawn running it shows at once; told
+/// to stop it is still drawn until `spinner.fade`'s duration has passed,
+/// then only its room is kept; told to run again it is drawn at once,
+/// fading in; first drawn stopped it draws nothing.
+#[gpui::test]
+fn the_spinner_fades_as_it_stops_and_starts(base: &mut TestAppContext) {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let fade = r.spinner.fade.expect("kde-breeze states spinner.fade");
+    assert!(fade.duration_ms > 1 && fade.delay_ms == 0, "{fade:?}");
+    let drawn = |cx: &mut VisualTestContext| {
+        cx.debug_bounds("native-spinner-stage").is_some()
+            || cx.debug_bounds("native-spinner-indicator").is_some()
+    };
+    for first in [true, false] {
+        let running = Rc::new(Cell::new(first));
+        let shown = running.clone();
+        let mut app = base.clone();
+        let cx = window_with(
+            &mut app,
+            Some((Preset::KdeBreeze, ThemeContext::light())),
+            Box::new(move |_, _| Spinner::new("s").running(shown.get()).into_any_element()),
+        );
+        let wait = |cx: &mut VisualTestContext, ms: u32| {
+            cx.executor()
+                .advance_clock(Duration::from_millis(u64::from(ms)));
+            cx.run_until_parked();
+            redraw(cx);
+        };
+        redraw(cx);
+        assert_eq!(drawn(cx), first, "first drawn running {first}");
+        let room = bounds(cx, "native-spinner").size;
+        running.set(!first);
+        redraw(cx);
+        assert!(drawn(cx), "running {first}, then not: fading");
+        wait(cx, fade.duration_ms - 1);
+        assert!(drawn(cx), "running {first}, a ms before the fade's end");
+        wait(cx, 2);
+        assert_eq!(drawn(cx), !first, "running {first}, after the fade");
+        assert_eq!(bounds(cx, "native-spinner").size, room, "the room kept");
+    }
+}

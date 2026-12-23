@@ -24,6 +24,7 @@ use native_theme::icons::{
 };
 
 use super::Rgba;
+use super::frame::Motion;
 use super::{ThemeSource, color, finite, length, rgba};
 use crate::NativeTheme;
 use crate::icons::{animated_frames_to_image_sources_for, with_spin_animation};
@@ -473,10 +474,11 @@ pub struct Spinner {
     label: Option<SharedString>,
     icons: IconChoice,
     size: Size,
+    running: bool,
 }
 
 impl Spinner {
-    /// A new spinner.
+    /// A new spinner, running.
     #[must_use]
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
@@ -484,7 +486,21 @@ impl Spinner {
             label: None,
             icons: IconChoice::System,
             size: Size::Medium,
+            running: true,
         }
+    }
+
+    /// Whether it runs. A spinner that stops fades out over the theme's
+    /// `spinner.fade` and one that starts fades in, keeping its room
+    /// meanwhile and after, as Kirigami's busy indicator follows its
+    /// `running` (kde-more.md K68: its opacity over `Units.shortDuration`);
+    /// one first drawn appears at once, as a QML `Behavior` leaves a first
+    /// value. Where the theme states no fade, or the application asks for
+    /// less motion, at once.
+    #[must_use]
+    pub fn running(mut self, running: bool) -> Self {
+        self.running = running;
+        self
     }
 
     /// The name a screen reader announces.
@@ -530,7 +546,7 @@ impl Sizable for Spinner {
 
 impl RenderOnce for Spinner {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Some((fill, text, look, scheme)) = ThemeSource::of(cx).and_then(|t| {
+        let Some((fill, text, look, scheme, fade)) = ThemeSource::of(cx).and_then(|t| {
             t.look(|r| {
                 Ok((
                     rgba(r.spinner.color),
@@ -540,6 +556,7 @@ impl RenderOnce for Spinner {
                     )?),
                     SpinnerLook::of_size(r, self.size)?,
                     IconColors::from_theme(r),
+                    r.spinner.fade,
                 ))
             })
         }) else {
@@ -554,6 +571,7 @@ impl RenderOnce for Spinner {
         };
         // Rasterized for the window's pixels: the size is finite and
         // non-negative (`SpinnerLook::of_size`), and the cast saturates.
+        let shown = presence(&self.id, self.running, fade, window, cx);
         let raster = |side: Pixels| (f32::from(side) * window.scale_factor()).ceil().max(1.) as u32;
         let root = BaseProgress::new(self.id)
             .indeterminate(true)
@@ -566,7 +584,11 @@ impl RenderOnce for Spinner {
             .items_center()
             .justify_center()
             .size(look.room.unwrap_or(look.diameter))
+            .opacity(shown.progress)
             .debug_selector(|| "native-spinner".into());
+        if !shown.should_render() {
+            return root.into_any_element();
+        }
         let stage = div()
             .relative()
             .flex_none()
@@ -654,6 +676,28 @@ impl RenderOnce for Spinner {
             None => arc(root, stage, look, reduce),
         }
     }
+}
+
+/// How far the spinner `id` is shown, `running` or not, its opacity fading
+/// over `fade` as it starts and stops ([`Spinner::running`]); at once the
+/// first time it is drawn.
+fn presence(
+    id: &ElementId,
+    running: bool,
+    fade: Option<native_theme::Transition>,
+    window: &mut Window,
+    cx: &mut App,
+) -> gpui_base::PresenceSample {
+    let seen = window.use_keyed_state((id.clone(), "native-spinner-seen"), cx, |_, _| false);
+    let transition = if *seen.read(cx) {
+        Motion::policy(Motion::drawn(fade))
+    } else {
+        seen.update(cx, |seen, _| *seen = true);
+        Motion::policy(None)
+    };
+    gpui_base::Presence::new(id.clone(), running)
+        .transition(transition)
+        .sample(window, cx)
 }
 
 /// The arc in `stage`, in `root`: turning a turn every [`ARC_PERIOD`], still

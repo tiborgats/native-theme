@@ -2875,7 +2875,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["spinner.fade"],
-        "not drawn: widgets::Spinner appears and vanishes at once, where the theme fades it in and out over spinner.fade (a known error of 0.8.3, limits.md)",
+        "gpui: spinner.fade, the opacity over which widgets::Spinner fades out as it stops and in as it starts (Spinner::running); this sample always runs, so it shows no fade",
     ),
     // --- splitter: widgets::splitter_handle -----------------------------------------
     (
