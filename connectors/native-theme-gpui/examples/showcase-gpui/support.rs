@@ -1929,15 +1929,15 @@ impl ListDelegate for SampleListDelegate {
     fn set_selected_index(
         &mut self,
         ix: Option<gpui_component::IndexPath>,
-        _window: &mut Window,
-        _cx: &mut Context<ListState<Self>>,
+        window: &mut Window,
+        cx: &mut Context<ListState<Self>>,
     ) {
         // The List selects any row a press or its own keys reach; the
         // disabled one is never chosen (kde-more.md K275 (1)), and the List
         // is put back on the row chosen before.
         if ix.is_some_and(|ix| self.disabled == Some(ix.row)) {
             let back = self.selected.map(|row| IndexPath::default().row(row));
-            _cx.defer_in(_window, move |list, window, cx| {
+            cx.defer_in(window, move |list, window, cx| {
                 list.set_selected_index(back, window, cx);
                 cx.notify();
             });
