@@ -2292,6 +2292,23 @@ where
     }))
 }
 
+/// `content` on a box drawn as `look`, as [`part_box`] draws a part: a
+/// ground the crate lays under its own widgets lies where the painter puts
+/// a part, on the box's device span below scale 1 (rule CHILD).
+pub(crate) fn look_box<'a, Message, Renderer>(
+    look: Look,
+    content: impl Into<Element<'a, Message, Theme, Renderer>>,
+) -> Element<'a, Message, Theme, Renderer>
+where
+    Message: 'a,
+    Renderer: iced_core::Renderer + 'a,
+{
+    Element::new(PartBox {
+        look,
+        content: content.into(),
+    })
+}
+
 /// The widget [`part_box`] returns.
 struct PartBox<'a, Message, Renderer> {
     look: Look,

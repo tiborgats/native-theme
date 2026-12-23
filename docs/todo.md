@@ -5527,6 +5527,16 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `below_one_an_own_bars_menu_is_laid_as_a_window`, `below_one_the_pointer_meets_the_rows_as_drawn`,
       `below_one_a_pointer_opens_the_submenu_of_the_row_drawn_under_it`; release in the sorting: closed when
       `iced_aw` lays its menus on device pixels. Entered as the row's own `[toolkit]`.
+- [ ] [toolkit] (limits, 2026-12-23: Below scale 1 the ground of iced's own `container` under a `styles::*` container style lies where iced puts its quad, not on KDE's device span)
+      native-theme-iced src/mapping/styles.rs, the container styles: `[toolkit]`: below scale 1 iced's container
+      fills its quad at s × its bounds, antialiased on tiny-skia (0.75, x 10: column 7 a blend), on wgpu with
+      `crisp` round(v + 0.001), one device pixel past KDE's span at a tie (0.7, x 12, 13 wide: 8..18 against
+      8..17); no field of `container::Style` places the quad. The connector's own widgets draw those surfaces on
+      the span (`widgets::tool_bar`, `status_bar`, `card`, `dialog`, `Tooltip`, `Segmented`, `part_box`). Crate:
+      iced; size -; checked: the ruling on B2 below scale 1 and the grounds iced draws itself, section 4.2; the
+      test `a_container_styles_ground_lies_where_iced_puts_its_quad`; release in the sorting: closed when iced
+      places a container's quad on the device span KDE lays a child widget on. Entered as the row's own
+      `[toolkit]`.
 - [ ] [error 0.8.3] (limits, 2026-12-23: Under kde-breeze a hovered Primary button's fill is the toolkit's own)
       native-theme src/presets/kde.rs, the Primary button's rule: the rule states the fill at rest and means
       it to stay in every state but the disabled one, but states none on HOVER, so `from_state` reports the

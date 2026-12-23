@@ -7,7 +7,7 @@
 //! iced cannot draw.
 
 use iced_core::{Element, Theme};
-use iced_widget::{PaneGrid, container};
+use iced_widget::PaneGrid;
 use native_theme::{ResolvedTheme, WidgetState};
 
 use crate::{Mapped, fill_of};
@@ -100,6 +100,8 @@ pub use rows::ListRow;
 pub(crate) use scroll::scroll_look;
 pub use scroll::{Scroll, ScrollArea, scroll};
 pub use segmented::Segmented;
+#[cfg(test)]
+pub(crate) use segmented::paint_track;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use segmented::{
     POSITIONS as SEGMENT_POSITIONS, STATES as SEGMENT_STATES, segmented_look,
@@ -131,16 +133,25 @@ pub(crate) use text_field::{state_mut, state_of};
 pub use text_line::TextLine;
 pub use tooltip::Tooltip;
 
-/// The fill under a pane grid, whose gaps are its splitter's lines at rest:
-/// `splitter.handle(NONE).fill`, none where the theme leaves it unstated.
-pub(crate) fn pane_grid_lines_style(
-    r: &ResolvedTheme,
-) -> Mapped<impl Fn(&Theme) -> container::Style + Clone + use<>> {
-    let line = fill_of(
+/// The colour of a pane grid's lines at rest: `splitter.handle(NONE).fill`,
+/// none where the theme leaves it unstated.
+pub(crate) fn pane_grid_line(r: &ResolvedTheme) -> Mapped<Option<iced_core::Color>> {
+    fill_of(
         &r.splitter.handle(WidgetState::NONE),
         "splitter.handle(NONE).fill",
-    )?;
-    Ok(crate::toolkit::styles::pane_grid_lines_from(line))
+    )
+}
+
+/// The fill under a pane grid, whose gaps are its splitter's lines at rest,
+/// as a container's style, for the contract's walk: [`pane_grid_lines`]
+/// paints the same fill ([`pane_grid_line`]) through the painter.
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) fn pane_grid_lines_style(
+    r: &ResolvedTheme,
+) -> Mapped<impl Fn(&Theme) -> iced_widget::container::Style + Clone + use<>> {
+    Ok(crate::toolkit::styles::pane_grid_lines_from(
+        pane_grid_line(r)?,
+    ))
 }
 
 /// `grid` with the splitter's line at rest between its panes, as the
@@ -153,9 +164,13 @@ pub(crate) fn pane_grid_lines_style(
 /// 0.14.2 `src/pane_grid.rs`, `draw`), in [`crate::styles::pane_grid`]'s
 /// colour where the grid takes that style; at rest it leaves the gap bare.
 /// Each pane needs a fill of its own, or the line colour shows through it:
-/// give its `Content` [`crate::styles::pane`]. A handle fill the theme
-/// leaves unstated draws no line at rest, as iced draws none (spec §10,
-/// rule 0).
+/// give its `Content` [`crate::styles::pane`], or, for a pane whose fill
+/// lies on its device span below scale 1 as KDE lays it, no
+/// `Content::style` and its content in [`crate::part_box`] of the window's
+/// frame (iced draws a `Content::style`'s fill where it puts its quad). A
+/// handle fill the theme leaves unstated draws no line at rest, as iced
+/// draws none (spec §10, rule 0). The fill under the grid is the crate's
+/// painter's, as [`crate::part_box`] draws a part.
 ///
 /// # Errors
 ///
@@ -169,10 +184,20 @@ where
     Message: 'a,
     Renderer: iced_core::Renderer + 'a,
 {
-    let style = pane_grid_lines_style(r)?;
-    Ok(container(grid.spacing(r.splitter.divider_width))
-        .style(style)
-        .into())
+    Ok(crate::paint::look_box(
+        lines_look(pane_grid_line(r)?),
+        grid.spacing(r.splitter.divider_width),
+    ))
+}
+
+/// The fill under a pane grid of lines in `line`: none where `None`.
+fn lines_look(line: Option<iced_core::Color>) -> crate::paint::Look {
+    crate::paint::Look::of_style(
+        line.map(iced_core::Background::Color),
+        iced_core::Border::default(),
+        std::sync::Arc::from([]),
+        crate::LineAlign::Inside,
+    )
 }
 
 #[cfg(test)]
@@ -326,7 +351,8 @@ mod tests {
     /// grid stands on no fill, as iced's own.
     #[test]
     fn no_line_where_the_handle_fill_is_unstated() {
-        let style = crate::toolkit::styles::pane_grid_lines_from(None)(&Theme::Light);
-        assert_eq!(style.background, None);
+        let mut recorder = Recorder::default();
+        crate::paint::paint_part(&mut recorder, Rectangle::with_size(GRID), &lines_look(None));
+        assert_eq!(recorder.0, Vec::new());
     }
 }

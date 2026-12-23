@@ -307,6 +307,44 @@ fn floored(value: f32, min: Option<f32>) -> f32 {
     min.map_or(value, |min| value.max(min))
 }
 
+/// Today's track in `style` on `bounds`, the control's box, drawn by the
+/// painter as a part of the widget, on its device span below scale 1.
+pub(crate) fn paint_track<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    bounds: Rectangle,
+    style: &container::Style,
+) {
+    crate::scale::with_widget(bounds, || {
+        paint_part(renderer, bounds, &track_look(style));
+    });
+}
+
+/// Today's track as the painter draws it: the fill, the border inside the
+/// bounds, as iced's container lays them, and the shadow the style gives
+/// (the theme's outer layer, `mapping::styles`'s `shadow`), where it shows,
+/// with no spread, as iced's `Shadow` holds none.
+fn track_look(style: &container::Style) -> Look {
+    let shadow = style.shadow;
+    let shadows: Arc<[native_theme::ShadowLayer]> = if shadow.color.a > 0.0 {
+        Arc::from([native_theme::ShadowLayer {
+            offset_x: shadow.offset.x,
+            offset_y: shadow.offset.y,
+            blur: shadow.blur_radius,
+            spread: 0.0,
+            color: native_theme::Color::new(
+                shadow.color.r,
+                shadow.color.g,
+                shadow.color.b,
+                shadow.color.a,
+            ),
+            inset: false,
+        }])
+    } else {
+        Arc::from([])
+    };
+    Look::of_style(style.background, style.border, shadows, LineAlign::Inside)
+}
+
 /// The platform's segmented control: `labels` side by side, the one at
 /// `selected` chosen (none where it is past the last), each segment a Tab
 /// stop, as kirigami-addons' `SegmentedButton` is a row of buttons.
@@ -870,7 +908,7 @@ where
             }
             (None, Some(today)) => {
                 if let Some(track) = today.track.get(disabled) {
-                    container::draw_background(renderer, &track(theme), layout.bounds());
+                    paint_track(renderer, layout.bounds(), &track(theme));
                 }
                 let line = today.separator.get(disabled).map(|line| line(theme));
                 let width = self.look.track.separator;

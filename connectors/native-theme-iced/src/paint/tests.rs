@@ -4236,3 +4236,318 @@ fn no_preset_states_a_line_its_corners_cut() {
         "no per-side line at a rounded corner met"
     );
 }
+
+/// The renderers a test that compares them runs on: wgpu and tiny-skia,
+/// tiny-skia alone where `NT_NO_GPU=1` says the machine has no GPU adapter.
+pub(crate) fn both_renderers() -> &'static [&'static str] {
+    if std::env::var_os("NT_NO_GPU").is_some_and(|v| v == "1") {
+        &["tiny-skia"]
+    } else {
+        &["wgpu", "tiny-skia"]
+    }
+}
+
+/// The scales and boxes a ground is checked on below 1: whole boxes at
+/// 0.9, 0.75, 0.6 and 0.5, and at 0.7 the box at x and y 12, 13 wide and
+/// high, whose span ends on a tie KDE's arithmetic rounds down (8..17).
+pub(crate) const SPAN_CASES: [(f32, Rectangle); 5] = [
+    (
+        0.9,
+        Rectangle {
+            x: 10.0,
+            y: 10.0,
+            width: 50.0,
+            height: 30.0,
+        },
+    ),
+    (
+        0.75,
+        Rectangle {
+            x: 10.0,
+            y: 10.0,
+            width: 50.0,
+            height: 30.0,
+        },
+    ),
+    (
+        0.6,
+        Rectangle {
+            x: 10.0,
+            y: 10.0,
+            width: 50.0,
+            height: 30.0,
+        },
+    ),
+    (
+        0.5,
+        Rectangle {
+            x: 10.0,
+            y: 10.0,
+            width: 50.0,
+            height: 30.0,
+        },
+    ),
+    (
+        0.7,
+        Rectangle {
+            x: 12.0,
+            y: 12.0,
+            width: 13.0,
+            height: 13.0,
+        },
+    ),
+];
+
+/// What a draw paints on a white ground: the device pixels along the
+/// middle row and column of its box, and the columns and rows of each that
+/// are not the ground, first to end.
+pub(crate) struct Painted {
+    pub(crate) row: Vec<[u8; 3]>,
+    pub(crate) xs: Option<(usize, usize)>,
+    pub(crate) ys: Option<(usize, usize)>,
+}
+
+/// [`Painted`] of `draw` at `scale` on a new renderer of `backend`, on a
+/// canvas 80 logical pixels square, read along the middle of `bounds`.
+pub(crate) fn painted(
+    backend: &str,
+    scale: f32,
+    bounds: Rectangle,
+    draw: impl FnOnce(&mut iced::Renderer),
+) -> Result<Painted, String> {
+    let mut renderer = renderer_of(backend).ok_or_else(|| {
+        format!("no {backend} renderer; NT_NO_GPU=1 leaves wgpu out where no adapter is")
+    })?;
+    let canvas = Rectangle::with_size(Size::new(80.0, 80.0));
+    renderer.reset(canvas);
+    draw(&mut renderer);
+    // As many device pixels as the canvas has logical ones: tiny-skia's
+    // screenshot paints only the first `scale` × its size of them (iced_tiny_skia
+    // 0.14.1 `window::compositor::screenshot` hands `draw` the physical size
+    // as the damage, which `draw` scales again).
+    let side = canvas.width as usize;
+    let rgba = renderer.screenshot(Size::new(side as u32, side as u32), scale, Color::WHITE);
+    let at = |x: usize, y: usize| {
+        let i = (y * side + x) * 4;
+        rgba.get(i..i + 3).map_or([0; 3], |p| [p[0], p[1], p[2]])
+    };
+    let middle = |at: f32, length: f32| ((at + length / 2.0) * scale) as usize;
+    let (mx, my) = (
+        middle(bounds.x, bounds.width),
+        middle(bounds.y, bounds.height),
+    );
+    // To three pixels past the box.
+    let end = |at: f32, length: f32| (((at + length) * scale).ceil() as usize + 3).min(side);
+    let row: Vec<[u8; 3]> = (0..end(bounds.x, bounds.width))
+        .map(|x| at(x, my))
+        .collect();
+    let column: Vec<[u8; 3]> = (0..end(bounds.y, bounds.height))
+        .map(|y| at(mx, y))
+        .collect();
+    let reach = |line: &[[u8; 3]]| {
+        let first = line.iter().position(|p| *p != [255; 3])?;
+        let last = line.iter().rposition(|p| *p != [255; 3])?;
+        Some((first, last + 1))
+    };
+    Ok(Painted {
+        xs: reach(&row),
+        ys: reach(&column),
+        row,
+    })
+}
+
+/// `element`, `bounds`'s size, drawn on `renderer` at `bounds`'s place in a
+/// window at `scale` ([`window_scale`]), on a canvas 80 logical pixels
+/// square.
+fn draw_at(
+    renderer: &mut iced::Renderer,
+    element: Element<'_, (), Theme, iced::Renderer>,
+    bounds: Rectangle,
+    scale: f32,
+) {
+    let canvas = Size::new(80.0, 80.0);
+    let padding = iced_core::Padding {
+        top: bounds.y,
+        left: bounds.x,
+        ..iced_core::Padding::ZERO
+    };
+    let mut element: Element<'_, (), Theme, iced::Renderer> = window_scale(
+        Some(scale),
+        iced_widget::container(element).padding(padding),
+    );
+    let mut tree = Tree::new(&element);
+    let node =
+        element
+            .as_widget_mut()
+            .layout(&mut tree, renderer, &Limits::new(Size::ZERO, canvas));
+    element.as_widget().draw(
+        &tree,
+        renderer,
+        &Theme::Light,
+        &renderer::Style {
+            text_color: Color::BLACK,
+        },
+        Layout::new(&node),
+        mouse::Cursor::Unavailable,
+        &Rectangle::with_size(canvas),
+    );
+}
+
+/// Below scale 1 the grounds the crate lays under its own widgets lie on
+/// their device span, as every part the painter draws (rule CHILD; the
+/// ruling on B2, section 4.1): the fill under
+/// [`crate::widgets::pane_grid_lines`]'s grid (one pane, with no
+/// `Content::style`), today's track of a [`crate::widgets::Segmented`]
+/// ([`crate::widgets::paint_track`] in
+/// [`crate::styles::segmented_control`]) and a radio's dot
+/// ([`crate::dot_look`] in [`crate::paint::look_box`]), under kde-breeze,
+/// at 0.9, 0.75, 0.6 and 0.5 on whole boxes and at 0.7 on the box at x 12,
+/// 13 wide (8..17), on both renderers.
+#[test]
+fn the_crates_grounds_lie_on_their_span() -> Result<(), String> {
+    use iced_widget::pane_grid;
+    use native_theme::{Preset, ThemeContext};
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let mapped = |e: Unmapped| format!("{e:?}");
+    let line = crate::widgets::pane_grid_line(&r)
+        .map_err(mapped)?
+        .ok_or("kde-breeze states the handle's fill")?;
+    // kde-breeze states a gap between segments, which draw no track.
+    let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let track = crate::styles::segmented_control(&adwaita, false).map_err(mapped)?(&Theme::Light);
+    if track.background.is_none() {
+        return Err("adwaita's track states no fill".to_owned());
+    }
+    let mut wrong = Vec::new();
+    for &name in both_renderers() {
+        for (scale, bounds) in SPAN_CASES {
+            let spanned = (spans(bounds, scale).0, spans(bounds, scale).1);
+            let (state, _) = pane_grid::State::new(());
+            let grid: Element<'_, (), Theme, iced::Renderer> = crate::widgets::pane_grid_lines(
+                &r,
+                iced_widget::PaneGrid::new(&state, |_, _, _| {
+                    pane_grid::Content::new(iced_widget::Space::new())
+                })
+                .width(bounds.width)
+                .height(bounds.height),
+            )
+            .map_err(mapped)?;
+            let grounds = [
+                (
+                    "the pane grid's",
+                    painted(name, scale, bounds, |renderer| {
+                        draw_at(renderer, grid, bounds, scale);
+                    })?,
+                ),
+                (
+                    "the segmented track",
+                    painted(name, scale, bounds, |renderer| {
+                        crate::scale::with_scale(Some(scale), || {
+                            crate::widgets::paint_track(renderer, bounds, &track);
+                        });
+                    })?,
+                ),
+                (
+                    "the radio's dot",
+                    painted(name, scale, bounds, |renderer| {
+                        let dot = crate::paint::look_box(
+                            crate::dot_look(Some(line), bounds.width.min(bounds.height)),
+                            iced_widget::Space::new()
+                                .width(bounds.width)
+                                .height(bounds.height),
+                        );
+                        draw_at(renderer, dot, bounds, scale);
+                    })?,
+                ),
+            ];
+            for (ground, painted) in grounds {
+                if (painted.xs, painted.ys) != (Some(spanned.0), Some(spanned.1)) {
+                    wrong.push(format!(
+                        "{name} {scale} {ground}: {:?} x {:?}, span {:?} x {:?}",
+                        painted.xs, painted.ys, spanned.0, spanned.1
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
+/// The device span of `bounds` at `scale` on each axis ([`span`]).
+pub(crate) fn spans(bounds: Rectangle, scale: f32) -> ((usize, usize), (usize, usize)) {
+    let (l, r) = span(bounds.x, bounds.width, scale);
+    let (t, b) = span(bounds.y, bounds.height, scale);
+    ((l as usize, r as usize), (t as usize, b as usize))
+}
+
+/// Below scale 1 the ground of iced's own container under a `styles::*`
+/// container style lies where iced puts its quad, not on KDE's device span
+/// (the class U row of the public container styles): iced's container
+/// (`container::draw_background`, which `Container::draw` calls on its
+/// layout's bounds) under [`crate::styles::toolbar`] fills on wgpu, with
+/// iced's `crisp` on, exactly the span at 0.9, 0.75, 0.6 and 0.5, and at
+/// 0.7 on the box at x 12, 13 wide, column 17 too, where KDE's span ends
+/// at 17; on tiny-skia, at 0.75 on x 10, device column 7 is a blend,
+/// neither the ground nor the fill. The tool bar's own part, drawn by the
+/// painter as [`part_box`] draws it, lies on the span at all five on both
+/// renderers.
+#[test]
+fn a_container_styles_ground_lies_where_iced_puts_its_quad() -> Result<(), String> {
+    use native_theme::{Preset, ThemeContext};
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let style = crate::styles::toolbar(&r).map_err(|e| format!("{e:?}"))?(&Theme::Light);
+    let Some(Background::Color(fill)) = style.background else {
+        return Err("the tool bar states no fill".to_owned());
+    };
+    let look = Look::of_style(
+        style.background,
+        style.border,
+        Arc::from([]),
+        LineAlign::Inside,
+    );
+    let fill = [fill.r, fill.g, fill.b].map(|c| (c * 255.0).round() as u8);
+    let (mut found, mut wrong) = (Vec::new(), Vec::new());
+    for &name in both_renderers() {
+        for (scale, bounds) in SPAN_CASES {
+            let (xs, ys) = spans(bounds, scale);
+            let iced_own = painted(name, scale, bounds, |renderer| {
+                iced_widget::container::draw_background(renderer, &style, bounds);
+            })?;
+            let ours = painted(name, scale, bounds, |renderer| {
+                crate::scale::with_scale(Some(scale), || {
+                    crate::scale::with_widget(bounds, || paint_part(renderer, bounds, &look));
+                });
+            })?;
+            found.push(format!(
+                "{name} {scale} {bounds:?}: span {xs:?} x {ys:?}; iced {:?} x {:?}, column 7 {:?}; painter {:?} x {:?}",
+                iced_own.xs,
+                iced_own.ys,
+                iced_own.row.get(7),
+                ours.xs,
+                ours.ys,
+            ));
+            if (ours.xs, ours.ys) != (Some(xs), Some(ys)) {
+                wrong.push(format!("{name} {scale}: the painter's"));
+            }
+            if name == "wgpu" {
+                let expected = if scale == 0.7 {
+                    ((xs.0, xs.1 + 1), (ys.0, ys.1 + 1))
+                } else {
+                    (xs, ys)
+                };
+                if (iced_own.xs, iced_own.ys) != (Some(expected.0), Some(expected.1)) {
+                    wrong.push(format!("{name} {scale}: iced's container"));
+                }
+            } else if scale == 0.75 {
+                let seven = iced_own.row.get(7).copied();
+                if !seven.is_some_and(|p| p != [255; 3] && p != fill) {
+                    wrong.push(format!("{name} {scale}: column 7 is {seven:?}"));
+                }
+            }
+        }
+    }
+    println!("{}", found.join("\n"));
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}

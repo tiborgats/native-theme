@@ -1372,7 +1372,14 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   under a theme whose highlight states no margin the row's rect; on a
   tab bar's last row KDE draws the current tab's outline and its base
   line, the connector neither; a dialog's title at 0.8 is not placed as
-  KDE places its ink. A drop-down's open list, a window of its own in
+  KDE places its ink. The ground of iced's own container under a
+  `styles::*` container style (the tool bar's, a card's, a dialog's, a
+  tooltip's, a pane's) lies where iced puts its quad, not on the span:
+  blended across the edge pixel on tiny-skia, on wgpu one pixel longer
+  where KDE's rounding of a half falls short (0.7, x 12, 13 wide: KDE
+  8..17, iced 8..18); the connector's own widgets (`widgets::tool_bar`,
+  `status_bar`, `card`, `dialog`, `Tooltip`, `Segmented`, and `part_box`
+  for any part) draw those surfaces on the span. A drop-down's open list, a window of its own in
   KDE, starts on the physical pixel nearest its place and is as many
   physical pixels wide and high as nearest its size, what is in it laid
   in that box (K132-cont: 150 wide is 113 physical pixels at 0.75); a
