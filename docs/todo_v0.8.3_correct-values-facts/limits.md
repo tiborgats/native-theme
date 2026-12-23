@@ -520,7 +520,7 @@ is gone with its `[toolkit]` entry.
 | native-theme src/presets/kde/tests.rs, `a_disabled_part_is_drawn_in_the_measured_colours` | A disabled dark error message's red is laid 44 where 43 is measured (clean room: Qt's compositing) | D | - | native-theme | - | NEW | 33442b8e2: the message lays the status colour at the item's opacity 0.2 over the Disabled Window as Qt's raster lays a colour at a painter opacity (`kcu_overlay.rs` `raster_over`, the clean room's description of Qt 6.12.1's compositing, df5c1d595): the opacity as floor(256 · 0.2) = 51 folded into the alpha, the 16-bit premultiplication, one rounding to 8 bits; the dark Error's red 23788 is the source 18, over 31 the measured 43 (#2b2327), and all 8 disabled fills are exact (the test; KH-4.2) | - |
 | native-theme src/presets/kde.rs, `status_fill` | Three enabled messages' fills are a step from Kirigami's (clean room: Qt's compositing) | D | - | native-theme | - | NEW | 33442b8e2: the enabled message lays its status colour the same way (`message_fill`), light Error #eaced2, dark Information #263f4c and dark Success #223f31 as K223's run read them, all 8 enabled fills exact (`a_message_is_a_fifth_of_its_status_colour_inside_its_line`); the badge keeps the mix its disabled measured fill holds (K223), the enabled kinds' values as they were | - |
 | native-theme src/presets/kde/tests.rs, `an_indicator_s_whole_line_pixels_while_the_check_fades_are_breeze_s` | A check box's 1 px line while its check fades, dark, is laid 75 where 76 is measured | D | - | native-theme | - | NEW | KH-4.3 (probe H4 (c)) recorded the frame and replays it to the pixel: the passes land in 8 bits one after the other, and Qt's painter opacity 0.5 on an opaque colour is bytemul(s, 127) + bytemul(d, 128) (1,681 of 1,681 grey pairs). The test lays the passes so at c 0.5 (`passes_pixel8`, `at_opacity8`, since df5c1d595 through the kernel's `raster_source8`): all six measured pixels exact, light and dark, the dark 1 px line #4c5257 | - |
-| native-theme src/presets/kde/tests.rs, `an_indicator_s_whole_line_pixels_while_the_check_fades_are_breeze_s` | A radio button's line while its dot fades is the check box's | M | The test asserts the check box's pixels for the radio too, an equality of the model, whose radio has the check box's lines and passes; G2 read the radio otherwise: at scale 1, column x0+0 (fill coverage 0.5), a 0.5, #c3c9cb light and #4a5155 dark where the check box reads #c1c7ca and #4c5257 (at scale 2, column x0+1, light #bdc7cb where the check box reads #bcc6cb). What makes the ring's pixel differ (its curve's coverage of the column, the pen's passes) was not read (the strict review of core round 27, minor 2) | native-theme | S | NEW | G2 (`run10-pre/out_g2_summary.txt`, `rb` rows); Run: probe H4's frame replay on a radio button's ring at the readings' columns, the coverage of each pass | 0.8.3 |
+| native-theme src/presets/kde/tests.rs, `an_indicator_s_whole_line_pixels_while_the_check_fades_are_breeze_s` | A radio button's line while its dot fades is the check box's | D | G2 read the radio otherwise than the check box: at scale 1, column x0+0, a 0.5, #c3c9cb light and #4a5155 dark where the check box reads #c1c7ca and #4c5257 (the strict review of core round 27, minor 2). Probe Q7 (KQ-7.1, KQ-7.2) read why: the radio's layers are the check box's, and its ring covers that column 115 (fill) and 243 (pen) of 255, where the check box's straight side has 128 and 255. The test lays the radio's passes at those coverages through Qt's kernel: G2's readings exactly, #c3c9cb / #4a5155 at scale 1, #c7c9ca / #4b4d50 (0 and 243) and #bdc7cb / #4b555c (243 and 255) at scale 2. The model was right (core round 29) | native-theme | - | NEW | G2 (`run10-pre/out_g2_summary.txt`, `rb` rows); KQ-7.1, KQ-7.2 (`kde-measure/batch/q7-rows.md`, `out_q7_radio_{light,dark}_x{1,2}.txt`); the test | 0.8.3 |
 
 ## The design ruling on the class (d) items (core round 28, 2026-12-23)
 
@@ -553,12 +553,12 @@ it goes with, so it stands in no size column either.
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
 | E | 121 | 70 | 25 | 26 | 13 |
-| M | 39 | 32 | 29 | 2 | 1 |
+| M | 38 | 31 | 28 | 2 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 32 | 29 | 0 | 0 | 0 |
-| D | 53 | 40 | 0 | 0 | 0 |
+| D | 54 | 41 | 0 | 0 | 0 |
 | F | 37 | 15 | 0 | 1 | 0 |
-| all | 287 | 186 | 54 | 29 | 14 |
+| all | 287 | 186 | 53 | 29 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

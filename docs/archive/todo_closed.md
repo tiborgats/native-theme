@@ -4209,6 +4209,22 @@ and many have since drifted, as the archive's [README](README.md) warns.
       decided knowingly: the busy bar's stripes stand still, where Breeze's go on (K56, K110); the ruling makes it a
       known error and gives core and the three connectors its fix (item 19). The row is class D. What is left, the
       other desktops' "reduce", stands in docs/todo.md as `[measure 0.8.4] (limits L218)`.
+- [x] [measure 0.8.3] (limits, 2026-12-23: A radio button's line while its dot fades is the check box's)
+      presets/kde/tests.rs, `an_indicator_s_whole_line_pixels_while_the_check_fades_are_breeze_s`: the
+      test asserts the check box's pixels for the radio too, an equality of the model, whose radio has the
+      check box's lines and passes. G2 read the radio otherwise: at scale 1, column x0+0 (fill coverage
+      0.5), a 0.5, #c3c9cb light and #4a5155 dark where the check box reads #c1c7ca and #4c5257 (at scale
+      2, column x0+1, light #bdc7cb where the check box reads #bcc6cb). What makes the ring's pixel differ
+      was not read. Crate: native-theme; size S; checked: G2 (`run10-pre/out_g2_summary.txt`, `rb` rows);
+      Run: probe H4's frame replay on a radio button's ring at the readings' columns, the coverage of each
+      pass; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, measured (probe Q7, KQ-7.1, KQ-7.2; core round 29):* the radio's layers are the check
+      box's; its ring covers G2's column 115 (fill) and 243 (pen) of 255 at scale 1, and at scale 2 0 and 243
+      at x0, 243 and 255 at x0 + 1, where the check box's straight side has 128 and 255. The model's passes at
+      those coverages, each landing in 8 bits through Qt's kernel, give G2's radio readings exactly: #c3c9cb /
+      #4a5155 at scale 1, #c7c9ca / #4b4d50 and #bdc7cb / #4b555c at scale 2
+      (`an_indicator_s_whole_line_pixels_while_the_check_fades_are_breeze_s`, `passes_pixel8_at`). The
+      model was right; limits.md's row is class D.
 
 ### Closed items from Limits: Comments of the readers, watchers and icon code
 
