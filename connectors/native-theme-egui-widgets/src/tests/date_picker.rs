@@ -886,8 +886,9 @@ impl Reading {
 /// 0.75, 0.7, 0.6, 0.5, 0.4, 0.3 and 0.2, both ways, light and dark, tables 283 to 330 wide at
 /// 0 to 11 and 240 from the panel's left, at tops 37 to 40), the ground's share over the view's
 /// to 0.02, the ground and the line ending on KDE's column, the line's row, its alpha and the
-/// ground under it in every column, and the rows wholly ground; but the columns the head of
-/// `date_picker/names.txt` names `?`.
+/// ground under it in every column, and the rows wholly ground; the columns on a tie of Qt's
+/// doubles too (K386, KF-1.4, K387, P21d), where the fill is Qt's (`native_theme::qt_aliased_rect`); but the
+/// line's columns at 0.2 the head of `date_picker/names.txt` names `?`, the names' ink.
 #[test]
 fn below_one_the_names_row_lays_kdes_cells() {
     let mut wrong = Vec::new();
@@ -949,8 +950,8 @@ fn below_one_the_names_row_lays_kdes_cells() {
         read += 1;
     }
     assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
-    assert_eq!(read, 638, "the readings below 1");
-    assert_eq!(columns, 250_024, "the columns compared");
+    assert_eq!(read, 692, "the readings below 1");
+    assert_eq!(columns, 260_326, "the columns compared");
 }
 
 /// Below scale 1 the calendar paints its names' row as the layers of [`names_below_one`] say,

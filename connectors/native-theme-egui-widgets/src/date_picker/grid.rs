@@ -6,7 +6,8 @@ use jiff::civil::{Date, Weekday};
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    Direction, ListWidget, PartStyle, ResolvedTheme, TextStated, TextStyle, WidgetState,
+    DevicePixels, Direction, ListWidget, PartStyle, ResolvedTheme, TextStated, TextStyle,
+    WidgetState, qt_aliased_rect,
 };
 use native_theme_egui::{Note, ThemeAtlas, padding_of, register_focus_shape, to_color32};
 
@@ -97,16 +98,16 @@ fn nearest(v: f64) -> f64 {
 /// commands there (kde-more.md K383 to K387, reviews/design-below-scale-1-part2 §5), in the
 /// order it lays them. Each cell is a rectangle c − 1 by h − 1 under a transform of scale s
 /// moved to l = s × (x0 + X), t = s × top, so that its far edges are r = fma(s, c − 1, l) and
-/// b = fma(s, h − 1, t): a fill of the ground on the columns from floor(l + 0.5) to floor(r −
-/// 0.5) and the rows from floor(t + 0.5) to floor(b − 0.5), a pen of one device pixel at alpha s
-/// round it on floor(l), floor(r), floor(t) and floor(b), and the line under the names at alpha
-/// s on the pen's lower row from floor(l) to floor(r). Everything is cut to the table's device
-/// columns, from r(s × x0) to r(fma(s, W, s × x0)) − 1 (a child widget's span, K409 with the
-/// fused sum of the ruling's part 2 §1), and to its rows from r(s × top), r(v) being floor(v +
-/// 0.5). So the ground and the line end on the right cell's floor(r), cut to the table (K383;
-/// at 0.4 to 0.2, where the cut decides, K400). Where a cell's edge lies within one unit in the
-/// last place of a half or a whole device pixel, Qt's own fill may take the other column (K386;
-/// limits.md, "The egui calendar below scale 1, measured").
+/// b = fma(s, h − 1, t): a fill of the ground on the pixels Qt's raster engine fills for it,
+/// clipped to the table ([`qt_aliased_rect`]: about the columns from floor(l + 0.5) to floor(r −
+/// 0.5) and the rows from floor(t + 0.5) to floor(b − 0.5), a column on a tie of Qt's doubles
+/// taken as KDE's build of Qt takes it, K386), a pen of one device pixel at alpha s round it on
+/// floor(l), floor(r), floor(t) and floor(b), and the line under the names at alpha s on the
+/// pen's lower row from floor(l) to floor(r). Everything is cut to the table's device columns,
+/// from r(s × x0) to r(fma(s, W, s × x0)) − 1 (a child widget's span, K409 with the fused sum
+/// of the ruling's part 2 §1), and to its rows from r(s × top) to r(fma(s, 7h, s × top)) − 1,
+/// r(v) being floor(v + 0.5). So the ground and the line end on the right cell's floor(r), cut
+/// to the table (K383; at 0.4 to 0.2, where the cut decides, K400).
 pub(crate) fn names_below_one(
     scale: f64,
     width: f64,
@@ -130,6 +131,13 @@ pub(crate) fn names_below_one(
         lower = lower.next_down();
     }
     let (pen_top, pen_bottom) = (upper.floor(), lower.floor());
+    let rows = (WEEKS + 1) as f64;
+    let table = DevicePixels::new(
+        first as i64,
+        nearest(upper) as i64,
+        last as i64,
+        (nearest(scale.mul_add(rows * height, upper)) - 1.0) as i64,
+    );
     let mut layers = Vec::new();
     let mut lay = |left: f64, right: f64, top: f64, bottom: f64, ink: Ink, alpha: f64| {
         let (left, right, top) = (left.max(first), right.min(last), top.max(nearest(upper)));
@@ -148,14 +156,29 @@ pub(crate) fn names_below_one(
         let near = scale * (left + place);
         let far = scale.mul_add(cell - f64::from(PEN), near);
         let (pen_left, pen_right) = (near.floor(), far.floor());
-        lay(
-            nearest(near),
-            (far - 0.5).floor(),
-            nearest(upper),
-            (lower - 0.5).floor(),
-            Ink::Ground,
-            1.0,
-        );
+        let size = [cell - f64::from(PEN), height - f64::from(PEN)];
+        match qt_aliased_rect(scale, [near, upper], size, true, Some(table), None) {
+            Some(painted) => {
+                if let Some(fill) = painted.fill {
+                    lay(
+                        fill.left as f64,
+                        fill.right as f64,
+                        fill.top as f64,
+                        fill.bottom as f64,
+                        Ink::Ground,
+                        1.0,
+                    );
+                }
+            }
+            None => lay(
+                nearest(near),
+                (far - 0.5).floor(),
+                nearest(upper),
+                (lower - 0.5).floor(),
+                Ink::Ground,
+                1.0,
+            ),
+        }
         lay(pen_left, pen_right, pen_top, pen_top, Ink::Ground, scale);
         lay(
             pen_left,
@@ -190,6 +213,8 @@ pub(crate) fn names_below_one(
 /// `pixels_per_point` as the decimal the platform states, which Qt holds as a double: the
 /// shortest that gives back egui's `f32` (0.9, not 0.89999997615814209). At a product such as
 /// 0.9 × 60 the two lie on either side of a whole device pixel.
+// merge: the same as the egui lane's `native_theme_egui::pixels::device_scale`, and the table's
+// span cut in `names_below_one` as its `device_span`; one at the merge.
 fn stated_scale(pixels_per_point: f32) -> f64 {
     match pixels_per_point.to_string().parse::<f64>() {
         Ok(stated) => stated,
