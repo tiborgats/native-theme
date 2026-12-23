@@ -1384,7 +1384,7 @@ and many have since drifted, as the archive's [README](README.md) warns.
       it does, a KDE font with a `styleName` renders another weight than the
       reader reports. No user report.
   *Closed 2026-12-23, fixed (the ruling on the class (d) items, reviews/design-d-items.md, item 2):* K99 to K101,
-      and the probe's KQ-2.6 in a `QLabel`: the style name wins the face, whatever weight and style the string's
+      and the probe's K480 in a `QLabel`: the style name wins the face, whatever weight and style the string's
       fields hold. 084705d74 makes the reader take the face the name names (`reader/kde.rs` `name_faces`,
       `with_named_face`; tests `a_style_name_names_the_face_s_weight`, `a_style_name_no_face_has_keeps_the_fields`,
       `the_style_name_is_matched_with_its_case`). What is left: where the string's weight field asks for 700 or more
@@ -3649,7 +3649,7 @@ and many have since drifted, as the archive's [README](README.md) warns.
       font's `pixelSize` read from the item; the level-1 heading's `pixelSize` at 8 and 12 pt beside it,
       which tells the fit from its cause. Lane: core; checked: K334 (4), the test
       `the_dialog_s_title_is_as_high_as_kirigami_s`.
-  *Closed 2026-12-23, fixed (9e663a346; probe Q2, KQ-2.1, KQ-2.2):* the item's font holds f × body
+  *Closed 2026-12-23, fixed (9e663a346; probe Q2, K475, K476):* the item's font holds f × body
       unrounded (1.35, 1.2), and its text is laid at px = r(4/3 × r(2 f b) / 2), the nearest half point, for
       both levels (16 of 16 readings at bodies of 7 to 14 pt; unrounded 10, whole point 14). `heading_size`
       lays the title and the headline so, the half point now measured, no longer a fit; the test checks both
@@ -3661,7 +3661,7 @@ and many have since drifted, as the archive's [README](README.md) warns.
 
 - [x] [error 0.8.3] Item 2 of the ruling on the class (d) items: where a KDE font string's weight field asks
       for 700 or more over a lighter named face, or its style field for italic or oblique over an upright
-      one, Qt emboldens or slants the named face artificially (K99 to K101; the probe's KQ-2.6: the Regular
+      one, Qt emboldens or slants the named face artificially (K99 to K101; the probe's K480: the Regular
       face's stem 4.312 to 6.277 px at 36 pt, not the Bold face's 7.238), and the reader reports the named
       face's weight and style and drops the request without a word. Core: `with_named_face`
       (`reader/kde.rs`) pushes one diagnostic through the reader's existing channel, naming the role, the
@@ -4109,7 +4109,7 @@ and many have since drifted, as the archive's [README](README.md) warns.
       so the model's passes do not carry Breeze's arithmetic of that frame. Crate: native-theme; size S;
       checked: the test; Source to read (clean room): breezestyle.cpp `drawIndicatorCheckBoxPrimitive`,
       breezehelper.cpp `renderCheckBox` at breeze v6.8.4; release in the sorting: 0.8.3.
-  *Closed 2026-12-23, fixed (24568e0e9; probe H4 (c), KH-4.3):* the frame recorded and replayed shows the
+  *Closed 2026-12-23, fixed (24568e0e9; probe H4 (c), K463):* the frame recorded and replayed shows the
       passes landing in 8 bits one after the other, and Qt's painter opacity 0.5 on an opaque colour is
       bytemul(s, 127) + bytemul(d, 128) (1,681 of 1,681 grey pairs); the test lays the passes so at c 0.5
       (`passes_pixel8`, `opacity_half8`) and all six measured pixels are exact, light and dark, the dark 1 px
@@ -4129,11 +4129,11 @@ and many have since drifted, as the archive's [README](README.md) warns.
       where #2b2327 is measured (K223): the model lays the status line at alpha 0.2 as a layer of its own
       through Qt's raster, 7 of the 8 fills exact. The message is an opacity layer of the status colour held
       in 16 bits over the inner rectangle, drawn by Qt Quick's software scene graph through QPainter's raster
-      (KH-4.2, `disabled-sweep/m3_quick.py`); QPainter at opacity 0.2 with the 16-bit colours lays all 8
+      (K462, `disabled-sweep/m3_quick.py`); QPainter at opacity 0.2 with the 16-bit colours lays all 8
       (over 31 the 8-bit 93 gives 44, the 16-bit 23788 gives 43). No closed form of that blend was found:
       the strict review of core round 26 tried 11 arithmetics (best 23 of 24 channels), probe H4 its 8- and
       16-bit forms. Clean room: Qt's compositing, whose description is to settle it. Crate: native-theme;
-      size S; checked: the test; KH-4.2 (`out_h4_msg_{dark,light}_x1.txt`, `out_h4_msgfit.txt`,
+      size S; checked: the test; K462 (`out_h4_msg_{dark,light}_x1.txt`, `out_h4_msgfit.txt`,
       `out_h4_opacity.txt`); release in the sorting: 0.8.3.
   *Closed 2026-12-23, fixed (33442b8e2; df5c1d595, the clean room's description of Qt 6.12.1's compositing):*
       the message lays the status colour at the item's opacity 0.2 as Qt's raster lays a colour at a painter
@@ -4146,7 +4146,7 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `disabled-sweep/out_m3_{light,dark}_x1.txt`) read light Error #eaced2, dark Information #263f4c and
       dark Success #223f31 where the preset lays #ebced1, #263f4d and #213f32; of the 8 fills Qt's raster
       kernel gives 4, the preset 5 (the strict review of core round 26). The message is drawn as the
-      disabled one is (KH-4.2), its status colour at the item's opacity, through Qt's opacity blend on a
+      disabled one is (K462), its status colour at the item's opacity, through Qt's opacity blend on a
       16-bit source, which has no closed form yet. Clean room: Qt's compositing, whose description is to
       settle it. Crate: native-theme; size S; checked: the readings beside the preset's fills, no test
       asserts them; release in the sorting: 0.8.3.
@@ -4218,7 +4218,7 @@ and many have since drifted, as the archive's [README](README.md) warns.
       was not read. Crate: native-theme; size S; checked: G2 (`run10-pre/out_g2_summary.txt`, `rb` rows);
       Run: probe H4's frame replay on a radio button's ring at the readings' columns, the coverage of each
       pass; release in the sorting: 0.8.3.
-  *Closed 2026-12-23, measured (probe Q7, KQ-7.1, KQ-7.2; core round 29):* the radio's layers are the check
+  *Closed 2026-12-23, measured (probe Q7, K509, K510; core round 29):* the radio's layers are the check
       box's; its ring covers G2's column 115 (fill) and 243 (pen) of 255 at scale 1, and at scale 2 0 and 243
       at x0, 243 and 255 at x0 + 1, where the check box's straight side has 128 and 255. The model's passes at
       those coverages, each landing in 8 bits through Qt's kernel, give G2's radio readings exactly: #c3c9cb /
@@ -4229,10 +4229,10 @@ and many have since drifted, as the archive's [README](README.md) warns.
       states `menu.submenu_offset` [-4, -4] (`presets/kde.rs` `MENU_SUBMENU_OFFSET`): Wayland's overlap of 4
       with X11's vertical place. Probe Q3 measured a `QMenu` under Breeze at scale 1: under KWin Wayland
       [-4, 0] (an overlap of 4, the submenu's top level with the item, its first item 4 px lower), on X11
-      [-5, -4] (an overlap of 5, its first item level with the item) (KQ-3.1 to KQ-3.3; K84, K85). The
+      [-5, -4] (an overlap of 5, its first item level with the item) (K481 to K483; K84, K85). The
       preset states one session's, the KDE reader the running session's (`$XDG_SESSION_TYPE`); the
       connectors take the value as stated (egui: `menu::SubMenu`, test
-      `a_submenu_lies_where_each_session_places_kdes`). Crate: core; size S; checked: KQ-3.1 to KQ-3.3;
+      `a_submenu_lies_where_each_session_places_kdes`). Crate: core; size S; checked: K481 to K483;
       release in the sorting: 0.8.3.
   *Closed 2026-12-23, built (core round 30):* the KDE reader reads `$XDG_SESSION_TYPE` through
       `detect::session_type`, the GNOME reader's, into `SystemOverrides::kde_x11_session` (`x11` true,
@@ -4244,15 +4244,15 @@ and many have since drifted, as the archive's [README](README.md) warns.
       §4.1), so Wayland's place is the one without a reader. limits.md's row is class D.
 
 - [x] [measure 0.8.3] (limits, 2026-12-23: Qt's artificial bold above weight 700) reader/kde.rs,
-      `with_named_face`: KQ-2.6 and KQ-7.10 to KQ-7.12 read weight 700 over faces of 300, 400 and 500,
+      `with_named_face`: K480 and K518 to K520 read weight 700 over faces of 300, 400 and 500,
       weights 500 to 699 (no bold), and the italic field over an upright and an Italic face; the reader
       reports a weight above 700 over a lighter face, and oblique over an upright one, by the design
       ruling's rule, marked not measured. Whether Qt emboldens weight 800 or 900 over a lighter face, and
-      slants an upright face for oblique, was not read. Crate: native-theme; size S; checked: KQ-2.6
-      (`kde-measure/batch/q2-rows.md`), KQ-7.10 to KQ-7.12 (`kde-measure/batch/q7-rows.md`), the test
-      `an_unmeasured_artificial_bold_or_slant_is_marked`; Run: KQ-2.6's probe at weights 800 and 900 and
+      slants an upright face for oblique, was not read. Crate: native-theme; size S; checked: K480
+      (`kde-measure/batch/q2-rows.md`), K518 to K520 (`kde-measure/batch/q7-rows.md`), the test
+      `an_unmeasured_artificial_bold_or_slant_is_marked`; Run: K480's probe at weights 800 and 900 and
       with the oblique field; release in the sorting: 0.8.3.
-  *Closed 2026-12-23, measured (probe Q9, KQ-9.10 to KQ-9.12; core round 30):* weight 800 and 900 over Regular
+  *Closed 2026-12-23, measured (probe Q9, K533 to K535; core round 30):* weight 800 and 900 over Regular
       draw the same pixels as 700, one fixed emboldening step, and over the Bold face the Bold face plain; 700
       over a SemiBold (600) face is emboldened by the same step; oblique over an upright face is italic's
       slant, the same pixels, and over the Italic face the Italic face plain. The reader reports the bold
@@ -4261,15 +4261,15 @@ and many have since drifted, as the archive's [README](README.md) warns.
       What is left, a face of 601 to 699 or below 300, stands in docs/todo.md as its own entry. limits.md's
       row is class D.
 - [x] [measure 0.8.3] (limits, 2026-12-23: breezerc's `AnimationSteps` on a push button's leaving fade and
-      at 0 or below) reader/kde.rs, `animation_steps`; presets/kde.rs, `breeze_steps`: KQ-7.8 measured the
+      at 0 or below) reader/kde.rs, `animation_steps`; presets/kde.rs, `breeze_steps`: K516 measured the
       key at 5, 10 and 20 on a check box's and a field's fades, and the preset lays it on every digitized
       fade (K49). A push button's leaving fade, which the model steps too, was not measured with the key; a
       value of 0 or below is reported and not read, the model keeping 10 steps, and what Breeze shows then
-      was not read. Crate: native-theme; size S; checked: KQ-7.8, the tests
+      was not read. Crate: native-theme; size S; checked: K516, the tests
       `breezerc_s_animation_steps_are_read` and `breeze_s_digitized_animations_take_breezerc_s_steps`; Run:
-      KQ-7.8's probe on a push button's leaving fade at 5 and 20, and on a check box's fade at
+      K516's probe on a push button's leaving fade at 5 and 20, and on a check box's fade at
       `AnimationSteps` 0 and -5; release in the sorting: 0.8.3.
-  *Closed 2026-12-23, measured (probe Q9, KQ-9.1 to KQ-9.4; core round 30):* a push button's leaving hover and
+  *Closed 2026-12-23, measured (probe Q9, K524 to K527; core round 30):* a push button's leaving hover and
       focus line are digitized as the check box's, the falling value rounded down to a step (its last change
       at about 97 of 100 ms), as `Timing::Steps` lays it on a falling progress (its doc says so now); 0, -3
       and -5 are not digitized, a linear fade, which the reader reads as 0 (below 0 reported) and the preset
@@ -4277,26 +4277,26 @@ and many have since drifted, as the archive's [README](README.md) warns.
       handle's hover is a digitized fade and a combo box's hover has none, as the model states. What is left,
       the digitized fades no probe read, stands in docs/todo.md as its own entry. limits.md's row is class D.
 - [x] [measure 0.8.3] (limits, 2026-12-23: An odd `AnimationDurationFactor`'s reach beyond Breeze's tab
-      fade) reader/kde.rs, `breeze_style`, `animation_duration_factor`: KQ-7.3 measured a factor written
+      fade) reader/kde.rs, `breeze_style`, `animation_duration_factor`: K511 measured a factor written
       empty or `abc` as no key and -1, -0.5 and 0.0 as 0, on a tab's hover fade with no breezerc. The reader
       reads `AnimationsDuration` beside a factor written empty or not a number, which was not run, and reads
       a negative factor as 0, `MotionPreference::None`, which collapses Kirigami's animations too, not
-      measured for a negative factor. Crate: native-theme; size S; checked: KQ-7.3, the tests
+      measured for a negative factor. Crate: native-theme; size S; checked: K511, the tests
       `breezerc_s_animations_and_busy_bar_are_read`, `a_negative_animation_factor_is_read_as_zero`; Run:
-      KQ-7.3's probe with `AnimationsDuration=400` beside `AnimationDurationFactor=` and `=abc`, and KQ-7.4's
+      K511's probe with `AnimationsDuration=400` beside `AnimationDurationFactor=` and `=abc`, and K512's
       Kirigami transition at the factor -1; release in the sorting: 0.8.3.
-  *Closed 2026-12-23, measured (probe Q9, KQ-9.5, KQ-9.6; core round 30):* a factor of -1 or -0.5 stops
+  *Closed 2026-12-23, measured (probe Q9, K528, K529; core round 30):* a factor of -1 or -0.5 stops
       Kirigami's durations, a transition timed by them and the qqc2 switch and check box as 0 does, so the
       reader's `MotionPreference::None` for it matches Qt Quick too; `AnimationsDuration=400` beside a factor
       written empty or `abc` gives the 400 ms fade, as the reader reads it. Nothing to change; limits.md's row
       is class D.
 - [x] [measure 0.8.3] (limits, 2026-12-23: Which breezerc wins where the user's and a system folder both
-      hold a key) kde/mod.rs, `read_breezerc`: KQ-7.5 read a breezerc in `XDG_CONFIG_DIRS` alone; the reader
+      hold a key) kde/mod.rs, `read_breezerc`: K513 read a breezerc in `XDG_CONFIG_DIRS` alone; the reader
       cascades breezerc as KConfig cascades kwinrc, the user's file over the system's, and
       `kdedefaults/breezerc` beneath it, neither of which was read. Crate: native-theme; size S; checked:
-      KQ-5.1, KQ-7.5; Run: KQ-7.5's probe with `AnimationsDuration=400` in the system folder and 50 in the
+      K489, K513; Run: K513's probe with `AnimationsDuration=400` in the system folder and 50 in the
       user's, and with the key in `kdedefaults/breezerc` alone; release in the sorting: 0.8.3.
-  *Closed 2026-12-23, measured and built (probe Q9, KQ-9.7; core round 30):* the user's folder wins over a
+  *Closed 2026-12-23, measured and built (probe Q9, K530; core round 30):* the user's folder wins over a
       system folder for breezerc and for kdeglobals' factor, a key in a system folder alone is read, and a
       `kdedefaults/` folder no path in `XDG_CONFIG_DIRS` names is not read. The reader added `kdedefaults`
       beside the user's file where `XDG_CONFIG_DIRS` did not name it; it now reads it only where it is named,
@@ -4306,11 +4306,11 @@ and many have since drifted, as the archive's [README](README.md) warns.
 - [x] [measure 0.8.3] (limits, 2026-12-23: Qt Quick's busy bar under breezerc) presets/kde.rs, the busy
       bar's period: the model has one busy bar, whose period follows breezerc's
       `ProgressBarBusyStepDuration` and `ProgressBarAnimated`; Q5 and Q7 read Qt Widgets' busy bar alone,
-      and whether Qt Quick's (qqc2-desktop-style) reads the two keys was not read (KQ-7.4 read Qt Quick's
-      check box, button, delegate and switch). Crate: native-theme; size S; checked: KQ-5.2, KQ-5.4,
-      KQ-7.4; Run: KQ-7.4's set-up with a `ProgressBar` with `indeterminate: true` at
+      and whether Qt Quick's (qqc2-desktop-style) reads the two keys was not read (K512 read Qt Quick's
+      check box, button, delegate and switch). Crate: native-theme; size S; checked: K490, K492,
+      K512; Run: K512's set-up with a `ProgressBar` with `indeterminate: true` at
       `ProgressBarBusyStepDuration=400` and `ProgressBarAnimated=false`; release in the sorting: 0.8.3.
-  *Closed 2026-12-23, measured (probe Q9, KQ-9.8; core round 30):* Qt Quick's busy bar draws Qt Widgets'
+  *Closed 2026-12-23, measured (probe Q9, K531; core round 30):* Qt Quick's busy bar draws Qt Widgets'
       stripes and reads breezerc's `ProgressBarBusyStepDuration` and `ProgressBarAnimated` (false: nothing
       drawn moving), and neither `AnimationsEnabled=false` nor the factor changes it, as the model's one busy
       bar has it. Nothing to change; limits.md's row is class D.
@@ -4923,7 +4923,7 @@ platform (`native-theme/src/watch/`).
       above the end is K334's (column j while j + 0.5 <= s × E), in place of `short_at_one` and the stroker's
       rule; below 1 the row is Qt's layout of KDE's recorded cells (K382 to K387, K400), each cell's fill at
       alpha 1 and its pen and line at alpha s on their device pixels, the table's span cut, and below 0.5 the
-      line on ceil(s × (top + 23)) − 1 (KF-2.1, KF-2.2). Tests `from_one_up_the_names_end_on_kdes_last_column`
+      line on ceil(s × (top + 23)) − 1 (K424, K425). Tests `from_one_up_the_names_end_on_kdes_last_column`
       (160 tables at 1 to 2), `below_one_the_names_row_lays_kdes_cells` (638 readings at 0.9 to 0.2, 250,024
       columns), `below_half_the_line_lies_on_kdes_row` (72), `below_one_the_calendar_paints_the_names_layers`.
       What is left: limits.md's rows of 2026-12-23 (the tie columns, class F and M). Since fd166c7f3 the pen
@@ -4935,9 +4935,9 @@ platform (`native-theme/src/watch/`).
       of Qt agree) egui-widgets, `date_picker`, the names' ground and line: Below scale 1 a seam column on a tie
       of Qt's doubles where both builds of Qt agree is not where the fused model puts it. In 23 readings (12
       listed in limits.md's row, at 0.7 and 0.75) both builds give one ground share and the fused model another
-      (KF-1.4 in kde-measure/batch/f1f5-rows.md, to be numbered). A clean-room description of Qt's aliased fill
+      (K422, kde-more.md; the draft row in kde-measure/batch/f1f5-rows.md). A clean-room description of Qt's aliased fill
       is being made; one port in native-theme follows, beside `indicator_passes`, and the calendar then calls
-      it. Crate: egui, native-theme; size M; checked: KF-1.4; the columns are `?` in the fixture of
+      it. Crate: egui, native-theme; size M; checked: K422; the columns are `?` in the fixture of
       `below_one_the_names_row_lays_kdes_cells`, not compared; release in the sorting: 0.8.3. Entered for
       0.8.3, the KDE release: what a measurement must settle is settled before its release (the rationale's
       C14).

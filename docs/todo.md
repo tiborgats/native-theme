@@ -5444,9 +5444,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       row, under the rows or on no row not; any key the view receives while it holds the focus (one that
       changes nothing too) or any scroll of the view that moves it ending it with no scroll at its end; the
       focus leaving, a press on the scroll bar's handle that moves nothing and rows inserted or removed not.
-      A key ends it as it goes down, its release does not (KG-4.1, probe G4). Not measured: a side bar's
+      A key ends it as it goes down, its release does not (K444, probe G4). Not measured: a side bar's
       rows (no wait); other intervals than 400 ms; the 57 to 147 ms the scroll came after the interval
-      offscreen. Crate: egui-widgets, egui; size S; checked: K303, KP-1, KP-16, KP-17, KG-4.1; the tests
+      offscreen. Crate: egui-widgets, egui; size S; checked: K303, KP-1, KP-16, KP-17, K444; the tests
       `a_press_shows_its_row_whole_one_double_click_interval_later`,
       `a_key_during_the_wait_ends_it_with_no_scroll`, `a_scroll_during_the_wait_ends_it_with_no_scroll`,
       `any_key_ends_the_wait_and_the_focus_leaving_does_not`, `a_right_press_starts_the_wait`,
@@ -5731,7 +5731,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       tokens, backlog.md 3815; release in the sorting: 0.8.3+0.8.4+0.8.5, the parts left 0.8.4 and 0.8.5.
 - [ ] [error 0.8.3] (limits, 2026-12-23: A plain list's hovered line at its rounded corners) the
       connectors' rounded edges: K306's list readings #e5e7e9 (light, at (5, 95)) and #1d2124 (dark, at
-      (5, 76) and (4, 77)) are corner pixels of the rounded hover box (KH-4.1). Qt's thin line drawer cuts a
+      (5, 76) and (4, 77)) are corner pixels of the rounded hover box (K461). Qt's thin line drawer cuts a
       corner's curve into straight pieces and composites each on its own, so a pixel two pieces meet takes
       two passes in 8-bit steps (220 then 23 at (5, 95), 25 then 216 at (5, 76)), not one at the pen's
       coverage: the clean room's description of Qt 6.12.1's compositing, Appendix A, gives all 328 pen pixels
@@ -5740,31 +5740,31 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       the corner pixels. Goes with limits.md's rows "On `tiny-skia` the pixels a box's edge crosses are
       covered in quarters" (iced's cover cells) and "A part a toolkit's own widget draws ends its fill where
       the toolkit does" (gpui's and egui's rounded edges). Crate: gpui, egui, iced; size with those rows;
-      checked: KH-4.1 (`out_h4_list_{dark,light}_x1.txt`, `out_h4_fit.txt`), the description's section 4
+      checked: K461 (`out_h4_list_{dark,light}_x1.txt`, `out_h4_fit.txt`), the description's section 4
       and Appendix A; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: breezerc's `AnimationSteps` on the digitized fades no probe read)
-      presets/kde.rs, `breeze_steps`: KQ-7.8 and KQ-9.1 to KQ-9.4 read the key on a check box's, a field's
+      presets/kde.rs, `breeze_steps`: K516 and K524 to K527 read the key on a check box's, a field's
       and a slider handle's fades and a push button's leaving hover and focus line; the preset lays it on
       every digitized fade (K49), also a scroll bar's handle, a list's header, a tool button and a spin box's
-      arrows, which no probe read with the key. Crate: native-theme; size S; checked: KQ-7.8, KQ-9.1 to
-      KQ-9.4, the test `breeze_s_digitized_animations_take_breezerc_s_steps`; Run: KQ-9.1's probe on a scroll
+      arrows, which no probe read with the key. Crate: native-theme; size S; checked: K516, K524 to
+      K527, the test `breeze_s_digitized_animations_take_breezerc_s_steps`; Run: K524's probe on a scroll
       bar's handle, a header section, a tool button and a spin box's arrow at `AnimationSteps=5`; release in
       the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A busy bar's short step durations at a real display's frame rate)
-      presets/kde.rs, `seen_busy_motion`: KQ-9.9 read Qt Widgets' busy bar at 2 to 30 ms a pair on the
+      presets/kde.rs, `seen_busy_motion`: K532 read Qt Widgets' busy bar at 2 to 30 ms a pair on the
       offscreen platform, its paints every 15 to 17 ms, the stripes moving 28 × 16 / d px a frame, seen as
       the nearer pair's move; the preset states the period and direction so seen at 16 ms frames. A real
       display's frame rate, which the fold depends on, and Qt Quick's bar at such durations were not read.
-      Crate: native-theme; size S; checked: KQ-9.9, the test
-      `a_short_busy_step_is_seen_folded_by_breeze_s_frames`; Run: KQ-9.9's probe on a Plasma session's
-      display (and one of another refresh rate) at 5, 17 and 30 ms, and KQ-9.8's Qt Quick bar at 5 and 17
+      Crate: native-theme; size S; checked: K532, the test
+      `a_short_busy_step_is_seen_folded_by_breeze_s_frames`; Run: K532's probe on a Plasma session's
+      display (and one of another refresh rate) at 5, 17 and 30 ms, and K531's Qt Quick bar at 5 and 17
       ms; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: Qt's artificial bold over a face of 601 to 699 or below 300)
-      reader/kde.rs, `with_named_face`: KQ-2.6, KQ-7.10, KQ-7.11 and KQ-9.10 to KQ-9.12 read the bold over
+      reader/kde.rs, `with_named_face`: K480, K518, K519 and K533 to K535 read the bold over
       faces of 300, 400, 500 and 600; no installed face lies between 601 and 699, and none below 300 was
       run. The reader reports the bold over such a face by the same rule, marked not measured. Crate:
-      native-theme; size S; checked: KQ-9.10 to KQ-9.12, the test
-      `an_unmeasured_artificial_bold_or_slant_is_marked`; Run: KQ-9.12's probe with a face of 601 to 699 (a
+      native-theme; size S; checked: K533 to K535, the test
+      `an_unmeasured_artificial_bold_or_slant_is_marked`; Run: K535's probe with a face of 601 to 699 (a
       variable font's named instance, or one installed for it) and a Thin or ExtraLight face; release in the
       sorting: 0.8.3.
 ### Limits: Comments of the readers, watchers and icon code
@@ -5890,8 +5890,8 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [toolkit] (limits, 2026-12-23: Qt's artificial bold or slant on a named face is reported, not drawn)
       reader/kde.rs, `with_named_face`: where a font string asks a weight of 700 or more of a lighter named
       face, or italic or oblique of an upright one, Qt draws the named face emboldened or slanted
-      artificially (KQ-2.6; KQ-7.10 to KQ-7.12: over Medium too, nothing at 500 to 699, no second slant
-      over an Italic face; KQ-9.10 to KQ-9.12: one step whatever weight from 700 up, over SemiBold too, the
+      artificially (K480; K518 to K520: over Medium too, nothing at 500 to 699, no second slant
+      over an Italic face; K533 to K535: one step whatever weight from 700 up, over SemiBold too, the
       Bold face plain at 800 and 900, oblique as italic). The model has no word for it and no connector could draw it: cosmic-text
       0.15.0 and 0.19.0 hold an artificial slant (`CacheKeyFlags::FAKE_ITALIC`) and no artificial bold, and
       none of the three connectors asks a toolkit for either. The font states the named face's weight and
