@@ -5567,14 +5567,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       egui round AC (slice 1: `BarTitle::mnemonic`, `Item::mnemonic`, `SubMenu::mnemonic`); a control's label
       shows `&` as written. Run: the design ruling on mnemonics (2026-12-23), slice 2. Crate: egui-widgets;
       size M; checked: K171, K580, review AA S5, probe Q17; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits, 2026-12-23: A mnemonic's line takes Noto Sans 10's baseline fraction under every
-      face and size) egui-widgets `menu::mnemonic`, `Marked::underline`: the band is core's
-      `fonts::qt_mnemonic_line` for the label's face and size, under Qt's unrounded baseline, which egui does
-      not hand on; the crate puts it 0.0469 past the glyphs' row, Noto Sans 10's (K639), where other faces and
-      sizes end in other fractions (K671); and draws no line where the core refuses the face or the band
-      (K674). Crate: egui-widgets; size S; checked: K639, K667 to K674, the tests `a_titles_line_is_qts`,
-      `an_entrys_line_is_qts` and `a_titles_line_from_right_to_left_lies_under_its_letter`; release in the
-      sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-23: A press that moves a table's focus to another cell leaves Escape's filter
       off for one pass) egui-widgets `table::Rows::row`: KDE's view keeps the focus at Escape (K381); egui sets
       an event filter only on a widget that had the focus in the last pass too (egui 0.38.0
@@ -5583,6 +5575,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       Crate: egui-widgets; size -; checked: egui 0.38.0 `memory/mod.rs`, read; review U, minor 4; release in
       the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's
       own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-23: AltGr and a key reaches the menus' mnemonics as the character it types,
+      on X11 and Wayland) egui-widgets `menu::mnemonic`, `typed`: core's `MnemonicKey` keeps keys with AltGr
+      held out of the mnemonics (not measured); egui's `Modifiers` has no AltGr and egui-winit hands on the
+      composed text with `alt` from winit's `alt_key()` alone, so AltGr+o reaches the crate as a plain `ø`,
+      which a label marking `&ø` in an open menu takes. Crate: egui-widgets; size -; checked: egui-winit
+      0.38.0 `lib.rs`, read; test `altgr_is_not_the_plain_letter`; review AC, minor 4; release in the sorting:
+      -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own (the
+      rationale's C13).
 - [ ] [error 0.8.3] (limits, 2026-12-23: Below scale 1 a table's titles and columns stand off KDE's whole
       logical places) egui-widgets `table::Table`: Qt lays a header's sections on whole logical pixels
       (K454); egui lays a table's columns below 1 where its layout puts them, half a point off at some scales

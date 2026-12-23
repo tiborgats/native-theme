@@ -4994,3 +4994,18 @@ platform (`native-theme/src/watch/`).
       added. Test `below_one_the_names_row_lays_kdes_cells`: 692 readings, 260,326 columns (before 638 and
       250,024); with the edge model 31 columns wrong. What is left: limits.md's class M row of the scales and
       the rows' heights below 1 the probes did not read.
+- [x] [error 0.8.3] (limits, 2026-12-23: A mnemonic's line takes Noto Sans 10's baseline fraction under every
+      face and size) egui-widgets `menu::mnemonic`, `Marked::underline`: the band is core's
+      `fonts::qt_mnemonic_line` for the label's face and size, under Qt's unrounded baseline, which egui does
+      not hand on; the crate puts it 0.0469 past the glyphs' row, Noto Sans 10's (K639), where other faces and
+      sizes end in other fractions (K671); and draws no line where the core refuses the face or the band
+      (K674). Crate: egui-widgets; size S; checked: K639, K667 to K674, the tests `a_titles_line_is_qts`,
+      `an_entrys_line_is_qts` and `a_titles_line_from_right_to_left_lies_under_its_letter`; release in the
+      sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (egui round AD, after core round 40's `fonts::qt_line_ascent`):* 89788e043 lays
+      the baseline at the label's face's ascent (`native_theme_egui::fonts::line_ascent`, K672) below the top
+      of the row the galley is laid at, unrounded, whatever device row the glyphs stand on (K673), and the band
+      in the face the marked character is drawn in (K640). Tests
+      `the_line_s_ascent_and_face_are_the_label_s_and_the_mark_s`, `a_titles_line_is_qts`,
+      `an_entrys_line_is_qts`, `an_entry_whose_mark_ends_it_is_cut_at_its_whole_pixel_rect`; they prove the
+      wiring under egui's own face (the repository holds no Noto Sans), the core's tests the figures.
