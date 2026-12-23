@@ -264,12 +264,13 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// current then whole, as KDE's views do (kde-more.md K303, KP-1), so a
 /// change of the rows made before that moment is followed to the current
 /// row's new place, also one wholly out of view; a press while the wait
-/// runs starts it anew, and a key the list takes or any change of its
-/// scroll ends it with nothing shown (kde-more.md KP-16; keys other than
-/// Down, a drag of the bar and presses with Control or Shift not measured,
-/// taken so), the window losing the focus meanwhile does not end it (not
-/// measured), and where the theme states no interval a press scrolls
-/// nothing and a wait ends (what is not measured: the README's *Limits*).
+/// runs starts it anew, and any key the focused list receives, also one
+/// that changes nothing, or any change of its scroll ends it with nothing
+/// shown (kde-more.md KP-16, KP-17); the focus leaving the list (Tab, which
+/// the list leaves to what is round it, the application's, the window's)
+/// and a press on the bar's handle that moves nothing do not, and where
+/// the theme states no interval a press scrolls nothing and a wait ends
+/// (what is not measured: the README's *Limits*).
 /// With Control, on the
 /// chosen row, it sends
 /// [`List::on_deselect`]'s message, the row staying current (K271). While

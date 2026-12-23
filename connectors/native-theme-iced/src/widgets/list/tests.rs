@@ -2787,12 +2787,16 @@ fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
     Ok(())
 }
 
-/// KP-16: a key the list takes or a change of its scroll during the wait a
-/// press started ends the wait, and nothing is shown at its end; a change
-/// of the rows does not, and the row current at the end is shown whole,
-/// though wholly out of view. Row 2 pressed, in view; then Down (row 3,
-/// in view), or a wheel scroll of 10 px, before eight rows are put above
-/// the others, which move the current row out of view below.
+/// KP-16, KP-17: any key the focused list receives, one that changes
+/// nothing too (F5, a lone Shift), or a change of its scroll during the
+/// wait a press started ends the wait, and nothing is shown at its end; a
+/// change of the rows does not, and the row current at the end is shown
+/// whole, though wholly out of view; nor does the focus leaving (Tab, which
+/// the list leaves to what is round it, then the focus taken away), nor a
+/// press and release on the scroll bar's handle that moves nothing. A
+/// right press on a row starts the wait as a left one. Row 2 pressed, in
+/// view; then the case, before eight rows are put above the others, which
+/// move the current row out of view below.
 #[test]
 fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResult {
     let r = kde_dark(Direction::Ltr);
@@ -2808,17 +2812,37 @@ fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResul
         Ok(list.height(high).into())
     };
     let start = Instant::now();
-    for between in ["nothing", "Down", "wheel"] {
+    let away = mouse::Cursor::Unavailable;
+    let named = |named| key_event(keyboard::Key::Named(named), None, false);
+    let ending = ["Down", "wheel", "F5", "Shift", "drag"];
+    for between in [
+        "nothing", "right", "Tab", "handle", "Down", "wheel", "F5", "Shift", "drag",
+    ] {
         let mut window = Window::new(list(&keys, None)?, SIZE)?;
         let _ = window.redraw_at(start);
-        click_row(&mut window, 2)?;
+        if between == "right" {
+            let row = nodes(&window).1.get(2).ok_or("no row")?.bounds();
+            let point = Point::new(row.center_x(), row.y + 1.0);
+            let right = |event| Event::Mouse(event);
+            let _ = send(
+                &mut window,
+                right(mouse::Event::ButtonPressed(mouse::Button::Right)),
+                at(point),
+            );
+            let _ = send(
+                &mut window,
+                right(mouse::Event::ButtonReleased(mouse::Button::Right)),
+                at(point),
+            );
+        } else {
+            click_row(&mut window, 2)?;
+        }
         window.rebuild(list(&keys, Some(2))?);
         let _ = window.redraw_at(start);
         let current = match between {
             "Down" => {
-                let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
                 assert!(
-                    send(&mut window, down, mouse::Cursor::Unavailable),
+                    send(&mut window, named(key::Named::ArrowDown), away),
                     "Down taken"
                 );
                 window.rebuild(list(&keys, Some(3))?);
@@ -2830,6 +2854,44 @@ fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResul
                     delta: mouse::ScrollDelta::Pixels { x: 0.0, y: -10.0 },
                 });
                 let _ = send(&mut window, wheel, at(bounds.center()));
+                2
+            }
+            "F5" => {
+                let _ = send(&mut window, named(key::Named::F5), away);
+                2
+            }
+            "Shift" => {
+                let _ = send(&mut window, named(key::Named::Shift), away);
+                2
+            }
+            "Tab" => {
+                assert!(!send(&mut window, named(key::Named::Tab), away), "Tab left");
+                window.operate_chained(iced_core::widget::operation::focusable::unfocus());
+                assert_eq!(window.focused(), None, "the focus away");
+                2
+            }
+            "handle" | "drag" => {
+                let (bounds, _) = nodes(&window);
+                // The handle's middle column (scroll's tests: a groove of
+                // 21 with the handle 7 to 15 in it), near its top.
+                let point = Point::new(bounds.x + bounds.width - 10.0, bounds.y + 20.0);
+                let moved = |position| Event::Mouse(mouse::Event::CursorMoved { position });
+                let _ = send(&mut window, moved(point), at(point));
+                assert!(
+                    send(&mut window, press(), at(point)),
+                    "the bar takes the press"
+                );
+                let end = if between == "drag" {
+                    let down = Point::new(point.x, point.y + 30.0);
+                    let _ = send(&mut window, moved(down), at(down));
+                    assert!(scrolled_y(&window)? > 0.0, "the drag scrolls");
+                    let _ = send(&mut window, moved(point), at(point));
+                    point
+                } else {
+                    point
+                };
+                let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+                let _ = send(&mut window, release, at(end));
                 2
             }
             _ => 2,
@@ -2845,7 +2907,7 @@ fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResul
         let _ = window.redraw_at(start + tick + tick);
         assert_eq!(scrolled_y(&window)?, before, "{between}: at the insert");
         let _ = window.redraw_at(start + interval);
-        let want = if between == "nothing" {
+        let want = if !ending.contains(&between) {
             let needed = needed_for(&window, current + 8)?;
             assert!(needed > before, "the current row out of view below");
             needed

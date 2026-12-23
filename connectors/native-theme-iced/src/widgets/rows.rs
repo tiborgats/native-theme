@@ -317,8 +317,8 @@ impl Current {
     }
 
     /// Ends the wait [`Self::press`] started, where one runs, with no row
-    /// shown: at a key the view takes and at any change of its scroll
-    /// (KP-16), and where the theme states no interval.
+    /// shown: at a key ([`ends_a_wait`]) and at any change of its scroll
+    /// (KP-16, KP-17), and where the theme states no interval.
     pub(crate) fn unwait(&mut self) {
         self.wait = None;
     }
@@ -493,9 +493,17 @@ pub(crate) fn is_press(event: &Event) -> bool {
     )
 }
 
-/// Whether `event` presses a key.
-pub(crate) fn is_key_press(event: &Event) -> bool {
-    matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. }))
+/// Whether `event` ends the wait a press started ([`Current::press`]): any
+/// key pressed while the view holds the focus (`focused`), also one that
+/// changes nothing, as KDE's list and table (kde-more.md KP-17); but a Tab
+/// the view does not take (`taken`) moves the focus away, which ends none.
+pub(crate) fn ends_a_wait(event: &Event, focused: bool, taken: bool) -> bool {
+    match event {
+        Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) => {
+            focused && (taken || *key != keyboard::Key::Named(keyboard::key::Named::Tab))
+        }
+        _ => false,
+    }
 }
 
 /// Whether `event` is one through which the user may scroll a view: the
@@ -1607,8 +1615,8 @@ where
             shell.request_redraw();
         }
         state.over = over;
-        // A key the view takes ends a wait (KP-16).
-        if is_key_press(event) && !was_captured && shell.is_event_captured() {
+        let taken = !was_captured && shell.is_event_captured();
+        if ends_a_wait(event, state.focus.field && state.focus.window, taken) {
             state.current.unwait();
         }
         if let Event::Window(window::Event::RedrawRequested(now)) = event {

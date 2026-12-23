@@ -964,8 +964,8 @@ fn a_deselected_row_is_selected_again_by_a_key_or_a_new_choice() -> TestResult {
 
 /// KP-14: on the current row Ctrl+Space left unselected, Enter, the
 /// keypad's Enter and Return leave it unselected and send nothing, the
-/// page unchanged; they go on to what is round the side bar, which sends
-/// no activation of its own; Space selects it again and sends its choice,
+/// page unchanged; they go on to what is round the side bar (KP-17: to the
+/// dialog's default button), which sends no activation of its own; Space selects it again and sends its choice,
 /// the same page, and a second Space does nothing.
 #[test]
 fn on_an_unselected_row_enter_changes_nothing_and_space_selects() -> TestResult {

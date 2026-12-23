@@ -26,8 +26,8 @@ use super::mark::{MarkPaint, Turn, Unwritten, Written};
 use super::row::{Fitted, RowLook, fill_inside, inside, paint_row};
 use super::rows::{
     Current, FOCUS_STATES, FrameLook, Keys, Move, RowPaint, RowSet, STATES, Waited, distinct,
-    double_click, focus_frame, focus_homes, focus_index, index_of, is_control_space, is_disabled,
-    is_key_press, is_press, is_release, is_space, keeps_press, keeps_release, key_move, key_of,
+    double_click, ends_a_wait, focus_frame, focus_homes, focus_index, index_of, is_control_space,
+    is_disabled, is_press, is_release, is_space, keeps_press, keeps_release, key_move, key_of,
     moved_to, paint_ring, scrolls, span_of, toggled, view_key,
 };
 use super::scroll::{
@@ -728,12 +728,12 @@ where
 /// after it, the table scrolls the least that shows the current cell's row
 /// whole, as KDE's views do (kde-more.md K303, KP-1), so a change of the
 /// rows made before that moment is followed to its new place, also one
-/// wholly out of view; a press while the wait runs starts it anew, and a
-/// key the table takes or any change of its scroll ends it with nothing
-/// shown (kde-more.md KP-16; keys other than Down, a drag of a bar and
-/// presses with Control or Shift not measured, taken so), the window
-/// losing the focus meanwhile does not end it (not measured), and where
-/// the theme states no
+/// wholly out of view; a press while the wait runs starts it anew, and any
+/// key the focused table receives, Tab, which it keeps, and one that
+/// changes nothing too, or any change of its scroll ends it with nothing
+/// shown (kde-more.md KP-16, KP-17); the focus leaving the table (the
+/// application's, the window's) and a press on a bar's handle that moves
+/// nothing do not, and where the theme states no
 /// interval a press scrolls nothing and a wait ends (what is not measured:
 /// the README's *Limits*).
 /// With Control, on a cell of the chosen row, the current
@@ -2064,8 +2064,8 @@ where
             shell.request_redraw();
         }
         state.over = over;
-        // A key the view takes ends a wait (KP-16).
-        if is_key_press(event) && !was_captured && shell.is_event_captured() {
+        let taken = !was_captured && shell.is_event_captured();
+        if ends_a_wait(event, state.focus.field && state.focus.window, taken) {
             state.current.unwait();
         }
         // Where a row's place before a change of the rows is not known, its

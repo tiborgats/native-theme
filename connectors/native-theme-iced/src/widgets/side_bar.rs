@@ -243,8 +243,9 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// move, Up, Home or Page Up on the first row, Down or End on the last,
 /// leaves it unselected and the page unchanged, K301). Enter and Return
 /// change neither the selection nor the page and go on to what is round
-/// the side bar (KDE's page list sends its activation then, KP-14; the
-/// side bar has no message of it). A disabled chosen row is drawn
+/// the side bar, as KDE's page list lets them go on to the dialog's
+/// default button after its activation (KP-14, KP-17; the side bar has no
+/// message of the activation). A disabled chosen row is drawn
 /// unselected too,
 /// framed in #222528 in dark, the list's (K275 (5), K311: KDE's page list
 /// frames its disabled current item so), whether disabled later or from

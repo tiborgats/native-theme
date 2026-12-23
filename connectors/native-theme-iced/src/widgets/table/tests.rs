@@ -3067,12 +3067,14 @@ fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
     Ok(())
 }
 
-/// KP-16: a key the table takes or a change of its scroll during the wait
-/// a press started ends the wait, and nothing is shown at its end; a
-/// change of the rows does not, and the row current at the end is shown
-/// whole, though wholly out of view. Row 1 pressed, in a view of 5.5 rows;
-/// then Down (row 2), or a wheel scroll of 10 px, before eight rows are
-/// put above the others, which move the current row out of view below.
+/// KP-16, KP-17: any key the focused table receives (Down, F5, which
+/// changes nothing, and Tab, which the table keeps) or a change of its
+/// scroll during the wait a press started ends the wait, and nothing is
+/// shown at its end; a change of the rows does not, and the row current at
+/// the end is shown whole, though wholly out of view. A right press starts
+/// the wait as a left one. Row 1 pressed, in a view of 5.5 rows; then the
+/// case, before eight rows are put above the others, which move the
+/// current row out of view below.
 #[test]
 fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResult {
     let r = kde();
@@ -3097,14 +3099,29 @@ fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResul
         ..keyed(keys, &[], selected)
     };
     let start = iced_core::time::Instant::now();
-    for between in ["nothing", "Down", "wheel"] {
+    let away = mouse::Cursor::Unavailable;
+    for between in ["nothing", "right", "Down", "wheel", "F5", "Tab"] {
         let (mut window, _) = table_of(&r, spec(&keys, None))?;
         let _ = window.redraw_at(start);
         let (_, _, rows) = nodes(&window);
         let cell = cell_at(&rows, 1)?;
         let point = Point::new(cell.center_x(), cell.center_y());
-        let _ = send(&mut window, press(), at(point));
-        let _ = send(&mut window, release(), at(point));
+        if between == "right" {
+            let right = mouse::Button::Right;
+            let _ = send(
+                &mut window,
+                Event::Mouse(mouse::Event::ButtonPressed(right)),
+                at(point),
+            );
+            let _ = send(
+                &mut window,
+                Event::Mouse(mouse::Event::ButtonReleased(right)),
+                at(point),
+            );
+        } else {
+            let _ = send(&mut window, press(), at(point));
+            let _ = send(&mut window, release(), at(point));
+        }
         let _ = rebuilt(&mut window, &r, spec(&keys, Some(1)))?;
         let _ = window.redraw_at(start);
         let current = match between {
@@ -3124,6 +3141,16 @@ fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResul
                 let _ = send(&mut window, wheel, at(point));
                 1
             }
+            "F5" => {
+                let f5 = key_event(keyboard::Key::Named(key::Named::F5), None, false);
+                let _ = send(&mut window, f5, away);
+                1
+            }
+            "Tab" => {
+                let tab = key_event(keyboard::Key::Named(key::Named::Tab), None, false);
+                assert!(send(&mut window, tab, away), "the table keeps Tab");
+                1
+            }
             _ => 1,
         };
         let _ = window.redraw_at(start + tick);
@@ -3138,7 +3165,7 @@ fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResul
         assert_eq!(scrolled_y(&window)?, before, "{between}: at the insert");
         let _ = window.redraw_at(start + interval);
         let after = scrolled_y(&window)?;
-        if between == "nothing" {
+        if matches!(between, "nothing" | "right") {
             assert!(
                 after > before,
                 "the row out of view shown at the end: {after}"
