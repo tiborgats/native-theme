@@ -2516,6 +2516,7 @@ verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] has no checked pressed outline; the checked box's active outline (mapping::build::variant_source, style::variants::marked_box), drawn over its fill"
 sinks   = [
   { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", variant = "selected", when = "a rule states the stroke for PRESSED, alone or with CHECKED (the two queries, mapping::build::variant_source, stated_for): the PRESSED|CHECKED query's; else egui's own (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_stroke.width", scope = "checkbox", variant = "selected", when = "a rule states the stroke for PRESSED, alone or with CHECKED: the PRESSED|CHECKED query's line is read whole, its width with its colour, in place of egui's own (mapping::build::marked_box, line_of; style::states::state_borders)" },
 ]
 
 ["checkbox.indicator(PRESSED|CHECKED).stroke.width"]
@@ -3164,6 +3165,8 @@ verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] (the radio's too) has no checked pressed outline; the checked circle's active outline (mapping::build::checked_radio, style::variants::marked_box), drawn over its fill"
 sinks   = [
   { path = "visuals.widgets.active.bg_stroke.color", scope = "radio", variant = "selected", when = "a rule states the stroke for PRESSED, alone or with CHECKED (the two queries, mapping::build::checked_radio, stated_for): the PRESSED|CHECKED query's; else egui's own (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_stroke.width", scope = "radio", variant = "selected", when = "a rule states the stroke for PRESSED, alone or with CHECKED: the PRESSED|CHECKED query's line is read whole, its width with its colour, in place of egui's own (mapping::build::marked_box, line_of; style::states::state_borders)" },
+  { path = "visuals.widgets.active.expansion", scope = "radio", variant = "selected", when = "a rule states the stroke for PRESSED, alone or with CHECKED: the PRESSED|CHECKED query's line is read whole, its width with its colour, the expansion moved in by what the width gained (mapping::build::checked_radio, style::derived::hold_circle)" },
 ]
 
 ["radio.indicator(PRESSED|CHECKED).stroke.width"]
