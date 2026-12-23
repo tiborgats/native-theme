@@ -6078,6 +6078,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       connector one row at the share s, as KDE does in 71 of 72 readings; no model explains the one. Crate:
       gpui; size M; checked: probe G1 (`kde-measure/batch/g-rows.md`), `underline.rs` `Underline::rect`; Run:
       G1's focused bars at 0.2 at each font, the focus line's row; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: A KDE application's mnemonic letters do nothing in the connector's
+      menus, and its `&` shows as written) gpui's `widgets::MenuBar` and `widgets::Menu`: Alt+letter on a
+      closed bar opens that title's menu (K171), a marked letter in an open menu triggers its entry or opens its
+      submenu with the first entry active (K580); the connector marks no letter, shows `&` as written and no
+      letter key reacts. The way: the design ruling on mnemonics (2026-12-23), slice 1: the opt-in
+      `MenuBar::mnemonics` and the same on `MenuBuilder`, marks by core's `fonts::qt_mnemonic`, the underline by
+      the theme's mode and Alt's held state, the keys by core's shared key logic. Crate: gpui; size M; checked:
+      K171, K580, reviews/design-mnemonics.md §4; the review of gpui round 20, S6; release in the sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-23: The title's ink lies on whole device rows, where KDE places it
       continuously) gpui's `widgets::Dialog` below 1: KDE places K269's title ink at s × its logical place,
       unsnapped (K443: first ink row ceil(s Y + a), last floor(s Y + b), one interval of a and b per scale);
@@ -6116,13 +6124,23 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       K559 on KWin Wayland); W + r(s × (g − w)) misses wherever the two differ. Official GPUI draws the
       connector's popups inside the window, GPUI Fast on X11 on a window of their own at the window's device
       origin plus r(s × the place in the window): both that form; GPUI Fast on Wayland hands the compositor a
-      whole logical offset, KDE's form. The connector places its menu bar's menus and submenus itself and can
-      read the window's origin (official GPUI: the X11 `ConfigureNotify` origin over s; GPUI Fast: root-
-      translated), but whether official GPUI's origin is the root's or KWin's frame's was not read or measured,
-      so the correction is not built. Crate: gpui; size -; checked: gpui 0.3.0 `deferred`, gpui_platform_linux
-      0.3.0 `x11/client.rs`, gpui-fast-linux 0.1.23 `fast/popup_host/x11.rs`, `fast/popup_host/wayland.rs`;
-      release in the sorting: -. `[toolkit]`: class U with no release: the popup's screen place is the
-      engine's for the popups the connector does not place.
+      whole logical offset, KDE's form. This entry is the popups the engine places (a combo's list, the date
+      picker, a tooltip); the menus the connector places itself are the `[measure 0.8.3]` entry below. Crate:
+      gpui; size -; checked: gpui 0.3.0 `deferred`, gpui-fast-linux 0.1.23 `fast/popup_host/x11.rs`,
+      `fast/popup_host/wayland.rs`; release in the sorting: -. `[toolkit]`: class U with no release: the
+      popup's screen place is the engine's for the popups the connector does not place.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: The connector's menu bar menus and submenus lie at the window's
+      device origin plus their place rounded; the window's origin on X11 under KWin is not measured) gpui, the
+      device place of the menus the connector places: KDE's popup lies at r(s × g) (K558); the connector lays
+      its menus' place in the window itself, so the correction r(s × g) − W − r(s × o) is its own once it
+      knows the window's device origin W. Official GPUI's `Window::bounds()` on X11 keeps the last
+      `ConfigureNotify`'s x and y, the send-event flag not looked at (`gpui_platform_linux` 0.3.0
+      `x11/client.rs`, `x11/window.rs` `set_bounds`): the frame-relative place after a real event, the root's
+      after a synthetic one. Crate: gpui; size S; checked: those files, gpui-fast-linux 0.1.23
+      `fast/popup_host/x11.rs`, the review of gpui round 21, S4; Run: on X11 under KWin at 0.75 and 1.25,
+      official GPUI's `Window::bounds()` origin × s against the client window's root origin (`xwininfo -id`),
+      after the map, a move by the title bar and a move by the application; then the correction where the
+      origin proves the root's; release in the sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-23: Shift with Enter ends the paragraph, where KDE's breaks the line inside it)
       gpui, Shift with Enter in a text area: in a `QPlainTextEdit` and a `QTextEdit` Shift with Return breaks the
       line inside the paragraph, the block count staying 1, where Enter starts a new one (probe Q16, K584);
