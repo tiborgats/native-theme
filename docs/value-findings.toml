@@ -13430,7 +13430,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "message.container(DISABLED; kind=Error).fill"
 value = "#2b2327"
-source = "kde-more.md K223: the Disabled ForegroundNegative at 0.2 over the Disabled Window; the row: the model has the badge's 16-bit blend for both; the message's own pixels, a translucent layer, #e4d9dc / #2b2327; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; core round 28: the line's colour at the item's opacity 0.2 over the Disabled Window as Qt's raster lays a colour at a painter opacity (native-theme/src/platform/kcu_overlay.rs `raster_over`; probe H4 (b), KH-4.2): the line's red 23788 at the opacity the source 18, 18 + bytemul(31, 204) = 43, the measured #2b2327, where the colour's alpha 0.2 gave the source 19 and #2c2327"
+source = "kde-more.md K223: the Disabled ForegroundNegative at 0.2 over the Disabled Window; the row: the model has the badge's 16-bit blend for both; the message's own pixels, a translucent layer, #e4d9dc / #2b2327; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; core round 28: the line's colour at the item's opacity 0.2 over the Disabled Window as Qt's raster lays a colour at a painter opacity (native-theme/src/platform/kcu_overlay.rs `raster_over`; probe H4 (b), K462): the line's red 23788 at the opacity the source 18, 18 + bytemul(31, 204) = 43, the measured #2b2327, where the colour's alpha 0.2 gave the source 19 and #2c2327"
 
 [[entry]]
 row = "KDE K223"
@@ -21212,3 +21212,17 @@ at = "timings.double_click_ms"
 context = { reader_fixture = "high-dpi" }
 value = 250
 source = "kde-more.md K361 (measured, batch_p15_dclick.py, out_p15_dclick_light_x1_{nokey,dc250,dc900}.txt): kdeglobals' [KDE] DoubleClickInterval reaches Qt, absent 400, =250 250, =900 900 in QStyleHints.mouseDoubleClickInterval(); the fixture states DoubleClickInterval=250 (the KDE reader, reader/kde.rs double_click_interval); with the key absent the entries KDE K83"
+# kde-more.md section 27, the follow-up probes of 2026-12-23 (K419 to K535): the rows whose verdict says WRONG or
+# UNSTATED
+
+[[not_taken]]
+row = "KDE K481"
+reason = "no value of its own: probe Q3's measurement under KWin Wayland of the submenu's horizontal place, which K84 states; the value is K84's entries (menu.submenu_offset)"
+
+[[not_taken]]
+row = "KDE K482"
+reason = "no value of its own: probe Q3's measurement under KWin Wayland of the submenu's vertical place, which K85 states; the value is K85's entries (menu.submenu_offset[1])"
+
+[[not_taken]]
+row = "KDE K483"
+reason = "no value of its own: probe Q3's measurement on X11 of the submenu's place, which K84 and K85 state; the value is their entries (menu.submenu_offset)"
