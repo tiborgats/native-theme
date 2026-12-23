@@ -441,14 +441,31 @@ fn the_separator_and_the_section_have_their_room(cx: &mut TestAppContext) {
     );
 }
 
-/// K84, K85: a submenu overlaps its menu by 4 and stands 4 above its row;
+/// K84, K85 and probe Q3: a submenu stands at the session's place, under
+/// KWin Wayland, kde-breeze's own, overlapping its menu by 4, its top level
+/// with its row's (K481, K482), on X11 by 5 and 4 above its row (K483);
 /// where it does not fit on the right it opens on the left, overlapping
 /// the same.
 #[gpui::test]
 fn a_submenu_overlaps_by_4_and_flips(cx: &mut TestAppContext) {
     let r = kde();
+    assert_eq!(
+        r.menu.submenu_offset,
+        Some([-4., 0.]),
+        "kde-breeze states KWin Wayland's place"
+    );
+    for offset in [[-4., 0.], [-5., -4.]] {
+        let mut r = r.clone();
+        r.menu.submenu_offset = Some(offset);
+        a_submenu_stands_at(&mut cx.clone(), &r);
+    }
+}
+
+/// A submenu of `r` at `r.menu.submenu_offset` beside its menu and from
+/// its row's top, and flipped where it does not fit on the right.
+fn a_submenu_stands_at(cx: &mut TestAppContext, r: &native_theme::ResolvedTheme) {
     let Some([across, down]) = r.menu.submenu_offset else {
-        panic!("kde-breeze states the submenu's offset");
+        panic!("the theme states the submenu's offset");
     };
     let left = Rc::new(Cell::new(40.));
     let (cx, stage) = stage(cx, &r, left.clone());
