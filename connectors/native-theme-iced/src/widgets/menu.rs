@@ -2858,8 +2858,9 @@ where
     /// bar not taking the keyboard focus (K653); titles sharing it in turn,
     /// the lit ones among them (K605, K654); Alt alone, a disabled title's
     /// letter and a letter no title marks open nothing, and the key goes on.
-    /// A title a mnemonic opens leaves the bar's keyboard focus as it was:
-    /// which it holds then was not measured.
+    /// A title a mnemonic opens from a lit one gives the bar the keyboard
+    /// focus (K610 (6)); from a bar with none lit it leaves the focus as it
+    /// was: which it holds then was not measured.
     #[allow(clippy::too_many_arguments)]
     fn mnemonic(
         &mut self,
@@ -2906,7 +2907,7 @@ where
                 }
                 let lights = matches!(action, Some(MnemonicAction::LightTitle(_)));
                 if let Some(wait) = state_mut::<Wait>(tree) {
-                    wait.focus = focus;
+                    wait.focus = focus || (lit.is_some() && !lights);
                     wait.letter = Some((letter, index));
                     if lights {
                         wait.menued = false;

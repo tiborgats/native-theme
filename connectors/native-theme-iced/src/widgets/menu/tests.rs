@@ -2363,6 +2363,17 @@ fn open_title(window: &Window<'_>) -> Result<Option<usize>, &'static str> {
     find(&window.tree).ok_or("no bar")
 }
 
+/// Whether the bar holds the keyboard focus ([`Wait`]).
+fn bar_focus(window: &Window<'_>) -> Result<bool, &'static str> {
+    fn find(tree: &Tree) -> Option<bool> {
+        if tree.tag == tree::Tag::of::<Wait>() {
+            return tree.state.downcast_ref::<Wait>().focus.into();
+        }
+        tree.children.iter().find_map(find)
+    }
+    find(&window.tree).ok_or("no bar")
+}
+
 /// The bar of File (one row) and View (no entries), and their titles.
 fn file_and_view(r: &ResolvedTheme) -> Result<(Window<'static>, Rectangle, Rectangle), String> {
     let rows = vec![Entry::new(r, "Open").on_press_maybe(Some(()))];
@@ -3166,6 +3177,16 @@ fn alt_and_an_empty_title_s_letter_lights_it_the_focus_kept() -> TestResult {
         lit,
         "as a click lights it"
     );
+    // K610 (6), review 38 must-fix 4: from View lit by a click, Alt+H opens
+    // Help, About current, and the bar then holds the keyboard focus.
+    assert!(
+        !bar_focus(&clicked)?,
+        "a click lights View, the focus not moved"
+    );
+    let _ = typed_at(&mut clicked, alt("h"), off);
+    assert_eq!(open_title(&clicked)?, Some(3), "clicked: Alt+H opens Help");
+    assert_eq!(current(&clicked)?, (Vec::new(), Some(0)), "clicked: About");
+    assert!(bar_focus(&clicked)?, "clicked: the bar holds the focus");
 
     let r = kde();
     let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
