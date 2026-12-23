@@ -1744,6 +1744,57 @@ fn the_selected_tab_is_open_at_its_bottom() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K152 (measured 2026-12-15, `kde-measure/lists-tables/`): a hovered header section,
+/// and one whose column (in the vertical header: whose row) holds a selected cell, is filled
+/// #d6ecf8 / #2d4655, its separator and bottom line #b2c5ce / #566a76; at rest #fcfcfc, the lines
+/// #d1d2d2 / #535558. Each line is the one stated line, WindowText at frameContrast 0.2, laid by
+/// Qt's raster over the section's own fill in that state: no state states a line of its own.
+#[test]
+fn a_hovered_or_selected_header_section_s_lines_lie_over_its_fill() -> TestResult {
+    let looks = [
+        (
+            WidgetState::NONE,
+            [0xfcfcfc, 0x292c30],
+            [0xd1d2d2, 0x535558],
+        ),
+        (
+            WidgetState::HOVER,
+            [0xd6ecf8, 0x2d4655],
+            [0xb2c5ce, 0x566a76],
+        ),
+        (
+            WidgetState::SELECTED,
+            [0xd6ecf8, 0x2d4655],
+            [0xb2c5ce, 0x566a76],
+        ),
+    ];
+    for (at, theme) in both_schemes().iter().enumerate() {
+        for (state, fills, lines) in looks {
+            let header = theme.list.header(state);
+            let ground = solid(&header.fill).map(rgb8).ok_or("no header fill")?;
+            assert_eq!(Some(ground), fills.get(at).copied(), "{state:?}: the fill");
+            let Stroke::Complex(sides) = &header.stroke else {
+                return Err(format!("{state:?}: no line per side").into());
+            };
+            let bottom = solid(&sides.bottom.paint).ok_or("no bottom line")?;
+            let separator =
+                solid(&theme.list.header_separator(state).fill).ok_or("no separator colour")?;
+            let want = lines.get(at).copied();
+            assert_eq!(
+                lay8(ground, bottom, 255),
+                want,
+                "{state:?}: the bottom line"
+            );
+            assert_eq!(
+                lay8(ground, separator, 255),
+                want,
+                "{state:?}: the separator"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// kde-more.md K248 (measured at scales 1, 1.25 and 2): the title of a section that holds a
 /// selected cell is bold in the same size and colour, in a disabled view in its colour, and
 /// centred by the UI font's bold face; normal in every other state.

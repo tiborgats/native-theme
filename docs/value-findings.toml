@@ -8625,6 +8625,78 @@ row = "KDE K152"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
+at = "list.header(HOVER).stroke"
+value = { top = { width = 0.0, paint = "none" }, right = { width = 0.0, paint = "none" }, bottom = { width = 1.0, paint = "#23282833" }, left = { width = 0.0, paint = "none" } }
+source = "kde-more.md K152 (measured 2026-12-15, kde-measure/lists-tables/ views_light_x1.txt): a hovered section, and one whose column (vertical header: row) holds a selected cell, filled #d6ecf8, its separator and bottom line #b2c5ce, the rest line WindowText #232629 at frameContrast 0.2 (Qt's premultiplied (7, 8, 8) at 51) over that fill in Qt's 8-bit raster; no line of its own in either state"
+
+[[entry]]
+row = "KDE K152"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.header_separator(HOVER).fill"
+value = "#23282833"
+source = "kde-more.md K152 (measured 2026-12-15, kde-measure/lists-tables/ views_light_x1.txt): a hovered section, and one whose column (vertical header: row) holds a selected cell, filled #d6ecf8, its separator and bottom line #b2c5ce, the rest line WindowText #232629 at frameContrast 0.2 (Qt's premultiplied (7, 8, 8) at 51) over that fill in Qt's 8-bit raster; no line of its own in either state"
+
+[[entry]]
+row = "KDE K152"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.header(HOVER).stroke"
+value = { top = { width = 0.0, paint = "none" }, right = { width = 0.0, paint = "none" }, bottom = { width = 1.0, paint = "#fafafa33" }, left = { width = 0.0, paint = "none" } }
+source = "kde-more.md K152 (measured 2026-12-15, kde-measure/lists-tables/ views_dark_x1.txt): a hovered section, and one whose column (vertical header: row) holds a selected cell, filled #2d4655, its separator and bottom line #566a76, the rest line WindowText #fcfcfc at frameContrast 0.2 (Qt's premultiplied (50, 50, 50) at 51) over that fill in Qt's 8-bit raster; no line of its own in either state"
+
+[[entry]]
+row = "KDE K152"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.header_separator(HOVER).fill"
+value = "#fafafa33"
+source = "kde-more.md K152 (measured 2026-12-15, kde-measure/lists-tables/ views_dark_x1.txt): a hovered section, and one whose column (vertical header: row) holds a selected cell, filled #2d4655, its separator and bottom line #566a76, the rest line WindowText #fcfcfc at frameContrast 0.2 (Qt's premultiplied (50, 50, 50) at 51) over that fill in Qt's 8-bit raster; no line of its own in either state"
+
+[[entry]]
+row = "KDE K152"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.header(SELECTED).stroke"
+value = { top = { width = 0.0, paint = "none" }, right = { width = 0.0, paint = "none" }, bottom = { width = 1.0, paint = "#23282833" }, left = { width = 0.0, paint = "none" } }
+source = "kde-more.md K152 (measured 2026-12-15, kde-measure/lists-tables/ views_light_x1.txt): a hovered section, and one whose column (vertical header: row) holds a selected cell, filled #d6ecf8, its separator and bottom line #b2c5ce, the rest line WindowText #232629 at frameContrast 0.2 (Qt's premultiplied (7, 8, 8) at 51) over that fill in Qt's 8-bit raster; no line of its own in either state"
+
+[[entry]]
+row = "KDE K152"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.header_separator(SELECTED).fill"
+value = "#23282833"
+source = "kde-more.md K152 (measured 2026-12-15, kde-measure/lists-tables/ views_light_x1.txt): a hovered section, and one whose column (vertical header: row) holds a selected cell, filled #d6ecf8, its separator and bottom line #b2c5ce, the rest line WindowText #232629 at frameContrast 0.2 (Qt's premultiplied (7, 8, 8) at 51) over that fill in Qt's 8-bit raster; no line of its own in either state"
+
+[[entry]]
+row = "KDE K152"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.header(SELECTED).stroke"
+value = { top = { width = 0.0, paint = "none" }, right = { width = 0.0, paint = "none" }, bottom = { width = 1.0, paint = "#fafafa33" }, left = { width = 0.0, paint = "none" } }
+source = "kde-more.md K152 (measured 2026-12-15, kde-measure/lists-tables/ views_dark_x1.txt): a hovered section, and one whose column (vertical header: row) holds a selected cell, filled #2d4655, its separator and bottom line #566a76, the rest line WindowText #fcfcfc at frameContrast 0.2 (Qt's premultiplied (50, 50, 50) at 51) over that fill in Qt's 8-bit raster; no line of its own in either state"
+
+[[entry]]
+row = "KDE K152"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.header_separator(SELECTED).fill"
+value = "#fafafa33"
+source = "kde-more.md K152 (measured 2026-12-15, kde-measure/lists-tables/ views_dark_x1.txt): a hovered section, and one whose column (vertical header: row) holds a selected cell, filled #2d4655, its separator and bottom line #566a76, the rest line WindowText #fcfcfc at frameContrast 0.2 (Qt's premultiplied (50, 50, 50) at 51) over that fill in Qt's 8-bit raster; no line of its own in either state"
+
+[[entry]]
+row = "KDE K152"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
 at = "list.highlight(HOVER; variant=Table).corners"
 value = "none"
 source = "kde-more.md K152: table cells are not rounded (breezestyle.cpp drawPanelItemViewItemPrimitive, \"We want table cells to not be rounded\"; renderViewItemPosition Invalid)"
