@@ -441,7 +441,7 @@ let controls: Column<'_, Message> = column![
   leaves its focus: not measured); `iced_aw`'s `ContextMenu` keeps the
   right press from the view it wraps, which then chooses no row. With no
   row current a list's Left and Right choose the first row as Up and Down
-  do (K293; Left and Right without Control not measured). With
+  do (K293, KP-2). With
   `ListRow::key` (a table's `Table::row_keys`) the current row moves with
   its row where rows are added or removed before it, stays where they are
   added or removed after it, and where its own row is removed the first

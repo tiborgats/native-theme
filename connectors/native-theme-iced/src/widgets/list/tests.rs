@@ -1008,8 +1008,8 @@ fn from_no_current_row_a_key_chooses_the_first() -> TestResult {
 }
 
 /// KA1-15 (M20): given the focus by a press under its rows, a list with no
-/// current row takes Left and Right, with Control and without (without
-/// not measured), as the other keys: each makes the first row current and
+/// current row takes Left and Right, with Control and without (KP-2), as
+/// the other keys: each makes the first row current and
 /// chooses it; with a row current they are left to what is round the list.
 #[test]
 fn from_no_current_row_left_and_right_choose_the_first() -> TestResult {
@@ -2252,6 +2252,46 @@ fn from_no_current_row_a_key_skips_a_disabled_first_row() -> TestResult {
             "{named:?}"
         );
         assert_eq!(*chosen.borrow(), vec![1], "{named:?}");
+    }
+    Ok(())
+}
+
+/// KP-2 (the ruling on the probes P1 to P8, section 2.2): with no row
+/// current, Left, Right, Ctrl+Page Up, Ctrl+Page Down, Page Up, Page Down,
+/// Down and Ctrl+Down each make the first enabled row current and choose
+/// it: row 0, and row 1 where row 0 is disabled.
+#[test]
+fn from_no_current_row_the_eight_keys_choose_the_first_enabled() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let away = mouse::Cursor::Unavailable;
+    let plain = |named| key_event(keyboard::Key::Named(named), None, false);
+    let keys = [
+        ("Left", plain(key::Named::ArrowLeft)),
+        ("Right", plain(key::Named::ArrowRight)),
+        ("Ctrl+Page Up", control_key(key::Named::PageUp)),
+        ("Ctrl+Page Down", control_key(key::Named::PageDown)),
+        ("Page Up", plain(key::Named::PageUp)),
+        ("Page Down", plain(key::Named::PageDown)),
+        ("Down", plain(key::Named::ArrowDown)),
+        ("Ctrl+Down", control_key(key::Named::ArrowDown)),
+    ];
+    for (off, first) in [(&[][..], 0_usize), (&[0][..], 1)] {
+        for (what, key) in &keys {
+            let chosen: Chosen = Rc::default();
+            let list = keyed(&r, (&[0, 1, 2], off, true), None, &chosen)?;
+            let mut window = Window::new(list, SIZE)?;
+            let (bounds, rows) = nodes(&window);
+            let last = rows.last().ok_or("no row")?.bounds();
+            let point = Point::new(last.center_x(), last.y + last.height + 10.0);
+            if !bounds.contains(point) {
+                return Err("no room under the rows".into());
+            }
+            let _ = send(&mut window, press(), at(point));
+            let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+            let _ = send(&mut window, release, at(point));
+            assert!(send(&mut window, key.clone(), away), "{what}, off {off:?}");
+            assert_eq!(*chosen.borrow(), vec![first], "{what}, off {off:?}");
+        }
     }
     Ok(())
 }
