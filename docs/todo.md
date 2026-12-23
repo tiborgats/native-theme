@@ -5980,7 +5980,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a row of a list or a table scrolls nothing) the
       connectors' lists and tables, the scroll after a press: A press on a row scrolls nothing; one
       double-click interval (`timings.double_click_ms`) after it the view shows the current item whole, as
-      KDE's views do (KP-1, K303). Measured since by probes P1b and P17 (KP-16, KP-17): counted from the
+      KDE's views do (K348, K303). Measured since by probes P1b and P17 (K362, K363): counted from the
       press, anew at a second press, started by any press on a row (left with or without Control or Shift,
       right, middle; the current row's too) and by none on a disabled row or under the rows; any key the
       focused view receives, one that changes nothing too, or any change of its scroll ends the wait with
@@ -5988,8 +5988,8 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       nothing do not. Not measured: a side bar's rows (no wait), what ends the wait at other intervals than
       400 ms, a key's press against its release. Crate: iced (built: the list's and the table's wait, tests
       `a_press_shows_the_current_row_one_double_click_later`,
-      `a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not`); size S; checked: KP-1, KP-16,
-      KP-17, the ruling on the probes P1 to P8 (§2.1, §5). Run: KP-17's set-up on a page list's rows, at
+      `a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not`); size S; checked: K348, K362,
+      K363, the ruling on the probes P1 to P8 (§2.1, §5). Run: K363's set-up on a page list's rows, at
       another interval, and with a key held past the end; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A side bar's right or middle press acts as a list's) iced's
       `SideBar`: A side bar's right or middle press acts as a list's: it chooses the row and gives the focus,
@@ -5998,7 +5998,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `the_right_and_middle_buttons_press_as_a_lists`. Run: K278's page list, a right and a middle press on an
       item and under the items; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A list with a row current leaves Left and Right to what is round
-      it) iced's `List`: K293 and KP-2 measured Left and Right, with Control and without, on a list with no
+      it) iced's `List`: K293 and K349 measured Left and Right, with Control and without, on a list with no
       item current; with an item current no K row records what they do. Crate: iced; size S; checked: test
       `from_no_current_row_left_and_right_choose_the_first`. Run: K293's list with row 1 current, Left, Right,
       Ctrl+Left and Ctrl+Right; release in the sorting: 0.8.3.
