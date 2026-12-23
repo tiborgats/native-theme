@@ -3552,6 +3552,27 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `DatePicker`, whose year has no field to draw, and that stays as limits.md's `[toolkit]` row of
       2026-12-22 (`iced_aw`'s calendar has no year field) with its own open `[toolkit]` entry.
 
+- [x] [error 0.8.3] (KDE K323) The text-width rules (`fonts/text_width.rs`) outside their measured set (M45,
+      KA2-20): (1) built: the two Greek misses are Qt's items (Qt boxes a text item by item, each from its own
+      start), `fonts::qt_bounding_width_items` (0d6326c3a) takes them, 936 of 936 of
+      `tests/fixtures/qt-bounding-width-items.txt` (K323's single-face strings among them); the row's (1);
+      (2) a constructor of `TextWidthFace` for a face with
+      `fvar` at its default instance; (3) the CFF refusal's doc cites 6 of 15 by 1 px; (4) both rules' docs
+      gain the bidi-control bound; the row L-4 the triage words ("no rule is known") is not written: (1)'s
+      items give Qt's figures for a text with U+200F too (an item of its own, the text after it another), and
+      the connectors' part is their K323 entries (Qt's items). Decided: reviews/design-batch-triage.md §2.13, §3.1 items 3 and 4, §4, §5 (L-4).
+      Lane: core; the connectors' parts wait for (2). At the core's head 76ddd2443 `TextWidthFace` refuses
+      every face with `fvar`.
+  *Closed 2026-12-23, fixed (0d6326c3a, ab861d262, 30e132f00, b363dff55):* (1) `fonts::qt_bounding_width_items`
+      (0d6326c3a), 936 of 936 of `tests/fixtures/qt-bounding-width-items.txt`, and `fonts::qt_text_items` the items
+      where Qt's split was measured, `None` elsewhere (30e132f00, narrowed by the review of round 24 in b363dff55:
+      `a_text_s_items_are_qt_s_where_they_were_measured`, `each_text_k251_measured_is_one_item`); (2)
+      `TextWidthFace::at_default_instance`, 30 of 30 of `tests/fixtures/qt-width-adwaita.txt`, only the measured
+      face's axes (`wght`, `opsz`) taken (ab861d262, b363dff55:
+      `adwaita_sans_at_its_default_instance_is_as_wide_as_qt_measures_it`,
+      `a_variable_face_is_read_at_its_default_instance_alone`); (3) the CFF refusal's doc cites 6 of 15 by 1 px; (4)
+      both rules' docs bound by the bidi controls (ab861d262). The connectors' parts stay their own K323 entries.
+
 ## Post-1.0 / Deferred
 
 ### Change notification

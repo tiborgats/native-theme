@@ -2499,17 +2499,6 @@ work folder's reviews/design-batch-triage.md or reviews/design-probes-p1p8.md at
 the row holds the figures. The connectors' parts of the same rows stand under their crates (*Toolkit
 Connectors*).
 
-- [ ] [error 0.8.3] (KDE K323) The text-width rules (`fonts/text_width.rs`) outside their measured set (M45,
-      KA2-20): (1) built: the two Greek misses are Qt's items (Qt boxes a text item by item, each from its own
-      start), `fonts::qt_bounding_width_items` (0d6326c3a) takes them, 936 of 936 of
-      `tests/fixtures/qt-bounding-width-items.txt` (K323's single-face strings among them); the row's (1);
-      (2) a constructor of `TextWidthFace` for a face with
-      `fvar` at its default instance; (3) the CFF refusal's doc cites 6 of 15 by 1 px; (4) both rules' docs
-      gain the bidi-control bound; the row L-4 the triage words ("no rule is known") is not written: (1)'s
-      items give Qt's figures for a text with U+200F too (an item of its own, the text after it another), and
-      the connectors' part is their K323 entries (Qt's items). Decided: reviews/design-batch-triage.md §2.13, §3.1 items 3 and 4, §4, §5 (L-4).
-      Lane: core; the connectors' parts wait for (2). At the core's head 76ddd2443 `TextWidthFace` refuses
-      every face with `fvar`.
 
 ## Toolkit Connectors
 
