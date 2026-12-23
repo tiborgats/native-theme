@@ -888,6 +888,9 @@ pub struct TabBar {
     wrap: bool,
     scroll: Option<ScrollHandle>,
     disabled: bool,
+    /// Whether it reads its tabs' labels with mnemonics
+    /// ([`TabBar::mnemonics`]).
+    mnemonics: bool,
 }
 
 impl TabBar {
@@ -905,6 +908,56 @@ impl TabBar {
             wrap: false,
             scroll: None,
             disabled: false,
+            mnemonics: false,
+        }
+    }
+
+    /// Reads its tabs' labels as KDE's Qt reads them: `&x` marks x as the
+    /// tab's mnemonic and `&&` is a literal `&`
+    /// (`native_theme::fonts::qt_mnemonic`), each label shown with its marks
+    /// stripped. Where the theme states a mnemonic mode
+    /// (`typography.mnemonic_underline`), Alt and a tab's letter makes it
+    /// the current one through [`on_click`](Self::on_click), wherever the
+    /// focus is in its window, the focus staying where it was; the current
+    /// tab's letter does nothing (kde-more.md K624). Tabs and other controls
+    /// sharing a letter take their turns, the current tab's turn doing
+    /// nothing (K649; `native_theme::fonts::mnemonic_in_window`). A disabled
+    /// bar's tabs neither react nor count (K623). Without it the labels show
+    /// as written, `&` included.
+    #[must_use]
+    pub fn mnemonics(mut self) -> Self {
+        self.mnemonics = true;
+        self
+    }
+
+    /// Offers each tab whose label marks a letter (`marks`, by index) to
+    /// its window's mnemonics, its probe (`probes`) telling a dialog's tabs
+    /// from those under it.
+    fn offer_marks(
+        &self,
+        marks: &[Option<char>],
+        probes: &[gpui::FocusHandle],
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        use native_theme::fonts::{MnemonicControl, MnemonicControlKind, MnemonicEffect};
+
+        for (ix, (mark, probe)) in marks.iter().zip(probes).enumerate() {
+            if mark.is_none() {
+                continue;
+            }
+            let kind = MnemonicControlKind::Tab {
+                current: ix == self.selected,
+            };
+            let control = MnemonicControl::new(*mark, !self.disabled, true, kind);
+            let click = self.on_click.clone();
+            let act: super::mnemonic::Act = Rc::new(move |effect, window, cx| {
+                if let (MnemonicEffect::ShowTab, Some(click)) = (effect, &click) {
+                    click(&ix, window, cx);
+                }
+            });
+            let id = (self.id.clone(), format!("mnemonic-{ix}"));
+            super::mnemonic::offer(id, control, Some(probe), act, window, cx);
         }
     }
 
@@ -1056,7 +1109,19 @@ struct Shown {
 }
 
 impl RenderOnce for TabBar {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let marks: Vec<Option<char>> = if self.mnemonics {
+            self.tabs
+                .iter_mut()
+                .map(|tab| {
+                    let mark = super::mnemonic::mark_of(&tab.label);
+                    tab.label = super::mnemonic::shown(&tab.label, true);
+                    mark
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         let disabled = self.disabled;
         let state = if disabled {
             native_theme::WidgetState::DISABLED
@@ -1104,6 +1169,7 @@ impl RenderOnce for TabBar {
             (Some(ix), None) => Some(ix),
             _ => None,
         };
+        self.offer_marks(&marks, &probes, window, cx);
         // The row of a disabled bar holds a handle, not a Tab stop, by which
         // the focus is kept out of it from the frame after the first.
         let row_focus = window

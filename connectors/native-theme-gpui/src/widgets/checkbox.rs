@@ -496,6 +496,9 @@ pub(super) struct Parts {
     tab_stop: bool,
     tab_index: isize,
     style: StyleRefinement,
+    /// Whether it reads its label with mnemonics (`Checkbox::mnemonics`,
+    /// `Radio::mnemonics`).
+    mnemonics: bool,
 }
 
 impl Parts {
@@ -515,7 +518,63 @@ impl Parts {
             tab_stop: true,
             tab_index: 0,
             style: StyleRefinement::default(),
+            mnemonics: false,
         }
+    }
+
+    /// The character the label marks where it is read with mnemonics, the
+    /// label then stripped of its marks.
+    fn read_mark(&mut self) -> Option<char> {
+        if !self.mnemonics {
+            return None;
+        }
+        let label = self.label.take()?;
+        self.label = Some(super::mnemonic::shown(&label, true));
+        super::mnemonic::mark_of(&label)
+    }
+
+    /// Offers the control, a radio button where `round`, to its window's
+    /// mnemonics where its label marks `mark`: a check box toggled and
+    /// focused, a radio button checked and focused, or each focused alone
+    /// on its turn in a tie (K617, K618, K621, K647).
+    fn offer(
+        &self,
+        mark: Option<char>,
+        round: bool,
+        focus: &gpui::FocusHandle,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        use native_theme::fonts::{MnemonicControl, MnemonicControlKind, MnemonicEffect};
+
+        if mark.is_none() {
+            return;
+        }
+        let kind = if round {
+            MnemonicControlKind::Radio {
+                checked: self.checked,
+            }
+        } else {
+            MnemonicControlKind::CheckBox
+        };
+        let control = MnemonicControl::new(mark, !self.disabled, true, kind);
+        // Activating an indeterminate box requests `true`, as a click does.
+        let next = self.indeterminate || !self.checked;
+        let (change, own) = (self.on_change.clone(), focus.clone());
+        let act: super::mnemonic::Act = Rc::new(move |effect, window, cx| {
+            let value = match effect {
+                MnemonicEffect::ToggleAndFocus => Some(next),
+                MnemonicEffect::CheckAndFocus => Some(true),
+                MnemonicEffect::Focus => None,
+                _ => return,
+            };
+            own.focus(window, cx);
+            if let (Some(value), Some(change)) = (value, &change) {
+                change(&value, window, cx);
+            }
+        });
+        let id = (self.id.clone(), "mnemonic");
+        super::mnemonic::offer(id, control, Some(focus), act, window, cx);
     }
 
     /// The control drawn from the theme: the look `of` gives, faded as one
@@ -541,6 +600,7 @@ impl Parts {
     where
         E: Styled + ParentElement + InteractiveElement + IntoElement,
     {
+        let mark = self.read_mark();
         let (checked, disabled) = (self.checked || self.indeterminate, self.disabled);
         let Some(theme) = ThemeSource::of(cx) else {
             return Err(Box::new(self));
@@ -573,6 +633,7 @@ impl Parts {
             .use_keyed_state(self.id.clone(), cx, |_, cx| cx.focus_handle())
             .read(cx)
             .clone();
+        self.offer(mark, round, &focus_handle, window, cx);
         let focused = focus_handle.is_focused(window);
         let seen = super::focus_seen((self.id.clone(), "focus-visible"), focused, window, cx);
         // The indicator's own ring where stated, round it; else the global ring, round the row.
@@ -1717,6 +1778,23 @@ impl Checkbox {
         self
     }
 
+    /// Reads its label as KDE's Qt reads it: `&x` marks x as its mnemonic
+    /// and `&&` is a literal `&` (`native_theme::fonts::qt_mnemonic`), the
+    /// label shown with its marks stripped. Where the theme states a
+    /// mnemonic mode (`typography.mnemonic_underline`), Alt and its letter
+    /// toggles it and gives it the focus, wherever the focus is in its
+    /// window (kde-more.md K617); check boxes and push buttons sharing the
+    /// letter take the focus in turn (K621), and beside another kind of
+    /// control or a menu title no probe measured it, so the letter goes on
+    /// as typed (`native_theme::fonts::mnemonic_in_window`). A disabled one
+    /// neither reacts nor counts (K623). Without it the label shows as
+    /// written, `&` included.
+    #[must_use]
+    pub fn mnemonics(mut self) -> Self {
+        self.parts.mnemonics = true;
+        self
+    }
+
     /// Whether it is disabled: inert, in the disabled colours, and no tab
     /// stop; one focused when it becomes disabled keeps the focus, so that
     /// Tab can leave it.
@@ -1885,6 +1963,20 @@ impl Radio {
     #[must_use]
     pub fn checked(mut self, checked: bool) -> Self {
         self.parts.checked = checked;
+        self
+    }
+
+    /// Reads its label as KDE's Qt reads it, `&x` marking x and `&&` a
+    /// literal `&`, shown with its marks stripped. Where the theme states a
+    /// mnemonic mode, Alt and its letter checks it and gives it the focus,
+    /// or gives a checked one the focus alone (kde-more.md K618); on its turn
+    /// in a tie with one other control it takes the focus alone, unchecked
+    /// (K647), and a checked one tied, which no probe measured, lets the
+    /// letter go on as typed (`native_theme::fonts::mnemonic_in_window`).
+    /// Without it the label shows as written, `&` included.
+    #[must_use]
+    pub fn mnemonics(mut self) -> Self {
+        self.parts.mnemonics = true;
         self
     }
 

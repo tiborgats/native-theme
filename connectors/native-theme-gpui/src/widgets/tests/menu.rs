@@ -3641,6 +3641,92 @@ fn alt_and_a_titles_letter_opens_its_menu(base: &mut TestAppContext) {
     }
 }
 
+/// K605, core's `last` per letter: titles sharing a letter open in turn
+/// though another letter's title opened between them, and the turn goes on
+/// in a new window of the same process.
+#[gpui::test]
+fn the_titles_turn_is_kept_per_letter_and_in_a_new_window(cx: &mut TestAppContext) {
+    let titles = |bar: MenuBar| {
+        bar.menu("&File", |b| b.item(MenuItem::new("&New")))
+            .menu("F&ormat", |b| b.item(MenuItem::new("&Bold")))
+            .menu("&Fill", |b| b.item(MenuItem::new("&Red")))
+            .menu("&Edit", |b| b.item(MenuItem::new("&Undo")))
+            .mnemonics()
+    };
+    {
+        let (cx, bar, _) = bar_stage_of(cx, titles);
+        for (k, want) in [("alt-f", 0), ("alt-e", 3), ("alt-f", 2)] {
+            key(cx, k);
+            assert_eq!(opened(cx, &bar).map(|(ix, ..)| ix), Some(want), "{k}");
+            key(cx, "escape");
+        }
+    }
+    let (cx, bar, _) = bar_stage_of(cx, titles);
+    key(cx, "alt-f");
+    assert_eq!(
+        opened(cx, &bar).map(|(ix, ..)| ix),
+        Some(0),
+        "K605: the new window's Alt+F after Fill"
+    );
+    key(cx, "escape");
+    key(cx, "alt-f");
+    assert_eq!(
+        opened(cx, &bar).map(|(ix, ..)| ix),
+        Some(2),
+        "K605: the new window's second Alt+F"
+    );
+}
+
+/// K643: a context menu read with mnemonics takes the window's bar titles
+/// as a bar's menu does: Alt and a title's letter does nothing in it, opens
+/// no bar menu under it (a popup has the focus) and reaches nothing round
+/// it; the menu stays open and takes its own row's letter.
+#[gpui::test]
+fn a_context_menu_keeps_a_titles_letter(cx: &mut TestAppContext) {
+    let chosen = Chosen::default();
+    let log = chosen.clone();
+    let held: Rc<RefCell<Option<Entity<MenuBar>>>> = Rc::default();
+    let shown = held.clone();
+    let page: Build = Box::new(move |_, _| {
+        let (paste, bubbled) = (log.clone(), log.clone());
+        div()
+            .size_full()
+            .on_key_down(move |event: &gpui::KeyDownEvent, _, _| {
+                if event.keystroke.key == "f" {
+                    bubbled.borrow_mut().push("bubbled");
+                }
+            })
+            .child(div().children(shown.borrow().clone()))
+            .child(
+                div()
+                    .id("page")
+                    .size(px(180.))
+                    .native_context_menu(move |b| {
+                        let paste = paste.clone();
+                        b.item(MenuItem::new("&Paste").on_click(move |_, _| {
+                            paste.borrow_mut().push("Paste");
+                        }))
+                        .mnemonics()
+                    }),
+            )
+            .into_any_element()
+    });
+    let cx = window_with_preset_resolved(cx, &kde(), page);
+    let bar = cx
+        .update(|_, cx| cx.new(|cx| mnemonic_bar(&Chosen::default())(MenuBar::of(Vec::new(), cx))));
+    *held.borrow_mut() = Some(bar.clone());
+    redraw(cx);
+    let at = gpui::point(px(60.), px(120.));
+    cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
+    faded_in(cx);
+    key(cx, "alt-f");
+    assert_eq!(opened(cx, &bar), None, "Alt+F opened File");
+    assert!(chosen.borrow().is_empty(), "Alt+F: {:?}", chosen.borrow());
+    key(cx, "p");
+    assert_eq!(*chosen.borrow(), vec!["Paste"], "the context menu closed");
+}
+
 /// K653, K654: Alt and the letter of a title whose menu holds no entries
 /// lights it as a click does, opens no menu and leaves the focus where it
 /// was; Alt and the letter again leaves it lit. Sharing its letter with a
@@ -3690,6 +3776,13 @@ fn alt_and_an_empty_titles_letter_lights_it(base: &mut TestAppContext) {
     for press in 0..2 {
         key(cx, "alt-e");
         assert_eq!(opened(cx, &bar), Some((0, Some(0), None)), "K654: {press}");
+        // Alt+E with Edit's menu open does nothing and moves no turn.
+        key(cx, "alt-e");
+        assert_eq!(
+            opened(cx, &bar),
+            Some((0, Some(0), None)),
+            "K654: {press}: Alt+E in Edit's menu"
+        );
         key(cx, "escape");
         key(cx, "alt-e");
         assert_eq!(opened(cx, &bar), None, "K654: {press}: a menu opened");

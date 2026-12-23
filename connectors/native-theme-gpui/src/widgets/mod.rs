@@ -1274,6 +1274,8 @@ into_element!(ListRow, HeadCell, TableCell, TablePlace, ViewFrame);
 
 // Menus, the menu bar and the context menu (0.8.3 spec, the gpui part, G9).
 mod menu;
+// A window's mnemonics: its labelled controls' and its menu bar's.
+mod mnemonic;
 
 pub use menu::{
     ContextMenuExt, Menu, MenuBar, MenuBuilder, MenuEvent, MenuItem, MenuLook, MenuPart,

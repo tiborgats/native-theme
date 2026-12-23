@@ -729,6 +729,17 @@ pub(crate) fn modal_shown(window: &mut Window, cx: &mut App) -> bool {
         && (window.has_active_dialog(cx) || window.has_active_sheet(cx)))
 }
 
+/// The focus of the topmost dialog or sheet open in `window`, ours or
+/// gpui-component's (its focus trap), which holds what lies in it.
+pub(crate) fn modal_holder(window: &Window, cx: &App) -> Option<FocusHandle> {
+    let ours = host(window, cx).and_then(|host| host.read(cx).top().cloned());
+    ours.or_else(|| {
+        upstream_takes(window)
+            .then(|| gpui_base::active_focus_trap(window, cx))
+            .flatten()
+    })
+}
+
 /// Whether the window has a `Root` for gpui-component's own overlays, which
 /// panic without one (`root.rs`, `WindowState::update`).
 fn upstream_takes(window: &Window) -> bool {

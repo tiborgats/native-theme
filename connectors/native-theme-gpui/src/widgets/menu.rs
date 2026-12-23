@@ -25,9 +25,8 @@ use gpui_base::{
 };
 use gpui_component::{ActiveTheme as _, Icon, IconName, IconNamed as _};
 use native_theme::fonts::{
-    BarKey, MenuBarAction, MnemonicAction, MnemonicItem, MnemonicKey, menu_bar_key_on_lit_title,
-    mnemonic_in_open_menu, mnemonic_keys_active, mnemonic_on_closed_bar, qt_mnemonic,
-    qt_strip_mnemonics,
+    BarKey, MenuBarAction, MnemonicAction, MnemonicItem, menu_bar_key_on_lit_title,
+    mnemonic_in_open_menu, qt_mnemonic, qt_strip_mnemonics,
 };
 use native_theme::{
     Direction, IconStated, IconStyle, MarkShape, MenuCheckStyle, MenuSection, PartStated,
@@ -36,6 +35,7 @@ use native_theme::{
 
 use super::button::bands_inside;
 use super::frame::{Fade, Motion, padding_inside};
+use super::mnemonic::{mnemonic_key, mnemonic_keys_on};
 use super::{A11yDisabled, CheckboxLook, LabelFont, Mark, PartFrame, ThemeSource, keys};
 use crate::Mapped;
 
@@ -235,39 +235,6 @@ impl MenuItem {
         self.danger = danger;
         self
     }
-}
-
-/// `keystroke` as the mnemonics see it: a key that types one character, not
-/// a control character (Enter's, Tab's), with Alt and Shift held or not;
-/// `None` for any other key and with Control,
-/// the platform key or Fn held, which were not measured as mnemonic keys.
-fn mnemonic_key(keystroke: &Keystroke) -> Option<MnemonicKey> {
-    let held = keystroke.modifiers;
-    if held.control || held.platform || held.function {
-        return None;
-    }
-    let one = |text: &str| {
-        let mut chars = text.chars();
-        chars.next().filter(|_| chars.next().is_none())
-    };
-    let ch = match keystroke.key_char.as_deref() {
-        Some(typed) => one(typed),
-        None if keystroke.key == "space" => Some(' '),
-        None => one(&keystroke.key),
-    }
-    .filter(|ch| !ch.is_control())?;
-    Some(MnemonicKey::Char {
-        ch,
-        alt: held.alt,
-        shift: held.shift,
-    })
-}
-
-/// Whether the installed theme's labels take mnemonic keys: it states a
-/// mnemonic mode ([`mnemonic_keys_active`]).
-fn mnemonic_keys_on(cx: &App) -> bool {
-    ThemeSource::of(cx)
-        .is_some_and(|ThemeSource::Next(r)| mnemonic_keys_active(r.typography.mnemonic_underline))
 }
 
 /// A menu's content: a function of a [`MenuBuilder`] runs each time the
@@ -1196,8 +1163,14 @@ impl Menu {
         keys::claim(cx);
         let restore = window.focused(cx);
         let built = f(MenuBuilder::new());
+        let titles = super::mnemonic::bar_titles(window, cx);
         let menu = cx.new(|cx| {
             let mut menu = Self::with(built, cx.focus_handle(), restore, None, 0);
+            // A context menu or a button's takes the letters as a bar's
+            // menu, the window's titles with it (K643).
+            if menu.mnemonics.is_some() {
+                menu.mnemonics = Some(titles);
+            }
             menu.popover = Some(GlobalState::register_deferred_popover(cx));
             menu
         });
@@ -2889,11 +2862,9 @@ pub struct MenuBar {
     disabled: bool,
     /// Whether it reads its labels with mnemonics ([`MenuBar::mnemonics`]).
     mnemonics: bool,
-    /// The letter of the last Alt+letter that opened a title and that
-    /// title, for the next title sharing the letter (K605).
-    last_mnemonic: Option<(char, usize)>,
-    /// Hears Alt+letter in the window while the bar's menus are closed.
-    mnemonic_keys: Option<Subscription>,
+    /// Its titles as the keys see them, kept at each frame where it reads
+    /// mnemonics.
+    mnemonic_titles: Rc<[MnemonicItem]>,
 }
 
 impl MenuBar {
@@ -2927,8 +2898,7 @@ impl MenuBar {
             unfilled: false,
             disabled: false,
             mnemonics: false,
-            last_mnemonic: None,
-            mnemonic_keys: None,
+            mnemonic_titles: Rc::from([]),
         }
     }
 
@@ -2938,8 +2908,10 @@ impl MenuBar {
     /// with its marks stripped. Where the theme states a mnemonic mode
     /// (`typography.mnemonic_underline`), Alt with a title's letter opens its
     /// menu with its first row highlighted, wherever the focus is in the
-    /// window, unless a popup or a dialog has it (kde-more.md K171, K590,
-    /// K605; `native_theme::fonts::mnemonic_on_closed_bar`), or lights a
+    /// window, unless a popup or a dialog has it, titles sharing a letter in
+    /// turn, the turn kept per letter for the whole process (kde-more.md
+    /// K171, K590, K605), with the window's controls read with mnemonics
+    /// ([`super::Button::mnemonics`]; `native_theme::fonts::mnemonic_in_window`), or lights a
     /// title whose menu has no rows, the focus staying where it is (K653,
     /// K654), and the open
     /// menus take their rows' letters ([`MenuBuilder::mnemonics`]). Without
@@ -2975,74 +2947,23 @@ impl MenuBar {
         })
     }
 
-    /// Does what `keystroke` does to the bar with its menus closed as a
-    /// mnemonic ([`mnemonic_on_closed_bar`]); whether it took the key. Only
-    /// where the bar reads mnemonics, the theme states a mode, no menu of the
-    /// bar is open and neither a popup nor a dialog has the focus, as Qt's
-    /// popups and dialogs are windows of their own, which take the keys.
-    fn closed_bar_key(
-        &mut self,
-        keystroke: &Keystroke,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        if !self.mnemonics
-            || self.open.is_some()
-            || keys::within("NativePopup", window)
-            || super::overlay::modal_shown(window, cx)
-            || !mnemonic_keys_on(cx)
-        {
-            return false;
-        }
-        let Some(key) = mnemonic_key(keystroke) else {
-            return false;
-        };
-        let letter = match key {
-            MnemonicKey::Char { ch, .. } => ch.to_lowercase().next(),
-            _ => None,
-        };
-        let last = self
-            .last_mnemonic
-            .filter(|(at, _)| Some(*at) == letter)
-            .map(|(_, ix)| ix);
-        match mnemonic_on_closed_bar(&self.title_items(), key, last) {
-            Some(MnemonicAction::OpenTitle(ix)) => {
-                self.last_mnemonic = letter.map(|letter| (letter, ix));
-                self.open(ix, true, window, cx);
-                true
-            }
-            Some(MnemonicAction::LightTitle(ix)) => {
-                self.last_mnemonic = letter.map(|letter| (letter, ix));
-                self.light(ix, window, cx);
-                true
-            }
-            Some(MnemonicAction::Nothing) => true,
-            _ => false,
-        }
+    /// The titles as core's key rules see them, as of the bar's last frame
+    /// ([`title_items`](Self::title_items)); none where it does not read
+    /// mnemonics.
+    pub(super) fn mnemonic_titles(&self) -> Rc<[MnemonicItem]> {
+        self.mnemonic_titles.clone()
     }
 
-    /// Hears each press in the window before any binding does, for
-    /// [`closed_bar_key`](Self::closed_bar_key), from the first frame the bar
-    /// reads mnemonics in.
+    /// Offers the bar to its window's mnemonics
+    /// (`mnemonic::offer_bar`), which open or light its titles on Alt and a
+    /// letter with its menus closed, and keeps its titles' items for the
+    /// keys of this frame; only where it reads mnemonics.
     fn hear_mnemonics(&mut self, window: &Window, cx: &mut Context<Self>) {
-        if !self.mnemonics || self.mnemonic_keys.is_some() {
+        if !self.mnemonics {
             return;
         }
-        let (bar, this) = (cx.weak_entity(), window.window_handle());
-        self.mnemonic_keys = Some(cx.intercept_keystrokes(move |event, window, cx| {
-            if window.window_handle() != this || event.keystroke.is_modifier_key() {
-                return;
-            }
-            let taken = bar
-                .update(cx, |bar, cx| {
-                    bar.closed_bar_key(&event.keystroke, window, cx)
-                })
-                .unwrap_or_default();
-            if taken {
-                window.prevent_default();
-                cx.stop_propagation();
-            }
-        }));
+        self.mnemonic_titles = Rc::from(self.title_items());
+        super::mnemonic::offer_bar(cx.weak_entity(), window, cx);
     }
 
     /// Draws no fill of its own, for a bar in an application's row that is
@@ -3180,7 +3101,7 @@ impl MenuBar {
     /// before the menu opened, the bar taking it where nothing had it, so the
     /// bar's keys reach it (K557, K568); with none open the focus stays
     /// where it is and the bar takes no key (K555, K556, K567).
-    fn light(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn light(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         if self.open.is_some() {
             self.let_menu_go(cx);
             match &self.restore {
