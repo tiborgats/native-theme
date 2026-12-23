@@ -2516,7 +2516,8 @@ fn short_of(target: usize, from: usize, dead: usize) -> Option<usize> {
 /// without and turns that row's selection over, as a row-selecting table does (the design
 /// ruling's T6): Ctrl+Space on the current row (kde-more.md K273 (4)), Ctrl+Down and Ctrl+Up
 /// onto another row, which they select (K277), and Ctrl with PageDown, PageUp, Home or End onto
-/// another row, not measured in a list, by the same rule; at an edge a key changes nothing. With
+/// another row, not measured in a list, by the same rule; at an edge a key changes nothing, and
+/// Left and Right with a current item change nothing, egui's focus staying (kde-more.md K282). With
 /// no current item every moving key makes the first row that is not disabled current and chooses
 /// it (K277), Left and Right too, with Ctrl (K293) and without, and Ctrl+PageUp and Ctrl+PageDown
 /// as the plain ones (the probe row KP-2: the second row where the first is disabled), and Space
@@ -2532,13 +2533,20 @@ pub(crate) fn list_keys(
 ) -> Option<(usize, bool)> {
     use egui::Key;
     let last = LIST_ROWS.saturating_sub(1);
-    // Left and Right only with no current item: they then make the first row current
-    let none = current.is_none();
+    // Left and Right make the first row current where none is, and do nothing where one is,
+    // egui's move of the focus to the widget beside the list called off (kde-more.md K282)
     let taken = |key: Key, modifiers: egui::Modifiers| {
         let moving = matches!(
             key,
-            Key::ArrowDown | Key::ArrowUp | Key::PageDown | Key::PageUp | Key::Home | Key::End
-        ) || none && matches!(key, Key::ArrowLeft | Key::ArrowRight);
+            Key::ArrowDown
+                | Key::ArrowUp
+                | Key::PageDown
+                | Key::PageUp
+                | Key::Home
+                | Key::End
+                | Key::ArrowLeft
+                | Key::ArrowRight
+        );
         let free = !modifiers.alt && !modifiers.mac_cmd;
         free && (key == Key::Space || moving)
     };

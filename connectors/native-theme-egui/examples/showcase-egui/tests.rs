@@ -3358,6 +3358,47 @@ fn the_lists_left_right_and_other_presses_act_as_measured() -> Result<(), String
     Ok(())
 }
 
+/// kde-more.md K282: with a current item the Basic list's Left and Right, with Ctrl and
+/// without, do nothing: the current item, the selection and egui's focus stay.
+#[test]
+fn the_lists_left_and_right_with_a_current_item_do_nothing() -> Result<(), String> {
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
+    let at = harness.state().registry.places()["basic.list.row_2"].center();
+    harness.hover_at(at);
+    harness.step();
+    for pressed in [true, false] {
+        harness.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.step();
+    }
+    harness.run_steps(SETTLE);
+    let held = harness.ctx.memory(|m| m.focused());
+    assert!(held.is_some(), "the click focuses the list");
+    for modifiers in [egui::Modifiers::NONE, egui::Modifiers::CTRL] {
+        for key in [egui::Key::ArrowLeft, egui::Key::ArrowRight] {
+            harness.key_press_modifiers(modifiers, key);
+            harness.run_steps(SETTLE);
+            let state = &harness.state().demo_state;
+            assert_eq!(
+                state.basic_list_current,
+                Some(1),
+                "{modifiers:?} {key:?}: current"
+            );
+            assert_eq!(state.basic_list, Some(1), "{modifiers:?} {key:?}: selected");
+            assert_eq!(
+                harness.ctx.memory(|m| m.focused()),
+                held,
+                "{modifiers:?} {key:?}: the focus stays"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// The design ruling on probes P1 to P8, P2 (the probe row KP-2): with no current item, Left,
 /// Right, Ctrl+PageUp, Ctrl+PageDown, PageUp, PageDown, Down and Ctrl+Down each make the first row
 /// that is not disabled current and choose it, row 0 where it is enabled, row 1 where it is the
