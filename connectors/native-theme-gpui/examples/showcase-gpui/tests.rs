@@ -10714,6 +10714,54 @@ fn list_presses_pair_only_with_the_press_just_before(base: &mut TestAppContext) 
     }
 }
 
+/// Probe Q11 (KQ-11.6): the Basic List, which selects one row, unselects
+/// its chosen row at the release of a Control press on it, left or right,
+/// not at the press; a release over another row unselects nothing (the
+/// release elsewhere not measured).
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn a_control_press_unselects_the_lists_chosen_row_at_its_release(base: &mut TestAppContext) {
+    let selected = |cx: &mut VisualTestContext, showcase: &Entity<Showcase>| {
+        read(cx, showcase, |this, cx| {
+            this.basic_list.read(cx).selected_index().map(|ix| ix.row)
+        })
+    };
+    for button in [MouseButton::Left, MouseButton::Right] {
+        let mut app = base.clone();
+        let (showcase, mut cx) = cut_basic_list(&mut app);
+        let cx = &mut cx;
+        assert_eq!(selected(cx, &showcase), Some(1), "row 1 chosen");
+        let at = bounds_of(cx, "basic-list-row-1").center();
+        let control = Modifiers::control();
+        cx.simulate_mouse_down(at, button, control);
+        cx.run_until_parked();
+        draw(cx);
+        assert_eq!(selected(cx, &showcase), Some(1), "{button:?}: at the press");
+        cx.simulate_mouse_up(at, button, control);
+        cx.run_until_parked();
+        draw(cx);
+        assert_eq!(selected(cx, &showcase), None, "{button:?}: at the release");
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(1000));
+        cx.simulate_click(at, Modifiers::none());
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(1000));
+        cx.run_until_parked();
+        draw(cx);
+        assert_eq!(selected(cx, &showcase), Some(1), "{button:?}: chosen again");
+        let other = bounds_of(cx, "basic-list-row-0").center();
+        cx.simulate_mouse_down(at, button, control);
+        cx.simulate_mouse_up(other, button, control);
+        cx.run_until_parked();
+        draw(cx);
+        assert_eq!(
+            selected(cx, &showcase),
+            Some(1),
+            "{button:?}: released over row 0"
+        );
+    }
+}
+
 /// A List in a view lower than its rows, as [`a_row_taller_than_the_view_is_shown_from_its_top`].
 #[cfg(feature = "widgets")]
 struct ShortList(Entity<gpui_component::list::ListState<crate::support::SampleListDelegate>>);
@@ -10755,6 +10803,7 @@ fn a_row_taller_than_the_view_is_shown_from_its_top(cx: &mut TestAppContext) {
             wait: None,
             escaping: false,
             last_press: (None, None),
+            unselect: None,
             disabled: None,
         };
         ShortList(cx.new(|cx| gpui_component::list::ListState::new(delegate, window, cx)))

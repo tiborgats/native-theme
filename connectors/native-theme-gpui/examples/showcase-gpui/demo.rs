@@ -7763,12 +7763,19 @@ pub(crate) struct ListRow {
     /// What a press on the row does (`on_press`).
     #[cfg(feature = "widgets")]
     on_press: Option<RowPress>,
+    /// What a release over the row does (`on_release`).
+    #[cfg(feature = "widgets")]
+    on_release: Option<RowRelease>,
 }
 
 /// What a press on a [`ListRow`] does: whether the row took it, the List
 /// then getting none.
 #[cfg(feature = "widgets")]
 pub(crate) type RowPress = Rc<dyn Fn(&gpui::MouseDownEvent, &mut Window, &mut App) -> bool>;
+
+/// What a release over a [`ListRow`] does, before the List hears it.
+#[cfg(feature = "widgets")]
+pub(crate) type RowRelease = Rc<dyn Fn(&gpui::MouseUpEvent, &mut Window, &mut App)>;
 
 impl ListRow {
     pub(crate) fn new(
@@ -7792,6 +7799,8 @@ impl ListRow {
             current: false,
             #[cfg(feature = "widgets")]
             on_press: None,
+            #[cfg(feature = "widgets")]
+            on_release: None,
         }
     }
 
@@ -7800,6 +7809,13 @@ impl ListRow {
     #[cfg(feature = "widgets")]
     pub(crate) fn on_press(mut self, pressed: RowPress) -> Self {
         self.on_press = Some(pressed);
+        self
+    }
+
+    /// What a release over the row does, before the List hears it.
+    #[cfg(feature = "widgets")]
+    pub(crate) fn on_release(mut self, released: RowRelease) -> Self {
+        self.on_release = Some(released);
         self
     }
 
@@ -8174,7 +8190,7 @@ impl ListRow {
         // would select the row: the List's listeners lie on the row's
         // parent, so the row hears the press first as it bubbles. A scroll
         // bar floating over the row hears it before the row and keeps it.
-        let on_press = self.on_press;
+        let (on_press, on_release) = (self.on_press, self.on_release);
         Ok(div()
             .flex()
             .flex_col()
@@ -8187,6 +8203,9 @@ impl ListRow {
                         cx.stop_propagation();
                     }
                 })
+            })
+            .when_some(on_release, |row, released| {
+                row.capture_any_mouse_up(move |event, window, cx| released(event, window, cx))
             })
             .debug_selector(move || id))
     }

@@ -2068,6 +2068,8 @@ impl Showcase {
                 escaping: false,
                 #[cfg(feature = "widgets")]
                 last_press: (None, None),
+                #[cfg(feature = "widgets")]
+                unselect: None,
                 disabled: None,
             };
             let list = ListState::new(delegate, window, cx);
@@ -2093,6 +2095,8 @@ impl Showcase {
                 escaping: false,
                 #[cfg(feature = "widgets")]
                 last_press: (None, None),
+                #[cfg(feature = "widgets")]
+                unselect: None,
                 disabled: Some(BASIC_LIST_DISABLED),
             };
             let mut state = ListState::new(delegate, window, cx);

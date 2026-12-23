@@ -1809,6 +1809,11 @@ pub(crate) struct SampleListDelegate {
     /// timer, and the List's scroll it saw drawn last (`list_drawn`).
     #[cfg(feature = "widgets")]
     pub(crate) wait: Option<(gpui::Task<()>, native_theme_gpui::widgets::ScrollSeen)>,
+    /// The row a Control press on the chosen row left to unselect at the
+    /// release of its button over that row, and the button (probe Q11,
+    /// KQ-11.6).
+    #[cfg(feature = "widgets")]
+    pub(crate) unselect: Option<(usize, gpui::MouseButton)>,
     /// The last press in the List, on the row that took it, and the press
     /// before it (`list_pressed`, `widgets::PressSeen::doubled`).
     #[cfg(feature = "widgets")]
@@ -1889,6 +1894,7 @@ pub(crate) fn list_pressed(
     cx: &App,
 ) {
     let delegate = list.delegate_mut();
+    delegate.unselect = None;
     let before = delegate.last_press.0;
     let seen = native_theme_gpui::widgets::PressSeen::new(
         cx.background_executor().now(),
@@ -2051,8 +2057,9 @@ impl ListDelegate for SampleListDelegate {
         // The current row is framed while the List has the focus; with none
         // the focus makes the first enabled one current, unselected, as a
         // Qt view does (kde-more.md K267, K271, K275 (2)). Control and a
-        // press on the selected row unselect it, which stays current
-        // (K271 (3)); a press on the disabled row gives the List the focus
+        // press on the selected row unselect it at the release over it,
+        // as a view that selects one row (probe Q11, KQ-11.6), and it stays
+        // current (K271 (3)); a press on the disabled row gives the List the focus
         // and changes nothing else (K274 (6), K276 (3)). A right or a middle
         // press on an enabled row chooses it as a left one, the List keeping
         // its own right press for its context menu (K293, K300), with
@@ -2073,6 +2080,7 @@ impl ListDelegate for SampleListDelegate {
             self.current
                 .seen_skipping(focused, self.items.len(), |row| off == Some(row));
             let list = _cx.entity().downgrade();
+            let released = list.clone();
             let at = ix.row;
             row.view_focused(focused)
                 .current(focused && self.current.is(at, 0))
@@ -2111,11 +2119,14 @@ impl ListDelegate for SampleListDelegate {
                                 start_list_wait(list, window, cx);
                             }
                             let chosen = list.selected_index().map(|ix| ix.row) == Some(at);
-                            if !left && control && chosen && !disabled {
-                                list.set_selected_index(None, window, cx);
+                            // Control on the chosen row unselects it at the
+                            // release over it, as KDE's views that select
+                            // one row (probe Q11, KQ-11.6).
+                            if control && chosen && !disabled {
+                                list.delegate_mut().unselect = Some((at, event.button));
                                 list.focus(window, cx);
                                 cx.notify();
-                                return false;
+                                return left;
                             }
                             if !left && !disabled {
                                 let ix = IndexPath::default().row(at);
@@ -2124,19 +2135,24 @@ impl ListDelegate for SampleListDelegate {
                                 cx.notify();
                                 return false;
                             }
-                            if !(left && (control || disabled)) {
+                            if !(left && disabled) {
                                 return false;
                             }
-                            if chosen && !disabled {
-                                list.set_selected_index(None, window, cx);
-                            }
-                            if chosen || disabled {
-                                list.focus(window, cx);
-                                cx.notify();
-                            }
-                            chosen || disabled
+                            list.focus(window, cx);
+                            cx.notify();
+                            true
                         })
                         .unwrap_or(false)
+                    },
+                ))
+                .on_release(Rc::new(
+                    move |event: &gpui::MouseUpEvent, window: &mut Window, cx: &mut App| {
+                        let _ = released.update(cx, |list, cx| {
+                            if list.delegate_mut().unselect.take() == Some((at, event.button)) {
+                                list.set_selected_index(None, window, cx);
+                                cx.notify();
+                            }
+                        });
                     },
                 ))
         };

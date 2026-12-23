@@ -1376,16 +1376,25 @@ fn a_sidebars_presses_pair_as_kdes_page_list(cx: &mut TestAppContext) {
         frames
     };
     assert_eq!(frames(cx), [], "item 1 chosen and current");
-    press(cx, one, Left, Modifiers::control());
-    tick(cx, 200);
-    press(cx, one, Left, Modifiers::control());
-    settle(cx);
     let row = bounds(cx, ITEMS[1]);
     let want = Bounds::from_corners(
         point(row.left() + px(24.), row.top() + px(1.)),
         point(row.right() - px(2.), row.bottom() - px(1.)),
     );
     let want = cx.update(|window, _| want.scale(window.scale_factor()));
+    cx.simulate_mouse_down(one, Left, Modifiers::control());
+    redraw(cx);
+    assert_eq!(
+        frames(cx),
+        [],
+        "at the Control press: still chosen (KQ-11.6)"
+    );
+    cx.simulate_mouse_up(one, Left, Modifiers::control());
+    redraw(cx);
+    assert_eq!(frames(cx), [want], "at its release: unselected (KQ-11.6)");
+    tick(cx, 200);
+    press(cx, one, Left, Modifiers::control());
+    settle(cx);
     assert_eq!(
         frames(cx),
         [want],

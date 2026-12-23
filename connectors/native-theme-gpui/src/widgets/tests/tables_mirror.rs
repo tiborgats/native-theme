@@ -3061,6 +3061,61 @@ fn a_row_tables_press_with_shift_is_a_plain_press(base: &mut TestAppContext) {
     );
 }
 
+/// Probe Q11 (KQ-11.6): a table that selects one row, as KDE's views in
+/// SingleSelection, unselects the chosen row at the release of a Control
+/// press on it, not at the press, the pressed cell current at the press;
+/// a release over another row unselects nothing (the release elsewhere not
+/// measured); a Control double click on the chosen row leaves it
+/// unselected, the double click's release turning nothing over.
+#[gpui::test]
+fn a_control_press_unselects_the_chosen_row_at_its_release(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::{None as Nothing, Row};
+    let mut app = base.clone();
+    let (cx, state) = rows_window(&mut app, None);
+    let control = Modifiers::control();
+    let first = centre(bounds(cx, parted_cell(1, 1)));
+    cx.simulate_click(first, Modifiers::none());
+    wait_ms(cx, 1000);
+    assert_eq!(shown_rows(cx, &state).1, Row(1), "row 1 chosen");
+    let at = centre(bounds(cx, parted_cell(1, 2)));
+    cx.simulate_mouse_down(at, MouseButton::Left, control);
+    redraw(cx);
+    assert_eq!(
+        shown_rows(cx, &state),
+        (Some((1, 2)), Row(1), false),
+        "at the press: current, still chosen"
+    );
+    cx.simulate_mouse_up(at, MouseButton::Left, control);
+    redraw(cx);
+    assert_eq!(
+        shown_rows(cx, &state),
+        (Some((1, 2)), Nothing, true),
+        "at the release: unselected"
+    );
+    wait_ms(cx, 1000);
+    cx.simulate_click(at, Modifiers::none());
+    wait_ms(cx, 1000);
+    let other = centre(bounds(cx, parted_cell(2, 2)));
+    cx.simulate_mouse_down(at, MouseButton::Left, control);
+    cx.simulate_mouse_up(other, MouseButton::Left, control);
+    redraw(cx);
+    assert_eq!(
+        shown_rows(cx, &state).1,
+        Row(1),
+        "released over row 2: still chosen"
+    );
+    wait_ms(cx, 1000);
+    cx.simulate_click(at, control);
+    wait_ms(cx, 200);
+    cx.simulate_click(at, control);
+    redraw(cx);
+    assert_eq!(
+        shown_rows(cx, &state).1,
+        Nothing,
+        "a Control double click: unselected once"
+    );
+}
+
 /// A point 2 inside the left edge of the whole cell whose content is
 /// tagged `cell`, in its padding, half way down.
 fn padded(cx: &mut VisualTestContext, cell: &'static str) -> gpui::Point<Pixels> {

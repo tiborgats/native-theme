@@ -50,6 +50,10 @@ pub(super) struct RowState {
 /// component's own press: the cell then takes the press where it stops it.
 pub(super) type CellPress = Rc<dyn Fn(&MouseDownEvent, &mut Window, &mut App)>;
 
+/// What a release over a table's cell tells its [`super::TableMirror`],
+/// before component hears it.
+pub(super) type CellRelease = Rc<dyn Fn(&gpui::MouseUpEvent, &mut App)>;
+
 /// What a [`super::TableMirror`] tells of the cell it renders.
 #[derive(Clone, Default)]
 pub(super) struct CurrentCell {
@@ -62,6 +66,8 @@ pub(super) struct CurrentCell {
     pub(super) chosen: bool,
     /// What a press on it tells its table.
     pub(super) press: Option<CellPress>,
+    /// What a release over it tells its table.
+    pub(super) release: Option<CellRelease>,
 }
 
 /// `render`, the rendering of a table's cell, of which `cell` tells: the
@@ -872,6 +878,7 @@ impl TableParts {
             current: cell.current && !self.unfocused && !self.disabled,
             paddings: self.padding,
             press: cell.press,
+            release: cell.release,
         }
     }
 }
@@ -924,6 +931,8 @@ pub struct TableCell {
     paddings: Edges<Pixels>,
     /// What a press on it tells its table.
     press: Option<CellPress>,
+    /// What a release over it tells its table.
+    release: Option<CellRelease>,
 }
 
 impl TableCell {
@@ -950,6 +959,9 @@ impl RenderOnce for TableCell {
             .left(back(pad.left))
             .when_some(self.press, |whole, press| {
                 whole.on_any_mouse_down(move |event, window, cx| press(event, window, cx))
+            })
+            .when_some(self.release, |whole, release| {
+                whole.capture_any_mouse_up(move |event, _, cx| release(event, cx))
             });
         let cell = div().relative().size_full();
         let Some(look) = &self.look else {

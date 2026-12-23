@@ -928,7 +928,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   focus. In a table that selects rows the current item is still a cell
   (kde-more.md K274): a click makes its cell current, Control with a key
   or a press turns the row it reaches over, unselected where it was
-  selected, else selected (K274, K277), and the frame stands only while
+  selected, else selected (K274, K277), a press unselecting it at its
+  release over the row, as KDE's views that select one row (probe Q11,
+  KQ-11.6), and the frame stands only while
   its row is unselected; in a table that selects cells Control with a key
   selects the cell it reaches alone, as the key without Control
   (K294). Page Up and Page

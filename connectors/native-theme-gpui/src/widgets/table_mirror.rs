@@ -487,6 +487,9 @@ struct Presses {
     last: Option<super::current_item::PressSeen>,
     /// Whether no cell took the last press yet.
     untaken: bool,
+    /// The row a Control press on the chosen row or cell left to unselect
+    /// at the release of its button over that row, and the button.
+    unselect: Option<(usize, MouseButton)>,
 }
 
 /// The wait after a press on a row of a [`TableMirror`] table: the
@@ -597,7 +600,26 @@ impl<S: TableSource> TableMirror<S> {
                 Self::interval(cx),
             )),
             untaken: true,
+            unselect: None,
         });
+    }
+
+    /// A release `event` over a cell of row `row`: where it is the release
+    /// of a Control press on the chosen row or cell of that row, it
+    /// unselects it, the cell left current ([`TableMirror::cell_pressed`]).
+    fn cell_released(
+        table: &mut TableState<Self>,
+        row: usize,
+        event: &gpui::MouseUpEvent,
+        cx: &mut TableCx<'_, S>,
+    ) {
+        let mirror = table.delegate();
+        let mut presses = mirror.presses.get();
+        let unselect = presses.unselect.take();
+        mirror.presses.set(presses);
+        if unselect == Some((row, event.button)) {
+            table.clear_selection(cx);
+        }
     }
 
     /// Whether `at` lies on the strip component lays the body's vertical
@@ -902,7 +924,9 @@ impl<S: TableSource> TableMirror<S> {
     /// table that selects rows a press makes its cell current with the
     /// focus, as Qt's view does on the press, with Shift as without
     /// (K282): with Control it turns the cell's row over, unselected where
-    /// it was selected (K274 (2)), else selected; without, it selects the
+    /// it was selected (K274 (2)), at the release over that row as KDE's
+    /// views that select one row (probe Q11, KQ-11.6), else selected;
+    /// without, it selects the
     /// row. In a
     /// table that selects cells, Control and a press on the selected cell
     /// unselect it and make it current (K271 (3)); any other press selects
@@ -1025,7 +1049,13 @@ impl<S: TableSource> TableMirror<S> {
         mirror.with_current(|current| current.chosen(row, col));
         let plain = !(control || modifiers.shift);
         if control && chosen {
-            table.clear_selection(cx);
+            // Unselected at the release over the row, as KDE's views that
+            // select one row or cell (probe Q11, KQ-11.6: SingleSelection
+            // at the first release, a double click's release toggling
+            // nothing).
+            let mut presses = mirror.presses.get();
+            presses.unselect = Some((row, press.button));
+            mirror.presses.set(presses);
         } else if !cells || (chosen && plain && !table.row_header && table.row_selectable) {
             table.set_selected_row(row, cx);
         } else {
@@ -1882,11 +1912,22 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
                 });
             press
         });
+        let release = held.then(|| {
+            let table = cx.entity().downgrade();
+            let release: super::table_parts::CellRelease =
+                Rc::new(move |event: &gpui::MouseUpEvent, cx| {
+                    let _ = table.update(cx, |table, cx| {
+                        Self::cell_released(table, row_ix, event, cx)
+                    });
+                });
+            release
+        });
         let cell = super::table_parts::CurrentCell {
             current,
             disabled,
             chosen: selected,
             press,
+            release,
         };
         super::table_parts::with_current_cell(cell, || {
             self.source.render_td(row_ix, col, window, cx)
