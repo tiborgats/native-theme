@@ -4282,6 +4282,46 @@ fn whole_cell(cx: &mut VisualTestContext, cell: &'static str) -> Bounds<Pixels> 
     )
 }
 
+/// Probe Q2 (KQ-2.4): in a table that selects rows, focused, the pointer on
+/// a cell of the selected row lights that cell alone, opaque #44bfff in
+/// light and dark, the row's other cells keeping its fill, where the mirror,
+/// which draws the row selected itself, drew no hover there.
+#[gpui::test]
+fn the_hovered_cell_of_a_selected_row_is_lit_alone(cx: &mut TestAppContext) {
+    let lit = crate::hsla(native_theme::Color::from_srgb8(0x44, 0xbf, 0xff, 0xff));
+    for context in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = preset_resolved(Preset::KdeBreeze, &context);
+        let mut app = cx.clone();
+        let (cx, state) = rows_window_under(&mut app, &r, (None, px(200.)));
+        let at = centre(bounds(cx, parted_cell(1, 1)));
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_move(at, None, Modifiers::none());
+        redraw(cx);
+        let selection = cx.update(|_, cx| state.read(cx).selection());
+        assert_eq!(
+            selection,
+            gpui_component::table::TableSelection::Row(1),
+            "{context:?}: the row selected"
+        );
+        let fills = |cx: &mut VisualTestContext, cell| {
+            let whole = whole_cell(cx, cell);
+            super::button::quads_within(cx, whole).iter().any(|q| {
+                q.background
+                    .as_solid()
+                    .is_some_and(|c| super::button::same(c, lit))
+            })
+        };
+        assert!(
+            fills(cx, parted_cell(1, 1)),
+            "{context:?}: the hovered cell"
+        );
+        for beside in [parted_cell(1, 0), parted_cell(1, 2)] {
+            assert!(!fills(cx, beside), "{context:?}: {beside}");
+        }
+    }
+}
+
 /// K275 (1), the ruling's F1 and F2: a disabled row of an enabled view
 /// draws `list.row(DISABLED)`'s ground, else the view's, over its whole
 /// width, where component selects it too, and under the pointer the

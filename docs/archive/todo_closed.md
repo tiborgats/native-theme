@@ -3702,6 +3702,23 @@ and many have since drifted, as the archive's [README](README.md) warns.
       lies on whole device rows", its `[toolkit]` entry, the test
       `below_one_gpui_places_a_glyph_on_a_whole_device_row`).
 
+- [x] [measure 0.8.3] (limits, design run 15: A page from a view scrolled part of a row) gpui's tables and
+      lists, pages and hovers beyond K217, K275 (1) and K296: A page from a view scrolled part of a row is the
+      rows the view fits whole; a selected row of a `TablePlace` table hovers by the cell, as an unselected
+      one; in a disabled view a row under the pointer is filled and outlined whole. KDE's default views scroll
+      by whole items, so a view scrolled part of a row does not arise there (K296); KP-7 measured removals in
+      a per-pixel view, not pages; K217 and K275 (1) measured the hover of unselected cells in an enabled
+      view. The row's other cases are measured since (K285, K287, K290, K291, KP-7) and follow the crate's
+      rules. Crate: gpui; size S; checked: `widgets/current_item.rs` `CurrentItem` docs; `table_mirror.rs`
+      `TableMirror::key`; `table_parts.rs` `TableParts::row`; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, measured:* the hovers by probe Q2 (KQ-2.4, KQ-2.5): the hovered cell alone, on a
+      selected row too, opaque #44bfff under kde-breeze in light and dark, and in a disabled view the same
+      shapes at `DISABLED`, a selected cell #fafcfe light, #222528 dark; the connector now draws both so
+      (`TableParts::row`, `TableCell`; tests `the_hovered_cell_of_a_selected_row_is_lit_alone`,
+      `a_disabled_table_is_drawn_in_the_disabled_colours`). The pages by probe Q1 (KQ-1.9), which differ in
+      a list: limits.md's class E row "A list's page is the rows the view fits whole" and its
+      `[error 0.8.3]` entry.
+
 ## Post-1.0 / Deferred
 
 ### Change notification

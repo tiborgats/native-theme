@@ -432,9 +432,27 @@ fn a_disabled_table_is_drawn_in_the_disabled_colours() {
         let striped = drawn(true, true, None);
         let count = seen(&striped, alternate);
         assert!(count >= 2000, "alternate row: {count} pixels");
+        // The hovered cell alone (probe Q2, KQ-2.5): the selected row's
+        // other cell keeps the row's fill.
         let hovered = drawn(false, true, Some([30., 50.]));
         let count = seen(&hovered, selected_hover);
-        assert!(count >= 2000, "selected, pointed at: {count} pixels");
+        assert!(
+            (1000..1900).contains(&count),
+            "selected, pointed at: {count} pixels"
+        );
+        assert_close(hovered(75, 50), selected, "the selected cell beside it");
+        // An unselected cell under the pointer, the next row's: the
+        // disabled Highlight at 0.3 over the ground (KQ-2.5: #eeefef light,
+        // #16191b dark), the cell beside it the ground.
+        let rows: Vec<u32> = (0..120)
+            .filter(|&y| at_is(&plain, 30, y, selected))
+            .collect();
+        let (top, bottom) = (rows[0], rows[rows.len() - 1]);
+        let below = bottom + 1 + (bottom + 1 - top) / 2;
+        let pointed = drawn(false, true, Some([30., below as f32]));
+        let lit = if want == light { 0xeeefef } else { 0x16191b };
+        assert_close(pointed(25, below), lit, "the hovered cell");
+        assert_close(pointed(75, below), ground, "the cell beside it");
         let enabled = drawn(false, false, None);
         let count = seen(&enabled, rest_on);
         assert!(count >= 30, "enabled empty header's line: {count} pixels");

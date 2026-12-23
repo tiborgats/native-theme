@@ -5192,15 +5192,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       then lies from Qt's was not measured. Crate: gpui; size -; checked: `widgets/bounding.rs` read; release
       in the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the
       row's own (the rationale's C13).
-- [ ] [measure 0.8.3] (limits, design run 15: A page from a view scrolled part of a row) gpui's tables and
-      lists, pages and hovers beyond K217, K275 (1) and K296: A page from a view scrolled part of a row is the
-      rows the view fits whole; a selected row of a `TablePlace` table hovers by the cell, as an unselected
-      one; in a disabled view a row under the pointer is filled and outlined whole. KDE's default views scroll
-      by whole items, so a view scrolled part of a row does not arise there (K296); KP-7 measured removals in
-      a per-pixel view, not pages; K217 and K275 (1) measured the hover of unselected cells in an enabled
-      view. The row's other cases are measured since (K285, K287, K290, K291, KP-7) and follow the crate's
-      rules. Crate: gpui; size S; checked: `widgets/current_item.rs` `CurrentItem` docs; `table_mirror.rs`
-      `TableMirror::key`; `table_parts.rs` `TableParts::row`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, design run 15: A list's page is the rows the view fits whole, and Page Up on
+      a cut top row scrolls it whole) gpui's tables and lists, a page from a view scrolled part of a row: KDE's
+      table moves floor(viewport / row height) rows, as the connector does, its list its whole rows less one
+      (5 of 6.5), then the view scrolls the least that shows the new row whole; Page Up on the cut top row
+      moves nothing and leaves it cut (probe Q1, KQ-1.9). The connector's list pages by the rows the view
+      fits whole, and its Page Up on the cut top row scrolls it into view. Crate: gpui; size S; checked:
+      probe Q1 (`kde-measure/batch/q1-rows.md`); `widgets/current_item.rs` `CurrentItem`; `table_mirror.rs`
+      `TableMirror::key`; release in the sorting: 0.8.3.
 - [ ] [toolkit] (limits, design run 15: A row below the view is brought to a whole row's top) gpui's tables, a
       row scrolled into view where the wheel left the view at part of a row: A row below the view is brought
       to a whole row's top, where KDE's per-pixel view scrolls the least pixels. The mirror scrolls a row into
