@@ -128,6 +128,9 @@ pub struct ComboBoxWidget {
     /// edge of a plain combo box's field (its visible box), in logical
     /// pixels, the field's line within it. `None` where no source states it:
     /// at the line's inner edge, the line's width from the field's edge.
+    /// The label's room ends the field's trailing padding before the area's
+    /// leading edge, the area placed by this distance, not by the line's
+    /// width.
     pub arrow_inset: Option<f32>,
     /// The height of an editable combo box's field, its line within it, in
     /// logical pixels: the whole widget, the field's line and padding the

@@ -6993,3 +6993,13 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
 
 ### gpui showcase: the page tab strip does not scroll to a page opened another way
 - [ ] [error 0.8.4] (backlog 6108) Where the page tabs are wider than the strip, the gpui showcase scrolls the strip only to a tab that is clicked: `widgets::TabBar` asks `ScrollHandle::scroll_to_item` from its own click handler and nowhere else, and "A change of the selection, the tabs or the layout scrolls nothing" (`connectors/native-theme-gpui/src/widgets/tab_bar.rs`, `track_scroll`'s doc; gpui-component 0.8.0 `tab/tab_bar.rs:138-142` the same), and the showcase's `demo::native_tab_bar` passes no handle (`connectors/native-theme-gpui/examples/showcase-gpui/demo.rs` at de75bda7). So a page opened by `--tab`, the command palette, the View menu or the pages menu leaves its tab out of view, and no tab shows as selected: the M9c Step 8 captures show it under material-3 with `--tab theme-map` (`target/m9c-after/gpui/gpui-material-3-light-theme-map.png`, a local capture). The iced showcase scrolls its strip to the open tab since M9b (`reveal_open_tab`) and the egui showcase since M9c Step 8 (`demo::reveal_selected_tab`, the M9c Step 8 fix, item 2). gpui's milestone is closed, so its half waits here. To fix: keep a `ScrollHandle` for the page tabs in the showcase, pass it with `track_scroll`, and scroll it to the open tab when the page, the tabs or the strip's width changes, widened by the tab's flares as *gpui: a tab scrolled into view loses its outer flare* asks, with a test on gpui's test platform that a page shown by `ShowPage` has its tab inside the strip's bounds.
+
+### kde-breeze: the scroll bar thumb's ends are quarter ellipses (2026-12-23)
+- [ ] [error 0.8.3] Breeze strokes the scroll bar's thumb with the 1.001 pen on a path 0.5005 inside the 8 px
+      thumb, 6.999 across, whose corners are quarter ellipses of radius 3.4995 across the bar and 4.0 along it
+      (a horizontal bar's swapped), at rest, under the pointer and with the pointer on the groove, at scales 1
+      and 0.75 (probe FP2, `kde-measure/batch/frame-pen2-rows.md`, row 6). `CornerRadius` holds one radius per
+      corner, so kde-breeze's `scrollbar.thumb` states `Pill`, a path radius of 3.4995 both ways, and its ends'
+      arcs stand 0.5005 short of Breeze's along the bar. Missing: a corner with a radius on each axis in the
+      model (or the thumb's own radius along the bar), stated by kde-breeze, and drawn by the three connectors;
+      the grooves' 3.0 by 2.5 arcs (reviews/design-pen-inset.md §7) are the same shape.

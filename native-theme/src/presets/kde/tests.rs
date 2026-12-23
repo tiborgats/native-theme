@@ -1751,7 +1751,8 @@ fn the_selected_tab_is_open_at_its_bottom() -> TestResult {
             assert_eq!(sides.bottom, StrokeSide::default(), "{state:?}");
             assert_eq!(sides.align, StrokeAlign::Center, "{state:?}");
             assert_eq!(tab.corners.radius, top_corners, "{state:?}");
-            assert_eq!(tab.stroke_inset, Some(0.5005), "{state:?}");
+            // the path 0.5005 inside, half the 1.001 pen: the unstated inset
+            assert_eq!(tab.stroke_inset, None, "{state:?}");
             let indicator = theme.tab.indicator(state);
             assert_eq!(indicator.corners.radius, indicator_corners, "{state:?}");
             assert_eq!(indicator.min_size, [None, Some(3.0)]);
@@ -7060,6 +7061,9 @@ fn a_drop_down_is_as_wide_as_breeze_s() -> TestResult {
         let arrow_inset = combo_box.arrow_inset.ok_or("no plain arrow inset")?;
         assert_eq!(plain.margin.right + arrow_inset + area / 2.0, 12.0);
         assert_ne!(arrow_inset, line);
+        // the column's leading edge 22 from the widget's trailing edge (K160: x 128 in 150), where
+        // the label's room ends its padding before
+        assert_eq!(plain.margin.right + arrow_inset + area, 22.0);
         assert_eq!(inset + area / 2.0, 12.0);
         // The text still runs to the arrow's area.
         assert_eq!(plain.padding.right, 0.0);
@@ -14169,6 +14173,55 @@ fn k215_paths_are_the_recorded_ones() {
                 1.0,
                 Some(4.5),
             ),
+            // probe FP2 (kde-measure/batch/frame-pen2-rows.md): a table's and a tree's frame as the
+            // list's, a tree's rows as the list's, the focused side bar's selected row, the combo
+            // box's current row in every state it is drawn
+            frame(
+                "list.container table",
+                theme.list.container(
+                    ListQuery::from(ListVariant::Table).state(WidgetState::UNFOCUSED_VIEW),
+                ),
+                0.0,
+                0.5005,
+                1.0,
+                Some(4.5),
+            ),
+            frame(
+                "list.container table focused",
+                theme
+                    .list
+                    .container(ListQuery::from(ListVariant::Table).state(WidgetState::FOCUSED)),
+                0.0,
+                0.5005,
+                1.0,
+                Some(4.5),
+            ),
+            frame(
+                "list.highlight selected, unfocused view",
+                theme.list.highlight(ListQuery::new(
+                    WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW,
+                )),
+                0.0,
+                1.5005,
+                1.0,
+                Some(4.5),
+            ),
+            frame(
+                "sidebar.item selected, focused view",
+                theme.sidebar.item(WidgetState::SELECTED),
+                0.0,
+                1.5005,
+                1.0,
+                Some(4.5),
+            ),
+            frame(
+                "combo_box.item selected",
+                theme.combo_box.item(WidgetState::SELECTED),
+                0.0,
+                0.5,
+                1.0,
+                Some(4.4995),
+            ),
             frame(
                 "group_box.container",
                 theme.group_box.container(none),
@@ -14342,11 +14395,82 @@ fn k215_paths_are_the_recorded_ones() {
             } if top_left == top_right => Some(top_left),
             _ => None,
         };
-        if (tab.stroke_inset, top.map(|r| r - 0.5005)) != (Some(0.5005), Some(4.5)) {
+        let tab_pen = match &tab.stroke {
+            Stroke::Complex(sides) => sides.top.width,
+            _ => f32::NAN,
+        };
+        let tab_centre = tab.stroke_inset.unwrap_or(tab_pen / 2.0);
+        if (tab_pen, tab_centre, top.map(|r| r - tab_centre)) != (1.001, 0.5005, Some(4.5)) {
             misses.push(format!(
-                "tab.tab selected: inset {:?}, corners {:?}",
-                tab.stroke_inset, tab.corners.radius
+                "tab.tab selected: pen {tab_pen}, centre {tab_centre}, corners {:?}",
+                tab.corners.radius
             ));
+        }
+        // the scroll bar's thumb, at rest and hovered: the 1.001 pen 0.5005 inside the slider's
+        // rectangle along it; across it the path 7.5005 and 6.5005 inside the 21 px bar, so the
+        // thumb as wide as the bar less those and twice the centre
+        for state in [WidgetState::NONE, WidgetState::HOVER] {
+            let query = StyleQuery::new(state).orientation(Orientation::Vertical);
+            let thumb = theme.scrollbar.thumb(query);
+            let width = match thumb.stroke {
+                Stroke::Uniform { width, .. } => width,
+                _ => f32::NAN,
+            };
+            let centre = thumb.stroke_inset.unwrap_or(width / 2.0);
+            let across = thumb.min_size[0].filter(|_| thumb.min_size == thumb.max_size);
+            let along = thumb.margin.top + centre;
+            let recorded = 21.0 - 7.5005 - 6.5005 + 2.0 * centre;
+            if width != 1.001 || along != 0.5005 || !across.is_some_and(|w| about(w, recorded)) {
+                misses.push(format!(
+                    "scrollbar.thumb {state:?}: pen {width}, along {along}, across {across:?}"
+                ));
+            }
+        }
+        // the shadows under the push button and the combo box's field, the parts that state one
+        // (FP's shadow rows, the tool button that is not auto-raised the same): the frame's pen
+        // one 1.001 lower, 0.5005 from the widget's bottom
+        for (name, part) in [
+            ("button.body", theme.button.body(ButtonQuery::new(none))),
+            ("combo_box.field", theme.combo_box.field(none)),
+        ] {
+            let offsets: Vec<f32> = part
+                .shadows
+                .iter()
+                .flat_map(|layers| layers.iter())
+                .map(|layer| layer.offset_y)
+                .collect();
+            if offsets != [1.001] {
+                misses.push(format!("{name} shadow offsets {offsets:?}"));
+            }
+        }
+        // a table's cells (probe FP2): Breeze's pen of 1 centred on the cell's edge, clipped to
+        // the cell, so 0 to 0.5 inside: the hovered cell's 0.5 line on the edge (K217); a
+        // selected cell's line in its fill's colour over that fill, here 0 to 1 inside, the same
+        // pixels
+        for state in [
+            WidgetState::HOVER,
+            WidgetState::SELECTED,
+            WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW,
+        ] {
+            let cell = theme
+                .list
+                .highlight(ListQuery::from(ListVariant::Table).state(state));
+            let width = match cell.stroke {
+                Stroke::Uniform { width, .. } => Some(width),
+                _ => None,
+            };
+            let inset = cell.stroke_inset;
+            let at_edge = width.zip(inset).map(|(w, i)| i - w / 2.0);
+            let want = if state == WidgetState::HOVER {
+                (Some(0.0), Some(0.25))
+            } else {
+                (width.map(|_| 0.0), Some(0.5))
+            };
+            if (at_edge, inset) != want {
+                misses.push(format!(
+                    "list.highlight table {state:?}: width {width:?}, inset {inset:?}"
+                ));
+            }
         }
     }
     assert!(misses.is_empty(), "{misses:#?}");
