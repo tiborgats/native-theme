@@ -7,7 +7,7 @@ use jiff::civil::{Date, date};
 use native_theme_egui::native_theme::{Direction, WidgetState};
 use native_theme_egui::to_color32;
 
-use crate::date_picker::{DatePickerButton, short_at_one};
+use crate::date_picker::{DatePickerButton, Ink, Layer, names_below_one, names_last_from_one};
 use crate::reads;
 
 /// A week's days, the calendar's columns.
@@ -607,21 +607,24 @@ impl Names {
         })
     }
 
-    /// Where the line and the names' ground end at scale 1 by KDE's rule ([`short_at_one`]).
-    fn end_at_one(&self, rtl: bool) -> f32 {
+    /// Where the line and the names' ground end at `ppp`, 1 or more, by KDE's rule
+    /// ([`names_last_from_one`]), in logical pixels.
+    fn end_from_one(&self, rtl: bool, ppp: f32) -> f32 {
         let (left, right) = (self.table.left().round(), self.table.right().round());
-        let short = short_at_one(
+        let panel = self.panel.left().round();
+        let last = names_last_from_one(
+            f64::from(ppp),
             f64::from(right - left),
-            f64::from(left - self.panel.left().round()),
+            f64::from(left - panel),
             rtl,
         );
-        right - if short { 1.0 } else { 0.0 }
+        ((f64::from(self.panel.left() * ppp).round() + last + 1.0) / f64::from(ppp)) as f32
     }
 }
 
-/// K265 and K269's scale-1 rows against the rule KDE's ends follow at scale 1
-/// (design-device-pixel-rules §1): the table's width, its left edge inside the popup, its
-/// direction and whether the ends stop one device pixel short.
+/// K265 and K269's scale-1 rows against K334's rule at 1 ([`names_last_from_one`]): the
+/// table's width, its left edge inside the popup, its direction and whether the ends stop one
+/// device pixel short of the table's right edge.
 #[test]
 fn kdes_scale_one_ends_follow_the_rule() {
     let rows = [
@@ -651,9 +654,414 @@ fn kdes_scale_one_ends_follow_the_rule() {
     ];
     let wrong: Vec<_> = rows
         .iter()
-        .filter(|&&(width, left, rtl, short)| short_at_one(width, left, rtl) != short)
+        .filter(|&&(width, left, rtl, short)| {
+            (names_last_from_one(1.0, width, left, rtl) < left + width - 1.0) != short
+        })
         .collect();
     assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+/// KDE's names' row as the probes read it (`date_picker/names.txt`, whose head says how).
+const READINGS: &str = include_str!("date_picker/names.txt");
+
+/// The kinds of reading in [`READINGS`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// A names' row below 1.
+    Below,
+    /// The line's row below 0.5 alone.
+    Line,
+    /// The end at 1 and above.
+    Above,
+}
+
+/// The readings of [`READINGS`] of `kind`, each split into its words.
+fn readings(kind: Kind) -> impl Iterator<Item = (&'static str, Vec<&'static str>)> {
+    READINGS
+        .lines()
+        .filter(|line| !line.starts_with('#') && !line.trim().is_empty())
+        .map(|line| (line, line.split_whitespace().collect::<Vec<_>>()))
+        .filter(move |(_, words)| {
+            let is = if words.get(4).is_some_and(|w| w.starts_with('e')) {
+                Kind::Above
+            } else if words.last().is_some_and(|w| w.starts_with('n')) {
+                Kind::Line
+            } else {
+                Kind::Below
+            };
+            is == kind
+        })
+}
+
+/// The draft rows KF-2.1 and KF-2.2 (F2): below 0.5 the line under the names lies on the row
+/// ceil(s × c) − 1, c = top + 23 of the names' row 24 high, in every reading at 0.4, 0.3 and
+/// 0.2 with the table at tops 37 to 40, both ways; and on the same row in the table 167 high
+/// the probes read, its line at the cell's 22.857.
+#[test]
+fn below_half_the_line_lies_on_kdes_row() {
+    let mut wrong = Vec::new();
+    let mut read = 0;
+    for (line, words) in readings(Kind::Line) {
+        let [s, dir, width, left, top, height, row] = words[..] else {
+            panic!("{line}");
+        };
+        let want = number(&row[1..]);
+        for height in [24.0, number(height) / COLUMNS as f64] {
+            let layers = names_below_one(
+                number(s),
+                number(width),
+                number(left),
+                number(top),
+                height,
+                dir == "r",
+            );
+            let rows: Vec<f64> = layers
+                .iter()
+                .filter(|layer| layer.ink == Ink::Line)
+                .map(|layer| layer.top)
+                .collect();
+            if rows.is_empty() || rows.iter().any(|&at| at != want) {
+                wrong.push(format!("{line}, cells {height} high: the line on {rows:?}"));
+            }
+        }
+        read += 1;
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert_eq!(read, 72);
+}
+
+/// The number `word` holds.
+fn number(word: &str) -> f64 {
+    word.parse()
+        .unwrap_or_else(|_| panic!("not a number: {word:?}"))
+}
+
+/// K334: the last device column the names' ground holds at 1, 1.25, 1.5 and 2, both ways, in
+/// every reading of K269's cases and P10's controls, 160 tables.
+#[test]
+fn from_one_up_the_names_end_on_kdes_last_column() {
+    let mut wrong = Vec::new();
+    let mut read = 0;
+    for (line, words) in readings(Kind::Above) {
+        let [s, dir, width, left, end] = words[..] else {
+            panic!("{line}");
+        };
+        let rtl = dir == "r";
+        let last = names_last_from_one(number(s), number(width), number(left), rtl);
+        if last != number(&end[1..]) {
+            wrong.push(format!("{line}: {last}"));
+        }
+        read += 1;
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert_eq!(read, 160);
+}
+
+/// The shares of the view's ground, the names' ground and the line at device pixel `x`, `y`
+/// after `layers`, each laid over what is under it.
+fn laid(layers: &[Layer], x: f64, y: f64) -> [f64; 3] {
+    let mut shares = [1.0, 0.0, 0.0];
+    for layer in layers {
+        if layer.left <= x && x <= layer.right && layer.top <= y && y <= layer.bottom {
+            for share in &mut shares {
+                *share *= 1.0 - layer.alpha;
+            }
+            let ink = match layer.ink {
+                Ink::Ground => 1,
+                Ink::Line => 2,
+            };
+            shares[ink] += layer.alpha;
+        }
+    }
+    shares
+}
+
+/// `from-to`, both numbers.
+fn from_to(word: &str) -> (f64, f64) {
+    let (from, to) = word
+        .split_once('-')
+        .unwrap_or_else(|| panic!("no range: {word:?}"));
+    (number(from), number(to))
+}
+
+/// Numbers parted by `/`.
+fn numbers(word: &str) -> Vec<f64> {
+    word.split('/').map(number).collect()
+}
+
+/// A row of a reading below 1: the row, its first and last column holding what it reads, the
+/// value of the columns not listed, and the columns listed, `None` where the reading is not
+/// the layers' (`?`).
+struct Read {
+    row: f64,
+    first: f64,
+    last: f64,
+    value: Vec<f64>,
+    listed: Vec<(f64, Option<Vec<f64>>)>,
+}
+
+impl Read {
+    /// The value the reading gives column `x`, `None` where it gives none the layers can give;
+    /// `outside` round the first and last column.
+    fn at(&self, x: f64, outside: &[f64]) -> Option<Vec<f64>> {
+        match self.listed.iter().find(|(column, _)| *column == x) {
+            Some((_, value)) => value.clone(),
+            None if self.first <= x && x <= self.last => Some(self.value.clone()),
+            None => Some(outside.to_vec()),
+        }
+    }
+}
+
+/// A reading below 1 (the head of `date_picker/names.txt`).
+struct Reading {
+    scale: f64,
+    rtl: bool,
+    width: f64,
+    left: f64,
+    top: f64,
+    height: f64,
+    ground: Read,
+    line: Option<Read>,
+    /// The column the rows were read at, the first and last row wholly ground there, and the
+    /// ground's share under the line.
+    rows: Option<(f64, f64, f64, f64)>,
+}
+
+impl Reading {
+    fn of(line: &str) -> Self {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let [s, dir, width, left, top, height, rest @ ..] = &words[..] else {
+            panic!("{line}");
+        };
+        let mut reads: Vec<(char, Read)> = Vec::new();
+        let mut rows = None;
+        for word in rest {
+            if let Some((column, value)) = word.split_once('=') {
+                let value = (value != "?").then(|| numbers(value));
+                let (_, read) = reads.last_mut().unwrap_or_else(|| panic!("{line}"));
+                read.listed.push((number(column), value));
+                continue;
+            }
+            let (kind, head) = word.split_at(1);
+            let parts: Vec<&str> = head.split(':').collect();
+            if kind == "r" {
+                let (column, range) = parts[0].split_once('@').unwrap();
+                let (top, bottom) = from_to(range);
+                rows = Some((number(column), top, bottom, number(parts[1])));
+                continue;
+            }
+            let (first, last) = from_to(parts[1]);
+            let value = parts
+                .get(2)
+                .map_or_else(|| vec![1.0], |value| numbers(value));
+            let read = Read {
+                row: number(parts[0]),
+                first,
+                last,
+                value,
+                listed: Vec::new(),
+            };
+            reads.push((kind.chars().next().unwrap(), read));
+        }
+        let mut take = |kind: char| {
+            let at = reads.iter().position(|(k, _)| *k == kind)?;
+            Some(reads.remove(at).1)
+        };
+        Self {
+            scale: number(s),
+            rtl: *dir == "r",
+            width: number(width),
+            left: number(left),
+            top: number(top),
+            height: number(height) / COLUMNS as f64,
+            ground: take('g').unwrap_or_else(|| panic!("no ground row: {line}")),
+            line: take('l'),
+            rows,
+        }
+    }
+}
+
+/// Below scale 1 the names' row is laid as Qt lays KDE's cells ([`names_below_one`]): every
+/// column of the ground row each probe read (P10, P18, P21a, P21b's check, P21d: 0.9, 0.8,
+/// 0.75, 0.7, 0.6, 0.5, 0.4, 0.3 and 0.2, both ways, light and dark, tables 283 to 330 wide at
+/// 0 to 11 and 240 from the panel's left, at tops 37 to 40), the ground's share over the view's
+/// to 0.02, the ground and the line ending on KDE's column, the line's row, its alpha and the
+/// ground under it in every column, and the rows wholly ground; but the columns the head of
+/// `date_picker/names.txt` names `?`.
+#[test]
+fn below_one_the_names_row_lays_kdes_cells() {
+    let mut wrong = Vec::new();
+    let (mut read, mut columns) = (0, 0);
+    for (line, _) in readings(Kind::Below) {
+        let r = Reading::of(line);
+        let layers = names_below_one(r.scale, r.width, r.left, r.top, r.height, r.rtl);
+        let g = &r.ground;
+        for x in (g.first as i64 - 2)..=(g.last as i64 + 2) {
+            let x = x as f64;
+            let Some(want) = g.at(x, &[0.0]) else {
+                continue;
+            };
+            let got = laid(&layers, x, g.row)[1];
+            columns += 1;
+            if (got - want[0]).abs() > 0.02 {
+                wrong.push(format!(
+                    "{line}: ground column {x} {got:.3}, not {}",
+                    want[0]
+                ));
+            }
+        }
+        if let Some(l) = &r.line {
+            for x in (l.first as i64 - 2)..=(l.last as i64 + 2) {
+                let x = x as f64;
+                let Some(want) = l.at(x, &[0.0, 0.0]) else {
+                    continue;
+                };
+                let [view, ground, ink] = laid(&layers, x, l.row);
+                let under = ground / (view + ground).max(f64::EPSILON);
+                columns += 1;
+                if (ink - want[0]).abs() > 0.02
+                    || (1.0 - ink > 0.05 && want[0] > 0.0 && (under - want[1]).abs() > 0.03)
+                {
+                    wrong.push(format!(
+                        "{line}: line column {x} {ink:.3} over {under:.3}, not {want:?}"
+                    ));
+                }
+            }
+        }
+        if let Some((x, top, bottom, share)) = r.rows {
+            let row = |y: f64| laid(&layers, x, y);
+            let whole = |y: f64| {
+                let [_, ground, ink] = row(y);
+                ground > 0.98 && ink == 0.0
+            };
+            let line_row = r.line.as_ref().map_or(bottom + 1.0, |l| l.row);
+            let [view, ground, _] = row(line_row);
+            let under = ground / (view + ground).max(f64::EPSILON);
+            if !(whole(top) && whole(bottom) && !whole(top - 1.0))
+                || line_row != bottom + 1.0
+                || (under - share).abs() > 0.03
+            {
+                wrong.push(format!(
+                    "{line}: rows at column {x}, under the line {under:.3}"
+                ));
+            }
+        }
+        read += 1;
+    }
+    assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
+    assert_eq!(read, 638, "the readings below 1");
+    assert_eq!(columns, 250_024, "the columns compared");
+}
+
+/// Below scale 1 the calendar paints its names' row as the layers of [`names_below_one`] say,
+/// in their order, each on its whole device pixels from the popup panel's corner, in the names'
+/// ground or the line at the layer's alpha, for the table it lays out, both ways, at scales from
+/// 0.9 to 0.3; and what the layers leave of the row is the view's ground.
+#[test]
+fn below_one_the_calendar_paints_the_names_layers() -> TestResult {
+    use native_theme_egui::native_theme::MotionPreference;
+    let r = light(&breeze());
+    let ink = |color: Option<native_theme_egui::native_theme::Color>| {
+        color.map(to_color32).ok_or("no colour")
+    };
+    let (ground, line, view) = (
+        ink(r.colors.window.background)?,
+        ink(r.colors.view.foreground)?,
+        ink(r.colors.view.background)?,
+    );
+    let mut wrong = Vec::new();
+    for rtl in [false, true] {
+        for ppp in [0.9_f32, 0.8, 0.75, 0.7, 0.6, 0.5, 0.4, 0.3] {
+            let direction = if rtl { Direction::Rtl } else { Direction::Ltr };
+            let atlas = atlas_of(&breeze(), |c| {
+                c.with_direction(direction)
+                    .with_motion(MotionPreference::Reduced)
+            });
+            let ctx = installed_atlas(&atlas);
+            ctx.set_pixels_per_point(ppp);
+            let picker = Picker::of(ctx, TODAY, |picker| picker);
+            let (monday, _) = picker.day(date(2026, 11, 30))?;
+            let (sunday, _) = picker.day(date(2026, 12, 6))?;
+            let table = monday.union(sunday);
+            let row = egui::Rect::from_min_max(
+                egui::pos2(table.left(), monday.top() - monday.height()),
+                egui::pos2(table.right(), monday.top()),
+            );
+            let shapes = rects(&picker.out);
+            let panel = shapes
+                .iter()
+                .map(|shape| shape.rect)
+                .filter(|rect| rect.contains_rect(row.union(table)) && *rect != row.union(table))
+                .min_by(|a, b| a.area().total_cmp(&b.area()))
+                .ok_or(format!("no panel at {ppp}, {rtl}"))?;
+            let scale: f64 = ppp.to_string().parse()?;
+            let layers = names_below_one(
+                scale,
+                f64::from(row.right().round() - row.left().round()),
+                f64::from(row.left().round() - panel.left().round()),
+                f64::from(row.top().round() - panel.top().round()),
+                f64::from(row.height()),
+                rtl,
+            );
+            let origin = (
+                (f64::from(panel.left()) * scale).round(),
+                (f64::from(panel.top()) * scale).round(),
+            );
+            let want: Vec<(egui::Rect, egui::Color32)> = layers
+                .iter()
+                .map(|layer| {
+                    let at = |x: f64, y: f64| egui::pos2((x / scale) as f32, (y / scale) as f32);
+                    let place = egui::Rect::from_min_max(
+                        at(origin.0 + layer.left, origin.1 + layer.top),
+                        at(origin.0 + layer.right + 1.0, origin.1 + layer.bottom + 1.0),
+                    );
+                    let color = match layer.ink {
+                        Ink::Ground => ground,
+                        Ink::Line => line,
+                    };
+                    (place, color.gamma_multiply(layer.alpha as f32))
+                })
+                .collect();
+            let near = row.expand(2.0 / ppp);
+            let painted: Vec<(egui::Rect, egui::Color32)> = shapes
+                .iter()
+                .filter(|shape| {
+                    near.contains_rect(shape.rect)
+                        && want.iter().any(|(_, color)| *color == shape.fill)
+                })
+                .map(|shape| (shape.rect, shape.fill))
+                .collect();
+            let case = format!("{rtl} at {ppp}");
+            let same = painted.len() == want.len()
+                && painted.iter().zip(&want).all(|((a, c), (b, d))| {
+                    c == d && (a.min - b.min).length() < 1e-3 && (a.max - b.max).length() < 1e-3
+                });
+            if !same {
+                wrong.push(format!("{case}: painted {painted:?}, not {want:?}"));
+            }
+            let at_row = |rect: egui::Rect| {
+                (rect.min - row.min).length() < 1e-3 && (rect.max - row.max).length() < 1e-3
+            };
+            if !shapes
+                .iter()
+                .any(|shape| shape.fill == view && at_row(shape.rect))
+            {
+                wrong.push(format!("{case}: no view's ground under the row {row:?}"));
+            }
+            let last = want
+                .iter()
+                .map(|(place, _)| place.right())
+                .fold(f32::MIN, f32::max);
+            if !(last <= row.right() + 1.0 / ppp && last > row.right() - 2.0 / ppp) {
+                wrong.push(format!(
+                    "{case}: the row ends at {last}, the table at {}",
+                    row.right()
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
 }
 
 /// At scale 1 the names' ground and line end where KDE's rule says for the width the calendar
@@ -675,7 +1083,7 @@ fn at_scale_one_the_names_end_by_kdes_rule() -> TestResult {
                 wrong.push(format!("{case}: not {width} wide"));
                 continue;
             }
-            let end = names.end_at_one(rtl);
+            let end = names.end_from_one(rtl, 1.0);
             if end < names.table.right() {
                 seen.0 = true;
             } else {
@@ -703,24 +1111,18 @@ fn calendar_extra(extra: f32) -> NtTheme {
     )
 }
 
-/// K242, K265, K269: the names' ground and the line under them end half a pen inside the
-/// table's physical right edge, on the device pixel nearest, both ways at every scale but 1,
-/// below it too, which no measurement covers (one device pixel before the edge where it is
-/// whole), at exactly 1 where KDE's rule says ([`short_at_one`]), and never short of its left
-/// edge; the names' ground ends at the line's lower edge, and what the two leave of the names'
-/// row is the view's ground (at scale 2 the device row under the line and the table's last
-/// device column); both ways, at scales 0.75, 1, 1.25, 1.5 and 2.
+/// K242, K265, K334: at scales of 1 and more the names' ground and the line under them end on
+/// KDE's last column ([`names_last_from_one`]), never short of the table's left edge; the
+/// names' ground ends at the line's lower edge, and what the two leave of the names' row is the
+/// view's ground (at scale 2 the device row under the line and the table's last device column);
+/// both ways, at scales 1, 1.25, 1.5 and 2.
 #[test]
 fn the_names_ground_and_line_end_where_kdes_do() -> TestResult {
     let mut wrong = Vec::new();
     for rtl in [false, true] {
-        for ppp in [0.75, 1.0, 1.25, 1.5, 2.0] {
+        for ppp in [1.0, 1.25, 1.5, 2.0] {
             let all = Names::of(&breeze(), rtl, ppp)?;
-            let end = if ppp != 1.0 {
-                ((all.table.right() - 0.5) * ppp + 0.5).floor() / ppp
-            } else {
-                all.end_at_one(rtl)
-            };
+            let end = all.end_from_one(rtl, ppp);
             let Names {
                 row,
                 table,
