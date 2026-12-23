@@ -5327,20 +5327,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `a_removed_current_rows_successor_out_of_view_is_scrolled_to_its_old_place`,
       `a_removed_block_scrolls_to_the_new_current_rows_old_place`; release in the sorting: -. `[toolkit]`:
       class U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
-- [ ] [error 0.8.3] (limits, design run 15: A press on a row of a table scrolls nothing) gpui's tables, the
-      scroll after a press on a row: a press on a row scrolls nothing; the double-click interval
-      (`timings.double_click_ms`) and 100 ms after the press (probe Q6, KQ-6.4: at 250, 400 and 900 ms) the
-      view scrolls the least that shows the current item whole, as KDE's views do. Built in the table and the
-      showcase's lists; not in `widgets::Sidebar`, whose press scrolls nothing ever, where KDE's page list
-      waits as a list (probe Q1, KQ-1.3: 477 to 530 ms after the press). K348, K303, K362 and K363 measured
-      it at the 400 ms default, KQ-1.1 at 250 and 900: counted from the press, a second press starting it
-      anew, every button and Control or Shift with it, not a press on a disabled row or below the rows; a
-      key ends it at its press, a modifier pressed alone too, and its release nothing (probe G4, KG-4.1), and
-      so does a change of the scroll bar's value, while the focus leaving and a press on the handle that
-      moves nothing do not; a double click ends it with nothing scrolled (KQ-1.2, KQ-6.2). The connector
-      does not see a scroll put back before the next frame. A theme that states no interval: no wait. Crate:
-      gpui; size S; checked: `table_mirror.rs` `TableMirror::cell_pressed`, `start_wait`; `sidebar.rs`;
-      release in the sorting: 0.8.3.
 - [ ] [toolkit] (limits, design run 15: A click on a row of a `DataTable` outside a `TablePlace`) gpui's
       tables outside a `TablePlace`, a click on a row: A click on a row of a `DataTable` outside a
       `TablePlace` scrolls the row into view at once, at its release. KP-1 and KP-16 measured KDE's views

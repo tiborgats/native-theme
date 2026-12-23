@@ -3761,6 +3761,26 @@ and many have since drifted, as the archive's [README](README.md) warns.
 
 ### Closed items from Limits: several crates (rows of limits.md without an id)
 
+- [x] [error 0.8.3] (limits, design run 15: A press on a row of a table scrolls nothing) gpui's tables, the
+      scroll after a press on a row: a press on a row scrolls nothing; the double-click interval
+      (`timings.double_click_ms`) and 100 ms after the press (probe Q6, KQ-6.4: at 250, 400 and 900 ms) the
+      view scrolls the least that shows the current item whole, as KDE's views do. Built in the table and the
+      showcase's lists; not in `widgets::Sidebar`, whose press scrolls nothing ever, where KDE's page list
+      waits as a list (probe Q1, KQ-1.3: 477 to 530 ms after the press). K348, K303, K362 and K363 measured
+      it at the 400 ms default, KQ-1.1 at 250 and 900: counted from the press, a second press starting it
+      anew, every button and Control or Shift with it, not a press on a disabled row or below the rows; a
+      key ends it at its press, a modifier pressed alone too, and its release nothing (probe G4, KG-4.1), and
+      so does a change of the scroll bar's value, while the focus leaving and a press on the handle that
+      moves nothing do not; a double click ends it with nothing scrolled (KQ-1.2, KQ-6.2). The connector
+      does not see a scroll put back before the next frame. A theme that states no interval: no wait. Crate:
+      gpui; size S; checked: `table_mirror.rs` `TableMirror::cell_pressed`, `start_wait`; `sidebar.rs`;
+      release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (733e688a8, 44cf48575):* a double click ends the wait with nothing scrolled in
+      the table and the showcase's lists (733e688a8, tests `a_double_click_ends_the_wait_with_nothing_shown`,
+      `a_double_click_on_a_list_row_shows_nothing`); `widgets::Sidebar` waits as KDE's page list does, a key,
+      a scroll or a double click ending the wait (44cf48575, test
+      `a_pressed_sidebar_item_is_shown_whole_the_interval_and_100_ms_later`); the limits row is class D.
+
 - [x] [measure 0.8.3] (limits, design run 15: With no current item a table's Tab) gpui's tables and lists, keys with no
       current item, and a right press: With no current item Tab, Control and Tab, and Control with Left or
       Right make the first cell current (Control and Tab in a table that selects cells, and Control with Left
