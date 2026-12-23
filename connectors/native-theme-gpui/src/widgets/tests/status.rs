@@ -1342,8 +1342,10 @@ fn badges_by_themselves(cx: &mut TestAppContext, theme: Option<(Preset, ThemeCon
     );
 }
 
-/// After a click the keyboard's place is not marked; a key that moves it
-/// shows it from then on, until the next click.
+/// A key after a click moves on from the clicked item and chooses the
+/// item it reaches, which shows the place as the selection; no item is
+/// drawn hovered for the keys, where kde-breeze states no ring for the
+/// sidebar, as KDE's page list draws none (kde-more.md K278).
 #[gpui::test]
 fn a_key_after_a_click_shows_its_place(cx: &mut TestAppContext) {
     let chosen = Chosen::default();
@@ -1366,22 +1368,33 @@ fn a_key_after_a_click_shows_its_place(cx: &mut TestAppContext) {
                     .is_some_and(|(a, b)| a.a > 0.0 && same(a, b))
         })
     };
+    let selected = |cx: &mut VisualTestContext, ix: usize| {
+        let b = bounds(cx, ITEMS[ix]).inset(px(1.));
+        check_body(
+            cx,
+            b,
+            &r.sidebar.item(WidgetState::SELECTED),
+            1.0,
+            ITEMS[ix],
+        );
+    };
     click_on(cx, ITEMS[0]);
     away(cx);
     for ix in 0..3 {
         assert!(!marked(cx, ix), "{ix} after the click");
     }
-    activate_key(cx, "down");
-    settle(cx);
-    assert!(marked(cx, 1), "Down marks the next");
-    activate_key(cx, "down");
-    settle(cx);
-    assert!(!marked(cx, 1) && marked(cx, 2));
+    for (step, ix) in [(1, 1), (2, 2)] {
+        activate_key(cx, "down");
+        settle(cx);
+        selected(cx, ix);
+        for ix in 0..3 {
+            assert!(!marked(cx, ix), "{ix} after Down {step}");
+        }
+    }
     click_on(cx, ITEMS[0]);
     away(cx);
-    for ix in 0..3 {
-        assert!(!marked(cx, ix), "{ix} after the next click");
-    }
+    selected(cx, 0);
+    assert_eq!(*chosen.borrow(), [0, 1, 2, 0]);
 }
 
 /// The keyboard's place is the chosen item's again once the application
