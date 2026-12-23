@@ -46,8 +46,8 @@ impl ProgressStripes {
 pub struct ProgressBarWidget {
     /// Native or synthesized.
     pub origin: WidgetOrigin,
-    /// The period of the indeterminate animation, in milliseconds; `None`
-    /// where no source states it.
+    /// The period of the indeterminate animation, in milliseconds, 0 where
+    /// the platform's stripes stand still; `None` where no source states it.
     pub indeterminate_period_ms: Option<u32>,
     /// The stripes of the indeterminate bar's fill, drawn in the part
     /// [`fill`](Self::fill) gives for a query with
@@ -55,6 +55,10 @@ pub struct ProgressBarWidget {
     /// whose colour is the first stripes'; `None` where no source states
     /// them.
     pub indeterminate_stripes: Option<ProgressStripes>,
+    /// Whether a busy bar's stripes move whatever the context's motion
+    /// preference is; `None` where no source states it: they stand still
+    /// unless the motion is full.
+    pub indeterminate_ignores_motion: Option<bool>,
     /// Between the groove and the box of the value's text
     /// ([`label`](Self::label)), in logical pixels; `None` where no source
     /// states it. Read only where the application shows the text.
@@ -92,6 +96,7 @@ impl ProgressBarWidget {
             origin,
             indeterminate_period_ms,
             indeterminate_stripes: None,
+            indeterminate_ignores_motion: None,
             label_gap: None,
             label_end_inset: None,
             track,

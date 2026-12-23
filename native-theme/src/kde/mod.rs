@@ -13,6 +13,9 @@
 //! - `kwinrc`: the window decoration's border size (`[org.kde.kdecoration2]`).
 //! - `kdedefaults/kwinrc`: the defaults beneath the user's `kwinrc`, read
 //!   under it as kdeglobals' are.
+//! - `breezerc`: Breeze's animations and busy progress bars (`[Style]`).
+//! - `kdedefaults/breezerc`: the defaults beneath the user's `breezerc`,
+//!   read under it as kdeglobals' are.
 //! - `org.freedesktop.appearance accent-color`: the portal's accent colour,
 //!   with the `portal` feature, which lays it over the kdeglobals theme's
 //!   accent, selection and focus-ring colours where the portal gives one:
@@ -118,11 +121,11 @@ pub(crate) fn read_kdeglobals() -> Option<configparser::ini::Ini> {
 }
 
 /// Whether `ini` asks for reduced motion: `[KDE] AnimationDurationFactor`
-/// is 0.
+/// is 0 or a finite number below it, which Breeze takes as 0 (KQ-7.3).
 pub(crate) fn reduce_motion(ini: &configparser::ini::Ini) -> bool {
     ini.get("KDE", "AnimationDurationFactor")
         .and_then(|value| value.trim().parse::<f32>().ok())
-        == Some(0.0)
+        .is_some_and(|factor| factor.is_finite() && factor <= 0.0)
 }
 
 /// [`reduce_motion`] of kdeglobals ([`read_kdeglobals`]), as the KDE reader
@@ -225,6 +228,20 @@ pub(crate) fn read_kwinrc() -> Option<configparser::ini::Ini> {
         "kwinrc",
         std::env::var("XDG_CONFIG_DIRS").ok().as_deref(),
         crate::detect::xdg_config_home().map(|dir| dir.join("kwinrc")),
+    ))
+}
+
+/// `breezerc` as KConfig reads it, cascaded as [`read_kwinrc`] cascades
+/// `kwinrc`; `None` when none of the files can be read. Breeze names the file
+/// (`kcfgfile name="breezerc"` in breeze.kcfg at breeze v6.8.4) and reads it
+/// from the user's config directory (KQ-5.1, measured); the files beneath it
+/// are KConfig's cascade of every file ([`kconfig_files_pure`]), which was
+/// not measured for `breezerc`.
+pub(crate) fn read_breezerc() -> Option<configparser::ini::Ini> {
+    read_kconfig_files(&kconfig_files_pure(
+        "breezerc",
+        std::env::var("XDG_CONFIG_DIRS").ok().as_deref(),
+        crate::detect::xdg_config_home().map(|dir| dir.join("breezerc")),
     ))
 }
 

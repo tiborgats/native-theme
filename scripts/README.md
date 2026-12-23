@@ -877,8 +877,17 @@ by its canonical path, read by the reference's id through the document's own
 `paths` table: one of the crate by the first of its public paths that the other
 document also has, else the first of its own, another crate's by that table's
 path (`iced::Size` and `iced_core::Size` one, `native_theme::Color` and
-`iced::Color` two), the last segment only where the table has no entry, and
-then every reference of that segment in both documents by it alone. A module already on the way to the one walked (`pub use
+`iced::Color` two), the last segment only where the table has no entry, and,
+where one document alone names a reference so, every reference of that segment
+in both documents by it alone; it prints the segments compared alone, and on a
+line of its own, as a warning, those one document alone names a reference by:
+every type of such a segment counts as one there, so a move between two of
+them (`mix` taking `iced_core::Color` where it took `native_theme::Color`, beside
+a new function taking an unlisted `palette::Color`) is not seen. A `GONE` and a
+`CHANGED` line whose old and new forms differ only in a type named by its last
+segment in one and by its path in the other can be no change at all: that type
+gained (or lost) its `paths` entry while another type of the same segment has
+none in both documents. The check fails safe there; read the two forms. A module already on the way to the one walked (`pub use
 super::*`) is not walked again. It prints `GONE` or `CHANGED` with the old and the
 new form for each item of the release that differs; an addition is never
 reported. What `cargo-semver-checks` checks itself (a struct's private fields,
@@ -893,7 +902,12 @@ reported; a type's path spelt otherwise, under another id too, a renamed
 parameter, a type moved into a private module and re-exported, a type in a
 public module gaining a root `pub use`, another crate's type with no `paths`
 entry in one document, a `#[doc(hidden)]` item gone, an added variant and a
-module holding `pub use super::*` not; each case's lines matched whole) runs in
+module holding `pub use super::*` not; another crate's type of the same name
+swapped in beside a third crate's unlisted type of that name in the working tree
+alone, not reported and warned of; a type gaining its `paths` entry beside an
+unlisted one of its name in both, the false `GONE` and `CHANGED` pair; each
+case's lines and warning matched whole, and its segments compared alone where
+the case names them) runs in
 every mode. Exits 0 when nothing is gone or
 changed, 1 when anything is, 2 when an input is missing or unreadable or the
 two files are of different rustdoc JSON format versions. Requires Python 3.11

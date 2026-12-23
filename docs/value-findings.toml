@@ -4611,6 +4611,24 @@ value = 800
 source = "kde-more.md K56: moving 28 px in 800 ms (ProgressBarBusyStepDuration), linear, endless"
 
 [[entry]]
+row = "KDE K56"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "progress_bar.indeterminate_ignores_motion"
+value = true
+source = "kde-more.md K56 and K110: only ProgressBarAnimated stops the stripes, and they still move at AnimationDurationFactor 0; the ruling on the class (d) items, item 19"
+
+[[entry]]
+row = "KDE K56"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "progress_bar.indeterminate_ignores_motion"
+value = true
+source = "kde-more.md K56 and K110: only ProgressBarAnimated stops the stripes, and they still move at AnimationDurationFactor 0; the ruling on the class (d) items, item 19"
+
+[[entry]]
 row = "KDE K58"
 release = "0.8.3"
 preset = "kde-breeze"
@@ -4840,7 +4858,7 @@ source = "kde-more.md K109 and S §2.5: as above, Kirigami's switch too"
 
 [[not_taken]]
 row = "KDE K110"
-reason = "no value of the preset: what still moves under MotionPreference::None is the connectors' rule; S §2.5 decides that the spinner and the striped bar stand still and the caret blinks by its own key"
+reason = "no value of its own: the striped bar's motion under MotionPreference::None is K56's entry `progress_bar.indeterminate_ignores_motion` (true; the ruling on the class (d) items, item 19, S §2.5); the rest of what still moves is the connectors' rule: S §2.5 decides that the spinner stands still and the caret blinks by its own key"
 
 # kde-more.md §5: dialogs, spinner, search match, caret, views, scrolling
 
@@ -5842,6 +5860,24 @@ at = "window.frame(fullscreen).shadows"
 value = "none"
 source = "kde-more.md K107: no shadow (window.cpp wantsShadowToBeRendered)"
 
+[[entry]]
+row = "KDE K107"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.fullscreen_title_bar"
+value = false
+source = "kde-more.md K107: no decoration at all, no title bar either (kwin xdgshellwindow.cpp preferredDecorationMode); the ruling on the class (d) items, item 18"
+
+[[entry]]
+row = "KDE K107"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.fullscreen_title_bar"
+value = false
+source = "kde-more.md K107: no decoration at all, no title bar either (kwin xdgshellwindow.cpp preferredDecorationMode); the ruling on the class (d) items, item 18"
+
 [[not_taken]]
 row = "KDE K108"
 reason = "S §2.6: what KWin does to a window by itself is not taken"
@@ -6182,8 +6218,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "message.container(NONE; kind=Information).fill"
-value = "#263f4d"
-source = "kde-more.md K117: S at 0.2 over the Window set's BackgroundNormal (computed in the row)"
+value = "#263f4c"
+source = "kde-more.md K117: S at the item's opacity 0.2 over the Window set's BackgroundNormal, laid as Qt's raster lays a colour at a painter opacity (the clean room's description of Qt 6.12.1's compositing; native-theme/src/platform/kcu_overlay.rs `raster_over`): floor(256 x 0.2) = 51 folded into the alpha, 13055, the 16-bit premultiplication, one rounding to 8 bits; measured by K223's run (kde-measure/disabled-sweep/out_m3_dark_x1.txt) #263f4c, where the colour's alpha 0.2 gave #263f4d"
 
 [[entry]]
 row = "KDE K117"
@@ -6308,8 +6344,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "message.container(NONE; kind=Success).fill"
-value = "#213f32"
-source = "kde-more.md K117: S at 0.2 over the Window set's BackgroundNormal (computed in the row)"
+value = "#223f31"
+source = "kde-more.md K117: S at the item's opacity 0.2 over the Window set's BackgroundNormal, laid as Qt's raster lays a colour at a painter opacity (the clean room's description of Qt 6.12.1's compositing; native-theme/src/platform/kcu_overlay.rs `raster_over`): floor(256 x 0.2) = 51 folded into the alpha, 13055, the 16-bit premultiplication, one rounding to 8 bits; measured by K223's run (kde-measure/disabled-sweep/out_m3_dark_x1.txt) #223f31, where the colour's alpha 0.2 gave #213f32"
 
 [[entry]]
 row = "KDE K117"
@@ -6515,8 +6551,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "message.container(NONE; kind=Error).fill"
-value = "#ebced1"
-source = "kde-more.md K117: S at 0.2 over the Window set's BackgroundNormal (computed in the row)"
+value = "#eaced2"
+source = "kde-more.md K117: S at the item's opacity 0.2 over the Window set's BackgroundNormal, laid as Qt's raster lays a colour at a painter opacity (the clean room's description of Qt 6.12.1's compositing; native-theme/src/platform/kcu_overlay.rs `raster_over`): floor(256 x 0.2) = 51 folded into the alpha, 13055, the 16-bit premultiplication, one rounding to 8 bits; measured by K223's run (kde-measure/disabled-sweep/out_m3_light_x1.txt) #eaced2, where the colour's alpha 0.2 gave #ebced1"
 
 [[entry]]
 row = "KDE K117"
@@ -13393,8 +13429,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "message.container(DISABLED; kind=Error).fill"
-value = "#2c2327"
-source = "kde-more.md K223: the Disabled ForegroundNegative at 0.2 over the Disabled Window; the row: the model has the badge's 16-bit blend for both; the message's own pixels, a translucent layer, #e4d9dc / #2b2327; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; core round 26: the message a layer of its own over the Disabled Window through Qt's raster (native-theme/src/platform/kcu_overlay.rs `raster_source`), #2c2327, a step from the measured #2b2327: the line's red 93 at 0.2 the source 19, 19 + bytemul(31, 204) = 44 (limits.md, the KDE preset's pixels a step apart)"
+value = "#2b2327"
+source = "kde-more.md K223: the Disabled ForegroundNegative at 0.2 over the Disabled Window; the row: the model has the badge's 16-bit blend for both; the message's own pixels, a translucent layer, #e4d9dc / #2b2327; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; core round 28: the line's colour at the item's opacity 0.2 over the Disabled Window as Qt's raster lays a colour at a painter opacity (native-theme/src/platform/kcu_overlay.rs `raster_over`; probe H4 (b), KH-4.2): the line's red 23788 at the opacity the source 18, 18 + bytemul(31, 204) = 43, the measured #2b2327, where the colour's alpha 0.2 gave the source 19 and #2c2327"
 
 [[entry]]
 row = "KDE K223"

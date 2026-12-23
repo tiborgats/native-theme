@@ -1375,7 +1375,8 @@ ruled_widget! {
         track, active_track, thumb, tick
     }
     ProgressBarWidget {
-        origin, indeterminate_period_ms, indeterminate_stripes, label_gap, label_end_inset;
+        origin, indeterminate_period_ms, indeterminate_stripes, indeterminate_ignores_motion, label_gap,
+        label_end_inset;
         track, fill, label
     }
     ScrollbarWidget { origin, min_thumb_length, overlay_mode, idle_line_weight; track, thumb }

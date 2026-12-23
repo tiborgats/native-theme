@@ -2429,36 +2429,19 @@ Connectors*). None is open (2026-12-23).
 
 The three builds the work folder's reviews/design-d-items.md gives core (its *Order*, step 1), the first with
 a part in each connector after core's commit reaches the lanes. Each entry names the ruling's item; the ruling
-holds the options weighed and the tests asked for.
+holds the options weighed and the tests asked for. Core built all three in 995fcf7d9; items 2 and 18 are closed
+(docs/archive/todo_closed.md), item 19's connectors' part is left.
 
 - [ ] [error 0.8.3] Item 19 of the ruling on the class (d) items: under no animation (`MotionPreference::None`,
       KDE's `AnimationDurationFactor` 0) a busy progress bar's stripes stand still in all three connectors,
       where Breeze's go on: only `ProgressBarAnimated` stops them (K56), and they are among what still moves
-      at factor 0 (K110). Core: `ProgressBarWidget` gets one additive field (name suggested
-      `indeterminate_ignores_motion: Option<bool>`), kde-breeze `Some(true)` cited K56 and K110, every other
-      bundled preset `None` (the stripes stand still unless the motion is full, as now); the KDE
-      specification §2.5's sentence on the striped bar is replaced as the ruling words it, and the preset's
-      citation loses its remark on the difference. Then gpui (`widgets/progress.rs`), egui-widgets
+      at factor 0 (K110). Core's part is built (995fcf7d9): `ProgressBarWidget::indeterminate_ignores_motion`,
+      kde-breeze `Some(true)` cited K56 and K110, every other bundled preset `None`; the KDE specification
+      §2.5's sentence replaced (test `only_kde_breeze_states_the_busy_bar_s_motion_and_the_full_screen_title_bar`,
+      `a_busy_bar_s_motion_is_read_written_and_checked`). Left: gpui (`widgets/progress.rs`), egui-widgets
       (`progress_bar.rs`) and iced (`widgets/progress_bar.rs`) keep the stripes' period where the field is
       `Some(true)`, under `None` and under `Reduced`, one test each, and their READMEs' sentences on still
-      stripes get the exception. Lanes: core, then gpui, egui and iced; limits L218 names it.
-- [ ] [error 0.8.3] Item 2 of the ruling on the class (d) items: where a KDE font string's weight field asks
-      for 700 or more over a lighter named face, or its style field for italic or oblique over an upright
-      one, Qt emboldens or slants the named face artificially (K99 to K101; the probe's KQ-2.6: the Regular
-      face's stem 4.312 to 6.277 px at 36 pt, not the Bold face's 7.238), and the reader reports the named
-      face's weight and style and drops the request without a word. Core: `with_named_face`
-      (`reader/kde.rs`) pushes one diagnostic through the reader's existing channel, naming the role, the
-      style name and what Qt would add; two tests, one per case, the three existing ones kept green; and
-      limits.md's class U row "Qt's artificial bold or slant on a named face is reported, not drawn", with
-      its `[toolkit]` entry. Lane: core; backlog.md 1090 names it.
-- [ ] [error 0.8.3] Item 18 of the ruling on the class (d) items: a full-screen window has no decoration at
-      all, no title bar either (K107), and the model answers `title_bar(state)` for it with the maximized
-      bar, so an application that draws its own decoration from the model draws a bar KDE does not have.
-      Core: `WindowChrome` gets one additive public field (name suggested `fullscreen_title_bar:
-      Option<bool>`), kde-breeze `Some(false)` (K107), the other presets `None`; `title_bar` and
-      `title_bar_height` keep their signatures and results and point to the field in their documentation;
-      one test. No connector changes: none draws a top-level window's decoration. Lane: core; limits L214
-      names it.
+      stripes get the exception. Lanes: gpui, egui and iced; limits L218 names it.
 
 ## Toolkit Connectors
 
@@ -5792,35 +5775,59 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       is class D for it since 2026-12-23 (its KDE part closed in docs/archive/todo_closed.md). Crate: native-theme,
       connectors; size S; checked: Sources to read: libadwaita, WinUI, Apple's guideline. Goes with the motion
       tokens, backlog.md 3815; release in the sorting: 0.8.3+0.8.4+0.8.5, the parts left 0.8.4 and 0.8.5.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A plain list's hovered line at its rounded corners)
-      presets/kde/tests.rs, `a_hovered_disabled_row_shows_k275_s_pixels`: K306's list readings #e5e7e9
-      (light, at (5, 95)) and #1d2124 (dark, at (5, 76) and (4, 77)) are corner pixels of the rounded hover
-      box, the brush over 165 or 166 of 255 of the pixel and the pen over 223 or 220 (KH-4.1). The straight
-      sides are laid exactly (the test); at a corner Qt's pixel is not one layer of the pen's coverage by the
-      straight sides' 8-bit arithmetic (KH-4.1: the 67 pen steps of 186 it misses are all at the corners),
-      and no test asserts a corner pixel. Clean room: Qt's compositing, whose description is to settle it.
-      Crate: native-theme; size S; checked: KH-4.1 (`out_h4_list_{dark,light}_x1.txt`, `out_h4_fit.txt`);
-      release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A disabled dark error message's red) presets/kde/tests.rs,
-      `a_disabled_part_is_drawn_in_the_measured_colours`: the disabled dark Error message is laid #2c2327
-      where #2b2327 is measured (K223): the model lays the status line at alpha 0.2 as a layer of its own
-      through Qt's raster, 7 of the 8 fills exact. The message is an opacity layer of the status colour held
-      in 16 bits over the inner rectangle, drawn by Qt Quick's software scene graph through QPainter's raster
-      (KH-4.2, `disabled-sweep/m3_quick.py`); QPainter at opacity 0.2 with the 16-bit colours lays all 8
-      (over 31 the 8-bit 93 gives 44, the 16-bit 23788 gives 43). No closed form of that blend was found:
-      the strict review of core round 26 tried 11 arithmetics (best 23 of 24 channels), probe H4 its 8- and
-      16-bit forms. Clean room: Qt's compositing, whose description is to settle it. Crate: native-theme;
-      size S; checked: the test; KH-4.2 (`out_h4_msg_{dark,light}_x1.txt`, `out_h4_msgfit.txt`,
-      `out_h4_opacity.txt`); release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Three enabled messages' fills are a step from Kirigami's)
-      presets/kde.rs, `status_fill`: the disabled sweep's enabled messages (K223's run,
-      `disabled-sweep/out_m3_{light,dark}_x1.txt`) read light Error #eaced2, dark Information #263f4c and
-      dark Success #223f31 where the preset lays #ebced1, #263f4d and #213f32; of the 8 fills Qt's raster
-      kernel gives 4, the preset 5 (the strict review of core round 26). The message is drawn as the
-      disabled one is (KH-4.2), its status colour at the item's opacity, through Qt's opacity blend on a
-      16-bit source, which has no closed form yet. Clean room: Qt's compositing, whose description is to
-      settle it. Crate: native-theme; size S; checked: the readings beside the preset's fills, no test
-      asserts them; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: A plain list's hovered line at its rounded corners) the
+      connectors' rounded edges: K306's list readings #e5e7e9 (light, at (5, 95)) and #1d2124 (dark, at
+      (5, 76) and (4, 77)) are corner pixels of the rounded hover box (KH-4.1). Qt's thin line drawer cuts a
+      corner's curve into straight pieces and composites each on its own, so a pixel two pieces meet takes
+      two passes in 8-bit steps (220 then 23 at (5, 95), 25 then 216 at (5, 76)), not one at the pen's
+      coverage: the clean room's description of Qt 6.12.1's compositing, Appendix A, gives all 328 pen pixels
+      of probe H4 (a). The core states the colours and lays the straight sides exactly through Qt's kernel
+      (presets/kde/tests.rs, `a_hovered_disabled_row_shows_k275_s_pixels`); each connector's renderer draws
+      the corner pixels. Goes with limits.md's rows "On `tiny-skia` the pixels a box's edge crosses are
+      covered in quarters" (iced's cover cells) and "A part a toolkit's own widget draws ends its fill where
+      the toolkit does" (gpui's and egui's rounded edges). Crate: gpui, egui, iced; size with those rows;
+      checked: KH-4.1 (`out_h4_list_{dark,light}_x1.txt`, `out_h4_fit.txt`), the description's section 4
+      and Appendix A; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: Qt's artificial bold above weight 700) reader/kde.rs,
+      `with_named_face`: KQ-2.6 and KQ-7.10 to KQ-7.12 read weight 700 over faces of 300, 400 and 500,
+      weights 500 to 699 (no bold), and the italic field over an upright and an Italic face; the reader
+      reports a weight above 700 over a lighter face, and oblique over an upright one, by the design
+      ruling's rule, marked not measured. Whether Qt emboldens weight 800 or 900 over a lighter face, and
+      slants an upright face for oblique, was not read. Crate: native-theme; size S; checked: KQ-2.6
+      (`kde-measure/batch/q2-rows.md`), KQ-7.10 to KQ-7.12 (`kde-measure/batch/q7-rows.md`), the test
+      `an_unmeasured_artificial_bold_or_slant_is_marked`; Run: KQ-2.6's probe at weights 800 and 900 and
+      with the oblique field; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: breezerc's `AnimationSteps` on a push button's leaving fade and
+      at 0 or below) reader/kde.rs, `animation_steps`; presets/kde.rs, `breeze_steps`: KQ-7.8 measured the
+      key at 5, 10 and 20 on a check box's and a field's fades, and the preset lays it on every digitized
+      fade (K49). A push button's leaving fade, which the model steps too, was not measured with the key; a
+      value of 0 or below is reported and not read, the model keeping 10 steps, and what Breeze shows then
+      was not read. Crate: native-theme; size S; checked: KQ-7.8, the tests
+      `breezerc_s_animation_steps_are_read` and `breeze_s_digitized_animations_take_breezerc_s_steps`; Run:
+      KQ-7.8's probe on a push button's leaving fade at 5 and 20, and on a check box's fade at
+      `AnimationSteps` 0 and -5; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: An odd `AnimationDurationFactor`'s reach beyond Breeze's tab
+      fade) reader/kde.rs, `breeze_style`, `animation_duration_factor`: KQ-7.3 measured a factor written
+      empty or `abc` as no key and -1, -0.5 and 0.0 as 0, on a tab's hover fade with no breezerc. The reader
+      reads `AnimationsDuration` beside a factor written empty or not a number, which was not run, and reads
+      a negative factor as 0, `MotionPreference::None`, which collapses Kirigami's animations too, not
+      measured for a negative factor. Crate: native-theme; size S; checked: KQ-7.3, the tests
+      `breezerc_s_animations_and_busy_bar_are_read`, `a_negative_animation_factor_is_read_as_zero`; Run:
+      KQ-7.3's probe with `AnimationsDuration=400` beside `AnimationDurationFactor=` and `=abc`, and KQ-7.4's
+      Kirigami transition at the factor -1; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: Which breezerc wins where the user's and a system folder both
+      hold a key) kde/mod.rs, `read_breezerc`: KQ-7.5 read a breezerc in `XDG_CONFIG_DIRS` alone; the reader
+      cascades breezerc as KConfig cascades kwinrc, the user's file over the system's, and
+      `kdedefaults/breezerc` beneath it, neither of which was read. Crate: native-theme; size S; checked:
+      KQ-5.1, KQ-7.5; Run: KQ-7.5's probe with `AnimationsDuration=400` in the system folder and 50 in the
+      user's, and with the key in `kdedefaults/breezerc` alone; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: Qt Quick's busy bar under breezerc) presets/kde.rs, the busy
+      bar's period: the model has one busy bar, whose period follows breezerc's
+      `ProgressBarBusyStepDuration` and `ProgressBarAnimated`; Q5 and Q7 read Qt Widgets' busy bar alone,
+      and whether Qt Quick's (qqc2-desktop-style) reads the two keys was not read (KQ-7.4 read Qt Quick's
+      check box, button, delegate and switch). Crate: native-theme; size S; checked: KQ-5.2, KQ-5.4,
+      KQ-7.4; Run: KQ-7.4's set-up with a `ProgressBar` with `indeterminate: true` at
+      `ProgressBarBusyStepDuration=400` and `ProgressBarAnimated=false`; release in the sorting: 0.8.3.
 ### Limits: Comments of the readers, watchers and icon code
 
 - [ ] [measure 0.8.4] (limits L230) macos.rs, colours: A pattern colour cannot be converted. Whether any
@@ -5941,6 +5948,18 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `SpinBox::decimal_separator`). Crate: connectors; size -; checked: qspinbox.cpp `validateAndInterpret`
       (qtbase v6.12.1); review of iced's number field, item 4; release in the sorting: -. `[toolkit]`: class U
       with no release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-23: Qt's artificial bold or slant on a named face is reported, not drawn)
+      reader/kde.rs, `with_named_face`: where a font string asks a weight of 700 or more of a lighter named
+      face, or italic or oblique of an upright one, Qt draws the named face emboldened or slanted
+      artificially (KQ-2.6; KQ-7.10 to KQ-7.12: over Medium too, nothing at 500 to 699, no second slant
+      over an Italic face). The model has no word for it and no connector could draw it: cosmic-text
+      0.15.0 and 0.19.0 hold an artificial slant (`CacheKeyFlags::FAKE_ITALIC`) and no artificial bold, and
+      none of the three connectors asks a toolkit for either. The font states the named face's weight and
+      style; the reader reports the case in the snapshot's diagnostics (source "font face"), a case no
+      probe read (a weight above 700, oblique) marked not measured. Crate:
+      native-theme; size -; checked: the tests `an_artificial_bold_is_reported`,
+      `an_artificial_slant_is_reported`, `an_unmeasured_artificial_bold_or_slant_is_marked`; the design
+      ruling on the class (d) items, item 2; release in the sorting: -.
 - [ ] [toolkit] (limits, design run 15: Typed text is read with `,` between groups of digits) the connectors'
       number field, its group separator: Typed text is read with `,` between groups of digits, where the range
       reaches 1000 from zero, unless the application gives its separator. The model has no number locale:

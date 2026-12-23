@@ -3669,6 +3669,35 @@ and many have since drifted, as the archive's [README](README.md) warns.
       and heights (level 2 15, 18, 21, 22, 24, 26, 29, 32), level 2 at 9 pt 15 px where 1.2 unrounded gave
       14.
 
+### Closed items from KDE: what the ruling on the class (d) items leaves to build (2026-12-23)
+
+- [x] [error 0.8.3] Item 2 of the ruling on the class (d) items: where a KDE font string's weight field asks
+      for 700 or more over a lighter named face, or its style field for italic or oblique over an upright
+      one, Qt emboldens or slants the named face artificially (K99 to K101; the probe's KQ-2.6: the Regular
+      face's stem 4.312 to 6.277 px at 36 pt, not the Bold face's 7.238), and the reader reports the named
+      face's weight and style and drops the request without a word. Core: `with_named_face`
+      (`reader/kde.rs`) pushes one diagnostic through the reader's existing channel, naming the role, the
+      style name and what Qt would add; two tests, one per case, the three existing ones kept green; and
+      limits.md's class U row "Qt's artificial bold or slant on a named face is reported, not drawn", with
+      its `[toolkit]` entry. Lane: core; backlog.md 1090 names it.
+  *Closed 2026-12-23, fixed (995fcf7d9):* `with_named_face` reports a weight of 700 or more over a lighter
+      named face as emboldened artificially, and italic or oblique over an upright one as slanted
+      artificially, in the snapshot's diagnostics with the source "font face" (tests
+      `an_artificial_bold_is_reported`, `an_artificial_slant_is_reported`, the three earlier ones green);
+      limits.md's class U row with its `[toolkit]` entry.
+- [x] [error 0.8.3] Item 18 of the ruling on the class (d) items: a full-screen window has no decoration at
+      all, no title bar either (K107), and the model answers `title_bar(state)` for it with the maximized
+      bar, so an application that draws its own decoration from the model draws a bar KDE does not have.
+      Core: `WindowChrome` gets one additive public field (name suggested `fullscreen_title_bar:
+      Option<bool>`), kde-breeze `Some(false)` (K107), the other presets `None`; `title_bar` and
+      `title_bar_height` keep their signatures and results and point to the field in their documentation;
+      one test. No connector changes: none draws a top-level window's decoration. Lane: core; limits L214
+      names it.
+  *Closed 2026-12-23, fixed (995fcf7d9):* `WindowChrome::fullscreen_title_bar`, kde-breeze `Some(false)`
+      (K107), every other bundled preset `None`; `title_bar` and `title_bar_height` keep their signatures and
+      results and point to the field (test
+      `only_kde_breeze_states_the_busy_bar_s_motion_and_the_full_screen_title_bar`).
+
 ## Limits and showcase exceptions (sorted 2026-12-13)
 
 ### Closed items from Limits: connectors/native-theme-gpui/README.md
@@ -4149,6 +4178,36 @@ and many have since drifted, as the archive's [README](README.md) warns.
       as Qt's raster source (`raster_fill`) and the test lays it over Window in Qt's 8-bit steps: the 8
       measured pixels exact. The source's alphas (51, 230, 77, 179) are none of the pairs `raster_fill`'s doc
       lists where a nearest-rounding composite misses Qt's pixel. limits.md's class U row is gone.
+- [x] [measure 0.8.3] (limits, 2026-12-23: A disabled dark error message's red) presets/kde/tests.rs,
+      `a_disabled_part_is_drawn_in_the_measured_colours`: the disabled dark Error message is laid #2c2327
+      where #2b2327 is measured (K223): the model lays the status line at alpha 0.2 as a layer of its own
+      through Qt's raster, 7 of the 8 fills exact. The message is an opacity layer of the status colour held
+      in 16 bits over the inner rectangle, drawn by Qt Quick's software scene graph through QPainter's raster
+      (KH-4.2, `disabled-sweep/m3_quick.py`); QPainter at opacity 0.2 with the 16-bit colours lays all 8
+      (over 31 the 8-bit 93 gives 44, the 16-bit 23788 gives 43). No closed form of that blend was found:
+      the strict review of core round 26 tried 11 arithmetics (best 23 of 24 channels), probe H4 its 8- and
+      16-bit forms. Clean room: Qt's compositing, whose description is to settle it. Crate: native-theme;
+      size S; checked: the test; KH-4.2 (`out_h4_msg_{dark,light}_x1.txt`, `out_h4_msgfit.txt`,
+      `out_h4_opacity.txt`); release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (33442b8e2; df5c1d595, the clean room's description of Qt 6.12.1's compositing):*
+      the message lays the status colour at the item's opacity 0.2 as Qt's raster lays a colour at a painter
+      opacity (`raster_over`): the opacity as floor(256 · 0.2) = 51 folded into the alpha, the 16-bit
+      premultiplication, one rounding to 8 bits; the dark Error's red 23788 is the source 18, over 31 the
+      measured 43 (#2b2327); all 8 disabled fills exact (`a_disabled_part_is_drawn_in_the_measured_colours`).
+      limits.md's row is class D.
+- [x] [measure 0.8.3] (limits, 2026-12-23: Three enabled messages' fills are a step from Kirigami's)
+      presets/kde.rs, `status_fill`: the disabled sweep's enabled messages (K223's run,
+      `disabled-sweep/out_m3_{light,dark}_x1.txt`) read light Error #eaced2, dark Information #263f4c and
+      dark Success #223f31 where the preset lays #ebced1, #263f4d and #213f32; of the 8 fills Qt's raster
+      kernel gives 4, the preset 5 (the strict review of core round 26). The message is drawn as the
+      disabled one is (KH-4.2), its status colour at the item's opacity, through Qt's opacity blend on a
+      16-bit source, which has no closed form yet. Clean room: Qt's compositing, whose description is to
+      settle it. Crate: native-theme; size S; checked: the readings beside the preset's fills, no test
+      asserts them; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (33442b8e2):* the enabled message lays its status colour the same way
+      (`message_fill`): light Error #eaced2, dark Information #263f4c and dark Success #223f31, all 8 enabled
+      fills as K223's run read them (`a_message_is_a_fifth_of_its_status_colour_inside_its_line`). limits.md's
+      row is class D.
 
 ### Closed items from Limits: ROADMAP.md
 
@@ -4204,6 +4263,22 @@ and many have since drifted, as the archive's [README](README.md) warns.
       decided knowingly: the busy bar's stripes stand still, where Breeze's go on (K56, K110); the ruling makes it a
       known error and gives core and the three connectors its fix (item 19). The row is class D. What is left, the
       other desktops' "reduce", stands in docs/todo.md as `[measure 0.8.4] (limits L218)`.
+- [x] [measure 0.8.3] (limits, 2026-12-23: A radio button's line while its dot fades is the check box's)
+      presets/kde/tests.rs, `an_indicator_s_whole_line_pixels_while_the_check_fades_are_breeze_s`: the
+      test asserts the check box's pixels for the radio too, an equality of the model, whose radio has the
+      check box's lines and passes. G2 read the radio otherwise: at scale 1, column x0+0 (fill coverage
+      0.5), a 0.5, #c3c9cb light and #4a5155 dark where the check box reads #c1c7ca and #4c5257 (at scale
+      2, column x0+1, light #bdc7cb where the check box reads #bcc6cb). What makes the ring's pixel differ
+      was not read. Crate: native-theme; size S; checked: G2 (`run10-pre/out_g2_summary.txt`, `rb` rows);
+      Run: probe H4's frame replay on a radio button's ring at the readings' columns, the coverage of each
+      pass; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, measured (probe Q7, KQ-7.1, KQ-7.2; core round 29):* the radio's layers are the check
+      box's; its ring covers G2's column 115 (fill) and 243 (pen) of 255 at scale 1, and at scale 2 0 and 243
+      at x0, 243 and 255 at x0 + 1, where the check box's straight side has 128 and 255. The model's passes at
+      those coverages, each landing in 8 bits through Qt's kernel, give G2's radio readings exactly: #c3c9cb /
+      #4a5155 at scale 1, #c7c9ca / #4b4d50 and #bdc7cb / #4b555c at scale 2
+      (`an_indicator_s_whole_line_pixels_while_the_check_fades_are_breeze_s`, `passes_pixel8_at`). The
+      model was right; limits.md's row is class D.
 
 ### Closed items from Limits: Comments of the readers, watchers and icon code
 

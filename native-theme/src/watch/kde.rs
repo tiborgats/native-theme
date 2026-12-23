@@ -14,6 +14,8 @@ pub(super) const WATCHED_FILES: &[&str] = &[
     "kdedefaults/kdeglobals",
     "kwinrc",
     "kdedefaults/kwinrc",
+    "breezerc",
+    "kdedefaults/breezerc",
 ];
 
 /// The subdirectory of the config directory that holds Plasma's defaults.
@@ -262,6 +264,29 @@ mod tests {
         assert!(
             event_rx.recv_timeout(TIMEOUT).is_ok(),
             "no event after kwinrc changed"
+        );
+        assert!(drop_returns(subscription));
+    }
+
+    /// A write to `breezerc`, whose animations and busy bars the KDE reader
+    /// reads (KQ-5.1), fires.
+    #[test]
+    fn a_write_to_breezerc_fires() {
+        let dir = temp_config_dir("breezerc");
+        let (event_tx, event_rx) = mpsc::channel();
+        let subscription = super::watch_kde_dir(dir.0.clone(), move |_| {
+            let _ = event_tx.send(());
+        })
+        .unwrap();
+
+        std::fs::write(
+            dir.0.join("breezerc"),
+            "[Style]\nProgressBarAnimated=false\n",
+        )
+        .unwrap();
+        assert!(
+            event_rx.recv_timeout(TIMEOUT).is_ok(),
+            "no event after breezerc changed"
         );
         assert!(drop_returns(subscription));
     }

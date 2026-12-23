@@ -365,6 +365,7 @@
       "keeps_shadows": true,
       "squares_every_corner": true
     },
+    "fullscreen_title_bar": false,
     "frame": {
       "fill": "#31363b",
       "stroke": {
@@ -2581,6 +2582,7 @@
       "color": "#355a6f",
       "disabled_color": "#2f3338"
     },
+    "indeterminate_ignores_motion": true,
     "label_gap": 4.0,
     "label_end_inset": 2.0,
     "track": {
@@ -6835,7 +6837,7 @@
         {
           "variant": "error",
           "container": {
-            "fill": "#533940",
+            "fill": "#523940",
             "stroke": {
               "width": 1.0,
               "color": "#da4453",
@@ -6910,7 +6912,7 @@
         {
           "variant": "information",
           "container": {
-            "fill": "#334e5e",
+            "fill": "#334e5d",
             "stroke": {
               "width": 1.0,
               "color": "#3daee9",
