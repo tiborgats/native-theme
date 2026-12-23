@@ -473,9 +473,10 @@ pub struct TableMirror<S: TableSource> {
     wait: Option<Wait>,
 }
 
-/// The wait after a press on a row of a [`TableMirror`] table: one
-/// double-click interval, at whose end the current cell is scrolled into
-/// view, unless a key or a scroll ended it before.
+/// The wait after a press on a row of a [`TableMirror`] table: the
+/// double-click interval and 100 ms more ([`super::reveal_wait`]), at whose
+/// end the current cell is scrolled into view, unless a key or a scroll
+/// ended it before.
 struct Wait {
     /// The timer that ends it; dropped, it ends nothing.
     _end: gpui::Task<()>,
@@ -609,10 +610,11 @@ impl<S: TableSource> TableMirror<S> {
         Some(gpui::point(table.horizontal_scroll_handle.offset().x, down))
     }
 
-    /// Starts the wait after a press on a row anew: one double-click
-    /// interval, the theme's `timings.double_click_ms`, at whose end the
-    /// current cell is scrolled into view ([`TableMirror::wait_ended`]);
-    /// none where the theme states no interval.
+    /// Starts the wait after a press on a row anew: the theme's
+    /// double-click interval, `timings.double_click_ms`, and 100 ms more
+    /// ([`super::reveal_wait`]), at whose end the current cell is scrolled
+    /// into view ([`TableMirror::wait_ended`]); none where the theme states
+    /// no interval.
     fn start_wait(table: &mut TableState<Self>, cx: &mut TableCx<'_, S>) {
         use crate::ActiveNativeTheme as _;
         let interval = cx
@@ -622,8 +624,7 @@ impl<S: TableSource> TableMirror<S> {
         let seen = super::ScrollSeen::at(Self::offsets(table));
         table.delegate_mut().wait = interval.map(|ms| Wait {
             _end: cx.spawn(async move |table, cx| {
-                let interval = std::time::Duration::from_millis(u64::from(ms));
-                cx.background_executor().timer(interval).await;
+                cx.background_executor().timer(super::reveal_wait(ms)).await;
                 // An error is a table gone, and its wait with it.
                 let _ = table.update(cx, Self::wait_ended);
             }),

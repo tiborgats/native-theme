@@ -10486,16 +10486,16 @@ fn a_right_or_middle_press_chooses_a_list_row(cx: &mut TestAppContext) {
 }
 
 /// K348, K303, K362, K363: with the Basic List scrolled 5 px, its first
-/// row cut at the top, a press on that row scrolls nothing; one
-/// double-click interval of kde-breeze's (400 ms) after it the row is shown
-/// whole, nothing just before; a key during the wait, one the List does
+/// row cut at the top, a press on that row scrolls nothing; kde-breeze's
+/// double-click interval (400 ms) and 100 ms after it, 500 ms (probe Q6,
+/// KQ-6.4), the row is shown whole, nothing just before; a key during the wait, one the List does
 /// nothing with too, and Ctrl+Tab, ends it with nothing scrolled; Tab,
 /// which takes the focus out of the List, and F5 after it, the focus then
 /// elsewhere, end nothing (K363 (1)); nor does a press on the List's
 /// scroll bar's handle released where it was pressed (K363 (3)).
 #[cfg(feature = "widgets")]
 #[gpui::test]
-fn a_pressed_list_row_is_shown_whole_one_double_click_interval_later(base: &mut TestAppContext) {
+fn a_pressed_list_row_is_shown_whole_the_interval_and_100_ms_later(base: &mut TestAppContext) {
     let handle = "the handle";
     for keys in [
         &[][..],
@@ -10556,16 +10556,16 @@ fn a_pressed_list_row_is_shown_whole_one_double_click_interval_later(base: &mut 
             (pressed + 5.0).abs() < 0.5,
             "{keys:?}: nothing moved before the interval, {pressed}"
         );
-        wait(&mut cx, 399);
+        wait(&mut cx, 499);
         assert_eq!(
             offset(&mut cx),
             pressed,
-            "{keys:?}: just before the interval"
+            "{keys:?}: just before the wait's end"
         );
         wait(&mut cx, 1);
         let ends = matches!(keys, ["f5"] | ["ctrl-tab"]);
         let want = if ends { pressed } else { 0.0 };
-        assert_eq!(offset(&mut cx), want, "{keys:?}: at the interval");
+        assert_eq!(offset(&mut cx), want, "{keys:?}: at 500 ms");
     }
 }
 
@@ -10610,7 +10610,7 @@ fn basic_list_offset(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) ->
 /// K362, K363: a right, a middle and a Control press on the Basic List's
 /// cut first row start the wait as a left one does, and Control let go of
 /// after its press ends nothing (probe G4, KG-4.1: 5 of 5 releases left the
-/// wait running): one double-click interval later the row is shown whole.
+/// wait running): the wait's length later the row is shown whole.
 /// Shift pressed alone during the wait ends it as a key does, and a wheel's
 /// scroll ends it too, the List left where the wheel put it, one put back
 /// by the wheel a frame later as well, as the table's wait sees every
@@ -10687,7 +10687,7 @@ fn the_lists_wait_starts_at_any_press_and_ends_at_a_modifier_pressed_or_a_scroll
             assert!(before < -5.5, "{what}: the wheel scrolled, {before}");
         }
         cx.executor()
-            .advance_clock(std::time::Duration::from_millis(400));
+            .advance_clock(std::time::Duration::from_millis(500));
         cx.run_until_parked();
         draw(cx);
         if between == WheelBack {
@@ -10698,7 +10698,7 @@ fn the_lists_wait_starts_at_any_press_and_ends_at_a_modifier_pressed_or_a_scroll
         assert_eq!(
             basic_list_offset(cx, &showcase),
             want,
-            "{what}: at the interval"
+            "{what}: at the wait's end"
         );
     }
 }
@@ -10706,8 +10706,8 @@ fn the_lists_wait_starts_at_any_press_and_ends_at_a_modifier_pressed_or_a_scroll
 /// Where the theme's bar floats over the rows (`scrollbar.overlay_mode`), a
 /// left or a right press on the Basic List's bar handle, over a row, is the
 /// bar's: it leaves the current and the selected row (the sample's row 1)
-/// as they were and starts no wait, the List one double-click
-/// interval later where the press left it (within half a device pixel: a
+/// as they were and starts no wait, the List the wait's length
+/// later where the press left it (within half a device pixel: a
 /// press on the handle sets the offset again from its place, K363 (3)).
 #[cfg(feature = "widgets")]
 #[gpui::test]
@@ -10759,7 +10759,7 @@ fn a_press_on_the_lists_floating_bar_chooses_no_row_and_starts_no_wait(base: &mu
         assert_eq!(chosen(cx), was, "{button:?}: no row chosen");
         let before = basic_list_offset(cx, &showcase);
         cx.executor()
-            .advance_clock(std::time::Duration::from_millis(400));
+            .advance_clock(std::time::Duration::from_millis(500));
         cx.run_until_parked();
         draw(cx);
         let after = basic_list_offset(cx, &showcase);

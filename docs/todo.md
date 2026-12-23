@@ -5219,15 +5219,15 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `a_removed_block_scrolls_to_the_new_current_rows_old_place`; release in the sorting: -. `[toolkit]`:
       class U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
 - [ ] [measure 0.8.3] (limits, design run 15: A press on a row of a table scrolls nothing) gpui's tables, the
-      scroll after a press on a row: A press on a row of a table scrolls nothing; one double-click interval
-      (`timings.double_click_ms`) after the press the view scrolls the least that shows the current item
+      scroll after a press on a row: A press on a row of a table scrolls nothing; the double-click interval
+      (`timings.double_click_ms`) and 100 ms after the press (probe Q6, KQ-6.4: at 250, 400 and 900 ms) the view scrolls the least that shows the current item
       whole, as KDE's views do; any key the table receives with the focus and any scroll in between end the
       wait with nothing scrolled, rows inserted, removed or reordered do not. KP-1, K303, KP-16 and KP-17
       measured it on `QListWidget` and `QTableWidget` at the 400 ms default: counted from the press, a second
       press starting it anew, every button and Control or Shift with it, not a press on a disabled row or
       below the rows; a key ends it, one that changes nothing too, and so does a change of the scroll bar's
       value, its handle dragged or its groove clicked, while the focus leaving and a press on the handle that
-      moves nothing do not. Not measured: an interval other than 400 ms; whether a key ends the wait at its
+      moves nothing do not. Not measured: whether a key ends the wait at its
       press or its release (the connector ends it at a modifier's release too); a side bar's rows, which start
       no wait. The connector does not see a scroll put back before the next frame, and scrolls at the first
       frame at or after the interval, where the offscreen run scrolled 57 to 147 ms after it. A theme that

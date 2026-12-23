@@ -3114,12 +3114,13 @@ fn wait_ms(cx: &mut VisualTestContext, ms: u64) {
 }
 
 /// K348, K303, K362, K363: a press on the partly shown row 5 makes it
-/// current and selected and scrolls nothing; one double-click interval of
-/// kde-breeze's (400 ms, K83) after the press the least whole rows show it,
-/// one row; nothing just before. A right press and one with Shift or
-/// Control start the wait too, and a second press starts it anew.
+/// current and selected and scrolls nothing; kde-breeze's double-click
+/// interval (400 ms, K83) and 100 ms after the press, 500 ms (probe Q6,
+/// KQ-6.4: 475 to 527 ms at 400), the least whole rows show it, one row;
+/// nothing just before. A right press and one with Shift or Control start
+/// the wait too, and a second press starts it anew.
 #[gpui::test]
-fn a_pressed_row_is_shown_whole_one_double_click_interval_later(base: &mut TestAppContext) {
+fn a_pressed_row_is_shown_whole_the_interval_and_100_ms_later(base: &mut TestAppContext) {
     use gpui_component::table::TableSelection::Row;
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
     assert_eq!(r.timings.double_click_ms, Some(400), "precondition");
@@ -3140,17 +3141,17 @@ fn a_pressed_row_is_shown_whole_one_double_click_interval_later(base: &mut TestA
             0.0,
             "{what}: the press scrolls nothing"
         );
-        wait_ms(cx, 399);
+        wait_ms(cx, 499);
         assert_eq!(
             body_of(cx, &state).2,
             0.0,
-            "{what}: just before the interval"
+            "{what}: just before the wait's end"
         );
         wait_ms(cx, 1);
         let down = body_of(cx, &state).2;
         assert!(
             (down - high).abs() < 0.5,
-            "{what}: at the interval {down}, rows {high} high"
+            "{what}: at 500 ms {down}, rows {high} high"
         );
     }
     let mut app = base.clone();
@@ -3164,11 +3165,13 @@ fn a_pressed_row_is_shown_whole_one_double_click_interval_later(base: &mut TestA
         0.0,
         "a second press starts the wait anew"
     );
-    wait_ms(cx, 100);
+    wait_ms(cx, 199);
+    assert_eq!(body_of(cx, &state).2, 0.0, "499 ms after the second press");
+    wait_ms(cx, 1);
     let down = body_of(cx, &state).2;
     assert!(
         (down - high).abs() < 0.5,
-        "400 ms after the second press: {down}"
+        "500 ms after the second press: {down}"
     );
 }
 
@@ -3187,7 +3190,7 @@ fn the_wait_after_a_press_ends_at_a_key_or_a_scroll(base: &mut TestAppContext) {
         let (cx, state, high) = waiting_window(base, &mut app, &r);
         press_row_five(cx, high, MouseButton::Left, Modifiers::none());
         cx.simulate_keystrokes(key);
-        wait_ms(cx, 400);
+        wait_ms(cx, 500);
         assert_eq!(body_of(cx, &state).2, 0.0, "{key} ended the wait");
     }
     let mut app = base.clone();
@@ -3207,14 +3210,14 @@ fn the_wait_after_a_press_ends_at_a_key_or_a_scroll(base: &mut TestAppContext) {
         wheeled > 0.0 && (wheeled - high).abs() > 0.5,
         "the wheel scrolled {wheeled}"
     );
-    wait_ms(cx, 400);
+    wait_ms(cx, 500);
     assert_eq!(body_of(cx, &state).2, wheeled, "the wheel ended the wait");
 
     let mut app = base.clone();
     let (cx, state, high) = waiting_window(base, &mut app, &r);
     press_row_five(cx, high, MouseButton::Left, Modifiers::none());
     focus_next(cx);
-    wait_ms(cx, 400);
+    wait_ms(cx, 500);
     let down = body_of(cx, &state).2;
     assert!(
         (down - high).abs() < 0.5,
@@ -3230,7 +3233,7 @@ fn the_wait_after_a_press_ends_at_a_key_or_a_scroll(base: &mut TestAppContext) {
     });
     redraw(cx);
     assert_eq!(body_of(cx, &state).2, 0.0, "the insert scrolls nothing");
-    wait_ms(cx, 400);
+    wait_ms(cx, 500);
     let (at, _, _) = shown_rows(cx, &state);
     assert_eq!(at, Some((8, 1)), "the current row moved with its item");
     let down = body_of(cx, &state).2;
@@ -3242,7 +3245,7 @@ fn the_wait_after_a_press_ends_at_a_key_or_a_scroll(base: &mut TestAppContext) {
         table.delegate_mut().source_mut().rows = Some(18);
         TableMirror::rows_inserted(table, 0, 3, cx);
     });
-    wait_ms(cx, 400);
+    wait_ms(cx, 500);
     let after = body_of(cx, &state).2;
     assert!(
         (after - 4.0 * high).abs() < 0.5,
@@ -3277,7 +3280,7 @@ fn a_modifier_pressed_ends_the_wait_and_one_let_go_of_or_a_removal_does_not(
     assert_eq!(shown_rows(cx, &state).0, Some((5, 1)), "Control's press");
     cx.simulate_modifiers_change(Modifiers::none());
     redraw(cx);
-    wait_ms(cx, 400);
+    wait_ms(cx, 500);
     let down = body_of(cx, &state).2;
     assert!(
         (down - high).abs() < 0.5,
@@ -3290,7 +3293,7 @@ fn a_modifier_pressed_ends_the_wait_and_one_let_go_of_or_a_removal_does_not(
     cx.simulate_modifiers_change(Modifiers::shift());
     cx.simulate_modifiers_change(Modifiers::none());
     redraw(cx);
-    wait_ms(cx, 400);
+    wait_ms(cx, 500);
     assert_eq!(body_of(cx, &state).2, 0.0, "Shift alone ended the wait");
 
     let mut app = base.clone();
@@ -3319,7 +3322,7 @@ fn a_modifier_pressed_ends_the_wait_and_one_let_go_of_or_a_removal_does_not(
         "the removal pulled the view to the new end: {pulled}"
     );
     assert_eq!(shown_rows(cx, &state).0, Some((5, 1)), "row 6 moved up");
-    wait_ms(cx, 400);
+    wait_ms(cx, 500);
     let down = body_of(cx, &state).2;
     assert!(
         (down - 5.0 * high).abs() < 0.5,
@@ -3481,7 +3484,7 @@ fn a_press_on_the_scroll_bars_handle_ends_no_wait(base: &mut TestAppContext) {
             Some((5, 1)),
             "{at}: the press was the bar's"
         );
-        wait_ms(cx, 400);
+        wait_ms(cx, 500);
         let down = body_of(cx, &state).2;
         assert!(
             (down - high).abs() < 0.5,
@@ -3513,7 +3516,7 @@ fn a_drag_of_the_scroll_bars_handle_ends_the_wait(base: &mut TestAppContext) {
         after - before >= 0.5,
         "the handle dragged down: {before} to {after}"
     );
-    wait_ms(cx, 400);
+    wait_ms(cx, 500);
     assert_eq!(body_of(cx, &state).2, after, "the drag ended the wait");
 }
 
@@ -3572,8 +3575,8 @@ fn a_press_on_the_scroll_bar_over_a_row_is_the_bars(base: &mut TestAppContext) {
 /// K274 (6), K276 (3): a left press on a disabled row's header strip, in a
 /// table that selects cells, and on its bottom line, which is its row's and
 /// no cell's, in one that selects rows and one that selects cells, changes
-/// neither the current cell, the selection nor the scroll, then or a
-/// double-click interval later; a press on the scroll bar over the disabled
+/// neither the current cell, the selection nor the scroll, then or the
+/// wait's length later; a press on the scroll bar over the disabled
 /// row is the bar's and scrolls.
 #[gpui::test]
 fn a_press_on_a_disabled_rows_header_or_line_changes_nothing(base: &mut TestAppContext) {
@@ -3622,7 +3625,7 @@ fn a_press_on_a_disabled_rows_header_or_line_changes_nothing(base: &mut TestAppC
                 before,
                 "cells {cells}: a press on {what} at {at:?}"
             );
-            wait_ms(cx, 400);
+            wait_ms(cx, 500);
             assert_eq!(
                 (shown_rows(cx, &state), body_of(cx, &state).2),
                 before,
@@ -3725,7 +3728,7 @@ fn the_wait_goes_on_past_a_key_the_table_does_not_keep(base: &mut TestAppContext
     press_row_five(cx, high, MouseButton::Left, Modifiers::none());
     focus_next(cx);
     cx.simulate_keystrokes("f5");
-    wait_ms(cx, 400);
+    wait_ms(cx, 500);
     let down = body_of(cx, &state).2;
     assert!(
         (down - high).abs() < 0.5,
@@ -3761,7 +3764,7 @@ fn the_wait_goes_on_past_a_key_the_table_does_not_keep(base: &mut TestAppContext
         (body_of(cx, &state).2 - 3.0).abs() < 0.01,
         "nothing scrolled yet"
     );
-    wait_ms(cx, 400);
+    wait_ms(cx, 500);
     let down = body_of(cx, &state).2;
     assert_eq!(down, 0.0, "a Shift+Tab out: row 0 shown whole");
 
@@ -3781,7 +3784,7 @@ fn the_wait_goes_on_past_a_key_the_table_does_not_keep(base: &mut TestAppContext
             table.delegate_mut().source_mut().rows = Some(15);
             TableMirror::rows_inserted(table, 0, 3, cx);
         });
-        wait_ms(cx, 400);
+        wait_ms(cx, 500);
         assert_eq!(shown_rows(cx, &state).0, Some((8, 2)), "{key}: moved down");
         assert_eq!(body_of(cx, &state).2, moved, "{key} ended the wait");
     }
