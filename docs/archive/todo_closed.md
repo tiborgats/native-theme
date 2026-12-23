@@ -5087,3 +5087,11 @@ platform (`native-theme/src/watch/`).
       added. Test `below_one_the_names_row_lays_kdes_cells`: 692 readings, 260,326 columns (before 638 and
       250,024); with the edge model 31 columns wrong. What is left: limits.md's class M row of the scales and
       the rows' heights below 1 the probes did not read.
+- [x] [error 0.8.3] (limits, 2026-12-23: Below 1 no band of the current tab's outline lay on the bar's last device
+      row) gpui's `widgets::TabBar`: KDE's current tab is one antialiased rounded path whose foot lies below the
+      bar, its line's band on the bar's last device row (probe G1, K440); gpui's current tab had no bottom side.
+  *Closed 2026-12-23, fixed:* 8236b9aae lays the selected tab below 1 as that path through native-theme's
+      `qt_pen_path` and `qt_fill_path`, cut to the bar's device pixels; test
+      `below_scale_one_the_current_tabs_foot_is_qts_pen`: G1's 10 pt bars at 0.2 to 0.8, light and dark, 28 of
+      30 readings exact, the two at 0.5 a step off by kde-breeze's line stated 1 wide (limits.md's row on
+      `TAB_BORDER_WIDTH`). What is left: the focus line at 0.2 (limits.md's class M row).
