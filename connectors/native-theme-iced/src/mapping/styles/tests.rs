@@ -1471,27 +1471,22 @@ fn the_primary_button_paints_its_stated_hovered_and_pressed_fill_and_label() -> 
     Ok(())
 }
 
-/// kde-breeze states no hovered or pressed fill of its own for the primary
-/// button, so it paints iced's own: `Primary::generate`'s `strong` from the
-/// fill at rest hovered, the fill at rest pressed (iced_widget 0.14.2
-/// `button.rs` `primary`), the expectation computed by iced's function.
+/// kde-breeze states its accent fill at rest for the primary button hovered
+/// and pressed too (kde.md D25; kde-more.md K193, K418: Breeze's hover
+/// changes only the pen), so both states paint the fill at rest, not iced's
+/// own `strong` from it (iced_widget 0.14.2 `button.rs` `primary`).
 #[test]
-fn kde_breezes_primary_button_takes_iceds_own_hovered_and_pressed_fills() -> TestResult {
+fn kde_breezes_primary_button_keeps_its_fill_hovered_and_pressed() -> TestResult {
     use iced_widget::button::Status;
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
         let r = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
         let theme = to_theme(&r)?;
         let body = r.button.body(native_theme::ButtonQuery::primary());
         let rest = fill(&body, "button.body(NONE; variant=Primary).fill")?;
-        let window = to_color(r.colors.window.background.ok_or("no window colour")?);
-        let text = to_color(r.colors.window.foreground.ok_or("no window text")?);
-        let strong = iced_core::theme::palette::Primary::generate(rest, window, text)
-            .strong
-            .color;
         let style = super::button_primary(&r)?;
         assert_eq!(
             style(&theme, Status::Hovered).background,
-            Some(Background::Color(strong)),
+            Some(Background::Color(rest)),
             "{:?} hovered",
             ctx.scheme
         );
@@ -4983,7 +4978,9 @@ fn primary_from_its_pair(
 
 /// Where `button_primary(r)` under `theme` at rest, hovered and pressed
 /// differs from [`primary_from_its_pair`], one line per field, and how many
-/// fields were compared.
+/// fields were compared. A hovered or pressed field the theme states for
+/// that state (kde-breeze's accent fill, K418) is not iced's to derive, and
+/// is left to `the_primary_button_paints_its_stated_hovered_and_pressed_fill_and_label`.
 fn primary_vs_iced(
     what: &str,
     theme: &iced_core::theme::Theme,
@@ -4991,20 +4988,37 @@ fn primary_vs_iced(
 ) -> Result<(Vec<String>, usize), Box<dyn std::error::Error>> {
     use iced_widget::button::Status;
     let style = super::button_primary(r)?;
+    let source = super::button_source(r)?;
     let mut failures = Vec::new();
     let mut checks = 0;
     for status in [Status::Active, Status::Hovered, Status::Pressed] {
         let got = style(theme, status);
         let (background, text_color) = primary_from_its_pair(theme, r, status)?;
-        checks += 2;
-        if got.background != background {
+        let (fill_stated, label_stated) = match status {
+            Status::Hovered => (
+                source.primary_hover_background.is_some(),
+                source.primary_hover_label.is_some(),
+            ),
+            Status::Pressed => (
+                source.primary_active_background.is_some(),
+                source.primary_active_label.is_some(),
+            ),
+            Status::Active | Status::Disabled => (false, false),
+        };
+        if !fill_stated {
+            checks += 1;
+        }
+        if !label_stated {
+            checks += 1;
+        }
+        if !fill_stated && got.background != background {
             failures.push(format!(
                 "{what}: button_primary.background ({status:?}) is {:?}, \
                  button::primary from the primary pair gives {background:?}",
                 got.background
             ));
         }
-        if got.text_color != text_color {
+        if !label_stated && got.text_color != text_color {
             failures.push(format!(
                 "{what}: button_primary.text_color ({status:?}) is {:?}, \
                  button::primary from the primary pair gives {text_color:?}",
@@ -5074,8 +5088,8 @@ fn a_primary_button_that_is_not_the_accent_hovers_from_its_own_fill() -> TestRes
     Ok(())
 }
 
-/// The theme states no hovered and no pressed primary fill, so those two
-/// states are iced's derivation applied to the primary pair, not to the
+/// Where the theme states no hovered or no pressed primary fill, that state
+/// is iced's derivation applied to the primary pair, not to the
 /// palette slot the accent fills: iced's own `button::primary` painted from
 /// that pair ([`primary_from_its_pair`]), at rest as well, under every
 /// preset in both schemes.
