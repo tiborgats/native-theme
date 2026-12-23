@@ -2,6 +2,8 @@ use super::*;
 
 use crate::geometry::Stroke;
 use crate::kde::{create_kde_parser, parse_icon_sizes_from_content, read_kconfig};
+use crate::paint::Paint;
+use crate::query::WidgetState;
 use crate::reader::FaceLineMetrics;
 use crate::roles::StatusKind;
 
@@ -1525,6 +1527,97 @@ fn breeze_s_own_scheme_through_the_reader_is_the_preset() {
         read.name = plain.name.clone();
         assert_eq!(read, plain, "{scheme:?}");
     }
+}
+
+/// kde-more.md K343 (KA7-18, measured 2026-12-23, scales 1 and 2): Breeze's own schemes with
+/// `[ColorEffects:Inactive] Enable=true` (the probe's `cfg-lightie` and `cfg-darkie`, each its
+/// scheme's file with that line alone changed): an inactive window's tool bar follows the effected
+/// Inactive group, light / dark: its ground #ecedee / #222528, the auto-raised button's icon
+/// recoloured in the window's text #28292a / #f6f6f6, hovered #606162 / #fafafa, the pressed fill
+/// #b7d9ec / #2a4e62, the checked fill #d3d4d5 / #3d3f42 in a frame #cfcfcf / #545659, each within
+/// one 8-bit step, a fill laid over the ground. K343's hover line, #3daee9 in both, is not checked
+/// here: the preset gives the effected Highlight, #3eace6.
+#[test]
+fn an_inactive_window_s_tool_bar_follows_the_effected_inactive_group() -> TestResult {
+    fn srgb(color: Color) -> u32 {
+        let [r, g, b, _] = color.to_srgb8();
+        u32::from_be_bytes([0, r, g, b])
+    }
+    // a fill over the bar's ground, blended in 8-bit sRGB as Qt's raster engine paints it
+    fn paint(paint: &Paint, ground: Color) -> Option<u32> {
+        let Paint::Solid(color) = paint else {
+            return None;
+        };
+        let [r, g, b, a] = color.to_srgb8();
+        let [gr, gg, gb, _] = ground.to_srgb8();
+        let over = |own: u8, under: u8| {
+            let mixed =
+                (u32::from(own) * u32::from(a) + u32::from(under) * (255 - u32::from(a)) + 127)
+                    / 255;
+            u8::try_from(mixed).unwrap_or(u8::MAX)
+        };
+        Some(u32::from_be_bytes([
+            0,
+            over(r, gr),
+            over(g, gg),
+            over(b, gb),
+        ]))
+    }
+    fn line(stroke: &Stroke) -> Option<u32> {
+        match stroke {
+            Stroke::Uniform { color, .. } => Some(srgb(*color)),
+            _ => None,
+        }
+    }
+    let off = "[ColorEffects:Inactive]\nChangeSelectionColor=true\nColor=112,111,110\n\
+               ColorAmount=0.025\nColorEffect=2\nContrastAmount=0.1\nContrastEffect=2\n\
+               Enable=false\n";
+    let schemes: [(&str, Scheme, [u32; 6]); 2] = [
+        (
+            BREEZE_LIGHT_COLORS,
+            Scheme::Light,
+            [0xecedee, 0x28292a, 0x606162, 0xb7d9ec, 0xd3d4d5, 0xcfcfcf],
+        ),
+        (
+            BREEZE_DARK_COLORS,
+            Scheme::Dark,
+            [0x222528, 0xf6f6f6, 0xfafafa, 0x2a4e62, 0x3d3f42, 0x545659],
+        ),
+    ];
+    for (content, scheme, want) in schemes {
+        assert_eq!(content.matches(off).count(), 1, "{scheme:?}");
+        let on = content.replace(off, &off.replace("Enable=false", "Enable=true"));
+        let overrides = overrides_from_kdeglobals(&parsed(&on), None, None);
+        let ctx = ThemeContext::default()
+            .with_scheme(scheme)
+            .with_window_active(false);
+        let theme = crate::preset::Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(overrides)
+            .resolve(&ctx);
+        let bar = &theme.toolbar;
+        let Paint::Solid(ground) = bar.bar(WidgetState::NONE).fill else {
+            return Err("the bar's ground is not one colour".into());
+        };
+        let got = [
+            Some(srgb(ground)),
+            theme.colors.window.foreground.map(srgb),
+            Some(srgb(bar.button_icon(WidgetState::HOVER).color)),
+            paint(
+                &bar.button(WidgetState::HOVER | WidgetState::PRESSED).fill,
+                ground,
+            ),
+            paint(&bar.button(WidgetState::CHECKED).fill, ground),
+            line(&bar.button(WidgetState::CHECKED).stroke),
+        ];
+        for (got, want) in got.into_iter().zip(want) {
+            let near = got.is_some_and(|got| {
+                let (got, want) = (got.to_be_bytes(), want.to_be_bytes());
+                got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 1)
+            });
+            assert!(near, "{scheme:?}: {got:06x?}, measured {want:06x}");
+        }
+    }
+    Ok(())
 }
 
 /// kde.md R9: `kwinrc`'s `[org.kde.kdecoration2]` `BorderSizeAuto` and `BorderSize`, as written,

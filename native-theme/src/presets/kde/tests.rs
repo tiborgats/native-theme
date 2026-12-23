@@ -9821,6 +9821,115 @@ fn a_derived_indicator_s_frame_follows_its_state_s_role() {
     }
 }
 
+/// kde-more.md K317 (KA2-14, measured 2026-12-23, light and dark, scale 1), light / dark, each
+/// within one 8-bit step. In a background window the unchecked box and radio button are as in an
+/// active window, and under the pointer a checked or partly checked one's line is
+/// DecorationFocus, #3daee9. Disabled, active or not, under the pointer or not: unchecked filled
+/// #f0f0f0 / #272a2e in a line #d6d7d9 / #2d3033 (the radio button's #d7d8da / #2d3033); checked
+/// and partly checked the Disabled Highlight's line #e3e5e7 / #1f2124 and fill #eceded / #24272b,
+/// the mark Disabled Text, #aaabac / #606263. K317's checked and partly checked box at rest in a
+/// background window, the Inactive Highlight's line #c2e0f5 / #1b4155 and its fill at 0.3 over
+/// Button #eaf3f9 / #25333c, is not checked here: the preset keeps the active Highlight's.
+#[test]
+fn an_indicator_in_a_background_window_and_disabled_is_as_measured() {
+    let both = |active: bool| {
+        [ThemeContext::light(), ThemeContext::dark()]
+            .map(|ctx| Theme::preset(Preset::KdeBreeze).resolve(&ctx.with_window_active(active)))
+    };
+    let (active, inactive) = (both(true), both(false));
+    let checks = [
+        ("checkbox", WidgetState::CHECKED),
+        ("checkbox", WidgetState::INDETERMINATE),
+        ("radio", WidgetState::CHECKED),
+    ];
+    let indicator = |theme: &ResolvedTheme, name: &str, state: WidgetState| match name {
+        "radio" => theme.radio.indicator(state),
+        _ => theme.checkbox.indicator(state),
+    };
+    let mut misses = Vec::new();
+    let mut check = |what: String, got: Option<Color>, want: u32| {
+        if !got.is_some_and(|got| near_pixel(got, want)) {
+            misses.push(format!(
+                "{what}: {:?}, measured {want:06x}",
+                got.map(Color::to_srgb8)
+            ));
+        }
+    };
+    let schemes = [
+        (
+            [0xf0f0f0, 0xd6d7d9, 0xd7d8da],
+            [0xe3e5e7, 0xeceded, 0xaaabac],
+        ),
+        (
+            [0x272a2e, 0x2d3033, 0x2d3033],
+            [0x1f2124, 0x24272b, 0x606263],
+        ),
+    ];
+    for (i, (unchecked, [d_line, d_fill, mark])) in schemes.into_iter().enumerate() {
+        let (on, off) = (&active[i], &inactive[i]);
+        for (name, checked) in checks {
+            let at = |state| format!("{i} {name} {checked:?} {state:?}");
+            let hovered = indicator(off, name, checked | WidgetState::HOVER);
+            check(
+                at("inactive hover"),
+                outline_color(&hovered.stroke),
+                0x3daee9,
+            );
+            for theme in [on, off] {
+                for hover in [WidgetState::NONE, WidgetState::HOVER] {
+                    let state = WidgetState::DISABLED | hover;
+                    let style = indicator(theme, name, checked | state);
+                    check(at("disabled"), outline_color(&style.stroke), d_line);
+                    check(at("disabled"), solid(&style.fill), d_fill);
+                    if name == "checkbox" {
+                        let glyph = theme.checkbox.checkmark(checked | state);
+                        check(at("disabled mark"), Some(glyph.color), mark);
+                    }
+                    let style = indicator(theme, name, state);
+                    let line = if name == "radio" {
+                        unchecked[2]
+                    } else {
+                        unchecked[1]
+                    };
+                    check(at("disabled unchecked"), outline_color(&style.stroke), line);
+                    check(at("disabled unchecked"), solid(&style.fill), unchecked[0]);
+                }
+            }
+            let plain = |theme: &ResolvedTheme| indicator(theme, name, WidgetState::NONE);
+            assert_eq!(plain(on), plain(off), "{i} {name}: unchecked");
+        }
+    }
+    assert!(misses.is_empty(), "{misses:#?}");
+}
+
+/// kde-more.md K318 (KA2-15, measured 2026-12-23, light and dark, scales 1 and 2): unchecking, the
+/// mark is gone in the first frame while the box's fill fades out, settled at 103 to 118 ms. The
+/// box's transition, 100 ms in ten steps, runs both ways, checked and not; the mark states no fade
+/// of its own, so a connector draws it by the check state, gone at once.
+#[test]
+fn unchecking_drops_the_mark_at_once_and_fades_the_fill() {
+    for theme in both_schemes() {
+        let box_ = |state| theme.checkbox.indicator(state).transition;
+        let want = Some(Transition {
+            duration_ms: 100,
+            delay_ms: 0,
+            timing: Timing::Steps(10),
+        });
+        for state in [WidgetState::NONE, WidgetState::CHECKED] {
+            assert_eq!(box_(state), want, "{state:?}");
+        }
+        for state in [
+            WidgetState::NONE,
+            WidgetState::CHECKED,
+            WidgetState::INDETERMINATE,
+        ] {
+            let mark = theme.checkbox.checkmark(state);
+            assert_eq!(mark.fades, None, "{state:?}");
+            assert!(!mark.stated.contains(IconStated::FADES), "{state:?}");
+        }
+    }
+}
+
 /// A background window's effects change no disabled icon (kde-more.md K222, K224), whose grey is
 /// that of the scheme's own window text, Breeze's or another's.
 #[test]
