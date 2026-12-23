@@ -404,6 +404,7 @@ impl Bar {
                 d.remove::<Id>(id.with("egui_menu_bar_open_menu"));
             }
         });
+        bar.give_focus_back(ui);
         bar.keep_focus_before(ui);
         bar
     }
@@ -623,6 +624,38 @@ impl Bar {
         if !pointer && !in_menu && self.open_menu(ui).is_none() && self.lit(ui).is_none() {
             let focused = ui.memory(|m| m.focused());
             ui.data_mut(|d| d.insert_temp(self.before_key(), focused));
+        }
+    }
+
+    /// Gives the focus back to the widget that held it before a menu of the bar opened, one that
+    /// is no title of a bar and no row of a menu (a text field), where no widget, or a title or a
+    /// row (the row clicked), holds it now, once no menu of the bar is open while a title is lit
+    /// or was in the pass before, or a menu
+    /// was open: KDE's bar leaves the focus on the line edit through the click on a title, while
+    /// the menu it opens takes the keys, and after the menu closes or a title stays lit (K568,
+    /// K571, K572), where egui takes it at the click.
+    fn give_focus_back(self, ui: &egui::Ui) {
+        let round_key = self.id.with("native_theme_egui_widgets::menu::round");
+        let open = self.open_menu(ui).is_some();
+        let lit = self.lit(ui).is_some();
+        let was = ui.data(|d| d.get_temp::<bool>(round_key)).unwrap_or(false);
+        // not in a pass a button is released in or held down in, where egui takes the focus of
+        // a widget the click is not on, after the bar is laid
+        let pointer = ui.input(|i| i.pointer.any_released() || i.pointer.any_down());
+        ui.data_mut(|d| d.insert_temp(round_key, open || lit || was && pointer));
+        if open || pointer || !(lit || was) {
+            return;
+        }
+        let drawn = Drawn::of(ui.ctx());
+        let ours = |id: Id| drawn.title(id) || drawn.row(id).is_some();
+        let before = ui
+            .data(|d| d.get_temp::<Option<Id>>(self.before_key()))
+            .flatten()
+            .filter(|&id| !ours(id));
+        if let Some(before) = before
+            && ui.memory(|m| m.focused()).is_none_or(ours)
+        {
+            ui.memory_mut(|m| m.request_focus(before));
         }
     }
 

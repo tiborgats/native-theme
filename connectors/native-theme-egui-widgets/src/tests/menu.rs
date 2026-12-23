@@ -935,7 +935,9 @@ fn the_bar_takes_the_keys_by_the_focus_before_its_menu_opened() -> TestResult {
 /// text field: Right from File's open menu closes it and lights View, opening nothing; the
 /// next Right opens Help's menu with its first row focused, Left from there lights View again
 /// and the next Left opens File's. With the text field focused before File's click the round
-/// stops on View: Right opens nothing more, and two Escapes leave it lit.
+/// stops on View: Right opens nothing more, and two Escapes leave it lit, the field focused;
+/// the field has the focus again after File's menu closes at Escape or at a click on its row
+/// (review AA, minor 5: K568, K571, K572).
 #[test]
 fn right_and_left_from_an_open_menu_stop_on_a_title_with_no_entries() -> TestResult {
     use egui::Key::{ArrowLeft, ArrowRight, Escape};
@@ -1042,7 +1044,8 @@ fn right_and_left_from_an_open_menu_stop_on_a_title_with_no_entries() -> TestRes
         let _ = step(events);
     }
     let _ = step(Vec::new());
-    assert!(ctx.memory(|m| m.focused()).is_some(), "the field focused");
+    let edit = ctx.memory(|m| m.focused());
+    assert!(edit.is_some(), "the field focused");
     for events in click(file.center()) {
         let _ = step(events);
     }
@@ -1054,6 +1057,50 @@ fn right_and_left_from_an_open_menu_stop_on_a_title_with_no_entries() -> TestRes
         let out = step(Vec::new());
         assert!(names(&shown).is_empty(), "{pressed:?}: nothing opens");
         assert!(lit(&out), "{pressed:?}: View lit");
+        assert_eq!(
+            ctx.memory(|m| m.focused()),
+            edit,
+            "{pressed:?}: the field's focus"
+        );
+    }
+    // review AA, minor 5 (K568, K571, K572): the field keeps the focus through a menu of the bar
+    // that closes at Escape or at a click on its row
+    let (step, shown, _, field, ctx) = window();
+    let _ = step(Vec::new());
+    let _ = step(Vec::new());
+    for events in click(field.get().center()) {
+        let _ = step(events);
+    }
+    let _ = step(Vec::new());
+    let edit = ctx.memory(|m| m.focused());
+    for close in ["Escape", "a row"] {
+        for events in click(file.center()) {
+            let _ = step(events);
+        }
+        let _ = step(Vec::new());
+        assert_eq!(names(&shown), ["File"], "{close}: File's menu");
+        let row = shown
+            .borrow()
+            .first()
+            .map(|(_, id)| *id)
+            .ok_or("File's row")?;
+        let at = ctx.read_response(row).ok_or("the row laid")?.rect.center();
+        if close == "a row" {
+            for events in click(at) {
+                let _ = step(events);
+            }
+        } else {
+            let _ = step(key(Escape));
+        }
+        for _ in 0..3 {
+            let _ = step(Vec::new());
+        }
+        assert!(names(&shown).is_empty(), "{close}: the menu closed");
+        assert_eq!(
+            ctx.memory(|m| m.focused()),
+            edit,
+            "{close}: the field's focus"
+        );
     }
     Ok(())
 }
