@@ -462,6 +462,8 @@ the follow-up probes) leave unmeasured of the lines and frames iced's connector 
 |---|---|---|---|---|---|---|---|---|
 | native-theme-iced src/paint.rs, `pen_ring` | Below scale 1 a list row's hover box and a list's focus rect are cut to the row's span, not to the item's rect | E | Probe G9 recorded what KDE draws: each frame at a fixed logical place, its pen and fill cut by the painter's clip snapped to device pixels. A row's hover box (KG-9.2, K310) is cut to the item's rect, from the box's left edge to the viewport's right, where the connector cuts it to the row's whole width: at 0.9 the pixel left of the box shows the pen KDE leaves out. The focus rect (KG-9.1, K267) is cut to the item's rect less 1; its light pen is Base, so it shows only dark. K167's side line (KG-9.3) is drawn as KDE does; K316 is Qt Quick's, which the connector does not follow (its combo box is K254's) | iced | S | NEW | probe G9, `out_g9_fit.txt` (KG-9.1, KG-9.2); P21c's `out_p21c_frames.txt` (K391) | 0.8.3 |
 | native-theme-iced src/widgets/tab_bar.rs, the bar's last row | Below scale 1 the tab bar's last device row holds what iced's bar draws there, not the current tab's outline | E | Probe G1 (KG-1.1) recorded it: the current tab is one antialiased rounded path down to y h + s² + 0.4995, below the bar, so below 1 its pen's band falls on the bar's last device row (0.4, 13.5 pt, row 32 under tab 0: #e8eaea light, #272a2d dark), and the base line is an aliased line at y = h cut by the bar's clip; the focus line there is U + s (Highlight − U) over that pixel (KG-1.2, 71 of 72). The connector draws neither the tab's outline below the bar nor the base line so | iced | M | NEW | probe G1, `out_g1_tabbase_*`, `out_g1_tab1.txt` (KG-1.1, KG-1.2); K252 | 0.8.3 |
+| native-theme-iced src/widgets/table.rs, `section_line_at` | Above scale 1 a header's line lies on its column's physical pixels but from right to left at 2 | M | Probe G10 (KG-10.1) read `QHeaderView` right to left at 2: each line 2 physical pixels half a logical pixel left of its column (141 to 142 for 71), the inner one cut to its section (338 alone), which the connector draws where half a logical pixel is a whole number of physical pixels. Left to right above 1 and right to left at 1.25, 1.5 and 1.75 no reading places the line; the connector keeps it on its column. Run: F5's and G10's set-up (`batch_f5_widgets.py`, `batch_g10_widgets.py`) at 1.25, 1.5, 1.75 and 2, both directions | iced | S | NEW | probe G10, `out_g10_widgets_*` (KG-10.1); the test `a_headers_separators_from_right_to_left_lie_where_qheaderview_draws_them` | 0.8.3 |
+| native-theme-iced src/paint.rs, `pen_ring` | Below scale 1 Qt's antialiased pen covers a pixel as model T's band does | M | T, a band one physical pixel wide at alpha s, is 1 to 1.8 steps from Qt's pen (K388), and the frames' tests hold 3 steps; at K162's left edge under kde-breeze dark at 0.8 it gives blue 176.1 where KDE draws 173 (#3284ad) and Qt's own pen in P21c's emulation 0 off (`out_p21c_frames.txt`), so that test holds 4 there. How Qt's rasteriser covers a pixel with an antialiased pen is not described: clean room: Qt's antialiased pen coverage, a description of what it computes, read from its behaviour or from a clean-room reading, then that edge's pixel by it | iced | S | NEW | P21c (K388, K390); the test `a_dark_frame_below_a_pixel_is_qts_antialiased_pen` (`frame_steps`) | 0.8.3 |
 | native-theme-iced src/widgets/dialog.rs, the title | At 0.8 a dialog's title stands as at the other scales | E | Probe G3 (KG-3.1): KDE places the heading's ink continuously, its first row ceil(s Y + a) and its last floor(s Y + b), one a and b per scale (Noto Sans 13.5 pt, 18 px, baselineOffset 19.234375), not on a device row; six of 48 title rows lie one row lower at 0.8 from that. Whether iced's text, laid at s × its logical place, gives the same rows is not tried; where its rasteriser snaps the ink, the rest is the toolkit's | iced | S | NEW | probe G3 (KG-3.1); K269 (4); P21f | 0.8.3 |
 ## Counts
 
@@ -472,12 +474,12 @@ size column.
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
 | E | 144 | 93 | 39 | 34 | 15 |
-| M | 38 | 30 | 25 | 4 | 1 |
+| M | 40 | 32 | 27 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 26 | 23 | 0 | 0 | 0 |
 | D | 17 | 5 | 0 | 0 | 0 |
 | F | 34 | 12 | 0 | 1 | 0 |
-| all | 264 | 163 | 64 | 39 | 16 |
+| all | 266 | 165 | 66 | 39 | 16 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

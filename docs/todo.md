@@ -5372,6 +5372,21 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       there is U + s (Highlight − U) over that pixel (KG-1.2, 71 of 72). The connector draws neither the tab's
       outline below the bar nor the base line so. Crate: iced; size M; checked: probe G1, `out_g1_tabbase_*`,
       `out_g1_tab1.txt` (KG-1.1, KG-1.2); K252; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: Above scale 1 a header's line lies on its column's physical
+      pixels but from right to left at 2) native-theme-iced src/widgets/table.rs, `section_line_at`: Probe G10
+      (KG-10.1) read `QHeaderView` right to left at 2: each line 2 physical pixels half a logical pixel left
+      of its column (141 to 142 for 71), the inner one cut to its section (338 alone), which the connector
+      draws where half a logical pixel is a whole number of physical pixels. Left to right above 1 and right
+      to left at 1.25, 1.5 and 1.75 no reading places the line. Run: F5's and G10's set-up at 1.25, 1.5,
+      1.75 and 2, both directions. Crate: iced; size S; checked: probe G10 (KG-10.1); the test
+      `a_headers_separators_from_right_to_left_lie_where_qheaderview_draws_them`; release in the sorting:
+      0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 Qt's antialiased pen covers a pixel as model T's
+      band does) native-theme-iced src/paint.rs, `pen_ring`: T is 1 to 1.8 steps from Qt's pen (K388); at
+      K162's left edge under kde-breeze dark at 0.8 it gives blue 176.1 where KDE draws 173 and Qt's own pen
+      in P21c's emulation 0 off, so that test holds 4 steps there. Clean room: Qt's antialiased pen coverage,
+      then that edge's pixel by it. Crate: iced; size S; checked: P21c (K388, K390); the test
+      `a_dark_frame_below_a_pixel_is_qts_antialiased_pen`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, 2026-12-23: At 0.8 a dialog's title stands as at the other scales)
       native-theme-iced src/widgets/dialog.rs, the title: At 0.8 a dialog's title stands as at the other
       scales. Probe G3 (KG-3.1): KDE places the heading's ink continuously, its first row ceil(s Y + a) and its

@@ -1339,23 +1339,27 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
 - **Below scale 1:** a line narrower than a physical pixel is drawn as
   KDE's Qt draws it there: a straight line (a focus underline, the tab's
   line, a separator, the grid, a slider's mark) on the one physical pixel
-  that holds the place it is drawn at (a grid line's middle, the column
-  past a header's last section) at its share of the colour, a slider's
+  that holds the place it is drawn at (a grid line's middle, a header's
+  bottom line's middle) at its share of the colour, a slider's
   mark across the slider from the pixel that holds its first pixel at
   scale 1 to the one that holds its last, under the groove, and a frame's
   line as Qt's antialiased pen, a band one physical pixel wide half a
   logical pixel inside the edge, over the fill up to the pen's centre in
   one colour, a shadow without blur (the combo box's, a button's) a ring
-  of that pen under it; a focus line, a mark, a frame and its fill are cut
-  by the widget's physical span, taken from the window's origin, a side's
-  line by its own pixel's. A list row's hover box and a list's focus rect
+  of that pen under it; what a widget draws (its frame, fill, shadow, focus
+  line and marks, each row's and header section's) is cut by its physical
+  span, taken from the window's origin, and a side bar's frame line by its
+  own column's. A list row's hover box and a list's focus rect
   are cut to the row's span, where KDE cuts them to the item's rect; on a
   tab bar's last row KDE draws the current tab's outline and its base
   line, the connector neither; a dialog's title at 0.8 is not placed as
-  KDE places its ink. From right to left a header's line
-  between two sections lies one column right of its mirrored place, as
-  `QHeaderView` draws it, and below 1 shows only where that column lies in
-  the section's physical span.
+  KDE places its ink. The line after a header's last section is the
+  header's empty rest's own, on its first column, at every scale. From
+  right to left a header's sections, their titles and arrows, are drawn
+  one column right of their mirrored place, as `QHeaderView` draws them,
+  the line between two cut to the section (below 1 shown only where its
+  column lies in the section's physical span); at 2 the lines lie half a
+  logical pixel left of that, as KDE draws them there.
 - **Focus & interaction:** iced's own `Button` and sliders do not take keyboard
   focus, and iced's sliders have no disabled state and draw no tick marks, so
   the theme's focused line and ring reach only `widgets::Button`, and the
