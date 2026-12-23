@@ -5780,9 +5780,11 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       effect on input unmeasured) reader/kde.rs, `qt_double_click_distance`: K545 read Qt's distance as -3
       for "-3" and 1000 for "1000", and the reader states them so; real presses were tried at 0, 1, 2, 5
       and 12 alone (K541, K543, K546), so what a negative distance or one of 1000 does to a double click was
-      not run. Crate: native-theme; size S; checked: K545, K546, the test
-      `qt_s_double_click_distance_variable_is_read`; Run: K546's case `dist m5` at `QT_DBL_CLICK_DIST` -3 and
-      1000 with moves 0, 1, 5, 6 and 999, and K545's read-back at 2147483647; release in the sorting: 0.8.3.
+      not run; a leading zero (`07`) and the ends -2147483648 and 2147483647 are taken as written, as Qt's
+      whole-number parse is believed to, not verified. Crate: native-theme; size S; checked: K545, K546, the
+      test `qt_s_double_click_distance_variable_is_read`; Run: K546's case `dist m5` at `QT_DBL_CLICK_DIST`
+      -3 and 1000 with moves 0, 1, 5, 6 and 999, and K545's read-back at `07`, -2147483648 and 2147483647;
+      release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: An empty `[Icons] Theme` gives the scheme's own icon theme)
       kde/mod.rs, `icon_theme`: K548: an empty `[Icons] Theme` hides a name below it and Qt reports
       `hicolor` (its fallback `breeze`); the reader states no theme and `kde-breeze` lays `breeze` or

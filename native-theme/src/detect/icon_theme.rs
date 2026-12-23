@@ -366,7 +366,7 @@ fn kde_icon_theme(
     let mut reasons = Vec::new();
     for path in &paths {
         match read(path) {
-            Ok(content) => match ini_entry(&content, "Icons", "Theme") {
+            Ok(content) => match crate::icons::ini_entry(&content, "Icons", "Theme") {
                 Some("") => {
                     reasons.push(format!(
                         "{}: `[Icons] Theme` is empty, which names no theme and hides the files \
@@ -385,27 +385,6 @@ fn kde_icon_theme(
         source: KDE_SOURCE.to_string(),
         reason: reasons.join(", "),
     })
-}
-
-/// The value of `key` in the `[section]` group of the INI `content`,
-/// trimmed, empty where it is written empty: `None` only where the group or
-/// the key is missing.
-#[cfg(all(target_os = "linux", not(feature = "kde")))]
-fn ini_entry<'a>(content: &'a str, section: &str, key: &str) -> Option<&'a str> {
-    let mut in_section = false;
-    for line in content.lines().map(str::trim) {
-        if let Some(group) = line.strip_prefix('[') {
-            in_section = group.strip_suffix(']') == Some(section);
-            continue;
-        }
-        if in_section
-            && let Some((name, value)) = line.split_once('=')
-            && name.trim() == key
-        {
-            return Some(value.trim());
-        }
-    }
-    None
 }
 
 /// Query gsettings for icon-theme with the given schema.
