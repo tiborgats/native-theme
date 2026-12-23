@@ -328,27 +328,37 @@ fn detect_kde_icon_theme() -> Result<String, SourceFailure> {
 /// feature, so without the KDE reader.
 #[cfg(all(target_os = "linux", not(feature = "kde")))]
 fn detect_kde_icon_theme() -> Result<String, SourceFailure> {
-    kde_icon_theme(crate::detect::xdg_config_home().as_deref(), |path| {
-        std::fs::read_to_string(path)
-    })
+    kde_icon_theme(
+        crate::detect::xdg_config_home().as_deref(),
+        std::env::var("XDG_CONFIG_DIRS").ok().as_deref(),
+        |path| std::fs::read_to_string(path),
+    )
 }
 
-/// `[Icons] Theme` from `kdeglobals` in `config_dir`, then from
-/// `kdedefaults/kdeglobals` (Plasma 6 stores distro defaults there,
-/// including the icon theme), each file read by `read`.
+/// `[Icons] Theme` from the kdeglobals files KConfig reads
+/// ([`crate::detect::kconfig_files_pure`]: the user's `kdeglobals` in
+/// `config_dir` first, then each of `config_dirs`, `$XDG_CONFIG_DIRS`, the
+/// first of them first; Plasma 6 names its `kdedefaults` folder there, which
+/// holds the distribution's defaults, the icon theme among them, and a
+/// `kdedefaults` folder no entry names is not read, as KConfig does not read
+/// it, K530), the first file that states it winning, each file read by
+/// `read`.
 ///
 /// Uses simple line parsing — no `configparser` dependency required — so this
 /// works without the `kde` feature enabled.
 #[cfg(all(target_os = "linux", not(feature = "kde")))]
 fn kde_icon_theme(
     config_dir: Option<&std::path::Path>,
+    config_dirs: Option<&str>,
     read: impl Fn(&std::path::Path) -> std::io::Result<String>,
 ) -> Result<String, SourceFailure> {
     let config_dir = config_dir.ok_or_else(|| config_dir_unresolved(KDE_SOURCE))?;
-    let paths = [
-        config_dir.join("kdeglobals"),
-        config_dir.join("kdedefaults").join("kdeglobals"),
-    ];
+    let mut paths = crate::detect::kconfig_files_pure(
+        "kdeglobals",
+        config_dirs,
+        Some(config_dir.join("kdeglobals")),
+    );
+    paths.reverse();
 
     let mut reasons = Vec::new();
     for path in &paths {
@@ -540,22 +550,29 @@ mod tests {
     #[cfg(not(feature = "kde"))]
     #[test]
     fn kde_without_a_config_dir_names_kdeglobals_and_the_config_dir() {
-        let failure = kde_icon_theme(None, missing).unwrap_err().to_string();
+        let failure = kde_icon_theme(None, None, missing).unwrap_err().to_string();
         assert!(failure.contains("kdeglobals"), "got: {failure}");
         assert!(failure.contains("config directory"), "got: {failure}");
         assert!(failure.contains("XDG_CONFIG_HOME"), "got: {failure}");
     }
 
+    /// Plasma's session names its defaults folder in `$XDG_CONFIG_DIRS`.
+    #[cfg(not(feature = "kde"))]
+    const PLASMA_CONFIG_DIRS: &str = "/cfg/kdedefaults:/etc/xdg";
+
     #[cfg(not(feature = "kde"))]
     #[test]
-    fn kde_with_no_readable_file_names_both_files() {
+    fn kde_with_no_readable_file_names_every_file() {
         let dir = PathBuf::from("/cfg");
-        let failure = kde_icon_theme(Some(&dir), missing).unwrap_err().to_string();
+        let failure = kde_icon_theme(Some(&dir), Some(PLASMA_CONFIG_DIRS), missing)
+            .unwrap_err()
+            .to_string();
         assert!(failure.contains("/cfg/kdeglobals"), "got: {failure}");
         assert!(
             failure.contains("/cfg/kdedefaults/kdeglobals"),
             "got: {failure}"
         );
+        assert!(failure.contains("/etc/xdg/kdeglobals"), "got: {failure}");
         assert!(failure.contains("unreadable"), "got: {failure}");
     }
 
@@ -563,7 +580,7 @@ mod tests {
     #[test]
     fn kde_with_no_icons_theme_key_says_the_key_is_absent() {
         let dir = PathBuf::from("/cfg");
-        let failure = kde_icon_theme(Some(&dir), |_: &Path| {
+        let failure = kde_icon_theme(Some(&dir), Some(PLASMA_CONFIG_DIRS), |_: &Path| {
             Ok("[General]\nTheme=not-this-one\n".to_string())
         })
         .unwrap_err()
@@ -575,18 +592,63 @@ mod tests {
         );
     }
 
+    /// The defaults folder where `$XDG_CONFIG_DIRS` names it, beneath the
+    /// user's file and above the system's.
     #[cfg(not(feature = "kde"))]
     #[test]
     fn kde_takes_the_defaults_file_where_kdeglobals_lacks_the_key() {
         let dir = PathBuf::from("/cfg");
-        let theme = kde_icon_theme(Some(&dir), |path: &Path| {
+        let read = |path: &Path| {
+            if path.ends_with("kdedefaults/kdeglobals") {
+                Ok("[Icons]\nTheme=breeze-dark\n".to_string())
+            } else if path.starts_with("/etc/xdg") {
+                Ok("[Icons]\nTheme=hicolor\n".to_string())
+            } else {
+                Ok("[General]\n".to_string())
+            }
+        };
+        let theme = kde_icon_theme(Some(&dir), Some(PLASMA_CONFIG_DIRS), read);
+        assert_eq!(theme, Ok("breeze-dark".to_string()));
+        let mine = kde_icon_theme(Some(&dir), Some(PLASMA_CONFIG_DIRS), |path: &Path| {
+            if path == Path::new("/cfg/kdeglobals") {
+                Ok("[Icons]\nTheme=oxygen\n".to_string())
+            } else {
+                read(path)
+            }
+        });
+        assert_eq!(mine, Ok("oxygen".to_string()));
+    }
+
+    /// kde-more.md K530: a `kdedefaults` folder no `$XDG_CONFIG_DIRS` entry
+    /// names is not read, as KConfig does not read it; the system's file is.
+    #[cfg(not(feature = "kde"))]
+    #[test]
+    fn kde_reads_no_defaults_folder_the_config_dirs_do_not_name() {
+        let dir = PathBuf::from("/cfg");
+        let read = |path: &Path| {
             if path.ends_with("kdedefaults/kdeglobals") {
                 Ok("[Icons]\nTheme=breeze-dark\n".to_string())
             } else {
                 Ok("[General]\n".to_string())
             }
+        };
+        for config_dirs in [None, Some("/etc/xdg"), Some("/opt/xdg:/etc/xdg")] {
+            let failure = kde_icon_theme(Some(&dir), config_dirs, read)
+                .unwrap_err()
+                .to_string();
+            assert!(
+                !failure.contains("kdedefaults"),
+                "{config_dirs:?}: {failure}"
+            );
+        }
+        let system = kde_icon_theme(Some(&dir), None, |path: &Path| {
+            if path == Path::new("/etc/xdg/kdeglobals") {
+                Ok("[Icons]\nTheme=hicolor\n".to_string())
+            } else {
+                read(path)
+            }
         });
-        assert_eq!(theme, Ok("breeze-dark".to_string()));
+        assert_eq!(system, Ok("hicolor".to_string()));
     }
 
     // === gsettings ===

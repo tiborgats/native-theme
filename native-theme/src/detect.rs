@@ -439,6 +439,53 @@ fn xdg_config_home_from(
         })
 }
 
+/// The file `name` in each of `config_dirs` (`$XDG_CONFIG_DIRS`), last
+/// first, then the user's `user_file`, which is `None` without a config
+/// directory: the KConfig files, lowest priority first, that the KDE reader
+/// cascades and the icon theme's fallback without the `kde` feature reads.
+///
+/// KConfig reads every `kdeglobals` `QStandardPaths::locateAll` finds, in
+/// reverse, so the user's file comes last and wins (kconfig
+/// `src/core/kconfig.cpp:740`, `:761-766` at a4e32e9d). The config dirs are
+/// `$XDG_CONFIG_DIRS`'s absolute entries without duplicates, `/etc/xdg` when
+/// none is left (qtbase `src/corelib/io/qstandardpaths_unix.cpp:370-389`,
+/// `:403-413` at 512d45ad). Plasma puts `kdedefaults` beside the user's file
+/// first in `$XDG_CONFIG_DIRS` (plasma-workspace
+/// `startkde/startplasma.cpp:419-426` at 8bd4f86a), and it is read only
+/// where `config_dirs` names it, as KConfig reads it (K530, measured with
+/// `breezerc` and kdeglobals: a `kdedefaults` folder no path names is not
+/// read; the user's file wins over a config dir's, and a key the user's file
+/// lacks is taken from a config dir's). Every KConfig file of the user's
+/// settings, `kwinrc` and `breezerc` too, is found so.
+#[cfg(target_os = "linux")]
+pub(crate) fn kconfig_files_pure(
+    name: &str,
+    config_dirs: Option<&str>,
+    user_file: Option<std::path::PathBuf>,
+) -> Vec<std::path::PathBuf> {
+    let mut dirs: Vec<std::path::PathBuf> = Vec::new();
+    for dir in config_dirs
+        .unwrap_or_default()
+        .split(':')
+        .filter(|dir| dir.starts_with('/'))
+    {
+        let dir = std::path::PathBuf::from(dir);
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    }
+    if dirs.is_empty() {
+        dirs.push(std::path::PathBuf::from("/etc/xdg"));
+    }
+    let mut files: Vec<std::path::PathBuf> = dirs.iter().rev().map(|dir| dir.join(name)).collect();
+    if let Some(user_file) = user_file
+        && !files.contains(&user_file)
+    {
+        files.push(user_file);
+    }
+    files
+}
+
 /// Why [`xdg_config_home`] is `None`.
 #[cfg(target_os = "linux")]
 pub(crate) const CONFIG_HOME_UNRESOLVED: &str = "the config directory is unresolved: \
