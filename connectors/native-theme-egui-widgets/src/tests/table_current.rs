@@ -2018,6 +2018,46 @@ fn a_press_tells_its_row_at_the_press() -> TestResult {
     Ok(())
 }
 
+/// Review W, must 1 (the side bar's, checked here too): a press and its release in one pass (a
+/// tap, a click on a slow frame), which egui sees as a click with no button held on the row, is
+/// a press: `Look::chosen_by_press` and `Look::pressed_row` tell its row in that pass, of the
+/// left, the right and the middle button.
+#[test]
+fn a_tap_tells_its_row_as_a_press() -> TestResult {
+    use egui::PointerButton::{Middle, Primary, Secondary};
+    let mut window = Window::of(8, false);
+    window.height.set(400.0);
+    window.settle(idle());
+    window.click_cell(3, 0, false)?;
+    for button in [Primary, Secondary, Middle] {
+        let at = window.cell(1, 1)?.center();
+        let events = [true, false]
+            .into_iter()
+            .map(|pressed| egui::Event::PointerButton {
+                pos: at,
+                button,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+        window.pass(egui::RawInput {
+            events: std::iter::once(egui::Event::PointerMoved(at))
+                .chain(events)
+                .collect(),
+            focused: true,
+            ..Default::default()
+        });
+        assert_eq!(
+            window.by_press.get(),
+            (Some(1), Some((1, button))),
+            "{button:?}: the tap"
+        );
+        window.settle(idle());
+        *window.selected.borrow_mut() = Some(3);
+        window.settle(idle());
+    }
+    Ok(())
+}
+
 /// Review P, must 1, the ruling's E4: the current last row removed and two rows inserted in its
 /// place, told in one pass, make the row before it current and chosen, and the insert after it
 /// leaves it there.

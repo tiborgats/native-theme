@@ -85,10 +85,11 @@ enum Entry<'a> {
 #[non_exhaustive]
 pub struct SidebarResponse {
     /// The item chosen in this pass, by its place among the items (the sections not counted): one
-    /// a button went down on (left, right or middle, at the press), or one Up, Down, Home or End
-    /// moved to (none where it cannot move), or the current one at Space or Ctrl+Space where it is
-    /// not shown selected; none at the Ctrl+Space or Ctrl+press that deselects the selected item,
-    /// nor at a Space on the selected one ([`Sidebar`]).
+    /// a button went down on (left, right or middle, at the press), one an assistive technology
+    /// clicked, or one Up, Down, Home or End moved to (none where it cannot move), or the current
+    /// one at Space or Ctrl+Space where it is not shown selected; none at the Ctrl+Space or
+    /// Ctrl+press that deselects the selected item, nor at a Space on the selected one, nor at a
+    /// double click's second press, which chooses nothing (KQ-6.5, KG-6.2; [`Sidebar`]).
     pub chosen: Option<usize>,
     /// The current item, where Enter or Return was pressed on it in this pass, by its place as
     /// [`Self::chosen`]: it is activated, and nothing is chosen or deselected (kde-more.md
@@ -156,7 +157,9 @@ pub struct SidebarResponse {
 ///   unless `sidebar.container` states none.
 /// - *Presses:* a press of the left, the right or the middle button on an item answers it as
 ///   chosen and gives the side bar the focus in the pass the button goes down in, as KDE's page
-///   list changes its page at the press (KQ-1.3, KQ-1.4); the release adds nothing.
+///   list changes its page at the press (KQ-1.3, KQ-1.4); the release adds nothing; a double click's
+///   second press chooses nothing (KQ-6.5, KG-6.2). A press and its release in
+///   one pass (a tap) are a press; an assistive technology's click chooses as a press does.
 /// - *The current item* not selected, while the side bar holds the focus in an active window, is
 ///   ringed by `sidebar.item_focus` asked with the item's flags and `FOCUSED`, `FOCUS_VISIBLE`
 ///   too where a key gave the focus: its fill and line round the item's rectangle, from the
@@ -168,9 +171,9 @@ pub struct SidebarResponse {
 ///   without `SELECTED`, so ringed as above, and nothing is chosen, the application's page kept;
 ///   the side bar keeps that itself, the item still selected in the application's terms. The
 ///   next key that chooses (Space, a second Ctrl+Space too; not Enter or Return, which activate
-///   it, K360), the next press on an item (a Ctrl+press
-///   too), or the application choosing another item selects again; a key that cannot move
-///   leaves it deselected (K301).
+///   it, K360), the next press on an item (a Ctrl+press too; but a double click's second press,
+///   which chooses nothing, KQ-6.5, KG-6.2), or the application choosing another item selects
+///   again; a key that cannot move leaves it deselected (K301).
 ///
 /// AccessKit sees a list of list items, each selected or not. Where the theme states neither
 /// `sidebar.item` nor `sidebar.container`, or no atlas is installed, each row is egui's own
@@ -320,12 +323,16 @@ impl<'a> Sidebar<'a> {
         // takes the focus from a widget at a click it does not hover, as the side bar's own
         // response under its rows, so the click's end on an item keeps it; a double click's
         // second press chooses nothing, leaves the current item where it is, where a key moved
-        // it since the first too, and toggles nothing (KQ-6.5, KG-6.2)
+        // it since the first too, and toggles nothing (KQ-6.5, KG-6.2); where a key took the
+        // focus elsewhere while the button was held, the release leaves it there
+        let held = ui.memory(|m| m.has_focus(id));
         let response = ui.interact(rect, id, egui::Sense::focusable_noninteractive());
-        if laid.pressed.or(laid.released).is_some() {
+        let kept = laid.released.is_some() && held;
+        if laid.pressed.or(laid.accessed).is_some() || kept {
             response.request_focus();
         }
-        let pressed = laid.pressed.filter(|_| !wait.second);
+        // an assistive technology's click, with no press behind it, chooses as a press does
+        let pressed = laid.pressed.filter(|_| !wait.second).or(laid.accessed);
         // a Ctrl+press on the selected current item deselects it, the page kept; another press
         // chooses, and selects again
         let mut pressed = pressed;
@@ -460,7 +467,8 @@ struct Wait {
     /// Whether the last press on an item was a double click's second, which chooses nothing
     /// (KQ-6.5, KG-6.2), kept until the next press.
     second: bool,
-    /// How far the scroll area round the rows was scrolled the pass before ([`scroll_offset`]).
+    /// How far the scroll area round the rows was scrolled at the press that started the wait
+    /// ([`scroll_offset`]).
     scrolled: Option<f32>,
 }
 
@@ -469,23 +477,25 @@ impl Wait {
     /// the rows by the layout round them or by the window not; a press of any button on an item
     /// starts it anew, ending `reveal` after the press ([`views::reveal_at`]), but a double
     /// click's second ([`views::Press::second`], within `interval`, egui's own where the theme
-    /// states none) ends it.
+    /// states none) ends it. The scroll is counted from the press, and only from a whole device
+    /// pixel on: egui rounds the scroll area's contents to device pixels, so a move of the area
+    /// by part of a pixel shifts the offset read by up to half a pixel either way.
     fn after(&mut self, ui: &egui::Ui, laid: &Laid, interval: Option<f64>, reveal: Option<f64>) {
         let scrolled = scroll_offset(ui);
+        let pixel = 1.0 / ui.ctx().pixels_per_point();
         let moved = self
             .scrolled
             .zip(scrolled)
-            .is_some_and(|(before, now)| (before - now).abs() > 0.0);
+            .is_some_and(|(at_press, now)| (at_press - now).abs() >= pixel);
         if moved {
             self.end = None;
         }
-        self.scrolled = scrolled;
         let (now, press, origin, left) = ui.input(|i| {
             let pointer = &i.pointer;
             (
                 i.time,
                 pointer.press_start_time().unwrap_or(i.time),
-                pointer.press_origin(),
+                pointer.press_origin().or_else(|| views::left_press_at(i)),
                 pointer.button_pressed(egui::PointerButton::Primary),
             )
         });
@@ -508,6 +518,7 @@ impl Wait {
             self.end = reveal
                 .filter(|_| !second)
                 .map(|wait| views::reveal_at(press, wait));
+            self.scrolled = scrolled;
         }
         if let Some(end) = self.end {
             ui.ctx()
@@ -535,6 +546,9 @@ struct Laid {
     released: Option<usize>,
     /// The item a press of any button went down on in this pass.
     pressed: Option<usize>,
+    /// The item clicked in this pass with no pointer press behind it: an assistive technology's
+    /// click (AccessKit's `Click`).
+    accessed: Option<usize>,
     /// Each item's rectangle, in their order.
     items: Vec<egui::Rect>,
 }
@@ -546,13 +560,20 @@ impl Laid {
     }
 
     /// The item `index`, answered by `response`, scrolled into view where it is the one `shown`.
+    /// A press and its release in one pass (a tap, a click on a slow frame) are a press as well:
+    /// egui sees the click, not the button held on the item.
     fn item(&mut self, index: usize, response: &egui::Response, shown: Option<usize>) {
-        if response.clicked() || response.secondary_clicked() || response.middle_clicked() {
+        let clicked =
+            response.clicked() || response.secondary_clicked() || response.middle_clicked();
+        if clicked {
             self.released = Some(index);
         }
         let went_down = response.ctx.input(|i| i.pointer.any_pressed());
-        if went_down && response.is_pointer_button_down_on() {
+        if went_down && (response.is_pointer_button_down_on() || clicked) {
             self.pressed = Some(index);
+        }
+        if response.clicked() && !response.clicked_by(egui::PointerButton::Primary) {
+            self.accessed = Some(index);
         }
         if shown == Some(index) {
             response.scroll_to_me(None);

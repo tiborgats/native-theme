@@ -311,6 +311,57 @@ fn a_line_narrower_than_a_pixel_is_one_pixel_at_its_share() {
     );
 }
 
+/// Review W, should 3, the route tried: below scale 1 a line egui draws, stated w = 1 point
+/// (0.75 device pixels at 0.75) in black over white, and stated one device pixel wide
+/// (1 / 0.75 points) at the alpha w × s (0.75), as KDE lays a pen thinner than a device pixel
+/// (rule PEN: one device row at alpha w × s), read at the device pixels' centres down one
+/// column. A `Separator`'s line segment, whose middle epaint puts on a pixel centre, is one row
+/// at w × s (#404040) either way: the ridge's peak on the centre, its feet on the next centres.
+/// A rectangle's line inside it (a `Frame`'s, a `Button`'s), its middle half a point inside the
+/// rounded edge, is the ridge across two rows stated 1 point wide (#e7e7e7, #585858), one row
+/// at w × s stated a device pixel wide: epaint's thick line one pixel wide, its middle on the
+/// row's centre.
+#[test]
+fn below_scale_1_a_line_stated_a_device_pixel_wide_is_one_row() -> TestResult {
+    let scale = 0.75;
+    let ink = egui::Color32::BLACK;
+    for (framed, width, alpha, want) in [
+        (false, 1.0, 1.0, &["#404040"][..]),
+        (false, 1.0 / scale, scale, &["#404040"][..]),
+        (true, 1.0, 1.0, &["#e7e7e7", "#585858"][..]),
+        (true, 1.0 / scale, scale, &["#404040"][..]),
+    ] {
+        let ctx = bare();
+        ctx.set_pixels_per_point(scale);
+        let mut add = |ui: &mut egui::Ui| {
+            let stroke = egui::Stroke::new(width, ink.gamma_multiply(alpha));
+            ui.visuals_mut().widgets.noninteractive.bg_stroke = stroke;
+            ui.set_max_width(40.0);
+            if framed {
+                let rect = egui::Rect::from_min_size(egui::pos2(0.0, 12.0), egui::vec2(40.0, 8.0));
+                ui.painter()
+                    .rect_stroke(rect, 0.0, stroke, egui::StrokeKind::Inside);
+            } else {
+                ui.add_space(10.0);
+                ui.separator();
+            }
+        };
+        let _ = pass(&ctx, at(0.0), &mut add);
+        let out = pass(&ctx, at(0.0), &mut add);
+        let picture = Picture::of(&ctx, out.shapes);
+        // one device column, x 20 to 21.33
+        let column = egui::Rect::from_min_max(egui::pos2(20.0, 0.0), egui::pos2(21.0, 16.0));
+        let drawn: Vec<egui::Color32> = picture
+            .centres(column)
+            .into_iter()
+            .map(|at| picture.at(GROUND, at))
+            .filter(|pixel| *pixel != GROUND)
+            .collect();
+        assert_pixels(&format!("framed {framed}, {width} points"), &drawn, want)?;
+    }
+    Ok(())
+}
+
 /// A line as wide as a circle's radius fills it, over the fill.
 #[test]
 fn a_line_as_wide_as_the_radius_fills_the_circle() {

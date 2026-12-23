@@ -3498,8 +3498,16 @@ impl Rows<'_> {
             response.flags.set(Flags::FAKE_PRIMARY_CLICKED, true);
         }
         // a press on a row gives its view the focus; egui takes it from a row's first cell again
-        // on a click of another, a right or a middle one too
-        let pressed = !disabled && response.is_pointer_button_down_on();
+        // on a click of another, a right or a middle one too; a press and its release in one
+        // pass (a tap, a click on a slow frame), which egui sees as a click with no button held
+        // on the row, are a press as well
+        let held = !disabled && response.is_pointer_button_down_on();
+        let tapped = !disabled
+            && ctx.input(|i| i.pointer.any_pressed())
+            && (response.clicked_by(egui::PointerButton::Primary)
+                || response.clicked_by(egui::PointerButton::Secondary)
+                || response.middle_clicked());
+        let pressed = held || tapped;
         if pressed {
             use egui::PointerButton::{Extra1, Extra2, Middle, Primary, Secondary};
             let button = ctx.input(|i| {
@@ -3538,7 +3546,7 @@ impl Rows<'_> {
         if hovered {
             state = state.union(WidgetState::HOVER);
         }
-        if pressed {
+        if held {
             state = state.union(WidgetState::PRESSED);
         }
         if selected {

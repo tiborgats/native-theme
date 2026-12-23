@@ -5453,8 +5453,11 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       KDE's page list (KQ-1.3); a double click, its second press on the same row less than the interval
       after the first and within 5 points of it, ends it with no scroll and leaves the current item where
       it is (KQ-1.2, KQ-6.1 to KQ-6.6). Not measured: a double click's reach on a slant (only moves
-      across); Qt's coarse timer's 5 % either way, not copied. Crate: egui-widgets, egui; size S; checked:
-      K303, K348, K362, K363, KG-4.1, KQ-1.2, KQ-1.3, KQ-6.1 to KQ-6.6; the tests
+      across); Qt's coarse timer's 5 % either way, not copied; the side bar counts a scroll from one device
+      pixel on and reads the nearest scroll area round it, also one that scrolls across alone. Crate:
+      egui-widgets, egui; size S; checked: K303, K348, K362, K363, KG-4.1, KQ-1.2, KQ-1.3, KQ-6.1 to KQ-6.6;
+      the tests `a_double_clicks_second_press_after_a_key_leaves_the_current_item`,
+      `a_ctrl_double_click_leaves_the_item_deselected`, `a_third_press_after_a_double_click_chooses`,
       `a_press_shows_its_row_whole_one_double_click_interval_later`,
       `a_key_during_the_wait_ends_it_with_no_scroll`, `a_scroll_during_the_wait_ends_it_with_no_scroll`,
       `any_key_ends_the_wait_and_the_focus_leaving_does_not`, `a_right_press_starts_the_wait`,
@@ -5535,6 +5538,20 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       size S; checked: KQ-2.4 (probe Q2, cases T1, T2); the test
       `on_a_selected_row_the_hover_lights_the_cell_under_the_pointer` (focused). Sources to read: a probe of
       KQ-2.4's table with the focus elsewhere in an active window, light and dark; release in the sorting:
+      0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: Whether a press of another button between two left presses ends a
+      double click is not measured) egui-widgets `views::Press::second`, the side bar and the table: they
+      keep the last left press through a right or a middle press, so left, right, left on one row within the
+      interval make a double click; probe Q6 ran left presses alone. Crate: egui-widgets; size S; checked:
+      KQ-6.1 to KQ-6.6; the tests `a_double_clicks_second_press_after_a_key_leaves_the_current_item`,
+      `a_third_press_after_a_double_click_chooses`. Sources to read: a probe of KQ-6.1's view with a right
+      press between two left presses 200 ms apart, at 400 ms; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: Whether a press on a side bar's section heading or between its
+      items takes the focus is not measured) egui-widgets `sidebar::Sidebar`: a press on a section heading or
+      in the item gap inside the rows' rectangle takes no focus; KQ-1.4 read a press under the rows alone
+      (the focus taken). Crate: egui-widgets; size S; checked: KQ-1.3, KQ-1.4; the test
+      `a_section_header_takes_no_pointer_and_its_style`. Sources to read: a probe of a `QListView` with
+      `setSpacing`, a press between two items, and of a view with section headings; release in the sorting:
       0.8.3.
 ### Limits: connectors/native-theme-iced/README.md and the connector's contract
 

@@ -23,6 +23,21 @@ pub(crate) fn reveal_at(press: f64, wait: f64) -> f64 {
     press + wait
 }
 
+/// Where the last left press of this pass went down: egui forgets a press's origin at its
+/// release, so a press released in the same pass (a tap, a click on a slow frame) is found
+/// among the pass's events.
+pub(crate) fn left_press_at(input: &egui::InputState) -> Option<egui::Pos2> {
+    input.events.iter().rev().find_map(|event| match event {
+        egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            ..
+        } => Some(*pos),
+        _ => None,
+    })
+}
+
 /// A left press of a double click's first: the row it went down on, when and where.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Press {

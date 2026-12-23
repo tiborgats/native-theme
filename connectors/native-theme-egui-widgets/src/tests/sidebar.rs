@@ -383,6 +383,89 @@ fn a_press_of_any_button_chooses_a_row_at_once() -> TestResult {
     Ok(())
 }
 
+/// Review W, must 1: a press and its release in one pass (a tap, a click on a slow frame), which
+/// egui sees as a click with no button held on the row, chooses the row and takes the focus, on
+/// the theme's rows and on egui's own.
+#[test]
+fn a_tap_chooses_a_row() -> TestResult {
+    for ctx in [installed(&NtTheme::preset(Preset::KdeBreeze)), bare()] {
+        let _ = bar(&ctx, idle(), Some(0), true);
+        let (out, _, _, _) = bar(&ctx, idle(), Some(0), true);
+        let text = painted_text(&out, "Display")?;
+        let at = text.pos + 0.5 * text.galley.size();
+        let mut tap = press_of(egui::PointerButton::Primary, at, true);
+        tap.events
+            .extend(press_of(egui::PointerButton::Primary, at, false).events);
+        let (_, shown, _, _) = bar(&ctx, tap, Some(0), true);
+        assert_eq!(shown.chosen, Some(2), "the tap chooses");
+        let (_, shown, _, _) = bar(&ctx, idle(), Some(2), true);
+        assert!(shown.response.has_focus(), "the tap takes the focus");
+    }
+    Ok(())
+}
+
+/// Review W, must 1: an assistive technology's click on a row of egui's own (AccessKit's
+/// `Click`), with no pointer press behind it, chooses the row.
+#[test]
+fn an_assistive_click_chooses_a_row() -> TestResult {
+    use egui::accesskit::{Action, ActionRequest, TreeId};
+    let ctx = bare();
+    let _ = bar(&ctx, idle(), Some(0), true);
+    let (out, _, _, _) = bar(&ctx, idle(), Some(0), true);
+    let update = out
+        .platform_output
+        .accesskit_update
+        .as_ref()
+        .ok_or("no AccessKit update")?;
+    let target = update
+        .nodes
+        .iter()
+        .find(|(_, node)| node.label() == Some("Display"))
+        .map(|(id, _)| *id)
+        .ok_or("no Display node")?;
+    let click = egui::RawInput {
+        events: vec![egui::Event::AccessKitActionRequest(ActionRequest {
+            action: Action::Click,
+            target_tree: TreeId::ROOT,
+            target_node: target,
+            data: None,
+        })],
+        ..idle()
+    };
+    let (_, shown, _, _) = bar(&ctx, click, Some(0), true);
+    assert_eq!(shown.chosen, Some(2), "the click chooses");
+    Ok(())
+}
+
+/// Review W, minor 2: where a key takes the focus elsewhere while the button is held on a row,
+/// the side bar does not take it back at the release, as in KDE the release changes nothing
+/// (egui's own rule then takes it from the button the click did not end on,
+/// `SurrenderFocusOn::Clicks`); held to the release, the side bar keeps it.
+#[test]
+fn the_release_leaves_the_focus_a_key_moved() -> TestResult {
+    for tab in [false, true] {
+        let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+        let _ = bar(&ctx, idle(), Some(0), true);
+        let (_, _, rows, _) = bar(&ctx, idle(), Some(0), true);
+        let at = rows[2].center();
+        let _ = bar(&ctx, pointer(at, true), Some(0), true);
+        let (_, shown, _, _) = bar(&ctx, idle(), Some(2), true);
+        assert!(
+            shown.response.has_focus(),
+            "tab {tab}: focused at the press"
+        );
+        if tab {
+            let _ = bar(&ctx, pressed(egui::Key::Tab), Some(2), true);
+            let (_, _, _, button) = bar(&ctx, idle(), Some(2), true);
+            assert!(button.has_focus(), "Tab moves the focus to the button");
+        }
+        let _ = bar(&ctx, pointer(at, false), Some(2), true);
+        let (_, shown, _, _) = bar(&ctx, idle(), Some(2), true);
+        assert_eq!(shown.response.has_focus(), !tab, "tab {tab}: the side bar");
+    }
+    Ok(())
+}
+
 /// All-lanes item 4: a hovered row and a pressed one keep the resting row's box.
 #[test]
 fn a_hovered_row_keeps_its_box() -> TestResult {
@@ -1108,6 +1191,27 @@ fn a_double_clicks_second_press_after_a_key_leaves_the_current_item() -> TestRes
     Ok(())
 }
 
+/// Review W, minor 5: a third press within the interval after a double click is a first press
+/// again, and chooses: a press on Display, Down to Sound, a second press on Display choosing
+/// nothing, a third choosing Display.
+#[test]
+fn a_third_press_after_a_double_click_chooses() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let _ = bar(&ctx, idle(), Some(0), true);
+    let (_, _, rows, _) = bar(&ctx, idle(), Some(0), true);
+    let at = rows[2].center();
+    let _ = bar(&ctx, pointer(at, true), Some(0), true);
+    let _ = bar(&ctx, pointer(at, false), Some(2), true);
+    let (_, shown, _, _) = bar(&ctx, pressed(egui::Key::ArrowDown), Some(2), true);
+    assert_eq!(shown.chosen, Some(3), "Down chooses Sound");
+    let (_, shown, _, _) = bar(&ctx, pointer(at, true), Some(3), true);
+    assert_eq!(shown.chosen, None, "the second press chooses nothing");
+    let _ = bar(&ctx, pointer(at, false), Some(3), true);
+    let (_, shown, _, _) = bar(&ctx, pointer(at, true), Some(3), true);
+    assert_eq!(shown.chosen, Some(2), "the third press chooses Display");
+    Ok(())
+}
+
 /// KG-6.2: a Ctrl double click on the selected item deselects it once: the second press toggles
 /// nothing, the item still drawn unselected and ringed.
 #[test]
@@ -1276,17 +1380,22 @@ fn the_sidebar_pages_by_its_whole_items_less_one() -> TestResult {
 /// KDE's page list does; a double click, its second press 5 points from the first, ends the
 /// wait with no scroll (KQ-1.2, KQ-6.6), and so does a key; a second press 6 points off is no
 /// double click and starts the wait anew from itself; a move of the rows by the layout above
-/// them and above their scroll area, no scroll, ends no wait (review V, minor 2).
+/// them and above their scroll area, no scroll, ends no wait (review V, minor 2), also one by
+/// part of a device pixel, 6.3 points at scale 1 and 6 at 1.25, which egui's rounding of the
+/// scroll area's contents to device pixels shifts by up to half a pixel (review W, should 2).
 #[test]
 fn a_press_on_a_sidebar_item_shows_it_whole_after_the_wait() -> TestResult {
-    for (end, whole_after) in [
-        ("none", true),
-        ("double", false),
-        ("key", false),
-        ("far", true),
-        ("moved", true),
+    for (end, whole_after, (shift, scale)) in [
+        ("none", true, (0.0, 1.0)),
+        ("double", false, (0.0, 1.0)),
+        ("key", false, (0.0, 1.0)),
+        ("far", true, (0.0, 1.0)),
+        ("moved", true, (6.0, 1.0)),
+        ("moved", true, (6.3, 1.0)),
+        ("moved", true, (6.0, 1.25)),
     ] {
         let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+        ctx.set_pixels_per_point(scale);
         let (_, rows, _) = long_bar(&ctx, at(0.0), (12, Some(0)), 1000.0);
         let stride = rows[1].top() - rows[0].top();
         let view = 3.5 * stride;
@@ -1326,14 +1435,15 @@ fn a_press_on_a_sidebar_item_shows_it_whole_after_the_wait() -> TestResult {
             "key" => {
                 let _ = run(pressed(egui::Key::Space));
             }
-            "moved" => above.set(6.0),
+            "moved" => above.set(shift),
             _ => {}
         }
+        let end = format!("{end} {shift} at {scale}");
         assert_eq!(selected.get(), Some(3), "{end}: the fourth item chosen");
         while time.get() + 1.0 / 30.0 < pressed_at + 0.5 {
             let (rows, _) = run(idle());
             assert!(
-                (rows[3].top() - part.top() - 2.0 * above.get()).abs() < 0.01,
+                (rows[3].top() - part.top() - 2.0 * above.get()).abs() < 1.0 / scale,
                 "{end}: no scroll before the wait's end"
             );
         }
