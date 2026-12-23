@@ -725,7 +725,12 @@ fn c_integer(text: &str) -> Option<Result<i32, std::num::TryFromIntError>> {
             .saturating_mul(i128::from(radix))
             .saturating_add(i128::from(digit));
     }
-    Some(i32::try_from(if negative { -magnitude } else { magnitude }))
+    let value = if negative {
+        0_i128.saturating_sub(magnitude)
+    } else {
+        magnitude
+    };
+    Some(i32::try_from(value))
 }
 
 /// The source of the diagnostics of an environment variable the reader cannot
