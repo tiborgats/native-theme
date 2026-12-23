@@ -2849,6 +2849,30 @@ fn p22s_shapes_are_qts_at_one_and_above() -> Mapped<()> {
     Ok(())
 }
 
+/// A square part's brush is laid by Qt's rectangle route, as `drawRect`,
+/// `fillRect` and `drawRoundedRect` with a radius of 0 lay it, not a path's
+/// ([`native_theme::qt_fill_rect`]): its corner pixel, half covered each
+/// way, at 63 of 255 where a path's fill gives 64 (drawn where its sides
+/// lie, [`paint_part_at`], at a stated scale of 1, black over white).
+#[test]
+fn a_square_parts_brush_takes_qts_rectangle_route() -> Mapped<()> {
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(rgb(0x000000));
+    part.stated = PartStated::FILL;
+    let look = Look::of(&part, "test", None)?;
+    let square = Rectangle::new(Point::new(4.5, 4.5), Size::new(10.0, 10.0));
+    let (rgba, wide) = part_shot_by(&look, square, None, 1.0, 0xffffff, paint_part_at);
+    let laid = |coverage: u8| {
+        native_theme::qt_raster_source8(rgb(0x000000), 1.0)
+            .and_then(|source| native_theme::qt_raster_composite([255; 3], source, &[coverage]))
+    };
+    let start = (4 * wide + 4) * 4;
+    let corner = rgba.get(start..start + 3).unwrap_or_default();
+    assert_ne!(laid(63), laid(64));
+    assert_eq!(laid(63).as_ref().map(<[u8; 3]>::as_slice), Some(corner));
+    Ok(())
+}
+
 /// A part narrower than its pen's path below scale 1 (0.8 wide under a
 /// 1 px line, at 0.75), which Qt's pen is not laid on, is drawn as any part
 /// is: its column is not the ground's, and a row below it is. Drawn where

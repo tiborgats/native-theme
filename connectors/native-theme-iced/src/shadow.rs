@@ -37,8 +37,8 @@ use std::f64::consts::{FRAC_1_SQRT_2, PI};
 use std::sync::Arc;
 
 use native_theme::{
-    DevicePixels, QtBoxPath, QtFillRule, QtPath, QtPathCoverage, QtPenJoin, QtPenLaid,
-    qt_fill_path, qt_pen_path, qt_raster_composite, qt_raster_source8,
+    DevicePixels, QtBoxPath, QtFillRule, QtPath, QtPathCoverage, QtPenJoin, QtPenLaid, QtRectCall,
+    qt_fill_path, qt_fill_rect, qt_pen_path, qt_raster_composite, qt_raster_source8,
 };
 
 /// How far from a pixel, in standard deviations of the blur, the formula
@@ -332,7 +332,10 @@ impl Qt {
     /// points (probe P22: the button's corners at 1.5 to 2 drawn from the
     /// physical path 5 and 6 steps off Qt's, from the logical one none),
     /// each edge the logical place whose product with the scale is the
-    /// physical one where there is such a place.
+    /// physical one where there is such a place. A brush on a box with no
+    /// rounded corner takes Qt's rectangle route ([`qt_fill_rect`]), as
+    /// `drawRect`, `fillRect` and `drawRoundedRect` with a radius of 0 lay
+    /// it under Breeze's antialiased painter, not a path's.
     fn laid(&self, clip: DevicePixels) -> Option<QtCover> {
         let path = self.path();
         let scale = match self {
@@ -340,8 +343,13 @@ impl Qt {
         };
         let [left, top, right, bottom] =
             [path.left, path.top, path.right, path.bottom].map(|v| logical(v, scale));
+        let rect = [left, top, span(left, right), span(top, bottom)];
+        if matches!(self, Self::Fill { .. }) && path.radii == [0.0; 4] {
+            return qt_fill_rect(rect, QtRectCall::DrawRect, scale, [0.0, 0.0], true, clip)
+                .map(QtCover::Fill);
+        }
         let line = QtPath::rounded_box(
-            [left, top, span(left, right), span(top, bottom)],
+            rect,
             path.radii.map(|radius| [radius / scale; 2]),
             QtBoxPath::TopClockwise,
         )?;
