@@ -1561,11 +1561,17 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   counted in Qt's.
 - **Lines of a paragraph:** what a font asks for between two lines of a
   paragraph (`line_gap`, 0 for Breeze's own fonts unless hinting rounds
-  them) a `Tooltip` alone lays. iced's `text` and `text_editor` take one line height, so a text
-  of several lines of your own, as a button's or a check box's label too,
-  stands at `line_height` from line to line. A `widgets::TextArea`'s
-  `line_height` holds a gap above 0 already; one below 0, which KDE takes
-  between the lines a paragraph is wrapped into, is not drawn.
+  them) a `Tooltip` lays, and a `widgets::TextLine` between the lines its
+  own line breaks make, as the label of a button, a check box or a tab.
+  iced's `text` and `text_editor` take one line height, so a text of
+  several lines in iced's own `text` stands at `line_height` from line to
+  line. A `widgets::TextArea`'s `line_height` holds a gap above 0 already
+  (`text_area.text`'s line is KDE's text edit's, whose every line holds
+  it); one below 0, which KDE takes between the lines a paragraph is
+  wrapped into and not between two paragraphs, is not drawn: iced lays
+  every line of its editor at the one `line_height` (iced_graphics 0.14.0
+  `src/text/editor.rs`, `Editor::update`, one `cosmic_text::Metrics` for
+  the whole text).
 - **Hinted glyphs:** where KDE hints fonts medium or full, the lines follow
   `ThemeContext::display_scale`; the glyphs' shapes and widths are iced's.
 - **Contrast and transparency:** see [Accessibility](#accessibility).
