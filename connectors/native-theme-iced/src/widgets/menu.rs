@@ -2581,10 +2581,11 @@ struct Wait {
     keyed: Option<Keyed>,
     switch: Option<usize>,
     focus: bool,
-    /// The letter of the last Alt+letter that opened a title, in lower
-    /// case, and the title, in the bar's order: the letter's next press
-    /// opens the next title sharing it (kde-more.md K605).
-    letter: Option<(char, usize)>,
+    /// Each letter an Alt+letter opened or lit a title with, in lower
+    /// case, and that title, in the bar's order: the letter's next press
+    /// takes the next title sharing it, whatever letters came between
+    /// (kde-more.md K605).
+    letters: Vec<(char, usize)>,
     resting: Option<(Rectangle, Option<Instant>)>,
     released: Option<(Rectangle, usize)>,
     left: Option<Closing>,
@@ -2592,15 +2593,58 @@ struct Wait {
 }
 
 impl Wait {
-    /// A wait with nothing open, the bar's keyboard focus and its last
-    /// mnemonic kept.
+    /// A wait with nothing open, the bar's keyboard focus and its letters'
+    /// last titles kept.
     fn kept(&self) -> Self {
         Self {
             focus: self.focus,
-            letter: self.letter,
+            letters: self.letters.clone(),
             ..Self::default()
         }
     }
+}
+
+thread_local! {
+    /// Each letter an Alt+letter last opened or lit a title with in any bar
+    /// of the thread, and that title, in its bar's order: a bar made anew,
+    /// in a new window too, takes the letter's turn on from there where
+    /// that title shares the letter in it, as a new window's first Alt+F in
+    /// the same process opens the title after the one the last Alt+F opened
+    /// (kde-more.md K605).
+    static LAST_TITLES: RefCell<Vec<(char, usize)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// `letter`'s last title in `letters`.
+fn last_of(letters: &[(char, usize)], letter: char) -> Option<usize> {
+    letters
+        .iter()
+        .find(|(each, _)| *each == letter)
+        .map(|&(_, title)| title)
+}
+
+/// `letters` with `letter`'s last title `title`.
+fn set_last(letters: &mut Vec<(char, usize)>, letter: char, title: usize) {
+    match letters.iter_mut().find(|(each, _)| *each == letter) {
+        Some(last) => last.1 = title,
+        None => letters.push((letter, title)),
+    }
+}
+
+/// The title `letter`'s Alt+letter last opened or lit in the bar's own
+/// `letters`, else in any bar of the thread, where it is one of `titles`
+/// that marks `letter`: a bar's titles may change between its views.
+fn last_title(letters: &[(char, usize)], titles: &[MnemonicItem], letter: char) -> Option<usize> {
+    let marks = |last: &usize| {
+        titles
+            .get(*last)
+            .and_then(|title| title.mark)
+            .is_some_and(|mark| mark.to_lowercase().eq(letter.to_lowercase()))
+    };
+    last_of(letters, letter).filter(marks).or_else(|| {
+        LAST_TITLES
+            .with(|letters| last_of(&letters.try_borrow().ok()?, letter))
+            .filter(marks)
+    })
 }
 
 /// What a key meets of one entry of a bar's menu: whether a key can make it
@@ -2891,11 +2935,9 @@ where
         let Some(wait) = state_of::<Wait>(tree) else {
             return false;
         };
-        let last = wait
-            .letter
-            .and_then(|(last, title)| (last == letter).then_some(title));
         let focus = wait.focus;
         let titles = title_items(&self.marks, &self.keys, look.rtl);
+        let last = last_title(&wait.letters, &titles, letter);
         let action = native_theme::fonts::mnemonic_on_closed_bar(&titles, key, last);
         match action {
             Some(MnemonicAction::OpenTitle(index) | MnemonicAction::LightTitle(index)) => {
@@ -2908,11 +2950,16 @@ where
                 let lights = matches!(action, Some(MnemonicAction::LightTitle(_)));
                 if let Some(wait) = state_mut::<Wait>(tree) {
                     wait.focus = focus || (lit.is_some() && !lights);
-                    wait.letter = Some((letter, index));
+                    set_last(&mut wait.letters, letter, index);
                     if lights {
                         wait.menued = false;
                     }
                 }
+                LAST_TITLES.with(|letters| {
+                    if let Ok(mut letters) = letters.try_borrow_mut() {
+                        set_last(&mut letters, letter, index);
+                    }
+                });
                 shell.capture_event();
                 true
             }

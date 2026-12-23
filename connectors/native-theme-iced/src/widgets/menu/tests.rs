@@ -3130,6 +3130,48 @@ fn titles_sharing_a_letter_open_in_turn_over_escape() -> TestResult {
     Ok(())
 }
 
+/// K605: the turn is the letter's own, another letter's Alt+letter between
+/// keeping it (`&File`, `&Edit`, `&Format`: Alt+F File, Alt+E Edit, Alt+F
+/// Format, Alt+F File), and it goes on in a bar made anew in a new window
+/// of the same process: there the first Alt+F opens Format, after File.
+#[test]
+fn a_letter_s_turn_is_its_own_and_outlives_the_window() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    use iced_core::keyboard::key::Named;
+    let off = Point::new(300.0, 300.0);
+    let r = kde();
+    let make = || -> Result<Window<'static>, String> {
+        let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+        let element = mnemonic_bar(
+            &r,
+            vec![
+                ("&File", vec![row("&New")]),
+                ("&Edit", vec![row("&Undo")]),
+                ("&Format", vec![row("&Bold")]),
+            ],
+        )
+        .map_err(|e| format!("{e:?}"))?;
+        Window::new(framed(element, None), SIZE)
+    };
+    let mut window = make()?;
+    for (key, want) in [("f", 0), ("e", 1), ("f", 2), ("f", 0)] {
+        let _ = typed_at(&mut window, letter(key, Modifiers::ALT), off);
+        assert_eq!(open_title(&window)?, Some(want), "Alt+{key}");
+        let _ = key_at(&mut window, Named::Escape, off);
+    }
+    let mut window = make()?;
+    let _ = typed_at(&mut window, letter("f", Modifiers::ALT), off);
+    assert_eq!(
+        open_title(&window)?,
+        Some(2),
+        "a new window: Format after File"
+    );
+    let _ = key_at(&mut window, Named::Escape, off);
+    let _ = typed_at(&mut window, letter("f", Modifiers::ALT), off);
+    assert_eq!(open_title(&window)?, Some(0), "then File");
+    Ok(())
+}
+
 /// K653: Alt and the letter of `&View`, whose menu holds no entries, lights
 /// it with no menu open, drawn as a click lights it, and the bar does not
 /// take the keyboard focus: Down, Left, Right and Escape twice leave it
@@ -3290,6 +3332,28 @@ fn an_open_menu_s_letters_trigger_and_open_as_kdes() -> TestResult {
     let (mut window, file) = opened(&in_mode(kde(), None))?;
     assert_eq!(typed_at(&mut window, letter("o", plain), file), 0);
     assert_eq!(open(&mut window).len(), 1, "no mode: o does nothing");
+    Ok(())
+}
+
+/// K642: in Recent's open submenu the parent menu's letters (`n` New, `o`
+/// Open, `l` Re&load) do nothing, and `b` with Alpha current, which
+/// `fonts::mnemonic_in_open_menu` does not answer (Beta and Bravo share it,
+/// the current row not among them: not measured), reaches no other menu:
+/// both menus stay open, Alpha current, nothing triggered.
+#[test]
+fn a_key_a_submenu_leaves_reaches_no_parent() -> TestResult {
+    let plain = iced_core::keyboard::Modifiers::default();
+    let (mut window, titles) = s1_bar(&kde())?;
+    let file = titles.first().ok_or("no File")?.center();
+    let _ = click(&mut window, file);
+    let _ = shot(&mut window, at(file));
+    let _ = typed_at(&mut window, letter("r", plain), file);
+    assert_eq!(current(&window)?, (vec![1], Some(0)), "Alpha current");
+    for key in ["n", "o", "l", "b"] {
+        assert_eq!(typed_at(&mut window, letter(key, plain), file), 0, "{key}");
+        assert_eq!(open(&mut window).len(), 2, "{key}: both menus open");
+        assert_eq!(current(&window)?, (vec![1], Some(0)), "{key}: Alpha");
+    }
     Ok(())
 }
 
