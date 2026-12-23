@@ -2818,11 +2818,6 @@ struct Wait {
     /// found ([`crate::scale::focus_held`]); a key moving the bar then
     /// gives it no focus (KQ-W-4).
     others: bool,
-    /// Each letter an Alt+letter opened or lit a title with, in lower
-    /// case, and that title, in the bar's order: the letter's next press
-    /// takes the next title sharing it, whatever letters came between
-    /// (kde-more.md K605).
-    letters: Vec<(char, usize)>,
     /// Whether Alt is held, which a bar made anew at a view hands its
     /// [`Record`] (kde-more.md K593: the line shows while Alt is held).
     alt: bool,
@@ -2834,12 +2829,11 @@ struct Wait {
 
 impl Wait {
     /// A wait with nothing open, the bar's keyboard focus and another
-    /// widget's, its letters' last titles and Alt's state kept.
+    /// widget's and Alt's state kept.
     fn kept(&self) -> Self {
         Self {
             focus: self.focus,
             others: self.others,
-            letters: self.letters.clone(),
             alt: self.alt,
             ..Self::default()
         }
@@ -2848,11 +2842,14 @@ impl Wait {
 
 thread_local! {
     /// Each letter an Alt+letter last opened or lit a title with in any bar
-    /// of the thread, and that title, in its bar's order: a bar made anew,
-    /// in a new window too, takes the letter's turn on from there where
-    /// that title shares the letter in it, as a new window's first Alt+F in
-    /// the same process opens the title after the one the last Alt+F opened
-    /// (kde-more.md K605).
+    /// of the thread, in lower case, and that title, in its bar's order:
+    /// the letter's next press takes the next title sharing it, whatever
+    /// letters came between, and a bar made anew, in a new window too,
+    /// takes the letter's turn on from there where that title shares the
+    /// letter in it, as a new window's first Alt+F in the same process opens
+    /// the title after the one the last Alt+F opened (kde-more.md K605). One
+    /// state for the process's bars, as K605 measured; two windows' bars
+    /// sharing it at once was not measured.
     static LAST_TITLES: RefCell<Vec<(char, usize)>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -2872,21 +2869,21 @@ fn set_last(letters: &mut Vec<(char, usize)>, letter: char, title: usize) {
     }
 }
 
-/// The title `letter`'s Alt+letter last opened or lit in the bar's own
-/// `letters`, else in any bar of the thread, where it is one of `titles`
-/// that marks `letter`: a bar's titles may change between its views.
-fn last_title(letters: &[(char, usize)], titles: &[MnemonicItem], letter: char) -> Option<usize> {
+/// The title `letter`'s Alt+letter last opened or lit in any bar of the
+/// thread ([`LAST_TITLES`]), where it is one of `titles` that marks
+/// `letter`: a bar's titles may change between its views, and a title that
+/// does not mark the letter is dropped, not handed to core, which would
+/// answer nothing and leave the letter dead.
+fn last_title(titles: &[MnemonicItem], letter: char) -> Option<usize> {
     let marks = |last: &usize| {
         titles
             .get(*last)
             .and_then(|title| title.mark)
             .is_some_and(|mark| mark.to_lowercase().eq(letter.to_lowercase()))
     };
-    last_of(letters, letter).filter(marks).or_else(|| {
-        LAST_TITLES
-            .with(|letters| last_of(&letters.try_borrow().ok()?, letter))
-            .filter(marks)
-    })
+    LAST_TITLES
+        .with(|letters| last_of(&letters.try_borrow().ok()?, letter))
+        .filter(marks)
 }
 
 /// What a key meets of one entry of a bar's menu: whether a key can make it
@@ -3197,13 +3194,8 @@ where
         };
         let focus = wait.focus;
         let titles = title_items(&self.marks, &self.keys, look.rtl);
-        let last = last_title(&wait.letters, &titles, letter);
-        let action = match native_theme::fonts::mnemonic_on_closed_bar(&titles, key, last) {
-            None if last.is_some() => {
-                native_theme::fonts::mnemonic_on_closed_bar(&titles, key, None)
-            }
-            action => action,
-        };
+        let last = last_title(&titles, letter);
+        let action = native_theme::fonts::mnemonic_on_closed_bar(&titles, key, last);
         match action {
             Some(MnemonicAction::OpenTitle(index) | MnemonicAction::LightTitle(index)) => {
                 let Some(target) = bar_order(index, titles.len(), look.rtl) else {
@@ -3215,7 +3207,6 @@ where
                 let lights = matches!(action, Some(MnemonicAction::LightTitle(_)));
                 if let Some(wait) = state_mut::<Wait>(tree) {
                     wait.focus = focus || (lit.is_some() && !lights && !wait.others);
-                    set_last(&mut wait.letters, letter, index);
                     if lights {
                         wait.menued = false;
                     }
