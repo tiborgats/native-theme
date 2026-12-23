@@ -359,7 +359,9 @@ would lose the line it draws today. *Built:*
 
 - `pub fn edge_strokes_of(part: &PartStyle) -> [Option<egui::Stroke>; 4]` (top, right, bottom, left) and
   `pub fn paint_edges(painter: &egui::Painter, rect: egui::Rect, part: &PartStyle)`, which fills one thin rectangle per stated
-  side, inside, across or outside the edge as the stroke says.
+  side, inside the box whatever the stroke's `align`. The fill is drawn first, on the box inset by 0, half or the whole line's
+  width (`Inside`, `Center`, `Outside`) with its corners' radii less by the same, then the line over it; where a toolkit's own
+  widget draws the part, the contract's border colour, and the limit is recorded (shared §2.5; design run 13).
 - `panel_edge` reads the one side stated. egui paints a panel's line on the edge that faces the content, which is the side
   B19 states for a bar at the bottom and S2 for a side bar.
 - A field and any other box of ours draws its sides with `paint_edges`. Frames egui draws get theirs in E10.
@@ -743,11 +745,12 @@ the selected day keeps the plain text's colour on the selection's fill, and toda
 starts on a Sunday and of a February; the keys; each row of the table in both schemes; no value where the date does not exist;
 under kde-breeze, light and dark, with a fixed `today`: the names' row the window's and bold over its line; a chosen Sunday
 #800000 on the highlight, an other month's Sunday the disabled colour, a Saturday's number plain and its name #800000; no holiday
-colour where `calendar` is unstated; the chosen and the hovered day the focused looks without the focus; the highlight 2 and 1
-inside the cell; the cell 24 high and as wide as the calendar's fields say before the stretch, the columns equal after it; month
-and year in `calendar.title`; the month menu and the year field set the date (31 January to February: the 28th or 29th); the
-bottom row sets today, a typed date and a week; the arrows by name, and without them two `marks.arrow` buttons and no year
-buttons. *Waits for:* E2, E4, E5, E7's look, E12; the core's `calendar`. **L**
+colour where `calendar` is unstated; the chosen and the hovered day the focused looks without the focus; the highlight 2 inside
+the cell's left and 1 inside its top, its size the cell's less 5 across and 3 down, made whole; the cell 24 high and as wide as
+the calendar's fields say before the stretch, the columns equal after it; month and year in `calendar.title`; the month menu and
+the year field set the date (31 January to February: the 28th or 29th); the bottom row sets today, a typed date and a week; the
+arrows by name, and without them two `marks.arrow` buttons and no year buttons. *Waits for:* E2, E4, E5, E7's look, E12; the
+core's `calendar`. **L**
 
 ## E20 — Trials for `[toolkit]`
 

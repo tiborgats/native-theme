@@ -29,6 +29,15 @@ pub struct LayoutMetrics {
     pub border_opacity: f32,
     /// Whether shadows are drawn by default.
     pub shadow_enabled: bool,
+    /// Whether a scrolled area's content fades out at an edge it can scroll
+    /// past; `None` where no source states it.
+    pub scroll_edge_fade: Option<bool>,
+    /// Whether an inner scrolled area at its end hands the wheel on to the
+    /// area around it; `None` where no source states it.
+    pub scroll_chaining: Option<bool>,
+    /// Whether content can be pulled past its end and springs back; `None`
+    /// where no source states it.
+    pub overscroll: Option<bool>,
     /// The pointer cursor's size, in logical pixels.
     pub cursor_size_px: Option<f32>,
     /// The pointer cursor theme.
@@ -48,6 +57,52 @@ pub enum DialogButtonOrder {
     PrimaryRight,
     /// Primary button at the leading (left) end: Windows, KDE.
     PrimaryLeft,
+}
+
+/// Where a dialog is placed on the screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum DialogPlacement {
+    /// Centred over the window it belongs to.
+    Centered,
+}
+
+/// Where a title stands along its edge: a group box's along its top edge, a
+/// table header's in its section.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum TitleAlign {
+    /// At the leading edge.
+    Start,
+    /// Centred between the two edges.
+    Center,
+    /// At the trailing edge.
+    End,
+}
+
+/// What a checkable menu item shows for its state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum MenuCheckStyle {
+    /// A bare mark, shown only where the item is checked.
+    Mark,
+    /// The whole check box or radio button, shown checked or not.
+    Indicator,
 }
 
 /// Which end of an expander's header row its disclosure arrow sits at.

@@ -52,7 +52,8 @@ impl SystemSnapshot {
 pub struct SystemOverrides {
     /// The colours per `(Scheme, Contrast)`, 0 to 4 entries, each applied
     /// only where the effective scheme and contrast match it. KDE fills the
-    /// scheme it read at `Normal`; macOS populates `(Light, Normal)` and
+    /// scheme it read at `Normal`, and with `[KDE] AutomaticLookAndFeel` on,
+    /// the other scheme from the other global theme; macOS populates `(Light, Normal)` and
     /// `(Dark, Normal)`; Windows populates `(scheme, High)` under high
     /// contrast; the XDG portal reader leaves this empty.
     pub color_schemes: Vec<((Scheme, Contrast), OsColors)>,
@@ -90,7 +91,8 @@ pub struct SystemOverrides {
     pub tooltip_font: Option<OsFont>, // macOS `NSFont.toolTipsFontOfSize`
     /// The font DPI.
     pub font_dpi: Option<f32>,
-    /// How text is rendered.
+    /// How text is rendered (KDE `[General] XftAntialias`, `XftHintStyle`,
+    /// `XftSubPixel`); `typography.rendering`.
     pub text_rendering: Option<TextRendering>,
     /// The icon theme.
     pub icon_theme: Option<Arc<str>>,
@@ -100,6 +102,19 @@ pub struct SystemOverrides {
     /// together with `icon_theme`. Windows: `SM_CXSMICON` and `SM_CXICON` as
     /// `small` and `large`, with no `icon_theme`: they hold in every scheme.
     pub icon_sizes: Option<IconSizes>, // the icon sizes the system states; `None` where none was read. KDE: the default sizes of `icon_theme` (its `index.theme`, with KIconTheme's own default for a key the file lacks), used and dropped together with `icon_theme`. Windows: `SM_CXSMICON` and `SM_CXICON` as `small` and `large`, with no `icon_theme`: they hold in every scheme
+    /// The icon theme of the scheme other than [`scheme`](Self::scheme), where the system names
+    /// one. KDE: with `[KDE] AutomaticLookAndFeel` on, the other global theme's
+    /// `[kdeglobals][Icons] Theme` (kde-more.md K103).
+    pub other_scheme_icon_theme: Option<Arc<str>>,
+    /// The default sizes of [`other_scheme_icon_theme`](Self::other_scheme_icon_theme), used and
+    /// dropped together with it, as [`icon_sizes`](Self::icon_sizes) with `icon_theme`.
+    pub other_scheme_icon_sizes: Option<IconSizes>,
+    /// KDE: the colour scheme files of the schemes, where found: the one `[General] ColorScheme`
+    /// names for the scheme read, and with `[KDE] AutomaticLookAndFeel` on, the other global
+    /// theme's. An explicit accent is laid into a file's colours as Plasma lays it
+    /// (kde-more.md K156 to K158); `kdeglobals` holds them with the system's accent laid in
+    /// already.
+    pub kde_scheme_files: Vec<(Scheme, KdeSchemeFile)>,
     /// The pointer cursor theme.
     pub cursor_theme: Option<Arc<str>>,
     /// The pointer cursor's size, in logical pixels.
@@ -118,6 +133,12 @@ pub struct SystemOverrides {
     pub drag_threshold_px: Option<f32>,
     /// The title bar's buttons (GNOME's `button-layout`, KDE's `kwinrc`).
     pub caption_layout: Option<CaptionLayout>, // GNOME button-layout / KDE kwinrc
+    /// KDE `kwinrc` `[org.kde.kdecoration2] BorderSizeAuto`, as written;
+    /// `None` where absent.
+    pub kde_decoration_border_size_auto: Option<bool>,
+    /// KDE `kwinrc` `[org.kde.kdecoration2] BorderSize`, as written (KWin's
+    /// size names, such as `Normal`, `None`, `NoSides`); `None` where absent.
+    pub kde_decoration_border_size: Option<Arc<str>>,
     /// The user's scroller style (macOS `NSScroller.preferredScrollerStyle`,
     /// GNOME's overlay-scrolling setting); overrides the preset's
     /// `scrollbar.overlay_mode`.
@@ -146,6 +167,15 @@ impl SystemOverrides {
             .find(|(key, _)| *key == (scheme, contrast))
             .map(|(_, colors)| colors)
     }
+
+    /// The entry of `kde_scheme_files` for `scheme`, the first where there are several.
+    #[must_use]
+    pub fn kde_scheme_file(&self, scheme: Scheme) -> Option<&KdeSchemeFile> {
+        self.kde_scheme_files
+            .iter()
+            .find(|(key, _)| *key == scheme)
+            .map(|(_, file)| file)
+    }
 }
 
 /// The colours a system states for one `(Scheme, Contrast)`.
@@ -167,12 +197,15 @@ pub struct OsColors {
     pub link: Option<Color>,
     /// A visited link's colour.
     pub link_visited: Option<Color>,
-    /// The status colours, `[error, warning, success, info]`.
+    /// The status colours, `[error, warning, success, info]` (KDE
+    /// `[Colors:Window]` ForegroundNegative, ForegroundNeutral,
+    /// ForegroundPositive and ForegroundActive).
     pub status: Option<[Option<Color>; 4]>, // [error, warning, success, info]
     /// Disabled text (macOS `disabledControlTextColor`; Windows
-    /// `COLOR_GRAYTEXT` under high contrast); KDE leaves it `None`: its
-    /// disabled text is `view.foreground_muted`.
-    pub disabled_text: Option<Color>, // disabled text (macOS `disabledControlTextColor`; Windows `COLOR_GRAYTEXT` under high contrast); KDE leaves it `None`: its disabled text is `view.foreground_muted`
+    /// `COLOR_GRAYTEXT` under high contrast); KDE leaves it `None`: the
+    /// `kde-breeze` builder derives its disabled text, the Window set's text
+    /// through `[ColorEffects:Disabled]`.
+    pub disabled_text: Option<Color>, // disabled text (macOS `disabledControlTextColor`; Windows `COLOR_GRAYTEXT` under high contrast); KDE leaves it `None`: the builder derives it from the Window set and `[ColorEffects:Disabled]`
     /// A text field's placeholder (macOS `placeholderTextColor`).
     pub placeholder: Option<Color>, // a text field's placeholder (macOS `placeholderTextColor`)
     /// The text caret (macOS `textInsertionPointColor`, from macOS 14).
@@ -196,14 +229,32 @@ pub struct OsColors {
     pub kde_contrast: Option<i32>, // KDE `[KDE] contrast`; `None` (unset or not an integer): KColorScheme's default 7
     /// KDE `[ColorEffects:Inactive]` and `[ColorEffects:Disabled]`.
     pub kde_effects: Option<KdeColorEffects>, // KDE `[ColorEffects:Inactive]` & `[ColorEffects:Disabled]`
+    /// KDE `[Colors:Button] DecorationHover`.
+    pub kde_button_decoration_hover: Option<Color>,
+    /// KDE `[Colors:Window] BackgroundAlternate`.
+    pub kde_window_alternate_background: Option<Color>,
+    /// KDE `[Colors:Window] DecorationFocus`.
+    pub kde_window_decoration_focus: Option<Color>,
+    /// KDE `[Colors:Window] DecorationHover`.
+    pub kde_window_decoration_hover: Option<Color>,
+    /// KDE: whether the title bars are `[WM]`'s legacy colours, a scheme
+    /// with no `[Colors:Header]` group but a `[WM]` one; KWin takes those
+    /// through no inactive effect.
+    pub kde_title_bars_from_wm: bool,
+    /// KDE `[WM] frame`: the window frame's colour KWin's legacy palette
+    /// gives the decoration where the title bars are `[WM]`'s.
+    pub kde_wm_frame: Option<Color>,
+    /// KDE `[WM] inactiveFrame`: that colour for an inactive window.
+    pub kde_wm_inactive_frame: Option<Color>,
 }
 
 impl OsColors {
-    /// System colours of these fields.
+    /// System colours of these fields: the fields 0.8.2 had; a field added
+    /// later is set on the value.
     #[must_use]
     #[allow(
         clippy::too_many_arguments,
-        reason = "spec §1, \"Constructors\": `new` takes every present field"
+        reason = "spec §1, \"Constructors\": `new` takes the fields 0.8.2 had; a field added later is set on the value"
     )]
     pub fn new(
         surfaces: Option<OsSurfaceOverrides>,
@@ -246,6 +297,13 @@ impl OsColors {
             kde_frame_contrast,
             kde_contrast,
             kde_effects,
+            kde_button_decoration_hover: None,
+            kde_window_alternate_background: None,
+            kde_window_decoration_focus: None,
+            kde_window_decoration_hover: None,
+            kde_title_bars_from_wm: false,
+            kde_wm_frame: None,
+            kde_wm_inactive_frame: None,
         }
     }
 
@@ -273,6 +331,13 @@ impl OsColors {
             kde_frame_contrast: _,
             kde_contrast: _,
             kde_effects: _,
+            kde_button_decoration_hover,
+            kde_window_alternate_background,
+            kde_window_decoration_focus,
+            kde_window_decoration_hover,
+            kde_title_bars_from_wm: _,
+            kde_wm_frame,
+            kde_wm_inactive_frame,
         } = self;
         surfaces
             .as_ref()
@@ -294,9 +359,47 @@ impl OsColors {
                 alternate_row_background,
                 kde_decoration_focus,
                 kde_decoration_hover,
+                kde_button_decoration_hover,
+                kde_window_alternate_background,
+                kde_window_decoration_focus,
+                kde_window_decoration_hover,
+                kde_wm_frame,
+                kde_wm_inactive_frame,
             ]
             .into_iter()
             .any(Option::is_some)
+    }
+}
+
+/// A KDE colour scheme file (`color-schemes/*.colors`, or a global theme's `contents/colors`) as
+/// Plasma writes it into `kdeglobals` without an accent, with the two keys of its `[General]`
+/// group an accent reads (kde-more.md K156 to K158).
+#[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
+pub struct KdeSchemeFile {
+    /// The colours, before any accent.
+    pub colors: OsColors,
+    /// `[General] TintFactor`: the factor by which an accent tints the other colours; `None`
+    /// where the file has none (no tint).
+    pub tint_factor: Option<f32>,
+    /// `[General] TitlebarIsAccentColored`, else `accentActiveTitlebar`, else false: whether the
+    /// title bar takes the accent.
+    pub titlebar_is_accent_colored: bool,
+}
+
+impl KdeSchemeFile {
+    /// A scheme file of these colours and keys.
+    #[must_use]
+    pub fn new(
+        colors: OsColors,
+        tint_factor: Option<f32>,
+        titlebar_is_accent_colored: bool,
+    ) -> Self {
+        Self {
+            colors,
+            tint_factor,
+            titlebar_is_accent_colored,
+        }
     }
 }
 
@@ -474,11 +577,12 @@ impl OsSurfaceOverrides {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct KdeColorEffects {
-    /// The effects of `[ColorEffects:Inactive]`; `None` when the group's
-    /// effect keys were not read (the KDE reader reads none): no effect is
-    /// applied.
+    /// The effects of `[ColorEffects:Inactive]`; `None` where the group was
+    /// not read (the KDE reader: where the file has no such group): no
+    /// effect is applied.
     pub inactive: Option<KdeStateEffects>,
-    /// The effects of `[ColorEffects:Disabled]`; `None` when not read.
+    /// The effects of `[ColorEffects:Disabled]`; `None` where the group was
+    /// not read (the KDE reader: where the file has no such group).
     pub disabled: Option<KdeStateEffects>,
     /// `[ColorEffects:Inactive] ChangeSelectionColor`, falling back to the
     /// group's `Enable` key and then `true` (matching `KColorScheme`).
@@ -610,13 +714,30 @@ pub struct OsFont {
     pub weight: Option<u16>,
     /// The slant.
     pub style: Option<FontStyle>,
-    /// The font width class, if reported by the OS; none of the platform
-    /// readers reports one.
+    /// The font width class, if reported by the OS: the KDE reader reports
+    /// the width of the face a font string's style name names, with
+    /// `system-fonts`; no other reader reports one.
     pub width: Option<FontWidth>,
+    /// The line metrics of the face the font is drawn in: the KDE reader
+    /// reports them with `system-fonts`, from the face the system font
+    /// database finds for the family, weight and style, as Qt takes them;
+    /// `None` from every other reader and where the face cannot be read, which
+    /// the KDE reader reports in `SystemOverrides::diagnostics`. The
+    /// KDE preset lays a line of text by them; where `None`, by its own face's.
+    pub line_metrics: Option<FaceLineMetrics>,
+    /// The line metrics of the face the font's bold is drawn in, its family
+    /// and style at `QFont::Bold`, 700: the KDE reader reports them for the
+    /// UI and the menu font with `system-fonts`, found and read as
+    /// `line_metrics` are; `None` from every other reader, for every other
+    /// font and where the face cannot be read. The KDE preset centres a bold
+    /// label of that font by them (a breadcrumb's last part, a badge, a
+    /// menu's section) and lays a badge's and a menu section's line by them;
+    /// where `None`, by the regular face's.
+    pub bold_line_metrics: Option<FaceLineMetrics>,
 }
 
 impl OsFont {
-    /// A system font of these fields.
+    /// A system font of these fields, without line metrics.
     #[must_use]
     pub fn new(
         family: Option<Arc<str>>,
@@ -631,7 +752,96 @@ impl OsFont {
             weight,
             style,
             width,
+            line_metrics: None,
+            bold_line_metrics: None,
         }
+    }
+
+    /// This font with the line metrics `line_metrics`.
+    #[must_use]
+    pub fn with_line_metrics(mut self, line_metrics: FaceLineMetrics) -> Self {
+        self.line_metrics = Some(line_metrics);
+        self
+    }
+}
+
+/// A face's vertical metrics in font units, as Qt takes them to lay a line
+/// of text: the `hhea` table's ascender and descender, replaced by the OS/2
+/// table's typo values where its `fsSelection` has `USE_TYPO_METRICS` and by
+/// its win values where it has not (`QFontEngine::processHheaTable`,
+/// `processOS2Table` at qtbase v6.12.1); and the line gap that comes with the
+/// pair taken.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub struct FaceLineMetrics {
+    /// The face's units per em, `head`'s `unitsPerEm`.
+    pub units_per_em: u16,
+    /// The ascent above the baseline, in font units.
+    pub ascent: i32,
+    /// The descent below the baseline, in font units, positive below it.
+    pub descent: i32,
+    /// What is added between two lines, in font units: `hhea`'s `lineGap`, or
+    /// `sTypoLineGap` with the typo pair; 0 with the win pair.
+    pub line_gap: i32,
+    /// `Some` where the face has embedded bitmaps: Qt keeps FreeType's own
+    /// metrics there, `hhea`'s values each rounded up to whole pixels
+    /// (`QFontEngineFT::initializeHeightMetrics` at qtbase v6.12.1), and a
+    /// strike's at its size. The strikes may be none. `None` where Qt takes
+    /// the tables' values.
+    pub freetype_strikes: Option<Arc<[StrikeLineMetrics]>>,
+}
+
+/// The vertical metrics of an embedded bitmap strike, in whole pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub struct StrikeLineMetrics {
+    /// The strike's size, pixels per em in both directions.
+    pub ppem: u8,
+    /// The ascent above the baseline.
+    pub ascent: i32,
+    /// The descent below the baseline, positive below it.
+    pub descent: i32,
+}
+
+impl StrikeLineMetrics {
+    /// The strike metrics of these fields.
+    #[must_use]
+    pub const fn new(ppem: u8, ascent: i32, descent: i32) -> Self {
+        Self {
+            ppem,
+            ascent,
+            descent,
+        }
+    }
+}
+
+impl FaceLineMetrics {
+    /// The line metrics of these fields, with no line gap and no embedded
+    /// bitmaps.
+    #[must_use]
+    pub const fn new(units_per_em: u16, ascent: i32, descent: i32) -> Self {
+        Self {
+            units_per_em,
+            ascent,
+            descent,
+            line_gap: 0,
+            freetype_strikes: None,
+        }
+    }
+
+    /// These line metrics with the line gap `line_gap`, in font units.
+    #[must_use]
+    pub const fn with_line_gap(mut self, line_gap: i32) -> Self {
+        self.line_gap = line_gap;
+        self
+    }
+
+    /// These line metrics as those of a face with embedded bitmaps, whose
+    /// strikes are `strikes`.
+    #[must_use]
+    pub fn with_freetype_strikes(mut self, strikes: impl Into<Arc<[StrikeLineMetrics]>>) -> Self {
+        self.freetype_strikes = Some(strikes.into());
+        self
     }
 }
 
@@ -693,19 +903,20 @@ pub(crate) fn os_version_diagnostic(
 /// The source of [`os_version_diagnostic`]'s entry.
 pub(crate) const OS_VERSION_SOURCE: &str = "OS version";
 
-#[cfg(test)]
+#[cfg(any(test, feature = "__reader-cases"))]
 pub(crate) mod cases;
 #[cfg(all(target_os = "linux", feature = "kde"))]
 pub(super) mod kde;
 /// Plasma's dark-or-light rule: the clean-room function of `v0.8.0-rc1`
 /// (`src/cleanroom_readers/kde_color_scheme.rs`), carried unchanged with its
-/// vector test, `tests/vectors/reader.kde_color_scheme.tsv`.
+/// vector test, `tests/vectors/reader.kde_color_scheme.tsv`; `detect`'s dark
+/// mode on KDE decides by it too.
 #[cfg(all(target_os = "linux", feature = "kde"))]
 #[allow(
     clippy::integer_division,
     reason = "the clean room's helper, placed unchanged: Qt's qGray truncates by its definition, and the divisor is the constant 32"
 )]
-mod kde_color_scheme;
+pub(crate) mod kde_color_scheme;
 /// Built on every target, as 0.7.2's `macos` module, so that reader parity
 /// runs its pure entry on every host; only `read` calls AppKit.
 #[cfg_attr(

@@ -113,6 +113,28 @@ pub enum RoleOrigin {
     Custom,
 }
 
+/// One of the four status roles; a message's or a badge's kind, which is
+/// information where none is given (kde-more.md K123: Kirigami's `Badge`
+/// and `InlineMessage` default to it).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum StatusKind {
+    /// An error: [`ColorRoles::error`].
+    Error,
+    /// A warning: [`ColorRoles::warning`].
+    Warning,
+    /// A success: [`ColorRoles::success`].
+    Success,
+    /// Information: [`ColorRoles::info`].
+    #[default]
+    Information,
+}
+
 /// The colours of one status role.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
@@ -165,6 +187,8 @@ pub struct ColorRoles {
     pub find_highlight: Option<Color>,
     /// The scrim that dims what lies behind a modal.
     pub scrim: Option<Color>,
+    /// The mark under a misspelt word.
+    pub spelling_error: Option<Color>,
     // Global semantic roles
     /// The accent.
     pub accent: AccentColors,
@@ -213,6 +237,16 @@ impl ColorRoles {
             Surface::Osd => &self.osd,
         }
     }
+
+    /// The colours of the status role `kind`.
+    pub(crate) fn status(&self, kind: StatusKind) -> &StatusColors {
+        match kind {
+            StatusKind::Error => &self.error,
+            StatusKind::Warning => &self.warning,
+            StatusKind::Success => &self.success,
+            StatusKind::Information => &self.info,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -253,6 +287,7 @@ mod tests {
             text_selection: selection,
             find_highlight: None,
             scrim: None,
+            spelling_error: None,
             accent: AccentColors {
                 fill: Color::BLACK,
                 foreground: Color::WHITE,

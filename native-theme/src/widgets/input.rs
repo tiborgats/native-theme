@@ -1,11 +1,21 @@
 //! The text input, `input` and `text_area` (spec §5).
 
-use super::{PartRules, TextRules, WidgetOrigin, unstated_part, unstated_text};
+use super::{
+    IconRules, PartRules, TextRules, WidgetOrigin, unstated_icon, unstated_part, unstated_text,
+};
 use crate::query::{InputQuery, InputVariant};
-use crate::style::{PartStyle, TextStyle};
+use crate::style::{IconStyle, PartStyle, TextStyle};
 
 /// A single-line text field (`input`) or a multi-line one (`text_area`).
-/// The caret is the theme's (`ResolvedTheme::caret`, `colors.caret`).
+/// The caret is the theme's (`ResolvedTheme::caret`, `colors.caret`). A
+/// number field (a spin box) is a single-line field with step buttons.
+///
+/// The text stands at the side of its own direction whatever
+/// [`ThemeContext::direction`](crate::ThemeContext::direction) is: Latin text
+/// and its placeholder at the left, Hebrew text and its placeholder at the
+/// right, the caret of an empty field at the left; only the parts around it
+/// are mirrored (measured on KDE, kde-more.md K246; a text area, a number
+/// field and an editable combo box alike).
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct InputWidget {
@@ -14,10 +24,57 @@ pub struct InputWidget {
     /// The opacity of the whole disabled field drawn as one group; `None`
     /// where no source states it.
     pub disabled_opacity: Option<f32>,
+    /// A number field's step buttons in one column at the field's trailing
+    /// end, centred vertically, the increment above the decrement, each
+    /// button half the column's height: the column's distance from the
+    /// field's trailing edge, its width and its height, in logical pixels,
+    /// each button's arrow centred in it; `None` where no source states it
+    /// (the toolkit's own layout).
+    pub step_column: Option<[f32; 3]>,
+    /// The height of the box a single-line field's text stands in, in
+    /// logical pixels. The box is centred in the field, its top rounded up to
+    /// a whole logical pixel: in a field `H` high it is at
+    /// `ceil((H - text_box_height) / 2)`, and the text's baseline half the
+    /// box's height plus the text's
+    /// [`centre_baseline`](TextStyle::centre_baseline) below that top; only
+    /// then is the baseline scaled and rounded to a device pixel, once, in
+    /// the window: at a scale `D`, for a field whose top lies `y` logical
+    /// pixels down the window, its device row is
+    /// `floor(D * (y + top + text_box_height / 2 + centre_baseline) + 1/2)`,
+    /// the field's own place rounded with the rest. The two are
+    /// read together: where the text states no `centre_baseline`, the box
+    /// says nothing, and the toolkit centres the text its own way. The box
+    /// takes no part in the field's height, which comes from the text's
+    /// `line_height`.
+    ///
+    /// The placeholder stands in the same box, its baseline by the
+    /// placeholder's own `centre_baseline`, which need not be the text's. It
+    /// is drawn in the text's face but for the parts of the face it states
+    /// itself, and its `centre_baseline` belongs to that face: a patch that
+    /// changes what the text states of its face, at rest or in any state or
+    /// variant, takes away every offset the placeholder had before it.
+    ///
+    /// A number field and an editable combo box lay their text as this field
+    /// does; a plain combo box's label is centred by its own
+    /// `centre_baseline` alone. `None` where no source states such a box: the
+    /// text is centred as `centre_baseline` says. It belongs to the text's
+    /// face, as `centre_baseline` does: a patch that changes the text's
+    /// family, size, weight, slant or width at rest takes it away
+    /// ([`ResolvedTheme::apply_patch`](crate::ResolvedTheme::apply_patch)).
+    pub text_box_height: Option<f32>,
+    /// Whether the wheel over a number field steps it, without the focus
+    /// too. It then gives the field the focus and stays taken at the range's
+    /// end, where nothing steps; a disabled field changes nothing and hands
+    /// the wheel on, and a read-only one does not step. A notch is one step:
+    /// its parts add up with their sign and without a time limit, several
+    /// notches are several steps, and a notch sideways is none. `None` where
+    /// no source states it: the field takes no wheel.
+    pub wheel_steps: Option<bool>,
     pub(crate) field: PartRules<Option<InputVariant>>,
     pub(crate) text: TextRules<Option<InputVariant>>,
     pub(crate) placeholder: TextRules<Option<InputVariant>>,
     pub(crate) helper_text: TextRules<Option<InputVariant>>,
+    pub(crate) step_arrow: IconRules<Option<InputVariant>>,
 }
 
 /// The parts of a text input for one query.
@@ -32,6 +89,8 @@ pub struct InputParts {
     pub placeholder: TextStyle,
     /// The helper text beside the field.
     pub helper_text: TextStyle,
+    /// The arrow of a number field's step button.
+    pub step_arrow: IconStyle,
 }
 
 impl InputWidget {
@@ -47,10 +106,14 @@ impl InputWidget {
         Self {
             origin,
             disabled_opacity,
+            step_column: None,
+            text_box_height: None,
+            wheel_steps: None,
             field,
             text,
             placeholder,
             helper_text,
+            step_arrow: unstated_icon(),
         }
     }
 
@@ -97,6 +160,16 @@ impl InputWidget {
         self.helper_text.eval(&query.into())
     }
 
+    /// The style for `query` of the arrow on one of a number field's step
+    /// buttons: `HOVER` and `PRESSED` with the pointer on that button, not
+    /// elsewhere on the field; `DISABLED` where the field is disabled or the
+    /// value is at the bound that button steps towards. Where it states no
+    /// colour, the arrow takes the field's text colour.
+    #[must_use]
+    pub fn step_arrow(&self, query: impl Into<InputQuery>) -> IconStyle {
+        self.step_arrow.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<InputQuery>) -> InputParts {
@@ -106,6 +179,7 @@ impl InputWidget {
             text: self.text.eval(&query),
             placeholder: self.placeholder.eval(&query),
             helper_text: self.helper_text.eval(&query),
+            step_arrow: self.step_arrow.eval(&query),
         }
     }
 }

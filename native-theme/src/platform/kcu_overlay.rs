@@ -50,6 +50,16 @@ fn paint(under: [u16; 4], over: [u16; 4], extended_over: bool) -> Option<[u64; 3
     Some([blend(vr, dr)?, blend(vg, dg)?, blend(vb, db)?])
 }
 
+/// The alpha of an opaque colour after `setAlphaF(alphaF() * factor)` for each of `factors` in
+/// turn, each result stored in Qt's 16 bits (`qRound(x * 65535)` in single precision), read back
+/// as `alphaF()`: an alpha Breeze sets in several steps.
+pub(crate) fn alpha_in_steps(factors: &[f32]) -> f32 {
+    let stored = factors.iter().fold(u16::MAX, |alpha, &factor| {
+        q16(f32::from(alpha) / 65535.0_f32 * factor)
+    });
+    f32::from(stored) / 65535.0_f32
+}
+
 /// Paints `over` source-over on `under` made opaque, as `KColorUtils::overlayColors` does
 /// through a one-pixel 8-bit premultiplied image; the result is opaque and 8-bit.
 pub(crate) fn kcu_overlay(under: Rgba, over: Rgba) -> Rgba {

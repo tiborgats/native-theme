@@ -1,6 +1,9 @@
 use super::*;
 
+use crate::geometry::Stroke;
 use crate::kde::{create_kde_parser, parse_icon_sizes_from_content, read_kconfig};
+use crate::reader::FaceLineMetrics;
+use crate::roles::StatusKind;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -23,6 +26,8 @@ fn os_font(family: &str, size: FontSize, weight: u16) -> Option<OsFont> {
         weight: Some(weight),
         style: Some(FontStyle::Normal),
         width: None,
+        line_metrics: None,
+        bold_line_metrics: None,
     })
 }
 
@@ -47,6 +52,7 @@ const BREEZE_INDEX: &str = include_str!("../../../tests/fixtures/kde/breeze-inde
 const MINIMAL: &str = include_str!("../../../tests/fixtures/kde/minimal.ini");
 const MISSING_GROUPS: &str = include_str!("../../../tests/fixtures/kde/missing-groups.ini");
 const MALFORMED: &str = include_str!("../../../tests/fixtures/kde/malformed-values.ini");
+const FONT_RENDERING: &str = include_str!("../../../tests/fixtures/kde/font-rendering.ini");
 
 // The expected values below are read from the fixtures by eye.
 
@@ -84,16 +90,18 @@ fn breeze_light() {
                 None,
                 None,
             )),
+            // kde.md R1: the Header set's, as the file has a `[Colors:Header]` group; without
+            // `[Colors:Header][Inactive]` the inactive title bar is the active one.
             title_bar: Some(SurfaceColors::new(
-                rgb(227, 229, 231),
+                rgb(222, 224, 226),
                 rgb(35, 38, 41),
                 None,
                 None,
                 None,
             )),
             title_bar_inactive: Some(SurfaceColors::new(
-                rgb(239, 240, 241),
-                rgb(112, 125, 138),
+                rgb(222, 224, 226),
+                rgb(35, 38, 41),
                 None,
                 None,
                 None,
@@ -124,6 +132,9 @@ fn breeze_light() {
         alternate_row_background: rgb(247, 247, 247),
         kde_decoration_focus: rgb(61, 174, 233),
         kde_decoration_hover: rgb(61, 174, 233),
+        kde_window_alternate_background: rgb(227, 229, 231),
+        kde_window_decoration_focus: rgb(61, 174, 233),
+        kde_window_decoration_hover: rgb(61, 174, 233),
         ..OsColors::default()
     };
     let want = SystemOverrides {
@@ -149,6 +160,17 @@ fn breeze_light() {
     assert_eq!(got, want);
 }
 
+/// The Window set `background` and `foreground` as both title bars, KWin's choice for a file
+/// with neither a Header group nor `[WM]` (kde.md R1).
+fn window_title_bars(background: Option<Color>, foreground: Option<Color>) -> OsSurfaceOverrides {
+    let window = Some(SurfaceColors::new(background, foreground, None, None, None));
+    OsSurfaceOverrides {
+        title_bar: window,
+        title_bar_inactive: window,
+        ..OsSurfaceOverrides::default()
+    }
+}
+
 #[test]
 fn minimal() {
     let got = overrides_from_kdeglobals(&parsed(MINIMAL), None, None);
@@ -161,7 +183,7 @@ fn minimal() {
                 None,
                 None,
             )),
-            ..OsSurfaceOverrides::default()
+            ..window_title_bars(rgb(49, 54, 59), rgb(239, 240, 241))
         }),
         ..OsColors::default()
     };
@@ -194,7 +216,7 @@ fn partial() {
                 None,
                 None,
             )),
-            ..OsSurfaceOverrides::default()
+            ..window_title_bars(rgb(49, 54, 59), rgb(239, 240, 241))
         }),
         kde_decoration_focus: rgb(61, 174, 233),
         ..OsColors::default()
@@ -210,12 +232,13 @@ fn partial() {
 fn malformed() {
     let got = overrides_from_kdeglobals(&parsed(MALFORMED), None, None);
     // `abc,def,ghi`, `252,252`, an empty value and `256,0,0` are no colours; `forceFontDPI`
-    // is no kdeglobals setting the reader reads.
+    // is no kdeglobals setting the reader reads. The title bars are the Window set's, its text
+    // KColorScheme's default where the file's is no colour.
     let colors = OsColors {
         surfaces: Some(OsSurfaceOverrides {
             window: Some(SurfaceColors::new(rgb(49, 54, 59), None, None, None, None)),
             view: Some(SurfaceColors::new(rgb(35, 38, 41), None, None, None, None)),
-            ..OsSurfaceOverrides::default()
+            ..window_title_bars(rgb(49, 54, 59), rgb(35, 38, 41))
         }),
         kde_decoration_focus: rgb(61, 174, 233),
         ..OsColors::default()
@@ -262,10 +285,13 @@ fn an_empty_file_states_only_the_scheme_the_font_dpi_and_the_name() {
 /// light, none light) and `[KDE] AnimationDurationFactor` (0 in the two dark
 /// Breeze files).
 const FIXTURE_CONTEXTS: &[(&str, Scheme, MotionPreference)] = &[
+    ("BreezeDark.colors", Scheme::Dark, MotionPreference::Full),
+    ("BreezeLight.colors", Scheme::Light, MotionPreference::Full),
     ("breeze-dark.ini", Scheme::Dark, MotionPreference::None),
     ("breeze-index.theme", Scheme::Light, MotionPreference::Full),
     ("breeze-light.ini", Scheme::Light, MotionPreference::Full),
     ("custom-accent.ini", Scheme::Dark, MotionPreference::None),
+    ("font-rendering.ini", Scheme::Light, MotionPreference::Full),
     ("high-dpi.ini", Scheme::Dark, MotionPreference::Full),
     ("malformed-values.ini", Scheme::Dark, MotionPreference::Full),
     ("minimal.ini", Scheme::Dark, MotionPreference::Full),
@@ -368,21 +394,28 @@ fn scalars_as_the_0_7_2_reader_parses_them() {
     let o = read("[KDE]\nframeContrast=high\n");
     assert_eq!(os(&o), None);
 
-    // ChangeSelectionColor, else Enable; neither: no effects.
-    let effects = |content: &str| os(&read(content)).and_then(|c| c.kde_effects);
+    // ChangeSelectionColor, else Enable, else true.
+    let change = |content: &str| {
+        os(&read(content))
+            .and_then(|c| c.kde_effects)
+            .map(|e| e.change_selection_color)
+    };
     assert_eq!(
-        effects("[ColorEffects:Inactive]\nChangeSelectionColor=false\nEnable=true\n"),
-        Some(KdeColorEffects::new(None, None, false))
+        change("[ColorEffects:Inactive]\nChangeSelectionColor=false\nEnable=true\n"),
+        Some(false)
     );
     assert_eq!(
-        effects("[ColorEffects:Inactive]\nEnable=FALSE\n"),
-        Some(KdeColorEffects::new(None, None, false))
+        change("[ColorEffects:Inactive]\nEnable=FALSE\n"),
+        Some(false)
     );
     assert_eq!(
-        effects("[ColorEffects:Inactive]\nChangeSelectionColor=true\n"),
-        Some(KdeColorEffects::new(None, None, true))
+        change("[ColorEffects:Inactive]\nChangeSelectionColor=true\n"),
+        Some(true)
     );
-    assert_eq!(effects("[ColorEffects:Inactive]\nEnable=maybe\n"), None);
+    assert_eq!(
+        change("[ColorEffects:Inactive]\nEnable=maybe\n"),
+        Some(true)
+    );
 
     // CursorBlinkRate: bounded to 200..=2000 and halved; 0 or less: off 0 alone.
     let blink = |content: &str| {
@@ -445,6 +478,18 @@ const COLOUR_KEYS: &[(&str, &str, Slot)] = &[
     ("Colors:Window", "ForegroundInactive", |c| {
         surfaces(c).window.and_then(|s| s.foreground_muted)
     }),
+    ("Colors:Window", "BackgroundAlternate", |c| {
+        c.kde_window_alternate_background
+    }),
+    ("Colors:Window", "DecorationFocus", |c| {
+        c.kde_window_decoration_focus
+    }),
+    ("Colors:Window", "DecorationHover", |c| {
+        c.kde_window_decoration_hover
+    }),
+    ("Colors:Button", "DecorationHover", |c| {
+        c.kde_button_decoration_hover
+    }),
     ("Colors:View", "BackgroundNormal", |c| {
         surfaces(c).view.and_then(|s| s.background)
     }),
@@ -458,16 +503,16 @@ const COLOUR_KEYS: &[(&str, &str, Slot)] = &[
     ("Colors:View", "DecorationHover", |c| c.kde_decoration_hover),
     ("Colors:View", "ForegroundLink", |c| c.link),
     ("Colors:View", "ForegroundVisited", |c| c.link_visited),
-    ("Colors:View", "ForegroundNegative", |c| {
+    ("Colors:Window", "ForegroundNegative", |c| {
         c.status.and_then(|[s, ..]| s)
     }),
-    ("Colors:View", "ForegroundNeutral", |c| {
+    ("Colors:Window", "ForegroundNeutral", |c| {
         c.status.and_then(|[_, s, ..]| s)
     }),
-    ("Colors:View", "ForegroundPositive", |c| {
+    ("Colors:Window", "ForegroundPositive", |c| {
         c.status.and_then(|[_, _, s, _]| s)
     }),
-    ("Colors:View", "ForegroundActive", |c| {
+    ("Colors:Window", "ForegroundActive", |c| {
         c.status.and_then(|[.., s]| s)
     }),
     ("Colors:View", "BackgroundAlternate", |c| {
@@ -509,6 +554,8 @@ const COLOUR_KEYS: &[(&str, &str, Slot)] = &[
     ("WM", "inactiveForeground", |c| {
         surfaces(c).title_bar_inactive.and_then(|s| s.foreground)
     }),
+    ("WM", "frame", |c| c.kde_wm_frame),
+    ("WM", "inactiveFrame", |c| c.kde_wm_inactive_frame),
 ];
 
 /// A kdeglobals colour value, `R,G,B` of three bytes, as the test reads it.
@@ -536,17 +583,70 @@ fn every_fixture_carries_every_colour_it_states() -> TestResult {
         let scheme = got.scheme.ok_or("every file states a scheme")?;
         let active = got.colors_for(scheme, Contrast::Normal).cloned();
         assert!(got.color_schemes.len() <= 1, "{path:?}");
+        // kde.md R1: `[WM]` is read only where the file has no Header group but a `[WM]` one
+        // (`the_title_bars_are_the_header_set_s_where_there_is_one`,
+        // `without_a_header_group_or_wm_the_title_bars_are_the_window_set_s`).
+        let wm_read = title_bar_source(&ini) == TitleBarSource::Wm;
         for (section, key, slot) in COLOUR_KEYS {
+            if *section == "WM" && !wm_read {
+                continue;
+            }
             let want = ini.get(section, key).as_deref().and_then(stated_colour);
             let have = active.as_ref().and_then(slot);
             assert_eq!(have, want, "{path:?}: [{section}] {key}");
         }
         files = files.saturating_add(1);
     }
-    // breeze-dark, breeze-index.theme, breeze-light, custom-accent, high-dpi,
-    // malformed-values, minimal, missing-groups.
-    assert_eq!(files, 8, "the fixtures of tests/fixtures/kde/");
+    // BreezeDark.colors, BreezeLight.colors, breeze-dark, breeze-index.theme,
+    // breeze-light, custom-accent, font-rendering, high-dpi, malformed-values,
+    // minimal, missing-groups.
+    assert_eq!(files, 11, "the fixtures of tests/fixtures/kde/");
     Ok(())
+}
+
+/// The status colours are the Window set's, on which Kirigami's message and badge stand, where the
+/// View set states others; a scheme that states only the View set's states none.
+#[test]
+fn the_status_colours_are_the_window_set_s() {
+    let view = "[Colors:View]\nBackgroundNormal=255,255,255\nForegroundNegative=1,2,3\n\
+        ForegroundNeutral=4,5,6\nForegroundPositive=7,8,9\nForegroundActive=10,11,12\n";
+    let window = "[Colors:Window]\nBackgroundNormal=239,240,241\n";
+    let own = "ForegroundNegative=200,10,20\nForegroundNeutral=210,120,30\n\
+        ForegroundPositive=40,150,60\nForegroundActive=50,70,220\n";
+    let status = |text: &str| os_colors(&parsed(text)).status;
+    assert_eq!(
+        status(&format!("{view}{window}{own}")),
+        Some(
+            [(200, 10, 20), (210, 120, 30), (40, 150, 60), (50, 70, 220)]
+                .map(|(r, g, b)| Some(Color::from_srgb8(r, g, b, u8::MAX)))
+        )
+    );
+    assert_eq!(status(&format!("{view}{window}")), None);
+
+    // The preset draws in them: the View set's are nowhere in the theme.
+    let theme = |text: &str| {
+        crate::preset::Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(expected(Scheme::Light, Some(os_colors(&parsed(text)))))
+            .resolve(&ThemeContext::light())
+    };
+    let drawn = theme(&format!("{view}{window}{own}"));
+    let view_ground = "[Colors:View]\nBackgroundNormal=255,255,255\n";
+    assert!(drawn == theme(&format!("{view_ground}{window}{own}")));
+    for (kind, role, color) in [
+        (StatusKind::Error, drawn.colors.error, rgb(200, 10, 20)),
+        (StatusKind::Warning, drawn.colors.warning, rgb(210, 120, 30)),
+        (StatusKind::Success, drawn.colors.success, rgb(40, 150, 60)),
+        (StatusKind::Information, drawn.colors.info, rgb(50, 70, 220)),
+    ] {
+        assert_eq!(Some(role.fill), color, "{kind:?}");
+        for part in [drawn.message.container(kind), drawn.badge.container(kind)] {
+            let line = match part.stroke {
+                Stroke::Uniform { color, .. } => Some(color),
+                _ => None,
+            };
+            assert_eq!(line, color, "{kind:?}");
+        }
+    }
 }
 
 /// The fonts of `QFont` strings as the clean-room parser reads them and
@@ -562,6 +662,8 @@ fn fonts_as_qt_reads_them() {
             weight,
             style,
             width: None,
+            line_metrics: None,
+            bold_line_metrics: None,
         })
     };
     // Qt refuses a string of 3 to 9 fields.
@@ -589,6 +691,433 @@ fn fonts_as_qt_reads_them() {
     );
 }
 
+/// Two faces of Noto Sans by their style names, Regular at 400 and Light at
+/// 300, as [`crate::fonts::face_by_style_name`] finds them.
+fn noto_sans_faces() -> Vec<crate::fonts::NamedFace> {
+    [("Regular", 400), ("Light", 300)]
+        .into_iter()
+        .map(|(name, weight)| crate::fonts::NamedFace {
+            families: vec!["Noto Sans".to_owned()],
+            style_name: name.to_owned(),
+            own_names: Vec::new(),
+            weight,
+            style: FontStyle::Normal,
+            width: 5,
+        })
+        .collect()
+}
+
+/// The UI font of a kdeglobals whose `[General] font` is `font`, with the
+/// faces of [`noto_sans_faces`] looked up by style name ([`name_faces`]).
+fn ui_font_with_named_faces(font: &str) -> Option<OsFont> {
+    let ini = parsed(&format!("[General]\nfont={font}\n"));
+    let mut overrides = overrides_from_kdeglobals(&ini, None, None);
+    let faces = noto_sans_faces();
+    name_faces(&ini, &mut overrides, &|family: &str, name: &str| {
+        crate::fonts::face_named(&faces, family, name).cloned()
+    });
+    overrides.ui_font
+}
+
+/// S §3.3 (backlog 1090, kde-more.md K100): a string's style name names the face Qt draws,
+/// whatever weight the string holds: "Light" is Noto Sans' 300 where the string says 400.
+#[test]
+fn a_style_name_names_the_face_s_weight() {
+    assert_eq!(
+        ui_font_with_named_faces("Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,Light"),
+        Some(OsFont {
+            family: Some(Arc::from("Noto Sans")),
+            size: Some(FontSize::Pt(10.0)),
+            weight: Some(300),
+            style: Some(FontStyle::Normal),
+            width: Some(crate::style::FontWidth::new(5)),
+            line_metrics: None,
+            bold_line_metrics: None,
+        })
+    );
+}
+
+/// A style name no face of the family has leaves the string's own fields (K100).
+#[test]
+fn a_style_name_no_face_has_keeps_the_fields() {
+    assert_eq!(
+        ui_font_with_named_faces("Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,Thin"),
+        os_font("Noto Sans", FontSize::Pt(10.0), 400)
+    );
+}
+
+/// The style name is compared with its case, as Qt compares it (K100).
+#[test]
+fn the_style_name_is_matched_with_its_case() {
+    assert_eq!(
+        ui_font_with_named_faces("Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,light"),
+        os_font("Noto Sans", FontSize::Pt(10.0), 400)
+    );
+}
+
+/// A `head` table of `units_per_em`: 54 bytes, `unitsPerEm` at 18.
+fn head_table(units_per_em: u16) -> Vec<u8> {
+    let mut table = vec![0; 54];
+    table.splice(18..20, units_per_em.to_be_bytes());
+    table
+}
+
+/// An `hhea` table: 36 bytes, `ascender`, `descender` and `lineGap` at 4, 6
+/// and 8.
+fn hhea_table(ascender: i16, descender: i16, line_gap: i16) -> Vec<u8> {
+    let mut table = vec![0; 36];
+    table.splice(
+        4..10,
+        [ascender, descender, line_gap]
+            .into_iter()
+            .flat_map(i16::to_be_bytes),
+    );
+    table
+}
+
+/// An OS/2 table of version 0's 78 bytes: `fsSelection` at 62,
+/// `sTypoAscender`, `sTypoDescender` and `sTypoLineGap` at 68, 70 and 72,
+/// `usWinAscent` and `usWinDescent` at 74 and 76.
+fn os2_table(fs_selection: u16, typo: [i16; 3], win: [u16; 2]) -> Vec<u8> {
+    let mut table = vec![0; 78];
+    table.splice(62..64, fs_selection.to_be_bytes());
+    table.splice(68..74, typo.into_iter().flat_map(i16::to_be_bytes));
+    table.splice(74..78, win.into_iter().flat_map(u16::to_be_bytes));
+    table
+}
+
+/// kde-more.md K175 (`kde-measure/design-run-4/tables_x1.txt`, the faces' raw
+/// tables): Qt takes `hhea`, then OS/2's typo values where `USE_TYPO_METRICS`
+/// is set and its win values where it is not. Noto Sans (typo), Hack (win
+/// equal to `hhea`), Roboto (win 1946, 512 over `hhea` 1900, 500), Noto Sans
+/// Mono (typo 1069, 293 over win 1229, 389), Cantarell (win 983, 217; typo
+/// 739, 217, 244 not taken) and Liberation Sans (`hhea`'s line gap 67 dropped).
+#[test]
+fn a_face_s_line_metrics_are_the_tables_qt_takes() {
+    let metrics = |upem, hhea: [i16; 3], fs_selection, typo, win| {
+        let os2 = os2_table(fs_selection, typo, win);
+        qt_line_metrics(
+            Some(&head_table(upem)),
+            Some(&hhea_table(hhea[0], hhea[1], hhea[2])),
+            Some(&os2),
+            &EmbeddedBitmaps::Absent,
+        )
+    };
+    let faces = [
+        (
+            "Noto Sans",
+            metrics(1000, [1069, -293, 0], 0xc0, [1069, -293, 0], [1124, 395]),
+            (1000, 1069, 293),
+        ),
+        (
+            "Hack",
+            metrics(2048, [1901, -483, 0], 0x40, [1556, -492, 410], [1901, 483]),
+            (2048, 1901, 483),
+        ),
+        (
+            "Roboto",
+            metrics(2048, [1900, -500, 0], 0x40, [1536, -512, 102], [1946, 512]),
+            (2048, 1946, 512),
+        ),
+        (
+            "Noto Sans Mono",
+            metrics(1000, [1069, -293, 0], 0x1c0, [1069, -293, 0], [1229, 389]),
+            (1000, 1069, 293),
+        ),
+        (
+            "Cantarell",
+            metrics(1000, [983, -217, 0], 0x40, [739, -217, 244], [983, 217]),
+            (1000, 983, 217),
+        ),
+        (
+            "Liberation Sans",
+            metrics(2048, [1854, -434, 67], 0x40, [1491, -431, 307], [1854, 434]),
+            (2048, 1854, 434),
+        ),
+    ];
+    for (face, found, (upem, ascent, descent)) in faces {
+        assert_eq!(
+            found,
+            Ok(FaceLineMetrics::new(upem, ascent, descent)),
+            "{face}"
+        );
+    }
+}
+
+/// The line gap Qt takes is the one beside the pair it takes (kde-more.md K175, measured on
+/// DejaVu Math TeX Gyre, typo 792, 208, 200 of 1000): the typo gap with `USE_TYPO_METRICS`,
+/// nothing with the win pair, `hhea`'s where OS/2 gives no pair.
+#[test]
+fn a_face_s_line_gap_is_the_one_beside_the_pair_qt_takes() {
+    let head = head_table(1000);
+    let hhea = hhea_table(900, -300, 50);
+    let read = |os2: Option<&[u8]>| {
+        qt_line_metrics(Some(&head), Some(&hhea), os2, &EmbeddedBitmaps::Absent)
+    };
+    let gap = |os2: Option<&[u8]>| read(os2).map(|metrics| metrics.line_gap);
+    let typo = os2_table(0x80, [792, -208, 200], [900, 300]);
+    assert_eq!(
+        read(Some(&typo)),
+        Ok(FaceLineMetrics::new(1000, 792, 208).with_line_gap(200))
+    );
+    assert_eq!(gap(Some(&typo)), Ok(200));
+    assert_eq!(
+        gap(Some(&os2_table(0, [792, -208, 200], [900, 300]))),
+        Ok(0)
+    );
+    assert_eq!(gap(Some(&os2_table(0x80, [0, 0, 200], [900, 300]))), Ok(50));
+    assert_eq!(gap(None), Ok(50));
+}
+
+/// Where Qt does not take the tables (`QFontEngine::initializeHeightMetrics`,
+/// `processHheaTable`, `processOS2Table` at qtbase v6.12.1): a pair of 0 and
+/// 0 is skipped, an OS/2 table under 78 bytes is not read; and 0 units per
+/// em, no pair or one that sums to 0 give no line.
+#[test]
+fn a_face_s_line_metrics_where_qt_does_not_take_the_tables() {
+    const NO_UNITS: &str = "the face states no units per em";
+    const NO_PAIR: &str = "the face's tables state no ascent and descent";
+    let head = head_table(1000);
+    let hhea = hhea_table(1069, -293, 0);
+    let typo = os2_table(0x80, [1100, -300, 0], [1200, 400]);
+    let win = os2_table(0, [1100, -300, 0], [1200, 400]);
+    let read = |head: Option<&[u8]>, hhea: Option<&[u8]>, os2: Option<&[u8]>| {
+        qt_line_metrics(head, hhea, os2, &EmbeddedBitmaps::Absent)
+    };
+    let with_hhea = |os2: Option<&[u8]>| read(Some(&head), Some(&hhea), os2);
+    let expected = |ascent, descent| Ok(FaceLineMetrics::new(1000, ascent, descent));
+    assert_eq!(read(Some(&head_table(0)), Some(&hhea), None), Err(NO_UNITS));
+    assert_eq!(read(None, Some(&hhea), None), Err(NO_UNITS));
+    assert_eq!(with_hhea(None), expected(1069, 293));
+    assert_eq!(with_hhea(Some(&typo)), expected(1100, 300));
+    assert_eq!(with_hhea(Some(&win)), expected(1200, 400));
+    // OS/2 under 78 bytes is not read.
+    assert_eq!(with_hhea(typo.get(..77)), expected(1069, 293));
+    // A typo pair of 0 and 0 under the flag, a win pair of 0 and 0 without it: `hhea` stays.
+    let zero_typo = os2_table(0x80, [0, 0, 0], [1200, 400]);
+    let zero_win = os2_table(0, [1100, -300, 0], [0, 0]);
+    for os2 in [&zero_typo, &zero_win] {
+        assert_eq!(with_hhea(Some(os2)), expected(1069, 293));
+    }
+    // `hhea` of 0 and 0 is skipped: OS/2's values, else none of Qt's tables.
+    let zero_hhea = hhea_table(0, 0, 0);
+    assert_eq!(
+        read(Some(&head), Some(&zero_hhea), Some(&win)),
+        expected(1200, 400)
+    );
+    assert_eq!(
+        read(Some(&head), Some(&zero_hhea), Some(&zero_win)),
+        Err(NO_PAIR)
+    );
+    assert_eq!(read(Some(&head), None, None), Err(NO_PAIR));
+    let flat_hhea = hhea_table(300, 300, 0);
+    assert_eq!(read(Some(&head), Some(&flat_hhea), None), Err(NO_PAIR));
+}
+
+/// An `EBLC` table of one `BitmapSize` record for each of `strikes`: the
+/// horizontal ascender and descender, and the sizes in x and y.
+fn eblc_table(strikes: &[(i8, i8, u8, u8)]) -> Result<Vec<u8>, std::num::TryFromIntError> {
+    let mut table = vec![0, 2, 0, 0];
+    table.extend(u32::try_from(strikes.len())?.to_be_bytes());
+    for (ascender, descender, ppem_x, ppem_y) in strikes {
+        let mut record = vec![0; 48];
+        record.splice(
+            16..18,
+            [ascender.cast_unsigned(), descender.cast_unsigned()],
+        );
+        record.splice(44..46, [*ppem_x, *ppem_y]);
+        table.extend(record);
+    }
+    Ok(table)
+}
+
+/// Design run 15, Q1: a face with an `EBLC` table gives `hhea`'s values, whatever pair its OS/2
+/// has without `USE_TYPO_METRICS` (AR PL New Sung: 1024; 900, -159, 6; win 900, 124), with the
+/// strikes of one size in both directions and a height.
+#[test]
+fn a_bitmap_face_gives_hheas_values_and_its_strikes() -> TestResult {
+    let head = head_table(1024);
+    let hhea = hhea_table(900, -159, 6);
+    let os2 = os2_table(0, [900, -124, 80], [900, 124]);
+    let eblc = eblc_table(&[(10, -3, 13, 13), (10, -3, 13, 14), (0, 0, 15, 15)])?;
+    let bitmaps = |eblc: &[u8]| embedded_bitmaps(|tag| (tag == b"EBLC").then_some(eblc));
+    let strike = StrikeLineMetrics::new(13, 10, 3);
+    let read = bitmaps(&eblc);
+    assert_eq!(read, EmbeddedBitmaps::Strikes(vec![strike]));
+    let hheas = FaceLineMetrics::new(1024, 900, 159).with_line_gap(6);
+    for os2 in [Some(os2.as_slice()), None] {
+        assert_eq!(
+            qt_line_metrics(Some(&head), Some(&hhea), os2, &read),
+            Ok(hheas.clone().with_freetype_strikes([strike]))
+        );
+    }
+    // More strikes counted than held, and a header cut short.
+    let mut short = eblc.clone();
+    short.truncate(8 + 48 + 47);
+    assert_eq!(bitmaps(&short), EmbeddedBitmaps::Strikes(vec![strike]));
+    let mut none = eblc;
+    none.truncate(6);
+    assert_eq!(bitmaps(&none), EmbeddedBitmaps::Strikes(Vec::new()));
+    assert_eq!(
+        qt_line_metrics(Some(&head), Some(&hhea), None, &bitmaps(&none)),
+        Ok(hheas.with_freetype_strikes([]))
+    );
+    Ok(())
+}
+
+/// Design run 15, Q1: what FreeType gives a bitmap face with `USE_TYPO_METRICS` or with another
+/// bitmap table was not measured, so such a face gives none, with the cause.
+#[test]
+fn an_unmeasured_bitmap_face_gives_no_line_metrics() {
+    let head = head_table(1024);
+    let hhea = hhea_table(900, -159, 6);
+    let typo = os2_table(0x80, [900, -124, 80], [900, 124]);
+    let read = |os2: Option<&[u8]>, bitmaps: &EmbeddedBitmaps| {
+        qt_line_metrics(Some(&head), Some(&hhea), os2, bitmaps)
+    };
+    assert_eq!(
+        read(Some(&typo), &EmbeddedBitmaps::Strikes(Vec::new())),
+        Err("the face has embedded bitmaps and takes OS/2's typo metrics")
+    );
+    assert_eq!(
+        read(None, &EmbeddedBitmaps::Unmeasured),
+        Err("the face has embedded bitmaps in a `CBLC` or `bdat` table")
+    );
+}
+
+/// A face has embedded bitmaps where its `EBLC`, `CBLC` or `bdat` table has
+/// bytes; a table of no bytes is absent, as Qt's `isEmpty()` test takes it
+/// (`QFontEngine::initializeHeightMetrics` at qtbase v6.12.1).
+#[test]
+fn an_empty_bitmap_table_is_no_embedded_bitmap() {
+    let bytes: &[u8] = &[0, 2, 0, 0];
+    let empty: &[u8] = &[];
+    for (tag, found) in [
+        (b"EBLC", EmbeddedBitmaps::Strikes(Vec::new())),
+        (b"CBLC", EmbeddedBitmaps::Unmeasured),
+        (b"bdat", EmbeddedBitmaps::Unmeasured),
+    ] {
+        let of = |bytes| embedded_bitmaps(|t| (t == tag).then_some(bytes));
+        assert_eq!(of(bytes), found, "{tag:?}");
+        assert_eq!(of(empty), EmbeddedBitmaps::Absent, "{tag:?}");
+    }
+    assert_eq!(
+        embedded_bitmaps(|t| (t == b"head").then_some(bytes)),
+        EmbeddedBitmaps::Absent
+    );
+    // Both kinds: which one FreeType takes was not measured.
+    assert_eq!(
+        embedded_bitmaps(|t| (t == b"EBLC" || t == b"CBLC").then_some(bytes)),
+        EmbeddedBitmaps::Unmeasured
+    );
+}
+
+/// S §3.3: each font the reader reads gets the line metrics of the face found
+/// for its family, weight and style; a font whose face is not found gets none.
+/// The UI and the menu font also get their bold face's, found at weight 700
+/// (core C8, extras items 1 and 3), a menu font whose regular face is not
+/// found too; no other font does.
+#[test]
+fn each_font_gets_its_face_s_line_metrics() {
+    let ini = parsed(
+        "[General]\nfont=Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\n\
+fixed=Hack,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\nmenuFont=Unknown,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\n",
+    );
+    let mut overrides = overrides_from_kdeglobals(&ini, None, None);
+    let noto = FaceLineMetrics::new(1000, 1069, 293);
+    let noto_bold = FaceLineMetrics::new(1000, 1100, 300);
+    let hack = FaceLineMetrics::new(2048, 1901, 483);
+    let unknown_bold = FaceLineMetrics::new(1000, 900, 250);
+    measure_faces(&mut overrides, &|family: &str, weight, style| {
+        assert_eq!(style, FontStyle::Normal, "{family}");
+        match (family, weight) {
+            ("Noto Sans", 400) => Ok(noto.clone()),
+            ("Noto Sans", 700) => Ok(noto_bold.clone()),
+            // Found at every weight: the monospace font's bold is not asked for.
+            ("Hack", _) => Ok(hack.clone()),
+            ("Unknown", 700) => Ok(unknown_bold.clone()),
+            _ => Err("no face was found"),
+        }
+    });
+    let metrics = |font: &Option<OsFont>| font.as_ref().map(|f| f.line_metrics.clone());
+    let bold = |font: &Option<OsFont>| font.as_ref().map(|f| f.bold_line_metrics.clone());
+    assert_eq!(metrics(&overrides.ui_font), Some(Some(noto)));
+    assert_eq!(bold(&overrides.ui_font), Some(Some(noto_bold)));
+    assert_eq!(metrics(&overrides.monospace_font), Some(Some(hack)));
+    assert_eq!(bold(&overrides.monospace_font), Some(None));
+    assert_eq!(metrics(&overrides.menu_font), Some(None));
+    assert_eq!(bold(&overrides.menu_font), Some(Some(unknown_bold)));
+    assert_eq!(metrics(&overrides.toolbar_font), None);
+    assert_eq!(
+        overrides.diagnostics,
+        [DiagnosticEntry::new(
+            "font metrics",
+            "Unknown: no line metrics, no face was found".to_owned()
+        )]
+    );
+}
+
+/// Design run 15, Q1: each font left without line metrics is reported with the cause, the same
+/// one once, a bold face where only it is not read; a font of the family the preset has for the
+/// slot is not, its line metrics being the preset's, but one of another slot's family is.
+#[test]
+fn a_font_without_line_metrics_is_reported() {
+    let reported = |fonts: &str, metrics: &dyn Fn(u16) -> Result<FaceLineMetrics, &'static str>| {
+        let ini = parsed(&format!("[General]\n{fonts}"));
+        let mut overrides = overrides_from_kdeglobals(&ini, None, None);
+        measure_faces(&mut overrides, &|_: &str, weight, _| metrics(weight));
+        overrides
+            .diagnostics
+            .into_iter()
+            .map(|entry| {
+                assert_eq!(entry.source, "font metrics");
+                entry.message
+            })
+            .collect::<Vec<_>>()
+    };
+    let font = |family: &str| format!("{family},10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1");
+    let all = |family: &str| {
+        [
+            "font",
+            "fixed",
+            "smallestReadableFont",
+            "menuFont",
+            "toolBarFont",
+        ]
+        .map(|key| format!("{key}={}\n", font(family)))
+        .concat()
+    };
+    let unread = |_| Err("the cause");
+    assert_eq!(
+        reported(&all("Inter"), &unread),
+        ["Inter: no line metrics, the cause"]
+    );
+    assert_eq!(
+        reported(&all("Noto Sans"), &unread),
+        ["Noto Sans: no line metrics, the cause"],
+        "the monospace font's, whose preset family is Hack"
+    );
+    assert_eq!(
+        reported(
+            &format!("font={}\nfixed={}\n", font("Noto Sans"), font("Hack")),
+            &unread
+        ),
+        [""; 0]
+    );
+    let regular_only = |weight| {
+        if weight == 400 {
+            Ok(FaceLineMetrics::new(1000, 900, 250))
+        } else {
+            Err("the cause")
+        }
+    };
+    assert_eq!(
+        reported(&all("Inter"), &regular_only),
+        ["Inter, bold: no line metrics, the cause"]
+    );
+    assert_eq!(reported("", &unread), [""; 0]);
+}
+
 /// The scheme of a `[Colors:Window] BackgroundNormal` by the clean-room
 /// rule; each answer but the last is the row of
 /// `tests/vectors/reader.kde_color_scheme.tsv` for the value.
@@ -603,4 +1132,718 @@ fn scheme_by_the_clean_room_rule() {
     // A leading `#` is read as unset too, by the rule's own description
     // (the table's header lists the value among those left out).
     assert_eq!(scheme_of("BackgroundNormal=#232629"), Scheme::Light);
+}
+
+/// `[General] XftAntialias`, `XftHintStyle` and `XftSubPixel` in the
+/// spellings Plasma's font settings write (plasma-workspace v6.8.4
+/// `kcms/fonts/fontsaasettings.cpp` `FontAASettingsStore::save`,
+/// `kcms/fonts/kxftconfig.cpp` `KXftConfig::toStr`); a key that is missing,
+/// empty (the settings' "vendor default") or spelt otherwise states nothing.
+#[test]
+fn font_rendering_as_plasma_writes_it() {
+    let rendering =
+        |content: &str| overrides_from_kdeglobals(&parsed(content), None, None).text_rendering;
+    let general = |keys: &str| rendering(&format!("[General]\n{keys}\n"));
+    let stated = |antialiasing, hinting, subpixel_order| {
+        Some(TextRendering::new(
+            antialiasing,
+            hinting,
+            subpixel_order,
+            None,
+        ))
+    };
+    assert_eq!(
+        rendering(FONT_RENDERING),
+        stated(
+            Some(Antialiasing::Subpixel),
+            Some(FontHinting::Slight),
+            Some(SubpixelOrder::Rgb)
+        )
+    );
+    assert_eq!(
+        general("XftAntialias=false\nXftHintStyle=hintnone\nXftSubPixel=vbgr"),
+        stated(
+            Some(Antialiasing::None),
+            Some(FontHinting::None),
+            Some(SubpixelOrder::Vbgr)
+        )
+    );
+    assert_eq!(
+        general("XftAntialias=true\nXftHintStyle=hintfull\nXftSubPixel=none"),
+        stated(
+            Some(Antialiasing::Grayscale),
+            Some(FontHinting::Full),
+            Some(SubpixelOrder::None)
+        )
+    );
+    assert_eq!(
+        general("XftAntialias=true\nXftHintStyle=hintmedium\nXftSubPixel=bgr"),
+        stated(
+            Some(Antialiasing::Subpixel),
+            Some(FontHinting::Medium),
+            Some(SubpixelOrder::Bgr)
+        )
+    );
+    // Antialiased, but whether in grey or by subpixel is fontconfig's own
+    // default where the subpixel key states none.
+    assert_eq!(general("XftAntialias=true\nXftSubPixel="), None);
+    assert_eq!(
+        general("XftAntialias=true\nXftHintStyle=hintslight"),
+        stated(None, Some(FontHinting::Slight), None)
+    );
+    assert_eq!(
+        general("XftSubPixel=vrgb"),
+        stated(None, None, Some(SubpixelOrder::Vrgb))
+    );
+    assert_eq!(
+        general("XftAntialias=maybe\nXftHintStyle=hintsome\nXftSubPixel=RGB"),
+        None
+    );
+    assert_eq!(rendering(BREEZE_LIGHT), None);
+    assert_eq!(rendering(""), None);
+}
+
+/// Design run 15, Q2: the hint style is fontconfig's for the UI font's family, Noto Sans where
+/// the system states none, over the `XftHintStyle` of kdeglobals; that one stays where fontconfig
+/// is not asked or says nothing this reads (`kde-measure/design-run-15/fc_match_hintstyle.txt`).
+#[test]
+fn the_hint_style_is_fontconfigs() {
+    for (value, style) in [
+        ("0", Some(FontHinting::None)),
+        ("1", Some(FontHinting::Slight)),
+        ("2\n", Some(FontHinting::Medium)),
+        ("3", Some(FontHinting::Full)),
+        ("4", None),
+        ("", None),
+    ] {
+        assert_eq!(hint_style(value), style, "{value:?}");
+    }
+    let laid = |content: &str, family: &str, style: Option<FontHinting>| {
+        let mut overrides = overrides_from_kdeglobals(&parsed(content), None, None);
+        lay_hinting(&mut overrides, &|asked| {
+            assert_eq!(asked, family);
+            style
+        });
+        overrides.text_rendering
+    };
+    let slight = "[General]\nXftHintStyle=hintslight\nfont=Inter,10,-1,5,400,0,0,0,0,0\n";
+    let hinting = |style| Some(TextRendering::new(None, Some(style), None, None));
+    let full = Some(FontHinting::Full);
+    assert_eq!(laid(slight, "Inter", full), hinting(FontHinting::Full));
+    assert_eq!(laid(slight, "Inter", None), hinting(FontHinting::Slight));
+    assert_eq!(laid("", "Noto Sans", full), hinting(FontHinting::Full));
+    assert_eq!(laid("", "Noto Sans", None), None);
+}
+
+/// The builder lays the font rendering the reader read over the preset's,
+/// which states none.
+#[test]
+fn the_theme_renders_text_as_the_fixture_says() {
+    let snapshot = snapshot_from_kdeglobals(&parsed(FONT_RENDERING), None, None);
+    let theme = crate::preset::Theme::preset(snapshot.preset)
+        .with_system_overrides(snapshot.overrides.clone())
+        .resolve(&snapshot.context);
+    assert_eq!(
+        Some(theme.typography.rendering),
+        snapshot.overrides.text_rendering
+    );
+    let preset = crate::preset::Theme::preset(Preset::KdeBreeze).resolve(&snapshot.context);
+    assert_eq!(preset.typography.rendering, TextRendering::default());
+}
+
+/// The colours of the file `content` for its scheme.
+fn os_colors_of(content: &str) -> Option<OsColors> {
+    overrides_from_kdeglobals(&parsed(content), None, None)
+        .color_schemes
+        .first()
+        .map(|(_, colors)| colors.clone())
+}
+
+/// The active and the inactive title bar's background and foreground `content` states.
+fn title_bars_of(content: &str) -> [(Option<Color>, Option<Color>); 2] {
+    let surfaces = os_colors_of(content)
+        .and_then(|c| c.surfaces)
+        .unwrap_or_default();
+    [surfaces.title_bar, surfaces.title_bar_inactive].map(|bar| {
+        let bar = bar.unwrap_or_default();
+        (bar.background, bar.foreground)
+    })
+}
+
+/// kde.md R1: where the file has a `[Colors:Header]` group the title bars are the Header set's
+/// (kwin decorationpalette.cpp, `update`), the inactive one from `[Colors:Header][Inactive]`, a
+/// key the subgroup lacks the Window set's, then KColorScheme's default; `[WM]` is not read.
+#[test]
+fn the_title_bars_are_the_header_set_s_where_there_is_one() {
+    let wm = "[WM]\nactiveBackground=1,2,3\nactiveForeground=4,5,6\n\
+              inactiveBackground=7,8,9\ninactiveForeground=10,11,12\n";
+    let header = "[Colors:Header]\nBackgroundNormal=20,30,40\nForegroundNormal=200,210,220\n";
+    let inactive = "[Colors:Header][Inactive]\nBackgroundNormal=50,60,70\n";
+    let window = "[Colors:Window]\nBackgroundNormal=90,91,92\nForegroundNormal=93,94,95\n";
+    let active = (rgb(20, 30, 40), rgb(200, 210, 220));
+    // Without the subgroup the inactive title bar is the active one.
+    assert_eq!(title_bars_of(&format!("{wm}{header}")), [active, active]);
+    // The subgroup's key, and for the key it lacks the Window set's, not the active Header's.
+    assert_eq!(
+        title_bars_of(&format!("{wm}{header}{inactive}{window}")),
+        [active, (rgb(50, 60, 70), rgb(93, 94, 95))]
+    );
+    // Neither the subgroup nor the Window set states it: KColorScheme's Header default.
+    assert_eq!(
+        title_bars_of(&format!("{header}{inactive}")),
+        [active, (rgb(50, 60, 70), rgb(35, 38, 41))]
+    );
+    // A Header group without the keys: the Window set's.
+    assert_eq!(
+        title_bars_of(&format!(
+            "[Colors:Header]\nBackgroundAlternate=1,1,1\n{window}"
+        )),
+        [(rgb(90, 91, 92), rgb(93, 94, 95)); 2]
+    );
+}
+
+/// kde.md R1: a scheme without a Header group keeps `[WM]`'s four keys, which KWin takes through
+/// no inactive effect.
+#[test]
+fn a_scheme_without_a_header_group_keeps_wm() {
+    let wm = "[WM]\nactiveBackground=1,2,3\nactiveForeground=4,5,6\n\
+              inactiveBackground=7,8,9\ninactiveForeground=10,11,12\n";
+    let window = "[Colors:Window]\nBackgroundNormal=90,91,92\nForegroundNormal=93,94,95\n";
+    assert_eq!(
+        title_bars_of(&format!("{wm}{window}")),
+        [
+            (rgb(1, 2, 3), rgb(4, 5, 6)),
+            (rgb(7, 8, 9), rgb(10, 11, 12))
+        ]
+    );
+    assert_eq!(
+        title_bars_of("[WM]\nactiveBackground=1,2,3\n")[1],
+        (None, None)
+    );
+    let from_wm = |content: &str| os_colors_of(content).map(|c| c.kde_title_bars_from_wm);
+    assert_eq!(from_wm(&format!("{wm}{window}")), Some(true));
+    assert_eq!(
+        from_wm(&format!("{wm}[Colors:Header]\nBackgroundNormal=20,30,40\n")),
+        Some(false)
+    );
+    assert_eq!(from_wm(window), Some(false));
+}
+
+/// kde.md R1: a scheme with neither a Header group nor `[WM]` has the Window set's title bars in
+/// both states, the inactive one from `[Colors:Window][Inactive]` where the file has it, a key
+/// the subgroup lacks KColorScheme's Window default (kwin decorationpalette.cpp,
+/// `DecorationPalette::update`; kcolorscheme.cpp `initFromConfig`).
+#[test]
+fn without_a_header_group_or_wm_the_title_bars_are_the_window_set_s() {
+    let window = "[Colors:Window]\nBackgroundNormal=90,91,92\nForegroundNormal=93,94,95\n";
+    let active = (rgb(90, 91, 92), rgb(93, 94, 95));
+    assert_eq!(title_bars_of(window), [active, active]);
+    assert_eq!(
+        title_bars_of(&format!(
+            "{window}[Colors:Window][Inactive]\nBackgroundNormal=60,61,62\n"
+        )),
+        [active, (rgb(60, 61, 62), rgb(35, 38, 41))]
+    );
+    // An empty `[WM]` is no group: KConfig counts a group by its keys.
+    assert_eq!(title_bars_of(&format!("[WM]\n{window}")), [active, active]);
+}
+
+/// A KConfig boolean is true for every value but `false`, `no`, `off` and `0` in any case, an
+/// empty value included (kconfiggroup.cpp `convertToQVariant` at kconfig v6.33.0): `Enable=`
+/// turns the Inactive effects on, and `ChangeSelectionColor=` changes the selection beside
+/// `Enable=false`.
+#[test]
+fn a_kconfig_boolean_is_false_only_for_its_four_negative_words() -> TestResult {
+    let effects = |content: &str| {
+        color_effects(&parsed(content)).ok_or_else(|| format!("no effects in {content:?}"))
+    };
+    let enabled = |value: &str| -> Result<bool, String> {
+        effects(&format!("[ColorEffects:Inactive]\nEnable={value}\n"))?
+            .inactive
+            .map(|inactive| inactive.enabled)
+            .ok_or_else(|| format!("no Inactive group for {value:?}"))
+    };
+    for value in ["", "true", "Yes", "ON", "1", "anything"] {
+        assert!(enabled(value)?, "{value:?}");
+    }
+    for value in ["false", "FALSE", "No", "off", "0", " false "] {
+        assert!(!enabled(value)?, "{value:?}");
+    }
+    let both = effects("[ColorEffects:Inactive]\nEnable=false\nChangeSelectionColor=\n")?;
+    assert!(both.change_selection_color);
+    assert_eq!(both.inactive.map(|inactive| inactive.enabled), Some(false));
+    let off = effects("[ColorEffects:Inactive]\nEnable=\nChangeSelectionColor=off\n")?;
+    assert!(!off.change_selection_color);
+    Ok(())
+}
+
+/// KConfig counts a group by its keys and its subgroups' keys: an empty `[Colors:Header]` is no
+/// group, a Header with only its `[Inactive]` subgroup is one (kconfig.cpp
+/// `KConfigPrivate::hasNonDeletedEntries`).
+#[test]
+fn a_group_is_there_where_it_or_a_subgroup_has_a_key() {
+    let wm = "[WM]\nactiveBackground=1,2,3\n";
+    assert_eq!(
+        title_bars_of(&format!("[Colors:Header]\n{wm}"))[0],
+        (rgb(1, 2, 3), None)
+    );
+    let only_inactive = "[Colors:Header][Inactive]\nBackgroundNormal=50,60,70\n";
+    assert_eq!(
+        title_bars_of(&format!("{only_inactive}{wm}")),
+        [
+            (rgb(222, 224, 226), rgb(35, 38, 41)),
+            (rgb(50, 60, 70), rgb(35, 38, 41))
+        ]
+    );
+}
+
+/// kde.md R3, R5, backlog 604: both `[ColorEffects:*]` groups are read, each key where stated,
+/// else KColorScheme's default for the group; an effect number no member has is `None`; a
+/// disabled group with `Enable=false` applies none; a group the file lacks is `None`.
+#[test]
+fn both_colour_effect_groups_are_read_with_kcolorscheme_s_defaults() {
+    let effects = |content: &str| os_colors_of(content).and_then(|c| c.kde_effects);
+    let grey = |v: u8| Color::from_srgb8(v, v, v, u8::MAX);
+    // A full group, every key stated.
+    let full = effects(
+        "[ColorEffects:Inactive]\nEnable=true\nIntensityEffect=1\nIntensityAmount=0.1\n\
+         ColorEffect=1\nColorAmount=0.5\nColor=1,2,3\nContrastEffect=1\nContrastAmount=0.2\n\
+         ChangeSelectionColor=false\n",
+    );
+    assert_eq!(
+        full,
+        Some(KdeColorEffects::new(
+            Some(KdeStateEffects::new(
+                true,
+                KdeIntensityEffect::Shade,
+                0.1,
+                KdeColorEffect::Desaturate,
+                0.5,
+                Color::from_srgb8(1, 2, 3, u8::MAX),
+                KdeContrastEffect::Fade,
+                0.2,
+            )),
+            None,
+            false,
+        ))
+    );
+    // Missing keys: KColorScheme's defaults of each group.
+    let defaults = effects("[ColorEffects:Inactive]\nColor=x\n[ColorEffects:Disabled]\nColor=\n");
+    assert_eq!(
+        defaults,
+        Some(KdeColorEffects::new(
+            Some(KdeStateEffects::new(
+                false,
+                KdeIntensityEffect::None,
+                0.0,
+                KdeColorEffect::Desaturate,
+                -0.9,
+                Color::from_srgb8(112, 111, 110, u8::MAX),
+                KdeContrastEffect::Tint,
+                0.25,
+            )),
+            Some(KdeStateEffects::new(
+                true,
+                KdeIntensityEffect::Darken,
+                0.1,
+                KdeColorEffect::None,
+                0.0,
+                grey(56),
+                KdeContrastEffect::Fade,
+                0.65,
+            )),
+            true,
+        ))
+    );
+    // A disabled group switched off applies no effect; its amounts stay as read.
+    let off = effects("[ColorEffects:Disabled]\nEnable=false\nIntensityAmount=0.3\n")
+        .and_then(|e| e.disabled);
+    assert_eq!(
+        off,
+        Some(KdeStateEffects::new(
+            false,
+            KdeIntensityEffect::None,
+            0.3,
+            KdeColorEffect::None,
+            0.0,
+            grey(56),
+            KdeContrastEffect::None,
+            0.65,
+        ))
+    );
+    // An effect number no member has: the `None` member.
+    let seven =
+        effects("[ColorEffects:Disabled]\nIntensityEffect=7\nColorEffect=7\nContrastEffect=7\n")
+            .and_then(|e| e.disabled);
+    assert_eq!(
+        seven.map(|e| (e.intensity, e.color, e.contrast)),
+        Some((
+            KdeIntensityEffect::None,
+            KdeColorEffect::None,
+            KdeContrastEffect::None
+        ))
+    );
+    assert_eq!(effects("[Colors:Window]\nBackgroundNormal=1,2,3\n"), None);
+}
+
+/// kde.md D39 and kde-more.md K21, K24: the Button set's DecorationHover, the Window set's
+/// BackgroundAlternate and its two decorations are read, each where stated.
+#[test]
+fn the_button_set_s_hover_and_the_window_s_alternate_are_read() {
+    let c = os_colors_of(
+        "[Colors:Button]\nDecorationHover=1,2,3\n\
+         [Colors:Window]\nBackgroundAlternate=4,5,6\nDecorationFocus=7,8,9\nDecorationHover=10,11,12\n",
+    );
+    let c = c.unwrap_or_default();
+    assert_eq!(c.kde_button_decoration_hover, rgb(1, 2, 3));
+    assert_eq!(c.kde_window_alternate_background, rgb(4, 5, 6));
+    assert_eq!(c.kde_window_decoration_focus, rgb(7, 8, 9));
+    assert_eq!(c.kde_window_decoration_hover, rgb(10, 11, 12));
+    let none = os_colors_of("[Colors:Window]\nBackgroundNormal=1,2,3\n").unwrap_or_default();
+    assert_eq!(none.kde_button_decoration_hover, None);
+    assert_eq!(none.kde_window_alternate_background, None);
+}
+
+const BREEZE_LIGHT_COLORS: &str = include_str!("../../../tests/fixtures/kde/BreezeLight.colors");
+const BREEZE_DARK_COLORS: &str = include_str!("../../../tests/fixtures/kde/BreezeDark.colors");
+
+/// S §3.2, test 1: Breeze's own colour schemes read as a kdeglobals file give the preset: every
+/// colour the builder derives from a scheme is, on Breeze's, its constant (the theme's name is
+/// the file's, which states none).
+#[test]
+fn breeze_s_own_scheme_through_the_reader_is_the_preset() {
+    for (content, scheme) in [
+        (BREEZE_LIGHT_COLORS, Scheme::Light),
+        (BREEZE_DARK_COLORS, Scheme::Dark),
+    ] {
+        let overrides = overrides_from_kdeglobals(&parsed(content), None, None);
+        assert_eq!(overrides.scheme, Some(scheme));
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        let preset = crate::preset::Theme::preset(Preset::KdeBreeze);
+        let plain = preset.clone().resolve(&ctx);
+        let mut read = preset.with_system_overrides(overrides).resolve(&ctx);
+        read.name = plain.name.clone();
+        assert_eq!(read, plain, "{scheme:?}");
+    }
+}
+
+/// kde.md R9: `kwinrc`'s `[org.kde.kdecoration2]` `BorderSizeAuto` and `BorderSize`, as written,
+/// each `None` where absent.
+#[test]
+fn kwinrc_s_border_size_is_read() {
+    let read = |content: &str| decoration_border_size(&parsed(content));
+    assert_eq!(
+        read("[org.kde.kdecoration2]\nBorderSizeAuto=false\nBorderSize=NoSides\n"),
+        (Some(false), Some(Arc::from("NoSides")))
+    );
+    assert_eq!(
+        read("[org.kde.kdecoration2]\nBorderSize=Large\n"),
+        (None, Some(Arc::from("Large")))
+    );
+    assert_eq!(read("[Windows]\nBorderSize=None\n"), (None, None));
+}
+
+/// A data folder of the test's own, removed when dropped.
+struct TempDataDir(std::path::PathBuf);
+
+impl Drop for TempDataDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+impl TempDataDir {
+    fn new(tag: &str) -> Result<Self, std::io::Error> {
+        let dir = std::env::temp_dir().join(format!(
+            "native-theme-look-and-feel-{}-{tag}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir)?;
+        Ok(Self(dir))
+    }
+
+    /// `text` written to `path` inside the folder.
+    fn write(&self, path: &str, text: &str) -> Result<(), std::io::Error> {
+        let file = self.0.join(path);
+        if let Some(parent) = file.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(file, text)
+    }
+}
+
+/// A light kdeglobals with the automatic switch `switch` (none where `None`).
+fn light_kdeglobals(switch: Option<&str>, extra: &str) -> Ini {
+    let switch = switch.map_or(String::new(), |value| {
+        format!("[KDE]\nAutomaticLookAndFeel={value}\nDefaultDarkLookAndFeel=org.example.night\n")
+    });
+    parsed(&format!(
+        "[Colors:Window]\nBackgroundNormal=239,240,241\n{switch}{extra}"
+    ))
+}
+
+/// A dark scheme file's text.
+const NIGHT_COLORS: &str = "[Colors:Window]\nBackgroundNormal=20,30,40\nForegroundNormal=200,210,220\n\
+[Colors:View]\nBackgroundNormal=10,15,20\n\
+[Colors:Selection]\nBackgroundNormal=1,2,3\nForegroundNormal=4,5,6\n\
+[Colors:Header]\nBackgroundNormal=30,40,50\nForegroundNormal=210,220,230\n\
+[Colors:Header][Inactive]\nBackgroundNormal=60,60,60\n";
+
+/// The overrides of `ini` with the scheme files `data` holds, as `read` lays them.
+fn with_scheme_files(ini: &Ini, data: &TempDataDir) -> SystemOverrides {
+    let dirs = [data.0.clone()];
+    let mut overrides = overrides_from_kdeglobals(ini, None, None);
+    let other = other_look_and_feel(ini)
+        .map(|(other, id)| (other, look_and_feel_files(&id, &dirs, |_| None)));
+    lay_scheme_files(&mut overrides, ini, None, other);
+    overrides
+}
+
+/// kde-more.md K102, K103: with `AutomaticLookAndFeel` on, the other scheme's colours are those
+/// of the global theme the switch takes for it, its `contents/colors`, the Header's inactive
+/// colours the Window set's as Plasma writes them; the scheme read stays the file's.
+#[test]
+fn with_automatic_switching_the_other_scheme_is_the_other_global_theme_s() -> TestResult {
+    let data = TempDataDir::new("switch")?;
+    data.write(
+        "plasma/look-and-feel/org.example.night/contents/colors",
+        NIGHT_COLORS,
+    )?;
+    let ini = light_kdeglobals(Some("true"), "");
+    assert_eq!(
+        other_look_and_feel(&ini),
+        Some((Scheme::Dark, "org.example.night".to_owned()))
+    );
+    let overrides = with_scheme_files(&ini, &data);
+    let dark = overrides
+        .colors_for(Scheme::Dark, Contrast::Normal)
+        .ok_or("no dark entry")?;
+    let surfaces = dark.surfaces.clone().ok_or("no surfaces")?;
+    let window = surfaces.window.ok_or("no window")?;
+    assert_eq!(window.background, rgb(20, 30, 40));
+    assert_eq!(window.foreground, rgb(200, 210, 220));
+    let title = surfaces.title_bar.ok_or("no title bar")?;
+    assert_eq!(title.background, rgb(30, 40, 50));
+    let inactive = surfaces.title_bar_inactive.ok_or("no inactive title bar")?;
+    assert_eq!(inactive.background, rgb(20, 30, 40));
+    assert_eq!(inactive.foreground, rgb(200, 210, 220));
+    assert!(overrides.kde_scheme_file(Scheme::Dark).is_some());
+    assert_eq!(overrides.scheme, Some(Scheme::Light));
+    assert_eq!(
+        overrides
+            .colors_for(Scheme::Light, Contrast::Normal)
+            .and_then(|c| c.surfaces.clone())
+            .and_then(|s| s.window)
+            .and_then(|w| w.background),
+        rgb(239, 240, 241)
+    );
+    Ok(())
+}
+
+/// kde-more.md K104 (1): with `AutomaticLookAndFeel` off or unset the default themes are only what
+/// would be used, so the other scheme stays the preset's, Breeze's.
+#[test]
+fn without_it_the_other_scheme_stays_breeze_s() -> TestResult {
+    let data = TempDataDir::new("off")?;
+    data.write(
+        "plasma/look-and-feel/org.example.night/contents/colors",
+        NIGHT_COLORS,
+    )?;
+    for switch in [None, Some("false")] {
+        let ini = light_kdeglobals(switch, "");
+        assert_eq!(other_look_and_feel(&ini), None, "{switch:?}");
+        let overrides = with_scheme_files(&ini, &data);
+        assert!(
+            overrides
+                .colors_for(Scheme::Dark, Contrast::Normal)
+                .is_none()
+        );
+        assert!(overrides.kde_scheme_files.is_empty());
+        assert_eq!(overrides.other_scheme_icon_theme, None);
+    }
+    // Unset, the dark theme is Breeze Dark's.
+    let ini = parsed("[KDE]\nAutomaticLookAndFeel=true\n");
+    assert_eq!(
+        other_look_and_feel(&ini),
+        Some((Scheme::Dark, "org.kde.breezedark.desktop".to_owned()))
+    );
+    Ok(())
+}
+
+/// kde-more.md K103: a global theme without `contents/colors` names its scheme in
+/// `contents/defaults`; the file is the first in the `color-schemes` folders whose name ends with
+/// the name, `'` dropped and each other sign taken out with the next letter a capital; the same
+/// file names the icon theme, which the other scheme takes (backlog 1671).
+#[test]
+fn a_package_without_colors_names_its_scheme_in_defaults() -> TestResult {
+    let data = TempDataDir::new("defaults")?;
+    data.write(
+        "plasma/look-and-feel/org.example.night/contents/defaults",
+        "[kdeglobals][General]\nColorScheme=night owl's-v2\n\n[kdeglobals][Icons]\nTheme=breeze-dark\n",
+    )?;
+    data.write(
+        "color-schemes/Other.colors",
+        "[Colors:Window]\nBackgroundNormal=1,1,1\n",
+    )?;
+    data.write("color-schemes/store-17-NightOwlsV2.colors", NIGHT_COLORS)?;
+    assert_eq!(
+        scheme_file_stem("night owl's-v2").as_deref(),
+        Some("NightOwlsV2")
+    );
+    assert_eq!(scheme_file_stem("  .x").as_deref(), Some("X"));
+    assert_eq!(scheme_file_stem("'"), None);
+    let sizes = IconSizes::new(Some(22.0), None, None, None, None);
+    let dirs = std::slice::from_ref(&data.0);
+    let files = look_and_feel_files("org.example.night", dirs, |theme| {
+        (theme == "breeze-dark").then_some(sizes)
+    });
+    assert_eq!(files.colors.as_deref(), Some(NIGHT_COLORS));
+    assert_eq!(files.icon_theme.as_deref(), Some("breeze-dark"));
+    let ini = light_kdeglobals(Some("true"), "");
+    let mut overrides = overrides_from_kdeglobals(&ini, None, None);
+    lay_scheme_files(&mut overrides, &ini, None, Some((Scheme::Dark, files)));
+    assert_eq!(
+        overrides.other_scheme_icon_theme.as_deref(),
+        Some("breeze-dark")
+    );
+    assert_eq!(overrides.other_scheme_icon_sizes, Some(sizes));
+    // A name that leaves the data folders names no package.
+    assert_eq!(
+        look_and_feel_files("../night", dirs, |_| None),
+        LookAndFeelFiles::default()
+    );
+    Ok(())
+}
+
+/// The scheme in use is `color-schemes/<ColorScheme>.colors` exactly, the data home first
+/// (colors.cpp, plasma-apply-colorscheme.cpp at plasma-workspace v6.8.4): a name with a space is
+/// found, a file whose name only ends with the name is not taken; the global theme's name rule
+/// (K103) leaves hidden files out, as Qt's listing does.
+#[test]
+fn the_scheme_in_use_is_its_name_s_own_file() -> TestResult {
+    let home = TempDataDir::new("in-use-home")?;
+    let system = TempDataDir::new("in-use-system")?;
+    home.write("color-schemes/Catppuccin Mocha.colors", NIGHT_COLORS)?;
+    system.write("color-schemes/Catppuccin Mocha.colors", NIGHT_COLORS)?;
+    system.write("color-schemes/MyBreezeDark.colors", NIGHT_COLORS)?;
+    system.write("color-schemes/.Hidden.colors", NIGHT_COLORS)?;
+    let dirs = [home.0.clone(), system.0.clone()];
+    assert_eq!(
+        scheme_file_of("Catppuccin Mocha", &dirs),
+        Some(home.0.join("color-schemes/Catppuccin Mocha.colors"))
+    );
+    assert_eq!(
+        scheme_file_of("Catppuccin Mocha", &dirs[1..]),
+        Some(system.0.join("color-schemes/Catppuccin Mocha.colors"))
+    );
+    assert_eq!(scheme_file_of("BreezeDark", &dirs), None);
+    assert_eq!(scheme_file_of("", &dirs), None);
+    assert_eq!(scheme_file_named("Hidden", &dirs), None);
+    Ok(())
+}
+
+/// kde-more.md K104 (3), K156: kdeglobals' `[General] AccentColor` is laid into the other scheme
+/// as Plasma lays it when it switches: the decorations and the active text are the accent, the
+/// selection the accent over the View set's background; the scheme file itself keeps its colours.
+#[test]
+fn the_accent_is_laid_into_the_other_scheme() -> TestResult {
+    let data = TempDataDir::new("accent")?;
+    data.write(
+        "plasma/look-and-feel/org.example.night/contents/colors",
+        NIGHT_COLORS,
+    )?;
+    let ini = light_kdeglobals(Some("true"), "[General]\nAccentColor=233,100,50\n");
+    let overrides = with_scheme_files(&ini, &data);
+    let dark = overrides
+        .colors_for(Scheme::Dark, Contrast::Normal)
+        .ok_or("no dark entry")?;
+    let accent = rgb(233, 100, 50);
+    assert_eq!(dark.kde_decoration_focus, accent);
+    assert_eq!(dark.kde_decoration_hover, accent);
+    assert_eq!(dark.kde_window_decoration_focus, accent);
+    assert_eq!(dark.status.and_then(|s| s[3]), accent);
+    let selection = dark.selection.ok_or("no selection")?.background;
+    assert_ne!(selection, rgb(1, 2, 3));
+    assert_ne!(selection, accent);
+    let file = overrides
+        .kde_scheme_file(Scheme::Dark)
+        .ok_or("no scheme file")?;
+    assert_eq!(
+        file.colors.selection.and_then(|s| s.background),
+        rgb(1, 2, 3)
+    );
+    assert_eq!(file.tint_factor, None);
+    assert!(!file.titlebar_is_accent_colored);
+    Ok(())
+}
+
+/// kde-more.md K157, K158: a scheme file's `TintFactor` and `TitlebarIsAccentColored` (else
+/// `accentActiveTitlebar`), read as KConfig reads them.
+#[test]
+fn a_scheme_file_s_accent_keys_are_read() -> TestResult {
+    let file = scheme_file("[General]\nTintFactor=0.4\naccentActiveTitlebar=true\n");
+    assert_eq!(file.tint_factor, Some(0.4));
+    assert!(file.titlebar_is_accent_colored);
+    let file = scheme_file(
+        "[General]\nTintFactor=many\nTitlebarIsAccentColored=false\naccentActiveTitlebar=true\n",
+    );
+    assert_eq!(file.tint_factor, Some(0.15));
+    assert!(!file.titlebar_is_accent_colored);
+    let file = scheme_file("[Colors:Window]\nBackgroundNormal=1,2,3\n");
+    assert_eq!(file.tint_factor, None);
+    assert!(!file.titlebar_is_accent_colored);
+    assert!(file.colors.kde_title_bars_from_wm);
+    // K157: without `TintFactor` Plasma writes the Window keys into `[Colors:Header][Inactive]`;
+    // with it, it tints the file's own, which the colours keep.
+    let groups = "[Colors:Window]\nBackgroundNormal=1,2,3\n\n[Colors:Header]\nBackgroundNormal=4,5,6\n\n\
+[Colors:Header][Inactive]\nBackgroundNormal=7,8,9\n";
+    let inactive = |file: KdeSchemeFile| {
+        file.colors
+            .surfaces
+            .and_then(|s| s.title_bar_inactive)
+            .and_then(|t| t.background)
+    };
+    assert_eq!(inactive(scheme_file(groups)), rgb(1, 2, 3));
+    // Neither a Header group nor `[WM]`: the title bars Plasma writes into `[WM]`, the Window
+    // set's active keys, the inactive pair through the file's Inactive effects, not its
+    // `[Colors:Window][Inactive]`.
+    let window = "[Colors:Window]\nBackgroundNormal=200,180,160\nForegroundNormal=20,40,60\n\n\
+[Colors:Window][Inactive]\nBackgroundNormal=7,8,9\n\n\
+[ColorEffects:Inactive]\nEnable=true\nIntensityEffect=1\nIntensityAmount=0.1\n";
+    let file = scheme_file(window);
+    let surfaces = file.colors.surfaces.clone().unwrap_or_default();
+    assert!(file.colors.kde_title_bars_from_wm);
+    let title = surfaces.title_bar.unwrap_or_default();
+    assert_eq!(title.background, rgb(200, 180, 160));
+    assert_eq!(title.foreground, rgb(20, 40, 60));
+    let effects = file
+        .colors
+        .kde_effects
+        .and_then(|e| e.inactive)
+        .ok_or("no Inactive effects")?;
+    let background = Color::from_srgb8(200, 180, 160, u8::MAX);
+    let effected = eight_bit(kde_effects(
+        rgba(background),
+        rgba(background),
+        KdeGroup::Inactive,
+        KdeRoleKind::Background,
+        &effects,
+    ));
+    assert_ne!(Some(effected), rgb(200, 180, 160));
+    assert_eq!(
+        surfaces.title_bar_inactive.and_then(|t| t.background),
+        Some(effected)
+    );
+    // The legacy palette's frame colours, which the decoration's outline mixes (kde.md B16).
+    let wm = scheme_file("[WM]\nactiveBackground=1,2,3\nframe=10,20,30\ninactiveFrame=40,50,60\n");
+    assert_eq!(wm.colors.kde_wm_frame, rgb(10, 20, 30));
+    assert_eq!(wm.colors.kde_wm_inactive_frame, rgb(40, 50, 60));
+    assert_eq!(
+        inactive(scheme_file(&format!(
+            "[General]\nTintFactor=0.4\n\n{groups}"
+        ))),
+        rgb(7, 8, 9)
+    );
+    Ok(())
 }

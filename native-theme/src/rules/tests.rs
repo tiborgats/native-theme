@@ -6,7 +6,7 @@ use crate::geometry::{StrokeAlign, StrokeSide};
 use crate::motion::Timing;
 use crate::paint::PaintLayer;
 use crate::query::{ButtonQuery, InputQuery, InputVariant, ListQuery};
-use crate::style::{DecorationKind, FocusKind, FontSize};
+use crate::style::{DecorationKind, FadeDrawn, FocusKind, FontSize};
 
 const RED: Color = Color::rgb(1.0, 0.0, 0.0);
 const GREEN: Color = Color::rgb(0.0, 1.0, 0.0);
@@ -387,6 +387,7 @@ fn stated_bits_follow_the_applied_properties() {
         PartProp::Focus(Some(focus)),
         PartProp::Ripple(None),
         PartProp::Transition(None),
+        PartProp::Fades(None),
         PartProp::Cursor(Cursor::Pointer),
     ];
     let all: RuleSet<PartStyle, PartProp> = RuleSet::new(
@@ -464,7 +465,10 @@ fn stated_bits_follow_the_applied_properties() {
         )],
     );
     let i = icon.eval(&StyleQuery::<()>::default());
-    assert_eq!(i.stated, IconStated::ALL.difference(IconStated::BLEND_MODE));
+    assert_eq!(
+        i.stated,
+        IconStated::ALL.difference(IconStated::BLEND_MODE.union(IconStated::FADES))
+    );
     assert_eq!(i.size, 16.0);
     assert_eq!(i.stroke_width, Some(1.5));
 }
@@ -977,11 +981,18 @@ fn each_icon_prop_alone_states_exactly_its_property() {
                 ..d()
             },
         ),
+        (
+            IconProp::Fades(None),
+            IconStyle {
+                stated: IconStated::FADES,
+                ..d()
+            },
+        ),
     ];
-    // Seven variants, each once.
+    // Eight variants, each once.
     let variants: HashSet<_> = cases.iter().map(|(p, _)| discriminant(p)).collect();
-    assert_eq!(variants.len(), 7);
-    assert_eq!(cases.len(), 7);
+    assert_eq!(variants.len(), 8);
+    assert_eq!(cases.len(), 8);
     for (prop, expected) in cases {
         assert_eq!(applied(d(), prop.clone()), expected, "{prop:?}");
     }
@@ -1284,6 +1295,159 @@ fn dead_rules_lists_the_rules_that_cannot_match() {
         )
         .build();
     assert_eq!(rules.dead_rules(), vec![1, 3, 4]);
+}
+
+/// Fades are read at the part's base: a rule that requires a state and states them is dead; one
+/// that requires none applies them (spec §2.5, C7).
+#[test]
+fn a_state_rule_stating_fades_is_dead() {
+    let fade = |ms: u32| {
+        FlagFade::new(
+            WidgetState::HOVER,
+            WidgetState::NONE,
+            PartStated::STROKE,
+            FadeDrawn::Both,
+            Transition {
+                duration_ms: ms,
+                delay_ms: 0,
+                timing: Timing::Linear,
+            },
+        )
+    };
+    let (at_base, stateless) = (fade(100), fade(200));
+    let fades = |fade: FlagFade| PartProp::Fades(Some(Arc::from([fade])));
+    let rules: RuleSet<PartStyle, PartProp> = RuleBuilder::new(base())
+        .base([fades(at_base)])
+        .rule(
+            RuleSelector::on(WidgetState::HOVER),
+            [fill(RED), fades(fade(300))],
+        )
+        .rule(RuleSelector::on(WidgetState::HOVER), [fill(RED)])
+        .rule(
+            RuleSelector::default().except(WidgetState::DISABLED),
+            [fades(stateless)],
+        )
+        .build();
+    assert_eq!(rules.dead_rules(), vec![0]);
+    assert_eq!(rules.base.fades.as_deref(), Some(&[at_base][..]));
+    let rest = rules.eval(&StyleQuery::<()>::default());
+    assert!(rest.stated.contains(PartStated::FADES));
+    assert_eq!(rest.fades.as_deref(), Some(&[stateless][..]));
+    let disabled = rules.eval(&StyleQuery::<()>::new(WidgetState::DISABLED));
+    assert_eq!(disabled.fades.as_deref(), Some(&[at_base][..]));
+}
+
+/// `retain` takes the refused properties out of each rule and keeps every later rule's own
+/// properties, a range shared by two selectors included; where it refuses none, the rule set
+/// keeps its storage.
+#[test]
+fn retain_keeps_each_rule_s_own_properties() {
+    let opacity = |value: f32| PartProp::Opacity(value);
+    let mut rules: RuleSet<PartStyle, PartProp> = RuleBuilder::new(base())
+        .rule(
+            RuleSelector::on(WidgetState::HOVER),
+            [fill(RED), opacity(0.5)],
+        )
+        .rule(RuleSelector::on(WidgetState::PRESSED), [fill(GREEN)])
+        .rule(
+            RuleSelector::on(WidgetState::FOCUSED),
+            [opacity(0.3), opacity(0.4), fill(BLUE)],
+        )
+        .rules(
+            [
+                RuleSelector::on(WidgetState::SELECTED),
+                RuleSelector::on(WidgetState::CHECKED),
+            ],
+            [opacity(0.2), fill(RED)],
+        )
+        .rule(RuleSelector::on(WidgetState::OPEN), [fill(GREEN)])
+        .build();
+    let before = rules.clone();
+    // Eleven properties, the shared range once per rule: `keep` is asked once about each.
+    let mut asked = 0;
+    rules.retain(|_, _, _| {
+        asked += 1;
+        true
+    });
+    assert_eq!(asked, 11);
+    assert!(Arc::ptr_eq(&before.props, &rules.props));
+    assert!(Arc::ptr_eq(&before.rules, &rules.rules));
+    // The first refusal in the middle of a later rule: what comes before it is copied whole.
+    let mut late = before.clone();
+    asked = 0;
+    late.retain(|_, _, prop| {
+        asked += 1;
+        *prop != opacity(0.4)
+    });
+    assert_eq!(asked, 11);
+    assert_eq!(late.props.len(), 10);
+    for state in [
+        WidgetState::HOVER,
+        WidgetState::PRESSED,
+        WidgetState::SELECTED,
+        WidgetState::CHECKED,
+        WidgetState::OPEN,
+    ] {
+        let query = StyleQuery::<()>::new(state);
+        assert_eq!(late.eval(&query), before.eval(&query), "{state:?}");
+    }
+    let focused = late.eval(&StyleQuery::<()>::new(WidgetState::FOCUSED));
+    assert_eq!(focused.opacity, 0.3);
+    assert_eq!(focused.fill, Paint::Solid(BLUE));
+    asked = 0;
+    rules.retain(|_, _, prop| {
+        asked += 1;
+        !matches!(prop, PartProp::Opacity(_))
+    });
+    assert_eq!(asked, 11);
+    let at = |state: WidgetState| rules.eval(&StyleQuery::<()>::new(state));
+    for (state, color) in [
+        (WidgetState::HOVER, RED),
+        (WidgetState::PRESSED, GREEN),
+        (WidgetState::FOCUSED, BLUE),
+        (WidgetState::SELECTED, RED),
+        (WidgetState::CHECKED, RED),
+        (WidgetState::OPEN, GREEN),
+    ] {
+        let part = at(state);
+        assert_eq!(part.fill, Paint::Solid(color), "{state:?}");
+        assert!(!part.stated.contains(PartStated::OPACITY), "{state:?}");
+    }
+    assert_eq!(rules.props.len(), 6);
+}
+
+/// `TextProp::CentreBaseline` and `TextProp::LineGap` set the offset and the gap and no stated bit;
+/// a weight prop alone clears both, one after the weight restates each.
+#[test]
+fn a_centre_baseline_and_a_line_gap_prop_restate_what_a_weight_clears() {
+    let text = TextStyle {
+        centre_baseline: Some(5.0),
+        line_gap: Some(3.0),
+        ..TextStyle::default()
+    };
+    let rules: RuleSet<TextStyle, TextProp> = RuleBuilder::new(text)
+        .rule(
+            RuleSelector::on(WidgetState::HOVER),
+            [TextProp::Weight(700)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::SELECTED),
+            [
+                TextProp::Weight(700),
+                TextProp::CentreBaseline(4.5),
+                TextProp::LineGap(-1.0),
+            ],
+        )
+        .build();
+    let at = |state: WidgetState| rules.eval(&StyleQuery::<()>::new(state));
+    assert_eq!(at(WidgetState::NONE).centre_baseline, Some(5.0));
+    assert_eq!(at(WidgetState::HOVER).centre_baseline, None);
+    let selected = at(WidgetState::SELECTED);
+    assert_eq!(selected.centre_baseline, Some(4.5));
+    assert_eq!(at(WidgetState::NONE).line_gap, Some(3.0));
+    assert_eq!(at(WidgetState::HOVER).line_gap, None);
+    assert_eq!(selected.line_gap, Some(-1.0));
+    assert_eq!(selected.stated, at(WidgetState::HOVER).stated);
 }
 
 #[test]
@@ -2094,4 +2258,81 @@ fn dead_rules_cover_the_appended_rules() {
         ),
     ]);
     assert_eq!(rules.dead_rules(), vec![count + 1]);
+}
+
+/// Whether `field`'s placeholder states its offsets in its base only where no rule of its text
+/// states a part of the face: the base's offsets apply in every query, and the placeholder is
+/// drawn in its text's face.
+fn base_offsets_have_one_face(field: &crate::widgets::InputWidget) -> bool {
+    let base = &field.placeholder.base;
+    (base.centre_baseline.is_none() && base.line_gap.is_none())
+        || field.text.faces().rules.is_empty()
+}
+
+/// No preset states a placeholder's offsets in its base where its text's face changes by a rule,
+/// in any context of the axes the presets read but the text and display scales (each scheme,
+/// contrast, motion, direction and window activity): nothing else guards the base inside a
+/// preset, as a patch takes the offsets away only where it changes the face.
+#[test]
+fn a_preset_s_placeholder_base_offsets_have_one_text_face() {
+    use crate::preset::{Preset, Theme};
+    use crate::query::{Contrast, Direction, MotionPreference, Scheme, ThemeContext};
+
+    let mut contexts = Vec::new();
+    for scheme in [Scheme::Light, Scheme::Dark] {
+        for contrast in [Contrast::Normal, Contrast::Increased, Contrast::High] {
+            for motion in [
+                MotionPreference::Full,
+                MotionPreference::Reduced,
+                MotionPreference::None,
+            ] {
+                for direction in [Direction::Ltr, Direction::Rtl] {
+                    for active in [true, false] {
+                        contexts.push(
+                            ThemeContext::light()
+                                .with_scheme(scheme)
+                                .with_contrast(contrast)
+                                .with_motion(motion)
+                                .with_direction(direction)
+                                .with_window_active(active),
+                        );
+                    }
+                }
+            }
+        }
+    }
+    let mut stated = 0;
+    for preset in Preset::ALL {
+        for ctx in &contexts {
+            let theme = Theme::preset(*preset).resolve(ctx);
+            for (name, field) in [("input", &theme.input), ("text_area", &theme.text_area)] {
+                assert!(
+                    base_offsets_have_one_face(field),
+                    "{preset:?} {ctx:?} {name}"
+                );
+                stated += usize::from(field.placeholder.base.centre_baseline.is_some());
+            }
+        }
+    }
+    assert!(stated > 0);
+    let mut field = Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light())
+        .input;
+    field.text.append([(
+        RuleSelector::on(WidgetState::FOCUSED),
+        [TextProp::Weight(700)],
+    )]);
+    assert!(!base_offsets_have_one_face(&field));
+}
+
+/// `face_parts` gives one property of each part of a text's face that `FACE_PROPS` names and
+/// nothing else: `RuleSet::faces` and the patch layer's face read the face through it.
+#[test]
+fn face_parts_are_the_face_props() {
+    let mut style = TextStyle::default();
+    for prop in face_parts(&TextStyle::default()) {
+        assert_ne!(stated_by(&prop), TextStated::default(), "{prop:?}");
+        apply_text(&mut style, &prop, StateMark::Clear);
+    }
+    assert_eq!(style.stated, FACE_PROPS);
 }

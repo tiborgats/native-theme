@@ -306,6 +306,39 @@ impl Color {
         }
     }
 
+    /// The colours of `looks` summed, each by its weight, on premultiplied
+    /// values in gamma-encoded sRGB: [`mix_srgb`](Self::mix_srgb) over any
+    /// number of colours, `[(a, 1 − t), (b, t)]` giving `a.mix_srgb(b, t)`.
+    /// It draws a part's colour from the states and weights
+    /// [`fade_states`](crate::fade_states) gives (spec §2.5, R13), as
+    /// Breeze's `KColorUtils::mix` mixes its looks: neither linear light nor
+    /// another colour space. The weights sum to 1 there; each is clamped to
+    /// `0.0..=1.0` (one that is not finite counts 0.0) and the result's
+    /// alpha to at most 1.0. Of an empty list, or where every weighted alpha
+    /// is 0, the result is [`Color::TRANSPARENT`]. A colour of weight zero
+    /// contributes nothing, whatever its channels hold; a result channel
+    /// that is NaN gives 0.0.
+    #[must_use]
+    pub fn mix_weighted_srgb(looks: &[(Self, f32)]) -> Self {
+        let (mut r, mut g, mut b, mut a) = (0.0, 0.0, 0.0, 0.0);
+        for &(color, weight) in looks {
+            let w = color.a * clamp_unit(weight);
+            r += weighted(color.r, w);
+            g += weighted(color.g, w);
+            b += weighted(color.b, w);
+            a += weighted(1.0, w);
+        }
+        if a.is_nan() || a <= 0.0 {
+            return Self::TRANSPARENT;
+        }
+        Self {
+            r: nan_to_zero(r / a),
+            g: nan_to_zero(g / a),
+            b: nan_to_zero(b / a),
+            a: a.min(1.0),
+        }
+    }
+
     /// WCAG 2.1 relative luminance of the colour channels (alpha is not
     /// used), through the extended transfer function, clamped to at least
     /// 0.0 (a result that is not finite as an `f32` gives 0.0).

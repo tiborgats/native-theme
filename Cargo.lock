@@ -6075,7 +6075,9 @@ dependencies = [
  "serde",
  "serde_json",
  "toml 1.2.3+spec-1.1.0",
+ "ttf-parser",
  "unicase",
+ "unicode-general-category",
  "windows 0.62.2",
  "windows-version",
  "zbus 5.19.0",
@@ -6191,6 +6193,9 @@ dependencies = [
 [[package]]
 name = "native-theme-test-fixtures"
 version = "0.0.0"
+dependencies = [
+ "libm",
+]
 
 [[package]]
 name = "ndk"

@@ -137,11 +137,13 @@ fn checkbox_getters_evaluate_their_rule_sets() {
     let indicator = part_rules(RED, GREEN, BLUE, ());
     let checkmark = icon_rules(GREEN, BLUE);
     let label = text_rules(BLUE, RED);
+    let container = part_rules(BLUE, GREEN, RED, ());
     let checkbox = CheckboxWidget::new(
         WidgetOrigin::Synthesized,
         indicator.clone(),
         checkmark.clone(),
         label.clone(),
+        container.clone(),
         6.0,
         None,
     );
@@ -153,12 +155,14 @@ fn checkbox_getters_evaluate_their_rule_sets() {
         assert_eq!(checkbox.indicator(state), indicator.eval(&query));
         assert_eq!(checkbox.checkmark(state), checkmark.eval(&query));
         assert_eq!(checkbox.label(state), label.eval(&query));
+        assert_eq!(checkbox.container(state), container.eval(&query));
         assert_eq!(
             checkbox.parts(state),
             CheckboxParts {
                 indicator: checkbox.indicator(state),
                 checkmark: checkbox.checkmark(state),
                 label: checkbox.label(state),
+                container: checkbox.container(state),
             }
         );
     }
@@ -170,11 +174,13 @@ fn radio_getters_evaluate_their_rule_sets() {
     let indicator = part_rules(RED, GREEN, BLUE, ());
     let dot = part_rules(GREEN, BLUE, RED, ());
     let label = text_rules(BLUE, GREEN);
+    let container = part_rules(BLUE, RED, GREEN, ());
     let radio = RadioWidget::new(
         WidgetOrigin::Native,
         indicator.clone(),
         dot.clone(),
         label.clone(),
+        container.clone(),
         4.0,
         Some(0.5),
     );
@@ -186,12 +192,14 @@ fn radio_getters_evaluate_their_rule_sets() {
         assert_eq!(radio.indicator(query), indicator.eval(&query));
         assert_eq!(radio.dot(query), dot.eval(&query));
         assert_eq!(radio.label(query), label.eval(&query));
+        assert_eq!(radio.container(query), container.eval(&query));
         assert_eq!(
             radio.parts(query),
             RadioParts {
                 indicator: radio.indicator(query),
                 dot: radio.dot(query),
                 label: radio.label(query),
+                container: radio.container(query),
             }
         );
     }
@@ -266,6 +274,10 @@ fn list_getters_evaluate_their_rule_sets() {
             assert_eq!(list.header(query), header.eval(&query));
             assert_eq!(list.header_label(query), header_label.eval(&query));
             assert_eq!(list.header_separator(query), header_separator.eval(&query));
+            assert_eq!(list.sort_arrow(query), IconStyle::default());
+            assert_eq!(list.item_icon(query), IconStyle::default());
+            assert_eq!(list.header_rest(query), PartStyle::default());
+            assert_eq!(list.item_focus(query), PartStyle::default());
             assert_eq!(
                 list.parts(query),
                 ListParts {
@@ -276,6 +288,10 @@ fn list_getters_evaluate_their_rule_sets() {
                     header: list.header(query),
                     header_label: list.header_label(query),
                     header_separator: list.header_separator(query),
+                    sort_arrow: list.sort_arrow(query),
+                    item_icon: list.item_icon(query),
+                    header_rest: list.header_rest(query),
+                    item_focus: list.item_focus(query),
                 }
             );
         }
@@ -376,6 +392,7 @@ fn input_getters_evaluate_their_rule_sets() {
             assert_eq!(input.text(query), text.eval(&query));
             assert_eq!(input.placeholder(query), placeholder.eval(&query));
             assert_eq!(input.helper_text(query), helper_text.eval(&query));
+            assert_eq!(input.step_arrow(query), IconStyle::default());
             assert_eq!(
                 input.parts(query),
                 InputParts {
@@ -383,6 +400,7 @@ fn input_getters_evaluate_their_rule_sets() {
                     text: input.text(query),
                     placeholder: input.placeholder(query),
                     helper_text: input.helper_text(query),
+                    step_arrow: input.step_arrow(query),
                 }
             );
         }
@@ -475,11 +493,13 @@ fn progress_bar_and_splitter_getters_evaluate_their_rule_sets() {
         let query = StyleQuery::new(state);
         assert_eq!(bar.track(query), track.eval(&query));
         assert_eq!(bar.fill(query), fill.eval(&query));
+        assert_eq!(bar.label(query), TextStyle::default());
         assert_eq!(
             bar.parts(query),
             ProgressBarParts {
                 track: bar.track(query),
                 fill: bar.fill(query),
+                label: bar.label(query),
             }
         );
         assert_eq!(splitter.handle(query), handle.eval(&query));

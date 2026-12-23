@@ -32,9 +32,11 @@ outside them (`mod name;`, a `use`, a field, a variant, a match arm), or the
 `}`, `)` or `]` that closes the list it sits in (a last field). A line is
 skipped when all of its code lies in such a span; a line that also holds
 other code is scanned, and an item the file never closes is scanned: where the
-scan cannot tell, it reports rather than skips. A file named `tests.rs`, and a
-file whose parent declares its module under `#[cfg(test)]`
-(`#[cfg(test)] mod name;`), is test code and skipped whole.
+scan cannot tell, it reports rather than skips. A file named `tests.rs`, a
+file whose parent declares its module in test code (`#[cfg(test)] mod name;`,
+or `mod name;` inside a `#[cfg(test)] mod tests { .. }`), and every file a
+test file declares, to any depth, is test code and skipped whole. A module
+declared with `#[path]` is not followed: the file it names is scanned.
 
 What is code
 ------------
@@ -53,8 +55,8 @@ import re
 import sys
 import tempfile
 
-CFG_TEST = re.compile(r"#\[cfg\((all\()?test[,\)]")
-TEST_MOD_DECL = re.compile(r"\s*(pub(\(crate\))?\s+)?mod\s+(\w+)\s*;")
+CFG_TEST = re.compile(r"#\[cfg\(\s*(all\(\s*)?test\s*[,\)]")
+MOD_DECL = re.compile(r"\bmod\s+(\w+)\s*([;{])")
 RAW_STRING = re.compile(r"(?:br|cr|r)(#*)\"")
 IDENT_CHAR = re.compile(r"[A-Za-z0-9_]")
 
@@ -239,21 +241,59 @@ def scan_file(path, code, source):
     return issues
 
 
+def module_files(path, code):
+    """The `mod name;` declarations of a file: (position, candidate files).
+
+    A declaration inside inline modules (`mod a { mod b; }`) is looked for
+    under their directories. A declaration with a `#[path]` attribute is left
+    out: the file it names is scanned.
+    """
+    base, name = os.path.split(path)
+    child_dir = base if name in ("lib.rs", "main.rs", "mod.rs") else os.path.join(base, name[:-3])
+    inline = []
+    decls = []
+    for m in MOD_DECL.finditer(code):
+        if m.group(2) == "{":
+            close = matching_brace(code, m.end() - 1)
+            if close is not None:
+                inline.append((m.end() - 1, close, m.group(1)))
+            continue
+        boundary = max(code.rfind(c, 0, m.start()) for c in ";{}") + 1
+        if "#[path" in code[boundary:m.start()]:
+            continue
+        nesting = [n for start, end, n in sorted(inline) if start < m.start() < end]
+        directory = os.path.join(child_dir, *nesting)
+        decls.append((m.start(), (os.path.join(directory, m.group(1) + ".rs"),
+                                  os.path.join(directory, m.group(1), "mod.rs"))))
+    return decls
+
+
 def test_only_files(code_by_file):
-    """Files their parent declares under `#[cfg(test)]` as `mod name;`."""
+    """Files declared as `mod name;` in test code, and every file they declare.
+
+    A declaration is in test code when it lies in a `#[cfg(test)]` item's
+    span (`#[cfg(test)] mod name;`, or `mod name;` inside a
+    `#[cfg(test)] mod tests { .. }`), or when its file is test code: a file
+    named `tests.rs`, or one declared so, to any depth.
+    """
     skip = set()
+    declared = {}
     for path, code in code_by_file.items():
-        lines = code.split("\n")
-        base, name = os.path.split(path)
-        child_dir = base if name in ("lib.rs", "main.rs", "mod.rs") else os.path.join(base, name[:-3])
-        for i, line in enumerate(lines):
-            if line.strip() != "#[cfg(test)]":
-                continue
-            following = next((x for x in lines[i + 1:] if x.strip()), "")
-            m = TEST_MOD_DECL.match(following)
-            if m:
-                skip.add(os.path.join(child_dir, m.group(3) + ".rs"))
-                skip.add(os.path.join(child_dir, m.group(3), "mod.rs"))
+        spans = test_item_spans(code)
+        declared[path] = []
+        for at, files in module_files(path, code):
+            declared[path].extend(files)
+            if any(start <= at <= end for start, end in spans):
+                skip.update(files)
+    pending = [p for p in code_by_file if p.endswith(os.sep + "tests.rs") or p in skip]
+    seen = set()
+    while pending:
+        path = pending.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        skip.update(declared.get(path, ()))
+        pending.extend(f for f in declared.get(path, ()) if f in code_by_file)
     return skip
 
 
@@ -444,6 +484,44 @@ SELF_TEST_FILES = {
         '// .expect("x") in a comment\n'
         'pub fn f() {}\n'
     ),
+    # The modules a `tests.rs` declares are test code, and theirs, to any depth;
+    # one it names by `#[path]` is scanned.
+    "a/src/widgets/tests.rs": (
+        'mod button;\n'
+        'pub(crate) mod menu;\n'
+        '#[path = "../shared.rs"]\n'
+        'mod shared;\n'
+    ),
+    "a/src/widgets/tests/button.rs": 'mod deep;\nfn t() { Some(1).unwrap(); }\n',
+    "a/src/widgets/tests/button/deep.rs": 'fn t() { Some(1).unwrap(); }\n',
+    "a/src/widgets/tests/menu/mod.rs": 'fn t() { Some(1).unwrap(); }\n',
+    "a/src/shared.rs": 'pub fn s() -> u8 { "1".parse().unwrap() }\n',
+    # A module declared inside a `#[cfg(test)]` inline module is test code; one
+    # declared inside an inline module that is not, is scanned.
+    "a/src/inline.rs": (
+        '#[cfg(test)]\n'
+        'mod tests {\n'
+        '    mod cases;\n'
+        '}\n'
+        'mod real {\n'
+        '    mod part;\n'
+        '}\n'
+    ),
+    "a/src/inline/tests/cases.rs": 'fn t() { Some(1).unwrap(); }\n',
+    "a/src/inline/real/part.rs": 'pub fn p() -> u8 { "1".parse().unwrap() }\n',
+    # rustfmt's form of a long `#[cfg(all(test, ..))]`, over several lines.
+    "a/src/wrapped_cfg.rs": (
+        '#[cfg(all(\n'
+        '    test,\n'
+        '    any(feature = "serde", all(target_os = "linux", feature = "kde"))\n'
+        '))]\n'
+        'mod tests {\n'
+        '    fn t() { Some(1).unwrap(); }\n'
+        '}\n'
+        'pub fn after() -> u8 {\n'
+        '    "1".parse().unwrap()\n'
+        '}\n'
+    ),
 }
 
 # (file, line, tag) the scan must report, and nothing else.
@@ -463,6 +541,9 @@ SELF_TEST_EXPECTED = {
     ("a/src/entries.rs", 22, ".unwrap()"),
     ("a/src/entries.rs", 28, ".unwrap()"),
     ("a/src/unbounded.rs", 3, ".unwrap()"),
+    ("a/src/shared.rs", 1, ".unwrap()"),
+    ("a/src/inline/real/part.rs", 1, ".unwrap()"),
+    ("a/src/wrapped_cfg.rs", 9, ".unwrap()"),
 }
 
 

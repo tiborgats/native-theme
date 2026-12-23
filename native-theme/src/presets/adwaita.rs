@@ -147,6 +147,7 @@ use crate::color::Color;
 use crate::geometry::{Corners, Edges, ShadowLayer, Stroke};
 use crate::icons::{IconSizes, IconThemeSpec};
 use crate::layout::{ArrowSide, DialogButtonOrder, LabelSide, LayoutMetrics, TabIndicatorSide};
+use crate::marks::Marks;
 use crate::motion::{CaretSpec, DialogEntranceStyle, MotionTokens, UiTimings};
 use crate::paint::Paint;
 use crate::palette::Palette;
@@ -160,6 +161,7 @@ use crate::query::{
     ButtonVariant, Contrast, Direction, Orientation, Scheme, ThemeContext, WidgetState,
 };
 use crate::reader::{OsFont, SystemOverrides};
+use crate::required::Unstated;
 use crate::roles::{
     AccentColors, ColorRoles, RoleOrigin, SelectionColors, StatusColors, SurfaceColors,
 };
@@ -172,6 +174,9 @@ use crate::style::{
     TextDecoration, TextStated, TextStyle,
 };
 use crate::typography::{TextRendering, Typography};
+use crate::widgets::{
+    BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, TagWidget,
+};
 use crate::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
     InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
@@ -387,7 +392,7 @@ const LIGHT: SchemeColors = SchemeColors {
     slider_thumb: srgb8(0xffff_ffff),
     // `slider.thumb_hover_color`, `slider.thumb(PRESSED).fill`: $slider_hover_color, white, under
     // `&:hover, &:active` (libadwaita 1.10.0 _scale.scss:62-76, _colors.scss:289), where 0.7.2
-    // adwaita.toml states #ebebeb (uncited)
+    // adwaita.toml states #ebebeb without a source
     slider_thumb_hover: srgb8(0xffff_ffff),
     // `splitter.handle` in every state: the separator's `box-shadow: inset 1px 0 $border_color`
     // with no :hover or :active rule (libadwaita 1.10.0 _paned.scss:1-36); $border_color is
@@ -543,7 +548,7 @@ const DARK: SchemeColors = SchemeColors {
     slider_thumb: srgb8(0xd2d2_d2ff),
     // `slider.thumb_hover_color`, `slider.thumb(PRESSED).fill`: $slider_hover_color, white, under
     // `&:hover, &:active` (libadwaita 1.10.0 _scale.scss:62-76, _colors.scss:289), where 0.7.2
-    // adwaita.toml states #3a3a3e (uncited)
+    // adwaita.toml states #3a3a3e without a source
     slider_thumb_hover: srgb8(0xffff_ffff),
     // `splitter.handle` in every state: the separator's $border_color line, as the light scheme's
     // (libadwaita 1.10.0 _paned.scss:1-36), currentColor #ffffff (_colors.scss:96) at 15 %
@@ -1579,6 +1584,9 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         border_width: BORDER_WIDTH,
         border_opacity: BORDER_OPACITY,
         shadow_enabled: SHADOW_ENABLED,
+        scroll_edge_fade: None,
+        scroll_chaining: None,
+        overscroll: None,
         cursor_size_px: None,
         cursor_theme: None,
     };
@@ -1603,13 +1611,19 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         timings: UiTimings {
             tooltip_show_ms: Some(TOOLTIP_SHOW_MS),
             tooltip_hide_ms: None,
+            tooltip_hide_per_char: None,
             tooltip_reshow_ms: None,
+            tooltip_reshow_delay_ms: None,
+            tooltip_linger_ms: None,
             double_click_ms: None,
             drag_threshold_px: None,
             scrollbar_auto_hide_ms: None,
             menu_hover_open_ms: None,
+            menu_hover_close_ms: None,
             key_repeat_delay_ms: None,
             key_repeat_interval_ms: None,
+            spin_repeat_delay_ms: None,
+            spin_repeat_interval_ms: None,
         },
         motion_tokens: motion_tokens(
             MotionTokens {
@@ -1645,6 +1659,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             shape: None,
         },
         elevations: Arc::from([]),
+        marks: Marks::default(),
+        unstated: Unstated::default(),
         button: button(c, &colors, &typography, &layout),
         checkbox: checkbox(c, &colors, &typography, &layout),
         radio: radio(c, &colors, &typography, &layout),
@@ -1709,6 +1725,13 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         segmented_control: segmented_control(c, &colors, &typography, &layout, ctx.direction),
         card: card(c, &colors),
         expander: expander(c, &colors, &typography, ctx.direction),
+        // KDE spec §2.7: not read for this platform yet (backlog 4148).
+        group_box: GroupBoxWidget::unstated(WidgetOrigin::Native),
+        message: MessageWidget::unstated(WidgetOrigin::Native),
+        tag: TagWidget::unstated(WidgetOrigin::Native),
+        badge: BadgeWidget::unstated(WidgetOrigin::Native),
+        breadcrumb: BreadcrumbWidget::unstated(WidgetOrigin::Native),
+        calendar: CalendarWidget::unstated(WidgetOrigin::Native),
         custom_colors: BTreeMap::new(),
         custom_metrics: BTreeMap::new(),
         colors,
@@ -1807,6 +1830,7 @@ fn roles(
         ),
         find_highlight: None,
         scrim: None,
+        spelling_error: None,
         accent: AccentColors {
             fill: c.accent,
             foreground: accent_slots.map_or(c.accent_foreground, |p| p.accent_fg),
@@ -1983,6 +2007,7 @@ fn typography(c: &SchemeColors, system: Option<&SystemOverrides>, text_scale: f3
         fallbacks: Arc::from([]),
         emoji_family: None,
         rendering: TextRendering::default(),
+        composition_underline: None,
         font_dpi: dpi,
         font_whole_pixels: None,
     }
@@ -2376,6 +2401,7 @@ fn checkbox(
         indicator,
         checkmark,
         check_label(roles, typography),
+        RuleBuilder::new(PartStyle::default()).build(),
         CHECKBOX_LABEL_GAP,
         // 0.7.2: `checkbox.disabled_opacity` is `defaults.disabled_opacity` where unstated.
         Some(roles.disabled_opacity),
@@ -2408,6 +2434,7 @@ fn radio(
         indicator(c, roles, layout).build(),
         dot,
         check_label(roles, typography),
+        RuleBuilder::new(PartStyle::default()).build(),
         CHECKBOX_LABEL_GAP,
         // 0.7.2: `checkbox.disabled_opacity` is `defaults.disabled_opacity` where unstated.
         Some(roles.disabled_opacity),

@@ -168,10 +168,12 @@ fn query_every_part(theme: &ResolvedTheme, state: WidgetState) {
     black_box(theme.checkbox.indicator(q));
     black_box(theme.checkbox.checkmark(q));
     black_box(theme.checkbox.label(q));
+    black_box(theme.checkbox.container(q));
     black_box(theme.checkbox.parts(q));
     black_box(theme.radio.indicator(q));
     black_box(theme.radio.dot(q));
     black_box(theme.radio.label(q));
+    black_box(theme.radio.container(q));
     black_box(theme.radio.parts(q));
     black_box(theme.scrollbar.track(q));
     black_box(theme.scrollbar.thumb(q));
@@ -353,8 +355,12 @@ fn queries_and_clones_allocate_nothing_and_the_theme_fits_its_budget() {
         let selected = theme.list.item_label(ListQuery::new(WidgetState::SELECTED));
         dhat::assert!(selected.stated.contains(TextStated::COLOR));
         dhat::assert_eq!(selected.color, theme.colors.selection.foreground);
+        // A held handle keeps `HOVER_WITHIN` (S §2.5, the states).
         dhat::assert!(
-            theme.scrollbar.thumb(WidgetState::PRESSED).fill
+            theme
+                .scrollbar
+                .thumb(WidgetState::PRESSED.union(WidgetState::HOVER_WITHIN))
+                .fill
                 != theme.scrollbar.thumb(WidgetState::NONE).fill
         );
         dhat::assert_eq!(

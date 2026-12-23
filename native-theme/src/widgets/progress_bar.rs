@@ -1,8 +1,43 @@
 //! The progress bar, `progress_bar` (spec §5).
 
-use super::{PartRules, WidgetOrigin, unstated_part};
+use super::{PartRules, TextRules, WidgetOrigin, unstated_part, unstated_text};
+use crate::color::Color;
 use crate::query::StyleQuery;
-use crate::style::PartStyle;
+use crate::style::{PartStyle, TextStyle};
+
+/// The stripes of an indeterminate progress bar's fill, drawn in the part
+/// [`ProgressBarWidget::fill`] gives for a query with
+/// [`WidgetState::INDETERMINATE`](crate::query::WidgetState::INDETERMINATE).
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
+pub struct ProgressStripes {
+    /// The width of one stripe, in logical pixels, above zero.
+    pub width: f32,
+    /// The colour of every second stripe; the others are the fill's.
+    pub color: Color,
+    /// The colour of every second stripe of a disabled bar; the others are
+    /// the disabled fill's. `None` where no source states it:
+    /// [`color`](Self::color).
+    pub disabled_color: Option<Color>,
+}
+
+impl ProgressStripes {
+    /// Stripes of this width and second colour, the first ones the fill's;
+    /// no colour of its own for a disabled bar.
+    #[must_use]
+    pub fn new(width: f32, color: Color) -> Self {
+        Self {
+            width,
+            color,
+            disabled_color: None,
+        }
+    }
+}
 
 /// A progress bar. The track's height is exact: `track.min_size[1]` equals
 /// `max_size[1]` on a horizontal bar.
@@ -14,8 +49,23 @@ pub struct ProgressBarWidget {
     /// The period of the indeterminate animation, in milliseconds; `None`
     /// where no source states it.
     pub indeterminate_period_ms: Option<u32>,
+    /// The stripes of the indeterminate bar's fill, drawn in the part
+    /// [`fill`](Self::fill) gives for a query with
+    /// [`WidgetState::INDETERMINATE`](crate::query::WidgetState::INDETERMINATE),
+    /// whose colour is the first stripes'; `None` where no source states
+    /// them.
+    pub indeterminate_stripes: Option<ProgressStripes>,
+    /// Between the groove and the box of the value's text
+    /// ([`label`](Self::label)), in logical pixels; `None` where no source
+    /// states it. Read only where the application shows the text.
+    pub label_gap: Option<f32>,
+    /// Between the box of the value's text ([`label`](Self::label)) and the
+    /// bar's own edge at that end, in logical pixels; `None` where no source
+    /// states it. Read only where the application shows the text.
+    pub label_end_inset: Option<f32>,
     pub(crate) track: PartRules,
     pub(crate) fill: PartRules,
+    pub(crate) label: TextRules,
 }
 
 /// The parts of a progress bar for one query.
@@ -26,6 +76,8 @@ pub struct ProgressBarParts {
     pub track: PartStyle,
     /// The filled portion.
     pub fill: PartStyle,
+    /// The value's text beside the groove.
+    pub label: TextStyle,
 }
 
 impl ProgressBarWidget {
@@ -39,8 +91,12 @@ impl ProgressBarWidget {
         Self {
             origin,
             indeterminate_period_ms,
+            indeterminate_stripes: None,
+            label_gap: None,
+            label_end_inset: None,
             track,
             fill,
+            label: unstated_text(),
         }
     }
 
@@ -62,10 +118,28 @@ impl ProgressBarWidget {
         self.track.eval(&query.into())
     }
 
-    /// The filled portion's style for `query`.
+    /// The filled portion's style for `query`; the busy bar's, the whole
+    /// bar's indeterminate fill, is queried with
+    /// [`WidgetState::INDETERMINATE`](crate::query::WidgetState::INDETERMINATE).
     #[must_use]
     pub fn fill(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.fill.eval(&query.into())
+    }
+
+    /// The style for `query` of the text beside the groove that says the
+    /// value, "40%", where the application shows one.
+    ///
+    /// The text stands at a horizontal bar's trailing end, mirrored from
+    /// right to left, in a box as wide as the wider of itself and "100%",
+    /// centred in it across and centred in the bar's height. The bar stays
+    /// as large as without the text: the groove ends
+    /// [`label_gap`](Self::label_gap) before the box and the box
+    /// [`label_end_inset`](Self::label_end_inset) before the bar's edge. A
+    /// busy bar has neither the text nor room for it, and a vertical one has
+    /// none. Where no source states a font or a colour, the body text's.
+    #[must_use]
+    pub fn label(&self, query: impl Into<StyleQuery>) -> TextStyle {
+        self.label.eval(&query.into())
     }
 
     /// Every part's style for `query`.
@@ -75,6 +149,7 @@ impl ProgressBarWidget {
         ProgressBarParts {
             track: self.track.eval(&query),
             fill: self.fill.eval(&query),
+            label: self.label.eval(&query),
         }
     }
 }

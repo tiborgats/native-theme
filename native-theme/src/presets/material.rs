@@ -188,6 +188,7 @@ use crate::color::Color;
 use crate::geometry::{Corners, Edges, Stroke};
 use crate::icons::{IconSizes, IconThemeSpec};
 use crate::layout::{DialogButtonOrder, LabelSide, LayoutMetrics, TabIndicatorSide};
+use crate::marks::Marks;
 use crate::motion::{CaretSpec, DialogEntranceStyle, MotionTokens, UiTimings};
 use crate::paint::Paint;
 use crate::palette::Palette;
@@ -200,6 +201,7 @@ use crate::presets::helpers::{Motion, dialog_entrance, motion, motion_tokens, ph
 use crate::query::{
     ButtonVariant, Contrast, Direction, Orientation, Scheme, ThemeContext, WidgetState,
 };
+use crate::required::Unstated;
 use crate::roles::{
     AccentColors, ColorRoles, RoleOrigin, SelectionColors, StatusColors, SurfaceColors,
 };
@@ -212,6 +214,9 @@ use crate::style::{
     PartStyle, TextDecoration, TextStated, TextStyle,
 };
 use crate::typography::{TextRendering, Typography};
+use crate::widgets::{
+    BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, TagWidget,
+};
 use crate::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
     InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
@@ -1248,6 +1253,9 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         border_width: BORDER_WIDTH,
         border_opacity: BORDER_OPACITY,
         shadow_enabled: SHADOW_ENABLED,
+        scroll_edge_fade: None,
+        scroll_chaining: None,
+        overscroll: None,
         cursor_size_px: None,
         cursor_theme: None,
     };
@@ -1273,13 +1281,19 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         timings: UiTimings {
             tooltip_show_ms: Some(TOOLTIP_SHOW_MS),
             tooltip_hide_ms: None,
+            tooltip_hide_per_char: None,
             tooltip_reshow_ms: None,
+            tooltip_reshow_delay_ms: None,
+            tooltip_linger_ms: None,
             double_click_ms: None,
             drag_threshold_px: None,
             scrollbar_auto_hide_ms: None,
             menu_hover_open_ms: None,
+            menu_hover_close_ms: None,
             key_repeat_delay_ms: None,
             key_repeat_interval_ms: None,
+            spin_repeat_delay_ms: None,
+            spin_repeat_interval_ms: None,
         },
         motion_tokens: motion_tokens(
             MotionTokens {
@@ -1313,6 +1327,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             shape: None,
         },
         elevations: Arc::from([]),
+        marks: Marks::default(),
+        unstated: Unstated::default(),
         button: button(c, &colors, &typography),
         checkbox: checkbox(c, &colors, &typography),
         radio: radio(c, &colors, &typography),
@@ -1357,6 +1373,13 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         segmented_control: segmented_control(c, &colors, &typography, &layout),
         card: card(c, &colors),
         expander: expander(c, &colors, &typography, &layout),
+        // KDE spec §2.7: not read for this platform yet (backlog 4148).
+        group_box: GroupBoxWidget::unstated(WidgetOrigin::Native),
+        message: MessageWidget::unstated(WidgetOrigin::Native),
+        tag: TagWidget::unstated(WidgetOrigin::Native),
+        badge: BadgeWidget::unstated(WidgetOrigin::Native),
+        breadcrumb: BreadcrumbWidget::unstated(WidgetOrigin::Native),
+        calendar: CalendarWidget::unstated(WidgetOrigin::Native),
         custom_colors: BTreeMap::new(),
         custom_metrics: BTreeMap::new(),
         colors,
@@ -1453,6 +1476,7 @@ fn roles(c: &SchemeColors, palette: Option<&Palette>) -> ColorRoles {
         ),
         find_highlight: None,
         scrim: None,
+        spelling_error: None,
         accent: AccentColors {
             fill: c.primary,
             foreground: c.on_primary,
@@ -1707,6 +1731,7 @@ fn typography(c: &SchemeColors, text_scale: f32) -> Typography {
         fallbacks: Arc::from([]),
         emoji_family: None,
         rendering: TextRendering::default(),
+        composition_underline: None,
         font_dpi: FONT_DPI,
         font_whole_pixels: None,
     }
@@ -2074,6 +2099,7 @@ fn checkbox(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Ch
             .build(),
         checkmark,
         check_label(typography),
+        RuleBuilder::new(PartStyle::default()).build(),
         CHECKBOX_LABEL_GAP,
         // 0.7.2: `checkbox.disabled_opacity` is `defaults.disabled_opacity` where unstated.
         Some(roles.disabled_opacity),
@@ -2123,6 +2149,7 @@ fn radio(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Radio
         indicator,
         dot,
         check_label(typography),
+        RuleBuilder::new(PartStyle::default()).build(),
         CHECKBOX_LABEL_GAP,
         // 0.7.2: `checkbox.disabled_opacity` is `defaults.disabled_opacity` where unstated.
         Some(roles.disabled_opacity),

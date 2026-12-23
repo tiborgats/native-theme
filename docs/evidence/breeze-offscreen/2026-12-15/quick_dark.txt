@@ -1,0 +1,7 @@
+scheme dark
+platform offscreen | quick style org.kde.desktop | widget style breeze
+graphics api Software | scene graph backend software
+screen logicalDPI 96.0 dpr 1.0
+font Noto Sans 10.0 pt = 13 px
+window 1280 x 720 | colour at (1279, 719) #202326
+wrote quick_dark.png quick_dark.json 28 boxes

@@ -11,7 +11,10 @@
 //! evaluation order, each rule's selector keys spelled as in a
 //! `[[widgets.<widget>.rules]]` entry. The snapshot is write-only: nothing
 //! reads it back, and a rule that states only some sides of a padding or a
-//! margin, or a text's `defined_size`, is not an entry a patch reads.
+//! margin, or a text's `defined_size`, is not an entry a patch reads. A
+//! text's `centre_baseline` and `line_gap`, the base's or one a rule restates
+//! (`TextProp::CentreBaseline`, `TextProp::LineGap`), are written under the
+//! keys a text patch reads.
 
 use std::fmt;
 use std::marker::PhantomData;
@@ -37,6 +40,7 @@ use super::rules::{ButtonMatcher, ListMatcher, Patched, RuleSelector, RuleSet};
 use super::style::{
     FontWidth, IconStated, IconStyle, PartStated, PartStyle, TextStated, TextStyle,
 };
+use super::widgets::{BadgeWidget, BreadcrumbWidget, GroupBoxWidget, MessageWidget, TagWidget};
 use super::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, ExpanderWidget, InputWidget,
     LinkWidget, ListWidget, MenuBarWidget, MenuWidget, ProgressBarWidget, RadioWidget,
@@ -766,6 +770,99 @@ impl<'de> Deserialize<'de> for WidgetState {
     }
 }
 
+/// Each property bit of a part and its name, in bit order: a part patch's key
+/// (a side of a padding or a margin as `padding_top`, …).
+const PART_PROPERTY_NAMES: [(PartStated, &str); 21] = [
+    (PartStated::FILL, "fill"),
+    (PartStated::STROKE, "stroke"),
+    (PartStated::CORNERS, "corners"),
+    (PartStated::SHADOWS, "shadows"),
+    (PartStated::OPACITY, "opacity"),
+    (PartStated::TRANSFORM, "transform"),
+    (PartStated::PADDING_TOP, "padding_top"),
+    (PartStated::PADDING_RIGHT, "padding_right"),
+    (PartStated::PADDING_BOTTOM, "padding_bottom"),
+    (PartStated::PADDING_LEFT, "padding_left"),
+    (PartStated::MARGIN_TOP, "margin_top"),
+    (PartStated::MARGIN_RIGHT, "margin_right"),
+    (PartStated::MARGIN_BOTTOM, "margin_bottom"),
+    (PartStated::MARGIN_LEFT, "margin_left"),
+    (PartStated::FOCUS, "focus"),
+    (PartStated::RIPPLE, "ripple"),
+    (PartStated::TRANSITION, "transition"),
+    (PartStated::CURSOR, "cursor"),
+    (PartStated::MIN_SIZE, "min_size"),
+    (PartStated::MAX_SIZE, "max_size"),
+    (PartStated::FADES, "fades"),
+];
+
+/// The names of the properties set, in bit order (`["fill", "stroke"]`).
+impl Serialize for PartStated {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_seq(
+            PART_PROPERTY_NAMES
+                .iter()
+                .filter(|(bit, _)| self.contains(*bit))
+                .map(|(_, name)| *name),
+        )
+    }
+}
+
+impl<'de> Deserialize<'de> for PartStated {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let names = Vec::<String>::deserialize(d)?;
+        names
+            .iter()
+            .try_fold(PartStated::default(), |properties, name| {
+                PART_PROPERTY_NAMES
+                    .iter()
+                    .find(|(_, known)| known == name)
+                    .map(|(bit, _)| properties | *bit)
+                    .ok_or_else(|| de::Error::custom(format_args!("unknown property `{name}`")))
+            })
+    }
+}
+
+/// Each property bit of an icon and its name, in bit order: an icon patch's
+/// key.
+const ICON_PROPERTY_NAMES: [(IconStated, &str); 8] = [
+    (IconStated::SIZE, "size"),
+    (IconStated::COLOR, "color"),
+    (IconStated::OPACITY, "opacity"),
+    (IconStated::WEIGHT, "weight"),
+    (IconStated::RENDERING_MODE, "rendering_mode"),
+    (IconStated::STROKE_WIDTH, "stroke_width"),
+    (IconStated::BLEND_MODE, "blend_mode"),
+    (IconStated::FADES, "fades"),
+];
+
+/// The names of the properties set, in bit order (`["color"]`).
+impl Serialize for IconStated {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_seq(
+            ICON_PROPERTY_NAMES
+                .iter()
+                .filter(|(bit, _)| self.contains(*bit))
+                .map(|(_, name)| *name),
+        )
+    }
+}
+
+impl<'de> Deserialize<'de> for IconStated {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let names = Vec::<String>::deserialize(d)?;
+        names
+            .iter()
+            .try_fold(IconStated::default(), |properties, name| {
+                ICON_PROPERTY_NAMES
+                    .iter()
+                    .find(|(_, known)| known == name)
+                    .map(|(bit, _)| properties | *bit)
+                    .ok_or_else(|| de::Error::custom(format_args!("unknown property `{name}`")))
+            })
+    }
+}
+
 /// One flag of an exclusive state group: its name, or the list of names
 /// where it holds several flags.
 struct StateFlag(WidgetState);
@@ -1033,6 +1130,9 @@ impl Serialize for PartStyle {
         if has(PartStated::TRANSITION) {
             map.serialize_entry("transition", &NoneOr(&self.transition))?;
         }
+        if has(PartStated::FADES) {
+            map.serialize_entry("fades", &NoneOr(&self.fades))?;
+        }
         if has(PartStated::CURSOR) {
             map.serialize_entry("cursor", &self.cursor)?;
         }
@@ -1041,7 +1141,9 @@ impl Serialize for PartStyle {
 }
 
 /// The properties the style states, as a text patch spells them, then its
-/// source size (`defined_size`) where it has one.
+/// source size (`defined_size`), its baseline's offset from a box's centre
+/// (`centre_baseline`) and what is added between its lines (`line_gap`) where
+/// it has them.
 impl Serialize for TextStyle {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         let has = |bit: TextStated| self.stated.contains(bit);
@@ -1082,6 +1184,12 @@ impl Serialize for TextStyle {
         if let Some(size) = &self.defined_size {
             map.serialize_entry("defined_size", size)?;
         }
+        if let Some(offset) = &self.centre_baseline {
+            map.serialize_entry("centre_baseline", offset)?;
+        }
+        if let Some(gap) = &self.line_gap {
+            map.serialize_entry("line_gap", gap)?;
+        }
         map.end()
     }
 }
@@ -1111,6 +1219,9 @@ impl Serialize for IconStyle {
         }
         if has(IconStated::BLEND_MODE) {
             map.serialize_entry("blend_mode", &self.blend_mode)?;
+        }
+        if has(IconStated::FADES) {
+            map.serialize_entry("fades", &NoneOr(&self.fades))?;
         }
         map.end()
     }
@@ -1242,34 +1353,66 @@ macro_rules! ruled_widget {
 }
 
 ruled_widget! {
-    ButtonWidget { origin, icon_text_gap, disabled_opacity; body, label, icon }
-    InputWidget { origin, disabled_opacity; field, text, placeholder, helper_text }
-    CheckboxWidget { origin, label_gap, disabled_opacity; indicator, checkmark, label }
-    RadioWidget { origin, label_gap, disabled_opacity; indicator, dot, label }
+    ButtonWidget { origin, icon_text_gap, disabled_opacity, even_label_box; body, label, icon }
+    InputWidget {
+        origin, disabled_opacity, step_column, text_box_height, wheel_steps;
+        field, text, placeholder, helper_text, step_arrow
+    }
+    CheckboxWidget {
+        origin, label_gap, disabled_opacity, checked_fill_alpha, hover_line_over;
+        indicator, checkmark, label, container
+    }
+    RadioWidget {
+        origin, label_gap, disabled_opacity, checked_fill_alpha, hover_line_over;
+        indicator, dot, label, container
+    }
     SwitchWidget {
         origin, label_side, label_gap, label_gap_stretches, show_state_glyphs, disabled_opacity;
         track, thumb, label
     }
-    SliderWidget { origin, tick_length, disabled_opacity; track, active_track, thumb, tick }
-    ProgressBarWidget { origin, indeterminate_period_ms; track, fill }
-    ScrollbarWidget { origin, min_thumb_length, overlay_mode; track, thumb }
+    SliderWidget {
+        origin, tick_length, tick_length_above_only, disabled_opacity;
+        track, active_track, thumb, tick
+    }
+    ProgressBarWidget {
+        origin, indeterminate_period_ms, indeterminate_stripes, label_gap, label_end_inset;
+        track, fill, label
+    }
+    ScrollbarWidget { origin, min_thumb_length, overlay_mode, idle_line_weight; track, thumb }
     TabWidget {
         origin, item_gap, indicator_side, active_outward_corner_radius;
         bar, tab, label, indicator, close_button, close_icon
     }
     MenuWidget {
-        origin, icon_text_gap;
+        origin, icon_text_gap, check_style, check_column, submenu_offset, section_label, section,
+        arrow_column, label_inset, exit_transition;
         panel, item, item_label, shortcut, icon, submenu_arrow, separator
     }
     MenuBarWidget { origin, item_gap; bar, item, item_label }
     ListWidget {
-        origin, grid_color;
-        container, row, highlight, item_label, header, header_label, header_separator
+        origin, grid_color, grid_shown, alternate_rows, ascending_arrow_up, icon_inset,
+        icon_text_gap, icon_size, icon_room, sort_arrow_gap, header_align, grid_color_disabled,
+        grid_line_after_last_column, rows_end_at_last_column;
+        container, row, highlight, item_label, header, header_label, header_separator, sort_arrow,
+        item_icon, header_rest, item_focus
     }
-    SidebarWidget { origin, item_gap; container, item, item_label, item_icon, section_header }
-    ToolbarWidget { origin, item_gap; bar, button, button_label, button_icon, separator }
-    ComboBoxWidget { origin, arrow_area_width, disabled_opacity; field, label, chevron }
-    SegmentedControlWidget { origin, separator_width, disabled_opacity; track, segment, label, separator }
+    SidebarWidget {
+        origin, item_gap, width, icon_inset, icon_text_gap, icon_room;
+        container, item, item_label, item_icon, section_header, item_focus
+    }
+    ToolbarWidget {
+        origin, item_gap, button_takes_focus, button_label_spaces;
+        bar, button, button_label, button_icon, separator
+    }
+    ComboBoxWidget {
+        origin, arrow_area_width, text_end_room, edit_arrow_inset, edit_height, disabled_opacity,
+        row_padding, max_rows, swatch, list_exit_transition, list_enter_reaches_parent;
+        field, label, list, item, item_label, chevron, edit_chevron
+    }
+    SegmentedControlWidget {
+        origin, separator_width, disabled_opacity, segment_gap, segment_at_least_square;
+        track, segment, label, separator
+    }
     ExpanderWidget {
         origin, arrow_side, arrow_gap, content_indent, frame_enabled;
         container, header, header_label, arrow
@@ -1277,6 +1420,11 @@ ruled_widget! {
     CardWidget { origin; container }
     SplitterWidget { origin, divider_width; handle }
     LinkWidget { origin; container, label }
+    GroupBoxWidget { origin, title_align, title_padding; container, title }
+    MessageWidget { origin, icon_text_gap, fill_corners; container, label, icon }
+    TagWidget { origin; container, label }
+    BadgeWidget { origin; container, label }
+    BreadcrumbWidget { origin, arrow_room; container, item, item_label }
 }
 
 #[cfg(test)]

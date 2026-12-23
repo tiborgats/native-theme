@@ -103,6 +103,7 @@ fn resolved_theme_serializes() -> TestResult {
         "focus_ring",
         "caret",
         "elevations",
+        "marks",
         "window",
         "button",
         "input",
@@ -131,6 +132,12 @@ fn resolved_theme_serializes() -> TestResult {
         "splitter",
         "separator",
         "link",
+        "group_box",
+        "message",
+        "tag",
+        "badge",
+        "breadcrumb",
+        "calendar",
         "custom_colors",
         "custom_metrics",
     ];
@@ -301,5 +308,58 @@ fn styles_write_only_what_they_state() -> TestResult {
     assert_eq!(serde_json::to_value(&style)?, json!({ "opacity": 0.5 }));
     assert_eq!(serde_json::to_value(TextStyle::default())?, json!({}));
     assert_eq!(serde_json::to_value(IconStyle::default())?, json!({}));
+    Ok(())
+}
+
+/// Every property bit of a part has one name, in bit order, and the names are distinct, so a set
+/// of them writes and reads back whole.
+#[test]
+fn part_property_names_cover_every_bit() -> TestResult {
+    let bits = PART_PROPERTY_NAMES
+        .iter()
+        .fold(PartStated::default(), |all, (bit, _)| all | *bit);
+    assert_eq!(bits, PartStated::ALL);
+    for (index, (bit, name)) in PART_PROPERTY_NAMES.iter().enumerate() {
+        assert_eq!(bit.bits(), 1 << index, "{name}");
+        assert_eq!(
+            PART_PROPERTY_NAMES
+                .iter()
+                .filter(|(_, n)| n == name)
+                .count(),
+            1,
+            "{name}"
+        );
+    }
+    let value = serde_json::to_value(PartStated::ALL)?;
+    assert_eq!(
+        serde_json::from_value::<PartStated>(value)?,
+        PartStated::ALL
+    );
+    Ok(())
+}
+
+/// Every property bit of an icon has one name, in bit order, and the names are distinct.
+#[test]
+fn icon_property_names_cover_every_bit() -> TestResult {
+    let bits = ICON_PROPERTY_NAMES
+        .iter()
+        .fold(IconStated::default(), |all, (bit, _)| all | *bit);
+    assert_eq!(bits, IconStated::ALL);
+    for (index, (bit, name)) in ICON_PROPERTY_NAMES.iter().enumerate() {
+        assert_eq!(bit.bits(), 1 << index, "{name}");
+        assert_eq!(
+            ICON_PROPERTY_NAMES
+                .iter()
+                .filter(|(_, n)| n == name)
+                .count(),
+            1,
+            "{name}"
+        );
+    }
+    let value = serde_json::to_value(IconStated::ALL)?;
+    assert_eq!(
+        serde_json::from_value::<IconStated>(value)?,
+        IconStated::ALL
+    );
     Ok(())
 }

@@ -16,30 +16,42 @@ use std::sync::Arc;
 use super::color::Color;
 use super::error::Error;
 use super::geometry::{CornerRadius, Corners, Cursor, Edges, ShadowLayer, Stroke, Transform};
-use super::layout::{ArrowSide, DialogButtonOrder, LabelSide, TabIndicatorSide};
-use super::motion::{DialogEntranceStyle, Timing, Transition};
+use super::layout::LayoutMetrics;
+use super::layout::{
+    ArrowSide, DialogButtonOrder, DialogPlacement, LabelSide, MenuCheckStyle, TabIndicatorSide,
+    TitleAlign,
+};
+use super::marks::{MarkShape, Marks};
+use super::motion::{DialogEntranceStyle, Timing, TooltipCharTime, Transition, UiTimings};
 use super::paint::{BlendMode, GradientStop, Paint, PaintLayer};
 use super::query::{
     ButtonShape, ButtonVariant, ControlSize, GroupPosition, InputVariant, ListVariant, Orientation,
     Surface, TabVariant, WidgetState,
 };
+use super::required::RequiredValue;
 use super::roles::{
-    AccentColors, ColorRoles, RoleOrigin, SelectionColors, StatusColors, SurfaceColors,
+    AccentColors, ColorRoles, RoleOrigin, SelectionColors, StatusColors, StatusKind, SurfaceColors,
 };
 use super::rules::{
-    ButtonMatcher, IconProp, ListMatcher, PartProp, Patched, RuleSelector, RuleSet, TextProp,
+    BaseOnly, ButtonMatcher, IconProp, ListMatcher, PartProp, Patched, RuleSelector, RuleSet,
+    TextProp,
 };
 use super::style::{
-    FocusIndicator, FontStyle, FontWidth, IconRenderingMode, IconStyle, PartStyle, RippleSpec,
-    TextDecoration, TextStated, TextStyle,
+    FlagFade, FocusIndicator, FontStyle, FontWidth, IconRenderingMode, IconStated, IconStyle,
+    PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle,
 };
 use super::typography::Typography;
 use super::widgets::{
-    ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
-    InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
-    ProgressBarWidget, RadioWidget, ResolvedTheme, ScrollbarWidget, SegmentedControlWidget,
-    SeparatorWidget, SidebarWidget, SliderWidget, SpinnerWidget, SplitterWidget, StatusBarWidget,
-    SwitchWidget, TabWidget, ToolbarWidget, TooltipWidget,
+    BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget,
+    TagWidget,
+};
+use super::widgets::{
+    ButtonWidget, CardWidget, CheckboxWidget, ColorSwatch, ComboBoxWidget, DialogWidget,
+    ExpanderWidget, InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuSection, MenuWidget,
+    PopoverWidget, ProgressBarWidget, ProgressStripes, RadioWidget, ResolvedTheme, ScrollbarWidget,
+    SegmentedControlWidget, SeparatorWidget, SidebarWidget, SliderWidget, SpinnerKind,
+    SpinnerWidget, SplitterWidget, StatusBarWidget, SwitchWidget, TabWidget, ToolbarWidget,
+    TooltipWidget,
 };
 
 /// A struct of sparse fields, its `new()` (the patch that states nothing) and
@@ -201,11 +213,15 @@ macro_rules! sparse {
 /// direct metrics and the rules); for a static widget, its entry (the direct
 /// metrics and an unconditional patch per part). A metric of `set` is a plain
 /// field of the widget, one of `opt` an `Option`; each names the check
-/// [`validate`](ThemePatch::validate) runs on it.
+/// [`validate`](ThemePatch::validate) runs on it. A ruled part marked
+/// `as signed` may have a negative padding (KDE spec §2: it stands for a
+/// line's width), which is checked as finite only; a `fixed` part of a ruled
+/// widget is a style that holds in every state, patched unconditionally.
 macro_rules! widget_patch {
     (
         ruled $widget:ident : $Widget:ident, $Patch:ident, $Rule:ident<$M:ty> {
-            parts { $( $part:ident : $PartPatch:ident ),* $(,)? }
+            parts { $( $part:ident : $PartPatch:ident $(as $mode:ident)? ),* $(,)? }
+            $( fixed { $( $fixed:ident : $FixedPatch:ident ),* $(,)? } )?
             set { $( $set:ident : $set_ty:ty => $set_check:ident ),* $(,)? }
             opt { $( $opt:ident : $opt_ty:ty => $opt_check:ident ),* $(,)? }
         }
@@ -242,6 +258,10 @@ macro_rules! widget_patch {
                     #[doc = concat!("`", stringify!($opt), "`, where stated.")]
                     $opt: opt $opt_ty,
                 )*
+                $($(
+                    #[doc = concat!("The properties of `", stringify!($fixed), "`.")]
+                    $fixed: all $FixedPatch,
+                )*)?
                 /// The rules, appended in order.
                 rules: list $Rule,
             }
@@ -260,22 +280,56 @@ macro_rules! widget_patch {
                         check::$opt_check(&format!("{path}.{}", stringify!($opt)), value)?;
                     }
                 )*
+                $($( self.$fixed.check(&format!("{path}.{}", stringify!($fixed)))?; )*)?
                 for (index, rule) in self.rules.iter().enumerate() {
-                    $( rule.$part.check(&format!("{path}.rules[{index}].{}", stringify!($part)))?; )*
+                    $(
+                        PartCheck::check_part(
+                            &rule.$part,
+                            &format!("{path}.rules[{index}].{}", stringify!($part)),
+                            padding_check!($($mode)?),
+                        )?;
+                        if let Some(key) = PartCheck::base_only(&rule.$part)
+                            && !rule.selector.required_states.is_empty()
+                        {
+                            return Err(Error::InvalidTheme {
+                                path: format!("{path}.rules[{index}].{}.{key}", stringify!($part)),
+                                reason: "read at the part's base: a rule that requires a state \
+                                         may not state it"
+                                    .to_owned(),
+                            });
+                        }
+                    )*
                 }
                 Ok(())
             }
 
-            /// Sets the metrics this patch states and appends its rules to
-            /// each part, in order; a rule that states nothing of a part
-            /// appends nothing to it. A value that is not finite is left
-            /// out.
+            /// Sets the metrics this patch states, applies each fixed part's
+            /// properties onto the part and appends its rules to each ruled
+            /// part, in order; a rule that states nothing of a part appends
+            /// nothing to it. A value that is not finite is left out, and so
+            /// is a property read only at the part's base (`fades`) in a rule
+            /// that requires a state, as a theme file is refused for it.
             fn apply_to(&self, widget: &mut $Widget) {
                 $( if let Some(value) = self.$set.filter(Finite::all_finite) { widget.$set = value; } )*
-                $( if let Some(value) = self.$opt.filter(Finite::all_finite) { widget.$opt = Some(value); } )*
+                $(
+                    if let Some(value) = self.$opt.as_ref().filter(|value| value.all_finite()).cloned() {
+                        widget.$opt = Some(value);
+                    }
+                )*
+                $($(
+                    for prop in self.$fixed.to_props().filter(Finite::all_finite) {
+                        widget.$fixed.apply(&prop);
+                    }
+                )*)?
                 $(
                     widget.$part.append(self.rules.iter().filter_map(|rule| {
-                        let props: Vec<_> = rule.$part.to_props().filter(Finite::all_finite).collect();
+                        let at_base = rule.selector.required_states.is_empty();
+                        let props: Vec<_> = rule
+                            .$part
+                            .to_props()
+                            .filter(Finite::all_finite)
+                            .filter(|prop| at_base || !BaseOnly::base_only(prop))
+                            .collect();
                         (!props.is_empty()).then_some((rule.selector, props))
                     }));
                 )*
@@ -285,6 +339,7 @@ macro_rules! widget_patch {
         impl RescaledWidget for $Widget {
             fn rescale(&mut self, rescale: &Rescale) {
                 $( rescale.rules(&mut self.$part); )*
+                $($( rescale.style(&mut self.$fixed); )*)?
             }
         }
 
@@ -396,7 +451,11 @@ macro_rules! widget_patch {
             /// out.
             fn apply_to(&self, widget: &mut $Widget) {
                 $( if let Some(value) = self.$set.filter(Finite::all_finite) { widget.$set = value; } )*
-                $( if let Some(value) = self.$opt.filter(Finite::all_finite) { widget.$opt = Some(value); } )*
+                $(
+                    if let Some(value) = self.$opt.as_ref().filter(|value| value.all_finite()).cloned() {
+                        widget.$opt = Some(value);
+                    }
+                )*
                 $(
                     for prop in self.$part.to_props().filter(Finite::all_finite) {
                         widget.$part.apply(&prop);
@@ -455,6 +514,10 @@ sparse! {
         transition: opt Option<Transition>,
         /// `cursor`.
         cursor: opt Cursor,
+        /// `fades`, the part's fades that follow state flags, read at the
+        /// part's base: a rule that requires a state may not state them.
+        #[cfg_attr(feature = "serde", serde(with = "crate::serial::nullable"))]
+        fades: opt Option<Arc<[FlagFade]>>,
     }
 }
 
@@ -476,13 +539,42 @@ impl PartPatch {
             self.ripple.clone().map(PartProp::Ripple),
             self.transition.map(PartProp::Transition),
             self.cursor.map(PartProp::Cursor),
+            self.fades.clone().map(PartProp::Fades),
         ]
         .into_iter()
         .flatten()
     }
 
-    /// The first invalid value, its path under `path`.
+    /// The first invalid value, its path under `path`; its padding a size.
     fn check(&self, path: &str) -> Result<(), Error> {
+        self.check_part(path, check::size)
+    }
+}
+
+/// The checks of a part's patch, its padding's sides by `padding`: a size,
+/// or a finite number for a part whose padding may be negative.
+trait PartCheck {
+    fn check_part(&self, path: &str, padding: check::Side) -> Result<(), Error>;
+
+    /// The key of a property it states that is read only at the part's base,
+    /// which a rule that requires a state may not state.
+    fn base_only(&self) -> Option<&'static str> {
+        None
+    }
+}
+
+/// The check of a ruled part's padding: `signed` where it may be negative.
+macro_rules! padding_check {
+    () => {
+        check::size
+    };
+    (signed) => {
+        check::finite
+    };
+}
+
+impl PartCheck for PartPatch {
+    fn check_part(&self, path: &str, padding_side: check::Side) -> Result<(), Error> {
         let at = |field: &str| format!("{path}.{field}");
         if let Some(fill) = &self.fill {
             check::paint(&at("fill"), fill)?;
@@ -505,7 +597,7 @@ impl PartPatch {
             check::transform(&at("transform"), transform)?;
         }
         if let Some(padding) = &self.padding {
-            check::edges(&at("padding"), padding, check::size)?;
+            check::edges(&at("padding"), padding, padding_side)?;
         }
         if let Some(margin) = &self.margin {
             check::edges(&at("margin"), margin, check::finite)?;
@@ -525,7 +617,16 @@ impl PartPatch {
         if let Some(Some(transition)) = &self.transition {
             check::transition(&at("transition"), transition)?;
         }
+        if let Some(Some(fades)) = &self.fades {
+            for (index, fade) in fades.iter().enumerate() {
+                check::fade(&format!("{path}.fades[{index}]"), fade)?;
+            }
+        }
         Ok(())
+    }
+
+    fn base_only(&self) -> Option<&'static str> {
+        self.fades.is_some().then_some("fades")
     }
 }
 
@@ -556,6 +657,11 @@ sparse! {
         decoration: opt TextDecoration,
         /// `blend_mode`.
         blend_mode: opt BlendMode,
+        /// `centre_baseline`, applied after every other property, so after
+        /// those of the face and the size, which clear it.
+        centre_baseline: opt f32,
+        /// `line_gap`, applied as `centre_baseline` is.
+        line_gap: opt f32,
     }
 }
 
@@ -574,6 +680,8 @@ impl TextPatch {
             self.optical_size.map(TextProp::OpticalSize),
             self.decoration.map(TextProp::Decoration),
             self.blend_mode.map(TextProp::BlendMode),
+            self.centre_baseline.map(TextProp::CentreBaseline),
+            self.line_gap.map(TextProp::LineGap),
         ]
         .into_iter()
         .flatten()
@@ -598,12 +706,13 @@ impl TextPatch {
             check::size(&at("optical_size"), size)?;
         }
         if let Some(decoration) = &self.decoration {
-            if let Some(color) = &decoration.color {
-                check::color(&at("decoration.color"), color)?;
-            }
-            if let Some(thickness) = &decoration.thickness {
-                check::size(&at("decoration.thickness"), thickness)?;
-            }
+            check::decoration(&at("decoration"), decoration)?;
+        }
+        if let Some(offset) = &self.centre_baseline {
+            check::finite(&at("centre_baseline"), offset)?;
+        }
+        if let Some(gap) = &self.line_gap {
+            check::finite(&at("line_gap"), gap)?;
         }
         Ok(())
     }
@@ -628,6 +737,10 @@ sparse! {
         stroke_width: opt Option<f32>,
         /// `blend_mode`.
         blend_mode: opt BlendMode,
+        /// `fades`, the icon's fades that follow state flags, read at the
+        /// icon's base: a rule that requires a state may not state them.
+        #[cfg_attr(feature = "serde", serde(with = "crate::serial::nullable"))]
+        fades: opt Option<Arc<[FlagFade<IconStated>]>>,
     }
 }
 
@@ -642,6 +755,7 @@ impl IconPatch {
             self.rendering_mode.map(IconProp::RenderingMode),
             self.stroke_width.map(IconProp::StrokeWidth),
             self.blend_mode.map(IconProp::BlendMode),
+            self.fades.clone().map(IconProp::Fades),
         ]
         .into_iter()
         .flatten()
@@ -662,7 +776,28 @@ impl IconPatch {
         if let Some(Some(width)) = &self.stroke_width {
             check::size(&at("stroke_width"), width)?;
         }
+        if let Some(Some(fades)) = &self.fades {
+            for (index, fade) in fades.iter().enumerate() {
+                check::fade(&format!("{path}.fades[{index}]"), fade)?;
+            }
+        }
         Ok(())
+    }
+}
+
+impl PartCheck for TextPatch {
+    fn check_part(&self, path: &str, _padding: check::Side) -> Result<(), Error> {
+        self.check(path)
+    }
+}
+
+impl PartCheck for IconPatch {
+    fn check_part(&self, path: &str, _padding: check::Side) -> Result<(), Error> {
+        self.check(path)
+    }
+
+    fn base_only(&self) -> Option<&'static str> {
+        self.fades.is_some().then_some("fades")
     }
 }
 
@@ -757,6 +892,8 @@ sparse! {
         find_highlight: opt Color,
         /// `scrim`.
         scrim: opt Color,
+        /// `spelling_error`.
+        spelling_error: opt Color,
         /// `accent`.
         accent: all AccentPatch,
         /// `focus_ring`.
@@ -868,6 +1005,7 @@ impl ColorPatch {
             [
                 ("find_highlight", &self.find_highlight),
                 ("scrim", &self.scrim),
+                ("spelling_error", &self.spelling_error),
                 ("focus_ring", &self.focus_ring),
                 ("caret", &self.caret),
                 ("link", &self.link),
@@ -892,6 +1030,114 @@ impl ColorPatch {
 }
 
 // ---------------------------------------------------------------------------
+// The layout's, the timings' and the marks' patches
+// ---------------------------------------------------------------------------
+
+sparse! {
+    /// A sparse [`LayoutMetrics`]: the scrolling
+    /// behaviour it states.
+    pub struct LayoutPatch {
+        /// `scroll_edge_fade`.
+        scroll_edge_fade: opt bool,
+        /// `scroll_chaining`.
+        scroll_chaining: opt bool,
+        /// `overscroll`.
+        overscroll: opt bool,
+    }
+}
+
+impl LayoutPatch {
+    /// The flags it states written.
+    fn apply_to(&self, layout: &mut LayoutMetrics) {
+        set_some(&mut layout.scroll_edge_fade, self.scroll_edge_fade);
+        set_some(&mut layout.scroll_chaining, self.scroll_chaining);
+        set_some(&mut layout.overscroll, self.overscroll);
+    }
+}
+
+sparse! {
+    /// A sparse [`UiTimings`]: the timings it states of the tooltip, of a
+    /// submenu and of a number field's arrows.
+    pub struct TimingsPatch {
+        /// `tooltip_reshow_delay_ms`.
+        tooltip_reshow_delay_ms: opt u32,
+        /// `tooltip_linger_ms`.
+        tooltip_linger_ms: opt u32,
+        /// `tooltip_hide_per_char`.
+        tooltip_hide_per_char: opt TooltipCharTime,
+        /// `menu_hover_close_ms`.
+        menu_hover_close_ms: opt u32,
+        /// `spin_repeat_delay_ms`.
+        spin_repeat_delay_ms: opt u32,
+        /// `spin_repeat_interval_ms`.
+        spin_repeat_interval_ms: opt u32,
+    }
+}
+
+impl TimingsPatch {
+    /// The timings it states written.
+    fn apply_to(&self, timings: &mut UiTimings) {
+        set_some(
+            &mut timings.tooltip_reshow_delay_ms,
+            self.tooltip_reshow_delay_ms,
+        );
+        set_some(&mut timings.tooltip_linger_ms, self.tooltip_linger_ms);
+        set_some(
+            &mut timings.tooltip_hide_per_char,
+            self.tooltip_hide_per_char,
+        );
+        set_some(&mut timings.menu_hover_close_ms, self.menu_hover_close_ms);
+        set_some(&mut timings.spin_repeat_delay_ms, self.spin_repeat_delay_ms);
+        set_some(
+            &mut timings.spin_repeat_interval_ms,
+            self.spin_repeat_interval_ms,
+        );
+    }
+}
+
+sparse! {
+    /// A sparse [`Marks`]: each shape it states replaces the resolved one.
+    pub struct MarksPatch {
+        /// `check`.
+        check: opt MarkShape,
+        /// `mixed`.
+        mixed: opt MarkShape,
+        /// `arrow`.
+        arrow: opt MarkShape,
+    }
+}
+
+impl MarksPatch {
+    /// The first invalid value, its path under `path` (not `check`, which is
+    /// the setter of the check mark).
+    fn check_shapes(&self, path: &str) -> Result<(), Error> {
+        for (field, shape) in [
+            ("check", &self.check),
+            ("mixed", &self.mixed),
+            ("arrow", &self.arrow),
+        ] {
+            if let Some(shape) = shape {
+                check::mark(&format!("{path}.{field}"), shape)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The shapes it states written, where finite.
+    fn apply_to(&self, marks: &mut Marks) {
+        for (slot, shape) in [
+            (&mut marks.check, &self.check),
+            (&mut marks.mixed, &self.mixed),
+            (&mut marks.arrow, &self.arrow),
+        ] {
+            if let Some(shape) = shape.as_ref().filter(|shape| shape.all_finite()) {
+                *slot = Some(shape.clone());
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // The widgets' patches
 // ---------------------------------------------------------------------------
 
@@ -899,31 +1145,50 @@ widget_patch! {
     ruled button: ButtonWidget, ButtonPatch, ButtonRule<ButtonMatcher> {
         parts { body: PartPatch, label: TextPatch, icon: IconPatch }
         set { icon_text_gap: f32 => size }
-        opt { disabled_opacity: f32 => unit }
+        opt { disabled_opacity: f32 => unit, even_label_box: bool => none }
     }
 }
 
 widget_patch! {
     ruled input: InputWidget, InputPatch, InputRule<Option<InputVariant>> {
-        parts { field: PartPatch, text: TextPatch, placeholder: TextPatch, helper_text: TextPatch }
+        parts {
+            field: PartPatch,
+            text: TextPatch,
+            placeholder: TextPatch,
+            helper_text: TextPatch,
+            step_arrow: IconPatch,
+        }
         set {}
-        opt { disabled_opacity: f32 => unit }
+        opt {
+            disabled_opacity: f32 => unit,
+            step_column: [f32; 3] => sizes,
+            text_box_height: f32 => size,
+            wheel_steps: bool => none,
+        }
     }
 }
 
 widget_patch! {
     ruled checkbox: CheckboxWidget, CheckboxPatch, CheckboxRule<()> {
-        parts { indicator: PartPatch, checkmark: IconPatch, label: TextPatch }
+        parts { indicator: PartPatch, checkmark: IconPatch, label: TextPatch, container: PartPatch }
         set { label_gap: f32 => size }
-        opt { disabled_opacity: f32 => unit }
+        opt {
+            disabled_opacity: f32 => unit,
+            checked_fill_alpha: f32 => unit,
+            hover_line_over: bool => none,
+        }
     }
 }
 
 widget_patch! {
     ruled radio: RadioWidget, RadioPatch, RadioRule<()> {
-        parts { indicator: PartPatch, dot: PartPatch, label: TextPatch }
+        parts { indicator: PartPatch, dot: PartPatch, label: TextPatch, container: PartPatch }
         set { label_gap: f32 => size }
-        opt { disabled_opacity: f32 => unit }
+        opt {
+            disabled_opacity: f32 => unit,
+            checked_fill_alpha: f32 => unit,
+            hover_line_over: bool => none,
+        }
     }
 }
 
@@ -945,15 +1210,20 @@ widget_patch! {
     ruled slider: SliderWidget, SliderPatch, SliderRule<()> {
         parts { track: PartPatch, active_track: PartPatch, thumb: PartPatch, tick: PartPatch }
         set { tick_length: f32 => size }
-        opt { disabled_opacity: f32 => unit }
+        opt { disabled_opacity: f32 => unit, tick_length_above_only: f32 => size }
     }
 }
 
 widget_patch! {
     ruled progress_bar: ProgressBarWidget, ProgressBarPatch, ProgressBarRule<()> {
-        parts { track: PartPatch, fill: PartPatch }
+        parts { track: PartPatch, fill: PartPatch, label: TextPatch }
         set {}
-        opt { indeterminate_period_ms: u32 => none }
+        opt {
+            indeterminate_period_ms: u32 => none,
+            indeterminate_stripes: ProgressStripes => stripes,
+            label_gap: f32 => size,
+            label_end_inset: f32 => size,
+        }
     }
 }
 
@@ -961,7 +1231,7 @@ widget_patch! {
     ruled scrollbar: ScrollbarWidget, ScrollbarPatch, ScrollbarRule<()> {
         parts { track: PartPatch, thumb: PartPatch }
         set { min_thumb_length: f32 => size, overlay_mode: bool => none }
-        opt {}
+        opt { idle_line_weight: f32 => unit }
     }
 }
 
@@ -995,8 +1265,17 @@ widget_patch! {
             submenu_arrow: IconPatch,
             separator: PartPatch,
         }
+        fixed { section_label: TextPatch }
         set { icon_text_gap: f32 => size }
-        opt {}
+        opt {
+            check_style: MenuCheckStyle => none,
+            check_column: [f32; 2] => sizes,
+            submenu_offset: [f32; 2] => finites,
+            section: MenuSection => section,
+            arrow_column: [f32; 2] => sizes,
+            label_inset: f32 => size,
+            exit_transition: Transition => transition,
+        }
     }
 }
 
@@ -1018,9 +1297,26 @@ widget_patch! {
             header: PartPatch,
             header_label: TextPatch,
             header_separator: PartPatch,
+            sort_arrow: IconPatch,
+            item_icon: IconPatch,
+            header_rest: PartPatch,
+            item_focus: PartPatch,
         }
         set { grid_color: Color => color }
-        opt {}
+        opt {
+            grid_shown: bool => none,
+            alternate_rows: bool => none,
+            ascending_arrow_up: bool => none,
+            icon_inset: f32 => size,
+            icon_text_gap: f32 => size,
+            icon_size: f32 => size,
+            icon_room: f32 => size,
+            sort_arrow_gap: f32 => size,
+            header_align: TitleAlign => none,
+            grid_color_disabled: Color => color,
+            grid_line_after_last_column: bool => none,
+            rows_end_at_last_column: bool => none,
+        }
     }
 }
 
@@ -1032,9 +1328,16 @@ widget_patch! {
             item_label: TextPatch,
             item_icon: IconPatch,
             section_header: TextPatch,
+            item_focus: PartPatch,
         }
         set {}
-        opt { item_gap: f32 => size }
+        opt {
+            item_gap: f32 => size,
+            width: f32 => size,
+            icon_inset: f32 => size,
+            icon_text_gap: f32 => size,
+            icon_room: f32 => size,
+        }
     }
 }
 
@@ -1048,15 +1351,38 @@ widget_patch! {
             separator: PartPatch,
         }
         set {}
-        opt { item_gap: f32 => size }
+        opt {
+            item_gap: f32 => size,
+            button_takes_focus: bool => none,
+            button_label_spaces: f32 => size,
+        }
     }
 }
 
 widget_patch! {
     ruled combo_box: ComboBoxWidget, ComboBoxPatch, ComboBoxRule<()> {
-        parts { field: PartPatch, label: TextPatch, chevron: IconPatch }
+        parts {
+            field: PartPatch,
+            label: TextPatch,
+            list: PartPatch as signed,
+            item: PartPatch,
+            item_label: TextPatch,
+            chevron: IconPatch,
+            edit_chevron: IconPatch,
+        }
         set {}
-        opt { arrow_area_width: f32 => size, disabled_opacity: f32 => unit }
+        opt {
+            arrow_area_width: f32 => size,
+            text_end_room: f32 => size,
+            edit_arrow_inset: f32 => size,
+            edit_height: f32 => size,
+            disabled_opacity: f32 => unit,
+            row_padding: Edges => padding,
+            max_rows: u32 => positive,
+            swatch: ColorSwatch => swatch,
+            list_exit_transition: Transition => transition,
+            list_enter_reaches_parent: bool => none,
+        }
     }
 }
 
@@ -1064,7 +1390,11 @@ widget_patch! {
     ruled segmented_control: SegmentedControlWidget, SegmentedControlPatch, SegmentedControlRule<()> {
         parts { track: PartPatch, segment: PartPatch, label: TextPatch, separator: PartPatch }
         set { separator_width: f32 => size }
-        opt { disabled_opacity: f32 => unit }
+        opt {
+            disabled_opacity: f32 => unit,
+            segment_gap: f32 => finite,
+            segment_at_least_square: bool => none,
+        }
     }
 }
 
@@ -1106,6 +1436,63 @@ widget_patch! {
 }
 
 widget_patch! {
+    ruled group_box: GroupBoxWidget, GroupBoxPatch, GroupBoxRule<()> {
+        parts { container: PartPatch, title: TextPatch }
+        set {}
+        opt { title_align: TitleAlign => none, title_padding: Edges => padding }
+    }
+}
+
+widget_patch! {
+    ruled message: MessageWidget, MessagePatch, MessageRule<Option<StatusKind>> {
+        parts { container: PartPatch, label: TextPatch, icon: IconPatch }
+        set {}
+        opt { icon_text_gap: f32 => size, fill_corners: Corners => corners }
+    }
+}
+
+widget_patch! {
+    ruled tag: TagWidget, TagPatch, TagRule<()> {
+        parts { container: PartPatch, label: TextPatch }
+        set {}
+        opt {}
+    }
+}
+
+widget_patch! {
+    ruled badge: BadgeWidget, BadgePatch, BadgeRule<Option<StatusKind>> {
+        parts { container: PartPatch, label: TextPatch }
+        set {}
+        opt {}
+    }
+}
+
+widget_patch! {
+    ruled breadcrumb: BreadcrumbWidget, BreadcrumbPatch, BreadcrumbRule<()> {
+        parts { container: PartPatch, item: PartPatch, item_label: TextPatch }
+        set {}
+        opt { arrow_room: f32 => size }
+    }
+}
+
+widget_patch! {
+    static calendar: CalendarWidget, CalendarPatch {
+        parts { title: TextPatch, year_popup: PartPatch }
+        set {}
+        opt {
+            holiday: Color => color,
+            cell_min_height: f32 => size,
+            cell_extra_width: f32 => size,
+            highlight_margin: Edges => padding,
+            refused_day_fill: Color => color,
+            refused_day_hover_fill: Color => color,
+            year_bevel: BevelFrame => bevel,
+            year_field_chars: f32 => positive,
+        }
+    }
+}
+
+widget_patch! {
     static status_bar: StatusBarWidget, StatusBarPatch {
         parts { bar: PartPatch, label: TextPatch, separator: PartPatch }
         set {}
@@ -1117,7 +1504,7 @@ widget_patch! {
     static popover: PopoverWidget, PopoverPatch {
         parts { panel: PartPatch, arrow: PartPatch, text: TextPatch }
         set {}
-        opt {}
+        opt { exit_transition: Transition => transition }
     }
 }
 
@@ -1128,6 +1515,18 @@ widget_patch! {
         opt {
             button_order: DialogButtonOrder => none,
             entrance: DialogEntranceStyle => none,
+            entrance_distance: f32 => size,
+            entrance_transition: Transition => transition,
+            exit_transition: Transition => transition,
+            window_margin: f32 => size,
+            width_from_content: bool => none,
+            placement: DialogPlacement => none,
+            button_icons: bool => none,
+            header_padding: Edges => padding,
+            footer_padding: Edges => padding,
+            header_footer_from_outer_edge: bool => none,
+            area_line: Stroke => stroke,
+            close_button: bool => none,
         }
     }
 }
@@ -1136,7 +1535,7 @@ widget_patch! {
     static tooltip: TooltipWidget, TooltipPatch {
         parts { panel: PartPatch, text: TextPatch }
         set {}
-        opt {}
+        opt { glides: bool => none, exit_transition: Transition => transition }
     }
 }
 
@@ -1149,7 +1548,14 @@ widget_patch! {
             min_diameter: f32 => size,
             stroke_width: f32 => size,
         }
-        opt { period_ms: u32 => none }
+        opt {
+            period_ms: u32 => none,
+            kind: SpinnerKind => none,
+            room: f32 => size,
+            icon_sizes: Arc<[f32]> => ascending_sizes,
+            disabled_color: Color => color,
+            fade: Transition => transition,
+        }
     }
 }
 
@@ -1191,6 +1597,24 @@ impl TabRule {
     #[must_use]
     pub fn variant(mut self, variant: TabVariant) -> Self {
         self.selector.matcher = Some(variant);
+        self
+    }
+}
+
+impl MessageRule {
+    /// This rule, limited to the messages of `kind`.
+    #[must_use]
+    pub fn variant(mut self, kind: StatusKind) -> Self {
+        self.selector.matcher = Some(kind);
+        self
+    }
+}
+
+impl BadgeRule {
+    /// This rule, limited to the badges of `kind`.
+    #[must_use]
+    pub fn variant(mut self, kind: StatusKind) -> Self {
+        self.selector.matcher = Some(kind);
         self
     }
 }
@@ -1269,6 +1693,18 @@ sparse! {
         separator: all SeparatorPatch,
         /// `link`.
         link: all LinkPatch,
+        /// `group_box`.
+        group_box: all GroupBoxPatch,
+        /// `message`.
+        message: all MessagePatch,
+        /// `tag`.
+        tag: all TagPatch,
+        /// `badge`.
+        badge: all BadgePatch,
+        /// `breadcrumb`.
+        breadcrumb: all BreadcrumbPatch,
+        /// `calendar`.
+        calendar: all CalendarPatch,
     }
 }
 
@@ -1279,7 +1715,8 @@ macro_rules! for_each_widget {
         $callback!(
             button input text_area checkbox radio switch slider progress_bar scrollbar tab menu
             menu_bar list sidebar toolbar status_bar combo_box segmented_control expander card
-            popover dialog tooltip spinner splitter separator link
+            popover dialog tooltip spinner splitter separator link group_box message tag badge
+            breadcrumb calendar
         )
     };
 }
@@ -1334,12 +1771,68 @@ macro_rules! finite_without_numbers {
 finite_without_numbers!(
     bool,
     u32,
+    TooltipCharTime,
     TabIndicatorSide,
     ArrowSide,
     LabelSide,
     DialogButtonOrder,
     DialogEntranceStyle,
+    DialogPlacement,
+    MenuCheckStyle,
+    SpinnerKind,
+    TitleAlign,
 );
+
+impl Finite for ProgressStripes {
+    fn all_finite(&self) -> bool {
+        self.width.is_finite() && self.color.all_finite() && self.disabled_color.all_finite()
+    }
+}
+
+impl Finite for BevelFrame {
+    fn all_finite(&self) -> bool {
+        self.light.all_finite()
+            && self.mid.all_finite()
+            && self.dark.all_finite()
+            && self.line_width.is_finite()
+            && self.mid_width.is_finite()
+    }
+}
+
+impl Finite for MenuSection {
+    fn all_finite(&self) -> bool {
+        self.padding.all_finite() && self.min_height.is_finite() && self.gap.is_finite()
+    }
+}
+
+impl Finite for ColorSwatch {
+    fn all_finite(&self) -> bool {
+        self.field_inset.all_finite()
+            && self.row_inset.is_finite()
+            && self.radius.is_finite()
+            && self.highlight_margin.all_finite()
+            && self.text_inset.is_finite()
+            && self.dark_text_above.is_finite()
+    }
+}
+
+impl Finite for TextDecoration {
+    fn all_finite(&self) -> bool {
+        self.color.all_finite() && self.thickness.all_finite()
+    }
+}
+
+impl Finite for MarkShape {
+    fn all_finite(&self) -> bool {
+        match self {
+            Self::Lines { lines, .. } => lines.all_finite(),
+            Self::Boxes {
+                boxes,
+                corner_radius,
+            } => boxes.all_finite() && corner_radius.is_finite(),
+        }
+    }
+}
 
 impl Finite for f32 {
     fn all_finite(&self) -> bool {
@@ -1491,7 +1984,12 @@ impl Finite for Transition {
                 stiffness,
                 damping,
             } => [mass, stiffness, damping].all_finite(),
-            Timing::Linear | Timing::Steps(_) | Timing::SineInOut | Timing::ExpoOut => true,
+            Timing::Linear
+            | Timing::Steps(_)
+            | Timing::SineInOut
+            | Timing::ExpoOut
+            | Timing::QuadInOut
+            | Timing::QuartOut => true,
         }
     }
 }
@@ -1515,6 +2013,10 @@ impl Finite for PartProp {
                 .as_ref()
                 .is_none_or(|ripple| ripple.color.all_finite()),
             Self::Transition(transition) => transition.all_finite(),
+            Self::Fades(fades) => fades
+                .iter()
+                .flat_map(|fades| fades.iter())
+                .all(|fade| fade.transition.all_finite()),
             Self::Cursor(_) => true,
         }
     }
@@ -1524,9 +2026,11 @@ impl Finite for TextProp {
     fn all_finite(&self) -> bool {
         match self {
             Self::Color(color) => color.all_finite(),
-            Self::SizePx(value) | Self::LineHeight(value) | Self::LetterSpacing(value) => {
-                value.is_finite()
-            }
+            Self::SizePx(value)
+            | Self::LineHeight(value)
+            | Self::LetterSpacing(value)
+            | Self::CentreBaseline(value)
+            | Self::LineGap(value) => value.is_finite(),
             Self::OpticalSize(size) => size.all_finite(),
             Self::Decoration(decoration) => {
                 decoration.color.all_finite() && decoration.thickness.all_finite()
@@ -1546,6 +2050,10 @@ impl Finite for IconProp {
             Self::Size(value) | Self::Opacity(value) => value.is_finite(),
             Self::Color(color) => color.all_finite(),
             Self::StrokeWidth(width) => width.all_finite(),
+            Self::Fades(fades) => fades
+                .iter()
+                .flat_map(|fades| fades.iter())
+                .all(|fade| fade.transition.all_finite()),
             Self::Weight(_) | Self::RenderingMode(_) | Self::BlendMode(_) => true,
         }
     }
@@ -1626,6 +2134,7 @@ impl ColorPatch {
         self.text_selection.apply_to(&mut roles.text_selection);
         set_some(&mut roles.find_highlight, self.find_highlight);
         set_some(&mut roles.scrim, self.scrim);
+        set_some(&mut roles.spelling_error, self.spelling_error);
         self.accent.apply_to(&mut roles.accent);
         set(&mut roles.focus_ring, self.focus_ring);
         set(&mut roles.caret, self.caret);
@@ -1686,6 +2195,17 @@ impl Rescale {
             .map(|(_, new)| new)
     }
 
+    /// Whether the walk gives a text in `family` another family.
+    fn replaces(&self, family: &Arc<str>) -> bool {
+        self.family(family).is_some_and(|new| new != family)
+    }
+
+    /// Whether the walk gives a text that states no family, drawn in the
+    /// body's, another family.
+    fn replaces_unstated(&self) -> bool {
+        self.ui.as_ref().is_some_and(|(old, new)| old != new)
+    }
+
     fn corners(&self, corners: &mut Corners) {
         let Some(k) = self.corner else {
             return;
@@ -1711,16 +2231,25 @@ impl Rescale {
         };
     }
 
-    fn edges(&self, edges: &mut Edges) {
+    /// A padding or a margin: each side scaled but a negative one, which
+    /// stands for a line's width and lines are not scaled (KDE spec §2).
+    fn padding(&self, edges: &mut Edges) {
         let Some(k) = self.spacing else {
             return;
         };
+        let side = |value: f32| if value < 0.0 { value } else { scaled(value, k) };
         *edges = Edges::new(
-            scaled(edges.top, k),
-            scaled(edges.right, k),
-            scaled(edges.bottom, k),
-            scaled(edges.left, k),
+            side(edges.top),
+            side(edges.right),
+            side(edges.bottom),
+            side(edges.left),
         );
+    }
+
+    fn optional_padding(&self, edges: &mut Option<Edges>) {
+        if let Some(edges) = edges {
+            self.padding(edges);
+        }
     }
 
     fn gap(&self, gap: &mut f32) {
@@ -1736,9 +2265,12 @@ impl Rescale {
     }
 
     /// `rules` with its base and every property rescaled, where this walk
-    /// changes anything of its kind.
-    fn rules<T: Rescaled, M>(&self, rules: &mut RuleSet<T, T::Prop, M>) {
+    /// changes anything of its kind, after the properties that belong to a
+    /// face the walk replaces are taken out.
+    fn rules<T: Rescaled, M: Clone>(&self, rules: &mut RuleSet<T, T::Prop, M>) {
         if T::touched(self) {
+            let replaced = T::replaces_a_stated_family(self, rules.props());
+            rules.retain(|base, own, prop| T::kept(self, replaced, base, own, prop));
             rules.edit(
                 |base| base.rescale(self),
                 |prop| T::rescale_prop(prop, self),
@@ -1750,11 +2282,31 @@ impl Rescale {
         style.rescale(self);
     }
 
+    /// A framed view's container rescaled but its padding: the frame's blank
+    /// pixel inside its line, part of the frame's width, and lines are not
+    /// scaled (KDE spec §2).
+    fn frame<M>(&self, rules: &mut RuleSet<PartStyle, PartProp, M>) {
+        rules.edit(
+            |base| {
+                self.corners(&mut base.corners);
+                self.padding(&mut base.margin);
+            },
+            |prop| match prop {
+                PartProp::Padding(_) | PartProp::PaddingSides(..) => {}
+                prop => PartStyle::rescale_prop(prop, self),
+            },
+        );
+    }
+
     /// The walk over the whole theme: the typography slots (the body and the
     /// monospace slot take their own new family and never the other's, even
     /// where the UI and the monospace family are one), the layout's radii and
     /// gaps, the widgets' parts, `*_gap` metrics and the separator's margin,
-    /// and the window chrome.
+    /// and the window chrome. A text field's placeholder that states no
+    /// family is taken as drawn in the body's, as any other text; where it
+    /// is drawn in its text's other family, the step after the patch's rules
+    /// takes its offsets away as that family changes
+    /// ([`ResolvedTheme::apply_patch`], step 4).
     fn theme(&self, theme: &mut ResolvedTheme) {
         let typography = &mut theme.typography;
         for slot in [
@@ -1778,6 +2330,10 @@ impl Rescale {
             (&mut typography.monospace, &self.mono),
         ] {
             if let Some((_, new)) = family {
+                if *new != slot.family {
+                    slot.centre_baseline = None;
+                    slot.line_gap = None;
+                }
                 slot.family = new.clone();
                 slot.stated |= TextStated::FAMILY;
             }
@@ -1802,7 +2358,13 @@ impl Rescale {
                 $( theme.$widget.rescale(self); )*
             };
         }
+        let list_container = theme.list.container.clone();
+        // Its padding holds its frame's lines, and lines are not scaled (KDE spec §2).
+        let year_popup_padding = theme.calendar.year_popup.padding;
         for_each_widget!(rescale_each);
+        theme.list.container = list_container;
+        self.frame(&mut theme.list.container);
+        theme.calendar.year_popup.padding = year_popup_padding;
         self.gap(&mut theme.button.icon_text_gap);
         self.gap(&mut theme.checkbox.label_gap);
         self.gap(&mut theme.radio.label_gap);
@@ -1815,6 +2377,34 @@ impl Rescale {
         self.optional_gap(&mut theme.expander.arrow_gap);
         self.gap(&mut theme.dialog.button_gap);
         self.optional_gap(&mut theme.separator.margin);
+        self.optional_gap(&mut theme.message.icon_text_gap);
+        if let Some(corners) = &mut theme.message.fill_corners {
+            self.corners(corners);
+        }
+        self.optional_gap(&mut theme.list.icon_inset);
+        self.optional_gap(&mut theme.list.icon_text_gap);
+        self.optional_gap(&mut theme.list.icon_room);
+        self.optional_gap(&mut theme.list.sort_arrow_gap);
+        self.optional_gap(&mut theme.sidebar.icon_inset);
+        self.optional_gap(&mut theme.sidebar.icon_text_gap);
+        self.optional_gap(&mut theme.sidebar.icon_room);
+        self.optional_padding(&mut theme.dialog.header_padding);
+        self.optional_padding(&mut theme.dialog.footer_padding);
+        self.optional_padding(&mut theme.group_box.title_padding);
+        self.optional_padding(&mut theme.combo_box.row_padding);
+        self.optional_gap(&mut theme.dialog.window_margin);
+        self.optional_padding(&mut theme.calendar.highlight_margin);
+        if let Some(column) = &mut theme.menu.check_column {
+            column.iter_mut().for_each(|length| self.gap(length));
+        }
+        if let Some(column) = &mut theme.menu.arrow_column {
+            column.iter_mut().for_each(|length| self.gap(length));
+        }
+        self.optional_gap(&mut theme.menu.label_inset);
+        if let Some(section) = &mut theme.menu.section {
+            self.padding(&mut section.padding);
+            self.gap(&mut section.gap);
+        }
 
         let window = &mut theme.window;
         window.edit_parts(|part| self.style(part), |text| self.style(text));
@@ -1835,6 +2425,26 @@ trait Rescaled {
     fn rescale(&mut self, rescale: &Rescale);
 
     fn rescale_prop(prop: &mut Self::Prop, rescale: &Rescale);
+
+    /// Whether the walk replaces what one of `props`, the properties of a
+    /// rule set's rules, states.
+    fn replaces_a_stated_family(_rescale: &Rescale, _props: &[Self::Prop]) -> bool {
+        false
+    }
+
+    /// Whether `prop`, a property of a rule of the properties `own` over the
+    /// base `base`, stays after the walk; `replaced` is whether the walk
+    /// replaces what a rule of the set states
+    /// ([`replaces_a_stated_family`](Self::replaces_a_stated_family)).
+    fn kept(
+        _rescale: &Rescale,
+        _replaced: bool,
+        _base: &Self,
+        _own: &[Self::Prop],
+        _prop: &Self::Prop,
+    ) -> bool {
+        true
+    }
 }
 
 impl Rescaled for PartStyle {
@@ -1848,17 +2458,15 @@ impl Rescaled for PartStyle {
     /// size.
     fn rescale(&mut self, rescale: &Rescale) {
         rescale.corners(&mut self.corners);
-        rescale.edges(&mut self.padding);
-        rescale.edges(&mut self.margin);
+        rescale.padding(&mut self.padding);
+        rescale.padding(&mut self.margin);
     }
 
     fn rescale_prop(prop: &mut PartProp, rescale: &Rescale) {
         match prop {
             PartProp::Corners(corners) => rescale.corners(corners),
-            PartProp::Padding(edges)
-            | PartProp::PaddingSides(edges, _)
-            | PartProp::Margin(edges)
-            | PartProp::MarginSides(edges, _) => rescale.edges(edges),
+            PartProp::Padding(edges) | PartProp::PaddingSides(edges, _) => rescale.padding(edges),
+            PartProp::Margin(edges) | PartProp::MarginSides(edges, _) => rescale.padding(edges),
             _ => {}
         }
     }
@@ -1871,12 +2479,25 @@ impl Rescaled for TextStyle {
         rescale.ui.is_some() || rescale.mono.is_some()
     }
 
-    /// The family, where it is stated and one the walk replaces.
+    /// The family, where it is stated and one the walk replaces. A text that
+    /// states none is taken as drawn in the body's family, a text field's
+    /// placeholder too (it is drawn in its text's, and where that is another,
+    /// this clears more than it needs to): where the walk replaces that, the
+    /// baseline offset and the line gap, which belong to the old face, are
+    /// cleared.
     fn rescale(&mut self, rescale: &Rescale) {
         if !self.stated.contains(TextStated::FAMILY) {
+            if rescale.replaces_unstated() {
+                self.centre_baseline = None;
+                self.line_gap = None;
+            }
             return;
         }
         if let Some(new) = rescale.family(&self.family) {
+            if *new != self.family {
+                self.centre_baseline = None;
+                self.line_gap = None;
+            }
             self.family = new.clone();
         }
     }
@@ -1887,6 +2508,48 @@ impl Rescaled for TextStyle {
         {
             *family = new.clone();
         }
+    }
+
+    /// Whether the walk replaces a family a rule of the set states.
+    fn replaces_a_stated_family(rescale: &Rescale, props: &[TextProp]) -> bool {
+        props
+            .iter()
+            .any(|prop| matches!(prop, TextProp::Family(family) if rescale.replaces(family)))
+    }
+
+    /// A rule's baseline offset and line gap go where the walk replaces the
+    /// face they belong to: a rule that states its own family is drawn in it
+    /// wherever it applies, so its go where the walk replaces that family;
+    /// every other rule's where the walk replaces a family a rule of the set
+    /// states (`replaced`), as such a rule is drawn in that family where both
+    /// apply, else where it replaces the base's family, else the body's,
+    /// which a text that states no family is taken as drawn in.
+    fn kept(
+        rescale: &Rescale,
+        replaced: bool,
+        base: &Self,
+        own: &[TextProp],
+        prop: &TextProp,
+    ) -> bool {
+        if !matches!(prop, TextProp::CentreBaseline(_) | TextProp::LineGap(_)) {
+            return true;
+        }
+        let own_family = own.iter().rev().find_map(|prop| match prop {
+            TextProp::Family(family) => Some(family),
+            _ => None,
+        });
+        if let Some(family) = own_family {
+            return !rescale.replaces(family);
+        }
+        if replaced {
+            return false;
+        }
+        let replaced = if base.stated.contains(TextStated::FAMILY) {
+            rescale.replaces(&base.family)
+        } else {
+            rescale.replaces_unstated()
+        };
+        !replaced
     }
 }
 
@@ -1920,7 +2583,26 @@ impl ResolvedTheme {
     ///    `border_opacity`, and `min_size` are never rescaled)
     /// 3. `widget_rules` (appended after the preset's rules), static widget
     ///    part patches, and direct widget metrics
-    /// 4. `custom_colors` and `custom_metrics`
+    /// 4. the lengths the preset derived from a text's font, where the patch
+    ///    changed that text at rest: one derived from the text line (an
+    ///    editable combo box's height, a tab's padding above and below its
+    ///    label) derived again from the patched line (the tab's taken away
+    ///    where that line leaves no room above it), and one derived from
+    ///    the face's own metrics (that tab padding, which also takes the
+    ///    tab's height from the face, a text field's `text_box_height`, a
+    ///    calendar's `cell_min_height`) taken away, unstated, where the patch
+    ///    changes the face's family, size, weight, slant or width, as a
+    ///    text's `centre_baseline` is; a length the patch states itself stays
+    ///    as it states it. A text field's placeholder is drawn in the text's
+    ///    face but for the parts of it the placeholder states: where the
+    ///    patch changes what the field's text states of its face, at rest or
+    ///    in any rule, every `centre_baseline` and `line_gap` the placeholder
+    ///    had is taken away; those the patch's own rules state stay. Of the
+    ///    lengths an earlier patch stated, a later one that changes the face
+    ///    takes a text field's `text_box_height` away and keeps an editable
+    ///    combo box's height, a calendar's `cell_min_height` and a tab's
+    ///    padding
+    /// 5. `custom_colors` and `custom_metrics`
     ///
     /// Because scales run before widget rules, a patch's scales do not rescale
     /// the rules it appends.
@@ -1929,11 +2611,20 @@ impl ResolvedTheme {
     /// is the strict check): non-finite values are ignored, scales are clamped
     /// to their valid bounds, and scaled results stay finite.
     pub fn apply_patch(&mut self, patch: &ThemePatch) {
+        let sources = font_derived::FontSources::of(self);
         patch.color_overrides.apply_to(&mut self.colors);
         if let Some(rescale) = Rescale::new(patch, &self.typography) {
             rescale.theme(self);
         }
+        if let Some(decoration) = patch.composition_underline.filter(Finite::all_finite) {
+            self.typography.composition_underline = Some(decoration);
+        }
+        patch.layout.apply_to(&mut self.layout);
+        patch.timings.apply_to(&mut self.timings);
+        patch.marks.apply_to(&mut self.marks);
         patch.widget_rules.apply_to(self);
+        sources.follow(self, patch);
+        self.state_required(patch);
         self.custom_colors.extend(
             patch
                 .custom_colors
@@ -1948,6 +2639,46 @@ impl ResolvedTheme {
                 .filter(|(_, value)| value.is_finite())
                 .map(|(key, value)| (key.clone(), *value)),
         );
+    }
+}
+
+impl ResolvedTheme {
+    /// The [`RequiredValue`]s `patch` sets, finite, taken out of the
+    /// unstated set: set, they are stated, also at the default.
+    fn state_required(&mut self, patch: &ThemePatch) {
+        let spinner = &patch.widget_rules.spinner;
+        let colors = &patch.color_overrides;
+        let stated = [
+            (
+                RequiredValue::SpinnerStrokeWidth,
+                spinner.stroke_width.is_some_and(f32::is_finite),
+            ),
+            (
+                RequiredValue::SpinnerMinDiameter,
+                spinner.min_diameter.is_some_and(f32::is_finite),
+            ),
+            (
+                RequiredValue::StatusForeground(StatusKind::Error),
+                colors.error.foreground.is_some_and(|c| c.all_finite()),
+            ),
+            (
+                RequiredValue::StatusForeground(StatusKind::Warning),
+                colors.warning.foreground.is_some_and(|c| c.all_finite()),
+            ),
+            (
+                RequiredValue::StatusForeground(StatusKind::Success),
+                colors.success.foreground.is_some_and(|c| c.all_finite()),
+            ),
+            (
+                RequiredValue::StatusForeground(StatusKind::Information),
+                colors.info.foreground.is_some_and(|c| c.all_finite()),
+            ),
+        ];
+        for (value, set) in stated {
+            if set {
+                self.unstated.remove(value);
+            }
+        }
     }
 }
 
@@ -1993,15 +2724,26 @@ pub struct ThemePatch {
     /// The factor of every concrete corner radius.
     pub corner_scale: Option<f32>,
     /// The factor of the spacing: the global gaps, every part's padding and
-    /// margin, and the widgets' `*_gap` metrics.
+    /// margin, and the widgets' `*_gap` metrics; not a negative padding or
+    /// margin, nor a list container's padding, which stand for a line's
+    /// width.
     pub spacing_scale: Option<f32>,
     /// The UI font family, replacing the resolved one wherever it stands.
     pub font_family: Option<Arc<str>>,
     /// The monospace font family, replacing the resolved one wherever it
     /// stands.
     pub monospace_family: Option<Arc<str>>,
+    /// The underline of text being composed by an input method, replacing
+    /// the resolved one.
+    pub composition_underline: Option<TextDecoration>,
     /// The colour roles it replaces.
     pub color_overrides: ColorPatch,
+    /// The layout's scrolling behaviour it states.
+    pub layout: LayoutPatch,
+    /// The tooltip timings it states.
+    pub timings: TimingsPatch,
+    /// The mark shapes it replaces.
+    pub marks: MarksPatch,
     /// Per widget: the rules appended to a ruled widget's parts, the
     /// unconditional patches of a static widget's parts, and the direct
     /// metrics.
@@ -2014,8 +2756,9 @@ pub struct ThemePatch {
 }
 
 /// A theme patch as a TOML file lays it out (spec §7): `[metrics]`,
-/// `[typography]`, `[colors]`, `[widgets]`, `[custom_colors]` and
-/// `[custom_metrics]`, each may be left out.
+/// `[typography]`, `[colors]`, `[layout]`, `[timings]`, `[marks]`,
+/// `[widgets]`, `[custom_colors]` and `[custom_metrics]`, each may be left
+/// out.
 #[cfg(feature = "serde")]
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -2026,6 +2769,12 @@ pub(crate) struct PatchFile {
     pub(crate) typography: TypographySection,
     #[serde(skip_serializing_if = "crate::serial::is_default")]
     pub(crate) colors: ColorPatch,
+    #[serde(skip_serializing_if = "crate::serial::is_default")]
+    pub(crate) layout: LayoutPatch,
+    #[serde(skip_serializing_if = "crate::serial::is_default")]
+    pub(crate) timings: TimingsPatch,
+    #[serde(skip_serializing_if = "crate::serial::is_default")]
+    pub(crate) marks: MarksPatch,
     #[serde(skip_serializing_if = "crate::serial::is_default")]
     pub(crate) widgets: WidgetPatchMap,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -2054,6 +2803,8 @@ pub(crate) struct TypographySection {
     font_family: Option<Arc<str>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     monospace_family: Option<Arc<str>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    composition_underline: Option<TextDecoration>,
 }
 
 #[cfg(feature = "serde")]
@@ -2064,7 +2815,11 @@ impl From<PatchFile> for ThemePatch {
             spacing_scale: file.metrics.spacing_scale,
             font_family: file.typography.font_family,
             monospace_family: file.typography.monospace_family,
+            composition_underline: file.typography.composition_underline,
             color_overrides: file.colors,
+            layout: file.layout,
+            timings: file.timings,
+            marks: file.marks,
             widget_rules: file.widgets,
             custom_colors: file.custom_colors,
             custom_metrics: file.custom_metrics,
@@ -2083,8 +2838,12 @@ impl From<ThemePatch> for PatchFile {
             typography: TypographySection {
                 font_family: patch.font_family,
                 monospace_family: patch.monospace_family,
+                composition_underline: patch.composition_underline,
             },
             colors: patch.color_overrides,
+            layout: patch.layout,
+            timings: patch.timings,
+            marks: patch.marks,
             widgets: patch.widget_rules,
             custom_colors: patch.custom_colors,
             custom_metrics: patch.custom_metrics,
@@ -2148,6 +2907,11 @@ rule_shortcuts! {
     card: CardRule,
     splitter: SplitterRule,
     link: LinkRule,
+    group_box: GroupBoxRule,
+    message: MessageRule,
+    tag: TagRule,
+    badge: BadgeRule,
+    breadcrumb: BreadcrumbRule,
 }
 
 impl ThemePatch {
@@ -2187,10 +2951,38 @@ impl ThemePatch {
         self
     }
 
+    /// This patch with the underline of text being composed `decoration`.
+    #[must_use]
+    pub fn composition_underline(mut self, decoration: TextDecoration) -> Self {
+        self.composition_underline = Some(decoration);
+        self
+    }
+
     /// This patch with its colour overrides replaced.
     #[must_use]
     pub fn color_overrides(mut self, colors: ColorPatch) -> Self {
         self.color_overrides = colors;
+        self
+    }
+
+    /// This patch with its layout patch replaced.
+    #[must_use]
+    pub fn layout(mut self, layout: LayoutPatch) -> Self {
+        self.layout = layout;
+        self
+    }
+
+    /// This patch with its timings patch replaced.
+    #[must_use]
+    pub fn timings(mut self, timings: TimingsPatch) -> Self {
+        self.timings = timings;
+        self
+    }
+
+    /// This patch with its marks patch replaced.
+    #[must_use]
+    pub fn marks(mut self, marks: MarksPatch) -> Self {
+        self.marks = marks;
         self
     }
 
@@ -2236,7 +3028,11 @@ impl ThemePatch {
         if let Some(scale) = &self.spacing_scale {
             check::size("metrics.spacing_scale", scale)?;
         }
+        if let Some(decoration) = &self.composition_underline {
+            check::decoration("typography.composition_underline", decoration)?;
+        }
         self.color_overrides.check("colors")?;
+        self.marks.check_shapes("marks")?;
         self.widget_rules.check("widgets")?;
         for (key, color) in &self.custom_colors {
             check::color(&format!("custom_colors.{key}"), color)?;
@@ -2252,9 +3048,15 @@ impl ThemePatch {
 /// [`Error::InvalidTheme`] of the value at `path` where it fails.
 pub(crate) mod check {
     use super::{
-        Color, CornerRadius, Corners, Edges, Error, FocusIndicator, GradientStop, Paint,
-        PaintLayer, ShadowLayer, Stroke, Timing, Transform, Transition,
+        BevelFrame, Color, ColorSwatch, CornerRadius, Corners, Edges, Error, FlagFade,
+        FocusIndicator, GradientStop, MarkShape, MenuSection, Paint, PaintLayer, ProgressStripes,
+        ShadowLayer, Stroke, TextDecoration, Timing, Transform, Transition,
     };
+    use crate::style::{IconStated, PartStated};
+    use std::sync::Arc;
+
+    /// The check of one number, a side of [`edges`].
+    pub(super) type Side = fn(&str, &f32) -> Result<(), Error>;
 
     fn invalid(path: &str, reason: &str) -> Error {
         Error::InvalidTheme {
@@ -2284,6 +3086,19 @@ pub(crate) mod check {
             Ok(())
         } else {
             Err(invalid(path, "negative"))
+        }
+    }
+
+    /// A number above zero: a width or a count that 0 would leave nothing
+    /// of.
+    pub(super) fn positive<T: Copy + Into<f64>>(path: &str, value: &T) -> Result<(), Error> {
+        let value: f64 = (*value).into();
+        if !value.is_finite() {
+            Err(invalid(path, "not a finite number"))
+        } else if value > 0.0 {
+            Ok(())
+        } else {
+            Err(invalid(path, "not above zero"))
         }
     }
 
@@ -2444,15 +3259,130 @@ pub(crate) mod check {
     }
 
     /// The four sides of `edges`, each checked by `side`.
-    pub(super) fn edges(
-        path: &str,
-        edges: &Edges,
-        side: fn(&str, &f32) -> Result<(), Error>,
-    ) -> Result<(), Error> {
+    pub(super) fn edges(path: &str, edges: &Edges, side: Side) -> Result<(), Error> {
         side(&format!("{path}.top"), &edges.top)?;
         side(&format!("{path}.right"), &edges.right)?;
         side(&format!("{path}.bottom"), &edges.bottom)?;
         side(&format!("{path}.left"), &edges.left)
+    }
+
+    /// A padding: four sizes.
+    pub(super) fn padding(path: &str, value: &Edges) -> Result<(), Error> {
+        edges(path, value, size)
+    }
+
+    /// Each number of `value` checked by `check`, its path `path[index]`.
+    fn each(path: &str, value: &[f32], check: Side) -> Result<(), Error> {
+        value
+            .iter()
+            .enumerate()
+            .try_for_each(|(index, number)| check(&format!("{path}[{index}]"), number))
+    }
+
+    /// A fixed number of sizes.
+    pub(super) fn sizes<const N: usize>(path: &str, value: &[f32; N]) -> Result<(), Error> {
+        each(path, value, size)
+    }
+
+    /// A pair of finite numbers.
+    pub(super) fn finites(path: &str, value: &[f32; 2]) -> Result<(), Error> {
+        each(path, value, finite)
+    }
+
+    /// Sizes, each larger than the one before it.
+    pub(super) fn ascending_sizes(path: &str, value: &Arc<[f32]>) -> Result<(), Error> {
+        each(path, value, size)?;
+        match value
+            .iter()
+            .zip(value.iter().enumerate().skip(1))
+            .find(|(before, (_, size))| before >= size)
+        {
+            Some((_, (index, _))) => Err(invalid(
+                &format!("{path}[{index}]"),
+                "not larger than the size before it",
+            )),
+            None => Ok(()),
+        }
+    }
+
+    /// A progress bar's stripes: a width above zero, a colour, and the
+    /// disabled bar's where stated.
+    pub(super) fn stripes(path: &str, value: &ProgressStripes) -> Result<(), Error> {
+        positive(&format!("{path}.width"), &value.width)?;
+        self::color(&format!("{path}.color"), &value.color)?;
+        match &value.disabled_color {
+            Some(color) => self::color(&format!("{path}.disabled_color"), color),
+            None => Ok(()),
+        }
+    }
+
+    /// A raised frame: three colours, its lines' width above zero, its
+    /// middle's a size.
+    pub(super) fn bevel(path: &str, value: &BevelFrame) -> Result<(), Error> {
+        self::color(&format!("{path}.light"), &value.light)?;
+        self::color(&format!("{path}.mid"), &value.mid)?;
+        self::color(&format!("{path}.dark"), &value.dark)?;
+        positive(&format!("{path}.line_width"), &value.line_width)?;
+        size(&format!("{path}.mid_width"), &value.mid_width)
+    }
+
+    /// A menu's heading: its padding, least height and gap, each a size.
+    pub(super) fn section(path: &str, value: &MenuSection) -> Result<(), Error> {
+        padding(&format!("{path}.padding"), &value.padding)?;
+        size(&format!("{path}.min_height"), &value.min_height)?;
+        size(&format!("{path}.gap"), &value.gap)
+    }
+
+    /// A colour combo box's swatch: its field inset finite, which may be
+    /// negative, its row inset, radius, highlight margin and text inset
+    /// sizes, its text's threshold in `0.0..=1.0`, its row limit above zero.
+    pub(super) fn swatch(path: &str, value: &ColorSwatch) -> Result<(), Error> {
+        edges(&format!("{path}.field_inset"), &value.field_inset, finite)?;
+        size(&format!("{path}.row_inset"), &value.row_inset)?;
+        size(&format!("{path}.radius"), &value.radius)?;
+        padding(&format!("{path}.highlight_margin"), &value.highlight_margin)?;
+        size(&format!("{path}.text_inset"), &value.text_inset)?;
+        unit(&format!("{path}.dark_text_above"), &value.dark_text_above)?;
+        positive(&format!("{path}.max_rows"), &value.max_rows)
+    }
+
+    /// A text decoration: its colour and thickness, where stated.
+    pub(super) fn decoration(path: &str, value: &TextDecoration) -> Result<(), Error> {
+        if let Some(color) = &value.color {
+            self::color(&format!("{path}.color"), color)?;
+        }
+        if let Some(thickness) = &value.thickness {
+            size(&format!("{path}.thickness"), thickness)?;
+        }
+        Ok(())
+    }
+
+    /// A mark's shape: finite points, the boxes' sizes and their corner
+    /// radius sizes.
+    pub(super) fn mark(path: &str, value: &MarkShape) -> Result<(), Error> {
+        match value {
+            MarkShape::Lines { lines, .. } => {
+                for (index, line) in lines.iter().enumerate() {
+                    for (point_index, point) in line.iter().enumerate() {
+                        finites(&format!("{path}.lines[{index}][{point_index}]"), point)?;
+                    }
+                }
+                Ok(())
+            }
+            MarkShape::Boxes {
+                boxes,
+                corner_radius,
+            } => {
+                for (index, [left, top, width, height]) in boxes.iter().enumerate() {
+                    let at = |item: usize| format!("{path}.boxes[{index}][{item}]");
+                    finite(&at(0), left)?;
+                    finite(&at(1), top)?;
+                    size(&at(2), width)?;
+                    size(&at(3), height)?;
+                }
+                size(&format!("{path}.corner_radius"), corner_radius)
+            }
+        }
     }
 
     /// A `[width, height]` pair, each stated dimension a size.
@@ -2492,10 +3422,75 @@ pub(crate) mod check {
                 }
                 Ok(())
             }
+            Timing::Steps(0) => Err(invalid(&timing, "0 steps draw no curve")),
             _ => Ok(()),
         }
     }
+
+    /// The property bits of a fade: those no reader can mix between two
+    /// looks, which a fade may not name.
+    pub(super) trait FadeProperties: Copy {
+        /// The properties no reader can mix.
+        const UNMIXED: Self;
+        /// Their names, as the error says them.
+        const UNMIXED_NAMES: &'static str;
+        /// Whether no property is named.
+        fn none(self) -> bool;
+        /// Whether a property of `other` is named.
+        fn names_any(self, other: Self) -> bool;
+    }
+
+    impl FadeProperties for PartStated {
+        const UNMIXED: Self = PartStated::CURSOR
+            .union(PartStated::FADES)
+            .union(PartStated::TRANSITION)
+            .union(PartStated::RIPPLE)
+            .union(PartStated::MIN_SIZE)
+            .union(PartStated::MAX_SIZE);
+        const UNMIXED_NAMES: &'static str = "cursor, fades, transition, ripple, min_size and max_size are not mixed between two \
+             looks";
+        fn none(self) -> bool {
+            self.is_empty()
+        }
+        fn names_any(self, other: Self) -> bool {
+            self.intersects(other)
+        }
+    }
+
+    impl FadeProperties for IconStated {
+        const UNMIXED: Self = IconStated::RENDERING_MODE
+            .union(IconStated::BLEND_MODE)
+            .union(IconStated::WEIGHT)
+            .union(IconStated::FADES);
+        const UNMIXED_NAMES: &'static str =
+            "rendering_mode, blend_mode, weight and fades are not mixed between two looks";
+        fn none(self) -> bool {
+            self.is_empty()
+        }
+        fn names_any(self, other: Self) -> bool {
+            self.intersects(other)
+        }
+    }
+
+    /// A fade that can come on (a flag outside `unless`), draws a property,
+    /// names none that no reader can mix, and has a valid transition.
+    pub(super) fn fade<P: FadeProperties>(path: &str, fade: &FlagFade<P>) -> Result<(), Error> {
+        if fade.flags.difference(fade.unless).is_empty() {
+            return Err(invalid(
+                &format!("{path}.flags"),
+                "no flag outside `unless`: the fade is never on",
+            ));
+        }
+        if fade.properties.none() {
+            return Err(invalid(&format!("{path}.properties"), "no property"));
+        }
+        if fade.properties.names_any(P::UNMIXED) {
+            return Err(invalid(&format!("{path}.properties"), P::UNMIXED_NAMES));
+        }
+        transition(&format!("{path}.transition"), &fade.transition)
+    }
 }
 
+mod font_derived;
 #[cfg(test)]
 mod tests;

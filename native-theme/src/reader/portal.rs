@@ -164,6 +164,8 @@ fn font_of(desc: &PangoDescription) -> Option<OsFont> {
             _ => None,
         },
         width: None,
+        line_metrics: None,
+        bold_line_metrics: None,
     })
 }
 

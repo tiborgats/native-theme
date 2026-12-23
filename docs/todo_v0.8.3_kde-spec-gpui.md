@@ -148,9 +148,11 @@ front:
    (`paint_drop_shadows`), so the box is grown and rounded before the call and the spread given as 0; and it paints
    under the whole box. The box is cut out with `Window::with_content_mask`, four bands round it and, at a round
    corner, one mask per pixel row outside the arc. An opaque fill needs no cut at the corners, as it covers them.
-2. **The fill**, inside the line where the line is translucent and lies outside or across the edge (L26), as the
-   showcase's `faded_surface` does. So Windows' edge is right as well.
-3. **The lines**. One colour on all sides: gpui's border. Otherwise one thin quad per stated side, which is what L28
+2. **The fill**, on the box inset by 0, half or the whole line's width (`align` `Inside`, `Center`, `Outside`) with its
+   corners' radii less by the same, under an opaque line and a translucent one alike (L26; shared §2.5, design run 13).
+   So Windows' edge is right as well. Where a toolkit's own widget draws the part, the contract's border colour, and the
+   limit is recorded.
+3. **The lines**, over the fill and inside the box whatever the `align`. One colour on all sides: gpui's border. Otherwise one thin quad per stated side, which is what L28
    lacks; a round corner between two different sides is not drawn by any preset of 0.8.3, and stays `Unmapped`.
 4. **Inner shadows**, through `Window::paint_inset_shadows`, whose corners follow the spread already.
 
@@ -874,8 +876,9 @@ what is drawn today.
   stated container: no title margin, and `content` equals `content_untitled`. The content gets no surface. The
   showcase's card keeps `card.container`.
 - **Message** (4148; K117, K118): `widgets::Message::new(id, kind, text)`, with `title` and `on_close`:
-  `message.container` in a `PartFrame`, `message.label`, and `message.icon`, the status role's icon at its size
-  through `WidgetIcons::icon`, which keeps its own colours. component's `Alert` takes fill, line and text from its
+  `message.container` in a `PartFrame`, `message.label`, and `message.icon`, the icon of `IconRole::for_message(kind)` at its size
+  through `WidgetIcons::icon`, which keeps its own colours; G17 maps the four roles in gpui's `icon_name` to what `Alert` draws
+  today. component's `Alert` takes fill, line and text from its
   caller's style, but its icon is an `Icon`, drawn in one colour. It keeps `Alert`'s role; the close button is G3's
   flat one. In the showcase, the Feedback page's alert with `on_close` (GPUI Kit 1.0.0's U4) stays component's
   `Alert` wherever `Message` takes the other alerts' place: it is the sample of component's close button.

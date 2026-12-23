@@ -1,14 +1,24 @@
 use super::*;
 
+use crate::geometry::Edges;
 use crate::geometry::{
     ComplexStroke, CornerCurve, CornerRadius, Corners, ShadowLayer, Stroke, StrokeAlign,
     StrokeSide, Transform,
 };
-use crate::layout::LabelSide;
+use crate::layout::{DialogPlacement, LabelSide, MenuCheckStyle, TitleAlign};
+use crate::marks::MarkShape;
+use crate::motion::{Timing, TooltipCharTime, Transition};
 use crate::paint::{BlendMode, ComplexPaint, GradientStop, MaterialKind, Paint, PaintLayer};
 use crate::patch::{ButtonRule, IconPatch, PartPatch, SwitchPatch, TextPatch, WidgetPatchMap};
-use crate::query::{ButtonShape, ButtonVariant, Scheme, ThemeContext, WidgetState};
-use crate::style::{FocusIndicator, FocusKind, FontWidth};
+use crate::query::{
+    ButtonShape, ButtonVariant, Scheme, StatusQuery, StyleQuery, ThemeContext, WidgetState,
+};
+use crate::roles::StatusKind;
+use crate::style::{
+    DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FontWidth, IconRenderingMode,
+    IconStated, PartStated, TextDecoration,
+};
+use crate::widgets::{BevelFrame, ColorSwatch, MenuSection, ProgressStripes, SpinnerKind};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -400,6 +410,426 @@ fn none_spellings() -> TestResult {
     Ok(())
 }
 
+/// `fades = "none"` and `fades = []` read as stated with no fade, apply over kde-breeze, where the
+/// part is then drawn by its fades with nothing covered, and round-trip.
+#[test]
+fn stated_no_fades_read_apply_and_round_trip() -> TestResult {
+    let base = Theme::preset(Preset::KdeBreeze).resolve_current();
+    let rest = crate::query::ButtonQuery::new(WidgetState::NONE);
+    assert!(
+        base.button
+            .body(rest)
+            .stated_fades()
+            .is_some_and(|f| !f.is_empty())
+    );
+    for (value, read) in [("\"none\"", None), ("[]", Some(Arc::from([])))] {
+        let line = format!("body.fades = {value}");
+        assert_eq!(body(&line)?.fades, Some(read.clone()), "{value}");
+        let file =
+            format!("name = \"x\"\nbase = \"kde-breeze\"\n[[widgets.button.rules]]\n{line}\n");
+        let resolved = Theme::from_toml(&file)?.resolve_current();
+        let part = resolved.button.body(rest);
+        assert_eq!(part.fades, read, "{value}");
+        assert_eq!(part.stated_fades(), Some(&[][..]), "{value}");
+        let patch = ThemePatch::from_toml(&format!("[[widgets.button.rules]]\n{line}\n"))?;
+        let text = toml::to_string(&patch)?;
+        assert_eq!(ThemePatch::from_toml(&text)?, patch, "{text}");
+        let json = serde_json::to_string(&patch)?;
+        assert_eq!(serde_json::from_str::<ThemePatch>(&json)?, patch, "{json}");
+    }
+    Ok(())
+}
+
+/// A fade that names a property no reader can mix between two looks is refused at its
+/// `properties`; one of fill, stroke, corners, shadows, opacity, transform, padding and margin is
+/// read.
+#[test]
+fn a_fade_of_a_property_no_reader_mixes_is_refused() -> TestResult {
+    let fade = |property: &str| {
+        format!(
+            "[[widgets.checkbox.rules]]\nindicator.fades = [{{ flags = [\"hover\"], unless = [], \
+             properties = [\"{property}\"], drawn = \"both\", transition = {{ duration_ms = 100, \
+             delay_ms = 0, timing = \"linear\" }} }}]"
+        )
+    };
+    for property in [
+        "cursor",
+        "fades",
+        "transition",
+        "ripple",
+        "min_size",
+        "max_size",
+    ] {
+        assert_eq!(
+            invalid(ThemePatch::from_toml(&fade(property)))?,
+            "widgets.checkbox.rules[0].indicator.fades[0].properties",
+            "{property}"
+        );
+    }
+    for property in [
+        "fill",
+        "stroke",
+        "corners",
+        "shadows",
+        "opacity",
+        "transform",
+        "padding_top",
+        "margin_left",
+        "focus",
+    ] {
+        ThemePatch::from_toml(&fade(property))?;
+    }
+    Ok(())
+}
+
+/// `Timing::Steps(0)` draws no curve: a theme file is refused for it in a part's transition, a
+/// part's fade and an icon's fade, at the timing; one step is read.
+#[test]
+fn zero_steps_are_refused() -> TestResult {
+    let timing = |steps: u16| {
+        format!("{{ duration_ms = 100, delay_ms = 0, timing = {{ steps = {steps} }} }}")
+    };
+    let fade = |property: &str, steps| {
+        format!(
+            "[{{ flags = [\"hover\"], unless = [], properties = [\"{property}\"], drawn = \
+             \"both\", transition = {} }}]",
+            timing(steps)
+        )
+    };
+    let cases = |steps| {
+        [
+            (
+                format!("indicator.transition = {}", timing(steps)),
+                "widgets.checkbox.rules[0].indicator.transition.timing",
+            ),
+            (
+                format!("indicator.fades = {}", fade("fill", steps)),
+                "widgets.checkbox.rules[0].indicator.fades[0].transition.timing",
+            ),
+            (
+                format!("checkmark.fades = {}", fade("color", steps)),
+                "widgets.checkbox.rules[0].checkmark.fades[0].transition.timing",
+            ),
+        ]
+    };
+    for (lines, path) in cases(0) {
+        assert_eq!(
+            invalid(ThemePatch::from_toml(&format!(
+                "[[widgets.checkbox.rules]]\n{lines}\n"
+            )))?,
+            path
+        );
+    }
+    for (lines, _) in cases(1) {
+        ThemePatch::from_toml(&format!("[[widgets.checkbox.rules]]\n{lines}\n"))?;
+    }
+    Ok(())
+}
+
+/// Spec §2.5, C8: an icon's fade of a property no reader mixes is refused, its mixed properties
+/// are read; a rule that requires a state may not state an icon's fades.
+#[test]
+fn an_icon_fade_is_checked_as_a_part_s() -> TestResult {
+    let fade = |states: &str, property: &str| {
+        format!(
+            "[[widgets.checkbox.rules]]\nstates = [{states}]\ncheckmark.fades = [{{ flags = \
+             [\"hover\"], unless = [], properties = [\"{property}\"], drawn = \"both\", \
+             transition = {{ duration_ms = 100, delay_ms = 0, timing = \"linear\" }} }}]"
+        )
+    };
+    for property in ["rendering_mode", "blend_mode", "weight", "fades"] {
+        assert_eq!(
+            invalid(ThemePatch::from_toml(&fade("", property)))?,
+            "widgets.checkbox.rules[0].checkmark.fades[0].properties",
+            "{property}"
+        );
+    }
+    for property in ["size", "color", "opacity", "stroke_width"] {
+        ThemePatch::from_toml(&fade("", property))?;
+    }
+    assert_eq!(
+        invalid(ThemePatch::from_toml(&fade("\"hover\"", "color")))?,
+        "widgets.checkbox.rules[0].checkmark.fades"
+    );
+    Ok(())
+}
+
+/// Spec §2.5, C8: a fade's `layered` and `restarts` are optional, read where given and written
+/// only where true; an unknown key of a fade is still refused; an icon's fades round-trip.
+#[test]
+fn layered_and_restarts_are_read_and_written_only_where_true() -> TestResult {
+    let fades = |extra: &str| {
+        format!(
+            "[[widgets.checkbox.rules]]\nindicator.fades = [{{ flags = [\"hover\"], unless = [], \
+             properties = [\"fill\"], drawn = \"both\", transition = {{ duration_ms = 100, \
+             delay_ms = 0, timing = \"linear\" }}{extra} }}]\ncheckmark.fades = [{{ flags = \
+             [\"hover\"], unless = [\"disabled\"], properties = [\"color\"], drawn = \"both\", \
+             transition = {{ duration_ms = 100, delay_ms = 0, timing = {{ steps = 10 }} }} }}]"
+        )
+    };
+    let plain = ThemePatch::from_toml(&fades(""))?;
+    let both = ThemePatch::from_toml(&fades(", layered = true, restarts = true"))?;
+    let off = ThemePatch::from_toml(&fades(", layered = false, restarts = false"))?;
+    assert_eq!(off, plain);
+    assert_ne!(both, plain);
+    let resolved = |extra: &str| -> Result<_, Error> {
+        let theme = Theme::from_toml(&format!(
+            "name = \"x\"\nbase = \"kde-breeze\"\n{}",
+            fades(extra)
+        ))?
+        .resolve_current();
+        Ok((
+            theme.checkbox.indicator(WidgetState::NONE),
+            theme.checkbox.checkmark(WidgetState::NONE),
+        ))
+    };
+    let (indicator, checkmark) = resolved(", layered = true, restarts = true")?;
+    let fade = indicator
+        .stated_fades()
+        .and_then(<[_]>::first)
+        .ok_or("no fade")?;
+    assert!(fade.layered && fade.restarts);
+    let mark = checkmark
+        .stated_fades()
+        .and_then(<[_]>::first)
+        .ok_or("no icon fade")?;
+    assert_eq!(
+        (mark.properties, mark.unless, mark.transition.timing),
+        (IconStated::COLOR, WidgetState::DISABLED, Timing::Steps(10))
+    );
+    let (indicator, _) = resolved("")?;
+    let fade = indicator
+        .stated_fades()
+        .and_then(<[_]>::first)
+        .ok_or("no fade")?;
+    assert!(!fade.layered && !fade.restarts);
+    let written = toml::to_string(&plain)?;
+    assert!(
+        !written.contains("layered") && !written.contains("restarts"),
+        "{written}"
+    );
+    assert_eq!(ThemePatch::from_toml(&written)?, plain, "{written}");
+    let written = toml::to_string(&both)?;
+    assert!(
+        written.contains("layered = true") && written.contains("restarts = true"),
+        "{written}"
+    );
+    assert_eq!(ThemePatch::from_toml(&written)?, both, "{written}");
+    let json = serde_json::to_string(&both)?;
+    assert_eq!(serde_json::from_str::<ThemePatch>(&json)?, both, "{json}");
+    assert!(ThemePatch::from_toml(&fades(", stepped = true")).is_err());
+    Ok(())
+}
+
+/// Core C9.1 (spec §2.6): `checked_fill_alpha` is read and written on the check box and the radio
+/// button; a value outside 0 to 1 or not finite is refused, as an opacity is.
+#[test]
+fn a_checked_fill_alpha_is_read_written_and_checked() -> TestResult {
+    for widget in ["checkbox", "radio"] {
+        let file = format!("[widgets.{widget}]\nchecked_fill_alpha = 0.6\n");
+        let patch = ThemePatch::from_toml(&file)?;
+        let written = toml::to_string(&patch)?;
+        assert!(written.contains("checked_fill_alpha = 0.6"), "{written}");
+        assert_eq!(ThemePatch::from_toml(&written)?, patch, "{written}");
+        let theme = Theme::from_toml(&format!("name = \"x\"\nbase = \"material-3\"\n{file}"))?
+            .resolve(&ThemeContext::light());
+        let alpha = match widget {
+            "checkbox" => theme.checkbox.checked_fill_alpha,
+            _ => theme.radio.checked_fill_alpha,
+        };
+        assert_eq!(alpha, Some(0.6), "{widget}");
+        for value in ["1.5", "-0.1", "nan", "inf"] {
+            assert_eq!(
+                invalid(ThemePatch::from_toml(&format!(
+                    "[widgets.{widget}]\nchecked_fill_alpha = {value}\n"
+                )))?,
+                format!("widgets.{widget}.checked_fill_alpha"),
+                "{widget} {value}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Core C10.3 (spec §2.6): `hover_line_over` is read, written and laid over its base on the check
+/// box and the radio button; what is not a boolean is the reader's error.
+#[test]
+fn a_hover_line_over_is_read_written_and_checked() -> TestResult {
+    for widget in ["checkbox", "radio"] {
+        for stated in [true, false] {
+            let file = format!("[widgets.{widget}]\nhover_line_over = {stated}\n");
+            let patch = ThemePatch::from_toml(&file)?;
+            let written = toml::to_string(&patch)?;
+            assert!(
+                written.contains(&format!("hover_line_over = {stated}")),
+                "{written}"
+            );
+            assert_eq!(ThemePatch::from_toml(&written)?, patch, "{written}");
+            for base in ["material-3", "kde-breeze"] {
+                let theme = Theme::from_toml(&format!("name = \"x\"\nbase = \"{base}\"\n{file}"))?
+                    .resolve(&ThemeContext::light());
+                let over = match widget {
+                    "checkbox" => theme.checkbox.hover_line_over,
+                    _ => theme.radio.hover_line_over,
+                };
+                assert_eq!(over, Some(stated), "{widget} on {base}");
+            }
+        }
+        for value in ["1", "\"true\"", "{}"] {
+            let file = format!("[widgets.{widget}]\nhover_line_over = {value}\n");
+            assert!(ThemePatch::from_toml(&file).is_err(), "{widget} {value}");
+        }
+    }
+    Ok(())
+}
+
+/// Core C9.5 (spec §2.6): `idle_line_weight` is read and written on the scroll bar; a value outside
+/// 0 to 1 or not finite is refused, as an opacity is.
+#[test]
+fn an_idle_line_weight_is_read_written_and_checked() -> TestResult {
+    let file = "[widgets.scrollbar]\nidle_line_weight = 0.6\n";
+    let patch = ThemePatch::from_toml(file)?;
+    let written = toml::to_string(&patch)?;
+    assert!(written.contains("idle_line_weight = 0.6"), "{written}");
+    assert_eq!(ThemePatch::from_toml(&written)?, patch, "{written}");
+    let theme = Theme::from_toml(&format!("name = \"x\"\nbase = \"material-3\"\n{file}"))?
+        .resolve(&ThemeContext::light());
+    assert_eq!(theme.scrollbar.idle_line_weight, Some(0.6));
+    for value in ["1.5", "-0.1", "nan", "inf"] {
+        assert_eq!(
+            invalid(ThemePatch::from_toml(&format!(
+                "[widgets.scrollbar]\nidle_line_weight = {value}\n"
+            )))?,
+            "widgets.scrollbar.idle_line_weight",
+            "{value}"
+        );
+    }
+    Ok(())
+}
+
+/// Core C11 (spec §2.6): a colour combo box's swatch is read, written and laid over its base whole;
+/// each of its numbers is checked, only the field inset may be negative, and a table without one of
+/// the keys is refused, naming it.
+#[test]
+fn a_swatch_is_read_written_and_checked() -> TestResult {
+    const KEYS: [(&str, &str); 7] = [
+        (
+            "field_inset",
+            "{ top = 0.0, right = -1.0, bottom = 0.0, left = 0.0 }",
+        ),
+        ("row_inset", "3.0"),
+        ("radius", "2.0"),
+        (
+            "highlight_margin",
+            "{ top = 1.0, right = 2.0, bottom = 1.0, left = 2.0 }",
+        ),
+        ("text_inset", "1.0"),
+        ("dark_text_above", "0.5"),
+        ("max_rows", "13"),
+    ];
+    // the file with `key`'s value replaced, or without the key where there is none
+    let file = |key: &str, value: Option<&str>| {
+        let keys: Vec<String> = KEYS
+            .iter()
+            .filter_map(|&(name, usual)| {
+                let value = if name == key { value? } else { usual };
+                Some(format!("{name} = {value}"))
+            })
+            .collect();
+        format!("[widgets.combo_box]\nswatch = {{ {} }}\n", keys.join(", "))
+    };
+    let text = file("max_rows", Some("12"));
+    let patch = ThemePatch::from_toml(&text)?;
+    let written = toml::to_string(&patch)?;
+    assert_eq!(ThemePatch::from_toml(&written)?, patch, "{written}");
+    let swatch = ColorSwatch::new(
+        Edges::new(0.0, -1.0, 0.0, 0.0),
+        3.0,
+        2.0,
+        Edges::new(1.0, 2.0, 1.0, 2.0),
+        1.0,
+        0.5,
+        12,
+    );
+    for base in ["material-3", "kde-breeze"] {
+        let theme = Theme::from_toml(&format!("name = \"x\"\nbase = \"{base}\"\n{text}"))?
+            .resolve(&ThemeContext::light());
+        assert_eq!(theme.combo_box.swatch, Some(swatch), "{base}");
+    }
+    for (key, value, path) in [
+        (
+            "field_inset",
+            "{ top = 0.0, right = nan, bottom = 0.0, left = 0.0 }",
+            "field_inset.right",
+        ),
+        ("row_inset", "-3.0", "row_inset"),
+        ("radius", "inf", "radius"),
+        (
+            "highlight_margin",
+            "{ top = 1.0, right = 2.0, bottom = -1.0, left = 2.0 }",
+            "highlight_margin.bottom",
+        ),
+        (
+            "highlight_margin",
+            "{ top = nan, right = 2.0, bottom = 1.0, left = 2.0 }",
+            "highlight_margin.top",
+        ),
+        ("text_inset", "-1.0", "text_inset"),
+        ("text_inset", "nan", "text_inset"),
+        ("dark_text_above", "1.5", "dark_text_above"),
+        ("dark_text_above", "-0.1", "dark_text_above"),
+        ("dark_text_above", "nan", "dark_text_above"),
+        ("max_rows", "0", "max_rows"),
+    ] {
+        assert_eq!(
+            invalid(ThemePatch::from_toml(&file(key, Some(value))))?,
+            format!("widgets.combo_box.swatch.{path}"),
+            "{key} = {value}"
+        );
+    }
+    for (key, _) in KEYS {
+        match ThemePatch::from_toml(&file(key, None)) {
+            Ok(_) => return Err(format!("read without {key}").into()),
+            Err(error) => assert!(
+                error.to_string().contains(&format!("`{key}`")),
+                "{key}: {error}"
+            ),
+        }
+    }
+    Ok(())
+}
+
+/// Spec §2.5, R13: a `Leaving` fade is drawn only as it goes off. A theme file gives the pressed
+/// button its own line: on pointer enter the button's line fade is on, and its ends would mix the
+/// hovered line with that pressed line, but it does not run, so the hovered line shows at once.
+#[test]
+fn a_leaving_fade_mixes_nothing_on_the_way_in() -> TestResult {
+    let resolved = Theme::from_toml(
+        "name = \"x\"\nbase = \"kde-breeze\"\n[[widgets.button.rules]]\nstates = [\"pressed\"]\n\
+         body.stroke = { width = 1, color = \"#ff0000\" }\n",
+    )?
+    .resolve_current();
+    let body = |state| resolved.button.body(crate::query::ButtonQuery::new(state));
+    let fades = body(WidgetState::NONE)
+        .stated_fades()
+        .map(<[FlagFade]>::to_vec)
+        .ok_or("no fades")?;
+    let line = fades
+        .iter()
+        .find(|fade| fade.properties.contains(PartStated::STROKE))
+        .ok_or("no line fade")?;
+    assert_eq!(line.drawn, FadeDrawn::Leaving);
+    let (a, b) = line.ends(WidgetState::HOVER);
+    assert!(line.is_on(WidgetState::HOVER));
+    assert_eq!(body(a).stroke, body(WidgetState::HOVER).stroke);
+    assert_ne!(body(a).stroke, body(b).stroke);
+    for progress in [0.0, 0.3, 0.9] {
+        assert!(!line.runs(true, progress), "{progress}");
+        assert!(line.runs(false, progress.max(0.1)), "{progress}");
+    }
+    Ok(())
+}
+
 #[test]
 fn widget_tables() -> TestResult {
     let patch = ThemePatch::from_toml(
@@ -688,5 +1118,883 @@ fn patch_round_trips() -> TestResult {
     assert_eq!(serde_json::from_str::<ThemePatch>(&json)?, patch, "{json}");
     let text = toml::to_string(&ThemePatch::new())?;
     assert_eq!(ThemePatch::from_toml(&text)?, ThemePatch::new());
+    Ok(())
+}
+
+/// Every key KDE spec §2 adds, read from a theme file and applied, each
+/// with a value its base does not state.
+const NEW_KEYS: &str = r##"
+name = "new keys"
+base = "kde-breeze"
+
+[typography]
+composition_underline = { kind = "underline", thickness = 1.0 }
+
+[colors]
+spelling_error = "#00ff00"
+
+[layout]
+scroll_edge_fade = true
+scroll_chaining = false
+overscroll = true
+
+[marks]
+check = { lines = [[[0.25, 0.5], [0.4, 0.65], [0.75, 0.3]]], round_ends = false }
+mixed = { boxes = [[0.25, 0.45, 0.5, 0.1]], corner_radius = 0.0 }
+
+[timings]
+tooltip_reshow_delay_ms = 30
+tooltip_linger_ms = 400
+tooltip_hide_per_char = { ms = 50, after_chars = 80 }
+menu_hover_close_ms = 450
+spin_repeat_delay_ms = 300
+spin_repeat_interval_ms = 100
+
+[widgets.button]
+even_label_box = false
+
+[widgets.input]
+step_column = [1.0, 16.0, 18.0]
+text_box_height = 21.0
+wheel_steps = false
+
+[[widgets.input.rules]]
+states = ["hover"]
+step_arrow.color = "#00ff00"
+
+[widgets.slider]
+tick_length_above_only = 5.0
+
+[widgets.dialog]
+entrance_distance = 8.0
+entrance_transition = { duration_ms = 250, delay_ms = 0, timing = "quad_in_out" }
+button_icons = false
+header_padding = { top = 1.0, right = 2.0, bottom = 3.0, left = 4.0 }
+footer_padding = { top = 4.0, right = 3.0, bottom = 2.0, left = 1.0 }
+header_footer_from_outer_edge = false
+area_line = { width = 1.0, color = "#00ff00" }
+close_button = false
+exit_transition = { duration_ms = 300, delay_ms = 0, timing = "quart_out" }
+window_margin = 12.0
+width_from_content = false
+
+[widgets.popover]
+exit_transition = { duration_ms = 300, delay_ms = 0, timing = "quart_out" }
+
+[widgets.calendar]
+holiday = "#0000ff"
+title.color = "#00ff00"
+cell_min_height = 30.0
+cell_extra_width = 4.0
+highlight_margin = { top = 2.0, right = 3.0, bottom = 2.0, left = 3.0 }
+refused_day_fill = "#ff0000"
+refused_day_hover_fill = "#00ff00"
+year_popup = { fill = "#0000ff", padding = { top = 4.0, right = 5.0, bottom = 4.0, left = 5.0 } }
+year_bevel = { light = "#ff0000", mid = "#00ff00", dark = "#0000ff", line_width = 2.0, mid_width = 1.0 }
+year_field_chars = 12.0
+
+[[widgets.checkbox.rules]]
+container.padding = { top = 1.0, right = 2.0, bottom = 3.0, left = 4.0 }
+indicator.fades = [
+    { flags = ["focused"], unless = ["disabled"], properties = ["fill", "stroke"], drawn = "both", transition = { duration_ms = 150, delay_ms = 0, timing = "linear" } },
+]
+
+[[widgets.radio.rules]]
+container.padding = { top = 4.0, right = 3.0, bottom = 2.0, left = 1.0 }
+
+[widgets.menu]
+check_style = "mark"
+check_column = [20.0, 4.0]
+submenu_offset = [-3.0, 0.0]
+section_label.color = "#0000ff"
+section = { padding = { top = 1.0, right = 2.0, bottom = 3.0, left = 4.0 }, min_height = 22.0, gap = 5.0 }
+arrow_column = [2.0, 18.0]
+label_inset = 12.0
+exit_transition = { duration_ms = 300, delay_ms = 0, timing = "quart_out" }
+
+[widgets.list]
+grid_shown = false
+alternate_rows = true
+ascending_arrow_up = false
+icon_inset = 3.0
+icon_text_gap = 9.0
+icon_size = 20.0
+icon_room = 4.0
+sort_arrow_gap = 6.0
+header_align = "start"
+grid_color_disabled = "#ff0000"
+grid_line_after_last_column = false
+rows_end_at_last_column = false
+
+[[widgets.list.rules]]
+header_rest.fill = "#00ff00"
+
+[[widgets.list.rules]]
+states = ["focused"]
+item_focus = { fill = "#0000ff", margin = { top = 1.0, right = 2.0, bottom = 1.0, left = 2.0 } }
+
+[[widgets.list.rules]]
+states = ["hover"]
+sort_arrow.color = "#0000ff"
+
+[[widgets.list.rules]]
+states = ["disabled"]
+item_icon = { opacity = 0.25, rendering_mode = "grayscale" }
+
+[widgets.sidebar]
+width = 200.0
+icon_inset = 3.0
+icon_text_gap = 8.0
+icon_room = 3.0
+
+[[widgets.sidebar.rules]]
+states = ["focused"]
+item_focus = { fill = "#00ff00", margin = { top = 2.0, right = 1.0, bottom = 2.0, left = 1.0 } }
+
+[widgets.toolbar]
+button_takes_focus = true
+button_label_spaces = 3.0
+
+[[widgets.toolbar.rules]]
+states = ["focused"]
+button_icon.rendering_mode = "lightened"
+
+[widgets.combo_box]
+text_end_room = 33.0
+edit_arrow_inset = 1.0
+edit_height = 30.0
+row_padding = { top = 2.0, right = 6.0, bottom = 2.0, left = 6.0 }
+max_rows = 7
+swatch = { field_inset = { top = 1.0, right = -2.0, bottom = 1.0, left = 0.0 }, row_inset = 4.0, radius = 1.0, highlight_margin = { top = 2.0, right = 3.0, bottom = 2.0, left = 3.0 }, text_inset = 2.0, dark_text_above = 0.25, max_rows = 5 }
+list_exit_transition = { duration_ms = 300, delay_ms = 0, timing = "quart_out" }
+list_enter_reaches_parent = false
+
+[[widgets.combo_box.rules]]
+list.padding = { top = -1.0, right = 0.0, bottom = -1.0, left = 0.0 }
+
+[[widgets.combo_box.rules]]
+states = ["hover"]
+item.fill = "#00ff00"
+item_label.color = "#0000ff"
+
+[widgets.segmented_control]
+segment_gap = -2.0
+segment_at_least_square = false
+
+[widgets.tooltip]
+glides = true
+exit_transition = { duration_ms = 300, delay_ms = 0, timing = "quart_out" }
+
+[widgets.spinner]
+kind = "arc"
+room = 2.0
+icon_sizes = [12.0, 24.0]
+disabled_color = "#00ff00"
+fade = { duration_ms = 300, delay_ms = 0, timing = "quart_out" }
+
+[widgets.progress_bar]
+indeterminate_stripes = { width = 10.0, color = "#ff0000", disabled_color = "#00ff00" }
+label_gap = 7.0
+label_end_inset = 3.0
+
+[[widgets.progress_bar.rules]]
+label.color = "#0000ff"
+
+[widgets.group_box]
+title_align = "start"
+title_padding = { top = 1.0, right = 2.0, bottom = 3.0, left = 4.0 }
+
+[[widgets.group_box.rules]]
+container.fill = "#00ff00"
+
+[widgets.message]
+icon_text_gap = 6.0
+fill_corners = 2
+
+[[widgets.message.rules]]
+variant = "warning"
+container.fill = "#ff0000"
+
+[[widgets.tag.rules]]
+states = ["checked"]
+label.color = "#0000ff"
+
+[[widgets.badge.rules]]
+variant = "error"
+container.stroke = { width = 2.0, color = "#00ff00" }
+
+[widgets.breadcrumb]
+arrow_room = 12.0
+
+[[widgets.breadcrumb.rules]]
+states = ["selected"]
+item_label.color = "#ff0000"
+item_label.weight = 400
+item_label.centre_baseline = 3.5
+item_label.line_gap = -1.0
+"##;
+
+#[test]
+fn every_new_key_reads_and_applies() -> TestResult {
+    let resolved = Theme::from_toml(NEW_KEYS)?.resolve_current();
+    assert_eq!(
+        resolved.typography.composition_underline,
+        Some(TextDecoration {
+            kind: DecorationKind::Underline,
+            color: None,
+            thickness: Some(1.0),
+        })
+    );
+    assert_eq!(resolved.colors.spelling_error, Some(GREEN));
+    assert_eq!(resolved.layout.scroll_edge_fade, Some(true));
+    assert_eq!(resolved.layout.scroll_chaining, Some(false));
+    assert_eq!(resolved.layout.overscroll, Some(true));
+    assert_eq!(
+        resolved.marks.check,
+        Some(MarkShape::Lines {
+            lines: Arc::from([Arc::from([[0.25, 0.5], [0.4, 0.65], [0.75, 0.3]])]),
+            round_ends: false,
+        })
+    );
+    assert_eq!(
+        resolved.marks.mixed,
+        Some(MarkShape::Boxes {
+            boxes: Arc::from([[0.25, 0.45, 0.5, 0.1]]),
+            corner_radius: 0.0,
+        })
+    );
+    assert_eq!(
+        resolved.marks.arrow,
+        Theme::preset(Preset::KdeBreeze)
+            .resolve_current()
+            .marks
+            .arrow
+    );
+    assert_eq!(resolved.timings.tooltip_reshow_delay_ms, Some(30));
+    assert_eq!(resolved.timings.tooltip_linger_ms, Some(400));
+    assert_eq!(resolved.timings.menu_hover_close_ms, Some(450));
+    assert_eq!(resolved.timings.spin_repeat_delay_ms, Some(300));
+    assert_eq!(resolved.timings.spin_repeat_interval_ms, Some(100));
+    assert_eq!(
+        resolved.timings.tooltip_hide_per_char,
+        Some(TooltipCharTime::new(50, 80))
+    );
+
+    assert_eq!(resolved.input.step_column, Some([1.0, 16.0, 18.0]));
+    assert_eq!(resolved.button.even_label_box, Some(false));
+    assert_eq!(resolved.input.text_box_height, Some(21.0));
+    assert_eq!(resolved.input.wheel_steps, Some(false));
+    assert_eq!(resolved.input.step_arrow(WidgetState::HOVER).color, GREEN);
+    assert_eq!(resolved.slider.tick_length_above_only, Some(5.0));
+
+    let dialog = &resolved.dialog;
+    assert_eq!(dialog.entrance_distance, Some(8.0));
+    assert_eq!(
+        dialog.entrance_transition,
+        Some(Transition {
+            duration_ms: 250,
+            delay_ms: 0,
+            timing: Timing::QuadInOut,
+        })
+    );
+    assert_eq!(dialog.button_icons, Some(false));
+    assert_eq!(dialog.header_padding, Some(Edges::new(1.0, 2.0, 3.0, 4.0)));
+    assert_eq!(dialog.footer_padding, Some(Edges::new(4.0, 3.0, 2.0, 1.0)));
+    assert_eq!(
+        dialog.area_line,
+        Some(Stroke::Uniform {
+            width: 1.0,
+            color: GREEN,
+            align: StrokeAlign::default(),
+        })
+    );
+    assert_eq!(dialog.close_button, Some(false));
+    assert_eq!(dialog.header_footer_from_outer_edge, Some(false));
+    let quart = Some(Transition {
+        duration_ms: 300,
+        delay_ms: 0,
+        timing: Timing::QuartOut,
+    });
+    assert_eq!(dialog.exit_transition, quart);
+    assert_eq!(dialog.window_margin, Some(12.0));
+    assert_eq!(dialog.width_from_content, Some(false));
+    assert_eq!(resolved.menu.exit_transition, quart);
+    assert_eq!(resolved.tooltip.exit_transition, quart);
+    assert_eq!(resolved.popover.exit_transition, quart);
+    assert_eq!(resolved.combo_box.list_exit_transition, quart);
+    assert_eq!(resolved.combo_box.list_enter_reaches_parent, Some(false));
+    assert_eq!(resolved.combo_box.text_end_room, Some(33.0));
+    assert_eq!(resolved.combo_box.edit_arrow_inset, Some(1.0));
+    assert_eq!(resolved.combo_box.edit_height, Some(30.0));
+    assert_eq!(resolved.spinner.fade, quart);
+
+    let calendar = &resolved.calendar;
+    assert_eq!(calendar.holiday, Some(BLUE));
+    assert_eq!(calendar.title.color, GREEN);
+    assert_eq!(calendar.cell_min_height, Some(30.0));
+    assert_eq!(calendar.cell_extra_width, Some(4.0));
+    assert_eq!(
+        calendar.highlight_margin,
+        Some(Edges::new(2.0, 3.0, 2.0, 3.0))
+    );
+    assert_eq!(calendar.refused_day_fill, Some(RED));
+    assert_eq!(calendar.refused_day_hover_fill, Some(GREEN));
+    assert_eq!(calendar.year_popup.fill, Paint::Solid(BLUE));
+    assert_eq!(calendar.year_popup.padding, Edges::new(4.0, 5.0, 4.0, 5.0));
+    assert_eq!(
+        calendar.year_bevel,
+        Some(BevelFrame::new(RED, GREEN, BLUE, 2.0, 1.0))
+    );
+    assert_eq!(calendar.year_field_chars, Some(12.0));
+    assert_eq!(
+        resolved.checkbox.container(WidgetState::NONE).padding,
+        Edges::new(1.0, 2.0, 3.0, 4.0)
+    );
+    assert_eq!(
+        resolved.radio.container(WidgetState::NONE).padding,
+        Edges::new(4.0, 3.0, 2.0, 1.0)
+    );
+
+    let menu = &resolved.menu;
+    assert_eq!(menu.check_style, Some(MenuCheckStyle::Mark));
+    assert_eq!(menu.check_column, Some([20.0, 4.0]));
+    assert_eq!(menu.submenu_offset, Some([-3.0, 0.0]));
+    assert_eq!(menu.section_label.color, BLUE);
+    assert_eq!(
+        menu.section,
+        Some(MenuSection::new(Edges::new(1.0, 2.0, 3.0, 4.0), 22.0, 5.0))
+    );
+    assert_eq!(menu.arrow_column, Some([2.0, 18.0]));
+    assert_eq!(menu.label_inset, Some(12.0));
+
+    assert_eq!(resolved.list.grid_shown, Some(false));
+    assert_eq!(resolved.list.alternate_rows, Some(true));
+    assert_eq!(resolved.list.ascending_arrow_up, Some(false));
+    assert_eq!(resolved.list.icon_inset, Some(3.0));
+    assert_eq!(resolved.list.icon_text_gap, Some(9.0));
+    assert_eq!(resolved.list.icon_size, Some(20.0));
+    assert_eq!(resolved.list.icon_room, Some(4.0));
+    assert_eq!(resolved.list.sort_arrow(WidgetState::HOVER).color, BLUE);
+    let item_icon = resolved.list.item_icon(WidgetState::DISABLED);
+    assert_eq!(item_icon.opacity, 0.25);
+    assert_eq!(item_icon.rendering_mode, IconRenderingMode::Grayscale);
+    let header_rest = resolved.list.header_rest(WidgetState::NONE);
+    assert_eq!(header_rest.fill, Paint::Solid(GREEN));
+    let item_focus = resolved.list.item_focus(WidgetState::FOCUS_VISIBLE);
+    assert_eq!(item_focus.fill, Paint::Solid(BLUE));
+    assert_eq!(item_focus.margin, Edges::new(1.0, 2.0, 1.0, 2.0));
+    assert_eq!(
+        resolved.list.item_focus(WidgetState::NONE).fill,
+        Paint::None
+    );
+    assert_eq!(resolved.list.grid_color_disabled, Some(RED));
+    assert_eq!(resolved.list.sort_arrow_gap, Some(6.0));
+    assert_eq!(resolved.sidebar.width, Some(200.0));
+    assert_eq!(resolved.sidebar.icon_inset, Some(3.0));
+    assert_eq!(resolved.sidebar.icon_text_gap, Some(8.0));
+    assert_eq!(resolved.sidebar.icon_room, Some(3.0));
+    let item_focus = resolved.sidebar.item_focus(WidgetState::FOCUS_VISIBLE);
+    assert_eq!(item_focus.fill, Paint::Solid(GREEN));
+    assert_eq!(item_focus.margin, Edges::new(2.0, 1.0, 2.0, 1.0));
+    assert_eq!(
+        resolved.sidebar.item_focus(WidgetState::NONE).fill,
+        Paint::None
+    );
+    assert_eq!(resolved.list.header_align, Some(TitleAlign::Start));
+    assert_eq!(resolved.list.grid_line_after_last_column, Some(false));
+    assert_eq!(resolved.list.rows_end_at_last_column, Some(false));
+    assert_eq!(
+        resolved.combo_box.swatch,
+        Some(ColorSwatch::new(
+            Edges::new(1.0, -2.0, 1.0, 0.0),
+            4.0,
+            1.0,
+            Edges::new(2.0, 3.0, 2.0, 3.0),
+            2.0,
+            0.25,
+            5
+        ))
+    );
+    assert_eq!(resolved.toolbar.button_takes_focus, Some(true));
+    assert_eq!(resolved.toolbar.button_label_spaces, Some(3.0));
+    assert_eq!(
+        resolved
+            .toolbar
+            .button_icon(WidgetState::FOCUSED)
+            .rendering_mode,
+        IconRenderingMode::Lightened
+    );
+    assert_eq!(
+        resolved.combo_box.row_padding,
+        Some(Edges::new(2.0, 6.0, 2.0, 6.0))
+    );
+    assert_eq!(resolved.combo_box.max_rows, Some(7));
+    assert_eq!(
+        resolved
+            .combo_box
+            .list(StyleQuery::new(WidgetState::NONE))
+            .padding,
+        Edges::new(-1.0, 0.0, -1.0, 0.0)
+    );
+    assert_eq!(resolved.segmented_control.segment_gap, Some(-2.0));
+    assert_eq!(
+        resolved.segmented_control.segment_at_least_square,
+        Some(false)
+    );
+    assert_eq!(
+        resolved.combo_box.item_label(WidgetState::HOVER).color,
+        BLUE
+    );
+    assert_eq!(resolved.tooltip.glides, Some(true));
+    assert_eq!(resolved.spinner.kind, Some(SpinnerKind::Arc));
+    assert_eq!(resolved.spinner.room, Some(2.0));
+    assert_eq!(
+        resolved.spinner.icon_sizes.as_deref(),
+        Some(&[12.0, 24.0][..])
+    );
+    assert_eq!(resolved.spinner.disabled_color, Some(GREEN));
+    let mut stripes = ProgressStripes::new(10.0, RED);
+    stripes.disabled_color = Some(GREEN);
+    assert_eq!(resolved.progress_bar.indeterminate_stripes, Some(stripes));
+    let bar = &resolved.progress_bar;
+    assert_eq!((bar.label_gap, bar.label_end_inset), (Some(7.0), Some(3.0)));
+    assert_eq!(bar.label(WidgetState::NONE).color, BLUE);
+    assert_eq!(resolved.group_box.title_align, Some(TitleAlign::Start));
+    assert_eq!(
+        resolved.group_box.title_padding,
+        Some(Edges::new(1.0, 2.0, 3.0, 4.0))
+    );
+    assert_eq!(
+        resolved.group_box.container(WidgetState::NONE).fill,
+        Paint::Solid(GREEN)
+    );
+    assert_eq!(resolved.message.icon_text_gap, Some(6.0));
+    assert_eq!(resolved.message.fill_corners, Some(Corners::uniform(2.0)));
+    let warning = StatusQuery::from(StatusKind::Warning);
+    assert_eq!(resolved.message.container(warning).fill, Paint::Solid(RED));
+    assert_ne!(
+        resolved
+            .message
+            .container(StatusQuery::from(StatusKind::Error))
+            .fill,
+        Paint::Solid(RED)
+    );
+    assert_eq!(resolved.tag.label(WidgetState::CHECKED).color, BLUE);
+    assert_eq!(
+        resolved
+            .badge
+            .container(StatusQuery::from(StatusKind::Error))
+            .stroke,
+        Stroke::uniform(2.0, GREEN)
+    );
+    assert_eq!(resolved.breadcrumb.arrow_room, Some(12.0));
+    assert_eq!(
+        resolved.breadcrumb.item_label(WidgetState::SELECTED).color,
+        RED
+    );
+    let selected = resolved.breadcrumb.item_label(WidgetState::SELECTED);
+    assert_eq!(selected.weight, 400);
+    assert_eq!(selected.centre_baseline, Some(3.5));
+    assert_eq!(selected.line_gap, Some(-1.0));
+    assert_eq!(
+        resolved
+            .checkbox
+            .indicator(WidgetState::NONE)
+            .fades
+            .as_deref(),
+        Some(
+            &[FlagFade::new(
+                WidgetState::FOCUSED,
+                WidgetState::DISABLED,
+                PartStated::FILL | PartStated::STROKE,
+                FadeDrawn::Both,
+                Transition {
+                    duration_ms: 150,
+                    delay_ms: 0,
+                    timing: Timing::Linear,
+                },
+            )][..]
+        )
+    );
+
+    let base = Theme::preset(Preset::KdeBreeze).resolve_current();
+    macro_rules! differs_from_base {
+        ($($field:ident).+) => {
+            assert_ne!(
+                resolved.$($field).+,
+                base.$($field).+,
+                "the file's {} is its base's",
+                stringify!($($field).+)
+            );
+        };
+    }
+    differs_from_base!(typography.composition_underline);
+    differs_from_base!(colors.spelling_error);
+    differs_from_base!(layout.scroll_edge_fade);
+    differs_from_base!(layout.scroll_chaining);
+    differs_from_base!(layout.overscroll);
+    differs_from_base!(marks.check);
+    differs_from_base!(marks.mixed);
+    differs_from_base!(timings.tooltip_reshow_delay_ms);
+    differs_from_base!(timings.tooltip_linger_ms);
+    differs_from_base!(timings.menu_hover_close_ms);
+    differs_from_base!(timings.spin_repeat_delay_ms);
+    differs_from_base!(timings.spin_repeat_interval_ms);
+    differs_from_base!(button.even_label_box);
+    differs_from_base!(input.wheel_steps);
+    differs_from_base!(list.grid_color_disabled);
+    differs_from_base!(combo_box.list_enter_reaches_parent);
+    differs_from_base!(combo_box.text_end_room);
+    differs_from_base!(combo_box.edit_arrow_inset);
+    differs_from_base!(combo_box.edit_height);
+    differs_from_base!(timings.tooltip_hide_per_char);
+    differs_from_base!(input.step_column);
+    differs_from_base!(input.text_box_height);
+    differs_from_base!(slider.tick_length_above_only);
+    differs_from_base!(dialog.entrance_distance);
+    differs_from_base!(dialog.entrance_transition);
+    differs_from_base!(dialog.button_icons);
+    differs_from_base!(dialog.header_padding);
+    differs_from_base!(dialog.footer_padding);
+    differs_from_base!(dialog.area_line);
+    differs_from_base!(dialog.close_button);
+    differs_from_base!(dialog.header_footer_from_outer_edge);
+    differs_from_base!(dialog.exit_transition);
+    differs_from_base!(dialog.window_margin);
+    differs_from_base!(dialog.width_from_content);
+    differs_from_base!(menu.exit_transition);
+    differs_from_base!(tooltip.exit_transition);
+    differs_from_base!(popover.exit_transition);
+    differs_from_base!(combo_box.list_exit_transition);
+    differs_from_base!(spinner.fade);
+    differs_from_base!(calendar.holiday);
+    differs_from_base!(calendar.title.color);
+    differs_from_base!(calendar.cell_min_height);
+    differs_from_base!(calendar.cell_extra_width);
+    differs_from_base!(calendar.highlight_margin);
+    differs_from_base!(calendar.refused_day_fill);
+    differs_from_base!(calendar.refused_day_hover_fill);
+    differs_from_base!(calendar.year_popup.fill);
+    differs_from_base!(calendar.year_popup.padding);
+    differs_from_base!(calendar.year_bevel);
+    differs_from_base!(calendar.year_field_chars);
+    differs_from_base!(progress_bar.label_gap);
+    differs_from_base!(progress_bar.label_end_inset);
+    assert_ne!(
+        resolved.checkbox.container(WidgetState::NONE).padding,
+        base.checkbox.container(WidgetState::NONE).padding
+    );
+    assert_ne!(
+        resolved.radio.container(WidgetState::NONE).padding,
+        base.radio.container(WidgetState::NONE).padding
+    );
+    differs_from_base!(menu.check_style);
+    differs_from_base!(menu.check_column);
+    differs_from_base!(menu.submenu_offset);
+    differs_from_base!(menu.section_label.color);
+    differs_from_base!(menu.section);
+    differs_from_base!(menu.arrow_column);
+    differs_from_base!(menu.label_inset);
+    differs_from_base!(list.grid_shown);
+    differs_from_base!(list.alternate_rows);
+    differs_from_base!(list.ascending_arrow_up);
+    differs_from_base!(list.icon_inset);
+    differs_from_base!(list.icon_text_gap);
+    differs_from_base!(list.icon_size);
+    differs_from_base!(list.icon_room);
+    differs_from_base!(list.sort_arrow_gap);
+    differs_from_base!(sidebar.width);
+    differs_from_base!(sidebar.icon_inset);
+    differs_from_base!(sidebar.icon_text_gap);
+    differs_from_base!(sidebar.icon_room);
+    differs_from_base!(list.header_align);
+    differs_from_base!(list.grid_line_after_last_column);
+    differs_from_base!(list.rows_end_at_last_column);
+    differs_from_base!(combo_box.swatch);
+    differs_from_base!(toolbar.button_takes_focus);
+    differs_from_base!(toolbar.button_label_spaces);
+    differs_from_base!(combo_box.row_padding);
+    differs_from_base!(combo_box.max_rows);
+    differs_from_base!(segmented_control.segment_gap);
+    differs_from_base!(segmented_control.segment_at_least_square);
+    differs_from_base!(tooltip.glides);
+    differs_from_base!(spinner.kind);
+    differs_from_base!(spinner.room);
+    differs_from_base!(spinner.icon_sizes);
+    differs_from_base!(spinner.disabled_color);
+    differs_from_base!(progress_bar.indeterminate_stripes);
+    differs_from_base!(group_box.title_align);
+    differs_from_base!(group_box.title_padding);
+    differs_from_base!(message.icon_text_gap);
+    differs_from_base!(message.fill_corners);
+    differs_from_base!(breadcrumb.arrow_room);
+    assert_ne!(
+        resolved.checkbox.indicator(WidgetState::NONE).fades,
+        base.checkbox.indicator(WidgetState::NONE).fades
+    );
+    assert_ne!(
+        base.toolbar
+            .button_icon(WidgetState::FOCUSED)
+            .rendering_mode,
+        IconRenderingMode::Lightened
+    );
+    assert_ne!(
+        selected.centre_baseline,
+        base.breadcrumb
+            .item_label(WidgetState::SELECTED)
+            .centre_baseline
+    );
+    assert_ne!(
+        resolved.message.container(warning).fill,
+        base.message.container(warning).fill
+    );
+    let list = StyleQuery::new(WidgetState::NONE);
+    assert_ne!(
+        resolved.combo_box.list(list).padding,
+        base.combo_box.list(list).padding
+    );
+    let hovered = StyleQuery::new(WidgetState::HOVER);
+    assert_eq!(resolved.combo_box.item(hovered).fill, Paint::Solid(GREEN));
+    assert_ne!(
+        resolved.combo_box.item(hovered).fill,
+        base.combo_box.item(hovered).fill
+    );
+
+    let sections = NEW_KEYS
+        .split_once("[typography]")
+        .map(|(_, rest)| format!("[typography]{rest}"))
+        .ok_or("no [typography]")?;
+    let patch = ThemePatch::from_toml(&sections)?;
+    let text = toml::to_string(&patch)?;
+    assert_eq!(ThemePatch::from_toml(&text)?, patch, "{text}");
+    let json = serde_json::to_string(&patch)?;
+    assert_eq!(serde_json::from_str::<ThemePatch>(&json)?, patch, "{json}");
+    Ok(())
+}
+
+/// A dialog's placement, its one variant, read onto a base that leaves it
+/// unstated.
+#[test]
+fn a_dialog_s_placement_reads_and_applies() -> TestResult {
+    const PLACEMENT: &str =
+        "name = \"placement\"\nbase = \"adwaita\"\n\n[widgets.dialog]\nplacement = \"centered\"\n";
+    assert_eq!(
+        Theme::preset(Preset::Adwaita)
+            .resolve_current()
+            .dialog
+            .placement,
+        None
+    );
+    let resolved = Theme::from_toml(PLACEMENT)?.resolve_current();
+    assert_eq!(resolved.dialog.placement, Some(DialogPlacement::Centered));
+    let patch = ThemePatch::from_toml("[widgets.dialog]\nplacement = \"centered\"\n")?;
+    let text = toml::to_string(&patch)?;
+    assert_eq!(ThemePatch::from_toml(&text)?, patch, "{text}");
+    Ok(())
+}
+
+#[test]
+fn the_new_keys_are_checked() -> TestResult {
+    for (text, path) in [
+        (
+            "[typography]\ncomposition_underline = { kind = \"underline\", thickness = -1.0 }",
+            "typography.composition_underline.thickness",
+        ),
+        (
+            "[colors]\nspelling_error = \"srgb(1.0, 0.0, 0.0, 2.0)\"",
+            "line 2, column 18",
+        ),
+        ("[widgets.sidebar]\nwidth = -1.0", "widgets.sidebar.width"),
+        (
+            "[widgets.sidebar]\nicon_inset = -1.0",
+            "widgets.sidebar.icon_inset",
+        ),
+        (
+            "[marks]\nmixed = { boxes = [[0.0, 0.0, -0.5, 0.1]], corner_radius = 0.0 }",
+            "marks.mixed.boxes[0][2]",
+        ),
+        (
+            "[marks]\ncheck = { lines = [[[0.0, 0.0], [0.5, nan]]], round_ends = true }",
+            "marks.check.lines[0][1][1]",
+        ),
+        (
+            "[widgets.dialog]\nheader_padding = { top = -1.0, right = 0.0, bottom = 0.0, left = 0.0 }",
+            "widgets.dialog.header_padding.top",
+        ),
+        (
+            "[widgets.group_box]\ntitle_padding = { top = 0.0, right = 0.0, bottom = -1.0, left = 0.0 }",
+            "widgets.group_box.title_padding.bottom",
+        ),
+        (
+            "[widgets.breadcrumb]\narrow_room = -16.0",
+            "widgets.breadcrumb.arrow_room",
+        ),
+        (
+            "[[widgets.checkbox.rules]]\ncontainer.padding = { top = 2.0, right = 0.0, bottom = -2.0, left = 2.0 }",
+            "widgets.checkbox.rules[0].container.padding.bottom",
+        ),
+        (
+            "[[widgets.checkbox.rules]]\nindicator.fades = [{ flags = [\"hover\"], unless = [\"hover\"], properties = [\"stroke\"], drawn = \"both\", transition = { duration_ms = 100, delay_ms = 0, timing = \"linear\" } }]",
+            "widgets.checkbox.rules[0].indicator.fades[0].flags",
+        ),
+        (
+            "[[widgets.checkbox.rules]]\nindicator.fades = [{ flags = [\"hover\"], unless = [], properties = [], drawn = \"both\", transition = { duration_ms = 100, delay_ms = 0, timing = \"linear\" } }]",
+            "widgets.checkbox.rules[0].indicator.fades[0].properties",
+        ),
+        (
+            "[[widgets.checkbox.rules]]\nstates = [\"hover\"]\nindicator.fades = [{ flags = [\"hover\"], unless = [], properties = [\"stroke\"], drawn = \"both\", transition = { duration_ms = 100, delay_ms = 0, timing = \"linear\" } }]",
+            "widgets.checkbox.rules[0].indicator.fades",
+        ),
+        (
+            "[[widgets.checkbox.rules]]\nindicator.fades = [{ flags = [\"hover\"], unless = [], properties = [\"stroke\"], drawn = \"both\", transition = { duration_ms = 100, delay_ms = 0, timing = { cubic_bezier = [0.25, nan, 0.25, 1.0] } } }]",
+            "widgets.checkbox.rules[0].indicator.fades[0].transition.timing",
+        ),
+        (
+            "[[widgets.checkbox.rules]]\nindicator.fades = [{ flags = [\"hover\"], unless = [], properties = [\"stroke\", \"cursor\"], drawn = \"both\", transition = { duration_ms = 100, delay_ms = 0, timing = \"linear\" } }]",
+            "widgets.checkbox.rules[0].indicator.fades[0].properties",
+        ),
+        (
+            "[[widgets.breadcrumb.rules]]\nitem_label.centre_baseline = nan",
+            "widgets.breadcrumb.rules[0].item_label.centre_baseline",
+        ),
+        (
+            "[[widgets.breadcrumb.rules]]\nitem_label.line_gap = nan",
+            "widgets.breadcrumb.rules[0].item_label.line_gap",
+        ),
+        (
+            "[widgets.calendar]\nhighlight_margin = { top = 1.0, right = -2.0, bottom = 1.0, left = 2.0 }",
+            "widgets.calendar.highlight_margin.right",
+        ),
+        (
+            "[widgets.calendar]\nyear_bevel = { light = \"#ff0000\", mid = \"#00ff00\", dark = \"#0000ff\", line_width = 0.0, mid_width = 2.0 }",
+            "widgets.calendar.year_bevel.line_width",
+        ),
+        (
+            "[widgets.calendar]\nyear_bevel = { light = \"#ff0000\", mid = \"#00ff00\", dark = \"#0000ff\", line_width = 1.0, mid_width = -2.0 }",
+            "widgets.calendar.year_bevel.mid_width",
+        ),
+        (
+            "[widgets.calendar]\nyear_field_chars = 0.0",
+            "widgets.calendar.year_field_chars",
+        ),
+        (
+            "[widgets.calendar]\nyear_popup.padding = { top = 5.0, right = 6.0, bottom = -5.0, left = 6.0 }",
+            "widgets.calendar.year_popup.padding.bottom",
+        ),
+        (
+            "[widgets.dialog]\nwindow_margin = -8.0",
+            "widgets.dialog.window_margin",
+        ),
+        (
+            "[widgets.menu]\nsection = { padding = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }, min_height = 28.0, gap = -6.0 }",
+            "widgets.menu.section.gap",
+        ),
+        (
+            "[widgets.menu]\nsection = { padding = { top = 0.0, right = -1.0, bottom = 0.0, left = 0.0 }, min_height = 28.0, gap = 6.0 }",
+            "widgets.menu.section.padding.right",
+        ),
+        (
+            "[widgets.menu]\narrow_column = [4.0, -20.0]",
+            "widgets.menu.arrow_column[1]",
+        ),
+        (
+            "[widgets.menu]\ncheck_column = [20.0, -4.0]",
+            "widgets.menu.check_column[1]",
+        ),
+        (
+            "[widgets.input]\nstep_column = [-2.0, 20.0, 20.0]",
+            "widgets.input.step_column[0]",
+        ),
+        (
+            "[widgets.input]\nstep_column = [2.0, 20.0, -20.0]",
+            "widgets.input.step_column[2]",
+        ),
+        (
+            "[widgets.input]\ntext_box_height = -18.0",
+            "widgets.input.text_box_height",
+        ),
+        (
+            "[widgets.spinner]\nicon_sizes = [16.0, 22.0, 22.0]",
+            "widgets.spinner.icon_sizes[2]",
+        ),
+        (
+            "[widgets.spinner]\nicon_sizes = [16.0, -22.0]",
+            "widgets.spinner.icon_sizes[1]",
+        ),
+        (
+            "[widgets.slider]\ntick_length_above_only = -8.0",
+            "widgets.slider.tick_length_above_only",
+        ),
+        (
+            "[widgets.menu]\nsubmenu_offset = [inf, 0.0]",
+            "widgets.menu.submenu_offset[0]",
+        ),
+        (
+            "[widgets.progress_bar]\nindeterminate_stripes = { width = 0.0, color = \"#ff0000\" }",
+            "widgets.progress_bar.indeterminate_stripes.width",
+        ),
+        (
+            "[widgets.combo_box]\nmax_rows = 0",
+            "widgets.combo_box.max_rows",
+        ),
+        (
+            "[widgets.combo_box]\ntext_end_room = -30.0",
+            "widgets.combo_box.text_end_room",
+        ),
+        (
+            "[widgets.toolbar]\nbutton_label_spaces = -2.0",
+            "widgets.toolbar.button_label_spaces",
+        ),
+        (
+            "[widgets.combo_box]\nedit_arrow_inset = -2.0",
+            "widgets.combo_box.edit_arrow_inset",
+        ),
+        (
+            "[widgets.combo_box]\nedit_height = -32.0",
+            "widgets.combo_box.edit_height",
+        ),
+        (
+            "[widgets.menu]\nsection_label.letter_spacing = nan",
+            "widgets.menu.section_label.letter_spacing",
+        ),
+        (
+            "[[widgets.combo_box.rules]]\nfield.padding = { top = -1.0, right = 0.0, bottom = 0.0, left = 0.0 }",
+            "widgets.combo_box.rules[0].field.padding.top",
+        ),
+        (
+            "[[widgets.combo_box.rules]]\nlist.padding = { top = nan, right = 0.0, bottom = 0.0, left = 0.0 }",
+            "widgets.combo_box.rules[0].list.padding.top",
+        ),
+        (
+            "[widgets.progress_bar]\nindeterminate_stripes = { width = -10.0, color = \"#ff0000\" }",
+            "widgets.progress_bar.indeterminate_stripes.width",
+        ),
+    ] {
+        assert_eq!(invalid(ThemePatch::from_toml(text))?, path, "{text}");
+    }
+    Ok(())
+}
+
+/// A key the new sections do not have, and a value of the wrong form, are
+/// refused where the TOML parser finds them.
+#[test]
+fn the_new_sections_refuse_what_they_do_not_hold() -> TestResult {
+    for text in [
+        "[timings]\ntooltip_show_ms = 500",
+        "[timings]\ntooltip_linger_ms = -1",
+        "[timings]\nspin_repeat_delay_ms = -500",
+        "[widgets.calendar]\nyear_bevel = { light = \"#ff0000\", mid = \"#00ff00\", line_width = 1.0, mid_width = 2.0 }",
+        "[timings]\ntooltip_reshow_delay_ms = 20.5",
+        "[marks]\ncheck = { lines = [[[0.0, 0.0], [1.0, 1.0]]], round_ends = true, width = 2.0 }",
+        "[marks]\ncheck = { lines = [[[0.0, 0.0], [1.0, 1.0]]] }",
+        "[marks]\nmixed = { boxes = [[0.0, 0.0, 1.0, 1.0]] }",
+        "[[widgets.checkbox.rules]]\ncontainer.gap = 4.0",
+        "[[widgets.radio.rules]]\ncontainer.label_gap = 4.0",
+        "[widgets.calendar]\ncell_height = 24.0",
+        "[widgets.dialog]\nexit_transition = { duration_ms = 200, timing = \"quart_out\" }",
+    ] {
+        let path = invalid(ThemePatch::from_toml(text))?;
+        assert!(path.starts_with("line 2, column "), "{text}: {path}");
+    }
     Ok(())
 }

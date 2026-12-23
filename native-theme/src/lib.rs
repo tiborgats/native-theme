@@ -161,6 +161,7 @@ mod color;
 mod error;
 mod geometry;
 mod layout;
+mod marks;
 mod motion;
 mod paint;
 mod palette;
@@ -170,6 +171,7 @@ mod preset;
 mod presets;
 mod query;
 mod reader;
+mod required;
 mod roles;
 mod rules;
 #[cfg(feature = "serde")]
@@ -178,6 +180,8 @@ mod style;
 #[cfg(feature = "toml")]
 mod theme_file;
 mod typography;
+#[cfg(all(test, feature = "toml"))]
+mod value_findings;
 mod widgets;
 mod window;
 
@@ -203,6 +207,10 @@ pub(crate) mod gnome;
 /// - [`icons::load_icon`] and [`icons::load_icon_indicator`], which load from
 ///   whichever set they are given.
 /// - The icon-set choice of a settings UI, [`icons::IconSetChoice`].
+/// - An icon in its greys, [`icons::gray`] and [`icons::gray_icon`], for a
+///   style that states [`IconRenderingMode::Grayscale`].
+/// - An icon lightened, [`icons::lightened`] and [`icons::lightened_icon`],
+///   for a style that states [`IconRenderingMode::Lightened`].
 pub mod icons;
 #[cfg(all(target_os = "linux", feature = "kde"))]
 pub(crate) mod kde;
@@ -283,18 +291,26 @@ pub use geometry::{
     StrokeAlign, StrokeSide, Transform,
 };
 pub use icons::{IconSizes, IconThemeSpec};
-pub use layout::{ArrowSide, DialogButtonOrder, LabelSide, LayoutMetrics, TabIndicatorSide};
+pub use layout::{
+    ArrowSide, DialogButtonOrder, DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
+    TabIndicatorSide, TitleAlign,
+};
+pub use marks::{MarkShape, Marks};
 pub use motion::{
     CaretShape, CaretSpec, DialogEntranceStyle, MotionTokens, ThemeChangePolicy, Timing,
-    Transition, UiTimings,
+    TooltipCharTime, Transition, UiTimings,
 };
 pub use paint::{
     BlendMode, ComplexPaint, GradientStop, MaterialKind, MaterialSpec, Paint, PaintLayer,
 };
 pub use palette::Palette;
 pub use patch::{
-    AccentPatch, ColorPatch, IconPatch, PartPatch, SelectionPatch, StatusPatch, SurfacePatch,
-    TextPatch, ThemePatch, WidgetPatchMap,
+    AccentPatch, ColorPatch, IconPatch, LayoutPatch, MarksPatch, PartPatch, SelectionPatch,
+    StatusPatch, SurfacePatch, TextPatch, ThemePatch, TimingsPatch, WidgetPatchMap,
+};
+pub use patch::{
+    BadgePatch, BadgeRule, BreadcrumbPatch, BreadcrumbRule, CalendarPatch, GroupBoxPatch,
+    GroupBoxRule, MessagePatch, MessageRule, TagPatch, TagRule,
 };
 pub use patch::{
     ButtonPatch, ButtonRule, CardPatch, CardRule, CheckboxPatch, CheckboxRule, ComboBoxPatch,
@@ -309,43 +325,56 @@ pub use preset::{Preset, Theme};
 pub use query::{
     ButtonKind, ButtonQuery, ButtonShape, ButtonVariant, Contrast, ControlSize, Direction,
     GroupPosition, InputQuery, InputVariant, ListKind, ListQuery, ListVariant, MotionPreference,
-    Orientation, Scheme, StyleQuery, Surface, TabQuery, TabVariant, ThemeContext, WidgetState,
+    Orientation, Scheme, StatusQuery, StyleQuery, Surface, TabQuery, TabVariant, ThemeContext,
+    WidgetState,
 };
+#[cfg(feature = "__reader-cases")]
+#[doc(hidden)]
+pub use reader::cases::reader_cases;
 pub use reader::{
-    DiagnosticEntry, KdeColorEffect, KdeColorEffects, KdeContrastEffect, KdeIntensityEffect,
-    KdeStateEffects, OsColors, OsFont, OsSelectionColors, OsSurfaceOverrides, SystemOverrides,
-    SystemSnapshot, WindowsAccentRamp,
+    DiagnosticEntry, FaceLineMetrics, KdeColorEffect, KdeColorEffects, KdeContrastEffect,
+    KdeIntensityEffect, KdeSchemeFile, KdeStateEffects, OsColors, OsFont, OsSelectionColors,
+    OsSurfaceOverrides, StrikeLineMetrics, SystemOverrides, SystemSnapshot, WindowsAccentRamp,
 };
+pub use required::RequiredValue;
 pub use roles::{
-    AccentColors, ColorRoles, RoleOrigin, SelectionColors, StatusColors, SurfaceColors,
+    AccentColors, ColorRoles, RoleOrigin, SelectionColors, StatusColors, StatusKind, SurfaceColors,
 };
 pub use rules::{
     ButtonMatcher, IconProp, ListMatcher, PartProp, RuleSelector, RuleSet, TextProp, VariantMatcher,
 };
 pub use style::{
-    DecorationKind, FocusIndicator, FocusKind, FocusTrigger, FontSize, FontStyle, FontWidth,
-    IconRenderingMode, IconStated, IconStyle, PartStated, PartStyle, RippleSpec, TextDecoration,
-    TextStated, TextStyle,
+    DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FocusTrigger, FontSize,
+    FontStyle, FontWidth, IconRenderingMode, IconStated, IconStyle, IndicatorFill, IndicatorPass,
+    PartStated, PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle, fade_states,
+    indicator_passes, scrollbar_thumb_line_states,
 };
 pub use typography::{Antialiasing, FontHinting, SubpixelOrder, TextRendering, Typography};
+pub use widgets::{
+    BadgeParts, BadgeWidget, BevelFrame, BreadcrumbParts, BreadcrumbWidget, CalendarWidget,
+    GroupBoxParts, GroupBoxWidget, MessageParts, MessageWidget, TagParts, TagWidget,
+};
 pub use widgets::{
     ButtonParts, ButtonWidget, CheckboxParts, CheckboxWidget, ListParts, ListWidget, RadioParts,
     RadioWidget, ResolvedTheme, ScrollbarParts, ScrollbarWidget, TooltipWidget, WidgetOrigin,
 };
 pub use widgets::{
-    CardParts, CardWidget, ComboBoxParts, ComboBoxWidget, DialogWidget, ExpanderParts,
+    CardParts, CardWidget, ColorSwatch, ComboBoxParts, ComboBoxWidget, DialogWidget, ExpanderParts,
     ExpanderWidget, PopoverWidget, SegmentedControlParts, SegmentedControlWidget, SwitchParts,
     SwitchWidget,
 };
 pub use widgets::{
     InputParts, InputWidget, LinkParts, LinkWidget, ProgressBarParts, ProgressBarWidget,
-    SeparatorWidget, SliderParts, SliderWidget, SpinnerWidget, SplitterParts, SplitterWidget,
+    ProgressStripes, SeparatorWidget, SliderParts, SliderWidget, SpinnerKind, SpinnerWidget,
+    SplitterParts, SplitterWidget,
 };
 pub use widgets::{
-    MenuBarParts, MenuBarWidget, MenuParts, MenuWidget, SidebarParts, SidebarWidget,
+    MenuBarParts, MenuBarWidget, MenuParts, MenuSection, MenuWidget, SidebarParts, SidebarWidget,
     StatusBarWidget, TabParts, TabWidget, ToolbarParts, ToolbarWidget,
 };
-pub use window::{CaptionButtonKind, CaptionLayout, EdgeFlags, WindowChrome, WindowState};
+pub use window::{
+    CaptionButtonKind, CaptionLayout, EdgeFlags, TiledFrame, WindowChrome, WindowState,
+};
 
 /// OS-detected accessibility preferences.
 ///
@@ -530,6 +559,7 @@ mod model_tests {
         assert_send_sync_clone_debug::<IconThemeSpec>();
         assert_send_sync_clone_debug::<LayoutMetrics>();
         assert_send_sync_clone_debug::<UiTimings>();
+        assert_send_sync_clone_debug::<TooltipCharTime>();
         assert_send_sync_clone_debug::<MotionTokens>();
         assert_send_sync_clone_debug::<CaretSpec>();
         assert_send_sync_clone_debug::<CaptionLayout>();

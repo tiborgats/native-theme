@@ -156,6 +156,10 @@ fn sidebar_getters_evaluate_their_rule_sets() {
     );
     assert!(sidebar.is_native());
     assert_eq!(sidebar.item_gap, None);
+    assert_eq!(
+        (sidebar.icon_inset, sidebar.icon_text_gap, sidebar.icon_room),
+        (None, None, None)
+    );
     for state in states() {
         let query = StyleQuery::new(state);
         assert_eq!(sidebar.container(query), container.eval(&query));
@@ -163,6 +167,7 @@ fn sidebar_getters_evaluate_their_rule_sets() {
         assert_eq!(sidebar.item_label(query), item_label.eval(&query));
         assert_eq!(sidebar.item_icon(query), item_icon.eval(&query));
         assert_eq!(sidebar.section_header(query), section_header.eval(&query));
+        assert_eq!(sidebar.item_focus(query), PartStyle::default());
         assert_eq!(
             sidebar.parts(query),
             SidebarParts {

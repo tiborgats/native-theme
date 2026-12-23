@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use super::style::{TextStated, TextStyle};
+use super::style::{FACE_PROPS, TextDecoration, TextStated, TextStyle};
 
 /// The text styles of a resolved theme.
 ///
@@ -12,9 +12,13 @@ use super::style::{TextStated, TextStyle};
 /// callers can fall back to `body` via [`over_body`](Self::over_body). The
 /// slots represent semantic content roles rather than platform-specific style
 /// names (so libadwaita's `.title-2` is `title1` and its `.title-1` is
-/// `display`). When a slot's source does not state a `line_height`, it is computed
-/// as `line_height_multiplier` times the slot's size before whole-pixel
-/// rounding (`body` follows the same rule).
+/// `display`). A slot or a widget's text part that states a `line_height`
+/// is laid at exactly that line, in logical pixels (`kde-breeze` states Qt's
+/// text line, whole pixels, on every slot and every widget text part). When a
+/// slot's source does not state a `line_height`, it is computed as
+/// `line_height_multiplier` times the slot's size before whole-pixel
+/// rounding (`body` follows the same rule); text at a size no style gives
+/// takes the multiplier too.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -49,6 +53,10 @@ pub struct Typography {
     pub emoji_family: Option<Arc<str>>,
     /// How text is rendered.
     pub rendering: TextRendering,
+    /// The line under text an input method is still composing; a colour or
+    /// a thickness it leaves `None` is the text's colour or the font's
+    /// thickness. `None` where no source states it.
+    pub composition_underline: Option<TextDecoration>,
     /// The logical font DPI: 72.0 in the Apple presets (`macos-monterey`,
     /// `macos-tahoe`, `ios-13`) and 96.0 in the others, unless the system's
     /// settings state one ([`SystemOverrides::font_dpi`](crate::SystemOverrides::font_dpi)).
@@ -68,9 +76,12 @@ impl Typography {
     /// leaves unstated is inherited from `body`, except size-dependent
     /// properties (`line_height`, `letter_spacing`, `optical_size`, and
     /// `defined_size`), which are inherited only when `slot` does not state
-    /// `size_px`. The returned style's `stated` bits are the union of `slot`'s
-    /// and the inherited bits from `body`; `from_state` is `slot`'s.
-    /// `monospace` is never laid over `body`.
+    /// `size_px`. `centre_baseline` and `line_gap`, which belong to the face
+    /// and the size, are each inherited only when `slot` states none of
+    /// family, size, weight, style and width and has none of its own. The
+    /// returned style's `stated` bits are the union of `slot`'s and the
+    /// inherited bits from `body`; `from_state` is `slot`'s. `monospace` is
+    /// never laid over `body`.
     #[must_use]
     pub fn over_body(&self, slot: Option<&TextStyle>) -> TextStyle {
         let Some(slot) = slot else {
@@ -118,6 +129,10 @@ impl Typography {
         }
         if take(TextStated::BLEND_MODE) {
             out.blend_mode = body.blend_mode;
+        }
+        if !slot.stated.intersects(FACE_PROPS) {
+            out.centre_baseline = out.centre_baseline.or(body.centre_baseline);
+            out.line_gap = out.line_gap.or(body.line_gap);
         }
         out.stated |= taken;
         out
@@ -267,6 +282,7 @@ mod tests {
                     "{at}"
                 );
                 assert_eq!(drawn.defined_size, slot.defined_size, "{at}");
+                assert_eq!(drawn.centre_baseline, slot.centre_baseline, "{at}");
                 assert_eq!(drawn.family, t.body.family, "{at}");
                 assert_eq!(drawn.color, t.body.color, "{at}");
                 assert_eq!(drawn.style, t.body.style, "{at}");
@@ -335,6 +351,74 @@ mod tests {
         assert_eq!(drawn.letter_spacing, BODY_SPACING);
         assert_eq!(&*drawn.family, "Body Sans");
         assert_eq!(drawn.stated, t.body.stated);
+    }
+
+    /// `line_gap` belongs to the face and the size as `centre_baseline` does, each inherited by
+    /// itself.
+    #[test]
+    fn a_slot_takes_the_bodys_line_gap_only_with_the_bodys_face() {
+        let mut t = hand_built();
+        t.body.line_gap = Some(3.0);
+        t.body.centre_baseline = Some(5.0);
+        let slot = |stated: TextStated, line_gap: Option<f32>| TextStyle {
+            stated,
+            line_gap,
+            ..TextStyle::default()
+        };
+        let drawn = |slot: &TextStyle| t.over_body(Some(slot)).line_gap;
+        assert_eq!(drawn(&slot(TextStated::COLOR, None)), Some(3.0));
+        let own = slot(TextStated::COLOR, Some(0.0));
+        assert_eq!(drawn(&own), Some(0.0));
+        assert_eq!(t.over_body(Some(&own)).centre_baseline, Some(5.0));
+        assert_eq!(drawn(&slot(TextStated::WEIGHT, None)), None);
+        assert_eq!(drawn(&slot(TextStated::SIZE_PX, Some(1.0))), Some(1.0));
+    }
+
+    /// `centre_baseline` belongs to the face and the size: a slot that states none of family,
+    /// size, weight, style and width takes the body's, unless it has its own; one that states any
+    /// of them keeps its own, also none.
+    #[test]
+    fn a_slot_takes_the_bodys_baseline_offset_only_with_the_bodys_face() {
+        const BODY_OFFSET: f32 = 5.0;
+        const SLOT_OFFSET: f32 = 7.0;
+        let mut t = hand_built();
+        t.body.centre_baseline = Some(BODY_OFFSET);
+        let coloured = TextStyle {
+            color: Color::rgb(1.0, 0.0, 0.0),
+            stated: TextStated::COLOR,
+            ..TextStyle::default()
+        };
+        assert_eq!(
+            t.over_body(Some(&coloured)).centre_baseline,
+            Some(BODY_OFFSET)
+        );
+        let own = TextStyle {
+            centre_baseline: Some(SLOT_OFFSET),
+            ..coloured.clone()
+        };
+        assert_eq!(t.over_body(Some(&own)).centre_baseline, Some(SLOT_OFFSET));
+        for stated in [
+            TextStated::FAMILY,
+            TextStated::SIZE_PX,
+            TextStated::WEIGHT,
+            TextStated::STYLE,
+            TextStated::WIDTH,
+        ] {
+            let slot = TextStyle {
+                stated,
+                ..TextStyle::default()
+            };
+            assert_eq!(t.over_body(Some(&slot)).centre_baseline, None, "{stated:?}");
+            let slot = TextStyle {
+                centre_baseline: Some(SLOT_OFFSET),
+                ..slot
+            };
+            assert_eq!(
+                t.over_body(Some(&slot)).centre_baseline,
+                Some(SLOT_OFFSET),
+                "{stated:?}"
+            );
+        }
     }
 
     #[test]

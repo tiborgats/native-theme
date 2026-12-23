@@ -1,6 +1,7 @@
 //! The popover (spec §5).
 
 use super::WidgetOrigin;
+use crate::motion::Transition;
 use crate::style::{PartStyle, TextStyle};
 
 /// A popover: a panel anchored to a control, with an arrow pointing at it.
@@ -12,6 +13,9 @@ use crate::style::{PartStyle, TextStyle};
 pub struct PopoverWidget {
     /// Native or synthesized.
     pub origin: WidgetOrigin,
+    /// How the panel vanishes: its opacity from 1 to 0 over this transition;
+    /// `None` where no source states it (it is gone at once).
+    pub exit_transition: Option<Transition>,
     /// The panel.
     pub panel: PartStyle,
     /// The arrow pointing at the anchor.
@@ -30,6 +34,7 @@ impl PopoverWidget {
     ) -> Self {
         Self {
             origin,
+            exit_transition: None,
             panel,
             arrow,
             text,

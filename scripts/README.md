@@ -199,6 +199,19 @@ python3 -I scripts/generate_qt_color_vectors.py --qt-tint
 python3 -I scripts/generate_qt_color_vectors.py --qt-lighter
 ```
 
+## generate_breeze_indicator_vectors.py
+
+Writes `native-theme/tests/vectors/breeze_indicator.tsv`, pixels Breeze's
+check box and radio button indicator covers partly, from two recorded
+measurements of the installed Breeze drawn offscreen. The recorded files are
+not in the repository: the argument is the folder that holds them, and the
+script refuses a file whose SHA-256 is not the one it names. It types in no
+colour and gives the same output on every run. Requires: Python 3.
+
+```sh
+python3 -I scripts/generate_breeze_indicator_vectors.py <kde-measure folder>
+```
+
 ## generate_assets_release.sh
 
 Full pre-release asset pipeline. Triggers the CI screenshots workflow for
@@ -1018,8 +1031,9 @@ python3 scripts/check_todo_citations.py --self-test
 ## check_preset_citations.py
 
 Reads the citations in the 0.8.0 builders' comments,
-`native-theme/src/presets/*.rs`: each `` // `key`: source `` comment is
-a citation, counted as `platform-facts.md` (by its sections, in parentheses
+`native-theme/src/presets/*.rs`: each `` // `key`: source `` comment,
+words between the keys and the colon allowed (`` // `key` focus stroke: source ``),
+is a citation, counted as `platform-facts.md` (by its sections, in parentheses
 or bare), `0.7.2 <file> (uncited)` or another source. Every
 `platform-facts.md` in a builder's comments must name existing sections and
 no line (a line number drifts with every edit above it), and a builder

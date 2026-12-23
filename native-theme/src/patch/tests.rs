@@ -2,8 +2,9 @@ use super::*;
 
 use crate::geometry::StrokeAlign;
 use crate::preset::{Preset, Theme};
-use crate::query::{ButtonQuery, ListQuery, StyleQuery};
-use crate::style::{FocusKind, PartStated};
+use crate::query::{ButtonQuery, InputQuery, ListQuery, StatusQuery, StyleQuery};
+use crate::rules::RuleBuilder;
+use crate::style::{DecorationKind, FACE_PROPS, FocusKind, PartStated};
 use crate::window::WindowState;
 
 const RED: Color = Color::rgb(1.0, 0.0, 0.0);
@@ -468,10 +469,24 @@ fn font_family_replaces_the_ui_family_wherever_it_stands() -> Result<(), String>
     let hovered = theme.button.label(ButtonQuery::new(WidgetState::HOVER));
     assert_eq!(&*hovered.family, "Patch Sans");
     assert_eq!(theme.typography.monospace, base.typography.monospace);
-    // Everything but the family stays.
+    // Everything but the family stays, and what belongs to the old face goes: the baseline offset
+    // and the line gap.
+    assert!(base.typography.body.centre_baseline.is_some());
+    assert_eq!(theme.typography.body.centre_baseline, None);
+    assert!(base.typography.body.line_gap.is_some());
+    assert_eq!(theme.typography.body.line_gap, None);
     let mut expected = base.button.label(ButtonQuery::default());
     expected.family = Arc::from("Patch Sans");
+    expected.centre_baseline = None;
+    expected.line_gap = None;
     assert_eq!(label, expected);
+    // The same family again keeps it.
+    let same = patched([ThemePatch::new().font_family(ui.clone())]);
+    assert_eq!(same.typography.body, base.typography.body);
+    assert_eq!(
+        same.button.label(ButtonQuery::default()),
+        base.button.label(ButtonQuery::default())
+    );
     Ok(())
 }
 
@@ -482,6 +497,181 @@ fn a_typography_slot_is_drawn_in_the_patched_ui_family() -> Result<(), String> {
     let caption = t.caption.as_ref().ok_or("kde-breeze states a caption")?;
     assert!(!caption.stated.contains(TextStated::FAMILY));
     assert_eq!(&*t.over_body(Some(caption)).family, "Patch Sans");
+    Ok(())
+}
+
+/// A text that states no family is drawn in the body's: a new UI family
+/// clears its baseline offset, which belongs to the old face (S §2.6,
+/// `TextStyle::centre_baseline`).
+#[test]
+fn font_family_clears_the_baseline_offset_of_a_text_in_the_body_family() -> Result<(), String> {
+    let base = breeze();
+    let theme = patched([ThemePatch::new().font_family("Inter")]);
+    let badge = |theme: &ResolvedTheme| theme.badge.label(StatusQuery::default());
+    let texts = |theme: &ResolvedTheme| -> Result<[TextStyle; 3], String> {
+        let t = &theme.typography;
+        Ok([
+            t.title1.clone().ok_or("kde-breeze states a first title")?,
+            t.caption.clone().ok_or("kde-breeze states a caption")?,
+            badge(theme),
+        ])
+    };
+    for (before, after) in texts(&base)?.iter().zip(texts(&theme)?.iter()) {
+        assert!(!before.stated.contains(TextStated::FAMILY));
+        assert!(before.centre_baseline.is_some());
+        assert_eq!(after.centre_baseline, None);
+        assert!(before.line_gap.is_some());
+        assert_eq!(after.line_gap, None);
+    }
+    // The same family again keeps it.
+    let ui = base.typography.body.family.clone();
+    let same = patched([ThemePatch::new().font_family(ui)]);
+    assert_eq!(texts(&same)?, texts(&base)?);
+    // A new monospace family leaves the texts in the body's family alone.
+    let mono = patched([ThemePatch::new().monospace_family("Patch Mono")]);
+    assert_eq!(texts(&mono)?, texts(&base)?);
+    Ok(())
+}
+
+/// A rule's `TextProp::CentreBaseline` belongs to the face it restates: a new UI family drops the
+/// breadcrumb's bold label's, which is in the body's family; the same family or a new monospace
+/// family keeps it (S §2.6, `TextStyle::centre_baseline`).
+#[test]
+fn font_family_drops_a_rule_s_restated_baseline_offset() {
+    let last = |theme: &ResolvedTheme| theme.breadcrumb.item_label(WidgetState::SELECTED);
+    let base = breeze();
+    assert!(last(&base).centre_baseline.is_some());
+    let theme = patched([ThemePatch::new().font_family("Inter")]);
+    assert_eq!(&*last(&theme).family, "Inter");
+    assert_eq!(last(&theme).weight, last(&base).weight);
+    assert_eq!(last(&theme).centre_baseline, None);
+    let ui = base.typography.body.family.clone();
+    assert_eq!(
+        last(&patched([ThemePatch::new().font_family(ui)])),
+        last(&base)
+    );
+    assert_eq!(
+        last(&patched([ThemePatch::new().monospace_family("Patch Mono")])),
+        last(&base)
+    );
+}
+
+/// A text patch's `centre_baseline` is applied after its weight, so a rule may restate the offset a
+/// weight clears; a weight alone still clears it.
+#[test]
+fn a_text_patch_restates_the_baseline_offset_after_its_weight() {
+    let rule = |text: TextPatch| {
+        ThemePatch::new().button(ButtonRule::new().states(WidgetState::HOVER).label(text))
+    };
+    let hovered = |theme: &ResolvedTheme| theme.button.label(ButtonQuery::new(WidgetState::HOVER));
+    assert!(hovered(&breeze()).centre_baseline.is_some());
+    let weight = patched([rule(TextPatch::new().weight(700))]);
+    assert_eq!(hovered(&weight).centre_baseline, None);
+    let restated = patched([rule(TextPatch::new().weight(700).centre_baseline(4.25))]);
+    assert_eq!(hovered(&restated).weight, 700);
+    assert_eq!(hovered(&restated).centre_baseline, Some(4.25));
+    assert_eq!(hovered(&restated).stated, hovered(&weight).stated);
+}
+
+/// A text patch's `line_gap` is applied as its `centre_baseline` is; a rule that restates it loses
+/// it where a new family replaces the face it belongs to (`TextStyle::line_gap`).
+#[test]
+fn a_text_patch_restates_the_line_gap_after_its_weight() {
+    let rule = |text: TextPatch| {
+        ThemePatch::new().button(ButtonRule::new().states(WidgetState::HOVER).label(text))
+    };
+    let hovered = |theme: &ResolvedTheme| theme.button.label(ButtonQuery::new(WidgetState::HOVER));
+    assert_eq!(
+        hovered(&patched([rule(TextPatch::new().weight(700))])).line_gap,
+        None
+    );
+    let restated = rule(TextPatch::new().weight(700).line_gap(-1.0));
+    let theme = patched([restated.clone()]);
+    assert_eq!(hovered(&theme).line_gap, Some(-1.0));
+    let inter = patched([restated, ThemePatch::new().font_family("Inter")]);
+    assert_eq!(&*hovered(&inter).family, "Inter");
+    assert_eq!(hovered(&inter).line_gap, None);
+}
+
+/// `fades` are read at the part's base: a patch built in code whose rule requires a state and
+/// states them is refused by `validate`, as a theme file is, and applied anyway it changes no
+/// fades, while the rule's other properties apply; a rule that requires none states them.
+#[test]
+fn a_state_rule_s_fades_are_left_out_where_a_patch_applies() -> Result<(), String> {
+    let fade = FlagFade::new(
+        WidgetState::HOVER,
+        WidgetState::NONE,
+        PartStated::FILL,
+        crate::style::FadeDrawn::Both,
+        Transition {
+            duration_ms: 250,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        },
+    );
+    let fades: Arc<[FlagFade]> = Arc::from([fade]);
+    let hover = hover_rule(
+        PartPatch::new()
+            .fill(Paint::Solid(RED))
+            .fades(Some(fades.clone())),
+    );
+    assert_rejected(
+        &hover,
+        "widgets.button.rules[0].body.fades",
+        "read at the part's base: a rule that requires a state may not state it",
+    )?;
+    let theme = patched([hover]);
+    let at = |theme: &ResolvedTheme, state: WidgetState| theme.button.body(ButtonQuery::new(state));
+    assert_eq!(
+        at(&theme, WidgetState::HOVER).fades,
+        at(&theme, WidgetState::NONE).fades
+    );
+    assert_eq!(
+        at(&theme, WidgetState::NONE).fades,
+        at(&breeze(), WidgetState::NONE).fades
+    );
+    assert_eq!(at(&theme, WidgetState::HOVER).fill, Paint::Solid(RED));
+    let base = patched([body(PartPatch::new().fades(Some(fades.clone())))]);
+    for state in [WidgetState::NONE, WidgetState::HOVER] {
+        assert_eq!(at(&base, state).fades, Some(fades.clone()), "{state:?}");
+    }
+    Ok(())
+}
+
+/// An icon part's `fades` as a part's: a patch built in code whose rule requires a state and
+/// states them is refused by `validate`, and applied anyway it leaves the arrow's fades as
+/// kde-breeze states them at its base, while the rule's colour applies.
+#[test]
+fn a_state_rule_s_icon_fades_are_left_out_where_a_patch_applies() -> Result<(), String> {
+    let fades: Arc<[FlagFade<IconStated>]> = Arc::from([FlagFade::new(
+        WidgetState::FOCUSED,
+        WidgetState::NONE,
+        IconStated::OPACITY,
+        crate::style::FadeDrawn::Both,
+        Transition {
+            duration_ms: 250,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        },
+    )]);
+    let hover = ThemePatch::new().input(
+        InputRule::new()
+            .states(WidgetState::HOVER)
+            .step_arrow(IconPatch::new().color(RED).fades(Some(fades))),
+    );
+    assert_rejected(
+        &hover,
+        "widgets.input.rules[0].step_arrow.fades",
+        "read at the part's base: a rule that requires a state may not state it",
+    )?;
+    let theme = patched([hover]);
+    let arrow = |theme: &ResolvedTheme, state| theme.input.step_arrow(state);
+    let stated = arrow(&breeze(), WidgetState::NONE).fades;
+    assert!(stated.is_some());
+    for state in [WidgetState::NONE, WidgetState::HOVER] {
+        assert_eq!(arrow(&theme, state).fades, stated, "{state:?}");
+    }
+    assert_eq!(arrow(&theme, WidgetState::HOVER).color, RED);
     Ok(())
 }
 
@@ -547,6 +737,12 @@ fn corner_scale_scales_the_radii_and_nothing_else() -> Result<(), String> {
     assert!(radius(&before.corners)? > 0.0);
     assert_eq!(after.corners, scaled(before.corners, SCALE)?);
     assert_eq!(after.margin, before.margin);
+    // A message's fill, stated beside its container.
+    let fill = Corners::uniform(2.0);
+    let earlier = ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().message(MessagePatch::new().fill_corners(fill)));
+    let message = patched([earlier, ThemePatch::new().corner_scale(SCALE)]).message;
+    assert_eq!(message.fill_corners, Some(scaled(fill, SCALE)?));
     // The window chrome and the layout's radii.
     let window = WindowState::default();
     assert_eq!(
@@ -794,6 +990,38 @@ fn widget_rules_append_rules_patch_static_parts_and_set_metrics() {
     assert!(theme.dead_rules().iter().all(|(_, dead)| dead.is_empty()));
 }
 
+/// KDE spec §2.6: `checkbox.container` and `radio.container` take a rule's
+/// padding as every part does, and the spacing scale scales it.
+#[test]
+fn a_patch_sets_the_check_box_s_and_the_radio_button_s_container() {
+    let base = breeze();
+    let padding = Edges::new(1.0, 2.0, 3.0, 4.0);
+    let rest = StyleQuery::new(WidgetState::NONE);
+    let theme = patched([ThemePatch::new()
+        .checkbox(CheckboxRule::new().container(PartPatch::new().padding(padding)))
+        .radio(RadioRule::new().container(PartPatch::new().padding(padding)))]);
+    assert_eq!(theme.checkbox.container(rest).padding, padding);
+    assert_eq!(theme.radio.container(rest).padding, padding);
+    assert_eq!(
+        theme.checkbox.container(rest).min_size,
+        base.checkbox.container(rest).min_size
+    );
+    assert_eq!(
+        theme.checkbox.indicator(rest),
+        base.checkbox.indicator(rest)
+    );
+    assert_eq!(theme.radio.label(rest), base.radio.label(rest));
+    let scaled = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    assert_eq!(
+        scaled.checkbox.container(rest).padding,
+        scaled_edges(base.checkbox.container(rest).padding)
+    );
+    assert_eq!(
+        scaled.radio.container(rest).padding,
+        scaled_edges(base.radio.container(rest).padding)
+    );
+}
+
 #[test]
 fn a_switch_patch_sets_the_label_side_and_stretch() {
     let base = breeze();
@@ -883,4 +1111,1376 @@ fn apply_patch_in_a_transform_is_with_patch() {
         .with_patch(ThemePatch::new().color_overrides(colors));
     assert_eq!(theme.resolve_current().colors.window.background, Some(BLUE));
     assert!(format!("{theme:?}").contains("patches: ["));
+}
+
+#[test]
+fn the_spacing_scale_scales_the_new_lengths_but_not_a_negative_padding() {
+    let padding = Edges::new(1.0, 2.0, 3.0, 4.0);
+    let line = Edges::new(-1.0, 2.0, -1.0, 4.0);
+    let stated = ThemePatch::new()
+        .widget_rules(
+            WidgetPatchMap::new()
+                .dialog(
+                    DialogPatch::new()
+                        .header_padding(padding)
+                        .footer_padding(padding),
+                )
+                .combo_box(ComboBoxPatch::new().row_padding(padding))
+                .menu(MenuPatch::new().check_column([20.0, 4.0]))
+                .toolbar(ToolbarPatch::new().button_label_spaces(2.0)),
+        )
+        .combo_box(ComboBoxRule::new().list(PartPatch::new().padding(line)))
+        .button(ButtonRule::new().body(PartPatch::new().margin(padding)));
+    let theme = patched([stated, ThemePatch::new().spacing_scale(SCALE)]);
+    // A count of spaces, not a length: not scaled.
+    assert_eq!(theme.toolbar.button_label_spaces, Some(2.0));
+    assert_eq!(
+        theme
+            .button
+            .body(ButtonQuery::new(WidgetState::NONE))
+            .margin,
+        scaled_edges(padding)
+    );
+    assert_eq!(theme.dialog.header_padding, Some(scaled_edges(padding)));
+    assert_eq!(theme.dialog.footer_padding, Some(scaled_edges(padding)));
+    assert_eq!(theme.combo_box.row_padding, Some(scaled_edges(padding)));
+    assert_eq!(theme.menu.check_column, Some([20.0 * SCALE, 4.0 * SCALE]));
+    assert_eq!(
+        theme
+            .combo_box
+            .list(StyleQuery::new(WidgetState::NONE))
+            .padding,
+        Edges::new(-1.0, 2.0 * SCALE, -1.0, 4.0 * SCALE)
+    );
+}
+
+#[test]
+fn the_new_patches_apply_and_leave_out_what_is_not_finite() {
+    let theme = patched([ThemePatch::new()
+        .composition_underline(TextDecoration {
+            kind: DecorationKind::WavyUnderline,
+            color: Some(Color::rgb(f32::NAN, 0.0, 0.0)),
+            thickness: None,
+        })
+        .layout(LayoutPatch::new().overscroll(true))
+        .timings(TimingsPatch::new().tooltip_linger_ms(250))
+        .marks(MarksPatch::new().arrow(MarkShape::Boxes {
+            boxes: Arc::from([[0.0, 0.0, f32::INFINITY, 1.0]]),
+            corner_radius: 0.0,
+        }))
+        .widget_rules(
+            WidgetPatchMap::new()
+                .tooltip(TooltipPatch::new().glides(true))
+                .spinner(SpinnerPatch::new().room(f32::NAN)),
+        )]);
+    let preset = patched([]);
+    assert_eq!(
+        theme.typography.composition_underline,
+        preset.typography.composition_underline
+    );
+    assert_eq!(theme.layout.overscroll, Some(true));
+    assert_eq!(theme.layout.scroll_chaining, preset.layout.scroll_chaining);
+    assert_eq!(theme.timings.tooltip_linger_ms, Some(250));
+    assert_eq!(
+        theme.timings.tooltip_reshow_delay_ms,
+        preset.timings.tooltip_reshow_delay_ms
+    );
+    assert_eq!(theme.marks.arrow, preset.marks.arrow);
+    assert_eq!(theme.tooltip.glides, Some(true));
+    assert_eq!(theme.spinner.room, preset.spinner.room);
+}
+
+/// The metrics of KDE spec §2.7's new widgets, set by a patch over a preset that states none of
+/// them (`adwaita` reads none of the five yet).
+#[test]
+fn a_patch_states_each_new_widget_s_metric() {
+    let theme = Theme::preset(Preset::Adwaita)
+        .with_patch(
+            ThemePatch::new().widget_rules(
+                WidgetPatchMap::new()
+                    .group_box(
+                        GroupBoxPatch::new()
+                            .title_align(TitleAlign::End)
+                            .title_padding(Edges::new(1.0, 2.0, 3.0, 4.0)),
+                    )
+                    .message(
+                        MessagePatch::new()
+                            .icon_text_gap(6.0)
+                            .fill_corners(Corners::uniform(2.0)),
+                    )
+                    .breadcrumb(BreadcrumbPatch::new().arrow_room(12.0)),
+            ),
+        )
+        .resolve_current();
+    assert_eq!(theme.group_box.title_align, Some(TitleAlign::End));
+    assert_eq!(
+        theme.group_box.title_padding,
+        Some(Edges::new(1.0, 2.0, 3.0, 4.0))
+    );
+    assert_eq!(theme.message.icon_text_gap, Some(6.0));
+    assert_eq!(theme.message.fill_corners, Some(Corners::uniform(2.0)));
+    assert_eq!(theme.breadcrumb.arrow_room, Some(12.0));
+
+    let error = StatusQuery::from(StatusKind::Error);
+    let theme = patched([ThemePatch::new()
+        .message(
+            MessageRule::new()
+                .variant(StatusKind::Error)
+                .container(PartPatch::new().fill(Paint::Solid(RED))),
+        )
+        .badge(
+            BadgeRule::new()
+                .variant(StatusKind::Error)
+                .label(TextPatch::new().color(GREEN)),
+        )
+        .tag(
+            TagRule::new()
+                .states(WidgetState::HOVER)
+                .container(PartPatch::new().fill(Paint::Solid(BLUE))),
+        )]);
+    assert_eq!(theme.message.container(error).fill, Paint::Solid(RED));
+    assert_ne!(
+        theme
+            .message
+            .container(StatusQuery::from(StatusKind::Warning))
+            .fill,
+        Paint::Solid(RED)
+    );
+    assert_eq!(theme.badge.label(error).color, GREEN);
+    assert_eq!(
+        theme.tag.container(WidgetState::HOVER).fill,
+        Paint::Solid(BLUE)
+    );
+}
+
+#[test]
+fn a_negative_title_padding_is_refused() -> Result<(), String> {
+    assert_rejected(
+        &ThemePatch::new().widget_rules(
+            WidgetPatchMap::new()
+                .group_box(GroupBoxPatch::new().title_padding(Edges::new(0.0, 0.0, -1.0, 0.0))),
+        ),
+        "widgets.group_box.title_padding.bottom",
+        "negative",
+    )?;
+    assert_rejected(
+        &ThemePatch::new()
+            .widget_rules(WidgetPatchMap::new().message(MessagePatch::new().icon_text_gap(-1.0))),
+        "widgets.message.icon_text_gap",
+        "negative",
+    )?;
+    assert_rejected(
+        &ThemePatch::new().widget_rules(
+            WidgetPatchMap::new().message(MessagePatch::new().fill_corners(Corners::uniform(-1.0))),
+        ),
+        "widgets.message.fill_corners.radius",
+        "negative",
+    )?;
+    assert_rejected(
+        &ThemePatch::new().widget_rules(
+            WidgetPatchMap::new().breadcrumb(BreadcrumbPatch::new().arrow_room(-1.0)),
+        ),
+        "widgets.breadcrumb.arrow_room",
+        "negative",
+    )
+}
+
+/// KDE spec §2: `spacing_scale` scales the group box's `title_padding` and the message's
+/// `icon_text_gap`, as it scales the button's and the menu's gap, but not the breadcrumb's
+/// `arrow_room`.
+#[test]
+fn spacing_scale_scales_the_title_padding_and_not_the_arrow_room() {
+    let base = breeze();
+    let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    let (Some(padding), Some(gap), Some(room)) = (
+        base.group_box.title_padding,
+        base.message.icon_text_gap,
+        base.breadcrumb.arrow_room,
+    ) else {
+        panic!(
+            "kde-breeze states the group box's title padding, the message's gap and the arrow room"
+        );
+    };
+    assert_eq!(theme.group_box.title_padding, Some(scaled_edges(padding)));
+    assert_eq!(theme.message.icon_text_gap, Some(gap * SCALE));
+    assert_eq!(theme.breadcrumb.arrow_room, Some(room));
+}
+
+/// Design run 6's metrics (C2, C3, C4, C6), set by a patch over a preset that states none of them
+/// (`adwaita`); a calendar's negative size or margin and a transition's curve that is not finite
+/// are refused.
+#[test]
+fn a_patch_states_the_exits_the_dialog_s_size_the_calendar_and_the_spinner_s_fade()
+-> Result<(), String> {
+    let quart = Transition {
+        duration_ms: 300,
+        delay_ms: 0,
+        timing: Timing::QuartOut,
+    };
+    let theme = Theme::preset(Preset::Adwaita)
+        .with_patch(
+            ThemePatch::new().widget_rules(
+                WidgetPatchMap::new()
+                    .menu(MenuPatch::new().exit_transition(quart))
+                    .tooltip(TooltipPatch::new().exit_transition(quart))
+                    .popover(PopoverPatch::new().exit_transition(quart))
+                    .combo_box(ComboBoxPatch::new().list_exit_transition(quart))
+                    .dialog(
+                        DialogPatch::new()
+                            .exit_transition(quart)
+                            .window_margin(12.0)
+                            .width_from_content(false),
+                    )
+                    .spinner(SpinnerPatch::new().fade(quart))
+                    .calendar(
+                        CalendarPatch::new()
+                            .holiday(RED)
+                            .title(TextPatch::new().color(BLUE).size_px(20.0))
+                            .cell_min_height(30.0)
+                            .cell_extra_width(4.0)
+                            .highlight_margin(Edges::new(1.0, 3.0, 1.0, 3.0)),
+                    ),
+            ),
+        )
+        .resolve_current();
+    assert_eq!(theme.menu.exit_transition, Some(quart));
+    assert_eq!(theme.tooltip.exit_transition, Some(quart));
+    assert_eq!(theme.popover.exit_transition, Some(quart));
+    assert_eq!(theme.combo_box.list_exit_transition, Some(quart));
+    assert_eq!(theme.dialog.exit_transition, Some(quart));
+    assert_eq!(theme.dialog.window_margin, Some(12.0));
+    assert_eq!(theme.dialog.width_from_content, Some(false));
+    assert_eq!(theme.spinner.fade, Some(quart));
+    let calendar = &theme.calendar;
+    assert_eq!(calendar.holiday, Some(RED));
+    assert_eq!((calendar.title.color, calendar.title.size_px), (BLUE, 20.0));
+    assert_eq!(calendar.cell_min_height, Some(30.0));
+    assert_eq!(calendar.cell_extra_width, Some(4.0));
+    assert_eq!(
+        calendar.highlight_margin,
+        Some(Edges::new(1.0, 3.0, 1.0, 3.0))
+    );
+
+    let calendar = |patch: CalendarPatch| {
+        ThemePatch::new().widget_rules(WidgetPatchMap::new().calendar(patch))
+    };
+    assert_rejected(
+        &calendar(CalendarPatch::new().cell_min_height(-1.0)),
+        "widgets.calendar.cell_min_height",
+        "negative",
+    )?;
+    assert_rejected(
+        &calendar(CalendarPatch::new().highlight_margin(Edges::new(1.0, -2.0, 1.0, 2.0))),
+        "widgets.calendar.highlight_margin.right",
+        "negative",
+    )?;
+    assert_rejected(
+        &ThemePatch::new().widget_rules(WidgetPatchMap::new().spinner(SpinnerPatch::new().fade(
+            Transition {
+                duration_ms: 100,
+                delay_ms: 0,
+                timing: Timing::CubicBezier(f32::NAN, 1.0, 0.5, 1.0),
+            },
+        ))),
+        "widgets.spinner.fade.timing",
+        "not a finite number",
+    )?;
+    assert_rejected(
+        &ThemePatch::new().widget_rules(WidgetPatchMap::new().spinner(SpinnerPatch::new().fade(
+            Transition {
+                duration_ms: 100,
+                delay_ms: 0,
+                timing: Timing::Steps(0),
+            },
+        ))),
+        "widgets.spinner.fade.timing",
+        "0 steps draw no curve",
+    )
+}
+
+/// KDE spec §2: `spacing_scale` scales the dialog's `window_margin`, as the layout's window margin,
+/// and the calendar's `highlight_margin`, a padding inside the cell; not the cell's least height
+/// or its extra width, the control's own sizes, nor a transition.
+#[test]
+fn spacing_scale_scales_the_dialog_s_and_the_highlight_s_margin_and_not_the_cell() {
+    let base = breeze();
+    let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    let (Some(margin), Some(highlight)) =
+        (base.dialog.window_margin, base.calendar.highlight_margin)
+    else {
+        panic!("kde-breeze states the dialog's window margin and the calendar's highlight margin");
+    };
+    assert_eq!(theme.dialog.window_margin, Some(margin * SCALE));
+    assert_eq!(
+        theme.calendar.highlight_margin,
+        Some(scaled_edges(highlight))
+    );
+    assert_eq!(
+        theme.calendar.cell_min_height,
+        base.calendar.cell_min_height
+    );
+    assert_eq!(
+        theme.calendar.cell_extra_width,
+        base.calendar.cell_extra_width
+    );
+    assert_eq!(theme.dialog.exit_transition, base.dialog.exit_transition);
+    assert_eq!(theme.spinner.fade, base.spinner.fade);
+}
+
+/// `spacing_scale` scales a list row's icon inset, icon-to-text gap and the room the icon adds, as
+/// it scales the row's padding, and not the icon's size.
+#[test]
+fn spacing_scale_scales_the_list_s_icon_inset_and_gap() {
+    let base = breeze();
+    let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    let (Some(inset), Some(gap)) = (base.list.icon_inset, base.list.icon_text_gap) else {
+        panic!("kde-breeze states the list's icon inset and gap");
+    };
+    assert_eq!(theme.list.icon_inset, Some(inset * SCALE));
+    assert_eq!(theme.list.icon_text_gap, Some(gap * SCALE));
+    assert_eq!(base.list.icon_room, Some(2.0));
+    assert_eq!(theme.list.icon_room, Some(2.0 * SCALE));
+    assert_eq!(theme.list.icon_size, base.list.icon_size);
+}
+
+/// `spacing_scale` scales a side bar item's icon inset, icon-to-text gap and icon room, as the
+/// list's, and leaves a colour combo box's swatch, a control's own sizes (S §2).
+#[test]
+fn spacing_scale_scales_the_side_bar_s_icon_lengths_and_not_the_swatch() -> Result<(), String> {
+    let base = breeze();
+    let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    let sidebar = &base.sidebar;
+    for (before, after) in [
+        (sidebar.icon_inset, theme.sidebar.icon_inset),
+        (sidebar.icon_text_gap, theme.sidebar.icon_text_gap),
+        (sidebar.icon_room, theme.sidebar.icon_room),
+    ] {
+        let before = before.ok_or("kde-breeze states the side bar's icon lengths")?;
+        assert_eq!(after, Some(before * SCALE));
+    }
+    assert!(base.combo_box.swatch.is_some());
+    assert_eq!(theme.combo_box.swatch, base.combo_box.swatch);
+    Ok(())
+}
+
+/// `spacing_scale` scales the gap before a sorted header's arrow, as the list's other gaps, and
+/// leaves the combo box list's negative margin as it is: it stands for a line's width, as a
+/// negative padding does (S §2).
+#[test]
+fn spacing_scale_scales_the_sort_arrow_gap_and_not_a_negative_margin() {
+    let base = breeze();
+    let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    assert_eq!(base.list.sort_arrow_gap, Some(4.0));
+    assert_eq!(theme.list.sort_arrow_gap, Some(4.0 * SCALE));
+    let query = StyleQuery::new(WidgetState::NONE);
+    let margin = base.combo_box.list(query).margin;
+    assert_eq!(margin, Edges::new(0.0, -1.0, 0.0, -1.0));
+    assert_eq!(theme.combo_box.list(query).margin, margin);
+    let padding = Edges::new(1.0, -1.0, 2.0, 3.0);
+    let stated =
+        ThemePatch::new().combo_box(ComboBoxRule::new().list(PartPatch::new().margin(padding)));
+    let theme = patched([stated, ThemePatch::new().spacing_scale(SCALE)]);
+    assert_eq!(
+        theme.combo_box.list(query).margin,
+        Edges::new(SCALE, -1.0, 2.0 * SCALE, 3.0 * SCALE)
+    );
+}
+
+/// `spacing_scale` leaves a list container's padding as it is: kde-breeze's 1 is the frame's
+/// blank pixel inside its line, part of the frame's width, and lines are not scaled (S §2); the
+/// container's margin is scaled as any part's and its corners follow `corner_scale`.
+#[test]
+fn spacing_scale_leaves_the_list_container_s_padding() -> Result<(), String> {
+    let base = breeze();
+    let theme = patched([ThemePatch::new().corner_scale(SCALE).spacing_scale(SCALE)]);
+    for state in [
+        WidgetState::NONE,
+        WidgetState::HOVER,
+        WidgetState::FOCUSED,
+        WidgetState::DISABLED,
+    ] {
+        let query = ListQuery::new(state);
+        let (before, after) = (base.list.container(query), theme.list.container(query));
+        assert_eq!(before.padding, Edges::all(1.0), "{state:?}");
+        assert_eq!(after.padding, before.padding, "{state:?}");
+        assert_eq!(after.corners, scaled(before.corners, SCALE)?, "{state:?}");
+    }
+    let margin = Edges::new(1.0, 2.0, 3.0, 4.0);
+    let stated = ThemePatch::new().list(ListRule::new().container(PartPatch::new().margin(margin)));
+    let theme = patched([stated, ThemePatch::new().spacing_scale(SCALE)]);
+    let container = theme.list.container(ListQuery::default());
+    assert_eq!(container.margin, scaled_edges(margin));
+    assert_eq!(container.padding, Edges::all(1.0));
+    Ok(())
+}
+
+/// `spacing_scale` leaves a control's own sizes as they are: the spin box's step column, the
+/// combo box's room after its text and its editable arrow's place, the slider's marks above only
+/// and the spinner's icon sizes (S §2).
+#[test]
+fn spacing_scale_leaves_a_control_s_own_sizes() {
+    let base = breeze();
+    let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    assert!(base.input.step_column.is_some());
+    assert_eq!(theme.input.step_column, base.input.step_column);
+    assert!(base.input.text_box_height.is_some());
+    assert_eq!(theme.input.text_box_height, base.input.text_box_height);
+    assert!(base.combo_box.text_end_room.is_some());
+    assert_eq!(theme.combo_box.text_end_room, base.combo_box.text_end_room);
+    assert!(base.combo_box.edit_arrow_inset.is_some());
+    assert_eq!(
+        theme.combo_box.edit_arrow_inset,
+        base.combo_box.edit_arrow_inset
+    );
+    assert!(base.slider.tick_length_above_only.is_some());
+    assert_eq!(
+        theme.slider.tick_length_above_only,
+        base.slider.tick_length_above_only
+    );
+    assert!(base.spinner.icon_sizes.is_some());
+    assert_eq!(theme.spinner.icon_sizes, base.spinner.icon_sizes);
+}
+
+/// `spacing_scale` leaves the year entry's padding, which holds its raised frame's lines, and the
+/// frame as they are; the box's margin is scaled as any part's and its corners follow
+/// `corner_scale`.
+#[test]
+fn spacing_scale_leaves_the_year_entry_s_frame() -> Result<(), String> {
+    let base = breeze().calendar;
+    let theme = patched([ThemePatch::new().spacing_scale(SCALE)]).calendar;
+    assert_ne!(base.year_popup.padding, Edges::ZERO);
+    assert_eq!(theme.year_popup, base.year_popup);
+    assert!(base.year_bevel.is_some());
+    assert_eq!(theme.year_bevel, base.year_bevel);
+    let margin = Edges::new(1.0, 2.0, 3.0, 4.0);
+    let stated = ThemePatch::new().widget_rules(
+        WidgetPatchMap::new().calendar(
+            CalendarPatch::new().year_popup(
+                PartPatch::new()
+                    .margin(margin)
+                    .corners(Corners::uniform(2.0)),
+            ),
+        ),
+    );
+    let scales = ThemePatch::new().corner_scale(SCALE).spacing_scale(SCALE);
+    let popup = patched([stated, scales]).calendar.year_popup;
+    assert_eq!(popup.margin, scaled_edges(margin));
+    assert_eq!(popup.padding, base.year_popup.padding);
+    assert_eq!(popup.corners, scaled(Corners::uniform(2.0), SCALE)?);
+    Ok(())
+}
+
+/// The layout's section gap is scaled with the others.
+#[test]
+fn spacing_scale_scales_the_section_gap() {
+    let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    let gap = breeze().layout.section_gap;
+    assert!(gap.is_some());
+    assert_eq!(theme.layout.section_gap, gap.map(|gap| gap * SCALE));
+}
+
+/// `spacing_scale` scales a menu heading's padding and gap, the arrow's column and the label's
+/// inset, but not the heading's least height, as it keeps every least size.
+#[test]
+fn spacing_scale_scales_the_menu_s_section_arrow_column_and_label_inset() {
+    let base = breeze();
+    let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    let (Some(section), Some([from_end, width]), Some(inset)) = (
+        base.menu.section,
+        base.menu.arrow_column,
+        base.menu.label_inset,
+    ) else {
+        panic!("kde-breeze states the menu's section, arrow column and label inset");
+    };
+    let scaled = theme.menu.section.unwrap_or(section);
+    assert_eq!(scaled.padding, scaled_edges(section.padding));
+    assert_eq!(scaled.gap, section.gap * SCALE);
+    assert_eq!(scaled.min_height, section.min_height);
+    assert_eq!(
+        theme.menu.arrow_column,
+        Some([from_end * SCALE, width * SCALE])
+    );
+    assert_eq!(theme.menu.label_inset, Some(inset * SCALE));
+}
+
+/// A combo box label patched to a larger font and a text line of `line`.
+fn combo_box_label_line(line: f32) -> ThemePatch {
+    ThemePatch::new()
+        .combo_box(ComboBoxRule::new().label(TextPatch::new().size_px(20.0).line_height(line)))
+}
+
+/// kde-more.md K254: an editable combo box is max(text line + 2, 20) + 12 high, a length of the
+/// label's line alone, so a patch that changes the line derives it again: 44 for a line of 30, 32
+/// for one of 10; a patch that states the height keeps it, a later line too.
+#[test]
+fn an_editable_combo_box_s_height_follows_a_patched_label_line() {
+    assert_eq!(breeze().combo_box.edit_height, Some(32.0));
+    let theme = patched([combo_box_label_line(30.0)]);
+    assert_eq!(theme.combo_box.label(WidgetState::NONE).line_height, 30.0);
+    assert_eq!(theme.combo_box.edit_height, Some(44.0));
+    assert_eq!(
+        patched([combo_box_label_line(10.0)]).combo_box.edit_height,
+        Some(32.0)
+    );
+    let stated = ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().combo_box(ComboBoxPatch::new().edit_height(50.0)));
+    for patches in [
+        [stated.clone(), combo_box_label_line(40.0)],
+        [combo_box_label_line(40.0), stated.clone()],
+    ] {
+        assert_eq!(patched(patches).combo_box.edit_height, Some(50.0));
+    }
+    let family = ThemePatch::new().font_family("Some Other Sans");
+    assert_eq!(patched([family]).combo_box.edit_height, Some(32.0));
+}
+
+/// A length a patch states as a number that is not finite is ignored, as `apply_patch` ignores it
+/// everywhere: it neither keeps the preset's length from following the text nor stands in its
+/// place (round 7's model review, minor 1).
+#[test]
+fn a_length_stated_not_finite_is_not_stated() {
+    let not_finite = ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().combo_box(ComboBoxPatch::new().edit_height(f32::NAN)));
+    let theme = patched([not_finite, combo_box_label_line(30.0)]);
+    assert_eq!(theme.combo_box.edit_height, Some(44.0));
+    let face = ThemePatch::new()
+        .font_family("Some Other Sans")
+        .widget_rules(
+            WidgetPatchMap::new()
+                .input(InputPatch::new().text_box_height(f32::INFINITY))
+                .calendar(CalendarPatch::new().cell_min_height(f32::NAN)),
+        );
+    let theme = patched([face]);
+    assert_eq!(theme.input.text_box_height, None);
+    assert_eq!(theme.calendar.cell_min_height, None);
+}
+
+/// kde-more.md K182, K252: a tab's padding above and below its label comes from the tab's height,
+/// which the face's font height gives, and the text line: in a tab of 30 with a line of 18, 5
+/// above (6 less the selected tab's line) and 6 below. A patch that changes the label's line
+/// alone derives it again from the height and the new line: 3 and 4 for a line of 22. One that
+/// changes the face, or a line that leaves no room above, takes it away (unstated), its sides
+/// kept; a patch of the label's colour keeps it.
+#[test]
+fn a_tab_s_padding_above_and_below_goes_with_a_patched_label_face() {
+    let rest = breeze().tab.tab(WidgetState::NONE);
+    let vertical = PartStated::PADDING_TOP | PartStated::PADDING_BOTTOM;
+    assert!(rest.stated.contains(vertical));
+    assert_eq!((rest.padding.top, rest.padding.bottom), (5.0, 6.0));
+    let label = |text: TextPatch| ThemePatch::new().tab(TabRule::new().label(text));
+    let line = patched([label(TextPatch::new().line_height(22.0))])
+        .tab
+        .tab(WidgetState::NONE);
+    assert!(line.stated.contains(vertical));
+    assert_eq!((line.padding.top, line.padding.bottom), (3.0, 4.0));
+    assert_eq!(
+        (line.padding.left, line.padding.right),
+        (rest.padding.left, rest.padding.right)
+    );
+    for patch in [
+        label(TextPatch::new().size_px(20.0)),
+        label(TextPatch::new().weight(700)),
+        label(TextPatch::new().line_height(30.0)),
+        label(TextPatch::new().line_height(22.0).weight(700)),
+        ThemePatch::new().font_family("Some Other Sans"),
+    ] {
+        let tab = patched([patch.clone()]).tab.tab(WidgetState::NONE);
+        assert!(!tab.stated.intersects(vertical), "{patch:?}");
+        assert_eq!((tab.padding.top, tab.padding.bottom), (0.0, 0.0));
+        assert_eq!(
+            (tab.padding.left, tab.padding.right),
+            (rest.padding.left, rest.padding.right)
+        );
+        assert!(
+            tab.stated
+                .contains(PartStated::PADDING_LEFT | PartStated::PADDING_RIGHT)
+        );
+    }
+    let colour = patched([label(TextPatch::new().color(RED))]);
+    assert_eq!(colour.tab.tab(WidgetState::NONE).padding, rest.padding);
+    let own = Edges::new(2.0, 3.0, 4.0, 5.0);
+    let stated = ThemePatch::new().tab(TabRule::new().tab(PartPatch::new().padding(own)));
+    for patches in [
+        [stated.clone(), label(TextPatch::new().line_height(22.0))],
+        [stated.clone(), label(TextPatch::new().size_px(20.0))],
+        [label(TextPatch::new().size_px(20.0)), stated.clone()],
+    ] {
+        let tab = patched(patches).tab.tab(WidgetState::NONE);
+        assert_eq!(tab.padding, own);
+        assert!(tab.stated.contains(vertical));
+    }
+}
+
+/// kde-more.md K240, K187: a text field's text box and a calendar's least row height come from
+/// the face's metrics, so a patch that changes that face takes them away; a patch that states
+/// them keeps its own.
+#[test]
+fn a_text_box_and_a_calendar_row_go_with_a_patched_face() {
+    let base = breeze();
+    assert!(base.input.text_box_height.is_some());
+    assert!(base.calendar.cell_min_height.is_some());
+    let bigger = ThemePatch::new().input(InputRule::new().text(TextPatch::new().size_px(20.0)));
+    let theme = patched([bigger.clone()]);
+    assert_eq!(theme.input.text_box_height, None);
+    assert_eq!(
+        theme.calendar.cell_min_height,
+        base.calendar.cell_min_height
+    );
+    let theme = patched([ThemePatch::new().font_family("Some Other Sans")]);
+    assert_eq!(theme.input.text_box_height, None);
+    assert_eq!(theme.calendar.cell_min_height, None);
+    let same = patched([ThemePatch::new().font_family(base.typography.body.family.clone())]);
+    assert_eq!(same.input.text_box_height, base.input.text_box_height);
+    assert_eq!(same.calendar.cell_min_height, base.calendar.cell_min_height);
+    let stated = ThemePatch::new()
+        .font_family("Some Other Sans")
+        .widget_rules(
+            WidgetPatchMap::new()
+                .input(InputPatch::new().text_box_height(21.0))
+                .calendar(CalendarPatch::new().cell_min_height(28.0)),
+        );
+    let theme = patched([stated, bigger]);
+    assert_eq!(theme.calendar.cell_min_height, Some(28.0));
+    assert_eq!(theme.input.text_box_height, None);
+}
+
+/// A text field's text patched at rest.
+fn field_text(text: TextPatch) -> ThemePatch {
+    ThemePatch::new().input(InputRule::new().text(text))
+}
+
+/// kde-more.md K240: a text field's placeholder states no face, so it is drawn in the text's, and
+/// its baseline offset belongs to that face: a patch that changes the text's family, size,
+/// weight, slant or width at rest takes it away, unstated, in every state, as it takes the
+/// text's; a colour, a line or the same family keeps it, and so does the placeholder's own offset
+/// stated by the patch.
+#[test]
+fn a_placeholder_s_baseline_offset_goes_with_a_patched_text_face() {
+    let base = breeze();
+    let rest = |theme: &ResolvedTheme| theme.input.placeholder(WidgetState::NONE);
+    assert!(rest(&base).centre_baseline.is_some());
+    assert!(!rest(&base).stated.intersects(FACE_PROPS));
+    for patch in [
+        field_text(TextPatch::new().family(Arc::from("Some Other Sans"))),
+        field_text(TextPatch::new().size_px(20.0)),
+        field_text(TextPatch::new().weight(700)),
+        field_text(TextPatch::new().style(FontStyle::Italic)),
+        field_text(TextPatch::new().width(FontWidth::new(3))),
+        ThemePatch::new().font_family("Some Other Sans"),
+    ] {
+        let theme = patched([patch.clone()]);
+        assert_eq!(theme.input.text(WidgetState::NONE).centre_baseline, None);
+        for state in [WidgetState::NONE, WidgetState::DISABLED] {
+            let placeholder = theme.input.placeholder(state);
+            assert_eq!(placeholder.centre_baseline, None, "{patch:?} {state:?}");
+            assert_eq!(placeholder.line_gap, None, "{patch:?} {state:?}");
+            assert_eq!(placeholder.color, base.input.placeholder(state).color);
+        }
+    }
+    for patch in [
+        field_text(TextPatch::new().color(RED)),
+        field_text(TextPatch::new().line_height(22.0)),
+        ThemePatch::new().font_family(base.typography.body.family.clone()),
+        ThemePatch::new().monospace_family("Patch Mono"),
+    ] {
+        assert_eq!(rest(&patched([patch.clone()])), rest(&base), "{patch:?}");
+    }
+    let own = ThemePatch::new().input(
+        InputRule::new()
+            .text(TextPatch::new().size_px(20.0))
+            .placeholder(TextPatch::new().centre_baseline(7.5)),
+    );
+    assert_eq!(rest(&patched([own])).centre_baseline, Some(7.5));
+}
+
+/// A rule of an earlier patch that restates the placeholder's baseline offset and line gap after a
+/// weight belongs to the text's face with that weight: a later patch of the text's size takes
+/// them away, and so does one of the text's weight, though the rule states its own (every offset
+/// the placeholder had goes where the text's face changes).
+#[test]
+fn a_placeholder_rule_s_offset_goes_with_a_face_part_it_does_not_state() {
+    let earlier = ThemePatch::new().input(
+        InputRule::new().states(WidgetState::HOVER).placeholder(
+            TextPatch::new()
+                .weight(700)
+                .centre_baseline(4.25)
+                .line_gap(1.0),
+        ),
+    );
+    let hovered = |theme: &ResolvedTheme| {
+        let placeholder = theme.input.placeholder(WidgetState::HOVER);
+        (
+            placeholder.weight,
+            placeholder.centre_baseline,
+            placeholder.line_gap,
+        )
+    };
+    assert_eq!(
+        hovered(&patched([earlier.clone()])),
+        (700, Some(4.25), Some(1.0))
+    );
+    let sized = patched([earlier.clone(), field_text(TextPatch::new().size_px(20.0))]);
+    assert_eq!(hovered(&sized), (700, None, None));
+    let bold = patched([earlier.clone(), field_text(TextPatch::new().weight(600))]);
+    assert_eq!(hovered(&bold), (700, None, None));
+    assert_eq!(
+        bold.input.placeholder(WidgetState::NONE).centre_baseline,
+        None
+    );
+}
+
+/// A multi-line field's text box and its placeholder's offsets, stated by a patch, go with a
+/// later patch of that field's text face as a single-line field's do; a patch of the single-line
+/// field's text leaves them.
+#[test]
+fn a_text_area_s_text_box_and_placeholder_offsets_go_with_its_patched_text_face() {
+    let area =
+        |patch: InputPatch| ThemePatch::new().widget_rules(WidgetPatchMap::new().text_area(patch));
+    let stated =
+        area(InputPatch::new().text_box_height(21.0).rule(
+            InputRule::new().placeholder(TextPatch::new().centre_baseline(5.0).line_gap(1.0)),
+        ));
+    let lengths = |theme: &ResolvedTheme| {
+        let placeholder = theme.text_area.placeholder(WidgetState::NONE);
+        (
+            theme.text_area.text_box_height,
+            placeholder.centre_baseline,
+            placeholder.line_gap,
+        )
+    };
+    let kept = (Some(21.0), Some(5.0), Some(1.0));
+    assert_eq!(lengths(&patched([stated.clone()])), kept);
+    let bigger =
+        area(InputPatch::new().rule(InputRule::new().text(TextPatch::new().size_px(20.0))));
+    assert_eq!(
+        lengths(&patched([stated.clone(), bigger])),
+        (None, None, None)
+    );
+    let single = field_text(TextPatch::new().size_px(20.0));
+    assert_eq!(lengths(&patched([stated, single])), kept);
+}
+
+/// A placeholder that states no family is drawn in its field's text's: where an earlier patch
+/// puts the text in another family and restates the placeholder's offsets, a new monospace family
+/// keeps them; where it puts the text in the monospace family, a new monospace family takes them
+/// away. A new UI family takes them away in both, as it renames the family the preset's text
+/// states, which changes what decides the text's face (`Field::follow`). Both text fields alike.
+#[test]
+fn a_placeholder_s_offsets_follow_its_field_s_text_family() {
+    let base = breeze();
+    let mono = base.typography.monospace.family.clone();
+    assert_ne!(mono, base.typography.body.family);
+    type Field = fn(&ResolvedTheme) -> &InputWidget;
+    type Patch = fn(InputRule) -> ThemePatch;
+    let fields: [(Patch, Field); 2] = [
+        (|rule| ThemePatch::new().input(rule), |theme| &theme.input),
+        (
+            |rule| {
+                ThemePatch::new()
+                    .widget_rules(WidgetPatchMap::new().text_area(InputPatch::new().rule(rule)))
+            },
+            |theme| &theme.text_area,
+        ),
+    ];
+    for (rule, field) in fields {
+        let earlier = |family: Arc<str>| {
+            rule(
+                InputRule::new()
+                    .text(TextPatch::new().family(family))
+                    .placeholder(TextPatch::new().centre_baseline(7.5).line_gap(1.0)),
+            )
+        };
+        let offsets = |theme: &ResolvedTheme| {
+            let placeholder = field(theme).placeholder(WidgetState::NONE);
+            (placeholder.centre_baseline, placeholder.line_gap)
+        };
+        let kept = (Some(7.5), Some(1.0));
+        let new_ui = ThemePatch::new().font_family("Patch Sans");
+        let new_mono = ThemePatch::new().monospace_family("Patch Mono");
+        let other = earlier(Arc::from("Field Sans"));
+        assert_eq!(offsets(&patched([other.clone()])), kept);
+        assert_eq!(offsets(&patched([other.clone(), new_mono.clone()])), kept);
+        assert_eq!(offsets(&patched([other, new_ui.clone()])), (None, None));
+        let monospace = earlier(mono.clone());
+        assert_eq!(offsets(&patched([monospace.clone()])), kept);
+        assert_eq!(offsets(&patched([monospace.clone(), new_ui])), (None, None));
+        let theme = patched([monospace, new_mono]);
+        assert_eq!(&*field(&theme).text(WidgetState::NONE).family, "Patch Mono");
+        assert_eq!(offsets(&theme), (None, None));
+    }
+}
+
+/// Where an earlier patch puts a field's text in the monospace family only in a state, or only in
+/// a variant, and restates the placeholder's offsets there, a new monospace family takes them
+/// away, and so does a new UI family, as it renames the family the preset's text states at rest,
+/// which changes what decides the text's face (`Field::follow`). Both text fields alike.
+#[test]
+fn a_placeholder_rule_s_offsets_follow_its_field_s_text_family_where_it_applies() {
+    let base = breeze();
+    let mono = base.typography.monospace.family.clone();
+    assert_ne!(mono, base.typography.body.family);
+    type Field = fn(&ResolvedTheme) -> &InputWidget;
+    type Patch = fn(InputRule) -> ThemePatch;
+    let fields: [(Patch, Field); 2] = [
+        (|rule| ThemePatch::new().input(rule), |theme| &theme.input),
+        (
+            |rule| {
+                ThemePatch::new()
+                    .widget_rules(WidgetPatchMap::new().text_area(InputPatch::new().rule(rule)))
+            },
+            |theme| &theme.text_area,
+        ),
+    ];
+    type Limit = fn(InputRule) -> InputRule;
+    let wheres: [(Limit, InputQuery); 2] = [
+        (
+            |rule| rule.states(WidgetState::FOCUSED),
+            InputQuery::new(WidgetState::FOCUSED),
+        ),
+        (
+            |rule| rule.variant(InputVariant::Search),
+            InputQuery::from(InputVariant::Search),
+        ),
+    ];
+    for (rule, field) in fields {
+        for (limit, query) in wheres {
+            let earlier = rule(limit(
+                InputRule::new()
+                    .text(TextPatch::new().family(mono.clone()))
+                    .placeholder(TextPatch::new().centre_baseline(7.5).line_gap(1.0)),
+            ));
+            let offsets = |theme: &ResolvedTheme, query: InputQuery| {
+                let placeholder = field(theme).placeholder(query);
+                (placeholder.centre_baseline, placeholder.line_gap)
+            };
+            let kept = (Some(7.5), Some(1.0));
+            assert_eq!(offsets(&patched([earlier.clone()]), query), kept);
+            let ui = patched([earlier.clone(), ThemePatch::new().font_family("Patch Sans")]);
+            assert_eq!(offsets(&ui, query), (None, None), "{query:?}");
+            let new_mono = patched([earlier, ThemePatch::new().monospace_family("Patch Mono")]);
+            assert_eq!(&*field(&new_mono).text(query).family, "Patch Mono");
+            assert_eq!(offsets(&new_mono, query), (None, None), "{query:?}");
+        }
+    }
+}
+
+/// Where a field's text states no family, its placeholder is drawn in the body's, and nothing
+/// that decides the text's face changes under a family patch: the walk over the families takes
+/// the placeholder's offsets away where it replaces the body's family and keeps them where it
+/// replaces only the monospace one, and a placeholder rule that states the monospace family loses
+/// its own to a new monospace family. Both text fields alike.
+#[test]
+fn a_placeholder_s_offsets_follow_the_body_s_family_where_its_text_states_none() {
+    let mut base = breeze();
+    let mono = base.typography.monospace.family.clone();
+    assert_ne!(mono, base.typography.body.family);
+    for field in [&mut base.input, &mut base.text_area] {
+        field.text = RuleBuilder::new(TextStyle::default()).build();
+    }
+    let apply = |patches: &[ThemePatch]| {
+        let mut theme = base.clone();
+        for patch in patches {
+            theme.apply_patch(patch);
+        }
+        theme
+    };
+    let kept = (Some(RULE_OFFSETS.0), Some(RULE_OFFSETS.1));
+    let new_ui = ThemePatch::new().font_family("Patch Sans");
+    let new_mono = ThemePatch::new().monospace_family("Patch Mono");
+    for (name, rule, field) in text_fields() {
+        let text = field(&base).text(WidgetState::NONE);
+        assert!(!text.stated.contains(TextStated::FAMILY), "{name}");
+        let earlier = rule(InputRule::new().placeholder(rule_offsets()));
+        let offsets =
+            |patches: &[ThemePatch]| placeholder_offsets(field(&apply(patches)), WidgetState::NONE);
+        assert_eq!(offsets(std::slice::from_ref(&earlier)), kept, "{name}");
+        assert_eq!(
+            offsets(&[earlier.clone(), new_ui.clone()]),
+            (None, None),
+            "{name}"
+        );
+        assert_eq!(offsets(&[earlier, new_mono.clone()]), kept, "{name}");
+        let own = rule(
+            InputRule::new().placeholder(
+                TextPatch::new()
+                    .family(mono.clone())
+                    .centre_baseline(RULE_OFFSETS.0)
+                    .line_gap(RULE_OFFSETS.1),
+            ),
+        );
+        assert_eq!(offsets(std::slice::from_ref(&own)), kept, "{name}");
+        let theme = apply(&[own, new_mono.clone()]);
+        let placeholder = field(&theme).placeholder(WidgetState::NONE);
+        assert_eq!(&*placeholder.family, "Patch Mono", "{name}");
+        assert_eq!(
+            placeholder_offsets(field(&theme), WidgetState::NONE),
+            (None, None),
+            "{name}"
+        );
+    }
+}
+
+/// A patch of one rule of a text field.
+type FieldRule = fn(InputRule) -> ThemePatch;
+/// A text field of a theme.
+type FieldOf = fn(&ResolvedTheme) -> &InputWidget;
+/// A text field's rule limited to where it applies.
+type RuleLimit = fn(InputRule) -> InputRule;
+
+/// The single-line and the multi-line text field, each its patch of a rule and the field.
+fn text_fields() -> [(&'static str, FieldRule, FieldOf); 2] {
+    [
+        (
+            "input",
+            |rule| ThemePatch::new().input(rule),
+            |theme| &theme.input,
+        ),
+        (
+            "text_area",
+            |rule| {
+                ThemePatch::new()
+                    .widget_rules(WidgetPatchMap::new().text_area(InputPatch::new().rule(rule)))
+            },
+            |theme| &theme.text_area,
+        ),
+    ]
+}
+
+/// A placeholder's baseline offset and line gap in `query`.
+fn placeholder_offsets(
+    field: &InputWidget,
+    query: impl Into<InputQuery>,
+) -> (Option<f32>, Option<f32>) {
+    let placeholder = field.placeholder(query);
+    (placeholder.centre_baseline, placeholder.line_gap)
+}
+
+/// The offsets the tests' earlier patch states on a placeholder at rest: test inputs.
+const REST_OFFSETS: (f32, f32) = (5.25, 0.75);
+
+/// The earlier patch that states a placeholder's offsets at rest, [`REST_OFFSETS`].
+fn rest_offsets(rule: FieldRule) -> ThemePatch {
+    rule(
+        InputRule::new().placeholder(
+            TextPatch::new()
+                .centre_baseline(REST_OFFSETS.0)
+                .line_gap(REST_OFFSETS.1),
+        ),
+    )
+}
+
+/// The patches of a text's face part, each one part.
+fn face_parts() -> [TextPatch; 5] {
+    [
+        TextPatch::new().family(Arc::from("Field Sans")),
+        TextPatch::new().weight(700),
+        TextPatch::new().size_px(20.0),
+        TextPatch::new().style(FontStyle::Italic),
+        TextPatch::new().width(FontWidth::new(3)),
+    ]
+}
+
+/// A rule limited to the focused state or to the search field, and the least query it applies
+/// to.
+fn limits() -> [(RuleLimit, InputQuery); 2] {
+    [
+        (
+            |rule| rule.states(WidgetState::FOCUSED),
+            InputQuery::new(WidgetState::FOCUSED),
+        ),
+        (
+            |rule| rule.variant(InputVariant::Search),
+            InputQuery::from(InputVariant::Search),
+        ),
+    ]
+}
+
+/// A patch that changes a field's text face only in a state or a variant takes away the
+/// placeholder's offsets that were there before it, the preset's and an earlier patch's, also
+/// where the patch applies: the placeholder is drawn in that changed face there.
+#[test]
+fn a_placeholder_s_offsets_go_with_its_text_s_face_patched_in_a_state_or_a_variant() {
+    assert!(
+        placeholder_offsets(&breeze().input, WidgetState::NONE)
+            .0
+            .is_some()
+    );
+    for (name, rule, field) in text_fields() {
+        for (limit, query) in limits() {
+            for part in face_parts() {
+                let later = rule(limit(InputRule::new().text(part.clone())));
+                let earlier = rest_offsets(rule);
+                let before = placeholder_offsets(field(&patched([earlier.clone()])), query);
+                assert_eq!(before, (Some(REST_OFFSETS.0), Some(REST_OFFSETS.1)));
+                for theme in [patched([later.clone()]), patched([earlier, later])] {
+                    assert_eq!(
+                        placeholder_offsets(field(&theme), query),
+                        (None, None),
+                        "{name} {query:?} {part:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// The offsets the tests' patches state on a placeholder's rule: test inputs.
+const RULE_OFFSETS: (f32, f32) = (7.5, 1.0);
+
+/// A placeholder patch that states [`RULE_OFFSETS`].
+fn rule_offsets() -> TextPatch {
+    TextPatch::new()
+        .centre_baseline(RULE_OFFSETS.0)
+        .line_gap(RULE_OFFSETS.1)
+}
+
+/// The rule an earlier patch states: a focused field's text in the monospace family and the
+/// placeholder's offsets there.
+fn focused_monospace(rule: FieldRule, mono: &Arc<str>) -> ThemePatch {
+    rule(
+        InputRule::new()
+            .states(WidgetState::FOCUSED)
+            .text(TextPatch::new().family(mono.clone()))
+            .placeholder(rule_offsets()),
+    )
+}
+
+/// Where an earlier patch puts a focused field's text in the monospace family and states the
+/// placeholder's offsets there, a new monospace family takes them away, and no offset from before
+/// shows through in their place: not the preset's, not an earlier patch's at rest.
+#[test]
+fn a_new_monospace_family_leaves_a_focused_placeholder_no_offset() {
+    let base = breeze();
+    let mono = base.typography.monospace.family.clone();
+    assert_ne!(mono, base.typography.body.family);
+    let new_mono = ThemePatch::new().monospace_family("Patch Mono");
+    for (name, rule, field) in text_fields() {
+        let earlier = focused_monospace(rule, &mono);
+        for before in [vec![earlier.clone()], vec![rest_offsets(rule), earlier]] {
+            assert_eq!(
+                placeholder_offsets(field(&patched(before.clone())), WidgetState::FOCUSED),
+                (Some(RULE_OFFSETS.0), Some(RULE_OFFSETS.1))
+            );
+            let theme = patched(before.into_iter().chain([new_mono.clone()]));
+            assert_eq!(
+                &*field(&theme).text(WidgetState::FOCUSED).family,
+                "Patch Mono"
+            );
+            assert_eq!(
+                placeholder_offsets(field(&theme), WidgetState::FOCUSED),
+                (None, None),
+                "{name}"
+            );
+        }
+    }
+}
+
+/// A placeholder rule's offsets go where a later patch changes its text's face in a query the
+/// rule applies to, also one that needs more states than the rule.
+#[test]
+fn a_placeholder_rule_s_offsets_go_with_a_text_face_patched_in_more_states() {
+    let both = WidgetState::FOCUSED | WidgetState::HOVER;
+    for (name, rule, field) in text_fields() {
+        let earlier = rule(
+            InputRule::new()
+                .states(WidgetState::FOCUSED)
+                .placeholder(rule_offsets()),
+        );
+        assert_eq!(
+            placeholder_offsets(field(&patched([earlier.clone()])), both),
+            (Some(RULE_OFFSETS.0), Some(RULE_OFFSETS.1))
+        );
+        let later = rule(
+            InputRule::new()
+                .states(both)
+                .text(TextPatch::new().weight(700)),
+        );
+        let theme = patched([earlier, later]);
+        assert_eq!(field(&theme).text(both).weight, 700);
+        assert_eq!(
+            placeholder_offsets(field(&theme), both),
+            (None, None),
+            "{name}"
+        );
+    }
+}
+
+/// The face a placeholder is drawn in: the parts of the face it states, the others its text's,
+/// the family the body's where neither states one.
+fn placeholder_face(
+    theme: &ResolvedTheme,
+    field: &InputWidget,
+    query: InputQuery,
+) -> (Arc<str>, f32, u16, FontStyle, FontWidth) {
+    let placeholder = field.placeholder(query);
+    let text = field.text(query);
+    let from = |part: TextStated| {
+        if placeholder.stated.contains(part) {
+            &placeholder
+        } else {
+            &text
+        }
+    };
+    let family = [&placeholder, &text]
+        .into_iter()
+        .find(|style| style.stated.contains(TextStated::FAMILY))
+        .map_or(&theme.typography.body.family, |style| &style.family)
+        .clone();
+    (
+        family,
+        from(TextStated::SIZE_PX).size_px,
+        from(TextStated::WEIGHT).weight,
+        from(TextStated::STYLE).style,
+        from(TextStated::WIDTH).width,
+    )
+}
+
+/// The patches a field's placeholder has its offsets at rest after: none where the preset states
+/// them, and an earlier patch's ([`rest_offsets`]).
+fn seeds(rule: FieldRule, field: FieldOf) -> Vec<Vec<ThemePatch>> {
+    [vec![], vec![rest_offsets(rule)]]
+        .into_iter()
+        .filter(|seed| {
+            placeholder_offsets(field(&patched(seed.clone())), WidgetState::NONE)
+                .0
+                .is_some()
+        })
+        .collect()
+}
+
+/// The queries the tests read a field in: states alone and together, in each variant.
+fn field_queries() -> Vec<InputQuery> {
+    let states = [
+        WidgetState::NONE,
+        WidgetState::HOVER,
+        WidgetState::FOCUSED,
+        WidgetState::FOCUSED | WidgetState::HOVER,
+        WidgetState::PRESSED,
+        WidgetState::DISABLED,
+    ];
+    let variants = [
+        InputVariant::Standard,
+        InputVariant::Outlined,
+        InputVariant::Filled,
+        InputVariant::Search,
+        InputVariant::Borderless,
+    ];
+    states
+        .into_iter()
+        .flat_map(|state| {
+            variants
+                .into_iter()
+                .map(move |variant| InputQuery::new(state).variant(variant))
+        })
+        .collect()
+}
+
+/// Wherever a placeholder keeps the offsets it had at rest before a sequence of patches, it is
+/// drawn in the face it was drawn in at rest then: over a grid of states and variants, for
+/// patches of the text's face in a state or a variant, of the families, of a colour and a line,
+/// and of the placeholder's own rules.
+#[test]
+fn a_placeholder_keeps_its_rest_offsets_only_where_it_keeps_its_rest_face() {
+    let base = breeze();
+    let mono = base.typography.monospace.family.clone();
+    let new_mono = ThemePatch::new().monospace_family("Patch Mono");
+    let mut matched = 0;
+    for (name, rule, field) in text_fields() {
+        let mut sequences: Vec<Vec<ThemePatch>> = limits()
+            .into_iter()
+            .flat_map(|(limit, _)| {
+                face_parts()
+                    .into_iter()
+                    .map(move |part| vec![rule(limit(InputRule::new().text(part)))])
+            })
+            .collect();
+        sequences.extend([
+            vec![focused_monospace(rule, &mono), new_mono.clone()],
+            vec![
+                rule(
+                    InputRule::new()
+                        .states(WidgetState::FOCUSED)
+                        .placeholder(rule_offsets()),
+                ),
+                rule(
+                    InputRule::new()
+                        .states(WidgetState::FOCUSED | WidgetState::HOVER)
+                        .text(TextPatch::new().weight(700)),
+                ),
+            ],
+            vec![
+                rule(InputRule::new().text(TextPatch::new().family(mono.clone()))),
+                new_mono.clone(),
+            ],
+            vec![ThemePatch::new().font_family("Patch Sans")],
+            vec![new_mono.clone()],
+            vec![rule(InputRule::new().text(TextPatch::new().color(RED)))],
+            vec![rule(
+                InputRule::new().text(TextPatch::new().line_height(22.0)),
+            )],
+            vec![rule(
+                InputRule::new()
+                    .states(WidgetState::HOVER)
+                    .placeholder(TextPatch::new().style(FontStyle::Italic)),
+            )],
+        ]);
+        for seed in seeds(rule, field) {
+            let before = patched(seed.clone());
+            let rest_query = InputQuery::new(WidgetState::NONE);
+            let rest = placeholder_offsets(field(&before), rest_query);
+            let rest_face = placeholder_face(&before, field(&before), rest_query);
+            for (at, sequence) in sequences.iter().enumerate() {
+                let theme = patched(seed.iter().chain(sequence).cloned());
+                for query in field_queries() {
+                    if placeholder_offsets(field(&theme), query) == rest {
+                        matched += 1;
+                        assert_eq!(
+                            placeholder_face(&theme, field(&theme), query),
+                            rest_face,
+                            "{name}, {} seed patches, sequence {at}, {query:?}",
+                            seed.len()
+                        );
+                    }
+                }
+            }
+        }
+    }
+    assert!(matched > 0);
+}
+
+/// A patch that leaves a field's text face as it was keeps the placeholder's offsets in every
+/// query: a colour, a line, the same UI family, a monospace family the text is not in, a patch
+/// of the other field; and so do the offsets a patch's own rules state, and the rest offsets
+/// beside a placeholder rule of the patch that changes its face where it applies.
+#[test]
+fn a_placeholder_keeps_its_offsets_where_its_text_s_face_stays() {
+    let base = breeze();
+    let fields = text_fields();
+    for (name, rule, field) in fields {
+        let others = fields
+            .into_iter()
+            .filter(|(other, ..)| *other != name)
+            .map(|(_, other, _)| other(InputRule::new().text(TextPatch::new().size_px(20.0))));
+        let patches: Vec<ThemePatch> = [
+            rule(InputRule::new().text(TextPatch::new().color(RED))),
+            rule(InputRule::new().text(TextPatch::new().line_height(22.0))),
+            ThemePatch::new().font_family(base.typography.body.family.clone()),
+            ThemePatch::new().monospace_family("Patch Mono"),
+        ]
+        .into_iter()
+        .chain(others)
+        .collect();
+        for seed in seeds(rule, field) {
+            let before = patched(seed.clone());
+            for patch in &patches {
+                let theme = patched(seed.iter().chain([patch]).cloned());
+                for query in field_queries() {
+                    assert_eq!(
+                        placeholder_offsets(field(&theme), query),
+                        placeholder_offsets(field(&before), query),
+                        "{name} {patch:?} {query:?}"
+                    );
+                }
+            }
+            let own = |limit: RuleLimit| {
+                rule(limit(
+                    InputRule::new()
+                        .text(TextPatch::new().size_px(20.0))
+                        .placeholder(rule_offsets()),
+                ))
+            };
+            let theme = patched(seed.iter().chain([&own(|rule| rule)]).cloned());
+            assert_eq!(
+                placeholder_offsets(field(&theme), WidgetState::NONE),
+                (Some(RULE_OFFSETS.0), Some(RULE_OFFSETS.1))
+            );
+            let focused = |rule: InputRule| rule.states(WidgetState::FOCUSED);
+            let theme = patched(seed.iter().chain([&own(focused)]).cloned());
+            assert_eq!(
+                placeholder_offsets(field(&theme), WidgetState::FOCUSED),
+                (Some(RULE_OFFSETS.0), Some(RULE_OFFSETS.1))
+            );
+            let italic = rule(
+                InputRule::new()
+                    .states(WidgetState::HOVER)
+                    .placeholder(TextPatch::new().style(FontStyle::Italic)),
+            );
+            let theme = patched(seed.iter().chain([&italic]).cloned());
+            assert_eq!(
+                placeholder_offsets(field(&theme), WidgetState::NONE),
+                placeholder_offsets(field(&before), WidgetState::NONE)
+            );
+            assert_eq!(
+                placeholder_offsets(field(&theme), WidgetState::HOVER),
+                (None, None)
+            );
+        }
+    }
+}
+
+/// A rule's offsets go with a family another rule of the same text states where both apply: an
+/// earlier patch puts a hovered button's label in the monospace family in one rule and states
+/// its offsets in another; a new monospace family takes the offsets away.
+#[test]
+fn a_rule_s_offsets_go_with_a_family_another_rule_of_its_text_states() {
+    let base = breeze();
+    let mono = base.typography.monospace.family.clone();
+    let hover = |label: TextPatch| ButtonRule::new().states(WidgetState::HOVER).label(label);
+    let earlier = ThemePatch::new()
+        .button(hover(TextPatch::new().family(mono.clone())))
+        .button(hover(rule_offsets()));
+    let hovered = |theme: &ResolvedTheme| {
+        let label = theme.button.label(ButtonQuery::new(WidgetState::HOVER));
+        (label.family, label.centre_baseline, label.line_gap)
+    };
+    assert_eq!(
+        hovered(&patched([earlier.clone()])),
+        (mono, Some(RULE_OFFSETS.0), Some(RULE_OFFSETS.1))
+    );
+    assert_eq!(
+        hovered(&patched([
+            earlier,
+            ThemePatch::new().monospace_family("Patch Mono")
+        ])),
+        (Arc::from("Patch Mono"), None, None)
+    );
+}
+
+/// A rule that states its own family and its offsets after it keeps them where a family patch
+/// replaces a family another rule of the same text states: wherever it applies its text is in
+/// its own family, which the patch does not replace.
+#[test]
+fn a_rule_that_states_its_own_family_keeps_its_offsets_where_another_rule_s_family_goes() {
+    let base = breeze();
+    let mono = base.typography.monospace.family.clone();
+    let earlier = ThemePatch::new()
+        .button(
+            ButtonRule::new()
+                .states(WidgetState::HOVER)
+                .label(TextPatch::new().family(mono.clone())),
+        )
+        .button(
+            ButtonRule::new().states(WidgetState::SELECTED).label(
+                TextPatch::new()
+                    .family(Arc::from("Rule Sans"))
+                    .centre_baseline(RULE_OFFSETS.0)
+                    .line_gap(RULE_OFFSETS.1),
+            ),
+        );
+    let label = |theme: &ResolvedTheme, states: WidgetState| {
+        let label = theme.button.label(ButtonQuery::new(states));
+        (label.family, label.centre_baseline, label.line_gap)
+    };
+    let own = (
+        Arc::from("Rule Sans"),
+        Some(RULE_OFFSETS.0),
+        Some(RULE_OFFSETS.1),
+    );
+    let both = WidgetState::HOVER | WidgetState::SELECTED;
+    assert_eq!(label(&patched([earlier.clone()]), both), own);
+    let theme = patched([earlier, ThemePatch::new().monospace_family("Patch Mono")]);
+    assert_eq!(label(&theme, WidgetState::HOVER).0, Arc::from("Patch Mono"));
+    for states in [WidgetState::SELECTED, both] {
+        assert_eq!(label(&theme, states), own, "{states:?}");
+    }
 }

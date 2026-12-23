@@ -15,6 +15,19 @@ pub struct ToolbarWidget {
     /// The space between adjacent items, in logical pixels; `None` where no
     /// source states it.
     pub item_gap: Option<f32>,
+    /// Whether a button takes the keyboard focus (is a Tab stop); `None`
+    /// where no source states it.
+    pub button_takes_focus: Option<bool>,
+    /// The room a button keeps beside its label, in advances of its label
+    /// font's space, each rounded to a whole pixel, halves up: the label
+    /// takes its width and this room, alone, beside the button's icon or
+    /// under it, and a text-only button's content is that, inside the
+    /// button's padding, line and margin. Under KDE the label's width is its
+    /// natural width (`fonts::qt_natural_width`) and the space's advance
+    /// `fonts::qt_space_advance` (feature `text-width`); a connector without
+    /// that face's reading takes its toolkit's own advance of the space.
+    /// `None` where no source states it (the label's width alone).
+    pub button_label_spaces: Option<f32>,
     pub(crate) bar: PartRules,
     pub(crate) button: PartRules,
     pub(crate) button_label: TextRules,
@@ -52,6 +65,8 @@ impl ToolbarWidget {
         Self {
             origin,
             item_gap,
+            button_takes_focus: None,
+            button_label_spaces: None,
             bar,
             button,
             button_label,
@@ -104,7 +119,10 @@ impl ToolbarWidget {
         self.button_icon.eval(&query.into())
     }
 
-    /// The separator's style for `query`: its colour is the `fill`.
+    /// The separator's style for `query`: its colour is the `fill`, the
+    /// line's width `min_size[0]` where stated, its `margin` the room round
+    /// the line; it is as high as the bar's items less that margin. In a
+    /// disabled bar it is asked with `DISABLED`.
     #[must_use]
     pub fn separator(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.separator.eval(&query.into())

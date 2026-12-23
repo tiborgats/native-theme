@@ -214,6 +214,7 @@ use crate::color::Color;
 use crate::geometry::{Corners, Edges, Stroke};
 use crate::icons::{IconSizes, IconThemeSpec};
 use crate::layout::{ArrowSide, DialogButtonOrder, LabelSide, LayoutMetrics};
+use crate::marks::Marks;
 use crate::motion::{CaretSpec, MotionTokens, UiTimings};
 use crate::paint::Paint;
 use crate::palette::Palette;
@@ -226,6 +227,7 @@ use crate::query::{
     ButtonVariant, Contrast, Direction, Orientation, Scheme, ThemeContext, WidgetState,
 };
 use crate::reader::{OsColors, OsFont, SystemOverrides};
+use crate::required::Unstated;
 use crate::roles::{
     AccentColors, ColorRoles, RoleOrigin, SelectionColors, StatusColors, SurfaceColors,
 };
@@ -237,6 +239,9 @@ use crate::style::{
     PartStyle, TextDecoration, TextStated, TextStyle,
 };
 use crate::typography::{TextRendering, Typography};
+use crate::widgets::{
+    BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, TagWidget,
+};
 use crate::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
     InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
@@ -2947,6 +2952,9 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         border_width: g.border_width,
         border_opacity: g.border_opacity,
         shadow_enabled: g.shadow_enabled,
+        scroll_edge_fade: None,
+        scroll_chaining: None,
+        overscroll: None,
         cursor_size_px: None,
         cursor_theme: None,
     };
@@ -2981,6 +2989,8 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         ),
         caret: CaretSpec::default(),
         elevations: Arc::from([]),
+        marks: Marks::default(),
+        unstated: Unstated::default(),
         button: button(c, g, &colors, &typography, &layout),
         checkbox: checkbox(c, g, &colors, &typography, &layout),
         radio: radio(c, g, &colors, &typography, &layout),
@@ -3035,6 +3045,13 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         segmented_control: segmented_control(c, g, &colors, &typography, &layout),
         card: card(c, g, &colors),
         expander: expander(c, g, &typography, &layout),
+        // KDE spec §2.7: not read for this platform yet (backlog 4148).
+        group_box: GroupBoxWidget::unstated(WidgetOrigin::Native),
+        message: MessageWidget::unstated(WidgetOrigin::Native),
+        tag: TagWidget::unstated(WidgetOrigin::Native),
+        badge: BadgeWidget::unstated(WidgetOrigin::Native),
+        breadcrumb: BreadcrumbWidget::unstated(WidgetOrigin::Native),
+        calendar: CalendarWidget::unstated(WidgetOrigin::Native),
         colors,
         typography,
         layout,
@@ -3111,6 +3128,7 @@ fn roles(c: &SchemeColors, g: &Generation, palette: Option<&Palette>) -> ColorRo
         ),
         find_highlight: None,
         scrim: None,
+        spelling_error: None,
         accent: AccentColors {
             fill: c.accent,
             foreground: c.accent_foreground,
@@ -3499,6 +3517,7 @@ fn typography(
         fallbacks: Arc::from([]),
         emoji_family: None,
         rendering: TextRendering::default(),
+        composition_underline: None,
         font_dpi: units.dpi,
         font_whole_pixels: None,
     }
@@ -3931,6 +3950,7 @@ fn checkbox(
             .build(),
         checkmark,
         check_label(roles, typography).build(),
+        RuleBuilder::new(PartStyle::default()).build(),
         g.checkbox_label_gap,
         // 0.7.2: `checkbox.disabled_opacity` is `defaults.disabled_opacity` where unstated.
         Some(roles.disabled_opacity),
@@ -3974,6 +3994,7 @@ fn radio(
         indicator(c, g, roles, layout, states).build(),
         dot,
         check_label(roles, typography).build(),
+        RuleBuilder::new(PartStyle::default()).build(),
         g.checkbox_label_gap,
         // 0.7.2: `checkbox.disabled_opacity` is `defaults.disabled_opacity` where unstated.
         Some(roles.disabled_opacity),

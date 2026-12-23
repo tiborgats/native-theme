@@ -3,12 +3,101 @@
 use super::{
     IconRules, PartRules, TextRules, WidgetOrigin, unstated_icon, unstated_part, unstated_text,
 };
+use crate::color::Color;
+use crate::geometry::Edges;
+use crate::motion::Transition;
 use crate::query::StyleQuery;
 use crate::style::{IconStyle, PartStyle, TextStyle};
 
+/// A colour shown as a box in a combo box (a colour combo box): in the
+/// field and in a row of its list, with what else that list has of its own.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
+pub struct ColorSwatch {
+    /// The box's edges in the field, each as a distance inward from the
+    /// label's room (inside the field's padding, before the arrow's area),
+    /// in logical pixels; a negative one lies outside the room.
+    pub field_inset: Edges,
+    /// The box's distance from a list row's edge, on every side, in logical
+    /// pixels; a colour's row is as high as the text's line and twice this.
+    pub row_inset: f32,
+    /// The box's corner radius, in logical pixels.
+    pub radius: f32,
+    /// The distance of a row's highlight from the row's edges, in logical
+    /// pixels. Where a swatch is stated, every row of the colour combo box's
+    /// list, a colour's and a text's, is an item view's row: its highlight is
+    /// [`ListWidget::highlight`](crate::ListWidget::highlight) and its text
+    /// [`ListWidget::item_label`](crate::ListWidget::item_label), queried as
+    /// a list's row in a view with the focus (`SELECTED` the current row,
+    /// `HOVER` the pointer's, `PRESSED` with it while a button is held
+    /// there, `DISABLED` a disabled row, never with `SELECTED`:
+    /// [`WidgetState::DISABLED`](crate::query::WidgetState::DISABLED)), the
+    /// highlight this far inside the row in place of the list highlight's
+    /// margin, under the box.
+    pub highlight_margin: Edges,
+    /// A row's text, alone or over its box, starts this far inside the box's
+    /// room from the row's left, in both directions (a `KColorCombo`'s own
+    /// drawing; a plain combo box's text moves to the right under
+    /// right-to-left), and from the top, in logical pixels; it is not
+    /// centred.
+    pub text_inset: f32,
+    /// A text over a colour's box is black where the greatest of the
+    /// colour's red, green and blue (gamma-encoded) is above this, white
+    /// otherwise; in `0.0..=1.0`. [`text_on`](Self::text_on) reads it.
+    pub dark_text_above: f32,
+    /// How many rows the colour combo box's list shows before it scrolls, at
+    /// least one, in place of [`ComboBoxWidget::max_rows`].
+    pub max_rows: u32,
+}
+
+impl ColorSwatch {
+    /// A swatch of these insets and radius, its list's highlight
+    /// `highlight_margin` inside a row, a row's text `text_inset` inside the
+    /// box's room and black over a colour above `dark_text_above`, the list
+    /// `max_rows` rows high.
+    #[must_use]
+    pub fn new(
+        field_inset: Edges,
+        row_inset: f32,
+        radius: f32,
+        highlight_margin: Edges,
+        text_inset: f32,
+        dark_text_above: f32,
+        max_rows: u32,
+    ) -> Self {
+        Self {
+            field_inset,
+            row_inset,
+            radius,
+            highlight_margin,
+            text_inset,
+            dark_text_above,
+            max_rows,
+        }
+    }
+
+    /// The colour of a text over a box of `color`: opaque black where the
+    /// greatest of `color`'s red, green and blue is above
+    /// [`dark_text_above`](Self::dark_text_above), else opaque white; the
+    /// alpha of `color` is not read.
+    #[must_use]
+    pub fn text_on(&self, color: Color) -> Color {
+        if color.r.max(color.g).max(color.b) > self.dark_text_above {
+            Color::BLACK
+        } else {
+            Color::WHITE
+        }
+    }
+}
+
 /// A combo box, the button that opens a drop-down list: its field, the
-/// current choice's label and the chevron. The open combo box is the one
-/// queried with `OPEN`.
+/// current choice's label, the chevron and the open list. The open combo box
+/// is the one queried with `OPEN`.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct ComboBoxWidget {
@@ -17,12 +106,81 @@ pub struct ComboBoxWidget {
     /// The width of the area at the field's end that holds the chevron, in
     /// logical pixels; `None` where no source states it.
     pub arrow_area_width: Option<f32>,
+    /// Where a drop-down sizes itself to its rows, the distance from the
+    /// widest row's text to the field's trailing edge, in logical pixels, the
+    /// field's line and the arrow's area within it. The field's width is then
+    /// its line and padding on the leading side, the widest text and this; an
+    /// editable one's padding is the text field's, its line too. A plain
+    /// one's field then stands inside the field's margin; an editable one's
+    /// field is the whole widget, without that margin. It is not a
+    /// padding: in a field of another width the text still runs to the
+    /// arrow's area. `None` where no source states it (the toolkit's own
+    /// width).
+    pub text_end_room: Option<f32>,
+    /// The distance of the arrow's area,
+    /// [`arrow_area_width`](Self::arrow_area_width) wide, from the trailing
+    /// edge of an editable combo box's field, in logical pixels, the field's
+    /// line within it. `None` where no source states it: at the line's inner
+    /// edge, where a plain combo box's arrow area ends.
+    pub edit_arrow_inset: Option<f32>,
+    /// The height of an editable combo box's field, its line within it, in
+    /// logical pixels: the whole widget, the field's line and padding the
+    /// text field's, its text's box centred in it as
+    /// [`InputWidget::text_box_height`](crate::widgets::InputWidget::text_box_height)
+    /// says. It is not the text field's own height, nor a plain combo box's
+    /// field's, which its line, its padding round the label's line and its
+    /// least height give, inside the field's margin: the margin of
+    /// [`field`](Self::field) does not apply to an editable combo box, whose
+    /// field is the whole widget. `None` where no source states it: as high
+    /// as the text field. Where the preset derives it from the label's text line, a
+    /// patch that changes that line derives it again
+    /// ([`ResolvedTheme::apply_patch`](crate::ResolvedTheme::apply_patch)).
+    pub edit_height: Option<f32>,
     /// The opacity of the whole disabled combo box drawn as one group;
     /// `None` where no source states it.
     pub disabled_opacity: Option<f32>,
+    /// The padding of a row of the open list, from the row's outer edge to
+    /// its text, in logical pixels; such a row has no margin. `None` where no
+    /// source states it (the list row's own padding).
+    pub row_padding: Option<Edges>,
+    /// How many rows the open list shows before it scrolls, at least one; a
+    /// colour combo box's list shows [`ColorSwatch::max_rows`] where
+    /// [`swatch`](Self::swatch) is stated. `None` where no source states it.
+    pub max_rows: Option<u32>,
+    /// The box a colour combo box shows its colour in, and its list's rows:
+    /// where it is stated, every row of that list, a colour's and a text's,
+    /// is an item view's row, its highlight
+    /// [`ListWidget::highlight`](crate::ListWidget::highlight) at
+    /// [`ColorSwatch::highlight_margin`] and its text
+    /// [`ListWidget::item_label`](crate::ListWidget::item_label), not
+    /// [`item`](Self::item) and [`item_label`](Self::item_label). `None`
+    /// where no source states it (the box fills the label's room and the
+    /// row's content room, square; the rows, their text and the row limit
+    /// are the combo box's own, a text over a box in the row's text colour).
+    pub swatch: Option<ColorSwatch>,
+    /// How the open list vanishes: its opacity from 1 to 0 over this
+    /// transition; `None` where no source states it (it is gone at once).
+    pub list_exit_transition: Option<Transition>,
+    /// Whether Enter or Return on the open list, having chosen the row and
+    /// closed the list, also reaches the window, where a dialog's default
+    /// button takes it. `None` where no source states it: it does not.
+    pub list_enter_reaches_parent: Option<bool>,
     pub(crate) field: PartRules,
     pub(crate) label: TextRules,
+    pub(crate) list: PartRules,
+    pub(crate) item: PartRules,
+    pub(crate) item_label: TextRules,
     pub(crate) chevron: IconRules,
+    pub(crate) edit_chevron: IconRules,
+    /// Where the preset derives [`edit_height`](Self::edit_height) from the
+    /// label's text line alone: its least height and what it adds to the
+    /// line, the height the larger of the least height and the line plus
+    /// that. A patch that
+    /// changes the label's line derives it again
+    /// ([`ResolvedTheme::apply_patch`]); one that states it ends this.
+    ///
+    /// [`ResolvedTheme::apply_patch`]: crate::ResolvedTheme::apply_patch
+    pub(crate) edit_height_from_line: Option<[f32; 2]>,
 }
 
 /// The parts of a combo box for one query.
@@ -33,12 +191,21 @@ pub struct ComboBoxParts {
     pub field: PartStyle,
     /// The current choice's text.
     pub label: TextStyle,
+    /// The open list.
+    pub list: PartStyle,
+    /// A row of the open list.
+    pub item: PartStyle,
+    /// A row of the open list's text.
+    pub item_label: TextStyle,
     /// The chevron.
     pub chevron: IconStyle,
+    /// The chevron of an editable combo box.
+    pub edit_chevron: IconStyle,
 }
 
 impl ComboBoxWidget {
-    /// A combo box of these rule sets and metrics.
+    /// A combo box of these rule sets and metrics; its list, the list's rows
+    /// and their text state nothing.
     pub(crate) fn new(
         origin: WidgetOrigin,
         field: PartRules,
@@ -50,11 +217,32 @@ impl ComboBoxWidget {
         Self {
             origin,
             arrow_area_width,
+            text_end_room: None,
+            edit_arrow_inset: None,
+            edit_height: None,
             disabled_opacity,
+            row_padding: None,
+            max_rows: None,
+            swatch: None,
+            list_exit_transition: None,
+            list_enter_reaches_parent: None,
             field,
             label,
+            list: unstated_part(),
+            item: unstated_part(),
+            item_label: unstated_text(),
             chevron,
+            edit_chevron: unstated_icon(),
+            edit_height_from_line: None,
         }
+    }
+
+    /// The editable field's height for a label of the text line `line`,
+    /// where the preset derives it from that line
+    /// ([`edit_height_from_line`](Self::edit_height_from_line)).
+    pub(crate) fn edit_height_for(&self, line: f32) -> Option<f32> {
+        self.edit_height_from_line
+            .map(|[least, room]| least.max(line + room))
     }
 
     /// A combo box that states nothing: every part's base style empty, no
@@ -88,10 +276,55 @@ impl ComboBoxWidget {
         self.label.eval(&query.into())
     }
 
+    /// The open list's style for `query`: its fill, line, corners and
+    /// shadows. Its padding counts from the line's inner edge; a negative
+    /// padding lets the rows reach over the line. Its margin is its room
+    /// round the field it opens from: the list is as wide as the field less
+    /// the side margins, so a negative one makes it wider, and its top margin
+    /// is its distance below the field.
+    #[must_use]
+    pub fn list(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.list.eval(&query.into())
+    }
+
+    /// A row of the open list's style for `query`, as a menu's item: its
+    /// fill, line and corners in each state, the pointer's row queried with
+    /// `HOVER`, the current row, which the keyboard moves, with `SELECTED`.
+    /// A text list draws one highlighted row, the current one, which the
+    /// pointer moves; the pointer's row that a key left is not drawn. Not a
+    /// colour combo box's rows where [`swatch`](Self::swatch) is stated.
+    /// Its padding is [`row_padding`](Self::row_padding). Where it states
+    /// nothing, as where no source states it, a row looks as the list's own
+    /// row, [`ListWidget::row`](crate::ListWidget::row) and
+    /// [`ListWidget::highlight`](crate::ListWidget::highlight).
+    #[must_use]
+    pub fn item(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.item.eval(&query.into())
+    }
+
+    /// The text style for `query` of a row of the open list, queried as
+    /// [`item`](Self::item) is; not a colour combo box's rows where
+    /// [`swatch`](Self::swatch) is stated. Where it states nothing, as where
+    /// no source states it, a row's text looks as the list's own,
+    /// [`ListWidget::item_label`](crate::ListWidget::item_label).
+    #[must_use]
+    pub fn item_label(&self, query: impl Into<StyleQuery>) -> TextStyle {
+        self.item_label.eval(&query.into())
+    }
+
     /// The chevron's style for `query`.
     #[must_use]
     pub fn chevron(&self, query: impl Into<StyleQuery>) -> IconStyle {
         self.chevron.eval(&query.into())
+    }
+
+    /// The chevron's style for `query` in an editable combo box, the arrow at
+    /// the end of its text field: `HOVER` with the pointer on the arrow's
+    /// column, not elsewhere on the field. Where it states no colour, the
+    /// arrow takes the field's text colour.
+    #[must_use]
+    pub fn edit_chevron(&self, query: impl Into<StyleQuery>) -> IconStyle {
+        self.edit_chevron.eval(&query.into())
     }
 
     /// Every part's style for `query`.
@@ -101,7 +334,11 @@ impl ComboBoxWidget {
         ComboBoxParts {
             field: self.field.eval(&query),
             label: self.label.eval(&query),
+            list: self.list.eval(&query),
+            item: self.item.eval(&query),
+            item_label: self.item_label.eval(&query),
             chevron: self.chevron.eval(&query),
+            edit_chevron: self.edit_chevron.eval(&query),
         }
     }
 
@@ -111,7 +348,11 @@ impl ComboBoxWidget {
         vec![
             ("combo_box.field", self.field.dead_rules()),
             ("combo_box.label", self.label.dead_rules()),
+            ("combo_box.list", self.list.dead_rules()),
+            ("combo_box.item", self.item.dead_rules()),
+            ("combo_box.item_label", self.item_label.dead_rules()),
             ("combo_box.chevron", self.chevron.dead_rules()),
+            ("combo_box.edit_chevron", self.edit_chevron.dead_rules()),
         ]
     }
 }

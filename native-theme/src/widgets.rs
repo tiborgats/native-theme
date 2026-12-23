@@ -1,6 +1,6 @@
 //! The widgets of a resolved theme and the [`ResolvedTheme`] that holds them
 //! (spec §5): the first slice's six, `button`, `checkbox`, `radio`,
-//! `scrollbar`, `list` and `tooltip`, here, and the other 21 in the modules
+//! `scrollbar`, `list` and `tooltip`, here, and the other 27 in the modules
 //! below (`text_area` is an `InputWidget`).
 //!
 //! A ruled widget holds one rule set per part and answers a query with the
@@ -14,10 +14,12 @@ use std::sync::Arc;
 use super::color::Color;
 use super::geometry::ShadowLayer;
 use super::icons::IconThemeSpec;
-use super::layout::LayoutMetrics;
-use super::motion::{CaretSpec, MotionTokens, UiTimings};
+use super::layout::{LayoutMetrics, TitleAlign};
+use super::marks::Marks;
+use super::motion::{CaretSpec, MotionTokens, Transition, UiTimings};
 use super::preset::Preset;
 use super::query::{ButtonQuery, ListQuery, Scheme, StyleQuery, ThemeContext};
+use super::required::Unstated;
 use super::roles::ColorRoles;
 use super::rules::{
     ButtonMatcher, IconProp, ListMatcher, PartProp, RuleBuilder, RuleSet, TextProp,
@@ -49,14 +51,19 @@ type TextRules<M = ()> = RuleSet<TextStyle, TextProp, M>;
 /// A rule set of icon styles.
 type IconRules<M = ()> = RuleSet<IconStyle, IconProp, M>;
 
+mod badge;
+mod breadcrumb;
+mod calendar;
 mod card;
 mod combo_box;
 mod dialog;
 mod expander;
+mod group_box;
 mod input;
 mod link;
 mod menu;
 mod menu_bar;
+mod message;
 mod popover;
 mod progress_bar;
 mod segmented_control;
@@ -68,27 +75,34 @@ mod splitter;
 mod status_bar;
 mod switch;
 mod tab;
+mod tag;
 mod toolbar;
 
+pub use badge::{BadgeParts, BadgeWidget};
+pub use breadcrumb::{BreadcrumbParts, BreadcrumbWidget};
+pub use calendar::{BevelFrame, CalendarWidget};
 pub use card::{CardParts, CardWidget};
-pub use combo_box::{ComboBoxParts, ComboBoxWidget};
+pub use combo_box::{ColorSwatch, ComboBoxParts, ComboBoxWidget};
 pub use dialog::DialogWidget;
 pub use expander::{ExpanderParts, ExpanderWidget};
+pub use group_box::{GroupBoxParts, GroupBoxWidget};
 pub use input::{InputParts, InputWidget};
 pub use link::{LinkParts, LinkWidget};
-pub use menu::{MenuParts, MenuWidget};
+pub use menu::{MenuParts, MenuSection, MenuWidget};
 pub use menu_bar::{MenuBarParts, MenuBarWidget};
+pub use message::{MessageParts, MessageWidget};
 pub use popover::PopoverWidget;
-pub use progress_bar::{ProgressBarParts, ProgressBarWidget};
+pub use progress_bar::{ProgressBarParts, ProgressBarWidget, ProgressStripes};
 pub use segmented_control::{SegmentedControlParts, SegmentedControlWidget};
 pub use separator::SeparatorWidget;
 pub use sidebar::{SidebarParts, SidebarWidget};
 pub use slider::{SliderParts, SliderWidget};
-pub use spinner::SpinnerWidget;
+pub use spinner::{SpinnerKind, SpinnerWidget};
 pub use splitter::{SplitterParts, SplitterWidget};
 pub use status_bar::StatusBarWidget;
 pub use switch::{SwitchParts, SwitchWidget};
 pub use tab::{TabParts, TabWidget};
+pub use tag::{TagParts, TagWidget};
 pub use toolbar::{ToolbarParts, ToolbarWidget};
 
 /// A part rule set that states nothing: an empty base style, no rule.
@@ -121,6 +135,14 @@ pub struct ButtonWidget {
     /// The opacity of the whole disabled button drawn as one group; `None`
     /// where no source states it.
     pub disabled_opacity: Option<f32>,
+    /// Whether the label's box, all its lines together, is rounded up to an
+    /// even number of logical pixels in height and in width; beside an icon
+    /// the larger of the rounded box and the icon counts. `None` where no
+    /// source states it: the box is as large as its lines.
+    ///
+    /// The lines' height before it is rounded is the label's `line_height` for
+    /// each line and its [`line_gap`](crate::TextStyle::line_gap) between two.
+    pub even_label_box: Option<bool>,
     pub(crate) body: PartRules<ButtonMatcher>,
     pub(crate) label: TextRules<ButtonMatcher>,
     pub(crate) icon: IconRules<ButtonMatcher>,
@@ -152,6 +174,7 @@ impl ButtonWidget {
             origin,
             icon_text_gap,
             disabled_opacity,
+            even_label_box: None,
             body,
             label,
             icon,
@@ -165,6 +188,10 @@ impl ButtonWidget {
     }
 
     /// The body's style for `query`.
+    ///
+    /// Its `min_size[0]`, the least width, holds only where the button shows
+    /// text: a button that shows its icon alone takes no least width, and is
+    /// as wide as its icon, the padding and the lines; its least height holds.
     #[must_use]
     pub fn body(&self, query: impl Into<ButtonQuery>) -> PartStyle {
         self.body.eval(&query.into())
@@ -209,9 +236,22 @@ pub struct CheckboxWidget {
     /// The opacity of the whole disabled check box drawn as one group;
     /// `None` where no source states it.
     pub disabled_opacity: Option<f32>,
+    /// The alpha at which the platform lays the checked line's colour over
+    /// the unchecked fill to make the checked fill, where it paints the
+    /// checked state as that layer with the line stroked again over it;
+    /// `None` where no source states it. State it only where that layer over
+    /// the unchecked fill gives the stated checked fill. Read by
+    /// [`indicator_passes`](crate::indicator_passes).
+    pub checked_fill_alpha: Option<f32>,
+    /// `Some(true)` where the platform strokes the hover line over the
+    /// indicator's line instead of recolouring the line; `None` where no
+    /// source states it, read as `Some(false)`: the line is recoloured. Read
+    /// by [`indicator_passes`](crate::indicator_passes).
+    pub hover_line_over: Option<bool>,
     pub(crate) indicator: PartRules,
     pub(crate) checkmark: IconRules,
     pub(crate) label: TextRules,
+    pub(crate) container: PartRules,
 }
 
 /// The parts of a check box for one query.
@@ -224,15 +264,23 @@ pub struct CheckboxParts {
     pub checkmark: IconStyle,
     /// The label.
     pub label: TextStyle,
+    /// The box of the whole control: its indicator and label stand inside
+    /// its padding; it is as high as the taller of the indicator and the
+    /// label's line plus the padding above and below, and at least
+    /// `min_size`.
+    pub container: PartStyle,
 }
 
 impl CheckboxWidget {
-    /// A check box of these rule sets and metrics.
+    /// A check box of these rule sets and metrics, its
+    /// [`checked_fill_alpha`](Self::checked_fill_alpha) and
+    /// [`hover_line_over`](Self::hover_line_over) unstated.
     pub(crate) fn new(
         origin: WidgetOrigin,
         indicator: PartRules,
         checkmark: IconRules,
         label: TextRules,
+        container: PartRules,
         label_gap: f32,
         disabled_opacity: Option<f32>,
     ) -> Self {
@@ -240,9 +288,12 @@ impl CheckboxWidget {
             origin,
             label_gap,
             disabled_opacity,
+            checked_fill_alpha: None,
+            hover_line_over: None,
             indicator,
             checkmark,
             label,
+            container,
         }
     }
 
@@ -270,6 +321,12 @@ impl CheckboxWidget {
         self.label.eval(&query.into())
     }
 
+    /// The style of the box of the whole control for `query`.
+    #[must_use]
+    pub fn container(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.container.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<StyleQuery>) -> CheckboxParts {
@@ -278,6 +335,7 @@ impl CheckboxWidget {
             indicator: self.indicator.eval(&query),
             checkmark: self.checkmark.eval(&query),
             label: self.label.eval(&query),
+            container: self.container.eval(&query),
         }
     }
 }
@@ -297,9 +355,22 @@ pub struct RadioWidget {
     /// The opacity of the whole disabled radio button drawn as one group;
     /// `None` where no source states it.
     pub disabled_opacity: Option<f32>,
+    /// The alpha at which the platform lays the checked line's colour over
+    /// the unchecked fill to make the checked fill, where it paints the
+    /// checked state as that layer with the line stroked again over it;
+    /// `None` where no source states it. State it only where that layer over
+    /// the unchecked fill gives the stated checked fill. Read by
+    /// [`indicator_passes`](crate::indicator_passes).
+    pub checked_fill_alpha: Option<f32>,
+    /// `Some(true)` where the platform strokes the hover line over the
+    /// indicator's line instead of recolouring the line; `None` where no
+    /// source states it, read as `Some(false)`: the line is recoloured. Read
+    /// by [`indicator_passes`](crate::indicator_passes).
+    pub hover_line_over: Option<bool>,
     pub(crate) indicator: PartRules,
     pub(crate) dot: PartRules,
     pub(crate) label: TextRules,
+    pub(crate) container: PartRules,
 }
 
 /// The parts of a radio button for one query.
@@ -312,15 +383,23 @@ pub struct RadioParts {
     pub dot: PartStyle,
     /// The label.
     pub label: TextStyle,
+    /// The box of the whole control: its indicator and label stand inside
+    /// its padding; it is as high as the taller of the indicator and the
+    /// label's line plus the padding above and below, and at least
+    /// `min_size`.
+    pub container: PartStyle,
 }
 
 impl RadioWidget {
-    /// A radio button of these rule sets and metrics.
+    /// A radio button of these rule sets and metrics, its
+    /// [`checked_fill_alpha`](Self::checked_fill_alpha) and
+    /// [`hover_line_over`](Self::hover_line_over) unstated.
     pub(crate) fn new(
         origin: WidgetOrigin,
         indicator: PartRules,
         dot: PartRules,
         label: TextRules,
+        container: PartRules,
         label_gap: f32,
         disabled_opacity: Option<f32>,
     ) -> Self {
@@ -328,9 +407,12 @@ impl RadioWidget {
             origin,
             label_gap,
             disabled_opacity,
+            checked_fill_alpha: None,
+            hover_line_over: None,
             indicator,
             dot,
             label,
+            container,
         }
     }
 
@@ -358,6 +440,12 @@ impl RadioWidget {
         self.label.eval(&query.into())
     }
 
+    /// The style of the box of the whole control for `query`.
+    #[must_use]
+    pub fn container(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.container.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<StyleQuery>) -> RadioParts {
@@ -366,6 +454,7 @@ impl RadioWidget {
             indicator: self.indicator.eval(&query),
             dot: self.dot.eval(&query),
             label: self.label.eval(&query),
+            container: self.container.eval(&query),
         }
     }
 }
@@ -385,6 +474,13 @@ pub struct ScrollbarWidget {
     pub min_thumb_length: f32,
     /// Whether the bar overlays the content instead of taking layout space.
     pub overlay_mode: bool,
+    /// The weight of the handle's line in a view without the focus, neither
+    /// hovered nor pressed, against an opaque line it fades with, where the
+    /// platform mixes the two colours premultiplied before it sets the
+    /// line's alpha; `None` where no source states it. Read for one thing:
+    /// while a fade of the handle's line runs, the share of that line in the
+    /// mix ([`scrollbar_thumb_line_states`](crate::scrollbar_thumb_line_states)).
+    pub idle_line_weight: Option<f32>,
     pub(crate) track: PartRules,
     pub(crate) thumb: PartRules,
 }
@@ -400,7 +496,8 @@ pub struct ScrollbarParts {
 }
 
 impl ScrollbarWidget {
-    /// A scroll bar of these rule sets and metrics.
+    /// A scroll bar of these rule sets and metrics, its
+    /// [`idle_line_weight`](Self::idle_line_weight) unstated.
     pub(crate) fn new(
         origin: WidgetOrigin,
         track: PartRules,
@@ -412,6 +509,7 @@ impl ScrollbarWidget {
             origin,
             min_thumb_length,
             overlay_mode,
+            idle_line_weight: None,
             track,
             thumb,
         }
@@ -465,6 +563,62 @@ pub struct ListWidget {
     pub origin: WidgetOrigin,
     /// The colour of a table's grid lines.
     pub grid_color: Color,
+    /// Whether a table shows its grid lines; `None` where no source states
+    /// it.
+    pub grid_shown: Option<bool>,
+    /// Whether rows alternate their background; `None` where no source
+    /// states it.
+    pub alternate_rows: Option<bool>,
+    /// Whether a column header's sort arrow points up for an ascending sort;
+    /// `None` where no source states it.
+    pub ascending_arrow_up: Option<bool>,
+    /// The distance of a row's leading icon from the row's side, counted as
+    /// the row's padding is, in logical pixels; `None` where no source
+    /// states it (the icon stands at the row's padding).
+    pub icon_inset: Option<f32>,
+    /// The space between a row's leading icon and its text, in logical
+    /// pixels; `None` where no source states it.
+    pub icon_text_gap: Option<f32>,
+    /// The size of a row's leading icon, in logical pixels; `None` where no
+    /// source states it.
+    pub icon_size: Option<f32>,
+    /// The height a leading icon adds to its row, in logical pixels: the
+    /// content of a row with an icon is as high as the larger of the text's
+    /// line and the icon, plus this, and the row's padding comes on top;
+    /// `None` where no source states it (the larger of the two alone).
+    pub icon_room: Option<f32>,
+    /// The space between a sorted column header's title room and its arrow,
+    /// which stands flush with the header's trailing padding, in logical
+    /// pixels; `None` where no source states it.
+    pub sort_arrow_gap: Option<f32>,
+    /// How a table's column header aligns its title in its section, between
+    /// the header's side paddings and, in a sorted column, before the sort
+    /// arrow's room; `None` where no source states it (the toolkit's own).
+    /// The model has no tree: a tree's header is not stated by this field.
+    pub header_align: Option<TitleAlign>,
+    /// The colour of the grid lines of a disabled view; `None` where no
+    /// source states it ([`grid_color`](Self::grid_color)).
+    pub grid_color_disabled: Option<Color>,
+    /// Whether a table's shown grid has a vertical line at its last column's
+    /// far edge (the right from left to right, the left from right to left)
+    /// where the columns are narrower than the view, as it has one between
+    /// two columns: each column's line on its far edge (`true`), or lines
+    /// between two columns alone (`false`). `None` where no source states it
+    /// (the toolkit's own).
+    pub grid_line_after_last_column: Option<bool>,
+    /// Whether a table's rows end at the last column's far edge where the
+    /// columns are narrower than the view. `true`: an alternate row's fill,
+    /// a selected row's highlight and the grid's lines between the rows
+    /// reach no further, and the rest of each row keeps the container's
+    /// fill. `false`: the alternate row's fill, the selected row's
+    /// highlight and the grid's lines between the rows run across the
+    /// view, to its far edge. In either case nothing of them is drawn below
+    /// the last row, where the view keeps the container's fill; the grid's
+    /// vertical lines are [`grid_line_after_last_column`]'s. `None` where no
+    /// source states it (the toolkit's own).
+    ///
+    /// [`grid_line_after_last_column`]: Self::grid_line_after_last_column
+    pub rows_end_at_last_column: Option<bool>,
     pub(crate) container: PartRules<ListMatcher>,
     pub(crate) row: PartRules<ListMatcher>,
     pub(crate) highlight: PartRules<ListMatcher>,
@@ -472,6 +626,10 @@ pub struct ListWidget {
     pub(crate) header: PartRules<ListMatcher>,
     pub(crate) header_label: TextRules<ListMatcher>,
     pub(crate) header_separator: PartRules<ListMatcher>,
+    pub(crate) sort_arrow: IconRules<ListMatcher>,
+    pub(crate) item_icon: IconRules<ListMatcher>,
+    pub(crate) header_rest: PartRules<ListMatcher>,
+    pub(crate) item_focus: PartRules<ListMatcher>,
 }
 
 /// The parts of a list for one query.
@@ -492,6 +650,14 @@ pub struct ListParts {
     pub header_label: TextStyle,
     /// The line between column headers.
     pub header_separator: PartStyle,
+    /// A sorted column header's arrow.
+    pub sort_arrow: IconStyle,
+    /// A row's leading icon.
+    pub item_icon: IconStyle,
+    /// The column headers' row beyond the last section.
+    pub header_rest: PartStyle,
+    /// The frame round the current item of a focused view.
+    pub item_focus: PartStyle,
 }
 
 impl ListWidget {
@@ -514,6 +680,18 @@ impl ListWidget {
         Self {
             origin,
             grid_color,
+            grid_shown: None,
+            alternate_rows: None,
+            ascending_arrow_up: None,
+            icon_inset: None,
+            icon_text_gap: None,
+            icon_size: None,
+            icon_room: None,
+            sort_arrow_gap: None,
+            header_align: None,
+            grid_color_disabled: None,
+            grid_line_after_last_column: None,
+            rows_end_at_last_column: None,
             container,
             row,
             highlight,
@@ -521,6 +699,10 @@ impl ListWidget {
             header,
             header_label,
             header_separator,
+            sort_arrow: unstated_icon(),
+            item_icon: unstated_icon(),
+            header_rest: unstated_part(),
+            item_focus: unstated_part(),
         }
     }
 
@@ -530,20 +712,28 @@ impl ListWidget {
         self.origin == WidgetOrigin::Native
     }
 
-    /// The container's style for `query`.
+    /// The container's style for `query`, `FOCUSED` while the view holds the
+    /// focus. Its padding lies between the line's inner edge and the rows and
+    /// column headers, which count from inside it.
     #[must_use]
     pub fn container(&self, query: impl Into<ListQuery>) -> PartStyle {
         self.container.eval(&query.into())
     }
 
-    /// A row's style for `query`.
+    /// A row's style for `query`. In a table
+    /// ([`ListVariant::Table`](crate::query::ListVariant::Table)) the
+    /// row's height holds its grid line where the grid is shown
+    /// ([`grid_shown`](Self::grid_shown)): the cell is the height less the
+    /// line's width. The two kinds of disabled rows:
+    /// [`WidgetState::DISABLED`](crate::query::WidgetState::DISABLED).
     #[must_use]
     pub fn row(&self, query: impl Into<ListQuery>) -> PartStyle {
         self.row.eval(&query.into())
     }
 
     /// The style of the box that marks a hovered or selected row for
-    /// `query`.
+    /// `query`. The two kinds of disabled rows:
+    /// [`WidgetState::DISABLED`](crate::query::WidgetState::DISABLED).
     #[must_use]
     pub fn highlight(&self, query: impl Into<ListQuery>) -> PartStyle {
         self.highlight.eval(&query.into())
@@ -555,13 +745,17 @@ impl ListWidget {
         self.item_label.eval(&query.into())
     }
 
-    /// A column header's style for `query`.
+    /// A column header's style for `query`, `SELECTED` where its column holds
+    /// a selected cell.
     #[must_use]
     pub fn header(&self, query: impl Into<ListQuery>) -> PartStyle {
         self.header.eval(&query.into())
     }
 
-    /// A column header's text style for `query`.
+    /// A column header's text style for `query`, `SELECTED` where its section
+    /// holds at least one selected cell of a table; a tree's header is never
+    /// asked with it. A section is as wide as its title at the weight of
+    /// `SELECTED`, so a selection moves no section.
     #[must_use]
     pub fn header_label(&self, query: impl Into<ListQuery>) -> TextStyle {
         self.header_label.eval(&query.into())
@@ -571,6 +765,54 @@ impl ListWidget {
     #[must_use]
     pub fn header_separator(&self, query: impl Into<ListQuery>) -> PartStyle {
         self.header_separator.eval(&query.into())
+    }
+
+    /// The style for `query` of the arrow on a sorted column's header, which
+    /// [`ListWidget::ascending_arrow_up`] turns; `HOVER` and `PRESSED` with
+    /// the pointer on that header. Where it states no colour, the arrow
+    /// takes the header's text colour; where it states no size or stroke,
+    /// [`ComboBoxWidget::chevron`]'s.
+    #[must_use]
+    pub fn sort_arrow(&self, query: impl Into<ListQuery>) -> IconStyle {
+        self.sort_arrow.eval(&query.into())
+    }
+
+    /// The style for `query` of a row's leading icon, asked with the flags of
+    /// the row's text. Its size is [`icon_size`](Self::icon_size), which this
+    /// part does not state. Where it states no colour, an icon painted in one
+    /// colour takes the row's text colour.
+    #[must_use]
+    pub fn item_icon(&self, query: impl Into<ListQuery>) -> IconStyle {
+        self.item_icon.eval(&query.into())
+    }
+
+    /// The style for `query` of the column headers' row beyond the last
+    /// section, where the columns end before the view does: as high as a
+    /// [`header`](Self::header), without text or separator of its own, the
+    /// last section keeping its trailing one. It is asked with `DISABLED` in
+    /// a disabled view and with no other flag. Where it states no fill or no
+    /// stroke, the header's at the same query.
+    #[must_use]
+    pub fn header_rest(&self, query: impl Into<ListQuery>) -> PartStyle {
+        self.header_rest.eval(&query.into())
+    }
+
+    /// The style for `query` of the frame round the current item, the one the
+    /// keys act on, of a view that holds the focus: its stroke, and its fill
+    /// where it states one, in the item's box inset by its `margin` and
+    /// rounded by its `corners`, drawn over the row's
+    /// [`highlight`](Self::highlight), a hover's too. The item's box is the
+    /// row's rectangle, in a table the current cell without its grid lines;
+    /// in a row with a leading icon it begins the row's leading padding
+    /// before the text, the icon outside it. It is asked for the current item
+    /// alone, with the flags its highlight is asked with and `FOCUSED`,
+    /// `FOCUS_VISIBLE` too where the keys gave the focus, `DISABLED` where the
+    /// item is disabled in a view that is not; never in a view without the
+    /// focus, a disabled view among them. Where it states neither
+    /// fill nor stroke, the toolkit's own way of showing the current item.
+    #[must_use]
+    pub fn item_focus(&self, query: impl Into<ListQuery>) -> PartStyle {
+        self.item_focus.eval(&query.into())
     }
 
     /// Every part's style for `query`.
@@ -585,6 +827,10 @@ impl ListWidget {
             header: self.header.eval(&query),
             header_label: self.header_label.eval(&query),
             header_separator: self.header_separator.eval(&query),
+            sort_arrow: self.sort_arrow.eval(&query),
+            item_icon: self.item_icon.eval(&query),
+            header_rest: self.header_rest.eval(&query),
+            item_focus: self.item_focus.eval(&query),
         }
     }
 }
@@ -600,6 +846,12 @@ impl ListWidget {
 pub struct TooltipWidget {
     /// Native or synthesized.
     pub origin: WidgetOrigin,
+    /// Whether a shown tooltip glides to the next control the pointer moves
+    /// to, instead of jumping there; `None` where no source states it.
+    pub glides: Option<bool>,
+    /// How the panel vanishes: its opacity from 1 to 0 over this transition;
+    /// `None` where no source states it (it is gone at once).
+    pub exit_transition: Option<Transition>,
     /// The panel.
     pub panel: PartStyle,
     /// The text.
@@ -611,6 +863,8 @@ impl TooltipWidget {
     pub(crate) fn new(origin: WidgetOrigin, panel: PartStyle, text: TextStyle) -> Self {
         Self {
             origin,
+            glides: None,
+            exit_transition: None,
             panel,
             text,
         }
@@ -633,8 +887,9 @@ impl TooltipWidget {
 /// Produced by [`Theme::resolve`](crate::Theme::resolve) or
 /// [`Theme::resolve_current`](crate::Theme::resolve_current). Holds the
 /// effective `context`, global design tokens (`colors`, `typography`, `icons`,
-/// `layout`, `timings`, `motion_tokens`, `focus_ring`, `caret`, `elevations`),
-/// `window` chrome, all 27 widgets, and any application custom tokens.
+/// `layout`, `timings`, `motion_tokens`, `focus_ring`, `caret`, `elevations`,
+/// `marks`),
+/// `window` chrome, all 33 widgets, and any application custom tokens.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -664,6 +919,11 @@ pub struct ResolvedTheme {
     pub caret: CaretSpec,
     /// The elevation levels, `0..N`, each its shadow layers.
     pub elevations: Arc<[Arc<[ShadowLayer]>]>,
+    /// The shapes of the check mark, the half-checked mark and the arrows.
+    pub marks: Marks,
+    /// The required values the builder calls unstated ([`Self::states`]).
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(crate) unstated: Unstated,
     /// The window chrome.
     pub window: WindowChrome,
     /// The push button.
@@ -720,6 +980,18 @@ pub struct ResolvedTheme {
     pub separator: SeparatorWidget,
     /// The hyperlink.
     pub link: LinkWidget,
+    /// The group box.
+    pub group_box: GroupBoxWidget,
+    /// The inline message.
+    pub message: MessageWidget,
+    /// The tag.
+    pub tag: TagWidget,
+    /// The badge.
+    pub badge: BadgeWidget,
+    /// The breadcrumb.
+    pub breadcrumb: BreadcrumbWidget,
+    /// The calendar, a date picker's month view.
+    pub calendar: CalendarWidget,
     /// The application's own colour tokens (empty on the bundled presets).
     pub custom_colors: BTreeMap<String, Color>,
     /// The application's own metric tokens (empty on the bundled presets).
@@ -750,9 +1022,11 @@ impl ResolvedTheme {
             ("checkbox.indicator", self.checkbox.indicator.dead_rules()),
             ("checkbox.checkmark", self.checkbox.checkmark.dead_rules()),
             ("checkbox.label", self.checkbox.label.dead_rules()),
+            ("checkbox.container", self.checkbox.container.dead_rules()),
             ("radio.indicator", self.radio.indicator.dead_rules()),
             ("radio.dot", self.radio.dot.dead_rules()),
             ("radio.label", self.radio.label.dead_rules()),
+            ("radio.container", self.radio.container.dead_rules()),
             ("scrollbar.track", self.scrollbar.track.dead_rules()),
             ("scrollbar.thumb", self.scrollbar.thumb.dead_rules()),
             ("list.container", self.list.container.dead_rules()),
@@ -765,6 +1039,10 @@ impl ResolvedTheme {
                 "list.header_separator",
                 self.list.header_separator.dead_rules(),
             ),
+            ("list.sort_arrow", self.list.sort_arrow.dead_rules()),
+            ("list.item_icon", self.list.item_icon.dead_rules()),
+            ("list.header_rest", self.list.header_rest.dead_rules()),
+            ("list.item_focus", self.list.item_focus.dead_rules()),
             (
                 "window.caption_button",
                 self.window.caption_button.dead_rules(),
@@ -774,6 +1052,7 @@ impl ResolvedTheme {
             ("input.text", self.input.text.dead_rules()),
             ("input.placeholder", self.input.placeholder.dead_rules()),
             ("input.helper_text", self.input.helper_text.dead_rules()),
+            ("input.step_arrow", self.input.step_arrow.dead_rules()),
             ("text_area.field", self.text_area.field.dead_rules()),
             ("text_area.text", self.text_area.text.dead_rules()),
             (
@@ -784,6 +1063,10 @@ impl ResolvedTheme {
                 "text_area.helper_text",
                 self.text_area.helper_text.dead_rules(),
             ),
+            (
+                "text_area.step_arrow",
+                self.text_area.step_arrow.dead_rules(),
+            ),
             ("link.container", self.link.container.dead_rules()),
             ("link.label", self.link.label.dead_rules()),
             ("slider.track", self.slider.track.dead_rules()),
@@ -792,6 +1075,7 @@ impl ResolvedTheme {
             ("slider.tick", self.slider.tick.dead_rules()),
             ("progress_bar.track", self.progress_bar.track.dead_rules()),
             ("progress_bar.fill", self.progress_bar.fill.dead_rules()),
+            ("progress_bar.label", self.progress_bar.label.dead_rules()),
             ("splitter.handle", self.splitter.handle.dead_rules()),
         ];
         all.extend(self.tab.dead_rules());
@@ -804,6 +1088,11 @@ impl ResolvedTheme {
         all.extend(self.segmented_control.dead_rules());
         all.extend(self.card.dead_rules());
         all.extend(self.expander.dead_rules());
+        all.extend(self.group_box.dead_rules());
+        all.extend(self.message.dead_rules());
+        all.extend(self.tag.dead_rules());
+        all.extend(self.badge.dead_rules());
+        all.extend(self.breadcrumb.dead_rules());
         all
     }
 

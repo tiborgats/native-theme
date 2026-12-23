@@ -1,6 +1,8 @@
 //! The two query levels: the resolve-time [`ThemeContext`] and the draw-loop
 //! [`StyleQuery`] with its widget state and variant axes.
 
+use crate::roles::StatusKind;
+
 /// The runtime environment a [`Theme`](crate::Theme) is resolved for: colour
 /// scheme, contrast, motion, accessibility flags, window activation, text
 /// scale, and reading direction.
@@ -40,6 +42,15 @@ pub struct ThemeContext {
     pub text_scale: f32,
     /// The reading direction.
     pub direction: Direction,
+    /// The scale of the display the window stands on, physical pixels per
+    /// logical pixel; `None` (the default) where the program does not tell
+    /// it. `kde-breeze` lays its lines by it: where the system hints its
+    /// fonts with the style medium or full
+    /// ([`TextRendering::hinting`](crate::TextRendering::hinting)), Qt takes a
+    /// font's ascent and descent in whole pixels at the scale 1 and at no
+    /// other, so the lines are some a pixel lower or higher there.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub display_scale: Option<f32>,
 }
 
 /// The smallest text scale (spec §3, `ThemeContext::text_scale`).
@@ -72,6 +83,7 @@ impl Default for ThemeContext {
             window_active: true,
             text_scale: TEXT_SCALE_DEFAULT,
             direction: Direction::Ltr,
+            display_scale: None,
         }
     }
 }
@@ -158,6 +170,15 @@ impl ThemeContext {
     #[must_use]
     pub fn with_direction(mut self, direction: Direction) -> Self {
         self.direction = direction;
+        self
+    }
+
+    /// This context with the scale of the window's display, physical pixels
+    /// per logical pixel; a value that is not finite and above 0 is no scale
+    /// and tells none.
+    #[must_use]
+    pub fn with_display_scale(mut self, scale: f32) -> Self {
+        self.display_scale = (scale.is_finite() && scale > 0.0).then_some(scale);
         self
     }
 }
@@ -254,7 +275,33 @@ impl WidgetState {
     /// The view holding the part (an item view, a text field) lacks the
     /// keyboard focus; every view of an inactive window is such a view.
     pub const UNFOCUSED_VIEW: Self = Self(1 << 5);
-    /// The part is disabled.
+    /// The part is disabled: the control it belongs to, the view or the bar
+    /// that control is, or one row of a view.
+    ///
+    /// A disabled control asks every part it draws with `DISABLED`, in
+    /// addition to the flags it would pass enabled; only
+    /// [`PRESSED`](Self::PRESSED) and the focus flags cannot occur.
+    /// [`HOVER`](Self::HOVER) is passed with it wherever the pointer is over
+    /// the part: the theme's rules say whether anything shows.
+    ///
+    /// - A disabled view (a list, a table, a sidebar) asks so its container,
+    ///   rows, highlight, labels, row icons, the headers' sections, labels,
+    ///   separators and rest, the sort arrow and the parts of its scroll
+    ///   bars; its grid is
+    ///   [`grid_color_disabled`](crate::ListWidget::grid_color_disabled).
+    /// - A disabled tab bar asks so its bar, every tab, label, indicator and
+    ///   close button, and a disabled menu bar every title.
+    /// - A disabled group box asks so its frame and its title; each control
+    ///   in it is disabled itself and asks its own parts so.
+    ///
+    /// There are two kinds of disabled rows. A row of a disabled view is
+    /// asked with `DISABLED`, and with [`SELECTED`](Self::SELECTED) where it
+    /// is selected. A disabled row of an enabled view is asked with
+    /// `DISABLED`, its icon, its label, its highlight and the row itself, and
+    /// never with `SELECTED` or `PRESSED`: it cannot be chosen, and the keys
+    /// pass over it. So `DISABLED | SELECTED` always means the selected row
+    /// of a disabled view, while `DISABLED` alone and `DISABLED | HOVER` mean
+    /// either kind, which look the same.
     pub const DISABLED: Self = Self(1 << 6);
     /// The part is checked.
     pub const CHECKED: Self = Self(1 << 7);
@@ -278,7 +325,9 @@ impl WidgetState {
     pub const DROP_TARGET: Self = Self(1 << 16);
     /// The part's content is scrolled.
     pub const SCROLLED: Self = Self(1 << 17);
-    /// The pointer is over the part's container, not over the part (e.g. the scroll bar, not its handle).
+    /// The pointer is over the part's container, the part itself included
+    /// (e.g. anywhere on the scroll bar, its handle too): a connector sets it
+    /// together with `HOVER` on the part.
     pub const HOVER_WITHIN: Self = Self(1 << 18);
 
     /// Every state.
@@ -382,7 +431,7 @@ pub enum Orientation {
 ///
 /// Simple state-only queries convert directly from [`WidgetState`] via `From`.
 /// For widgets with variant axes, use the type aliases [`ButtonQuery`],
-/// [`InputQuery`], [`TabQuery`], and [`ListQuery`].
+/// [`InputQuery`], [`TabQuery`], [`ListQuery`], and [`StatusQuery`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct StyleQuery<V = ()> {
@@ -738,6 +787,15 @@ impl From<ListVariant> for ListQuery {
     }
 }
 
+/// The query of a message or a badge: its status kind.
+pub type StatusQuery = StyleQuery<StatusKind>;
+
+impl From<StatusKind> for StatusQuery {
+    fn from(kind: StatusKind) -> Self {
+        Self::new(WidgetState::NONE).variant(kind)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -799,6 +857,43 @@ mod tests {
         assert_eq!(light.clone().with_text_scale(f32::NAN).text_scale, 1.0);
         assert_eq!(light.clone().with_text_scale(f32::INFINITY).text_scale, 1.0);
         assert_eq!(light.with_text_scale(f32::NEG_INFINITY).text_scale, 1.0);
+    }
+
+    #[test]
+    fn a_display_scale_is_told_or_absent() {
+        let light = ThemeContext::light();
+        assert_eq!(light.display_scale, None);
+        assert_eq!(
+            light.clone().with_display_scale(1.25).display_scale,
+            Some(1.25)
+        );
+        for none in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+            assert_eq!(light.clone().with_display_scale(none).display_scale, None);
+        }
+    }
+
+    /// A context 0.8.2 wrote has no `display_scale`: it reads as one that tells none.
+    #[cfg(feature = "serde")]
+    #[test]
+    fn a_context_without_a_display_scale_is_read() -> Result<(), serde_json::Error> {
+        const WRITTEN_BY_0_8_2: &str = r#"{
+            "scheme": "dark",
+            "contrast": "normal",
+            "motion": "full",
+            "reduced_transparency": false,
+            "bold_text": false,
+            "button_shapes": false,
+            "differentiate_without_color": false,
+            "window_active": true,
+            "text_scale": 1.0,
+            "direction": "ltr"
+        }"#;
+        let read: ThemeContext = serde_json::from_str(WRITTEN_BY_0_8_2)?;
+        assert_eq!(read, ThemeContext::dark());
+        let told = ThemeContext::dark().with_display_scale(1.5);
+        let read: ThemeContext = serde_json::from_str(&serde_json::to_string(&told)?)?;
+        assert_eq!(read, told);
+        Ok(())
     }
 
     #[test]

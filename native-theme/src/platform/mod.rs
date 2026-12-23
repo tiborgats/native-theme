@@ -2,13 +2,17 @@
 //! `v0.8.0-rc1` (`native-theme/src/platform/` at 78ee0efd) with their vector
 //! tables in `tests/vectors/`. `kde_shade`, `kirigami_lerp`, the KDE colour
 //! functions `kcu_mix`, `kcu_tint`, `kcu_overlay` and `kde_selection_inactive`,
+//! KColorScheme's state effects `kde_effects`,
 //! with their shared arithmetic in `kde_color_common`, and Plasma's accent
 //! derivation `kde_accent` were written in a clean room, from behavioural
 //! descriptions and the vector tables alone (the plan's D10). No line of
 //! KDE's or Qt's code is in them. Of rc1's `kde_accent.rs` the `[WM]`
 //! function `kde_accent_wm` and its table are not taken: `kde-breeze` runs
 //! neither the tint nor the accent-coloured title bar, the only steps that
-//! change `[WM]`. The tables were
+//! change `[WM]`. `kde_effects` is carried with three changes: it reads
+//! the reader's `KdeStateEffects` (whose `enabled` is the inactive group's
+//! switch), its result stays in Qt's storage for `kde_disabled_mix`, and
+//! its group is an enum of its own. The tables were
 //! generated on that branch by `tools/kde-vectors` from the sources their
 //! headers name; the generator is not on this branch. `kcu_mix_of_mix.tsv`
 //! was generated on this branch, by the harness its header names.
@@ -42,6 +46,11 @@
 //! Dynamic Type table (the HIG's, no code), taken from rc1 at the same
 //! commit with its table `dynamic_type.tsv`, which rc1's
 //! `scripts/generate_dynamic_type.py` wrote from the same pages.
+//!
+//! The KDE icon engine's Active mode, `kde_icon_active`, which lightens a
+//! hovered tool button's icon, was written on this branch in the same clean
+//! room from a measured table alone, `tests/fixtures/kde-icon-active.txt`
+//! (kde-more.md K268).
 
 pub(crate) mod adw_standalone;
 pub(crate) mod android_non_linear;
@@ -55,6 +64,8 @@ pub(crate) mod kde_accent;
     reason = "carried as the clean room wrote it; `shade_q` serves `kcu_shade`, which is not taken"
 )]
 mod kde_color_common;
+pub(crate) mod kde_effects;
+pub(crate) mod kde_icon_active;
 pub(crate) mod kde_selection_inactive;
 pub(crate) mod kde_shade;
 pub(crate) mod kirigami_lerp;
@@ -62,7 +73,7 @@ pub(crate) mod m3_role;
 pub(crate) mod qt_lighter;
 pub(crate) mod qt_tint;
 #[cfg(test)]
-mod vectors;
+pub(crate) mod vectors;
 
 /// The kind of colour role a KDE effect applies to (`kde_selection_inactive`'s
 /// `role_kind`).
@@ -71,13 +82,6 @@ pub(crate) enum KdeRoleKind {
     /// A foreground role.
     Foreground,
     /// A decoration role.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "a role kind of the vector table; no colour of kde-breeze is a decoration role's"
-        )
-    )]
     Decoration,
     /// A background role.
     Background,

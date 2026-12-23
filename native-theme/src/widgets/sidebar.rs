@@ -16,11 +16,27 @@ pub struct SidebarWidget {
     /// The space between adjacent items, in logical pixels; `None` where no
     /// source states it.
     pub item_gap: Option<f32>,
+    /// The sidebar's width, in logical pixels; `None` where no source states
+    /// it.
+    pub width: Option<f32>,
+    /// An item's leading icon from the item's side, counted as the item's
+    /// padding is, in logical pixels; `None` where no source states it (the
+    /// icon stands at the item's padding).
+    pub icon_inset: Option<f32>,
+    /// The space between an item's leading icon and its text, in logical
+    /// pixels; `None` where no source states it.
+    pub icon_text_gap: Option<f32>,
+    /// The height a leading icon adds to its item, in logical pixels: the
+    /// content of an item with an icon is as high as the larger of the text's
+    /// line and the icon, plus this, and the item's padding comes on top;
+    /// `None` where no source states it (the larger of the two alone).
+    pub icon_room: Option<f32>,
     pub(crate) container: PartRules,
     pub(crate) item: PartRules,
     pub(crate) item_label: TextRules,
     pub(crate) item_icon: IconRules,
     pub(crate) section_header: TextRules,
+    pub(crate) item_focus: PartRules,
 }
 
 /// The parts of a sidebar for one query.
@@ -53,11 +69,16 @@ impl SidebarWidget {
         Self {
             origin,
             item_gap,
+            width: None,
+            icon_inset: None,
+            icon_text_gap: None,
+            icon_room: None,
             container,
             item,
             item_label,
             item_icon,
             section_header,
+            item_focus: unstated_part(),
         }
     }
 
@@ -111,6 +132,27 @@ impl SidebarWidget {
         self.section_header.eval(&query.into())
     }
 
+    /// The style for `query` of the frame round the current item, the one the
+    /// keys act on, of a sidebar that holds the focus: its stroke, and its
+    /// fill where it states one, in the item's box inset by its `margin` and
+    /// rounded by its `corners`, drawn over the [`item`](Self::item)'s fill,
+    /// a hover's too. The item's box is the item's rectangle, its margin
+    /// included; in an item with a leading icon it begins the item's leading
+    /// margin and padding before the text, the icon outside it. It is asked
+    /// for the current item alone, with the flags the item is asked with and
+    /// `FOCUSED`, `FOCUS_VISIBLE` too where the keys gave the focus,
+    /// `DISABLED` where the item is disabled in a sidebar that is not; never
+    /// in a sidebar without the focus, a disabled one among them. Where it
+    /// states neither fill nor stroke, the toolkit's own way of showing the
+    /// current item. As [`ListWidget::item_focus`](crate::ListWidget::item_focus);
+    /// `kde-breeze`'s sidebar is a list view and states the list's frame,
+    /// the disabled item's too, which was measured on a list, not on the
+    /// sidebar.
+    #[must_use]
+    pub fn item_focus(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.item_focus.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<StyleQuery>) -> SidebarParts {
@@ -133,6 +175,7 @@ impl SidebarWidget {
             ("sidebar.item_label", self.item_label.dead_rules()),
             ("sidebar.item_icon", self.item_icon.dead_rules()),
             ("sidebar.section_header", self.section_header.dead_rules()),
+            ("sidebar.item_focus", self.item_focus.dead_rules()),
         ]
     }
 }

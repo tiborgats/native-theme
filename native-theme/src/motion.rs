@@ -31,7 +31,12 @@ pub enum Timing {
     Linear,
     /// A cubic Bézier curve through `(0, 0)`, `(x1, y1)`, `(x2, y2)`, `(1, 1)`.
     CubicBezier(f32, f32, f32, f32),
-    /// A damped spring.
+    /// A damped spring, let go one unit short of its rest at no speed:
+    /// `mass·x″ + damping·x′ + stiffness·x = 0`, read in seconds from the
+    /// transition's start, whatever its `duration_ms`. At `duration_ms` the
+    /// run ends and the look stands at its target, wherever the spring is.
+    /// A theme states there the time its platform ends the spring
+    /// (libadwaita: `estimated-duration`); a shorter one cuts it short.
     Spring {
         /// The mass.
         mass: f32,
@@ -40,12 +45,20 @@ pub enum Timing {
         /// The damping.
         damping: f32,
     },
-    /// A step function of this many steps.
+    /// A step function of this many steps: `Steps(n)` is `floor(n * t) / n`
+    /// for t below 1, and 1 at t = 1; applied to the progress in either
+    /// direction. At least 1: `Steps(0)` draws no curve, and a theme file
+    /// stating it is refused.
     Steps(u16),
     /// Sine ease-in-out.
     SineInOut,
     /// Exponential ease-out.
     ExpoOut,
+    /// Quadratic ease-in-out: a constant acceleration up to the half, then
+    /// the same deceleration (Qt's `QEasingCurve::InOutQuad`).
+    QuadInOut,
+    /// Quartic ease-out: `1 - (1 - t)^4` (Qt's `QEasingCurve::OutQuart`).
+    QuartOut,
 }
 
 /// The text caret; its colour is [`ColorRoles::caret`].
@@ -98,9 +111,22 @@ pub struct UiTimings {
     pub tooltip_show_ms: Option<u32>,
     /// How long a tooltip stays, in milliseconds.
     pub tooltip_hide_ms: Option<u32>,
-    /// The time within which a further tooltip shows at once, in
-    /// milliseconds.
+    /// The time a tooltip of a long text stays beyond
+    /// [`tooltip_hide_ms`](Self::tooltip_hide_ms); `None` where no source
+    /// states one: a tooltip of any length then stays `tooltip_hide_ms`.
+    /// Read only where `tooltip_hide_ms` is stated.
+    pub tooltip_hide_per_char: Option<TooltipCharTime>,
+    /// The window within which a further tooltip shows after
+    /// [`tooltip_reshow_delay_ms`](Self::tooltip_reshow_delay_ms) in place of
+    /// [`tooltip_show_ms`](Self::tooltip_show_ms), counted from the moment
+    /// the last tooltip was shown, in milliseconds.
     pub tooltip_reshow_ms: Option<u32>,
+    /// Within [`tooltip_reshow_ms`](Self::tooltip_reshow_ms), the delay
+    /// after which a further tooltip shows, in milliseconds.
+    pub tooltip_reshow_delay_ms: Option<u32>,
+    /// How long a tooltip stays after the pointer has left its control, in
+    /// milliseconds.
+    pub tooltip_linger_ms: Option<u32>,
     /// The double-click interval, in milliseconds.
     pub double_click_ms: Option<u32>,
     /// The distance a press must move to start a drag, in logical pixels.
@@ -109,10 +135,56 @@ pub struct UiTimings {
     pub scrollbar_auto_hide_ms: Option<u32>,
     /// The delay before a hovered submenu opens, in milliseconds.
     pub menu_hover_open_ms: Option<u32>,
+    /// How long an open submenu stays open after the pointer left its row
+    /// for another row of the same menu, in milliseconds; entering the
+    /// submenu, or returning to its row, keeps it open. The row under the
+    /// pointer is highlighted at once, and where it has a submenu of its own
+    /// that one opens after [`menu_hover_open_ms`](Self::menu_hover_open_ms)
+    /// in place of the open one. `None` where no source states it: the
+    /// toolkit's own rule.
+    pub menu_hover_close_ms: Option<u32>,
     /// The delay before a held key repeats, in milliseconds.
     pub key_repeat_delay_ms: Option<u32>,
     /// The interval of a repeating key, in milliseconds.
     pub key_repeat_interval_ms: Option<u32>,
+    /// How long after the press a number field's held arrow steps again, in
+    /// milliseconds; the first step is at the press. Not scaled by the
+    /// animations' speed. `None` where no source states it: a held arrow
+    /// steps once.
+    pub spin_repeat_delay_ms: Option<u32>,
+    /// The interval of the further steps of a number field's held arrow, in
+    /// milliseconds, after
+    /// [`spin_repeat_delay_ms`](Self::spin_repeat_delay_ms); read only where
+    /// that is stated, and `None` as it says. The repeat stops where the
+    /// pointer leaves the arrow and at the range's end; the pointer on the
+    /// other arrow steps the other way.
+    pub spin_repeat_interval_ms: Option<u32>,
+}
+
+/// The time a tooltip stays longer for each character of a long text: it
+/// stays `tooltip_hide_ms + ms × (characters − after_chars)` where it has
+/// more than `after_chars`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
+pub struct TooltipCharTime {
+    /// The milliseconds added for each character beyond `after_chars`.
+    pub ms: u32,
+    /// How many characters add no time. A character is a UTF-16 code unit
+    /// of the text as shown, without markup.
+    pub after_chars: u32,
+}
+
+impl TooltipCharTime {
+    /// A time of `ms` for each character beyond `after_chars`.
+    #[must_use]
+    pub fn new(ms: u32, after_chars: u32) -> Self {
+        Self { ms, after_chars }
+    }
 }
 
 /// Global motion tokens of a theme. Each field is `None` where neither the
@@ -198,22 +270,34 @@ mod tests {
             tooltip_show_ms,
             tooltip_hide_ms,
             tooltip_reshow_ms,
+            tooltip_reshow_delay_ms,
+            tooltip_hide_per_char,
+            tooltip_linger_ms,
             double_click_ms,
             drag_threshold_px,
             scrollbar_auto_hide_ms,
             menu_hover_open_ms,
+            menu_hover_close_ms,
             key_repeat_delay_ms,
             key_repeat_interval_ms,
+            spin_repeat_delay_ms,
+            spin_repeat_interval_ms,
         } = UiTimings::default();
+        assert_eq!(tooltip_hide_per_char, None);
         for ms in [
             tooltip_show_ms,
             tooltip_hide_ms,
             tooltip_reshow_ms,
+            tooltip_reshow_delay_ms,
+            tooltip_linger_ms,
             double_click_ms,
             scrollbar_auto_hide_ms,
             menu_hover_open_ms,
+            menu_hover_close_ms,
             key_repeat_delay_ms,
             key_repeat_interval_ms,
+            spin_repeat_delay_ms,
+            spin_repeat_interval_ms,
         ] {
             assert_eq!(ms, None);
         }

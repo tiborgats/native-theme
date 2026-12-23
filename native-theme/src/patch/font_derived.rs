@@ -1,0 +1,180 @@
+//! The lengths a preset derives from a text's font, after a patch changes
+//! that text (KDE spec §2: values that belong to the face and the size).
+//!
+//! The patch layer has no face to measure, so it treats them as it treats a
+//! text's `centre_baseline`: a length derived from the face's own metrics is
+//! taken away where the patch changes that face (its family, size, weight,
+//! slant or width), and a length derived from the text line alone is derived
+//! again from the patched line. A length the patch states itself stays as it
+//! states it.
+
+use super::{Finite, ThemePatch};
+use crate::query::{InputVariant, WidgetState};
+use crate::rules::{TextFaces, TextProp, face_parts};
+use crate::style::{PartStated, TextStyle};
+use crate::widgets::{InputWidget, ResolvedTheme};
+
+/// What makes a text's face: its family, size, weight, slant and width.
+#[derive(PartialEq)]
+struct Face([TextProp; 5]);
+
+impl Face {
+    fn of(text: &TextStyle) -> Self {
+        Self(face_parts(text))
+    }
+}
+
+/// A text's face and its line, as a theme states them at rest.
+#[derive(PartialEq)]
+struct Source {
+    face: Face,
+    line: f32,
+}
+
+impl Source {
+    fn of(text: &TextStyle) -> Self {
+        Self {
+            face: Face::of(text),
+            line: text.line_height,
+        }
+    }
+}
+
+/// A text field's text at rest, what decides its text's face in every query,
+/// and the number of its placeholder's rules.
+struct Field {
+    text: Source,
+    faces: TextFaces<Option<InputVariant>>,
+    placeholder_rules: usize,
+}
+
+impl Field {
+    fn of(field: &InputWidget) -> Self {
+        Self {
+            text: Source::of(&field.text(WidgetState::NONE)),
+            faces: field.text.faces(),
+            placeholder_rules: field.placeholder.rule_count(),
+        }
+    }
+
+    /// The text box of `field`, which reads as `after` now, taken away where
+    /// the text's face at rest changed and the patch does not state it
+    /// (`text_box_stated`). Where anything that decides the text's face
+    /// changed, at rest or in any rule, every `centre_baseline` and
+    /// `line_gap` the placeholder had is taken away, its base's and those
+    /// of the rules there before the patch: the placeholder is drawn in the
+    /// text's face but for the parts it states. A rule the patch appended
+    /// keeps its own.
+    fn follow(&self, after: &Self, field: &mut InputWidget, text_box_stated: bool) {
+        if after.text.face != self.text.face && !text_box_stated {
+            field.text_box_height = None;
+        }
+        if after.faces == self.faces {
+            return;
+        }
+        field.placeholder.retain_indexed(|index, _, _, prop| {
+            index >= self.placeholder_rules
+                || !matches!(prop, TextProp::CentreBaseline(_) | TextProp::LineGap(_))
+        });
+        field.placeholder.edit(
+            |base| {
+                base.centre_baseline = None;
+                base.line_gap = None;
+            },
+            |_| {},
+        );
+    }
+}
+
+/// The texts a preset derives lengths from, read before a patch: the combo
+/// box's label, the tab's label, each text field's text, and the body.
+pub(super) struct FontSources {
+    combo_box: Source,
+    tab: Source,
+    input: Field,
+    text_area: Field,
+    body: Source,
+}
+
+impl FontSources {
+    /// The sources in `theme`, each at rest, a text field's text also in
+    /// every query.
+    pub(super) fn of(theme: &ResolvedTheme) -> Self {
+        Self {
+            combo_box: Source::of(&theme.combo_box.label(WidgetState::NONE)),
+            tab: Source::of(&theme.tab.label(WidgetState::NONE)),
+            input: Field::of(&theme.input),
+            text_area: Field::of(&theme.text_area),
+            body: Source::of(&theme.typography.body),
+        }
+    }
+
+    /// The lengths of `theme`, which `patch` has changed from the theme these
+    /// sources were read from, following the texts they derive from.
+    pub(super) fn follow(&self, theme: &mut ResolvedTheme, patch: &ThemePatch) {
+        let after = Self::of(theme);
+        let widgets = &patch.widget_rules;
+
+        let combo_box = &mut theme.combo_box;
+        let stated = |value: Option<f32>| value.filter(Finite::all_finite).is_some();
+        if stated(widgets.combo_box.edit_height) {
+            combo_box.edit_height_from_line = None;
+        } else if after.combo_box.line != self.combo_box.line
+            && let Some(height) = combo_box.edit_height_for(after.combo_box.line)
+        {
+            combo_box.edit_height = Some(height);
+        }
+
+        let tab = &mut theme.tab;
+        if let Some([height, top_line]) = tab.padding_from_height
+            && after.tab != self.tab
+        {
+            let room = (height - after.tab.line) / 2.0;
+            let derived = (after.tab.face == self.tab.face)
+                .then_some((room - top_line, room))
+                .filter(|(above, below)| {
+                    above.is_finite() && *above >= 0.0 && below.is_finite() && *below >= 0.0
+                });
+            if derived.is_none() {
+                tab.padding_from_height = None;
+            }
+            tab.tab.edit(
+                |base| {
+                    let vertical = PartStated::PADDING_TOP | PartStated::PADDING_BOTTOM;
+                    match derived {
+                        Some((above, below)) => {
+                            base.padding.top = above;
+                            base.padding.bottom = below;
+                            base.stated = base.stated.union(vertical);
+                        }
+                        None => {
+                            base.padding.top = 0.0;
+                            base.padding.bottom = 0.0;
+                            base.stated = base.stated.difference(vertical);
+                        }
+                    }
+                },
+                |_| {},
+            );
+        }
+
+        self.input.follow(
+            &after.input,
+            &mut theme.input,
+            stated(widgets.input.text_box_height),
+        );
+        self.text_area.follow(
+            &after.text_area,
+            &mut theme.text_area,
+            stated(widgets.text_area.text_box_height),
+        );
+
+        let calendar = &mut theme.calendar;
+        if stated(widgets.calendar.cell_min_height) {
+            calendar.cell_height_from_font = false;
+        } else if calendar.cell_height_from_font && after.body.face != self.body.face {
+            calendar.cell_height_from_font = false;
+            calendar.cell_min_height = None;
+        }
+    }
+}

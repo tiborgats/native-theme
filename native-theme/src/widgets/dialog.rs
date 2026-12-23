@@ -1,8 +1,9 @@
 //! The dialog (spec §5).
 
 use super::WidgetOrigin;
-use crate::layout::DialogButtonOrder;
-use crate::motion::DialogEntranceStyle;
+use crate::geometry::{Edges, Stroke};
+use crate::layout::{DialogButtonOrder, DialogPlacement};
+use crate::motion::{DialogEntranceStyle, Transition};
 use crate::style::{IconStyle, PartStyle, TextStyle};
 
 /// A dialog window. Its size limits are `panel.min_size` and
@@ -14,7 +15,8 @@ pub struct DialogWidget {
     /// Native or synthesized.
     pub origin: WidgetOrigin,
     /// The space between adjacent buttons of the button row, in logical
-    /// pixels.
+    /// pixels, between their boxes: each button's frame stands inside its
+    /// box by the margin of [`ButtonWidget::body`](crate::ButtonWidget::body).
     pub button_gap: f32,
     /// Which end of the button row the primary button takes; `None` where no
     /// source states it.
@@ -22,6 +24,54 @@ pub struct DialogWidget {
     /// How the dialog moves onto the screen as it opens; `None` where no
     /// source states it.
     pub entrance: Option<DialogEntranceStyle>,
+    /// How far the entrance moves the dialog, in logical pixels; `None` where
+    /// no source states it.
+    pub entrance_distance: Option<f32>,
+    /// The entrance's duration and curve; `None` where no source states it.
+    pub entrance_transition: Option<Transition>,
+    /// How the dialog leaves: its entrance run backwards over this
+    /// transition; `None` where no source states it (it is gone at once).
+    pub exit_transition: Option<Transition>,
+    /// The least distance between the panel and the window's edge, in
+    /// logical pixels; `None` where no source states it.
+    pub window_margin: Option<f32>,
+    /// Whether the panel is as wide as its header, content and footer need;
+    /// `None` where no source states it (the toolkit's own width).
+    pub width_from_content: Option<bool>,
+    /// Where the dialog is placed; `None` where no source states it (the
+    /// toolkit's own place).
+    pub placement: Option<DialogPlacement>,
+    /// Whether the buttons of the button row (OK, Cancel) carry icons; `None`
+    /// where no source states it.
+    pub button_icons: Option<bool>,
+    /// The padding of the header, which holds the title, in logical pixels.
+    /// Where both it and [`footer_padding`](Self::footer_padding) are stated,
+    /// `panel.padding` is the content's alone, and above a footer its lower
+    /// side is not applied; where either is `None`, one `panel.padding` goes
+    /// round the whole dialog. Whether it counts from the panel's outer edge
+    /// or from its line's inner edge:
+    /// [`header_footer_from_outer_edge`](Self::header_footer_from_outer_edge).
+    pub header_padding: Option<Edges>,
+    /// The padding of the footer, which holds the button row, in logical
+    /// pixels; as [`header_padding`](Self::header_padding), from the edge
+    /// [`header_footer_from_outer_edge`](Self::header_footer_from_outer_edge)
+    /// names. It reaches the buttons' boxes, as
+    /// [`button_gap`](Self::button_gap) does.
+    pub footer_padding: Option<Edges>,
+    /// Whether [`header_padding`](Self::header_padding) and
+    /// [`footer_padding`](Self::footer_padding) count from the panel's outer
+    /// edge, the panel's line inside them (`true`), or from the line's inner
+    /// edge, as a part's padding counts (`false`). The content's padding,
+    /// `panel.padding`, counts from the line's inner edge either way. `None`
+    /// where no source states it (from the line's inner edge).
+    pub header_footer_from_outer_edge: Option<bool>,
+    /// The line under the header and above the footer, drawn only while the
+    /// content scrolls; `None` where no source states it.
+    pub area_line: Option<Stroke>,
+    /// Whether a dialog that can be dismissed has a close button in its
+    /// title; `None` where no source states it (what the toolkit's own
+    /// dialog does).
+    pub close_button: Option<bool>,
     /// The panel.
     pub panel: PartStyle,
     /// The title.
@@ -53,6 +103,18 @@ impl DialogWidget {
             button_gap,
             button_order,
             entrance,
+            entrance_distance: None,
+            entrance_transition: None,
+            exit_transition: None,
+            window_margin: None,
+            width_from_content: None,
+            placement: None,
+            button_icons: None,
+            header_padding: None,
+            footer_padding: None,
+            header_footer_from_outer_edge: None,
+            area_line: None,
+            close_button: None,
             panel,
             title,
             body,

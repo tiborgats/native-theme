@@ -7,6 +7,13 @@ use crate::style::PartStyle;
 /// A slider. The track's thickness is exact: `track.min_size` equals
 /// `max_size` across the slider's axis; the thumb's size likewise on
 /// `thumb`.
+///
+/// A horizontal slider follows
+/// [`ThemeContext::direction`](crate::ThemeContext::direction): from right to
+/// left its least value is at the right, the filled portion runs from the
+/// right end to the thumb, the Right key lowers the value and the Left key
+/// raises it; Up, Down, Page Up, Page Down, Home and End keep their sense
+/// (measured on KDE, kde-more.md K246).
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct SliderWidget {
@@ -14,6 +21,11 @@ pub struct SliderWidget {
     pub origin: WidgetOrigin,
     /// A tick mark's length, in logical pixels.
     pub tick_length: f32,
+    /// The length of the tick marks above a horizontal track (left of a
+    /// vertical one) where the slider has none on the other side, in
+    /// logical pixels; the slider is as large as with the same marks below
+    /// (right of) it. `None` where no source states it: `tick_length`.
+    pub tick_length_above_only: Option<f32>,
     /// The opacity of the whole disabled slider drawn as one group; `None`
     /// where no source states it.
     pub disabled_opacity: Option<f32>,
@@ -51,6 +63,7 @@ impl SliderWidget {
         Self {
             origin,
             tick_length,
+            tick_length_above_only: None,
             disabled_opacity,
             track,
             active_track,

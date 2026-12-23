@@ -9,7 +9,8 @@
 #         ⚠  description    (9.2s) soft  — a warning (the run goes on; the
 #                                          checks that warn are listed below)
 #         ❌ description    (0.5s)       — hard failure (exits)
-#   * A warning, never a failure: a semver break (`semver-checks`), the
+#   * A warning, never a failure: a semver break of a version that is not a
+#     patch version (`semver-checks`; a patch version's fails), the
 #     outdated dependencies (or a `cargo outdated` that failed), TODO/FIXME
 #     comments, a tag the version already has, a cross-target check whose
 #     target or linker is missing (skipped), the showcases in CI's runner
@@ -1020,7 +1021,7 @@ fi
 # `--all-features` clippy runs also lint the tests that are not Linux-only
 # (the rasterizer's and the spinners', for two). The strict panic lints name
 # the set for the library.
-NT_FEATURES="kde,portal,system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,toml"
+NT_FEATURES="kde,portal,system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,text-width,toml,__reader-cases"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Section: cargo check
@@ -1199,7 +1200,7 @@ run_check "strict-panic (native-theme, no features)" \
 # clippy job runs the first six, and its iced and its egui job each run
 # their showcase's two, one per target, in one step. The targets are the
 # cross-target clippy section's.
-NT_PLATFORM_FEATURES="system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,toml"
+NT_PLATFORM_FEATURES="system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,text-width,toml"
 for target in x86_64-apple-darwin x86_64-pc-windows-msvc; do
     if ! printf "%s\n" "$INSTALLED_TARGETS" | grep -qx "$target"; then
         print_warn "skipped strict-panic ($target): target not installed (rustup target add $target)"
@@ -1301,6 +1302,23 @@ done
 # tests that need them run too; elsewhere they skip themselves.
 run_tests "test (native-theme, Linux features)" \
     cargo_tests -p native-theme --features "$NT_FEATURES"
+# K251's Noto Sans replay (native-theme/tests/text_width.rs) runs in the
+# system's face only where it is the release the fixture records, and
+# otherwise passes with a line "K251 replay skipped: <why>" in its captured
+# output. A release is checked with the replay run: this step runs the test
+# binary with its output shown and fails on that line.
+k251_replay_ran() {
+    local output
+    if ! output=$(cargo test "$@" --test text_width -- --nocapture 2>&1); then
+        printf "%s\n" "$output"
+        return 1
+    fi
+    if printf "%s\n" "$output" | grep "K251 replay skipped:"; then
+        return 1
+    fi
+}
+run_check "K251 replay ran (native-theme, Linux features)" \
+    k251_replay_ran -p native-theme --features "$NT_FEATURES"
 # The freedesktop stem index against freedesktop-icons' unfiltered lookup over
 # the host's installed Breeze and Adwaita themes: `#[ignore]`d for its run time
 # (~30-50 s), so the per-commit subset leaves it to the full run. On a host
@@ -1583,6 +1601,34 @@ run_check "data documents: preset citations self-test" \
     python3 scripts/check_preset_citations.py --self-test
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Section: known errors
+#
+# scripts/check_known_errors.py (docs/todo_v0.8.3_kde-spec.md §5, items 3 and
+# 4). The full run checks the release of Cargo.toml's version: it fails while
+# an `[error]` or a `[measure]` of that version or an earlier one is open in
+# docs/todo.md, a fact row of the version's presets has no entry in
+# docs/value-findings.toml, an entry gone since the last release has no line
+# in docs/archive/todo_closed.md, or the CHANGELOG's count of values without a
+# platform source is not the counted one. It reads the last release's tag from
+# git. --commit and --quick check only the form of docs/todo.md's classes and
+# of docs/value-findings.toml and print the numbers (whole, every run would be
+# red while the work goes on), as CI does. The self-test in every mode.
+# ─────────────────────────────────────────────────────────────────────────────
+print_section "Known errors"
+if [[ $COMMIT_MODE ]]; then
+    run_check "known errors: the form of the classes and the findings" \
+        python3 -I scripts/check_known_errors.py --form
+    while IFS= read -r known_errors_line; do
+        print_info "$known_errors_line"
+    done < <(python3 -I scripts/check_known_errors.py --form 2>&1 | grep -v '^form: ')
+else
+    run_check "known errors: none open for this release" \
+        python3 -I scripts/check_known_errors.py
+fi
+run_check "known errors: self-test" \
+    python3 -I scripts/check_known_errors.py --self-test
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Section: docs
 # ─────────────────────────────────────────────────────────────────────────────
 print_section "Docs"
@@ -1735,11 +1781,15 @@ fi
 # version number. It downloads the baseline from crates.io and builds rustdoc
 # JSON for it and for the working tree, under target/semver-checks; its first
 # run on this workspace took 4m 18s for the six crates (2026-10-11), so it runs
-# with the release-only sections. The only soft check: before a release the
-# approved breaks are expected (the next version is the bump that allows
-# them), and a reported break asks for a version decision (the bump, or the
-# change undone), not a code fix. A missing tool is not soft: the checks did
-# not run, so it fails in the Environment section with its install command.
+# with the release-only sections. For a patch version (X.Y.Z, Z not 0) a
+# reported break fails: a patch release changes and removes no public type
+# (docs/todo_v0.8.3_kde-spec.md §5, item 7; Cargo hands it to every user of
+# X.Y as compatible). For any other version it is the only soft check: before
+# a minor or major release the approved breaks are expected (the next version
+# is the bump that allows them), and a reported break asks for a version
+# decision (the bump, or the change undone), not a code fix. A missing tool is
+# not soft: the checks did not run, so it fails in the Environment section
+# with its install command.
 # ─────────────────────────────────────────────────────────────────────────────
 print_section "Semver checks"
 if [[ $COMMIT_MODE ]]; then
@@ -1759,7 +1809,13 @@ else
         if [ "$crate" = "native-theme-gpui" ]; then
             semver_features=(--default-features)
         fi
-        run_check_soft "semver-checks ($crate)" cargo semver-checks check-release -p "$crate" ${semver_features[@]+"${semver_features[@]}"}
+        semver_version=$(jq -r --arg crate "$crate" '.packages[] | select(.name == $crate) | .version' \
+            <<<"$WORKSPACE_METADATA")
+        if [[ $semver_version =~ ^[0-9]+\.[0-9]+\.([0-9]+)$ && ${BASH_REMATCH[1]} != 0 ]]; then
+            run_check "semver-checks ($crate, patch version $semver_version)" cargo semver-checks check-release -p "$crate" ${semver_features[@]+"${semver_features[@]}"}
+        else
+            run_check_soft "semver-checks ($crate)" cargo semver-checks check-release -p "$crate" ${semver_features[@]+"${semver_features[@]}"}
+        fi
     done
 fi
 

@@ -12,8 +12,8 @@ use super::query::{
     Orientation, StyleQuery, Surface, WidgetState,
 };
 use super::style::{
-    FocusIndicator, FontStyle, FontWidth, IconRenderingMode, IconStated, IconStyle, PartStated,
-    PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle,
+    FACE_PROPS, FlagFade, FocusIndicator, FontStyle, FontWidth, IconRenderingMode, IconStated,
+    IconStyle, PartStated, PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle,
 };
 use super::window::EdgeFlags;
 
@@ -51,6 +51,9 @@ pub enum PartProp {
     Ripple(Option<Arc<RippleSpec>>),
     /// `transition`.
     Transition(Option<Transition>),
+    /// `fades`, read at the part's base: a rule that requires a state states
+    /// it for no reader.
+    Fades(Option<Arc<[FlagFade]>>),
     /// `cursor`.
     Cursor(Cursor),
 }
@@ -82,6 +85,12 @@ pub enum TextProp {
     Decoration(TextDecoration),
     /// `blend_mode`.
     BlendMode(BlendMode),
+    /// `centre_baseline`, restated after a prop of the face or the size
+    /// (which clears it) where the metrics of the face it names are measured;
+    /// it has no `stated` bit.
+    CentreBaseline(f32),
+    /// `line_gap`, restated as `centre_baseline` is; it has no `stated` bit.
+    LineGap(f32),
 }
 
 /// One property of an [`IconStyle`], as a rule states it.
@@ -102,6 +111,9 @@ pub enum IconProp {
     StrokeWidth(Option<f32>),
     /// `blend_mode`.
     BlendMode(BlendMode),
+    /// `fades`, read at the icon's base: a rule that requires a state
+    /// states it for no reader.
+    Fades(Option<Arc<[FlagFade<IconStated>]>>),
 }
 
 /// Matches a widget's variant value `V` against a rule's matcher `M`.
@@ -249,7 +261,8 @@ impl<T, P, M> RuleSet<T, P, M> {
     /// one of them), or whose required and forbidden states intersect. A
     /// required `FOCUS_VISIBLE` counts as requiring `FOCUSED` too, as
     /// evaluation adds it (step 0) and clears `FOCUS_VISIBLE` with it
-    /// (step 1).
+    /// (step 1). A rule that requires a state and states a property read
+    /// only at the base (a part's `fades`) counts too: no reader reads it.
     #[cfg_attr(
         not(test),
         expect(
@@ -257,7 +270,10 @@ impl<T, P, M> RuleSet<T, P, M> {
             reason = "asserted empty by the presets' tests, from the next task of M0"
         )
     )]
-    pub(crate) fn dead_rules(&self) -> Vec<usize> {
+    pub(crate) fn dead_rules(&self) -> Vec<usize>
+    where
+        P: BaseOnly,
+    {
         let two_of_a_group = |required: WidgetState| {
             self.exclusive.iter().any(|group| {
                 group
@@ -277,7 +293,9 @@ impl<T, P, M> RuleSet<T, P, M> {
                 } else {
                     s.required_states
                 };
-                required.intersects(s.forbidden_states) || two_of_a_group(required)
+                let base_only =
+                    !required.is_empty() && self.own_props(entry).iter().any(BaseOnly::base_only);
+                required.intersects(s.forbidden_states) || two_of_a_group(required) || base_only
             })
             .map(|(index, _)| index)
             .collect()
@@ -327,6 +345,105 @@ impl<T, P, M> RuleSet<T, P, M> {
         self.props = Arc::from(props);
     }
 
+    /// The rule set with each property of its rules that `keep` refuses
+    /// taken out, `keep` called once per property, told the base, all the
+    /// properties of the rule and the one asked about; where it refuses
+    /// none, nothing is rebuilt or copied.
+    pub(crate) fn retain(&mut self, mut keep: impl FnMut(&T, &[P], &P) -> bool)
+    where
+        P: Clone,
+        M: Clone,
+    {
+        self.retain_indexed(|_, base, own, prop| keep(base, own, prop));
+    }
+
+    /// As [`retain`](Self::retain), `keep` also told the index of the rule,
+    /// in evaluation order; a rule whose properties are all taken out stays,
+    /// so the indices stay the same.
+    pub(crate) fn retain_indexed(&mut self, mut keep: impl FnMut(usize, &T, &[P], &P) -> bool)
+    where
+        P: Clone,
+        M: Clone,
+    {
+        let mut rebuilt: Option<(Vec<RuleEntry<M>>, Vec<P>)> = None;
+        for (index, entry) in self.rules.iter().enumerate() {
+            let own = self.own_props(entry);
+            let mut start = rebuilt.as_ref().map(|(_, props)| props.len());
+            for (at, prop) in own.iter().enumerate() {
+                let kept = keep(index, &self.base, own, prop);
+                match &mut rebuilt {
+                    Some((_, props)) => {
+                        if kept {
+                            props.push(prop.clone());
+                        }
+                    }
+                    None if !kept => {
+                        let (entries, mut props) = self.copied_before(index);
+                        start = Some(props.len());
+                        props.extend(own.iter().take(at).cloned());
+                        rebuilt = Some((entries, props));
+                    }
+                    None => {}
+                }
+            }
+            if let (Some((entries, props)), Some(start)) = (&mut rebuilt, start) {
+                let (start, len) = stored_range(start, props.len().saturating_sub(start));
+                entries.push(RuleEntry {
+                    selector: entry.selector.clone(),
+                    start,
+                    len,
+                });
+            }
+        }
+        if let Some((entries, props)) = rebuilt {
+            self.rules = Arc::from(entries);
+            self.props = Arc::from(props);
+        }
+    }
+
+    /// The rules before the one at `end` and their properties, copied into
+    /// new lists with room for the whole set.
+    fn copied_before(&self, end: usize) -> (Vec<RuleEntry<M>>, Vec<P>)
+    where
+        P: Clone,
+        M: Clone,
+    {
+        let mut entries = Vec::with_capacity(self.rules.len());
+        let mut props = Vec::with_capacity(self.props.len());
+        for entry in self.rules.iter().take(end) {
+            let own = self.own_props(entry);
+            let start = props.len();
+            props.extend(own.iter().cloned());
+            let (start, len) = stored_range(start, own.len());
+            entries.push(RuleEntry {
+                selector: entry.selector.clone(),
+                start,
+                len,
+            });
+        }
+        (entries, props)
+    }
+
+    /// The properties `entry` applies; none where its range is not the
+    /// set's.
+    fn own_props(&self, entry: &RuleEntry<M>) -> &[P] {
+        usize::try_from(entry.start)
+            .ok()
+            .zip(usize::try_from(entry.len).ok())
+            .and_then(|(start, len)| self.props.get(start..start.saturating_add(len)))
+            .unwrap_or_default()
+    }
+
+    /// The number of rules.
+    pub(crate) fn rule_count(&self) -> usize {
+        self.rules.len()
+    }
+
+    /// The properties of every rule, in evaluation order.
+    pub(crate) fn props(&self) -> &[P] {
+        &self.props
+    }
+
     /// The base style.
     #[cfg(feature = "serde")]
     pub(crate) fn base(&self) -> &T {
@@ -344,14 +461,9 @@ impl<T, P, M> RuleSet<T, P, M> {
     /// applies none.
     #[cfg(feature = "serde")]
     pub(crate) fn entries(&self) -> impl Iterator<Item = (&RuleSelector<M>, &[P])> {
-        self.rules.iter().map(|entry| {
-            let props = usize::try_from(entry.start)
-                .ok()
-                .zip(usize::try_from(entry.len).ok())
-                .and_then(|(start, len)| self.props.get(start..start.saturating_add(len)))
-                .unwrap_or_default();
-            (&entry.selector, props)
-        })
+        self.rules
+            .iter()
+            .map(|entry| (&entry.selector, self.own_props(entry)))
     }
 
     /// Steps 0 to 4 of the evaluation contract, applying each property with
@@ -411,6 +523,48 @@ impl<M> RuleSet<TextStyle, TextProp, M> {
     {
         self.eval_with(query, apply_text)
     }
+
+    /// What decides the text's face in every query: the parts of the face
+    /// its base states, and, in evaluation order, each rule that states a
+    /// part of the face, its selector and those parts. Evaluation of the
+    /// face reads nothing else, so where two are equal, the text states the
+    /// same of its face in every query; a part it does not state is the
+    /// body's, which the walk over a patch's families follows.
+    pub(crate) fn faces(&self) -> TextFaces<M>
+    where
+        M: Clone,
+    {
+        let base = &self.base;
+        let base_parts = face_parts(base)
+            .into_iter()
+            .filter(|prop| base.stated.contains(stated_by(prop)))
+            .collect();
+        let rules = self
+            .rules
+            .iter()
+            .filter_map(|entry| {
+                let parts: Vec<TextProp> = self
+                    .own_props(entry)
+                    .iter()
+                    .filter(|prop| stated_by(prop).intersects(FACE_PROPS))
+                    .cloned()
+                    .collect();
+                (!parts.is_empty()).then(|| (entry.selector.clone(), parts))
+            })
+            .collect();
+        TextFaces {
+            base: base_parts,
+            rules,
+        }
+    }
+}
+
+/// What decides a text's face in every query, as
+/// [`RuleSet::faces`] reads it.
+#[derive(PartialEq)]
+pub(crate) struct TextFaces<M> {
+    base: Vec<TextProp>,
+    rules: Vec<(RuleSelector<M>, Vec<TextProp>)>,
 }
 
 impl<M> RuleSet<IconStyle, IconProp, M> {
@@ -464,6 +618,31 @@ impl Patched<IconProp> for IconStyle {
     }
 }
 
+/// A property kind of which some properties are read at the base alone.
+pub(crate) trait BaseOnly {
+    /// Whether this property is read only at the base, where no state flag
+    /// is queried.
+    fn base_only(&self) -> bool;
+}
+
+impl BaseOnly for PartProp {
+    fn base_only(&self) -> bool {
+        matches!(self, Self::Fades(_))
+    }
+}
+
+impl BaseOnly for TextProp {
+    fn base_only(&self) -> bool {
+        false
+    }
+}
+
+impl BaseOnly for IconProp {
+    fn base_only(&self) -> bool {
+        matches!(self, Self::Fades(_))
+    }
+}
+
 /// Selectors as a preset writes them: `RuleSelector::on(HOVER)`, then the
 /// axes it is limited to.
 impl<M: Default> RuleSelector<M> {
@@ -510,13 +689,6 @@ impl<M> RuleSelector<M> {
     }
 
     /// This selector, limited to `position`.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "called by the builders of presets with grouped controls (plan, M1)"
-        )
-    )]
     pub(crate) fn position(mut self, position: GroupPosition) -> Self {
         self.position = Some(position);
         self
@@ -813,6 +985,10 @@ fn apply_part(style: &mut PartStyle, prop: &PartProp, mark: StateMark) {
             style.transition = *v;
             PartStated::TRANSITION
         }
+        PartProp::Fades(v) => {
+            style.fades = v.clone();
+            PartStated::FADES
+        }
         PartProp::Cursor(v) => {
             style.cursor = *v;
             PartStated::CURSOR
@@ -824,6 +1000,25 @@ fn apply_part(style: &mut PartStyle, prop: &PartProp, mark: StateMark) {
         StateMark::Clear => style.from_state.difference(bits),
         StateMark::Keep => style.from_state,
     };
+}
+
+/// The parts of `style`'s face, stated or not, each as a property: one of
+/// each part [`FACE_PROPS`] names.
+pub(crate) fn face_parts(style: &TextStyle) -> [TextProp; 5] {
+    [
+        TextProp::Family(style.family.clone()),
+        TextProp::SizePx(style.size_px),
+        TextProp::Weight(style.weight),
+        TextProp::Style(style.style),
+        TextProp::Width(style.width),
+    ]
+}
+
+/// What `prop` states of a text.
+fn stated_by(prop: &TextProp) -> TextStated {
+    let mut style = TextStyle::default();
+    apply_text(&mut style, prop, StateMark::Clear);
+    style.stated
 }
 
 /// As [`apply_part`], for a text property.
@@ -874,7 +1069,19 @@ fn apply_text(style: &mut TextStyle, prop: &TextProp, mark: StateMark) {
             style.blend_mode = *v;
             TextStated::BLEND_MODE
         }
+        TextProp::CentreBaseline(v) => {
+            style.centre_baseline = Some(*v);
+            TextStated::default()
+        }
+        TextProp::LineGap(v) => {
+            style.line_gap = Some(*v);
+            TextStated::default()
+        }
     };
+    if bits.intersects(FACE_PROPS) {
+        style.centre_baseline = None;
+        style.line_gap = None;
+    }
     style.stated |= bits;
     style.from_state = match mark {
         StateMark::Set => style.from_state | bits,
@@ -913,6 +1120,10 @@ fn apply_icon(style: &mut IconStyle, prop: &IconProp, mark: StateMark) {
         IconProp::BlendMode(v) => {
             style.blend_mode = *v;
             IconStated::BLEND_MODE
+        }
+        IconProp::Fades(v) => {
+            style.fades = v.clone();
+            IconStated::FADES
         }
     };
     style.stated |= bits;
