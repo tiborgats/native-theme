@@ -5632,7 +5632,9 @@ fn kde_role(
 }
 
 /// Each status class takes its role's fill and the text on it: a
-/// container in iced's own geometry (`rounded(2)`, no line), a checked box,
+/// container in the theme's corners and line (a status's
+/// `message.container` of its kind, the accent's and the secondary role's
+/// the card's), never iced's `rounded(2)`, a checked box,
 /// a progress bar's filled part; an unchecked or disabled box and the
 /// bar's track stay `checkbox`'s and `progress_bar`'s.
 #[test]
@@ -5651,14 +5653,40 @@ fn status_classes_take_the_role() -> TestResult {
         StatusRole::Danger,
     ] {
         let (fill, text) = kde_role(&r, &theme, role);
-        let container = super::container_status(&r, role)(&theme);
+        let container = super::container_status(&r, role)?(&theme);
         assert_eq!(
             container.background,
             Some(Background::Color(fill)),
             "{role:?}"
         );
         assert_eq!(container.text_color, Some(text), "{role:?}");
-        assert_eq!(container.border, iced_core::border::rounded(2), "{role:?}");
+        let part = match role {
+            StatusRole::Accent | StatusRole::Secondary => r.card.container(WidgetState::NONE),
+            StatusRole::Success => r.message.container(StatusKind::Success),
+            StatusRole::Warning => r.message.container(StatusKind::Warning),
+            StatusRole::Danger => r.message.container(StatusKind::Error),
+        };
+        let radius = match part.corners.radius {
+            native_theme::CornerRadius::Uniform(radius) => radius,
+            other => return Err(format!("{role:?}: corners {other:?}").into()),
+        };
+        let (width, line) = match part.stroke {
+            Stroke::Uniform { width, color, .. } => (width, color),
+            other => return Err(format!("{role:?}: stroke {other:?}").into()),
+        };
+        assert!(radius > 0.0 && width > 0.0, "{role:?}: {part:?}");
+        assert_eq!(
+            container.border.radius,
+            iced_core::border::Radius::from(radius),
+            "{role:?}"
+        );
+        assert_eq!(container.border.width, width, "{role:?}");
+        assert_eq!(
+            container.border.color,
+            super::composite_over(to_color(line), fill),
+            "{role:?}"
+        );
+        assert_ne!(container.border, iced_core::border::rounded(2), "{role:?}");
         let boxed = super::checkbox_status(&r, role)?;
         for status in [
             Status::Active { is_checked: true },
@@ -5693,11 +5721,11 @@ fn secondary_is_muted_on_window() -> TestResult {
     let theme = to_theme(&r)?;
     let muted = r.colors.window.foreground_muted.ok_or("no muted text")?;
     let window = r.colors.window.background.ok_or("no window background")?;
-    let style = super::container_status(&r, StatusRole::Secondary)(&theme);
+    let style = super::container_status(&r, StatusRole::Secondary)?(&theme);
     assert_eq!(style.background, Some(Background::Color(to_color(muted))));
     assert_eq!(style.text_color, Some(to_color(window)));
     r.colors.window.foreground_muted = None;
-    let style = super::container_status(&r, StatusRole::Secondary)(&theme);
+    let style = super::container_status(&r, StatusRole::Secondary)?(&theme);
     let own = iced_widget::container::secondary(&theme);
     assert_eq!(style.background, own.background);
     assert_eq!(style.text_color, own.text_color);

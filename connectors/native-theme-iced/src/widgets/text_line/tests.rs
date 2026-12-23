@@ -275,8 +275,60 @@ fn each_line_of_several_stands_on_qt_s_row() -> TestResult {
     Ok(())
 }
 
+/// Each line of a label its own line breaks part stands on the row Qt puts
+/// it on, the lines `line_gap` apart, or as much over each other, and the
+/// whole centred where the label's box is higher than its lines (K175, a
+/// `QPushButton` of two lines: design run 15, Q3).
+#[test]
+fn each_line_of_a_label_of_several_stands_on_qt_s_row() -> TestResult {
+    for size in [12.0_f32, 13.0, 18.0] {
+        let r = theme(size);
+        let face = Metrics::of(size);
+        for scale in SCALES {
+            for top in [10.0_f32, 11.0, 12.0, 13.0] {
+                for (gap, extra) in [
+                    (None, 0.0),
+                    (Some(0.0), 0.0),
+                    (Some(3.0), 0.0),
+                    (Some(-1.0), 0.0),
+                    (Some(3.0), 7.0),
+                ] {
+                    let mut style = r.combo_box.label(WidgetState::NONE);
+                    style.line_gap = gap;
+                    let pitch = face.line + gap.unwrap_or_default();
+                    let lines = pitch + pitch + face.line;
+                    let boxed = iced_widget::container(Element::from(line(&r, &style, "H\nH\nH")))
+                        .center_y(lines + extra);
+                    let padded = iced_widget::container(boxed).padding(Padding::new(2.0).top(top));
+                    let element = window_scale(Some(scale), padded);
+                    let mut window = Window::new(element, Size::new(80.0, 120.0))?;
+                    let at = format!("{gap:?}, {size} px from {top} in {extra} more at {scale}");
+                    let [(_, whole)] = texts(&mut window)[..] else {
+                        return Err("not one text".into());
+                    };
+                    assert_eq!(whole.height, lines, "{at}");
+                    let first = top + extra / 2.0;
+                    let shot = window.shot(scale);
+                    for i in [0.0_f32, 1.0, 2.0] {
+                        let own = Rectangle::new(
+                            Point::new(1.0, first + i * pitch),
+                            Size::new(60.0, face.line),
+                        );
+                        assert_eq!(
+                            baseline_row(&window, &shot, scale, own),
+                            qt_row(scale, own.center_y(), face.centre),
+                            "line {i} of {at}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// A gap changes nothing on one line, nor where it is no number or would
-/// leave the lines no height.
+/// leave the lines no height, in a tooltip's text and in a label alike.
 #[test]
 fn a_gap_parts_lines_alone() -> TestResult {
     let r = kde();
@@ -290,11 +342,23 @@ fn a_gap_parts_lines_alone() -> TestResult {
     ] {
         let mut style = style.clone();
         style.line_gap = gap;
-        let mut window = window(TextLines(line(&r, &style, content)).into(), 1.0)?;
-        let [(_, whole)] = texts(&mut window)[..] else {
-            return Err("not one text".into());
-        };
-        assert_eq!(whole.height, height, "{content:?}, {gap:?}");
+        for (kind, element) in [
+            ("tooltip", El::from(TextLines(line(&r, &style, content)))),
+            ("label", El::from(line(&r, &style, content))),
+        ] {
+            let mut window = window(element, 1.0)?;
+            let [(_, whole)] = texts(&mut window)[..] else {
+                return Err("not one text".into());
+            };
+            assert_eq!(whole.height, height, "{kind}: {content:?}, {gap:?}");
+        }
+        let alone = line(&r, &style, content);
+        let window = window(line(&r, &style, content).into(), 1.0)?;
+        assert_eq!(
+            alone.whole_size(&window.renderer).height,
+            height,
+            "measured: {content:?}, {gap:?}"
+        );
     }
     Ok(())
 }

@@ -207,7 +207,7 @@ impl FieldFades {
         self.drawn.set(self.runs.as_ref().map(|runs| {
             let look = faded_look(Some(runs), fades, state, |x| {
                 let (fill, line) = own(x);
-                Look::of_style(Some(fill), line, Arc::from([]))
+                Look::of_style(Some(fill), line, Arc::from([]), crate::LineAlign::Inside)
             });
             let fill = look.fill().map(Background::Color);
             (fill.unwrap_or_else(|| own(state).0), look.border())
