@@ -114,8 +114,9 @@ impl<'a> Table<'a> {
     /// that place, as far as the view scrolls: none where it is in view, and where the current
     /// row lay above the view the new one stays above it, as KDE's view does (K275 (7), K277,
     /// KA1-7, KA1-19, KA1-20: one row and a block, below and above the view; where the rows are
-    /// not equally high, the place of the row as many further down as were removed before it).
-    /// egui keeps the cells' `item_spacing` between that place and the view's edge, where KDE
+    /// not equally high, the place of the row as many further down as were removed before it;
+    /// several changes told in one pass, not measured, each read against the rows the changes
+    /// before it left, the place by the last removal that took the current row). egui keeps the cells' `item_spacing` between that place and the view's edge, where KDE
     /// stands at the row's own edge. Untold, the current item keeps its row's number, and none is current
     /// where the rows end before it ([`Table::row_count`]).
     pub fn rows_removed(mut self, at: usize, count: usize) -> Self {
