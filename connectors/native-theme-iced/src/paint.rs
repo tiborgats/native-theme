@@ -1755,10 +1755,11 @@ fn qt_line(
             inset: None,
         });
     }
-    // The pen's path half its line inside the box, which takes the device
-    // span of the item its painter states ([`on_item`]) as the fill does.
+    // The pen's path half its line inside the box where the box lies: an
+    // item's fill takes the device span of its rows (K508, [`on_item`]),
+    // no reading moves its pen.
     let s = device_scale(scale);
-    let edge = on_item(bounds, physical(bounds, radii, scale), scale);
+    let edge = physical(bounds, radii, scale);
     let by = f64::from(inset) * s;
     // Breeze's frame pen lays its corners at the frame's radius less half
     // the pen's whole pixels, 4.5 on a radius of 5 under the 1.001 pen
