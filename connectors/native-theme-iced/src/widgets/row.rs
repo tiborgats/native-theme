@@ -320,13 +320,15 @@ pub(crate) fn paint_row<Renderer: iced_core::Renderer>(
     look: &RowLook,
 ) {
     let highlight = look.highlight_box(row);
-    if look.corners {
-        if highlight.intersection(&view).is_some() {
-            paint_part(renderer, highlight, &look.look);
+    crate::scale::with_widget(row, || {
+        if look.corners {
+            if highlight.intersection(&view).is_some() {
+                paint_part(renderer, highlight, &look.look);
+            }
+            return;
         }
-        return;
-    }
-    paint_fitted(renderer, highlight, view, frame, inner_radius, &look.look);
+        paint_fitted(renderer, highlight, view, frame, inner_radius, &look.look);
+    });
 }
 
 /// A part drawn in a framed view beside its rows' highlights: a row's own

@@ -1741,11 +1741,13 @@ where
         self.view
             .deselected
             .set(state.deselected.is_some() && state.deselected == self.selected);
-        paint_part(
-            renderer,
-            bounds,
-            &look.frame.look(&state.fades, focused, state.over),
-        );
+        crate::scale::with_widget(bounds, || {
+            paint_part(
+                renderer,
+                bounds,
+                &look.frame.look(&state.fades, focused, state.over),
+            );
+        });
         if let (Some(child), Some(area)) = (tree.children.first(), layout.children().next()) {
             self.view
                 .frame

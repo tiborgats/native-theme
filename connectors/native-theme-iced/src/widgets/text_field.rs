@@ -987,7 +987,9 @@ where
             &state.fades,
             shown,
         );
-        paint_part(renderer, layout.bounds(), &look);
+        crate::scale::with_widget(layout.bounds(), || {
+            paint_part(renderer, layout.bounds(), &look);
+        });
         Widget::draw(
             &self.input,
             child,

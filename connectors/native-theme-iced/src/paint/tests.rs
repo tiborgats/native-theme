@@ -1312,6 +1312,12 @@ struct FrameEdge {
     bounds: Rectangle,
     across: f32,
     upright: bool,
+    /// Whether the frame's box is its widget's whole box, which KDE clips
+    /// its painting to: not a tool button's hovered frame, which lies 1
+    /// inside it (K149), nor the calendar's button's.
+    whole: bool,
+    alpha: f32,
+    align: StrokeAlign,
     read: &'static [(f32, &'static [(u32, u32)])],
 }
 
@@ -1352,6 +1358,9 @@ fn a_frame_below_a_pixel_is_qts_antialiased_pen() -> Mapped<()> {
             bounds: list,
             across: 80.0,
             upright: true,
+            whole: true,
+            alpha: 1.0,
+            align: StrokeAlign::Inside,
             read: &[
                 (0.9, &[(0, 0xced0d0), (1, LIGHT)]),
                 (0.8, &[(0, 0xd5d6d7), (1, LIGHT)]),
@@ -1369,6 +1378,9 @@ fn a_frame_below_a_pixel_is_qts_antialiased_pen() -> Mapped<()> {
             bounds: list,
             across: 80.0,
             upright: true,
+            whole: true,
+            alpha: 1.0,
+            align: StrokeAlign::Inside,
             read: &[
                 (0.9, &[(178, LIGHT), (179, 0xcdcfd0)]),
                 (0.8, &[(158, LIGHT), (159, 0xd4d5d6)]),
@@ -1386,6 +1398,9 @@ fn a_frame_below_a_pixel_is_qts_antialiased_pen() -> Mapped<()> {
             bounds: list,
             across: 80.0,
             upright: true,
+            whole: true,
+            alpha: 1.0,
+            align: StrokeAlign::Inside,
             read: &[
                 (0.9, &[(0, 0x5abaeb), (1, LIGHT)]),
                 (0.8, &[(0, 0x73c4ed), (1, LIGHT)]),
@@ -1403,6 +1418,9 @@ fn a_frame_below_a_pixel_is_qts_antialiased_pen() -> Mapped<()> {
             bounds: list,
             across: 80.0,
             upright: true,
+            whole: true,
+            alpha: 1.0,
+            align: StrokeAlign::Inside,
             read: &[
                 (0.9, &[(178, LIGHT), (179, 0x58b9eb)]),
                 (0.8, &[(158, LIGHT), (159, 0x71c3ed)]),
@@ -1420,6 +1438,9 @@ fn a_frame_below_a_pixel_is_qts_antialiased_pen() -> Mapped<()> {
             bounds: tool,
             across: 30.0,
             upright: false,
+            whole: false,
+            alpha: 1.0,
+            align: StrokeAlign::Inside,
             read: &[
                 (0.9, &[(7, BAR), (8, 0x54b6e8), (9, 0xd7dee2)]),
                 (0.8, &[(6, BAR), (7, 0x6abce7), (8, 0xd2dce2)]),
@@ -1437,6 +1458,9 @@ fn a_frame_below_a_pixel_is_qts_antialiased_pen() -> Mapped<()> {
             bounds: tool,
             across: 30.0,
             upright: false,
+            whole: false,
+            alpha: 1.0,
+            align: StrokeAlign::Inside,
             read: &[
                 (0.9, &[(31, BAR), (32, 0x7fc2e6), (33, 0xacd1e4), (34, BAR)]),
                 (0.8, &[(28, 0xb6d4e4), (29, 0x85c5e6), (30, BAR)]),
@@ -1454,6 +1478,9 @@ fn a_frame_below_a_pixel_is_qts_antialiased_pen() -> Mapped<()> {
             bounds: calendar,
             across: 15.0,
             upright: true,
+            whole: false,
+            alpha: 1.0,
+            align: StrokeAlign::Inside,
             read: &[
                 (0.9, &[(0, 0xd6e7f0), (1, 0x67bdeb), (2, WINDOW)]),
                 (0.8, &[(0, 0xc3e0ef), (1, 0x8dcced), (2, WINDOW)]),
@@ -1471,6 +1498,9 @@ fn a_frame_below_a_pixel_is_qts_antialiased_pen() -> Mapped<()> {
             bounds: calendar,
             across: 15.0,
             upright: true,
+            whole: false,
+            alpha: 1.0,
+            align: StrokeAlign::Inside,
             read: &[
                 (0.9, &[(22, WINDOW), (23, 0x86c9ec), (24, 0xb8dcee)]),
                 (0.8, &[(20, 0xc3e0ef), (21, 0x8dcced)]),
@@ -1481,31 +1511,575 @@ fn a_frame_below_a_pixel_is_qts_antialiased_pen() -> Mapped<()> {
             ],
         },
     ];
-    // iced_tiny_skia 0.14.1's `screenshot` draws its physical size times
-    // the scale again: below 1 only that much of the canvas is drawn.
-    let canvas = Size::new(440.0, 400.0);
+    let misses = frame_misses(&edges, |edge| edge_part(edge, 1.0))?;
+    assert!(misses.is_empty(), "{misses:#?}");
+    Ok(())
+}
+
+/// [`a_frame_below_a_pixel_is_qts_antialiased_pen`] under kde-breeze dark:
+/// P21c's dark rows of the list's frame (D42), its focus frame (K162), the
+/// tool button's hovered frame (K266) and the calendar's button (K328).
+#[test]
+fn a_dark_frame_below_a_pixel_is_qts_antialiased_pen() -> Mapped<()> {
+    let list = Rectangle::new(Point::ORIGIN, Size::new(200.0, 160.0));
+    let tool = Rectangle::new(Point::new(0.0, 9.0), Size::new(60.0, 28.0));
+    let calendar = Rectangle::new(Point::new(1.0, 0.0), Size::new(26.0, 30.0));
+    const BASE: u32 = 0x141618;
+    const WINDOW: u32 = 0x202326;
+    const BAR: u32 = 0x292c30;
+    let (frame, focus) = (0x4c4e51_u32, 0x3daee9_u32);
+    let edge = |name, line, ground, fill, bounds, across, upright, whole, read: Read| FrameEdge {
+        name,
+        line,
+        ground,
+        fill,
+        bounds,
+        across,
+        upright,
+        whole,
+        alpha: 1.0,
+        align: StrokeAlign::Inside,
+        read,
+    };
+    let edges = [
+        edge(
+            "D42 dark, left",
+            frame,
+            WINDOW,
+            Some(BASE),
+            list,
+            80.0,
+            true,
+            true,
+            &[
+                (0.9, &[(0, 0x444649), (1, BASE)]),
+                (0.8, &[(0, 0x3d3f41), (1, BASE)]),
+                (0.75, &[(0, 0x3b3c3f), (1, BASE)]),
+                (0.7, &[(0, 0x37393c), (1, BASE)]),
+                (0.6, &[(0, 0x303335), (1, BASE)]),
+                (0.5, &[(0, 0x2b2d2f)]),
+            ],
+        ),
+        edge(
+            "D42 dark, right",
+            frame,
+            WINDOW,
+            Some(BASE),
+            list,
+            80.0,
+            true,
+            true,
+            &[
+                (0.9, &[(178, BASE), (179, 0x454749), (180, WINDOW)]),
+                (0.8, &[(158, BASE), (159, 0x3e4042), (160, WINDOW)]),
+                (0.75, &[(148, BASE), (149, 0x3b3d40)]),
+                (0.7, &[(138, BASE), (139, 0x38393d)]),
+                (0.6, &[(118, BASE), (119, 0x313335)]),
+                (0.5, &[(99, 0x2b2e30)]),
+            ],
+        ),
+        edge(
+            "K162 dark, left",
+            focus,
+            WINDOW,
+            Some(BASE),
+            list,
+            80.0,
+            true,
+            true,
+            &[
+                (0.9, &[(0, 0x3797c9), (1, BASE)]),
+                (0.8, &[(0, 0x3284ad), (1, BASE)]),
+                (0.75, &[(0, 0x317ca4), (1, BASE)]),
+                (0.7, &[(0, 0x2e7296), (1, BASE)]),
+                (0.6, &[(0, 0x29617e), (1, BASE)]),
+                (0.5, &[(0, 0x255269)]),
+            ],
+        ),
+        edge(
+            "K162 dark, right",
+            focus,
+            WINDOW,
+            Some(BASE),
+            list,
+            80.0,
+            true,
+            true,
+            &[
+                (0.9, &[(178, BASE), (179, 0x3899cb)]),
+                (0.8, &[(158, BASE), (159, 0x3386b0)]),
+                (0.75, &[(148, BASE), (149, 0x317da5)]),
+                (0.7, &[(138, BASE), (139, 0x2f7298)]),
+                (0.6, &[(118, BASE), (119, 0x29617e)]),
+                (0.5, &[(99, 0x25526a)]),
+            ],
+        ),
+        edge(
+            "K266 dark, top",
+            focus,
+            BAR,
+            None,
+            tool,
+            30.0,
+            false,
+            false,
+            &[
+                (0.9, &[(7, BAR), (8, 0x3a9bce), (9, 0x293137)]),
+                (0.8, &[(6, BAR), (7, 0x378ab5), (8, 0x2b363d)]),
+                (0.75, &[(6, 0x2f5064), (7, 0x336987), (8, BAR)]),
+                (0.7, &[(5, BAR), (6, 0x357a9f), (7, 0x2b3942)]),
+                (0.6, &[(4, BAR), (5, 0x326b89), (6, 0x2b3a45)]),
+                (0.5, &[(4, 0x315d75), (5, 0x2c3c47)]),
+            ],
+        ),
+        edge(
+            "K266 dark, bottom",
+            focus,
+            BAR,
+            None,
+            tool,
+            30.0,
+            false,
+            false,
+            &[
+                (0.9, &[(31, BAR), (32, 0x35789d), (33, 0x2f5469), (34, BAR)]),
+                (0.8, &[(28, 0x2e4c5e), (29, 0x337496), (30, BAR)]),
+                (0.75, &[(26, 0x2b3a43), (27, 0x3581a8), (28, BAR)]),
+                (0.7, &[(24, BAR), (25, 0x3682aa), (26, 0x2a3035)]),
+                (0.6, &[(21, 0x305b73), (22, 0x2e4a5b)]),
+                (0.5, &[(17, 0x2c3d48), (18, 0x305c74)]),
+            ],
+        ),
+        edge(
+            "K328 dark, left",
+            focus,
+            WINDOW,
+            None,
+            calendar,
+            15.0,
+            true,
+            false,
+            &[
+                (0.9, &[(0, 0x243641), (1, 0x368cba), (2, WINDOW)]),
+                (0.8, &[(0, 0x274557), (1, 0x2f7091), (2, WINDOW)]),
+                (0.75, &[(0, 0x28495c), (1, 0x2e6582), (2, WINDOW)]),
+                (0.7, &[(0, 0x294f63), (1, 0x2b5871), (2, WINDOW)]),
+                (0.6, &[(0, 0x2a556c), (1, 0x274353)]),
+                (0.5, &[(0, 0x2b576f), (1, 0x24353e)]),
+            ],
+        ),
+        edge(
+            "K328 dark, right",
+            focus,
+            WINDOW,
+            None,
+            calendar,
+            15.0,
+            true,
+            false,
+            &[
+                (0.9, &[(22, WINDOW), (23, 0x317499), (24, 0x294e62)]),
+                (0.8, &[(20, 0x274557), (21, 0x2f7091)]),
+                (0.75, &[(18, WINDOW), (19, 0x2e6583), (20, 0x28495b)]),
+                (0.7, &[(17, WINDOW), (18, 0x337fa7), (19, 0x21272c)]),
+                (0.6, &[(15, 0x2a556c), (16, 0x274353)]),
+                (0.5, &[(12, 0x24353f), (13, 0x2a566e)]),
+            ],
+        ),
+    ];
+    let misses = frame_misses(&edges, |edge| edge_part(edge, 1.0))?;
+    assert!(misses.is_empty(), "{misses:#?}");
+    Ok(())
+}
+
+/// The list's frame below scale 1 as kde-breeze's own `list.container`
+/// part draws it, light and dark (its line on the edge's centre): P21c's
+/// D42 rows, within 3 steps at 0.9 to 0.5.
+#[test]
+fn the_presets_list_frame_below_a_pixel_is_qts_antialiased_pen() -> Mapped<()> {
+    use native_theme::{Preset, ThemeContext};
+    let list = Rectangle::new(Point::ORIGIN, Size::new(200.0, 160.0));
+    let edge = |name, line, ground, fill, read: Read| FrameEdge {
+        name,
+        line,
+        ground,
+        fill: Some(fill),
+        bounds: list,
+        across: 80.0,
+        upright: true,
+        whole: true,
+        alpha: 1.0,
+        align: StrokeAlign::Center,
+        read,
+    };
+    const WINDOW: u32 = 0xeff0f1;
+    const BASE: u32 = 0xffffff;
+    const DARK_WINDOW: u32 = 0x202326;
+    const DARK_BASE: u32 = 0x141618;
+    let light = [
+        edge(
+            "D42, left",
+            0xc6c8c9,
+            WINDOW,
+            BASE,
+            &[
+                (0.9, &[(0, 0xced0d0), (1, BASE)]),
+                (0.8, &[(0, 0xd5d6d7), (1, BASE)]),
+                (0.75, &[(0, 0xd7d9d9), (1, BASE)]),
+                (0.7, &[(0, 0xdbdcdd), (1, BASE)]),
+                (0.6, &[(0, 0xe1e3e3), (1, BASE)]),
+                (0.5, &[(0, 0xe8e8e9)]),
+            ],
+        ),
+        edge(
+            "D42, right",
+            0xc6c8c9,
+            WINDOW,
+            BASE,
+            &[
+                (0.9, &[(178, BASE), (179, 0xcdcfd0)]),
+                (0.8, &[(158, BASE), (159, 0xd4d5d6)]),
+                (0.75, &[(148, BASE), (149, 0xd7d8d9)]),
+                (0.7, &[(138, BASE), (139, 0xdbdcdd)]),
+                (0.6, &[(118, BASE), (119, 0xe1e2e3)]),
+                (0.5, &[(99, 0xe7e8e8)]),
+            ],
+        ),
+    ];
+    let dark = [
+        edge(
+            "D42 dark, left",
+            0x4c4e51,
+            DARK_WINDOW,
+            DARK_BASE,
+            &[
+                (0.9, &[(0, 0x444649), (1, DARK_BASE)]),
+                (0.8, &[(0, 0x3d3f41), (1, DARK_BASE)]),
+                (0.75, &[(0, 0x3b3c3f), (1, DARK_BASE)]),
+                (0.7, &[(0, 0x37393c), (1, DARK_BASE)]),
+                (0.6, &[(0, 0x303335), (1, DARK_BASE)]),
+                (0.5, &[(0, 0x2b2d2f)]),
+            ],
+        ),
+        edge(
+            "D42 dark, right",
+            0x4c4e51,
+            DARK_WINDOW,
+            DARK_BASE,
+            &[
+                (0.9, &[(178, DARK_BASE), (179, 0x454749)]),
+                (0.8, &[(158, DARK_BASE), (159, 0x3e4042)]),
+                (0.75, &[(148, DARK_BASE), (149, 0x3b3d40)]),
+                (0.7, &[(138, DARK_BASE), (139, 0x38393d)]),
+                (0.6, &[(118, DARK_BASE), (119, 0x313335)]),
+                (0.5, &[(99, 0x2b2e30)]),
+            ],
+        ),
+    ];
     let mut misses = Vec::new();
-    for edge in &edges {
+    for (context, edges) in [
+        (ThemeContext::light(), &light),
+        (ThemeContext::dark(), &dark),
+    ] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
+        let part = r.list.container(WidgetState::NONE);
+        assert!(
+            matches!(
+                part.stroke,
+                Stroke::Uniform {
+                    width: 1.0,
+                    align: StrokeAlign::Center,
+                    ..
+                }
+            ),
+            "{:?}",
+            part.stroke
+        );
+        misses.extend(frame_misses(edges, |_| part.clone())?);
+    }
+    assert!(misses.is_empty(), "{misses:#?}");
+    Ok(())
+}
+
+/// A scroll bar's thumb below scale 1 (K172, P21c): K344's pen #212828 at
+/// alpha 0.2 (dark #faf8fa) 1 wide on the thumb's edge, the fill to the
+/// line's centre (`Center`), the thumb from 7 to 15: each pixel within 3
+/// steps of KDE's at 0.9 to 0.5, light and dark, left and right.
+#[test]
+fn a_scroll_bar_thumb_below_a_pixel_is_qts_antialiased_pen() -> Mapped<()> {
+    let thumb = Rectangle::new(Point::new(7.0, 0.0), Size::new(8.0, 40.0));
+    let edge = |name, line, ground, fill, read: Read| FrameEdge {
+        name,
+        line,
+        ground,
+        fill: Some(fill),
+        bounds: thumb,
+        across: 20.0,
+        upright: true,
+        whole: false,
+        alpha: 0.2,
+        align: StrokeAlign::Center,
+        read,
+    };
+    const LIGHT: u32 = 0xeff0f1;
+    const DARK: u32 = 0x202326;
+    let edges = [
+        edge(
+            "K172, left",
+            0x212828,
+            LIGHT,
+            0xcbcdcd,
+            &[
+                (
+                    0.9,
+                    &[(5, LIGHT), (6, 0xcccdce), (7, 0xc4c6c6), (8, 0xcbcdcd)],
+                ),
+                (
+                    0.8,
+                    &[(4, LIGHT), (5, 0xdfe0e1), (6, 0xbec0c0), (7, 0xcbcdcd)],
+                ),
+                (0.75, &[(4, LIGHT), (5, 0xc9cbcb), (6, 0xc8caca)]),
+                (
+                    0.7,
+                    &[(3, LIGHT), (4, 0xe8e9e9), (5, 0xc2c2c3), (6, 0xcbcdcd)],
+                ),
+                (0.6, &[(3, LIGHT), (4, 0xc7caca), (5, 0xcbcdcd)]),
+                (0.5, &[(2, LIGHT), (3, 0xd8d9da), (4, 0xc7c9c9)]),
+            ],
+        ),
+        edge(
+            "K172, right",
+            0x212828,
+            LIGHT,
+            0xcbcdcd,
+            &[
+                (
+                    0.9,
+                    &[(11, 0xcbcdcd), (12, 0xbdbfbf), (13, 0xdadcdc), (14, LIGHT)],
+                ),
+                (
+                    0.8,
+                    &[(10, 0xcbcdcd), (11, 0xbfc1c1), (12, 0xecedee), (13, LIGHT)],
+                ),
+                (
+                    0.75,
+                    &[(9, 0xcbcdcd), (10, 0xbfc1c1), (11, 0xe4e5e6), (12, LIGHT)],
+                ),
+                (0.7, &[(9, 0xc3c5c5), (10, 0xd8d9da), (11, LIGHT)]),
+                (0.6, &[(7, 0xcbcdcd), (8, 0xc3c7c7), (9, 0xeaebec)]),
+                (0.5, &[(6, 0xc6c8c8), (7, 0xd8d9da), (8, LIGHT)]),
+            ],
+        ),
+        edge(
+            "K172 dark, left",
+            0xfaf8fa,
+            DARK,
+            0x46494b,
+            &[
+                (
+                    0.9,
+                    &[(5, DARK), (6, 0x46484b), (7, 0x4e5153), (8, 0x46494b)],
+                ),
+                (
+                    0.8,
+                    &[(4, DARK), (5, 0x313437), (6, 0x555759), (7, 0x46494b)],
+                ),
+                (0.75, &[(4, DARK), (5, 0x494c4e), (6, 0x4a4d4f)]),
+                (
+                    0.7,
+                    &[(3, DARK), (4, 0x282b2e), (5, 0x515354), (6, 0x46494b)],
+                ),
+                (0.6, &[(3, DARK), (4, 0x4b4e50), (5, 0x46494b)]),
+                (0.5, &[(2, DARK), (3, 0x3a3c3e), (4, 0x4a4d4f)]),
+            ],
+        ),
+        edge(
+            "K172 dark, right",
+            0xfaf8fa,
+            DARK,
+            0x46494b,
+            &[
+                (
+                    0.9,
+                    &[(11, 0x46494b), (12, 0x545759), (13, 0x37393d), (14, DARK)],
+                ),
+                (
+                    0.8,
+                    &[(10, 0x46494b), (11, 0x535657), (12, 0x232629), (13, DARK)],
+                ),
+                (
+                    0.75,
+                    &[(9, 0x46494b), (10, 0x535658), (11, 0x2c2f32), (12, DARK)],
+                ),
+                (0.7, &[(9, 0x4e5153), (10, 0x393b3e), (11, DARK)]),
+                (0.6, &[(7, 0x46494b), (8, 0x4c5052), (9, 0x24272a)]),
+                (0.5, &[(6, 0x4a4d4f), (7, 0x393b3d), (8, DARK)]),
+            ],
+        ),
+    ];
+    let misses = frame_misses(&edges, |edge| edge_part(edge, 1.0))?;
+    assert!(misses.is_empty(), "{misses:#?}");
+    Ok(())
+}
+
+/// Below scale 1 a frame's pen and fill are cut to the device span of the
+/// widget the painter states (rule CHILD; the third amendment, item 3):
+/// an editable combo box's frame, 1 wide on its edge over a white fill, 34
+/// high at y 12 at 0.9 and 35 high at y 4 at 0.6 paints the rows K254's
+/// readings give, s × y + 0.2 to s × y + 29.2 and s × y − 0.4 to
+/// s × y + 19.6 (`out_p21f_combo_table.txt`), and nothing on the row
+/// before or after them; a hovered table cell's half pen (K217: 0.5 wide
+/// inside, #3daee9 at alpha 0.8 over #c4e6f8) is Qt's 1 px pen on the edge
+/// cut to the cell: on an edge on a whole device pixel #9bd5f3 at 0.75 and
+/// #a9dbf5 at 0.5, nothing before it, and on a top on device 22.5 at 0.75
+/// no pen and no fill on row 22, the fill alone on row 23.
+#[test]
+fn a_pen_below_a_pixel_is_cut_to_its_widgets_span() -> Mapped<()> {
+    const WINDOW: u32 = 0xeff0f1;
+    const WHITE: u32 = 0xffffff;
+    let combo = |name, bounds, read: Read| FrameEdge {
+        name,
+        line: 0xc6c8c9,
+        ground: WINDOW,
+        fill: Some(WHITE),
+        bounds,
+        across: 60.0,
+        upright: false,
+        whole: true,
+        alpha: 1.0,
+        align: StrokeAlign::Inside,
+        read,
+    };
+    let edges = [
+        combo(
+            "K254, 34 high at 12",
+            Rectangle::new(Point::new(20.0, 12.0), Size::new(100.0, 34.0)),
+            &[(0.9, &[(10, WINDOW), (41, WINDOW)])],
+        ),
+        combo(
+            "K254, 35 high at 4",
+            Rectangle::new(Point::new(20.0, 4.0), Size::new(100.0, 35.0)),
+            &[(0.6, &[(1, WINDOW), (23, WINDOW)])],
+        ),
+    ];
+    let misses = frame_misses(&edges, |edge| edge_part(edge, 1.0))?;
+    assert!(misses.is_empty(), "{misses:#?}");
+    // The rows the frame paints: each unlike the window's colour.
+    for (bounds, scale, rows) in [
+        (
+            Rectangle::new(Point::new(20.0, 12.0), Size::new(100.0, 34.0)),
+            0.9_f32,
+            (11_usize, 40_usize),
+        ),
+        (
+            Rectangle::new(Point::new(20.0, 4.0), Size::new(100.0, 35.0)),
+            0.6,
+            (2, 22),
+        ),
+    ] {
         let mut part = PartStyle::default();
-        part.stroke = Stroke::uniform_aligned(1.0, rgb(edge.line), StrokeAlign::Inside);
-        part.stated = PartStated::STROKE;
-        if let Some(fill) = edge.fill {
-            part.fill = Paint::Solid(rgb(fill));
-            part.stated |= PartStated::FILL;
-        }
+        part.stroke = Stroke::uniform_aligned(1.0, rgb(0xc6c8c9), StrokeAlign::Inside);
+        part.fill = Paint::Solid(rgb(WHITE));
+        part.stated = PartStated::STROKE | PartStated::FILL;
         let look = Look::of(&part, "test", None)?;
+        let canvas = Size::new(440.0, 400.0);
+        let mut renderer = renderer();
+        renderer.reset(Rectangle::with_size(canvas));
+        crate::scale::with_scale(Some(scale), || {
+            crate::scale::with_widget(bounds, || paint_part(&mut renderer, bounds, &look));
+        });
+        let wide = (canvas.width * scale).round() as usize;
+        let physical = Size::new(wide as u32, (canvas.height * scale).round() as u32);
+        let rgba = renderer.screenshot(physical, scale, Color::from_rgb8(0xef, 0xf0, 0xf1));
+        let column = (60.0 * scale) as usize;
+        let painted: Vec<usize> = (0..60)
+            .filter(|row| {
+                let start = (row * wide + column) * 4;
+                rgba.get(start..start + 3) != Some(&[0xef, 0xf0, 0xf1][..])
+            })
+            .collect();
+        assert_eq!(painted, (rows.0..=rows.1).collect::<Vec<_>>(), "at {scale}");
+    }
+    let cell = Rectangle::new(Point::new(8.0, 30.0), Size::new(100.0, 30.0));
+    let hovered = |name, across, upright, read: Read| FrameEdge {
+        name,
+        line: 0x3daee9,
+        ground: WHITE,
+        fill: Some(0xc4e6f8),
+        bounds: cell,
+        across,
+        upright,
+        whole: true,
+        alpha: 0.8,
+        align: StrokeAlign::Inside,
+        read,
+    };
+    let edges = [
+        hovered(
+            "K217, left",
+            45.0,
+            true,
+            &[
+                (0.75, &[(5, WHITE), (6, 0x9bd5f3)]),
+                (0.5, &[(3, WHITE), (4, 0xa9dbf5)]),
+            ],
+        ),
+        hovered(
+            "K217, top",
+            50.0,
+            false,
+            &[(0.75, &[(22, WHITE), (23, 0xc4e6f8)])],
+        ),
+    ];
+    let misses = frame_misses(&edges, |edge| edge_part(edge, 0.5))?;
+    assert!(misses.is_empty(), "{misses:#?}");
+    Ok(())
+}
+
+/// Per scale, the device pixels across a [`FrameEdge`] and KDE's colours.
+type Read = &'static [(f32, &'static [(u32, u32)])];
+
+/// The part of `edge`: its line `width` wide in its colour at its alpha,
+/// aligned as it says, over its fill if it has one.
+fn edge_part(edge: &FrameEdge, width: f32) -> PartStyle {
+    let line = rgb(edge.line);
+    let line = ModelColor::new(line.r, line.g, line.b, edge.alpha);
+    let mut part = PartStyle::default();
+    part.stroke = Stroke::uniform_aligned(width, line, edge.align);
+    part.stated = PartStated::STROKE;
+    if let Some(fill) = edge.fill {
+        part.fill = Paint::Solid(rgb(fill));
+        part.stated |= PartStated::FILL;
+    }
+    part
+}
+
+/// How many steps a channel a pixel of `edge` may be off KDE's at `scale`:
+/// 3, but 4 at K162's right edge at 0.75 and 0.6, whose best place P21c
+/// puts at 199.484, where T on the half pixel is 4 off (K390), and at its
+/// left edge under kde-breeze dark at 0.8, where T's exact cover gives
+/// blue 176.1 and KDE 173 (#3284ad) while Qt's own pen on the half pixel
+/// in P21c's emulation is 0 off: the rest is Qt's rasteriser.
+fn frame_steps(edge: &FrameEdge, scale: f32) -> u8 {
+    let held = (edge.name == "K162, right" && (scale == 0.75 || scale == 0.6))
+        || (edge.name == "K162 dark, left" && scale == 0.8);
+    if held { 4 } else { 3 }
+}
+
+/// Each pixel of `edges` iced draws further from KDE's than
+/// [`frame_steps`] allows, the part's stroke set by `stroke`, each edge's
+/// part the widget its painter states ([`crate::scale::with_widget`]).
+fn frame_misses(
+    edges: &[FrameEdge],
+    part: impl Fn(&FrameEdge) -> PartStyle,
+) -> Mapped<Vec<String>> {
+    let mut misses = Vec::new();
+    for edge in edges {
+        let look = Look::of(&part(edge), "test", None)?;
         for (scale, pixels) in edge.read {
             let scale = *scale;
-            let mut renderer = renderer();
-            renderer.reset(Rectangle::with_size(canvas));
-            crate::scale::with_scale(Some(scale), || {
-                paint_part(&mut renderer, edge.bounds, &look);
-            });
-            let wide = (canvas.width * scale).round() as usize;
-            let [_, r, g, b] = edge.ground.to_be_bytes();
-            let ground = Color::from_rgb8(r, g, b);
-            let physical = Size::new(wide as u32, (canvas.height * scale).round() as u32);
-            let rgba = renderer.screenshot(physical, scale, ground);
+            let widget = edge.whole.then_some(edge.bounds);
+            let (rgba, wide) = part_shot(&look, edge.bounds, widget, scale, edge.ground);
             let across = (edge.across * scale).floor() as usize;
             for (at, want) in *pixels {
                 let (x, y) = if edge.upright {
@@ -1521,7 +2095,7 @@ fn a_frame_below_a_pixel_is_qts_antialiased_pen() -> Mapped<()> {
                     .zip(want)
                     .map(|(got, want)| got.abs_diff(*want))
                     .max();
-                if got.len() != 3 || off.is_none_or(|off| off > 4) {
+                if got.len() != 3 || off.is_none_or(|off| off > frame_steps(edge, scale)) {
                     misses.push(format!(
                         "{} at {scale}, pixel {at}: {got:02x?}, KDE {want:02x?}",
                         edge.name
@@ -1530,6 +2104,92 @@ fn a_frame_below_a_pixel_is_qts_antialiased_pen() -> Mapped<()> {
             }
         }
     }
+    Ok(misses)
+}
+
+/// The RGBA pixels of `look` painted on `bounds` at `scale` over `ground`,
+/// in the `widget` its painter states if any, and how many pixels wide a
+/// row of them is.
+fn part_shot(
+    look: &Look,
+    bounds: Rectangle,
+    widget: Option<Rectangle>,
+    scale: f32,
+    ground: u32,
+) -> (Vec<u8>, usize) {
+    // iced_tiny_skia 0.14.1's `screenshot` draws its physical size times
+    // the scale again: below 1 only that much of the canvas is drawn.
+    let canvas = Size::new(440.0, 400.0);
+    let mut renderer = renderer();
+    renderer.reset(Rectangle::with_size(canvas));
+    crate::scale::with_scale(Some(scale), || match widget {
+        Some(widget) => crate::scale::with_widget(widget, || {
+            paint_part(&mut renderer, bounds, look);
+        }),
+        None => paint_part(&mut renderer, bounds, look),
+    });
+    let wide = (canvas.width * scale).round() as usize;
+    let [_, r, g, b] = ground.to_be_bytes();
+    let physical = Size::new(wide as u32, (canvas.height * scale).round() as u32);
+    let rgba = renderer.screenshot(physical, scale, Color::from_rgb8(r, g, b));
+    (rgba, wide)
+}
+
+/// K217's hovered cell's pen below scale 1 (probe G8, KG-8.1): Qt's 1 px
+/// pen at alpha 0.8 on the cell's edge, T cut to the cell's device span
+/// r(a)..r(b) − 1. Over white, without the fill, the inner pixel of an
+/// edge on a whole device pixel holds the pen at alpha 0.36, 0.32, 0.30,
+/// 0.28, 0.24, 0.20 at 0.9 to 0.5; at 0.75 a right edge on device x.5 at
+/// 0.6, a left edge on x.25 at 0.45, and one on x.5 nothing (its pixel
+/// lies outside the span): each within 2 steps.
+#[test]
+fn a_hovered_cells_pen_below_a_pixel_is_t_cut_to_the_cell() -> Mapped<()> {
+    const WHITE: u32 = 0xffffff;
+    let mut part = PartStyle::default();
+    let pen = rgb(0x3daee9);
+    part.stroke = Stroke::uniform_aligned(
+        0.5,
+        ModelColor::new(pen.r, pen.g, pen.b, 0.8),
+        StrokeAlign::Inside,
+    );
+    part.stated = PartStated::STROKE;
+    let look = Look::of(&part, "test", None)?;
+    // The red channel over white of the pen at `alpha`.
+    let red = |alpha: f32| 255.0 - (255.0 - 61.0) * alpha;
+    let mut misses = Vec::new();
+    let mut check = |cell: Rectangle, scale: f32, column: usize, alpha: f32| {
+        let (rgba, wide) = part_shot(&look, cell, Some(cell), scale, WHITE);
+        let row = ((cell.y + cell.height / 2.0) * scale) as usize;
+        let got = rgba.get((row * wide + column) * 4).copied().map(f32::from);
+        if got.is_none_or(|got| (got - red(alpha)).abs() > 2.0) {
+            misses.push(format!(
+                "{cell:?} at {scale}, column {column}: red {got:?}, alpha {alpha} gives {}",
+                red(alpha)
+            ));
+        }
+    };
+    let cell = Rectangle::new(Point::new(20.0, 20.0), Size::new(100.0, 30.0));
+    for (scale, alpha) in [
+        (0.9_f32, 0.36_f32),
+        (0.8, 0.32),
+        (0.75, 0.30),
+        (0.7, 0.28),
+        (0.6, 0.24),
+        (0.5, 0.20),
+    ] {
+        let (left, right) = ((20.0 * scale) as usize, (120.0 * scale) as usize);
+        check(cell, scale, left, alpha);
+        check(cell, scale, right - 1, alpha);
+        check(cell, scale, left - 1, 0.0);
+        check(cell, scale, right, 0.0);
+    }
+    let half_right = Rectangle::new(Point::new(20.0, 20.0), Size::new(102.0, 30.0));
+    check(half_right, 0.75, 91, 0.6);
+    let quarter_left = Rectangle::new(Point::new(3.0, 20.0), Size::new(100.0, 30.0));
+    check(quarter_left, 0.75, 2, 0.45);
+    let half_left = Rectangle::new(Point::new(2.0, 20.0), Size::new(100.0, 30.0));
+    check(half_left, 0.75, 1, 0.0);
+    check(half_left, 0.75, 2, 0.0);
     assert!(misses.is_empty(), "{misses:#?}");
     Ok(())
 }

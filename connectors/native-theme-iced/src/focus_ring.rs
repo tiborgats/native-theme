@@ -215,6 +215,19 @@ impl UnderlineLook {
         if !(scale.is_finite() && scale > 0.0) {
             return None;
         }
+        // Rows from the window's origin: what a scroll area has moved its
+        // content by off, and put back on the rectangle.
+        let moved = crate::scale::scrolled();
+        let (text, clip) = (
+            Rectangle {
+                y: text.y - moved,
+                ..text
+            },
+            Rectangle {
+                y: clip.y - moved,
+                ..clip
+            },
+        );
         let device = |logical: f32| (logical * scale + 0.5).floor();
         let half = self.width / 2.0;
         let centre = text.y + text.height + self.offset;
@@ -251,7 +264,7 @@ impl UnderlineLook {
         (right > left && bottom > top).then(|| {
             let bounds = Rectangle {
                 x: left / scale,
-                y: top / scale,
+                y: top / scale + moved,
                 width: (right - left) / scale,
                 height: (bottom - top) / scale,
             };
@@ -1709,5 +1722,41 @@ mod tests {
                 assert_eq!(row(label, check), *want, "a check box at {scale}");
             }
         }
+    }
+
+    /// The expander's line of [`the_expanders_line_below_a_pixel_is_cut_by_the_header_as_kdes`]
+    /// in a scroll area that has moved its content up by 13: its rows from
+    /// the window's origin are those of the expander at the top, on whole
+    /// device rows, 16 expanded and collapsed at 0.75, and none collapsed
+    /// at 0.7.
+    #[test]
+    fn an_underline_in_a_scroll_area_lies_on_the_windows_rows() {
+        let moved = 13.0;
+        let down = |r: Rectangle| Rectangle {
+            y: r.y + moved,
+            ..r
+        };
+        let title = down(Rectangle::new(Point::new(24.0, 2.0), Size::new(85.0, 18.0)));
+        let open = down(Rectangle::new(Point::ORIGIN, Size::new(300.0, 100.0)));
+        let header = down(Rectangle::new(Point::ORIGIN, Size::new(300.0, 22.0)));
+        let line = underline(2.0);
+        let (scale, hidden) = (0.75_f32, 0.7_f32);
+        let on_row = |clip: Rectangle| {
+            let drawn = line.line(title, clip, scale).unwrap_or_default().0;
+            let row = (drawn.y - moved) * scale;
+            assert!(
+                (row - 16.0).abs() < 1e-3,
+                "row {row} at {scale} in {clip:?}"
+            );
+        };
+        crate::scale::with_scrolled(moved, || {
+            on_row(open);
+            on_row(header);
+            assert_eq!(
+                line.line(title, header, hidden),
+                None,
+                "collapsed at {hidden}"
+            );
+        });
     }
 }

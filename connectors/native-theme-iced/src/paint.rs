@@ -20,7 +20,7 @@ use native_theme::{
 use crate::fade::{looks, mix_colors};
 use crate::mapping::borders::{corner_radii, line_align};
 use crate::opacity::ink;
-use crate::scale::{device_scale, on_pixels};
+use crate::scale::{device_scale, on_pixels, span};
 use crate::shadow::{self, Cells, Over, Shape};
 use crate::toolkit::styles::{composite_over, faded_as_one};
 use crate::{LineAlign, Mapped, Unmapped, fill_of, text_color_of, to_color};
@@ -885,6 +885,34 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
         shadows(renderer, bounds, radii, &inner, Over::default());
         return false;
     }
+    // Below scale 1 a fill that ends at or inside the centre of the pen
+    // that draws the line is the path Qt fills and strokes: fill and pen
+    // as one colour on each pixel the pen's band crosses (probe P21c's
+    // emulation, K388: K162's right edge at 0.5 under kde-breeze dark,
+    // #25526a, has the window's colour under a quarter of the pixel).
+    if let (
+        Some(fill),
+        Some(Lines::Uniform {
+            width,
+            color,
+            align,
+        }),
+    ) = (fill, &look.line)
+        && !one_shape
+        && inner.is_empty()
+        && let Some(inset) = pen_inset(*width, *align)
+        && look.fill_insets().iter().all(|under| *under <= inset)
+        && pen_ring(
+            renderer,
+            bounds,
+            radii,
+            (*width, *align),
+            (*color, Some(fill)),
+            scale,
+        )
+    {
+        return false;
+    }
     if let Some(fill) = fill {
         let insets = if one_shape {
             [0.0; 4]
@@ -904,7 +932,11 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
 /// The fill `fill` of a part on `bounds` with corners of `radii`, a shape
 /// of its own that ends `insets` in from the part's edge (top, right,
 /// bottom, left), each corner's radius less by the wider of the two sides
-/// it joins; nothing where they leave no room.
+/// it joins; nothing where they leave no room. Below scale 1 it is cut to
+/// the device span ([`crate::scale::on_span`]) of the widget its painter
+/// states ([`crate::scale::with_widget`]), as KDE's painting is clipped to
+/// the widget there (rule CHILD; K217: a cell's top on device 22.5 at 0.75
+/// leaves row 22 bare).
 fn body<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
@@ -913,6 +945,14 @@ fn body<Renderer: iced_core::Renderer>(
     fill: Color,
 ) {
     let shape = grown(bounds, insets.map(|inset| -inset));
+    let scale = crate::scale::current();
+    let shape = match crate::scale::widget().filter(|_| scale < 1.0) {
+        Some(widget) => match shape.intersection(&crate::scale::on_span(widget, scale)) {
+            Some(shape) => shape,
+            None => return,
+        },
+        None => shape,
+    };
     if !(shape.width > 0.0 && shape.height > 0.0) {
         return;
     }
@@ -1238,15 +1278,18 @@ fn stroke<Renderer: iced_core::Renderer>(
 ) {
     let scale = crate::scale::current();
     match line {
-        Lines::Uniform { width, color, .. }
-            if pen_ring(
-                renderer,
-                bounds,
-                radii,
-                *width,
-                color.scale_alpha(opacity),
-                scale,
-            ) => {}
+        Lines::Uniform {
+            width,
+            color,
+            align,
+        } if pen_ring(
+            renderer,
+            bounds,
+            radii,
+            (*width, *align),
+            (color.scale_alpha(opacity), None),
+            scale,
+        ) => {}
         Lines::Uniform { width, color, .. } => {
             let (width, share) = band(*width, scale);
             let [top_left, top_right, bottom_right, bottom_left] = radii;
@@ -1331,31 +1374,55 @@ impl Round {
 /// [`pen_ring`]'s line is sampled at.
 const CORNER_SAMPLES: i32 = 16;
 
-/// Draws the line `width` wide in `color` along the inside of the edge of
-/// `bounds`, its corners of `radii`, where it is narrower than a physical
-/// pixel below scale 1, as Qt's antialiased pen draws a frame's line there
-/// (probe P21c, model T, K388 and K390: kde.md D42, kde-more.md
-/// K162, K266, K328, K172): a band one physical pixel wide centred on the
-/// line's centre, `width / 2` inside the edge, each physical pixel at the
-/// share `width × scale` of the alpha times the part of it the band covers;
-/// along the sides that part exactly, in a rounded corner from
-/// [`CORNER_SAMPLES`]² points of each pixel. `false`, drawing nothing,
-/// at scale 1 and above, or where the line is a pixel wide or wider.
+/// How far inside a part's edge the centre of Qt's 1 px pen lies that draws
+/// its line `width` wide aligned `align`, where model T is measured for it:
+/// half a pixel for a line 1 wide (probe P21c, K388: a frame), on the edge
+/// for a line 0.5 wide inside it, half the pen, the other half clipped away
+/// (K217: a hovered cell, #9bd5f3 at 0.75 and #a9dbf5 at 0.5 on a whole
+/// edge, s / 2 of the pen). `None` for any other line.
+fn pen_inset(width: f32, align: LineAlign) -> Option<f32> {
+    if (width - 1.0).abs() < f32::EPSILON {
+        Some(0.5)
+    } else if (width - 0.5).abs() < f32::EPSILON && align == LineAlign::Inside {
+        Some(0.0)
+    } else {
+        None
+    }
+}
+
+/// Draws the line `width` wide in `color`, aligned `align`, along the
+/// inside of the edge of `bounds`, its corners of `radii`, below scale 1 as
+/// Qt's antialiased 1 px pen draws it there (probe P21c, model T, K388 and
+/// K390: kde.md D42, kde-more.md K162, K266, K328, K172; K217): a band one
+/// physical pixel wide centred on the pen's centre ([`pen_inset`]), each
+/// physical pixel at the share `scale` of the alpha times the part of it
+/// the band covers, along the sides that part exactly, in a rounded corner
+/// from [`CORNER_SAMPLES`]² points of a pixel the band's edge crosses; all
+/// of it cut to the device span ([`span`]) of the widget its painter states
+/// ([`crate::scale::with_widget`]; rule CHILD: K413, the combo box's rows;
+/// K217). With a `fill`, the part's fill up to the pen's centre is drawn
+/// too, each pixel the pen and the part of it the fill covers in one
+/// colour, the pen over the fill, as Qt fills and strokes one path.
+/// `false`, drawing nothing, at scale 1 and above, or for a line
+/// [`pen_inset`] has no pen for.
 fn pen_ring<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
     radii: [f32; 4],
-    width: f32,
-    color: Color,
+    (width, align): (f32, LineAlign),
+    (color, fill): (Color, Option<Color>),
     scale: f32,
 ) -> bool {
-    let share = width * scale;
-    if !(scale.is_finite() && scale > 0.0 && scale < 1.0 && share > 0.0 && share < 1.0) {
+    let Some(inset) = pen_inset(width, align) else {
+        return false;
+    };
+    if !(scale.is_finite() && scale > 0.0 && scale < 1.0) {
         return false;
     }
+    let share = scale;
     let s = device_scale(scale);
     let moved = f64::from(crate::scale::scrolled());
-    let half = f64::from(width) / 2.0;
+    let half = f64::from(inset);
     let (x, y) = (f64::from(bounds.x), f64::from(bounds.y) - moved);
     let (w, h) = (f64::from(bounds.width), f64::from(bounds.height));
     let [left, top, right, bottom] =
@@ -1369,106 +1436,175 @@ fn pen_ring<Renderer: iced_core::Renderer>(
         edges: [left + 0.5, top + 0.5, right - 0.5, bottom - 0.5],
         radii: centre.map(|radius| (radius - 0.5).max(0.0)),
     };
+    let path = Round {
+        edges: [left, top, right, bottom],
+        radii: centre,
+    };
     let floor = |v: f64| v.floor() as i32;
     let ceil = |v: f64| v.ceil() as i32;
-    let [first, upper, last, lower] = outer.edges;
-    let (columns, rows) = ((floor(first), ceil(last)), (floor(upper), ceil(lower)));
+    let [outer_left, outer_top, outer_right, outer_bottom] = outer.edges;
+    let (mut columns, mut rows) = (
+        (floor(outer_left), ceil(outer_right)),
+        (floor(outer_top), ceil(outer_bottom)),
+    );
+    if let Some(widget) = crate::scale::widget() {
+        let (first, end) = span(widget.x, widget.width, scale);
+        let (upper, lower) = span(widget.y - crate::scale::scrolled(), widget.height, scale);
+        columns = (columns.0.max(first as i32), columns.1.min(end as i32));
+        rows = (rows.0.max(upper as i32), rows.1.min(lower as i32));
+    }
+    if columns.0 >= columns.1 || rows.0 >= rows.1 {
+        return true;
+    }
     let [top_left, top_right, bottom_right, bottom_left] = centre;
+    // Each corner: its pen's radius; the pixels it may cross (first column,
+    // first row, end column, end row); its circles' centre; the side of the
+    // centre it lies on along x and along y.
     let corners = [
         (
             top_left,
             [
-                columns.0,
-                rows.0,
+                floor(outer_left),
+                floor(outer_top),
                 ceil(left + top_left),
                 ceil(top + top_left),
             ],
+            (left + top_left, top + top_left),
+            (-1.0, -1.0),
         ),
         (
             top_right,
             [
                 floor(right - top_right),
-                rows.0,
-                columns.1,
+                floor(outer_top),
+                ceil(outer_right),
                 ceil(top + top_right),
             ],
+            (right - top_right, top + top_right),
+            (1.0, -1.0),
         ),
         (
             bottom_right,
             [
                 floor(right - bottom_right),
                 floor(bottom - bottom_right),
-                columns.1,
-                rows.1,
+                ceil(outer_right),
+                ceil(outer_bottom),
             ],
+            (right - bottom_right, bottom - bottom_right),
+            (1.0, 1.0),
         ),
         (
             bottom_left,
             [
-                columns.0,
+                floor(outer_left),
                 floor(bottom - bottom_left),
                 ceil(left + bottom_left),
-                rows.1,
+                ceil(outer_bottom),
             ],
+            (left + bottom_left, bottom - bottom_left),
+            (-1.0, 1.0),
         ),
     ];
-    let corners: Vec<[i32; 4]> = corners
-        .into_iter()
-        .filter(|(radius, _)| *radius > 0.0)
-        .map(|(_, square)| square)
-        .collect();
-    let breaks = |edges: [f64; 4], cuts: &mut dyn Iterator<Item = i32>, (from, to): (i32, i32)| {
-        let mut at: Vec<i32> = edges
+    let cuts = |pick: fn([i32; 4]) -> [i32; 2], from: i32| {
+        corners.map(|(radius, square, ..)| {
+            if radius > 0.0 {
+                pick(square)
+            } else {
+                [from; 2]
+            }
+        })
+    };
+    let breaks = |edges: [f64; 4], cuts: [[i32; 2]; 4], (from, to): (i32, i32)| {
+        let mut at = [from; 18];
+        let values = edges
             .iter()
             .flat_map(|edge| [floor(*edge), floor(*edge).saturating_add(1)])
-            .chain(cuts)
-            .chain([from, to])
-            .map(|at| at.clamp(from, to))
-            .collect();
+            .chain(cuts.into_iter().flatten())
+            .chain([from, to]);
+        for (slot, value) in at.iter_mut().zip(values) {
+            *slot = value.clamp(from, to);
+        }
         at.sort_unstable();
-        at.dedup();
         at
     };
     let across = breaks(
-        [
-            outer.edges[0],
-            outer.edges[2],
-            inner.edges[0],
-            inner.edges[2],
-        ],
-        &mut corners.iter().flat_map(|[a, _, b, _]| [*a, *b]),
+        [outer_left, outer_right, inner.edges[0], inner.edges[2]],
+        cuts(|[a, _, c, _]| [a, c], columns.0),
         columns,
     );
     let down = breaks(
-        [
-            outer.edges[1],
-            outer.edges[3],
-            inner.edges[1],
-            inner.edges[3],
-        ],
-        &mut corners.iter().flat_map(|[_, a, _, b]| [*a, *b]),
+        [outer_top, outer_bottom, inner.edges[1], inner.edges[3]],
+        cuts(|[_, b, _, d]| [b, d], rows.0),
         rows,
     );
+    // The part of a pixel the band covers, and the part the fill covers
+    // (none without a fill).
+    let filling = fill.is_some();
     let cover = |i: i32, j: i32| {
         let ((outer_x, outer_y), (inner_x, inner_y)) = (outer.overlaps(i, j), inner.overlaps(i, j));
-        outer_x * outer_y - inner_x * inner_y
+        let (path_x, path_y) = path.overlaps(i, j);
+        let under = if filling { path_x * path_y } else { 0.0 };
+        (outer_x * outer_y - inner_x * inner_y, under)
     };
-    let sampled = |i: i32, j: i32| {
+    // A pixel of a corner wholly on the corner's side of its circles'
+    // centre whose band's edges, and the fill's, do not cross it is wholly
+    // in each or out of it; only one they cross is sampled.
+    let sampled = |i: i32, j: i32, radius: f64, (cx, cy): (f64, f64), (sx, sy): (f64, f64)| {
+        let (x0, y0) = (f64::from(i), f64::from(j));
+        let (x1, y1) = (x0 + 1.0, y0 + 1.0);
+        let beside = |low: f64, high: f64, c: f64, side: f64| {
+            if side < 0.0 { high <= c } else { low >= c }
+        };
+        let (out, within) = (radius + 0.5, radius - 0.5);
+        let whole = f64::from(u8::from(filling));
+        if within > 0.0 && beside(x0, x1, cx, sx) && beside(y0, y1, cy, sy) {
+            let near = |low: f64, high: f64, c: f64| (low - c).abs().min((high - c).abs());
+            let far = |low: f64, high: f64, c: f64| (low - c).abs().max((high - c).abs());
+            let least = near(x0, x1, cx).hypot(near(y0, y1, cy));
+            let most = far(x0, x1, cx).hypot(far(y0, y1, cy));
+            if least >= out {
+                return (0.0, 0.0);
+            }
+            if most <= within {
+                return (0.0, whole);
+            }
+            if least >= within && most <= out && (!filling || least >= radius) {
+                return (1.0, 0.0);
+            }
+            if least >= within && most <= radius {
+                return (1.0, whole);
+            }
+        }
         let n = f64::from(CORNER_SAMPLES);
         let at = |pixel: i32, k: i32| f64::from(pixel) + (f64::from(k) + 0.5) / n;
-        let hits = (0..CORNER_SAMPLES)
-            .flat_map(|a| (0..CORNER_SAMPLES).map(move |b| (a, b)))
-            .filter(|(a, b)| {
-                let (x, y) = (at(i, *a), at(j, *b));
-                outer.holds(x, y) && !inner.holds(x, y)
-            })
-            .count();
-        hits as f64 / (n * n)
+        let (mut band, mut under) = (0_u32, 0_u32);
+        for (a, b) in (0..CORNER_SAMPLES).flat_map(|a| (0..CORNER_SAMPLES).map(move |b| (a, b))) {
+            let (x, y) = (at(i, a), at(j, b));
+            band = band.saturating_add(u32::from(outer.holds(x, y) && !inner.holds(x, y)));
+            under = under.saturating_add(u32::from(filling && path.holds(x, y)));
+        }
+        (f64::from(band) / (n * n), f64::from(under) / (n * n))
     };
-    let mut fill = |(i0, i1): (i32, i32), (j0, j1): (i32, i32), cover: f64| {
-        if cover <= 0.0 {
+    // The fill's colour under the pen; `under` is none without a fill.
+    let below = fill.unwrap_or(color);
+    let mut paint = |(i0, i1): (i32, i32), (j0, j1): (i32, i32), (band, under): (f64, f64)| {
+        let pen = f64::from(color.a) * f64::from(share) * band;
+        let ground = f64::from(below.a) * under;
+        let alpha = 1.0 - (1.0 - ground) * (1.0 - pen);
+        if alpha <= 0.0 {
             return;
         }
+        // The pen over the fill, as one colour.
+        let mix = |under: f32, line: f32| {
+            ((f64::from(under) * ground * (1.0 - pen) + f64::from(line) * pen) / alpha) as f32
+        };
+        let cell_color = Color::from_rgba(
+            mix(below.r, color.r),
+            mix(below.g, color.g),
+            mix(below.b, color.b),
+            alpha as f32,
+        );
         let logical = |v: i32| (f64::from(v) / s) as f32;
         let cell = Rectangle {
             x: logical(i0),
@@ -1476,25 +1612,34 @@ fn pen_ring<Renderer: iced_core::Renderer>(
             width: logical(i1) - logical(i0),
             height: logical(j1) - logical(j0),
         };
-        let alpha = (f64::from(share) * cover) as f32;
-        renderer.fill_quad(quad(cell, Border::default()), ink(color.scale_alpha(alpha)));
+        renderer.fill_quad(quad(cell, Border::default()), ink(cell_color));
     };
     for x in across.windows(2) {
         let &[i0, i1] = x else { continue };
+        if i0 >= i1 {
+            continue;
+        }
         for y in down.windows(2) {
             let &[j0, j1] = y else { continue };
-            let cornered = corners
-                .iter()
-                .any(|[a, b, c, d]| i0 >= *a && i0 < *c && j0 >= *b && j0 < *d);
-            if cornered {
+            if j0 >= j1 {
+                continue;
+            }
+            let cornered = corners.iter().find(|(radius, [a, b, c, d], ..)| {
+                *radius > 0.0 && i0 >= *a && i0 < *c && j0 >= *b && j0 < *d
+            });
+            if let Some((radius, _, centre, side)) = cornered {
                 for i in i0..i1 {
                     for j in j0..j1 {
                         let (next, below) = (i.saturating_add(1), j.saturating_add(1));
-                        fill((i, next), (j, below), sampled(i, j));
+                        paint(
+                            (i, next),
+                            (j, below),
+                            sampled(i, j, *radius, *centre, *side),
+                        );
                     }
                 }
             } else {
-                fill((i0, i1), (j0, j1), cover(i0, j0));
+                paint((i0, i1), (j0, j1), cover(i0, j0));
             }
         }
     }

@@ -2285,7 +2285,9 @@ where
         else {
             return;
         };
-        paint_part(renderer, bounds, &look.field);
+        crate::scale::with_widget(layout.bounds(), || {
+            paint_part(renderer, bounds, &look.field);
+        });
         let size = self.size(renderer);
         let line = self.look.line_box(size);
         let pad = self.look.padding;

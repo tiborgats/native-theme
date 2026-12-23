@@ -2138,11 +2138,13 @@ where
                 .filter(|_| focused)
                 .map(|(row, column)| (row, column, state.focus.by_key)),
         );
-        paint_part(
-            renderer,
-            bounds,
-            &look.frame.look(&state.frame, focused, state.over),
-        );
+        crate::scale::with_widget(bounds, || {
+            paint_part(
+                renderer,
+                bounds,
+                &look.frame.look(&state.frame, focused, state.over),
+            );
+        });
         let count = self.headers.len();
         let frame = inside(bounds, look.frame.rest().line_sides());
         if let (Some(child), Some(area)) = (tree.children.get(count), layout.children().last()) {

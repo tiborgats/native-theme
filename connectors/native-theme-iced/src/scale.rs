@@ -33,6 +33,11 @@ thread_local! {
     /// Whether a [`window_scale`] round the widgets taking an event now
     /// leaves the focus with one of them ([`one_focus`]).
     static ONE_FOCUS: Cell<bool> = const { Cell::new(false) };
+    /// The box of the KDE widget whose parts are being painted, where its
+    /// painter states one ([`with_widget`]).
+    static WIDGET: Cell<Option<Rectangle>> = const { Cell::new(None) };
+    /// The last scale [`device_scale`] was asked for and its decimal.
+    static DECIMAL: Cell<(f32, f64)> = const { Cell::new((1.0, 1.0)) };
 }
 
 /// Whether a [`window_scale`] round the widget taking an event now takes
@@ -62,10 +67,57 @@ pub(crate) fn current() -> f32 {
 /// c) by the `f32`'s own value lies a pixel low for 39 of the whole c below
 /// 400 at 0.9 (10, 20, 30, ...) and 32 at 0.7 (the ruling on scales below
 /// 1, part 2, section 2; K130's mark at 10 on 8 at 0.9, KDE 9).
+/// The decimal is worked out once for each scale in turn: the last one
+/// asked for is kept.
 pub(crate) fn device_scale(scale: f32) -> f64 {
-    match scale.to_string().parse::<f64>() {
+    let (kept, decimal) = DECIMAL.with(Cell::get);
+    if kept.to_bits() == scale.to_bits() {
+        return decimal;
+    }
+    let decimal = match scale.to_string().parse::<f64>() {
         Ok(stated) => stated,
         Err(_) => f64::from(scale),
+    };
+    DECIMAL.with(|cell| cell.set((scale, decimal)));
+    decimal
+}
+
+/// `draw` with `bounds` stated as the box of the KDE widget whose parts it
+/// paints, in the coordinates it draws in, restored after it as
+/// [`with_scale`] does: below scale 1 the part painter cuts a part's fill
+/// and its pen to that box's device span ([`on_span`]), as KDE clips a
+/// widget's painting, or an item view's cell's, to it (rule CHILD; K217,
+/// K413). A widget whose part fills its whole box states it; one whose
+/// part lies inside its box (a combo box's margin) states the box.
+pub(crate) fn with_widget<R>(bounds: Rectangle, draw: impl FnOnce() -> R) -> R {
+    with(&WIDGET, Some(bounds), draw)
+}
+
+/// The box [`with_widget`] states now, where one does.
+pub(crate) fn widget() -> Option<Rectangle> {
+    WIDGET.with(Cell::get)
+}
+
+/// `bounds`, in the window less the scroll areas' move along y
+/// ([`scrolled`]), cut to its device span at `scale` below 1 ([`span`]) on
+/// both axes, the move put back: what KDE paints of a widget there, a
+/// child's painting clipped to it (rule CHILD). `bounds` itself at 1 and
+/// above, or where the scale is not finite and above 0.
+pub(crate) fn on_span(bounds: Rectangle, scale: f32) -> Rectangle {
+    if !(scale.is_finite() && scale > 0.0 && scale < 1.0) {
+        return bounds;
+    }
+    let moved = scrolled();
+    let s = device_scale(scale);
+    let (left, right) = span(bounds.x, bounds.width, scale);
+    let (top, bottom) = span(bounds.y - moved, bounds.height, scale);
+    let logical = |v: f64| (v / s) as f32;
+    let (x, y) = (logical(left), logical(top) + moved);
+    Rectangle {
+        x,
+        y,
+        width: (logical(right) - logical(left)).max(0.0),
+        height: (logical(bottom) - logical(top)).max(0.0),
     }
 }
 
