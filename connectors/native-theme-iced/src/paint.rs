@@ -1769,12 +1769,23 @@ fn qt_line(
         Some(inset) if inset > 0.0 => f64::from(pen.trunc() / 2.0) * s,
         _ => by,
     };
+    let (left, top, right, bottom) = (
+        edge.left + by,
+        edge.top + by,
+        edge.right - by,
+        edge.bottom - by,
+    );
+    // Qt cuts a radius to half the side it rounds (`QtPath::rounded_box`:
+    // Breeze's thumb 3.4995 across, the slider handle's circle 16.999).
+    let half = (right - left).min(bottom - top).max(0.0) / 2.0;
     let centre = Shape {
-        left: edge.left + by,
-        top: edge.top + by,
-        right: edge.right - by,
-        bottom: edge.bottom - by,
-        radii: edge.radii.map(|radius| (radius - rounded_by).max(0.0)),
+        left,
+        top,
+        right,
+        bottom,
+        radii: edge
+            .radii
+            .map(|radius| (radius - rounded_by).clamp(0.0, half)),
     };
     let width = f64::from(pen) * s;
     Some(QtLine {

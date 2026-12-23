@@ -1684,6 +1684,33 @@ fn a_dark_frame_below_a_pixel_is_qts_antialiased_pen() -> Mapped<()> {
     Ok(())
 }
 
+/// A round part under Breeze's frame pen whose radius is half its side, the
+/// scroll bar's thumb (8 by 20, radius 4) and the slider's handle (18
+/// across, radius 9), is laid by core at 1, 1.5 and 0.75: the pen's centre
+/// line keeps its radii within half its sides, as Qt cuts them
+/// (`QtPath::rounded_box`: the thumb 3.4995 across, the handle's circle
+/// 16.999), where the frame rule's radius less half the pen's whole pixels
+/// would overrun them by 0.001 and leave the part to iced's quads.
+#[test]
+fn a_pill_under_breezes_frame_pen_is_laid_by_core() {
+    let color = Color::from_rgb(0.2, 0.3, 0.4);
+    let parts = [
+        ("thumb", Size::new(8.0, 20.0), 4.0),
+        ("handle", Size::new(18.0, 18.0), 9.0),
+    ];
+    for (name, size, radius) in parts {
+        for scale in [1.0, 1.5, 0.75] {
+            let bounds = Rectangle::new(Point::new(10.0, 10.0), size);
+            let line = Some((FRAME_PEN, color, LineAlign::Center));
+            let mut recorder = Recorder::default();
+            assert!(
+                qt_part(&mut recorder, bounds, [radius; 4], None, line, true, scale),
+                "{name} at {scale}"
+            );
+        }
+    }
+}
+
 /// Breeze's own frame pen ([`FRAME_PEN`], `PenWidth::Frame`, its centre
 /// 0.5005 inside the edge), handed to core's thin drawer as it is, not on
 /// the cells' grid: the edges a 1 px line misses by 3 steps, the tool
