@@ -6685,24 +6685,27 @@ fn scaled(size: FontSize, factor: f32) -> FontSize {
     }
 }
 
-/// The steps of a point in which Kirigami's level-1 `Heading` is laid, a half
-/// point each ([`title1_size`]): a fit to kde-more.md K334 (4) and K255's
-/// measured title heights, not read from Kirigami.
-const TITLE1_STEPS_PER_PT: f32 = 2.0;
+/// The steps of a point in which Kirigami's `Heading` text is laid, a half
+/// point each ([`heading_size`]): measured, KQ-2.1 (probe Q2), the pixel size
+/// the heading's text is laid at, px = r(4/3 × r(2 f b) / 2), 16 of 16
+/// readings of levels 1 and 2; not read from Kirigami's source.
+const HEADING_STEPS_PER_PT: f32 = 2.0;
 
-/// Kirigami's level-1 `Heading` over the body font's size `size`: its point
-/// size times [`HEADING_LEVEL_1_FACTOR`], at the nearest half point
-/// ([`TITLE1_STEPS_PER_PT`]). The half point is a fit to the measured
-/// heights, not read from Kirigami: of the title at bodies of 7, 8, 9, 11, 12,
-/// 13.5 and 14 pt, 18, 21, 22, 28, 29, 33 and 35 high (kde-more.md K334 (4)),
-/// and 25 at 10 pt (K255), each Qt's text line ([`text_line_px`]) at the half
-/// point's whole pixel size, where the product itself gives 20 at 8 pt and 30
-/// at 12 pt (10.8 and 16.2 pt, 14 and 22 px, where the half point's 11 and
-/// 16 pt are 15 and 21 px). A size in pixels is scaled alone (none was
-/// measured).
-fn title1_size(size: FontSize) -> FontSize {
-    match scaled(size, HEADING_LEVEL_1_FACTOR) {
-        FontSize::Pt(pt) => FontSize::Pt((pt * TITLE1_STEPS_PER_PT).round() / TITLE1_STEPS_PER_PT),
+/// Kirigami's `Heading` of the level whose factor is `factor`
+/// ([`HEADING_LEVEL_1_FACTOR`], [`HEADING_LEVEL_2_FACTOR`]) over the body
+/// font's size `size`: its point size times `factor`, at the nearest half
+/// point ([`HEADING_STEPS_PER_PT`]). Measured (KQ-2.1): the item's font holds
+/// the product unrounded, and its text is laid at the half point; level 1 at
+/// bodies of 7 to 14 pt 13, 15, 16, 18, 20, 21, 24 and 25 px, level 2 11, 13,
+/// 15, 16, 17, 19, 21 and 23 px, so the titles' heights of kde-more.md K334
+/// (4) and K255 and level 2's of KQ-2.2, where the product itself is 1 px off
+/// at level 1's 8 and 12 pt and level 2's 9, 11, 13.5 and 14 pt. A size in
+/// pixels is scaled alone (none was measured).
+fn heading_size(size: FontSize, factor: f32) -> FontSize {
+    match scaled(size, factor) {
+        FontSize::Pt(pt) => {
+            FontSize::Pt((pt * HEADING_STEPS_PER_PT).round() / HEADING_STEPS_PER_PT)
+        }
         px => px,
     }
 }
@@ -7106,8 +7109,7 @@ fn text_scale_entry(size: FontSize, weight: u16, face: &Face, units: FontUnits) 
 /// where unstated: `resolve_defaults_internal`). The caption takes the
 /// caption font's size and weight; where the UI font's size is given, the
 /// headline and the first title are Kirigami's headings of it
-/// ([`HEADING_LEVEL_2_FACTOR`]; [`title1_size`],
-/// [`HEADING_WEIGHT`]). Every style states Qt's text line at its size
+/// at the nearest half point ([`heading_size`], [`HEADING_WEIGHT`]). Every style states Qt's text line at its size
 /// (kde-more.md K173, [`text_line_px`]): the body, the headings and the
 /// caption, which are drawn in the UI font's family, of the UI font's face,
 /// the monospace font of its own, each the system font's face where the
@@ -7150,14 +7152,14 @@ fn typography(
     Typography {
         display: None,
         title1: Some(heading(
-            ui_size.map(title1_size),
+            ui_size.map(|size| heading_size(size, HEADING_LEVEL_1_FACTOR)),
             (TITLE1_SIZE_PT, TITLE1_WEIGHT),
         )),
         title2: None,
         title3: None,
         title4: None,
         headline: Some(heading(
-            ui_size.map(|size| scaled(size, HEADING_LEVEL_2_FACTOR)),
+            ui_size.map(|size| heading_size(size, HEADING_LEVEL_2_FACTOR)),
             (HEADLINE_SIZE_PT, HEADLINE_WEIGHT),
         )),
         body,

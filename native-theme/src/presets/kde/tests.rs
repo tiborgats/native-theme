@@ -364,21 +364,24 @@ fn a_pixel_ui_font_keeps_its_unit_in_the_headings() {
     );
 }
 
-/// kde-more.md K334 (4), K255 (measured): a dialog's title, Kirigami's level-1 heading, is as
-/// high as Kirigami's at bodies of 7, 8, 9, 10, 11, 12, 13.5 and 14 pt, the heading at the
-/// nearest half point of 1.35 times the body ([`title1_size`]): 10.8 pt laid as 11, 15 px, and
-/// 16.2 as 16, 21 px, where the product's own 14 and 22 px are 20 and 30 high.
+/// kde-more.md K334 (4), K255, KQ-2.1, KQ-2.2 (measured): a dialog's title, Kirigami's level-1
+/// heading, and the headline, its level-2 heading, are laid at Kirigami's pixel sizes and as
+/// high as Kirigami's at bodies of 7, 8, 9, 10, 11, 12, 13.5 and 14 pt, each heading at the
+/// nearest half point of 1.35 and 1.2 times the body ([`heading_size`]): level 1's 10.8 pt laid
+/// as 11, 15 px, and 16.2 as 16, 21 px, where the product's own 14 and 22 px are 20 and 30 high;
+/// level 2's 10.8 pt at 9 pt as 11, 15 px, where the product's 14 px is 1 px off.
 #[test]
 fn the_dialog_s_title_is_as_high_as_kirigami_s() {
-    for (pt, high) in [
-        (7.0, 18.0),
-        (8.0, 21.0),
-        (9.0, 22.0),
-        (10.0, 25.0),
-        (11.0, 28.0),
-        (12.0, 29.0),
-        (13.5, 33.0),
-        (14.0, 35.0),
+    // the body; level 1's pixel size and height; level 2's
+    for (pt, [title_px, high], [headline_px, headline_high]) in [
+        (7.0, [13.0, 18.0], [11.0, 15.0]),
+        (8.0, [15.0, 21.0], [13.0, 18.0]),
+        (9.0, [16.0, 22.0], [15.0, 21.0]),
+        (10.0, [18.0, 25.0], [16.0, 22.0]),
+        (11.0, [20.0, 28.0], [17.0, 24.0]),
+        (12.0, [21.0, 29.0], [19.0, 26.0]),
+        (13.5, [24.0, 33.0], [21.0, 29.0]),
+        (14.0, [25.0, 35.0], [23.0, 32.0]),
     ] {
         let theme = light_with(SystemOverrides {
             ui_font: Some(OsFont::new(
@@ -391,9 +394,15 @@ fn the_dialog_s_title_is_as_high_as_kirigami_s() {
             ..SystemOverrides::default()
         });
         assert_eq!(theme.dialog.title.line_height, high, "{pt} pt");
+        let laid = |style: Option<&TextStyle>| style.map(|t| [t.size_px, t.line_height]);
         assert_eq!(
-            theme.typography.title1.as_ref().map(|t| t.line_height),
-            Some(high),
+            laid(theme.typography.title1.as_ref()),
+            Some([title_px, high]),
+            "{pt} pt"
+        );
+        assert_eq!(
+            laid(theme.typography.headline.as_ref()),
+            Some([headline_px, headline_high]),
             "{pt} pt"
         );
     }
