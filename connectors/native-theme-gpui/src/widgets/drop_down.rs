@@ -1517,7 +1517,7 @@ pub(super) fn match_ranges(text: &str, query: &str) -> Vec<std::ops::Range<usize
 ///   field's line and padding on the leading side, the widest text in the
 ///   label's font and that room (K250), measured while no search filters
 ///   the rows: the widest row's, the placeholder's where wider, 7 times the
-///   advance of "x" where it has no row ([`DropDownState::sized`]). Each
+///   advance of "x" where it has no row (`DropDownState::sized`). Each
 ///   text is as wide as `QComboBox` measures it, each glyph's box widened to
 ///   whole pixels (K251), where the system's face measures it (Linux and
 ///   FreeBSD with feature `system-fonts`), else its advance.
@@ -1675,7 +1675,7 @@ fn inside(part: &PartStyle, home: &'static str) -> [f32; 4] {
 ///
 /// # Errors
 ///
-/// [`Unmapped`](crate::Unmapped), naming the side, where the theme states a
+/// [`Unmapped`], naming the side, where the theme states a
 /// side that is not a finite length of 0 or more.
 fn field_margin(r: &ResolvedTheme) -> crate::Mapped<[f32; 4]> {
     crate::mapping::builders::combo_field_margin(r)

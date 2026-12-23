@@ -177,6 +177,12 @@ name = ["widgets::focus_ring_unmapped", "widgets::part_focus", "widgets::part_ri
 kind = "absent"
 reason = "gpui's theme-drawn controls draw their focus ring themselves, so its `widgets` module says which ring they draw and where they cannot (connectors/native-theme-gpui/src/widgets/mod.rs); iced's crate root maps a ring the application wraps a field in (`ring_look`, `part_focus`, `part_ring_look`, connectors/native-theme-iced/src/mapping.rs), and the egui connector's install plugin strokes the ring with no call of the application's, as the `ring_look` entry above says"
 
+[[exception]]
+connector = ["iced", "egui"]
+name = ["widgets::transitions_unmapped", "widgets::fades_unmapped"]
+kind = "absent"
+reason = "gpui's theme-drawn widgets play their transitions and fades themselves, so its `widgets` module names the ones they do not draw as stated: `transitions_unmapped` those whose timing draws no curve, `fades_unmapped` those too and a fade naming a property its part does not mix, such as its corners, or a property of a part drawn by its `transition` alone (connectors/native-theme-gpui/src/widgets/mod.rs, the two functions' docs). iced's widgets name both kinds whose timing draws no curve in one list, its own `widgets::transitions_unmapped` (connectors/native-theme-iced/src/widgets/appear.rs), which src/widgets.rs re-exports from that private module and this script does not read; it has no list of its own for fades. egui's widgets are the application's: it asks each part's motion itself (connectors/native-theme-egui/src/fades.rs, `Motion::of`, re-exported at the crate root), which returns `Unmapped` at the part's home where the timing draws no curve, so there is no list to give"
+
 # ── fonts ───────────────────────────────────────────────────────────────────
 
 [[exception]]

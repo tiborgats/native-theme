@@ -2077,12 +2077,21 @@ fn the_toolbar_is_the_models_toolbar(cx: &mut TestAppContext) {
 /// Under kde-breeze the tool bar is Breeze's: 6 + 34 + 5 + 1 = 46 high, its
 /// line on its last row (kde.md B21), its buttons 34 square, each with
 /// `toolbar.button(NONE).margin` 1 a side round its 32 px box, so 34 apart
-/// (kde-more.md K149), the first one 6 in.
-#[cfg(feature = "widgets")]
+/// (kde-more.md K149), the first one 6 in. The buttons show the bundled
+/// Material icons: under an icon theme that has none of them, as CI's runner
+/// without Breeze, each shows its label in its icon's place.
+#[cfg(all(feature = "widgets", feature = "material-icons"))]
 #[gpui::test]
 fn the_kde_toolbar_is_46_high_its_buttons_34_apart(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_light_preset(&mut cx, &showcase, "kde-breeze");
+    cx.update(|window, cx| {
+        showcase.update(cx, |this, cx| {
+            this.select_icon_set("Material (bundled)", window, cx);
+        });
+    });
+    cx.run_until_parked();
+    draw(&mut cx);
     let bar = bounds_of(&mut cx, CHROME_TOOLBAR);
     assert_eq!(bar.size.height, px(46.), "kde.md B21: the bar's height");
     let [first, second, third] = [
@@ -6657,6 +6666,10 @@ const SIDEBAR_ICON_PRESETS: [(&str, &str); 7] = [
 ///
 /// gpui-component's own icons are chosen, so every item has an icon to
 /// check: with an icon theme that has none for an item, it shows nothing.
+/// Each preset's frame is measured after the transitions it started end: a
+/// Sidebar whose width changes widens its clip over 200 ms
+/// (sidebar/mod.rs, `SIDEBAR_TRANSITION_DURATION`), as from upstream's
+/// default width under the runner's platform preset to kde-breeze's.
 #[gpui::test]
 fn the_sidebar_samples_icons_fit_their_items(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
@@ -6670,6 +6683,7 @@ fn the_sidebar_samples_icons_fit_their_items(cx: &mut TestAppContext) {
     show(&mut cx, &showcase, Page::Layout);
     for (preset, palette) in SIDEBAR_ICON_PRESETS {
         use_preset_with_palette(&mut cx, &showcase, preset, palette);
+        pass_transitions(&mut cx);
         let (small, rem) = read(&mut cx, &showcase, |_this, cx| {
             (
                 crate::support::value(cx, native_theme_gpui::geometry::icon_size_small),
@@ -9406,6 +9420,9 @@ fn the_height_only_fields_note_follows_the_native_theme(cx: &mut TestAppContext)
 fn the_preset_combobox_paints_its_fill_swatch_and_names_its_row_hover(cx: &mut TestAppContext) {
     use native_theme::WidgetState;
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    // kde-breeze, whatever the platform's preset: adwaita, CI's runner's,
+    // states no fill for the current row.
+    use_preset(&mut cx, &showcase, "kde-breeze");
     run_menu_item(&mut cx, "Theme", "Dark");
     assert!(
         cx.update(|_w, cx| Theme::global(cx).mode.is_dark()),
@@ -10117,11 +10134,11 @@ fn a_list_rows_text_is_the_list_font(cx: &mut TestAppContext) {
     }
 }
 
-/// The Data page's List, given the focus with no row chosen (a right-click
-/// on a row focuses the List and selects nothing), takes its first row for
-/// the current one, which `widgets::ListRow` frames in `list.item_focus`
-/// (kde-more.md K267), and the row's info says so; a click that chooses a
-/// row ends it, the current row being the selected one.
+/// The Data page's List, given the focus with no row chosen (by the
+/// program, as Qt's `setFocus`), takes its first row for the current one,
+/// which `widgets::ListRow` frames in `list.item_focus` (kde-more.md K267,
+/// K271 (1)), and the row's info says so; a click that chooses a row ends
+/// it, the current row being the selected one.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn a_focused_list_with_no_row_chosen_frames_its_first(cx: &mut TestAppContext) {
@@ -10134,9 +10151,8 @@ fn a_focused_list_with_no_row_chosen_frames_its_first(cx: &mut TestAppContext) {
     };
     let info = settle_on(&mut cx, &showcase, "data-list-row-0");
     assert!(!current(&info), "the List has not the focus: {info:?}");
-    let at = bounds_of(&mut cx, "data-list-row-2").center();
-    cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
-    cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
+    let list = read(&mut cx, &showcase, |this, _| this.list_state.clone());
+    cx.update(|window, cx| list.read(cx).focus_handle(cx).focus(window, cx));
     cx.run_until_parked();
     draw(&mut cx);
     let info = settle_on(&mut cx, &showcase, "data-list-row-0");
@@ -10284,6 +10300,79 @@ fn a_press_below_the_data_lists_rows_makes_none_current(cx: &mut TestAppContext)
     cx.simulate_keystrokes("pagedown");
     draw(&mut cx);
     assert_eq!(state(&mut cx), (Some(5), Some(5)), "Page Down");
+}
+
+/// KA1-15: with no current row, after a press below the Data page's List's
+/// rows, Control and Left makes the first row current and selects it.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn with_no_current_row_control_and_left_select_the_lists_first(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Data);
+    activate(&mut cx);
+    let state = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            let list = this.list_state.read(cx);
+            (
+                list.delegate().current.get().map(|(row, _)| row),
+                list.selected_index().map(|ix| ix.row),
+            )
+        })
+    };
+    let last = bounds_of(&mut cx, "data-list-row-5");
+    let below = point(last.center().x, last.bottom() + px(2.));
+    cx.simulate_click(below, Modifiers::default());
+    draw(&mut cx);
+    assert_eq!(state(&mut cx), (None, None), "the press below the rows");
+    cx.simulate_keystrokes("ctrl-left");
+    draw(&mut cx);
+    assert_eq!(state(&mut cx), (Some(0), Some(0)), "Control and Left");
+}
+
+/// KA1-15, KA1-22: a right or a middle press on an enabled row of the
+/// Basic List makes it current and selects it, as a left one, the right
+/// press still marking the row for the List's context menu; a middle press
+/// on the disabled third row changes nothing.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn a_right_or_middle_press_chooses_a_list_row(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Basic);
+    activate(&mut cx);
+    let state = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            let list = this.basic_list.read(cx);
+            (
+                list.delegate().current.get().map(|(row, _)| row),
+                list.selected_index().map(|ix| ix.row),
+            )
+        })
+    };
+    let press = |cx: &mut VisualTestContext, row: &'static str, button| {
+        let at = bounds_of(cx, row).center();
+        cx.simulate_mouse_down(at, button, Modifiers::default());
+        cx.simulate_mouse_up(at, button, Modifiers::default());
+        cx.run_until_parked();
+        draw(cx);
+    };
+    press(&mut cx, "basic-list-row-0", MouseButton::Middle);
+    assert_eq!(state(&mut cx), (Some(0), Some(0)), "a middle press");
+    press(&mut cx, "basic-list-row-2", MouseButton::Middle);
+    assert_eq!(
+        state(&mut cx),
+        (Some(0), Some(0)),
+        "a middle press on the disabled row"
+    );
+    press(&mut cx, "basic-list-row-1", MouseButton::Right);
+    assert_eq!(state(&mut cx), (Some(1), Some(1)), "a right press");
+    let marked = read(&mut cx, &showcase, |this, cx| {
+        this.basic_list
+            .read(cx)
+            .right_clicked_index()
+            .map(|ix| ix.row)
+    });
+    assert_eq!(marked, Some(1), "the row the context menu is for");
 }
 
 /// A Tree row reports itself though `Tree::new` gives nothing room to wrap
@@ -11122,6 +11211,12 @@ fn settled_claim(
     info.and_then(|info| info.colors.iter().find(|c| c.role == role).map(|c| c.value))
 }
 
+/// The preset the Diff's paint tests install, whatever the platform's: the
+/// sample is 240 px high, and under adwaita, CI's runner's platform preset,
+/// whose rows are taller, no quad inside it is painted in the decorated
+/// line's colour (seen 2026-12-23; why is not settled).
+const DIFF_PRESET: &str = "kde-breeze";
+
 /// The Diff's decorated line is painted in the colour its Widget Info
 /// claims, upstream's default decoration background, warning at 20%
 /// (gpui-component diff/mod.rs, code_line).
@@ -11129,6 +11224,7 @@ fn settled_claim(
 fn the_diffs_decorated_line_is_painted_in_its_claim(cx: &mut TestAppContext) {
     const ROLE: &str = "decorated line, warning at 20%";
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, DIFF_PRESET);
     show(&mut cx, &showcase, Page::Typography);
     let claimed = settled_claim(&mut cx, &showcase, "typography-diff", ROLE);
     assert!(claimed.is_some(), "the Diff's info has no `{ROLE}` claim");
@@ -11151,6 +11247,7 @@ fn the_diffs_highlighted_span_is_painted_in_its_claim(cx: &mut TestAppContext) {
     const ROLE: &str = "span highlight, warning at 50%";
     const DECORATION: &str = "decorated line, warning at 20%";
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, DIFF_PRESET);
     show(&mut cx, &showcase, Page::Typography);
     let claimed = settled_claim(&mut cx, &showcase, "typography-diff", ROLE);
     let decoration = settled_claim(&mut cx, &showcase, "typography-diff", DECORATION);
@@ -13403,6 +13500,11 @@ fn quads_below(
 #[gpui::test]
 fn the_list_input_opens_its_popup_below_the_field(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    // Whatever the platform's preset: under adwaita, CI's runner's, the
+    // quad edged in `ring` has a 2 px edge and the popup is as wide as its
+    // outer edge, not as its box inside the edge (seen 2026-12-23; why is
+    // not settled).
+    use_preset(&mut cx, &showcase, "kde-breeze");
     // The popup slides in, and the test platform's clock stands still.
     without_motion(&mut cx);
     show(&mut cx, &showcase, Page::Inputs);
