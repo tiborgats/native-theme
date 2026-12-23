@@ -7028,7 +7028,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "badge.container(NONE; kind=Information).fill"
 value = "#cbe3ef"
-source = "kde-more.md K123: Kirigami's Badge (controls/Badge.qml, templates/Badge.qml): S at 0.2 over BackgroundNormal, a plain mix (K117's computed values; the message's fill, laid as Qt's raster lays the item's opacity, is a step apart in places)"
+source = "kde-more.md K123: Kirigami's Badge (controls/Badge.qml, templates/Badge.qml): S at 0.2 over BackgroundNormal, a plain mix (K117's computed values; the message's fill, laid as Qt's raster lays the item's opacity, is a step apart in places); kde-more.md K536: Badge.qml's `tintWithAlpha(Theme.backgroundColor, S, 0.2)` with no opacity, measured round(0.2 S + 0.8 B) in 8 of 8"
 
 [[entry]]
 row = "KDE K123"
@@ -7037,7 +7037,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "badge.container(NONE; kind=Information).fill"
 value = "#263f4d"
-source = "kde-more.md K123: Kirigami's Badge (controls/Badge.qml, templates/Badge.qml): S at 0.2 over BackgroundNormal, a plain mix (K117's computed values; the message's fill, laid as Qt's raster lays the item's opacity, is a step apart in places)"
+source = "kde-more.md K123: Kirigami's Badge (controls/Badge.qml, templates/Badge.qml): S at 0.2 over BackgroundNormal, a plain mix (K117's computed values; the message's fill, laid as Qt's raster lays the item's opacity, is a step apart in places); kde-more.md K536: Badge.qml's `tintWithAlpha(Theme.backgroundColor, S, 0.2)` with no opacity, measured round(0.2 S + 0.8 B) in 8 of 8"
 
 [[entry]]
 row = "KDE K123"
@@ -7118,7 +7118,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "badge.container(NONE; kind=Success).fill"
 value = "#c7e3d4"
-source = "kde-more.md K123: Kirigami's Badge (controls/Badge.qml, templates/Badge.qml): S at 0.2 over BackgroundNormal, a plain mix (K117's computed values; the message's fill, laid as Qt's raster lays the item's opacity, is a step apart in places)"
+source = "kde-more.md K123: Kirigami's Badge (controls/Badge.qml, templates/Badge.qml): S at 0.2 over BackgroundNormal, a plain mix (K117's computed values; the message's fill, laid as Qt's raster lays the item's opacity, is a step apart in places); kde-more.md K536: Badge.qml's `tintWithAlpha(Theme.backgroundColor, S, 0.2)` with no opacity, measured round(0.2 S + 0.8 B) in 8 of 8"
 
 [[entry]]
 row = "KDE K123"
@@ -7127,7 +7127,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "badge.container(NONE; kind=Success).fill"
 value = "#213f32"
-source = "kde-more.md K123: Kirigami's Badge (controls/Badge.qml, templates/Badge.qml): S at 0.2 over BackgroundNormal, a plain mix (K117's computed values; the message's fill, laid as Qt's raster lays the item's opacity, is a step apart in places)"
+source = "kde-more.md K123: Kirigami's Badge (controls/Badge.qml, templates/Badge.qml): S at 0.2 over BackgroundNormal, a plain mix (K117's computed values; the message's fill, laid as Qt's raster lays the item's opacity, is a step apart in places); kde-more.md K536: Badge.qml's `tintWithAlpha(Theme.backgroundColor, S, 0.2)` with no opacity, measured round(0.2 S + 0.8 B) in 8 of 8"
 
 [[entry]]
 row = "KDE K123"
@@ -7208,7 +7208,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "badge.container(NONE; kind=Warning).fill"
 value = "#f0d7c1"
-source = "kde-more.md K123: Kirigami's Badge (controls/Badge.qml, templates/Badge.qml): S at 0.2 over BackgroundNormal, a plain mix (K117's computed values; the message's fill, laid as Qt's raster lays the item's opacity, is a step apart in places)"
+source = "kde-more.md K123: Kirigami's Badge (controls/Badge.qml, templates/Badge.qml): S at 0.2 over BackgroundNormal, a plain mix (K117's computed values; the message's fill, laid as Qt's raster lays the item's opacity, is a step apart in places); kde-more.md K536: Badge.qml's `tintWithAlpha(Theme.backgroundColor, S, 0.2)` with no opacity, measured round(0.2 S + 0.8 B) in 8 of 8"
 
 [[entry]]
 row = "KDE K123"
@@ -7217,7 +7217,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "badge.container(NONE; kind=Warning).fill"
 value = "#4b331e"
-source = "kde-more.md K123: Kirigami's Badge (controls/Badge.qml, templates/Badge.qml): S at 0.2 over BackgroundNormal, a plain mix (K117's computed values; the message's fill, laid as Qt's raster lays the item's opacity, is a step apart in places)"
+source = "kde-more.md K123: Kirigami's Badge (controls/Badge.qml, templates/Badge.qml): S at 0.2 over BackgroundNormal, a plain mix (K117's computed values; the message's fill, laid as Qt's raster lays the item's opacity, is a step apart in places); kde-more.md K536: Badge.qml's `tintWithAlpha(Theme.backgroundColor, S, 0.2)` with no opacity, measured round(0.2 S + 0.8 B) in 8 of 8"
 
 [[entry]]
 row = "KDE K123"
@@ -7298,7 +7298,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "badge.container(NONE; kind=Error).fill"
 value = "#ebced1"
-source = "kde-more.md K123: Kirigami's Badge (controls/Badge.qml, templates/Badge.qml): S at 0.2 over BackgroundNormal, a plain mix (K117's computed values; the message's fill, laid as Qt's raster lays the item's opacity, is a step apart in places)"
+source = "kde-more.md K123: Kirigami's Badge (controls/Badge.qml, templates/Badge.qml): S at 0.2 over BackgroundNormal, a plain mix (K117's computed values; the message's fill, laid as Qt's raster lays the item's opacity, is a step apart in places); kde-more.md K536: Badge.qml's `tintWithAlpha(Theme.backgroundColor, S, 0.2)` with no opacity, measured round(0.2 S + 0.8 B) in 8 of 8"
 
 [[entry]]
 row = "KDE K123"
@@ -7307,7 +7307,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "badge.container(NONE; kind=Error).fill"
 value = "#452a2f"
-source = "kde-more.md K123: Kirigami's Badge (controls/Badge.qml, templates/Badge.qml): S at 0.2 over BackgroundNormal, a plain mix (K117's computed values; the message's fill, laid as Qt's raster lays the item's opacity, is a step apart in places)"
+source = "kde-more.md K123: Kirigami's Badge (controls/Badge.qml, templates/Badge.qml): S at 0.2 over BackgroundNormal, a plain mix (K117's computed values; the message's fill, laid as Qt's raster lays the item's opacity, is a step apart in places); kde-more.md K536: Badge.qml's `tintWithAlpha(Theme.backgroundColor, S, 0.2)` with no opacity, measured round(0.2 S + 0.8 B) in 8 of 8"
 
 [[entry]]
 row = "KDE K123"

@@ -10052,17 +10052,33 @@ fn the_moved_see_through_paints_over_their_ground_are_breeze_s_pixels() -> TestR
 /// smallest readable font, bold, its colour WindowText moved 0.17 towards the fill in HSV
 /// (kde-more.md K123: controls/Badge.qml, templates/Badge.qml at kirigami v6.33.0; measured). The
 /// fill is the status colour mixed a fifth into the window, the blend the disabled badge's measured
-/// fill holds (K223), not the message's colour at a painter opacity, a step from it in three kinds.
+/// fill holds (K223), not the message's colour at a painter opacity, a step from it in three kinds:
+/// kde-more.md K536, Badge.qml's plain `tintWithAlpha(background, S, 0.2)` with no opacity,
+/// measured #cbe3ef, #c7e3d4, #f0d7c1, #ebced1 / #263f4d, #213f32, #4b331e, #452a2f.
 #[test]
 fn a_badge_is_a_pill_in_its_kind_s_colours() {
     let texts = [
         [0x4046_4bff, 0x3e45_49ff, 0x3f4b_4bff, 0x3f40_4aff],
         [0xcbd7_deff, 0xcadc_d4ff, 0xded2_c7ff, 0xddce_d1ff],
     ];
-    for ((theme, c), texts) in both_schemes().iter().zip([LIGHT, DARK]).zip(texts) {
+    let fills = [
+        [0xcbe3_efff, 0xc7e3_d4ff, 0xf0d7_c1ff, 0xebce_d1ff],
+        [0x263f_4dff, 0x213f_32ff, 0x4b33_1eff, 0x452a_2fff],
+    ];
+    for (((theme, c), texts), fills) in both_schemes()
+        .iter()
+        .zip([LIGHT, DARK])
+        .zip(texts)
+        .zip(fills)
+    {
         let badge = &theme.badge;
         assert!(badge.is_native());
-        for ((kind, status), text) in kinds(&c).into_iter().zip(texts) {
+        for (((kind, status), text), measured) in kinds(&c).into_iter().zip(texts).zip(fills) {
+            assert_eq!(
+                solid8(&badge.container(StatusQuery::from(kind)).fill),
+                Some(srgb8(measured).to_srgb8()),
+                "{kind:?}: K536's measured fill"
+            );
             let query = StatusQuery::from(kind);
             let container = badge.container(query);
             assert_eq!(container.corners, Corners::pill(), "{kind:?}");

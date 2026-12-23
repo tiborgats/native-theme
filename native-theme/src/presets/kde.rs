@@ -4097,8 +4097,10 @@ const CALENDAR_YEAR_BEVEL_WIDTHS: [f32; 2] = [1.0, 2.0];
 const CALENDAR_YEAR_FIELD_CHARS: f32 = 17.0;
 
 /// The share of the status colour in a message's and a badge's fill.
-// kde-more.md K117, K123: the status colour at `opacity: 0.20` over the set's background
-// (controls/InlineMessage.qml, controls/Badge.qml at kirigami v6.33.0)
+// kde-more.md K117: a message lays the status colour at `opacity: 0.20` over the set's background
+// (controls/InlineMessage.qml at kirigami v6.33.0); K123, K536: a badge's fill is a plain colour,
+// `ColorUtils.tintWithAlpha(Theme.backgroundColor, S, 0.2)` with no opacity (controls/Badge.qml
+// at kirigami v6.33.0; measured round(0.2 S + 0.8 B), 8 of 8)
 const STATUS_FILL_ALPHA: f32 = 0.2;
 
 /// A message's padding, from the line's inner edge.
@@ -12023,8 +12025,9 @@ fn status_color(c: &SchemeColors, kind: StatusKind) -> Color {
     }
 }
 
-/// The fill of a badge of `kind`: its status colour at [`STATUS_FILL_ALPHA`] over the window's
-/// background, opaque (kde-more.md K123: the message's fill, K117).
+/// The fill of a badge of `kind`: its status colour mixed [`STATUS_FILL_ALPHA`] into the window's
+/// background, opaque, a plain colour and not a layer at an opacity (kde-more.md K123, K536:
+/// Badge.qml's `tintWithAlpha`, measured round(0.2 S + 0.8 B)).
 fn status_fill(c: &SchemeColors, kind: StatusKind) -> Color {
     over(
         translucent(status_color(c, kind), STATUS_FILL_ALPHA),
