@@ -1691,8 +1691,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "slider.track(NONE).stroke"
-value = { width = 1.0, color = "#23282833", align = "center" }
-source = "kde.md B1: outlined WindowText at 0.2, centred, 1 px (breezestyle.cpp:8091) Re-read 2026-12-15: Breeze 6.8.4 renderSliderGroove / renderProgressBarGroove inset the rect by 0.5 (adjust(0.5, 0.5, -0.5, -0.5)) before the 1 px pen, so the line lies inside the groove (K130: groove rows 7..12, nothing outside).; align (design run 13): the fill ends at the line's centre, kde-more.md K215: Helper::renderSliderGroove, one drawRoundedRect with brush and pen; measured kde-measure/fill-extent/ out_summary.txt, out_fill_{light,dark}_x{1,2}, 'slider track': centre 0 steps, under the whole line 15 to 25 along whole edges; as Qt's raster lays that source, in 8-bit premultiplied steps (the KDE preset's `raster_fill`, core round 27 after the strict review of core round 26, S2)"
+value = { width = 1.001, color = "#23282833", align = "center" }
+source = "kde.md B1: outlined WindowText at 0.2, centred, 1 px (breezestyle.cpp:8091) Re-read 2026-12-15: Breeze 6.8.4 renderSliderGroove / renderProgressBarGroove inset the rect by 0.5 (adjust(0.5, 0.5, -0.5, -0.5)) before the 1 px pen, so the line lies inside the groove (K130: groove rows 7..12, nothing outside).; align (design run 13): the fill ends at the line's centre, kde-more.md K215: Helper::renderSliderGroove, one drawRoundedRect with brush and pen; measured kde-measure/fill-extent/ out_summary.txt, out_fill_{light,dark}_x{1,2}, 'slider track': centre 0 steps, under the whole line 15 to 25 along whole edges; as Qt's raster lays that source, in 8-bit premultiplied steps (the KDE preset's `raster_fill`, core round 27 after the strict review of core round 26, S2) Since 0.8.3 core round 38: the pen is stated 1.001, Breeze's PenWidth::Frame (breezemetrics.h; kde-more.md K440: probe G1 recorded the tab's pen 1.001), not rounded to 1."
 
 [[entry]]
 row = "KDE B1"
@@ -1700,8 +1700,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "slider.track(NONE).stroke"
-value = { width = 1.0, color = "#fafafa33", align = "center" }
-source = "kde.md B1: outlined WindowText at 0.2, centred, 1 px (breezestyle.cpp:8091) Re-read 2026-12-15: Breeze 6.8.4 renderSliderGroove / renderProgressBarGroove inset the rect by 0.5 (adjust(0.5, 0.5, -0.5, -0.5)) before the 1 px pen, so the line lies inside the groove (K130: groove rows 7..12, nothing outside).; align (design run 13): the fill ends at the line's centre, kde-more.md K215: Helper::renderSliderGroove, one drawRoundedRect with brush and pen; measured kde-measure/fill-extent/ out_summary.txt, out_fill_{light,dark}_x{1,2}, 'slider track': centre 0 steps, under the whole line 15 to 25 along whole edges; as Qt's raster lays that source, in 8-bit premultiplied steps (the KDE preset's `raster_fill`, core round 27 after the strict review of core round 26, S2)"
+value = { width = 1.001, color = "#fafafa33", align = "center" }
+source = "kde.md B1: outlined WindowText at 0.2, centred, 1 px (breezestyle.cpp:8091) Re-read 2026-12-15: Breeze 6.8.4 renderSliderGroove / renderProgressBarGroove inset the rect by 0.5 (adjust(0.5, 0.5, -0.5, -0.5)) before the 1 px pen, so the line lies inside the groove (K130: groove rows 7..12, nothing outside).; align (design run 13): the fill ends at the line's centre, kde-more.md K215: Helper::renderSliderGroove, one drawRoundedRect with brush and pen; measured kde-measure/fill-extent/ out_summary.txt, out_fill_{light,dark}_x{1,2}, 'slider track': centre 0 steps, under the whole line 15 to 25 along whole edges; as Qt's raster lays that source, in 8-bit premultiplied steps (the KDE preset's `raster_fill`, core round 27 after the strict review of core round 26, S2) Since 0.8.3 core round 38: the pen is stated 1.001, Breeze's PenWidth::Frame (breezemetrics.h; kde-more.md K440: probe G1 recorded the tab's pen 1.001), not rounded to 1."
 
 [[entry]]
 row = "KDE B1"
@@ -1745,8 +1745,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "slider.active_track(NONE).stroke"
-value = { width = 1.0, color = "#3cafeb33", align = "center" }
-source = "kde.md B2: outlined #3daee933 (Accent at 0.2, centred, 1 px, as B3) Re-read 2026-12-15: Breeze 6.8.4 renderSliderGroove / renderProgressBarGroove inset the rect by 0.5 (adjust(0.5, 0.5, -0.5, -0.5)) before the 1 px pen, so the line lies inside the groove (K130: groove rows 7..12, nothing outside).; align (design run 13): the fill ends at the line's centre, kde-more.md K215: Helper::renderSliderGroove, one drawRoundedRect with brush and pen; measured kde-measure/fill-extent/ out_summary.txt, out_fill_{light,dark}_x{1,2}, 'slider active track': centre 0 steps, under the whole line 53 to 81 along whole edges; as Qt's raster lays that source, in 8-bit premultiplied steps (the KDE preset's `raster_fill`, core round 27 after the strict review of core round 26, S2)"
+value = { width = 1.001, color = "#3cafeb33", align = "center" }
+source = "kde.md B2: outlined #3daee933 (Accent at 0.2, centred, 1 px, as B3) Re-read 2026-12-15: Breeze 6.8.4 renderSliderGroove / renderProgressBarGroove inset the rect by 0.5 (adjust(0.5, 0.5, -0.5, -0.5)) before the 1 px pen, so the line lies inside the groove (K130: groove rows 7..12, nothing outside).; align (design run 13): the fill ends at the line's centre, kde-more.md K215: Helper::renderSliderGroove, one drawRoundedRect with brush and pen; measured kde-measure/fill-extent/ out_summary.txt, out_fill_{light,dark}_x{1,2}, 'slider active track': centre 0 steps, under the whole line 53 to 81 along whole edges; as Qt's raster lays that source, in 8-bit premultiplied steps (the KDE preset's `raster_fill`, core round 27 after the strict review of core round 26, S2) Since 0.8.3 core round 38: the pen is stated 1.001, Breeze's PenWidth::Frame (breezemetrics.h; kde-more.md K440: probe G1 recorded the tab's pen 1.001), not rounded to 1."
 
 [[entry]]
 row = "KDE B2"
@@ -1754,8 +1754,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "slider.active_track(NONE).stroke"
-value = { width = 1.0, color = "#3cafeb33", align = "center" }
-source = "kde.md B2: outlined #3daee933 (Accent at 0.2, centred, 1 px, as B3) Re-read 2026-12-15: Breeze 6.8.4 renderSliderGroove / renderProgressBarGroove inset the rect by 0.5 (adjust(0.5, 0.5, -0.5, -0.5)) before the 1 px pen, so the line lies inside the groove (K130: groove rows 7..12, nothing outside).; align (design run 13): the fill ends at the line's centre, kde-more.md K215: Helper::renderSliderGroove, one drawRoundedRect with brush and pen; measured kde-measure/fill-extent/ out_summary.txt, out_fill_{light,dark}_x{1,2}, 'slider active track': centre 0 steps, under the whole line 53 to 81 along whole edges; as Qt's raster lays that source, in 8-bit premultiplied steps (the KDE preset's `raster_fill`, core round 27 after the strict review of core round 26, S2)"
+value = { width = 1.001, color = "#3cafeb33", align = "center" }
+source = "kde.md B2: outlined #3daee933 (Accent at 0.2, centred, 1 px, as B3) Re-read 2026-12-15: Breeze 6.8.4 renderSliderGroove / renderProgressBarGroove inset the rect by 0.5 (adjust(0.5, 0.5, -0.5, -0.5)) before the 1 px pen, so the line lies inside the groove (K130: groove rows 7..12, nothing outside).; align (design run 13): the fill ends at the line's centre, kde-more.md K215: Helper::renderSliderGroove, one drawRoundedRect with brush and pen; measured kde-measure/fill-extent/ out_summary.txt, out_fill_{light,dark}_x{1,2}, 'slider active track': centre 0 steps, under the whole line 53 to 81 along whole edges; as Qt's raster lays that source, in 8-bit premultiplied steps (the KDE preset's `raster_fill`, core round 27 after the strict review of core round 26, S2) Since 0.8.3 core round 38: the pen is stated 1.001, Breeze's PenWidth::Frame (breezemetrics.h; kde-more.md K440: probe G1 recorded the tab's pen 1.001), not rounded to 1."
 
 [[entry]]
 row = "KDE B3"
@@ -1763,8 +1763,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "progress_bar.fill(NONE).stroke"
-value = { width = 1.0, color = "#3cafeb33", align = "center" }
-source = "kde.md B3: #3daee933, centred, 1 px (breezestyle.cpp:6291; breezehelper.cpp:1211-1217); measured M1 edge rows Re-read 2026-12-15: Breeze 6.8.4 renderSliderGroove / renderProgressBarGroove inset the rect by 0.5 (adjust(0.5, 0.5, -0.5, -0.5)) before the 1 px pen, so the line lies inside the groove (K130: groove rows 7..12, nothing outside).; align (design run 13): the fill ends at the line's centre, kde-more.md K215: Helper::renderProgressBarGroove, one drawRoundedRect with brush and pen; measured kde-measure/fill-extent/ out_summary.txt, out_fill_{light,dark}_x{1,2}, 'progress fill': centre 0 steps, under the whole line 53 to 83 along whole edges; as Qt's raster lays that source, in 8-bit premultiplied steps (the KDE preset's `raster_fill`, core round 27 after the strict review of core round 26, S2)"
+value = { width = 1.001, color = "#3cafeb33", align = "center" }
+source = "kde.md B3: #3daee933, centred, 1 px (breezestyle.cpp:6291; breezehelper.cpp:1211-1217); measured M1 edge rows Re-read 2026-12-15: Breeze 6.8.4 renderSliderGroove / renderProgressBarGroove inset the rect by 0.5 (adjust(0.5, 0.5, -0.5, -0.5)) before the 1 px pen, so the line lies inside the groove (K130: groove rows 7..12, nothing outside).; align (design run 13): the fill ends at the line's centre, kde-more.md K215: Helper::renderProgressBarGroove, one drawRoundedRect with brush and pen; measured kde-measure/fill-extent/ out_summary.txt, out_fill_{light,dark}_x{1,2}, 'progress fill': centre 0 steps, under the whole line 53 to 83 along whole edges; as Qt's raster lays that source, in 8-bit premultiplied steps (the KDE preset's `raster_fill`, core round 27 after the strict review of core round 26, S2) Since 0.8.3 core round 38: the pen is stated 1.001, Breeze's PenWidth::Frame (breezemetrics.h; kde-more.md K440: probe G1 recorded the tab's pen 1.001), not rounded to 1."
 
 [[entry]]
 row = "KDE B3"
@@ -1772,8 +1772,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "progress_bar.fill(NONE).stroke"
-value = { width = 1.0, color = "#3cafeb33", align = "center" }
-source = "kde.md B3: #3daee933, centred, 1 px (breezestyle.cpp:6291; breezehelper.cpp:1211-1217); measured M1 edge rows Re-read 2026-12-15: Breeze 6.8.4 renderSliderGroove / renderProgressBarGroove inset the rect by 0.5 (adjust(0.5, 0.5, -0.5, -0.5)) before the 1 px pen, so the line lies inside the groove (K130: groove rows 7..12, nothing outside).; align (design run 13): the fill ends at the line's centre, kde-more.md K215: Helper::renderProgressBarGroove, one drawRoundedRect with brush and pen; measured kde-measure/fill-extent/ out_summary.txt, out_fill_{light,dark}_x{1,2}, 'progress fill': centre 0 steps, under the whole line 53 to 83 along whole edges; as Qt's raster lays that source, in 8-bit premultiplied steps (the KDE preset's `raster_fill`, core round 27 after the strict review of core round 26, S2)"
+value = { width = 1.001, color = "#3cafeb33", align = "center" }
+source = "kde.md B3: #3daee933, centred, 1 px (breezestyle.cpp:6291; breezehelper.cpp:1211-1217); measured M1 edge rows Re-read 2026-12-15: Breeze 6.8.4 renderSliderGroove / renderProgressBarGroove inset the rect by 0.5 (adjust(0.5, 0.5, -0.5, -0.5)) before the 1 px pen, so the line lies inside the groove (K130: groove rows 7..12, nothing outside).; align (design run 13): the fill ends at the line's centre, kde-more.md K215: Helper::renderProgressBarGroove, one drawRoundedRect with brush and pen; measured kde-measure/fill-extent/ out_summary.txt, out_fill_{light,dark}_x{1,2}, 'progress fill': centre 0 steps, under the whole line 53 to 83 along whole edges; as Qt's raster lays that source, in 8-bit premultiplied steps (the KDE preset's `raster_fill`, core round 27 after the strict review of core round 26, S2) Since 0.8.3 core round 38: the pen is stated 1.001, Breeze's PenWidth::Frame (breezemetrics.h; kde-more.md K440: probe G1 recorded the tab's pen 1.001), not rounded to 1."
 
 [[entry]]
 row = "KDE B3"
@@ -3652,8 +3652,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "checkbox.checkmark(NONE).stroke_width"
-value = 2.0
-source = "kde-more.md K36: pen 2 (2 x 1.001); S §2.4"
+value = 2.002
+source = "kde-more.md K36: pen 2 (2 x 1.001); S §2.4 Since 0.8.3 core round 38: the pen is stated 1.001, Breeze's PenWidth::Frame (breezemetrics.h; kde-more.md K440: probe G1 recorded the tab's pen 1.001), not rounded to 1."
 
 [[entry]]
 row = "KDE K36"
@@ -3661,8 +3661,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "checkbox.checkmark(NONE).stroke_width"
-value = 2.0
-source = "kde-more.md K36: pen 2 (2 x 1.001); S §2.4"
+value = 2.002
+source = "kde-more.md K36: pen 2 (2 x 1.001); S §2.4 Since 0.8.3 core round 38: the pen is stated 1.001, Breeze's PenWidth::Frame (breezemetrics.h; kde-more.md K440: probe G1 recorded the tab's pen 1.001), not rounded to 1."
 
 [[entry]]
 row = "KDE K37"
@@ -3796,8 +3796,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "combo_box.chevron(NONE).stroke_width"
-value = 1.0
-source = "kde-more.md K42 and S §2.4: pen 1 (1.001)"
+value = 1.001
+source = "kde-more.md K42 and S §2.4: pen 1 (1.001) Since 0.8.3 core round 38: the pen is stated 1.001, Breeze's PenWidth::Frame (breezemetrics.h; kde-more.md K440: probe G1 recorded the tab's pen 1.001), not rounded to 1."
 
 [[entry]]
 row = "KDE K42"
@@ -3805,8 +3805,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "combo_box.chevron(NONE).stroke_width"
-value = 1.0
-source = "kde-more.md K42 and S §2.4: pen 1 (1.001)"
+value = 1.001
+source = "kde-more.md K42 and S §2.4: pen 1 (1.001) Since 0.8.3 core round 38: the pen is stated 1.001, Breeze's PenWidth::Frame (breezemetrics.h; kde-more.md K440: probe G1 recorded the tab's pen 1.001), not rounded to 1."
 
 [[entry]]
 row = "KDE K42"
@@ -3832,8 +3832,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "menu.submenu_arrow(NONE).stroke_width"
-value = 1.0
-source = "kde-more.md K42 and S §2.4: pen 1 (1.001)"
+value = 1.001
+source = "kde-more.md K42 and S §2.4: pen 1 (1.001) Since 0.8.3 core round 38: the pen is stated 1.001, Breeze's PenWidth::Frame (breezemetrics.h; kde-more.md K440: probe G1 recorded the tab's pen 1.001), not rounded to 1."
 
 [[entry]]
 row = "KDE K42"
@@ -3841,8 +3841,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "menu.submenu_arrow(NONE).stroke_width"
-value = 1.0
-source = "kde-more.md K42 and S §2.4: pen 1 (1.001)"
+value = 1.001
+source = "kde-more.md K42 and S §2.4: pen 1 (1.001) Since 0.8.3 core round 38: the pen is stated 1.001, Breeze's PenWidth::Frame (breezemetrics.h; kde-more.md K440: probe G1 recorded the tab's pen 1.001), not rounded to 1."
 
 [[entry]]
 row = "KDE K42"
@@ -3868,8 +3868,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "expander.arrow(NONE).stroke_width"
-value = 1.0
-source = "kde-more.md K42 and S §2.4: pen 1 (1.001)"
+value = 1.001
+source = "kde-more.md K42 and S §2.4: pen 1 (1.001) Since 0.8.3 core round 38: the pen is stated 1.001, Breeze's PenWidth::Frame (breezemetrics.h; kde-more.md K440: probe G1 recorded the tab's pen 1.001), not rounded to 1."
 
 [[entry]]
 row = "KDE K42"
@@ -3877,8 +3877,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "expander.arrow(NONE).stroke_width"
-value = 1.0
-source = "kde-more.md K42 and S §2.4: pen 1 (1.001)"
+value = 1.001
+source = "kde-more.md K42 and S §2.4: pen 1 (1.001) Since 0.8.3 core round 38: the pen is stated 1.001, Breeze's PenWidth::Frame (breezemetrics.h; kde-more.md K440: probe G1 recorded the tab's pen 1.001), not rounded to 1."
 
 [[entry]]
 row = "KDE K43"
@@ -4174,8 +4174,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "input.step_arrow(NONE).stroke_width"
-value = 1.0
-source = "kde-more.md K46 and K42: K42's shape, pen 1 (1.001; breezehelper.cpp renderArrow)"
+value = 1.001
+source = "kde-more.md K46 and K42: K42's shape, pen 1 (1.001; breezehelper.cpp renderArrow) Since 0.8.3 core round 38: the pen is stated 1.001, Breeze's PenWidth::Frame (breezemetrics.h; kde-more.md K440: probe G1 recorded the tab's pen 1.001), not rounded to 1."
 
 [[entry]]
 row = "KDE K46"
@@ -4183,8 +4183,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "input.step_arrow(NONE).stroke_width"
-value = 1.0
-source = "kde-more.md K46 and K42: K42's shape, pen 1 (1.001; breezehelper.cpp renderArrow)"
+value = 1.001
+source = "kde-more.md K46 and K42: K42's shape, pen 1 (1.001; breezehelper.cpp renderArrow) Since 0.8.3 core round 38: the pen is stated 1.001, Breeze's PenWidth::Frame (breezemetrics.h; kde-more.md K440: probe G1 recorded the tab's pen 1.001), not rounded to 1."
 
 [[not_taken]]
 row = "KDE K46"
@@ -8902,8 +8902,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "combo_box.edit_chevron(NONE).stroke_width"
-value = 1.0
-source = "kde-more.md K160, measured 2026-12-15 (scratch-keep/todo_v0.8.3_correct-values/kde-measure/combo-menu/ (probe.py, out_light.txt, out_dark.txt), part A) and K42: pen 1 (1.001, renderArrow); measured 1 px diagonals"
+value = 1.001
+source = "kde-more.md K160, measured 2026-12-15 (scratch-keep/todo_v0.8.3_correct-values/kde-measure/combo-menu/ (probe.py, out_light.txt, out_dark.txt), part A) and K42: pen 1 (1.001, renderArrow); measured 1 px diagonals Since 0.8.3 core round 38: the pen is stated 1.001, Breeze's PenWidth::Frame (breezemetrics.h; kde-more.md K440: probe G1 recorded the tab's pen 1.001), not rounded to 1."
 
 [[entry]]
 row = "KDE K160"
@@ -8911,8 +8911,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "combo_box.edit_chevron(NONE).stroke_width"
-value = 1.0
-source = "kde-more.md K160, measured 2026-12-15 (scratch-keep/todo_v0.8.3_correct-values/kde-measure/combo-menu/ (probe.py, out_light.txt, out_dark.txt), part A) and K42: pen 1 (1.001, renderArrow); measured 1 px diagonals"
+value = 1.001
+source = "kde-more.md K160, measured 2026-12-15 (scratch-keep/todo_v0.8.3_correct-values/kde-measure/combo-menu/ (probe.py, out_light.txt, out_dark.txt), part A) and K42: pen 1 (1.001, renderArrow); measured 1 px diagonals Since 0.8.3 core round 38: the pen is stated 1.001, Breeze's PenWidth::Frame (breezemetrics.h; kde-more.md K440: probe G1 recorded the tab's pen 1.001), not rounded to 1."
 
 [[entry]]
 row = "KDE K160"
@@ -12188,8 +12188,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "tab.tab(DISABLED|SELECTED).stroke"
-value = { top = { width = 1.0, paint = "#d6d7d9" }, right = { width = 1.0, paint = "#d6d7d9" }, bottom = { width = 0.0, paint = "none" }, left = { width = 1.0, paint = "#d6d7d9" }, align = "center" }
-source = "kde-more.md K222: the frame's line, the Disabled Window mixed 0.2 to the Disabled WindowText #a0a1a3 / #686a6c; measured kde-measure/disabled-view/ m2_bars.py, out_m2_{light,dark}_x{1,2}; align center, kde-more.md K215; no line under the selected tab, kde-more.md K249"
+value = { top = { width = 1.001, paint = "#d6d7d9" }, right = { width = 1.001, paint = "#d6d7d9" }, bottom = { width = 0.0, paint = "none" }, left = { width = 1.001, paint = "#d6d7d9" }, align = "center" }
+source = "kde-more.md K222: the frame's line, the Disabled Window mixed 0.2 to the Disabled WindowText #a0a1a3 / #686a6c; measured kde-measure/disabled-view/ m2_bars.py, out_m2_{light,dark}_x{1,2}; align center, kde-more.md K215; no line under the selected tab, kde-more.md K249 Since 0.8.3 core round 38: the pen is stated 1.001, Breeze's PenWidth::Frame (breezemetrics.h; kde-more.md K440: probe G1 recorded the tab's pen 1.001), not rounded to 1."
 
 [[entry]]
 row = "KDE K222"
@@ -12197,8 +12197,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "tab.tab(DISABLED|SELECTED).stroke"
-value = { top = { width = 1.0, paint = "#2d3033" }, right = { width = 1.0, paint = "#2d3033" }, bottom = { width = 0.0, paint = "none" }, left = { width = 1.0, paint = "#2d3033" }, align = "center" }
-source = "kde-more.md K222: the frame's line, the Disabled Window mixed 0.2 to the Disabled WindowText #a0a1a3 / #686a6c; measured kde-measure/disabled-view/ m2_bars.py, out_m2_{light,dark}_x{1,2}; align center, kde-more.md K215; no line under the selected tab, kde-more.md K249"
+value = { top = { width = 1.001, paint = "#2d3033" }, right = { width = 1.001, paint = "#2d3033" }, bottom = { width = 0.0, paint = "none" }, left = { width = 1.001, paint = "#2d3033" }, align = "center" }
+source = "kde-more.md K222: the frame's line, the Disabled Window mixed 0.2 to the Disabled WindowText #a0a1a3 / #686a6c; measured kde-measure/disabled-view/ m2_bars.py, out_m2_{light,dark}_x{1,2}; align center, kde-more.md K215; no line under the selected tab, kde-more.md K249 Since 0.8.3 core round 38: the pen is stated 1.001, Breeze's PenWidth::Frame (breezemetrics.h; kde-more.md K440: probe G1 recorded the tab's pen 1.001), not rounded to 1."
 
 [[entry]]
 row = "KDE K222"
@@ -15378,8 +15378,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "tab.tab(SELECTED).stroke"
-value = { top = { width = 1.0, paint = "#c6c8c9" }, right = { width = 1.0, paint = "#c6c8c9" }, bottom = { width = 0.0, paint = "none" }, left = { width = 1.0, paint = "#c6c8c9" }, align = "center" }
-source = "kde-more.md K249 (measured, framed and in document mode, light and dark at scale 1, light at 1.25 and 2; breezehelper.cpp renderTabBarTab, breezestyle.cpp drawTabBarTabShapeControl, breezemetrics.h TabBar_ActiveEffectSize 3, Frame_FrameRadius 5 at breeze v6.8.4; k249_tab.py, out_k249_*): the tab's own line on three sides, left, right and top, #c6c8c9 / #4c4e51, none under it"
+value = { top = { width = 1.001, paint = "#c6c8c9" }, right = { width = 1.001, paint = "#c6c8c9" }, bottom = { width = 0.0, paint = "none" }, left = { width = 1.001, paint = "#c6c8c9" }, align = "center" }
+source = "kde-more.md K249 (measured, framed and in document mode, light and dark at scale 1, light at 1.25 and 2; breezehelper.cpp renderTabBarTab, breezestyle.cpp drawTabBarTabShapeControl, breezemetrics.h TabBar_ActiveEffectSize 3, Frame_FrameRadius 5 at breeze v6.8.4; k249_tab.py, out_k249_*): the tab's own line on three sides, left, right and top, #c6c8c9 / #4c4e51, none under it Since 0.8.3 core round 38: the pen is stated 1.001, Breeze's PenWidth::Frame (breezemetrics.h; kde-more.md K440: probe G1 recorded the tab's pen 1.001), not rounded to 1."
 
 [[entry]]
 row = "KDE K249"
@@ -15387,8 +15387,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "tab.tab(SELECTED).stroke"
-value = { top = { width = 1.0, paint = "#4c4e51" }, right = { width = 1.0, paint = "#4c4e51" }, bottom = { width = 0.0, paint = "none" }, left = { width = 1.0, paint = "#4c4e51" }, align = "center" }
-source = "kde-more.md K249 (measured, framed and in document mode, light and dark at scale 1, light at 1.25 and 2; breezehelper.cpp renderTabBarTab, breezestyle.cpp drawTabBarTabShapeControl, breezemetrics.h TabBar_ActiveEffectSize 3, Frame_FrameRadius 5 at breeze v6.8.4; k249_tab.py, out_k249_*): the tab's own line on three sides, left, right and top, #c6c8c9 / #4c4e51, none under it"
+value = { top = { width = 1.001, paint = "#4c4e51" }, right = { width = 1.001, paint = "#4c4e51" }, bottom = { width = 0.0, paint = "none" }, left = { width = 1.001, paint = "#4c4e51" }, align = "center" }
+source = "kde-more.md K249 (measured, framed and in document mode, light and dark at scale 1, light at 1.25 and 2; breezehelper.cpp renderTabBarTab, breezestyle.cpp drawTabBarTabShapeControl, breezemetrics.h TabBar_ActiveEffectSize 3, Frame_FrameRadius 5 at breeze v6.8.4; k249_tab.py, out_k249_*): the tab's own line on three sides, left, right and top, #c6c8c9 / #4c4e51, none under it Since 0.8.3 core round 38: the pen is stated 1.001, Breeze's PenWidth::Frame (breezemetrics.h; kde-more.md K440: probe G1 recorded the tab's pen 1.001), not rounded to 1."
 
 [[entry]]
 row = "KDE K249"
@@ -15540,8 +15540,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "tab.tab(NONE).padding"
-value = { top = 5.0, right = 7.0, bottom = 6.0, left = 7.0 }
-source = "kde-more.md K252 (measured 2026-12-22, 128 of 128): the label's text box, L high, centred in the tab inset 8 at the sides: (30 - 18) / 2 = 6 above and below, 8 from the sides; the model's padding counts from the inner edge of the selected tab's 1 px line at the left, the right and the top (K249; S §2, TabWidget), so 7, 5, 7 and 6 below (breezestyle.cpp drawTabBarTabLabelControl, breezemetrics.h TabBar_TabMarginWidth 8, TabBar_TabMarginHeight 4 at breeze v6.8.4)"
+value = { top = 4.999, right = 6.999, bottom = 6.0, left = 6.999 }
+source = "kde-more.md K252 (measured 2026-12-22, 128 of 128): the label's text box, L high, centred in the tab inset 8 at the sides: (30 - 18) / 2 = 6 above and below, 8 from the sides; the model's padding counts from the inner edge of the selected tab's line, Breeze's pen 1.001 (K440), at the left, the right and the top (K249; S §2, TabWidget), so 6.999, 4.999, 6.999 and 6 below (breezestyle.cpp drawTabBarTabLabelControl, breezemetrics.h TabBar_TabMarginWidth 8, TabBar_TabMarginHeight 4 at breeze v6.8.4)"
 
 [[entry]]
 row = "KDE K252"
@@ -15549,8 +15549,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "tab.tab(NONE).padding"
-value = { top = 5.0, right = 7.0, bottom = 6.0, left = 7.0 }
-source = "kde-more.md K252 (measured 2026-12-22, 128 of 128): the label's text box, L high, centred in the tab inset 8 at the sides: (30 - 18) / 2 = 6 above and below, 8 from the sides; the model's padding counts from the inner edge of the selected tab's 1 px line at the left, the right and the top (K249; S §2, TabWidget), so 7, 5, 7 and 6 below (breezestyle.cpp drawTabBarTabLabelControl, breezemetrics.h TabBar_TabMarginWidth 8, TabBar_TabMarginHeight 4 at breeze v6.8.4)"
+value = { top = 4.999, right = 6.999, bottom = 6.0, left = 6.999 }
+source = "kde-more.md K252 (measured 2026-12-22, 128 of 128): the label's text box, L high, centred in the tab inset 8 at the sides: (30 - 18) / 2 = 6 above and below, 8 from the sides; the model's padding counts from the inner edge of the selected tab's line, Breeze's pen 1.001 (K440), at the left, the right and the top (K249; S §2, TabWidget), so 6.999, 4.999, 6.999 and 6 below (breezestyle.cpp drawTabBarTabLabelControl, breezemetrics.h TabBar_TabMarginWidth 8, TabBar_TabMarginHeight 4 at breeze v6.8.4)"
 
 [[entry]]
 row = "KDE K253"
