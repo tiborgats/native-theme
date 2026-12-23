@@ -3202,7 +3202,7 @@ fn a_modifier_pressed_ends_the_wait_and_one_let_go_of_or_a_removal_does_not(
     wheel_down(cx, 20.0 * high);
     let end = body_of(cx, &state).2;
     assert!(
-        (end - 6.28 * high).abs() < 0.5,
+        (end - (12.0 - 5.72) * high).abs() < 0.5,
         "the view at the rows' end: {end}"
     );
     let at = gpui::point(first.x, first.y + px(6.0 * high - end));

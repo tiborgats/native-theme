@@ -981,11 +981,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   nor the selection, and the table keeps the focus, as KDE's views do
   (kde-more.md KP-P20.7), where gpui-component's table clears its
   selection; with nothing selected the key goes on as component lets it.
-  A modifier pressed alone ends the wait as a key does; letting one go
-  ends nothing. Not measured: an interval other than 400 ms, and whether a
-  key's release ends the wait (here none does, letting go of Control after
-  Control and a press among them); a scroll put back before the next frame
-  is not seen. A press on an enabled row's header in a cell-selecting
+  A modifier pressed alone ends the wait as a key does; a key's release,
+  Control's after Control and a press too, ends nothing (probe G4,
+  KG-4.1). Not measured: an interval other than 400 ms; a scroll put back
+  before the next frame is not seen. A press on an enabled row's header in a cell-selecting
   table is gpui-component's: it selects the row and scrolls it into view
   at once, with no wait (Qt's row headers are a widget of their own, not
   measured). Two of KDE's

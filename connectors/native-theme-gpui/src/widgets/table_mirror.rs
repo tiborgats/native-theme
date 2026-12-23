@@ -577,9 +577,10 @@ impl<S: TableSource> TableMirror<S> {
             return false;
         };
         let body = scroll.base_handle.bounds();
-        let strip = body.right() - gpui_base::Scrollbar::width();
+        let right = f32::from(body.right());
+        let strip = right - f32::from(gpui_base::Scrollbar::width());
         scroll.base_handle.max_offset().y > px(0.)
-            && (strip..body.right()).contains(&at.x)
+            && (strip..right).contains(&f32::from(at.x))
             && (body.top()..body.bottom()).contains(&at.y)
     }
 
@@ -878,10 +879,10 @@ impl<S: TableSource> TableMirror<S> {
     /// reordered during it do not end it, the cell current at its end then
     /// shown whole wherever it went. Every button's press on an enabled row
     /// starts it, with Control or Shift too (KP-17); a press on a disabled
-    /// row or below the rows starts none. Not measured: an interval other
-    /// than 400 ms; whether a key's release ends it, letting go of Control
-    /// after Control and a press among them (here a release ends nothing,
-    /// a modifier pressed alone ends it); a press on an enabled row's
+    /// row or below the rows starts none; a key's release, Control's after
+    /// Control and a press too, ends nothing, a modifier pressed alone ends
+    /// it (probe G4, KG-4.1: 5 of 5). Not measured: an interval other than
+    /// 400 ms; a press on an enabled row's
     /// header in a cell-selecting table, which is component's: it selects
     /// the row and scrolls it into view at once, with no wait (Qt's row
     /// headers are a widget of their own, `QHeaderView`, not read); a press
