@@ -771,6 +771,20 @@ impl ThemeAtlas {
     /// the touch, as egui-winit does, the press is then the finger's. An atlas built
     /// with [`Builder::keep_click_limit`] keeps it for the mouse too.
     ///
+    /// **A drag starts past the theme's distance.** A press that moves more than
+    /// `timings.drag_threshold_px` from where it went down is a drag and no click, as in KDE's
+    /// views (a move greater than `[KDE] StartDragDist`, not one equal to it; kde-more.md K544).
+    /// egui decides click or drag by one distance, `InputOptions::max_click_dist` (6 points), so
+    /// while an atlas is installed the install plugin sets the theme's distance there for every
+    /// pass and puts the application's back at the pass's end, as the click limit. It decides
+    /// click or drag for every egui widget, as KDE's setting does for Qt's views: a press on any
+    /// widget that moved past it is no click, and a widget that senses both clicks and drags
+    /// (`Sense::click_and_drag`) starts its drag there; one that senses drags alone starts it at
+    /// the press, as egui does (egui 0.38.0 `src/interaction.rs`). egui measures the move as a
+    /// straight line (KDE's was measured across only), and counts a second click within that
+    /// straight distance of the first as its double click. Where the theme states no distance
+    /// the application's stays.
+    ///
     /// **The colour-scheme choice stays egui's.** `install` never touches
     /// `Options::theme_preference`, which is serde-persisted (`egui/src/memory/mod.rs:206`
     /// has no `serde(skip)`), so the user's in-app Light/Dark choice survives a restart.

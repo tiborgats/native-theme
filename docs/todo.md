@@ -5401,6 +5401,16 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       size -; checked: epaint 0.38.0 `src/tessellator.rs` (`stroke_path`, `thin_line`), read; the test
       `a_span_is_worked_in_doubles_from_the_stated_scale`; release in the sorting: -. `[toolkit]`: class U with no
       release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-23: egui's own widgets count a double click within the drag distance as a
+      straight line) egui README, the mapping table; `ThemeAtlas::install`: KDE pairs a double click's second
+      press within 5 px of the first on each axis (K505, K541, K542), the drag distance apart (K544). egui has
+      one distance for both, `InputOptions::max_click_dist`, which the install plugin sets to the theme's
+      `timings.drag_threshold_px` (kde-breeze 10): a stock egui widget's double click reaches 10 points as a
+      straight line from the first click's release. The crate's views pair their own presses as KDE does
+      (`views::Presses`). Crate: egui; size -; checked: egui 0.38.0 `src/input_state/mod.rs` (`click_count`,
+      `PointerState::begin_pass`), read; the test `a_drag_starts_past_the_themes_distance`; release in the
+      sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own
+      (the rationale's C13).
 ### Limits: connectors/native-theme-egui-widgets/README.md
 
 - [ ] [toolkit] (limits, 2026-12-23: Below scale 1 what an application lays in a table's body cell, and where

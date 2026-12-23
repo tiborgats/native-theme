@@ -7011,6 +7011,135 @@ fn a_cleared_atlas_gives_the_click_limit_back() -> TestResult {
     Ok(())
 }
 
+/// What a press moved `by` points across before its release gave a widget that senses clicks
+/// and drags, the press at `start` + 0.1 s: whether it was dragged and whether it clicked, and
+/// `InputOptions::max_click_dist` inside the moving pass and after each pass.
+fn moved(ctx: &egui::Context, start: f64, by: f32) -> (bool, bool, f32, Vec<f32>) {
+    /// One pass of the widget at `time` with `events`: its response and the pass's distance.
+    fn run(
+        ctx: &egui::Context,
+        time: f64,
+        events: Vec<egui::Event>,
+    ) -> (Option<egui::Response>, f32) {
+        let (mut seen, mut inside) = (None, f32::NAN);
+        let input = egui::RawInput {
+            events,
+            ..at_time(time)
+        };
+        let _ = pass(ctx, input, |ui| {
+            inside = ui.ctx().options(|o| o.input_options.max_click_dist);
+            let size = egui::vec2(200.0, 40.0);
+            seen = Some(ui.allocate_response(size, egui::Sense::click_and_drag()));
+        });
+        (seen, inside)
+    }
+    let distance = || ctx.options(|o| o.input_options.max_click_dist);
+    let (first, inside) = run(ctx, start, Vec::new());
+    let Some(from) = first.map(|r| r.rect.center()) else {
+        return (false, false, inside, Vec::new());
+    };
+    let mut after = vec![distance()];
+    let to = from + egui::vec2(by, 0.0);
+    let (mut dragged, mut clicked, mut during) = (false, false, inside);
+    let presses = [
+        press_events(PressBy::Mouse, from, true),
+        vec![egui::Event::PointerMoved(to)],
+        press_events(PressBy::Mouse, to, false),
+    ];
+    for (step, events) in presses.into_iter().enumerate() {
+        let time = start + 0.1 + 0.05 * step as f64;
+        let (response, inside) = run(ctx, time, events);
+        if let Some(response) = response {
+            dragged |= response.dragged();
+            clicked |= response.clicked();
+        }
+        if step == 1 {
+            during = inside;
+        }
+        after.push(distance());
+    }
+    (dragged, clicked, during, after)
+}
+
+/// K544: KDE's view starts a drag at a move greater than `[KDE] StartDragDist` (10 by default,
+/// K83), not at one equal to it, and with no drag the release clicks. While an atlas is
+/// installed the install plugin sets the theme's `timings.drag_threshold_px` as egui's click
+/// distance inside each pass, so a press moved 10 points still clicks and one moved 11 is a
+/// drag (egui's own 6 makes a move of 10 a drag); between passes the application reads its own
+/// distance, and one it wrote is put back. A theme that states none leaves the application's.
+#[test]
+fn a_drag_starts_past_the_themes_distance() -> TestResult {
+    let ctx = egui::Context::default();
+    preset_atlas(Preset::KdeBreeze)?.install(&ctx);
+    let own = egui::InputOptions::default().max_click_dist;
+    let stated = crate::plugin::drag_distance(&schemes(&NtTheme::preset(Preset::KdeBreeze))[0]);
+    assert_eq!(stated, Some(10.0), "kde-breeze's distance (K83)");
+    let (dragged, clicked, during, after) = moved(&ctx, 0.0, 10.0);
+    assert!(
+        !dragged && clicked,
+        "a move of 10 clicks: {dragged} {clicked}"
+    );
+    assert_eq!(during, 10.0, "the pass's distance");
+    assert!(after.iter().all(|d| *d == own), "{after:?}");
+    let (dragged, clicked, _, _) = moved(&ctx, 1.0, 11.0);
+    assert!(
+        dragged && !clicked,
+        "a move of 11 drags: {dragged} {clicked}"
+    );
+    // the application's own distance, written between passes, read back after each
+    ctx.options_mut(|o| o.input_options.max_click_dist = 3.0);
+    let (dragged, clicked, during, after) = moved(&ctx, 2.0, 10.0);
+    assert!(
+        !dragged && clicked,
+        "the theme's in the pass: {dragged} {clicked}"
+    );
+    assert_eq!(during, 10.0);
+    assert!(after.iter().all(|d| *d == 3.0), "{after:?}");
+    // a theme that states no distance: the application's own governs the pass
+    ctx.options_mut(|o| o.input_options.max_click_dist = own);
+    let mut unstated = schemes(&NtTheme::preset(Preset::KdeBreeze));
+    for t in &mut unstated {
+        t.timings.drag_threshold_px = None;
+    }
+    let [t, t_inactive, dark, dark_inactive] = &unstated;
+    ThemeAtlas::builder(t, t_inactive, dark, dark_inactive)
+        .build()?
+        .install(&ctx);
+    let (dragged, clicked, during, _) = moved(&ctx, 3.0, 10.0);
+    assert!(dragged && !clicked, "egui's own 6: {dragged} {clicked}");
+    assert_eq!(during, own);
+    Ok(())
+}
+
+/// A drag distance that is not finite is none: the application's own governs the pass, and
+/// the atlas reports it (`Note::ValueSanitised`).
+#[test]
+fn a_drag_distance_that_is_not_finite_is_reported() -> TestResult {
+    let own = egui::InputOptions::default().max_click_dist;
+    for hostile in [f32::NAN, f32::INFINITY] {
+        let mut hostile_schemes = schemes(&NtTheme::preset(Preset::KdeBreeze));
+        for t in &mut hostile_schemes {
+            t.timings.drag_threshold_px = Some(hostile);
+        }
+        let [t, t_inactive, dark, dark_inactive] = &hostile_schemes;
+        let atlas = ThemeAtlas::builder(t, t_inactive, dark, dark_inactive).build()?;
+        let path = "timings.drag_threshold_px";
+        assert!(
+            atlas
+                .notes()
+                .contains(&crate::Note::ValueSanitised { path }),
+            "{hostile}: {:?}",
+            atlas.notes()
+        );
+        let ctx = egui::Context::default();
+        atlas.install(&ctx);
+        let (_, _, during, after) = moved(&ctx, 0.0, 10.0);
+        assert_eq!(during, own, "{hostile}");
+        assert!(after.iter().all(|d| *d == own), "{hostile}: {after:?}");
+    }
+    Ok(())
+}
+
 /// The touch is each viewport's own: a pass of another viewport between two of the touched
 /// one's leaves the touched one its long touch.
 #[test]

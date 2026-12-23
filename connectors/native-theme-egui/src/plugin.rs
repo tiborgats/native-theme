@@ -802,6 +802,10 @@ pub(crate) struct NativeThemePlugin {
     /// Per viewport whose input this plugin saw, whether its latest pass ran with the click
     /// limit set aside (`input_hook`, K193).
     lifted: egui::ViewportIdMap<bool>,
+    /// `InputOptions::max_click_dist` as the application has it and the distance set in its
+    /// place, while a pass runs with the theme's drag distance (`input_hook`, K544); `None`
+    /// between passes.
+    click_distance: Option<(f32, f32)>,
     /// Per viewport, the text field whose focus egui lets go of at an Escape in the pass's
     /// input, given back to it before the pass's widgets run (`on_begin_pass`, K264).
     escaped: egui::ViewportIdMap<Id>,
@@ -928,6 +932,44 @@ impl NativeThemePlugin {
         let limit = if lift { f64::INFINITY } else { own };
         ctx.options_mut(|o| o.input_options.max_click_duration = limit);
     }
+
+    /// The click distance of the pass `input_hook` begins (K544): the theme's
+    /// `timings.drag_threshold_px` of the window whose pass runs ([`drag_distance`]), where it
+    /// states one, as `InputOptions::max_click_dist`, which `Context::begin_pass` copies into the
+    /// pass's input state after the hook (egui 0.38.0 `src/context.rs`). egui counts a press
+    /// that moved more than it from where it went down as no click, and so as a drag
+    /// (`PointerState::begin_pass`, `press_origin.distance(pos) > max_click_dist`), as KDE's
+    /// view starts a drag at a move greater than the distance, not at one equal to it (K544:
+    /// at 10, a move of 10 px no drag, 11 a drag). The distance is the application's own where
+    /// the theme states none, or none egui can take ([`drag_distance`]).
+    ///
+    /// The application's own is the option, unless it is the distance the pass in progress set
+    /// (an immediate viewport's pass runs inside its parent's), which keeps the one that pass set
+    /// aside. `output_hook` puts it back.
+    fn set_click_distance(&mut self, ctx: &Context, atlas: Option<&ThemeAtlas>) {
+        let set = ctx.options(|o| o.input_options.max_click_dist);
+        let own = match self.click_distance {
+            Some((own, ours)) if ours.to_bits() == set.to_bits() => own,
+            _ => set,
+        };
+        let distance = atlas
+            .and_then(|atlas| atlas.resolved(ctx))
+            .and_then(drag_distance)
+            .unwrap_or(own);
+        self.click_distance = Some((own, distance));
+        ctx.options_mut(|o| o.input_options.max_click_dist = distance);
+    }
+}
+
+/// The distance a press moves, in points, before it is a drag and no click, as egui's
+/// `InputOptions::max_click_dist` takes it: `r`'s `timings.drag_threshold_px` (K83: KDE's
+/// `[KDE] StartDragDist`, 10 by default; K544), where it is finite, floored at 0; a value that
+/// is not finite is none, reported where the atlas is built (`Note::ValueSanitised`).
+pub(crate) fn drag_distance(r: &native_theme::ResolvedTheme) -> Option<f32> {
+    r.timings
+        .drag_threshold_px
+        .filter(|distance| distance.is_finite())
+        .map(crate::convert::clamp_length)
 }
 
 /// The viewports the install plugin holds a last-sent window theme for, for the tests.
@@ -991,7 +1033,9 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     /// `native_pixels_per_point` (`1.0` where none is given) × `zoom_factor`
     /// (`egui/src/context.rs:451-455`).
     ///
-    /// Then egui's click limit for the pass (K193, `NativeThemePlugin::set_click_limit`).
+    /// Then egui's click limit for the pass (K193, `NativeThemePlugin::set_click_limit`), and
+    /// its click distance, the theme's drag distance (K544,
+    /// `NativeThemePlugin::set_click_distance`).
     ///
     /// Then the text field a `Role::Input` scope held focused in the last pass, where the field
     /// still has the focus and the pass's input holds an Escape, which egui's `begin_pass` lets
@@ -1047,6 +1091,7 @@ impl egui::plugin::Plugin for NativeThemePlugin {
         ));
         self.forget_closed_viewports(ctx, input.viewport_id);
         self.set_click_limit(ctx, input, atlas.as_ref());
+        self.set_click_distance(ctx, atlas.as_ref());
         let field = ctx.data_mut(|d| {
             let key = field_key_of(input.viewport_id);
             let field = d.get_temp::<Id>(key);
@@ -1162,13 +1207,23 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     /// Before all that, the click limit `input_hook` set aside is put back (K193): egui calls
     /// this hook at every pass's end (`Context::end_pass`, egui 0.38.0 `src/context.rs`), and
     /// `Options` is persisted with `Memory`, so no `f64::INFINITY` is left where it can be saved.
-    /// A finite limit the application wrote during the pass stays.
+    /// A finite limit the application wrote during the pass stays. So is the click distance
+    /// (K544), where it is still the one `input_hook` set: a distance the application wrote
+    /// during the pass stays.
     fn output_hook(&mut self, ctx: &Context, output: &mut egui::FullOutput) {
         if let Some(own) = self.click_limit.take() {
             ctx.options_mut(|o| {
                 let limit = &mut o.input_options.max_click_duration;
                 if limit.is_infinite() {
                     *limit = own;
+                }
+            });
+        }
+        if let Some((own, ours)) = self.click_distance.take() {
+            ctx.options_mut(|o| {
+                let distance = &mut o.input_options.max_click_dist;
+                if distance.to_bits() == ours.to_bits() {
+                    *distance = own;
                 }
             });
         }
