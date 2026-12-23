@@ -1007,10 +1007,17 @@ fn moves_past(ctx: &Context, input: &egui::RawInput, distance: f32) -> bool {
 /// third at the offset that shows its top (native-theme-egui-widgets' table, `Cursor::offset`).
 pub(crate) const PASSES: std::num::NonZeroUsize = std::num::NonZeroUsize::MIN.saturating_add(2);
 
-/// Raises `Options::max_passes` to [`PASSES`] where the application has fewer, as an atlas is
-/// installed: egui reads it once as a frame begins (egui 0.38.0 `src/context.rs`,
-/// `Context::run_dyn`). More are kept, and a value the application sets afterwards is its own.
+/// Raises `Options::max_passes` to [`PASSES`] where the application has fewer, at the first
+/// install of an atlas into `ctx` alone (a mark in its data, which `ThemeAtlas::clear` leaves):
+/// egui reads it once as a frame begins (egui 0.38.0 `src/context.rs`, `Context::run_dyn`).
+/// More are kept, and a value the application sets after the first install is never touched
+/// again, by another install, another atlas or the watcher's.
 pub(crate) fn raise_passes(ctx: &Context) {
+    let raised = egui::Id::new("native_theme_egui::plugin::passes_raised");
+    if ctx.data(|d| d.get_temp::<bool>(raised)).is_some() {
+        return;
+    }
+    ctx.data_mut(|d| d.insert_temp(raised, true));
     if ctx.options(|o| o.max_passes) < PASSES {
         ctx.options_mut(|o| o.max_passes = PASSES);
     }

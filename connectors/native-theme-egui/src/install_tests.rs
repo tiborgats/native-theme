@@ -381,6 +381,37 @@ pub(crate) fn bare_context() -> egui::Context {
     ctx
 }
 
+/// Review AA, S3: the first install raises `Options::max_passes` to three from any fewer (1 to
+/// 3) and keeps more (5); a value the application sets after the first install is never touched
+/// again: not by installing the same atlas again, another atlas, or one after
+/// `ThemeAtlas::clear`.
+#[test]
+fn the_first_install_alone_raises_the_passes() -> TestResult {
+    let passes = |n: usize| std::num::NonZeroUsize::new(n).ok_or("a count of passes");
+    let breeze = preset_atlas(Preset::KdeBreeze)?;
+    let adwaita = preset_atlas(Preset::Adwaita)?;
+    for (own, want) in [(1, 3), (2, 3), (5, 5)] {
+        let ctx = bare_context();
+        let own = passes(own)?;
+        ctx.options_mut(|o| o.max_passes = own);
+        breeze.install(&ctx);
+        assert_eq!(ctx.options(|o| o.max_passes), passes(want)?, "from {own}");
+    }
+    let ctx = bare_context();
+    breeze.install(&ctx);
+    assert_eq!(ctx.options(|o| o.max_passes), passes(3)?, "egui's own 2");
+    let one = passes(1)?;
+    ctx.options_mut(|o| o.max_passes = one);
+    breeze.install(&ctx);
+    assert_eq!(ctx.options(|o| o.max_passes), one, "the same atlas again");
+    adwaita.install(&ctx);
+    assert_eq!(ctx.options(|o| o.max_passes), one, "another atlas");
+    ThemeAtlas::clear(&ctx);
+    breeze.install(&ctx);
+    assert_eq!(ctx.options(|o| o.max_passes), one, "after clear");
+    Ok(())
+}
+
 /// T14 (a), less its font-plan clause (`t14_a_an_install_whose_plan_found_no_face_restores_egui_s_chain`)
 /// and its raster-icon clause (`install_leaves_no_stored_icon_texture_handle`).
 #[test]

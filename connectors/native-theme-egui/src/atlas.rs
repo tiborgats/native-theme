@@ -788,12 +788,15 @@ impl ThemeAtlas {
     /// first, as a straight line, as its double click. Where the theme states no distance, or one that is negative or not finite
     /// (reported, `Note::ValueSanitised`), the application's stays.
     ///
-    /// **Three passes a frame.** `install` raises `Options::max_passes` (egui's own 2) to three
-    /// where the application has fewer; more are kept, and a value the application sets after
-    /// `install` is its own: a view's key shows the row it reaches in the key's
-    /// own frame, as KDE's view (kde-more.md K569), which takes egui a pass for the key, one
-    /// laid at its scroll and, for a row taller than the view, one at the offset that shows its
-    /// top. A pass is run again only where one asks for it (`Context::request_discard`).
+    /// **Three passes a frame.** The first `install` into a `Context` raises
+    /// `Options::max_passes` (egui's own 2) to three where the application has fewer; more are
+    /// kept: a view's key shows the row it reaches in the key's own frame, as KDE's view
+    /// (kde-more.md K569), which takes egui a pass for the key, one laid at its scroll and, for
+    /// a row taller than the view, one at the offset that shows its top. The cost: a frame in
+    /// which a pass asks to run again (`Context::request_discard`) runs up to three passes in
+    /// place of two; one that asks for none runs one. To keep a value of its own, the
+    /// application sets it after the first `install`: no later `install` (of this atlas or
+    /// another, after [`ThemeAtlas::clear`] too) touches it again.
     ///
     /// **The colour-scheme choice stays egui's.** `install` never touches
     /// `Options::theme_preference`, which is serde-persisted (`egui/src/memory/mod.rs:206`

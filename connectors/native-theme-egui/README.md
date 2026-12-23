@@ -262,6 +262,20 @@ already held when a finger touches stays a click; where the integration makes a
 press of the touch, as egui-winit does, the press is then the finger's. To keep
 the limit for the mouse too, build the atlas with `keep_click_limit()`.
 
+### Three passes a frame
+
+A view's key shows the row it reaches in the key's own frame, as KDE's views
+do, which takes egui up to three passes: the key's, one laid at the new scroll,
+and for a row taller than the view one at the offset that shows its top. The
+first `install` into a `Context` raises `Options::max_passes` (egui's own 2) to
+three where it is lower and keeps a higher one. The cost: a frame in which a
+pass asks to run again (`Context::request_discard`) runs up to three passes in
+place of two; a frame that asks for none still runs one. To keep a value of
+your own, set it after the first `install`
+(`ctx.options_mut(|o| o.max_passes = …)`): no later `install`, of the same
+atlas or another, and no `ThemeAtlas::clear` touches it again; a row the key
+reaches is then shown a frame later where the passes run out.
+
 ## Core concepts
 
 - **`Role` & `RoleVariant`** — precompiled `Arc<egui::Style>`s per widget kind
