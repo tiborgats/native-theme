@@ -5162,12 +5162,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `a_removed_current_rows_successor_out_of_view_is_scrolled_to_its_old_place`,
       `a_removed_block_scrolls_to_the_new_current_rows_old_place`; release in the sorting: -. `[toolkit]`:
       class U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
-- [ ] [measure 0.8.3] (limits, design run 15: Enter and Space on the current item that Control left
-      unselected) gpui's side bar, Enter and Space on an unselected current item: Enter and Space on the
-      current item that Control left unselected draw it selected again, as a click on it does. KA1-23 (K301)
-      and K278 measured Control with Space, a click and the moving keys on such an item, not Enter or Space;
-      probe P14 measures them. Crate: gpui; size S; checked: `sidebar.rs` `Sidebar` doc, its `keys`; release
-      in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, design run 15: A disabled box's check comes and goes at once) gpui's check box
       and radio, disabled, a check that changes: A disabled box's check comes and goes at once, where KDE
       fades it as an enabled box's. K319 measured KDE's disabled `QCheckBox` and `QRadioButton` checked and

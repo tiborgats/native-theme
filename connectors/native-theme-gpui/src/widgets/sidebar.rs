@@ -126,16 +126,19 @@ struct Section {
 /// K278). Up, Down, Home and End move through the items of every section
 /// and choose the item they reach, as a click on it does (its
 /// [`SidebarItem::on_click`], told as Enter); a key that reaches no other
-/// item chooses nothing. Enter and Space do what a click on the current one
-/// does. Control with Space, or with a press on the current item, leaves a
+/// item chooses nothing. Enter and Return on the current item tell its
+/// handler, told as Enter; Space on it does nothing where it is drawn
+/// selected. Control with Space, or with a press on the current item, leaves a
 /// chosen current item current and drawn unselected, the application's
 /// choice unchanged, as KDE's does (K278); the next key that moves, click
 /// or Control with Space or a press on it, or the application choosing
 /// another item, draws it selected again, and a key that cannot move
-/// leaves it unselected (KA1-23). Enter and Space on such an unselected
-/// current item draw it selected again, as a click on it does: not
-/// measured, the crate's own (probe P14). Control with Space on a current item that is
-/// not chosen chooses it. After a key the current item has the theme's
+/// leaves it unselected (KA1-23). On a current item drawn unselected, as
+/// KDE's (kde-more.md KP-14): Enter and Return activate it alone, telling
+/// its handler where it is the chosen one and leaving it unselected, and
+/// on an item no one chose tell nothing, as its handler would choose it;
+/// Space selects it again, through its handler, told as Space. Control
+/// with Space on a current item that is not chosen chooses it. After a key the current item has the theme's
 /// focus ring where the theme states one for `sidebar.container`; a click
 /// takes it away until the next key. The current item goes back to the
 /// chosen one when the application chooses another or changes how many
@@ -628,8 +631,25 @@ impl RenderOnce for Sidebar {
                     "end" => count.saturating_sub(1),
                     "enter" | "space" => {
                         cx.stop_propagation();
-                        walk.update(cx, |walk, _| walk.unselected = false);
-                        if let Some(f) = handler(current).filter(|_| !event.is_held) {
+                        // On a current item drawn unselected, Enter and
+                        // Return activate it alone and Space selects it
+                        // again; Space on a selected one does nothing
+                        // (kde-more.md KP-14). The item's handler is its
+                        // activation where it is the chosen one, as the
+                        // application's choice then stays; on an item no one
+                        // chose it would choose it, so Enter tells nothing.
+                        let is_chosen = chosen == Some(current);
+                        let unselected = !is_chosen || walk.read(cx).unselected;
+                        let tells = match (key, unselected) {
+                            ("space", true) => {
+                                walk.update(cx, |walk, _| walk.unselected = false);
+                                true
+                            }
+                            ("space", false) => false,
+                            (_, true) => is_chosen,
+                            (_, false) => true,
+                        };
+                        if let Some(f) = handler(current).filter(|_| tells && !event.is_held) {
                             let button = if key == "enter" {
                                 KeyboardButton::Enter
                             } else {

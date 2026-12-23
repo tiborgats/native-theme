@@ -2823,7 +2823,7 @@ pub fn native_sidebar(t: &Theme, native: Option<&NtTheme>, labels: &str) -> Widg
                 "showcase",
             ))
             .config("drawn by", "native_theme_gpui::widgets::Sidebar: sidebar.container in a part frame, its line on the edge towards the content, each item sidebar.item at its state, with UNFOCUSED_VIEW while the sidebar does not have the focus (native-theme-gpui/widgets/sidebar.rs, Sidebar)")
-            .config("current item", "the chosen item, as KDE's page list always has its current item selected: Up, Down, Home and End choose the item they reach, Enter and Space the current one; Control with Space, or with a press on the current item, leaves it current and drawn unselected, the chosen page unchanged, and the next key that moves or press selects it again, a key that cannot move leaving it unselected (KA1-23); while the sidebar has the focus, sidebar.item_focus at the item's state with FOCUSED frames the current item, which kde-breeze states on an unselected item alone: #23262a in dark, nothing that shows in light (kde-more.md K278; native-theme-gpui/widgets/sidebar.rs, Sidebar)")
+            .config("current item", "the chosen item, as KDE's page list always has its current item selected: Up, Down, Home and End choose the item they reach, Enter activates the current one; Control with Space, or with a press on the current item, leaves it current and drawn unselected, the chosen page unchanged, and the next key that moves or press, or Space, selects it again, Enter activating it alone and a key that cannot move leaving it unselected (KA1-23, KP-14); while the sidebar has the focus, sidebar.item_focus at the item's state with FOCUSED frames the current item, which kde-breeze states on an unselected item alone: #23262a in dark, nothing that shows in light (kde-more.md K278; native-theme-gpui/widgets/sidebar.rs, Sidebar)")
             .config("font", format!("sidebar.item_label(NONE): {}", super::drawn_font(&label, &super::typography::line_box_text(&r.typography, &label))))
         }
         None => info
@@ -2837,7 +2837,7 @@ pub fn native_sidebar(t: &Theme, native: Option<&NtTheme>, labels: &str) -> Widg
     };
     info.config(
         "keys",
-        "one Tab stop: Up, Down, Home and End move through the items, Enter and Space choose the current one",
+        "one Tab stop: Up, Down, Home and End move through the items, Enter activates the current one",
     )
     .instance("items", format!("{labels}, the last under a section header; a click chooses one. The Sidebar draws its items itself, so it reports for them"))
     .instance("width", "the sample's own, which a caller's style sets over sidebar.width, and over SIDEBAR_WIDTH where the theme states none (native-theme-gpui/widgets/sidebar.rs, SIDEBAR_WIDTH)")

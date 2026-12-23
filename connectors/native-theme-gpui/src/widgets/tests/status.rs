@@ -908,8 +908,8 @@ fn the_sidebars_line_ignores_hover_and_focus(cx: &mut TestAppContext) {
 
 /// Up, Down, Home and End walk the items of every section and choose the
 /// item they reach, as KDE's page list turns the page (kde-more.md K278),
-/// a key that reaches no other item choosing nothing; Enter and Space
-/// choose the current one, and Tab leaves the whole; a click moves the
+/// a key that reaches no other item choosing nothing; Enter tells the
+/// current one's handler, Space on it, selected, nothing (KP-14), and Tab leaves the whole; a click moves the
 /// place too. The chosen item of the focused sidebar is drawn at
 /// `SELECTED` alone, no hover, as K278's Tab changes the selected row's
 /// fill and nothing else.
@@ -949,18 +949,18 @@ fn the_sidebar_is_walked_by_arrows_and_is_one_tab_stop(cx: &mut TestAppContext) 
     assert_eq!(chosen.borrow_mut().pop(), Some(2), "Enter");
     activate_key(cx, "up");
     activate_key(cx, "space");
-    assert_eq!(*chosen.borrow(), [1, 1], "Up, then Space");
+    assert_eq!(*chosen.borrow(), [1], "Up, then Space on the selected item");
     click_on(cx, ITEMS[0]);
-    assert_eq!(*chosen.borrow(), [1, 1, 0]);
+    assert_eq!(*chosen.borrow(), [1, 0]);
     assert_eq!(cx.update(|window, cx| window.focused(cx)), first);
     settle(cx);
     activate_key(cx, "down");
-    assert_eq!(*chosen.borrow(), [1, 1, 0, 1], "from the one clicked");
+    assert_eq!(*chosen.borrow(), [1, 0, 1], "from the one clicked");
     focus_next(cx);
     assert_ne!(cx.update(|window, cx| window.focused(cx)), first);
     activate_key(cx, "enter");
     activate_key(cx, "down");
-    assert_eq!(chosen.borrow().len(), 4, "the focus is past the sidebar");
+    assert_eq!(chosen.borrow().len(), 3, "the focus is past the sidebar");
 }
 
 /// While the sidebar has the focus its current, unselected item is framed
@@ -1060,6 +1060,45 @@ fn a_focused_sidebars_current_item_is_framed(cx: &mut TestAppContext) {
         "Control and a press on another item chose it, selected"
     );
     assert_eq!(*chosen.borrow(), [2, 1, 0]);
+}
+
+/// KP-14: on the current item Control left unselected, Enter activates it
+/// alone, its handler told and the item left unselected, the choice the
+/// same; Space selects it again, its handler told; a second Space tells
+/// nothing.
+#[gpui::test]
+fn enter_activates_and_space_reselects_an_unselected_current_item(cx: &mut TestAppContext) {
+    let r = kde(&ThemeContext::dark());
+    let chosen = Chosen::default();
+    let cx = window_with_preset_resolved(cx, &r, sidebar(Some(1), &chosen));
+    let selected = |cx: &mut VisualTestContext| {
+        let colour = crate::fill_of(&r.sidebar.item(WidgetState::SELECTED), "sidebar.item")
+            .ok()
+            .flatten();
+        let row = bounds(cx, ITEMS[1]);
+        quads_within(cx, row)
+            .iter()
+            .any(|q| colour.is_some() && q.background.as_solid() == colour)
+    };
+    let key = |cx: &mut VisualTestContext, key: &str| {
+        activate_key(cx, key);
+        settle(cx);
+    };
+    cx.simulate_keystrokes("tab");
+    focus_next(cx);
+    settle(cx);
+    assert!(selected(cx), "the chosen item, selected");
+    key(cx, "ctrl-space");
+    assert!(!selected(cx), "Control and Space left it unselected");
+    key(cx, "enter");
+    assert!(!selected(cx), "Enter left it unselected");
+    assert_eq!(*chosen.borrow(), [1], "Enter told its handler");
+    key(cx, "space");
+    assert!(selected(cx), "Space selected it again");
+    assert_eq!(*chosen.borrow(), [1, 1], "Space told its handler");
+    key(cx, "space");
+    assert!(selected(cx));
+    assert_eq!(*chosen.borrow(), [1, 1], "a second Space told nothing");
 }
 
 /// No state moves a row or what is in it.
