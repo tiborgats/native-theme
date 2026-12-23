@@ -1259,6 +1259,13 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   layers are dropped), and `iced_aw`'s card has none. Borders are
   pre-composited for `wgpu`'s fill clipping; on `tiny-skia`, translucent
   `Center`/`Outside` strokes of `styles::*` may show fill underneath.
+  On `tiny-skia` a pixel a box's edge crosses is mixed by its cover taken
+  to a quarter of the pixel on each axis, not by its area (tiny-skia 0.11.4
+  samples a pixel 4 times on each axis): a side on a whole logical pixel
+  at a scale of 1.25, 1.5, 1.75 or 2 lies on a quarter, where that is exact
+  (computed, not drawn), but a round corner's rim, and a side at an eighth
+  of a pixel, miss the area's mix, the hovered Primary button by a mean of
+  19.8 steps of 255 on its edge with its sides at eighths.
   `part_box` draws every shadow layer within one colour step of the CSS
   box-shadow on `wgpu` and `tiny-skia` alike, through iced's default feature
   `web-colors` (without it `wgpu` blends in linear light and misses by

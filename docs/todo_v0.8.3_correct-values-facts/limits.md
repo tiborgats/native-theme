@@ -444,6 +444,15 @@ What L141 leaves: `native_theme_iced::settings` gives iced the theme's body text
 |---|---|---|---|---|---|---|---|---|
 | native-theme-iced README.md, *Fonts* | After a theme change a text that sets no font or size of its own keeps the start's | U | iced fixes the default font and size when it makes its renderer, so a theme changed later reaches no text that sets none of its own; the way round is the application's, a font and a size set on each text where the theme can change (`native_theme_iced::font`, `font_size`) | iced | - | NEW | Tried, as the README's *Fonts* writes it down: `create_renderer` hands `Settings::default_font` and `default_text_size` to `Renderer::new` (iced_tiny_skia 0.14.1 and iced_wgpu 0.14.0, `window/compositor.rs`), which keeps them in private fields and offers no call that changes them after; the connector can change only the theme, not the renderer | - |
 
+## iced on tiny-skia: a box's edge anti-aliased (2026-12-23)
+
+Not read from a comment: the drawing of iced's looks against an 8x truth (reviews/iced-44-looks-truth.md) and the ruling on
+the fill's end and the shadow under an inside line (reviews/design-fill-end-shadow.md, *Not verified*).
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| native-theme-iced README.md, *Limits*, Strokes, corners, fills, shadows | On `tiny-skia` the pixels a box's edge crosses are covered in quarters | E | tiny-skia 0.11.4, which iced_tiny_skia 0.14.1 draws with, anti-aliases a path by 4 samples a pixel on each axis (`scan/path_aa.rs`, `SUPERSAMPLE_SHIFT` 2), so a pixel an edge crosses is mixed by its cover taken to a quarter of the pixel on each axis, not by its area: a fill's edge that covers 7/8 of a pixel over white is drawn 110 where 85.25 is right, the figure of a cover of 3/4, and the hovered Primary button, its edges at 1/8, 3/8 and 5/8 of a pixel, misses the 8x truth by a mean of 19.8 steps of 255 on its edge at scales 1, 1.25 and 1.5. A straight side on a whole logical pixel lies on a quarter of a physical one at 1.25, 1.5, 1.75 and 2, where that rule is exact (computed from the sample grid, not drawn); a round corner's arc crosses its pixels at every cover. The way that is in the connector's reach and not tried: the edge's pixels drawn as cells of their computed cover on whole pixels, as the shadow's cells are (`shadow.rs` `Grid::of`), which both renderers draw as given | iced | L | NEW | reviews/iced-44-looks-truth.md (38 looks, 3 scales, 3 offsets, each against its drawing at 8 times the scale averaged); tiny-skia 0.11.4 `src/scan/path_aa.rs` (read); iced_tiny_skia 0.14.1 `engine.rs` (`anti_alias: true` on every quad's path); not drawn on `wgpu`, not at real part sizes, not against Breeze | 0.8.3 |
+
 ## Counts
 
 The second row of design run 13 is sized by part, so it stands in no size column; the row of iced's shadow at a box's
@@ -451,13 +460,13 @@ edge is not sized.
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 140 | 89 | 37 | 33 | 14 |
+| E | 141 | 90 | 37 | 33 | 15 |
 | M | 38 | 30 | 25 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 26 | 23 | 0 | 0 | 0 |
 | D | 17 | 5 | 0 | 0 | 0 |
 | F | 34 | 12 | 0 | 1 | 0 |
-| all | 260 | 159 | 62 | 38 | 15 |
+| all | 261 | 160 | 62 | 38 | 16 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
