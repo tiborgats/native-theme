@@ -772,3 +772,65 @@ fn the_offsetting_of_tiny_curves_is_qt_s() -> TestResult {
     assert_eq!((cases, pixels), (68, 29_949));
     Ok(())
 }
+
+/// Qt's `drawRoundedRect` of corners of 0.25 under a pen 1.5 wide, drawn for this crate.
+const SMALL_RADII: &str = include_str!("../../tests/vectors/qt_wide_pen_small_radii.txt");
+
+/// `drawRoundedRect` with radii of 0.25 under a pen 1.5 wide (BevelJoin) at scale 1, offset 0
+/// or 0.5 (`qt_wide_pen_small_radii.txt`): every pixel of the 400 48 by 40 images Qt's. The
+/// offset curve's middle point is the corner point plus the summed normals times `half / r` in
+/// one rounding: rounded twice, 5 images differ, (31, 16) of the first (the review's box) 232
+/// where Qt has 223 and (31, 26) 152 where it has 143.
+#[test]
+fn the_offset_middle_point_is_rounded_once() -> TestResult {
+    let device = DevicePixels::new(0, 0, 47, 39);
+    let lines: Vec<&str> = SMALL_RADII.lines().collect();
+    let (mut cases, mut wrong) = (0, Vec::new());
+    for (i, line) in lines.iter().enumerate() {
+        let Some(rest) = line.strip_prefix("M ") else {
+            continue;
+        };
+        let [case, rect, offset] = rest.split(" | ").collect::<Vec<_>>()[..] else {
+            return Err(format!("not an M case: {line}").into());
+        };
+        let rect = <[f64; 4]>::try_from(numbers(rect)).map_err(|_| "a box")?;
+        let offset = <[f64; 2]>::try_from(numbers(offset)).map_err(|_| "an offset")?;
+        let path = QtPath::rounded_rect(rect, [0.25; 2]).ok_or("no path")?;
+        let got = qt_wide_pen_path(&path, 1.0, offset, 1.5, QtPenJoin::Bevel, device)
+            .ok_or(format!("None: {case}"))?;
+        let tag = format!("Mp {case} |");
+        let mut want = std::collections::BTreeMap::new();
+        for row in lines
+            .iter()
+            .skip(i + 1)
+            .take_while(|l| l.starts_with("Mp "))
+            .filter(|l| l.starts_with(&tag))
+        {
+            let [_, y, first, values] = row.split(" | ").collect::<Vec<_>>()[..] else {
+                return Err(format!("not a row: {row}").into());
+            };
+            let (y, first): (i64, i64) = (y.parse()?, first.parse()?);
+            for (k, value) in values.split(' ').enumerate() {
+                want.insert((first + i64::try_from(k)?, y), value.parse::<u8>()?);
+            }
+        }
+        for y in device.top..=device.bottom {
+            for x in device.left..=device.right {
+                let want = want.get(&(x, y)).copied().unwrap_or_default();
+                let have = got.at(x, y).unwrap_or_default();
+                if have != want {
+                    wrong.push(format!("M{case} ({x}, {y}): {have}, Qt {want}"));
+                }
+            }
+        }
+        cases += 1;
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} wrong: {:#?}",
+        wrong.len(),
+        &wrong[..wrong.len().min(40)]
+    );
+    assert_eq!(cases, 400);
+    Ok(())
+}

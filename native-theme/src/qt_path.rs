@@ -1880,7 +1880,8 @@ fn unit_normal(v: Point) -> Point {
 }
 
 /// One piece of a cubic offset by `half`, classified (the third part, 1.2); `None` only where
-/// an index leaves its bounds.
+/// an index leaves its bounds. A middle point is the kept point plus the two summed normals
+/// times `half / r` in one rounding, as this Qt rounds it (`qt_wide_pen_small_radii.txt`).
 fn shift(piece: [Point; 4], half: f64, tolerance: f32) -> Option<Shifted> {
     let [p1, p2, p3, p4] = piece;
     let mut kept = vec![p1];
@@ -1926,8 +1927,8 @@ fn shift(piece: [Point; 4], half: f64, tolerance: f32) -> Option<Shifted> {
         } else {
             let f = half / r;
             [
-                k[0] + f * (normal[0] + next[0]),
-                k[1] + f * (normal[1] + next[1]),
+                f.mul_add(normal[0] + next[0], k[0]),
+                f.mul_add(normal[1] + next[1], k[1]),
             ]
         };
         shifted.push(s);
