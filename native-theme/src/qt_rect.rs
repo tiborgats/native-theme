@@ -469,15 +469,20 @@ fn antialiased(edges: QtFillEdges, bounds: DevicePixels) -> Option<QtPathCoverag
     let full = UNIT.checked_mul(255)?;
     let mut columns: Vec<(i64, i64, i64)> = Vec::new();
     if il == ir {
-        let weight = if lw == UNIT { rw } else { rw + lw - UNIT };
+        let weight = if lw == UNIT {
+            rw
+        } else {
+            rw.checked_add(lw)?.checked_sub(UNIT)?
+        };
         columns.push((il, 1, weight.checked_mul(255)?));
     } else {
+        let across = ir.checked_sub(il)?;
         if lw == UNIT {
-            columns.push((il, ir - il, full));
+            columns.push((il, across, full));
         } else {
             columns.push((il, 1, lw.checked_mul(255)?));
-            if ir - il > 1 {
-                columns.push((il + 1, ir - il - 1, full));
+            if across > 1 {
+                columns.push((il.checked_add(1)?, across.checked_sub(1)?, full));
             }
         }
         if rw != 0 {

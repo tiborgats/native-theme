@@ -739,7 +739,12 @@ pub fn qt_clip_rect(
     if left == right || top == bottom {
         return Some(DevicePixels::new(0, 0, -1, -1));
     }
-    Some(DevicePixels::new(left, top, right - 1, bottom - 1))
+    Some(DevicePixels::new(
+        left,
+        top,
+        right.checked_sub(1)?,
+        bottom.checked_sub(1)?,
+    ))
 }
 
 /// A coverage `coverage` under a clip's coverage `clip`, both of 255, as Qt's raster takes it
@@ -749,7 +754,7 @@ pub fn qt_clip_rect(
 /// pass, its width already applied; two clips meet the same way.
 #[must_use]
 pub fn qt_clip_coverage(coverage: u8, clip: u8) -> u8 {
-    let x = u32::from(coverage) * u32::from(clip);
+    let x = u32::from(coverage).saturating_mul(u32::from(clip));
     (x.saturating_add(x >> 8).saturating_add(128) >> 8).min(255) as u8
 }
 

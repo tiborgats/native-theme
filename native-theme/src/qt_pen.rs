@@ -391,7 +391,7 @@ pub fn qt_thin_pen_line(
     let (x, y) = (a[0].floor(), a[1].floor());
     let mut passes = Vec::new();
     if x.abs() < FIXED_LIMIT && y.abs() < FIXED_LIMIT && clip.contains(x as i64, y as i64) {
-        let coverage = u8::try_from(255_u64.checked_mul(factor)? / 256).ok()?;
+        let coverage = u8::try_from(255_u64.checked_mul(factor)? >> 8).ok()?;
         passes.push(QtPenPass {
             x: x as i64,
             y: y as i64,
