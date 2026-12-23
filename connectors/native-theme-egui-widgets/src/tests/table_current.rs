@@ -57,8 +57,8 @@ struct Window {
     view: RefCell<egui::Rect>,
     /// The row whose response last reported a secondary click.
     secondary: Cell<Option<usize>>,
-    /// How many rows a body that lays every row lays where fewer than the data holds, as an
-    /// application telling its data's length and laying a filtered part of it.
+    /// How many rows the body lays where fewer than the data holds, as an application telling
+    /// its data's length and laying a filtered part of it.
     shown: Cell<Option<usize>>,
     /// `Look::chosen_by_press` and `Look::pressed_row` in the last pass.
     by_press: Cell<ByPress>,
@@ -237,10 +237,11 @@ impl Window {
                             *self.view.borrow_mut() = body.ui_mut().clip_rect();
                             let rows: Rows<'_> = look.body(&mut body);
                             let height = look.row_height();
+                            let shown = self.shown.get().unwrap_or(count);
                             if self.lazy {
-                                body.rows(height, count, |row| self.row(&rows, look, row));
+                                body.rows(height, shown, |row| self.row(&rows, look, row));
                             } else {
-                                for _ in 0..self.shown.get().unwrap_or(count) {
+                                for _ in 0..shown {
                                     body.row(height, |row| self.row(&rows, look, row));
                                 }
                             }
@@ -2546,6 +2547,55 @@ fn an_animated_scroll_past_the_rows_a_body_lays_stays_finite() -> TestResult {
         "the body at its end: {laid:?} in {:?}",
         window.view.borrow()
     );
+    Ok(())
+}
+
+/// Round U, question (c): a body that lays its rows in view alone, scrolled to its end, then
+/// laying none of the rows `Table::row_count` tells (an application filtering them all out)
+/// in the pass of a key to a row above the rows it laid: egui_extras reaches the row at an
+/// infinite place, which an edge's alignment, or a step of egui's animation at no time gone,
+/// would make a NaN offset; the rows laid again lie at places, the body at its start.
+#[test]
+fn a_key_to_a_row_a_body_lays_no_more_stays_finite() -> TestResult {
+    use native_theme_egui::native_theme::MotionPreference;
+    for full in [false, true] {
+        let motion = if full {
+            MotionPreference::Full
+        } else {
+            MotionPreference::Reduced
+        };
+        let mut window = Window::made(|ctx| ctx.with_motion(motion), 30, true);
+        window.settle(at(1.0));
+        window.click_cell(5, 0, false)?;
+        window.rest();
+        window.key_with(egui::Modifiers::CTRL, egui::Key::End);
+        window.rest();
+        assert!(window.in_view(29)?, "full {full}: the body at its end");
+        window.shown.set(Some(0));
+        let mut input = pressed(egui::Key::Home);
+        if let Some(egui::Event::Key { modifiers, .. }) = input.events.first_mut() {
+            *modifiers = egui::Modifiers::CTRL;
+        }
+        input.time = Some(10.0);
+        window.pass(input);
+        for _ in 0..3 {
+            window.pass(at(10.0));
+        }
+        window.shown.set(None);
+        for step in 1..=60 {
+            window.pass(at(10.0 + f64::from(step) / 60.0));
+        }
+        let laid = window.cell(0, 0)?;
+        assert!(
+            laid.is_finite(),
+            "full {full}: row 0 laid at a place: {laid:?}"
+        );
+        assert!(
+            window.in_view(0)?,
+            "full {full}: the body at its start: {laid:?} in {:?}",
+            window.view.borrow()
+        );
+    }
     Ok(())
 }
 

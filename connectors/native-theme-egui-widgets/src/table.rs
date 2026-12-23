@@ -458,16 +458,16 @@ enum Reveal {
     /// (`TableBuilder::scroll_to_row`), its edge to the view's top where it lies above them and
     /// to its bottom where below (`edge`), and the table scrolls the body back by that spacing
     /// ([`Look::body`]); with no row laid, as egui_extras alone scrolls. egui_extras is asked
-    /// with the edge's alignment only where `aligned`, for a row up to the last the body laid
-    /// with the rows inserted since: one past them a body that lays every row does not lay, and
-    /// egui_extras reaches it at an infinite place, which an alignment makes a NaN offset
-    /// (egui_extras-0.38.0 `src/table.rs`, `Table::body`); asked with none, egui scrolls a row
-    /// out of view to the same place, as little as shows it, and one at an infinite place as
-    /// far as the body scrolls.
+    /// with no alignment: a row the body does not lay in this pass (one past the rows a body
+    /// that lays every row lays, or any where it lays none) it reaches at an infinite place
+    /// (egui_extras-0.38.0 `src/table.rs`, `Table::body`), which an alignment makes a NaN
+    /// offset; asked with none, egui scrolls a row out of view to the place the edge's
+    /// alignment gives, its edge at the view's with the same spacing, as little as shows it
+    /// (egui-0.38.0 `src/containers/scroll_area.rs`, `Prepared::end`), and one at an infinite
+    /// place as far as the body scrolls.
     Beyond {
         row: usize,
         edge: Option<egui::Align>,
-        aligned: bool,
     },
 }
 
@@ -1041,14 +1041,9 @@ fn show_themed<R>(
             Reveal::Beyond {
                 row,
                 edge: Some(edge),
-                aligned: row < cursor.rows,
             }
         }
-        None => Reveal::Beyond {
-            row,
-            edge: None,
-            aligned: false,
-        },
+        None => Reveal::Beyond { row, edge: None },
     });
     // ringed while the view holds the focus in an active window, with `FOCUS_VISIBLE` where a
     // key gave it
@@ -1310,14 +1305,12 @@ fn show_themed<R>(
             if turned {
                 builder.reset();
             }
-            if let Some(Reveal::Beyond { row, edge, aligned }) = reveal {
-                builder = builder.scroll_to_row(row, edge.filter(|_| aligned));
-                // a row a body that lays every row does not lay egui_extras reaches at an
-                // infinite place, whose animated scroll egui's first step at no time gone makes
-                // NaN (`emath::lerp` of an infinite range by 0): such a scroll is made at once
-                if !aligned {
-                    builder = builder.animate_scrolling(false);
-                }
+            if let Some(Reveal::Beyond { row, .. }) = reveal {
+                // a row the body does not lay egui_extras reaches at an infinite place, whose
+                // animated scroll egui's first step at no time gone makes NaN (`emath::lerp` of
+                // an infinite range by 0); which row the body lays is known only once it is
+                // laid, so every such scroll is made at once
+                builder = builder.scroll_to_row(row, None).animate_scrolling(false);
             }
             add(builder, &look)
         });
