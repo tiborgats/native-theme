@@ -756,9 +756,10 @@ fn cancel() -> DialogButton {
 /// `kp_` (`gpui_platform_linux` and `gpui-fast-linux`, `linux/platform.rs`,
 /// `keystroke_from_xkb`): Return's name, so every binding of Return is
 /// keypad Enter's too, as KDE treats the two alike (K584 to K586). The
-/// tests' keypad runs send that same keystroke on purpose: they pin that
-/// gpui gives keypad Enter Return's name, so a binding of the one is the
-/// other's; they cannot fail apart from the Return runs while it does.
+/// tests' keypad runs repeat Return's keystroke, `"enter"`, which never
+/// passes through `keystroke_from_xkb`: they pin nothing of gpui's naming
+/// of keypad Enter, which is read from its source, and stand for keypad
+/// Enter only while gpui names it so.
 const KEYPAD_ENTER: &str = "enter";
 
 /// Enter and keypad Enter in a text area in a dialog are the text's: they

@@ -3727,6 +3727,70 @@ fn a_context_menu_keeps_a_titles_letter(cx: &mut TestAppContext) {
     assert_eq!(*chosen.borrow(), vec!["Paste"], "the context menu closed");
 }
 
+/// K591, K606: a menu opened by a click, with no entry active, takes its
+/// entries' letters as one opened by the keys: two entries sharing s
+/// become active in turn from the first, nothing run, and o, which one
+/// entry marks, runs it and closes the menu.
+#[gpui::test]
+fn a_clicked_menu_takes_its_entries_letters(cx: &mut TestAppContext) {
+    let chosen = Chosen::default();
+    let log = chosen.clone();
+    let (cx, bar, _) = bar_stage_of(cx, move |bar| {
+        bar.menu("&File", move |b| {
+            let row = |label: &'static str, name: &'static str| {
+                let log = log.clone();
+                MenuItem::new(label).on_click(move |_, _| log.borrow_mut().push(name))
+            };
+            b.item(row("&Save", "Save"))
+                .item(row("&Settings", "Settings"))
+                .item(row("&Open", "Open"))
+        })
+        .mnemonics()
+    });
+    let title = centre(bounds(cx, "native-menu-title-0"));
+    cx.simulate_click(title, Modifiers::default());
+    faded_in(cx);
+    assert_eq!(opened(cx, &bar), Some((0, None, None)), "the click");
+    key(cx, "s");
+    assert_eq!(opened(cx, &bar), Some((0, Some(0), None)), "K606: s");
+    key(cx, "s");
+    assert_eq!(opened(cx, &bar), Some((0, Some(1), None)), "K606: s again");
+    assert!(
+        chosen.borrow().is_empty(),
+        "K606: s ran {:?}",
+        chosen.borrow()
+    );
+    key(cx, "o");
+    assert_eq!(*chosen.borrow(), vec!["Open"], "K591: o");
+    assert_eq!(opened(cx, &bar), None, "K591: the menu after o");
+}
+
+/// K604, K645: the character a key types is the one read, not the key's
+/// name: on a Cyrillic layout gpui names the key of ф "a" and gives "ф" as
+/// what it types (`keystroke_from_xkb`), and Alt with it opens `&Файл`,
+/// not `&Archive`; in the open menu ф runs `&файл`, not `&Add`.
+#[gpui::test]
+fn the_typed_character_is_the_letter_read(cx: &mut TestAppContext) {
+    let chosen = Chosen::default();
+    let log = chosen.clone();
+    let (cx, bar, _) = bar_stage_of(cx, move |bar| {
+        bar.menu("&Archive", |b| b.item(MenuItem::new("&Pack")))
+            .menu("&Файл", move |b| {
+                let (add, file) = (log.clone(), log.clone());
+                b.item(MenuItem::new("&Add").on_click(move |_, _| add.borrow_mut().push("Add")))
+                    .item(
+                        MenuItem::new("&файл").on_click(move |_, _| file.borrow_mut().push("файл")),
+                    )
+            })
+            .mnemonics()
+    });
+    key(cx, "alt-a->ф");
+    assert_eq!(opened(cx, &bar), Some((1, Some(0), None)), "K604: Alt+ф");
+    key(cx, "a->ф");
+    assert_eq!(*chosen.borrow(), vec!["файл"], "K645: ф in the menu");
+    assert_eq!(opened(cx, &bar), None, "the menu after ф");
+}
+
 /// K642, K643: an open menu takes the bar's titles' letters before the
 /// application's bindings: gpui hands a key to a binding before any
 /// element's listener, so Alt and a title's letter bound to an action does

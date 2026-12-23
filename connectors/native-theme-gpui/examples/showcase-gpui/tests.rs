@@ -2802,6 +2802,50 @@ fn the_theme_settings_switch_the_icon_theme(cx: &mut TestAppContext) {
     );
 }
 
+/// Review 22's S4: the showcase's menus are written with mnemonics as a KDE
+/// application writes its own, by hand: every title and row marks a
+/// letter (`fonts::qt_mnemonic`), the titles each their own, and each
+/// menu's rows each their own, so that a row's letter runs it rather than
+/// taking turns (K580, K606).
+#[test]
+fn every_menu_row_marks_a_letter_of_its_own() {
+    use native_theme::fonts::qt_mnemonic;
+    let marked = crate::chrome::marked(menus());
+    let letter = |label: &str| {
+        qt_mnemonic(label)
+            .map(|(mark, _)| mark.to_lowercase().collect::<String>())
+            .unwrap_or_else(|| panic!("{label:?} marks no letter"))
+    };
+    let titles: Vec<String> = marked.iter().map(|m| letter(&m.name)).collect();
+    let mut seen = titles.clone();
+    seen.sort();
+    seen.dedup();
+    assert_eq!(
+        seen.len(),
+        titles.len(),
+        "titles share a letter: {titles:?}"
+    );
+    for menu in marked {
+        let rows: Vec<String> = menu
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                gpui::MenuItem::Action { name, .. } => Some(letter(name)),
+                _ => None,
+            })
+            .collect();
+        let mut seen = rows.clone();
+        seen.sort();
+        seen.dedup();
+        assert_eq!(
+            seen.len(),
+            rows.len(),
+            "{}: rows share a letter: {rows:?}",
+            menu.name
+        );
+    }
+}
+
 /// The action a menu item named `item` in the menu named `menu` carries.
 fn menu_action(menu: &str, item: &str) -> Box<dyn gpui::Action> {
     menus()

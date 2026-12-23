@@ -374,7 +374,7 @@ pub fn app_menus(t: &Theme, host: MenuHost, native: Option<&NtTheme>) -> WidgetI
         )
         .instance(
             "mnemonics",
-            "each title and row written with its first letter marked, &File as a KDE application writes it (chrome::marked), and read so (MenuBar::mnemonics): shown without the &; where the theme states a mnemonic mode (kde-breeze), Alt and a title's letter opens its menu and a row's letter in an open menu runs it (fonts::mnemonic_on_closed_bar, mnemonic_in_open_menu; kde-more.md K171, K580); the line under the letter is not drawn yet",
+            "each title and row written with a letter marked by hand as a KDE application writes its labels, &File, B&uttons, the titles' letters apart and each menu's rows' letters apart (chrome::marked), and read so (MenuBar::mnemonics): shown without the &; where the theme states a mnemonic mode (kde-breeze), Alt and a title's letter opens its menu and a row's letter in an open menu runs it (fonts::mnemonic_in_window, mnemonic_in_open_menu; kde-more.md K171, K580); while Alt is held the line under the letter shows, antialiased under a title and solid under a row (mnemonic::line_under, fonts::qt_mnemonic_line; K593, K612, K613)",
         )
 }
 
