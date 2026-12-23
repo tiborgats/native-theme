@@ -8201,6 +8201,8 @@ fn row_highlight<M: Default>(
             pointer(WidgetState::DISABLED).map(|s| s.except(WidgetState::SELECTED)),
             [
                 fill(c.list_row_disabled_hover),
+                // `list.hover_border_color` on a disabled row: kde-more.md K219 (measured), the
+                // hovered row's 1 px outline in the Disabled group's Highlight at 0.8
                 outline(layout, c.list_row_disabled_hover_frame),
             ],
         )
@@ -11772,14 +11774,6 @@ fn status_disabled_look(
 ) -> [PartProp; 2] {
     let read = |stored: [u16; 4]| stored.map(|channel| f32::from(channel) / f32::from(u16::MAX));
     let [line, ground] = status_disabled(as_read, kind).map(read);
-    // `message.container` and `badge.container` DISABLED: kde-more.md K223 (measured): the 1 px
-    // line of the enabled part in the status role of [Colors:Window] under
-    // `[ColorEffects:Disabled]`, round that colour at 0.2 over the Disabled Window, in Qt's 16 bits:
-    // 8-bit arithmetic gives #d6e1dd for success's fill in light; the badge's measured pixels. The
-    // message lays the fifth over the window as a layer of its own, Qt's raster's pixel of the
-    // line's colour at 0.2 over the Disabled Window, the message's measured pixels
-    // (controls/InlineMessage.qml, controls/Badge.qml at kirigami v6.33.0; BreezeLight.colors at
-    // breeze v6.8.4)
     let fill_colour = if layered {
         let (window, fx) = (as_read.window_background, &as_read.disabled_effects);
         let [r, g, b, _] = line;
@@ -11790,6 +11784,14 @@ fn status_disabled_look(
     } else {
         eight_bit(ground)
     };
+    // `message.container` and `badge.container` DISABLED: kde-more.md K223 (measured): the 1 px
+    // line of the enabled part in the status role of [Colors:Window] under
+    // `[ColorEffects:Disabled]`, round that colour at 0.2 over the Disabled Window, in Qt's 16 bits:
+    // 8-bit arithmetic gives #d6e1dd for success's fill in light; the badge's measured pixels. The
+    // message lays the fifth over the window as a layer of its own, Qt's raster's pixel of the
+    // line's colour at 0.2 over the Disabled Window, the message's measured pixels
+    // (controls/InlineMessage.qml, controls/Badge.qml at kirigami v6.33.0; BreezeLight.colors at
+    // breeze v6.8.4)
     [
         fill(fill_colour),
         quick_line(layout.border_width, eight_bit(line)),
