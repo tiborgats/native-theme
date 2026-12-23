@@ -139,10 +139,10 @@ pub struct SidebarResponse {
 /// - *Keys:* the side bar is one Tab stop. Up, Down, Home and End move from the current item and
 ///   answer the item they reach as chosen, Enter and Space the current one; with none current,
 ///   Up and Down reach the first; a key that cannot move, Up or Home on the first item, Down or
-///   End on the last, changes nothing, as in KDE's page list (K301); Ctrl+Space as below. The current item is the selected one,
-///   else, where the application took the selection away, the one current before, or the one
-///   last clicked or chosen. A focus ring surrounds the side bar unless `sidebar.container`
-///   states none.
+///   End on the last, changes nothing, as in KDE's page list (K301); Ctrl+Space as below. The
+///   current item is the selected one, else, where the application took the selection away, the
+///   one current before, or the one last clicked or chosen. A focus ring surrounds the side bar
+///   unless `sidebar.container` states none.
 /// - *The current item* not selected, while the side bar holds the focus in an active window, is
 ///   ringed by `sidebar.item_focus` asked with the item's flags and `FOCUSED`, `FOCUS_VISIBLE`
 ///   too where a key gave the focus: its fill and line round the item's rectangle, from the
@@ -410,8 +410,8 @@ fn drawn(r: &ResolvedTheme) -> bool {
 /// The item the keys of this pass choose in the side bar `id`, `selected` telling which are,
 /// moving from the `current` one: `None` where it has no focus or no such key was pressed, and
 /// for a key that cannot move, Up or Home on the first item, Down or End on the last, which
-/// changes nothing (kde-more.md K301: KDE's page list keeps such an item unselected after Ctrl+Space); and
-/// whether Ctrl+Space was pressed. The keys are used.
+/// changes nothing (kde-more.md K301: KDE's page list keeps such an item unselected after
+/// Ctrl+Space); and whether Ctrl+Space was pressed. The keys are used.
 fn walk(
     ui: &egui::Ui,
     id: egui::Id,

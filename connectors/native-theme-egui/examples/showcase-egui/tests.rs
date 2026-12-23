@@ -21840,7 +21840,9 @@ fn tables_draw_a_stated_horizontal_cell_padding() -> Result<(), String> {
             .ok_or_else(|| format!("{text:?} is not painted in {cell:?}"))
     };
     // a title inside its cell less the header's sides, centred there (K170), from the room's
-    // start where it is wider than the room, as `table::Look::title` lays it
+    // start where it is wider than the room, as `table::Look::title` lays it: the Basic table's
+    // "Name", 42 wide in the runner's DejaVu Sans, in a room of 40.5 its half of the table's
+    // width leaves under this test's sides, 24 and 18 (kde-breeze's own, 6 and 6, leave 70.5)
     let title_laid = |r: &native_theme::ResolvedTheme,
                       what: &str,
                       cell: egui::Rect,

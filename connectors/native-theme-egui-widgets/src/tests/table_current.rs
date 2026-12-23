@@ -1740,11 +1740,11 @@ fn a_removal_scrolls_to_the_new_rows_place_before_it() -> TestResult {
     Ok(())
 }
 
-/// kde-more.md K285 (a block holding the current row, `removeRows(5, 2)`: the list's view from row 0 to
-/// row 2), the place the new current row held before the removal: six whole rows in view from
-/// row 0, row 5 current at the bottom, rows 5 and 6 removed: the old row 7, now 5, is current and
-/// chosen, and the view scrolls two rows, to show the place it held, the row 7's; in a body that
-/// lays every row and in one that lays the rows in view alone.
+/// kde-more.md K285 (a block holding the current row, `removeRows(5, 2)`: the list's view from
+/// row 0 to row 2), the place the new current row held before the removal: six whole rows in
+/// view from row 0, row 5 current at the bottom, rows 5 and 6 removed: the old row 7, now 5, is
+/// current and chosen, and the view scrolls two rows, to show the place it held, the row 7's;
+/// in a body that lays every row and in one that lays the rows in view alone.
 #[test]
 fn a_block_removed_scrolls_to_the_new_rows_place_before_it() -> TestResult {
     use egui::Key;
@@ -1782,9 +1782,9 @@ fn a_block_removed_scrolls_to_the_new_rows_place_before_it() -> TestResult {
     Ok(())
 }
 
-/// kde-more.md K298 (the current row removed above the view: row 2 current, the view scrolled to row 6,
-/// row 2 removed: the view at row 3 and the new current row 2, the old 3, selected one row above
-/// it): the view scrolls up as far as shows the place the new current row held before the
+/// kde-more.md K298 (the current row removed above the view: row 2 current, the view scrolled to
+/// row 6, row 2 removed: the view at row 3 and the new current row 2, the old 3, selected one row
+/// above it): the view scrolls up as far as shows the place the new current row held before the
 /// removal, the row 3's, and no further, so the new current row stays one row above the view,
 /// chosen at once; in a body that lays every row and in one that lays the rows in view alone.
 #[test]
@@ -1833,8 +1833,8 @@ fn a_removal_above_the_view_leaves_the_new_row_one_above_it() -> TestResult {
 /// is chosen in the pass the removal is told in ([`tables::Look::chosen_by_removal`]): above the
 /// view, row 2 current, the view from row 6, rows 2 and 3 removed: the old row 4, now 2, chosen,
 /// the view from row 4; below it, the last row wholly in view current, a block of it and more
-/// than a page of rows after it removed: the view scrolls down to the place the new current row held, which
-/// leaves that row above it, chosen. In a body that lays every row alike.
+/// than a page of rows after it removed: the view scrolls down to the place the new current row
+/// held, which leaves that row above it, chosen. In a body that lays every row alike.
 #[test]
 fn a_block_removed_chooses_its_successor_laid_or_not() -> TestResult {
     for lazy in [false, true] {

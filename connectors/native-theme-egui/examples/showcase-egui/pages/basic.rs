@@ -2335,7 +2335,10 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                 }
                                 // a press on a row gives the list the focus, as the table's does,
                                 // and makes it current; a right or a middle one as a left one
-                                // (kde-more.md K293, K300)
+                                // (kde-more.md K293: a right press in a list; K300: both in a
+                                // table, the list's middle press not measured); a Ctrl+right or
+                                // a Ctrl+middle click on the selected row deselects it as a
+                                // Ctrl+click (not measured)
                                 let clicked = row.clicked()
                                     || row.secondary_clicked()
                                     || row.middle_clicked();

@@ -567,7 +567,8 @@ fn moved(
 ) -> Moved {
     use egui::Key;
     let along = matches!(step, Step::Along { .. });
-    // a view of no rows passes Tab and Shift+Tab on (kde-more.md K295)
+    // a view of no rows passes Tab and Shift+Tab on (kde-more.md K295), with Ctrl too (not
+    // measured)
     let Some(last_row) = rows.checked_sub(1) else {
         return if along { Moved::Leaves } else { Moved::Stays };
     };
@@ -2999,8 +3000,9 @@ impl Rows<'_> {
     /// press on a cell makes it current, the one the press began on, or the nearest across where
     /// it began between two, with any button, and a right or a middle click on an enabled row
     /// reports a click as a left one, the application selecting the row, its own right click
-    /// kept for a context menu (K300; with Ctrl, not measured, as a Ctrl+click); the view taking the focus otherwise (a Tab or Shift+Tab into it, a
-    /// widget of it focused by the program, the window activated) with none current makes the
+    /// kept for a context menu (K300; with Ctrl, not measured, as a Ctrl+click); the view taking
+    /// the focus otherwise (a Tab or Shift+Tab into it, a widget of it focused by the program,
+    /// the window activated) with none current makes the
     /// first row that is not disabled current, its first cell, unselected (kde-more.md K274 (1),
     /// K275 (2); where the first row is disabled KDE's table makes none current, a defect not
     /// copied: the README's Limits); a press on the view's empty room under its rows, on its
@@ -3025,8 +3027,8 @@ impl Rows<'_> {
     /// (5), K275 (2), K277; not measured, the same rule applied: Tab and Shift+Tab past two or
     /// more disabled rows side by side, and Shift+Tab wrapping onto a disabled last row); a table
     /// of no rows that holds the focus lets Tab and Shift+Tab go on to the next and the last
-    /// widget, as a `QTableWidget` of no rows does (K295); and Space keeps it where it is, each
-    /// choosing its row. With Ctrl a key
+    /// widget, as a `QTableWidget` of no rows does (K295; with Ctrl, not measured, alike); and
+    /// Space keeps it where it is, each choosing its row. With Ctrl a key
     /// makes the cell it reaches current as without, and its row is turned over: the row
     /// chooses with Ctrl held, which the application deselects where it is the selected row and
     /// selects alone where not, as for a Ctrl+click: Ctrl+Right, Ctrl+Tab, Ctrl+Shift+Tab or
@@ -3043,11 +3045,11 @@ impl Rows<'_> {
     /// already too, K276 (6)), and turns its selection over where Ctrl is held
     /// ([`Rows::clicked_with_ctrl`]); the body scrolls to the current row only as far as shows it,
     /// the row's edge at the view's as KDE's view stands (kde-more.md K298), where egui would keep
-    /// the cells' `item_spacing` between them, and egui's focus goes to the current cell. In a body that
-    /// lays the rows in view alone, the row reports the click and its cell takes the focus in the
-    /// first pass that lays it, the view holding the focus until then, as it does where the cell
-    /// that held it is scrolled out of the rows laid or its rows are replaced. The last row is
-    /// [`Table::row_count`]'s, else the last the last pass laid.
+    /// the cells' `item_spacing` between them, and egui's focus goes to the current cell. In a
+    /// body that lays the rows in view alone, the row reports the click and its cell takes the
+    /// focus in the first pass that lays it, the view holding the focus until then, as it does
+    /// where the cell that held it is scrolled out of the rows laid or its rows are replaced. The
+    /// last row is [`Table::row_count`]'s, else the last the last pass laid.
     ///
     /// A row given no cell gets one empty cell, as egui_extras answers for a row only
     /// through its cells; in a table without columns it is no row, and answers with an empty

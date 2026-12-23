@@ -984,9 +984,11 @@ fn ctrl_space_and_ctrl_click_deselect_the_current_item() -> TestResult {
 }
 
 /// K278: a click on the item Ctrl+Space deselected chooses it and selects it again, a plain one
-/// and a Ctrl+click alike (review Q, minor 2).
+/// and a Ctrl+click alike (review Q, minor 2): drawn in `sidebar.item(SELECTED | HOVER)` again,
+/// under the pointer, its ring gone (review R, minor 3).
 #[test]
 fn a_click_on_the_deselected_item_selects_it_again() -> TestResult {
+    let r = resolved(egui::Theme::Dark);
     for ctrl in [false, true] {
         let (ctx, rows) = deselected_by_ctrl_space(1);
         let held = |input| if ctrl { with_ctrl(input) } else { input };
@@ -996,13 +998,16 @@ fn a_click_on_the_deselected_item_selects_it_again() -> TestResult {
         assert_eq!(shown.chosen, Some(1), "Ctrl {ctrl}: the click chooses it");
         let (out, _, _, _) = bar(&ctx, plain(), Some(1), true);
         assert!(!ringed(&ctx, &out, rows[1]), "Ctrl {ctrl}: selected again");
+        // the pointer still over it
+        let q = WidgetState::SELECTED | WidgetState::HOVER;
+        row_look(&out, &r, (rows[1], PAGES[1]), q)?;
     }
     Ok(())
 }
 
-/// kde-more.md K301: in KDE's page list an item Ctrl+Space deselected stays current and unselected after a
-/// key that cannot move, Up, Home or PageUp on the first item, Down or End on the last, each
-/// pressed twice: nothing chosen, the item still ringed, the focus kept.
+/// kde-more.md K301: in KDE's page list an item Ctrl+Space deselected stays current and
+/// unselected after a key that cannot move, Up, Home or PageUp on the first item, Down or End on
+/// the last, each pressed twice: nothing chosen, the item still ringed, the focus kept.
 #[test]
 fn a_key_that_cannot_move_leaves_the_deselected_item_deselected() -> TestResult {
     use egui::Key;
