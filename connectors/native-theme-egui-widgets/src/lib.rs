@@ -54,6 +54,10 @@
 //!   inside it where the theme lays it; egui's `Ui::group` is a frame with no title.
 //! * [`sidebar::Sidebar`]: a side bar's rows in the theme's look of each state, one Tab stop;
 //!   egui's `selectable_label` is a button as wide as its text.
+//! * [`views::Presses`]: presses paired into double clicks as KDE's views pair them, which the
+//!   side bar and the table tell theirs by, for an application's own view; egui counts a
+//!   double click from the first click's release and its distance as a straight line, of any
+//!   button.
 //! * [`spin_box::SpinBox`]: a number in the theme's field with an arrow up and one down; egui's
 //!   `DragValue` is a number dragged in a button.
 //! * [`tab::label_on_row`]: a tab's label with its baseline on the pixel row the theme's
@@ -197,6 +201,7 @@ pub mod switch;
 pub mod tab; // Tier W: `label_on_row`, `least_width`, `label`
 #[cfg(feature = "tables")]
 pub mod table;
+pub mod views;
 
 mod contained;
 mod field;
@@ -211,7 +216,6 @@ mod popups;
 mod reads;
 mod scope;
 mod text;
-mod views;
 
 #[cfg(feature = "datepicker")]
 pub use jiff;

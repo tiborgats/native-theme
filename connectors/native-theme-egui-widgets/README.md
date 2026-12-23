@@ -351,7 +351,8 @@ axis, with no press of another button between and the first no double click's
 second itself; a left one leaves the current item where it is, where a key
 moved it since the first too, a right or a middle one the wait running, and
 `Look::double_clicked` tells each (K500 to K505, K537, K541, K542; probe
-Q11). The `table` module's documentation (`Rows::row`) states each
+Q11). An application's own view pairs its presses by the same rule with
+`views::Presses`. The `table` module's documentation (`Rows::row`) states each
 rule and what was not measured.
 
 In a disabled `Ui` every part is asked with `DISABLED`, the grid's lines drawn

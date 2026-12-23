@@ -1,6 +1,7 @@
 //! The pointer's rules of KDE's item views that the table and the side bar share, read under
 //! real input (probe Q6, `kde-measure/batch/q6-rows.md`; probes Q10 and Q11, the double click's
-//! pairing).
+//! pairing). [`Presses`] pairs presses by the rule the table and the side bar tell a double
+//! click by, for an application's own view that does as KDE's.
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::UiTimings;
@@ -88,8 +89,38 @@ impl Press {
 
 /// The presses a view has seen, each paired with the one before as Qt pairs them at its event
 /// level (amendment 7, probe Q11, A), every press of the pointer counted, on the view or not.
+///
+/// The rule has two levels, as Qt's: a press pairs with the press just before it, anywhere, on
+/// an item or not, an enabled one or not ([`Presses::take`]), and a press that pairs makes a
+/// double click where both went down on one item ([`Presses::double_on`]). Kept from pass to
+/// pass in the application's state, one for each view, taken once a pass before its rows:
+///
+/// ```rust,no_run
+/// use native_theme_egui_widgets::connector::egui;
+/// use native_theme_egui_widgets::views::Presses;
+///
+/// /// The rows of a view, `interval` the double-click interval in seconds; the row a double
+/// /// click went down on, and its button.
+/// fn rows(
+///     ui: &mut egui::Ui,
+///     presses: &mut Presses,
+///     interval: f64,
+/// ) -> Option<(usize, egui::PointerButton)> {
+///     ui.input(|i| presses.take(i, interval));
+///     let went_down = ui.input(|i| i.pointer.any_pressed());
+///     let mut doubled = None;
+///     for index in 0..3 {
+///         let response = ui.selectable_label(false, format!("Row {index}"));
+///         if went_down && response.is_pointer_button_down_on() {
+///             presses.on(index);
+///             doubled = presses.double_on(index).map(|button| (index, button));
+///         }
+///     }
+///     doubled
+/// }
+/// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(crate) struct Presses {
+pub struct Presses {
     last: Option<Press>,
     before: Option<Press>,
     /// The pass the presses were last taken in, by egui's time, and the two presses as they
@@ -98,10 +129,16 @@ pub(crate) struct Presses {
 }
 
 impl Presses {
-    /// Takes the presses of this pass's `input`, each paired with the one before within
-    /// `interval` seconds ([`Press::pairs`]); a pass laid again (egui's discarded pass) takes
-    /// them again, not twice.
-    pub(crate) fn take(&mut self, input: &egui::InputState, interval: f64) {
+    /// Takes the presses of this pass's `input`, each paired with the one before: the same
+    /// button (K537: another button's press between breaks the pair), less than `interval`
+    /// seconds after it (K500: exactly the interval none, the release playing no part), within 5
+    /// points of it on each axis (K505, K541, K542), and that one no double-click press itself
+    /// (probe Q11, cases t1 and t2: the press after one is always plain); rows and their state
+    /// play no part. `interval` is the theme's `timings.double_click_ms`, egui's
+    /// `InputOptions::max_double_click_delay` where it states none. A pass laid again (egui's
+    /// discarded pass) takes them again, not twice; a pass takes them once, before its rows are
+    /// told ([`Presses::on`]).
+    pub fn take(&mut self, input: &egui::InputState, interval: f64) {
         match self.taken {
             Some((time, last, before)) if time == input.time => {
                 self.last = last;
@@ -132,8 +169,9 @@ impl Presses {
         }
     }
 
-    /// Tells the item the last press went down on.
-    pub(crate) fn on(&mut self, row: usize) {
+    /// Tells the item the last press went down on: `row`, the view's index of it, in the pass
+    /// the press went down in.
+    pub fn on(&mut self, row: usize) {
         if let Some(last) = self.last.as_mut() {
             last.row = Some(row);
         }
@@ -141,8 +179,10 @@ impl Presses {
 
     /// The button of the last press where it is a double-click press on `row` whose first went
     /// down on `row` too: a double click on it (probe Q11, B; a double-click press on another
-    /// item is a plain press there, K502, case t1).
-    pub(crate) fn double_on(&self, row: usize) -> Option<egui::PointerButton> {
+    /// item is a plain press there, K502, case t1), of the left, the right or the middle button
+    /// (case t3).
+    #[must_use]
+    pub fn double_on(&self, row: usize) -> Option<egui::PointerButton> {
         let last = self
             .last
             .filter(|last| last.double && last.row == Some(row))?;

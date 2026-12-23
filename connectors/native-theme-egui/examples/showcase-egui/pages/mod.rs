@@ -104,8 +104,8 @@ pub(crate) struct DemoState {
     /// The presses the Basic list has seen, paired as Qt pairs them (amendment 7, probe Q11):
     /// a press of the same button less than the theme's double-click interval after the last
     /// and within 5 points of it on each axis, the last no double-click press itself, is one
-    /// (K447, K460, K500, K505, K537, K541, K542).
-    pub basic_list_presses: basic::ListPresses,
+    /// (K447, K460, K500, K505, K537, K541, K542), as the widgets crate's table and side bar.
+    pub basic_list_presses: native_theme_egui_widgets::views::Presses,
     /// Whether the last press on the Basic list was a left double click's second, whose click
     /// chooses nothing and which leaves the current row where it is (K504).
     pub basic_list_second: bool,
@@ -204,7 +204,7 @@ impl Default for DemoState {
             basic_list_focused: false,
             basic_list_pressed: false,
             basic_list_wait: None,
-            basic_list_presses: basic::ListPresses::default(),
+            basic_list_presses: native_theme_egui_widgets::views::Presses::default(),
             basic_list_second: false,
             basic_list_offset: None,
             basic_list_moved_from: None,

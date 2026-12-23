@@ -70,84 +70,6 @@ pub(crate) const LIST_ROWS: usize = 8;
 pub(crate) const LIST_VISIBLE: usize = 3;
 /// The list's disabled row, its third (`basic.list.row_3`), as in the gpui and iced showcases.
 pub(crate) const LIST_DISABLED: usize = 2;
-/// How far from a double click's first press its second may be, in points on each axis (K505:
-/// 5 pixels a double click, 6 two clicks, read at scale 1; K541, K542: across and down apart),
-/// as the widgets crate's table.
-const DOUBLE_CLICK_DISTANCE: f32 = 5.0;
-
-/// A press of any button as Qt pairs presses (amendment 7, probe Q11, A), as the widgets
-/// crate's table and side bar pair them: its button, when and where it went down, whether it
-/// was a double-click press, and the row it went down on, where one.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct ListPress {
-    button: egui::PointerButton,
-    time: f64,
-    at: egui::Pos2,
-    double: bool,
-    row: Option<usize>,
-}
-
-/// The presses the Basic list has seen, the last and the one before, and the pass they were
-/// last taken in with the two as they stood before it.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(crate) struct ListPresses {
-    last: Option<ListPress>,
-    before: Option<ListPress>,
-    taken: Option<(f64, Option<ListPress>, Option<ListPress>)>,
-}
-
-impl ListPresses {
-    /// Takes the presses of this pass's `input`, each a double-click press where it is of the
-    /// last's button, less than `interval` seconds after it and within
-    /// [`DOUBLE_CLICK_DISTANCE`] of it on each axis, the last no double-click press itself
-    /// (probe Q11, cases t1 and t2); a pass laid again takes them again, not twice.
-    fn take(&mut self, input: &egui::InputState, interval: f64) {
-        match self.taken {
-            Some((time, last, before)) if time == input.time => {
-                self.last = last;
-                self.before = before;
-            }
-            _ => self.taken = Some((input.time, self.last, self.before)),
-        }
-        for event in &input.events {
-            if let egui::Event::PointerButton {
-                pos,
-                button,
-                pressed: true,
-                ..
-            } = *event
-            {
-                let double = self.last.is_some_and(|last| {
-                    !last.double
-                        && last.button == button
-                        && input.time - last.time < interval
-                        && (pos.x - last.at.x).abs() <= DOUBLE_CLICK_DISTANCE
-                        && (pos.y - last.at.y).abs() <= DOUBLE_CLICK_DISTANCE
-                });
-                self.before = self.last;
-                self.last = Some(ListPress {
-                    button,
-                    time: input.time,
-                    at: pos,
-                    double,
-                    row: None,
-                });
-            }
-        }
-    }
-
-    /// Tells the row the last press went down on, and answers the button of a double click on
-    /// it: a double-click press whose first went down on the same row (on another row a plain
-    /// press there, K502).
-    fn on(&mut self, row: usize) -> Option<egui::PointerButton> {
-        let last = self.last.as_mut()?;
-        last.row = Some(row);
-        let last = *last;
-        self.before
-            .filter(|before| last.double && before.row == Some(row))
-            .map(|_| last.button)
-    }
-}
 
 /// The text area's text, three lines.
 pub(crate) const AREA_TEXT: &str = "Line one\nLine two\nLine three";
@@ -2409,7 +2331,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
         )
     });
     // every press of the pass paired with the one before within the theme's interval (egui's
-    // own where it states none), as the table's ([`ListPresses`])
+    // own where it states none), as the table's (`views::Presses`)
     let double_click =
         interval.unwrap_or_else(|| ui.ctx().options(|o| o.input_options.max_double_click_delay));
     ui.input(|i| state.basic_list_presses.take(i, double_click));
@@ -2531,7 +2453,8 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                     // and within 5 points of it on each axis (K500, K502,
                                     // K505, K541, K542; probe Q11)
                                     if went_down {
-                                        let button = state.basic_list_presses.on(i);
+                                        state.basic_list_presses.on(i);
+                                        let button = state.basic_list_presses.double_on(i);
                                         let second = button == Some(egui::PointerButton::Primary);
                                         state.basic_list_second = second;
                                         // the wait ends interval + 100 ms after the press
