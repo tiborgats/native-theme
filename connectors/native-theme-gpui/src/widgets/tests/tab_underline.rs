@@ -993,8 +993,9 @@ fn run_colour(runs: &str, x: i64) -> Option<String> {
 /// selected first tab, clear of its sides and its label, the bar's last
 /// three device rows are the colours G1 recorded at Qt's quarter column
 /// (light 0.4: #eff0f1, #eff0f1, #ebeced), the pen's band on the last row
-/// alone, nothing laid below the bar: 28 of 30 exactly, the two last rows
-/// at 0.5 a step off by the theme's rounded line.
+/// alone, and on the window's row below the bar nothing of the tab laid:
+/// 38 of 40 exactly, the two last rows at 0.5 a step off by the theme's
+/// rounded line.
 #[gpui::test]
 fn below_scale_one_the_current_tabs_foot_is_qts_pen(base: &mut TestAppContext) {
     let mut readings = 0;
@@ -1024,14 +1025,12 @@ fn below_scale_one_the_current_tabs_foot_is_qts_pen(base: &mut TestAppContext) {
         let (scheme, scale) = scheme_scale.expect("a row before its window");
         let column = (f64::from(scale) * (10.0 + 255.0 / 4.0)).floor() as i64;
         let colour = run_colour(runs, column).expect("the column's colour");
-        if row < bottom {
-            match by_case
-                .iter_mut()
-                .find(|(case, _)| *case == (scheme, scale))
-            {
-                Some((_, rows)) => rows.push((row, bottom, colour)),
-                None => by_case.push(((scheme, scale), vec![(row, bottom, colour)])),
-            }
+        match by_case
+            .iter_mut()
+            .find(|(case, _)| *case == (scheme, scale))
+        {
+            Some((_, rows)) => rows.push((row, bottom, colour)),
+            None => by_case.push(((scheme, scale), vec![(row, bottom, colour)])),
         }
     }
     assert_eq!(by_case.len(), 10, "two schemes at five scales");
@@ -1101,6 +1100,16 @@ fn below_scale_one_the_current_tabs_foot_is_qts_pen(base: &mut TestAppContext) {
                     .next_back()
                     .map(crate::colors::hsla_to_hex)
             });
+            if row >= bottom {
+                // Below the bar the window, which the tab lays nothing on.
+                if let Some(got) = laid {
+                    off.push(format!(
+                        "{scheme} {scale}: row {row} below the bar's rows to {bottom}: {got} laid"
+                    ));
+                }
+                readings += 1;
+                continue;
+            }
             let got = laid.unwrap_or_else(|| bar.clone());
             if got != want {
                 off.push(format!(
@@ -1110,7 +1119,7 @@ fn below_scale_one_the_current_tabs_foot_is_qts_pen(base: &mut TestAppContext) {
             readings += 1;
         }
     }
-    assert_eq!(readings, 30, "three rows of ten bars");
+    assert_eq!(readings, 40, "four rows of ten bars");
     // kde-breeze states the tab's line 1 wide, Breeze's 1.001 rounded
     // (platform-facts.md §2.11): the path's foot lies 0.0005 lower than
     // Qt's, which at 0.5 moves the line's centre to the next 1/64 of a
@@ -1123,6 +1132,63 @@ fn below_scale_one_the_current_tabs_foot_is_qts_pen(base: &mut TestAppContext) {
         ],
         "the readings off Qt's"
     );
+}
+
+/// Review 20 of the gpui lane, S1: in a bar that wraps, which lays no
+/// content mask, the selected tab's Qt path below 1 is cut to its own row:
+/// nothing of it, one device row high, lies below the tab, in the gap
+/// before the next row or on that row's tabs.
+#[gpui::test]
+fn below_scale_one_a_wrapped_bars_selected_tab_stays_in_its_row(cx: &mut TestAppContext) {
+    let scale = 0.4_f32;
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |_| {},
+        Box::new(|_, _| {
+            div()
+                .pl(px(10.))
+                .pt(px(50.))
+                .w(px(200.))
+                .child(
+                    TabBar::new("t")
+                        .wrap()
+                        .w_full()
+                        .children(
+                            TAB_NAMES[..3]
+                                .iter()
+                                .map(|name| Tab::new(*name).debug_selector(|| (*name).into())),
+                        )
+                        .selected_index(0),
+                )
+                .into_any_element()
+        }),
+    );
+    cx.simulate_scale_factor_change(scale);
+    redraw(cx);
+    redraw(cx);
+    let (tab, next) = (bounds(cx, TAB_NAMES[0]), bounds(cx, TAB_NAMES[2]));
+    assert!(
+        next.top() >= tab.bottom(),
+        "the bar wraps: {tab:?}, {next:?}"
+    );
+    let below: Vec<_> = cx.update(|window, _| {
+        let tab = tab.scale(window.scale_factor());
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| {
+                let b = q.bounds;
+                (b.size.height.0 - 1.0).abs() < 0.01
+                    && b.top() >= tab.bottom()
+                    && b.left() < tab.right()
+                    && tab.left() < b.right()
+                    && q.background.as_solid().is_some_and(|c| c.a > 0.0)
+            })
+            .map(|q| q.bounds)
+            .collect()
+    });
+    assert!(below.is_empty(), "laid below the tab {tab:?}: {below:?}");
 }
 
 /// The end of the bar's device rows in a recorded row's line (`window row 31

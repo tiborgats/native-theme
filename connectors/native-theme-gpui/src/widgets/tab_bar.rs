@@ -592,18 +592,24 @@ fn qt_selected_tab(
 
 /// Paints the selected tab whose outer bounds are `tab` as Breeze's Qt
 /// does below scale 1 ([`qt_selected_tab`]), cut to the bar's device
-/// pixels, the content mask it is painted under; where it cannot, as a
-/// quad of `look.active` with `look.border` on its sides and top.
-fn paint_qt_selected_tab(tab: Bounds<Pixels>, look: &TabLook, window: &mut Window) {
+/// pixels, the content mask it is painted under, and in a bar that wraps
+/// (`wrapped`), which lays no mask, to the tab's own row; where it cannot,
+/// as a quad of `look.active` with `look.border` on its sides and top.
+fn paint_qt_selected_tab(tab: Bounds<Pixels>, look: &TabLook, wrapped: bool, window: &mut Window) {
     let scale = window.scale_factor();
     let device_at = |v: Pixels| (f64::from(f32::from(v)) * f64::from(scale)).round() as i64;
     let mask = window.content_mask().bounds;
+    let (top, bottom) = if wrapped {
+        (mask.top().max(tab.top()), mask.bottom().min(tab.bottom()))
+    } else {
+        (mask.top(), mask.bottom())
+    };
     let viewport = window.viewport_size();
     let clip = native_theme::DevicePixels::new(
         device_at(mask.left()),
-        device_at(mask.top()),
+        device_at(top),
         device_at(mask.right()).saturating_sub(1),
-        device_at(mask.bottom()).saturating_sub(1),
+        device_at(bottom).saturating_sub(1),
     );
     let device = native_theme::DevicePixels::new(
         0,
@@ -1237,6 +1243,7 @@ impl RenderOnce for TabBar {
         let selected = self.selected;
         let observer = self.observer.clone();
         let outward = look.outward_radius;
+        let wrapped = self.wrap;
         // The selected tab's outer bounds, recorded while the frame is laid
         // out, for the flares painted after the tabs.
         let selected_bounds = Rc::new(Cell::new(None));
@@ -1371,7 +1378,7 @@ impl RenderOnce for TabBar {
                                     canvas(
                                         |_, _, _| {},
                                         move |bounds, (), window, _| {
-                                            paint_qt_selected_tab(bounds, &look, window)
+                                            paint_qt_selected_tab(bounds, &look, wrapped, window)
                                         },
                                     )
                                     .absolute()
