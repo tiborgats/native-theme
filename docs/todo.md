@@ -5396,6 +5396,16 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       in iced's font at 16 px. Crate: iced; size S; checked: README: "iced draws a text given no size at its
       own default"; `iced::Settings` takes both at start, the connector offers no call that fills them;
       release in the sorting: 0.8.3.
+- [ ] [toolkit] (limits L141) iced README, *Fonts*: after a theme change, a text that sets no font or size of
+      its own keeps the start's. `native_theme_iced::settings` gives iced the theme's body text as the default
+      font and size at the start; iced fixes both when it makes its renderer: `create_renderer` hands
+      `Settings::default_font` and `default_text_size` to `Renderer::new` (iced_tiny_skia 0.14.1 and iced_wgpu
+      0.14.0, `window/compositor.rs`), which keeps them in private fields and offers no call that changes
+      them after. Tried, as the README's *Fonts* writes it down: the connector can change only the theme, not
+      the renderer; the way round is the application's, a font and a size set on each text where the theme
+      can change (`native_theme_iced::font`, `font_size`). Crate: iced; size -; checked: the two `create_renderer` read;
+      release in the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it
+      being the row's own (the rationale's C13).
 - [ ] [error 0.8.3] (limits L142) iced contract, `UNREAD_HOMES`: No disabled look of a radio button, slider
       and drop-down. Disabled, the three look enabled. Crate: iced; size M; checked: iced_widget 0.14.2
       `Status` of each. Our `radio` is a widget of our own and can have it; the slider and the drop-down need
