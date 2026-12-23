@@ -5975,6 +5975,12 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       the ruling on the probes P1 to P8 (§2.1, §5), probes Q1 and Q6. Run: a second press on another cell of
       a table's row, with Control or Shift, after a move across y, and two taps of a finger; release in the
       sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: Every theme that states the double-click interval gets Qt's 5 px
+      double-click distance and its 100 ms past the interval) iced `rows.rs`: the 5 px (KQ-6.6) and the
+      100 ms (KQ-6.4) are Qt's, stated by no theme and no core field; the connector applies them wherever
+      `timings.double_click_ms` is stated, of the presets kde-breeze alone. Not measured: whether KDE's
+      settings change the 5 px; other platforms' distance and wait. Crate: iced; size S; checked: probe Q6,
+      review 31 S3. Run: the double-click distance under changed KDE settings; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A list's, a table's and a drop-down's row taller than the view is
       scrolled to its bottom) iced `Reveal`: probe Q6 read only KDE's page list, which scrolls a row taller
       than its view to the row's top (KQ-6.7, KQ-6.8), as the side bar does; a `QListView`'s, a

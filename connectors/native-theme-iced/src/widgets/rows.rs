@@ -248,7 +248,9 @@ const WAIT_PAST_INTERVAL: Duration = Duration::from_millis(100);
 /// How far, in logical pixels, a second press may lie from the first for
 /// a double click: Qt's `mouseDoubleClickDistance`, 5 (probe Q6, KQ-6.6:
 /// 4 and 5 px to the right a double click, 6 to 20 none; moves across x
-/// alone were run). Not a value the theme states.
+/// alone were run). Not a value the theme states: applied wherever it
+/// states the double-click interval, of the presets by kde-breeze alone
+/// (limits.md, "Every theme that states the double-click interval").
 const DOUBLE_CLICK_DISTANCE: f32 = 5.0;
 
 /// A press on a row ([`Current::press`]).

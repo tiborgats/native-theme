@@ -1458,9 +1458,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   wait with nothing shown, starts none, and leaves the current row and
   the choice as they are, also where a key moved the current row during
   the wait (KQ-6.2, KQ-6.5); any other second press, on another row too,
-  is a press and starts the wait anew (KQ-6.3). The 5 px are Qt's
-  default, which no theme states. A key's press ends the wait, its
-  release does not (KG-4.1). Not measured: a second press on another
+  is a press and starts the wait anew (KQ-6.3). The 5 px and the 100 ms
+  past the interval are Qt's, which no theme states: every theme that
+  states the interval gets them, of the presets kde-breeze alone; whether
+  KDE's settings change the 5 px is not measured. A key's press ends the
+  wait, its release does not (KG-4.1). Not measured: a second press on another
   cell of a table's row (the connector takes it for a press) and one with
   Control or Shift held; whether the 5 px count along each axis or as a
   distance (the connector takes the distance); two taps of a finger on
