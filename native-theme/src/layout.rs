@@ -58,15 +58,33 @@ pub struct LayoutMetrics {
     serde(rename_all = "snake_case")
 )]
 pub enum PopupPlacement {
-    /// The popup's device position is its position on the screen in logical
-    /// pixels `g`, times the scale `s`, rounded on each axis to the nearest
-    /// pixel, halves up: `floor(s × g + 0.5)`, not the window's device
-    /// position plus its rounded offset from the window. Inside its window
-    /// it stands at that less the window's device position `W`:
-    /// `floor(s × g + 0.5) − W` (kde-more.md K558, Qt on X11, 24 of 24
-    /// popups at scales 0.75 and 1.25, the other rule missing 12 of 12 where
-    /// the two differ; K559, Qt on Wayland under KWin, the window's device
-    /// position itself `floor(s × w + 0.5)`).
+    /// The popup's device position is its global logical position `g`, as
+    /// the platform holds it, times the scale `s`, rounded on each axis to
+    /// the nearest pixel, halves up: `floor(s × g + 0.5)`, not the window's
+    /// device position plus its rounded offset from the window. Inside its
+    /// window it stands at that less the window's device position `W`:
+    /// `floor(s × g + 0.5) − W`. `g` is the window's logical position `w`
+    /// plus the popup's whole-pixel logical offset `o` in the window.
+    ///
+    /// On X11 (kde-more.md K558, 24 of 24 popups at scales 0.75 and 1.25)
+    /// Qt holds `w` rounded to whole pixels, `w = floor(W / s + 0.5)`, so
+    /// `g` is a whole number. A connector that takes its toolkit's exact
+    /// `W / s` for `w` gets `s × g = W + s × o`, and the rule becomes the
+    /// window's device position plus its rounded offset, which K558 refutes
+    /// in 12 of 12 popups where the two differ: at scale 0.75 with the
+    /// window at device x 76, Qt's `w` is 101 (`W / s` 101.33), a combo box's
+    /// list 10 px in has `g` 111, and the list lands at device x 83, where
+    /// the exact `w` gives 84.
+    ///
+    /// On Wayland under KWin (K559) the compositor holds `w` fractional (as
+    /// 101.12) and places the popup from Qt's whole-pixel offset: the
+    /// popup's device origin is `floor(s × (w + o) + 0.5)` and the window's
+    /// `floor(s × w + 0.5)`. A Wayland client is told neither `w` nor `W`,
+    /// so it cannot compute the popup's offset inside the window from this:
+    /// one placed as a popup surface of its own gets the compositor's
+    /// rounding from the whole-pixel offset alone; one a connector draws
+    /// inside its window at `s × o` rounded may lie one device pixel from
+    /// where KWin puts it, a limit the connector records.
     GlobalRounded,
 }
 
