@@ -44,6 +44,9 @@ struct Window {
     /// The rows inserted (`true`) or removed since the last pass, told the table once
     /// ([`Table::rows_inserted`], [`Table::rows_removed`]).
     changes: RefCell<Vec<(bool, usize, usize)>>,
+    /// The rows reordered since the last pass, each row's new number at its old one, told the
+    /// table once after the `changes` ([`Table::rows_reordered`]).
+    reorder: RefCell<Option<Vec<usize>>>,
     /// The body's view's height.
     height: Cell<f32>,
     /// Whether the columns are resizable, each [`Window::width`] wide at first.
@@ -107,6 +110,7 @@ impl Window {
             multi: Cell::new(false),
             several: RefCell::new(std::collections::BTreeSet::new()),
             changes: RefCell::new(Vec::new()),
+            reorder: RefCell::new(None),
             height: Cell::new(220.0),
             resizable: Cell::new(false),
             width: Cell::new(80.0),
@@ -161,6 +165,7 @@ impl Window {
         self.buttons.borrow_mut().clear();
         let (count, key) = self.data.get();
         let changes = self.changes.take();
+        let reorder = self.reorder.take();
         let height = self.height.get();
         let width = self.width.get();
         let column = if self.resizable.get() {
@@ -184,6 +189,9 @@ impl Window {
                     } else {
                         table.rows_removed(at, n)
                     };
+                }
+                if let Some(to) = &reorder {
+                    table = table.rows_reordered(to);
                 }
                 table.show(|builder, look| {
                     let builder = builder
@@ -2262,6 +2270,49 @@ fn rows_replaced_keep_the_offset_and_the_focus_back_scrolls_nothing() -> TestRes
         assert!(
             (bottom - view.bottom()).abs() < 0.5,
             "lazy {lazy}: 20 rows left, the last ending at {bottom} in {view:?}"
+        );
+    }
+    Ok(())
+}
+
+/// The design triage's M14 (kde-more.md K289): rows reordered move the current item with its row,
+/// choose nothing and scroll nothing, the view keeping the focus, and Down then goes on from the
+/// item's new row; a reorder told before a press's wait ends is followed by the wait's scroll to
+/// the item's new place (K303, the probe row KP-1); in both bodies. The rows are reversed.
+#[test]
+fn rows_reordered_move_the_current_item_and_scroll_nothing() -> TestResult {
+    let reversed: Vec<usize> = (0..16).rev().collect();
+    for lazy in [false, true] {
+        let mut window = Window::of(16, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        window.click_cell(2, 1, false)?;
+        window.rest();
+        window.selected.replace(None);
+        window.reorder.replace(Some(reversed.clone()));
+        window.settle(idle());
+        window.rest();
+        assert_eq!(window.selected(), None, "lazy {lazy}: nothing chosen");
+        assert!(window.in_view(0)?, "lazy {lazy}: no scroll");
+        assert!(window.table_focused(), "lazy {lazy}: the focus kept");
+        window.key(egui::Key::ArrowDown);
+        window.rest();
+        assert_eq!(window.selected(), Some(14), "lazy {lazy}: Down from row 13");
+        // before the wait's end
+        let mut window = Window::of(16, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        window.click_cell(2, 1, false)?;
+        window.reorder.replace(Some(reversed.clone()));
+        window.pass(idle());
+        assert!(
+            window.in_view(0)?,
+            "lazy {lazy}: the reorder scrolls nothing"
+        );
+        window.rest();
+        assert!(
+            window.in_view(13)?,
+            "lazy {lazy}: the wait's end shows row 13"
         );
     }
     Ok(())

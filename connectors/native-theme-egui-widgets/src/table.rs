@@ -130,6 +130,20 @@ impl<'a> Table<'a> {
         self
     }
 
+    /// The rows reordered by the application, by a sort or a move, told in the pass after it
+    /// reordered them, once, in the order of its changes, its [`Table::rows_key`] kept: `to`
+    /// holds each row's new number at its old one, a row past its end keeping its number. The
+    /// current item moves with its row, its column kept, and a key's choice that waits for its
+    /// row to be laid moves with it; nothing is chosen anew or selected, the selection being the
+    /// application's, which it moves with its data, the view keeps the focus, and nothing
+    /// scrolls, as KDE's view after a sort or a `moveRow` (kde-more.md K289); where a press's
+    /// wait runs ([`Rows::row`]), its scroll at the end goes to the item's new place (K303, the
+    /// probe row KP-1). Untold, the current item keeps its row's number.
+    pub fn rows_reordered(mut self, to: &[usize]) -> Self {
+        self.changes.push(Change::Reordered(to.to_vec()));
+        self
+    }
+
     /// How many rows the body holds, which the keys reach the last of ([`Rows::row`]): for a
     /// body that lays the rows in view alone (`TableBody::rows`, `heterogeneous_rows`). Unset,
     /// the rows the last pass laid, the highest `TableRow::index` and one.
@@ -453,13 +467,16 @@ enum Moved {
     Leaves,
 }
 
-/// Rows the application inserted or removed ([`Table::rows_inserted`], [`Table::rows_removed`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Rows the application inserted, removed or reordered ([`Table::rows_inserted`],
+/// [`Table::rows_removed`], [`Table::rows_reordered`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Change {
     /// `count` rows inserted at the row number `at`.
     Inserted { at: usize, count: usize },
     /// The `count` rows from the row number `at` on removed.
     Removed { at: usize, count: usize },
+    /// Each row's new number at its old one, a row past the end keeping its number.
+    Reordered(Vec<usize>),
 }
 
 /// `cursor`'s current item, its row a key chose, the rows it counts and the `disabled` rows
@@ -491,12 +508,13 @@ fn changed(
             .fold(now, |total, change| match *change {
                 Change::Inserted { count, .. } => total.saturating_sub(count),
                 Change::Removed { count, .. } => total.saturating_add(count),
+                Change::Reordered(_) => total,
             }),
         None => cursor.rows,
     };
-    for &change in changes {
+    for change in changes {
         let (current, chosen) = (cursor.current, cursor.chosen);
-        match change {
+        match *change {
             Change::Inserted { at, count } => {
                 let moved = |row: usize| {
                     if row >= at {
@@ -507,9 +525,17 @@ fn changed(
                 };
                 cursor.current = current.map(|(row, column)| (moved(row), column));
                 cursor.chosen = chosen.map(|(row, ctrl)| (moved(row), ctrl));
+                cursor.reveal = cursor.reveal.map(moved);
                 disabled.iter_mut().for_each(|row| *row = moved(*row));
                 cursor.rows = cursor.rows.saturating_add(count);
                 total = total.saturating_add(count);
+            }
+            Change::Reordered(ref to) => {
+                let moved = |row: usize| to.get(row).copied().unwrap_or(row);
+                cursor.current = current.map(|(row, column)| (moved(row), column));
+                cursor.chosen = chosen.map(|(row, ctrl)| (moved(row), ctrl));
+                cursor.reveal = cursor.reveal.map(moved);
+                disabled.iter_mut().for_each(|row| *row = moved(*row));
             }
             Change::Removed { at, count } => {
                 let end = at.saturating_add(count);
@@ -525,6 +551,7 @@ fn changed(
                 cursor.rows = cursor.rows.saturating_sub(count);
                 total = total.saturating_sub(count);
                 cursor.chosen = chosen.and_then(|(row, ctrl)| Some((moved(row)?, ctrl)));
+                cursor.reveal = cursor.reveal.and_then(moved);
                 cursor.current = match current {
                     Some((row, column)) => match moved(row) {
                         Some(row) => Some((row, column)),
@@ -934,7 +961,7 @@ fn show_themed<R>(
     let shown_row = row_now
         .filter(|_| stepped)
         .map(|row| row.saturating_add(ahead))
-        .or(kept.reveal.filter(|_| !replaced && !gone))
+        .or(cursor.reveal.filter(|_| !replaced && !gone))
         .or(row_now.filter(|_| waited))
         // a place past the rows' new end is their last row's: the body scrolls as far as the
         // rows left allow (kde-more.md K298, the probe row KP-7), and egui_extras is never asked

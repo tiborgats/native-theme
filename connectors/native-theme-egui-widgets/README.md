@@ -311,7 +311,10 @@ stands as many rows above that place as were removed before it: it can lie out
 of view above, by one row for one removed above the view, by n for n, and also
 where the current row lay below the view and at least as many rows were removed
 before it as the view shows whole. Several changes told in one pass are not
-measured. Rows replaced (`Table::rows_key`) leave none current. A press on a
+measured. Rows the application reorders, by a sort or a move, are told with
+`Table::rows_reordered`: the current item moves with its row, nothing is
+chosen, and nothing scrolls (K289). Rows replaced (`Table::rows_key`) leave
+none current. A press on a
 row scrolls nothing; one double-click interval (`timings.double_click_ms`)
 after it the view scrolls the least that shows the item current then whole
 (K303, KP-1; the Limits below). The `table` module's documentation (`Rows::row`) states each
