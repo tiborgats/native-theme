@@ -2837,7 +2837,7 @@ pub fn native_sidebar(t: &Theme, native: Option<&NtTheme>, labels: &str) -> Widg
     };
     info.config(
         "keys",
-        "one Tab stop: Up, Down, Home and End move through the items, Enter activates the current one",
+        "one Tab stop: Up, Down, Home and End move through the items, Enter activates the current one and goes on to what holds the sidebar",
     )
     .instance("items", format!("{labels}, the last under a section header; a click chooses one. The Sidebar draws its items itself, so it reports for them"))
     .instance("width", "the sample's own, which a caller's style sets over sidebar.width, and over SIDEBAR_WIDTH where the theme states none (native-theme-gpui/widgets/sidebar.rs, SIDEBAR_WIDTH)")

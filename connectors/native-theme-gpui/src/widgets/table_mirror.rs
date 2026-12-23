@@ -469,6 +469,19 @@ pub struct TableMirror<S: TableSource> {
     /// How many rows the table had when it was last drawn, those its body
     /// was laid out with ([`TableMirror::in_view`]).
     laid: Cell<usize>,
+    /// The wait a press on a row started ([`TableMirror::cell_pressed`]).
+    wait: Option<Wait>,
+}
+
+/// The wait after a press on a row of a [`TableMirror`] table: one
+/// double-click interval, at whose end the current cell is scrolled into
+/// view, unless a key or a scroll ended it before.
+struct Wait {
+    /// The timer that ends it; dropped, it ends nothing.
+    _end: gpui::Task<()>,
+    /// The table's scroll offsets it last saw drawn, none until the frame
+    /// after a change of the rows.
+    seen: Option<gpui::Point<Pixels>>,
 }
 
 impl<S: TableSource> TableMirror<S> {
@@ -492,6 +505,7 @@ impl<S: TableSource> TableMirror<S> {
             focus: None,
             focused: false,
             laid: Cell::new(0),
+            wait: None,
         }
     }
 
@@ -531,6 +545,7 @@ impl<S: TableSource> TableMirror<S> {
     /// its scroll, as far as the rows left allow (kde-more.md K273 (5), K286,
     /// KP-8).
     pub fn rows_replaced(table: &mut TableState<Self>, cx: &mut TableCx<'_, S>) {
+        Self::rows_changed(table);
         let mirror = table.delegate();
         mirror.with_current(super::CurrentItem::replaced);
         mirror.followed.set(TableSelection::None);
@@ -553,6 +568,90 @@ impl<S: TableSource> TableMirror<S> {
         self.with_current(super::CurrentItem::pressed);
     }
 
+    /// The table's scroll offsets, sideways and its body's.
+    fn offsets(table: &TableState<Self>) -> Option<gpui::Point<Pixels>> {
+        let down = table
+            .vertical_scroll_handle
+            .0
+            .try_borrow()
+            .ok()?
+            .base_handle
+            .offset()
+            .y;
+        Some(gpui::point(table.horizontal_scroll_handle.offset().x, down))
+    }
+
+    /// Starts the wait after a press on a row anew: one double-click
+    /// interval, the theme's `timings.double_click_ms`, at whose end the
+    /// current cell is scrolled into view ([`TableMirror::wait_ended`]);
+    /// none where the theme states no interval.
+    fn start_wait(table: &mut TableState<Self>, cx: &mut TableCx<'_, S>) {
+        use crate::ActiveNativeTheme as _;
+        let interval = cx
+            .native_theme()
+            .and_then(|theme| theme.resolved(cx))
+            .and_then(|r| r.timings.double_click_ms);
+        let seen = Self::offsets(table);
+        table.delegate_mut().wait = interval.map(|ms| Wait {
+            _end: cx.spawn(async move |table, cx| {
+                let interval = std::time::Duration::from_millis(u64::from(ms));
+                cx.background_executor().timer(interval).await;
+                // An error is a table gone, and its wait with it.
+                let _ = table.update(cx, Self::wait_ended);
+            }),
+            seen,
+        });
+    }
+
+    /// The end of the wait a press started: the least whole rows that show
+    /// the cell then current, its column too, nothing where it is in view
+    /// or none is current (kde-more.md KP-1, K303, KP-16).
+    fn wait_ended(table: &mut TableState<Self>, cx: &mut TableCx<'_, S>) {
+        if table.delegate_mut().wait.take().is_none() {
+            return;
+        }
+        let Some((row, col)) = table.delegate().current.get().get() else {
+            return;
+        };
+        let laid = table.delegate().column_at(col, cx);
+        table.scroll_to_col(laid, cx);
+        Self::reveal(table, row, cx);
+        cx.notify();
+    }
+
+    /// A key the table received with the focus, one that changes nothing
+    /// too: it ends the wait a press started, with nothing scrolled at its
+    /// end (kde-more.md KP-16, KP-17).
+    pub(super) fn key_received(table: &mut TableState<Self>) {
+        table.delegate_mut().wait = None;
+    }
+
+    /// A change of the rows: the wait a press started goes on, and the
+    /// scroll the change makes (the removal's own, the rows' new end) is
+    /// taken as where the next frame stands (kde-more.md KP-16: rows
+    /// inserted or removed during the wait do not end it).
+    fn rows_changed(table: &mut TableState<Self>) {
+        if let Some(wait) = table.delegate_mut().wait.as_mut() {
+            wait.seen = None;
+        }
+    }
+
+    /// The table drawn, its [`super::TablePlace`] painted: a scroll since
+    /// the wait last saw it drawn, by the wheel, a scroll bar or the
+    /// application, ends the wait with no scroll at its end (kde-more.md
+    /// KP-16; a scroll put back before the next frame is not seen).
+    pub(super) fn drawn_scrolled(table: &mut TableState<Self>) {
+        let now = Self::offsets(table);
+        let Some(wait) = table.delegate_mut().wait.as_mut() else {
+            return;
+        };
+        match wait.seen {
+            Some(seen) if Some(seen) != now => table.delegate_mut().wait = None,
+            Some(_) => {}
+            None => wait.seen = now,
+        }
+    }
+
     /// Tells `table`'s mirror the application inserted `count` rows at
     /// `row`, in the same update as it changed its rows: rows inserted not
     /// below the current cell's row move it, and the selected row or cell
@@ -565,6 +664,7 @@ impl<S: TableSource> TableMirror<S> {
         count: usize,
         cx: &mut TableCx<'_, S>,
     ) {
+        Self::rows_changed(table);
         table
             .delegate()
             .with_current(|current| current.inserted(row, count));
@@ -590,6 +690,7 @@ impl<S: TableSource> TableMirror<S> {
     /// [`super::CurrentItem::reordered`]). The moved selection is set as
     /// [`TableMirror::rows_inserted`] sets it.
     pub fn rows_reordered(table: &mut TableState<Self>, to: &[usize], cx: &mut TableCx<'_, S>) {
+        Self::rows_changed(table);
         table
             .delegate()
             .with_current(|current| current.reordered(to));
@@ -625,6 +726,7 @@ impl<S: TableSource> TableMirror<S> {
         count: usize,
         cx: &mut TableCx<'_, S>,
     ) {
+        Self::rows_changed(table);
         let mirror = table.delegate();
         let rows = mirror.source.rows_count(cx);
         let source = &mirror.source;
@@ -725,9 +827,29 @@ impl<S: TableSource> TableMirror<S> {
     /// it was selected (K274 (2)), else selected; without, it selects the
     /// row, and a second press tells `TableEvent::DoubleClickedRow`. In a
     /// table that selects cells, Control and a press on the selected cell
-    /// unselect it and make it current (K271 (3)); any other press of the
-    /// left button, and any with Shift, is the table's, the cell it selects
-    /// then made current ([`TableMirror::follow_selection`]).
+    /// unselect it and make it current (K271 (3)); any other press selects
+    /// the cell and makes it current, with Shift as without (not measured
+    /// in such a table), on the selected cell, where the table shows no row
+    /// headers and selects rows too, its row, and a second press tells
+    /// `TableEvent::DoubleClickedCell`, as component's own click on a cell;
+    /// a column that opts out of selection (`Column::selectable`) keeps
+    /// component's press, which selects nothing there.
+    ///
+    /// The press scrolls nothing: it starts the wait of one double-click
+    /// interval ([`TableMirror::start_wait`]), a press during it starting it
+    /// anew, at whose end the least whole rows show the cell then current,
+    /// as KDE's views scroll after a click (kde-more.md KP-1, K303, KP-16).
+    /// Any key the table receives with the focus, one that changes nothing
+    /// or a lone modifier too, or a scroll by the wheel, a scroll bar or the
+    /// application, during the wait ends it with nothing scrolled at its
+    /// end (KP-16, KP-17); the focus leaving the table, a press on a scroll
+    /// bar's handle that does not move it, and rows inserted, removed or
+    /// reordered during it do not end it, the cell current at its end then
+    /// shown whole wherever it went. Every button's press on an enabled row
+    /// starts it, with Control or Shift too (KP-17); a press on a disabled
+    /// row or below the rows starts none. Not measured: an interval other
+    /// than 400 ms; whether a key ends it at its press or its release (here
+    /// a modifier's release ends it too).
     ///
     /// Control and a press turn the row over also where the application
     /// set `TableState::select_on_modifier_click(false)`, which the
@@ -742,12 +864,14 @@ impl<S: TableSource> TableMirror<S> {
         let cells = table.cell_selectable;
         let modifiers = press.modifiers;
         let control = modifiers.secondary(cx);
-        // component's table chooses by a press of the left button alone.
         let left = press.button == MouseButton::Left;
         let mirror = table.delegate();
         if mirror.source.row_disabled(row, cx) {
             table.focus_handle(cx).focus(window, cx);
             return true;
+        }
+        if cells && !mirror.source.column(col, cx).selectable {
+            return false;
         }
         let count = mirror.source.columns_count(cx);
         let chosen = match table.selection() {
@@ -755,19 +879,28 @@ impl<S: TableSource> TableMirror<S> {
             TableSelection::Cell(r, c) => cells && r == row && mirror.mapped(c, count) == col,
             _ => false,
         };
-        if cells && ((left && !(control && chosen)) || modifiers.shift) {
-            return false;
-        }
         mirror.with_current(|current| current.chosen(row, col));
+        let laid = mirror.column_at(col, cx);
+        let plain = !(control || modifiers.shift);
+        let double = left && press.click_count == 2;
         if control && chosen {
             table.clear_selection(cx);
+        } else if !cells {
+            table.set_selected_row(row, cx);
+        } else if chosen && plain && !double && !table.row_header && table.row_selectable {
+            table.set_selected_row(row, cx);
         } else {
-            Self::select(table, row, col, cx);
+            table.set_selected_cell(row, laid, cx);
         }
         table.focus_handle(cx).focus(window, cx);
-        if !cells && left && press.click_count == 2 {
-            cx.emit(TableEvent::DoubleClickedRow(row));
+        if double {
+            cx.emit(if cells {
+                TableEvent::DoubleClickedCell(row, laid)
+            } else {
+                TableEvent::DoubleClickedRow(row)
+            });
         }
+        Self::start_wait(table, cx);
         true
     }
 
@@ -923,6 +1056,7 @@ impl<S: TableSource> TableMirror<S> {
         let act = mirror.with_current(|current| {
             current.key_skipping(key, view, |row| source.row_disabled(row, cx))
         });
+        Self::key_received(table);
         match act {
             CurrentAct::Select(row, col) => Self::select(table, row, col, cx),
             CurrentAct::MovedUnselect(row, col) => {

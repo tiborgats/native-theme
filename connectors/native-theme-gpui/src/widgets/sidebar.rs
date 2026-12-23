@@ -127,17 +127,17 @@ struct Section {
 /// and choose the item they reach, as a click on it does (its
 /// [`SidebarItem::on_click`], told as Enter); a key that reaches no other
 /// item chooses nothing. Enter and Return on the current item tell its
-/// handler, told as Enter; Space on it does nothing where it is drawn
-/// selected. Control with Space, or with a press on the current item, leaves a
+/// handler, told as Enter, and go on to what holds the sidebar, as KDE's
+/// page list lets them go on to its dialog's default button (kde-more.md
+/// KP-17); Space on it does nothing where it is drawn selected. Control with Space, or with a press on the current item, leaves a
 /// chosen current item current and drawn unselected, the application's
 /// choice unchanged, as KDE's does (K278); the next key that moves, click
 /// or Control with Space or a press on it, or the application choosing
 /// another item, draws it selected again, and a key that cannot move
 /// leaves it unselected (KA1-23). On a current item drawn unselected, as
 /// KDE's (kde-more.md KP-14): Enter and Return activate it alone, telling
-/// its handler where it is the chosen one and leaving it unselected, and
-/// on an item no one chose tell nothing, as its handler would choose it;
-/// Space selects it again, through its handler, told as Space. Control
+/// its handler and leaving it unselected; Space selects it again, through
+/// its handler, told as Space. Control
 /// with Space on a current item that is not chosen chooses it. After a key the current item has the theme's
 /// focus ring where the theme states one for `sidebar.container`; a click
 /// takes it away until the next key. The current item goes back to the
@@ -630,25 +630,20 @@ impl RenderOnce for Sidebar {
                     "home" => 0,
                     "end" => count.saturating_sub(1),
                     "enter" | "space" => {
-                        cx.stop_propagation();
-                        // On a current item drawn unselected, Enter and
-                        // Return activate it alone and Space selects it
-                        // again; Space on a selected one does nothing
-                        // (kde-more.md KP-14). The item's handler is its
-                        // activation where it is the chosen one, as the
-                        // application's choice then stays; on an item no one
-                        // chose it would choose it, so Enter tells nothing.
-                        let is_chosen = chosen == Some(current);
-                        let unselected = !is_chosen || walk.read(cx).unselected;
-                        let tells = match (key, unselected) {
-                            ("space", true) => {
-                                walk.update(cx, |walk, _| walk.unselected = false);
-                                true
-                            }
-                            ("space", false) => false,
-                            (_, true) => is_chosen,
-                            (_, false) => true,
-                        };
+                        // Enter goes on to what holds the side bar, a
+                        // dialog's default button (kde-more.md KP-17).
+                        if key == "space" {
+                            cx.stop_propagation();
+                        }
+                        // Enter and Return activate the current item alone,
+                        // its handler told, drawn unselected or not; Space
+                        // selects an unselected one again and does nothing
+                        // on a selected one (kde-more.md KP-14).
+                        let unselected = chosen != Some(current) || walk.read(cx).unselected;
+                        let tells = key != "space" || unselected;
+                        if key == "space" && unselected {
+                            walk.update(cx, |walk, _| walk.unselected = false);
+                        }
                         if let Some(f) = handler(current).filter(|_| tells && !event.is_held) {
                             let button = if key == "enter" {
                                 KeyboardButton::Enter

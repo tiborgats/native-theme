@@ -1101,6 +1101,41 @@ fn enter_activates_and_space_reselects_an_unselected_current_item(cx: &mut TestA
     assert_eq!(*chosen.borrow(), [1, 1], "a second Space told nothing");
 }
 
+/// KP-17: Enter on the current item tells its handler and goes on to what
+/// holds the sidebar, a dialog's default button, also on an item Control
+/// left unselected; Space stays the sidebar's.
+#[gpui::test]
+fn enter_goes_on_past_the_sidebar(cx: &mut TestAppContext) {
+    let r = kde(&ThemeContext::dark());
+    let chosen = Chosen::default();
+    let heard: Rc<RefCell<Vec<String>>> = Rc::default();
+    let inner = sidebar(Some(1), &chosen);
+    let held = heard.clone();
+    let build: Build = Box::new(move |window, cx| {
+        let held = held.clone();
+        div()
+            .on_key_down(move |event: &gpui::KeyDownEvent, _, _| {
+                held.borrow_mut().push(event.keystroke.key.clone());
+            })
+            .child(inner(window, cx))
+            .into_any_element()
+    });
+    let cx = window_with_preset_resolved(cx, &r, build);
+    cx.simulate_keystrokes("tab");
+    focus_next(cx);
+    settle(cx);
+    activate_key(cx, "enter");
+    assert_eq!(*chosen.borrow(), [1], "Enter told the item's handler");
+    activate_key(cx, "ctrl-space");
+    activate_key(cx, "enter");
+    activate_key(cx, "space");
+    assert_eq!(
+        *heard.borrow(),
+        ["enter", "enter"],
+        "Enter went on, selected and unselected; Space and Control with Space did not"
+    );
+}
+
 /// No state moves a row or what is in it.
 #[gpui::test]
 fn a_hovered_row_keeps_its_box(cx: &mut TestAppContext) {

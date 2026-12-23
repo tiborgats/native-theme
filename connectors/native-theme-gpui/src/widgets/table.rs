@@ -302,6 +302,10 @@ pub struct TablePlace {
 struct OnCurrent {
     key: OnKey,
     pressed: Rc<dyn Fn(&mut App)>,
+    /// The table drawn, its place painted ([`TableMirror::drawn_scrolled`]).
+    drawn: Rc<dyn Fn(&mut App)>,
+    /// A key the table received ([`TableMirror::key_received`]).
+    typed: Rc<dyn Fn(&mut App)>,
     focus: FocusHandle,
 }
 
@@ -338,6 +342,7 @@ impl TablePlace {
         let moves = table_state.cell_selectable || table_state.row_selectable;
         let current = moves.then(|| {
             let (keyed, pressed) = (state.downgrade(), state.downgrade());
+            let (drawn, typed) = (state.downgrade(), state.downgrade());
             OnCurrent {
                 key: Rc::new(move |key, cx: &mut App| {
                     // A table that is gone takes no key.
@@ -355,6 +360,12 @@ impl TablePlace {
                             table.col_selectable = false;
                         }
                     });
+                }),
+                drawn: Rc::new(move |cx: &mut App| {
+                    let _ = drawn.update(cx, |table, _| TableMirror::drawn_scrolled(table));
+                }),
+                typed: Rc::new(move |cx: &mut App| {
+                    let _ = typed.update(cx, |table, _| TableMirror::key_received(table));
                 }),
                 focus: table_state.focus_handle(cx),
             }
@@ -448,8 +459,14 @@ fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
         key: keyed,
         pressed,
         focus,
+        typed,
+        ..
     } = current;
     let pressed_focus = focus.clone();
+    // Any key the table receives with the focus, a lone modifier too, ends
+    // the wait a press started (kde-more.md KP-17).
+    let (typed_focus, typed_alone) = (focus.clone(), typed.clone());
+    let changed_focus = focus.clone();
     let act: KeyIn = Rc::new(move |key, window, cx| {
         if !focus.is_focused(window) {
             return;
@@ -486,6 +503,16 @@ fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
         .capture_action(move |_: &SelectLast, window, cx| end(window, cx))
         .capture_action(move |_: &SelectPageUp, window, cx| page_up(window, cx))
         .capture_action(move |_: &SelectPageDown, window, cx| page_down(window, cx))
+        .capture_key_down(move |_: &KeyDownEvent, window, cx| {
+            if typed_focus.is_focused(window) {
+                typed(cx);
+            }
+        })
+        .on_modifiers_changed(move |_, window, cx| {
+            if changed_focus.is_focused(window) {
+                typed_alone(cx);
+            }
+        })
         .on_key_down(move |event: &KeyDownEvent, window, cx| {
             if let Some(key) = control_key(event, cx) {
                 act(key, window, cx);
@@ -634,7 +661,15 @@ impl RenderOnce for TablePlace {
                     boxed.flex_1().min_w_0()
                 }
             })
-            .child(table);
+            .child(table)
+            .children(current.as_ref().map(|current| {
+                // Painted after the table, whose layout has then clamped
+                // its scroll.
+                let drawn = current.drawn.clone();
+                canvas(|_, _, _| {}, move |_, (), _, cx| drawn(cx))
+                    .absolute()
+                    .size_0()
+            }));
         h_flex()
             .debug_selector(|| "native-table-place".into())
             .when(ends, |room| room.key_context(super::keys::TABLE_ENDS))

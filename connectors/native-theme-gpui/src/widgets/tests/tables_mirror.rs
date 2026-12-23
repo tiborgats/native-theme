@@ -2562,48 +2562,72 @@ fn rows_window_in(
 ) -> (&mut VisualTestContext, PartedState) {
     cx.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
     let held: Rc<RefCell<Option<PartedState>>> = Rc::default();
-    let kept = held.clone();
     let cx = window_with(
         cx,
         Some((Preset::KdeBreeze, context)),
-        Box::new(move |window, cx| {
-            let parts = TableParts::of(cx, gpui_component::Size::default());
-            let source_parts = parts.clone();
-            let state = window.use_keyed_state("rows", cx, |window, cx| {
-                let source = PartedThree {
-                    parts: source_parts,
-                    sorted: false,
-                    selected: None,
-                    weights: Rc::default(),
-                    disabled,
-                    rows,
-                };
-                TableMirror::state(source, window, cx)
-            });
-            *kept.borrow_mut() = Some(state.clone());
-            let table = TableMirror::data_table(&state, cx);
-            let after = window
-                .use_keyed_state("after", cx, |_, cx| cx.focus_handle())
-                .read(cx)
-                .clone();
-            div()
-                .w(px(400.))
-                .h(height)
-                .child(TablePlace::new(&state, &parts, table, cx))
-                .child(
-                    div()
-                        .absolute()
-                        .size(px(1.))
-                        .track_focus(&after.tab_stop(true)),
-                )
-                .into_any_element()
-        }),
+        rows_build(disabled, (rows, height), held.clone()),
     );
     let state = held.borrow().clone().expect("the table was drawn");
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
     redraw(cx);
     (cx, state)
+}
+
+/// [`rows_window_in`] under `r`, its row `disabled` none.
+fn rows_window_under<'a>(
+    cx: &'a mut TestAppContext,
+    r: &native_theme::ResolvedTheme,
+    (rows, height): (Option<usize>, Pixels),
+) -> (&'a mut VisualTestContext, PartedState) {
+    cx.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+    let held: Rc<RefCell<Option<PartedState>>> = Rc::default();
+    let cx = window_with_preset_resolved(cx, r, rows_build(None, (rows, height), held.clone()));
+    let state = held.borrow().clone().expect("the table was drawn");
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    redraw(cx);
+    (cx, state)
+}
+
+/// What [`rows_window_in`] draws, its table's state told in `kept`.
+fn rows_build(
+    disabled: Option<usize>,
+    (rows, height): (Option<usize>, Pixels),
+    kept: Rc<RefCell<Option<PartedState>>>,
+) -> Build {
+    Box::new(move |window, cx| {
+        let parts = TableParts::of(cx, gpui_component::Size::default());
+        let source_parts = parts.clone();
+        let state = window.use_keyed_state("rows", cx, |window, cx| {
+            let source = PartedThree {
+                parts: source_parts,
+                sorted: false,
+                selected: None,
+                weights: Rc::default(),
+                disabled,
+                rows,
+            };
+            TableMirror::state(source, window, cx)
+        });
+        *kept.borrow_mut() = Some(state.clone());
+        let table = TableMirror::data_table(&state, cx);
+        let after = window
+            .use_keyed_state("after", cx, |_, cx| cx.focus_handle())
+            .read(cx)
+            .clone();
+        div()
+            .w(px(400.))
+            .h(height)
+            .child(TablePlace::new(&state, &parts, table, cx))
+            .child(
+                div()
+                    .absolute()
+                    .size(px(1.))
+                    .track_focus(&after.tab_stop(true)),
+            )
+            .into_any_element()
+    })
 }
 
 /// What a row table shows: its current cell, its selection and whether
@@ -2951,6 +2975,190 @@ fn body_of(cx: &mut VisualTestContext, state: &PartedState) -> (f32, f32, f32) {
         });
         (high, view, -f32::from(scroll.base_handle.offset().y))
     })
+}
+
+/// A window of [`rows_window_under`] `r`: 12 rows in a viewport of 5.72
+/// rows' height, row 5 partly shown at its bottom, and the rows' height.
+fn waiting_window<'a>(
+    base: &TestAppContext,
+    app: &'a mut TestAppContext,
+    r: &native_theme::ResolvedTheme,
+) -> (&'a mut VisualTestContext, PartedState, f32) {
+    let mut first = base.clone();
+    let (cx, state) = rows_window_under(&mut first, r, (Some(12), px(200.)));
+    let (high, view, _) = body_of(cx, &state);
+    assert!(high > 0.0, "the rows were laid");
+    let height = px(200.0 - view + 5.72 * high);
+    let (cx, state) = rows_window_under(app, r, (Some(12), height));
+    (cx, state, high)
+}
+
+/// A press of `button` on row 5's middle cell, with `modifiers`, released,
+/// the rows `high` high and the view at its top.
+fn press_row_five(
+    cx: &mut VisualTestContext,
+    high: f32,
+    button: MouseButton,
+    modifiers: Modifiers,
+) {
+    let first = centre(bounds(cx, parted_cell(0, 1)));
+    let at = gpui::point(first.x, first.y + px(5.0 * high));
+    cx.simulate_mouse_down(at, button, modifiers);
+    cx.simulate_mouse_up(at, button, modifiers);
+    redraw(cx);
+}
+
+/// `ms` milliseconds on the test clock, and the frame after them.
+fn wait_ms(cx: &mut VisualTestContext, ms: u64) {
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(ms));
+    cx.run_until_parked();
+    redraw(cx);
+}
+
+/// KP-1, K303, KP-16, KP-17: a press on the partly shown row 5 makes it
+/// current and selected and scrolls nothing; one double-click interval of
+/// kde-breeze's (400 ms, K83) after the press the least whole rows show it,
+/// one row; nothing just before. A right press and one with Shift or
+/// Control start the wait too, and a second press starts it anew.
+#[gpui::test]
+fn a_pressed_row_is_shown_whole_one_double_click_interval_later(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::Row;
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(r.timings.double_click_ms, Some(400), "precondition");
+    for (button, modifiers) in [
+        (MouseButton::Left, Modifiers::none()),
+        (MouseButton::Right, Modifiers::none()),
+        (MouseButton::Middle, Modifiers::none()),
+        (MouseButton::Left, Modifiers::shift()),
+    ] {
+        let what = format!("{button:?}, {modifiers:?}");
+        let mut app = base.clone();
+        let (cx, state, high) = waiting_window(base, &mut app, &r);
+        press_row_five(cx, high, button, modifiers);
+        let (at, selection, _) = shown_rows(cx, &state);
+        assert_eq!((at, selection), (Some((5, 1)), Row(5)), "{what}");
+        assert_eq!(
+            body_of(cx, &state).2,
+            0.0,
+            "{what}: the press scrolls nothing"
+        );
+        wait_ms(cx, 399);
+        assert_eq!(
+            body_of(cx, &state).2,
+            0.0,
+            "{what}: just before the interval"
+        );
+        wait_ms(cx, 1);
+        let down = body_of(cx, &state).2;
+        assert!(
+            (down - high).abs() < 0.5,
+            "{what}: at the interval {down}, rows {high} high"
+        );
+    }
+    let mut app = base.clone();
+    let (cx, state, high) = waiting_window(base, &mut app, &r);
+    press_row_five(cx, high, MouseButton::Left, Modifiers::none());
+    wait_ms(cx, 300);
+    press_row_five(cx, high, MouseButton::Left, Modifiers::none());
+    wait_ms(cx, 300);
+    assert_eq!(
+        body_of(cx, &state).2,
+        0.0,
+        "a second press starts the wait anew"
+    );
+    wait_ms(cx, 100);
+    let down = body_of(cx, &state).2;
+    assert!(
+        (down - high).abs() < 0.5,
+        "400 ms after the second press: {down}"
+    );
+}
+
+/// KP-16, KP-17: during the wait any key the table receives with the focus
+/// ends it, Control and Space, which scrolls nothing, and F5, which the
+/// table does nothing with, alike; a wheel's scroll ends it too; the focus
+/// leaving the table does not; neither do rows inserted above the current
+/// row, which take it out of view: at the end it is shown whole, by four
+/// rows, and rows inserted after the end scroll nothing. A theme that
+/// states no interval: no wait, nothing scrolled.
+#[gpui::test]
+fn the_wait_after_a_press_ends_at_a_key_or_a_scroll(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for key in ["ctrl-space", "f5"] {
+        let mut app = base.clone();
+        let (cx, state, high) = waiting_window(base, &mut app, &r);
+        press_row_five(cx, high, MouseButton::Left, Modifiers::none());
+        cx.simulate_keystrokes(key);
+        wait_ms(cx, 400);
+        assert_eq!(body_of(cx, &state).2, 0.0, "{key} ended the wait");
+    }
+    let mut app = base.clone();
+    let (cx, state, high) = waiting_window(base, &mut app, &r);
+    press_row_five(cx, high, MouseButton::Left, Modifiers::none());
+    let over = centre(bounds(cx, parted_cell(2, 1)));
+    cx.simulate_event(gpui::ScrollEvent {
+        position: over,
+        delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(-10.))),
+        modifiers: Modifiers::default(),
+        touch_phase: gpui::TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
+    });
+    redraw(cx);
+    let wheeled = body_of(cx, &state).2;
+    assert!(
+        wheeled > 0.0 && (wheeled - high).abs() > 0.5,
+        "the wheel scrolled {wheeled}"
+    );
+    wait_ms(cx, 400);
+    assert_eq!(body_of(cx, &state).2, wheeled, "the wheel ended the wait");
+
+    let mut app = base.clone();
+    let (cx, state, high) = waiting_window(base, &mut app, &r);
+    press_row_five(cx, high, MouseButton::Left, Modifiers::none());
+    focus_next(cx);
+    wait_ms(cx, 400);
+    let down = body_of(cx, &state).2;
+    assert!(
+        (down - high).abs() < 0.5,
+        "the focus gone, the wait ran: {down}"
+    );
+
+    let mut app = base.clone();
+    let (cx, state, high) = waiting_window(base, &mut app, &r);
+    press_row_five(cx, high, MouseButton::Left, Modifiers::none());
+    state.update(cx, |table, cx| {
+        table.delegate_mut().source_mut().rows = Some(15);
+        TableMirror::rows_inserted(table, 0, 3, cx);
+    });
+    redraw(cx);
+    assert_eq!(body_of(cx, &state).2, 0.0, "the insert scrolls nothing");
+    wait_ms(cx, 400);
+    let (at, _, _) = shown_rows(cx, &state);
+    assert_eq!(at, Some((8, 1)), "the current row moved with its item");
+    let down = body_of(cx, &state).2;
+    assert!(
+        (down - 4.0 * high).abs() < 0.5,
+        "row 8 shown whole at the end: {down}"
+    );
+    state.update(cx, |table, cx| {
+        table.delegate_mut().source_mut().rows = Some(18);
+        TableMirror::rows_inserted(table, 0, 3, cx);
+    });
+    wait_ms(cx, 400);
+    let after = body_of(cx, &state).2;
+    assert!(
+        (after - 4.0 * high).abs() < 0.5,
+        "after the end nothing follows: {after}"
+    );
+
+    let mut none = r.clone();
+    none.timings.double_click_ms = None;
+    let mut app = base.clone();
+    let (cx, state, high) = waiting_window(base, &mut app, &none);
+    press_row_five(cx, high, MouseButton::Left, Modifiers::none());
+    wait_ms(cx, 1000);
+    assert_eq!(body_of(cx, &state).2, 0.0, "no interval, no wait");
 }
 
 /// K274 (1): 12 rows in a viewport of 5.72 rows' height, row 5 partly in

@@ -962,7 +962,19 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   96 in a list, 134 where they give 150 in a table).
   `CurrentItem::reordered` and `TableMirror::rows_reordered`, told
   of a sort or a move, keep the current item and its selection on their
-  item, and scroll nothing (K289). Two of KDE's
+  item, and scroll nothing (K289). A press on a row of a `TablePlace`
+  table, of any button and with Control or Shift too, scrolls nothing: one
+  double-click interval later (`timings.double_click_ms`, counted from the
+  press, a second press starting it anew) the view scrolls the least whole
+  rows that show the item then current, wherever a sort, a move, an insert
+  or a removal took it, as KDE's views do (kde-more.md KP-1, K303, KP-16,
+  KP-17); any key the table receives with the focus, one that changes
+  nothing too, and any scroll in between end the wait with nothing
+  scrolled, while the focus leaving does not; a press on a disabled row or
+  below the rows starts none, and a theme that states no interval none.
+  Not measured: an interval other than 400 ms, and whether a key ends the
+  wait at its press or its release (a modifier's release ends it here); a
+  scroll put back before the next frame is not seen. Two of KDE's
   measured results are taken for defects and not copied (the design
   ruling's D1 and D2). A list's Home, End, Page Up and Page Down where the
   row they would reach is disabled: KDE's list does nothing, even with
