@@ -1985,7 +1985,7 @@ pub(crate) fn noto_sans(
 }
 
 /// [`noto_sans`] in the family `family`.
-fn shaped_in(
+pub(crate) fn shaped_in(
     text: &str,
     family: &'static str,
 ) -> Result<(Paragraph, Vec<String>), Box<dyn std::error::Error>> {

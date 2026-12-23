@@ -4001,6 +4001,51 @@ fn a_fallback_faces_line_lies_by_its_own_figures() -> TestResult {
     Ok(())
 }
 
+/// K640, K667, with the face passed explicitly where the window's fallback
+/// is another than KDE's Qt's: the line the connector reads from the face
+/// a piece is shaped in (`bounding::mnemonic_line`) under `פתח` shaped in
+/// DejaVu Sans lies one row above `&New`'s in Noto Sans at scale 1 and two
+/// at 2, on one entry baseline, QU's 20675/64 (its Noto Sans entry line on
+/// row 325, 650 and 651 at 2). Skipped where Noto Sans is not installed as
+/// static Regular or DejaVu Sans does not draw the `פ`.
+#[test]
+fn a_fallback_faces_line_lies_by_its_own_figures_in_the_face_passed() -> TestResult {
+    use crate::widgets::drop_down::bounding::mnemonic_line;
+    use crate::widgets::drop_down::tests::{not_static_noto_sans, shaped_in};
+    if let Some(reason) = not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    let baseline = 20675.0 / 64.0;
+    let (latin, _) = shaped_in("N", "Noto Sans")?;
+    let (hebrew, families) = shaped_in("פ", "DejaVu Sans")?;
+    // DejaVu Sans names its regular face "Book"; it has no variation axes.
+    if families.iter().any(|family| family != "DejaVu Sans") || families.is_empty() {
+        println!("skipped: פ drawn in {families:?}, not DejaVu Sans");
+        return Ok(());
+    }
+    for (scale, noto, higher) in [(1.0_f32, 325..326_i64, 1_i64), (2.0, 650..652, 2)] {
+        let rows = |paragraph: &<iced::Renderer as text::Renderer>::Paragraph| {
+            mnemonic_line(
+                paragraph,
+                scale,
+                MnemonicLineHost::MenuEntry,
+                baseline,
+                720.0..729.0,
+            )
+            .and_then(|line| line.aliased_rows())
+        };
+        let (latin, hebrew) = (rows(&latin), rows(&hebrew));
+        assert_eq!(latin, Some(noto.clone()), "{scale}: New's line, QU's rows");
+        assert_eq!(
+            hebrew,
+            Some(noto.start - higher..noto.end - higher),
+            "{scale}: פתח's line in DejaVu Sans"
+        );
+    }
+    Ok(())
+}
+
 /// K593 to K595, K597, K613, K639: an entry's line shows while Alt is held
 /// under `WhileAltHeld`, always under `Always` and never under `Never`; it
 /// is one row in the label's colour under the marked letter alone, from
