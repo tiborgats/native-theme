@@ -399,6 +399,75 @@ fn sundays_and_free_day_names_take_the_holiday_colour() -> TestResult {
     Ok(())
 }
 
+/// The design triage's M48 (kde-more.md K326): a Sunday that is today keeps the holiday colour
+/// (#800000 under kde-breeze), chosen or not; today on a Wednesday is in the visited link's
+/// colour. Its bold face is today's whatever its colour (`grid.rs` lays today in `Look::today`),
+/// which this test cannot tell where no bold face is loaded.
+#[test]
+fn a_sunday_that_is_today_keeps_the_holiday_colour() -> TestResult {
+    const SUNDAY: Date = date(2026, 12, 27);
+    for scheme in SCHEMES {
+        let theme = breeze();
+        let r = resolved(&theme, scheme);
+        let holiday = r.calendar.holiday.map(to_color32).ok_or("no holiday")?;
+        assert_eq!(
+            holiday,
+            egui::Color32::from_rgb(0x80, 0, 0),
+            "{scheme:?}: K326"
+        );
+        for shown in [date(2026, 12, 23), SUNDAY] {
+            let ctx = installed_still(&theme);
+            ctx.set_theme(scheme);
+            let picker = Picker::of(ctx, shown, |picker| picker.today(SUNDAY));
+            let text = |day: Date| picker.text_in(picker.day(day)?.0);
+            let (today, plain) = (text(SUNDAY)?, text(date(2026, 12, 20))?);
+            assert_eq!(
+                colour(&today),
+                holiday,
+                "{scheme:?}, {shown}: today's colour"
+            );
+            assert_eq!(colour(&plain), holiday, "{scheme:?}, {shown}: a Sunday");
+        }
+        // the control: today on a Wednesday in the visited link's colour
+        let ctx = installed_still(&theme);
+        ctx.set_theme(scheme);
+        let wednesday = date(2026, 12, 23);
+        let picker = Picker::of(ctx, SUNDAY, move |picker| picker.today(date(2026, 12, 23)));
+        let today = picker.text_in(picker.day(wednesday)?.0)?;
+        assert_eq!(
+            Some(colour(&today)),
+            native_theme_egui::text_color_of(&r.link.label(WidgetState::VISITED)),
+            "{scheme:?}: today on a Wednesday"
+        );
+    }
+    Ok(())
+}
+
+/// The design triage's M52 (kde-more.md K330): a click on an arrow leaves the keyboard in the
+/// days: Right then steps the shown day, from right to left too as the screen shows it.
+#[test]
+fn a_click_on_an_arrow_leaves_the_focus_in_the_days() -> TestResult {
+    let theme = breeze();
+    for name in ["Next month", "Previous month", "Next year", "Previous year"] {
+        let mut picker = Picker::open(&theme, egui::Theme::Light, TODAY);
+        picker.click_named(name)?;
+        let shown = match name {
+            "Next month" => date(2027, 1, 15),
+            "Previous month" => date(2026, 11, 15),
+            "Next year" => date(2027, 12, 15),
+            _ => date(2025, 12, 15),
+        };
+        assert!(picker.day(shown)?.1, "{name}: {shown} shown");
+        picker.press(egui::Key::ArrowRight);
+        let next = shown.tomorrow()?;
+        assert!(
+            picker.day(next)?.1,
+            "{name}: Right steps the days to {next}"
+        );
+    }
+    Ok(())
+}
+
 /// The names, the days and the two titles on the row of pixels Qt lays them on (K188), at
 /// 9, 10 and 13.5 pt: a name's or a day's in its cell less 1 in height and width (K242).
 #[test]
