@@ -1895,8 +1895,7 @@ where
 {
     let padding = stated_sides(&r.menu_bar.item(WidgetState::NONE), look.padding);
     let style = title_style(r, index, Rc::clone(open))?;
-    Button::of_style(style, padding, title, enabled)
-        .lines_of(|flags| r.menu_bar.item(flags), "menu_bar.item(..)")
+    Ok(Button::of_style(style, padding, title, enabled))
 }
 
 /// A disabled menu bar of `titles`, laid out as [`bar`]: the bar in

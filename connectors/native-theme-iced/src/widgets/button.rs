@@ -1023,33 +1023,6 @@ where
         }
     }
 
-    /// This button of [`Self::of_style`] with its fill ending under an
-    /// opaque line where the line of the part `part` gives at each state
-    /// lies ([`line_align_of`]): at rest, hovered, pressed and disabled.
-    ///
-    /// # Errors
-    ///
-    /// [`crate::Unmapped`] at `home` where the part states an alignment
-    /// iced has no form for.
-    pub(crate) fn lines_of(
-        mut self,
-        part: impl Fn(WidgetState) -> PartStyle,
-        home: &'static str,
-    ) -> Mapped<Self> {
-        let flags = [
-            WidgetState::NONE,
-            WidgetState::HOVER,
-            WidgetState::PRESSED,
-            WidgetState::DISABLED,
-        ];
-        for states in &mut self.look.states {
-            for (state, flags) in states.iter_mut().zip(flags) {
-                state.align = line_align_of(&part(flags), home)?;
-            }
-        }
-        Ok(self)
-    }
-
     /// The header of the platform's own expander, drawn by `style` (the
     /// header's, [`crate::styles::expander`]): `arrow` and `title` in one
     /// row as wide and high as the header's room, `gap` apart and centred
@@ -1111,8 +1084,7 @@ where
             ),
             title,
             true,
-        )
-        .lines_of(|flags| r.expander.header(flags), "expander.header(..)")?;
+        );
         button.enabled = None;
         button.look.rings = rings;
         button.look.underline = underline;

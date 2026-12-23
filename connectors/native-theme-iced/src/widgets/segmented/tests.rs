@@ -477,7 +477,9 @@ fn a_click_chooses_the_later_segment_in_a_shared_column() -> TestResult {
 /// item 2; kde-more.md K216): a kde-breeze segment, which lays its opaque
 /// line outside, ends its fill at the line's inner edge, 1 in, its corners
 /// 6 less 1, the line on the box with corners 6, in both schemes, at rest
-/// and in every state of a single segment.
+/// and in every state of a single segment. A guard of what the crate's own
+/// segments (kde-breeze states `segment_gap`) already drew with
+/// `Look::of`: it passed before the ruling's item 2 too.
 #[test]
 fn a_segments_fill_ends_at_its_lines_inner_edge() -> TestResult {
     use crate::paint::tests::Recorder;
