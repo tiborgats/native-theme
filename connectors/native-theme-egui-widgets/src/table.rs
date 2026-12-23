@@ -431,6 +431,9 @@ struct Cursor {
     /// How far the body's rows began below the table's room, the pass before: a change while
     /// the wait runs is a scroll of the body, which ends it ([`Rows::row`]).
     scrolled: Option<f32>,
+    /// Whether the body was moving as the wait began and has moved in every pass since, no
+    /// wheel, press or drag of the user's in between: that scroll ends no wait.
+    coasting: bool,
 }
 
 /// How the body scrolls to a row, as little as shows it, the row's edge at the view's as KDE's
@@ -1387,13 +1390,30 @@ fn show_themed<R>(
         left.pressed = pressed || look.row_pressed.get();
         left.reveal = look.reveal.get();
         // a scroll of the body while the wait runs ends it, whatever scrolled it and even where
-        // it is put back in a later pass (KP-16)
+        // it is put back in a later pass (KP-16); not one still moving at the press, egui's
+        // smoothing of a wheel's notch or an animated scroll, until the body stands still or
+        // the user scrolls it again (review S, question (a))
         let top = look.body_top.get();
         let moved = kept
             .scrolled
             .zip(top)
             .is_some_and(|(before, now)| before.to_bits() != now.to_bits());
-        if kept_wait.is_some() && moved {
+        let started = left.wait.is_some() && left.wait != kept_wait;
+        let (user, smoothing) = ctx.input(|i| {
+            let wheel = i
+                .events
+                .iter()
+                .any(|event| matches!(event, egui::Event::MouseWheel { .. }));
+            let dragged = i.pointer.any_down() && i.pointer.delta() != egui::Vec2::ZERO;
+            (
+                wheel || dragged || i.pointer.any_pressed(),
+                i.is_scrolling(),
+            )
+        });
+        // the rows lie on whole pixels, so a slow scroll may stand still for a pass while egui
+        // still smooths the wheel's notch
+        left.coasting = (moved || smoothing) && (started || kept.coasting && !user);
+        if kept_wait.is_some() && moved && !started && !left.coasting {
             left.wait = None;
         }
         left.scrolled = top.or(kept.scrolled);
@@ -3166,7 +3186,10 @@ impl Rows<'_> {
     /// counts as one, egui telling only the set held; so does a scroll of the body in between
     /// that moves it, by a wheel, the scroll bar's handle or groove, the application or a removal's own
     /// scroll, even one put back. The focus leaving the view, a press on the handle that moves
-    /// nothing and rows inserted or removed do not end it (KP-16, KP-17); a scroll put back
+    /// nothing and rows inserted or removed do not end it (KP-16, KP-17), nor does a scroll
+    /// still moving at the press, egui's smoothing of a wheel's notch or an animated scroll,
+    /// until the body stands still or the user scrolls it again by the wheel, a press or a drag
+    /// (an application's scroll in that time not told apart); a scroll put back
     /// within one pass is not seen. A press on a disabled row, under the rows or on no row
     /// starts no wait (KP-16, KP-17), nor does any press where the theme states no interval;
     /// other intervals than 400 ms are not measured. A key's own scroll comes at once.

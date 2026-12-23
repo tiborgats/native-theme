@@ -2279,6 +2279,62 @@ fn a_key_past_the_rows_a_body_lays_scrolls_to_its_end() -> TestResult {
     Ok(())
 }
 
+/// Review S, question (a): a scroll still moving at the press, egui smoothing one notch of a
+/// mouse wheel over a tenth of a second, ends no wait: rows inserted above are followed by the
+/// scroll at the wait's end; a notch of the user's after the press, while it still moves, ends
+/// it.
+#[test]
+fn a_scroll_moving_at_the_press_ends_no_wait() -> TestResult {
+    let notch = |at: egui::Pos2| {
+        let mut input = idle();
+        input.events.push(egui::Event::PointerMoved(at));
+        input.events.push(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: egui::vec2(0.0, -1.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: egui::Modifiers::NONE,
+        });
+        input
+    };
+    for (lazy, again) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut window = Window::of(24, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        let centre = window.table.borrow().center();
+        window.pass(notch(centre));
+        let before = window.cell(4, 0)?.top();
+        window.pass(idle());
+        window.pass(idle());
+        let moving = window.cell(4, 0)?.top();
+        assert!(
+            moving < before,
+            "lazy {lazy}: still moving: {before} {moving}"
+        );
+        let row = 4;
+        let at = window.cell(row, 1)?.center();
+        for pressed in [true, false] {
+            window.pass(pointer(at, pressed));
+        }
+        assert!(
+            window.cell(row, 0)?.top() < moving,
+            "lazy {lazy}: moving after the press"
+        );
+        if again {
+            window.pass(notch(centre));
+        }
+        window.change(true, 0, 8);
+        window.rest();
+        assert_eq!(
+            window.in_view(row + 8).unwrap_or(false),
+            !again,
+            "lazy {lazy}, again {again}: the wait kept, its end scrolling to the row's new \
+             place, unless the user scrolled again"
+        );
+    }
+    Ok(())
+}
+
 /// KP-P20.7: Escape on the focused view leaves it the focus, the current item and the
 /// selection, a second Escape the same, where egui would take the focus away; and it ends the
 /// wait a press started as any key the view receives (KP-17): rows inserted above then are

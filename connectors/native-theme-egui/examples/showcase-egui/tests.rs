@@ -9937,6 +9937,73 @@ fn a_press_on_the_basic_lists_handle_that_moves_nothing_keeps_the_wait() -> Resu
     Ok(())
 }
 
+/// Review S, question (a), on the Basic list under kde-breeze: a scroll still moving at the
+/// press, egui smoothing one notch of a mouse wheel over a tenth of a second, ends no wait; a
+/// notch of the user's after the press, while it still moves, ends it.
+#[test]
+fn a_scroll_moving_at_the_press_ends_no_wait_in_the_basic_list() -> Result<(), String> {
+    for again in [false, true] {
+        let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
+        let start = harness.state().registry.places()["basic.list.row_1"];
+        let at = egui::pos2(start.center().x, start.top() + 0.5 * start.height());
+        harness.hover_at(at);
+        harness.step();
+        let mut time = harness.ctx.input(|i| i.time) + 0.05;
+        // one pass a sixtieth of a second after the last, with `events`
+        let mut pass = |harness: &mut Harness<'static, App>, events: Vec<egui::Event>| {
+            for event in events {
+                harness.event(event);
+            }
+            time += 1.0 / 60.0;
+            harness.input_mut().time = Some(time);
+            harness.step();
+            harness.state().demo_state.basic_list_offset
+        };
+        let notch = || {
+            vec![egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Line,
+                delta: egui::vec2(0.0, -1.0),
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Wheel,
+                modifiers: egui::Modifiers::NONE,
+            }]
+        };
+        let button = |pressed| {
+            vec![egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            }]
+        };
+        let before = pass(&mut harness, notch());
+        let _ = pass(&mut harness, Vec::new());
+        let moving = pass(&mut harness, Vec::new());
+        assert_ne!(before, moving, "still moving");
+        let _ = pass(&mut harness, button(true));
+        let pressed = pass(&mut harness, button(false));
+        assert!(
+            harness.state().demo_state.basic_list_wait.is_some(),
+            "the press waits"
+        );
+        if again {
+            let _ = pass(&mut harness, notch());
+        }
+        let mut last = pass(&mut harness, Vec::new());
+        assert_ne!(pressed, last, "moving after the press");
+        for _ in 0..12 {
+            last = pass(&mut harness, Vec::new());
+        }
+        assert_eq!(
+            harness.state().demo_state.basic_list_wait.is_some(),
+            !again,
+            "again {again}: the wait kept, unless the user scrolled again ({last:?})"
+        );
+        harness.input_mut().time = None;
+    }
+    Ok(())
+}
+
 /// The Basic list's solid scroll bar keeps inside its frame's arcs, at rest and scrolled to the
 /// end, under material-3, whose groove has a fill out to the frame's line, and under kde-breeze,
 /// whose groove has none and whose thumb lies farther in than the inside's radius, so the bar is

@@ -416,7 +416,11 @@ egui_extras' own `TableBuilder::striped`.
   scroll of the view that moves it (a wheel, the scroll bar's handle dragged or
   its groove pressed, the application's, one put back). The focus leaving the
   view (the list's Tab out, the application, another window), a press on the
-  handle that moves nothing and rows inserted or removed do not. Not measured:
+  handle that moves nothing and rows inserted or removed do not, nor a scroll
+  still moving at the press (egui smooths a wheel's notch over a tenth of a
+  second, and may animate a scroll) until the view stands still or the user
+  scrolls it again by the wheel, a press or a drag; an application's scroll in
+  that time is not told apart from it. Not measured:
   a side bar's rows (they start no wait), other intervals than 400 ms, whether
   a key ends it as it goes down or as it comes up (here: down), the 57 to 147
   ms the scroll came after the interval in the offscreen run; a scroll put

@@ -2325,6 +2325,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
         state.basic_list_wait = None;
     }
     let running = state.basic_list_wait.is_some();
+    let wait_before = state.basic_list_wait;
     let window = ui.input(|i| i.focused);
     let ctrl = ui.input(|i| i.modifiers.ctrl);
     let frame_response = demo::scoped_container(
@@ -2534,7 +2535,26 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                     let offset = area.state.clamped_offset().y;
                     let before = state.basic_list_offset.replace(offset);
                     let pixel = 0.5 / ui.pixels_per_point();
-                    if running && before.is_some_and(|before| (before - offset).abs() >= pixel) {
+                    let moved = before.is_some_and(|before| (before - offset).abs() >= pixel);
+                    // not a scroll still moving at the press, egui's smoothing of a wheel's
+                    // notch or an animated scroll, until the list stands still or the user
+                    // scrolls it again (review S, question (a))
+                    let started =
+                        state.basic_list_wait.is_some() && state.basic_list_wait != wait_before;
+                    let (user, smoothing) = ui.input(|i| {
+                        let wheel = i
+                            .events
+                            .iter()
+                            .any(|event| matches!(event, egui::Event::MouseWheel { .. }));
+                        let dragged = i.pointer.any_down() && i.pointer.delta() != egui::Vec2::ZERO;
+                        (
+                            wheel || dragged || i.pointer.any_pressed(),
+                            i.is_scrolling(),
+                        )
+                    });
+                    state.basic_list_coasting =
+                        (moved || smoothing) && (started || state.basic_list_coasting && !user);
+                    if running && moved && !started && !state.basic_list_coasting {
                         state.basic_list_wait = None;
                     }
                     bar = scroll_bar(ui, r, &area, room, track.y_range());
