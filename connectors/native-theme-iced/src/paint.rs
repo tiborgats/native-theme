@@ -789,7 +789,9 @@ pub(crate) fn paint_part_at<Renderer: iced_core::Renderer>(
 /// of fill and line in layers cut to the part less its band along each side
 /// with no line, and that band in the fill alone in a layer cut to it, so
 /// that band is laid over what is under the part once too; each layer is
-/// cut to `clip` as well, as iced cuts a layer to its own bounds alone.
+/// cut to `clip` as well, as iced cuts a layer to its own bounds alone, and
+/// below scale 1 to the device span of the widget the painter states
+/// ([`crate::scale::with_widget`]), as a fill is (rule CHILD).
 /// `true` where it drew so: iced draws a later layer over all of an earlier
 /// one's primitives, so what is drawn over the part after it in the layer
 /// it was given would lie under it.
@@ -944,7 +946,16 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
             };
             // The quad cut to the part less the open sides' bands, and each
             // band in the fill alone: no pixel has the line under its fill.
-            // Each layer takes the whole pixels the part's sides cross.
+            // Each layer takes the whole pixels the part's sides cross, and
+            // below scale 1 no more than the device span of the widget its
+            // painter states, as `body` cuts a fill (rule CHILD).
+            let clip = match crate::scale::widget().filter(|_| scale < 1.0) {
+                Some(widget) => match clip.intersection(&crate::scale::on_span(widget, scale)) {
+                    Some(clip) => clip,
+                    None => return true,
+                },
+                None => clip,
+            };
             let out = |cut: Rectangle| out_to_pixels(cut, bounds, scale).intersection(&clip);
             for cut in lined_cuts(bounds, depths, drawn) {
                 if let Some(cut) = out(cut) {

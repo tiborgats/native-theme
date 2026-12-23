@@ -2700,6 +2700,88 @@ fn a_line_round_its_corners_fades_with_no_line_under_the_fill() -> Mapped<()> {
     Ok(())
 }
 
+/// Below scale 1 a fading part drawn in layers lies on the device span of
+/// the widget its painter states, as its fill at rest does (rule CHILD,
+/// [`crate::scale::span`]): at 0.9, 0.75, 0.6 and 0.5, a part on a box whose
+/// sides lie across device pixels leaves every pixel round the span as the
+/// ground was, and paints the span's first and last column and row.
+#[test]
+fn below_one_a_fading_part_in_layers_lies_on_its_span() -> Mapped<()> {
+    let (line, fill) = (
+        Color::from_rgb8(0xc6, 0xc8, 0xc9),
+        Color::from_rgb8(0xef, 0xf0, 0xf1),
+    );
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(ModelColor::new(fill.r, fill.g, fill.b, 1.0));
+    part.stated = PartStated::FILL;
+    let mut look = Look::of(&part, "test", None)?;
+    look.radii = [5.0, 5.0, 0.0, 0.0];
+    look.line = Some(Lines::Sides {
+        widths: [1.0, 1.0, 0.0, 1.0],
+        colors: [Some(line), Some(line), None, Some(line)],
+        align: LineAlign::Inside,
+    });
+    // Its right and bottom sides a tenth past whole logical pixels, across
+    // a device pixel the span leaves out at each scale; its top at 0.75 on
+    // the half device pixel the span leaves out.
+    let bounds = Rectangle::new(Point::new(10.0, 10.0), Size::new(50.1, 30.1));
+    let canvas = Rectangle::with_size(Size::new(200.0, 120.0));
+    for scale in [0.9_f32, 0.75, 0.6, 0.5] {
+        let mut renderer = renderer();
+        renderer.reset(canvas);
+        let layered = crate::scale::with_scale(Some(scale), || {
+            crate::scale::with_widget(bounds, || {
+                crate::opacity::with_opacity(0.5, || {
+                    paint_part_layered(&mut renderer, bounds, &look, canvas)
+                })
+            })
+        });
+        assert!(layered, "{scale}: not drawn in layers");
+        let (wide, high) = (
+            (canvas.width * scale).round() as usize,
+            (canvas.height * scale).round() as usize,
+        );
+        let rgba = renderer.screenshot(Size::new(wide as u32, high as u32), scale, Color::WHITE);
+        let (left, right) = crate::scale::span(bounds.x, bounds.width, scale);
+        let (top, bottom) = crate::scale::span(bounds.y, bounds.height, scale);
+        let (xs, ys) = (left as usize..right as usize, top as usize..bottom as usize);
+        // The pixels round the span, three deep.
+        let (around_x, around_y) = (
+            xs.start.saturating_sub(3)..xs.end + 3,
+            ys.start.saturating_sub(3)..ys.end + 3,
+        );
+        let at = |x: usize, y: usize| {
+            let i = (y * wide + x) * 4;
+            rgba.get(i..i + 3).map(|p| [p[0], p[1], p[2]])
+        };
+        // The middle of each of the span's edges, clear of the round
+        // corners.
+        let (middle_x, middle_y) = ((xs.start + xs.end) / 2, (ys.start + ys.end) / 2);
+        let edges = [
+            (xs.start, middle_y),
+            (xs.end - 1, middle_y),
+            (middle_x, ys.start),
+            (middle_x, ys.end - 1),
+        ];
+        let mut wrong = Vec::new();
+        for y in around_y {
+            for x in around_x.clone() {
+                let inside = xs.contains(&x) && ys.contains(&y);
+                let white = at(x, y) == Some([255; 3]);
+                if (!inside && !white) || (edges.contains(&(x, y)) && white) {
+                    wrong.push((x, y, at(x, y)));
+                }
+            }
+        }
+        assert!(
+            wrong.is_empty(),
+            "{scale}: span {xs:?} x {ys:?}, pixels off it: {:?}",
+            wrong.iter().take(8).collect::<Vec<_>>()
+        );
+    }
+    Ok(())
+}
+
 /// [`a_line_round_its_corners_fades_with_no_line_under_the_fill`] at
 /// `scale`, stated.
 fn fades_with_no_line_under_the_fill(scale: f32) -> Mapped<()> {
