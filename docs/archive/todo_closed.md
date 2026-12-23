@@ -1600,7 +1600,7 @@ and many have since drifted, as the archive's [README](README.md) warns.
   *Closed 2026-12-23, measured:* K357 (probe P11) and K477 (probe Q2, a repeat) read right to left at 1.25 and
       1.5: every part mirrors (x' = 284 - x - w), baselines on K242's rule both ways; K327 the sizes at 1.25, 1.5
       and 2; K484 to K488 below 1. egui's calendar mirrors at 1, 1.25, 1.5 and 2 (test
-      `right_to_left_every_part_mirrors_at_every_scale`); gpui's and iced's calendars were not checked here.
+      `right_to_left_every_part_mirrors_at_every_scale`); gpui's and iced's calendars were not checked here. K357 was read light and dark: the line and the names' ground end at device column 353 (1.25) and 424 (1.5) both ways as K334's rule gives, 7 of 7 baselines on K242's 23-high rule both ways; KQ-2.3 repeated it byte for byte.
 - [x] [measure 0.8.3] (backlog 2589) **egui 0.37's rubber band, for the facts.** egui 0.37 gives a scroll
       area momentum and overscroll, `spacing.scroll.kinetic` (`decay_time` 0.5,
       `stop_distance` 0.5, `rubber_band` true; `egui-0.37.0/src/style.rs:851-884`).
@@ -3846,21 +3846,6 @@ and many have since drifted, as the archive's [README](README.md) warns.
       popup show a row taller than the view with its top at the view's top, from above, from below and
       where it covers the view, per item and per pixel (KQ-10.4); the connector does so in every view, the
       test `a_row_taller_than_the_view_is_shown_from_its_top`.
-
-- [x] [measure 0.8.3] (limits, design run 6: The calendar is measured at scale 1 only) style.rs,
-      `TextStyle::centre_baseline`; widgets/calendar.rs: The calendar is measured at scale 1 only, the
-      baseline rule at other scales on one control. K187's sizes and places are not measured at other scales
-      (all sizes logical); from right to left its places and keys are (K235). K188's formula is measured at
-      scales 1, 1.25 and 2 on a plain combo box (K240). Crate: native-theme, connectors; size S; checked:
-      K187, K188: `kde-measure/design-run-6/` holds scale 1 only, left to right; release in the sorting:
-      0.8.3. Since: kde-more.md K327 (51a324c7c) confirms K242's sizes and baselines at 1.25, 1.5 and 2 and
-      right to left at 1 and 2; right to left at 1.25 and 1.5 is not measured (K327's verdict).
-  *Closed 2026-12-23, nothing wrong:* K357 (probe P11) measured the rest, right to left at 1.25 and 1.5,
-      light and dark: every part mirrors (x' = 284 - x - w logical, the arrows' icons swapped), the line and
-      the names' ground end at device column 353 (1.25) and 424 (1.5) both ways as K334's rule gives, and 7
-      of 7 baselines sit on K242's 23-high rule both ways; probe Q2 (KQ-2.3) repeated it byte for byte. The
-      calendar's sizes, places and baselines are now measured at every scale named and both ways, the same
-      logical ones as at 1. The row is class F.
 
 - [x] [measure 0.8.3] (limits, design run 15: With no current item a table's Tab) gpui's tables and lists, keys with no
       current item, and a right press: With no current item Tab, Control and Tab, and Control with Left or
