@@ -4253,7 +4253,10 @@ platform (`native-theme/src/watch/`).
       line on ceil(s × (top + 23)) − 1 (KF-2.1, KF-2.2). Tests `from_one_up_the_names_end_on_kdes_last_column`
       (160 tables at 1 to 2), `below_one_the_names_row_lays_kdes_cells` (638 readings at 0.9 to 0.2, 250,024
       columns), `below_half_the_line_lies_on_kdes_row` (72), `below_one_the_calendar_paints_the_names_layers`.
-      What is left: limits.md's rows of 2026-12-23 (the tie columns, class F and M).
+      What is left: limits.md's rows of 2026-12-23 (the tie columns, class F and M). Since fd166c7f3 the pen
+      and the line are laid at the coverage Qt blends them at, c / 255 with c = trunc(255 × trunc(256 s) /
+      256), not at s (test `below_one_the_pen_and_line_blend_as_qts`), and since 193e595bb the line below 0.5
+      lies on ceil(s × (top + 23)) − 1 by KDE's table 167 high, which the calendar lays its rows at.
 
 - [x] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 a seam column on a tie of Qt's doubles where both builds
       of Qt agree) egui-widgets, `date_picker`, the names' ground and line: Below scale 1 a seam column on a tie
@@ -4267,9 +4270,12 @@ platform (`native-theme/src/watch/`).
       C14).
   *Closed 2026-12-23, fixed (the clean room's description of Qt's aliased fill, D10):* cd748f248 adds
       `native_theme::qt_aliased_rect`, the port (all 93 vectors exact, the 16 unfused ones not returned, test
-      `every_vector_is_qts`); 8861ea2d4 fills each names' cell through it. Every tie column KDE read is exact:
-      the 23 readings where both builds agree, the 26 where the fused edge model gave PyPI's build's value,
-      K387's six check cases and P21d's 0.3 296@0 column 88; the fixture's 28 `?` tie columns hold the
-      probes' readings, and P10's 108 readings at 0.5 and 0.75 are added. Test
-      `below_one_the_names_row_lays_kdes_cells`: 692 readings, 260,326 columns (before 638 and 250,024); with
-      the edge model 31 columns wrong. What is left: limits.md's class M row of the row height below 1.
+      `every_vector_is_qts`); 8861ea2d4 fills each names' cell through it. Every tie column KDE read is exact
+      at KDE's table height, which the calendar lays its rows at below 1 where the probes read it (193e595bb,
+      `row_height`; at rows of 24 the review of round 2 found sixteen columns wrong, test
+      `the_rows_height_decides_kdes_tie_columns`): the 23 readings where both builds agree, the 26 where the
+      fused edge model gave PyPI's build's value, K387's six check cases and P21d's 0.3 296@0 column 88; the
+      fixture's 28 `?` tie columns hold the probes' readings, and P10's 108 readings at 0.5 and 0.75 are
+      added. Test `below_one_the_names_row_lays_kdes_cells`: 692 readings, 260,326 columns (before 638 and
+      250,024); with the edge model 31 columns wrong. What is left: limits.md's class M row of the scales and
+      the rows' heights below 1 the probes did not read.
