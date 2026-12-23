@@ -873,6 +873,104 @@ fn below_one_the_body_is_drawn_in_the_headers_frame() -> TestResult {
     Ok(())
 }
 
+/// The ruling on the body against the header (3a), its scrolled case: at scale 0.8, with the
+/// body scrolled by 7.3, 13 and 20.6 points (egui rounds the content's place to a device pixel),
+/// the grid's upright lines keep their device columns, and a selected row's fill and every line
+/// between the rows move up by one whole number n of device pixels, the same n for all of them.
+#[test]
+fn below_one_a_scrolled_body_moves_its_rows_by_whole_device_pixels() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let unfocused = S::SELECTED.union(S::UNFOCUSED_VIEW);
+    let selected = reads::fill_of(&r.list.highlight(q(unfocused, false)), "test")?
+        .ok_or("a selected row's fill")?;
+    let s = 0.8_f32;
+    let scale = native_theme_egui::pixels::device_scale(s);
+    let ctx = installed_still(&theme);
+    ctx.set_pixels_per_point(s);
+    // the device columns of the upright lines, the fill's device top, and the device rows of the
+    // lines across, each one device pixel thick
+    let drawn = |offset: f32| {
+        let mut out = None;
+        let mut header = 0.0_f32;
+        for _ in 0..3 {
+            out = Some(pass(&ctx, idle(), |ui| {
+                Table::new(ui).focused(false).show(|builder, look| {
+                    builder
+                        .column(Column::exact(80.0))
+                        .column(Column::exact(80.0))
+                        .max_scroll_height(150.0)
+                        .vertical_scroll_offset(offset)
+                        .header(look.header_height(), |mut row| {
+                            header = look.title(&mut row, "Name", None).rect.bottom();
+                            let _ = look.title(&mut row, "Size", None);
+                        })
+                        .body(|mut body| {
+                            let rows: Rows<'_> = look.body(&mut body);
+                            for i in 0..12 {
+                                body.row(look.row_height(), |row| {
+                                    let _ = rows.row(row, i == 3, |row| {
+                                        row.col(|ui| {
+                                            ui.label(format!("row {i}"));
+                                        });
+                                        row.col(|ui| {
+                                            ui.label("cell");
+                                        });
+                                    });
+                                });
+                            }
+                        });
+                });
+            }));
+        }
+        let out = out?;
+        let device = |x: f32| (f64::from(x) * scale).round();
+        let one = |w: f32| (f64::from(w) * scale - 1.0).abs() < 1e-3;
+        let drawn = rects(&out);
+        let mut upright: Vec<f64> = drawn
+            .iter()
+            .filter(|d| one(d.rect.width()) && d.rect.height() > 20.0)
+            .map(|d| device(d.rect.left()))
+            .collect();
+        upright.sort_by(f64::total_cmp);
+        upright.dedup();
+        let fill = drawn.iter().find(|d| d.fill == selected)?.rect.top();
+        // the body's, below the header and its line
+        let mut across: Vec<f64> = drawn
+            .iter()
+            .filter(|d| one(d.rect.height()) && d.rect.width() > 20.0)
+            .filter(|d| d.rect.top() > header + 2.0)
+            .map(|d| device(d.rect.top()))
+            .collect();
+        across.sort_by(f64::total_cmp);
+        across.dedup();
+        Some((upright, device(fill), across))
+    };
+    let (upright, fill, across) = drawn(0.0).ok_or("the table at rest")?;
+    assert!(!upright.is_empty() && !across.is_empty(), "lines drawn");
+    for offset in [7.3_f32, 13.0, 20.6] {
+        let (moved_upright, moved_fill, moved_across) =
+            drawn(offset).ok_or("the scrolled table")?;
+        assert_eq!(moved_upright, upright, "{offset}: the columns kept");
+        let n = fill - moved_fill;
+        assert!(n > 0.0, "{offset}: the fill moved up by {n}");
+        assert!(
+            (n - f64::from(offset) * scale).abs() <= 1.0,
+            "{offset}: by {n} device pixels"
+        );
+        // every line between the body's rows that the scrolled pass draws is one of the rest's,
+        // moved by n
+        assert!(!moved_across.is_empty(), "{offset}: lines across drawn");
+        for row in &moved_across {
+            assert!(
+                across.contains(&(row + n)),
+                "{offset}: the line at device row {row}, moved by {n}: {across:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// kde-more.md K308 (M31): a selected row leaves the grid as it is: every pixel the grid's line
 /// paints round row 2 and between its cells, #c4c8cc light and #1c1f21 dark, is that colour
 /// with the row selected too, in a focused view and in one without the focus, while the

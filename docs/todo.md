@@ -5403,6 +5403,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       release, what was tried and what stopped it being the row's own (the rationale's C13).
 ### Limits: connectors/native-theme-egui-widgets/README.md
 
+- [ ] [toolkit] (limits, 2026-12-23: Below scale 1 what an application lays in a table's body cell, and where
+      egui tests the pointer, stand up to half a device pixel off the cell's ground and lines) egui-widgets
+      `table::Table`: the table draws its body in the header's frame (the ruling 3a); a cell's contents and its
+      pointer rectangles stand where egui's scroll area rounds the content, up to half a device pixel off. Crate:
+      egui-widgets; size -; checked: egui 0.38.0 `containers/scroll_area.rs` (`ScrollArea::begin`), egui_extras
+      0.38.0 `src/table.rs`, read; the tests `below_one_the_body_is_drawn_in_the_headers_frame`,
+      `below_one_a_scrolled_body_moves_its_rows_by_whole_device_pixels`; release in the sorting: -. `[toolkit]`:
+      class U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
 - [ ] [measure 0.8.4] (limits L105) egui-widgets README, Rendering notes: `switch.show_state_glyphs` is not
       drawn. No preset states it. macOS, iOS and GNOME have a setting that puts marks on switches; what each
       draws was not read. Crate: egui-widgets, gpui, iced, native-theme; size M; checked: snapshots: empty in
@@ -5540,6 +5548,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `on_a_selected_row_the_hover_lights_the_cell_under_the_pointer` (focused). Sources to read: a probe of
       K478's table with the focus elsewhere in an active window, light and dark; release in the sorting:
       0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A scrolled table's rows below scale 1 keep the header's phase and
+      move by whole device pixels; KDE's at a scroll value are not measured) egui-widgets `table::Table`: egui
+      scrolls the body by whole device pixels and the table keeps its rows in the header's frame moved by that
+      whole number; where a `QTableView` scrolled by a value that is no whole number of device pixels puts its grid
+      rows below 1 is not read. Crate: egui-widgets; size S; checked: K152 (unscrolled); the test
+      `below_one_a_scrolled_body_moves_its_rows_by_whole_device_pixels`. Sources to read: a probe of K152's table
+      scrolled by 1 to 5 logical pixels at 0.9 to 0.5, the grid rows' device places against floor(s × (Y − v +
+      0.5)) from the window's origin and against the rigid form; release in the sorting: 0.8.3.
 ### Limits: connectors/native-theme-iced/README.md and the connector's contract
 
 - [ ] [error 0.8.3] (limits L117) iced README, Limits: iced has no popover and no status bar. The connector
