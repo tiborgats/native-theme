@@ -123,6 +123,15 @@ pub struct ComboBoxWidget {
     /// line within it. `None` where no source states it: at the line's inner
     /// edge, where a plain combo box's arrow area ends.
     pub edit_arrow_inset: Option<f32>,
+    /// The distance of the arrow's area,
+    /// [`arrow_area_width`](Self::arrow_area_width) wide, from the trailing
+    /// edge of a plain combo box's field (its visible box), in logical
+    /// pixels, the field's line within it. `None` where no source states it:
+    /// at the line's inner edge, the line's width from the field's edge.
+    /// The label's room ends the field's trailing padding before the area's
+    /// leading edge, the area placed by this distance, not by the line's
+    /// width.
+    pub arrow_inset: Option<f32>,
     /// The height of an editable combo box's field, its line within it, in
     /// logical pixels: the whole widget, the field's line and padding the
     /// text field's, its text's box centred in it as
@@ -219,6 +228,7 @@ impl ComboBoxWidget {
             arrow_area_width,
             text_end_room: None,
             edit_arrow_inset: None,
+            arrow_inset: None,
             edit_height: None,
             disabled_opacity,
             row_padding: None,

@@ -57,6 +57,15 @@ pub struct Typography {
     /// a thickness it leaves `None` is the text's colour or the font's
     /// thickness. `None` where no source states it.
     pub composition_underline: Option<TextDecoration>,
+    /// When the line under a label's mnemonic shows. `None` where no source
+    /// states it: the platform's toolkits then have no mnemonics, and a
+    /// connector shows a label written with Qt's `&` marks without them,
+    /// with no line and no key. `kde-breeze` states it from the user's
+    /// Breeze setting ([`SystemOverrides::mnemonic_underline`](crate::SystemOverrides::mnemonic_underline)),
+    /// [`MnemonicUnderline::WhileAltHeld`] where none is read (kde-more.md
+    /// K593). A theme file or a patch states it as `[typography]
+    /// mnemonic_underline` (`"while_alt_held"`, `"always"`, `"never"`).
+    pub mnemonic_underline: Option<MnemonicUnderline>,
     /// The logical font DPI: 72.0 in the Apple presets (`macos-monterey`,
     /// `macos-tahoe`, `ios-13`) and 96.0 in the others, unless the system's
     /// settings state one ([`SystemOverrides::font_dpi`](crate::SystemOverrides::font_dpi)).
@@ -171,6 +180,29 @@ impl TextRendering {
             smoothing,
         }
     }
+}
+
+/// When the line under a label's mnemonic (its keyboard accelerator, the
+/// character Qt marks with `&`) shows. The keys work in every mode; only the
+/// line follows it (kde-more.md K593 to K595).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum MnemonicUnderline {
+    /// Only while Alt is held, on a menu bar's titles and on an open menu's
+    /// entries alike; not at rest, nor after Alt is released, even in a menu
+    /// Alt+letter opened (kde-more.md K593).
+    WhileAltHeld,
+    /// Always: a menu bar's titles at rest, an open menu's entries whenever
+    /// it is open (kde-more.md K594).
+    Always,
+    /// Never, Alt held or not (kde-more.md K595).
+    Never,
 }
 
 /// Font antialiasing.

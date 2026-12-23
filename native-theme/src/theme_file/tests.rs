@@ -7,7 +7,7 @@ use crate::geometry::{
 };
 use crate::layout::{
     DialogButtonAlign, DialogButtonRole, DialogDefaultButton, DialogPlacement, LabelSide,
-    MenuCheckStyle, TitleAlign,
+    MenuCheckStyle, PopupPlacement, TitleAlign,
 };
 use crate::marks::MarkShape;
 use crate::motion::{Timing, TooltipCharTime, Transition};
@@ -443,6 +443,35 @@ fn stated_no_fades_read_apply_and_round_trip() -> TestResult {
     Ok(())
 }
 
+/// `stroke_inset` reads, applies over kde-breeze at the part's base and in a state's rule,
+/// round-trips, and is refused where it is not finite or below 0.
+#[test]
+fn a_stroke_inset_reads_applies_and_round_trips() -> TestResult {
+    let rest = crate::query::ButtonQuery::new(WidgetState::NONE);
+    let hover = crate::query::ButtonQuery::new(WidgetState::HOVER);
+    assert_eq!(body("body.stroke_inset = 0.25")?.stroke_inset, Some(0.25));
+    let file = "name = \"x\"\nbase = \"kde-breeze\"\n[[widgets.button.rules]]\n\
+                body.stroke_inset = 0.25\n[[widgets.button.rules]]\nstates = [\"hover\"]\n\
+                body.stroke_inset = 0.75\n";
+    let resolved = Theme::from_toml(file)?.resolve_current();
+    assert_eq!(resolved.button.body(rest).stroke_inset, Some(0.25));
+    assert_eq!(resolved.button.body(hover).stroke_inset, Some(0.75));
+    let patch = ThemePatch::from_toml("[[widgets.button.rules]]\nbody.stroke_inset = 0.25\n")?;
+    let text = toml::to_string(&patch)?;
+    assert_eq!(ThemePatch::from_toml(&text)?, patch, "{text}");
+    for value in ["-0.5", "nan", "inf"] {
+        let patch = ThemePatch::from_toml(&format!(
+            "[[widgets.button.rules]]\nbody.stroke_inset = {value}\n"
+        ));
+        assert_eq!(
+            invalid(patch),
+            Ok("widgets.button.rules[0].body.stroke_inset".to_owned()),
+            "{value}"
+        );
+    }
+    Ok(())
+}
+
 /// A fade that names a property no reader can mix between two looks is refused at its
 /// `properties`; one of fill, stroke, corners, shadows, opacity, transform, padding and margin is
 /// read.
@@ -462,6 +491,7 @@ fn a_fade_of_a_property_no_reader_mixes_is_refused() -> TestResult {
         "ripple",
         "min_size",
         "max_size",
+        "stroke_inset",
     ] {
         assert_eq!(
             invalid(ThemePatch::from_toml(&fade(property)))?,
@@ -1192,6 +1222,7 @@ base = "kde-breeze"
 
 [typography]
 composition_underline = { kind = "underline", thickness = 1.0 }
+mnemonic_underline = "always"
 
 [colors]
 spelling_error = "#00ff00"
@@ -1215,6 +1246,9 @@ spin_repeat_interval_ms = 100
 
 [widgets.button]
 even_label_box = false
+
+[[widgets.button.rules]]
+body.stroke_inset = 0.25
 
 [widgets.input]
 step_column = [1.0, 16.0, 18.0]
@@ -1328,6 +1362,7 @@ button_icon.rendering_mode = "lightened"
 [widgets.combo_box]
 text_end_room = 33.0
 edit_arrow_inset = 1.0
+arrow_inset = 0.5
 edit_height = 30.0
 row_padding = { top = 2.0, right = 6.0, bottom = 2.0, left = 6.0 }
 max_rows = 7
@@ -1399,6 +1434,21 @@ item_label.weight = 400
 item_label.centre_baseline = 3.5
 item_label.line_gap = -1.0
 "##;
+
+/// `layout.popup_placement` read from a theme file over a base that states none.
+#[test]
+fn a_theme_file_states_the_popup_placement() -> TestResult {
+    let file =
+        "name = \"popups\"\nbase = \"adwaita\"\n\n[layout]\npopup_placement = \"global_rounded\"\n";
+    let resolved = Theme::from_toml(file)?.resolve_current();
+    assert_eq!(
+        resolved.layout.popup_placement,
+        Some(PopupPlacement::GlobalRounded)
+    );
+    let base = Theme::preset(Preset::Adwaita).resolve_current();
+    assert_eq!(base.layout.popup_placement, None);
+    Ok(())
+}
 
 #[test]
 fn every_new_key_reads_and_applies() -> TestResult {
@@ -1507,6 +1557,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.combo_box.list_enter_reaches_parent, Some(false));
     assert_eq!(resolved.combo_box.text_end_room, Some(33.0));
     assert_eq!(resolved.combo_box.edit_arrow_inset, Some(1.0));
+    assert_eq!(resolved.combo_box.arrow_inset, Some(0.5));
     assert_eq!(resolved.combo_box.edit_height, Some(30.0));
     assert_eq!(resolved.spinner.fade, quart);
 
@@ -1711,6 +1762,13 @@ fn every_new_key_reads_and_applies() -> TestResult {
         };
     }
     differs_from_base!(typography.composition_underline);
+    differs_from_base!(typography.mnemonic_underline);
+    let rest = crate::query::ButtonQuery::new(WidgetState::NONE);
+    assert_eq!(resolved.button.body(rest).stroke_inset, Some(0.25));
+    assert_ne!(
+        resolved.button.body(rest).stroke_inset,
+        base.button.body(rest).stroke_inset
+    );
     differs_from_base!(colors.spelling_error);
     differs_from_base!(layout.scroll_edge_fade);
     differs_from_base!(layout.scroll_chaining);
@@ -1728,6 +1786,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(combo_box.list_enter_reaches_parent);
     differs_from_base!(combo_box.text_end_room);
     differs_from_base!(combo_box.edit_arrow_inset);
+    differs_from_base!(combo_box.arrow_inset);
     differs_from_base!(combo_box.edit_height);
     differs_from_base!(timings.tooltip_hide_per_char);
     differs_from_base!(input.step_column);
@@ -2063,6 +2122,10 @@ fn the_new_keys_are_checked() -> TestResult {
         (
             "[widgets.combo_box]\nedit_arrow_inset = -2.0",
             "widgets.combo_box.edit_arrow_inset",
+        ),
+        (
+            "[widgets.combo_box]\narrow_inset = -1.0",
+            "widgets.combo_box.arrow_inset",
         ),
         (
             "[widgets.combo_box]\nedit_height = -32.0",

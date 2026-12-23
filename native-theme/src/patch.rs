@@ -19,7 +19,7 @@ use super::geometry::{CornerRadius, Corners, Cursor, Edges, ShadowLayer, Stroke,
 use super::layout::LayoutMetrics;
 use super::layout::{
     ArrowSide, DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogDefaultButton,
-    DialogPlacement, LabelSide, MenuCheckStyle, TabIndicatorSide, TitleAlign,
+    DialogPlacement, LabelSide, MenuCheckStyle, PopupPlacement, TabIndicatorSide, TitleAlign,
 };
 use super::marks::{MarkShape, Marks};
 use super::motion::{DialogEntranceStyle, Timing, TooltipCharTime, Transition, UiTimings};
@@ -40,7 +40,7 @@ use super::style::{
     FlagFade, FocusIndicator, FontStyle, FontWidth, IconRenderingMode, IconStated, IconStyle,
     PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle,
 };
-use super::typography::Typography;
+use super::typography::{MnemonicUnderline, Typography};
 use super::widgets::{
     BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget,
     TagWidget,
@@ -484,6 +484,9 @@ sparse! {
         fill: opt Paint,
         /// `stroke`.
         stroke: opt Stroke,
+        /// `stroke_inset`: the stroke's centre line this far inside the
+        /// outline, finite and `>= 0.0`.
+        stroke_inset: opt f32,
         /// `corners`.
         corners: opt Corners,
         /// `shadows`.
@@ -527,6 +530,7 @@ impl PartPatch {
         [
             self.fill.clone().map(PartProp::Fill),
             self.stroke.clone().map(PartProp::Stroke),
+            self.stroke_inset.map(PartProp::StrokeInset),
             self.corners.map(PartProp::Corners),
             self.shadows.clone().map(PartProp::Shadows),
             self.opacity.map(PartProp::Opacity),
@@ -581,6 +585,9 @@ impl PartCheck for PartPatch {
         }
         if let Some(stroke) = &self.stroke {
             check::stroke(&at("stroke"), stroke)?;
+        }
+        if let Some(inset) = &self.stroke_inset {
+            check::size(&at("stroke_inset"), inset)?;
         }
         if let Some(corners) = &self.corners {
             check::corners(&at("corners"), corners)?;
@@ -1035,7 +1042,7 @@ impl ColorPatch {
 
 sparse! {
     /// A sparse [`LayoutMetrics`]: the scrolling
-    /// behaviour it states.
+    /// behaviour and the popups' placement it states.
     pub struct LayoutPatch {
         /// `scroll_edge_fade`.
         scroll_edge_fade: opt bool,
@@ -1043,15 +1050,18 @@ sparse! {
         scroll_chaining: opt bool,
         /// `overscroll`.
         overscroll: opt bool,
+        /// `popup_placement`.
+        popup_placement: opt PopupPlacement,
     }
 }
 
 impl LayoutPatch {
-    /// The flags it states written.
+    /// The flags and the placement it states written.
     fn apply_to(&self, layout: &mut LayoutMetrics) {
         set_some(&mut layout.scroll_edge_fade, self.scroll_edge_fade);
         set_some(&mut layout.scroll_chaining, self.scroll_chaining);
         set_some(&mut layout.overscroll, self.overscroll);
+        set_some(&mut layout.popup_placement, self.popup_placement);
     }
 }
 
@@ -1377,6 +1387,7 @@ widget_patch! {
             arrow_area_width: f32 => size,
             text_end_room: f32 => size,
             edit_arrow_inset: f32 => size,
+            arrow_inset: f32 => size,
             edit_height: f32 => size,
             disabled_opacity: f32 => unit,
             row_padding: Edges => padding,
@@ -1787,6 +1798,7 @@ finite_without_numbers!(
     DialogEntranceStyle,
     DialogPlacement,
     MenuCheckStyle,
+    PopupPlacement,
     SpinnerKind,
     TitleAlign,
 );
@@ -2026,6 +2038,7 @@ impl Finite for PartProp {
                 .flat_map(|fades| fades.iter())
                 .all(|fade| fade.transition.all_finite()),
             Self::Cursor(_) => true,
+            Self::StrokeInset(inset) => inset.is_finite(),
         }
     }
 }
@@ -2627,6 +2640,9 @@ impl ResolvedTheme {
         if let Some(decoration) = patch.composition_underline.filter(Finite::all_finite) {
             self.typography.composition_underline = Some(decoration);
         }
+        if let Some(mode) = patch.mnemonic_underline {
+            self.typography.mnemonic_underline = Some(mode);
+        }
         patch.layout.apply_to(&mut self.layout);
         patch.timings.apply_to(&mut self.timings);
         patch.marks.apply_to(&mut self.marks);
@@ -2744,6 +2760,9 @@ pub struct ThemePatch {
     /// The underline of text being composed by an input method, replacing
     /// the resolved one.
     pub composition_underline: Option<TextDecoration>,
+    /// When the line under a label's mnemonic shows, replacing the resolved
+    /// mode.
+    pub mnemonic_underline: Option<MnemonicUnderline>,
     /// The colour roles it replaces.
     pub color_overrides: ColorPatch,
     /// The layout's scrolling behaviour it states.
@@ -2813,6 +2832,8 @@ pub(crate) struct TypographySection {
     monospace_family: Option<Arc<str>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     composition_underline: Option<TextDecoration>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mnemonic_underline: Option<MnemonicUnderline>,
 }
 
 #[cfg(feature = "serde")]
@@ -2824,6 +2845,7 @@ impl From<PatchFile> for ThemePatch {
             font_family: file.typography.font_family,
             monospace_family: file.typography.monospace_family,
             composition_underline: file.typography.composition_underline,
+            mnemonic_underline: file.typography.mnemonic_underline,
             color_overrides: file.colors,
             layout: file.layout,
             timings: file.timings,
@@ -2847,6 +2869,7 @@ impl From<ThemePatch> for PatchFile {
                 font_family: patch.font_family,
                 monospace_family: patch.monospace_family,
                 composition_underline: patch.composition_underline,
+                mnemonic_underline: patch.mnemonic_underline,
             },
             colors: patch.color_overrides,
             layout: patch.layout,
@@ -2963,6 +2986,13 @@ impl ThemePatch {
     #[must_use]
     pub fn composition_underline(mut self, decoration: TextDecoration) -> Self {
         self.composition_underline = Some(decoration);
+        self
+    }
+
+    /// This patch with the mnemonics' line shown in the mode `mode`.
+    #[must_use]
+    pub fn mnemonic_underline(mut self, mode: MnemonicUnderline) -> Self {
+        self.mnemonic_underline = Some(mode);
         self
     }
 
@@ -3469,9 +3499,10 @@ pub(crate) mod check {
             .union(PartStated::TRANSITION)
             .union(PartStated::RIPPLE)
             .union(PartStated::MIN_SIZE)
-            .union(PartStated::MAX_SIZE);
-        const UNMIXED_NAMES: &'static str = "cursor, fades, transition, ripple, min_size and max_size are not mixed between two \
-             looks";
+            .union(PartStated::MAX_SIZE)
+            .union(PartStated::STROKE_INSET);
+        const UNMIXED_NAMES: &'static str = "cursor, fades, transition, ripple, min_size, max_size and stroke_inset are not mixed \
+             between two looks";
         fn none(self) -> bool {
             self.is_empty()
         }

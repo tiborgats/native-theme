@@ -200,6 +200,7 @@
       "smoothing": null
     },
     "composition_underline": null,
+    "mnemonic_underline": null,
     "font_dpi": 72.0,
     "font_whole_pixels": null
   },
@@ -229,7 +230,8 @@
     "scroll_chaining": null,
     "overscroll": null,
     "cursor_size_px": null,
-    "cursor_theme": null
+    "cursor_theme": null,
+    "popup_placement": null
   },
   "timings": {
     "tooltip_show_ms": null,
@@ -2122,6 +2124,7 @@
     "arrow_area_width": null,
     "text_end_room": null,
     "edit_arrow_inset": null,
+    "arrow_inset": null,
     "edit_height": null,
     "disabled_opacity": 1.0,
     "row_padding": null,

@@ -1114,6 +1114,7 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
             emoji_family: None,
             rendering: TextRendering::default(),
             composition_underline: None,
+            mnemonic_underline: None,
             font_dpi: f32::default(),
             font_whole_pixels: None,
         },
@@ -1138,6 +1139,7 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
             overscroll: None,
             cursor_size_px: None,
             cursor_theme: None,
+            popup_placement: None,
         },
         timings: UiTimings {
             tooltip_show_ms: None,

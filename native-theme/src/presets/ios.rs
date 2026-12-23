@@ -1013,6 +1013,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         overscroll: None,
         cursor_size_px: None,
         cursor_theme: None,
+        popup_placement: None,
     };
     ResolvedTheme {
         name: Arc::from(Preset::Ios13.display_name()),
@@ -1439,6 +1440,7 @@ fn typography(colors: &ColorRoles, units: FontUnits) -> Typography {
         emoji_family: None,
         rendering: TextRendering::default(),
         composition_underline: None,
+        mnemonic_underline: None,
         font_dpi: units.dpi,
         font_whole_pixels: None,
     }

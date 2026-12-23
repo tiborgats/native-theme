@@ -17,6 +17,16 @@ use crate::style::{
 /// A test's result.
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
+/// How far a layout sum may lie from Breeze's whole pixels: the 1.001 pens' and margins' f32 sums
+/// carry rounding of about 1e-5 px, and a missed compensation is 0.001 px at least
+/// (`reviews/design-frame-pen.md` §5).
+const LAYOUT_TOLERANCE: f32 = 1e-4;
+
+/// Whether `got` is `want` within [`LAYOUT_TOLERANCE`].
+fn about(got: f32, want: f32) -> bool {
+    (got - want).abs() <= LAYOUT_TOLERANCE
+}
+
 const SELECTION: Color = Color::rgb(0.0, 0.0, 1.0);
 const DECORATION_FOCUS: Color = Color::rgb(0.0, 1.0, 0.0);
 const PORTAL_ACCENT: Color = Color::rgb(1.0, 0.0, 0.0);
@@ -1297,22 +1307,24 @@ fn a_push_button_is_qt_s_height_at_every_measured_font() -> TestResult {
         lines.push(line);
         for (heights, count) in heights.iter_mut().zip([1.0, 2.0]) {
             heights.push(
-                label_box(button, line, count)
+                body.margin.top
+                    + label_box(button, line, count)
                     + body.padding.top
                     + body.padding.bottom
-                    + 2.0 * stroke,
+                    + 2.0 * stroke
+                    + body.margin.bottom,
             );
         }
         three.push(label_box(button, line, 3.0));
     }
     assert_eq!(lines, [17.0, 18.0, 20.0, 21.0, 22.0, 25.0, 26.0, 16.0]);
-    assert_eq!(
-        heights,
-        [
-            [32.0, 32.0, 34.0, 36.0, 36.0, 40.0, 40.0, 30.0],
-            [48.0, 50.0, 54.0, 56.0, 58.0, 64.0, 66.0, 46.0]
-        ]
-    );
+    let qt = [
+        [34.0, 34.0, 36.0, 38.0, 38.0, 42.0, 42.0, 32.0],
+        [50.0, 52.0, 56.0, 58.0, 60.0, 66.0, 68.0, 48.0],
+    ];
+    for (got, want) in heights.iter().flatten().zip(qt.iter().flatten()) {
+        assert!(about(*got, *want), "{heights:?}");
+    }
     assert_eq!(three, [52.0, 54.0, 60.0, 64.0, 66.0, 76.0, 78.0, 48.0]);
     Ok(())
 }
@@ -1654,21 +1666,25 @@ fn a_combo_box_grows_with_the_font_as_k254() -> TestResult {
         let stroke = uniform_width(&field.stroke).ok_or("the field's line is not uniform")?;
         let least = field.min_size[1].ok_or("the field states no least height")?;
         let frame = (2.0 * stroke + field.padding.top + line + field.padding.bottom).max(least);
-        assert_eq!(frame, high - 2.0, "{points} pt: the plain frame");
+        assert!(
+            about(frame, high - 2.0),
+            "{points} pt: the plain frame {frame}"
+        );
         assert_eq!(
             field.margin,
             Edges::all(1.0),
             "{points} pt: the frame inside the box"
         );
         let height = field.margin.top + frame + field.margin.bottom;
-        assert_eq!(height, high, "{points} pt: the plain box");
+        assert!(about(height, high), "{points} pt: the plain box {height}");
         assert_eq!(
             combo_box.edit_height,
             Some(high),
             "{points} pt: the editable frame"
         );
         let none = WidgetState::NONE;
-        assert_eq!(combo_box.height_for(none, line), high, "{points} pt");
+        let plain = combo_box.height_for(none, line);
+        assert!(about(plain, high), "{points} pt: {plain}");
         assert_eq!(combo_box.edit_height_for(line), Some(high), "{points} pt");
         if let Some(with_22) = with_22 {
             // K314 measured the 16 px icon from 9 pt, where the line is already taller than 16:
@@ -1677,12 +1693,14 @@ fn a_combo_box_grows_with_the_font_as_k254() -> TestResult {
                 combo_box.height_for(none, line.max(16.0)),
                 combo_box.edit_height_for(line.max(16.0)),
             );
-            assert_eq!((plain_16, edit_16), (high, Some(high)), "{points} pt, 16");
+            assert!(about(plain_16, high), "{points} pt, 16: {plain_16}");
+            assert_eq!(edit_16, Some(high), "{points} pt, 16");
             let (plain_22, edit_22) = (
                 combo_box.height_for(none, line.max(22.0)),
                 combo_box.edit_height_for(line.max(22.0)),
             );
-            assert_eq!((plain_22, edit_22), (with_22, Some(with_22)), "{points} pt");
+            assert!(about(plain_22, with_22), "{points} pt, 22: {plain_22}");
+            assert_eq!(edit_22, Some(with_22), "{points} pt");
         }
         // The field's margin is not an editable box's: its frame is the whole widget, as high
         // and, for the same text, as wide as a plain box with its margin (K250: the text + 38).
@@ -1692,10 +1710,9 @@ fn a_combo_box_grows_with_the_font_as_k254() -> TestResult {
         let plain_width =
             field.margin.left + stroke + field.padding.left + room + field.margin.right;
         let edit_width = edit_line + edit.padding.left + room;
-        assert_eq!(
-            (plain_width, edit_width),
-            (38.0, 38.0),
-            "{points} pt: the boxes beside a text 0 wide"
+        assert!(
+            about(plain_width, 38.0) && edit_width == 38.0,
+            "{points} pt: the boxes beside a text 0 wide {plain_width}, {edit_width}"
         );
     }
     Ok(())
@@ -1704,17 +1721,19 @@ fn a_combo_box_grows_with_the_font_as_k254() -> TestResult {
 /// kde-more.md K249 (measured at scales 1, 1.25 and 2): the selected tab has its line at the
 /// left, the right and the top and none at the bottom, its corners 5 at the top and square at the
 /// bottom, disabled too; the indicator the same corners, 3 high, at the top edge. The line is
-/// Breeze's `PenWidth::Frame` pen, 1.001 (K440: probe G1's recordings).
+/// Breeze's `PenWidth::Frame` pen, 1.001, on a path 0.5005 inside with corners of radius 4.5, so
+/// the outline's 5.0005 (K440: probe G1's recordings); the indicator, not recorded, keeps 5.
 #[test]
 fn the_selected_tab_is_open_at_its_bottom() -> TestResult {
     let selected = WidgetState::SELECTED;
     let disabled = WidgetState::DISABLED;
-    let top_corners = CornerRadius::PerCorner {
-        top_left: 5.0,
-        top_right: 5.0,
+    let top = |radius| CornerRadius::PerCorner {
+        top_left: radius,
+        top_right: radius,
         bottom_right: 0.0,
         bottom_left: 0.0,
     };
+    let (top_corners, indicator_corners) = (top(4.5 + 0.5005), top(5.0));
     for (theme, lines) in both_schemes()
         .iter()
         .zip([[0xc6c8c9, 0xd6d7d9], [0x4c4e51, 0x2d3033]])
@@ -1732,8 +1751,10 @@ fn the_selected_tab_is_open_at_its_bottom() -> TestResult {
             assert_eq!(sides.bottom, StrokeSide::default(), "{state:?}");
             assert_eq!(sides.align, StrokeAlign::Center, "{state:?}");
             assert_eq!(tab.corners.radius, top_corners, "{state:?}");
+            // the path 0.5005 inside, half the 1.001 pen: the unstated inset
+            assert_eq!(tab.stroke_inset, None, "{state:?}");
             let indicator = theme.tab.indicator(state);
-            assert_eq!(indicator.corners.radius, top_corners, "{state:?}");
+            assert_eq!(indicator.corners.radius, indicator_corners, "{state:?}");
             assert_eq!(indicator.min_size, [None, Some(3.0)]);
             assert_eq!(indicator.max_size, [None, Some(3.0)]);
         }
@@ -2868,10 +2889,9 @@ fn the_icon_theme_holds_with_its_sizes_where_the_system_was_in_the_other_scheme(
 
 /// A push button's and a combo box's focus band is the theme's ring with its inner edge on the
 /// visible box, offset 0, rounded by `Frame_FrameRadius` 5, the outer edge concentric: both are
-/// in `drawFocusFrame`'s branch that insets the widget's rectangle by 1, the box
-/// `renderButtonFrame` draws inside `PenWidth::Shadow` 1.001 (kde-more.md K139; breezestyle.cpp
-/// `Style::drawFocusFrame`, `drawComboBoxComplexControl`, breezehelper.cpp
-/// `Helper::renderButtonFrame`, breezemetrics.h at breeze v6.8.4).
+/// in `drawFocusFrame`'s branch that insets the widget's rectangle by 1, the box 1 inside the
+/// widget (kde-more.md K139; breezestyle.cpp `Style::drawFocusFrame`,
+/// `drawComboBoxComplexControl`, breezemetrics.h at breeze v6.8.4).
 #[test]
 fn a_push_button_s_focus_band_has_corners_of_5() {
     for theme in both_schemes() {
@@ -3159,7 +3179,8 @@ fn a_checked_toolbar_button_keeps_its_fill_and_takes_the_hover_outline() {
 }
 
 /// A toolbar button is rounded as Breeze rounds a tool button's frame, the
-/// push button's (5), in every state.
+/// push button's (the path radius 4.5 and its inset 0.5015, probe FP), in
+/// every state.
 #[test]
 fn a_toolbar_button_is_rounded_as_the_push_button_s_frame() {
     for theme in both_schemes() {
@@ -3173,7 +3194,12 @@ fn a_toolbar_button_is_rounded_as_the_push_button_s_frame() {
         ] {
             assert_eq!(
                 theme.toolbar.button(state).corners,
-                Corners::uniform(5.0),
+                Corners::uniform(4.5 + 0.5015),
+                "{scheme:?} {state:?}"
+            );
+            assert_eq!(
+                theme.toolbar.button(state).corners,
+                theme.button.body(ButtonQuery::new(state)).corners,
                 "{scheme:?} {state:?}"
             );
         }
@@ -3181,9 +3207,9 @@ fn a_toolbar_button_is_rounded_as_the_push_button_s_frame() {
 }
 
 /// kde-more.md K149: a toolbar button's widget box is 34 square round a 22 px icon, its visible
-/// box 1 inside it, its 1 px line there whether drawn or not (at rest unseen), its icon 4 inside
-/// the line (`ToolButton_MarginWidth` 6 less the `shadowedRect` inset and the line; measured
-/// 2026-12-15).
+/// box 1 inside it, its 1.001 px line there whether drawn or not (at rest unseen), its icon
+/// 3.999 inside the line (`ToolButton_MarginWidth` 6 less the `shadowedRect` inset and the line;
+/// measured 2026-12-15; the pen recorded by probe FP).
 #[test]
 fn a_toolbar_button_is_34_round_a_22_px_icon_its_box_1_inside() {
     for theme in both_schemes() {
@@ -3197,35 +3223,37 @@ fn a_toolbar_button_is_34_round_a_22_px_icon_its_box_1_inside() {
         ] {
             let button = theme.toolbar.button(state);
             assert_eq!(button.margin, Edges::all(1.0), "{scheme:?} {state:?}");
-            assert_eq!(button.padding, Edges::all(4.0), "{scheme:?} {state:?}");
+            assert_eq!(
+                button.padding,
+                Edges::all(button.padding.left),
+                "{scheme:?} {state:?}"
+            );
+            assert!(about(button.padding.left, 3.999), "{scheme:?} {state:?}");
             let icon = theme.toolbar.button_icon(state).size;
             assert_eq!(icon, 22.0, "{scheme:?} {state:?}");
             let line = match button.stroke.prevailing() {
                 Stroke::Uniform { width, .. } => width,
                 _ => 0.0,
             };
-            assert_eq!(
-                button.margin.left
-                    + line
-                    + button.padding.left
-                    + icon
-                    + button.padding.right
-                    + line
-                    + button.margin.right,
-                34.0,
-                "{scheme:?} {state:?}"
-            );
+            let across = button.margin.left
+                + line
+                + button.padding.left
+                + icon
+                + button.padding.right
+                + line
+                + button.margin.right;
+            assert!(about(across, 34.0), "{scheme:?} {state:?}: {across}");
         }
         let hovered = theme.toolbar.button(WidgetState::HOVER);
         assert_eq!(
             hovered.stroke.prevailing(),
-            pen_line(1.0, theme.colors.selection.background).prevailing(),
+            pen_line(1.001, theme.colors.selection.background).prevailing(),
             "{scheme:?}"
         );
         let rest = theme.toolbar.button(WidgetState::NONE);
         assert_eq!(
             rest.stroke.prevailing(),
-            pen_line(1.0, theme.colors.selection.background.with_alpha(0.0)).prevailing(),
+            pen_line(1.001, theme.colors.selection.background.with_alpha(0.0)).prevailing(),
             "{scheme:?}"
         );
     }
@@ -3413,7 +3441,8 @@ fn a_sidebar_row_stands_where_the_page_list_draws_it() -> TestResult {
         let item = sidebar.item(WidgetState::NONE);
         assert_eq!(item.margin, Edges::all(1.0), "{scheme:?}");
         assert_eq!(item.padding, Edges::symmetric(2.0, 5.0), "{scheme:?}");
-        assert_eq!(item.corners, Corners::uniform(5.0), "{scheme:?}");
+        // probe FP: the path radius 4.5, 0.5005 inside the outline
+        assert_eq!(item.corners, Corners::uniform(4.5 + 0.5005), "{scheme:?}");
         let fill = (
             item.margin.left,
             item.margin.top,
@@ -3627,7 +3656,7 @@ fn a_colour_combo_box_s_row_is_highlighted_as_the_list_s() -> TestResult {
                 [49, 139, 186, 204],
                 "{state:?}"
             );
-            assert_eq!(row.corners, Corners::uniform(5.0), "{state:?}");
+            assert_eq!(row.corners, Corners::uniform(4.5 + 0.5005), "{state:?}");
             let filled = fill.composite_over(hex(panel));
             assert_eq!(
                 filled.to_srgb8(),
@@ -3654,7 +3683,7 @@ fn a_colour_combo_box_s_row_is_highlighted_as_the_list_s() -> TestResult {
                 "{scheme:?} {state:?}"
             );
             assert_eq!(uniform_width(&row.stroke), Some(1.0), "{state:?}");
-            assert_eq!(row.corners, Corners::uniform(5.0), "{state:?}");
+            assert_eq!(row.corners, Corners::uniform(4.5 + 0.5005), "{state:?}");
         }
     }
     Ok(())
@@ -4014,7 +4043,8 @@ fn a_hovered_row_without_the_focus_follows_the_system_s_inactive_selection() -> 
 /// `L4`, a row's own box: the highlight's radius,
 /// `docs/issues/0004_kde-leftovers-rationale.md` (E5, L4): "Breeze rounds a
 /// list's highlight 4.5 and draws a table's square", 4.5 being the pen's
-/// centre line, so 5 as the outline's radius (kde.md B11), so a highlight at rest,
+/// centre line, so 5.0005 as the outline's radius, the line's centre 0.5005 inside it (kde.md
+/// B11; probe FP), so a highlight at rest,
 /// an alternate row's too, states no corners; the highlight's margins a
 /// framed view's, 1 on every side, counted from the viewport (kde-more.md
 /// K150; kde.md D42), and a table's
@@ -4047,7 +4077,7 @@ fn a_row_s_highlight_is_rounded_5_and_a_table_row_is_square() {
                 let highlight = theme.list.highlight(query);
                 assert_eq!(
                     highlight.corners,
-                    Corners::uniform(5.0),
+                    Corners::uniform(4.5 + 0.5005),
                     "{scheme:?} {state:?}"
                 );
                 assert_eq!(highlight.margin, Edges::all(1.0), "{scheme:?} {state:?}");
@@ -4945,8 +4975,9 @@ fn the_pointer_on_the_bar_leaves_the_handle_s_line() {
     }
 }
 
-/// The handle is a pill in every state (breezehelper.cpp:1274-1287 at breeze
-/// f0b1d75), and the outline of every slider and progress bar groove, and of
+/// The handle's corners are one radius in every state, 4.0 on its path
+/// (probe FP2; breezehelper.cpp:1274-1287 at breeze f0b1d75), and the
+/// outline of every slider and progress bar groove, and of
 /// the value part in it, is centred on the edge of its fill:
 /// `renderSliderGroove` and `renderProgressBarGroove` draw a brush and the
 /// `PenWidth::Frame` pen, 1.001, on the rectangle inset by 0.5 (kde.md B1, B2,
@@ -4962,9 +4993,10 @@ fn the_handle_is_a_pill_and_the_grooves_fill_to_their_line_s_centre() {
             WidgetState::HOVER,
             WidgetState::PRESSED,
         ] {
+            // one radius, 4.0 on the path (probe FP2), cut across the bar by the path builder
             assert_eq!(
                 theme.scrollbar.thumb(state).corners,
-                Corners::pill(),
+                Corners::uniform(4.0 + 1.001 / 2.0),
                 "{state:?}"
             );
         }
@@ -5421,6 +5453,40 @@ fn a_submenu_opens_where_the_session_places_it() {
                 .resolve(&ctx);
             assert_eq!(theme.menu.submenu_offset, Some(offset), "{x11:?}");
         }
+    }
+}
+
+/// Probe M (K593 to K595): a mnemonic's line shows while Alt is held where the reader reads
+/// no `MnemonicsMode` (breezerc absent) and as the reader reads it where it does; no other
+/// preset states it.
+#[test]
+fn a_mnemonic_s_line_follows_breeze_s_mode() {
+    for (read, shown) in [
+        (None, MnemonicUnderline::WhileAltHeld),
+        (
+            Some(MnemonicUnderline::WhileAltHeld),
+            MnemonicUnderline::WhileAltHeld,
+        ),
+        (Some(MnemonicUnderline::Always), MnemonicUnderline::Always),
+        (Some(MnemonicUnderline::Never), MnemonicUnderline::Never),
+    ] {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(SystemOverrides {
+                    mnemonic_underline: read,
+                    ..SystemOverrides::default()
+                })
+                .resolve(&ctx);
+            assert_eq!(theme.typography.mnemonic_underline, Some(shown), "{read:?}");
+        }
+    }
+    for &preset in Preset::ALL {
+        let stated = Theme::preset(preset)
+            .resolve(&ThemeContext::light())
+            .typography
+            .mnemonic_underline;
+        let want = (preset == Preset::KdeBreeze).then_some(MnemonicUnderline::WhileAltHeld);
+        assert_eq!(stated, want, "{preset:?}");
     }
 }
 
@@ -6973,9 +7039,9 @@ fn the_least_sizes_kde_does_not_state_are_zero() {
     }
 }
 
-/// A drop-down sized to its rows is the widest text and 36 wide, an editable one the text and 38;
-/// the arrow's centre is 11 from the trailing edge of the first, 12 from the second's
-/// (kde-more.md K250, measured: `QComboBox`, the text's width 0 here).
+/// A drop-down sized to its rows is the widest text and 38 wide, its frame the text and 36, an
+/// editable one's frame the whole widget; the arrow's centre is 12 from the widget's trailing
+/// edge in both (kde-more.md K250, measured: `QComboBox`, the text's width 0 here).
 #[test]
 fn a_drop_down_is_as_wide_as_breeze_s() -> TestResult {
     for theme in both_schemes() {
@@ -6988,14 +7054,19 @@ fn a_drop_down_is_as_wide_as_breeze_s() -> TestResult {
         let line = uniform_width(&plain.stroke).ok_or("the field's stroke is not uniform")?;
         let edit_line =
             uniform_width(&editable.stroke).ok_or("the text field's stroke is not uniform")?;
-        assert_eq!(
-            [
-                line + plain.padding.left + room,
-                edit_line + editable.padding.left + room,
-            ],
-            [36.0, 38.0]
-        );
-        assert_eq!([line + area / 2.0, inset + area / 2.0], [11.0, 12.0]);
+        let plain_widget =
+            plain.margin.left + line + plain.padding.left + room + plain.margin.right;
+        assert!(about(plain_widget, 38.0), "{plain_widget}");
+        assert_eq!(edit_line + editable.padding.left + room, 38.0);
+        // the arrow's area counted from the field's edge, Breeze's line of 1, not from the 1.001
+        // pen's inner edge (K250: the arrow's centre 11 from the visible frame's trailing edge)
+        let arrow_inset = combo_box.arrow_inset.ok_or("no plain arrow inset")?;
+        assert_eq!(plain.margin.right + arrow_inset + area / 2.0, 12.0);
+        assert_ne!(arrow_inset, line);
+        // the column's leading edge 22 from the widget's trailing edge (K160: x 128 in 150), where
+        // the label's room ends its padding before
+        assert_eq!(plain.margin.right + arrow_inset + area, 22.0);
+        assert_eq!(inset + area / 2.0, 12.0);
         // The text still runs to the arrow's area.
         assert_eq!(plain.padding.right, 0.0);
     }
@@ -7296,8 +7367,8 @@ fn a_spinner_s_icon_is_rounded_down_to_an_icon_size() {
     assert_eq!(unstated.icon_size(36.0), 36.0);
 }
 
-/// The keyboard focus rings a check box 5, a radio button 8 and a slider's handle 8.5 round,
-/// the handle's ring half a pixel inside its edge (kde-more.md K139).
+/// The keyboard focus rings a check box 5, a radio button 8 and a slider's handle 8.4995 round,
+/// the handle's ring on its 1.001 pen's centre line, 0.5005 inside its edge (kde-more.md K139).
 #[test]
 fn the_focus_rings_the_indicator_and_the_handle() {
     for theme in both_schemes() {
@@ -7305,7 +7376,7 @@ fn the_focus_rings_the_indicator_and_the_handle() {
         for (part, offset, radius) in [
             (theme.checkbox.indicator(state), 0.0, 5.0),
             (theme.radio.indicator(state), 0.0, 8.0),
-            (theme.slider.thumb(state), -0.5, 8.5),
+            (theme.slider.thumb(state), -1.001 / 2.0, 9.0 - 1.001 / 2.0),
         ] {
             let ring = part.focus.as_deref().cloned();
             let want = FocusIndicator::new(
@@ -7641,21 +7712,22 @@ fn a_push_button_s_box_is_its_frame_and_a_margin_of_1() -> TestResult {
             let frame =
                 |content: f32| content + body.padding.top + body.padding.bottom + 2.0 * stroke;
             let boxed = |content: f32| body.margin.top + frame(content) + body.margin.bottom;
-            assert_eq!(boxed(text), text_only, "{points} pt: the box, text only");
-            assert_eq!(
-                frame(text),
-                text_only - 2.0,
+            assert!(
+                about(boxed(text), text_only),
+                "{points} pt: the box, text only"
+            );
+            assert!(
+                about(frame(text), text_only - 2.0),
                 "{points} pt: the frame, text only"
             );
             let icon = button.icon(query).size;
-            assert_eq!(
-                boxed(text.max(icon)),
-                with_icon,
+            assert!(
+                about(boxed(text.max(icon)), with_icon),
                 "{points} pt: the box with an icon"
             );
             let least = body.min_size[0].ok_or("no least width")?;
-            assert_eq!(least, 82.0, "{points} pt: the frame's least width");
-            assert_eq!(body.margin.left + least + body.margin.right, 84.0);
+            assert!(about(least, 82.0), "{points} pt: the frame's least width");
+            assert!(about(body.margin.left + least + body.margin.right, 84.0));
         }
     }
     Ok(())
@@ -7693,21 +7765,20 @@ fn a_dialog_s_footer_is_its_buttons_boxes_and_its_padding() -> TestResult {
             label_box(button, button.label(rest).line_height, 1.0).max(button.icon(rest).size);
         let frame = content + body.padding.top + body.padding.bottom + 2.0 * stroke;
         let boxed = margin.top + frame + margin.bottom;
-        assert_eq!(boxed, measured_box, "{points} pt: the button's box");
-        assert_eq!(
-            padding.top + boxed + padding.bottom,
-            measured_footer,
-            "{points} pt: the footer"
+        assert!(
+            about(boxed, measured_box),
+            "{points} pt: the button's box {boxed}"
         );
-        assert_eq!(
-            padding.bottom + margin.bottom,
-            9.0,
-            "{points} pt: the frame from the bottom"
+        let footer = padding.top + boxed + padding.bottom;
+        assert!(
+            about(footer, measured_footer),
+            "{points} pt: the footer {footer}"
         );
+        let (bottom, right) = (padding.bottom + margin.bottom, padding.right + margin.right);
         assert_eq!(
-            padding.right + margin.right,
-            9.0,
-            "{points} pt: the frame from the right"
+            (bottom, right),
+            (9.0, 9.0),
+            "{points} pt: the frame from the bottom and the right"
         );
         let apart = margin.right + dialog.button_gap + margin.left;
         assert_eq!(apart, 8.0, "{points} pt: the frames apart");
@@ -7737,7 +7808,7 @@ fn a_combo_box_s_list_is_the_menu_s_panel_without_padding() {
 
 /// The hovered row of a combo box's list and its current row, which the keyboard moves, are
 /// Highlight at 0.3, as Qt's raster lays it ([`raster_fill`]), in an opaque 1 px line of
-/// Highlight, corners 5, pressed or not; at rest it
+/// Highlight, corners 4.9995 (probe FP), pressed or not; at rest it
 /// draws nothing (kde-more.md K132, K143: breezestyle.cpp `ComboBoxItemDelegate::paint` on
 /// `State_Selected` at breeze v6.8.4).
 #[test]
@@ -7759,7 +7830,8 @@ fn a_combo_box_s_hovered_row_has_an_opaque_highlight_line() {
                 pen_line(1.0, c.selection_background),
                 "{state:?}"
             );
-            assert_eq!(row.corners, Corners::uniform(5.0), "{state:?}");
+            // probe FP: the path radius 4.4995, half the pen inside the row
+            assert_eq!(row.corners, Corners::uniform(4.4995 + 0.5), "{state:?}");
         }
         let row = theme.combo_box.item(WidgetState::NONE);
         assert_eq!(row.fill, Paint::None);
@@ -9671,6 +9743,11 @@ fn the_small_fields_are_kde_s() {
         assert_eq!(theme.layout.scroll_edge_fade, Some(false));
         assert_eq!(theme.layout.scroll_chaining, Some(true));
         assert_eq!(theme.layout.overscroll, Some(false));
+        // kde-more.md K558, K559: a popup at its global position rounded on the device grid.
+        assert_eq!(
+            theme.layout.popup_placement,
+            Some(crate::layout::PopupPlacement::GlobalRounded)
+        );
         assert_eq!(theme.progress_bar.indeterminate_period_ms, Some(800));
         let stripes = theme.progress_bar.indeterminate_stripes;
         assert_eq!(stripes.map(|s| s.width), Some(14.0));
@@ -9778,8 +9855,8 @@ fn line8(stroke: &Stroke) -> Option<(f32, [u8; 4])> {
     }
 }
 
-/// QGroupBox in Breeze: the frame of Window mixed towards Base in the frame's line, corners 5,
-/// no shadow, the same in every enabled state; the title centred in the general font, normal
+/// QGroupBox in Breeze: the frame of Window mixed towards Base in the frame's line, corners 5
+/// (5.0005 round a path of radius 4.5 0.5005 inside, probe FP), no shadow, the same in every enabled state; the title centred in the general font, normal
 /// weight, the palette's Text; the title 5 below the line and 1 from its sides, the content 10 below the title and
 /// 7 inside the line (kde-more.md K112 to K114: breezestyle.cpp `drawFrameGroupBoxPrimitive`,
 /// `groupBoxSubControlRect`, breezehelper.cpp `frameBackgroundColor`, `frameOutlineColor` at breeze
@@ -9797,7 +9874,7 @@ fn kde_s_group_box_is_qt_widgets_frame_with_a_centred_title() {
         assert_eq!(solid8(&frame.fill), Some(srgb8(fill).to_srgb8()));
         assert_eq!(frame.fill, Paint::Solid(c.menu_background));
         assert_eq!(line8(&frame.stroke), Some((1.0, srgb8(line).to_srgb8())));
-        assert_eq!(frame.corners, Corners::uniform(5.0));
+        assert_eq!(frame.corners, Corners::uniform(4.5 + 0.5005));
         assert!(frame.stated.contains(PartStated::SHADOWS));
         assert_eq!(frame.shadows, None);
         assert_eq!(frame.padding, Edges::all(7.0));
@@ -10670,7 +10747,11 @@ fn the_breadcrumb_is_a_field_of_flat_parts() {
         let bar = breadcrumb.container(WidgetState::NONE);
         assert_eq!(solid8(&bar.fill), Some(srgb8(alternate).to_srgb8()));
         assert_eq!(bar.stroke, field.stroke);
-        assert_eq!(bar.corners, field.corners);
+        // the field's radius and inset the recorded line edit's (probe FP); KUrlNavigator's not
+        // recorded, so the bar keeps the default radius 5 and half its pen
+        assert_eq!(field.corners, Corners::uniform(4.5 + 0.5005));
+        assert_eq!(bar.corners, Corners::uniform(5.0));
+        assert_eq!((field.stroke_inset, bar.stroke_inset), (Some(0.5005), None));
         assert_eq!(bar.min_size, [Some(100.0), Some(32.0)]);
         for state in [WidgetState::HOVER, WidgetState::FOCUSED] {
             assert_eq!(
@@ -10695,15 +10776,23 @@ fn the_breadcrumb_is_a_field_of_flat_parts() {
             WidgetState::FOCUS_VISIBLE,
             WidgetState::OPEN,
         ] {
+            // the flat button's fill and line colour; its pen and radius the default 1 and 5, as
+            // probe FP did not record kio's part (`kde-measure/batch/frame-pen-rows.md`), where
+            // the flat button's are the recorded 1.001 and 5.0015
             let hovered = breadcrumb.item(state);
             assert_eq!(hovered.fill, flat.fill, "{state:?}");
-            assert_eq!(hovered.stroke, flat.stroke, "{state:?}");
+            assert_eq!(
+                flat.stroke,
+                pen_line(1.001, c.selection_background),
+                "{state:?}"
+            );
             assert_eq!(
                 hovered.stroke,
                 pen_line(1.0, c.selection_background),
                 "{state:?}"
             );
-            assert_eq!(hovered.corners, flat.corners, "{state:?}");
+            assert_eq!(hovered.corners, Corners::uniform(5.0), "{state:?}");
+            assert_eq!(hovered.stroke_inset, None, "{state:?}");
         }
         let label = breadcrumb.item_label(WidgetState::NONE);
         assert_eq!(label.color, c.view_foreground);
@@ -13068,8 +13157,8 @@ fn every_fill_ends_where_its_painter_ends_it() {
 
 /// Core C12.3 (design run 13, Q3; kde-more.md K217): Breeze centres a table cell's pen on the
 /// cell's edge and the view clips it to the cell, so a hovered, unselected cell shows half the pen,
-/// 0.5, over a fill that covers the whole cell, in a row's colours; a selected cell keeps the
-/// row's line, the colour of its fill. No rule is dead.
+/// 0.5, over a fill that covers the whole cell, in a row's colours; a selected cell shows the
+/// same half of the row's line, the colour of its fill (probe FP2). No rule is dead.
 #[test]
 fn a_table_cell_s_hover_line_is_half_the_pen() {
     let (hover, pressed) = (WidgetState::HOVER, WidgetState::PRESSED);
@@ -13108,8 +13197,12 @@ fn a_table_cell_s_hover_line_is_half_the_pen() {
             selected | unfocused | hover,
         ] {
             assert_eq!(
-                cell(state).stroke,
-                row(state).stroke,
+                Some(cell(state).stroke),
+                outline_color(&row(state).stroke).map(|line| Stroke::uniform_aligned(
+                    0.5,
+                    line,
+                    StrokeAlign::Inside
+                )),
                 "{scheme:?} {state:?}"
             );
         }
@@ -13944,4 +14037,485 @@ fn a_hovered_tool_button_s_icon_is_lightened() {
             );
         }
     }
+}
+
+/// One frame probe FP recorded (`kde-measure/batch/frame-pen-rows.md`): the part as resolved, the
+/// box's offset inside the row's reference rectangle (a check box's or a radio button's 16 px box
+/// 2 inside its 20 px cell, else 0), the inset of the pen's path in that rectangle, the pen, and
+/// the path's radius where the part states its corners (`None` for the grooves' 3.0 x 2.5 arcs,
+/// which a circular radius cannot state, and for the round radio and handle, whose circle is not
+/// the corners').
+struct RecordedFrame {
+    name: &'static str,
+    part: PartStyle,
+    box_offset: f32,
+    inset: f32,
+    pen: f32,
+    path_radius: Option<f32>,
+}
+
+/// Every K215 part probe FP recorded lies where Breeze strokes it: its margin and the stroke's
+/// centre line (`stroke_inset`, half the width where unstated) sum to the recorded path's inset
+/// on every side, exactly in f32; the pen is the recorded one; the corner radius less the inset
+/// is the recorded path radius (`reviews/design-pen-inset.md` §6, test 1). Light and dark lay the
+/// same frames.
+#[test]
+fn k215_paths_are_the_recorded_ones() {
+    use crate::{QtPath, QtPathElement};
+    let mut misses = Vec::new();
+    for context in [ThemeContext::light(), ThemeContext::dark()] {
+        let theme = Theme::preset(Preset::KdeBreeze).resolve(&context);
+        let frame = |name, part, box_offset, inset, pen, path_radius| RecordedFrame {
+            name,
+            part,
+            box_offset,
+            inset,
+            pen,
+            path_radius,
+        };
+        let none = WidgetState::NONE;
+        let frames = [
+            frame(
+                "button.body",
+                theme.button.body(ButtonQuery::new(none)),
+                0.0,
+                1.5015,
+                1.001,
+                Some(4.5),
+            ),
+            frame(
+                "toolbar.button hovered",
+                theme.toolbar.button(WidgetState::HOVER),
+                0.0,
+                1.5015,
+                1.001,
+                Some(4.5),
+            ),
+            frame(
+                "combo_box.field",
+                theme.combo_box.field(none),
+                0.0,
+                1.5015,
+                1.001,
+                Some(4.5),
+            ),
+            frame(
+                "combo_box.list",
+                theme.combo_box.list(none),
+                0.0,
+                0.5005,
+                1.0,
+                Some(4.5),
+            ),
+            frame(
+                "combo_box.item hovered",
+                theme.combo_box.item(WidgetState::HOVER),
+                0.0,
+                0.5,
+                1.0,
+                Some(4.4995),
+            ),
+            frame(
+                "input.field",
+                theme.input.field(none),
+                0.0,
+                0.5005,
+                1.0,
+                Some(4.5),
+            ),
+            frame(
+                "text_area.field",
+                theme.text_area.field(none),
+                0.0,
+                0.5005,
+                1.0,
+                Some(4.5),
+            ),
+            frame(
+                "list.container",
+                theme
+                    .list
+                    .container(ListQuery::new(WidgetState::UNFOCUSED_VIEW)),
+                0.0,
+                0.5005,
+                1.0,
+                Some(4.5),
+            ),
+            frame(
+                "list.container focused",
+                theme.list.container(ListQuery::new(WidgetState::FOCUSED)),
+                0.0,
+                0.5005,
+                1.0,
+                Some(4.5),
+            ),
+            frame(
+                "list.highlight selected",
+                theme.list.highlight(ListQuery::new(WidgetState::SELECTED)),
+                0.0,
+                1.5005,
+                1.0,
+                Some(4.5),
+            ),
+            frame(
+                "list.highlight hovered",
+                theme.list.highlight(ListQuery::new(
+                    WidgetState::HOVER | WidgetState::UNFOCUSED_VIEW,
+                )),
+                0.0,
+                1.5005,
+                1.0,
+                Some(4.5),
+            ),
+            frame(
+                "sidebar.item selected",
+                theme
+                    .sidebar
+                    .item(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW),
+                0.0,
+                1.5005,
+                1.0,
+                Some(4.5),
+            ),
+            frame(
+                "sidebar.item hovered",
+                theme.sidebar.item(WidgetState::HOVER),
+                0.0,
+                1.5005,
+                1.0,
+                Some(4.5),
+            ),
+            // probe FP2 (kde-measure/batch/frame-pen2-rows.md): a table's and a tree's frame as the
+            // list's, a tree's rows as the list's, the focused side bar's selected row, the combo
+            // box's current row in every state it is drawn
+            frame(
+                "list.container table",
+                theme.list.container(
+                    ListQuery::from(ListVariant::Table).state(WidgetState::UNFOCUSED_VIEW),
+                ),
+                0.0,
+                0.5005,
+                1.0,
+                Some(4.5),
+            ),
+            frame(
+                "list.container table focused",
+                theme
+                    .list
+                    .container(ListQuery::from(ListVariant::Table).state(WidgetState::FOCUSED)),
+                0.0,
+                0.5005,
+                1.0,
+                Some(4.5),
+            ),
+            frame(
+                "list.highlight selected, unfocused view",
+                theme.list.highlight(ListQuery::new(
+                    WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW,
+                )),
+                0.0,
+                1.5005,
+                1.0,
+                Some(4.5),
+            ),
+            frame(
+                "sidebar.item selected, focused view",
+                theme.sidebar.item(WidgetState::SELECTED),
+                0.0,
+                1.5005,
+                1.0,
+                Some(4.5),
+            ),
+            frame(
+                "combo_box.item selected",
+                theme.combo_box.item(WidgetState::SELECTED),
+                0.0,
+                0.5,
+                1.0,
+                Some(4.4995),
+            ),
+            frame(
+                "group_box.container",
+                theme.group_box.container(none),
+                0.0,
+                0.5005,
+                1.0,
+                Some(4.5),
+            ),
+            frame(
+                "menu.panel",
+                theme.menu.panel(none),
+                0.0,
+                0.5005,
+                1.0,
+                Some(4.5),
+            ),
+            frame(
+                "menu.item active",
+                theme.menu.item(WidgetState::HOVER),
+                0.0,
+                0.5005,
+                1.0,
+                Some(4.5),
+            ),
+            frame(
+                "tooltip.panel",
+                theme.tooltip.panel.clone(),
+                0.0,
+                0.5005,
+                1.0,
+                Some(4.5),
+            ),
+            frame(
+                "checkbox.indicator",
+                theme.checkbox.indicator(none),
+                2.0,
+                2.5005,
+                1.001,
+                Some(4.0),
+            ),
+            frame(
+                "radio.indicator",
+                theme.radio.indicator(none),
+                2.0,
+                2.5,
+                1.001,
+                // its corners unstated: the circle is not the corners' (7.5 = 16 / 2 − 0.5)
+                None,
+            ),
+            frame(
+                "slider.thumb",
+                theme.slider.thumb(none),
+                0.0,
+                1.5005,
+                1.001,
+                // its corners unstated: the round handle is not the corners' (8.4995 = 18 / 2
+                // − 0.5005)
+                None,
+            ),
+            frame(
+                "slider.track",
+                theme.slider.track(none),
+                0.0,
+                0.5,
+                1.001,
+                None,
+            ),
+            frame(
+                "slider.active_track",
+                theme.slider.active_track(none),
+                0.0,
+                0.5,
+                1.001,
+                None,
+            ),
+            frame(
+                "progress_bar.track",
+                theme.progress_bar.track(none),
+                0.0,
+                0.5,
+                1.001,
+                None,
+            ),
+            frame(
+                "progress_bar.fill",
+                theme.progress_bar.fill(none),
+                0.0,
+                0.5,
+                1.001,
+                None,
+            ),
+        ];
+        for RecordedFrame {
+            name,
+            part,
+            box_offset,
+            inset,
+            pen,
+            path_radius,
+        } in frames
+        {
+            let Stroke::Uniform { width, .. } = part.stroke else {
+                misses.push(format!("{name}: not a uniform stroke: {:?}", part.stroke));
+                continue;
+            };
+            if width != pen {
+                misses.push(format!("{name}: pen {width}, recorded {pen}"));
+            }
+            let centre = part.stroke_inset.unwrap_or(width / 2.0);
+            let margin = part.margin;
+            for (side, m) in [
+                ("top", margin.top),
+                ("right", margin.right),
+                ("bottom", margin.bottom),
+                ("left", margin.left),
+            ] {
+                // the active track's right end is the handle's, not a frame's
+                let skipped = name == "slider.active_track" && side == "right";
+                // the combo box's list: its box is the field's visible box, 1 inside the popup at
+                // either side (`COMBO_LIST_SIDE_MARGIN`)
+                let sideways = matches!(side, "left" | "right");
+                let box_offset = if name == "combo_box.list" && sideways {
+                    1.0
+                } else {
+                    box_offset
+                };
+                if !skipped && box_offset + m + centre != inset {
+                    misses.push(format!(
+                        "{name} {side}: margin {m} and centre {centre}, recorded {inset}"
+                    ));
+                }
+            }
+            if let Some(path_radius) = path_radius {
+                let CornerRadius::Uniform(outline) = part.corners.radius else {
+                    misses.push(format!("{name}: corners {:?}", part.corners.radius));
+                    continue;
+                };
+                if outline - centre != path_radius {
+                    misses.push(format!(
+                        "{name}: radius {outline} less {centre}, recorded {path_radius}"
+                    ));
+                }
+            }
+        }
+        // the round parts, their corners unstated: half the box's side less the inset is the
+        // recorded circle's radius (FP: the radio 7.5, the slider's handle 8.4995)
+        for (name, part, path_radius) in [
+            ("radio.indicator", theme.radio.indicator(none), 7.5),
+            ("slider.thumb", theme.slider.thumb(none), 8.4995),
+        ] {
+            let width = match part.stroke {
+                Stroke::Uniform { width, .. } => width,
+                _ => f32::NAN,
+            };
+            let centre = part.stroke_inset.unwrap_or(width / 2.0);
+            let side = part.min_size[0].filter(|_| part.min_size == part.max_size);
+            if side.map(|side| side / 2.0 - centre) != Some(path_radius) {
+                misses.push(format!(
+                    "{name}: side {side:?} and centre {centre}, recorded {path_radius}"
+                ));
+            }
+        }
+        // the selected tab (G1, kde-more.md K440): the 1.001 pen on a path 0.5005 inside its
+        // sides and top, its upper corners of radius 4.5
+        let tab = theme.tab.tab(WidgetState::SELECTED);
+        let top = match tab.corners.radius {
+            CornerRadius::PerCorner {
+                top_left,
+                top_right,
+                ..
+            } if top_left == top_right => Some(top_left),
+            _ => None,
+        };
+        let tab_pen = match &tab.stroke {
+            Stroke::Complex(sides) => sides.top.width,
+            _ => f32::NAN,
+        };
+        let tab_centre = tab.stroke_inset.unwrap_or(tab_pen / 2.0);
+        if (tab_pen, tab_centre, top.map(|r| r - tab_centre)) != (1.001, 0.5005, Some(4.5)) {
+            misses.push(format!(
+                "tab.tab selected: pen {tab_pen}, centre {tab_centre}, corners {:?}",
+                tab.corners.radius
+            ));
+        }
+        // the scroll bar's thumb, at rest and hovered: the 1.001 pen 0.5005 inside the slider's
+        // rectangle along it; across it the path 7.5005 and 6.5005 inside the 21 px bar, so the
+        // thumb as wide as the bar less those and twice the centre
+        for state in [WidgetState::NONE, WidgetState::HOVER] {
+            let query = StyleQuery::new(state).orientation(Orientation::Vertical);
+            let thumb = theme.scrollbar.thumb(query);
+            let width = match thumb.stroke {
+                Stroke::Uniform { width, .. } => width,
+                _ => f32::NAN,
+            };
+            let centre = thumb.stroke_inset.unwrap_or(width / 2.0);
+            let across = thumb.min_size[0].filter(|_| thumb.min_size == thumb.max_size);
+            let along = thumb.margin.top + centre;
+            let recorded = 21.0 - 7.5005 - 6.5005 + 2.0 * centre;
+            if width != 1.001 || along != 0.5005 || !across.is_some_and(|w| about(w, recorded)) {
+                misses.push(format!(
+                    "scrollbar.thumb {state:?}: pen {width}, along {along}, across {across:?}"
+                ));
+            }
+            // its corners: the path's radius, the corners less the inset, cut on each axis to half
+            // that side of the path's box as `drawRoundedRect` cuts it: FP2's quarter ellipses,
+            // 3.4995 across and 4.0 along, in FP2's 32 px handle
+            let radius = match thumb.corners.radius {
+                CornerRadius::Uniform(r) => f64::from(r - centre),
+                _ => f64::NAN,
+            };
+            let side = f64::from(across.unwrap_or(f32::NAN) - 2.0 * centre);
+            let length = 32.0 - 2.0 * f64::from(centre);
+            let at = f64::from(centre);
+            let arcs: Vec<[f64; 2]> =
+                QtPath::rounded_rect([at, at, side, length], [radius, radius])
+                    .map(|path| {
+                        let mut from = [0.0; 2];
+                        let mut arcs = Vec::new();
+                        for element in path.elements() {
+                            match *element {
+                                QtPathElement::MoveTo(to) | QtPathElement::LineTo(to) => from = to,
+                                QtPathElement::CubicTo(_, _, to) => {
+                                    arcs.push([(to[0] - from[0]).abs(), (to[1] - from[1]).abs()]);
+                                    from = to;
+                                }
+                            }
+                        }
+                        arcs
+                    })
+                    .unwrap_or_default();
+            let recorded_arc =
+                |arc: &[f64; 2]| (arc[0] - 3.4995).abs() < 1e-6 && (arc[1] - 4.0).abs() < 1e-6;
+            if arcs.len() != 4 || !arcs.iter().all(recorded_arc) {
+                misses.push(format!("scrollbar.thumb {state:?}: arcs {arcs:?}"));
+            }
+        }
+        // the shadows under the push button and the combo box's field, the parts that state one
+        // (FP's shadow rows, the tool button that is not auto-raised the same): the frame's pen
+        // one 1.001 lower, 0.5005 from the widget's bottom
+        for (name, part) in [
+            ("button.body", theme.button.body(ButtonQuery::new(none))),
+            ("combo_box.field", theme.combo_box.field(none)),
+        ] {
+            let offsets: Vec<f32> = part
+                .shadows
+                .iter()
+                .flat_map(|layers| layers.iter())
+                .map(|layer| layer.offset_y)
+                .collect();
+            if offsets != [1.001] {
+                misses.push(format!("{name} shadow offsets {offsets:?}"));
+            }
+        }
+        // a table's cells (probe FP2): Breeze's pen of 1 centred on the cell's edge, clipped to
+        // the cell, hovered and selected, so the band drawn 0 to 0.5 inside the cell (K217)
+        let pointed = WidgetState::HOVER;
+        let selected = WidgetState::SELECTED;
+        for state in [
+            pointed,
+            pointed | WidgetState::UNFOCUSED_VIEW,
+            selected,
+            selected | WidgetState::UNFOCUSED_VIEW,
+            selected | pointed,
+            selected | pointed | WidgetState::UNFOCUSED_VIEW,
+            selected | WidgetState::DISABLED,
+        ] {
+            let cell = theme
+                .list
+                .highlight(ListQuery::from(ListVariant::Table).state(state));
+            let band = match (&cell.stroke, cell.stroke_inset) {
+                (Stroke::Uniform { width, .. }, Some(inset)) => {
+                    Some([inset - width / 2.0, inset + width / 2.0])
+                }
+                _ => None,
+            };
+            if band != Some([0.0, 0.5]) {
+                misses.push(format!(
+                    "list.highlight table {state:?}: stroke {:?}, inset {:?}",
+                    cell.stroke, cell.stroke_inset
+                ));
+            }
+        }
+    }
+    assert!(misses.is_empty(), "{misses:#?}");
 }

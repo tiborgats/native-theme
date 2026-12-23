@@ -1589,6 +1589,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         overscroll: None,
         cursor_size_px: None,
         cursor_theme: None,
+        popup_placement: None,
     };
     ResolvedTheme {
         name: Arc::from(Preset::Adwaita.display_name()),
@@ -2009,6 +2010,7 @@ fn typography(c: &SchemeColors, system: Option<&SystemOverrides>, text_scale: f3
         emoji_family: None,
         rendering: TextRendering::default(),
         composition_underline: None,
+        mnemonic_underline: None,
         font_dpi: dpi,
         font_whole_pixels: None,
     }

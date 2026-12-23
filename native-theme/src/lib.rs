@@ -297,7 +297,8 @@ pub use geometry::{
 pub use icons::{IconSizes, IconThemeSpec};
 pub use layout::{
     ArrowSide, DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogDefaultButton,
-    DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle, TabIndicatorSide, TitleAlign,
+    DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle, PopupPlacement, TabIndicatorSide,
+    TitleAlign,
 };
 pub use marks::{MarkShape, Marks};
 pub use motion::{
@@ -366,7 +367,9 @@ pub use style::{
     PartStated, PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle, fade_states,
     indicator_passes, scrollbar_thumb_line_states,
 };
-pub use typography::{Antialiasing, FontHinting, SubpixelOrder, TextRendering, Typography};
+pub use typography::{
+    Antialiasing, FontHinting, MnemonicUnderline, SubpixelOrder, TextRendering, Typography,
+};
 pub use widgets::{
     BadgeParts, BadgeWidget, BevelFrame, BreadcrumbParts, BreadcrumbWidget, CalendarWidget,
     GroupBoxParts, GroupBoxWidget, MessageParts, MessageWidget, TagParts, TagWidget,
@@ -552,7 +555,8 @@ mod model_tests {
         assert_eq!(size_of::<Edges>(), 16);
         assert!(size_of::<Paint>() <= 24);
         assert!(size_of::<Stroke>() <= 32);
-        assert!(size_of::<PartStyle>() <= 256);
+        // 264, not 256, since `stroke_inset` (design-pen-inset.md); Clone stays allocation-free.
+        assert!(size_of::<PartStyle>() <= 264);
         assert_eq!(size_of::<StyleQuery<()>>(), 12);
         assert_eq!(size_of::<StyleQuery<ButtonKind>>(), 16);
     }

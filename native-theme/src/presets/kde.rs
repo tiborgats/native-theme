@@ -237,7 +237,8 @@ use crate::geometry::{CornerRadius, Corners, Edges, ShadowLayer, Stroke, StrokeA
 use crate::icons::{IconSizes, IconThemeSpec, gray, lightened};
 use crate::layout::{
     ArrowSide, DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogDefaultButton,
-    DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle, TabIndicatorSide, TitleAlign,
+    DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle, PopupPlacement, TabIndicatorSide,
+    TitleAlign,
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
@@ -288,7 +289,7 @@ use crate::style::{
     FontStyle, IconRenderingMode, IconStated, IconStyle, PartStated, PartStyle, TextDecoration,
     TextStated, TextStyle,
 };
-use crate::typography::{FontHinting, Typography};
+use crate::typography::{FontHinting, MnemonicUnderline, Typography};
 use crate::widgets::{
     BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget,
     TagWidget,
@@ -2134,9 +2135,70 @@ const CORNER_RADIUS: f32 = 5.0;
 const CORNER_RADIUS_LG: f32 = 5.0;
 
 /// The default border width.
-// `defaults.border.line_width`: kde.md U27: `PenWidth::Frame`, 1.001, "slightly more than 1"
-// against skew (breezemetrics.h:25 at breeze v6.8.2)
+// `defaults.border.line_width`: kde.md U27; probe FP (kde-more.md K215's parts recorded,
+// `kde-measure/batch/frame-pen-rows.md`, rules 1 and 2): of the K215 parts recorded, 12 are
+// stroked with a pen of 1.0 (the line edit, the text area, K162's framed view, the combo box's
+// list, the group box, the menu, the tooltip, the list's and side bar's rows, the menu's and the
+// combo list's items) and 11 with `PenWidth::Frame` 1.001 ([`FRAME_PEN`]); the default follows
+// the 1.0 frames, and Qt Quick's, Kirigami's and KWin's lines are 1 (K216)
 const BORDER_WIDTH: f32 = 1.0;
+
+/// The pen of the frames Breeze strokes with `PenWidth::Frame`: a push
+/// button's, a tool button's, a combo box's field and a check box's box.
+// `button.body`, `toolbar.button`, `combo_box.field`, `checkbox.indicator` stroke width: probe FP
+// (`kde-measure/batch/frame-pen-rows.md`, rule 1: recorded at scales 1 and 0.75, the pen 1.001
+// on the path, its path 1.5015 inside the widget, the check box's 2.5005 inside its 20 px cell);
+// platform-facts.md (§2.3) "Frame/border width | `PenWidth::Frame` | 1.001px" (breezemetrics.h
+// at breeze v6.8.4)
+const FRAME_PEN: f32 = 1.001;
+
+/// The radius of the path Breeze strokes a frame on, its rows' and its
+/// menu items' too.
+// probe FP (`kde-measure/batch/frame-pen-rows.md`, rule 4): the path radius 4.5 recorded for every
+// frame and row, at scales 1 and 0.75 (`Frame_FrameRadius` 5 less half a pixel)
+const FRAME_PATH_RADIUS: f32 = 4.5;
+
+/// How far inside its outline the path of a push button's, a tool
+/// button's and a combo box field's frame lies: the 1.001 pen's centre
+/// line ([`PartStyle::stroke_inset`](crate::PartStyle::stroke_inset)).
+// `button.body`, `toolbar.button`, `combo_box.field` stroke_inset: probe FP (rule 3): the path
+// 1.5015 inside the widget at scales 1 and 0.75, less the margin 1 ([`BUTTON_MARGIN`]);
+// reviews/design-pen-inset.md §4.2
+const FRAMED_CONTROL_PATH_INSET: f32 = 0.5015;
+
+/// How far inside its outline the path of a frame stroked with a pen of 1
+/// lies: a line edit's, a text area's, a view's, a combo box's list, a
+/// group box's, a menu's and a tooltip's frame, a list's and a side bar's
+/// row and a menu's item.
+// `input.field`, `text_area.field`, `list.container`, `combo_box.list`, `group_box.container`,
+// `menu.panel`, `tooltip.panel`, `list.highlight`, `sidebar.item`, `menu.item` stroke_inset: probe
+// FP: the path 0.5005 inside the widget (the rows' 1.5005 inside the row less their margin 1, the
+// menu item's 0.5005 inside the action's rectangle), at scales 1 and 0.75; design-pen-inset.md §4.2
+const FRAME_PATH_INSET: f32 = 0.5005;
+
+/// How far inside its box the path of a slider's and a progress bar's
+/// groove and fill lies.
+// `slider.track`, `slider.active_track`, `progress_bar.track`, `progress_bar.fill` stroke_inset:
+// probe FP: the 1.001 pen's path 0.5 inside the groove's rectangle at scales 1 and 0.75 (kde.md
+// B1-B3's `adjust(0.5, …)`); design-pen-inset.md §4.2
+const GROOVE_PATH_INSET: f32 = 0.5;
+
+/// How far inside its 16 px box the path of a radio button's circle lies.
+// `radio.indicator` stroke_inset: probe FP: the 1.001 pen's path 2.5 inside the 20 px cell, the box
+// 2 inside it, radius 7.5; design-pen-inset.md §4.2
+const RADIO_PATH_INSET: f32 = 0.5;
+
+/// The radius of the outline of a push button's, a tool button's and a
+/// combo box field's frame: the path's radius and its inset.
+// `button.body`, `toolbar.button`, `combo_box.field` corners: [`FRAME_PATH_RADIUS`] +
+// [`FRAMED_CONTROL_PATH_INSET`] (design-pen-inset.md §4.2)
+const FRAME_OUTLINE_RADIUS: f32 = FRAME_PATH_RADIUS + FRAMED_CONTROL_PATH_INSET;
+
+/// The radius of the outline of a frame stroked with a pen of 1, and of a
+/// list's, a side bar's and a menu's row: the path's radius and its inset.
+// the parts of [`FRAME_PATH_INSET`] corners: [`FRAME_PATH_RADIUS`] + [`FRAME_PATH_INSET`]
+// (design-pen-inset.md §4.2)
+const FRAME_RADIUS: f32 = FRAME_PATH_RADIUS + FRAME_PATH_INSET;
 
 /// The default border opacity.
 // `defaults.border.opacity`: kde.md U28: frameContrast's default 0.2 (kcolorscheme.cpp:532 at
@@ -2189,11 +2251,9 @@ const CHECKBOX_FOCUS_RADIUS: f32 = 5.0;
 /// box: none, the band lies outside it.
 // `button.body`, `combo_box.field` focus: kde-more.md K139 (the band `PM_FocusFrameHMargin` 2
 // wide): `drawFocusFrame` takes a `QPushButton`'s and a `QComboBox`'s rectangle less 1 a side for
-// the band's inner edge, and `renderButtonFrame` draws the box inside `shadowedRect`, the same
-// rectangle less `PenWidth::Shadow` 1.001 a side: -0.001 from the box, held as 0 as the pen is
-// held as 1 (breezestyle.cpp `Style::drawFocusFrame`, `drawComboBoxComplexControl`,
-// breezehelper.cpp `Helper::renderButtonFrame`, breezehelper.h `shadowedRect`, breezemetrics.h at
-// breeze v6.8.4)
+// the band's inner edge, and the box lies 1 inside it ([`BUTTON_MARGIN`]; the frame's 1.001 pen
+// lies [`FRAMED_CONTROL_PATH_INSET`] inside the box) (breezestyle.cpp `Style::drawFocusFrame`,
+// `drawComboBoxComplexControl` at breeze v6.8.4)
 const BUTTON_FOCUS_OFFSET: f32 = 0.0;
 
 /// The radius of the focus band's inner edge round a push button and a
@@ -2208,10 +2268,10 @@ const BUTTON_FOCUS_RADIUS: f32 = 5.0;
 /// the outline's centre line.
 // `slider.thumb` focus: backlog 558, 5875; kde-more.md K139; S §2.3: `pathForSliderHandleFocusFrame` insets the 20 px
 // handle cell by 1 and then by half `PenWidth::Frame` 1.001 for the inner circle, 16.999, and adds
-// `PM_FocusFrameHMargin` 2 for the outer: -0.5005 from the 18 px handle, held as -0.5 as the pen
-// is held as 1 (breezehelper.cpp `Helper::pathForSliderHandleFocusFrame`, breezestyle.cpp
-// `Style::drawFocusFrame` at breeze v6.8.4)
-const SLIDER_THUMB_FOCUS_OFFSET: f32 = -0.5;
+// `PM_FocusFrameHMargin` 2 for the outer: -0.5005 from the 18 px handle, half the handle's pen
+// ([`SLIDER_THUMB_BORDER_WIDTH`]) (breezehelper.cpp `Helper::pathForSliderHandleFocusFrame`,
+// breezestyle.cpp `Style::drawFocusFrame` at breeze v6.8.4)
+const SLIDER_THUMB_FOCUS_OFFSET: f32 = -SLIDER_THUMB_BORDER_WIDTH / 2.0;
 
 /// The icon set.
 // `icon_set`: Breeze Icons, a freedesktop.org icon theme (README.md:3, breeze-icons v6.31.0)
@@ -2325,6 +2385,13 @@ const SPIN_REPEAT_DELAY_MS: u32 = 500;
 // 150 (qcommonstyle.cpp `styleHint` at qtbase v6.12.1, which breezestyle.cpp `styleHint` leaves at
 // breeze v6.8.4)
 const SPIN_REPEAT_INTERVAL_MS: u32 = 150;
+
+/// When a mnemonic's line shows where `breezerc` states no `[Style]
+/// MnemonicsMode` the reader reads.
+// `typography.mnemonic_underline`: kde-more.md K593 (probe M, measured): with breezerc absent,
+// `MnemonicsMode=MN_AUTO` and an unknown value alike, the line shows on the menu bar's titles and
+// an open menu's entries only while Alt is held
+const MNEMONIC_UNDERLINE: MnemonicUnderline = MnemonicUnderline::WhileAltHeld;
 
 /// The double-click interval where the desktop states none, in milliseconds.
 // `timings.double_click_ms`: kde-more.md K83: 400 (khintssettings.cpp at plasma-integration
@@ -2520,8 +2587,11 @@ const fn layer(offset_x: f32, offset_y: f32, blur: f32, spread: f32, color: Colo
 // at 0.125 the size of the visible box and one row taller, equal outside the box to a layer 1 px
 // down without blur or spread (breezehelper.cpp:729, :1655 `renderRoundedRectShadow`;
 // breezehelper.h:88 `shadowColor` opacity 0.125 at breeze v6.8.2; measured: the row under a
-// combo box #d1d2d3 / #1c1f21, as under a button)
-const BUTTON_SHADOW: [ShadowLayer; 1] = [black_layer(0.0, 1.0, 0.0, 0.0, 0.125)];
+// combo box #d1d2d3 / #1c1f21, as under a button); probe FP (`kde-measure/batch/frame-pen-rows.md`):
+// the shadow's 1.001 path 1.5015 inside the widget on three sides and 0.5005 at the bottom, 1.001
+// below the frame's path (design-pen-inset.md §4.2); its path radius 4.4995 against the frame's 4.5
+// is not stated (a shadow layer takes the part's radii)
+const BUTTON_SHADOW: [ShadowLayer; 1] = [black_layer(0.0, 1.001, 0.0, 0.0, 0.125)];
 
 /// The shade at a slider handle's lower right.
 // `slider.thumb` shadows: kde-more.md K8: a ring 1 px wide in black at 0.125 moved 1 px towards
@@ -2605,8 +2675,9 @@ const CARD_SHADOW: ShadowLayer = black_layer(0.0, 2.0, 10.7, 0.0, 0.05);
 // breezehelper.cpp:670-671 at breeze f0b1d75); kde-more.md K262 (measured 2026-12-22 at 7 to 14
 // pt, scales 1 and 2): a short label's box 84 wide at every size, its frame 82, 1 inside. It holds
 // only where the button shows text: the least width stands under `hasText`, so a button with its
-// icon alone takes none (breezestyle.cpp `Style::pushButtonSizeFromContents` at breeze v6.8.4)
-const BUTTON_MIN_WIDTH: f32 = 82.0;
+// icon alone takes none (breezestyle.cpp `Style::pushButtonSizeFromContents` at breeze v6.8.4);
+// the widget's 84 less [`BUTTON_MARGIN`] a side
+const BUTTON_MIN_WIDTH: f32 = 84.0 - 2.0 * BUTTON_MARGIN;
 
 /// The room round a push button's frame, on every side, inside its box.
 // `button.body` margin: kde-more.md K180: the frame 1 inside the `sizeHint` box at every font, the
@@ -2615,17 +2686,28 @@ const BUTTON_MIN_WIDTH: f32 = 82.0;
 // 2026-12-22 at 7 to 14 pt, scales 1, 1.25 and 2): a dialog's footer buttons are that box, the
 // footer's padding 8 and the gap 6 counted from the boxes (K255's image: Cancel's box x 404 to 487
 // and rows 318 to 351, its line at x 405 and 486 and rows 319 and 350); K262 (measured 2026-12-22):
-// the frame 1 inside at the left, the right and the top at every size, with and without an icon
+// the frame 1 inside at the left, the right and the top at every size, with and without an icon;
+// probe FP (`kde-measure/batch/frame-pen-rows.md`, rule 3): the 1.001 pen's path 1.5015 inside
+// the widget, the margin 1 and the path's inset [`FRAMED_CONTROL_PATH_INSET`]
+// (design-pen-inset.md §4.2: the margins stay Breeze's integers)
 const BUTTON_MARGIN: f32 = 1.0;
 
-/// A button's padding left and right.
-// `button.border.padding.left`: platform-facts.md (§2.3): Button_MarginWidth = 6, both axes
-const BUTTON_PADDING_HORIZONTAL: f32 = 6.0;
+/// How far a push button's content lies inside its widget box.
+// `button.border.padding`: platform-facts.md (§2.3): `Button_MarginWidth` 6 inside
+// `Frame_FrameWidth` 2, both axes; kde.md U34: 6 from the line's inner edge with the 1 px
+// shadow and line (breezestyle.cpp:3556, :3564; breezehelper.cpp:670-671 at breeze v6.8.2;
+// measured)
+const BUTTON_CONTENT_INSET: f32 = 8.0;
 
-/// A button's padding above and below.
-// `button.border.padding.top`: kde.md U34: 6 (5.998) (breezestyle.cpp:3556, :3564;
-// breezehelper.cpp:670-671 at breeze v6.8.2; measured)
-const BUTTON_PADDING_VERTICAL: f32 = 6.0;
+/// A button's padding left and right, from its line's inner edge: the
+/// content's inset less the margin and the line.
+// `button.border.padding.left`: [`BUTTON_CONTENT_INSET`] − [`BUTTON_MARGIN`] − [`FRAME_PEN`];
+// kde.md D29: Breeze's integer less the stated width (design-pen-inset.md §4.2)
+const BUTTON_PADDING_HORIZONTAL: f32 = BUTTON_CONTENT_INSET - BUTTON_MARGIN - FRAME_PEN;
+
+/// A button's padding above and below, from its line's inner edge.
+// `button.border.padding.top`: kde.md U34, as [`BUTTON_PADDING_HORIZONTAL`]
+const BUTTON_PADDING_VERTICAL: f32 = BUTTON_CONTENT_INSET - BUTTON_MARGIN - FRAME_PEN;
 
 /// The space between a button's icon and its label.
 // `button.icon_text_gap`: Button_ItemSpacing 4 between a push button's icon and its text
@@ -2642,9 +2724,10 @@ const CHECKBOX_INDICATOR_SIZE: f32 = 16.0;
 /// The radius of a check box's box: the outline's, where Breeze's
 /// `CheckBox_Radius` 4 is the pen's centre line.
 // `checkbox.indicator` corners: kde.md D27: `CheckBox_Radius = Frame_FrameRadius - 1`, the pen on
-// `strokedRect` (breezemetrics.h:90; breezehelper.cpp:860-863 at breeze v6.8.2); a 1.001 pen at
-// centre radius 4 covers the pixels of a filled box of radius 4.5 (`corner.py`)
-const CHECKBOX_RADIUS: f32 = 4.5;
+// `strokedRect` (breezemetrics.h:90; breezehelper.cpp:860-863 at breeze v6.8.2); probe FP
+// (`kde-measure/batch/frame-pen-rows.md`, rule 4): the 1.001 pen's path radius 4.0, 2.5005
+// inside the 20 px cell; the outline half the pen outside it: 4 + 1.001 / 2
+const CHECKBOX_RADIUS: f32 = 4.0 + FRAME_PEN / 2.0;
 
 /// The size of a check box's mark: it is drawn in the 16 px box.
 // `checkbox.checkmark` size: spec §2.4 and kde-more.md K36, K37: the mark's points count in the
@@ -2714,11 +2797,13 @@ const LIST_ROW_MARGIN_HORIZONTAL: f32 = 1.0;
 // 2026-11-20, a highlight of 22 in a row of 24)
 const LIST_ROW_MARGIN_VERTICAL: f32 = 1.0;
 
-/// The radius of a list row's highlight (spec §5, `L4`).
-// `list.highlight` corners: kde.md B11: 5 as the outline's radius, where the 4.5 of
+/// The radius of a list's focused item's ring (the row's highlight is
+/// [`FRAME_RADIUS`], spec §5, `L4`).
+// `list.item_focus` corners: kde.md B11: 5 as the outline's radius, where the 4.5 of
 // docs/issues/0004_kde-leftovers-rationale.md (E5, L4) is the pen's centre line on `strokedRect`
 // (breezehelper.cpp:382-400 at breeze v6.8.2; `corner.py`: centre radius 4.5 covers a filled box
-// of radius 5); a table's highlight stays square
+// of radius 5); the ring not recorded by probe FP (design-pen-inset.md §4.2: unrecorded parts keep
+// what they state); a table's highlight stays square
 const LIST_ROW_RADIUS: f32 = 5.0;
 
 /// The current item's focus rectangle's margin left and right of its box.
@@ -2867,6 +2952,20 @@ const SCROLLBAR_GROOVE_WIDTH: f32 = 21.0;
 // `scrollbar.thumb_width`: kde.md U39: 8 (breezemetrics.h:98, breezestyle.cpp:6380-6382 at breeze
 // v6.8.2; measured 2026-11-13, columns 7..14)
 const SCROLLBAR_THUMB_WIDTH: f32 = 8.0;
+
+/// The handle's path radius, half the handle's width: one radius, over
+/// half the path's width across the bar, so cut there to 3.4995 and kept
+/// along it.
+// `scrollbar.thumb` corners: probe FP2 (kde-measure/batch/frame-pen2-rows.md, row 6, scales 1 and
+// 0.75): the 1.001 pen on a path 0.5005 inside the 8 px handle, 6.999 across, its corners quarter
+// ellipses of 3.4995 across and 4.0 along the bar, as `drawRoundedRect` cuts a radius of 4.0 on each
+// axis to half the side (probe H4 (a); `QtPath::rounded_rect`); the radius is half the handle's 8, not
+// half the path's 6.999 (breezehelper.cpp:1274-1287 at breeze f0b1d75)
+const SCROLLBAR_THUMB_PATH_RADIUS: f32 = SCROLLBAR_THUMB_WIDTH / 2.0;
+
+/// The handle's corners: the path's radius and the unstated inset, half
+/// the 1.001 pen.
+const SCROLLBAR_THUMB_CORNERS: f32 = SCROLLBAR_THUMB_PATH_RADIUS + SCROLLBAR_HANDLE_PEN_WIDTH / 2.0;
 
 /// The handle's least length along the bar.
 // `scrollbar.min_thumb_length`: kde.md U40: 20 (breezemetrics.h:99, breezestyle.cpp:833 at breeze
@@ -3188,8 +3287,9 @@ const MENU_ICON_SIZE: f32 = 16.0;
 // `menu.border.corner_radius`: kde.md B11: 5 as the outline's radius; platform-facts.md (§2.6)'s
 // frameRadius(PenWidth::Frame), Frame_FrameRadius 5 − 0.5 × int(PenWidth::Frame) = 4.5, is the
 // pen's centre line on `strokedRect` (breezehelper.h:345-348, breezehelper.cpp:382-400 at breeze
-// v6.8.2; `corner.py`)
-const MENU_ITEM_RADIUS: f32 = 5.0;
+// v6.8.2; `corner.py`); probe FP: the active item's path radius 4.5, [`FRAME_PATH_INSET`] inside
+// the action's rectangle ([`FRAME_RADIUS`])
+const MENU_ITEM_RADIUS: f32 = FRAME_RADIUS;
 
 /// A menu item's padding above.
 // `menu.border.padding.top`: platform-facts.md (§2.6): border.padding_vertical,
@@ -3249,8 +3349,9 @@ const MENU_SEPARATOR_LINE_HEIGHT: f32 = 1.0;
 
 /// The radius of a menu panel's corners.
 // `menu.panel` corners: kde.md D30: `Frame_FrameRadius` 5 where the window has an alpha channel
-// (breezestyle.cpp:4721; breezehelper.cpp:568 at breeze v6.8.2; measured)
-const MENU_PANEL_RADIUS: f32 = 5.0;
+// (breezestyle.cpp:4721; breezehelper.cpp:568 at breeze v6.8.2; measured); probe FP: the path
+// radius 4.5, [`FRAME_PATH_INSET`] inside the outline, the combo box's list's too ([`FRAME_RADIUS`])
+const MENU_PANEL_RADIUS: f32 = FRAME_RADIUS;
 
 /// The size of a submenu's arrow.
 // `menu.submenu_arrow` size: kde-more.md K43: the right arrow, 10, in a column of 20
@@ -3419,11 +3520,25 @@ const TAB_PADDING_VERTICAL: f32 = 4.0;
 // `breeze_s_current_tab_below_scale_1_is_g1_s_recording`)
 const TAB_BORDER_WIDTH: f32 = 1.001;
 
+/// How far inside the selected tab's outline its pen's path lies.
+// `tab.tab` selected stroke inset: kde-more.md K440 (probe G1, recorded at 0.2 to 2,
+// `kde-measure/k266-k267/out_g1_rec_*`; reviews/design-g1-pen.md §2.2): the 1.001 pen on a path
+// from x 0.5005 to the width less 0.5005, its top 0.5005 down: half the pen, the unstated inset,
+// so the tab states none
+const TAB_PATH_INSET: f32 = TAB_BORDER_WIDTH / 2.0;
+
 /// The radius of the selected tab's corners.
 // `tab.border.corner_radius`: kde.md B11: 5 as the outline's radius, top corners; platform-facts.md
 // (§2.11)'s Frame_FrameRadius 5 − 0.5 × int(PenWidth::Frame) = 4.5 is the pen's centre line
-// (breezehelper.cpp:1482, :382-400 at breeze v6.8.2; `corner.py`)
-const TAB_CORNER_RADIUS: f32 = 5.0;
+// (breezehelper.cpp:1482, :382-400 at breeze v6.8.2; `corner.py`); probe G1 recorded the path's
+// corners of radius 4.5, [`TAB_PATH_INSET`] inside the outline
+const TAB_CORNER_RADIUS: f32 = FRAME_PATH_RADIUS + TAB_PATH_INSET;
+
+/// The radius of the selected tab's indicator's upper corners.
+// `tab.indicator` corners: kde.md B11, kde-more.md K249: 5, the tab's outline radius before probe
+// G1; the indicator, a fill without a pen, not recorded (design-pen-inset.md §4.2: unrecorded
+// parts keep what they state)
+const TAB_INDICATOR_CORNER_RADIUS: f32 = 5.0;
 
 /// The selected tab's corners: the two upper ones round, the two lower ones
 /// square, where the tab is open to its page.
@@ -3433,6 +3548,19 @@ const TAB_CORNERS: Corners = Corners {
     radius: CornerRadius::PerCorner {
         top_left: TAB_CORNER_RADIUS,
         top_right: TAB_CORNER_RADIUS,
+        bottom_right: 0.0,
+        bottom_left: 0.0,
+    },
+    ..Corners::NONE
+};
+
+/// The selected tab's indicator's corners: its two upper ones round.
+// `tab.indicator` corners: kde-more.md K249 (measured): the selected tab's own two upper ones
+// (breezehelper.cpp `Helper::renderTabBarTab` at breeze v6.8.4)
+const TAB_INDICATOR_CORNERS: Corners = Corners {
+    radius: CornerRadius::PerCorner {
+        top_left: TAB_INDICATOR_CORNER_RADIUS,
+        top_right: TAB_INDICATOR_CORNER_RADIUS,
         bottom_right: 0.0,
         bottom_left: 0.0,
     },
@@ -3512,23 +3640,34 @@ const TOOLBAR_PADDING_BOTTOM: f32 = 5.0;
 // at 5 (breezehelper.cpp:670-671, :737-739, :1747-1757; breezehelper.h:345-348;
 // breezemetrics.h:25, :42 at breeze f0b1d75); `docs/facts/kde/button.toml` on `v0.8.0-rc1` at
 // `78ee0efd`,
-// `button.body.corners.*` 5px in every variant but `circular`
-const TOOLBAR_BUTTON_CORNER_RADIUS: f32 = 5.0;
+// `button.body.corners.*` 5px in every variant but `circular`; probe FP
+// (`kde-measure/batch/frame-pen-rows.md`, rule 4): the path radius 4.5 recorded, the outline
+// [`FRAMED_CONTROL_PATH_INSET`] outside it ([`FRAME_OUTLINE_RADIUS`])
+const TOOLBAR_BUTTON_CORNER_RADIUS: f32 = FRAME_OUTLINE_RADIUS;
 
 /// The room round a toolbar button's visible box, inside its widget box.
 // `toolbar.button` margin: kde-more.md K149: Breeze draws a tool button's frame inside
-// `shadowedRect`, the widget's rectangle less 1 a side (`PenWidth::Shadow` 1.001, held as 1, as the
-// push button's focus band holds it) (breezehelper.cpp `Helper::renderButtonFrame`, breezehelper.h
-// `shadowedRect`, breezemetrics.h at breeze v6.8.4); measured 2026-12-15: a 34 x 34 widget, a
-// visible 32 x 32 frame 1 px in (`docs/evidence/breeze-offscreen/2026-12-15/widgets_light.png`)
+// `shadowedRect`, the widget's rectangle less 1 a side (breezehelper.cpp
+// `Helper::renderButtonFrame`, breezehelper.h `shadowedRect`, breezemetrics.h at breeze v6.8.4);
+// measured 2026-12-15: a 34 x 34 widget, a visible 32 x 32 frame 1 px in
+// (`docs/evidence/breeze-offscreen/2026-12-15/widgets_light.png`); probe FP
+// (`kde-measure/batch/frame-pen-rows.md`, rule 3): both tool buttons' 1.001 pen on a path 1.5015
+// inside the widget, the margin 1 and the path's inset [`FRAMED_CONTROL_PATH_INSET`]
 const TOOLBAR_BUTTON_MARGIN: f32 = 1.0;
 
-/// A toolbar button's padding, from its line's inner edge to its content.
+/// How far a toolbar button's content lies inside its widget box.
 // `toolbar.button` padding: kde-more.md K149: `ToolButton_MarginWidth` 6 a side round an
 // auto-raised tool button's content (breezestyle.cpp `toolButtonSizeFromContents`, breezemetrics.h
-// at breeze v6.8.4), less the 1 px `shadowedRect` inset and the 1 px line: 4; measured 2026-12-15:
-// 4 px from the line to the 22 px icon (`docs/evidence/breeze-offscreen/2026-12-15/widgets_light.png`)
-const TOOLBAR_BUTTON_PADDING: f32 = 4.0;
+// at breeze v6.8.4); measured 2026-12-15: 4 px from the line to the 22 px icon, the line 1 px
+// in (`docs/evidence/breeze-offscreen/2026-12-15/widgets_light.png`)
+const TOOLBAR_BUTTON_CONTENT_INSET: f32 = 6.0;
+
+/// A toolbar button's padding, from its line's inner edge to its content:
+/// the content's inset less the margin and the line.
+// `toolbar.button` padding: [`TOOLBAR_BUTTON_CONTENT_INSET`] − [`TOOLBAR_BUTTON_MARGIN`] −
+// [`FRAME_PEN`]
+const TOOLBAR_BUTTON_PADDING: f32 =
+    TOOLBAR_BUTTON_CONTENT_INSET - TOOLBAR_BUTTON_MARGIN - FRAME_PEN;
 
 /// The room a toolbar button keeps beside its label, in advances of the
 /// space.
@@ -3735,8 +3874,8 @@ const DIALOG_BORDER_WIDTH: f32 = 1.0;
 // drawn 1 inside it (breezestyle.cpp:3363, :3367; breezehelper.cpp:670 at breeze v6.8.2; measured,
 // rows 1..30 of 32); kde-more.md K254 (measured 2026-12-22 at 7 to 14 pt): the frame h - 2 high in
 // a widget h = max(text line + 2, 20) + 12, so this floor and the field's line and padding round
-// the label's text line give it at every size
-const COMBO_BOX_MIN_HEIGHT: f32 = 30.0;
+// the label's text line give it at every size; the widget's 32 less [`COMBO_BOX_MARGIN`] a side
+const COMBO_BOX_MIN_HEIGHT: f32 = 32.0 - 2.0 * COMBO_BOX_MARGIN;
 
 /// The room round a combo box's frame, on every side, inside its box.
 // `combo_box.field` margin: kde-more.md K250 (measured 2026-12-16 at scales 1, 1.25 and 2): a
@@ -3744,7 +3883,9 @@ const COMBO_BOX_MIN_HEIGHT: f32 = 30.0;
 // 2026-12-22 at 7 to 14 pt): its outline covers rows 1 to h - 2 of a widget h high, the shadow row
 // h - 1 in an active window (breezestyle.cpp `drawComboBoxComplexControl`; breezehelper.cpp
 // `renderButtonFrame`, breezehelper.h `shadowedRect` at breeze v6.8.4); an editable box's frame is
-// the whole widget (`combo_box.edit_height`)
+// the whole widget (`combo_box.edit_height`); probe FP (`kde-measure/batch/frame-pen-rows.md`,
+// rule 3): the 1.001 pen's path 1.5015 inside the widget, the margin 1 and the path's inset
+// [`FRAMED_CONTROL_PATH_INSET`]
 const COMBO_BOX_MARGIN: f32 = 1.0;
 
 /// What Qt adds to a combo box's text line before Breeze's floor and frame.
@@ -3793,8 +3934,10 @@ const COMBO_ROW_PADDING: Edges = Edges::symmetric(6.0, 3.0);
 
 /// The corner radius of a combo box list's highlighted row.
 // `combo_box.item` corners: kde-more.md K132, K143: corners 5, `Frame_FrameRadius` (breezestyle.cpp
-// `ComboBoxItemDelegate::paint`, breezemetrics.h at breeze v6.8.4)
-const COMBO_ROW_RADIUS: f32 = 5.0;
+// `ComboBoxItemDelegate::paint`, breezemetrics.h at breeze v6.8.4); probe FP
+// (`kde-measure/batch/frame-pen-rows.md`): the hovered row's pen 1 on a path of radius 4.4995, half
+// the pen inside the row (design-pen-inset.md §4.2)
+const COMBO_ROW_RADIUS: f32 = 4.4995 + BORDER_WIDTH / 2.0;
 
 /// How many rows a combo box's open list shows before it scrolls.
 // `combo_box.max_rows`: kde-more.md K131: at most 10 rows, then it scrolls (qcombobox.cpp
@@ -3883,22 +4026,38 @@ const COMBO_BOX_TEXT_END_ROOM: f32 = 30.0;
 // `comboBoxSubControlRect`, `Frame_FrameWidth` 2 at breeze v6.8.4)
 const COMBO_BOX_EDIT_ARROW_INSET: f32 = 2.0;
 
-/// A combo box's padding above and below.
-// `combo_box.border.padding.top`: kde.md U82: 5 inside the visible frame, (32 - 18) / 2 = 7 from the
-// widget's edge less the shadow's 1 and the line's 1 (breezestyle.cpp:3009; breezehelper.cpp:670-671
-// at breeze v6.8.2; qcombobox.cpp:633 at qtbase v6.11.0; measured)
-const COMBO_BOX_PADDING_VERTICAL: f32 = 5.0;
+/// The distance of a plain combo box's arrow column from its field's
+/// trailing edge: Breeze's line of 1, not the 1.001 pen it draws.
+// `combo_box.arrow_inset`: kde-more.md K250 (measured): of the 30 from the widest text to the
+// visible frame's trailing edge the column and what lies beyond it take 21 in a plain box (20 and
+// the line 1), the arrow's centre 11 from that edge; counted from the line's inner edge the 1.001
+// pen (probe FP, [`FRAME_PEN`]) would put it 11.001
+const COMBO_BOX_ARROW_INSET: f32 = 1.0;
+
+/// How far a combo box's label lies inside its widget box, above and below
+/// and on its leading side.
+// `combo_box.border.padding`: kde.md U82: (32 - 18) / 2 = 7 from the widget's edge above and
+// below (breezestyle.cpp:3009; qcombobox.cpp:633 at qtbase v6.11.0; measured); kde.md B5: the
+// label 6 + 1 from the widget's leading edge (breezestyle.cpp:3009, :5828 at breeze v6.8.2;
+// measured, ink at 8, the letter's bearing 1)
+const COMBO_BOX_CONTENT_INSET: f32 = 7.0;
+
+/// A combo box's padding above and below, from its line's inner edge: the
+/// label's inset less the margin and the line.
+// `combo_box.border.padding.top`: kde.md U82: 5 inside the visible frame with the 1 px shadow and
+// line; [`COMBO_BOX_CONTENT_INSET`] − [`COMBO_BOX_MARGIN`] − [`FRAME_PEN`]
+const COMBO_BOX_PADDING_VERTICAL: f32 = COMBO_BOX_CONTENT_INSET - COMBO_BOX_MARGIN - FRAME_PEN;
 
 /// A combo box's padding on its trailing side.
 // `combo_box.border.padding.right`: kde.md U83: 0, the label ends at the arrow's column
 // (breezestyle.cpp:3009 at breeze v6.8.2)
 const COMBO_BOX_PADDING_RIGHT: f32 = 0.0;
 
-/// A combo box's padding on its leading side.
+/// A combo box's padding on its leading side, from its line's inner edge.
 // `combo_box.border.padding.left`: kde.md B5: the label 6 + 1 from the widget's edge, less the
-// shadow's 1 and the line's 1 (breezestyle.cpp:3009, :5828; breezehelper.cpp:670-671 at breeze
-// v6.8.2; measured, ink at 8, the letter's bearing 1)
-const COMBO_BOX_PADDING_LEFT: f32 = 5.0;
+// shadow and the line (breezehelper.cpp:670-671 at breeze v6.8.2); [`COMBO_BOX_CONTENT_INSET`] −
+// [`COMBO_BOX_MARGIN`] − [`FRAME_PEN`]
+const COMBO_BOX_PADDING_LEFT: f32 = COMBO_BOX_CONTENT_INSET - COMBO_BOX_MARGIN - FRAME_PEN;
 
 /// A segment's padding inside its line.
 // `segmented_control.segment` padding: kde-more.md K27: `mediumSpacing` 6 from the outer edge, the
@@ -6371,6 +6530,9 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         overscroll: Some(false),
         cursor_size_px: system.and_then(|s| s.cursor_size_px),
         cursor_theme: system.and_then(|s| s.cursor_theme.clone()),
+        // kde-more.md K558, K559: Qt lays a popup at its global logical position times the scale,
+        // rounded halves up, on X11 and on Wayland under KWin (probe Q13, scales 0.75 and 1.25)
+        popup_placement: Some(PopupPlacement::GlobalRounded),
     };
     // The system's icon theme with its sizes, in both schemes: KDE has one icon theme setting
     // (backlog 1671; S §3.3, which replaced the 0.8.0 spec §6 step 2's scheme-matched theme); in
@@ -6493,7 +6655,6 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             &as_read,
             &colors,
             &typography,
-            &layout,
             icon_size(|s| s.small, ICON_SMALL),
             ctx.window_active,
             motion,
@@ -6502,7 +6663,6 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             c,
             &colors,
             &typography,
-            &layout,
             ctx.direction,
             ctx.window_active,
             motion,
@@ -6511,7 +6671,6 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             c,
             &colors,
             &typography,
-            &layout,
             ctx.direction,
             ctx.window_active,
             motion,
@@ -6564,7 +6723,6 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             c,
             &as_read,
             &toolbar_font,
-            &layout,
             icon_size(|s| s.toolbar, ICON_TOOLBAR),
             ctx.window_active,
             motion,
@@ -7365,6 +7523,11 @@ fn typography(
             color: None,
             thickness: None,
         }),
+        mnemonic_underline: Some(
+            system
+                .and_then(|s| s.mnemonic_underline)
+                .unwrap_or(MNEMONIC_UNDERLINE),
+        ),
         font_dpi: units.dpi,
         font_whole_pixels: Some(FONT_WHOLE_PIXELS),
     }
@@ -7387,6 +7550,17 @@ fn fill(color: Color) -> PartProp {
 fn outline(layout: &LayoutMetrics, color: Color) -> PartProp {
     PartProp::Stroke(Stroke::uniform_aligned(
         layout.border_width,
+        color,
+        StrokeAlign::Center,
+    ))
+}
+
+/// A part's outline in `color` with Breeze's `PenWidth::Frame` pen
+/// ([`FRAME_PEN`]), the fill ending at the pen's centre line, as
+/// [`outline`] lays it.
+fn frame_line(color: Color) -> PartProp {
+    PartProp::Stroke(Stroke::uniform_aligned(
+        FRAME_PEN,
         color,
         StrokeAlign::Center,
     ))
@@ -7751,7 +7925,6 @@ fn button(
     as_read: &SchemeColors,
     roles: &ColorRoles,
     typography: &Typography,
-    layout: &LayoutMetrics,
     icon_size: f32,
     window_active: bool,
     motion: KdeMotion,
@@ -7773,12 +7946,16 @@ fn button(
     // Not `DISABLED_PRESSED_HOVER`: a disabled flat default button keeps a look under the pointer.
     let body = RuleBuilder::with_exclusive(PartStyle::default(), PRESSED_HOVER)
         // `button.body` frame: platform-facts.md (§2.3); kde.md U25, U27: the Button set's face in
-        // a 1 px `PenWidth::Frame` pen of Button mixed with ButtonText, rounded by
-        // `Frame_FrameRadius` 5 (breezehelper.cpp `Helper::renderButtonFrame` at breeze v6.8.4)
+        // the `PenWidth::Frame` pen of Button mixed with ButtonText, rounded by
+        // `Frame_FrameRadius` 5 (breezehelper.cpp `Helper::renderButtonFrame` at breeze v6.8.4);
+        // probe FP: the pen 1.001 on a path of radius 4.5, 1.5015 inside the widget
+        // ([`FRAME_PEN`], [`FRAMED_CONTROL_PATH_INSET`], [`FRAME_OUTLINE_RADIUS`],
+        // [`BUTTON_MARGIN`])
         .base([
             fill(c.button_background),
-            outline(layout, c.button_frame),
-            corners(layout),
+            frame_line(c.button_frame),
+            PartProp::StrokeInset(FRAMED_CONTROL_PATH_INSET),
+            PartProp::Corners(Corners::uniform(FRAME_OUTLINE_RADIUS)),
             PartProp::Padding(Edges::symmetric(
                 BUTTON_PADDING_VERTICAL,
                 BUTTON_PADDING_HORIZONTAL,
@@ -7807,10 +7984,7 @@ fn button(
             // `button.body` in the default button: platform-facts.md (§2.3), kde.md D41: Button
             // mixed towards Highlight in the frame pen, in an active window alone
             // (breezehelper.cpp `Helper::renderButtonFrame` at breeze v6.8.4)
-            [
-                fill(c.button_default),
-                outline(layout, c.button_default_frame),
-            ],
+            [fill(c.button_default), frame_line(c.button_default_frame)],
         )
         // `button.hover_border_color`: platform-facts.md (§2.3), "a non-flat button's pen turns
         // Highlight, [Colors:Selection] BackgroundNormal, while hovered, pressed or
@@ -7822,7 +7996,7 @@ fn button(
                 RuleSelector::on(WidgetState::PRESSED),
                 RuleSelector::on(WidgetState::FOCUS_VISIBLE),
             ],
-            [outline(layout, c.selection_background)],
+            [frame_line(c.selection_background)],
         )
         // Pressed, after CHECKED so that a checked button pressed takes the pressed fill: Breeze
         // tests `down` before `checked` (breezehelper.cpp:693-694, then :695-699 at breeze 6.8.2).
@@ -7863,7 +8037,7 @@ fn button(
             // breeze v6.8.4)
             [
                 fill(c.button_disabled_background),
-                outline(layout, c.button_disabled_frame),
+                frame_line(c.button_disabled_frame),
                 PartProp::Shadows(None),
             ],
         )
@@ -7874,7 +8048,7 @@ fn button(
             // `Helper::renderButtonFrame` at breeze v6.8.4)
             [
                 fill(c.button_disabled_default),
-                outline(layout, c.button_disabled_default_frame),
+                frame_line(c.button_disabled_default_frame),
             ],
         )
         .rule(
@@ -7884,7 +8058,7 @@ fn button(
             // (breezehelper.cpp `Helper::renderButtonFrame` at breeze v6.8.4)
             [
                 fill(c.button_disabled_checked),
-                outline(layout, c.button_disabled_frame),
+                frame_line(c.button_disabled_frame),
             ],
         )
         // The flat button (QPushButton::flat, an auto-raised QToolButton), after the push
@@ -7906,7 +8080,7 @@ fn button(
             // v6.8.4)
             [
                 fill(TOOLBAR_BUTTON_HOVER_BACKGROUND),
-                outline(layout, c.selection_background),
+                frame_line(c.selection_background),
             ],
         )
         // The default button so, Highlight at FLAT_DEFAULT_ALPHA (breezehelper.cpp:685-687).
@@ -7928,10 +8102,7 @@ fn button(
             // `button.body` in a flat button: platform-facts.md (§2.13), `button_checked_background`
             // and `button_checked_border_color`: checked, the plain button pen
             // (breezehelper.cpp `Helper::renderButtonFrame` at breeze v6.8.4)
-            [
-                fill(c.toolbar_button_checked),
-                outline(layout, c.button_frame),
-            ],
+            [fill(c.toolbar_button_checked), frame_line(c.button_frame)],
         )
         // `button.body` in a flat button: platform-facts.md (§2.13), `button_hover_border_color`:
         // checked under the pointer or the focus, the pen in Highlight (breezehelper.cpp
@@ -7941,7 +8112,7 @@ fn button(
                 flat(WidgetState::CHECKED | WidgetState::HOVER),
                 flat(WidgetState::CHECKED | WidgetState::FOCUS_VISIBLE),
             ],
-            [outline(layout, c.selection_background)],
+            [frame_line(c.selection_background)],
         )
         // Pressed, Highlight at Blend_Value in a Highlight pen (breezehelper.cpp:679-680,
         // :710-712), as the toolbar's pressed button; after the checked rules so that a checked
@@ -7953,7 +8124,7 @@ fn button(
             // `Helper::renderButtonFrame` at breeze v6.8.4)
             [
                 fill(c.toolbar_button_pressed),
-                outline(layout, c.selection_background),
+                frame_line(c.selection_background),
             ],
         )
         .rule(
@@ -7971,7 +8142,7 @@ fn button(
             // breeze v6.8.4)
             [
                 fill(c.flat_default_disabled),
-                outline(layout, c.button_disabled_default_frame),
+                frame_line(c.button_disabled_default_frame),
             ],
         )
         // Checked and disabled, the checked branch from the Disabled group: ButtonText at
@@ -7983,14 +8154,11 @@ fn button(
             flat(WidgetState::DISABLED | WidgetState::CHECKED),
             [
                 fill(c.flat_checked_disabled),
-                outline(
-                    layout,
-                    mix(
-                        c.button_disabled_background,
-                        c.button_disabled_foreground,
-                        c.frame_contrast,
-                    ),
-                ),
+                frame_line(mix(
+                    c.button_disabled_background,
+                    c.button_disabled_foreground,
+                    c.frame_contrast,
+                )),
             ],
         )
         .build();
@@ -8092,7 +8260,7 @@ fn button(
 /// unfocused selection (kde-more.md K317).
 fn indicator(
     c: &SchemeColors,
-    layout: &LayoutMetrics,
+    pen: f32,
     on: &[WidgetState],
     window_active: bool,
     motion: KdeMotion,
@@ -8100,8 +8268,8 @@ fn indicator(
     // `checkbox.indicator` and `radio.indicator` alignment: kde-more.md K211: the brush and the
     // `PenWidth::Frame` pen on one path, the fill ending at the pen's centre line
     // (breezehelper.cpp `renderCheckBoxBackground`, `renderRadioButtonBackground` at breeze
-    // v6.8.4)
-    let line = |color| outline(layout, color);
+    // v6.8.4), the pen `pen` wide
+    let line = |color| PartProp::Stroke(Stroke::uniform_aligned(pen, color, StrokeAlign::Center));
     // kde-more.md K317 (measured): in a background window the checked and partly checked box and
     // the checked radio button take the palette's Highlight of the Inactive group, #c2e0f5 /
     // #1b4155 in the line and at Blend_Value over Button in the fill, under the pointer too, as
@@ -8253,7 +8421,6 @@ fn checkbox(
     c: &SchemeColors,
     roles: &ColorRoles,
     typography: &Typography,
-    layout: &LayoutMetrics,
     direction: Direction,
     window_active: bool,
     motion: KdeMotion,
@@ -8305,7 +8472,7 @@ fn checkbox(
     let on = WidgetState::CHECKED | WidgetState::INDETERMINATE;
     let indicator = indicator(
         c,
-        layout,
+        FRAME_PEN,
         &[WidgetState::CHECKED, WidgetState::INDETERMINATE],
         window_active,
         motion,
@@ -8352,7 +8519,6 @@ fn radio(
     c: &SchemeColors,
     roles: &ColorRoles,
     typography: &Typography,
-    layout: &LayoutMetrics,
     direction: Direction,
     window_active: bool,
     motion: KdeMotion,
@@ -8397,8 +8563,11 @@ fn radio(
     // renderRadioButtonBackground fills `palette.button().darker(sunken ? 110 : 100)`, a checked
     // one laying its Highlight on that ([`indicator`]) (kde-more.md K166, measured;
     // breezehelper.cpp `renderRadioButtonBackground` at breeze v6.8.4).
-    let indicator = indicator(c, layout, &[WidgetState::CHECKED], window_active, motion)
-        .base([focus])
+    // probe FP (`kde-measure/batch/frame-pen-rows.md`): the radio's circle is stroked with the
+    // 1.001 pen on a path of radius 7.5, 2.5 inside its 20 px cell, the 16 px box 2 inside it: the
+    // path [`RADIO_PATH_INSET`] inside the box (design-pen-inset.md §4.2)
+    let indicator = indicator(c, FRAME_PEN, &[WidgetState::CHECKED], window_active, motion)
+        .base([focus, PartProp::StrokeInset(RADIO_PATH_INSET)])
         .rule(
             RuleSelector::on(WidgetState::HOVER)
                 .except(WidgetState::CHECKED | WidgetState::DISABLED),
@@ -8455,7 +8624,9 @@ fn row_highlight<M: Default>(
     let disabled_highlight = c.disabled_highlight;
     let unfocused_selected = WidgetState::SELECTED.union(WidgetState::UNFOCUSED_VIEW);
     let disabled_selected = WidgetState::SELECTED.union(WidgetState::DISABLED);
-    let corners = PartProp::Corners(Corners::uniform(LIST_ROW_RADIUS));
+    // probe FP: a list's and a side bar's row stroked with a pen of 1 on a path of radius 4.5,
+    // 1.5005 inside the row, its margin 1 ([`FRAME_PATH_INSET`], [`FRAME_RADIUS`])
+    let corners = PartProp::Corners(Corners::uniform(FRAME_RADIUS));
     // A pressed row draws the hovered row's highlight: drawPanelItemViewItemPrimitive reads
     // State_MouseOver, State_Selected, State_Enabled and State_Active, never State_Sunken
     // (breezestyle.cpp:4746-4897, flags :4817-4820 at breeze f0b1d75); the press selects the row.
@@ -8468,7 +8639,10 @@ fn row_highlight<M: Default>(
     RuleBuilder::new(PartStyle::default())
         // kde-more.md K51: a row's highlight changes at once (breezestyle.cpp
         // `drawPanelItemViewItemPrimitive` at breeze v6.8.4 uses no animation engine)
-        .base([PartProp::Transition(Some(NO_TRANSITION))])
+        .base([
+            PartProp::Transition(Some(NO_TRANSITION)),
+            PartProp::StrokeInset(FRAME_PATH_INSET),
+        ])
         .rules(pointer(WidgetState::NONE), [fill(hover), corners.clone()])
         // `list.hover_border_color`: "the 1 px outline of a hovered, unselected row".
         .rules(
@@ -8655,8 +8829,13 @@ fn list(
         .base(roles.window.border.map(|border| outline(layout, border)))
         // `list.container` shadows: kde.md D14: none, Breeze draws one rounded rectangle
         // (breezehelper.cpp:475-501 at breeze v6.8.2; measured: the pixels beside the frame are
-        // the plain window); its corners `Frame_FrameRadius`, 5 (kde.md D13, U25).
-        .base([corners(layout), PartProp::Shadows(None)])
+        // the plain window); its corners `Frame_FrameRadius`, 5 (kde.md D13, U25); probe FP: the
+        // pen 1 on a path of radius 4.5, [`FRAME_PATH_INSET`] inside the view (K162)
+        .base([
+            PartProp::Corners(Corners::uniform(FRAME_RADIUS)),
+            PartProp::StrokeInset(FRAME_PATH_INSET),
+            PartProp::Shadows(None),
+        ])
         .base([
             PartProp::Padding(Edges::all(LIST_FRAME_PADDING)),
             // `list.container` focus: kde-more.md K162 (measured 2026-12-15): a focused
@@ -8754,6 +8933,12 @@ fn list(
             StrokeAlign::Inside,
         ))
     };
+    let disabled_selected = WidgetState::SELECTED.union(WidgetState::DISABLED);
+    let selected_cell = |states: WidgetState| [RuleSelector::on(states).matcher(table.matcher)];
+    let pointer_cell = |states: WidgetState| {
+        [WidgetState::HOVER, WidgetState::PRESSED]
+            .map(|pointer| RuleSelector::on(states.union(pointer)).matcher(table.matcher))
+    };
     // `L4`: the highlight is inset by Breeze's margins; its corners are stated only by the rules
     // that draw one.
     let highlight = row_highlight(c, roles, layout, c.list_row_hover, c.list_row_hover_frame)
@@ -8768,11 +8953,15 @@ fn list(
         // square, the grid line unchanged, no line of its own, a list 1 inside the cell, rounded.
         // At scale 2 the list's hover box 1 logical px inside the cell, the table's line on the
         // cell's edge, 1 device px (K310: the model's 1 px line and K217's 0.5).
+        // A table's cells, not the list rows' 0.5005: probe FP2 recorded Breeze's pen of 1 centred
+        // on the cell's edge and clipped to the cell, hovered and selected, so its inner half
+        // drawn, 0 to 0.5 inside (K217): every cell's line is that half.
         .rule(
             table,
             [
                 PartProp::Corners(Corners::NONE),
                 PartProp::Margin(Edges::ZERO),
+                PartProp::StrokeInset(TABLE_CELL_HOVER_LINE_WIDTH / 2.0),
             ],
         )
         .rules(
@@ -8786,6 +8975,36 @@ fn list(
         .rules(
             hovered_cell(WidgetState::DISABLED),
             [cell_line(c.list_row_disabled_hover_frame)],
+        )
+        // A selected cell's line in its fill's colour, as the list's row (`row_highlight`), half
+        // the pen: FP2 recorded the selected cell of a focused and of an unfocused view; the
+        // hovered and the disabled ones are clipped to the cell as every table cell is (K217).
+        .rules(
+            selected_cell(WidgetState::SELECTED),
+            [cell_line(roles.selection.background)],
+        )
+        .rules(
+            pointer_cell(WidgetState::SELECTED),
+            [cell_line(lighter(
+                roles.selection.background,
+                LIST_SELECTED_HOVER_LIGHTER,
+            ))],
+        )
+        .rules(
+            selected_cell(unfocused_selected),
+            [cell_line(c.selection_unfocused_background)],
+        )
+        .rules(
+            pointer_cell(unfocused_selected),
+            [cell_line(c.list_selected_unfocused_hover)],
+        )
+        .rules(
+            selected_cell(disabled_selected),
+            [cell_line(c.disabled_highlight)],
+        )
+        .rules(
+            pointer_cell(disabled_selected),
+            [cell_line(c.list_selected_disabled_hover)],
         )
         .build();
     // `list.item_font.color`: platform-facts.md (§2.15), `[Colors:View]` ForegroundNormal.
@@ -9092,8 +9311,9 @@ fn scrollbar(c: &SchemeColors, direction: Direction, motion: KdeMotion) -> Scrol
         RuleBuilder::with_exclusive(PartStyle::default(), PRESSED_HOVER).base([
             fill(c.scrollbar_thumb_focused.unwrap_or(c.scrollbar_thumb)),
             pen(c.accent),
-            // `scrollbar.thumb` corners: breezehelper.cpp:1274-1287 at breeze f0b1d75
-            PartProp::Corners(Corners::pill()),
+            // `scrollbar.thumb` corners: probe FP2, one radius of 4.0 on the path, cut across the
+            // bar to half the path's width ([`SCROLLBAR_THUMB_PATH_RADIUS`])
+            PartProp::Corners(Corners::uniform(SCROLLBAR_THUMB_CORNERS)),
             engine_fade(CONTROL_TRANSITION, motion),
             // kde-more.md K199 (measured, design run 8): the pointer on the handle, the view's
             // focus and the pointer on the bar each fade both ways in 100 ms, the handle's hover
@@ -9217,8 +9437,10 @@ fn tooltip(
     // BackgroundNormal; `tooltip.border.corner_radius`, `tooltip.border.line_width`: kde.md U25,
     // U27: `Frame_FrameRadius` 5, `PenWidth::Frame` 1; the line kde.md B6:
     // `mix(ToolTipBase, ToolTipText, 0.2)` (breezestyle.cpp:4738 at breeze v6.8.2; measured)
+    // probe FP: the tooltip's pen 1 on a path of radius 4.5, [`FRAME_PATH_INSET`] inside the panel
     for prop in roles.tooltip.background.map(fill).into_iter().chain([
-        corners(layout),
+        PartProp::Corners(Corners::uniform(FRAME_RADIUS)),
+        PartProp::StrokeInset(FRAME_PATH_INSET),
         PartProp::Padding(Edges::symmetric(
             TOOLTIP_PADDING_VERTICAL,
             TOOLTIP_PADDING_HORIZONTAL,
@@ -9370,8 +9592,14 @@ fn input(
             PartProp::Focus(None),
         ])
         .base(min_height.map(|height| PartProp::MinSize([None, Some(height)])));
+    // probe FP: the line edit's pen 1 on a path of radius 4.5, [`FRAME_PATH_INSET`] inside the
+    // widget ([`FRAME_RADIUS`])
     let field = field_frame(field, c, roles, layout, motion)
-        .base([flag_fades(motion, &FIELD_FADES)])
+        .base([
+            flag_fades(motion, &FIELD_FADES),
+            PartProp::StrokeInset(FRAME_PATH_INSET),
+            PartProp::Corners(Corners::uniform(FRAME_RADIUS)),
+        ])
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
             // `input.disabled_background`: platform-facts.md (§2.4), Disabled `[Colors:View]`
@@ -9677,6 +9905,7 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: KdeMotion) -> SliderWidg
             .base([
                 fill(c.groove),
                 groove_line(c.list_header_separator),
+                PartProp::StrokeInset(GROOVE_PATH_INSET),
                 PartProp::Corners(Corners::uniform(GROOVE_RADIUS)),
             ])
             .rule(RuleSelector::on(WidgetState::DISABLED), disabled_groove),
@@ -9689,6 +9918,7 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: KdeMotion) -> SliderWidg
             // kde.md B2: Highlight at `frameContrast` (breezestyle.cpp:8093, breezehelper.cpp:1094
             // at breeze v6.8.2; measured M1, 2026-11-20)
             groove_line(raster_fill(rgba(c.selection_background), frame_contrast)),
+            PartProp::StrokeInset(GROOVE_PATH_INSET),
             PartProp::Corners(Corners::uniform(GROOVE_RADIUS)),
         ])
         // kde.md D2: a disabled slider has no value part (breezestyle.cpp:8069-8072 at breeze
@@ -9849,6 +10079,7 @@ fn progress_bar(
                 c.list_header_separator,
                 StrokeAlign::Center,
             )),
+            PartProp::StrokeInset(GROOVE_PATH_INSET),
             PartProp::Corners(Corners::uniform(GROOVE_RADIUS)),
             // `progress_bar.border.shadow_enabled`: platform-facts.md (§2.10): no shadow
             PartProp::Shadows(None),
@@ -9882,6 +10113,7 @@ fn progress_bar(
                 rgba(c.selection_background),
                 c.frame_contrast as f32,
             )),
+            PartProp::StrokeInset(GROOVE_PATH_INSET),
             PartProp::Corners(Corners::uniform(GROOVE_RADIUS)),
             PartProp::Transition(Some(NO_TRANSITION)),
         ])
@@ -10084,6 +10316,7 @@ fn menu(
         .base([
             fill(c.menu_background),
             outline(layout, c.window_border),
+            PartProp::StrokeInset(FRAME_PATH_INSET),
             PartProp::Corners(Corners::uniform(MENU_PANEL_RADIUS)),
             PartProp::Padding(Edges::symmetric(
                 MENU_PANEL_PADDING_VERTICAL,
@@ -10106,6 +10339,7 @@ fn menu(
                 direction,
             )),
             PartProp::Corners(Corners::uniform(MENU_ITEM_RADIUS)),
+            PartProp::StrokeInset(FRAME_PATH_INSET),
             PartProp::Transition(Some(NO_TRANSITION)),
             // `menu.item` margin: none, the rows touch: QMenu lays each item's rect right below
             // the one before (qmenu.cpp `QMenuPrivate::updateActionRects`, `y += sz.height()`, at
@@ -10507,7 +10741,7 @@ fn tab(
                 // `tab.indicator` corners: kde-more.md K249 (measured): the selected tab's own two
                 // upper ones, which the line fills from its first column to its last
                 // (breezehelper.cpp `Helper::renderTabBarTab` at breeze v6.8.4)
-                PartProp::Corners(TAB_CORNERS),
+                PartProp::Corners(TAB_INDICATOR_CORNERS),
             ],
         )
         // `tab.indicator` DISABLED: kde-more.md K222 (measured): the Disabled group's Highlight
@@ -10558,7 +10792,6 @@ fn toolbar(
     c: &SchemeColors,
     as_read: &SchemeColors,
     font: &TextStyle,
-    layout: &LayoutMetrics,
     icon_size: f32,
     window_active: bool,
     motion: KdeMotion,
@@ -10586,11 +10819,12 @@ fn toolbar(
     // `Helper::renderButtonFrame` at breeze v6.8.4); kde-more.md K343 (measured): #3daee9 in a
     // background window under the Inactive effects too, which the effects do not reach, where the
     // bar, the icons and the fills follow them
-    let hover_outline = outline(layout, as_read.selection_background);
+    let hover_outline = frame_line(as_read.selection_background);
     let highlight = as_read.selection_background;
     let button = RuleBuilder::new(PartStyle::default())
         .base([
             PartProp::Corners(Corners::uniform(TOOLBAR_BUTTON_CORNER_RADIUS)),
+            PartProp::StrokeInset(FRAMED_CONTROL_PATH_INSET),
             PartProp::Margin(Edges::all(TOOLBAR_BUTTON_MARGIN)),
             PartProp::Padding(Edges::all(TOOLBAR_BUTTON_PADDING)),
             // `toolbar.button` stroke: kde-more.md K149: at rest Breeze draws no line but keeps
@@ -10598,7 +10832,7 @@ fn toolbar(
             // `Helper::renderButtonFrame` at breeze v6.8.4). The line here is the model's device
             // for that constant box, not one Breeze draws: the hovered outline's colour at alpha
             // 0, which draws nothing and holds the outline's width at rest.
-            outline(layout, translucent(highlight, 0.0)),
+            frame_line(translucent(highlight, 0.0)),
             engine_fade(CONTROL_TRANSITION, motion),
             // kde-more.md K193: as the push button's (`BUTTON_FADES`), the line on the flags whose
             // rules below give the highlighted line, hovered and pressed
@@ -10629,10 +10863,7 @@ fn toolbar(
             // `toolbar.button_checked_border_color`: platform-facts.md (§2.13), the plain button
             // pen kept on a checked flat button (breezehelper.cpp `Helper::renderButtonFrame` at
             // breeze v6.8.4)
-            [
-                fill(c.toolbar_button_checked),
-                outline(layout, c.button_frame),
-            ],
+            [fill(c.toolbar_button_checked), frame_line(c.button_frame)],
         )
         .rule(
             RuleSelector::on(WidgetState::HOVER | WidgetState::CHECKED),
@@ -10652,7 +10883,7 @@ fn toolbar(
             // `Helper::renderButtonFrame` at breeze v6.8.4)
             [
                 PartProp::Fill(Paint::None),
-                outline(layout, translucent(highlight, 0.0)),
+                frame_line(translucent(highlight, 0.0)),
             ],
         )
         .rule(
@@ -10662,7 +10893,7 @@ fn toolbar(
             // `Helper::renderButtonFrame` at breeze v6.8.4)
             [
                 fill(c.flat_checked_disabled),
-                outline(layout, c.button_disabled_frame),
+                frame_line(c.button_disabled_frame),
             ],
         )
         .build();
@@ -10894,8 +11125,9 @@ fn sidebar(
     let item = row_highlight(c, roles, layout, c.sidebar_hover, c.sidebar_hover_frame)
         .base([
             // `sidebar.item` corners: kde.md B11: `Frame_FrameRadius` 5, the list row's primitive
-            // (kde.md U21); kde-more.md K167 reads a rounded rectangle
-            PartProp::Corners(Corners::uniform(LIST_ROW_RADIUS)),
+            // (kde.md U21); kde-more.md K167 reads a rounded rectangle; probe FP: the path radius
+            // 4.5, [`FRAME_PATH_INSET`] inside the outline ([`FRAME_RADIUS`])
+            PartProp::Corners(Corners::uniform(FRAME_RADIUS)),
             // `sidebar.item` margin and padding: kde-more.md K167 (measured 2026-12-15, KPageView's
             // page list in its `FlatList` face): the fill 1 inside the row on every side, the
             // content 3 / 6 from the row's edge, a framed list's (K150, D42); the padding counts
@@ -11336,8 +11568,9 @@ fn combo_box(
         // (breezehelper.cpp:705-706 through breezestyle.cpp:7865 at breeze v6.8.2; measured)
         .base([
             fill(c.button_background),
-            outline(layout, c.button_frame),
-            corners(layout),
+            frame_line(c.button_frame),
+            PartProp::StrokeInset(FRAMED_CONTROL_PATH_INSET),
+            PartProp::Corners(Corners::uniform(FRAME_OUTLINE_RADIUS)),
             button_shadow(window_active),
             PartProp::Padding(physical_edges(
                 Edges::new(
@@ -11370,7 +11603,7 @@ fn combo_box(
             // (breezehelper.cpp:710-712 at breeze f0b1d75)
             [
                 fill(c.button_background),
-                outline(layout, c.selection_background),
+                frame_line(c.selection_background),
             ],
         )
         .rules(
@@ -11385,7 +11618,7 @@ fn combo_box(
             // (breezehelper.cpp:693-694, :710).
             [
                 fill(c.button_pressed),
-                outline(layout, c.selection_background),
+                frame_line(c.selection_background),
                 PartProp::Shadows(None),
             ],
         )
@@ -11395,7 +11628,7 @@ fn combo_box(
             // line (breezestyle.cpp `drawComboBoxComplexControl` at breeze v6.8.4)
             [
                 fill(c.button_disabled_background),
-                outline(layout, c.button_disabled_frame),
+                frame_line(c.button_disabled_frame),
                 PartProp::Shadows(None),
             ],
         )
@@ -11491,6 +11724,7 @@ fn combo_box(
         .base([
             fill(c.menu_background),
             outline(layout, c.window_border),
+            PartProp::StrokeInset(FRAME_PATH_INSET),
             PartProp::Corners(Corners::uniform(MENU_PANEL_RADIUS)),
             shadows(&MENU_SHADOW),
             PartProp::Padding(Edges::all(COMBO_LIST_PADDING)),
@@ -11558,6 +11792,7 @@ fn combo_box(
     combo_box.edit_chevron = edit_chevron;
     combo_box.text_end_room = Some(COMBO_BOX_TEXT_END_ROOM);
     combo_box.edit_arrow_inset = Some(COMBO_BOX_EDIT_ARROW_INSET);
+    combo_box.arrow_inset = Some(COMBO_BOX_ARROW_INSET);
     // `combo_box.edit_height`: kde-more.md K254 (measured 2026-12-22, 288 of 288 frames): an
     // editable `QComboBox` draws `PE_FrameLineEdit` over the whole widget, max(text line + 2,
     // `MenuButton_IndicatorWidth` 20) + 2 x 6 high (breezestyle.cpp `comboBoxSizeFromContents`,
@@ -11912,11 +12147,13 @@ fn group_box(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) 
         // `group_box.container`: kde-more.md K112: the menu's fill in a 1 px line of
         // `frameOutlineColor`, corners 5, no shadow (breezestyle.cpp `drawFrameGroupBoxPrimitive`;
         // breezehelper.cpp `frameBackgroundColor`, `frameOutlineColor`, `renderFrame` at breeze
-        // v6.8.4)
+        // v6.8.4); probe FP: the pen 1 on a path of radius 4.5, [`FRAME_PATH_INSET`] inside the
+        // frame ([`FRAME_RADIUS`])
         .base([
             fill(c.menu_background),
             outline(layout, c.window_border),
-            corners(layout),
+            PartProp::StrokeInset(FRAME_PATH_INSET),
+            PartProp::Corners(Corners::uniform(FRAME_RADIUS)),
             PartProp::Shadows(None),
             PartProp::Padding(Edges::all(GROUP_BOX_PADDING)),
         ])

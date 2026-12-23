@@ -48,6 +48,7 @@ use crate::presets::kde::{
 use crate::query::{Contrast, MotionPreference, Scheme, ThemeContext};
 use crate::roles::SurfaceColors;
 use crate::style::{FontSize, FontStyle};
+use crate::typography::MnemonicUnderline;
 use crate::typography::{Antialiasing, FontHinting, SubpixelOrder, TextRendering};
 
 /// The theme's name where kdeglobals states no `[General] ColorScheme`, as
@@ -1484,6 +1485,8 @@ pub(crate) fn breeze_style(breezerc: &Ini, kdeglobals: &Ini, overrides: &mut Sys
     let (steps, steps_report) = style_whole(breezerc, "AnimationSteps", animation_steps);
     let (animated, animated_report) = style_flag(breezerc, "ProgressBarAnimated");
     let (step, step_report) = style_whole(breezerc, "ProgressBarBusyStepDuration", busy_step_ms);
+    let (mnemonics, mnemonics_report) = mnemonics_mode(breezerc);
+    overrides.mnemonic_underline = mnemonics;
     overrides.kde_style_animations_enabled = enabled;
     overrides.kde_style_animations_duration_ms = duration;
     overrides.kde_style_animation_steps = steps;
@@ -1496,10 +1499,39 @@ pub(crate) fn breeze_style(breezerc: &Ini, kdeglobals: &Ini, overrides: &mut Sys
             steps_report,
             animated_report,
             step_report,
+            mnemonics_report,
         ]
         .into_iter()
         .flatten(),
     );
+}
+
+/// When a mnemonic's line shows, as `breezerc` states it at `[Style]
+/// MnemonicsMode`, trimmed, and the report of a value Breeze does not know:
+/// `MN_ALWAYS` always (K594), `MN_NEVER` never (K595), `MN_AUTO` while Alt
+/// is held (K593); another value is read as `MN_AUTO`, as Breeze shows the
+/// one measured (K593: `XYZ`), and it is reported; `None` where the key is absent. Other
+/// spellings of the three names (another case, a number) were not measured
+/// and are read as another value.
+fn mnemonics_mode(breezerc: &Ini) -> (Option<MnemonicUnderline>, Option<DiagnosticEntry>) {
+    const KEY: &str = "MnemonicsMode";
+    let Some(value) = breezerc.get(BREEZE_STYLE, KEY) else {
+        return (None, None);
+    };
+    match value.trim() {
+        "MN_ALWAYS" => (Some(MnemonicUnderline::Always), None),
+        "MN_NEVER" => (Some(MnemonicUnderline::Never), None),
+        "MN_AUTO" => (Some(MnemonicUnderline::WhileAltHeld), None),
+        _ => (
+            Some(MnemonicUnderline::WhileAltHeld),
+            Some(style_report(
+                KEY,
+                &value,
+                "is none of MN_AUTO, MN_ALWAYS and MN_NEVER, which Breeze shows as MN_AUTO \
+                 (measured for XYZ); it is read as MN_AUTO",
+            )),
+        ),
+    }
 }
 
 /// The time Breeze takes for an animation, or a busy bar's period, where
@@ -2094,45 +2126,29 @@ fn qt_line_metrics(
     os2: Option<&[u8]>,
     bitmaps: &EmbeddedBitmaps,
 ) -> Result<super::FaceLineMetrics, &'static str> {
-    /// `fsSelection`'s `USE_TYPO_METRICS` bit.
-    const USE_TYPO_METRICS: u16 = 0x80;
-    let uses_typo = |os2: &[u8]| be_u16(os2, 62).is_some_and(|flags| flags & USE_TYPO_METRICS != 0);
+    use crate::fonts::qt_line_pair::{
+        LinePair, be_u16, hhea_is_zero, hhea_pair, os2_pair, outline_pair, typo_pair, uses_typo,
+    };
     let units_per_em = head
         .and_then(|head| be_u16(head, 18))
         .filter(|units| *units > 0)
         .ok_or("the face states no units per em")?;
-    let pair = |ascent: i32, descent: i32, line_gap: i32| {
-        (ascent != 0 || descent != 0).then(|| {
-            super::FaceLineMetrics::new(units_per_em, ascent, descent).with_line_gap(line_gap)
-        })
+    let metrics = |pair: LinePair| {
+        super::FaceLineMetrics::new(units_per_em, pair.ascent, pair.descent)
+            .with_line_gap(pair.line_gap)
     };
-    let signed = |table: &[u8], at: usize| be_i16(table, at).map(i32::from);
-    let from_hhea = hhea.filter(|t| t.len() >= 10).and_then(|t| {
-        let descender = signed(t, 6)?;
-        pair(signed(t, 4)?, descender.saturating_neg(), signed(t, 8)?)
-    });
-    let whole_os2 = os2.filter(|t| t.len() >= 78);
-    let from_typo = whole_os2.and_then(|t| {
-        let descender = signed(t, 70)?;
-        pair(signed(t, 68)?, descender.saturating_neg(), signed(t, 72)?)
-    });
-    let from_os2 = whole_os2.and_then(|t| {
-        if uses_typo(t) {
-            from_typo.clone()
-        } else {
-            pair(i32::from(be_u16(t, 74)?), i32::from(be_u16(t, 76)?), 0)
-        }
-    });
-    let hhea_zero = hhea
-        .filter(|t| t.len() >= 10)
-        .is_some_and(|t| signed(t, 4) == Some(0) && signed(t, 6) == Some(0));
+    let from_hhea = hhea_pair(hhea).map(metrics);
+    let from_typo = typo_pair(os2).map(metrics);
+    let from_os2 = os2_pair(os2).map(metrics);
     let taken = match bitmaps {
-        EmbeddedBitmaps::Absent => from_os2.or(from_hhea),
-        EmbeddedBitmaps::Strikes(strikes) if os2.is_some_and(uses_typo) || hhea_zero => Some(
-            from_typo
-                .ok_or("the face has embedded bitmaps and no typo pair FreeType can take")?
-                .with_freetype_strikes(strikes.as_slice()),
-        ),
+        EmbeddedBitmaps::Absent => outline_pair(hhea, os2).map(metrics),
+        EmbeddedBitmaps::Strikes(strikes) if os2.is_some_and(uses_typo) || hhea_is_zero(hhea) => {
+            Some(
+                from_typo
+                    .ok_or("the face has embedded bitmaps and no typo pair FreeType can take")?
+                    .with_freetype_strikes(strikes.as_slice()),
+            )
+        }
         EmbeddedBitmaps::Strikes(strikes) => {
             from_hhea.map(|metrics| metrics.with_freetype_strikes(strikes.as_slice()))
         }
@@ -2144,19 +2160,6 @@ fn qt_line_metrics(
     taken
         .filter(|metrics| metrics.ascent.saturating_add(metrics.descent) > 0)
         .ok_or("the face's tables state no ascent and descent")
-}
-
-/// The big-endian `u16` at `at` in `table`.
-#[cfg(any(test, feature = "system-fonts"))]
-fn be_u16(table: &[u8], at: usize) -> Option<u16> {
-    let bytes = table.get(at..at.checked_add(2)?)?;
-    Some(u16::from_be_bytes(bytes.try_into().ok()?))
-}
-
-/// The big-endian `i16` at `at` in `table`.
-#[cfg(any(test, feature = "system-fonts"))]
-fn be_i16(table: &[u8], at: usize) -> Option<i16> {
-    be_u16(table, at).map(|value| i16::from_be_bytes(value.to_be_bytes()))
 }
 
 /// The font of the fields `QFont::fromString` set, `None` where it states
