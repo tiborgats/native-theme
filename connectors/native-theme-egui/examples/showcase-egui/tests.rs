@@ -10052,7 +10052,8 @@ fn a_scroll_moving_at_the_press_ends_no_wait_in_the_basic_list() -> Result<(), S
 
 /// KG-6.2, on the Basic list (one row selected, as a `QListWidget` in `SingleSelection`) under
 /// kde-breeze: a Ctrl double click on the selected row deselects it once, the second click
-/// changing nothing more; a plain double click on another row selects it.
+/// changing nothing more, also with its presses 350 ms apart, within the theme's 400 ms and
+/// past egui's own 300 (review U, should 3); a plain double click on another row selects it.
 #[test]
 fn a_ctrl_double_click_deselects_the_basic_lists_row_once() -> Result<(), String> {
     let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
@@ -10063,38 +10064,48 @@ fn a_ctrl_double_click_deselects_the_basic_lists_row_once() -> Result<(), String
         let places = harness.state().registry.places();
         places.get(name.as_str()).map(|r| r.center()).ok_or(name)
     };
-    let double = |harness: &mut Harness<'static, App>, at: egui::Pos2, held: egui::Modifiers| {
-        harness.hover_at(at);
-        harness.step();
-        let mut time = harness.ctx.input(|i| i.time) + 0.05;
-        harness.event(egui::Event::ModifiersChanged(held));
-        for pressed in [true, false, true, false] {
-            harness.event(egui::Event::PointerButton {
-                pos: at,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: held,
-            });
-            time += 0.04;
-            harness.input_mut().time = Some(time);
+    let double =
+        |harness: &mut Harness<'static, App>, at: egui::Pos2, held: egui::Modifiers, apart: f64| {
+            harness.hover_at(at);
             harness.step();
-        }
-        harness.event(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
-        harness.input_mut().time = None;
-        harness.run_steps(30);
-        harness.state().demo_state.basic_list
-    };
+            let start = harness.ctx.input(|i| i.time) + 0.05;
+            harness.event(egui::Event::ModifiersChanged(held));
+            for (pressed, time) in [
+                (true, start),
+                (false, start + 0.04),
+                (true, start + apart),
+                (false, start + apart + 0.04),
+            ] {
+                harness.event(egui::Event::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: held,
+                });
+                harness.input_mut().time = Some(time);
+                harness.step();
+            }
+            harness.event(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
+            harness.input_mut().time = None;
+            harness.run_steps(30);
+            harness.state().demo_state.basic_list
+        };
     let at = place(&harness, 2)?;
     assert_eq!(
-        double(&mut harness, at, egui::Modifiers::CTRL),
+        double(&mut harness, at, egui::Modifiers::CTRL, 0.08),
         None,
         "Ctrl"
     );
     let at = place(&harness, 1)?;
     assert_eq!(
-        double(&mut harness, at, egui::Modifiers::NONE),
+        double(&mut harness, at, egui::Modifiers::NONE, 0.08),
         Some(0),
         "plain"
+    );
+    assert_eq!(
+        double(&mut harness, at, egui::Modifiers::CTRL, 0.35),
+        None,
+        "Ctrl, 350 ms apart"
     );
     Ok(())
 }
