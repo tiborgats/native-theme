@@ -30,7 +30,8 @@
 ///   over disabled rows, and Home, End and the page keys go to the nearest
 ///   enabled row short of their target; a table's Tab and Shift+Tab step
 ///   over disabled rows and wrap to the far end's own cell, and leave the
-///   table where that cell's row is disabled ([`CurrentAct::Leave`]); from
+///   table where that cell's row is disabled, or where the table has no
+///   rows ([`CurrentAct::Leave`]); from
 ///   a disabled current row a table's Left, Right, Home and End, Space and
 ///   Control and Space do nothing;
 /// - rows inserted or removed before it move it with its item
@@ -166,9 +167,10 @@ pub enum CurrentAct {
     MovedUnselect(usize, usize),
     /// The current item, which stays, is to be unselected.
     Unselect,
-    /// The view does not take the key, Tab onto a disabled row: the focus
-    /// goes on to the next widget, or the one before where `back`, the
-    /// current item and the selection as they were (kde-more.md K275 (2)).
+    /// The view does not take the key, Tab onto a disabled row or in a
+    /// table of no rows: the focus goes on to the next widget, or the one
+    /// before where `back`, the current item and the selection as they were
+    /// (kde-more.md K275 (2), KA1-17).
     Leave {
         /// Shift+Tab.
         back: bool,
@@ -365,7 +367,8 @@ impl CurrentItem {
     /// previous cell in reading order (K271 (5), K274 (1)), stepping over
     /// disabled rows; past the last enabled one they wrap to the far end's
     /// own cell, (0, 0) or the last, and leave the view where that cell's
-    /// row is disabled (K275 (2), K277). Space selects the current item,
+    /// row is disabled (K275 (2), K277), and a table of no rows does not
+    /// take them (KA1-17). Space selects the current item,
     /// Control and Space toggles it, each nothing on a disabled one (K275
     /// (5)).
     pub fn key_skipping(
@@ -375,7 +378,10 @@ impl CurrentItem {
         disabled: impl Fn(usize) -> bool,
     ) -> CurrentAct {
         if view.rows == 0 || view.columns == 0 {
-            return CurrentAct::Nothing;
+            return match key {
+                CurrentKey::Tab { back, .. } if view.table => CurrentAct::Leave { back },
+                _ => CurrentAct::Nothing,
+            };
         }
         let at = self
             .at
@@ -1077,6 +1083,36 @@ mod tests {
         item.seen(true, 5);
         assert_eq!(item.get(), None, "replaced rows");
         assert_eq!(item.key(CurrentKey::Down, LIST), CurrentAct::Select(0, 0));
+    }
+
+    /// KA1-17: a table of no rows does not take Tab or Shift+Tab, with or
+    /// without Control: the focus goes on to the next widget or the one
+    /// before; its other keys do nothing.
+    #[test]
+    fn a_table_of_no_rows_lets_tab_leave() {
+        let empty = CurrentView { rows: 0, ..TABLE };
+        for (back, select) in [(false, true), (true, true), (false, false), (true, false)] {
+            let mut item = CurrentItem::default();
+            item.seen(true, 0);
+            assert_eq!(
+                item.key(CurrentKey::Tab { back, select }, empty),
+                CurrentAct::Leave { back },
+                "back {back}, select {select}"
+            );
+        }
+        let mut item = CurrentItem::default();
+        assert_eq!(item.key(CurrentKey::Down, empty), CurrentAct::Nothing);
+        assert_eq!(
+            item.key(
+                CurrentKey::Tab {
+                    back: false,
+                    select: true
+                },
+                LIST
+            ),
+            CurrentAct::Nothing,
+            "a list does not take Tab"
+        );
     }
 
     /// K273 (3): right to left Left goes to the next column, Right to the
