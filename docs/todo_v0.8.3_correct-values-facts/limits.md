@@ -423,6 +423,18 @@ for the showcase's Basic list and `table::Table`.
 | egui-widgets README, Limits; showcase-egui, the Basic list | A list's Home, End, Page Up and Page Down where the row they would reach is disabled | F | KDE's list does nothing, even with enabled rows on the way (kde-more.md K275 (2), (3)), while KDE's table goes to the nearest enabled row short of it. The list's is taken for a KDE defect and not copied: both views go to the nearest enabled row short of the key's target | egui | - | NEW | K275 (2), (3); the tests `page_and_corner_keys_stop_short_of_a_disabled_row` (table) and `the_lists_disabled_row_is_passed_over_and_kept_out` (showcase) | - |
 | egui-widgets README, Limits | A table taking the focus while its first row is disabled | F | KDE's table makes no cell current, and Down, Up and Space then do nothing, so the keyboard reaches no row (kde-more.md K275 (2)); KDE's list makes its first enabled row current. The table's is taken for a KDE defect and not copied: the table makes the first enabled row's first cell current, unselected, and with none current a moving key makes it current and selected | egui | - | NEW | K275 (2), K277; the test `the_focus_passes_a_disabled_first_row` | - |
 
+## The iced list, table and side bar (2026-12-23)
+
+Not read from a comment: the design triage of the batch measurement (its §5) for iced's `widgets::List`, `widgets::Table`
+and `widgets::SideBar`.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| native-theme-iced README.md, *Limits*, The scroll after a press on a row | A press on a row of a list or a table scrolls nothing; one double-click interval (`timings.double_click_ms`) after the press the view scrolls the least that shows the current item whole, as KDE's views do (KP-1, K303): so a pressed part-shown row is shown whole then, and a sort, a move or an insert made before that moment is followed by the scroll to the item's new place | M | Not measured: whether KDE counts the interval from the press or from the release (the connector counts from the press, from the first frame after it; the two differ by the length of the click); whether a second press starts it anew (the connector does); what a key, a wheel scroll or a removal in between changes (the connector scrolls to whatever is current at the end); the 10 to 130 ms the scroll came after the interval in the offscreen run. A press on a disabled row or on no row, and a side bar's rows, start no wait (not measured). A theme that states no interval: no wait, and a press scrolls nothing. Closes to D when probe P1b is in (the ruling on the probes P1 to P8, §5) | iced | S | kde-more.md K303; the ruling on the probes P1 to P8 (KP-1) | the tests `a_press_shows_the_current_row_one_double_click_later` (list, table), `a_reorder_moves_the_current_row_and_scrolls_nothing` (table), `a_press_on_a_row_shown_in_part_scrolls_nothing_later` (side bar); Run: probe P1b | 0.8.3 |
+| native-theme-iced src/widgets/side_bar.rs, `SideBar`; README.md, `widgets::SideBar` | A side bar's right or middle press acts as a list's | M | It chooses the row and gives the focus, not kept from what is round the bar, as a list's right or middle press (K293, K300); measured on a list, not on KDE's page list, whose right and middle presses no K row records (the review of iced round 24, S2) | iced | S | - | the test `the_right_and_middle_buttons_press_as_a_lists` (side bar); Run: K278's page list, a right and a middle press on an item and under the items | 0.8.3 |
+| native-theme-iced src/widgets/rows.rs, `side_key`; src/widgets/list.rs, `List` | A list with a row current leaves Left and Right to what is round it | M | K293 and KP-2 measured Left and Right, with Control and without, on a list with no item current (they make the first enabled row current); with an item current neither records what they do | iced | S | - | the test `from_no_current_row_left_and_right_choose_the_first` (its case with a row current); Run: K293's list with row 1 current, Left, Right, Ctrl+Left and Ctrl+Right | 0.8.3 |
+| native-theme-iced src/widgets/rows.rs, `key_target`; src/widgets/side_bar.rs, `SideBar` | A side bar leaves Page Up and Page Down to what is round it | M | K278 measured the page list's focus, Tab, Ctrl+Space and Ctrl+click, not its page keys; the side bar answers Up, Down, Home and End alone | iced | S | - | `key_target` gives no row for the page keys in a side bar; Run: K278's page list of more items than it shows, Page Up and Page Down | 0.8.3 |
+
 ## Counts
 
 The second row of design run 13 is sized by part, so it stands in no size column; the row of iced's shadow at a box's
@@ -431,12 +443,12 @@ edge is not sized.
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
 | E | 142 | 91 | 37 | 34 | 14 |
-| M | 34 | 27 | 22 | 4 | 1 |
+| M | 38 | 27 | 22 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 24 | 21 | 0 | 0 | 0 |
 | D | 16 | 4 | 0 | 0 | 0 |
 | F | 34 | 12 | 0 | 1 | 0 |
-| all | 255 | 155 | 59 | 39 | 15 |
+| all | 259 | 155 | 59 | 39 | 15 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

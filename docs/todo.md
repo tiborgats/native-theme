@@ -5404,6 +5404,16 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       in iced's font at 16 px. Crate: iced; size S; checked: README: "iced draws a text given no size at its
       own default"; `iced::Settings` takes both at start, the connector offers no call that fills them;
       release in the sorting: 0.8.3.
+- [ ] [toolkit] (limits L141) iced README, *Fonts*: after a theme change, a text that sets no font or size of
+      its own keeps the start's. `native_theme_iced::settings` gives iced the theme's body text as the default
+      font and size at the start; iced fixes both when it makes its renderer: `create_renderer` hands
+      `Settings::default_font` and `default_text_size` to `Renderer::new` (iced_tiny_skia 0.14.1 and iced_wgpu
+      0.14.0, `window/compositor.rs`), which keeps them in private fields and offers no call that changes
+      them after. Tried, as the README's *Fonts* writes it down: the connector can change only the theme, not
+      the renderer; the way round is the application's, a font and a size set on each text where the theme
+      can change (`native_theme_iced::font`, `font_size`). Crate: iced; size -; checked: the two `create_renderer` read;
+      release in the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it
+      being the row's own (the rationale's C13).
 - [ ] [error 0.8.3] (limits L142) iced contract, `UNREAD_HOMES`: No disabled look of a radio button, slider
       and drop-down. Disabled, the three look enabled. Crate: iced; size M; checked: iced_widget 0.14.2
       `Status` of each. Our `radio` is a widget of our own and can have it; the slider and the drop-down need
@@ -5626,14 +5636,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       (7e2c0d7a0, b4b220cf0) and in egui's widgets (578bfb454); iced lays the gap in a `Tooltip` alone
       (435ad45fe), and its README's *Limits* (Lines of a paragraph) say a button's or a check box's label of
       several lines stands at `line_height`.
-- [ ] [error 0.8.3] (limits, design run 6: The year selector is drawn in `menu.panel`'s frame) the connectors'
-      month view: The year selector is drawn in `menu.panel`'s frame. KDE's is a square raised box of three
-      lines a side, 131 x 28 at 10 pt (K241, measured). The core's part is built (core C15:
-      `CalendarWidget::year_popup`, `year_bevel`, `year_field_chars`); open until each connector draws it
-      (egui: built). Crate: connectors; size S; checked: K241; design run 15, Q7; release in the sorting:
-      0.8.3. Open in iced: built in gpui (a1bd8e00a, test `the_year_field_is_breezes_raised_box`) and egui
-      (cdf43b203, `the_year_opens_in_a_raised_box`); iced draws `iced_aw`'s calendar, which has no year field
-      (limits.md's `[toolkit]` row of 2026-12-22).
 - [ ] [error 0.8.4] (limits, design run 6: `ScaleFade`'s start scale is not stated) widgets/dialog.rs,
       `entrance`; the connectors' dialogs: `ScaleFade`'s start scale is not stated. A dialog whose entrance is
       `ScaleFade` with a stated transition is drawn as `Fade`, nothing scaled (no 0.8.3 preset states it); the
@@ -5694,6 +5696,31 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `validateAndInterpret` (qtbase v6.12.1), as `prep/number-field-qt-validator.md` describes it; release in
       the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's
       own (the rationale's C13).
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a row of a list or a table scrolls nothing) the
+      connectors' lists and tables, the scroll after a press: A press on a row scrolls nothing; one
+      double-click interval (`timings.double_click_ms`) after it the view shows the current item whole, as
+      KDE's views do (KP-1, K303). Not measured: whether KDE counts the interval from the press or from the
+      release, whether a second press starts it anew, what a key, a wheel scroll or a removal in between
+      changes, the 10 to 130 ms the scroll came after the interval offscreen, and a press on a disabled row,
+      on no row or on a side bar's row (no wait). Crate: iced (built: the list's and the table's wait, tests
+      `a_press_shows_the_current_row_one_double_click_later`); size S; checked: KP-1, the ruling on the probes
+      P1 to P8 (§2.1, §5). Run: probe P1b (the ruling's §6); release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A side bar's right or middle press acts as a list's) iced's
+      `SideBar`: A side bar's right or middle press acts as a list's: it chooses the row and gives the focus,
+      not kept from what is round the bar (K293, K300, measured on a list); KDE's page list's right and middle
+      presses no K row records. Crate: iced; size S; checked: the review of iced round 24, S2; test
+      `the_right_and_middle_buttons_press_as_a_lists`. Run: K278's page list, a right and a middle press on an
+      item and under the items; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A list with a row current leaves Left and Right to what is round
+      it) iced's `List`: K293 and KP-2 measured Left and Right, with Control and without, on a list with no
+      item current; with an item current no K row records what they do. Crate: iced; size S; checked: test
+      `from_no_current_row_left_and_right_choose_the_first`. Run: K293's list with row 1 current, Left, Right,
+      Ctrl+Left and Ctrl+Right; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A side bar leaves Page Up and Page Down to what is round it)
+      iced's `SideBar`: K278 measured the page list's focus, Tab, Ctrl+Space and Ctrl+click, not its page
+      keys; the side bar answers Up, Down, Home and End alone. Crate: iced; size S; checked: `key_target`.
+      Run: K278's page list of more items than it shows, Page Up and Page Down; release in the sorting:
+      0.8.3.
 
 ### Showcase exceptions: the parity groups
 

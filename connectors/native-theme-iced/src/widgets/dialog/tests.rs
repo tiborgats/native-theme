@@ -948,6 +948,32 @@ fn the_panel_and_its_title_stand_as_kirigamis() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K334 (4): beside the close button, 34 high at y 8 at every
+/// size, Kirigami's title of height h lies at y = 8 + ceil((34 - h) / 2),
+/// the odd pixel above it: 7 pt h 18 at y 16, 8 pt 21 at 15, 9 pt 22 at
+/// 14, 11 pt 28 at 11, 12 pt 29 at 11, 13.5 pt 33 at 9, 14 pt 35 at 8,
+/// the header then as high as the title, the close button with its odd
+/// pixel below at 8. The layout places the title `middle_down` of the
+/// header's room left below its top, the odd pixel above, and the close
+/// button with it below.
+#[test]
+fn the_title_beside_the_close_button_lies_as_kirigamis_at_every_size() {
+    const CLOSE: f32 = 34.0;
+    for (h, y) in [
+        (18.0, 16.0),
+        (21.0, 15.0),
+        (22.0, 14.0),
+        (28.0, 11.0),
+        (29.0, 11.0),
+        (33.0, 9.0),
+        (35.0, 8.0_f32),
+    ] {
+        let head = f32::max(h, CLOSE);
+        assert_eq!(8.0 + middle_down(head - h, true), y, "h {h}");
+        assert_eq!(8.0 + middle_down(head - CLOSE, false), 8.0, "h {h}: close");
+    }
+}
+
 /// K270: a spin box with the focus in a dialog leaves Escape to it, after a
 /// typed change and after an Up: the first press closes the dialog, and the
 /// number changed stays, 42 typed or 6 stepped from 5, with nothing more sent
