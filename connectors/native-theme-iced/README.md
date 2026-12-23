@@ -401,7 +401,7 @@ let controls: Column<'_, Message> = column![
   press as a list's (K300, measured on a list, not on the page list): it
   chooses the row and goes on to what is round the bar (the middle one's
   going on: not measured). A press scrolls nothing, then or later: the wait after
-  which a list or a table shows its current row whole (K303, KP-1) was
+  which a list or a table shows its current row whole (K303, K348) was
   measured on those, not on the page list. Up, Down, Home and End move the selection and scroll it
   into view; Page Up and Page Down go on to what is round the bar (KDE's
   page list's page keys not measured, K278). Rows past the panel's end scroll in the crate's scroll area,
@@ -417,11 +417,11 @@ let controls: Column<'_, Message> = column![
   itself and frames the row, in dark a #23262a line, its leading side 24
   from the row's edge past a 16 px icon; a second Ctrl+Space or Ctrl+click,
   Space (sending the row's choice, the same page; on a selected row Space
-  does nothing; kde-more.md KP-14), a press on a row, a key that moves to
+  does nothing; kde-more.md K360), a press on a row, a key that moves to
   another row, or another `selected` select it again; Enter and Return
   change neither the selection nor the page, and go on to the application,
   as KDE's page list lets them go on to the dialog's default button after
-  its activation, which the side bar has no message of (KP-14, KP-17); a
+  its activation, which the side bar has no message of (K360, K364); a
   key that cannot move, Up, Home or Page Up on the first row, Down or End
   on the last, leaves it unselected, the page unchanged (K301). A
   disabled chosen row is drawn unselected and framed too, in dark a
@@ -449,14 +449,14 @@ let controls: Column<'_, Message> = column![
   round the view, so a `mouse_area`'s `on_right_press` round it still has
   it, as KDE's view sends its context menu event after choosing the row,
   at the press: on the chosen row it leaves the choice, and its release
-  changes nothing (kde-more.md K293, K300, KP-P20.6; the middle one's going
+  changes nothing (kde-more.md K293, K300, K380; the middle one's going
   on: not measured; a press of another button outside the view takes no
   focus away from it: not measured). Escape leaves a focused list or table
-  the focus, its current row and its choice (KP-P20.7). `iced_aw`'s
+  the focus, its current row and its choice (K381). `iced_aw`'s
   `ContextMenu` keeps the
   right press from the view it wraps, which then chooses no row. With no
   row current a list's Left and Right choose the first row as Up and Down
-  do (K293, KP-2); with a row current they go on to what is round the
+  do (K293, K349); with a row current they go on to what is round the
   list (not measured). With
   `ListRow::key` (a table's `Table::row_keys`) the current row moves with
   its row where rows are added or removed before it, stays where they are
@@ -466,7 +466,7 @@ let controls: Column<'_, Message> = column![
   row itself held before the removal (the first row after the removed
   rows, or the row before them where none follows), none where that place
   is wholly in view, then as far as the rows left allow, as KDE's views do
-  (K275 (7), K285, K297, K298, KP-7). The new current row then stands as
+  (K275 (7), K285, K297, K298, K354). The new current row then stands as
   many rows above that place as were removed before it: it can lie out of
   view above, by one row for one removed above the view, by n for n, and
   also where the current row lay below the view and at least as many rows
@@ -1402,7 +1402,7 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `widgets::List` or a `widgets::Table` scrolls nothing; one double-click
   interval (`timings.double_click_ms`) after the press the view scrolls
   the least that shows the current row whole, as KDE's views do
-  (kde-more.md KP-1, K303): so a pressed row shown in part is shown whole
+  (kde-more.md K348, K303): so a pressed row shown in part is shown whole
   then, and a sort, a move or an insert made before that moment is
   followed by the scroll to the row's new place, also one wholly out of
   view. A second press starts the wait anew, a press on the current row
@@ -1411,7 +1411,7 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   the focused view receives, also one that changes nothing (F5, a lone
   Shift), and any change of its scroll (the wheel, a drag of the handle,
   also one dragged back, a press on the groove, the application's) end
-  it, and nothing is shown at its end (kde-more.md KP-16, KP-17); a change
+  it, and nothing is shown at its end (kde-more.md K362, K363); a change
   of the rows does not end it, nor the focus leaving the view (Tab out of
   a list, the application's, another window activated), nor a press and
   release on the handle that moves nothing, nor the application setting
