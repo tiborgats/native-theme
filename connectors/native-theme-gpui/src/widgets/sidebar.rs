@@ -92,8 +92,8 @@ impl SidebarItem {
         self
     }
 
-    /// What a click on it, Enter and Space do: choosing it is the
-    /// application's.
+    /// What a click on it, Enter and Space, and Up, Down, Home and End
+    /// reaching it do: choosing it is the application's.
     #[must_use]
     pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
         self.on_click = Some(Rc::new(f));
@@ -121,13 +121,24 @@ struct Section {
 /// section's header is `sidebar.section_header`, in gpui-component's look
 /// where the theme states none.
 ///
-/// The whole sidebar is one Tab stop: Up, Down, Home and End move through
-/// the items of every section, Enter and Space do what a click on the
-/// current one does. After a key the current item has the theme's focus
-/// ring, or the hovered look where the theme says the sidebar has no ring,
-/// as a drop-down's list marks its current row; a click takes the mark away
-/// until the next key that moves it. It goes back to the chosen item when
-/// the application chooses another or changes how many there are.
+/// The whole sidebar is one Tab stop, its current item the chosen one, as
+/// KDE's page list always has its current item selected (kde-more.md
+/// K278). Up, Down, Home and End move through the items of every section
+/// and choose the item they reach, as a click on it does (its
+/// [`SidebarItem::on_click`], told as Enter); a key that reaches no other
+/// item chooses nothing. Enter and Space do what a click on the current one
+/// does. Control with Space, or with a press on the current item, leaves a
+/// chosen current item current and drawn unselected, the application's
+/// choice unchanged, as KDE's does (K278); the next key that moves, click
+/// or Control with Space or a press on it, or the application choosing
+/// another item, draws it selected again, and a key that cannot move
+/// leaves it unselected (KA1-23). Control with Space on a current item that is
+/// not chosen chooses it. After a key the current item has the theme's
+/// focus ring where the theme states one for `sidebar.container`; a click
+/// takes it away until the next key. The current item goes back to the
+/// chosen one when the application chooses another or changes how many
+/// there are, and stays where it was, unselected, when the application
+/// chooses none.
 ///
 /// While the sidebar has the focus its current item takes
 /// `sidebar.item_focus` at the item's state with `FOCUSED`, `FOCUS_VISIBLE`
@@ -136,7 +147,9 @@ struct Section {
 /// item's box inset by its margin, with its corners; in an item with an
 /// icon the box begins the item's leading margin and padding before the
 /// text, the icon outside it, as a list's current row
-/// ([`super::ListRow::current`]; kde-more.md K278).
+/// ([`super::ListRow::current`]). kde-breeze states it on an unselected
+/// item alone, so it frames the current item left unselected by Control,
+/// #23262a in dark; in light it shows nothing (K278).
 ///
 /// gpui-component's `Sidebar` fixes its rows' sizes itself;
 /// `geometry::sidebar` gives it the theme's width. It stands in without a
@@ -422,8 +435,36 @@ struct Walk {
     /// Whether its mark is shown, where a key or a click said so since the
     /// sidebar got the focus; else as that focus came ([`focus_seen`]).
     shown: Option<bool>,
+    /// Whether Control left the chosen current item unselected
+    /// ([`turn_over`]).
+    unselected: bool,
     /// The chosen item and the number of items it was kept for.
     among: (Option<usize>, usize),
+}
+
+/// Control with Space or with a press on the current item `current`,
+/// `chosen` the application's chosen item, `by_key` where a key: the
+/// chosen item is left current and unselected, the application's choice
+/// unchanged, and selected again at the second (kde-more.md K278); an item
+/// not chosen is chosen by `handler`, as a click on it, `click`.
+fn turn_over(
+    walk: &gpui::Entity<Walk>,
+    (current, chosen): (usize, Option<usize>),
+    by_key: bool,
+    (handler, click): (Option<ClickHandler>, &ClickEvent),
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let is_chosen = chosen == Some(current);
+    walk.update(cx, |walk, _| {
+        walk.current = Some(current);
+        walk.shown = Some(by_key);
+        walk.unselected = is_chosen && !walk.unselected;
+    });
+    if !is_chosen && let Some(f) = handler {
+        f(click, window, cx);
+    }
+    window.refresh();
 }
 
 /// Where each item was laid out in the last frame.
@@ -492,7 +533,15 @@ impl RenderOnce for Sidebar {
         let last = *walk.read(cx);
         let mut at = last;
         if at.among != (chosen, count) {
-            at.current = None;
+            // A choice cleared by the application leaves the current item
+            // where it was, unselected (kde-more.md K278).
+            let (was, counted) = last.among;
+            at.current = if chosen.is_none() && counted == count {
+                last.current.or(was)
+            } else {
+                None
+            };
+            at.unselected = false;
             at.among = (chosen, count);
         }
         if !focused {
@@ -513,6 +562,8 @@ impl RenderOnce for Sidebar {
             disabled,
             marked: shown.then_some(current),
             current: (focused && count > 0).then_some(current),
+            at: (current, chosen),
+            unselected: at.unselected.then_some(current),
             by_key,
         };
         let mut ix = 0;
@@ -542,38 +593,67 @@ impl RenderOnce for Sidebar {
         let keys = {
             let (walk, scroll, places) = (walk.clone(), scroll.clone(), places.clone());
             move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
-                if event.keystroke.modifiers.modified() || count == 0 {
+                let modifiers = event.keystroke.modifiers;
+                let key = event.keystroke.key.as_str();
+                if count == 0 {
                     return;
                 }
-                let target = match event.keystroke.key.as_str() {
+                let click = |ix: usize, button| {
+                    let place = places.borrow().get(ix).copied();
+                    ClickEvent::Keyboard(KeyboardClickEvent {
+                        button,
+                        bounds: place.unwrap_or_default(),
+                    })
+                };
+                let handler = |ix: usize| handlers.get(ix).cloned().flatten();
+                if key == "space" && modifiers.secondary(cx) && modifiers.number_of_modifiers() == 1
+                {
+                    cx.stop_propagation();
+                    if !event.is_held {
+                        let click = click(current, KeyboardButton::Space);
+                        let pressed = (handler(current), &click);
+                        turn_over(&walk, (current, chosen), true, pressed, window, cx);
+                    }
+                    return;
+                }
+                if modifiers.modified() {
+                    return;
+                }
+                let target = match key {
                     "up" => current.saturating_sub(1),
                     "down" => current.saturating_add(1).min(count.saturating_sub(1)),
                     "home" => 0,
                     "end" => count.saturating_sub(1),
-                    key @ ("enter" | "space") => {
+                    "enter" | "space" => {
                         cx.stop_propagation();
-                        let handler = handlers.get(current).cloned().flatten();
-                        if let Some(f) = handler.filter(|_| !event.is_held) {
-                            let place = places.borrow().get(current).copied();
-                            let click = ClickEvent::Keyboard(KeyboardClickEvent {
-                                button: if key == "enter" {
-                                    KeyboardButton::Enter
-                                } else {
-                                    KeyboardButton::Space
-                                },
-                                bounds: place.unwrap_or_default(),
-                            });
-                            f(&click, window, cx);
+                        walk.update(cx, |walk, _| walk.unselected = false);
+                        if let Some(f) = handler(current).filter(|_| !event.is_held) {
+                            let button = if key == "enter" {
+                                KeyboardButton::Enter
+                            } else {
+                                KeyboardButton::Space
+                            };
+                            f(&click(current, button), window, cx);
                         }
+                        window.refresh();
                         return;
                     }
                     _ => return,
                 };
                 cx.stop_propagation();
+                // A key that cannot move leaves the item as it was, unselected
+                // too (kde-more.md KA1-23).
                 walk.update(cx, |walk, _| {
                     walk.current = Some(target);
                     walk.shown = Some(true);
+                    walk.unselected &= target == current;
                 });
+                // The page list chooses the item a key reaches (K278).
+                if target != current
+                    && let Some(f) = handler(target)
+                {
+                    f(&click(target, KeyboardButton::Enter), window, cx);
+                }
                 if let Some(place) = places.borrow().get(target) {
                     reveal(&scroll, *place);
                 }
@@ -659,6 +739,10 @@ struct RowContext<'a> {
     /// The current item, the one the keys act on, while the sidebar has the
     /// focus.
     current: Option<usize>,
+    /// The current item, with the focus or without, and the chosen one.
+    at: (usize, Option<usize>),
+    /// The current item, where Control left it unselected.
+    unselected: Option<usize>,
     /// Whether the keys gave the sidebar the focus.
     by_key: bool,
 }
@@ -667,8 +751,9 @@ impl RowContext<'_> {
     /// The item `item`, the `ix`th of all.
     fn drawn(&self, ix: usize, item: SidebarItem, window: &mut Window, cx: &mut App) -> AnyElement {
         let marked = self.marked == Some(ix);
+        let selected = item.selected && self.unselected != Some(ix);
         let mut state = WidgetState::NONE;
-        if item.selected {
+        if selected {
             state |= WidgetState::SELECTED;
         }
         if !self.focused {
@@ -686,9 +771,6 @@ impl RowContext<'_> {
                 RING,
             )
         });
-        if marked && ring.is_none() {
-            state |= WidgetState::HOVER;
-        }
         // `Look::of` mapped the item at rest; a state it cannot draw shows
         // the resting one.
         let look = theme.and_then(|t| {
@@ -735,7 +817,7 @@ impl RowContext<'_> {
         };
         // The focused view's chosen row is the one lettered in the
         // selection's text colour, which the icon takes too.
-        let on_selection = item.selected && self.focused;
+        let on_selection = selected && self.focused;
         let hovered = look.hovered;
         let (icon_colour, icon_hovered, own) = (look.icon, look.icon_hovered, look.own);
         let pointer = FramePointer::default();
@@ -820,12 +902,13 @@ impl RowContext<'_> {
         .size_full();
         let (walk, focus) = (self.walk.clone(), self.focus.clone());
         let handler = item.on_click;
+        let (at, chosen) = self.at;
         div()
             .id(id)
             .debug_selector(move || format!("native-sidebar-item-{ix}"))
             .role(Role::TreeItem)
             .aria_label(item.label.clone())
-            .aria_selected(item.selected)
+            .aria_selected(selected)
             .when(marked, |row| row.aria_active_descendant())
             .group(GROUP)
             .relative()
@@ -842,11 +925,18 @@ impl RowContext<'_> {
             .gap(self.look.icon_gap)
             .when(!disabled, |row| {
                 row.on_click(move |event, window, cx| {
+                    window.focus(&focus, cx);
+                    let modifiers = event.modifiers();
+                    if ix == at && modifiers.secondary(cx) && modifiers.number_of_modifiers() == 1 {
+                        let pressed = (handler.clone(), event);
+                        turn_over(&walk, (ix, chosen), false, pressed, window, cx);
+                        return;
+                    }
                     walk.update(cx, |walk, _| {
                         walk.current = Some(ix);
                         walk.shown = Some(false);
+                        walk.unselected = false;
                     });
-                    window.focus(&focus, cx);
                     if let Some(f) = &handler {
                         f(event, window, cx);
                     }

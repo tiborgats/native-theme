@@ -1190,11 +1190,6 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     ),
     // --- combo_box: the drop-downs, widgets::DropDown ----------------------------
     (
-        "chrome.side_panel.settings.theme",
-        &["colors.text_selection.background"],
-        "not reachable: the closed drop-down shows its choice, no text field; only its open list's search field, gpui-component's List's own, selects typed text (native-theme-gpui widgets/drop_down.rs, panel)",
-    ),
-    (
         "",
         &["combo_box.arrow_area_width"],
         "gpui: widgets::DropDown's arrow column, as wide, at the field line's inner edge, the trailing padding between it and the label (native-theme-gpui widgets/drop_down.rs, themed)",
@@ -1418,14 +1413,19 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
         "gpui: native_theme_gpui::geometry::input's line height (control-height rule)",
     ),
     (
+        "basic.text_inputs",
+        &["input.text(NONE).line_height"],
+        "gpui: native_theme_gpui::geometry::input's line height where the theme states it, in logical pixels, else typography.line_height_multiplier's multiple of the size (toolkit/geometry.rs, line_height_of)",
+    ),
+    (
         "basic.number_input",
         &["typography.line_height_multiplier"],
         "gpui: native_theme_gpui::geometry::input's line height (control-height rule)",
     ),
     (
         "basic.text_area",
-        &["typography.line_height_multiplier"],
-        "gpui: native_theme_gpui::geometry::text_area's line height",
+        &["text_area.text(NONE).line_height"],
+        "gpui: native_theme_gpui::geometry::text_area's line height where the theme states it, in logical pixels, else typography.line_height_multiplier's multiple of the size (toolkit/geometry.rs, line_height_of)",
     ),
     (
         "basic.drop_down",

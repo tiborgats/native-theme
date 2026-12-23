@@ -3333,6 +3333,20 @@ and many have since drifted, as the archive's [README](README.md) warns.
 
 ### Closed items from Limits: several crates (rows of limits.md without an id)
 
+- [x] [measure 0.8.3] (limits, design run 15: With no current item a table's Tab) gpui's tables and lists, keys with no
+      current item, and a right press: With no current item Tab, Control and Tab, and Control with Left or
+      Right make the first cell current (Control and Tab in a table that selects cells, and Control with Left
+      or Right, without selecting it); a press of the right button on no item does not keep the view from
+      making its first item current. Not measured: K271 (6) measured the other moving keys with no current
+      item, not these, nor a right press. Crate: gpui; size S; checked: `current_item.rs`
+      `CurrentItem::first`; the presses in `table.rs` (`current_keys`) and the showcase's `demo.rs`
+      (`list_with_bars`) hold off for the left button alone; release in the sorting: 0.8.3. Measured since:
+      kde-more.md K293 (51a324c7c), WRONG where its crate column says; gpui's part decided, not built yet
+      (this row to be rewritten from K293).
+  *Closed 2026-12-23, fixed (5a91313d1):* measured by kde-more.md K293 and K300; gpui makes the first enabled
+      row current and selected for these keys with no current item, and a right or middle press acts as a left
+      one (the limits row is class D since 5a91313d1, its text rewritten from K293).
+
 - [x] [error 0.8.3] (limits, design run 4: Hint style medium or full at scale 1 is not followed) the
       connectors' contexts: Hint style medium or full at scale 1 is not followed until a connector tells the
       display's scale. There Qt rounds ascent and descent before it sums them (Hack 13 px 15, not 16; Noto

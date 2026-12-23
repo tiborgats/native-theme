@@ -4998,6 +4998,24 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       table/state.rs `render_table_row`, table/delegate.rs `render_last_empty_col`; `table.rs` `TablePlace`;
       release in the sorting: -. Entered for 0.8.3, the KDE release: an error is fixed in its release, or
       shown the toolkit's by a trial that is written down (the rationale's C13).
+- [ ] [toolkit] (limits, design run 15: A `TablePlace` table's Control and a press turn the row over also
+      where the application set `TableState::select_on_modifier_click(false)`) gpui's tables, Control and a
+      press where the application turned modifier clicks off: A `TablePlace` table's Control and a press turn
+      the row over also where the application set `TableState::select_on_modifier_click(false)`. The setting is
+      a private field of gpui-component's `TableState`, which the crate cannot read; K274 (2) measured Qt's
+      Control and a press. Crate: gpui; size -; checked: gpui-component 1.0.0 `table/state.rs`
+      `select_on_modifier_click`; `table_mirror.rs` `TableMirror::cell_pressed`; release in the sorting: -.
+      `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own (the
+      rationale's C13).
+- [ ] [toolkit] (limits, design run 15: The List's own keys move a row at a time and stop at the disabled
+      third row) the gpui showcase built without `widgets`, the Basic list's disabled row: The List's own keys
+      move a row at a time and stop at the disabled third row. gpui-component's `List` selects every row its
+      keys and presses reach, whatever `ListItem::disabled` says (`list/list.rs`, `render_list_item`,
+      `select_item`); the showcase refuses the disabled row and puts the List back on the row chosen before,
+      but cannot make the List's keys step over it. With `widgets` the crate's `CurrentItem` moves the keys
+      past it. Crate: showcases; size -; checked: gpui-component 1.0.0 `list/list.rs` read; `support.rs`
+      `SampleListDelegate::set_selected_index`; release in the sorting: -. `[toolkit]`: class U with no
+      release, what was tried and what stopped it being the row's own (the rationale's C13).
 - [ ] [toolkit] (limits, design run 15: The table's parts are gpui-component's (`Unmapped`)) gpui's tables
       under a shown grid with no line after the last column (`list.grid_line_after_last_column` `false`): The
       table's parts are gpui-component's (`Unmapped`). Each `widgets::TableCell` draws the grid's line on its
@@ -5137,16 +5155,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       kde-more.md K290 (Control with the page keys, the list's Control with Home and End) and K291 (Tab and
       Shift+Tab beside several disabled rows) MATCH, the crate's docs to say so (decided, not built yet); the
       case of a removed current row with only disabled rows after it was not looked up here.
-- [ ] [measure 0.8.3] (limits, design run 15: With no current item Tab) gpui's tables and lists, keys with no
-      current item, and a right press: With no current item Tab, Control and Tab, and Control with Left or
-      Right make the first cell current (Control and Tab in a table that selects cells, and Control with Left
-      or Right, without selecting it); a press of the right button on no item does not keep the view from
-      making its first item current. Not measured: K271 (6) measured the other moving keys with no current
-      item, not these, nor a right press. Crate: gpui; size S; checked: `current_item.rs`
-      `CurrentItem::first`; the presses in `table.rs` (`current_keys`) and the showcase's `demo.rs`
-      (`list_with_bars`) hold off for the left button alone; release in the sorting: 0.8.3. Measured since:
-      kde-more.md K293 (51a324c7c), WRONG where its crate column says; gpui's part decided, not built yet
-      (this row to be rewritten from K293).
 - [ ] [measure 0.8.3] (limits, design run 15: Whether a press on them takes the focus as on KDatePicker's
       arrow buttons is not known) gpui's date field, the month's and the year's arrows: Whether a press on
       them takes the focus as on KDatePicker's arrow buttons is not known. K268 and K272 measured the arrows'
