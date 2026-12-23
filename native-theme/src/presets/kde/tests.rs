@@ -1,5 +1,6 @@
 use super::*;
 
+use crate::platform::kcu_overlay::{raster_composite, raster_source8};
 use crate::platform::vectors;
 use crate::preset::Theme;
 use crate::query::{
@@ -3749,7 +3750,7 @@ fn a_hovered_row_in_a_view_without_the_focus_is_drawn_from_the_inactive_group() 
         let [r, g, b, _] = edge_pixel;
         assert_eq!(
             edge8(rgb8(view), fill, stroke, HALF, 255),
-            u32::from_be_bytes([0, r, g, b]),
+            Some(u32::from_be_bytes([0, r, g, b])),
             "{scheme:?} in 8-bit steps"
         );
         assert_eq!(
@@ -5228,20 +5229,25 @@ fn rgb8(c: Color) -> u32 {
     u32::from_be_bytes([0, r, g, b])
 }
 
-/// `x · k / 255` as `kcu_overlay`'s raster rounds it (`bytemul`).
-fn bytemul8(x: u32, k: u32) -> u32 {
-    let p = x * k;
-    (p + (p >> 8) + 128) >> 8
+/// The 8-bit premultiplied source `[r, g, b, a]` of the stated paint `c`: a
+/// paint stated as Qt's raster source ([`raster_fill`]) gives its own source
+/// back.
+fn source8(c: Color) -> [u8; 4] {
+    let byte = |x: f32| (x * 255.0).round() as u8;
+    [byte(c.r * c.a), byte(c.g * c.a), byte(c.b * c.a), byte(c.a)]
 }
 
-/// The 8-bit premultiplied source of the stated paint `c`, `(s, sa)`: a paint
-/// stated as Qt's raster source ([`raster_fill`]) gives its own source back.
-fn source8(c: Color) -> ([u32; 3], u32) {
-    let sa = (c.a * 255.0).round() as u32;
-    (
-        [c.r, c.g, c.b].map(|x| (x * c.a * 255.0).round() as u32),
-        sa,
-    )
+/// The 8-bit pixel `0xRRGGBB` of the opaque `ground` after the 8-bit
+/// premultiplied `source` laid in `coverages` passes ([`raster_composite`]);
+/// `None` for a coverage above 255 or a source no raster lays.
+fn passes8(ground: u32, source: [u8; 4], coverages: &[u32]) -> Option<u32> {
+    let coverages = coverages
+        .iter()
+        .map(|&c| u8::try_from(c).ok())
+        .collect::<Option<Vec<u8>>>()?;
+    let [_, r, g, b] = ground.to_be_bytes();
+    let [r, g, b] = raster_composite([r, g, b], source, &coverages)?;
+    Some(u32::from_be_bytes([0, r, g, b]))
 }
 
 /// The coverage of a pixel a paint covers half of, in 255ths: 128, fitted to
@@ -5250,31 +5256,26 @@ fn source8(c: Color) -> ([u32; 3], u32) {
 /// K306), and a list's line there a pen over 252 ([`a_hovered_disabled_row_shows_k275_s_pixels`]).
 const HALF: u32 = 128;
 
-/// The 8-bit pixel `0xRRGGBB` of `paint` laid source-over on the opaque
-/// pixel `ground` over `coverage` of 255 of the pixel, as Qt's 8-bit
-/// premultiplied raster lays a paint: its source scaled by the coverage, each
-/// channel `s + bytemul(ground, 255 - sa)`, the result in 8 bits.
-fn lay8(ground: u32, paint: Color, coverage: u32) -> u32 {
-    if coverage == 0 {
-        return ground;
-    }
-    let (s, sa) = source8(paint);
-    let (s, sa) = if coverage == 255 {
-        (s, sa)
-    } else {
-        (s.map(|x| bytemul8(x, coverage)), bytemul8(sa, coverage))
-    };
-    let [_, r, g, b] = ground.to_be_bytes();
-    let [sr, sg, sb] = s;
-    let channel = |d: u8, s: u32| (s + bytemul8(u32::from(d), 255 - sa)) as u8;
-    u32::from_be_bytes([0, channel(r, sr), channel(g, sg), channel(b, sb)])
+/// The 8-bit pixel `0xRRGGBB` of the stated `paint` laid source-over on the
+/// opaque pixel `ground` over `coverage` of 255 of the pixel, as Qt's 8-bit
+/// premultiplied raster lays a paint ([`raster_composite`]): its source
+/// scaled by the coverage, each channel `s + bytemul(ground, 255 - sa)`, the
+/// result in 8 bits; `None` where no raster lays it ([`passes8`]).
+fn lay8(ground: u32, paint: Color, coverage: u32) -> Option<u32> {
+    passes8(ground, source8(paint), &[coverage])
 }
 
 /// A pixel of `ground` at a part's edge in Qt's 8-bit raster: `fill` over
 /// `fill_coverage` of it, then `line` over `line_coverage` of it, each
 /// landing in 8 bits ([`lay8`]).
-fn edge8(ground: u32, fill: Color, line: Color, fill_coverage: u32, line_coverage: u32) -> u32 {
-    lay8(lay8(ground, fill, fill_coverage), line, line_coverage)
+fn edge8(
+    ground: u32,
+    fill: Color,
+    line: Color,
+    fill_coverage: u32,
+    line_coverage: u32,
+) -> Option<u32> {
+    lay8(lay8(ground, fill, fill_coverage)?, line, line_coverage)
 }
 
 /// A disabled message's fill: the status line Qt holds as `line` at
@@ -7524,11 +7525,11 @@ fn a_disabled_row_s_look_is_breeze_s() -> TestResult {
             hex(want.fill).to_srgb8(),
             "{scheme:?} fill"
         );
-        let edge = |coverage| edge8(want.panel, fill, line, coverage, 255);
+        let edge = |coverage| edge8(want.panel, fill, line, coverage, 255).ok_or("no pixel");
         for (name, got, measured) in [
-            ("line", edge(fill_coverage(align)), want.line),
-            ("outer", edge(0), want.outer),
-            ("inner", edge(255), want.inner),
+            ("line", edge(fill_coverage(align))?, want.line),
+            ("outer", edge(0)?, want.outer),
+            ("inner", edge(255)?, want.inner),
         ] {
             assert_eq!(
                 got, measured,
@@ -7745,13 +7746,7 @@ fn a_disabled_view_is_drawn_in_the_measured_colours() -> TestResult {
         let handle = |state, coverage: u32| {
             let thumb = theme.scrollbar.thumb(state);
             let fill = solid(&thumb.fill)?;
-            Some(edge8(
-                base,
-                fill,
-                outline_color(&thumb.stroke)?,
-                coverage,
-                255,
-            ))
+            edge8(base, fill, outline_color(&thumb.stroke)?, coverage, 255)
         };
         let centre = uniform_align(&theme.scrollbar.thumb(disabled).stroke)
             .map(fill_coverage)
@@ -7759,23 +7754,23 @@ fn a_disabled_view_is_drawn_in_the_measured_colours() -> TestResult {
         let drawn = [
             (
                 "list.header line",
-                side_color(&list.header(disabled).stroke).map(|c| lay8(button, c, 255)),
+                side_color(&list.header(disabled).stroke).and_then(|c| lay8(button, c, 255)),
                 [0xe0e0e1, 0x34373b],
             ),
             (
                 "list.header_separator",
-                fill(list.header_separator(disabled)).map(|c| lay8(button, c, 255)),
+                fill(list.header_separator(disabled)).and_then(|c| lay8(button, c, 255)),
                 [0xe0e0e1, 0x34373b],
             ),
             (
                 "list.header_rest line",
-                side_color(&list.header_rest(disabled).stroke).map(|c| lay8(button, c, 255)),
+                side_color(&list.header_rest(disabled).stroke).and_then(|c| lay8(button, c, 255)),
                 [0xe9e9e9, 0x2e3134],
             ),
             (
                 "scrollbar.track line",
                 side_color(&theme.scrollbar.track(vertical(disabled)).stroke)
-                    .map(|c| lay8(base, c, 255)),
+                    .and_then(|c| lay8(base, c, 255)),
                 [0xe4e4e4, 0x222526],
             ),
             (
@@ -8415,12 +8410,13 @@ fn a_disabled_part_is_drawn_in_the_measured_colours() -> TestResult {
         let tools = rgb8(solid(&theme.toolbar.bar(WidgetState::NONE).fill).ok_or("no bar")?);
         // A line on a bar's edge lies over the edge's pixel, the bar's opaque fill over half of
         // the pixel below it: the groove over the window, the progress over the groove's line.
-        let groove = lay8(window, hex([0xd9dcdd, 0x2a2b2e][at]), HALF);
+        let groove = lay8(window, hex([0xd9dcdd, 0x2a2b2e][at]), HALF).ok_or("no groove")?;
         let progress = lay8(
             [0xd6d8da, 0x333438][at],
             hex([0xe3e4e6, 0x1e2124][at]),
             HALF,
-        );
+        )
+        .ok_or("no progress")?;
         let chip = tag.container(disabled | checked);
         let chip_fill = solid(&chip.fill).ok_or("no tag fill")?;
         for (name, got, ground, want) in [
@@ -8462,7 +8458,7 @@ fn a_disabled_part_is_drawn_in_the_measured_colours() -> TestResult {
                 [0xdee0e1, 0x26292c],
             ),
         ] {
-            let got = lay8(ground, got.ok_or(name)?, 255);
+            let got = lay8(ground, got.ok_or(name)?, 255).ok_or(name)?;
             let want = want.get(at).copied().ok_or("a scheme without a value")?;
             assert_eq!(
                 got, want,
@@ -8473,7 +8469,7 @@ fn a_disabled_part_is_drawn_in_the_measured_colours() -> TestResult {
         let card = theme.card.container(disabled).shadows.ok_or("no shadow")?;
         let under = card.last().ok_or("no second shadow")?.color;
         let want = [0xe5e5e5, 0x17191b][at];
-        assert_eq!(lay8(window, under, 255), want, "{under:?}");
+        assert_eq!(lay8(window, under, 255), Some(want), "{under:?}");
         // Nothing is drawn under the pointer on a disabled tool button, menu row and path part.
         assert_eq!(tool(hover).fill, Paint::None);
         assert_eq!(line(tool(hover)).map(|c| c.a), Some(0.0));
@@ -9077,7 +9073,7 @@ fn the_header_s_rest_has_a_paler_line() -> TestResult {
         };
         assert_eq!(sides.bottom.width, 1.0);
         let drawn = side_color(&rest.stroke).ok_or("no line on one side")?;
-        assert_eq!(lay8(fill, drawn, 255), line, "{scheme:?}");
+        assert_eq!(lay8(fill, drawn, 255), Some(line), "{scheme:?}");
         assert_eq!(rgb8(drawn.composite_over(hex(fill))), line, "{scheme:?}");
     }
     Ok(())
@@ -9189,11 +9185,12 @@ fn a_hovered_disabled_row_shows_k275_s_pixels() -> TestResult {
         if fill_coverage(align) != HALF || width < 1.0 {
             return Err("not a whole pen on the fill's edge");
         }
+        let none = "no pixel";
         Ok([
-            lay8(ground, fill, 255),
-            edge8(ground, fill, line, HALF, 255),
-            edge8(ground, fill, line, HALF, 252),
-            edge8(ground, fill, line, 255, 3),
+            lay8(ground, fill, 255).ok_or(none)?,
+            edge8(ground, fill, line, HALF, 255).ok_or(none)?,
+            edge8(ground, fill, line, HALF, 252).ok_or(none)?,
+            edge8(ground, fill, line, 255, 3).ok_or(none)?,
         ])
     };
     let half_pen = |part: &PartStyle, ground: u32, half: u32| -> Result<u32, &'static str> {
@@ -9203,7 +9200,7 @@ fn a_hovered_disabled_row_shows_k275_s_pixels() -> TestResult {
             whole_or_none => whole_or_none,
         };
         let line_part = if width < 1.0 { half } else { 255 };
-        Ok(edge8(ground, fill, line, fill_part, line_part))
+        edge8(ground, fill, line, fill_part, line_part).ok_or("no pixel")
     };
     let list = |state| ListQuery::from(ListVariant::Plain).state(state);
     let table = |state| ListQuery::from(ListVariant::Table).state(state);
@@ -9219,7 +9216,11 @@ fn a_hovered_disabled_row_shows_k275_s_pixels() -> TestResult {
         for state in [disabled | hover, disabled | hover | unfocused] {
             let part = theme.list.highlight(table(state));
             let (fill, ..) = looks(&part)?;
-            assert_eq!(lay8(base, fill, 255), lines[0].1[0], "{scheme:?} {state:?}");
+            assert_eq!(
+                lay8(base, fill, 255),
+                Some(lines[0].1[0]),
+                "{scheme:?} {state:?}"
+            );
             for (measured, half) in halves {
                 let pixel = half_pen(&part, base, half)?;
                 assert_eq!(pixel, measured, "{scheme:?} {state:?} {half}: {pixel:06x}");
@@ -9573,7 +9574,7 @@ fn a_tag_s_states_are_kirigami_s_chip() -> TestResult {
             }
             .ok_or("no solid paint")?;
             assert_eq!(drawn, raster_at(highlight, alpha), "{state:?} {paint}");
-            let pixel = lay8(window, drawn, 255);
+            let pixel = lay8(window, drawn, 255).ok_or("no pixel")?;
             assert_eq!(pixel, measured, "{state:?} {paint}: {pixel:06x}");
         }
         assert_eq!(
@@ -9624,10 +9625,14 @@ fn the_see_through_fills_over_their_ground_are_breeze_s_pixels() -> TestResult {
         let paints = [fill(WidgetState::PRESSED)?, fill(WidgetState::CHECKED)?];
         for (ground, fills) in grounds.into_iter().zip(fills) {
             let pixels = paints.map(|paint| lay8(ground, paint, 255));
-            assert_eq!(pixels, fills, "{scheme:?} {ground:06x}: {pixels:06x?}");
+            assert_eq!(
+                pixels,
+                fills.map(Some),
+                "{scheme:?} {ground:06x}: {pixels:06x?}"
+            );
         }
         let window = rgb8(theme.colors.window.background.ok_or("no window")?);
-        let pixel = lay8(window, theme.colors.focus_ring, 255);
+        let pixel = lay8(window, theme.colors.focus_ring, 255).ok_or("no pixel")?;
         assert_eq!(pixel, ring, "{scheme:?} focus ring: {pixel:06x}");
     }
     Ok(())
@@ -12619,7 +12624,7 @@ fn translucent_lines_show_the_measured_edge_pixels() -> TestResult {
         let window = rgb8(theme.colors.window.background.ok_or("no window")?);
         let (fill, line, align) = looks(&theme.scrollbar.thumb(unfocused))?;
         for (coverage, measured) in [fill_coverage(align), 0, 255].into_iter().zip(handle) {
-            let pixel = edge8(window, fill, line, coverage, 255);
+            let pixel = edge8(window, fill, line, coverage, 255).ok_or("no pixel")?;
             assert_eq!(pixel, measured, "{scheme:?} {coverage}: {pixel:06x}");
         }
         let base = rgb8(theme.colors.view.background.ok_or("no view")?);
@@ -12628,7 +12633,7 @@ fn translucent_lines_show_the_measured_edge_pixels() -> TestResult {
             (WidgetState::HOVER | unfocused, not_focused),
         ] {
             let (fill, line, align) = looks(&theme.sidebar.item(state))?;
-            let pixel = edge8(base, fill, line, fill_coverage(align), 255);
+            let pixel = edge8(base, fill, line, fill_coverage(align), 255).ok_or("no pixel")?;
             assert_eq!(pixel, measured, "{scheme:?} {state:?}: {pixel:06x}");
         }
     }
@@ -12641,7 +12646,7 @@ fn translucent_lines_show_the_measured_edge_pixels() -> TestResult {
     let width = uniform_width(&cell.stroke).ok_or("no uniform line")?;
     assert_eq!(width, 0.5);
     for (covered, measured) in [(HALF, 0x8fd0f2), (255, 0x58b9ec)] {
-        let pixel = edge8(base, fill, line, fill_coverage(align), covered);
+        let pixel = edge8(base, fill, line, fill_coverage(align), covered).ok_or("no pixel")?;
         assert_eq!(pixel, measured, "{covered}: {pixel:06x}");
     }
     Ok(())
@@ -12674,23 +12679,23 @@ fn passes_pixel(
     Ok(pixel)
 }
 
-/// The 8-bit pixel `0xRRGGBB` of the opaque `paint` laid over the whole
-/// opaque pixel `ground` at a painter opacity of 0.5, as Qt's raster lays it:
-/// `bytemul(s, 127) + bytemul(d, 128)` per channel, measured on 1,681 of
-/// 1,681 grey pairs (probe H4 (c), KH-4.3), not read from Qt.
-fn opacity_half8(ground: u32, paint: Color) -> u32 {
-    let [_, r, g, b] = ground.to_be_bytes();
-    let [pr, pg, pb, _] = paint.to_srgb8();
-    let channel = |d: u8, s: u8| (bytemul8(u32::from(s), 127) + bytemul8(u32::from(d), 128)) as u8;
-    u32::from_be_bytes([0, channel(r, pr), channel(g, pg), channel(b, pb)])
+/// The 8-bit pixel `0xRRGGBB` of `paint`, as Qt holds it, laid over
+/// `coverage` of 255 of the opaque pixel `ground` at the painter opacity
+/// `opacity`, as Qt's raster lays it ([`raster_source8`], [`passes8`]): at
+/// 0.5 an opaque paint over the whole pixel is `bytemul(s, 127) + bytemul(d,
+/// 128)` per channel, as probe H4 (c) measured on 1,681 of 1,681 grey pairs
+/// (KH-4.3).
+fn at_opacity8(ground: u32, paint: Color, opacity: f32, coverage: u32) -> Option<u32> {
+    passes8(ground, raster_source8(rgba(paint), opacity)?, &[coverage])
 }
 
 /// A pixel of `window` after `passes` as Qt's raster lays them, each pass
 /// landing in 8 bits one after the other (probe H4 (c), KH-4.3): each pass's
-/// fill over `fill_coverage` of 255 of the pixel at its alpha times the
-/// pass's opacity ([`lay8`]), then its line over the whole pixel, at
-/// opacity 1 by [`lay8`], at 0.5 by [`opacity_half8`]. A line at another
-/// opacity, or a see-through line under one, was not measured: an error.
+/// fill over `fill_coverage` of 255 of the pixel at its alpha, then its line
+/// over the whole pixel; at opacity 1 each as stated ([`lay8`]), at another
+/// opacity each colour as Qt holds it at the pass's opacity
+/// ([`at_opacity8`]). A see-through colour under an opacity below 1 is not
+/// stated as Qt holds it: an error.
 fn passes_pixel8(
     part: PartAt<'_>,
     passes: &[IndicatorPass],
@@ -12706,18 +12711,21 @@ fn passes_pixel8(
                 Some((line_sum(part, states)?, *alpha))
             }
         };
-        if let Some((color, alpha)) = fill {
-            let paint = color.with_alpha(color.a * alpha * pass.opacity);
-            pixel = lay8(pixel, paint, fill_coverage);
-        }
         let line = line_sum(part, &pass.line)?;
-        pixel = if pass.opacity == 1.0 {
-            lay8(pixel, line, 255)
-        } else if pass.opacity == 0.5 && line.a == 1.0 {
-            opacity_half8(pixel, line)
-        } else {
-            return Err("a line at an opacity not measured");
+        let lay = |pixel: u32, paint: Color, alpha: f32, coverage: u32| {
+            if pass.opacity == 1.0 {
+                lay8(pixel, paint.with_alpha(paint.a * alpha), coverage)
+            } else if paint.a == 1.0 {
+                at_opacity8(pixel, paint.with_alpha(alpha), pass.opacity, coverage)
+            } else {
+                None
+            }
         };
+        if let Some((color, alpha)) = fill {
+            pixel = lay(pixel, color, alpha, fill_coverage)
+                .ok_or("a see-through fill under an opacity")?;
+        }
+        pixel = lay(pixel, line, 1.0, 255).ok_or("a see-through line under an opacity")?;
     }
     Ok(pixel)
 }
@@ -12776,8 +12784,8 @@ fn an_indicator_s_line_while_checked_under_the_pointer_is_breeze_s() -> TestResu
 /// `(1 - c) c 0.3` times the layer's share of the pixel: `P` on the line's outer half, the whole
 /// tint on its inner half, their mean on a 1 px line at scale 1, within 1 step at every tenth of
 /// `c`. At `c` 0.5 the passes laid as Qt's raster lays them ([`passes_pixel8`]: each pass landing
-/// in 8 bits, a fill over half the pixel at 128 of 255, the line at opacity 0.5 by
-/// [`opacity_half8`]; probe H4 (c), KH-4.3, whose recorded frame replays to the dark 1 px line's
+/// in 8 bits, a fill over half the pixel at 128 of 255, the fill and the line at opacity 0.5 by
+/// [`at_opacity8`]; probe H4 (c), KH-4.3, whose recorded frame replays to the dark 1 px line's
 /// #4c5257) give every measured pixel exactly, light and dark; in real arithmetic the mean of the
 /// halves gave the dark line's red 75, and [`lay8`] for the line at 0.5 gave 75 too.
 #[test]
