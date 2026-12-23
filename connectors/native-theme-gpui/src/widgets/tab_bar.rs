@@ -595,8 +595,31 @@ fn qt_selected_tab(
 /// pixels, the content mask it is painted under, and in a bar that wraps
 /// (`wrapped`), which lays no mask, to the tab's own row; where it cannot,
 /// as a quad of `look.active` with `look.border` on its sides and top.
-fn paint_qt_selected_tab(tab: Bounds<Pixels>, look: &TabLook, wrapped: bool, window: &mut Window) {
+/// Where the tab's height `stated` is stated, the path's foot follows it, as
+/// Qt's tab rect does, not the height gpui lays it on, rhz(H × s) device
+/// pixels (round half toward zero, [`bottom_margin`]): where H × s is no
+/// whole number the bar ends inside a device row, and the path is laid
+/// H − rhz(H × s) / s taller (probe G1, K440: 13.5 pt at 0.4, 14 pt at 0.3).
+fn paint_qt_selected_tab(
+    tab: Bounds<Pixels>,
+    stated: Option<Pixels>,
+    look: &TabLook,
+    wrapped: bool,
+    window: &mut Window,
+) {
     let scale = window.scale_factor();
+    let path_tab = match stated.filter(|_| scale > 0.0) {
+        Some(stated) => {
+            let (h, s) = (f64::from(f32::from(stated)), f64::from(scale));
+            let laid = ((h * s).abs() - 0.5).ceil().copysign(h) / s;
+            let height = f64::from(f32::from(tab.size.height)) + h - laid;
+            Bounds {
+                origin: tab.origin,
+                size: gpui::size(tab.size.width, px(height as f32)),
+            }
+        }
+        None => tab,
+    };
     let device_at = |v: Pixels| (f64::from(f32::from(v)) * f64::from(scale)).round() as i64;
     let mask = window.content_mask().bounds;
     let (top, bottom) = if wrapped {
@@ -617,7 +640,7 @@ fn paint_qt_selected_tab(tab: Bounds<Pixels>, look: &TabLook, wrapped: bool, win
         device_at(viewport.width).saturating_sub(1),
         device_at(viewport.height).saturating_sub(1),
     );
-    match qt_selected_tab(tab, look, scale, device, clip) {
+    match qt_selected_tab(path_tab, look, scale, device, clip) {
         Some(quads) => {
             for (bounds, colour) in quads {
                 window.paint_quad(gpui::fill(bounds, colour));
@@ -1306,6 +1329,20 @@ impl RenderOnce for TabBar {
                 ),
                 _ => margin_bottom,
             };
+            // The tab's height as stated, its paddings counted from its
+            // edges and its label's line, at least its least height, before
+            // gpui lays it on a device pixel: below 1 Qt's path takes its
+            // foot from it (K440, K252; probe G1's 13.5 pt bar at 0.4 ends
+            // inside a device row).
+            let stated_height = match (look.padding_top, look.padding_bottom, font.line()) {
+                (Some(above), Some(below), Some(line)) => Some(px((f32::from(above)
+                    + f32::from(top)
+                    + line
+                    + f32::from(below)
+                    + f32::from(edge))
+                .max(f32::from(look.min_height)))),
+                _ => None,
+            };
             let room = [
                 (top, margin_top),
                 (right, margin_right),
@@ -1378,7 +1415,13 @@ impl RenderOnce for TabBar {
                                     canvas(
                                         |_, _, _| {},
                                         move |bounds, (), window, _| {
-                                            paint_qt_selected_tab(bounds, &look, wrapped, window)
+                                            paint_qt_selected_tab(
+                                                bounds,
+                                                stated_height,
+                                                &look,
+                                                wrapped,
+                                                window,
+                                            )
                                         },
                                     )
                                     .absolute()

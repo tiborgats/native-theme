@@ -1002,6 +1002,7 @@ fn below_scale_one_the_current_tabs_foot_is_qts_pen(base: &mut TestAppContext) {
     let mut off = Vec::new();
     let mut scheme_scale: Option<(&str, f32)> = None;
     let mut by_case: Vec<(FootCase, Vec<FootRow>)> = Vec::new();
+    let mut ten = false;
     for line in TAB_FOOT.lines().filter(|l| !l.starts_with('#')) {
         let tag = line.split(']').next().map(|t| t.trim_start_matches('['));
         if line.contains("| Window ") {
@@ -1012,9 +1013,17 @@ fn below_scale_one_the_current_tabs_foot_is_qts_pen(base: &mut TestAppContext) {
             scheme_scale = Some((if scheme == "dark" { "dark" } else { "light" }, scale));
             continue;
         }
+        if line.contains("pt, drawBase False") {
+            // The 13.5 and 14 pt bars are the test after this one's.
+            ten = line.contains("== 10 pt,");
+            continue;
+        }
         let Some((_, rest)) = line.split_once("window row ") else {
             continue;
         };
+        if !ten {
+            continue;
+        }
         let (row, runs) = rest.split_once(": ").expect("a row's runs");
         let row: i64 = row
             .split(' ')
@@ -1120,6 +1129,170 @@ fn below_scale_one_the_current_tabs_foot_is_qts_pen(base: &mut TestAppContext) {
         }
     }
     assert_eq!(readings, 40, "four rows of ten bars");
+    assert_eq!(off, Vec::<String>::new(), "the readings off Qt's");
+}
+
+/// Review 20 of the gpui lane, S2: G1's 13.5 pt bars at 0.4 and 0.6 and its
+/// 14 pt bars at 0.3 and 0.6, light and dark (K440), the bar at (10, 50)
+/// under kde-breeze with Noto Sans at that size as the system's UI font: at
+/// Qt's quarter column of the selected first tab, each recorded row of the
+/// bar is G1's colour, the row a 13.5 pt bar ends inside at 0.4 (row 32:
+/// light #e8eaea, dark #272a2d) among them, and on the rows below the bar's
+/// last nothing of the tab is laid (at 0.6 row 49, which the 13.5 pt bar
+/// covers a fifth of, left untouched).
+#[gpui::test]
+fn below_scale_one_the_current_tabs_foot_at_13_5_and_14_pt(base: &mut TestAppContext) {
+    use super::rounding::baselines::breeze_spaced_in;
+    // (scheme, scale, points, the bar's height in Qt, the rows).
+    type Bar = (&'static str, f32, f32, f32, Vec<(i64, f64, String)>);
+    let mut bars: Vec<Bar> = Vec::new();
+    let mut scheme_scale: Option<(&str, f32)> = None;
+    for line in TAB_FOOT.lines().filter(|l| !l.starts_with('#')) {
+        let tag = line.split(']').next().map(|t| t.trim_start_matches('['));
+        if line.contains("| Window ") {
+            let Some((scheme, scale)) = tag.and_then(|t| t.split_once("_x")) else {
+                panic!("a tag: {line}");
+            };
+            let scale: f32 = scale.parse().expect("a scale");
+            scheme_scale = Some((if scheme == "dark" { "dark" } else { "light" }, scale));
+            continue;
+        }
+        if let Some((_, rest)) = line.split_once("== ") {
+            let points = rest.split(' ').next().and_then(|p| p.parse::<f32>().ok());
+            let height = line
+                .split_once("bar in the window L(")
+                .and_then(|(_, b)| b.split_once(" h "))
+                .and_then(|(_, h)| h.split(')').next())
+                .and_then(|h| h.parse::<f32>().ok());
+            let (Some(points), Some(height), Some((scheme, scale))) =
+                (points, height, scheme_scale)
+            else {
+                panic!("a bar's line: {line}");
+            };
+            if points != 10.0 {
+                bars.push((scheme, scale, points, height, Vec::new()));
+            }
+            continue;
+        }
+        let Some((_, rest)) = line.split_once("window row ") else {
+            continue;
+        };
+        let Some((_, _, points, _, rows)) = bars.last_mut() else {
+            continue;
+        };
+        if *points == 10.0 {
+            continue;
+        }
+        let (row, runs) = rest.split_once(": ").expect("a row's runs");
+        let row: i64 = row
+            .split(' ')
+            .next()
+            .and_then(|r| r.parse().ok())
+            .expect("a row");
+        let end = line
+            .split_once("bar device rows ")
+            .and_then(|(_, r)| r.split_once(')'))
+            .and_then(|(r, _)| r.split_once(".."))
+            .and_then(|(_, e)| e.parse::<f64>().ok())
+            .expect("the bar's device rows");
+        let (_, scale) = scheme_scale.expect("a row after its window");
+        let column = (f64::from(scale) * (10.0 + 255.0 / 4.0)).floor() as i64;
+        rows.push((
+            row,
+            end,
+            run_colour(runs, column).expect("the column's colour"),
+        ));
+    }
+    assert_eq!(bars.len(), 8, "two schemes, two sizes at two scales each");
+    let mut off = Vec::new();
+    let mut readings = 0;
+    for (scheme, scale, points, height, rows) in bars {
+        let ctx = if scheme == "dark" {
+            ThemeContext::dark()
+        } else {
+            ThemeContext::light()
+        };
+        let r = breeze_spaced_in(points, 0, &ctx);
+        let mut app = base.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(|_, _| {
+                div()
+                    .pl(px(10.))
+                    .pt(px(50.))
+                    .w(px(800.))
+                    .child(
+                        TabBar::new("t")
+                            .w_full()
+                            .children(
+                                TAB_NAMES[..3]
+                                    .iter()
+                                    .map(|name| Tab::new(*name).debug_selector(|| (*name).into())),
+                            )
+                            .selected_index(0),
+                    )
+                    .into_any_element()
+            }),
+        );
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        redraw(cx);
+        let tab = bounds(cx, TAB_NAMES[0]);
+        let s = f64::from(scale);
+        let laid_rows =
+            [tab.top(), tab.bottom()].map(|v| (f64::from(f32::from(v)) * s).round() as i64);
+        let qt_rows = [
+            (50.0 * s).round() as i64,
+            ((50.0 + f64::from(height)) * s).round() as i64,
+        ];
+        if laid_rows != qt_rows {
+            off.push(format!(
+                "{scheme} {scale} {points} pt: the tab on device rows {laid_rows:?}, Qt's bar {qt_rows:?}"
+            ));
+        }
+        let column = (s
+            * (f64::from(f32::from(tab.left())) + f64::from(f32::from(tab.size.width)) / 4.0))
+            .floor() as f32;
+        let bar = crate::colors::hsla_to_hex(
+            crate::widgets::TabLook::of(&r)
+                .map(|look| look.bar)
+                .expect("kde-breeze's tab look"),
+        );
+        for (row, end, want) in rows {
+            let laid = cx.update(|window, _| {
+                scene_quads(window)
+                    .into_iter()
+                    .filter(|q| {
+                        let b = q.bounds;
+                        (b.size.height.0 - 1.0).abs() < 0.01
+                            && b.origin.x.0 <= column + 0.5
+                            && column + 0.5 < b.origin.x.0 + b.size.width.0
+                            && (b.origin.y.0 - row as f32).abs() < 0.01
+                    })
+                    .filter_map(|q| q.background.as_solid())
+                    .next_back()
+                    .map(crate::colors::hsla_to_hex)
+            });
+            readings += 1;
+            if row as f64 >= end.ceil() {
+                // Below the bar the window, which the tab lays nothing on.
+                if let Some(got) = laid {
+                    off.push(format!(
+                        "{scheme} {scale} {points} pt: row {row} below the bar's rows to {end}: {got} laid"
+                    ));
+                }
+                continue;
+            }
+            let got = laid.unwrap_or_else(|| bar.clone());
+            if got != want {
+                off.push(format!(
+                    "{scheme} {scale} {points} pt: row {row}, the bar's rows to {end}: {got}, Qt {want}"
+                ));
+            }
+        }
+    }
+    assert_eq!(readings, 32, "four rows of eight bars");
     assert_eq!(off, Vec::<String>::new(), "the readings off Qt's");
 }
 

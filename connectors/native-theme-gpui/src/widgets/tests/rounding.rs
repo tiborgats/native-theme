@@ -186,6 +186,15 @@ pub(super) mod baselines {
 
     /// [`breeze_at`] with `gap` of the face's units between two lines.
     pub(in crate::widgets::tests) fn breeze_spaced(points: f32, gap: i32) -> ResolvedTheme {
+        breeze_spaced_in(points, gap, &ThemeContext::light())
+    }
+
+    /// [`breeze_spaced`] for `ctx`, light or dark.
+    pub(in crate::widgets::tests) fn breeze_spaced_in(
+        points: f32,
+        gap: i32,
+        ctx: &ThemeContext,
+    ) -> ResolvedTheme {
         let mut system = SystemOverrides::default();
         system.ui_font = Some(
             OsFont::new(
@@ -202,7 +211,7 @@ pub(super) mod baselines {
         );
         native_theme::Theme::preset(Preset::KdeBreeze)
             .with_system_overrides(system)
-            .resolve(&ThemeContext::light())
+            .resolve(ctx)
     }
 
     /// The scales the trial runs at. K188 was measured at 1 and the rows are
