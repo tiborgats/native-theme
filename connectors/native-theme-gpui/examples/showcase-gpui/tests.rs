@@ -10569,10 +10569,192 @@ fn a_pressed_list_row_is_shown_whole_one_double_click_interval_later(base: &mut 
     }
 }
 
+/// What comes between a press on the Basic List's cut first row and the
+/// end of its wait.
+#[cfg(feature = "widgets")]
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum ListWaitBetween {
+    Nothing,
+    ControlLetGo,
+    ShiftAlone,
+    Wheel,
+}
+
+/// The Basic List under kde-breeze, scrolled 5 px so its first row is cut
+/// at the top, the window active.
+#[cfg(feature = "widgets")]
+fn cut_basic_list(app: &mut TestAppContext) -> (Entity<Showcase>, VisualTestContext) {
+    let (showcase, _root, mut cx) = open(app, WINDOW_SIZE);
+    let cx_ref = &mut cx;
+    use_preset(cx_ref, &showcase, "kde-breeze");
+    show(cx_ref, &showcase, Page::Basic);
+    activate(cx_ref);
+    read(cx_ref, &showcase, |this, cx| {
+        let handle = this.basic_list.read(cx).scroll_handle().clone();
+        handle.set_offset(gpui::point(px(0.), px(-5.)));
+    });
+    cx_ref.run_until_parked();
+    draw(cx_ref);
+    (showcase, cx)
+}
+
+/// The Basic List's vertical offset.
+#[cfg(feature = "widgets")]
+fn basic_list_offset(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) -> f32 {
+    read(cx, showcase, |this, cx| {
+        f32::from(this.basic_list.read(cx).scroll_handle().offset().y)
+    })
+}
+
+/// KP-16, KP-17: a right, a middle and a Control press on the Basic List's
+/// cut first row start the wait as a left one does, and Control let go of
+/// after its press ends nothing (a key's release is not measured, and ends
+/// nothing until it is): one double-click interval later the row is shown
+/// whole. Shift pressed alone during the wait ends it as a key does, and a
+/// wheel's scroll ends it too, the List left where the wheel put it.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_lists_wait_starts_at_any_press_and_ends_at_a_modifier_pressed_or_a_scroll(
+    base: &mut TestAppContext,
+) {
+    use ListWaitBetween::{ControlLetGo, Nothing, ShiftAlone, Wheel};
+    let control = Modifiers {
+        control: true,
+        ..Modifiers::default()
+    };
+    for (button, modifiers, between) in [
+        (MouseButton::Right, Modifiers::default(), Nothing),
+        (MouseButton::Middle, Modifiers::default(), Nothing),
+        (MouseButton::Left, control, ControlLetGo),
+        (MouseButton::Left, Modifiers::default(), ShiftAlone),
+        (MouseButton::Left, Modifiers::default(), Wheel),
+    ] {
+        let what = format!("{button:?}, {modifiers:?}, {between:?}");
+        let mut app = base.clone();
+        let (showcase, mut cx) = cut_basic_list(&mut app);
+        let cx = &mut cx;
+        let row = bounds_of(cx, "basic-list-row-0");
+        let list = bounds_of(cx, "basic-list").center();
+        let at = gpui::point(row.center().x, row.bottom() - px(3.));
+        if modifiers != Modifiers::default() {
+            cx.simulate_modifiers_change(modifiers);
+        }
+        cx.simulate_mouse_down(at, button, modifiers);
+        cx.simulate_mouse_up(at, button, modifiers);
+        cx.run_until_parked();
+        draw(cx);
+        assert_eq!(
+            basic_list_offset(cx, &showcase),
+            -5.0,
+            "{what}: the press scrolls nothing"
+        );
+        match between {
+            Nothing => {}
+            ControlLetGo => cx.simulate_modifiers_change(Modifiers::default()),
+            ShiftAlone => {
+                cx.simulate_modifiers_change(Modifiers::shift());
+                cx.simulate_modifiers_change(Modifiers::default());
+            }
+            Wheel => cx.simulate_event(gpui::ScrollEvent {
+                position: list,
+                delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(-3.))),
+                modifiers: Modifiers::default(),
+                touch_phase: gpui::TouchPhase::Moved,
+                source: gpui::ScrollSource::Pointer,
+            }),
+        }
+        cx.run_until_parked();
+        draw(cx);
+        let before = basic_list_offset(cx, &showcase);
+        if between == Wheel {
+            assert!(before < -5.5, "{what}: the wheel scrolled, {before}");
+        }
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(400));
+        cx.run_until_parked();
+        draw(cx);
+        let ends = matches!(between, ShiftAlone | Wheel);
+        let want = if ends { before } else { 0.0 };
+        assert_eq!(
+            basic_list_offset(cx, &showcase),
+            want,
+            "{what}: at the interval"
+        );
+    }
+}
+
+/// Where the theme's bar floats over the rows (`scrollbar.overlay_mode`), a
+/// left or a right press on the Basic List's bar handle, over a row, is the
+/// bar's: it leaves the current and the selected row (the sample's row 1)
+/// as they were and starts no wait, the List one double-click
+/// interval later where the press left it (within half a device pixel: a
+/// press on the handle sets the offset again from its place, KP-17 (3)).
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn a_press_on_the_lists_floating_bar_chooses_no_row_and_starts_no_wait(base: &mut TestAppContext) {
+    for button in [MouseButton::Left, MouseButton::Right] {
+        let mut app = base.clone();
+        let (showcase, mut cx) = cut_basic_list(&mut app);
+        let cx = &mut cx;
+        let r = theme(cx, &showcase);
+        assert!(r.is_some(), "no 0.8.0 theme is installed");
+        let Some(mut r) = r else {
+            return;
+        };
+        assert_eq!(r.timings.double_click_ms, Some(400), "precondition");
+        r.scrollbar.overlay_mode = true;
+        install_next(cx, &r);
+        // The selected row 1 out of view, where a wait would bring it back.
+        read(cx, &showcase, |this, cx| {
+            let handle = this.basic_list.read(cx).scroll_handle().clone();
+            handle.set_offset(gpui::point(px(0.), px(-50.)));
+        });
+        cx.run_until_parked();
+        draw(cx);
+        let frame = bounds_of(cx, "basic-list");
+        let thumb = bounds_of(cx, "native-scroll-bar-vertical-thumb");
+        let rows = [
+            bounds_of(cx, "basic-list-row-2"),
+            bounds_of(cx, "basic-list-row-3"),
+            bounds_of(cx, "basic-list-row-4"),
+        ];
+        assert!(
+            frame.contains(&thumb.center()) && rows.iter().any(|row| row.contains(&thumb.center())),
+            "the floating handle {thumb:?} over a row {rows:?}"
+        );
+        let chosen = |cx: &mut VisualTestContext| {
+            read(cx, &showcase, |this, cx| {
+                let list = this.basic_list.read(cx);
+                (
+                    list.delegate().current.get().map(|(row, _)| row),
+                    list.selected_index().map(|ix| ix.row),
+                )
+            })
+        };
+        let was = chosen(cx);
+        cx.simulate_mouse_down(thumb.center(), button, Modifiers::default());
+        cx.simulate_mouse_up(thumb.center(), button, Modifiers::default());
+        cx.run_until_parked();
+        draw(cx);
+        assert_eq!(chosen(cx), was, "{button:?}: no row chosen");
+        let before = basic_list_offset(cx, &showcase);
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(400));
+        cx.run_until_parked();
+        draw(cx);
+        let after = basic_list_offset(cx, &showcase);
+        assert!(
+            (after - before).abs() < 0.5 && after < -40.0,
+            "{button:?}: no wait, the List at {after} from {before}"
+        );
+    }
+}
+
 /// KP-P20.7: Escape on the focused Basic List, once and twice, changes
-/// neither its current row nor its selection, and the List keeps the focus,
-/// where gpui-component's List clears its selection
-/// (`ListState::on_action_cancel`).
+/// neither its current row nor its selection, and the List keeps the focus, where gpui-component's
+/// List clears its selection (`ListState::on_action_cancel`); and Escape
+/// goes on past the List, as the List lets it, to the application's own
+/// listeners.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn escape_changes_nothing_in_the_focused_list(cx: &mut TestAppContext) {
@@ -10580,6 +10762,13 @@ fn escape_changes_nothing_in_the_focused_list(cx: &mut TestAppContext) {
     use_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Basic);
     activate(&mut cx);
+    let reached = std::rc::Rc::new(std::cell::Cell::new(0));
+    let counted = reached.clone();
+    cx.update(|_, cx| {
+        cx.on_action(move |_: &gpui_base::actions::Cancel, _| {
+            counted.set(counted.get() + 1);
+        });
+    });
     let row = bounds_of(&mut cx, "basic-list-row-1");
     cx.simulate_mouse_down(row.center(), MouseButton::Left, Modifiers::default());
     cx.simulate_mouse_up(row.center(), MouseButton::Left, Modifiers::default());
@@ -10604,6 +10793,7 @@ fn escape_changes_nothing_in_the_focused_list(cx: &mut TestAppContext) {
         cx.run_until_parked();
         draw(&mut cx);
         assert_eq!(seen(&mut cx), before, "Escape {time}");
+        assert_eq!(reached.get(), time, "Escape {time} went on past the List");
     }
 }
 

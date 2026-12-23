@@ -3161,6 +3161,75 @@ fn the_wait_after_a_press_ends_at_a_key_or_a_scroll(base: &mut TestAppContext) {
     assert_eq!(body_of(cx, &state).2, 0.0, "no interval, no wait");
 }
 
+/// KP-16, KP-17: a Control press starts the wait as a plain one, and
+/// Control let go of after it ends nothing (a key's release is not
+/// measured, and ends nothing until it is); Shift pressed alone during the
+/// wait ends it as a key does. Row 0 removed during the wait, with the view
+/// at the rows' end, pulls the offset back a row to the rows' new end, and
+/// that ends nothing: at the end the current row, cut at the view's top, is
+/// shown whole.
+#[gpui::test]
+fn a_modifier_pressed_ends_the_wait_and_one_let_go_of_or_a_removal_does_not(
+    base: &mut TestAppContext,
+) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let mut app = base.clone();
+    let (cx, state, high) = waiting_window(base, &mut app, &r);
+    cx.simulate_modifiers_change(Modifiers::control());
+    press_row_five(cx, high, MouseButton::Left, Modifiers::control());
+    assert_eq!(shown_rows(cx, &state).0, Some((5, 1)), "Control's press");
+    cx.simulate_modifiers_change(Modifiers::none());
+    redraw(cx);
+    wait_ms(cx, 400);
+    let down = body_of(cx, &state).2;
+    assert!(
+        (down - high).abs() < 0.5,
+        "Control let go of ended nothing: {down}"
+    );
+
+    let mut app = base.clone();
+    let (cx, state, high) = waiting_window(base, &mut app, &r);
+    press_row_five(cx, high, MouseButton::Left, Modifiers::none());
+    cx.simulate_modifiers_change(Modifiers::shift());
+    cx.simulate_modifiers_change(Modifiers::none());
+    redraw(cx);
+    wait_ms(cx, 400);
+    assert_eq!(body_of(cx, &state).2, 0.0, "Shift alone ended the wait");
+
+    let mut app = base.clone();
+    let (cx, state, high) = waiting_window(base, &mut app, &r);
+    let first = centre(bounds(cx, parted_cell(0, 1)));
+    wheel_down(cx, 20.0 * high);
+    let end = body_of(cx, &state).2;
+    assert!(
+        (end - 6.28 * high).abs() < 0.5,
+        "the view at the rows' end: {end}"
+    );
+    let at = gpui::point(first.x, first.y + px(6.0 * high - end));
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    redraw(cx);
+    assert_eq!(shown_rows(cx, &state).0, Some((6, 1)), "the cut row 6");
+    state.update(cx, |table, cx| {
+        table.delegate_mut().source_mut().rows = Some(11);
+        TableMirror::rows_removed(table, 0, 1, cx);
+    });
+    redraw(cx);
+    redraw(cx);
+    let pulled = body_of(cx, &state).2;
+    assert!(
+        (pulled - 5.28 * high).abs() < 0.5,
+        "the removal pulled the view to the new end: {pulled}"
+    );
+    assert_eq!(shown_rows(cx, &state).0, Some((5, 1)), "row 6 moved up");
+    wait_ms(cx, 400);
+    let down = body_of(cx, &state).2;
+    assert!(
+        (down - 5.0 * high).abs() < 0.5,
+        "row 5 shown whole at the end: {down}"
+    );
+}
+
 /// KP-P20.7: Escape on a focused table, once and twice, changes neither
 /// the current cell nor the selection, and the table keeps the focus, in a
 /// table that selects rows and in one that selects cells, where component's

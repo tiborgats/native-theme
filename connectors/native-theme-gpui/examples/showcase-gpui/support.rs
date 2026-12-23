@@ -1809,6 +1809,12 @@ pub(crate) struct SampleListDelegate {
     /// timer, and the List's scroll offset at the press.
     #[cfg(feature = "widgets")]
     pub(crate) wait: Option<(gpui::Task<()>, gpui::Point<gpui::Pixels>)>,
+    /// Escape on the focused List with a row selected: the List clears its
+    /// selection as it goes on (`ListState::on_action_cancel`), which the
+    /// delegate keeps and puts back (`cancel`), the current row as it was,
+    /// as KDE's views change nothing on Escape (kde-more.md KP-P20.7).
+    #[cfg(feature = "widgets")]
+    pub(crate) escaping: bool,
     /// The row drawn disabled, where one is: never selected nor made
     /// current by a press, which gives the List the focus alone, and
     /// stepped over by the keys (kde-more.md K274 (6), K275). Without the
@@ -1922,6 +1928,17 @@ pub(crate) fn start_list_wait(
 #[cfg(feature = "widgets")]
 pub(crate) fn end_list_wait(list: &mut ListState<SampleListDelegate>) {
     list.delegate_mut().wait = None;
+}
+
+/// Whether `now` holds a modifier `before` did not: a modifier pressed, not
+/// only let go of, which alone ends the wait (`end_list_wait`).
+#[cfg(feature = "widgets")]
+pub(crate) fn modifier_added(before: gpui::Modifiers, now: gpui::Modifiers) -> bool {
+    (now.control && !before.control)
+        || (now.alt && !before.alt)
+        || (now.shift && !before.shift)
+        || (now.platform && !before.platform)
+        || (now.function && !before.function)
 }
 
 /// How many of `list`'s `rows`, as high as each other, its view holds
@@ -2045,11 +2062,34 @@ impl ListDelegate for SampleListDelegate {
             });
             return;
         }
+        // Escape's clearing is kept from the row (`escaping`), and the row
+        // put back is selected again with the current row left where it is.
+        #[cfg(feature = "widgets")]
+        if self.escaping {
+            if ix.is_some() {
+                self.escaping = false;
+                self.selected = ix.map(|i| i.row);
+            }
+            return;
+        }
         self.selected = ix.map(|i| i.row);
         #[cfg(feature = "widgets")]
         if let Some(ix) = ix {
             self.current.chosen(ix.row, 0);
         }
+    }
+
+    #[cfg(feature = "widgets")]
+    fn cancel(&mut self, window: &mut Window, cx: &mut Context<ListState<Self>>) {
+        if !self.escaping {
+            return;
+        }
+        let back = self.selected.map(|row| IndexPath::default().row(row));
+        cx.defer_in(window, move |list, window, cx| {
+            list.set_selected_index(back, window, cx);
+            list.delegate_mut().escaping = false;
+            cx.notify();
+        });
     }
 
     fn perform_search(

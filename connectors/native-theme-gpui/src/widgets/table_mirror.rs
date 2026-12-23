@@ -879,8 +879,12 @@ impl<S: TableSource> TableMirror<S> {
     /// shown whole wherever it went. Every button's press on an enabled row
     /// starts it, with Control or Shift too (KP-17); a press on a disabled
     /// row or below the rows starts none. Not measured: an interval other
-    /// than 400 ms; whether a key ends it at its press or its release (here
-    /// a modifier's release ends it too).
+    /// than 400 ms; whether a key's release ends it, letting go of Control
+    /// after Control and a press among them (here a release ends nothing,
+    /// a modifier pressed alone ends it); a press on an enabled row's
+    /// header in a cell-selecting table, which is component's: it selects
+    /// the row and scrolls it into view at once, with no wait (Qt's row
+    /// headers are a widget of their own, `QHeaderView`, not read).
     ///
     /// Control and a press turn the row over also where the application
     /// set `TableState::select_on_modifier_click(false)`, which the

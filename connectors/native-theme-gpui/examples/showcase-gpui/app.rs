@@ -2064,6 +2064,8 @@ impl Showcase {
                 current: Default::default(),
                 #[cfg(feature = "widgets")]
                 wait: None,
+                #[cfg(feature = "widgets")]
+                escaping: false,
                 disabled: None,
             };
             let list = ListState::new(delegate, window, cx);
@@ -2085,6 +2087,8 @@ impl Showcase {
                 current: Default::default(),
                 #[cfg(feature = "widgets")]
                 wait: None,
+                #[cfg(feature = "widgets")]
+                escaping: false,
                 disabled: Some(BASIC_LIST_DISABLED),
             };
             let mut state = ListState::new(delegate, window, cx);

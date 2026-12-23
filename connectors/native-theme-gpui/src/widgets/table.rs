@@ -480,10 +480,13 @@ fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
     } = current;
     let pressed_focus = focus.clone();
     let cancel_focus = focus.clone();
-    // Any key the table receives with the focus, a lone modifier too, ends
-    // the wait a press started (kde-more.md KP-17).
+    // Any key the table receives with the focus, a lone modifier pressed
+    // too, ends the wait a press started (kde-more.md KP-17); a modifier let
+    // go of, as after a Control+click, does not: a release is not measured.
     let (typed_focus, typed_alone) = (focus.clone(), typed.clone());
     let changed_focus = focus.clone();
+    let held = Rc::new(Cell::new(gpui::Modifiers::none()));
+    let pressed_held = held.clone();
     let act: KeyIn = Rc::new(move |key, window, cx| {
         if !focus.is_focused(window) {
             return;
@@ -533,8 +536,9 @@ fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
                 typed(cx);
             }
         })
-        .on_modifiers_changed(move |_, window, cx| {
-            if changed_focus.is_focused(window) {
+        .on_modifiers_changed(move |event: &gpui::ModifiersChangedEvent, window, cx| {
+            let before = held.replace(event.modifiers);
+            if changed_focus.is_focused(window) && modifier_added(before, event.modifiers) {
                 typed_alone(cx);
             }
         })
@@ -544,6 +548,7 @@ fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
             }
         })
         .capture_any_mouse_down(move |event: &MouseDownEvent, window, cx| {
+            pressed_held.set(event.modifiers);
             pressed(cx);
             // A right press gives the focus as a left one (KA1-15):
             // component's context menu stops it before gpui passes the
@@ -552,6 +557,16 @@ fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
                 pressed_focus.focus(window, cx);
             }
         })
+}
+
+/// Whether `now` holds a modifier `before` did not: a modifier pressed, not
+/// only let go of.
+fn modifier_added(before: gpui::Modifiers, now: gpui::Modifiers) -> bool {
+    (now.control && !before.control)
+        || (now.alt && !before.alt)
+        || (now.shift && !before.shift)
+        || (now.platform && !before.platform)
+        || (now.function && !before.function)
 }
 
 /// The key of the current cell's that `event` is, beside component's

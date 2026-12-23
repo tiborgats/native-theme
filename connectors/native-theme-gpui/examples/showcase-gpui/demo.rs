@@ -7600,10 +7600,14 @@ fn list_with_bars(
     let (up, down, keyed) = (on(CurrentKey::Up), on(CurrentKey::Down), state.downgrade());
     let (escaped, escape_focus) = (state.downgrade(), state.focus_handle(cx));
     let pressed = state.downgrade();
-    // Any key the List receives with the focus, a lone modifier too, ends
-    // the wait a press started (`support::end_list_wait`, kde-more.md KP-17).
+    // Any key the List receives with the focus, a lone modifier pressed too,
+    // ends the wait a press started (`support::end_list_wait`, kde-more.md
+    // KP-17); a modifier let go of, as after a Control+click, does not: a
+    // release is not measured.
     let (typed, typed_alone) = (state.downgrade(), state.downgrade());
     let (focus, alone_focus) = (state.focus_handle(cx), state.focus_handle(cx));
+    let held = std::rc::Rc::new(std::cell::Cell::new(gpui::Modifiers::none()));
+    let pressed_held = held.clone();
     div()
         .size_full()
         .child(bars)
@@ -7616,8 +7620,10 @@ fn list_with_bars(
                 let _ = typed.update(cx, |list, _| crate::support::end_list_wait(list));
             }
         })
-        .on_modifiers_changed(move |_, window, cx| {
-            if alone_focus.contains_focused(window, cx) {
+        .on_modifiers_changed(move |event: &gpui::ModifiersChangedEvent, window, cx| {
+            let before = held.replace(event.modifiers);
+            let added = crate::support::modifier_added(before, event.modifiers);
+            if added && alone_focus.contains_focused(window, cx) {
                 let _ = typed_alone.update(cx, |list, _| crate::support::end_list_wait(list));
             }
         })
@@ -7626,14 +7632,19 @@ fn list_with_bars(
         // Escape changes neither the current row nor the selection, and
         // the List keeps the focus, as KDE's views do (kde-more.md
         // KP-P20.7), where the List clears its selection
-        // (`ListState::on_action_cancel`); with nothing selected it goes on.
+        // (`ListState::on_action_cancel`); the delegate keeps it
+        // (`SampleListDelegate::escaping`), and Escape goes on to what holds
+        // the List, as the List lets it: a dialog round it closes. Escape on
+        // a view inside a dialog is not measured on KDE.
         .capture_action(move |_: &gpui_base::actions::Cancel, window, cx| {
-            let chosen = escaped
-                .upgrade()
-                .is_some_and(|list| list.read(cx).selected_index().is_some());
-            if escape_focus.contains_focused(window, cx) && chosen {
-                cx.stop_propagation();
+            if !escape_focus.contains_focused(window, cx) {
+                return;
             }
+            let _ = escaped.update(cx, |list, _| {
+                if list.selected_index().is_some() {
+                    list.delegate_mut().escaping = true;
+                }
+            });
         })
         .on_key_down(move |event: &gpui::KeyDownEvent, window, cx| {
             let stroke = &event.keystroke;
@@ -7666,7 +7677,8 @@ fn list_with_bars(
             });
             cx.stop_propagation();
         })
-        .capture_any_mouse_down(move |_, _, cx| {
+        .capture_any_mouse_down(move |event: &gpui::MouseDownEvent, _, cx| {
+            pressed_held.set(event.modifiers);
             let _ = pressed.update(cx, |list, _| list.delegate_mut().current.pressed());
         })
 }
@@ -8141,7 +8153,9 @@ impl ListRow {
             }
         }
         // A press the row takes itself gets no click from the List, which
-        // would select the row.
+        // would select the row: the List's listeners lie on the row's
+        // parent, so the row hears the press first as it bubbles. A scroll
+        // bar floating over the row hears it before the row and keeps it.
         let on_press = self.on_press;
         Ok(div()
             .flex()
@@ -8150,7 +8164,7 @@ impl ListRow {
             .info(&self.ui, SharedString::from(id.clone()), row_info)
             .w_full()
             .when_some(on_press, |row, pressed| {
-                row.capture_any_mouse_down(move |event, window, cx| {
+                row.on_any_mouse_down(move |event, window, cx| {
                     if pressed(event, window, cx) {
                         cx.stop_propagation();
                     }
