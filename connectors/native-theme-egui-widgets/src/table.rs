@@ -536,13 +536,14 @@ fn moved(
     disabled: &[usize],
 ) -> Moved {
     use egui::Key;
+    let along = matches!(step, Step::Along { .. });
+    // a view of no rows passes Tab and Shift+Tab on (KA1-17)
     let Some(last_row) = rows.checked_sub(1) else {
-        return Moved::Stays;
+        return if along { Moved::Leaves } else { Moved::Stays };
     };
     let last_column = columns.saturating_sub(1);
     let enabled = |row: &usize| !disabled.contains(row);
     let first_enabled = (0..=last_row).find(enabled);
-    let along = matches!(step, Step::Along { .. });
     let Some((row, column)) = current else {
         return match (step, first_enabled) {
             (Step::Key(Key::Space), _) => Moved::Stays,
@@ -819,6 +820,11 @@ fn show_themed<R>(
     let holder = held
         .filter(|&held| held == stop || kept.body.is_some_and(|body| parent(held) == Some(body)));
     let keyed = ui.is_enabled() && holder.is_some();
+    // a view of no rows has no cell to take the focus a Tab gave a widget of its header: its own
+    // stop takes it, so that the next Tab or Shift+Tab goes on past the view (KA1-17)
+    if rows == 0 && held.is_some() && holder.is_none() {
+        ctx.memory_mut(|memory| memory.request_focus(stop));
+    }
     let rtl = r.context.direction == Direction::Rtl;
     let row_count = given.row_count;
     let (mut stepped, mut chosen, left) = if keyed {
@@ -2906,9 +2912,10 @@ impl Rows<'_> {
     /// from the last cell to the first and back, where the view lets the key go on to the next
     /// widget, the current item and the selection kept, if that cell's row is disabled (K271
     /// (5), K275 (2), K277; not measured, the same rule applied: Tab and Shift+Tab past two or
-    /// more disabled rows side by side, and Shift+Tab wrapping onto a disabled last row; a table
-    /// of no rows that holds the focus keeps Tab, which a `QTableWidget` of no rows was not
-    /// measured for); and Space keeps it where it is, each choosing its row. With Ctrl a key
+    /// more disabled rows side by side, and Shift+Tab wrapping onto a disabled last row); a table
+    /// of no rows that holds the focus lets Tab and Shift+Tab go on to the next and the last
+    /// widget, as a `QTableWidget` of no rows does (KA1-17); and Space keeps it where it is, each
+    /// choosing its row. With Ctrl a key
     /// makes the cell it reaches current as without, and its row is turned over: the row
     /// chooses with Ctrl held, which the application deselects where it is the selected row and
     /// selects alone where not, as for a Ctrl+click: Ctrl+Right, Ctrl+Tab, Ctrl+Shift+Tab or

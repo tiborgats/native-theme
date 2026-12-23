@@ -1216,6 +1216,27 @@ fn every_row_disabled_leaves_none_current() -> TestResult {
     Ok(())
 }
 
+/// KA1-17: a table of no rows takes the focus from a Tab and lets the next Tab go on to the
+/// widget after it, and a Shift+Tab to the one before, as a `QTableWidget` of no rows does.
+#[test]
+fn a_table_of_no_rows_lets_tab_go_on() -> TestResult {
+    use egui::{Key, Modifiers};
+    for (modifiers, to) in [(Modifiers::NONE, 1), (Modifiers::SHIFT, 0)] {
+        let mut window = Window::of(0, false);
+        window.focus_button(0)?;
+        window.key(Key::Tab);
+        assert!(window.table_focused(), "the Tab in");
+        window.key_with(modifiers, Key::Tab);
+        let button = window.buttons.borrow().get(to).map(|b| b.id);
+        assert_eq!(
+            window.ctx.memory(|m| m.focused()),
+            button,
+            "{modifiers:?} Tab leaves to button {to}"
+        );
+    }
+    Ok(())
+}
+
 /// The ruling's T2, T3 (K275 (2)) and L2's rule: PageDown, PageUp, Ctrl+Home and Ctrl+End go
 /// to the nearest enabled row short of a disabled target, the row selected.
 #[test]
