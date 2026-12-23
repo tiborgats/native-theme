@@ -326,10 +326,11 @@ pub use patch::{
 };
 pub use preset::{Preset, Theme};
 pub use qt_path::{
-    QtFillRule, QtPath, QtPathCoverage, QtPathElement, qt_fill_path, qt_wide_pen_path,
+    QtBoxPath, QtFillRule, QtPath, QtPathCoverage, QtPathElement, qt_fill_path, qt_wide_pen_path,
 };
 pub use qt_pen::{
-    QtBoxPath, QtPenPass, QtThinPen, qt_thin_pen_box, raster_composite, raster_source8,
+    QtPenLaid, QtPenPass, QtThinPen, qt_pen_path, qt_raster_composite, qt_raster_source8,
+    qt_thin_pen_box, qt_thin_pen_path,
 };
 pub use qt_rect::{DevicePixels, QtAliasedRect, QtFillEdges, QtPen, qt_aliased_rect};
 pub use query::{

@@ -309,6 +309,70 @@ fn p22_corner_boxes_are_qts() -> TestResult {
     Ok(())
 }
 
+/// P22's measured colours: each row's brush coverage and pen coverage, laid in turn on the
+/// ground in the shape's brush and pen colours (each read off a row the table gives fully
+/// covered by it, opaque: #eff0f1 the ground, #3daee9 or #fcfcfc the brush, #3daee9 the pen),
+/// give the colour measured, at all 5,946 rows.
+#[test]
+fn p22_s_measured_colours_are_the_coverages_laid() -> TestResult {
+    let mut colours: BTreeMap<(String, &str), [u8; 3]> = BTreeMap::new();
+    let rows: Vec<Vec<&str>> = VECTORS
+        .lines()
+        .filter(|l| l.starts_with("P22 | "))
+        .map(fields)
+        .collect();
+    let hex = |text: &str| -> Result<[u8; 3], Box<dyn std::error::Error>> {
+        let v = u32::from_str_radix(text.trim().trim_start_matches('#'), 16)?;
+        Ok([(v >> 16) as u8, (v >> 8) as u8, v as u8])
+    };
+    for f in &rows {
+        let [_, shape, _, _, brush, pen, colour] = f[..] else {
+            return Err(format!("not a P22 row: {f:?}").into());
+        };
+        let layer = match (brush, pen) {
+            ("0", "0") => "ground",
+            ("255", "0") => "brush",
+            (_, "255") => "pen",
+            _ => continue,
+        };
+        colours.insert((shape.to_string(), layer), hex(colour)?);
+    }
+    let mut laid = 0;
+    for f in &rows {
+        let [_, shape, _, at, brush, pen, colour] = f[..] else {
+            return Err(format!("not a P22 row: {f:?}").into());
+        };
+        let colour_of = |layer: &str| {
+            colours
+                .get(&(shape.to_string(), layer))
+                .copied()
+                .ok_or(format!("no {layer} colour for {shape}"))
+        };
+        let source = |layer: &str| -> Result<[u8; 4], Box<dyn std::error::Error>> {
+            let [r, g, b] = colour_of(layer)?;
+            Ok(
+                crate::qt_raster_source8(crate::Color::from_srgb8(r, g, b, 255), 1.0)
+                    .ok_or("no source")?,
+            )
+        };
+        let (brush, pen): (u8, u8) = (brush.parse()?, pen.parse()?);
+        let mut pixel =
+            crate::qt_raster_composite(colour_of("ground")?, source("brush")?, &[brush])
+                .ok_or("no brush")?;
+        if pen > 0 {
+            pixel = crate::qt_raster_composite(pixel, source("pen")?, &[pen]).ok_or("no pen")?;
+        }
+        assert_eq!(
+            pixel,
+            hex(colour)?,
+            "{shape} {at}: brush {brush}, pen {pen}"
+        );
+        laid += 1;
+    }
+    assert_eq!(laid, 5946);
+    Ok(())
+}
+
 /// Every path G1, G7 and G9 recorded, as Qt draws it alone: the fills and the wide pens,
 /// every pixel of the four corner boxes. The thin pens (width × scale at most 1) are Qt's thin
 /// line drawer's, not this module's.
@@ -576,7 +640,27 @@ fn c3_the_outline_is_as_computed() -> TestResult {
             "input" => assert_eq!(path.elements(), &want[..]),
             "outline" => {
                 let got = outline(path.elements(), 1.001).ok_or("no outline")?;
-                assert_eq!(got, want);
+                let points = |elements: &[QtPathElement]| -> Vec<Point> {
+                    elements
+                        .iter()
+                        .flat_map(|e| match *e {
+                            QtPathElement::MoveTo(p) | QtPathElement::LineTo(p) => vec![p],
+                            QtPathElement::CubicTo(a, b, c) => vec![a, b, c],
+                        })
+                        .collect()
+                };
+                let kinds = |elements: &[QtPathElement]| -> Vec<u8> {
+                    elements
+                        .iter()
+                        .map(|e| match e {
+                            QtPathElement::MoveTo(_) => 0,
+                            QtPathElement::LineTo(_) => 1,
+                            QtPathElement::CubicTo(..) => 2,
+                        })
+                        .collect()
+                };
+                assert_eq!(kinds(&got), kinds(&want));
+                assert!(within_an_ulp(&points(&got), &points(&want)), "{got:?}");
             }
             _ => return Err(format!("unknown C3 row: {which}").into()),
         }
@@ -584,6 +668,16 @@ fn c3_the_outline_is_as_computed() -> TestResult {
     }
     assert_eq!(rows, 2);
     Ok(())
+}
+
+/// Whether the points are as many and each coordinate within one unit in the last place of
+/// the other: `hypot`, which the offsetting takes, is rounded as the platform rounds it.
+fn within_an_ulp(a: &[Point], b: &[Point]) -> bool {
+    let close = |x: f64, y: f64| x == y || (x.to_bits() as i64).abs_diff(y.to_bits() as i64) <= 1;
+    a.len() == b.len()
+        && a.iter()
+            .zip(b)
+            .all(|(p, q)| close(p[0], q[0]) && close(p[1], q[1]))
 }
 
 /// C4: the top-right corner's cubic offset outward and, reversed, inward; the inner one
@@ -624,13 +718,13 @@ fn c4_the_corner_offsets_are_as_computed() -> TestResult {
             )
         };
         match *which {
-            "outer" => assert_eq!(cubic()?, outer.to_vec()),
-            "inner" => assert_eq!(cubic()?, inner.to_vec()),
+            "outer" => assert!(within_an_ulp(&cubic()?, &outer), "{outer:?}"),
+            "inner" => assert!(within_an_ulp(&cubic()?, &inner), "{inner:?}"),
             name => {
                 let s = number(name.strip_prefix("inner flattened S ").ok_or("unknown")?)?;
                 let mut got = Vec::new();
                 flatten(inner, 0.25 / s, &mut got);
-                assert_eq!(got, point_list(body)?, "at S {s}");
+                assert!(within_an_ulp(&got, &point_list(body)?), "at S {s}: {got:?}");
             }
         }
         rows += 1;
@@ -775,13 +869,6 @@ fn what_is_not_covered_is_none() -> TestResult {
         "beyond the clip's margin"
     );
     assert!(fill(&path, 1.0, [1e30, 0.0]).is_none(), "beyond 26.6");
-    let mut lone = QtPath::new();
-    lone.line_to([1.0, 1.0]);
-    assert!(fill(&lone, 1.0, [0.0; 2]).is_none(), "no move first");
-    assert!(
-        qt_wide_pen_path(&lone, 2.0, [0.0; 2], 1.0, CLIP).is_none(),
-        "no move first, pen"
-    );
     let pen = |scale: f64, width: f64| qt_wide_pen_path(&path, scale, [0.0; 2], width, CLIP);
     assert!(pen(1.0, 1.0).is_none(), "width × scale 1: the thin pen");
     assert!(pen(0.9, 1.001).is_none(), "the thin pen below 1");
@@ -790,8 +877,22 @@ fn what_is_not_covered_is_none() -> TestResult {
     assert!(pen(1.0, 1.001).is_some());
     assert!(QtPath::rounded_rect([0.0, 0.0, 10.0, 10.0], [0.0, 3.0]).is_none());
     assert!(QtPath::rounded_rect([0.0, 0.0, -10.0, 10.0], [3.0, 3.0]).is_none());
-    assert!(QtPath::rounded_box([0.0, 0.0, 10.0, 10.0], [6.0, 5.0, 0.0, 0.0]).is_none());
-    assert!(QtPath::rounded_box([0.0, 0.0, 10.0, 10.0], [-1.0, 0.0, 0.0, 0.0]).is_none());
+    let boxed = |radii: [[f64; 2]; 4]| {
+        QtPath::rounded_box([0.0, 0.0, 10.0, 10.0], radii, QtBoxPath::TopClockwise)
+    };
+    assert!(boxed([[6.0; 2], [5.0; 2], [0.0; 2], [0.0; 2]]).is_none());
+    assert!(boxed([[-1.0, 0.0], [0.0; 2], [0.0; 2], [0.0; 2]]).is_none());
+    assert!(boxed([[1.0, 6.0], [0.0; 2], [0.0; 2], [1.0, 5.0]]).is_none());
+    assert!(boxed([[f64::NAN; 2], [0.0; 2], [0.0; 2], [0.0; 2]]).is_none());
+    assert!(
+        QtPath::rounded_box(
+            [1e200, 0.0, 1.0, 1.0],
+            [[0.0; 2]; 4],
+            QtBoxPath::TopClockwise
+        )
+        .is_none(),
+        "an edge QPainterPath ignores"
+    );
     assert!(QtPath::added_rounded_rect([0.0, 0.0, 10.0, 10.0], [0.0, 3.0]).is_none());
     assert!(QtPath::ellipse([0.0, 0.0, 0.0, 10.0]).is_none());
     let empty = QtPath::added_rounded_rect([3.0, 3.0, 0.0, 0.0], [2.0, 2.0]).ok_or("empty")?;
@@ -801,11 +902,160 @@ fn what_is_not_covered_is_none() -> TestResult {
     Ok(())
 }
 
+/// Negative device positions truncate only where a value becomes 26.6 (part 2, 9.1): −0.5 of
+/// 1/64 rounds away from 0, so an edge 1/128 left of 0 lays 4 of 256 in column −1, and a
+/// triangle moved by (−8, −8) lays what it lays at the origin, moved.
+#[test]
+fn negative_device_positions_are_qt_s() -> TestResult {
+    assert_eq!(qround(-0.5), Some(-1));
+    assert_eq!(qround(0.5), Some(1));
+    assert_eq!(qround(-0.49), Some(0));
+    let clip = DevicePixels::new(-20, -20, 20, 20);
+    let left = -1.0 / 128.0;
+    let thin = polygon(&[[left, 0.0], [1.0, 0.0], [1.0, 1.0], [left, 1.0]]);
+    let column = qt_fill_path(&thin, QtFillRule::Winding, 1.0, [0.0; 2], clip).ok_or("None")?;
+    assert_eq!((column.at(-1, 0), column.at(0, 0)), (Some(4), Some(255)));
+    let triangle = polygon(&[[0.0, 0.0], [3.0, 0.0], [0.0, 3.0]]);
+    let at_origin =
+        qt_fill_path(&triangle, QtFillRule::Winding, 1.0, [0.0; 2], clip).ok_or("None")?;
+    let moved =
+        qt_fill_path(&triangle, QtFillRule::Winding, 1.0, [-8.0, -8.0], clip).ok_or("None")?;
+    let shifted: Vec<_> = laid(&at_origin)
+        .into_iter()
+        .map(|(x, y, v)| (x - 8, y - 8, v))
+        .collect();
+    assert!(!shifted.is_empty());
+    assert_eq!(laid(&moved), shifted);
+    Ok(())
+}
+
+/// The bounds that end a drawing: a cubic piece within a tenth of the half width (a corner of
+/// radius 0.04 under a pen of 1.001; 0.06 is drawn), and a 26.6 coordinate past 2^40, reached
+/// where the clip itself lies past 2^34 pixels (the 1024-pixel margin stops a path far from its
+/// clip first).
+#[test]
+fn the_bounds_a_drawing_stops_at() -> TestResult {
+    let corner = |r: f64| QtPath::rounded_rect([2.0, 2.0, 10.0, 10.0], [r, r]).ok_or("path");
+    let pen = |path: &QtPath| qt_wide_pen_path(path, 1.0, [0.0; 2], 1.001, CLIP);
+    assert!(pen(&corner(0.04)?).is_none(), "a piece too small to offset");
+    assert!(pen(&corner(0.06)?).is_some());
+    let square = polygon(&[[1.0, 1.0], [3.0, 1.0], [3.0, 3.0], [1.0, 3.0]]);
+    let far = |power: u32| {
+        let at = 1_i64 << power;
+        let clip = DevicePixels::new(at, 0, at + 10, 10);
+        qt_fill_path(&square, QtFillRule::Winding, 1.0, [at as f64, 0.0], clip)
+    };
+    let near = qt_fill_path(&square, QtFillRule::Winding, 1.0, [0.0; 2], CLIP).ok_or("None")?;
+    let moved: Vec<_> = laid(&near)
+        .into_iter()
+        .map(|(x, y, v)| (x + (1 << 30), y, v))
+        .collect();
+    assert_eq!(laid(&far(30).ok_or("2^30")?), moved);
+    assert!(far(34).is_none(), "26.6 past 2^40");
+    Ok(())
+}
+
+/// A clip cuts a fill at its pixels, not its shape: every pixel inside a small clip, the
+/// partly covered ones on its edges included, is the pixel the whole fill lays, for a disc and
+/// for a cubic whose control points lie outside the clip; nothing is held outside it.
+#[test]
+fn a_clip_keeps_the_pixels_it_cuts_through() -> TestResult {
+    let mut cubic = QtPath::new();
+    cubic.move_to([6.0, 20.0]);
+    cubic.cubic_to([-14.0, 0.0], [54.0, 0.0], [34.0, 20.0]);
+    cubic.line_to([6.0, 20.0]);
+    let disc = QtPath::ellipse([2.3, 2.7, 15.0, 15.0]).ok_or("disc")?;
+    for (path, small) in [
+        (&disc, DevicePixels::new(6, 4, 30, 12)),
+        (&cubic, DevicePixels::new(2, 0, 25, 6)),
+    ] {
+        let whole = qt_fill_path(path, QtFillRule::OddEven, 1.0, [0.3, 0.3], CLIP).ok_or("None")?;
+        let cut = qt_fill_path(path, QtFillRule::OddEven, 1.0, [0.3, 0.3], small).ok_or("None")?;
+        let mut partial = 0;
+        for y in -2..40 {
+            for x in -2..40 {
+                if small.contains(x, y) {
+                    let (value, held) = (whole.at(x, y), cut.at(x, y));
+                    let nothing = |v: Option<u8>| v.is_none_or(|v| v == 0);
+                    assert!(
+                        held == value || (nothing(held) && nothing(value)),
+                        "({x}, {y}): {held:?}, whole {value:?}"
+                    );
+                    let on_edge =
+                        x == small.left || x == small.right || y == small.top || y == small.bottom;
+                    if value.is_some_and(|v| v != 0 && v != 255) && on_edge {
+                        partial += 1;
+                    }
+                } else {
+                    assert_eq!(cut.at(x, y), None, "({x}, {y}) outside the clip");
+                }
+            }
+        }
+        assert!(partial > 0, "a partly covered pixel on the clip's edge");
+    }
+    Ok(())
+}
+
+/// The bevel's two conditions, each alone: the focal point is passed through where the two
+/// offset sides cross within both, or where the bevel turns more than 90° from the side before;
+/// not where neither holds.
+#[test]
+fn a_bevel_passes_its_point_on_either_condition() {
+    let join = |next: Line| {
+        let mut stroker = Stroker {
+            half: 1.0,
+            tolerance: 0.25,
+            out: Vec::new(),
+            last: [10.0, 0.0],
+            before: [0.0, 0.0],
+        };
+        stroker.join([10.0, 0.5], next, Join::Bevel);
+        stroker.out
+    };
+    let crossing = Line {
+        a: [11.0, 1.0],
+        b: [5.0, -3.0],
+    };
+    let turned = Line {
+        a: [9.0, -1.0],
+        b: [9.0, -5.0],
+    };
+    let neither = Line {
+        a: [11.0, 1.0],
+        b: [11.0, 5.0],
+    };
+    let previous = Line {
+        a: [0.0, 0.0],
+        b: [10.0, 0.0],
+    };
+    let bevel = |next: Line| Line {
+        a: [10.0, 0.0],
+        b: next.a,
+    };
+    assert!(previous.crosses_within(crossing) && bevel(crossing).angle_to(previous) <= 90.0);
+    assert!(!previous.crosses_within(turned) && bevel(turned).angle_to(previous) > 90.0);
+    assert!(!previous.crosses_within(neither) && bevel(neither).angle_to(previous) <= 90.0);
+    let through = |next: Line| {
+        vec![
+            QtPathElement::LineTo([10.0, 0.5]),
+            QtPathElement::LineTo(next.a),
+        ]
+    };
+    assert_eq!(join(crossing), through(crossing));
+    assert_eq!(join(turned), through(turned));
+    assert_eq!(join(neither), vec![QtPathElement::LineTo(neither.a)]);
+}
+
 /// A box with a radius per corner: a square corner is the sides' meeting, a rounded one a
 /// cubic; under a clip only the clip's pixels are held.
 #[test]
 fn a_box_with_a_radius_per_corner() -> TestResult {
-    let tab = QtPath::rounded_box([0.5, 0.5, 40.0, 20.0], [4.5, 4.5, 0.0, 0.0]).ok_or("tab")?;
+    let tab = QtPath::rounded_box(
+        [0.5, 0.5, 40.0, 20.0],
+        [[4.5; 2], [4.5; 2], [0.0; 2], [0.0; 2]],
+        QtBoxPath::TopClockwise,
+    )
+    .ok_or("tab")?;
     let cubics = tab
         .elements()
         .iter()
@@ -831,5 +1081,313 @@ fn a_box_with_a_radius_per_corner() -> TestResult {
         "the right side's pen, 80 to 82 at scale 2"
     );
     assert!(covers(&pen, 79, 30, 0), "inside the pen");
+    Ok(())
+}
+
+/// As `QPainterPath` (part 2, 9.2): a point with a coordinate not finite or of 10^128 or more
+/// is ignored, and a path whose first move was ignored starts at (0, 0) (vectors B, case 5).
+#[test]
+fn qpainterpath_s_ignored_points_are_ignored() {
+    let mut path = QtPath::new();
+    path.move_to([1e300, 2.0]);
+    path.line_to([3.0, 4.0]);
+    path.line_to([f64::NAN, 1.0]);
+    path.cubic_to([1.0, 1.0], [f64::INFINITY, 1.0], [2.0, 2.0]);
+    path.line_to([1e128, 0.0]);
+    path.line_to([-9.9e127, 0.0]);
+    assert_eq!(
+        path.elements(),
+        [
+            QtPathElement::MoveTo([0.0, 0.0]),
+            QtPathElement::LineTo([3.0, 4.0]),
+            QtPathElement::LineTo([-9.9e127, 0.0]),
+        ]
+    );
+}
+
+/// The arc constant is Qt's literal 0.5522847498, not 4(√2 − 1)/3 (part 2, 9.3; vectors K):
+/// a corner of 4.5 from 0.5005 has its control point at (1 − K) × 4.5 + 0.5005 =
+/// 2.5152186259000002, as recorded (2.51522).
+#[test]
+fn the_arc_constant_is_qt_s_literal() -> TestResult {
+    let path = QtPath::rounded_rect([0.5005, 0.5005, 20.0, 20.0], [4.5, 4.5]).ok_or("path")?;
+    let Some(&QtPathElement::CubicTo(_, [x, y], _)) = path.elements().last() else {
+        return Err("the top-left corner last".into());
+    };
+    assert_eq!((x, y), (2.515_218_625_900_000_2, 0.5005));
+    assert_eq!(
+        QUARTER.to_bits(),
+        0x3fe1_ac51_114f_0eaf,
+        "0x1.1ac51114f0eafp-1"
+    );
+    Ok(())
+}
+
+/// The three orders of a box build the same corners and sides: `drawRoundedRect`'s from the
+/// top side's left end with the top-left corner last, `addRoundedRect`'s from the left side
+/// with a side of no length left out, G1's anticlockwise. The two clockwise orders fill alike
+/// and lay the same wide pen (part 2, 3.1: only the start differs); the anticlockwise fill
+/// differs, the rasteriser's crossings rounded down along the other direction.
+#[test]
+fn a_box_s_orders_fill_alike() -> TestResult {
+    let rect = [2.5005, 3.5005, 40.999, 20.999];
+    let radii = [[3.0, 4.0], [5.0, 2.5], [0.0, 0.0], [4.5, 6.0]];
+    let top = QtPath::rounded_box(rect, radii, QtBoxPath::TopClockwise).ok_or("top")?;
+    let left = QtPath::rounded_box(rect, radii, QtBoxPath::LeftClockwise).ok_or("left")?;
+    let back = QtPath::rounded_box(rect, radii, QtBoxPath::TopAnticlockwise).ok_or("back")?;
+    assert_eq!(QtBoxPath::default(), QtBoxPath::TopClockwise);
+    assert_eq!(
+        top.elements().first(),
+        Some(&QtPathElement::MoveTo([rect[0] + 3.0, rect[1]]))
+    );
+    assert_eq!(
+        left.elements().first(),
+        Some(&QtPathElement::MoveTo([rect[0], rect[1] + 4.0]))
+    );
+    assert_eq!(back.elements().first(), top.elements().first());
+    let close = |path: &QtPath| match (path.elements().first(), path.elements().last()) {
+        (Some(QtPathElement::MoveTo(a)), Some(QtPathElement::LineTo(b))) => a == b,
+        (Some(QtPathElement::MoveTo(a)), Some(QtPathElement::CubicTo(_, _, b))) => a == b,
+        _ => false,
+    };
+    assert!(close(&top) && close(&left) && close(&back));
+    for scale in [1.0, 0.75, 1.5] {
+        let fill = |path| qt_fill_path(path, QtFillRule::OddEven, scale, [0.3, 0.6], CLIP);
+        let top_fill = fill(&top).ok_or("no fill")?;
+        assert_eq!(fill(&left), Some(top_fill.clone()), "scale {scale}");
+        assert_ne!(
+            fill(&back),
+            Some(top_fill),
+            "scale {scale}: the other way round"
+        );
+        let pen = |path| qt_wide_pen_path(path, scale, [0.3, 0.6], 2.0, CLIP);
+        assert_eq!(pen(&left), pen(&top), "scale {scale}");
+    }
+    let pill = |order| {
+        QtPath::rounded_box(
+            [0.5005, 0.5005, 9.4995 - 0.5005, 20.0],
+            [[4.4995; 2]; 4],
+            order,
+        )
+    };
+    let lines = |path: &QtPath| {
+        path.elements()
+            .iter()
+            .filter(|e| matches!(e, QtPathElement::LineTo(..)))
+            .count()
+    };
+    assert_eq!(lines(&pill(QtBoxPath::TopClockwise).ok_or("pill")?), 4);
+    assert_eq!(lines(&pill(QtBoxPath::LeftClockwise).ok_or("pill")?), 2);
+    Ok(())
+}
+
+/// G1's current tab as R2 (its fill at 0.3) and R19 (its wide pen at 1) record it, built by
+/// [`QtPath::rounded_box`] from the tab's rectangle (0.5005 to 254.5 by 0.5005 to its foot),
+/// its top corners of 4.5 and its foot square, run anticlockwise from its top side's left end
+/// ([`QtBoxPath::TopAnticlockwise`]): every pixel of the fill's four corner boxes is Qt's, and
+/// every pixel of the pen's but two one step off, which Qt drew from the record's control
+/// points printed to 6 digits (252.485 for 252.48528); in the clockwise order the fill is not
+/// Qt's.
+#[test]
+fn g1_s_tab_built_by_the_box_constructor_is_qt_s() -> TestResult {
+    let tab = |foot: f64, order| {
+        QtPath::rounded_box(
+            [0.5005, 0.5005, 254.5 - 0.5005, foot - 0.5005],
+            [[4.5; 2], [4.5; 2], [0.0; 2], [0.0; 2]],
+            order,
+        )
+    };
+    for (order, exact) in [
+        (QtBoxPath::TopAnticlockwise, true),
+        (QtBoxPath::TopClockwise, false),
+    ] {
+        let Compared {
+            cases,
+            pixels,
+            wrong,
+            ..
+        } = compare_grids('R', |f| {
+            let [head, _, what, rule, _, _] = f[..] else {
+                return Err(format!("not an R case: {f:?}").into());
+            };
+            let foot = match head {
+                "CASE R2" => 32.5895,
+                "CASE R19" => 33.4995,
+                _ => return Ok(None),
+            };
+            let path = tab(foot, order).ok_or("no tab")?;
+            Ok(Some((path, pen_of(what)?, rule_of(rule))))
+        })?;
+        assert_eq!(cases, 2);
+        assert!(pixels > 0);
+        let fill_wrong = wrong.iter().filter(|w| w.starts_with("R2 ")).count();
+        assert_eq!(fill_wrong == 0, exact, "{order:?}: {wrong:#?}");
+        if exact {
+            assert_eq!(
+                wrong,
+                [
+                    "R19 (261, 51): Some(85), Qt 86",
+                    "R19 (262, 51): Some(218), Qt 219"
+                ],
+                "the pen's two pixels the record's 6-digit control point (252.485) moves"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Section S's Qt drawings (`qt_path_fill_s.txt`): the cases the first table missed.
+const S_VECTORS: &str = include_str!("../../tests/vectors/qt_path_fill_s.txt");
+
+/// What an S case lays: one coverage, or a fill and a pen in one call, laid in that order.
+enum Laid {
+    One(QtPathCoverage),
+    FillThenPen(QtPathCoverage, QtPathCoverage),
+}
+
+/// Section S (group by group in its header): ellipses of 16 by 4 and 16 by 2 with a pen of 2
+/// and circles with pens of 6, 8 and 12, whose offset curves split; a rounded rectangle with
+/// pens of 6 and 10 (tolerances below 0.25); an ellipse filled, stroked, and both in one call,
+/// the fill laid before the pen; shapes at negative device positions cut by the image; cubics
+/// with control points outside the image. Each image is the only clip; every pixel of each
+/// drawing's bounding box, 146,323 in 108 cases.
+#[test]
+fn section_s_s_drawings_are_qts() -> TestResult {
+    let black =
+        crate::qt_raster_source8(crate::Color::from_srgb8(0, 0, 0, 255), 1.0).ok_or("no source")?;
+    let (mut cases, mut pixels, mut wrong) = (0, 0, Vec::new());
+    let mut current: Option<(String, Laid)> = None;
+    for line in S_VECTORS.lines() {
+        if line.starts_with("CASE S") {
+            let f = fields(line);
+            let [head, how, what, transform] = f[..] else {
+                return Err(format!("not an S case: {line}").into());
+            };
+            let (text, image) = how.rsplit_once(" image ").ok_or("no image")?;
+            let (w, h) = image.split_once('x').ok_or("no image size")?;
+            let clip = DevicePixels::new(0, 0, w.parse::<i64>()? - 1, h.parse::<i64>()? - 1);
+            let path = match text.strip_prefix("path ") {
+                Some(elements) => recorded_path(elements)?,
+                None => described_path(text)?,
+            };
+            let t = numbers(transform)?;
+            let [s, dx, dy] = t[..] else {
+                return Err(format!("no transform: {line}").into());
+            };
+            let fill = || {
+                qt_fill_path(&path, QtFillRule::OddEven, s, [dx, dy], clip)
+                    .ok_or(format!("no fill: {line}"))
+            };
+            let pen = |width| {
+                qt_wide_pen_path(&path, s, [dx, dy], width, clip).ok_or(format!("no pen: {line}"))
+            };
+            let laid = if let Some(rest) = what.strip_prefix("brush and pen width ") {
+                let width = number(rest.split(',').next().ok_or("no width")?)?;
+                Laid::FillThenPen(fill()?, pen(width)?)
+            } else {
+                match pen_of(what)? {
+                    Some(width) => Laid::One(pen(width)?),
+                    None => Laid::One(fill()?),
+                }
+            };
+            current = Some((
+                head.strip_prefix("CASE ").ok_or("no tag")?.to_string(),
+                laid,
+            ));
+            cases += 1;
+        } else if line.starts_with('S') && line.contains(" | y ") {
+            let (tag, row) = grid_row(line)?;
+            let Some((case_tag, laid)) = &current else {
+                continue;
+            };
+            if *case_tag != tag {
+                continue;
+            }
+            for (x, y, want) in row {
+                pixels += 1;
+                let good = match laid {
+                    Laid::One(coverage) => covers(coverage, x, y, want),
+                    Laid::FillThenPen(fill, pen) => {
+                        let passes = [fill.passes_at(x, y), pen.passes_at(x, y)].concat();
+                        let [red, _, _] = crate::qt_raster_composite([255; 3], black, &passes)
+                            .ok_or("no composite")?;
+                        255 - red == want
+                    }
+                };
+                if !good {
+                    wrong.push(format!("{tag} ({x}, {y}): Qt {want}"));
+                }
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} wrong: {:#?}",
+        wrong.len(),
+        &wrong[..wrong.len().min(40)]
+    );
+    assert_eq!((cases, pixels), (108, 146_323), "S's cases and pixels");
+    Ok(())
+}
+
+/// Every thin pen G1, G7 and G9 recorded, as Qt draws it alone (R's 63 cases, black on white):
+/// every pixel of the four corner boxes is the passes of [`crate::qt_thin_pen_path`] laid in
+/// turn on white.
+#[test]
+fn recorded_thin_pens_are_qts() -> TestResult {
+    let black =
+        crate::qt_raster_source8(crate::Color::from_srgb8(0, 0, 0, 255), 1.0).ok_or("no source")?;
+    let (mut cases, mut pixels, mut wrong) = (0, 0, Vec::new());
+    let mut current: Option<(String, crate::QtThinPen)> = None;
+    for line in VECTORS.lines() {
+        if line.starts_with("CASE R") {
+            current = None;
+            let f = fields(line);
+            let [head, _, what, _, transform, elements] = f[..] else {
+                return Err(format!("not an R case: {line}").into());
+            };
+            if !what.contains("thin pen") {
+                continue;
+            }
+            let width = pen_of(what)?.ok_or("no pen width")?;
+            let t = numbers(transform)?;
+            let [s, dx, dy] = t[..] else {
+                return Err(format!("no transform: {line}").into());
+            };
+            let pen =
+                crate::qt_thin_pen_path(&recorded_path(elements)?, s, [dx, dy], width, CLIP, CLIP)
+                    .ok_or(format!("None: {line}"))?;
+            let tag = head.strip_prefix("CASE ").ok_or("no tag")?.to_string();
+            current = Some((tag, pen));
+            cases += 1;
+        } else if line.starts_with('R') && line.contains(" | y ") {
+            let (tag, row) = grid_row(line)?;
+            let Some((case_tag, pen)) = &current else {
+                continue;
+            };
+            if *case_tag != tag {
+                continue;
+            }
+            for (x, y, want) in row {
+                pixels += 1;
+                let [red, _, _] = crate::qt_raster_composite([255; 3], black, pen.at(x, y))
+                    .ok_or("no composite")?;
+                if 255 - red != want {
+                    wrong.push(format!("{tag} ({x}, {y}): {:?}, Qt {want}", pen.at(x, y)));
+                }
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} wrong: {:#?}",
+        wrong.len(),
+        &wrong[..wrong.len().min(20)]
+    );
+    assert_eq!(
+        (cases, pixels),
+        (63, 11_404),
+        "R's thin pens and their pixels"
+    );
     Ok(())
 }
