@@ -1489,6 +1489,69 @@ fn tab_passes_a_disabled_row_and_leaves_at_a_disabled_end() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K291 (M17, M18): Tab and Shift+Tab past two and three disabled rows side by
+/// side, the wrap past two disabled rows at either end, and the wrap onto a disabled last row
+/// or first row, which lets the key go on, the current cell kept.
+#[test]
+fn tab_passes_several_disabled_rows_as_kde_measured() -> TestResult {
+    use egui::{Key, Modifiers};
+    let made = |disabled: Vec<usize>| -> Result<Window, String> {
+        let mut window = Window::of(12, false);
+        window.height.set(400.0);
+        window.disabled.replace(disabled);
+        window.settle(idle());
+        Ok(window)
+    };
+    for (disabled, beyond) in [(vec![5, 6], 7), (vec![5, 6, 7], 8)] {
+        let mut window = made(disabled.clone())?;
+        window.click_cell(4, 2, false)?;
+        window.key(Key::Tab);
+        assert_eq!(window.current()?, [(beyond, 0)], "{disabled:?}: Tab");
+        assert_eq!(window.selected(), Some(beyond));
+        window.shift_tab();
+        assert_eq!(window.current()?, [(4, 2)], "{disabled:?}: Shift+Tab");
+        assert_eq!(window.selected(), Some(4));
+    }
+
+    let mut window = made(vec![10, 11])?;
+    window.click_cell(9, 2, false)?;
+    window.key(Key::Tab);
+    assert_eq!(
+        window.current()?,
+        [(0, 0)],
+        "rows 10, 11 disabled: Tab wraps"
+    );
+    window.key_with(Modifiers::SHIFT, Key::Tab);
+    let before = window.buttons.borrow().first().map(|b| b.id);
+    assert_eq!(
+        window.ctx.memory(|m| m.focused()),
+        before,
+        "rows 10, 11 disabled: Shift+Tab from the first cell leaves"
+    );
+    window.key(Key::Tab);
+    assert_eq!(window.current()?, [(0, 0)], "the current cell kept");
+
+    let mut window = made(vec![0, 1])?;
+    window.click_cell(2, 0, false)?;
+    window.key_with(Modifiers::SHIFT, Key::Tab);
+    assert_eq!(
+        window.current()?,
+        [(11, 2)],
+        "rows 0, 1 disabled: Shift+Tab wraps"
+    );
+    window.key(Key::Tab);
+    let after = window.buttons.borrow().get(1).map(|b| b.id);
+    assert_eq!(
+        window.ctx.memory(|m| m.focused()),
+        after,
+        "rows 0, 1 disabled: Tab from the last cell leaves"
+    );
+    window.focus_button(0)?;
+    window.key(Key::Tab);
+    assert_eq!(window.current()?, [(11, 2)], "the current cell kept");
+    Ok(())
+}
+
 /// K275 (5), K277, the ruling's B6, B7, B8, B9 and F4: a current row disabled later stays
 /// current, ringed in `list.item_focus` asked with `DISABLED` (#222528 dark, #fafcfe light),
 /// never drawn selected though the application holds it so; Space and Ctrl+Space choose
@@ -1898,6 +1961,53 @@ fn a_removal_scrolls_to_the_new_rows_place_before_it() -> TestResult {
         (moved - 2.0 * stride).abs() < 0.5,
         "scrolled {moved}, two rows of {stride}"
     );
+    Ok(())
+}
+
+/// kde-more.md K287 (M12): the current row 5 removed with every row after it disabled: the
+/// nearest row before it that is not disabled is current and chosen (rows 6 to 11 disabled:
+/// row 4; rows 4 and 6 to 11: row 3); where no row is left that is not disabled (rows 0 to 4 and
+/// 6 to 11), the disabled row 4 before it is current and chosen by none; no scroll in any case.
+#[test]
+fn a_removal_with_every_row_after_it_disabled_goes_back() -> TestResult {
+    for (before, after, want, chosen) in [
+        (
+            (6..12).collect::<Vec<usize>>(),
+            (5..11).collect::<Vec<usize>>(),
+            4,
+            Some(4),
+        ),
+        (
+            [4].into_iter().chain(6..12).collect(),
+            [4].into_iter().chain(5..11).collect(),
+            3,
+            Some(3),
+        ),
+        ((0..5).chain(6..12).collect(), (0..11).collect(), 4, Some(5)),
+    ] {
+        let mut window = Window::of(12, false);
+        window.height.set(400.0);
+        window.disabled.replace(before.clone());
+        window.settle(idle());
+        window.click_cell(5, 1, false)?;
+        window.rest();
+        assert_eq!(window.selected(), Some(5), "{before:?}");
+        let top = window.cell(0, 0)?.top();
+        let ring = if after.contains(&want) {
+            // the ring of a disabled current row (K287: #222528)
+            egui::Color32::from_rgb(0x22, 0x25, 0x28)
+        } else {
+            egui::Color32::from_rgb(0x23, 0x26, 0x2a)
+        };
+        window.disabled.replace(after);
+        window.change(false, 5, 1);
+        window.rest();
+        assert_eq!(window.selected(), chosen, "{before:?}: chosen");
+        window.selected.replace(None);
+        window.settle(idle());
+        assert_eq!(window.ringed_in(ring)?, [(want, 1)], "{before:?}: current");
+        assert_eq!(window.cell(0, 0)?.top(), top, "{before:?}: no scroll");
+    }
     Ok(())
 }
 

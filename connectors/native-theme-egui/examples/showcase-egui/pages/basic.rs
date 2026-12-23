@@ -2634,13 +2634,14 @@ fn short_of(target: usize, from: usize, dead: usize) -> Option<usize> {
 /// without and turns that row's selection over, as a row-selecting table does (the design
 /// ruling's T6): Ctrl+Space on the current row (kde-more.md K273 (4)), Ctrl+Down and Ctrl+Up
 /// onto another row, which they select (K277), and Ctrl with PageDown, PageUp, Home or End onto
-/// another row, not measured in a list, by the same rule; at an edge a key changes nothing, and
+/// another row, as without Ctrl (K290); at an edge a key changes nothing, and
 /// Left and Right with a current item change nothing, egui's focus staying (kde-more.md K282). With
 /// no current item every moving key makes the first row that is not disabled current and chooses
 /// it (K277), Left and Right too, with Ctrl (K293) and without, and Ctrl+PageUp and Ctrl+PageDown
 /// as the plain ones (the probe row KP-2: the second row where the first is disabled), and Space
 /// and Ctrl+Space do nothing. The keys act in the order they were pressed; one with Alt or the
-/// Mac's Command held is left to the application; Shift, not measured, is ignored. `dead` is the
+/// Mac's Command held is left to the application; Shift is ignored, a key with it acting as the
+/// key alone (K282). `dead` is the
 /// list's disabled row ([`LIST_DISABLED`]). The row the last key chose, and whether Ctrl was held
 /// for it.
 pub(crate) fn list_keys(

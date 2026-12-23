@@ -109,8 +109,9 @@ impl<'a> Table<'a> {
     /// current, in the same column, and where none follows the new last row, as a
     /// `QTableWidget`'s (kde-more.md K275 (7), K277), and [`Look::chosen_by_removal`] reports
     /// that row in the same pass, laid or not, in a disabled view too (K288), which the
-    /// application selects; where every row after them is disabled, not measured, the nearest
-    /// before them that is not. The view keeps the focus. Where the current row is removed, the
+    /// application selects; where every row after them is disabled, the nearest before them
+    /// that is not, and where no row is left that is not, the disabled row just before them,
+    /// chosen by none (K287). The view keeps the focus. Where the current row is removed, the
     /// row made current in its place is chosen, and the view scrolls the least that shows wholly
     /// the place that row itself held before the removal (the first row after the removed rows,
     /// or the row before them where none follows), none where that place is wholly in view, then
@@ -504,7 +505,8 @@ enum Change {
 /// rows inserted or removed after it change nothing; the current row removed, the first row after
 /// the removed ones that is not disabled is current, in the same column, else the nearest one
 /// before them that is not (where no row follows, the new last row, K277; where every row after
-/// them is disabled, not measured), none where there is none. `rows`: how many the application
+/// them is disabled, K287), and where none is left that is not, the disabled row just before
+/// them, chosen by none (K287), none where there is none. `rows`: how many the application
 /// says the body holds now, after all of `changes`, [`Table::row_count`]; each change is read
 /// against the rows as the changes before it left them. Where the current row was removed and
 /// another made current, which [`Look::chosen_by_removal`] reports so that the application
@@ -580,7 +582,10 @@ fn changed(
                             let before = (0..at.min(total)).rev().find(enabled);
                             let row = after.or(before);
                             chose = row.map(|row| if row >= at { count } else { 0 });
-                            row.map(|row| (row, column))
+                            // with no row left that is not disabled, the disabled row before
+                            // them, chosen by none (K287)
+                            let left = at.checked_sub(1).filter(|row| *row < total);
+                            row.or(left).map(|row| (row, column))
                         }
                     },
                     None => None,
@@ -705,9 +710,9 @@ fn moved(
 /// held. Ctrl with a key reaches the cell the key reaches without it (Ctrl+Space keeps the
 /// current item, as Space), and the row it chooses reports its click with Ctrl held, which the
 /// application turns the selection of over, as for a Ctrl+click (kde-more.md K274 (1), K275 (6),
-/// K277; with PageDown and PageUp not measured); Ctrl+Home and Ctrl+End go to the first and the
+/// K277; with PageDown and PageUp K290); Ctrl+Home and Ctrl+End go to the first and the
 /// last row (K275 (2)). Shift is read on Tab alone: Shift
-/// with another key, not measured, acts as the key without it.
+/// with another key acts as the key without it (K282).
 fn step_of(key: egui::Key, modifiers: egui::Modifiers) -> Option<(Step, bool)> {
     use egui::Key;
     if modifiers.alt || modifiers.mac_cmd {
@@ -3250,8 +3255,8 @@ impl Rows<'_> {
     /// along the rows, from a row's last cell to the next row's first that is not disabled, and
     /// from the last cell to the first and back, where the view lets the key go on to the next
     /// widget, the current item and the selection kept, if that cell's row is disabled (K271
-    /// (5), K275 (2), K277; not measured, the same rule applied: Tab and Shift+Tab past two or
-    /// more disabled rows side by side, and Shift+Tab wrapping onto a disabled last row); a table
+    /// (5), K275 (2), K277; past two or more disabled rows side by side and at a wrap onto a
+    /// disabled last or first row alike, K291); a table
     /// of no rows that holds the focus lets Tab and Shift+Tab go on to the next and the last
     /// widget, as a `QTableWidget` of no rows does (K295; with Ctrl, not measured, alike); and
     /// Space keeps it where it is, each choosing its row. With Ctrl a key
@@ -3260,9 +3265,8 @@ impl Rows<'_> {
     /// selects alone where not, as for a Ctrl+click: Ctrl+Right, Ctrl+Tab, Ctrl+Shift+Tab or
     /// Ctrl+Home inside the selected row deselects it, Ctrl+Down, Ctrl+Up or Ctrl+End onto
     /// another row selects that row, and Ctrl+Left at the row's start changes nothing
-    /// (kde-more.md K274 (1), K275 (6), K277); Ctrl with PageDown or PageUp is not measured, the
-    /// same rule applied. Shift
-    /// with another key than Tab, not measured, acts as the key alone. At an edge a key changes
+    /// (kde-more.md K274 (1), K275 (6), K277), Ctrl with PageDown or PageUp by the same rule
+    /// (K290). Shift with another key than Tab acts as the key alone (K282). At an edge a key changes
     /// nothing; with none current every moving key makes the first row that is not disabled
     /// current, its first cell, choosing its row (K271 (6), K277), and Space and Ctrl+Space do
     /// nothing; with every row disabled no row is made current (K275 (4)). A row so chosen

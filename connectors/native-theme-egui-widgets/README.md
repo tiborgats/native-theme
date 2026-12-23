@@ -302,19 +302,21 @@ Ctrl+Home and Ctrl+End to the first and the last row, each stopping short of a
 disabled row it would reach, Home, End, Left and Right along the row as the
 screen shows it, Tab and Shift+Tab along the rows past a disabled row (the
 focus goes on to the next widget where the wrap would reach a disabled row;
-past two or more disabled rows side by side, and Shift+Tab's wrap onto a
-disabled last row, not measured, by the same rule), Space and Ctrl+Space. A
+past two or more disabled rows side by side, and at a wrap onto a disabled
+last or first row alike, K291), Space and Ctrl+Space. A
 row a key chooses reports a click; the application selects it as it selects a
 clicked row, and turns its selection over where `Rows::clicked_with_ctrl` says
 Ctrl was held, as for a Ctrl+click: with Ctrl every key reaches the cell it
 reaches without it and turns that cell's row over (K277; with Page Up and Page
-Down not measured);
+Down K290); Shift with another key than Tab acts as the key alone (K282);
 `Rows::clicked_by_key` tells a key's click from a press for an application
 that selects several rows. Rows the application inserts or removes are told
 with `Table::rows_inserted` and `Table::rows_removed` in the next pass: the
 current item moves with its row, and where its row is removed the next
 enabled row is current and chosen in the same pass, laid or not, in a
-disabled view too (`Look::chosen_by_removal`, K288). Where the current row is
+disabled view too (`Look::chosen_by_removal`, K288), where every row after
+it is disabled the nearest enabled row before it, and where no enabled row is
+left the disabled row just before it, current and chosen by none (K287). Where the current row is
 removed, the row made current in its place is chosen, and the view scrolls the
 least that shows wholly the place that row itself held before the removal (the
 first row after the removed rows, or the row before them where none follows),
