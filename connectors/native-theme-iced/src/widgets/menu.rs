@@ -23,6 +23,7 @@ use iced_core::{
     Rectangle, Shell, Size, Theme, Vector, Widget, alignment, image, keyboard, mouse, overlay,
     renderer, svg, touch, window,
 };
+use native_theme::fonts::{MnemonicAction, MnemonicItem, MnemonicKey};
 use native_theme::{
     Corners, Direction, IconStated, MenuCheckStyle, PartStated, PartStyle, ResolvedTheme,
     TextStyle, WidgetState,
@@ -97,6 +98,7 @@ enum Kind<'a, Message, Renderer> {
 
 struct Row<'a, Message, Renderer> {
     label: String,
+    marks: Option<Marks>,
     icon: Option<Icon>,
     shortcut: Option<String>,
     check: Option<CheckKind>,
@@ -104,7 +106,53 @@ struct Row<'a, Message, Renderer> {
     submenu: Vec<Entry<'a, Message, Renderer>>,
 }
 
+/// What a label read as KDE's Qt reads it marks ([`Entry::mnemonic`],
+/// [`mnemonic_bar`]): its key, the byte ranges of the characters it
+/// underlines in the text it shows, and the pieces Qt draws that text in
+/// while the line shows, `None` where it marks several, whose pieces were
+/// not measured (`native_theme::fonts`, kde-more.md K599 to K602, K637).
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Marks {
+    key: Option<char>,
+    lines: Vec<std::ops::Range<usize>>,
+    pieces: Option<Vec<std::ops::Range<usize>>>,
+}
+
+impl Marks {
+    /// The text `label` shows and what it marks.
+    fn read(label: &str) -> (String, Self) {
+        use native_theme::fonts;
+        (
+            fonts::qt_strip_mnemonics(label).into_owned(),
+            Self {
+                key: fonts::qt_mnemonic(label).map(|(key, _)| key),
+                lines: fonts::qt_mnemonic_underlines(label),
+                pieces: fonts::qt_mnemonic_pieces(label),
+            },
+        )
+    }
+}
+
 impl<Message, Renderer> Entry<'_, Message, Renderer> {
+    /// A row showing `label` read as KDE's Qt reads a label with
+    /// mnemonics, as [`Self::new`] otherwise: `&x` marks x, the first mark
+    /// its key, and `&&` is a literal `&`; the marks are not shown
+    /// (kde-more.md K257, K599 to K602). Where the theme states a mnemonic
+    /// mode (`typography.mnemonic_underline`) the marked characters are
+    /// underlined as it says and, in a [`mnemonic_bar`]'s or a [`bar`]'s
+    /// open menu, the key triggers the row, or opens its submenu with the
+    /// submenu's first row current (K580, K591, K642); where it states
+    /// none, no line shows and no key reacts.
+    #[must_use]
+    pub fn mnemonic(r: &ResolvedTheme, label: &str) -> Self {
+        let (shown, marks) = Marks::read(label);
+        let mut entry = Self::new(r, &shown);
+        if let Kind::Row(row) = &mut entry.kind {
+            row.marks = Some(marks);
+        }
+        entry
+    }
+
     /// A row showing `label` on one line, for a menu of the theme `_r`
     /// ([`panel`] reads the theme): disabled until
     /// [`Self::on_press_maybe`] gives it a message or [`Self::submenu`] a
@@ -114,6 +162,7 @@ impl<Message, Renderer> Entry<'_, Message, Renderer> {
         Self {
             kind: Kind::Row(Row {
                 label: label.to_owned(),
+                marks: None,
                 icon: None,
                 shortcut: None,
                 check: None,
@@ -323,6 +372,126 @@ impl TextLook {
             clip,
         );
     }
+
+    /// `content`, which `marks` marks, as [`Self::draw`] lays it from
+    /// `at.x`, or ending where it ends from `at.x` where `from_right`; with
+    /// its marked characters underlined where `line`. While the line shows
+    /// Qt draws the text in the pieces [`Marks::pieces`] holds, each shaped
+    /// by itself, from the start the unsplit text keeps (kde-more.md K637,
+    /// K638), and a right-to-left text's pieces from the right (K640); the
+    /// line lies under the marked piece, from the whole pixel its start
+    /// lies in to the one its end lies in (K639). A label marking several
+    /// characters, whose pieces were not measured, is drawn unsplit, each
+    /// marked character underlined where the unsplit text lays it.
+    #[allow(clippy::too_many_arguments)]
+    fn draw_marked<Renderer: text::Renderer<Font = iced_core::Font>>(
+        &self,
+        renderer: &mut Renderer,
+        (content, marks): (&str, &Marks),
+        line: bool,
+        at: Point,
+        from_right: bool,
+        color: Color,
+        clip: Rectangle,
+    ) {
+        let unsplit = self.width(renderer, content);
+        let backwards = content.chars().any(right_to_left);
+        let pieces = match &marks.pieces {
+            Some(pieces) if line => pieces,
+            _ => {
+                self.draw(renderer, content, at, color, clip);
+                if line {
+                    let whole = unsplit;
+                    for marked in &marks.lines {
+                        let before = content.get(..marked.start).unwrap_or_default();
+                        let through = content.get(..marked.end).unwrap_or_default();
+                        let [start, end] = [before, through].map(|text| self.width(renderer, text));
+                        let (from, to) = if backwards {
+                            (at.x + whole - end, at.x + whole - start)
+                        } else {
+                            (at.x + start, at.x + end)
+                        };
+                        self.underline(renderer, (from, to), at.y, color, clip);
+                    }
+                }
+                return;
+            }
+        };
+        let widths: Vec<f32> = pieces
+            .iter()
+            .map(|piece| self.width(renderer, content.get(piece.clone()).unwrap_or_default()))
+            .collect();
+        let drawn: f32 = widths.iter().sum();
+        let mut x = if from_right {
+            at.x + unsplit - drawn
+        } else {
+            at.x
+        };
+        let mut order: Vec<usize> = (0..pieces.len()).collect();
+        if backwards {
+            order.reverse();
+        }
+        for index in order {
+            let (Some(piece), Some(width)) = (pieces.get(index), widths.get(index)) else {
+                continue;
+            };
+            let text = content.get(piece.clone()).unwrap_or_default();
+            self.draw(renderer, text, Point::new(x, at.y), color, clip);
+            if marks.lines.first() == Some(piece) {
+                self.underline(renderer, (x, x + width), at.y, color, clip);
+            }
+            x += width;
+        }
+    }
+
+    /// A mnemonic's line from `from` to `to` under a text on one line
+    /// centred on `centre`, in `color`, one pixel high, from the whole
+    /// pixel `from` lies in to the one `to` lies in (kde-more.md K639). It
+    /// lies where iced's own underline lies (iced_widget 0.14.2
+    /// `src/text/rich.rs`, `draw`: the line's top a size and half the
+    /// leading below the line box's top, less 0.08 of the size), on the
+    /// whole pixel row nearest it, one solid row as Qt draws an entry's
+    /// (K613): the model states no place for it, and Qt's, 2.5 below the
+    /// baseline under Noto Sans and 1.5 under DejaVu Sans (K639, K640), is
+    /// the face's. A title's line Qt antialiases over two rows (K612).
+    fn underline<Renderer: text::Renderer>(
+        &self,
+        renderer: &mut Renderer,
+        (from, to): (f32, f32),
+        centre: f32,
+        color: Color,
+        clip: Rectangle,
+    ) {
+        let size = self.size(renderer);
+        let line = self.line(size);
+        let top = line_top(self.baseline, centre, line) + size + (line - size) / 2.0 - size * 0.08;
+        let scale = crate::scale::stated();
+        let whole = |x: f32| scale.map_or(x.floor(), |scale| (x * scale).floor() / scale);
+        let row = |y: f32| scale.map_or(y.round(), |scale| (y * scale).round() / scale);
+        let (from, to, top) = (whole(from), whole(to), row(top));
+        let bounds = Rectangle {
+            x: from,
+            y: top,
+            width: (to - from).max(0.0),
+            height: 1.0,
+        };
+        renderer.with_layer(clip, |renderer| {
+            renderer.fill_quad(
+                renderer::Quad {
+                    bounds,
+                    ..renderer::Quad::default()
+                },
+                color,
+            );
+        });
+    }
+}
+
+/// Whether `c` is a letter written right to left: Hebrew's and Arabic's
+/// blocks and their presentation forms (Unicode's blocks U+0590 to U+08FF,
+/// U+FB1D to U+FDFF, U+FE70 to U+FEFF).
+fn right_to_left(c: char) -> bool {
+    matches!(c, '\u{0590}'..='\u{08FF}' | '\u{FB1D}'..='\u{FDFF}' | '\u{FE70}'..='\u{FEFF}')
 }
 
 /// A row's states, by index: at rest, hovered, pressed (asked alone: a
@@ -386,6 +555,9 @@ pub(crate) struct MenuLook {
     /// The context's direction is right to left: a row's parts stand from
     /// its right edge, and a bar's first title is at its right.
     rtl: bool,
+    /// When a mnemonic's line shows, `typography.mnemonic_underline`;
+    /// mnemonics take no key where unstated.
+    mnemonic: Option<native_theme::MnemonicUnderline>,
 }
 
 /// A separator's look: its line's colour and height and its margins, top,
@@ -575,6 +747,7 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
         source,
         submenu_offset: m.submenu_offset,
         rtl,
+        mnemonic: r.typography.mnemonic_underline,
     })
 }
 
@@ -637,6 +810,9 @@ struct Shared {
 /// triggers, by its menu's depth and its index.
 #[derive(Debug, Default)]
 struct Record {
+    /// Whether Alt is held, which shows a mnemonic's line under
+    /// `MnemonicUnderline::WhileAltHeld` (kde-more.md K593).
+    alt: bool,
     keyed: Option<Vec<Option<usize>>>,
     trigger: Option<(usize, usize)>,
     rows: Vec<Spot>,
@@ -948,6 +1124,7 @@ impl MenuLook {
 enum Drawn<Message> {
     Row {
         label: String,
+        marks: Option<Marks>,
         icon: Option<Icon>,
         shortcut: Option<String>,
         check: Option<CheckKind>,
@@ -1193,6 +1370,7 @@ impl<Message> EntryWidget<Message> {
     {
         let Drawn::Row {
             label,
+            marks,
             icon,
             shortcut,
             check,
@@ -1277,13 +1455,17 @@ impl<Message> EntryWidget<Message> {
         } else {
             0.0
         };
-        look.label.draw(
-            renderer,
-            label,
-            Point::new(look.part_x(item, columns.text, width), centre),
-            color,
-            clip,
-        );
+        let at = Point::new(look.part_x(item, columns.text, width), centre);
+        match marks {
+            Some(marks) => {
+                let alt =
+                    (self.shared.borrow().spots.as_ref()).is_some_and(|spots| spots.borrow().alt);
+                let line = native_theme::fonts::mnemonic_line_shown(look.mnemonic, alt);
+                look.label
+                    .draw_marked(renderer, (label, marks), line, at, look.rtl, color, clip);
+            }
+            None => look.label.draw(renderer, label, at, color, clip),
+        }
         if let Some(shortcut) = shortcut {
             look.shortcut.draw(
                 renderer,
@@ -1793,6 +1975,7 @@ where
                     (
                         Drawn::Row {
                             label: row.label,
+                            marks: row.marks,
                             icon: row.icon,
                             shortcut: row.shortcut,
                             check: row.check,
@@ -2042,13 +2225,89 @@ where
         + image::Renderer<Handle = image::Handle>
         + 'a,
 {
-    bar_recording(r, menus, Spots::default())
+    bar_recording(r, menus, Vec::new(), Spots::default())
 }
 
-/// [`bar`], its open menus recording themselves in `spots`.
+/// A menu bar as [`bar`] makes it, each title shown from a label read as
+/// KDE's Qt reads a label with mnemonics, in `menu.item_label(NONE)`'s
+/// text: `&x` marks x, the first mark its key, and `&&` is a literal `&`;
+/// the marks are not shown (kde-more.md K257, K599 to K602). Its entries
+/// read theirs where [`Entry::mnemonic`] made them.
+///
+/// Where the theme states a mnemonic mode (`typography.mnemonic_underline`:
+/// KDE's `[Style] MnemonicsMode`), the marked characters of the titles and
+/// of the open menus' rows are underlined while Alt is held, always or
+/// never, as it says (K593 to K595), and the keys work under each mode
+/// (K595): Alt and a title's letter opens its menu with its first row
+/// current, titles sharing the letter in turn (K171, K590, K605); in an
+/// open menu a row's letter, with Alt or not, triggers it and closes every
+/// menu, or opens its submenu with the submenu's first row current, and
+/// rows sharing a letter become current in turn (K580, K591, K606, K607,
+/// K642); a letter no enabled row marks, another title's among them, does
+/// nothing (K580, K608); Alt alone does nothing but show the line (K171,
+/// K593). What each key does is `native_theme::fonts`' mnemonic functions'.
+/// Where the theme states no mode, no line shows and no key reacts. The
+/// application writes the `&`s, as in Qt: the connector chooses no letter
+/// itself, as KDE's application framework does (K588, K589).
+///
+/// # Errors
+///
+/// As [`bar`].
+pub fn mnemonic_bar<'a, Message, Renderer>(
+    r: &ResolvedTheme,
+    menus: Vec<(&str, Vec<Entry<'a, Message, Renderer>>)>,
+) -> Mapped<Element<'a, Message, Theme, Renderer>>
+where
+    Message: Clone + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>
+        + 'a,
+{
+    mnemonic_bar_recording(r, menus, Spots::default())
+}
+
+/// [`mnemonic_bar`], its open menus recording themselves in `spots`.
+fn mnemonic_bar_recording<'a, Message, Renderer>(
+    r: &ResolvedTheme,
+    menus: Vec<(&str, Vec<Entry<'a, Message, Renderer>>)>,
+    spots: Spots,
+) -> Mapped<Element<'a, Message, Theme, Renderer>>
+where
+    Message: Clone + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>
+        + 'a,
+{
+    let text = TextLook::of(r, &r.menu.item_label(WidgetState::NONE));
+    let mode = r.typography.mnemonic_underline;
+    let mut marks = Vec::with_capacity(menus.len());
+    let menus = menus
+        .into_iter()
+        .map(|(label, entries)| {
+            let (shown, read) = Marks::read(label);
+            marks.push(read.key);
+            let title = MarkedTitle {
+                text,
+                shown,
+                marks: read,
+                mode,
+                spots: Rc::clone(&spots),
+                rtl: r.context.direction == Direction::Rtl,
+            };
+            (Element::new(title), entries)
+        })
+        .collect();
+    bar_recording(r, menus, marks, spots)
+}
+
+/// [`bar`], its titles marking `marks` in the bar's order (none where
+/// empty), its open menus recording themselves in `spots`.
 fn bar_recording<'a, Message, Renderer>(
     r: &ResolvedTheme,
     menus: Vec<Titled<'a, Message, Renderer>>,
+    marks: Vec<Option<char>>,
     spots: Spots,
 ) -> Mapped<Element<'a, Message, Theme, Renderer>>
 where
@@ -2064,6 +2323,7 @@ where
     let mut roots = Vec::with_capacity(menus.len());
     let mut empty = Vec::with_capacity(menus.len());
     let mut keys = Vec::with_capacity(menus.len());
+    let marks = from_start(marks, look.rtl);
     for (index, (title, entries)) in from_start(menus, look.rtl).into_iter().enumerate() {
         let title = title_button(r, &look, (index, &open), title, true)?;
         empty.push(entries.is_empty());
@@ -2084,12 +2344,83 @@ where
         open,
         empty,
         keys: keys.into(),
+        marks: marks.into(),
         spots,
         delay: wait(r.timings.menu_hover_open_ms),
         close: wait(r.timings.menu_hover_close_ms),
         enabled: true,
         look: Some(look),
     }))
+}
+
+/// A [`mnemonic_bar`]'s title: the text its label shows, laid out as the
+/// unsplit text (kde-more.md K638), in the colour its button hands it,
+/// its marked characters underlined where the theme's mode `mode` and Alt
+/// held say (`fonts::mnemonic_line_shown`, K593 to K595), Alt as the bar
+/// records it.
+struct MarkedTitle {
+    text: TextLook,
+    shown: String,
+    marks: Marks,
+    mode: Option<native_theme::MnemonicUnderline>,
+    spots: Spots,
+    /// The bar is right to left: the label keeps its right edge, its
+    /// start, while the line shows (K638).
+    rtl: bool,
+}
+
+impl<Message, Renderer> Widget<Message, Theme, Renderer> for MarkedTitle
+where
+    Renderer: text::Renderer<Font = iced_core::Font>,
+{
+    fn size(&self) -> Size<Length> {
+        Size::new(Length::Shrink, Length::Shrink)
+    }
+
+    fn layout(
+        &mut self,
+        _tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let size = self.text.size(renderer);
+        let laid = Size::new(self.text.width(renderer, &self.shown), self.text.line(size));
+        layout::Node::new(limits.resolve(Length::Shrink, Length::Shrink, laid))
+    }
+
+    fn draw(
+        &self,
+        _tree: &Tree,
+        renderer: &mut Renderer,
+        _theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        _cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        let bounds = layout.bounds();
+        let alt = self.spots.borrow().alt;
+        let line = native_theme::fonts::mnemonic_line_shown(self.mode, alt);
+        self.text.draw_marked(
+            renderer,
+            (&self.shown, &self.marks),
+            line,
+            Point::new(bounds.x, bounds.center_y()),
+            self.rtl,
+            style.text_color,
+            *viewport,
+        );
+    }
+
+    fn operate(
+        &mut self,
+        _tree: &mut Tree,
+        layout: Layout<'_>,
+        _renderer: &Renderer,
+        operation: &mut dyn iced_core::widget::Operation,
+    ) {
+        operation.text(None, layout.bounds(), &self.shown);
+    }
 }
 
 /// A bar's `titles` as they stand from its left edge: the first one last in
@@ -2160,6 +2491,7 @@ where
         open: pointed,
         empty: Vec::new(),
         keys: Rc::from([]),
+        marks: Rc::from([]),
         spots: Spots::default(),
         delay: None,
         close: None,
@@ -2196,11 +2528,39 @@ struct Titles<'a, Message, Renderer> {
     empty: Vec<bool>,
     /// What each title's entries are to the keys, from the bar's left edge.
     keys: Rc<[Vec<KeyEntry>]>,
+    /// Each title's mnemonic ([`mnemonic_bar`]), from the bar's left edge.
+    marks: Rc<[Option<char>]>,
     spots: Spots,
     delay: Option<Duration>,
     close: Option<Duration>,
     enabled: bool,
     look: Option<Rc<MenuLook>>,
+}
+
+/// A bar's titles as the mnemonics see them, in the bar's order (its
+/// first title the rightmost where `rtl`), from `marks` and `keys` as they
+/// stand from its left edge.
+fn title_items(marks: &[Option<char>], keys: &[Vec<KeyEntry>], rtl: bool) -> Vec<MnemonicItem> {
+    let items = keys
+        .iter()
+        .enumerate()
+        .map(|(index, entries)| {
+            let mark = marks.get(index).copied().flatten();
+            MnemonicItem::new(mark, true, !entries.is_empty())
+        })
+        .collect();
+    from_start(items, rtl)
+}
+
+/// The title at `index` in a bar of `count` titles in the bar's order, as
+/// it stands from the bar's left edge, or the other way: the same index
+/// left to right, mirrored right to left.
+fn bar_order(index: usize, count: usize, rtl: bool) -> Option<usize> {
+    if rtl {
+        count.checked_sub(1)?.checked_sub(index)
+    } else {
+        Some(index)
+    }
 }
 
 /// The wait of a bar's open menus: the submenu row the pointer rests on
@@ -2213,7 +2573,7 @@ struct Titles<'a, Message, Renderer> {
 /// key moves to, which the bar opens at the next event it is handed
 /// ([`Titles::switch`]), and whether the bar holds the keyboard focus, which
 /// a key or the pointer moving it from one title to another gives it and a
-/// press off the closed bar takes (KQ-18.6, KQ-18.7, K557).
+/// press off the closed bar takes (K634, K635, K557).
 #[derive(Debug, Default)]
 struct Wait {
     title: Option<usize>,
@@ -2221,21 +2581,45 @@ struct Wait {
     keyed: Option<Keyed>,
     switch: Option<usize>,
     focus: bool,
+    /// The letter of the last Alt+letter that opened a title, in lower
+    /// case, and the title, in the bar's order: the letter's next press
+    /// opens the next title sharing it (kde-more.md K605).
+    letter: Option<(char, usize)>,
     resting: Option<(Rectangle, Option<Instant>)>,
     released: Option<(Rectangle, usize)>,
     left: Option<Closing>,
     pressed: Option<usize>,
 }
 
+impl Wait {
+    /// A wait with nothing open, the bar's keyboard focus and its last
+    /// mnemonic kept.
+    fn kept(&self) -> Self {
+        Self {
+            focus: self.focus,
+            letter: self.letter,
+            ..Self::default()
+        }
+    }
+}
+
 /// What a key meets of one entry of a bar's menu: whether a key can make it
 /// current (a row that publishes a message or opens a submenu; not a
 /// separator, a heading or a disabled row: K573), whether it publishes one,
-/// and its submenu's entries.
+/// its mnemonic ([`Entry::mnemonic`]) and its submenu's entries.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct KeyEntry {
     enabled: bool,
     acts: bool,
+    mark: Option<char>,
     submenu: Vec<KeyEntry>,
+}
+
+impl KeyEntry {
+    /// The entry as the mnemonics see it.
+    fn item(&self) -> MnemonicItem {
+        MnemonicItem::new(self.mark, self.enabled, !self.submenu.is_empty())
+    }
 }
 
 /// What each entry of `entries` is to the keys.
@@ -2246,11 +2630,34 @@ fn key_entries<Message, Renderer>(entries: &[Entry<'_, Message, Renderer>]) -> V
             Kind::Row(row) => KeyEntry {
                 enabled: row.on_press.is_some() || !row.submenu.is_empty(),
                 acts: row.on_press.is_some() && row.submenu.is_empty(),
+                mark: row.marks.as_ref().and_then(|marks| marks.key),
                 submenu: key_entries(&row.submenu),
             },
             Kind::Separator | Kind::Section(_) => KeyEntry::default(),
         })
         .collect()
+}
+
+/// What a key pressed with `modifiers` is to the mnemonics: Alt alone, or
+/// the character it types with Alt and Shift held or not (Space types a
+/// space: K600); `None` with Ctrl or the logo key held, which were not
+/// measured as mnemonic keys (`native_theme::fonts::MnemonicKey`), and for
+/// every other key.
+fn mnemonic_key(key: &keyboard::Key, modifiers: keyboard::Modifiers) -> Option<MnemonicKey> {
+    if modifiers.control() || modifiers.logo() {
+        return None;
+    }
+    let ch = match key {
+        keyboard::Key::Named(keyboard::key::Named::Alt) => return Some(MnemonicKey::Alt),
+        keyboard::Key::Named(keyboard::key::Named::Space) => ' ',
+        keyboard::Key::Character(text) => text.chars().next()?,
+        _ => return None,
+    };
+    Some(MnemonicKey::Char {
+        ch,
+        alt: modifiers.alt(),
+        shift: modifiers.shift(),
+    })
 }
 
 /// The open menus as the keys lead them, as KDE's (K573 to K578): the row
@@ -2368,7 +2775,7 @@ where
     Renderer: iced_core::Renderer,
 {
     /// Opens the title `target` as a key moved the bar to it (K575,
-    /// KQ-18.1, KQ-18.2): the menus open close and `target`'s opens with its
+    /// K629, K630): the menus open close and `target`'s opens with its
     /// first row current, or, where it has no entries, it is lit with none
     /// open; the bar then holds the keyboard focus. `iced_aw` opens a title
     /// at a click alone, so the bar is handed the pointer off itself, which
@@ -2436,8 +2843,74 @@ where
                     chain: Vec::new(),
                     current: Some(current),
                 }),
-                ..Wait::default()
+                ..wait.kept()
             };
+        }
+    }
+
+    /// Takes Alt and a letter pressed while every menu is closed and no
+    /// title is lit, where the theme's mnemonics take keys: whether it took
+    /// it. What it does is `native_theme::fonts::mnemonic_on_closed_bar`'s:
+    /// the title the letter marks opens with its first row current (K171,
+    /// K590, K599), titles sharing it in turn (K605); Alt alone, a disabled
+    /// title's letter and a letter no title marks open nothing, and the key
+    /// goes on. A title a mnemonic opens leaves the bar's keyboard focus
+    /// as it was: which it holds then was not measured.
+    #[allow(clippy::too_many_arguments)]
+    fn mnemonic(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) -> bool {
+        let Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) = event else {
+            return false;
+        };
+        let Some(look) = self.look.as_ref().map(Rc::clone) else {
+            return false;
+        };
+        if !self.enabled
+            || self.open.get().is_some()
+            || !native_theme::fonts::mnemonic_keys_active(look.mnemonic)
+        {
+            return false;
+        }
+        let Some(key @ MnemonicKey::Char { ch, alt: true, .. }) = mnemonic_key(key, *modifiers)
+        else {
+            return false;
+        };
+        let letter: char = ch.to_lowercase().next().unwrap_or(ch);
+        let Some(wait) = state_of::<Wait>(tree) else {
+            return false;
+        };
+        let last = wait
+            .letter
+            .and_then(|(last, title)| (last == letter).then_some(title));
+        let focus = wait.focus;
+        let titles = title_items(&self.marks, &self.keys, look.rtl);
+        let action = native_theme::fonts::mnemonic_on_closed_bar(&titles, key, last);
+        match action {
+            Some(MnemonicAction::OpenTitle(index)) => {
+                let Some(target) = bar_order(index, titles.len(), look.rtl) else {
+                    return false;
+                };
+                self.switch(tree, target, layout, renderer, clipboard, shell, viewport);
+                if let Some(wait) = state_mut::<Wait>(tree) {
+                    wait.focus = focus;
+                    wait.letter = Some((letter, index));
+                }
+                shell.capture_event();
+                true
+            }
+            Some(MnemonicAction::Nothing) => {
+                shell.capture_event();
+                true
+            }
+            _ => false,
         }
     }
 }
@@ -2553,6 +3026,16 @@ where
         if closed_focus_lost && let Some(wait) = state_mut::<Wait>(tree) {
             wait.focus = false;
         }
+        if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
+            let mut record = self.spots.borrow_mut();
+            if record.alt != modifiers.alt() {
+                record.alt = modifiers.alt();
+                shell.request_redraw();
+            }
+        }
+        if self.mnemonic(tree, event, layout, renderer, clipboard, shell, viewport) {
+            return;
+        }
         let Some(child) = tree.children.first_mut() else {
             return;
         };
@@ -2660,7 +3143,7 @@ where
                     title: open,
                     menued: bar_open && (wait.menued || open.is_some_and(|title| !empty(title))),
                     focus: wait.focus || moved,
-                    ..Wait::default()
+                    ..wait.kept()
                 };
             }
             shell.request_redraw();
@@ -2714,6 +3197,7 @@ where
                     title: self.open.get(),
                     open: Rc::clone(&self.open),
                     keys: Rc::clone(&self.keys),
+                    marks: Rc::clone(&self.marks),
                     wait,
                 }))),
                 None => Some(inner),
@@ -2775,6 +3259,8 @@ struct Delayed<'b, Message, Renderer> {
     open: Rc<Cell<Option<usize>>>,
     /// What each title's entries are to the keys ([`Titles::keys`]).
     keys: Rc<[Vec<KeyEntry>]>,
+    /// Each title's mnemonic ([`Titles::marks`]).
+    marks: Rc<[Option<char>]>,
     wait: &'b mut Wait,
 }
 
@@ -2782,7 +3268,7 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
     /// Closes every open menu and clears the bar: `iced_aw` closes its menus
     /// on a resize (iced_aw 0.14.1 `src/widget/menu/menu_bar_overlay.rs`,
     /// `update`), the one way to close them from outside. The bar keeps the
-    /// keyboard focus where it held it (KQ-18.6).
+    /// keyboard focus where it held it (K634).
     fn close_all(
         &mut self,
         layout: Layout<'_>,
@@ -2890,6 +3376,62 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         shell.request_redraw();
     }
 
+    /// Triggers the row at `index` of the open menu at `depth`, as Return
+    /// or its mnemonic triggers it (K577, K580): the row publishes its
+    /// message at a redraw the open menus are handed, and every menu
+    /// closes. Whether it published.
+    fn trigger(
+        &mut self,
+        (depth, index): (usize, usize),
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) -> bool {
+        self.spots.borrow_mut().trigger = Some((depth, index));
+        self.inner.as_overlay_mut().update(
+            &Event::Window(window::Event::RedrawRequested(Instant::now())),
+            layout,
+            mouse::Cursor::Unavailable,
+            renderer,
+            clipboard,
+            shell,
+        );
+        let acted = {
+            let mut record = self.spots.borrow_mut();
+            record.trigger = None;
+            std::mem::take(&mut record.acted)
+        };
+        if acted {
+            self.close_all(layout, cursor, renderer, clipboard, shell);
+        }
+        acted
+    }
+
+    /// Opens the submenu of the row at `index` of `entries`, the open menu
+    /// at `depth`, its first row current, as Right, Return or its mnemonic
+    /// opens it (K576, K580, K642): the pointer is handed to the row, laid
+    /// out as last drawn ([`Self::row`]), which opens it at once.
+    fn open_submenu(
+        &mut self,
+        keyed: &mut Keyed,
+        (entries, depth, index): (&[KeyEntry], usize, usize),
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        let Some(row) = self.row(depth, index) else {
+            return;
+        };
+        self.move_inner(row.center(), layout, renderer, clipboard, shell);
+        keyed.chain.push(index);
+        keyed.current = entries
+            .get(index)
+            .and_then(|entry| first_current(&entry.submenu));
+    }
+
     /// Closes the deepest open menu, a submenu, as Left and Escape close it
     /// (K576, K578): the pointer is handed to its parent menu beside it,
     /// where no row opens a submenu and no line from the submenu's row to
@@ -2947,17 +3489,21 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         shell: &mut Shell<'_, Message>,
     ) -> bool {
         use keyboard::key::Named;
+        use native_theme::fonts::{self, BarKey, MenuBarAction};
         let Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) = event else {
             return false;
         };
         let Some(title) = self.title else {
             return false;
         };
-        if !modifiers.is_empty() {
+        let letter = mnemonic_key(key, *modifiers)
+            .filter(|key| matches!(key, MnemonicKey::Char { .. }))
+            .filter(|_| fonts::mnemonic_keys_active(self.look.mnemonic));
+        if !modifiers.is_empty() && letter.is_none() {
             return false;
         }
         let named = match key {
-            keyboard::Key::Named(named) => Some(*named),
+            keyboard::Key::Named(named) if modifiers.is_empty() => Some(*named),
             _ => None,
         };
         let count = self.keys.len();
@@ -2972,13 +3518,36 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         };
         let open = open_menus(layout).iter().flatten().count();
         if open == 0 {
+            // A title lit with no menu open, as K635 measures it
+            // (`fonts::menu_bar_key_on_lit_title`), the titles from the
+            // bar's left edge, so that Right is the next on the screen's
+            // right in either direction.
+            let bar_key = match named {
+                Some(Named::ArrowLeft) => BarKey::Left,
+                Some(Named::ArrowRight) => BarKey::Right,
+                Some(Named::ArrowDown) => BarKey::Down,
+                Some(Named::Enter) => BarKey::Return,
+                Some(Named::Escape) => BarKey::Escape,
+                _ => return false,
+            };
             let holds = self.wait.menued || self.wait.focus;
-            return match named {
-                Some(Named::ArrowRight | Named::ArrowLeft) if holds => {
-                    self.wait.switch = walk(named == Some(Named::ArrowRight));
+            let titles = title_items(&self.marks, &self.keys, false);
+            return match fonts::menu_bar_key_on_lit_title(
+                &titles,
+                title,
+                holds,
+                Direction::Ltr,
+                bar_key,
+            ) {
+                Some(MenuBarAction::OpenTitle(next)) => {
+                    self.wait.switch = Some(next);
                     self.wait.keyed = None;
                     shell.request_redraw();
                     shell.capture_event();
+                    true
+                }
+                Some(MenuBarAction::Unlight) => {
+                    self.close_all(layout, cursor, renderer, clipboard, shell);
                     true
                 }
                 _ => false,
@@ -3015,35 +3584,22 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
             }
             Some(Named::Enter) if current.is_none() => keyed.current = first_current(&entries),
             Some(Named::Enter) if at(current).is_some_and(|entry| entry.acts) => {
+                if let Some(index) = current
+                    && self.trigger((deepest, index), layout, cursor, renderer, clipboard, shell)
+                {
+                    return true;
+                }
+            }
+            Some(key) if (key == Named::Enter || key == into) && opens => {
                 if let Some(index) = current {
-                    self.spots.borrow_mut().trigger = Some((deepest, index));
-                    self.inner.as_overlay_mut().update(
-                        &Event::Window(window::Event::RedrawRequested(Instant::now())),
+                    self.open_submenu(
+                        &mut keyed,
+                        (&entries, deepest, index),
                         layout,
-                        mouse::Cursor::Unavailable,
                         renderer,
                         clipboard,
                         shell,
                     );
-                    let acted = {
-                        let mut record = self.spots.borrow_mut();
-                        record.trigger = None;
-                        std::mem::take(&mut record.acted)
-                    };
-                    if acted {
-                        self.close_all(layout, cursor, renderer, clipboard, shell);
-                        return true;
-                    }
-                }
-            }
-            Some(key) if (key == Named::Enter || key == into) && opens => {
-                if let (Some(index), Some(row)) =
-                    (current, current.and_then(|at| self.row(deepest, at)))
-                {
-                    self.move_inner(row.center(), layout, renderer, clipboard, shell);
-                    let first = at(current).and_then(|entry| first_current(&entry.submenu));
-                    keyed.chain.push(index);
-                    keyed.current = first;
                 }
             }
             Some(Named::Escape) => {
@@ -3063,7 +3619,42 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
                 shell.capture_event();
                 return true;
             }
-            _ => {}
+            // A letter the open menu's mnemonics take, as
+            // `fonts::mnemonic_in_open_menu` has it (K580, K591, K606 to
+            // K608, K642); every other key does nothing in an open menu.
+            _ => {
+                if let Some(letter) = letter {
+                    let items: Vec<MnemonicItem> = entries.iter().map(KeyEntry::item).collect();
+                    let titles = title_items(&self.marks, &self.keys, self.look.rtl);
+                    match fonts::mnemonic_in_open_menu(&items, &titles, current, letter) {
+                        Some(MnemonicAction::Trigger(index)) => {
+                            if self.trigger(
+                                (deepest, index),
+                                layout,
+                                cursor,
+                                renderer,
+                                clipboard,
+                                shell,
+                            ) {
+                                return true;
+                            }
+                        }
+                        Some(MnemonicAction::OpenSubmenu(index)) => {
+                            keyed.current = Some(index);
+                            self.open_submenu(
+                                &mut keyed,
+                                (&entries, deepest, index),
+                                layout,
+                                renderer,
+                                clipboard,
+                                shell,
+                            );
+                        }
+                        Some(MnemonicAction::Activate(index)) => keyed.current = Some(index),
+                        _ => {}
+                    }
+                }
+            }
         }
         if self.wait.keyed.as_ref() != Some(&keyed) {
             shell.request_redraw();
@@ -3561,6 +4152,15 @@ where
         clipboard: &mut dyn Clipboard,
         shell: &mut Shell<'_, Message>,
     ) {
+        // Alt held shows the mnemonics' line under `WhileAltHeld`; the open
+        // menus may take the change before the bar sees it.
+        if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
+            let mut record = self.spots.borrow_mut();
+            if record.alt != modifiers.alt() {
+                record.alt = modifiers.alt();
+                shell.request_redraw();
+            }
+        }
         // A title a key moved the bar to opens at the next event the bar is
         // handed ([`Titles::switch`]); a key before it is lost.
         if self.wait.switch.is_some() {

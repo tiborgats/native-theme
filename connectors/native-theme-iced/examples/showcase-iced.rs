@@ -6562,8 +6562,10 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
 }
 
 /// The menu-bar row (showcase-layout S8), the gpui showcase's menus with the same items,
-/// separators and key bindings, in the connector's menu bar
-/// (`native_theme_iced::widgets::menu::bar`), on the installed 0.8.0 theme:
+/// separators and key bindings, in the connector's menu bar with mnemonics
+/// (`native_theme_iced::widgets::menu::mnemonic_bar`, `Entry::mnemonic`:
+/// `&File`, `&Quit` and the rest, as a KDE application writes them), on
+/// the installed 0.8.0 theme:
 /// its titles in `menu.item_label(NONE)`, each a row of the theme's menus
 /// that the connector draws in its state, its shortcut and its separators,
 /// the open menu's panel framed and shadowed as the theme states. The Theme
@@ -6580,7 +6582,7 @@ fn menu_bar(state: &State) -> Element<'_, Message> {
     let r = state.shown();
     let font = r.menu.item_label(WidgetState::NONE);
     let entry = |label: &str, key: Option<&str>, action: Message| {
-        let entry = Entry::new(r, label).on_press_maybe(Some(action));
+        let entry = Entry::mnemonic(r, label).on_press_maybe(Some(action));
         match key {
             Some(key) => entry.shortcut(&binding(key)),
             None => entry,
@@ -6592,8 +6594,6 @@ fn menu_bar(state: &State) -> Element<'_, Message> {
         entry(label, key, action).id(iced::widget::Id::new(id))
     };
     let separator = |id: &'static str| menu::separator(r).id(iced::widget::Id::new(id));
-    let title =
-        |label: &'static str| -> Element<'_, Message> { TextLine::new(r, &font, label).into() };
 
     let mut pages: Vec<_> = Tab::ALL
         .iter()
@@ -6601,61 +6601,61 @@ fn menu_bar(state: &State) -> Element<'_, Message> {
         .collect();
     pages.push(menu::separator(r));
     pages.push(entry(
-        "Toggle Side Panel",
+        "Toggle &Side Panel",
         Some("B"),
         Message::ToggleSidePanel,
     ));
     pages.push(entry(
-        "Command Palette",
+        "&Command Palette",
         Some("K"),
         Message::Open(Overlay::CommandPalette),
     ));
 
-    let bar = menu::bar(
+    let bar = menu::mnemonic_bar(
         r,
         vec![
-            (title("File"), vec![entry("Quit", Some("Q"), Message::Quit)]),
-            (title("View"), pages),
+            ("&File", vec![entry("&Quit", Some("Q"), Message::Quit)]),
+            ("&View", pages),
             (
-                title("Theme"),
+                "&Theme",
                 vec![
                     theme_row(
                         "chrome.menu.theme.reload",
-                        "Reload System Theme",
+                        "&Reload System Theme",
                         None,
                         Message::ReloadSystemTheme,
                     ),
                     separator("chrome.menu.theme.separator_1"),
                     theme_row(
                         "chrome.menu.theme.system",
-                        "System",
+                        "&System",
                         None,
                         Message::ColorModeSelected(AppColorMode::System),
                     ),
                     theme_row(
                         "chrome.menu.theme.light",
-                        "Light",
+                        "&Light",
                         None,
                         Message::ColorModeSelected(AppColorMode::Light),
                     ),
                     theme_row(
                         "chrome.menu.theme.dark",
-                        "Dark",
+                        "&Dark",
                         None,
                         Message::ColorModeSelected(AppColorMode::Dark),
                     ),
                     separator("chrome.menu.theme.separator_2"),
                     theme_row(
                         "chrome.menu.theme.preferences",
-                        "Preferences…",
+                        "&Preferences…",
                         Some(","),
                         Message::Open(Overlay::Preferences),
                     ),
                 ],
             ),
             (
-                title("Help"),
-                vec![entry("About", None, Message::Open(Overlay::About))],
+                "&Help",
+                vec![entry("&About", None, Message::Open(Overlay::About))],
             ),
         ],
     );

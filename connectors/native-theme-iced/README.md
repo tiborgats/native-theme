@@ -328,7 +328,21 @@ let controls: Column<'_, Message> = column![
   the one whose submenu is open, but none while that submenu waits to close. `bar_disabled`
   draws a disabled bar: its titles in the disabled look, no menus. `panel` alone lies under its title's foot; pair it
   with `style`, as `styles::aw::menu` keeps `iced_aw`'s shadow under the
-  theme's. `Entry::id` names an entry to an operation.
+  theme's. `Entry::id` names an entry to an operation. A bar's keys are
+  KDE's: in an open menu Down, Up, Home, End, Page Up and Page Down move
+  the current row, Return triggers it or opens its submenu, the arrows
+  open and close submenus and move to the next title, Escape closes one
+  menu.
+- Mnemonics (opt-in): `widgets::menu::mnemonic_bar` takes its titles and
+  `Entry::mnemonic` a row's label as Qt reads them, `&File` marking the F
+  and `&&` a literal `&`; the marks are not shown. Where the theme states
+  a mnemonic mode (`typography.mnemonic_underline`, kde-breeze from
+  Breeze's `MnemonicsMode`) the marked letters are underlined while Alt is
+  held, always or never as it says, and the keys work under each mode:
+  Alt and a title's letter opens its menu with its first row current, and
+  in an open menu a row's letter triggers it or opens its submenu. Where
+  it states none, no line shows and no key reacts. Without the opt-in a
+  label shows its `&` as written.
 - `widgets::DropDown::swatches` — a colour combo box: each option with a
   colour is a box of it, in the field and in its row, where and as round as
   `combo_box.swatch` states. Its rows then take a list's highlight at rest,
@@ -1243,6 +1257,17 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   has no custom window title-bar colour (only a light/dark window flag).
   `styles::dialog` and `styles::toolbar` style app-built containers with
   iced's one border and one shadow.
+- **Mnemonics:** the connector gives no automatic mnemonics: the
+  application writes `&` in a label as in Qt. KDE applications get theirs
+  from KXmlGui's automatic choice of letters, which is KDE's application
+  framework's, not Qt's widgets' or the Breeze style's. A mnemonic's line
+  lies where iced's own underline lies, one pixel row: the model states no
+  place for it, and Qt's (2.5 pixels below the baseline under Noto Sans)
+  is the face's; Qt antialiases a title's line over two rows. A menu of
+  `widgets::menu::panel` in the application's own bar or context menu
+  takes no key. With a focused text field KDE's bar takes no key on a
+  title a click lit; iced tells a widget nothing of another's focus, so
+  the bar takes them where it holds the keyboard focus.
 - **A dialog's entrance:** a `ScaleFade` is drawn as a fade, as no theme
   states the size it starts from.
 - **The caret after a dialog:** iced's focus puts a text input's caret at the
