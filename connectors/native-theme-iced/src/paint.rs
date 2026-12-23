@@ -871,7 +871,7 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
         match qt_line(bounds, radii, (*width, *align), *color, scale) {
             Some(line) => {
                 if let Some(fill) = fill {
-                    passes.push(qt_fill(line.centre, fill));
+                    passes.push(qt_fill(line.centre, fill, scale));
                 }
                 passes.push(line.pen);
             }
@@ -1660,13 +1660,17 @@ fn on_item(filled: Rectangle, mut shape: Shape, scale: f32) -> Shape {
     shape
 }
 
-/// The pass of Qt's brush `color` on the path of the physical box `path`.
-fn qt_fill(path: Shape, color: Color) -> shadow::Pass {
+/// The pass of Qt's brush `color` on the path of the physical box `path`
+/// at `scale`.
+fn qt_fill(path: Shape, color: Color, scale: f32) -> shadow::Pass {
     shadow::Pass {
         shape: reach(&path, 0.0, 1.0),
         hole: None,
         rgba: rgba(color),
-        qt: Some(shadow::Qt::Fill(path)),
+        qt: Some(shadow::Qt::Fill {
+            path,
+            scale: device_scale(scale),
+        }),
     }
 }
 
@@ -1752,12 +1756,20 @@ fn qt_line(
     let s = device_scale(scale);
     let edge = on_item(bounds, physical(bounds, radii, scale), scale);
     let by = f64::from(inset) * s;
+    // Breeze's frame pen lays its corners at the frame's radius less half
+    // the pen's whole pixels, 4.5 on a radius of 5 under the 1.001 pen
+    // (frameRadius, presets/kde.rs `TOOLBAR_BUTTON_CORNER_RADIUS`; probe
+    // P22's button), its sides half the pen in.
+    let rounded_by = match qt_pen {
+        Some(inset) if inset > 0.0 => f64::from(pen.trunc() / 2.0) * s,
+        _ => by,
+    };
     let centre = Shape {
         left: edge.left + by,
         top: edge.top + by,
         right: edge.right - by,
         bottom: edge.bottom - by,
-        radii: edge.radii.map(|radius| (radius - by).max(0.0)),
+        radii: edge.radii.map(|radius| (radius - rounded_by).max(0.0)),
     };
     let width = f64::from(pen) * s;
     Some(QtLine {
@@ -1767,7 +1779,8 @@ fn qt_line(
             rgba: rgba(color),
             qt: Some(shadow::Qt::Pen {
                 path: centre,
-                width,
+                scale: s,
+                width: f64::from(pen),
                 mitre,
             }),
         },
@@ -1893,7 +1906,7 @@ fn qt_part<Renderer: iced_core::Renderer>(
                 on_item(filled, shape, scale)
             }
         };
-        passes.push(qt_fill(path, color));
+        passes.push(qt_fill(path, color, scale));
     }
     if let Some(line) = line {
         passes.push(line.pen);
@@ -1970,7 +1983,7 @@ fn pen_ring<Renderer: iced_core::Renderer>(
         Some(line) => {
             let mut passes = Vec::with_capacity(2);
             if let Some(fill) = fill {
-                passes.push(qt_fill(line.centre, fill));
+                passes.push(qt_fill(line.centre, fill, scale));
             }
             passes.push(line.pen);
             lay(renderer, &passes, scale)

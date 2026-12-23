@@ -2721,9 +2721,10 @@ fn p22_drawing(text: &str) -> Option<(usize, usize, Vec<[u8; 3]>)> {
 /// raster engine lays them ([`qt_part`]), at 1, 1.1, 1.25, 1.5, 1.75 and 2:
 /// on the straight sides each pixel within 1 step of Qt's own drawing, in
 /// the corners (each pixel within 6 logical pixels of two of O's sides)
-/// within 2, the button's 3 at 1.1 and from 1.5 5 and 6, its pen's corner as
-/// core's wide pen lays it (the trial's area model is 13 to 29 off there,
-/// iced's quad 19 to 42; `out_p22_table.txt`).
+/// within 2 (the trial's area model is 13 to 29 off there, iced's quad 19
+/// to 42; `out_p22_table.txt`). The button's corners were 5 and 6 off from
+/// 1.5 while core was handed the physical path, which it flattens at the
+/// scale of 1; core on P22's logical path gives Qt's every pixel.
 #[test]
 fn p22s_shapes_are_qts_at_one_and_above() -> Mapped<()> {
     const WINDOW: u32 = 0xeff0f1;
@@ -2774,7 +2775,7 @@ fn p22s_shapes_are_qts_at_one_and_above() -> Mapped<()> {
             "button",
             1.1,
             include_str!("../../tests/fixtures/p22/button_x1.1.txt"),
-            3,
+            2,
         ),
         (
             "button",
@@ -2786,19 +2787,19 @@ fn p22s_shapes_are_qts_at_one_and_above() -> Mapped<()> {
             "button",
             1.5,
             include_str!("../../tests/fixtures/p22/button_x1.5.txt"),
-            5,
+            2,
         ),
         (
             "button",
             1.75,
             include_str!("../../tests/fixtures/p22/button_x1.75.txt"),
-            6,
+            2,
         ),
         (
             "button",
             2.0,
             include_str!("../../tests/fixtures/p22/button_x2.txt"),
-            6,
+            2,
         ),
     ];
     let o = Rectangle::new(Point::new(4.0, 4.0), Size::new(82.0, 30.0));

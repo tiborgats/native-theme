@@ -252,18 +252,20 @@ pub(crate) struct Pass {
 
 /// A drawing Qt 6.12.1's raster engine lays along the path of a box with
 /// rounded corners ([`native_theme::QtPath::rounded_box`] in
-/// `drawRoundedRect`'s order), in physical pixels: the coverages core gives
-/// for it in place of a shape's area.
+/// `drawRoundedRect`'s order) at `scale` physical pixels per logical one,
+/// its box in physical pixels: the coverages core gives for it in place of
+/// a shape's area.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Qt {
     /// The brush on the path ([`native_theme::qt_fill_path`], odd-even).
-    Fill(Shape),
-    /// A pen `width` physical pixels wide along the path
+    Fill { path: Shape, scale: f64 },
+    /// A pen `width` logical pixels wide along the path
     /// ([`native_theme::qt_pen_path`]): its joins mitred at `QPen`'s limit
     /// 2 where `mitre`, so that a square corner is whole, else bevelled, as
     /// `QPen`'s default join.
     Pen {
         path: Shape,
+        scale: f64,
         width: f64,
         mitre: bool,
     },
@@ -273,15 +275,25 @@ impl Qt {
     /// The path's box.
     fn path(&self) -> &Shape {
         match self {
-            Self::Fill(path) | Self::Pen { path, .. } => path,
+            Self::Fill { path, .. } | Self::Pen { path, .. } => path,
         }
     }
 
     /// The same drawing along `path`.
     fn along(self, path: Shape) -> Self {
         match self {
-            Self::Fill(_) => Self::Fill(path),
-            Self::Pen { width, mitre, .. } => Self::Pen { path, width, mitre },
+            Self::Fill { scale, .. } => Self::Fill { path, scale },
+            Self::Pen {
+                scale,
+                width,
+                mitre,
+                ..
+            } => Self::Pen {
+                path,
+                scale,
+                width,
+                mitre,
+            },
         }
     }
 
@@ -289,9 +301,14 @@ impl Qt {
     /// edges less `width` and `height`.
     fn push(&self, key: &mut Vec<u64>, width: f64, height: f64) {
         let path = self.path();
-        let (kind, pen, mitre) = match self {
-            Self::Fill(_) => (1, 0.0, false),
-            Self::Pen { width, mitre, .. } => (2, *width, *mitre),
+        let (kind, scale, pen, mitre) = match self {
+            Self::Fill { scale, .. } => (1, *scale, 0.0, false),
+            Self::Pen {
+                scale,
+                width,
+                mitre,
+                ..
+            } => (2, *scale, *width, *mitre),
         };
         key.push(kind);
         key.extend(
@@ -300,6 +317,7 @@ impl Qt {
                 path.top,
                 path.right - width,
                 path.bottom - height,
+                scale,
                 pen,
             ]
             .map(f64::to_bits),
@@ -309,22 +327,27 @@ impl Qt {
     }
 
     /// What core lays for it over the pixels `clip`; `None` where core
-    /// gives nothing (a path it does not take).
+    /// gives nothing (a path it does not take). Core is handed the path in
+    /// logical pixels and the scale, as Qt flattens a curve on its logical
+    /// points (probe P22: the button's corners at 1.5 to 2 drawn from the
+    /// physical path 5 and 6 steps off Qt's, from the logical one none),
+    /// each edge the logical place whose product with the scale is the
+    /// physical one where there is such a place.
     fn laid(&self, clip: DevicePixels) -> Option<QtCover> {
         let path = self.path();
+        let scale = match self {
+            Self::Fill { scale, .. } | Self::Pen { scale, .. } => *scale,
+        };
+        let [left, top, right, bottom] =
+            [path.left, path.top, path.right, path.bottom].map(|v| logical(v, scale));
         let line = QtPath::rounded_box(
-            [
-                path.left,
-                path.top,
-                path.right - path.left,
-                path.bottom - path.top,
-            ],
-            path.radii.map(|radius| [radius; 2]),
+            [left, top, span(left, right), span(top, bottom)],
+            path.radii.map(|radius| [radius / scale; 2]),
             QtBoxPath::TopClockwise,
         )?;
         match self {
-            Self::Fill(_) => {
-                qt_fill_path(&line, QtFillRule::OddEven, 1.0, [0.0, 0.0], clip).map(QtCover::Fill)
+            Self::Fill { .. } => {
+                qt_fill_path(&line, QtFillRule::OddEven, scale, [0.0, 0.0], clip).map(QtCover::Fill)
             }
             Self::Pen { width, mitre, .. } => {
                 let join = if *mitre {
@@ -340,10 +363,33 @@ impl Qt {
                     clip.right.saturating_add(4),
                     clip.bottom.saturating_add(4),
                 );
-                qt_pen_path(&line, 1.0, [0.0, 0.0], *width, join, device, clip).map(QtCover::Pen)
+                qt_pen_path(&line, scale, [0.0, 0.0], *width, join, device, clip).map(QtCover::Pen)
             }
         }
     }
+}
+
+/// The logical place of the physical `device` at `scale`: of the quotient
+/// and its two neighbours the one whose product with `scale` is `device`,
+/// so that a physical edge on one of Qt's 1/64 steps stays on it; the
+/// quotient where none is.
+fn logical(device: f64, scale: f64) -> f64 {
+    let quotient = device / scale;
+    [quotient, quotient.next_down(), quotient.next_up()]
+        .into_iter()
+        .find(|place| place * scale == device)
+        .unwrap_or(quotient)
+}
+
+/// The length from `from` to `to` that `from` plus it gives `to`, as
+/// `QRectF` takes its far edge as its edge plus its length; the difference
+/// where none of it and its two neighbours does.
+fn span(from: f64, to: f64) -> f64 {
+    let difference = to - from;
+    [difference, difference.next_down(), difference.next_up()]
+        .into_iter()
+        .find(|length| from + length == to)
+        .unwrap_or(difference)
 }
 
 /// What core lays for a [`Qt`] drawing.
