@@ -3,7 +3,7 @@
 //! its keys and its focus, and a [`MenuBar`]'s open title, read from the
 //! laid-out and painted frame on both engines.
 
-use gpui::{Bounds, FocusHandle, Focusable as _, Hsla, Pixels};
+use gpui::{Bounds, FocusHandle, Focusable as _, Hsla, MouseButton, Pixels};
 use native_theme::{Direction, ResolvedTheme, WidgetState};
 
 use super::*;
@@ -1755,7 +1755,7 @@ fn a_menu_in_a_list_under_root_keeps_its_keys(cx: &mut TestAppContext) {
         ("up", 0),
         ("end", 2),
         ("home", 0),
-        ("pagedown", 0),
+        ("pagedown", 2),
         ("pageup", 0),
         ("right", 0),
         ("left", 0),
@@ -2955,6 +2955,165 @@ fn the_keys_on_a_lit_empty_title(cx: &mut TestAppContext) {
             );
         }
     }
+}
+
+/// A press of `button` at `at`, and its release.
+fn press(cx: &mut VisualTestContext, at: gpui::Point<Pixels>, button: MouseButton) {
+    cx.simulate_mouse_down(at, button, Modifiers::default());
+    cx.simulate_mouse_up(at, button, Modifiers::default());
+    redraw(cx);
+}
+
+/// Probe Q15 (KQ-15.1 to KQ-15.3): a title lit by a click, its menu with no
+/// rows, stays lit with the pointer on the bar's empty part, after a right
+/// press there too; a left press there lets it go, the focus where it was.
+/// With Help's menu open from the lit title, the pointer on the empty part
+/// leaves it open, a right press there too; a left press closes it and
+/// leaves the bar at rest.
+#[gpui::test]
+fn the_bars_empty_part_as_kdes(cx: &mut TestAppContext) {
+    let r = kde();
+    let open_fill = fill(&r.menu_bar.item(WidgetState::OPEN), "menu_bar.item(OPEN)");
+    let (cx, bar, anchor) = empty_title_stage(cx);
+    let opened =
+        |cx: &mut VisualTestContext| bar.read_with(cx, |b, _| b.open_menu().map(|(ix, _)| ix));
+    let (view, help) = (
+        bounds(cx, "native-menu-title-1"),
+        bounds(cx, "native-menu-title-2"),
+    );
+    let whole = bounds(cx, "native-menu-bar");
+    let empty = gpui::point((help.right() + whole.right()) / 2., centre(view).y);
+    assert!(
+        whole.contains(&empty),
+        "the bar {whole:?} does not hold {empty:?}"
+    );
+    cx.simulate_mouse_move(centre(view), None, Modifiers::default());
+    cx.simulate_click(centre(view), Modifiers::default());
+    cx.simulate_mouse_move(empty, None, Modifiers::default());
+    redraw(cx);
+    assert!(filled(cx, view, open_fill), "the pointer on the empty part");
+    press(cx, empty, MouseButton::Right);
+    assert!(
+        filled(cx, view, open_fill),
+        "a right press on the empty part"
+    );
+    press(cx, empty, MouseButton::Left);
+    assert!(!filled(cx, view, open_fill), "a left press left View lit");
+    assert_eq!(opened(cx), None, "a left press opened a menu");
+    cx.update(|window, _| assert!(anchor.is_focused(window), "the focus moved"));
+
+    cx.simulate_mouse_move(centre(view), None, Modifiers::default());
+    cx.simulate_click(centre(view), Modifiers::default());
+    cx.simulate_mouse_move(centre(help), None, Modifiers::default());
+    redraw(cx);
+    assert_eq!(opened(cx), Some(2), "the pointer onto Help");
+    cx.simulate_mouse_move(empty, None, Modifiers::default());
+    redraw(cx);
+    assert_eq!(
+        opened(cx),
+        Some(2),
+        "Help on the pointer's way to the empty part"
+    );
+    press(cx, empty, MouseButton::Right);
+    assert_eq!(opened(cx), Some(2), "a right press on the empty part");
+    press(cx, empty, MouseButton::Left);
+    assert_eq!(opened(cx), None, "a left press left Help open");
+    assert!(
+        !filled(cx, view, open_fill) && !filled(cx, help, open_fill),
+        "the bar is not at rest"
+    );
+}
+
+/// Probe Q15 (KQ-15.6): in File's menu opened by a click, with nothing
+/// focused before, Right lights View, whose menu has no rows, with nothing
+/// open; Right again opens Help's menu, its first row highlighted, and
+/// Right again File's, wrapping; Left goes round the other way, View lit in
+/// its turn.
+#[gpui::test]
+fn the_arrows_walk_the_titles_and_light_the_empty_one(cx: &mut TestAppContext) {
+    let r = kde();
+    let open_fill = fill(&r.menu_bar.item(WidgetState::OPEN), "menu_bar.item(OPEN)");
+    for (keys, steps) in [
+        ("right", [None, Some(2), Some(0)]),
+        ("left", [Some(2), None, Some(0)]),
+    ] {
+        let mut app = cx.clone();
+        let (cx, bar, _) = empty_title_stage(&mut app);
+        cx.update(|window, cx| window.blur(cx));
+        let (file, view) = (
+            bounds(cx, "native-menu-title-0"),
+            bounds(cx, "native-menu-title-1"),
+        );
+        cx.simulate_mouse_move(centre(file), None, Modifiers::default());
+        cx.simulate_click(centre(file), Modifiers::default());
+        redraw(cx);
+        for (n, step) in steps.into_iter().enumerate() {
+            activate_key(cx, keys);
+            redraw(cx);
+            let open = bar.read_with(cx, |b, cx| {
+                b.open_menu()
+                    .map(|(ix, menu)| (ix, menu.read(cx).highlighted()))
+            });
+            assert_eq!(
+                open.map(|(ix, _)| ix),
+                step,
+                "{keys} {}: the menu open",
+                n + 1
+            );
+            match open {
+                Some((_, highlighted)) => {
+                    assert_eq!(highlighted, Some(0), "{keys} {}: the first row", n + 1)
+                }
+                None => assert!(filled(cx, view, open_fill), "{keys} {}: View lit", n + 1),
+            }
+        }
+    }
+}
+
+/// Probe Q15 (KQ-15.5, KQ-15.7, KQ-15.8): in a menu that does not scroll,
+/// Page Down and Page Up with no row highlighted do nothing, with one they
+/// go to the last and the first enabled row; Space on the submenu's row
+/// does nothing, Enter opens the submenu with its first row highlighted,
+/// and Left then closes it alone.
+#[gpui::test]
+fn the_page_keys_and_enter_in_a_short_menu(cx: &mut TestAppContext) {
+    let r = kde();
+    let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+    let menu = open(cx, &stage, rows(stage.pinged.clone()));
+    let lit = |cx: &mut VisualTestContext| {
+        redraw(cx);
+        menu.read_with(cx, |m, _| m.highlighted())
+    };
+    activate_key(cx, "pagedown");
+    assert_eq!(lit(cx), None, "Page Down with none highlighted");
+    activate_key(cx, "pageup");
+    assert_eq!(lit(cx), None, "Page Up with none highlighted");
+    activate_key(cx, "down");
+    activate_key(cx, "pagedown");
+    assert_eq!(lit(cx), Some(MORE), "Page Down to the last row");
+    activate_key(cx, "pageup");
+    assert_eq!(lit(cx), Some(OPEN), "Page Up to the first row");
+    activate_key(cx, "end");
+    activate_key(cx, "space");
+    redraw(cx);
+    assert!(
+        menu.read_with(cx, |m, _| m.submenu().is_none()),
+        "Space opened the submenu"
+    );
+    activate_key(cx, "enter");
+    redraw(cx);
+    let child = menu.read_with(cx, |m, _| m.submenu().cloned());
+    let Some(child) = child else {
+        panic!("Enter did not open the submenu");
+    };
+    assert_eq!(child.read_with(cx, |m, _| m.highlighted()), Some(0));
+    activate_key(cx, "left");
+    redraw(cx);
+    assert!(
+        menu.read_with(cx, |m, _| m.submenu().is_none()),
+        "Left left the submenu open"
+    );
+    assert_eq!(lit(cx), Some(MORE), "Left closed more than the submenu");
 }
 
 /// A page with a context menu on it, a submenu in the menu, and how often

@@ -130,6 +130,12 @@ pub struct MenuItem {
 /// A row's handler, called after the menu closed.
 type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
 
+/// A menu bar's bounds and its titles' bounds, as last laid.
+type BarPlace = (
+    Rc<Cell<Option<Bounds<Pixels>>>>,
+    Rc<RefCell<Vec<Option<Bounds<Pixels>>>>>,
+);
+
 impl Clone for MenuItem {
     fn clone(&self) -> Self {
         Self {
@@ -1065,6 +1071,10 @@ pub struct Menu {
     scroll: ScrollHandle,
     label: Option<SharedString>,
     parts: Option<(usize, MenuPartBounds)>,
+    /// The bar a menu bar's menu opened from and its titles, as last laid:
+    /// a press of another button than the left one on the bar's empty part
+    /// leaves the menu open (probe Q15, KQ-15.3).
+    spared: Option<BarPlace>,
     inline: bool,
     /// Held by the first menu of a chain while it, or the submenu of one
     /// laid in place, is open, so that gpui-base and a dialog know of it.
@@ -1167,6 +1177,7 @@ impl Menu {
             scroll: ScrollHandle::new(),
             label: None,
             parts: None,
+            spared: None,
             inline: false,
             popover: None,
             fade: Fade::default(),
@@ -1469,13 +1480,13 @@ impl Menu {
         cx.notify();
     }
 
-    /// Page Up or Page Down: in a menu that scrolls, the highlight moves to
-    /// the farthest row that fits in view with the one it leaves; with none
+    /// Page Up or Page Down: the highlight moves to the farthest row that
+    /// fits in view with the one it leaves, in a menu that does not scroll
+    /// the first or the last enabled row (probe Q15, KQ-15.5); with none
     /// highlighted nothing happens, as in `QMenu`.
     fn page(&mut self, forward: bool, cx: &mut Context<Self>) {
         let view = f32::from(self.scroll.bounds().size.height);
-        let scrolls = f32::from(self.scroll.max_offset().y) > 0.;
-        let Some(from) = self.highlighted.filter(|_| scrolls) else {
+        let Some(from) = self.highlighted else {
             return;
         };
         let span = |ix: usize| {
@@ -1753,6 +1764,17 @@ impl Menu {
         cx: &mut Context<Self>,
     ) {
         if self.parent.is_some() || self.contains(event.position, cx) {
+            return;
+        }
+        let on_the_bars_empty_part = self.spared.as_ref().is_some_and(|(bar, titles)| {
+            bar.get().is_some_and(|bar| bar.contains(&event.position))
+                && !titles
+                    .borrow()
+                    .iter()
+                    .flatten()
+                    .any(|title| title.contains(&event.position))
+        });
+        if on_the_bars_empty_part && event.button != MouseButton::Left {
             return;
         }
         if self.inline {
@@ -2694,6 +2716,8 @@ pub struct MenuBar {
     /// title is lit.
     focus: FocusHandle,
     titles_at: Rc<RefCell<Vec<Option<Bounds<Pixels>>>>>,
+    /// The bar as last laid.
+    bar_at: Rc<Cell<Option<Bounds<Pixels>>>>,
     parts: Option<MenuPartBounds>,
     unfilled: bool,
     disabled: bool,
@@ -2725,6 +2749,7 @@ impl MenuBar {
             restore: None,
             focus: cx.focus_handle(),
             titles_at: Rc::default(),
+            bar_at: Rc::default(),
             parts: None,
             unfilled: false,
             disabled: false,
@@ -2816,12 +2841,14 @@ impl MenuBar {
         }
         let restore = self.restore.clone();
         let parts = self.parts.clone();
+        let bar_at = (self.bar_at.clone(), self.titles_at.clone());
         let menu = cx.new(|cx| {
             let mut menu = Menu::with(rows, cx.focus_handle(), restore, None, 0);
             if by_key {
                 menu.highlighted = menu.next(None, true);
             }
             menu.parts = parts.map(|observer| (ix, observer));
+            menu.spared = Some(bar_at);
             menu.label = Some(title);
             menu.popover = Some(GlobalState::register_deferred_popover(cx));
             menu
@@ -3166,14 +3193,29 @@ impl Render for MenuBar {
                 window.prevent_default();
                 cx.stop_propagation();
             }));
+        let bar_at = self.bar_at.clone();
         div()
             .id("native-menu-bar")
+            .debug_selector(|| "native-menu-bar".into())
             .role(Role::MenuBar)
             .flex()
             .flex_row_dir(cx)
             .items_center()
             .when_some(gap, |bar, gap| bar.gap(px(gap)))
             .when_some(fill, |bar, fill| bar.bg(fill))
+            .child(recorder(move |bounds| bar_at.set(Some(bounds))))
+            // A left press on the bar's empty part lets a lit title go, the
+            // focus where it is; another button's changes nothing (probe
+            // Q15, KQ-15.1, KQ-15.2). A title takes its own press.
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    if this.lit.take().is_some() {
+                        this.restore = None;
+                        cx.notify();
+                    }
+                }),
+            )
             .child(own_focus)
             .children(titles)
             .children(popups)
