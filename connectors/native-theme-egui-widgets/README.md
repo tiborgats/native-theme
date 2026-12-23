@@ -286,7 +286,15 @@ under the rows or the scroll bar keeps the current item and the selection. A
 right or a middle click reports a click on a row the application does not show
 selected, which it then selects alone, and none on a selected row, one of
 several too, the selection kept and the row current (K300, KP-P20.6; the middle
-button not measured, as the right). Escape leaves the view the focus, the
+button not measured, as the right). A row's click comes at the release, as
+egui reads a click and a double click from one flag it sets there; KDE's table
+selects the row at the press itself (K300) and sends its context menu event at
+a right press (KP-P20.6): `Look::chosen_by_press` tells the row a press chose
+in the pass it went down in, for an application that selects there (and takes
+from the row's click only a key's, `Rows::clicked_by_key`), and
+`Look::pressed_row` the row and the button, for a context menu opened at the
+press, where egui's `Response::context_menu` opens at the release. Escape
+leaves the view the focus, the
 current item and the selection (KP-P20.7), where egui would take the focus.
 While the view holds the focus the table takes the keys: Down and Up to the
 next enabled row, PageDown and PageUp a page of the rows wholly in view,
@@ -394,14 +402,6 @@ egui_extras' own `TableBuilder::striped`.
   they are laid through `Look::each_col`.
 - A disabled row of a table that senses clicks is still a stop of the Tab key:
   egui_extras gives the cells of all rows one `Sense`.
-- A table's row pressed is chosen at the release: its cell is current at the
-  press, and its click is reported when the button is released, where KDE's
-  table selects the row at the press itself (kde-more.md K300). egui reads a
-  click and a double click from one flag it sets at the release, so a click
-  reported at the press would come twice or take the double click away. So
-  with a right press: KDE's view sends its context menu event at the press
-  (KP-P20.6), and egui's `Response::context_menu` opens at the right click,
-  which egui reports at the release (`Popup::context_menu`).
 - A press on a row of a list or a table scrolls nothing; one double-click
   interval (`timings.double_click_ms`) after the press the view scrolls the
   least that shows the current item whole, as KDE's views do (KP-1, K303): so a

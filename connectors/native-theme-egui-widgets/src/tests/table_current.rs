@@ -60,6 +60,8 @@ struct Window {
     /// How many rows a body that lays every row lays where fewer than the data holds, as an
     /// application telling its data's length and laying a filtered part of it.
     shown: Cell<Option<usize>>,
+    /// `Look::chosen_by_press` and `Look::pressed_row` in the last pass.
+    by_press: Cell<(Option<usize>, Option<(usize, egui::PointerButton)>)>,
     out: egui::FullOutput,
 }
 
@@ -122,6 +124,7 @@ impl Window {
             view: RefCell::new(egui::Rect::NOTHING),
             secondary: Cell::new(None),
             shown: Cell::new(None),
+            by_press: Cell::new((None, None)),
             out: egui::FullOutput::default(),
         };
         window.settle(idle());
@@ -228,6 +231,8 @@ impl Window {
                                 }
                             }
                         });
+                    self.by_press
+                        .set((look.chosen_by_press(), look.pressed_row()));
                     // the row a removal made current, selected alone
                     if let Some(row) = look.chosen_by_removal() {
                         if self.multi.get() {
@@ -1762,6 +1767,68 @@ fn a_right_press_inside_a_selection_keeps_it() -> TestResult {
         assert_eq!(window.current()?, [(8, 1)], "{button:?}: row 8 current");
         *window.several.borrow_mut() = several;
     }
+    Ok(())
+}
+
+/// Review S, should 5, kde-more.md K300, KP-P20.6: `Look::chosen_by_press` tells the row a
+/// press chose in the pass it went down in, for an application that selects there, as KDE's
+/// table: a left press on any enabled row, a right or a middle one on a row not shown selected;
+/// `Look::pressed_row` the row and the button, for a context menu at the press; neither in the
+/// release's pass nor on a disabled row.
+#[test]
+fn a_press_tells_its_row_at_the_press() -> TestResult {
+    use egui::PointerButton::{Middle, Primary, Secondary};
+    let mut window = Window::of(8, false);
+    window.height.set(400.0);
+    window.disabled.borrow_mut().push(5);
+    window.settle(idle());
+    window.click_cell(3, 0, false)?;
+    assert_eq!(window.selected(), Some(3));
+    let press = |window: &mut Window, row: usize, button, pressed| -> TestResult {
+        let at = window.cell(row, 1)?.center();
+        window.pass(egui::RawInput {
+            events: vec![
+                egui::Event::PointerMoved(at),
+                egui::Event::PointerButton {
+                    pos: at,
+                    button,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+            focused: true,
+            ..Default::default()
+        });
+        Ok(())
+    };
+    let cases = [
+        (1, Primary, Some(1)),
+        (3, Primary, Some(3)),
+        (1, Secondary, Some(1)),
+        (3, Secondary, None),
+        (1, Middle, Some(1)),
+        (3, Middle, None),
+    ];
+    for (row, button, chosen) in cases {
+        press(&mut window, row, button, true)?;
+        assert_eq!(
+            window.by_press.get(),
+            (chosen, Some((row, button))),
+            "row {row}, {button:?}: at the press"
+        );
+        press(&mut window, row, button, false)?;
+        assert_eq!(
+            window.by_press.get(),
+            (None, None),
+            "row {row}: the release"
+        );
+        window.settle(idle());
+        *window.selected.borrow_mut() = Some(3);
+        window.settle(idle());
+    }
+    press(&mut window, 5, Primary, true)?;
+    assert_eq!(window.by_press.get(), (None, None), "a disabled row");
+    press(&mut window, 5, Primary, false)?;
     Ok(())
 }
 

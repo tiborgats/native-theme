@@ -1257,6 +1257,7 @@ fn show_themed<R>(
             key_clicks: RefCell::new(Vec::new()),
             current_dead: Cell::new(false),
             by_removal,
+            by_press: Cell::new(None),
             reveal: Cell::new(match reveal {
                 Some(Reveal::Laid(row)) => Some(row),
                 _ => None,
@@ -2152,6 +2153,9 @@ pub struct Look {
     /// The row made current this pass where rows told removed took the current one
     /// ([`Look::chosen_by_removal`]).
     by_removal: Option<usize>,
+    /// The enabled row the pointer went down on this pass, the button, and whether the
+    /// application showed it selected ([`Look::pressed_row`], [`Look::chosen_by_press`]).
+    by_press: Cell<Option<(usize, egui::PointerButton, bool)>>,
     /// The row the body scrolls to this pass, as it lays it, until it is laid
     /// ([`Reveal::Laid`]).
     reveal: Cell<Option<usize>>,
@@ -2319,6 +2323,7 @@ impl Look {
             double_click: None,
             body_top: Cell::new(None),
             by_removal: None,
+            by_press: Cell::new(None),
             reveal: Cell::new(None),
             reveal_edge: Cell::new(None),
         }
@@ -2444,6 +2449,36 @@ impl Look {
     #[must_use]
     pub fn chosen_by_removal(&self) -> Option<usize> {
         self.by_removal
+    }
+
+    /// The enabled row the pointer went down on in this pass, read once the body is laid, and
+    /// the button: KDE's view sends its context menu event at a right press (the probe row
+    /// KP-P20.6), where egui's `Response::context_menu` opens at the right click's release; an
+    /// application opens its menu here to open it as KDE's. `None` in every other pass, on a
+    /// disabled row and without an atlas.
+    #[must_use]
+    pub fn pressed_row(&self) -> Option<(usize, egui::PointerButton)> {
+        self.by_press.get().map(|(row, button, _)| (row, button))
+    }
+
+    /// The row a press chose in this pass, read once the body is laid, for an application that
+    /// selects at the press, as KDE's table does (kde-more.md K300), where the row's click
+    /// ([`Response::clicked`](egui::Response::clicked)) comes at the release, as egui reads a
+    /// click and a double click from one flag it sets there: a press of the left button, or of
+    /// the right or the middle one on a row the application does not show selected (KP-P20.6;
+    /// the middle button not measured, as the right). Such an application selects the row here,
+    /// with Ctrl held as for a Ctrl+click, and takes from the row's click only a key's
+    /// ([`Rows::clicked_by_key`]), so as not to choose twice. `None` in every other pass, on a
+    /// disabled row and without an atlas.
+    #[must_use]
+    pub fn chosen_by_press(&self) -> Option<usize> {
+        use egui::PointerButton::{Middle, Primary, Secondary};
+        self.by_press
+            .get()
+            .filter(|&(_, button, selected)| {
+                button == Primary || !selected && matches!(button, Secondary | Middle)
+            })
+            .map(|(row, _, _)| row)
     }
 
     /// The inner height of a body row, for `TableBody::row` and `rows`: `list.row`'s least
@@ -3341,6 +3376,17 @@ impl Rows<'_> {
         // a press on a row gives its view the focus; egui takes it from a row's first cell again
         // on a click of another, a right or a middle one too
         let pressed = !disabled && response.is_pointer_button_down_on();
+        if pressed {
+            use egui::PointerButton::{Extra1, Extra2, Middle, Primary, Secondary};
+            let button = ctx.input(|i| {
+                [Primary, Secondary, Middle, Extra1, Extra2]
+                    .into_iter()
+                    .find(|&button| i.pointer.button_pressed(button))
+            });
+            if let Some(button) = button {
+                self.look.by_press.set(Some((index, button, selected)));
+            }
+        }
         if pressed || !disabled && (response.clicked() || other) {
             response.request_focus();
         }
