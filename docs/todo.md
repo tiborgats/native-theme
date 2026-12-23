@@ -5514,16 +5514,16 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       not tried: the title laid unsnapped, which by those sources the renderer rounds as the connector's
       baseline does; release in the sorting: closed when iced's renderer places glyphs off the device
       rows. Entered as the row's own `[toolkit]`.
-- [ ] [toolkit] (limits, 2026-12-23: Below scale 1 the menu of `menu::panel` in an application's own bar)
-      native-theme-iced src/widgets/menu.rs, the panel: `[toolkit]`: Below scale 1 the menu of `menu::panel`
-      in an application's own bar lies where `iced_aw` lays it, not as KDE lays a window. KDE's menu is a
-      window of its own, laid by rule WIN (r(s × X), r(s × L)); the crate's `menu::bar` lays its menus so
-      (c4dd6b5a7), a press landing at the rows' logical place, less than a device pixel off. An
-      application's own `MenuBar` with `menu::style` keeps `iced_aw`'s panel at the logical place. Crate:
-      iced; size -; checked: the ruling on scales below 1, part 2, section 3; review 32, S1; tried: painting
-      that panel from its entries: its box is known only once the last entry is drawn, and a layer laid then
-      lies over the rows; release in the sorting: closed when `iced_aw` lays its menus on device pixels.
-      Entered as the row's own `[toolkit]`.
+- [ ] [toolkit] (limits, 2026-12-23: Below scale 1 the submenu a pointer opens follows where `iced_aw` laid the rows)
+      native-theme-iced src/widgets/menu.rs, `Delayed`, `EntryWidget`: `[toolkit]`: Below scale 1 the submenu a
+      pointer opens follows where `iced_aw` laid the rows, less than a device pixel off where they are drawn. The
+      crate lays its menus as KDE lays a window (rule WIN), the bar's and, since review 33 M1, the menu of
+      `menu::panel` in an application's own `MenuBar` with `menu::style`, the rows moved with the panel and as
+      much wider, their hover, press and release tested where they are drawn (review 33 S1); `iced_aw` opens a
+      submenu by its own layout of the rows. Crate: iced; size -; checked: the ruling on scales below 1, part 2,
+      section 3; review 32, S1; review 33, M1 and S1; the tests `below_one_an_own_bars_menu_is_laid_as_a_window`,
+      `below_one_the_pointer_meets_the_rows_as_drawn`; release in the sorting: closed when `iced_aw` lays its
+      menus on device pixels. Entered as the row's own `[toolkit]`.
 - [ ] [error 0.8.3] (limits, 2026-12-23: Under kde-breeze a hovered Primary button's fill is the toolkit's own)
       native-theme src/presets/kde.rs, the Primary button's rule: the rule states the fill at rest and means
       it to stay in every state but the disabled one, but states none on HOVER, so `from_state` reports the

@@ -317,8 +317,9 @@ let controls: Column<'_, Message> = column![
   button in `menu.check_column` (the mark alone where `menu.check_style`
   says so), its text at `menu.label_inset` in a menu with no icon, the
   arrow centred in `menu.arrow_column`; every row is as wide as the
-  widest, the panel's padding and line round them, and the last entry
-  paints the panel's shadow. `bar` draws its titles in `menu_bar.item` and
+  widest, the panel's padding and line round them, and the first entry
+  drawn paints the panel, its fill, line and shadow (`iced_aw` paints none
+  under `style`). `bar` draws its titles in `menu_bar.item` and
   `item_label`, the open one as such while the pointer is away, none a Tab
   stop, and waits `timings.menu_hover_open_ms` before it opens a submenu
   under the pointer and `timings.menu_hover_close_ms` before it closes one
@@ -1374,12 +1375,15 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   physical pixels wide and high as nearest its size, what is in it laid
   in that box (K132-cont: 150 wide is 113 physical pixels at 0.75); a
   dialog stands in the middle of the window's size as KDE lays a window
-  (801 is 802 at 0.6), its border drawn as Qt Quick draws a rectangle's,
+  (801 is 802 at 0.6) where it covers the window, `window_scale`'s room,
+  and in the middle of a smaller room as given, its border drawn as Qt Quick draws a rectangle's,
   over the part of each pixel it covers (K412, K269 (3)); a menu of
-  `widgets::menu::bar` is laid as the drop-down's list, its rows moved
-  with its panel (a press lands at their place, less than a physical
-  pixel off), and a menu of `widgets::menu::panel` in an application's
-  own `MenuBar` where `iced_aw` lays and fills it. The line after a header's last section is the
+  `widgets::menu::bar`, and one of `widgets::menu::panel` in an
+  application's own `MenuBar` styled by `widgets::menu::style`, is laid as
+  the drop-down's list, its rows moved with its panel and as much wider,
+  the pointer meeting them where they are drawn; which row's submenu the
+  pointer opens follows where `iced_aw` laid the rows, less than a
+  physical pixel off. The line after a header's last section is the
   header's empty rest's own, on its first column, at every scale. From
   right to left a header's sections, their titles and arrows, are drawn
   one column right of their mirrored place, as `QHeaderView` draws them,

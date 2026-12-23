@@ -373,9 +373,11 @@ fn a_cut_row_gives_way_to_the_next() -> TestResult {
         submenus: true,
         width: None,
         heights: vec![20.0; 3],
-        drawn: Vec::new(),
+        last: None,
+        shift: None,
         depth: 0,
         pad: [0.0; 2],
+        lead: 0.0,
         spots: None,
     };
     let entry: EntryWidget<()> = EntryWidget {
@@ -2247,6 +2249,108 @@ fn below_one_a_bars_menu_is_laid_as_a_window() -> TestResult {
         &r,
         vec![(title("File"), file_rows(&r)), (title("View"), Vec::new())],
     )?;
+    laid_as_a_window(element)
+}
+
+/// Below scale 1 the menu of [`panel`] in an application's own `MenuBar`,
+/// paired with [`style`], is laid as a window as a bar's is: `iced_aw`
+/// paints no panel, and the first entry drawn paints it, its box from the
+/// entries' heights, at 0.75 from x 20.8 on 16 to 146.
+#[test]
+fn below_one_an_own_bars_menu_is_laid_as_a_window() -> TestResult {
+    let r = kde();
+    let file = Item::with_menu(
+        iced_widget::button(title("File")).on_press(()),
+        panel(&r, file_rows(&r))?,
+    );
+    let element: El<'_> = MenuBar::new(vec![file]).style(style(&r)?).into();
+    laid_as_a_window(element)
+}
+
+/// Below scale 1 the rows of a bar's menu are where they are drawn, moved
+/// with the panel laid as a window: the pointer between where `iced_aw`
+/// laid Quit's foot and where it is drawn lights Quit, as drawn, and a
+/// click there acts on Quit, not on the disabled row `iced_aw` laid there.
+#[test]
+fn below_one_the_pointer_meets_the_rows_as_drawn() -> TestResult {
+    let r = kde();
+    let look = menu_look(&r)?;
+    let scale = 0.75_f32;
+    let s = crate::scale::device_scale(scale);
+    for top in [20.0_f32, 21.0, 22.0, 23.0] {
+        let element = bar(&r, vec![(title("File"), file_rows(&r))])?;
+        let mut window = Window::new(
+            iced_widget::container(element)
+                .padding(Padding {
+                    top,
+                    ..Padding::new(20.0)
+                })
+                .into(),
+            SIZE,
+        )?;
+        let file = *titles(&window).first().ok_or("no title")?;
+        let _ = click(&mut window, file.center());
+        let menu = open(&mut window).into_iter().next().ok_or("not open")?;
+        let panel = menu.items.y - look.vertical[0];
+        let moved = ((s * f64::from(panel) + 0.5).floor() / s) as f32 - panel;
+        if moved < 0.3 {
+            continue;
+        }
+        let quit = *menu.rows.get(3).ok_or("no row")?;
+        let open_row = *menu.rows.first().ok_or("no row")?;
+        let foot = quit.y + quit.height;
+        let point = Point::new(quit.center_x(), foot + moved / 2.0);
+        hover(&mut window, point);
+        let _ = shot_at(&mut window, scale);
+        hover(&mut window, point);
+        let shot = shot_at(&mut window, scale);
+        let device = |v: f32| (s * f64::from(v)) as u32;
+        let x = device(quit.center_x() - 30.0);
+        let lit = window
+            .pixel(&shot, scale, x, device(quit.center_y() + moved))
+            .ok_or("no pixel")?;
+        let rest = window
+            .pixel(&shot, scale, x, device(open_row.center_y() + moved))
+            .ok_or("no pixel")?;
+        let differ = lit.iter().zip(rest).map(|(a, b)| a.abs_diff(b)).max();
+        assert!(
+            differ > Some(10),
+            "Quit {lit:?} not lit as Open at rest {rest:?}"
+        );
+        assert_eq!(click(&mut window, point), 1, "the click acts on Quit");
+        return Ok(());
+    }
+    Err("no padding moves the panel down".into())
+}
+
+/// A title with no entries opens no menu, at a click and on a hover after
+/// another title's menu opened: `iced_aw` cannot lay out a menu with no
+/// entries (`Menu::layout` indexes its first entry).
+#[test]
+fn an_empty_menu_is_not_opened() -> TestResult {
+    let r = kde();
+    let rows = vec![Entry::new(&r, "Open").on_press_maybe(Some(()))];
+    let element = bar(&r, vec![(title("File"), rows), (title("View"), Vec::new())])?;
+    let mut window = Window::new(framed(element, None), SIZE)?;
+    let [file, view] = titles(&window)[..] else {
+        return Err("not two titles".into());
+    };
+    let _ = click(&mut window, view.center());
+    assert_eq!(open(&mut window).len(), 0, "the empty title's menu");
+    let _ = shot_at(&mut window, 1.0);
+    let _ = click(&mut window, file.center());
+    assert_eq!(open(&mut window).len(), 1, "File's menu");
+    hover(&mut window, view.center());
+    let _ = shot_at(&mut window, 1.0);
+    let _ = open(&mut window);
+    Ok(())
+}
+
+/// The bar `element`, in a window 20.8 in from the left, its first title's
+/// menu open, drawn at 0.75: the panel lies on the device columns 16 to
+/// 146, its line on the first and the last of them alike, neither beside
+/// them.
+fn laid_as_a_window(element: El<'_>) -> TestResult {
     let mut window = Window::new(
         iced_widget::container(element)
             .padding(Padding {

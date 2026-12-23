@@ -6704,9 +6704,9 @@ fn menu_bar(state: &State) -> Element<'_, Message> {
 }
 
 /// The padding of a window menu's panel round its entries, as the
-/// connector's `widgets::menu::panel` gives it to `iced_aw`'s `Menu`, which
-/// fills and frames the panel that far out from them (`pad_rectangle`,
-/// iced_aw 0.14.1 `src/widget/menu/menu_tree.rs`): above and below the
+/// connector's `widgets::menu::panel` gives it to `iced_aw`'s `Menu`, whose
+/// entries paint the panel that far out from them, where `iced_aw` would
+/// (`pad_rectangle`, iced_aw 0.14.1 `src/widget/menu/menu_tree.rs`): above and below the
 /// panel's top and bottom padding inside its line ([`menu_popup_padding`]),
 /// none at the sides, where each entry holds the panel's side padding and
 /// line itself.

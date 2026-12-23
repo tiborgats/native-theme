@@ -46,6 +46,18 @@ thread_local! {
     /// Whether the part being painted is one Qt Quick's scene graph draws
     /// ([`with_scene_graph`]).
     static SCENE_GRAPH: Cell<bool> = const { Cell::new(false) };
+    /// The room the innermost [`window_scale`] laying out now is given, the
+    /// window's where it wraps the window's view ([`window_size`]).
+    static WINDOW: Cell<Option<Size>> = const { Cell::new(None) };
+}
+
+/// The room the innermost [`window_scale`] laying out its content or an
+/// overlay of it now is given: the window's logical size where it wraps the
+/// window's view, as the documentation of [`window_scale`] has it.
+pub(crate) fn window_size() -> Option<Size> {
+    WINDOW
+        .with(Cell::get)
+        .filter(|size| size.width.is_finite() && size.height.is_finite())
 }
 
 /// `draw` of a part Qt Quick's scene graph draws in KDE (a Kirigami item's
@@ -471,8 +483,10 @@ where
         renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
-        with_scale(self.scale, || {
-            self.content.as_widget_mut().layout(tree, renderer, limits)
+        with(&WINDOW, Some(limits.max()), || {
+            with_scale(self.scale, || {
+                self.content.as_widget_mut().layout(tree, renderer, limits)
+            })
         })
     }
 
@@ -592,8 +606,10 @@ where
     Renderer: iced_core::Renderer,
 {
     fn layout(&mut self, renderer: &Renderer, bounds: Size) -> layout::Node {
-        with_scale(self.scale, || {
-            self.content.as_overlay_mut().layout(renderer, bounds)
+        with(&WINDOW, Some(bounds), || {
+            with_scale(self.scale, || {
+                self.content.as_overlay_mut().layout(renderer, bounds)
+            })
         })
     }
 

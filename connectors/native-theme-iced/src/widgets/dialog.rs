@@ -518,16 +518,23 @@ where
         tree.diff(&*slot);
     }
 
-    /// The panel in the middle of `room`, the window's, which below scale 1
-    /// is taken as KDE lays a window ([`crate::scale::window_length`]), the
-    /// overlay Kirigami places a dialog in: as large as its parts need
-    /// within its sizes and the room, then each part in it.
+    /// The panel in the middle of `room`, the dialog's: as large as its parts
+    /// need within its sizes and the room, then each part in it. Where the
+    /// room is the window's, the room a [`crate::widgets::window_scale`]
+    /// round the dialog is given ([`crate::scale::window_size`]), below
+    /// scale 1 it is taken as KDE lays a window
+    /// ([`crate::scale::window_length`]), the overlay Kirigami places a
+    /// dialog in; a smaller room, which Kirigami has no counterpart of, is
+    /// taken as it is.
     fn panel(&mut self, trees: &mut [Tree], renderer: &Renderer, room: Size) -> layout::Node {
         let scale = crate::scale::current();
-        let room = Size::new(
-            crate::scale::window_length(room.width, scale),
-            crate::scale::window_length(room.height, scale),
-        );
+        let room = match crate::scale::window_size() {
+            Some(window) if window == room => Size::new(
+                crate::scale::window_length(room.width, scale),
+                crate::scale::window_length(room.height, scale),
+            ),
+            _ => room,
+        };
         let look = &self.look;
         let [_, body, title, footer, close] = &mut self.parts;
         let [body_tree, title_tree, footer_tree, close_tree] = trees else {

@@ -911,6 +911,23 @@ fn placed_in(
     ),
     Box<dyn std::error::Error>,
 > {
+    placed_inset(content, window, scale, None)
+}
+
+/// [`placed_in`], the dialog `inset` in from the window's sides where given.
+fn placed_inset(
+    content: f32,
+    window: Size,
+    scale: f32,
+    inset: Option<f32>,
+) -> Result<
+    (
+        crate::widgets::text_field::tests::Window<'static>,
+        Rectangle,
+        Rectangle,
+    ),
+    Box<dyn std::error::Error>,
+> {
     use crate::widgets::text_field::tests::Window;
     let r = kde();
     let button = |kind, label| -> Mapped<Button<'static, (), iced::Renderer>> {
@@ -926,11 +943,17 @@ fn placed_in(
         ])
         .on_dismiss(())
         .open(true);
-    let window = Window::new(crate::widgets::window_scale(Some(scale), dialog), window)?;
-    let panel = Layout::new(&window.node)
-        .children()
-        .nth(1)
-        .ok_or("no panel")?;
+    let element: Element<'static, (), Theme, iced::Renderer> = match inset {
+        Some(inset) => container(dialog).padding(inset).into(),
+        None => dialog.into(),
+    };
+    let window = Window::new(crate::widgets::window_scale(Some(scale), element), window)?;
+    let root = Layout::new(&window.node);
+    let dialog = match inset {
+        Some(_) => root.children().next().ok_or("no dialog")?,
+        None => root,
+    };
+    let panel = dialog.children().nth(1).ok_or("no panel")?;
     let (panel, title) = (panel.bounds(), panel.children().nth(1).ok_or("no title")?);
     let title = title.bounds();
     Ok((window, panel, title))
@@ -1103,6 +1126,33 @@ fn below_one_the_panel_stands_in_the_overlay_as_kirigamis() -> TestResult {
             }
         }
     }
+    Ok(())
+}
+
+/// Below scale 1 only the window's room is laid as KDE lays a window: a
+/// dialog 20 in from the sides of a window 841 × 641 (839 × 639) has the
+/// room 801 × 601 (799 × 599), which at 0.6 would be 802 × 602 (798 × 598)
+/// as a window, and stands in its middle as given, 20 in from the window's,
+/// for a content 101 and 102 high and wide, so that the room left is even
+/// in some.
+#[test]
+fn below_one_a_smaller_room_is_taken_as_it_is() -> TestResult {
+    let (scale, inset) = (0.6_f32, 20.0_f32);
+    let mut even = false;
+    for window in [Size::new(841.0, 641.0), Size::new(839.0, 639.0)] {
+        for content in [101.0, 102.0] {
+            let (_, panel, _) = placed_inset(content, window, scale, Some(inset))?;
+            let what = format!("{window:?}, {content}: {panel:?}");
+            for (at, room, size) in [
+                (panel.x, window.width - 2.0 * inset, panel.width),
+                (panel.y, window.height - 2.0 * inset, panel.height),
+            ] {
+                even |= (room - size) % 2.0 == 0.0;
+                assert_eq!(at, inset + ((room - size) / 2.0 + 0.5).floor(), "{what}");
+            }
+        }
+    }
+    assert!(even, "an even room left");
     Ok(())
 }
 

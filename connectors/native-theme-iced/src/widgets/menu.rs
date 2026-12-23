@@ -4,8 +4,8 @@
 //! panel. The rows, separators and headings are the crate's own: each row
 //! draws `menu.item`, `menu.item_label`, `menu.shortcut`, `menu.icon` and
 //! `menu.submenu_arrow` in its state (at rest, hovered, pressed, disabled),
-//! a check box or radio button where it is checkable, and the last entry of
-//! a whole menu paints the panel's shadow (spec I9).
+//! a check box or radio button where it is checkable, and the first entry
+//! drawn of a menu paints the panel, its shadow with it (spec I9).
 
 use std::cell::{Cell, RefCell};
 use std::marker::PhantomData;
@@ -376,11 +376,11 @@ pub(crate) struct MenuLook {
     pub(crate) vertical: [f32; 2],
     separator: SeparatorLook,
     section: SectionLook,
-    /// The panel's shadows and corners alone, which the last entry of a
-    /// whole menu paints; `None` where the theme states no shadow.
+    /// The panel's shadows and corners alone, which the panel is painted
+    /// with ([`paint_panel`]); `None` where the theme states no shadow.
     shadow: Option<Look>,
-    /// What `iced_aw`'s style reads from the theme: a bar's menu paints its
-    /// panel's fill and line as that style gives them ([`bar`]).
+    /// What `iced_aw`'s style reads from the theme: a menu paints its
+    /// panel's fill and line as that style gives them ([`paint_panel`]).
     source: crate::toolkit::styles::aw::MenuSource,
     submenu_offset: Option<[f32; 2]>,
     /// The context's direction is right to left: a row's parts stand from
@@ -590,7 +590,8 @@ enum Texts {
 }
 
 /// What the entries of one menu share: what they are, the menu's width,
-/// each entry's height as laid out and its bounds as last drawn.
+/// each entry's height as laid out, and the entry drawn last with how far
+/// the panel laid as a window moved and widened the rows ([`Shift`]).
 struct Shared {
     texts: Vec<Texts>,
     icons: bool,
@@ -598,34 +599,45 @@ struct Shared {
     submenus: bool,
     width: Option<f32>,
     heights: Vec<f32>,
-    drawn: Vec<Option<Rectangle>>,
+    /// The index of the entry drawn last: an entry at or above it is the
+    /// first of a frame, as a menu draws its entries top down.
+    last: Option<usize>,
+    /// The rows' move and widening as last drawn, which a press and the
+    /// pointer are tested against; none before a draw.
+    shift: Option<Shift>,
     /// How many menus lie above this one: 0 for a title's.
     depth: usize,
     /// The padding `iced_aw` gives the menu above and below its entries.
     pad: [f32; 2],
+    /// The room above the first entry inside its node
+    /// ([`MenuLook::submenu_top`]).
+    lead: f32,
     /// Where a bar's rows record themselves as drawn, for its wait
     /// ([`Delayed`]), and where the bar records the menu's entries' box.
     spots: Option<Spots>,
 }
 
 /// What a bar's open menus record as they are drawn: each row, each
-/// open menu's entries' box as `iced_aw` laid it out, by depth, which the
-/// first of its entries drawn takes to paint the panel's shadow, each open
-/// menu's panel, by depth, and each entry's item box with its menu's
-/// depth; and what the bar's overlay tells the rows of a press and a
-/// release ([`Delayed`]): which press is the last, whether the button is
-/// still down, the depth of the menu whose row under the pointer acts on
-/// the release being handed on, and whether a row acted on it. And which
-/// row opened each open submenu, by its menu's depth, while the overlay
-/// asks for it ([`Delayed::opener`]), and of the frame being drawn the depth
-/// of the deepest open menu under the pointer and the row whose submenu
-/// waits to close.
+/// open menu's entries' box as `iced_aw` laid it out, by depth, each open
+/// menu's panel as drawn, laid as a window, by depth, and how far that
+/// moved it from where `iced_aw` laid it, whether the menu's panel is
+/// painted yet in the frame, and each entry's item box as laid out and as
+/// drawn, with its menu's depth; and what the bar's overlay tells the rows
+/// of a press and a release ([`Delayed`]): which press is the last, whether
+/// the button is still down, the depth of the menu whose row under the
+/// pointer acts on the release being handed on, and whether a row acted on
+/// it. And which row opened each open submenu, by its menu's depth, while
+/// the overlay asks for it ([`Delayed::opener`]), and of the frame being
+/// drawn the depth of the deepest open menu under the pointer and the row
+/// whose submenu waits to close.
 #[derive(Debug, Default)]
 struct Record {
     rows: Vec<Spot>,
     panels: Vec<Option<Rectangle>>,
     menus: Vec<Option<Rectangle>>,
-    items: Vec<(Rectangle, usize)>,
+    moves: Vec<Option<Vector>>,
+    painted: Vec<bool>,
+    items: Vec<Placed>,
     press: u64,
     down: bool,
     release: Option<usize>,
@@ -638,14 +650,96 @@ struct Record {
 /// A bar's [`Record`], shared by its menus and its overlay.
 type Spots = Rc<RefCell<Record>>;
 
-/// A row as drawn: its bounds, the depth of its menu, whether it opens
-/// a submenu and whether it publishes a message.
+/// A row as drawn: its bounds as `iced_aw` laid it out, which tells one
+/// row from another and is where `iced_aw` hands the pointer, its box as
+/// drawn, which the pointer is tested against, the depth of its menu,
+/// whether it opens a submenu and whether it publishes a message.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Spot {
     bounds: Rectangle,
+    shown: Rectangle,
     depth: usize,
     submenu: bool,
     acts: bool,
+}
+
+/// An entry's item box as `iced_aw` laid it out and as drawn, and the depth
+/// of its menu.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Placed {
+    laid: Rectangle,
+    shown: Rectangle,
+    depth: usize,
+}
+
+/// How far a menu's panel laid as a window (rule WIN) moved its rows from
+/// where `iced_aw` laid them, and how much wider it drew them, so that they
+/// span the panel inside its side padding and line.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Shift {
+    moved: Vector,
+    wider: f32,
+}
+
+impl Shift {
+    /// The panel `window` as drawn of the panel `panel` laid out.
+    fn of(panel: Rectangle, window: Rectangle) -> Self {
+        Self {
+            moved: Vector::new(window.x - panel.x, window.y - panel.y),
+            wider: window.width - panel.width,
+        }
+    }
+
+    /// `laid`, a box of the menu as laid out, as drawn: moved, and as much
+    /// wider as the panel.
+    fn shown(self, laid: Rectangle) -> Rectangle {
+        Rectangle {
+            x: laid.x + self.moved.x,
+            y: laid.y + self.moved.y,
+            width: laid.width + self.wider,
+            height: laid.height,
+        }
+    }
+}
+
+/// The panel round a menu's entries' box `items`, `pad` above and below
+/// them as `iced_aw` pads it, and that panel as KDE lays a window at the
+/// scale stated now (rule WIN, [`crate::scale::on_window`]).
+fn panel_of(items: Rectangle, [above, below]: [f32; 2]) -> (Rectangle, Rectangle) {
+    let panel = Rectangle {
+        y: items.y - above,
+        height: items.height + above + below,
+        ..items
+    };
+    (
+        panel,
+        crate::scale::on_window(panel, crate::scale::current()),
+    )
+}
+
+/// The panel of a menu of `look` on `window`, its fill and line as
+/// `iced_aw`'s style gives them and the theme's shadow, in a layer cut to
+/// what it paints: a menu reaches out of the viewport `iced_aw` hands its
+/// entries, over the bar.
+fn paint_panel<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    theme: &Theme,
+    look: &MenuLook,
+    window: Rectangle,
+) {
+    let style =
+        crate::toolkit::styles::aw::menu_from(&look.source)(theme, iced_aw::style::Status::Active);
+    let shadows = (look.shadow.as_ref()).map_or_else(|| Arc::from([]), Look::shadows);
+    let drawn = Look::of_style(
+        Some(style.menu_background),
+        style.menu_border,
+        shadows,
+        crate::LineAlign::Inside,
+    );
+    let reach = crate::paint::painted_bounds(window, &drawn);
+    renderer.with_layer(reach, |renderer| {
+        crate::scale::with_widget(window, || paint_part(renderer, window, &drawn));
+    });
 }
 
 /// Where a row's parts stand, from the item's leading edge.
@@ -688,6 +782,19 @@ impl MenuLook {
             Some([_, y]) if y.is_finite() && top + y >= 0.0 => (-y, top + y),
             _ => (top, 0.0),
         }
+    }
+
+    /// The padding `iced_aw` gives a menu `depth` menus below a title's above
+    /// and below its entries, and the room above its first entry inside that
+    /// entry's node ([`Self::submenu_top`]).
+    fn pads(&self, depth: usize) -> ([f32; 2], f32) {
+        let [top, bottom] = self.vertical;
+        let (above, lead) = if depth > 0 {
+            self.submenu_top()
+        } else {
+            (top, 0.0)
+        };
+        ([above, bottom], lead)
     }
 
     /// The row's height for a line `line` tall: `menu.item(NONE)`'s
@@ -925,11 +1032,21 @@ impl<Message> EntryWidget<Message> {
         }
     }
 
+    /// `laid`, a box of the menu as laid out, as last drawn ([`Shift`]);
+    /// as laid out before a draw.
+    fn shown(&self, laid: Rectangle) -> Rectangle {
+        match self.shared.borrow().shift {
+            Some(shift) => shift.shown(laid),
+            None => laid,
+        }
+    }
+
     /// Whether `cursor` is in the menu and off this entry, laid out at
-    /// `bounds`, or the submenu open from it waits to close.
+    /// `bounds`, or the submenu open from it waits to close: the entry and
+    /// the menu as drawn.
     fn elsewhere(&self, bounds: Rectangle, cursor: mouse::Cursor) -> bool {
         let own = self.own(bounds);
-        if cursor.is_over(own) {
+        if cursor.is_over(self.shown(own)) {
             return false;
         }
         let shared = self.shared.borrow();
@@ -945,55 +1062,31 @@ impl<Message> EntryWidget<Message> {
             .split_at_checked(self.index)
             .unwrap_or_default();
         let (above, below) = (heights(above), heights(rest.get(1..).unwrap_or_default()));
-        cursor.is_over(Rectangle {
+        let menu = Rectangle {
             y: own.y - above,
             height: above + own.height + below,
             ..own
-        })
+        };
+        cursor.is_over(shared.shift.map_or(menu, |shift| shift.shown(menu)))
     }
 
-    /// The panel's shadow round the whole menu of [`panel`] in an
-    /// application's bar, in a layer of its own: that menu knows no more
-    /// than its entries, so its last entry paints it where every entry was
-    /// drawn whole at its place, and a menu `iced_aw` cuts to a slice draws
-    /// none there. A bar's menu paints its whole panel, the shadow with it,
-    /// as its first entry is drawn ([`Record`]).
-    fn paint_shadow<Renderer: iced_core::Renderer>(
-        &self,
-        renderer: &mut Renderer,
-        viewport: &Rectangle,
-    ) {
-        let Some(look) = &self.look.shadow else {
-            return;
-        };
+    /// The panel and the panel as drawn, laid as a window, of the menu of
+    /// [`panel`] in an application's bar, from this entry laid out at
+    /// `bounds`: that menu knows its entries alone, so its box is the
+    /// entries' heights above and below this one, whichever of them
+    /// `iced_aw` draws of a menu it cuts to a slice, padded as `iced_aw`
+    /// pads it.
+    fn own_panel(&self, bounds: Rectangle) -> (Rectangle, Rectangle) {
         let shared = self.shared.borrow();
-        if shared.spots.is_some() {
-            return;
-        }
-        if self.index != shared.texts.len().saturating_sub(1) {
-            return;
-        }
-        let Some(Some(first)) = shared.drawn.first() else {
-            return;
+        let sum = |entries: &[f32]| -> f32 { entries.iter().sum() };
+        let above = sum(shared.heights.get(..self.index).unwrap_or_default());
+        let own = self.own(bounds);
+        let items = Rectangle {
+            y: own.y - shared.lead - above,
+            height: shared.lead + sum(&shared.heights),
+            ..bounds
         };
-        let mut expected = 0.0;
-        for (drawn, height) in shared.drawn.iter().zip(&shared.heights) {
-            match drawn {
-                Some(drawn) if (drawn.y - (first.y + expected)).abs() <= 0.5 => {}
-                _ => return,
-            }
-            expected += height;
-        }
-        let [above, below] = self.look.vertical;
-        let panel = Rectangle {
-            x: first.x - self.look.inset[0],
-            y: first.y - above,
-            width: first.width + self.look.inset[0] + self.look.inset[1],
-            height: expected + above + below,
-        };
-        renderer.with_layer(*viewport, |renderer| {
-            crate::scale::with_widget(panel, || paint_part(renderer, panel, look));
-        });
+        panel_of(items, shared.pad)
     }
 
     /// A separator's line in its item's box `item`: inside its margins,
@@ -1320,11 +1413,14 @@ where
         let Some(state) = state_mut::<RowState>(tree) else {
             return;
         };
-        let over = cursor.is_over(bounds);
+        // `iced_aw` hands a redraw of the row whose submenu is open the
+        // pointer at that row's centre as it laid the row out; the pointer
+        // is on a row where the row is drawn.
+        let over = cursor.is_over(self.shown(bounds));
         if let Some(spots) = &spots
             && let Some(openers) = &mut spots.borrow_mut().openers
         {
-            if over {
+            if cursor.is_over(bounds) {
                 openers.push((depth, self.own(layout.bounds())));
             }
             return;
@@ -1389,52 +1485,79 @@ where
         cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
-        let item = self.item(layout.bounds());
-        // In a bar's menu: the entries' box and the panel `iced_aw` laid,
-        // and whether this entry is the first of its menu drawn.
-        let laid = {
+        // KDE's menu is a window of its own, laid by rule WIN: its panel,
+        // which `iced_aw` paints none of ([`style`]), at the window's box,
+        // painted by the first entry drawn in a frame in a layer of its own,
+        // and each entry in one after it, moved with the panel and as much
+        // wider, as `iced_aw` cuts them to the entries' box. A bar's menu
+        // takes its entries' box from the overlay's layout ([`Record`]), the
+        // menu of [`panel`] in an application's bar from its entries.
+        let laid = layout.bounds();
+        let own_panel = self.own_panel(laid);
+        let placed = {
             let mut shared = self.shared.borrow_mut();
-            if self.index == 0 {
-                shared.drawn.iter_mut().for_each(|drawn| *drawn = None);
-            }
-            if let Some(slot) = shared.drawn.get_mut(self.index) {
-                *slot = Some(item);
-            }
-            if let Some(spots) = &shared.spots {
+            let first_of_own = shared.last.is_none_or(|last| self.index <= last);
+            shared.last = Some(self.index);
+            let spots = shared.spots.clone();
+            let placed = match &spots {
+                Some(spots) => {
+                    let mut record = spots.borrow_mut();
+                    let items = record.panels.get(shared.depth).copied().flatten();
+                    items.map(|items| {
+                        let (panel, window) = panel_of(items, shared.pad);
+                        let first = record
+                            .painted
+                            .get_mut(shared.depth)
+                            .is_some_and(|painted| !std::mem::replace(painted, true));
+                        (panel, window, first)
+                    })
+                }
+                None => Some((own_panel.0, own_panel.1, first_of_own)),
+            };
+            let shift = placed.map(|(panel, window, _)| Shift::of(panel, window));
+            shared.shift = shift;
+            let shown = |laid: Rectangle| shift.map_or(laid, |shift| shift.shown(laid));
+            if let Some(spots) = &spots {
                 let mut record = spots.borrow_mut();
                 if let Drawn::Row {
                     submenu, on_press, ..
                 } = &self.drawn
                 {
+                    let own = self.own(laid);
                     record.rows.push(Spot {
-                        bounds: self.own(layout.bounds()),
+                        bounds: own,
+                        shown: shown(own),
                         depth: shared.depth,
                         submenu: *submenu,
                         acts: on_press.is_some() && !*submenu,
                     });
                 }
-                record.items.push((item, shared.depth));
-                let [above, below] = shared.pad;
-                let items = record.panels.get(shared.depth).copied().flatten();
-                let panel = items.map(|items| Rectangle {
-                    y: items.y - above,
-                    height: items.height + above + below,
-                    ..items
+                let item = self.item(laid);
+                record.items.push(Placed {
+                    laid: item,
+                    shown: shown(item),
+                    depth: shared.depth,
                 });
-                if record.menus.len() <= shared.depth {
-                    record.menus.resize(shared.depth.saturating_add(1), None);
-                }
-                let mut first = false;
-                if let Some(slot) = record.menus.get_mut(shared.depth)
-                    && slot.is_none()
-                {
-                    *slot = panel;
-                    first = panel.is_some();
-                }
-                items.zip(panel).map(|(items, panel)| (items, panel, first))
-            } else {
-                None
             }
+            let [above, below] = shared.pad;
+            placed.map(|(panel, window, first)| {
+                let items = Rectangle {
+                    y: panel.y + above,
+                    height: (panel.height - above - below).max(0.0),
+                    ..panel
+                };
+                (Shift::of(panel, window), window, items, first)
+            })
+        };
+        let laid_item = self.item(laid);
+        // The item as drawn, before it is moved with the panel: as much
+        // wider as the panel.
+        let item = match placed {
+            Some((shift, ..)) => Rectangle {
+                width: laid_item.width + shift.wider,
+                ..laid_item
+            },
+            None => laid_item,
         };
         let look = &*self.look;
         let clip = viewport.intersection(&item).unwrap_or(item);
@@ -1454,8 +1577,9 @@ where
                     cursor
                 };
                 if let Some(row) = state_of::<RowState>(tree) {
-                    let elsewhere = self.elsewhere(layout.bounds(), cursor);
-                    let i = self.state(row, cursor.is_over(item), elsewhere);
+                    let elsewhere = self.elsewhere(laid, cursor);
+                    let over = cursor.is_over(self.shown(laid_item));
+                    let i = self.state(row, over, elsewhere);
                     self.draw_row(renderer, i, item, style.text_color, viewport);
                 }
             }
@@ -1511,44 +1635,15 @@ where
                 );
             }
         };
-        let Some((items, panel, first)) = laid else {
+        let Some((shift, window, items, first)) = placed else {
             content(renderer);
-            self.paint_shadow(renderer, viewport);
             return;
         };
-        // A bar's menu is a window of its own in KDE, laid by rule WIN:
-        // its panel, which `iced_aw` paints none of ([`bar`]'s style), at
-        // the window's box, painted by the first entry drawn in a layer of
-        // its own, and each entry in one after it, moved with the panel, as
-        // `iced_aw` cuts them to the entries' box.
-        let window = crate::scale::on_window(panel, crate::scale::current());
-        let moved = Vector::new(window.x - panel.x, window.y - panel.y);
         if first {
-            let style = crate::toolkit::styles::aw::menu_from(&look.source)(
-                theme,
-                iced_aw::style::Status::Active,
-            );
-            let shadows = (look.shadow.as_ref()).map_or_else(|| Arc::from([]), Look::shadows);
-            let drawn = Look::of_style(
-                Some(style.menu_background),
-                style.menu_border,
-                shadows,
-                crate::LineAlign::Inside,
-            );
-            // Cut to what it paints alone: a bar's menu reaches over the
-            // bar, out of the viewport `iced_aw` hands its entries.
-            let reach = crate::paint::painted_bounds(window, &drawn);
-            renderer.with_layer(reach, |renderer| {
-                crate::scale::with_widget(window, || paint_part(renderer, window, &drawn));
-            });
+            paint_panel(renderer, theme, look, window);
         }
-        let cut = Rectangle {
-            x: items.x + moved.x,
-            y: items.y + moved.y,
-            ..items
-        };
-        renderer.with_layer(cut, |renderer| {
-            renderer.with_translation(moved, content);
+        renderer.with_layer(shift.shown(items), |renderer| {
+            renderer.with_translation(shift.moved, content);
         });
     }
 
@@ -1567,7 +1662,7 @@ where
                 ..
             }
         );
-        if pressable && cursor.is_over(self.item(layout.bounds())) {
+        if pressable && cursor.is_over(self.shown(self.item(layout.bounds()))) {
             mouse::Interaction::Pointer
         } else {
             mouse::Interaction::default()
@@ -1609,12 +1704,7 @@ where
         })
     };
     let count = texts.len();
-    let [top, bottom] = look.vertical;
-    let (pad_top, lead) = if depth > 0 {
-        look.submenu_top()
-    } else {
-        (top, 0.0)
-    };
+    let ([pad_top, bottom], lead) = look.pads(depth);
     let shared = Rc::new(RefCell::new(Shared {
         icons: rows().any(|row| row.icon.is_some()),
         checks: rows().any(|row| row.check.is_some()),
@@ -1622,9 +1712,11 @@ where
         texts,
         width: None,
         heights: vec![0.0; count],
-        drawn: vec![None; count],
+        last: None,
+        shift: None,
         depth,
         pad: [pad_top, bottom],
+        lead,
         spots: spots.cloned(),
     }));
     let submenu_offset = look.submenu_offset.map(|[x, _]| x);
@@ -1708,9 +1800,13 @@ where
 /// padding and line is drawn as that much, since `iced_aw` keeps the first
 /// row no higher than the row that opened it. An application that hangs
 /// the menu under a row of
-/// its own sets [`Menu::offset`] on what it gets. Pair it with [`style`]:
-/// `crate::styles::aw::menu` draws `iced_aw`'s one shadow under the
-/// theme's, which the rows paint.
+/// its own sets [`Menu::offset`] on what it gets. Pair it with [`style`],
+/// under which `iced_aw` paints no panel: the first entry drawn paints it,
+/// its fill, line and shadow, from the entries' heights, and below scale 1
+/// lays it as KDE lays a window, the entries moved with it (rule WIN). Give
+/// a title with no entries `Item::new`, not this: `iced_aw` cannot lay out
+/// a menu with none (iced_aw 0.14.1 `Menu::layout` indexes its first
+/// entry), and [`bar`] opens no menu for such a title.
 ///
 /// # Errors
 ///
@@ -1732,9 +1828,10 @@ where
     Ok(menu_of(&look, entries, Some(top), (0, None)))
 }
 
-/// The `MenuBar` style to pair with [`panel`]: `crate::styles::aw::menu`'s,
-/// without `iced_aw`'s shadow under a panel whose shadow the theme states,
-/// which the rows paint.
+/// The `MenuBar` style to pair with [`panel`]: `crate::styles::aw::menu`'s
+/// with no panel, which the menu's entries paint ([`panel`]): no fill, no
+/// line, and no `iced_aw` shadow under a panel whose shadow the theme
+/// states.
 ///
 /// # Errors
 ///
@@ -1749,7 +1846,14 @@ pub fn style(
     if menu_look(r)?.shadow.is_some() {
         source.shadow = Some(iced_core::Shadow::default());
     }
-    Ok(crate::toolkit::styles::aw::menu_from(&source))
+    let style = crate::toolkit::styles::aw::menu_from(&source);
+    Ok(
+        move |theme: &Theme, status| iced_aw::style::menu_bar::Style {
+            menu_background: Background::Color(Color::TRANSPARENT),
+            menu_border: Border::default(),
+            ..style(theme, status)
+        },
+    )
 }
 
 /// The style of a menu bar's title `index`: no fill at rest, its label
@@ -1845,7 +1949,8 @@ fn title_style(
 /// `iced_aw` keeps its open title to itself, so the bar is wrapped in a
 /// widget that follows it by the bar's own rules and tells the titles
 /// through a cell they share. A click in an open menu on none of its
-/// items closes the menus, as Qt's menu does.
+/// items closes the menus, as Qt's menu does. A title with no entries
+/// opens no menu, which `iced_aw` cannot lay out.
 ///
 /// From right to left the first title is the rightmost and the rows are
 /// mirrored, a submenu's arrow pointing left. `iced_aw` opens a menu and
@@ -1888,19 +1993,17 @@ where
     let [top, _] = look.vertical;
     let mut roots = Vec::with_capacity(menus.len());
     for (index, (title, entries)) in from_start(menus, look.rtl).into_iter().enumerate() {
-        roots.push(Item::with_menu(
-            title_button(r, &look, (index, &open), title, true)?,
-            menu_of(&look, entries, Some(top), (0, Some(&spots))),
-        ));
+        let title = title_button(r, &look, (index, &open), title, true)?;
+        // A title with no entries opens no menu: `iced_aw` cannot lay one
+        // out (`Menu::layout` indexes its first entry).
+        roots.push(if entries.is_empty() {
+            Item::new(title)
+        } else {
+            Item::with_menu(title, menu_of(&look, entries, Some(top), (0, Some(&spots))))
+        });
     }
-    let style = style(r)?;
     // The menus paint their panels themselves, as KDE lays a window.
-    let style = move |theme: &Theme, status| iced_aw::style::menu_bar::Style {
-        menu_background: Background::Color(Color::TRANSPARENT),
-        menu_border: Border::default(),
-        ..style(theme, status)
-    };
-    let bar = MenuBar::new(roots).style(style);
+    let bar = MenuBar::new(roots).style(style(r)?);
     let wait = |ms: Option<u32>| ms.map(|ms| Duration::from_millis(u64::from(ms)));
     Ok(Element::new(Titles {
         content: bar.into(),
@@ -1909,6 +2012,7 @@ where
         delay: wait(r.timings.menu_hover_open_ms),
         close: wait(r.timings.menu_hover_close_ms),
         enabled: true,
+        look: Some(look),
     }))
 }
 
@@ -1982,6 +2086,7 @@ where
         delay: None,
         close: None,
         enabled: false,
+        look: None,
     }))
 }
 
@@ -1996,8 +2101,9 @@ where
 /// `src/widget/menu/common.rs`). Its open menus wait
 /// `timings.menu_hover_open_ms` before they open a submenu under the pointer
 /// and `timings.menu_hover_close_ms` before they close one it left
-/// ([`Delayed`]). Where not `enabled` it opens nothing, and the cell holds
-/// the title under the pointer as drawn.
+/// ([`Delayed`]), which paint the panel of a menu with no entries from
+/// the menus' `look`. Where not `enabled` it opens nothing, and the cell
+/// holds the title under the pointer as drawn.
 struct Titles<'a, Message, Renderer> {
     content: Element<'a, Message, Theme, Renderer>,
     open: Rc<Cell<Option<usize>>>,
@@ -2005,6 +2111,7 @@ struct Titles<'a, Message, Renderer> {
     delay: Option<Duration>,
     close: Option<Duration>,
     enabled: bool,
+    look: Option<Rc<MenuLook>>,
 }
 
 /// The wait of a bar's open menus: the submenu row the pointer rests on
@@ -2268,10 +2375,11 @@ where
             self.content
                 .as_widget_mut()
                 .overlay(child, layout, renderer, viewport, translation)?;
-        match state {
-            tree::State::Some(state) => match state.downcast_mut::<Wait>() {
+        match (state, &self.look) {
+            (tree::State::Some(state), Some(look)) => match state.downcast_mut::<Wait>() {
                 Some(wait) => Some(overlay::Element::new(Box::new(Delayed {
                     inner,
+                    look: Rc::clone(look),
                     spots: Rc::clone(&self.spots),
                     delay: self.delay,
                     close: self.close,
@@ -2280,7 +2388,7 @@ where
                 }))),
                 None => Some(inner),
             },
-            tree::State::None => Some(inner),
+            _ => Some(inner),
         }
     }
 }
@@ -2319,11 +2427,15 @@ enum Release {
 /// menu's items (beside them in the panel's side padding or line, above a
 /// submenu's first row, in the panel's top or bottom padding) closes them
 /// without acting, and a press in one menu released in another does
-/// nothing. Each draw starts the bar's [`Record`] anew: the rows drawn,
-/// each open menu's entries' box from the overlay's layout, and the panels
-/// and items its entries record.
+/// nothing. Each draw starts the bar's [`Record`] anew: each open menu's
+/// entries' box from the overlay's layout, its panel laid as a window and
+/// how far that moved it, and the rows and items its entries record, each
+/// as laid out and as drawn. The pointer is tested against the boxes as
+/// drawn; `iced_aw`, which opens the submenus by its own layout, is handed
+/// it where `iced_aw` laid the row drawn under it.
 struct Delayed<'b, Message, Renderer> {
     inner: overlay::Element<'b, Message, Theme, Renderer>,
+    look: Rc<MenuLook>,
     spots: Spots,
     delay: Option<Duration>,
     close: Option<Duration>,
@@ -2386,11 +2498,11 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
                 let on_item = record
                     .items
                     .iter()
-                    .any(|(item, at)| *at == menu && item.contains(point));
+                    .any(|item| item.depth == menu && item.shown.contains(point));
                 let acts = record
                     .rows
                     .iter()
-                    .any(|spot| spot.depth == menu && spot.acts && spot.bounds.contains(point));
+                    .any(|spot| spot.depth == menu && spot.acts && spot.shown.contains(point));
                 match (on_item, acts) {
                     (false, _) => Release::Close,
                     (true, true) => Release::Act(menu),
@@ -2465,12 +2577,18 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         let menu = open(depth)?;
         let submenu = open(depth.checked_add(1)?)?;
         let opener = self.opener(depth, layout, renderer, clipboard)?;
+        let moved = self.spots.borrow().moves.get(depth).copied().flatten();
+        let shown = moved.map_or(opener, |moved| opener + moved);
         let y = match inside {
-            Some((_, point)) if opener.contains(point) => {
+            Some((_, point)) if shown.contains(point) => {
                 self.wait.released = Some((opener, depth));
                 return None;
             }
-            Some((_, point)) => Some(point.y),
+            // At the row drawn under the pointer, where `iced_aw` laid it.
+            Some((_, point)) => Some(match moved {
+                Some(moved) => point.y - moved.y,
+                None => point.y,
+            }),
             None => self.beside(menu, depth),
         };
         let rightward = submenu.center_x() >= menu.center_x();
@@ -2498,7 +2616,8 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
     /// else an entry that opens none.
     fn beside(&self, menu: Rectangle, depth: usize) -> Option<f32> {
         let record = self.spots.borrow();
-        let panel = record.menus.get(depth).copied().flatten()?;
+        let (pad, _) = self.look.pads(depth);
+        let (panel, _) = panel_of(menu, pad);
         let foot = menu.y + menu.height;
         let below = panel.y + panel.height;
         if panel.y < menu.y {
@@ -2516,8 +2635,8 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         record
             .items
             .iter()
-            .filter(|(_, at)| *at == depth)
-            .map(|(item, _)| item.center_y())
+            .filter(|item| item.depth == depth)
+            .map(|item| item.laid.center_y())
             .find(|y| !opens(*y))
     }
 
@@ -2559,7 +2678,7 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         let on = |area: Rectangle| cursor.is_over(area);
         let opens = {
             let record = self.spots.borrow();
-            let spot = record.rows.iter().rev().find(|spot| on(spot.bounds));
+            let spot = record.rows.iter().rev().find(|spot| on(spot.shown));
             spot.is_some_and(|spot| spot.submenu)
         };
         let aside = left.aside.map_or(cursor, mouse::Cursor::Available);
@@ -2578,10 +2697,10 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
                 let item = record
                     .items
                     .iter()
-                    .find(|(item, depth)| *depth == left.depth && on(*item));
+                    .find(|item| item.depth == left.depth && on(item.shown));
                 match item {
-                    Some((item, _)) => left.aside.map_or(cursor, |aside| {
-                        let x = far_side(*item, left.rightward);
+                    Some(item) => left.aside.map_or(cursor, |aside| {
+                        let x = far_side(item.laid, left.rightward);
                         mouse::Cursor::Available(Point::new(x, aside.y))
                     }),
                     None => cursor,
@@ -2655,7 +2774,7 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
                 .rows
                 .iter()
                 .rev()
-                .find(|spot| spot.bounds.contains(point))
+                .find(|spot| spot.shown.contains(point))
                 .copied()
         });
         let Some(spot) = spot else {
@@ -2734,14 +2853,28 @@ where
         {
             let mut record = self.spots.borrow_mut();
             record.rows.clear();
-            record.menus.clear();
             record.items.clear();
             record.waiting = self.wait.left.map(|left| left.opener);
             record.panels = open_menus(layout);
-            record.pointed = record
-                .panels
+            let laid: Vec<_> = (record.panels.iter().enumerate())
+                .map(|(depth, items)| {
+                    items.map(|items| {
+                        let (panel, window) = panel_of(items, self.look.pads(depth).0);
+                        (items, window, Shift::of(panel, window))
+                    })
+                })
+                .collect();
+            record.menus = laid
                 .iter()
-                .rposition(|menu| menu.is_some_and(|menu| cursor.is_over(menu)));
+                .map(|laid| laid.map(|(_, window, _)| window))
+                .collect();
+            record.moves = (laid.iter())
+                .map(|laid| laid.map(|(_, _, shift)| shift.moved))
+                .collect();
+            record.painted = vec![false; laid.len()];
+            record.pointed = laid.iter().rposition(|laid| {
+                laid.is_some_and(|(items, _, shift)| cursor.is_over(items + shift.moved))
+            });
         }
         self.inner
             .as_overlay()
