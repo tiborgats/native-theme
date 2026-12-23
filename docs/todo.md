@@ -5995,18 +5995,21 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       the choice as they are, also after a key moved the current row (KQ-6.2, KQ-6.5); a second press on
       another row starts the wait anew (KQ-6.3). Probe Q10, built (537d2bf5e): a press of another button
       between is no double click, each press a press on the row (KQ-10.1); the 5 px count along each axis
-      (KQ-10.5, KQ-10.6). A key's release ends none (probe G4, KG-4.1). Not measured: a second press on
-      another cell of a table's row and one with Control or Shift held; a left press after a right press on
-      another row; two taps of a finger. Crate: iced (built: the list's, the table's and the side bar's wait
+      (KQ-10.5, KQ-10.6). Probe Q11, built: presses pair whatever they fall on, the pair spent by its
+      double-click press (KQ-11.1, KQ-11.2); a right or middle double click leaves the first press's wait
+      running (KQ-11.4). A key's release ends none (probe G4, KG-4.1). Not measured: a second press on
+      another cell of a table's row and one with Control or Shift held; a fourth press, left then right
+      orders, a right or middle double press on two rows; two taps of a finger. Crate: iced (built: the list's, the table's and the side bar's wait
       and double click, tests
       `a_press_shows_the_current_row_one_double_click_later`,
       `a_second_press_is_a_double_click_within_the_interval_and_five_pixels`,
       `a_press_between_makes_no_double_click`,
+      `presses_pair_as_qts_and_the_view_acts_by_button_and_row`,
       `a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not`,
       `a_press_on_a_row_shown_in_part_shows_it_one_double_click_later`); size S; checked: K348, K362, K363,
-      the ruling on the probes P1 to P8 (§2.1, §5), probes Q1, Q6 and Q10. Run: a second press on another
-      cell of a table's row, with Control or Shift, a left press after a right press on another row, and two
-      taps of a finger; release in the sorting: 0.8.3.
+      the ruling on the probes P1 to P8 (§2.1, §5), probes Q1, Q6, Q10 and Q11. Run: a second press on
+      another cell of a table's row, with Control or Shift, a fourth press, left then right orders, a right or
+      middle double press on two rows, and two taps of a finger; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: Every theme that states the double-click interval gets Qt's 5 px
       double-click distance and its 100 ms past the interval) iced `rows.rs`: the 5 px (KQ-6.6) and the
       100 ms (KQ-6.4) are Qt's, stated by no theme; the wait comes from core's

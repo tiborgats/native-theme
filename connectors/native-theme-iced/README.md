@@ -1470,15 +1470,22 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   the list. KDE counts the interval from the press; the connector counts
   from the first frame iced draws after the press, as iced's mouse events
   carry no time, and tells a double click by a frame it draws at the
-  interval's end. A second press of the same button on the same row (a
-  table's cell) less than the interval after the first, with no other
-  press between, and within 5 logical pixels of it along each axis is a
-  double click (KQ-6.1, KQ-6.6; probe Q10, KQ-10.1, KQ-10.5): it ends the
-  wait with nothing shown, starts none, and leaves the current row and
-  the choice as they are, also where a key moved the current row during
-  the wait (KQ-6.2, KQ-6.5); any other press, on another row or by
-  another button too, is a press and starts the wait anew (KQ-6.3,
-  KQ-10.1). The 5 px and the 100 ms
+  interval's end. Presses pair as Qt pairs them, whatever they fall on
+  (probe Q11): a press of the same button as the last press anywhere,
+  less than the interval after it and within 5 logical pixels of it along
+  each axis, is a double-click press, unless the last was one itself
+  (KQ-6.1, KQ-6.6, KQ-10.1, KQ-10.5, KQ-11.1, KQ-11.2). A double-click
+  press of the left button on the row (a table's cell) the last fell on
+  is a double click: it ends the wait with nothing shown, starts none,
+  and leaves the current row and the choice as they are, also where a key
+  moved the current row during the wait (KQ-6.2, KQ-6.5, KQ-11.5); one of
+  the right or the middle button there changes nothing and leaves the
+  first press's wait running (KQ-11.4); one on another row is a press
+  there (KQ-6.3, KQ-11.1), and one on a disabled row does nothing. Any
+  other press on a row is a press and starts the wait anew (KQ-6.3,
+  KQ-10.1). KDE's view also tells the application of a double click and
+  of a click on a disabled row at its release (KQ-11.3, KQ-11.4); the
+  connector's views have no such message. The 5 px and the 100 ms
   past the interval are Qt's, which no theme states: every theme that
   states the interval gets them (the wait from
   `UiTimings::row_reveal_wait_ms`), of the presets kde-breeze alone;
