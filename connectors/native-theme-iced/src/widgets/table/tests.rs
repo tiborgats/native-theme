@@ -4629,6 +4629,57 @@ fn a_headers_separators_from_right_to_left_lie_where_qheaderview_draws_them() {
     });
 }
 
+/// K152: a hovered section's separator and bottom line are
+/// `list.header_separator(HOVER)` and `list.header(HOVER)`'s line over that
+/// section's own fill, #b2c5ce light and #566a76 dark (measured), the
+/// resting section's beside it over the resting fill.
+#[test]
+fn a_hovered_sections_lines_lie_over_its_own_fill() -> TestResult {
+    for (context, measured) in [
+        (ThemeContext::light(), Color::from_rgb8(0xb2, 0xc5, 0xce)),
+        (ThemeContext::dark(), Color::from_rgb8(0x56, 0x6a, 0x76)),
+    ] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
+        let spec = Spec {
+            widths: vec![Length::Fixed(100.0), Length::Fixed(100.0)],
+            ..Spec::default()
+        };
+        let (mut window, _) = table_of(&r, spec)?;
+        let (_, headers, _) = nodes(&window);
+        let (first, second) = (
+            *headers.first().ok_or("no header")?,
+            *headers.get(1).ok_or("no second header")?,
+        );
+        let hovered = WidgetState::HOVER;
+        let separator = over(
+            fill(&r.list.header(q(hovered)))?,
+            fill(&r.list.header_separator(q(hovered)))?,
+        );
+        let rest = over(
+            fill(&r.list.header(q(WidgetState::NONE)))?,
+            fill(&r.list.header_separator(q(WidgetState::NONE)))?,
+        );
+        let [red, green, blue, _] = separator.into_rgba8();
+        assert!(near(Some([red, green, blue]), measured, 2.0));
+        let shot = shot_at(&mut window, at(first.center()));
+        let (y, foot) = (first.center_y(), first.y + first.height - 1.0);
+        let last = first.x + first.width - 1.0;
+        assert!(
+            near(px(&window, &shot, last, y), measured, 2.0),
+            "{context:?}: the hovered section's separator"
+        );
+        assert!(
+            near(px(&window, &shot, first.center_x(), foot), measured, 2.0),
+            "{context:?}: the hovered section's bottom line"
+        );
+        assert!(
+            near(px(&window, &shot, second.center_x(), foot), rest, 2.0),
+            "{context:?}: the resting section's bottom line"
+        );
+    }
+    Ok(())
+}
+
 /// From right to left `QHeaderView` draws each section's rect one column
 /// right of its mirrored place, at W − position − size + 1, and the empty
 /// rest up to it (probe G10, K454: sections 102 and 97 in a header 260

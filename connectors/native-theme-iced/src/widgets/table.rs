@@ -275,6 +275,27 @@ const DISABLED_HEADER_HOMES: [&str; 6] = [
     "list.header(SELECTED|PRESSED|HOVER|DISABLED; table)",
 ];
 
+/// The homes of `list.header_separator`'s fill in the states of
+/// [`header_states`], in their order.
+const SEPARATOR_HOMES: [&str; 6] = [
+    "list.header_separator(NONE; table).fill",
+    "list.header_separator(HOVER; table).fill",
+    "list.header_separator(PRESSED|HOVER; table).fill",
+    "list.header_separator(SELECTED; table).fill",
+    "list.header_separator(SELECTED|HOVER; table).fill",
+    "list.header_separator(SELECTED|PRESSED|HOVER; table).fill",
+];
+
+/// [`SEPARATOR_HOMES`] in a disabled table.
+const DISABLED_SEPARATOR_HOMES: [&str; 6] = [
+    "list.header_separator(DISABLED; table).fill",
+    "list.header_separator(HOVER|DISABLED; table).fill",
+    "list.header_separator(PRESSED|HOVER|DISABLED; table).fill",
+    "list.header_separator(SELECTED|DISABLED; table).fill",
+    "list.header_separator(SELECTED|HOVER|DISABLED; table).fill",
+    "list.header_separator(SELECTED|PRESSED|HOVER|DISABLED; table).fill",
+];
+
 /// The states a column header is read in, in the order of
 /// [`TableLook::headers`], each with its flags and a name for the
 /// contract's rows.
@@ -316,13 +337,16 @@ fn header_index(selected: bool, pointer: usize) -> Option<usize> {
         .checked_add(pointer)
 }
 
-/// What a column header draws in one state: its part, its title's colour
-/// and its sort arrow's paint.
+/// What a column header draws in one state: its part, its title's colour,
+/// its sort arrow's paint and the line on its last column,
+/// `list.header_separator`'s fill in that state where stated (K152: over a
+/// hovered section's own fill).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct HeaderPaint {
     pub(crate) part: Fitted,
     pub(crate) text: Option<Color>,
     pub(crate) arrow: MarkPaint,
+    pub(crate) line: Option<Color>,
 }
 
 /// A sorted column's arrows, written once, for an ascending and a
@@ -391,9 +415,9 @@ pub(crate) struct TableLook {
     pub(crate) header_line: f32,
     /// `list.header(NONE).min_size[1]`, where stated.
     pub(crate) min_header: Option<f32>,
-    /// The line between two titles: `list.header_separator(NONE)`'s fill,
-    /// where stated, `separator.thickness` wide.
-    pub(crate) section_line: Option<(Color, f32)>,
+    /// The width of the line between two titles, each section's in its own
+    /// state's colour ([`HeaderPaint::line`]): `separator.thickness`.
+    pub(crate) section_line: f32,
     /// The headers' row beyond the last section: `list.header_rest`, the
     /// header's fill and stroke at rest where it states none.
     pub(crate) rest: Fitted,
@@ -438,10 +462,14 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
     let l = &r.list;
     let always = asked(enabled);
     let q = |flags: WidgetState| table_query(flags, false);
-    let (frame_homes, header_homes) = if enabled {
-        (FRAME_HOMES, HEADER_HOMES)
+    let (frame_homes, header_homes, separator_homes) = if enabled {
+        (FRAME_HOMES, HEADER_HOMES, SEPARATOR_HOMES)
     } else {
-        (DISABLED_FRAME_HOMES, DISABLED_HEADER_HOMES)
+        (
+            DISABLED_FRAME_HOMES,
+            DISABLED_HEADER_HOMES,
+            DISABLED_SEPARATOR_HOMES,
+        )
     };
     let frame = FrameLook::of(
         r,
@@ -520,13 +548,14 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         .collect::<Mapped<Vec<_>>>()?;
     let headers = header_states()
         .into_iter()
-        .zip(header_homes)
-        .map(|((flags, _), home)| {
+        .zip(header_homes.into_iter().zip(separator_homes))
+        .map(|((flags, _), (home, separator_home))| {
             let flags = flags | always;
             Ok(HeaderPaint {
                 part: Fitted::of(&l.header(q(flags)), home)?,
                 text: text_color_of(&l.header_label(q(flags))),
                 arrow: MarkPaint::of(&l.sort_arrow(q(flags))),
+                line: fill_of(&l.header_separator(q(flags)), separator_home)?,
             })
         })
         .collect::<Mapped<Vec<_>>>()?;
@@ -557,14 +586,6 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
             })
         }
     };
-    let (separator, separator_home) = (
-        l.header_separator(q(always)),
-        if enabled {
-            "list.header_separator(NONE).fill"
-        } else {
-            "list.header_separator(DISABLED).fill"
-        },
-    );
     let grid_color = l
         .grid_color_disabled
         .filter(|_| !enabled)
@@ -605,8 +626,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         },
         header_line: line_bottom,
         min_header: header.min_size[1],
-        section_line: fill_of(&separator, separator_home)?
-            .map(|color| (color, r.separator.thickness)),
+        section_line: r.separator.thickness,
         rest: Fitted::of(
             &header_rest(l, q(always)),
             if enabled {
@@ -822,8 +842,9 @@ where
 /// the header's trailing padding and centred down it above its bottom line;
 /// up for an ascending sort where `list.ascending_arrow_up` is `Some(true)`,
 /// down where `Some(false)`, none where unstated. A line in
-/// `list.header_separator(NONE)`'s fill, `separator.thickness` wide, stands
-/// on each header's last column but the last one's. A header is at least
+/// `list.header_separator`'s fill in the header's own state, over its fill,
+/// `separator.thickness` wide, stands on each header's last column but the
+/// last one's. A header is at least
 /// `list.header(NONE).min_size[1]` high where stated, else its title and
 /// padding. A click on a header, pressed and released on the same section,
 /// sends [`Table::on_sort`]'s message (`QHeaderView::mouseReleaseEvent`
@@ -2436,10 +2457,10 @@ where
                             x: section.x - scrolled,
                             ..section
                         };
-                        if let Some((color, width)) = look.section_line
+                        if let Some(color) = paint.line
                             && (inner || rest.is_some())
                             && let Some((x, wide, at)) =
-                                section_line_at(shown, width, look.rtl, inner)
+                                section_line_at(shown, look.section_line, look.rtl, inner)
                         {
                             let line = Rectangle::new(
                                 Point::new(x, section.y),
