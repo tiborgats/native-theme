@@ -1366,6 +1366,33 @@ iced_noto_figures_ran() {
 }
 run_check "Noto Sans figures ran (native-theme-iced)" iced_noto_figures_ran
 
+# The egui connector's figures in Noto Sans (K251's widths, K257's natural
+# widths, K258's spaces, K260's forms; src/fonts/bounding.rs) are checked only
+# where kde-breeze's body face from the system is static Noto Sans Regular,
+# of the revision measured for K257 and K258 (`tests::kde_body`), and
+# otherwise pass with a line "skipped: ... not static Noto Sans Regular" in
+# their captured output. A release is checked with them run: this step runs
+# those tests with their output shown and fails on that line.
+egui_noto_figures_ran() {
+    local output
+    if ! output=$(cargo test -p native-theme-egui --lib --features system-fonts -- --nocapture \
+        fonts::bounding::tests::kde_s_labels_are_as_wide_as_qt_sizes_them \
+        fonts::bounding::tests::kde_s_space_is_as_wide_as_qt_measures_it \
+        fonts::bounding::tests::kde_s_text_takes_the_locale_s_local_forms \
+        fonts::bounding::tests::kde_s_texts_are_as_wide_as_qt_measures_them 2>&1); then
+        printf "%s\n" "$output"
+        return 1
+    fi
+    if printf "%s\n" "$output" | grep "not static Noto Sans Regular"; then
+        return 1
+    fi
+    if ! printf "%s\n" "$output" | grep -q "test result: ok. 4 passed"; then
+        printf "%s\n" "$output"
+        return 1
+    fi
+}
+run_check "Noto Sans figures ran (native-theme-egui)" egui_noto_figures_ran
+
 # The gpui connector's K251 check (src/widgets/bounding.rs,
 # `kde_s_texts_are_as_wide_as_qt_measures_them`) asserts K250's widths only
 # where the system's body face is static Noto Sans Regular, as on the
