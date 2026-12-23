@@ -1015,6 +1015,134 @@ fn below_one_a_scrolled_body_moves_its_rows_by_whole_device_pixels() -> TestResu
     Ok(())
 }
 
+/// The ruling on the body against the header (3a), its check by a test (design-egui-3a.md,
+/// "To check by a test"): egui_extras' `TableBody::rows` lays the rows in view alone, from the
+/// first the scroll offset reaches; a row whose bottom reaches less than a device pixel into the
+/// view at its top, where the frame gives it a device row, is drawn there as by a body that lays
+/// every row (`TableBody::row`): at scales 0.8, 0.75 and 0.6, the table laid at four places
+/// a third of a point apart, the body scrolled to within 0.6 points either way of the bottoms of
+/// rows 0 to 2, the selected one of those, the device rows its fill shows in the view are the
+/// same in both bodies.
+#[test]
+fn below_one_a_lazy_body_draws_a_row_at_its_top_as_a_full_body() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let unfocused = S::SELECTED.union(S::UNFOCUSED_VIEW);
+    let selected = reads::fill_of(&r.list.highlight(q(unfocused, false)), "test")?
+        .ok_or("a selected row's fill")?;
+    /// The device rows the fill `fill` covers inside its clip, each shape's own.
+    fn shown(shapes: &[egui::epaint::ClippedShape], fill: egui::Color32, s: f32) -> Vec<[i64; 2]> {
+        fn walk(
+            shape: &egui::Shape,
+            clip: egui::Rect,
+            fill: egui::Color32,
+            out: &mut Vec<egui::Rect>,
+        ) {
+            match shape {
+                egui::Shape::Vec(shapes) => {
+                    for shape in shapes {
+                        walk(shape, clip, fill, out);
+                    }
+                }
+                egui::Shape::Rect(rect) if rect.fill == fill => out.push(rect.rect.intersect(clip)),
+                _ => {}
+            }
+        }
+        let mut rects = Vec::new();
+        for clipped in shapes {
+            walk(&clipped.shape, clipped.clip_rect, fill, &mut rects);
+        }
+        let device = |y: f32| (f64::from(y) * f64::from(s)).round() as i64;
+        let mut rows: Vec<[i64; 2]> = rects
+            .into_iter()
+            .map(|rect| [device(rect.top()), device(rect.bottom())])
+            .filter(|[top, bottom]| bottom > top)
+            .collect();
+        rows.sort_unstable();
+        rows
+    }
+    for s in [0.8_f32, 0.75, 0.6] {
+        let ctx = installed_still(&theme);
+        ctx.set_pixels_per_point(s);
+        // the row stride, from a full body at rest
+        let mut tops = [f32::NAN; 2];
+        let drawn = |by: f32, offset: f32, chosen: usize, lazy: bool, tops: &mut [f32; 2]| {
+            let mut out = None;
+            for _ in 0..3 {
+                out = Some(pass(&ctx, idle(), |ui| {
+                    let room = ui
+                        .available_rect_before_wrap()
+                        .translate(egui::vec2(by, by));
+                    let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(room));
+                    Table::new(&mut ui).focused(false).show(|builder, look| {
+                        let height = look.row_height();
+                        builder
+                            .column(Column::exact(80.0))
+                            .column(Column::exact(80.0))
+                            .max_scroll_height(150.0)
+                            .vertical_scroll_offset(offset)
+                            .header(look.header_height(), |mut row| {
+                                let _ = look.title(&mut row, "Name", None);
+                            })
+                            .body(|mut body| {
+                                let rows: Rows<'_> = look.body(&mut body);
+                                let mut one = |row: egui_extras::TableRow<'_, '_>| {
+                                    let i = row.index();
+                                    let _ = rows.row(row, i == chosen, |row| {
+                                        row.col(|ui| {
+                                            if i < 2 {
+                                                tops[i] = ui.max_rect().top();
+                                            }
+                                            ui.label(format!("row {i}"));
+                                        });
+                                        row.col(|ui| {
+                                            ui.label("cell");
+                                        });
+                                    });
+                                };
+                                if lazy {
+                                    body.rows(height, 12, one);
+                                } else {
+                                    for _ in 0..12 {
+                                        body.row(height, &mut one);
+                                    }
+                                }
+                            });
+                    });
+                }));
+            }
+            out
+        };
+        let _ = drawn(0.0, 0.0, 0, false, &mut tops).ok_or("the table at rest")?;
+        let stride = tops[1] - tops[0];
+        assert!(stride > 10.0, "{s}: the stride {stride}");
+        let mut one_row = 0;
+        for thirds in 0..4_u8 {
+            let by = f32::from(thirds) / 3.0;
+            for chosen in 0..3_usize {
+                let bottom = stride * (chosen as f32 + 1.0);
+                for tenths in -6..=6_i8 {
+                    let offset = bottom + f32::from(tenths) / 10.0;
+                    let case = format!("{s}: by {by}, row {chosen}, offset {offset}");
+                    let mut ignored = [f32::NAN; 2];
+                    let lazy = drawn(by, offset, chosen, true, &mut ignored).ok_or("lazy")?;
+                    let full = drawn(by, offset, chosen, false, &mut ignored).ok_or("full")?;
+                    let in_view = shown(&full.shapes, selected, s);
+                    assert_eq!(shown(&lazy.shapes, selected, s), in_view, "{case}");
+                    if in_view.iter().any(|[top, bottom]| bottom - top == 1) {
+                        one_row += 1;
+                    }
+                }
+            }
+        }
+        assert!(
+            one_row > 0,
+            "{s}: no case where the row shows one device row"
+        );
+    }
+    Ok(())
+}
+
 /// kde-more.md K308 (M31): a selected row leaves the grid as it is: every pixel the grid's line
 /// paints round row 2 and between its cells, #c4c8cc light and #1c1f21 dark, is that colour
 /// with the row selected too, in a focused view and in one without the focus, while the
