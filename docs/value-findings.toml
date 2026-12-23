@@ -867,8 +867,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "checkbox.indicator(NONE).corners"
-value = 4.5
-source = "kde.md D27: CheckBox_Radius 4 is the pen's centre line, 4.5 the outline's radius (breezemetrics.h:90, breezehelper.cpp:860-863; corner.py)"
+value = 4.5005
+source = "kde.md D27: CheckBox_Radius 4 is the pen's centre line, 4.5 the outline's radius (breezemetrics.h:90, breezehelper.cpp:860-863; corner.py) Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE D27"
@@ -876,8 +876,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "checkbox.indicator(NONE).corners"
-value = 4.5
-source = "kde.md D27: CheckBox_Radius 4 is the pen's centre line, 4.5 the outline's radius (breezemetrics.h:90, breezehelper.cpp:860-863; corner.py)"
+value = 4.5005
+source = "kde.md D27: CheckBox_Radius 4 is the pen's centre line, 4.5 the outline's radius (breezemetrics.h:90, breezehelper.cpp:860-863; corner.py) Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE D28"
@@ -1599,8 +1599,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "combo_box.field(NONE).min_size[1]"
-value = 30.0
-source = "kde.md U80: MenuButton_IndicatorWidth 20 + 2 x 6 = 32 is the widget, the frame is drawn 1 inside it (breezestyle.cpp:3363, :3367; breezehelper.cpp:670); measured M1 rows 1..30"
+value = 29.998
+source = "kde.md U80: MenuButton_IndicatorWidth 20 + 2 x 6 = 32 is the widget, the frame is drawn 1 inside it (breezestyle.cpp:3363, :3367; breezehelper.cpp:670); measured M1 rows 1..30 Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE U80"
@@ -1608,8 +1608,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "combo_box.field(NONE).min_size[1]"
-value = 30.0
-source = "kde.md U80: MenuButton_IndicatorWidth 20 + 2 x 6 = 32 is the widget, the frame is drawn 1 inside it (breezestyle.cpp:3363, :3367; breezehelper.cpp:670); measured M1 rows 1..30"
+value = 29.998
+source = "kde.md U80: MenuButton_IndicatorWidth 20 + 2 x 6 = 32 is the widget, the frame is drawn 1 inside it (breezestyle.cpp:3363, :3367; breezehelper.cpp:670); measured M1 rows 1..30 Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE U82"
@@ -1617,8 +1617,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "combo_box.field(NONE).padding.top"
-value = 5.0
-source = "kde.md U82: (32 - 18) / 2 = 7 from the widget's edge, less the shadow's 1 and the line's 1 (breezestyle.cpp:3009; breezehelper.cpp:670-671); measured M1"
+value = 4.998
+source = "kde.md U82: (32 - 18) / 2 = 7 from the widget's edge, less the shadow's 1 and the line's 1 (breezestyle.cpp:3009; breezehelper.cpp:670-671); measured M1 Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE U82"
@@ -1626,8 +1626,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "combo_box.field(NONE).padding.top"
-value = 5.0
-source = "kde.md U82: (32 - 18) / 2 = 7 from the widget's edge, less the shadow's 1 and the line's 1 (breezestyle.cpp:3009; breezehelper.cpp:670-671); measured M1"
+value = 4.998
+source = "kde.md U82: (32 - 18) / 2 = 7 from the widget's edge, less the shadow's 1 and the line's 1 (breezestyle.cpp:3009; breezehelper.cpp:670-671); measured M1 Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE U82"
@@ -1635,8 +1635,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "combo_box.field(NONE).padding.bottom"
-value = 5.0
-source = "kde.md U82: (32 - 18) / 2 = 7 from the widget's edge, less the shadow's 1 and the line's 1 (breezestyle.cpp:3009; breezehelper.cpp:670-671); measured M1"
+value = 4.998
+source = "kde.md U82: (32 - 18) / 2 = 7 from the widget's edge, less the shadow's 1 and the line's 1 (breezestyle.cpp:3009; breezehelper.cpp:670-671); measured M1 Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE U82"
@@ -1644,8 +1644,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "combo_box.field(NONE).padding.bottom"
-value = 5.0
-source = "kde.md U82: (32 - 18) / 2 = 7 from the widget's edge, less the shadow's 1 and the line's 1 (breezestyle.cpp:3009; breezehelper.cpp:670-671); measured M1"
+value = 4.998
+source = "kde.md U82: (32 - 18) / 2 = 7 from the widget's edge, less the shadow's 1 and the line's 1 (breezestyle.cpp:3009; breezehelper.cpp:670-671); measured M1 Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE U84"
@@ -1817,8 +1817,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "combo_box.field(NONE).padding.left"
-value = 5.0
-source = "kde.md B5: the label 6 + 1 from the widget's edge, less the shadow's 1 and the line's 1 (breezestyle.cpp:3009, :5828; breezehelper.cpp:670-671); measured M1"
+value = 4.998
+source = "kde.md B5: the label 6 + 1 from the widget's edge, less the shadow's 1 and the line's 1 (breezestyle.cpp:3009, :5828; breezehelper.cpp:670-671); measured M1 Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE B5"
@@ -1826,8 +1826,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "combo_box.field(NONE).padding.left"
-value = 5.0
-source = "kde.md B5: the label 6 + 1 from the widget's edge, less the shadow's 1 and the line's 1 (breezestyle.cpp:3009, :5828; breezehelper.cpp:670-671); measured M1"
+value = 4.998
+source = "kde.md B5: the label 6 + 1 from the widget's edge, less the shadow's 1 and the line's 1 (breezestyle.cpp:3009, :5828; breezehelper.cpp:670-671); measured M1 Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE B6"
@@ -12444,8 +12444,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "button.body(DISABLED|DEFAULT).stroke"
-value = { width = 1.0, color = "#e2e3e4", align = "center" }
-source = "kde-more.md K223: the Disabled Highlight mixed 0.5 to the plain disabled line #e2e2e2 / #35383b; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; align center, kde-more.md K215"
+value = { width = 1.001, color = "#e2e3e4", align = "center" }
+source = "kde-more.md K223: the Disabled Highlight mixed 0.5 to the plain disabled line #e2e2e2 / #35383b; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; align center, kde-more.md K215 Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K223"
@@ -12453,8 +12453,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "button.body(DISABLED|DEFAULT).stroke"
-value = { width = 1.0, color = "#2a2d30", align = "center" }
-source = "kde-more.md K223: the Disabled Highlight mixed 0.5 to the plain disabled line #e2e2e2 / #35383b; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; align center, kde-more.md K215"
+value = { width = 1.001, color = "#2a2d30", align = "center" }
+source = "kde-more.md K223: the Disabled Highlight mixed 0.5 to the plain disabled line #e2e2e2 / #35383b; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; align center, kde-more.md K215 Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K223"
@@ -12556,8 +12556,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "button.body(DISABLED|DEFAULT|HOVER; variant=Flat).stroke"
-value = { width = 1.0, color = "#e2e3e4", align = "center" }
-source = "kde-more.md K223: the default button's disabled line; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; align center, kde-more.md K215"
+value = { width = 1.001, color = "#e2e3e4", align = "center" }
+source = "kde-more.md K223: the default button's disabled line; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; align center, kde-more.md K215 Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K223"
@@ -12565,8 +12565,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "button.body(DISABLED|DEFAULT|HOVER; variant=Flat).stroke"
-value = { width = 1.0, color = "#2a2d30", align = "center" }
-source = "kde-more.md K223: the default button's disabled line; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; align center, kde-more.md K215"
+value = { width = 1.001, color = "#2a2d30", align = "center" }
+source = "kde-more.md K223: the default button's disabled line; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; align center, kde-more.md K215 Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K223"
@@ -12592,8 +12592,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "toolbar.button(DISABLED).stroke"
-value = { width = 1.0, color = "#3daee900", align = "center" }
-source = "kde-more.md K223: nothing drawn, the pointer on it included; the line is the undrawn one of the rest: the hovered outline's colour, Highlight #3daee9, at alpha 0, 1 wide, align center, which draws nothing and keeps the box 34 in every state (kde-more.md K149, K215; kde.rs `toolbar`, the DISABLED rule's `outline(layout, translucent(c.selection_background, 0.0))`); measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*"
+value = { width = 1.001, color = "#3daee900", align = "center" }
+source = "kde-more.md K223: nothing drawn, the pointer on it included; the line is the undrawn one of the rest: the hovered outline's colour, Highlight #3daee9, at alpha 0, 1 wide, align center, which draws nothing and keeps the box 34 in every state (kde-more.md K149, K215; kde.rs `toolbar`, the DISABLED rule's `outline(layout, translucent(c.selection_background, 0.0))`); measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m* Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K223"
@@ -12601,8 +12601,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "toolbar.button(DISABLED).stroke"
-value = { width = 1.0, color = "#3daee900", align = "center" }
-source = "kde-more.md K223: nothing drawn, the pointer on it included; the line is the undrawn one of the rest: the hovered outline's colour, Highlight #3daee9, at alpha 0, 1 wide, align center, which draws nothing and keeps the box 34 in every state (kde-more.md K149, K215; kde.rs `toolbar`, the DISABLED rule's `outline(layout, translucent(c.selection_background, 0.0))`); measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*"
+value = { width = 1.001, color = "#3daee900", align = "center" }
+source = "kde-more.md K223: nothing drawn, the pointer on it included; the line is the undrawn one of the rest: the hovered outline's colour, Highlight #3daee9, at alpha 0, 1 wide, align center, which draws nothing and keeps the box 34 in every state (kde-more.md K149, K215; kde.rs `toolbar`, the DISABLED rule's `outline(layout, translucent(c.selection_background, 0.0))`); measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m* Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K223"
@@ -12628,8 +12628,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "toolbar.button(DISABLED|HOVER).stroke"
-value = { width = 1.0, color = "#3daee900", align = "center" }
-source = "kde-more.md K223: nothing drawn, the pointer on it included; the line is the undrawn one of the rest: the hovered outline's colour, Highlight #3daee9, at alpha 0, 1 wide, align center, which draws nothing and keeps the box 34 in every state (kde-more.md K149, K215; kde.rs `toolbar`, the DISABLED rule's `outline(layout, translucent(c.selection_background, 0.0))`); measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*"
+value = { width = 1.001, color = "#3daee900", align = "center" }
+source = "kde-more.md K223: nothing drawn, the pointer on it included; the line is the undrawn one of the rest: the hovered outline's colour, Highlight #3daee9, at alpha 0, 1 wide, align center, which draws nothing and keeps the box 34 in every state (kde-more.md K149, K215; kde.rs `toolbar`, the DISABLED rule's `outline(layout, translucent(c.selection_background, 0.0))`); measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m* Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K223"
@@ -12637,8 +12637,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "toolbar.button(DISABLED|HOVER).stroke"
-value = { width = 1.0, color = "#3daee900", align = "center" }
-source = "kde-more.md K223: nothing drawn, the pointer on it included; the line is the undrawn one of the rest: the hovered outline's colour, Highlight #3daee9, at alpha 0, 1 wide, align center, which draws nothing and keeps the box 34 in every state (kde-more.md K149, K215; kde.rs `toolbar`, the DISABLED rule's `outline(layout, translucent(c.selection_background, 0.0))`); measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*"
+value = { width = 1.001, color = "#3daee900", align = "center" }
+source = "kde-more.md K223: nothing drawn, the pointer on it included; the line is the undrawn one of the rest: the hovered outline's colour, Highlight #3daee9, at alpha 0, 1 wide, align center, which draws nothing and keeps the box 34 in every state (kde-more.md K149, K215; kde.rs `toolbar`, the DISABLED rule's `outline(layout, translucent(c.selection_background, 0.0))`); measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m* Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K223"
@@ -12664,8 +12664,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "toolbar.button(DISABLED|CHECKED).stroke"
-value = { width = 1.0, color = "#e2e2e2", align = "center" }
-source = "kde-more.md K223: the push button's disabled line, the same under the pointer; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; align center, kde-more.md K215"
+value = { width = 1.001, color = "#e2e2e2", align = "center" }
+source = "kde-more.md K223: the push button's disabled line, the same under the pointer; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; align center, kde-more.md K215 Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K223"
@@ -12673,8 +12673,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "toolbar.button(DISABLED|CHECKED).stroke"
-value = { width = 1.0, color = "#35383b", align = "center" }
-source = "kde-more.md K223: the push button's disabled line, the same under the pointer; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; align center, kde-more.md K215"
+value = { width = 1.001, color = "#35383b", align = "center" }
+source = "kde-more.md K223: the push button's disabled line, the same under the pointer; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; align center, kde-more.md K215 Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K223"
@@ -12700,8 +12700,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "toolbar.button(DISABLED|CHECKED|HOVER).stroke"
-value = { width = 1.0, color = "#e2e2e2", align = "center" }
-source = "kde-more.md K223: the push button's disabled line, the same under the pointer; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; align center, kde-more.md K215"
+value = { width = 1.001, color = "#e2e2e2", align = "center" }
+source = "kde-more.md K223: the push button's disabled line, the same under the pointer; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; align center, kde-more.md K215 Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K223"
@@ -12709,8 +12709,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "toolbar.button(DISABLED|CHECKED|HOVER).stroke"
-value = { width = 1.0, color = "#35383b", align = "center" }
-source = "kde-more.md K223: the push button's disabled line, the same under the pointer; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; align center, kde-more.md K215"
+value = { width = 1.001, color = "#35383b", align = "center" }
+source = "kde-more.md K223: the push button's disabled line, the same under the pointer; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; align center, kde-more.md K215 Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K223"
@@ -15336,8 +15336,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "combo_box.field(NONE).padding"
-value = { top = 5.0, right = 5.0, bottom = 5.0, left = 0.0 }
-source = "kde-more.md K246 (measured, the table): a control is mirrored as a whole, each part keeping its distance from the edge it started at, now from the other: the combo box's text from the right (R 7 against L 8), its arrow at the left; the left-to-right padding 5 at the text's side (kde.md B5) and 0 at the arrow's swapped by ThemeContext.direction"
+value = { top = 4.998, right = 4.998, bottom = 4.998, left = 0.0 }
+source = "kde-more.md K246 (measured, the table): a control is mirrored as a whole, each part keeping its distance from the edge it started at, now from the other: the combo box's text from the right (R 7 against L 8), its arrow at the left; the left-to-right padding 5 at the text's side (kde.md B5) and 0 at the arrow's swapped by ThemeContext.direction Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 context = { direction = "rtl" }
 
 [[entry]]
@@ -15346,8 +15346,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "combo_box.field(NONE).padding"
-value = { top = 5.0, right = 5.0, bottom = 5.0, left = 0.0 }
-source = "kde-more.md K246 (measured, the table): a control is mirrored as a whole, each part keeping its distance from the edge it started at, now from the other: the combo box's text from the right (R 7 against L 8), its arrow at the left; the left-to-right padding 5 at the text's side (kde.md B5) and 0 at the arrow's swapped by ThemeContext.direction"
+value = { top = 4.998, right = 4.998, bottom = 4.998, left = 0.0 }
+source = "kde-more.md K246 (measured, the table): a control is mirrored as a whole, each part keeping its distance from the edge it started at, now from the other: the combo box's text from the right (R 7 against L 8), its arrow at the left; the left-to-right padding 5 at the text's side (kde.md B5) and 0 at the arrow's swapped by ThemeContext.direction Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 context = { direction = "rtl" }
 
 [[entry]]
@@ -15594,8 +15594,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "combo_box.field(NONE).margin"
-value = { top = 1.0, right = 1.0, bottom = 1.0, left = 1.0 }
-source = "kde-more.md K250 (core's copy; measured 2026-12-16 at scales 1, 1.25 and 2, combo-width/w1_combo.py, out_light_x*; qcombobox.cpp recomputeSizeHint at qtbase v6.12.1; breezestyle.cpp comboBoxSizeFromContents, comboBoxSubControlRect at breeze v6.8.4): a plain box's visible frame is the widget less 1 at each side; K254: its outline on rows 1 to h - 2"
+value = { top = 1.001, right = 1.001, bottom = 1.001, left = 1.001 }
+source = "kde-more.md K250 (core's copy; measured 2026-12-16 at scales 1, 1.25 and 2, combo-width/w1_combo.py, out_light_x*; qcombobox.cpp recomputeSizeHint at qtbase v6.12.1; breezestyle.cpp comboBoxSizeFromContents, comboBoxSubControlRect at breeze v6.8.4): a plain box's visible frame is the widget less 1 at each side; K254: its outline on rows 1 to h - 2 Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K250"
@@ -15603,8 +15603,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "combo_box.field(NONE).margin"
-value = { top = 1.0, right = 1.0, bottom = 1.0, left = 1.0 }
-source = "kde-more.md K250 (core's copy; measured 2026-12-16 at scales 1, 1.25 and 2, combo-width/w1_combo.py, out_light_x*; qcombobox.cpp recomputeSizeHint at qtbase v6.12.1; breezestyle.cpp comboBoxSizeFromContents, comboBoxSubControlRect at breeze v6.8.4): a plain box's visible frame is the widget less 1 at each side; K254: its outline on rows 1 to h - 2"
+value = { top = 1.001, right = 1.001, bottom = 1.001, left = 1.001 }
+source = "kde-more.md K250 (core's copy; measured 2026-12-16 at scales 1, 1.25 and 2, combo-width/w1_combo.py, out_light_x*; qcombobox.cpp recomputeSizeHint at qtbase v6.12.1; breezestyle.cpp comboBoxSizeFromContents, comboBoxSubControlRect at breeze v6.8.4): a plain box's visible frame is the widget less 1 at each side; K254: its outline on rows 1 to h - 2 Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K252"
@@ -15774,8 +15774,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "button.body(NONE).margin"
-value = { top = 1.0, right = 1.0, bottom = 1.0, left = 1.0 }
-source = "kde-more.md K261 (measured 2026-12-22): a dialog's footer buttons are the push button's own box, its frame 1 inside on every side (Cancel's box x 404 to 487, rows 318 to 351, its line at x 405 and 486, rows 319 and 350), as K180's QPushButton; K262: 1 inside at the left, the right and the top at every size, with and without an icon (breezestyle.cpp pushButtonSizeFromContents at breeze v6.8.4); dialog-footer/footer.py, out_*"
+value = { top = 1.001, right = 1.001, bottom = 1.001, left = 1.001 }
+source = "kde-more.md K261 (measured 2026-12-22): a dialog's footer buttons are the push button's own box, its frame 1 inside on every side (Cancel's box x 404 to 487, rows 318 to 351, its line at x 405 and 486, rows 319 and 350), as K180's QPushButton; K262: 1 inside at the left, the right and the top at every size, with and without an icon (breezestyle.cpp pushButtonSizeFromContents at breeze v6.8.4); dialog-footer/footer.py, out_* Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K261"
@@ -15783,8 +15783,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "button.body(NONE).margin"
-value = { top = 1.0, right = 1.0, bottom = 1.0, left = 1.0 }
-source = "kde-more.md K261 (measured 2026-12-22): a dialog's footer buttons are the push button's own box, its frame 1 inside on every side (Cancel's box x 404 to 487, rows 318 to 351, its line at x 405 and 486, rows 319 and 350), as K180's QPushButton; K262: 1 inside at the left, the right and the top at every size, with and without an icon (breezestyle.cpp pushButtonSizeFromContents at breeze v6.8.4); dialog-footer/footer.py, out_*"
+value = { top = 1.001, right = 1.001, bottom = 1.001, left = 1.001 }
+source = "kde-more.md K261 (measured 2026-12-22): a dialog's footer buttons are the push button's own box, its frame 1 inside on every side (Cancel's box x 404 to 487, rows 318 to 351, its line at x 405 and 486, rows 319 and 350), as K180's QPushButton; K262: 1 inside at the left, the right and the top at every size, with and without an icon (breezestyle.cpp pushButtonSizeFromContents at breeze v6.8.4); dialog-footer/footer.py, out_* Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K261"
@@ -15810,8 +15810,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "button.body(NONE).min_size[0]"
-value = 82.0
-source = "kde-more.md K262 (measured 2026-12-22, 7 to 14 pt, scales 1 and 2): a short label's box 84 wide at every size, its frame 82, 1 inside: Button_MinWidth 80 plus the frame's 2 a side less the 1 px inset a side (breezestyle.cpp pushButtonSizeFromContents, breezemetrics.h Button_MinWidth at breeze v6.8.4; platform-facts.md (§2.3)); button-box/box.py, out_*"
+value = 81.998
+source = "kde-more.md K262 (measured 2026-12-22, 7 to 14 pt, scales 1 and 2): a short label's box 84 wide at every size, its frame 82, 1 inside: Button_MinWidth 80 plus the frame's 2 a side less the 1 px inset a side (breezestyle.cpp pushButtonSizeFromContents, breezemetrics.h Button_MinWidth at breeze v6.8.4; platform-facts.md (§2.3)); button-box/box.py, out_* Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K262"
@@ -15819,8 +15819,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "button.body(NONE).min_size[0]"
-value = 82.0
-source = "kde-more.md K262 (measured 2026-12-22, 7 to 14 pt, scales 1 and 2): a short label's box 84 wide at every size, its frame 82, 1 inside: Button_MinWidth 80 plus the frame's 2 a side less the 1 px inset a side (breezestyle.cpp pushButtonSizeFromContents, breezemetrics.h Button_MinWidth at breeze v6.8.4; platform-facts.md (§2.3)); button-box/box.py, out_*"
+value = 81.998
+source = "kde-more.md K262 (measured 2026-12-22, 7 to 14 pt, scales 1 and 2): a short label's box 84 wide at every size, its frame 82, 1 inside: Button_MinWidth 80 plus the frame's 2 a side less the 1 px inset a side (breezestyle.cpp pushButtonSizeFromContents, breezemetrics.h Button_MinWidth at breeze v6.8.4; platform-facts.md (§2.3)); button-box/box.py, out_* Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K180"
@@ -17163,8 +17163,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "toolbar.button(NONE).margin"
-value = { top = 1.0, right = 1.0, bottom = 1.0, left = 1.0 }
-source = "kde-more.md K149: the visible frame 1 inside the widget's box, PenWidth::Shadow held as 1 (breezehelper.h shadowedRect at breeze v6.8.4); measured 2026-12-15 widgets_light.{json,png}: 34 x 34, the frame 32 x 32"
+value = { top = 1.001, right = 1.001, bottom = 1.001, left = 1.001 }
+source = "kde-more.md K149: the visible frame 1 inside the widget's box, PenWidth::Shadow held as 1 (breezehelper.h shadowedRect at breeze v6.8.4); measured 2026-12-15 widgets_light.{json,png}: 34 x 34, the frame 32 x 32 Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K149"
@@ -17172,8 +17172,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "toolbar.button(NONE).margin"
-value = { top = 1.0, right = 1.0, bottom = 1.0, left = 1.0 }
-source = "kde-more.md K149: the visible frame 1 inside the widget's box, PenWidth::Shadow held as 1 (breezehelper.h shadowedRect at breeze v6.8.4); measured 2026-12-15 widgets_light.{json,png}: 34 x 34, the frame 32 x 32"
+value = { top = 1.001, right = 1.001, bottom = 1.001, left = 1.001 }
+source = "kde-more.md K149: the visible frame 1 inside the widget's box, PenWidth::Shadow held as 1 (breezehelper.h shadowedRect at breeze v6.8.4); measured 2026-12-15 widgets_light.{json,png}: 34 x 34, the frame 32 x 32 Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K149"
@@ -17181,8 +17181,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "toolbar.button(NONE).padding"
-value = { top = 4.0, right = 4.0, bottom = 4.0, left = 4.0 }
-source = "kde-more.md K149: the icon 4 inside the line, ToolButton_MarginWidth 6 less the inset 1 and the line 1, in every state (breezemetrics.h ToolButton_MarginWidth; breezestyle.cpp toolButtonSizeFromContents)"
+value = { top = 3.998, right = 3.998, bottom = 3.998, left = 3.998 }
+source = "kde-more.md K149: the icon 4 inside the line, ToolButton_MarginWidth 6 less the inset 1 and the line 1, in every state (breezemetrics.h ToolButton_MarginWidth; breezestyle.cpp toolButtonSizeFromContents) Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K149"
@@ -17190,8 +17190,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "toolbar.button(NONE).padding"
-value = { top = 4.0, right = 4.0, bottom = 4.0, left = 4.0 }
-source = "kde-more.md K149: the icon 4 inside the line, ToolButton_MarginWidth 6 less the inset 1 and the line 1, in every state (breezemetrics.h ToolButton_MarginWidth; breezestyle.cpp toolButtonSizeFromContents)"
+value = { top = 3.998, right = 3.998, bottom = 3.998, left = 3.998 }
+source = "kde-more.md K149: the icon 4 inside the line, ToolButton_MarginWidth 6 less the inset 1 and the line 1, in every state (breezemetrics.h ToolButton_MarginWidth; breezestyle.cpp toolButtonSizeFromContents) Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K149"
@@ -19234,8 +19234,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "toolbar.button(NONE).margin"
-value = { top = 1.0, right = 1.0, bottom = 1.0, left = 1.0 }
-source = "kde-more.md K266: an auto-raised text-only tool button 30 high at 10 pt beside a 22 px icon button 34 x 34, its hovered line #3daee9 1 inside its box on every side (Save: box x 16 to 62, y 8 to 37, the line in columns 17 and 61, rows 9 and 36), the bar 42 with text buttons alone and 46 beside the icon button (6 + 34 + 5 + 1); the preset's parts: margin 1, line 1, padding 4, the label's line 18, the icon 22: 2 x (1 + 1 + 4) + 18 = 30, + 22 = 34, the bar 6 + 30 + 5 + 1 = 42 and 6 + 34 + 5 + 1 = 46 (computed); measured 2026-12-22, k266_toolbar.py, out_k266_light_x{1,2}"
+value = { top = 1.001, right = 1.001, bottom = 1.001, left = 1.001 }
+source = "kde-more.md K266: an auto-raised text-only tool button 30 high at 10 pt beside a 22 px icon button 34 x 34, its hovered line #3daee9 1 inside its box on every side (Save: box x 16 to 62, y 8 to 37, the line in columns 17 and 61, rows 9 and 36), the bar 42 with text buttons alone and 46 beside the icon button (6 + 34 + 5 + 1); the preset's parts: margin 1, line 1, padding 4, the label's line 18, the icon 22: 2 x (1 + 1 + 4) + 18 = 30, + 22 = 34, the bar 6 + 30 + 5 + 1 = 42 and 6 + 34 + 5 + 1 = 46 (computed); measured 2026-12-22, k266_toolbar.py, out_k266_light_x{1,2} Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K266"
@@ -19243,8 +19243,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "toolbar.button(NONE).margin"
-value = { top = 1.0, right = 1.0, bottom = 1.0, left = 1.0 }
-source = "kde-more.md K266: an auto-raised text-only tool button 30 high at 10 pt beside a 22 px icon button 34 x 34, its hovered line #3daee9 1 inside its box on every side (Save: box x 16 to 62, y 8 to 37, the line in columns 17 and 61, rows 9 and 36), the bar 42 with text buttons alone and 46 beside the icon button (6 + 34 + 5 + 1); the preset's parts: margin 1, line 1, padding 4, the label's line 18, the icon 22: 2 x (1 + 1 + 4) + 18 = 30, + 22 = 34, the bar 6 + 30 + 5 + 1 = 42 and 6 + 34 + 5 + 1 = 46 (computed); measured 2026-12-22, k266_toolbar.py, out_k266_light_x{1,2}"
+value = { top = 1.001, right = 1.001, bottom = 1.001, left = 1.001 }
+source = "kde-more.md K266: an auto-raised text-only tool button 30 high at 10 pt beside a 22 px icon button 34 x 34, its hovered line #3daee9 1 inside its box on every side (Save: box x 16 to 62, y 8 to 37, the line in columns 17 and 61, rows 9 and 36), the bar 42 with text buttons alone and 46 beside the icon button (6 + 34 + 5 + 1); the preset's parts: margin 1, line 1, padding 4, the label's line 18, the icon 22: 2 x (1 + 1 + 4) + 18 = 30, + 22 = 34, the bar 6 + 30 + 5 + 1 = 42 and 6 + 34 + 5 + 1 = 46 (computed); measured 2026-12-22, k266_toolbar.py, out_k266_light_x{1,2} Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K266"
@@ -19252,8 +19252,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "toolbar.button(NONE).padding"
-value = { top = 4.0, right = 4.0, bottom = 4.0, left = 4.0 }
-source = "kde-more.md K266: an auto-raised text-only tool button 30 high at 10 pt beside a 22 px icon button 34 x 34, its hovered line #3daee9 1 inside its box on every side (Save: box x 16 to 62, y 8 to 37, the line in columns 17 and 61, rows 9 and 36), the bar 42 with text buttons alone and 46 beside the icon button (6 + 34 + 5 + 1); the preset's parts: margin 1, line 1, padding 4, the label's line 18, the icon 22: 2 x (1 + 1 + 4) + 18 = 30, + 22 = 34, the bar 6 + 30 + 5 + 1 = 42 and 6 + 34 + 5 + 1 = 46 (computed); measured 2026-12-22, k266_toolbar.py, out_k266_light_x{1,2}"
+value = { top = 3.998, right = 3.998, bottom = 3.998, left = 3.998 }
+source = "kde-more.md K266: an auto-raised text-only tool button 30 high at 10 pt beside a 22 px icon button 34 x 34, its hovered line #3daee9 1 inside its box on every side (Save: box x 16 to 62, y 8 to 37, the line in columns 17 and 61, rows 9 and 36), the bar 42 with text buttons alone and 46 beside the icon button (6 + 34 + 5 + 1); the preset's parts: margin 1, line 1, padding 4, the label's line 18, the icon 22: 2 x (1 + 1 + 4) + 18 = 30, + 22 = 34, the bar 6 + 30 + 5 + 1 = 42 and 6 + 34 + 5 + 1 = 46 (computed); measured 2026-12-22, k266_toolbar.py, out_k266_light_x{1,2} Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K266"
@@ -19261,8 +19261,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "toolbar.button(NONE).padding"
-value = { top = 4.0, right = 4.0, bottom = 4.0, left = 4.0 }
-source = "kde-more.md K266: an auto-raised text-only tool button 30 high at 10 pt beside a 22 px icon button 34 x 34, its hovered line #3daee9 1 inside its box on every side (Save: box x 16 to 62, y 8 to 37, the line in columns 17 and 61, rows 9 and 36), the bar 42 with text buttons alone and 46 beside the icon button (6 + 34 + 5 + 1); the preset's parts: margin 1, line 1, padding 4, the label's line 18, the icon 22: 2 x (1 + 1 + 4) + 18 = 30, + 22 = 34, the bar 6 + 30 + 5 + 1 = 42 and 6 + 34 + 5 + 1 = 46 (computed); measured 2026-12-22, k266_toolbar.py, out_k266_light_x{1,2}"
+value = { top = 3.998, right = 3.998, bottom = 3.998, left = 3.998 }
+source = "kde-more.md K266: an auto-raised text-only tool button 30 high at 10 pt beside a 22 px icon button 34 x 34, its hovered line #3daee9 1 inside its box on every side (Save: box x 16 to 62, y 8 to 37, the line in columns 17 and 61, rows 9 and 36), the bar 42 with text buttons alone and 46 beside the icon button (6 + 34 + 5 + 1); the preset's parts: margin 1, line 1, padding 4, the label's line 18, the icon 22: 2 x (1 + 1 + 4) + 18 = 30, + 22 = 34, the bar 6 + 30 + 5 + 1 = 42 and 6 + 34 + 5 + 1 = 46 (computed); measured 2026-12-22, k266_toolbar.py, out_k266_light_x{1,2} Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K266"
@@ -19270,8 +19270,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "toolbar.button(NONE).stroke.width"
-value = 1.0
-source = "kde-more.md K266: an auto-raised text-only tool button 30 high at 10 pt beside a 22 px icon button 34 x 34, its hovered line #3daee9 1 inside its box on every side (Save: box x 16 to 62, y 8 to 37, the line in columns 17 and 61, rows 9 and 36), the bar 42 with text buttons alone and 46 beside the icon button (6 + 34 + 5 + 1); the preset's parts: margin 1, line 1, padding 4, the label's line 18, the icon 22: 2 x (1 + 1 + 4) + 18 = 30, + 22 = 34, the bar 6 + 30 + 5 + 1 = 42 and 6 + 34 + 5 + 1 = 46 (computed); measured 2026-12-22, k266_toolbar.py, out_k266_light_x{1,2}"
+value = 1.001
+source = "kde-more.md K266: an auto-raised text-only tool button 30 high at 10 pt beside a 22 px icon button 34 x 34, its hovered line #3daee9 1 inside its box on every side (Save: box x 16 to 62, y 8 to 37, the line in columns 17 and 61, rows 9 and 36), the bar 42 with text buttons alone and 46 beside the icon button (6 + 34 + 5 + 1); the preset's parts: margin 1, line 1, padding 4, the label's line 18, the icon 22: 2 x (1 + 1 + 4) + 18 = 30, + 22 = 34, the bar 6 + 30 + 5 + 1 = 42 and 6 + 34 + 5 + 1 = 46 (computed); measured 2026-12-22, k266_toolbar.py, out_k266_light_x{1,2} Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K266"
@@ -19279,8 +19279,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "toolbar.button(NONE).stroke.width"
-value = 1.0
-source = "kde-more.md K266: an auto-raised text-only tool button 30 high at 10 pt beside a 22 px icon button 34 x 34, its hovered line #3daee9 1 inside its box on every side (Save: box x 16 to 62, y 8 to 37, the line in columns 17 and 61, rows 9 and 36), the bar 42 with text buttons alone and 46 beside the icon button (6 + 34 + 5 + 1); the preset's parts: margin 1, line 1, padding 4, the label's line 18, the icon 22: 2 x (1 + 1 + 4) + 18 = 30, + 22 = 34, the bar 6 + 30 + 5 + 1 = 42 and 6 + 34 + 5 + 1 = 46 (computed); measured 2026-12-22, k266_toolbar.py, out_k266_light_x{1,2}"
+value = 1.001
+source = "kde-more.md K266: an auto-raised text-only tool button 30 high at 10 pt beside a 22 px icon button 34 x 34, its hovered line #3daee9 1 inside its box on every side (Save: box x 16 to 62, y 8 to 37, the line in columns 17 and 61, rows 9 and 36), the bar 42 with text buttons alone and 46 beside the icon button (6 + 34 + 5 + 1); the preset's parts: margin 1, line 1, padding 4, the label's line 18, the icon 22: 2 x (1 + 1 + 4) + 18 = 30, + 22 = 34, the bar 6 + 30 + 5 + 1 = 42 and 6 + 34 + 5 + 1 = 46 (computed); measured 2026-12-22, k266_toolbar.py, out_k266_light_x{1,2} Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K266"
@@ -19288,8 +19288,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "toolbar.button(HOVER).stroke"
-value = { width = 1.0, color = "#3daee9", align = "center" }
-source = "kde-more.md K266: an auto-raised text-only tool button 30 high at 10 pt beside a 22 px icon button 34 x 34, its hovered line #3daee9 1 inside its box on every side (Save: box x 16 to 62, y 8 to 37, the line in columns 17 and 61, rows 9 and 36), the bar 42 with text buttons alone and 46 beside the icon button (6 + 34 + 5 + 1); the preset's parts: margin 1, line 1, padding 4, the label's line 18, the icon 22: 2 x (1 + 1 + 4) + 18 = 30, + 22 = 34, the bar 6 + 30 + 5 + 1 = 42 and 6 + 34 + 5 + 1 = 46 (computed); measured 2026-12-22, k266_toolbar.py, out_k266_light_x{1,2}"
+value = { width = 1.001, color = "#3daee9", align = "center" }
+source = "kde-more.md K266: an auto-raised text-only tool button 30 high at 10 pt beside a 22 px icon button 34 x 34, its hovered line #3daee9 1 inside its box on every side (Save: box x 16 to 62, y 8 to 37, the line in columns 17 and 61, rows 9 and 36), the bar 42 with text buttons alone and 46 beside the icon button (6 + 34 + 5 + 1); the preset's parts: margin 1, line 1, padding 4, the label's line 18, the icon 22: 2 x (1 + 1 + 4) + 18 = 30, + 22 = 34, the bar 6 + 30 + 5 + 1 = 42 and 6 + 34 + 5 + 1 = 46 (computed); measured 2026-12-22, k266_toolbar.py, out_k266_light_x{1,2} Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K266"
@@ -19297,8 +19297,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "toolbar.button(HOVER).stroke"
-value = { width = 1.0, color = "#3daee9", align = "center" }
-source = "kde-more.md K266: an auto-raised text-only tool button 30 high at 10 pt beside a 22 px icon button 34 x 34, its hovered line #3daee9 1 inside its box on every side (Save: box x 16 to 62, y 8 to 37, the line in columns 17 and 61, rows 9 and 36), the bar 42 with text buttons alone and 46 beside the icon button (6 + 34 + 5 + 1); the preset's parts: margin 1, line 1, padding 4, the label's line 18, the icon 22: 2 x (1 + 1 + 4) + 18 = 30, + 22 = 34, the bar 6 + 30 + 5 + 1 = 42 and 6 + 34 + 5 + 1 = 46 (computed); measured 2026-12-22, k266_toolbar.py, out_k266_light_x{1,2}"
+value = { width = 1.001, color = "#3daee9", align = "center" }
+source = "kde-more.md K266: an auto-raised text-only tool button 30 high at 10 pt beside a 22 px icon button 34 x 34, its hovered line #3daee9 1 inside its box on every side (Save: box x 16 to 62, y 8 to 37, the line in columns 17 and 61, rows 9 and 36), the bar 42 with text buttons alone and 46 beside the icon button (6 + 34 + 5 + 1); the preset's parts: margin 1, line 1, padding 4, the label's line 18, the icon 22: 2 x (1 + 1 + 4) + 18 = 30, + 22 = 34, the bar 6 + 30 + 5 + 1 = 42 and 6 + 34 + 5 + 1 = 46 (computed); measured 2026-12-22, k266_toolbar.py, out_k266_light_x{1,2} Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K266"
@@ -20769,8 +20769,8 @@ preset = "kde-breeze"
 scheme = "light"
 at = "toolbar.button(HOVER).stroke"
 context = { window_active = false }
-value = { width = 1.0, color = "#3daee9", align = "center" }
-source = "kde-more.md K278 (2): in an inactive window the tool button's icon is the Normal pixmap at rest and the Active one (K268's f, document-new #595d61 / #fdfdfd) under the pointer and pressed, as in the active window; the line under the pointer and pressed #3daee9, 1 inside the button; pressed the fill #b9dcee / #284c61 over the inactive bar's ground, the Inactive Header BackgroundNormal #eff0f1 / #202326; the preset's #3daee9 at 0.3 (0x4d) over it gives (185.25, 220.07, 238.58) / (40.76, 76.97, 96.88), within one 8-bit step (computed); measured 2026-12-23, k278_open.py, out_k278_*_q2"
+value = { width = 1.001, color = "#3daee9", align = "center" }
+source = "kde-more.md K278 (2): in an inactive window the tool button's icon is the Normal pixmap at rest and the Active one (K268's f, document-new #595d61 / #fdfdfd) under the pointer and pressed, as in the active window; the line under the pointer and pressed #3daee9, 1 inside the button; pressed the fill #b9dcee / #284c61 over the inactive bar's ground, the Inactive Header BackgroundNormal #eff0f1 / #202326; the preset's #3daee9 at 0.3 (0x4d) over it gives (185.25, 220.07, 238.58) / (40.76, 76.97, 96.88), within one 8-bit step (computed); measured 2026-12-23, k278_open.py, out_k278_*_q2 Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K278"
@@ -20779,8 +20779,8 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "toolbar.button(HOVER).stroke"
 context = { window_active = false }
-value = { width = 1.0, color = "#3daee9", align = "center" }
-source = "kde-more.md K278 (2): in an inactive window the tool button's icon is the Normal pixmap at rest and the Active one (K268's f, document-new #595d61 / #fdfdfd) under the pointer and pressed, as in the active window; the line under the pointer and pressed #3daee9, 1 inside the button; pressed the fill #b9dcee / #284c61 over the inactive bar's ground, the Inactive Header BackgroundNormal #eff0f1 / #202326; the preset's #3daee9 at 0.3 (0x4d) over it gives (185.25, 220.07, 238.58) / (40.76, 76.97, 96.88), within one 8-bit step (computed); measured 2026-12-23, k278_open.py, out_k278_*_q2"
+value = { width = 1.001, color = "#3daee9", align = "center" }
+source = "kde-more.md K278 (2): in an inactive window the tool button's icon is the Normal pixmap at rest and the Active one (K268's f, document-new #595d61 / #fdfdfd) under the pointer and pressed, as in the active window; the line under the pointer and pressed #3daee9, 1 inside the button; pressed the fill #b9dcee / #284c61 over the inactive bar's ground, the Inactive Header BackgroundNormal #eff0f1 / #202326; the preset's #3daee9 at 0.3 (0x4d) over it gives (185.25, 220.07, 238.58) / (40.76, 76.97, 96.88), within one 8-bit step (computed); measured 2026-12-23, k278_open.py, out_k278_*_q2 Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K278"
@@ -20789,8 +20789,8 @@ preset = "kde-breeze"
 scheme = "light"
 at = "toolbar.button(PRESSED).stroke"
 context = { window_active = false }
-value = { width = 1.0, color = "#3daee9", align = "center" }
-source = "kde-more.md K278 (2): in an inactive window the tool button's icon is the Normal pixmap at rest and the Active one (K268's f, document-new #595d61 / #fdfdfd) under the pointer and pressed, as in the active window; the line under the pointer and pressed #3daee9, 1 inside the button; pressed the fill #b9dcee / #284c61 over the inactive bar's ground, the Inactive Header BackgroundNormal #eff0f1 / #202326; the preset's #3daee9 at 0.3 (0x4d) over it gives (185.25, 220.07, 238.58) / (40.76, 76.97, 96.88), within one 8-bit step (computed); measured 2026-12-23, k278_open.py, out_k278_*_q2"
+value = { width = 1.001, color = "#3daee9", align = "center" }
+source = "kde-more.md K278 (2): in an inactive window the tool button's icon is the Normal pixmap at rest and the Active one (K268's f, document-new #595d61 / #fdfdfd) under the pointer and pressed, as in the active window; the line under the pointer and pressed #3daee9, 1 inside the button; pressed the fill #b9dcee / #284c61 over the inactive bar's ground, the Inactive Header BackgroundNormal #eff0f1 / #202326; the preset's #3daee9 at 0.3 (0x4d) over it gives (185.25, 220.07, 238.58) / (40.76, 76.97, 96.88), within one 8-bit step (computed); measured 2026-12-23, k278_open.py, out_k278_*_q2 Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K278"
@@ -20799,8 +20799,8 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "toolbar.button(PRESSED).stroke"
 context = { window_active = false }
-value = { width = 1.0, color = "#3daee9", align = "center" }
-source = "kde-more.md K278 (2): in an inactive window the tool button's icon is the Normal pixmap at rest and the Active one (K268's f, document-new #595d61 / #fdfdfd) under the pointer and pressed, as in the active window; the line under the pointer and pressed #3daee9, 1 inside the button; pressed the fill #b9dcee / #284c61 over the inactive bar's ground, the Inactive Header BackgroundNormal #eff0f1 / #202326; the preset's #3daee9 at 0.3 (0x4d) over it gives (185.25, 220.07, 238.58) / (40.76, 76.97, 96.88), within one 8-bit step (computed); measured 2026-12-23, k278_open.py, out_k278_*_q2"
+value = { width = 1.001, color = "#3daee9", align = "center" }
+source = "kde-more.md K278 (2): in an inactive window the tool button's icon is the Normal pixmap at rest and the Active one (K268's f, document-new #595d61 / #fdfdfd) under the pointer and pressed, as in the active window; the line under the pointer and pressed #3daee9, 1 inside the button; pressed the fill #b9dcee / #284c61 over the inactive bar's ground, the Inactive Header BackgroundNormal #eff0f1 / #202326; the preset's #3daee9 at 0.3 (0x4d) over it gives (185.25, 220.07, 238.58) / (40.76, 76.97, 96.88), within one 8-bit step (computed); measured 2026-12-23, k278_open.py, out_k278_*_q2 Since 0.8.3 core round 39: probe FP (kde-measure/batch/frame-pen-rows.md) recorded Breeze's PenWidth::Frame 1.001 on this frame's path, 1.5015 inside the widget (the check box's 2.5005 inside its 20 px cell); the margin 1.001 is inferred from the path's place, the padding is the content's inset less the margin and the pen, the radius the path's 4.5 (4.0) and half the pen."
 
 [[entry]]
 row = "KDE K278"
