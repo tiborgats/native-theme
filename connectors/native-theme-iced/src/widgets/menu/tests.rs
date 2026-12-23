@@ -394,31 +394,58 @@ fn a_cut_row_gives_way_to_the_next() -> TestResult {
     Ok(())
 }
 
-/// A submenu lies over its parent by 4 (`submenu_offset`, K84) and its
-/// panel's top 4 above the row that opened it (K85): its first row level
-/// with that row.
+/// A submenu opens where kde-breeze places it in the session the reader
+/// read (`submenu_offset`, K84, K85; probe Q3): under KWin Wayland, and
+/// where no session was read, over its parent by 4 with its panel's top
+/// level with the row that opened it (K481, K482); on X11 over its parent
+/// by 5 with its panel's top 4 above that row, its first row level with it
+/// (K483).
 #[test]
-fn submenu_overlaps_four_and_aligns_its_first_row() -> TestResult {
-    let r = kde();
-    let look = menu_look(&r)?;
-    let entries = vec![
-        Entry::new(&r, "Open").on_press_maybe(Some(())),
-        Entry::new(&r, "Recent").submenu(vec![
-            Entry::new(&r, "one").on_press_maybe(Some(())),
-            Entry::new(&r, "two").on_press_maybe(Some(())),
-        ]),
-    ];
-    let mut window = bar_of(&r, entries)?;
-    let file = *titles(&window).first().ok_or("no title")?;
-    let _ = click(&mut window, file.center());
-    let parent = open(&mut window).into_iter().next().ok_or("not open")?;
-    let recent = *parent.rows.get(1).ok_or("no row")?;
-    let _ = shot(&mut window, mouse::Cursor::Unavailable);
-    let _ = click(&mut window, recent.center());
-    let menus = open(&mut window);
-    let sub = menus.get(1).ok_or("the submenu is not open")?;
-    assert_eq!(sub.items.x, parent.items.x + parent.items.width - 4.0);
-    assert_eq!(sub.items.y - look.vertical[0], recent.y - 4.0);
+fn submenu_opens_where_the_session_places_it() -> TestResult {
+    for (x11, over, up) in [
+        (None, 4.0, 0.0),
+        (Some(false), 4.0, 0.0),
+        (Some(true), 5.0, 4.0),
+    ] {
+        let mut system = native_theme::SystemOverrides::default();
+        system.kde_x11_session = x11;
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(system)
+            .resolve(&ThemeContext::light());
+        let look = menu_look(&r)?;
+        let entries = vec![
+            Entry::new(&r, "Open").on_press_maybe(Some(())),
+            Entry::new(&r, "Recent").submenu(vec![
+                Entry::new(&r, "one").on_press_maybe(Some(())),
+                Entry::new(&r, "two").on_press_maybe(Some(())),
+            ]),
+        ];
+        let mut window = bar_of(&r, entries)?;
+        let file = *titles(&window).first().ok_or("no title")?;
+        let _ = click(&mut window, file.center());
+        let parent = open(&mut window).into_iter().next().ok_or("not open")?;
+        let recent = *parent.rows.get(1).ok_or("no row")?;
+        let _ = shot(&mut window, mouse::Cursor::Unavailable);
+        let _ = click(&mut window, recent.center());
+        let menus = open(&mut window);
+        let sub = menus.get(1).ok_or("the submenu is not open")?;
+        let what = format!("{x11:?}");
+        assert_eq!(
+            sub.items.x,
+            parent.items.x + parent.items.width - over,
+            "{what}"
+        );
+        // The first row's label: the panel's top, its padding and line, 4,
+        // and half a row, 29, below.
+        let one = operated(&mut window)?
+            .texts
+            .iter()
+            .find(|(_, text)| text == "one")
+            .map(|(bounds, _)| *bounds)
+            .ok_or("no text one")?;
+        let lead = look.vertical[0];
+        assert_eq!(one.center_y(), recent.y - up + lead + 29.0 / 2.0, "{what}");
+    }
     Ok(())
 }
 
