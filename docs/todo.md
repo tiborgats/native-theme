@@ -5473,11 +5473,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       0.8.4+0.8.5.
 ### Limits: ROADMAP.md
 
-- [ ] [error 0.8.3] (limits L163) Full theme geometry in the iced connector: iced's secondary, success,
-      warning and danger classes of check box and progress bar, seven container classes and
-      `button::background` still paint from the palette. They have iced's corners and lines, beside widgets
-      with the platform's. Crate: iced; size M; checked: ROADMAP *What remains*, first point; release in the
-      sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits L171) Upstream receivers: `Diff`'s code size is the monospace size times the UI
       font over 16. Code in a Diff is smaller than the theme's monospace size under every preset whose UI font
       is not 16 px (on KDE, 13 px, by a fifth). Crate: gpui; size S; checked: gpui-component 0.13.0

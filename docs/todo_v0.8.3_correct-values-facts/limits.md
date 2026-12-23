@@ -161,7 +161,7 @@ line in this file at `04b7a6339`, the commit that added `todo_v0.8.3_kde-spec.md
 
 | id | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|---|
-| L163 | Full theme geometry in the iced connector | iced's secondary, success, warning and danger classes of check box and progress bar, seven container classes and `button::background` still paint from the palette | E | They have iced's corners and lines, beside widgets with the platform's | iced | M | NEW | ROADMAP *What remains*, first point | 0.8.3 |
+| L163 | Full theme geometry in the iced connector | iced's secondary, success, warning and danger classes of check box and progress bar, seven container classes and `button::background` still paint from the palette | D | - | iced | - | NEW | ROADMAP *What remains*, first point; fixed: `styles::container_status` draws the success, warning and danger classes in `message.container`'s corners and line of their kind and the accent's and the secondary role's in `card.container(NONE)`'s (test `status_classes_take_the_role`), `container_card` stands for `rounded_box`; `checkbox_status`, `progress_bar_status` and `button_background` take `checkbox`'s, `progress_bar`'s and the flat button's geometry; `container::dark` stays iced's: a fixed #111111 that no platform states (iced_widget 0.14.2 container.rs `dark`), as `bordered_box` | - |
 | L164 | Full theme geometry in the iced connector | Sizes are read by the application; no helpers | F | The values reach it through `ResolvedTheme` | iced | - | - | ROADMAP | - |
 | L165 | Full theme geometry in the iced connector | Most styles keep iced's own shadow | E | - | iced | L | backlog.md 5936 | the entry | 0.8.3 |
 | L166 | Upstream receivers | Scroll-bar style honoured by `base_theme()`; base-palette fields; `IconName::ALL`; `DataTable` as `Styled` | F | Our own ways round work | gpui | - | backlog.md 3260, 3383, 2666, 4873 | the entries | - |
@@ -451,13 +451,13 @@ edge is not sized.
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 142 | 91 | 37 | 34 | 14 |
+| E | 141 | 90 | 37 | 33 | 14 |
 | M | 38 | 30 | 25 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 25 | 22 | 0 | 0 | 0 |
-| D | 16 | 4 | 0 | 0 | 0 |
+| D | 17 | 5 | 0 | 0 | 0 |
 | F | 34 | 12 | 0 | 1 | 0 |
-| all | 260 | 159 | 62 | 39 | 15 |
+| all | 260 | 159 | 62 | 38 | 15 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

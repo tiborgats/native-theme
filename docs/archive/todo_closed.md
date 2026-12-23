@@ -3504,6 +3504,22 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `TextEditor` lay every line at one line height: iced_graphics 0.14.0 `src/text/editor.rs`,
       `Editor::update`, one `cosmic_text::Metrics` for the whole text): the next row of limits.md (class U).
 
+### Closed items from Limits: ROADMAP.md
+
+- [x] [error 0.8.3] (limits L163) Full theme geometry in the iced connector: iced's secondary, success,
+      warning and danger classes of check box and progress bar, seven container classes and
+      `button::background` still paint from the palette. They have iced's corners and lines, beside widgets
+      with the platform's. Crate: iced; size M; checked: ROADMAP *What remains*, first point; release in the
+      sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (6727b861e):* `styles::container_status` draws the success, warning and danger
+      classes in `message.container`'s corners and line of their kind and the accent and secondary classes
+      in `card.container(NONE)`'s, iced's own container's (square, no line) where unstated, and returns
+      `Mapped` (test `status_classes_take_the_role`; the contract's three new homes
+      `message.container(NONE; variant=<kind>).stroke.color`); `container_card` stands for `rounded_box`;
+      `checkbox_status`, `progress_bar_status` and `button_background` already took `checkbox`'s,
+      `progress_bar`'s and the flat button's geometry. `container::dark` stays iced's: a fixed #111111 that
+      no platform states (iced_widget 0.14.2 `container.rs`, `dark`), as `bordered_box`.
+
 ## Post-1.0 / Deferred
 
 ### Change notification
