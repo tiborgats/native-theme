@@ -535,12 +535,17 @@ fn the_mark_lies_in_the_box_egui_paints_in_a_centred_justified_layout() {
     let _ = response(&ctx, idle(), add);
     let (out, row) = response(&ctx, idle(), add);
     let shapes = flat(&out.shapes);
+    // egui's box in the check box's pen, kde-breeze's 1.001 (the frame pen's K215)
+    let pen = native_theme_egui::stroke_width_of(
+        &r.checkbox
+            .indicator(native_theme_egui::native_theme::WidgetState::NONE),
+    );
     let boxes: Vec<egui::Rect> = shapes
         .iter()
         .filter_map(|s| match s {
             egui::Shape::Rect(b)
                 if b.round_to_pixels.is_none()
-                    && b.stroke.width == 1.0
+                    && Some(b.stroke.width) == pen
                     && b.stroke.color == egui::Color32::TRANSPARENT
                     && (b.rect.width() - b.rect.height()).abs() < 0.01 =>
             {

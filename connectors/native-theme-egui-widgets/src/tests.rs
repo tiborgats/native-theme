@@ -2800,7 +2800,8 @@ fn literals(code: &str) -> Vec<String> {
 /// egui's slider key step `1.0`, egui's combo-box arrow proportions `0.7` `0.45`, egui's radio
 /// dot divisor `3.0`, egui's collapsing-header arrow share `0.75` and egui's slider knob divisor
 /// `2.5`; and, each only as the value of its one named constant ([`NAMED_LITERALS`]), an empty
-/// drop-down's advances, the calendar's, Qt's mitre limit `2.0`, egui's separator room `6.0`, the percent in a whole, the
+/// drop-down's advances, the calendar's, Qt's mitre limit `2.0`, egui's separator room `6.0`, the
+/// place and pen of Qt's mnemonic line under a Noto Sans piece (K639), the percent in a whole, the
 /// spin box's ten steps and its group separators' reach, and egui_extras' shrinkage a frame.
 #[test]
 fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
@@ -2842,7 +2843,7 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 /// the spin box's ten steps (`spin_box::PAGE`), the reach from zero from which it reads group
 /// separators (`spin_box::numbers::GROUPED_FROM`), egui_extras' allowance for a column
 /// narrower than its cells used (`table::resize::MAX_SHRINKAGE_PER_FRAME`).
-const NAMED_LITERALS: [(&str, &str, &str); 13] = [
+const NAMED_LITERALS: [(&str, &str, &str); 16] = [
     ("combo_box.rs", "EMPTY_TEXT: f32", "7.0"),
     ("date_picker.rs", "GROUP_GAP: f32", "6.0"),
     ("date_picker.rs", "MONTHS: usize", "12"),
@@ -2851,6 +2852,9 @@ const NAMED_LITERALS: [(&str, &str, &str); 13] = [
     ("date_picker/grid.rs", "WEEKS: usize", "6"),
     ("marks.rs", "MITRE_LIMIT: f32", "2.0"),
     ("menu.rs", "EGUI_SEPARATOR_SPACING: f32", "6.0"),
+    ("menu/mnemonic.rs", "QT_BASELINE_PAST_ROW: f32", "0.0469"),
+    ("menu/mnemonic.rs", "QT_LINE_BELOW: f32", "2.5"),
+    ("menu/mnemonic.rs", "QT_LINE_PEN: f32", "1.0"),
     ("progress_bar.rs", "EGUI_PROGRESS_BAR_FLOOR: f32", "96.0"),
     ("progress_bar.rs", "WHOLE: f32", "100.0"),
     ("spin_box.rs", "PAGE: f64", "10.0"),
@@ -3952,8 +3956,14 @@ fn the_drop_down_is_as_tall_as_its_text() -> TestResult {
     else {
         return Err(format!("kde states the drop-down's sides and arrow column: {c:?}").into());
     };
-    let centre = combo.rect.right() - border - right - 0.5 * column;
-    assert!((a.center().x - centre).abs() < 1e-3, "{a:?} {centre}");
+    // the column `combo_box.arrow_inset` in from the edge, Breeze's line of 1 (K250)
+    let centre = combo.rect.right() - c.inset.unwrap_or(border) - right - 0.5 * column;
+    assert!(
+        (a.center().x - centre).abs() < 1e-3,
+        "{} {centre} {}",
+        a.center().x,
+        combo.rect.right()
+    );
     assert!((a.center().y - combo.rect.center().y).abs() < 0.5, "{a:?}");
     let text = Parts::of(&combo).and_then(|parts| parts.get("text"));
     assert!(
@@ -4052,7 +4062,8 @@ fn the_drop_down_measures_its_text_in_the_frame_egui_draws() -> TestResult {
         // Within egui's own grid: the arrow's box egui hands the painter ends 7.4125 px inside
         // the button under the 7.4 px margin, its content's width on the 1/32 grid egui lays
         // a `Ui` out on (`emath::GUI_ROUNDING`; measured here, hovered).
-        let centre = combo.rect.right() - border - right - 0.5 * column;
+        // the column `combo_box.arrow_inset` in from the edge, Breeze's line of 1 (K250)
+        let centre = combo.rect.right() - c.inset.unwrap_or(border) - right - 0.5 * column;
         assert!(
             (chevron.center().x - centre).abs() <= egui::emath::GUI_ROUNDING,
             "{tag}: {chevron:?}, centred at {}, is not centred at {centre}",

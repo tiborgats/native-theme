@@ -278,12 +278,13 @@ fn line(part: &PartStyle) -> egui::Color32 {
     crate::reads::stroke_color_of(part).expect("kde-breeze states it")
 }
 
-/// kde-breeze's check box at `place`, its corners' radius of 4.5 as stated.
+/// kde-breeze's check box at `place`, its corners' radius of 4.5005 as stated: the path's 4 and
+/// its inset, half the 1.001 pen (kde.md D27, the frame pen's probe FP, K215).
 fn box_outline(r: &Resolved, place: egui::Rect) -> Outline {
     let part = r.checkbox.indicator(S::NONE);
     let outline = Outline::stated_box(place, &part, egui::CornerRadius::ZERO);
     assert!(
-        matches!(outline, Outline::Rounded(_, 4.5)),
+        matches!(outline, Outline::Rounded(_, 4.5005)),
         "kde.md D27: {outline:?}"
     );
     outline

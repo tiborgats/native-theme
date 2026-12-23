@@ -862,11 +862,27 @@ fn titles_sharing_a_letter_take_it_in_turn_across_closes_and_windows() -> TestRe
     );
     let _ = window.pass(Vec::new());
     let _ = window.pass(Vec::new());
-    for (want, lit) in [(Some("&Edit"), false), (None, true), (Some("&Edit"), false)] {
+    // K654: Edit opens; Alt+E again with its menu open does nothing and leaves the turn; after
+    // Escape, Empty is lit; then Edit again; Escape; Empty again
+    for (at, (want, lit)) in [
+        (Some("&Edit"), false),
+        (None, true),
+        (Some("&Edit"), false),
+        (None, true),
+    ]
+    .into_iter()
+    .enumerate()
+    {
         let out = window.step(typed('e', true, false));
-        assert_eq!(window.menus(), Vec::from_iter(want), "Alt+E");
-        assert_eq!(window.lit(&out, 1)?, lit, "Alt+E: Empty lit");
+        assert_eq!(window.menus(), Vec::from_iter(want), "press {at}: Alt+E");
+        assert_eq!(window.lit(&out, 1)?, lit, "press {at}: Empty lit");
         if want.is_some() {
+            let _ = window.step(typed('e', true, false));
+            assert_eq!(
+                window.menus(),
+                Vec::from_iter(want),
+                "press {at}: Alt+E again"
+            );
             let _ = window.step(key(egui::Key::Escape));
         }
     }

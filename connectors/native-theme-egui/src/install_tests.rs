@@ -2701,10 +2701,10 @@ mod t18_accessors {
     fn t18_a_default_button_is_the_themes_or_none() -> TestResult {
         let [light, ..] = schemes(&Theme::preset(Preset::KdeBreeze));
         let rgb = egui::Color32::from_rgb;
-        // kde-breeze light's default button, as 0.7.2's `[light.button]` states it, at
-        // `[light.defaults.border]`'s `line_width_px`, 1
-        let frame = egui::Stroke::new(1.0, rgb(0x87, 0xc0, 0xdd));
-        let highlight = egui::Stroke::new(1.0, rgb(0x3d, 0xae, 0xe9));
+        // kde-breeze light's default button, as 0.7.2's `[light.button]` states it, at Breeze's
+        // `PenWidth::Frame` 1.001 (kde-more.md K215, probe FP: a push button's frame)
+        let frame = egui::Stroke::new(1.001, rgb(0x87, 0xc0, 0xdd));
+        let highlight = egui::Stroke::new(1.001, rgb(0x3d, 0xae, 0xe9));
         assert_eq!(
             crate::default_button(&light)?,
             Some(crate::DefaultButton {
@@ -3689,11 +3689,16 @@ fn t8a_named_text_styles_survive_every_seam() -> TestResult {
 /// `Role::Scrollbar` scope as the first statement inside the closure does not reach it. On
 /// `kde-breeze` the scrollbar is no overlay (`scrollbar.overlay_mode` false), so egui paints
 /// the bar at full opacity (`egui/src/containers/scroll_area.rs:1483-1485`, `:1495-1497`), and
-/// only the corner radius can tell the base style from the cell (§6.8).
+/// only the corner radius can tell the base style from the cell (§6.8). kde-breeze's thumb is
+/// rounded 4.5005 (kde-more.md K215, probe FP2), which egui's whole-point radius takes as the
+/// base's 5, so the thumb is given corners of 2 here.
 #[test]
 fn t8b_a_window_scrollbar_keeps_the_base_radius() -> TestResult {
     use egui::Shape;
-    let atlas = preset_atlas(Preset::KdeBreeze)?;
+    let atlas = theme_atlas(&patched(
+        Preset::KdeBreeze,
+        "[[widgets.scrollbar.rules]]\nstates = []\nthumb.corners.radius = 2.0\n",
+    )?)?;
     for scheme in [egui::Theme::Light, egui::Theme::Dark] {
         let t = atlas.resolved_for(scheme).ok_or("a 0.8.0 atlas")?;
         assert!(!t.scrollbar.overlay_mode, "{scheme:?}");
@@ -7389,10 +7394,14 @@ fn an_output_hook_split_of_the_fill_reaches_the_applications_rectangles_too() ->
         place = Some(ui.button("OK").rect);
     });
     let place = place.ok_or("the pass ran")?;
+    // egui's rectangle lies within a hundredth of a point of the button's place (its width a
+    // sum of the theme's paddings and the label's)
+    let near = |a: egui::Rect, b: egui::Rect| a.min.distance(b.min) + a.max.distance(b.max) < 0.01;
     let button = shown(&outputs)
         .into_iter()
-        .find(|r| r.rect == place && r.stroke.width > 0.0)
+        .find(|r| near(r.rect, place) && r.stroke.width > 0.0)
         .ok_or("no rectangle of the button's")?;
+    let place = button.rect;
     assert_eq!(
         button.stroke_kind,
         StrokeKind::Inside,

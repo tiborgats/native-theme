@@ -286,8 +286,10 @@ fn a_widget_without_a_ringed_indicator_is_ringed_whole() -> TestResult {
 #[test]
 fn a_slider_s_knob_is_ringed() -> TestResult {
     let kde = NtTheme::preset(Preset::KdeBreeze);
+    // the band's inner edge on the handle's outline's centre line: half its 1.001 pen in
+    // (kde-more.md K139, the frame pen's K215)
     let ring = ring_of(&light(&kde).slider.thumb(S::FOCUS_VISIBLE))?;
-    assert_eq!((ring.0, ring.2), (2.0, -0.5));
+    assert_eq!((ring.0, ring.2), (2.0, -0.5005));
     for (rtl, theme) in both_ways(&kde) {
         let (mut value, mut low, mut high) = (30.0, 20.0, 70.0);
         let ways: [(&str, Add<'_>, usize); 3] = [
@@ -321,10 +323,11 @@ fn a_slider_s_knob_is_ringed() -> TestResult {
             let before = knob(&widget)?;
             assert_eq!(before.size(), egui::Vec2::splat(18.0));
             let ringed = rings(&out, ring);
-            let corners = native_theme_egui::convert::u8_from_f32_saturating(8.5);
+            // the knob's 9 less the ring's 0.5005, 8.4995, at epaint's whole points
+            let corners = native_theme_egui::convert::u8_from_f32_saturating(9.0 - 0.5005);
             assert_eq!(
                 ringed,
-                [(before.expand(-0.5), egui::CornerRadius::same(corners))],
+                [(before.expand(-0.5005), egui::CornerRadius::same(corners))],
                 "{part}, rtl {rtl}"
             );
             if part == "thumb_high" {
@@ -334,10 +337,10 @@ fn a_slider_s_knob_is_ringed() -> TestResult {
             let after = knob(&widget)?;
             assert_ne!(before, after, "{part}: the key moved the knob");
             let at: Vec<_> = rings(&out, ring).into_iter().map(|(at, _)| at).collect();
-            assert_eq!(at, [after.expand(-0.5)], "{part}, rtl {rtl}, moved");
+            assert_eq!(at, [after.expand(-0.5005)], "{part}, rtl {rtl}, moved");
             let whole = after.expand(ring.2 + ring.0);
             let seen = out.shapes.iter().any(|s| {
-                matches!(&s.shape, egui::Shape::Rect(r) if r.rect == after.expand(-0.5)
+                matches!(&s.shape, egui::Shape::Rect(r) if r.rect == after.expand(-0.5005)
                     && r.stroke == egui::Stroke::new(ring.0, ring.1)
                     && s.clip_rect.contains_rect(whole))
             });

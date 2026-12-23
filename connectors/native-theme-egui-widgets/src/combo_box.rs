@@ -1033,10 +1033,12 @@ pub(crate) fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) {
 }
 
 /// The drop-down's stated sides, from `combo_box`: its field's padding left and right, its
-/// border's width, and its arrow column's width (`arrow_area_width`), each `None` where the
-/// theme states none and egui's own stays (the border's, the scope's resting outline's width).
+/// border's width, its arrow column's width (`arrow_area_width`) and the column's distance from
+/// the field's trailing edge (`arrow_inset`), each `None` where the theme states none and egui's
+/// own stays (the border's, the scope's resting outline's width; the inset, the border's).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Sides {
+    pub(crate) inset: Option<f32>,
     pub(crate) left: Option<f32>,
     pub(crate) right: Option<f32>,
     pub(crate) border: Option<f32>,
@@ -1065,6 +1067,7 @@ impl Sides {
             None => None,
         };
         Some(Self {
+            inset: c.arrow_inset.and_then(scope::length),
             left: left.and_then(scope::length),
             right: right.and_then(scope::length),
             border,
@@ -1073,14 +1076,16 @@ impl Sides {
     }
 
     /// Where the arrow's column is centred: the column `arrow_area_width` wide, at the button's
-    /// right edge inside its border and the field's right padding — Breeze centres its arrow in
-    /// its `MenuButton_IndicatorWidth` column (`docs/platform-facts.md` §2.24). `icon` is the
-    /// box egui hands the icon, flush right in the content, which ends `margin` (the frame's
+    /// right edge `arrow_inset` in (where unstated, inside its border) and the field's right
+    /// padding — Breeze centres its arrow in its `MenuButton_IndicatorWidth` column
+    /// (`docs/platform-facts.md` §2.24), its line of 1 in, not its 1.001 pen (K250). `icon` is
+    /// the box egui hands the icon, flush right in the content, which ends `margin` (the frame's
     /// total right margin) inside the button's edge (`combo_box_dyn`), and `border` the border's
     /// width. `None` where the theme states no right padding or column: egui's own place stands.
     fn column_centre(self, icon: egui::Rect, margin: f32, border: f32) -> Option<f32> {
         let (right, column) = (self.right?, self.column?);
-        Some(icon.right() + margin - border - right - 0.5 * column)
+        let inset = self.inset.unwrap_or(border);
+        Some(icon.right() + margin - inset - right - 0.5 * column)
     }
 }
 

@@ -1305,7 +1305,7 @@ fn the_open_side_panels_toggle_is_painted_checked() -> Result<(), String> {
         .shapes
         .iter()
         .filter_map(|clipped| match &clipped.shape {
-            egui::Shape::Rect(shape) if shape.rect == rect => Some(shape.fill),
+            egui::Shape::Rect(shape) if on_place(shape.rect, rect) => Some(shape.fill),
             _ => None,
         })
         .collect();
@@ -1652,12 +1652,18 @@ fn the_open_toggle_is_outlined_in_the_checked_flat_pen() -> Result<(), String> {
         .shapes
         .iter()
         .filter_map(|clipped| match &clipped.shape {
-            egui::Shape::Rect(shape) if shape.rect == rect => Some(shape.stroke),
+            egui::Shape::Rect(shape) if on_place(shape.rect, rect) => Some(shape.stroke),
             _ => None,
         })
         .collect();
     assert_eq!(strokes, [pen], "the toggle's frame at {rect:?}");
     Ok(())
+}
+
+/// Whether the frame `drawn` lies on the widget's place `place`: within the rounding of `f32`
+/// sums of a 1.001 pen's halves (kde-breeze's frames, K215: 2.9999995 for 3.0).
+fn on_place(drawn: egui::Rect, place: egui::Rect) -> bool {
+    drawn.min.distance(place.min) < 1e-4 && drawn.max.distance(place.max) < 1e-4
 }
 
 /// The Basic page's primary button is outlined at rest in the pen the theme states for the
@@ -19906,14 +19912,15 @@ fn the_basic_edit_button_starts_checked_and_switches() -> Result<(), String> {
         "Edit while on is not filled with the toolbar's checked fill"
     );
     // E9: at rest, while on, lined in the pen `toolbar.button(CHECKED)` states: kde-breeze
-    // light's #d1d1d2, 1 px; under the pointer in the one `CHECKED | HOVER` states, #3daee9
+    // light's #d1d1d2, Breeze's `PenWidth::Frame` 1.001 (kde-more.md K215, probe FP: a tool
+    // button's frame); under the pointer in the one `CHECKED | HOVER` states, #3daee9
     let pen_of = |state: WidgetState| {
         let part = r.toolbar.button(state);
         native_theme_egui::stroke_width_of(&part)
             .zip(state_stroke_color_of(&part))
             .map(|(width, colour)| egui::Stroke::new(width, colour))
     };
-    let pen = egui::Stroke::new(1.0, egui::Color32::from_rgb(0xd1, 0xd1, 0xd2));
+    let pen = egui::Stroke::new(1.001, egui::Color32::from_rgb(0xd1, 0xd1, 0xd2));
     assert_eq!(pen_of(WidgetState::CHECKED), Some(pen));
     let hover_pen = pen_of(WidgetState::CHECKED.union(WidgetState::HOVER));
     assert!(
@@ -20056,7 +20063,8 @@ fn filled_in(harness: &Harness<'_, App>, id: &str, fill: egui::Color32) -> bool 
         .iter()
         .any(|clipped| match &clipped.shape {
             egui::Shape::Rect(r) => {
-                r.fill == fill && r.brush.is_none() && place.contains_rect(r.rect)
+                // within the rounding of a 1.001 pen's halves ([`on_place`])
+                r.fill == fill && r.brush.is_none() && place.expand(1e-4).contains_rect(r.rect)
             }
             _ => false,
         })
