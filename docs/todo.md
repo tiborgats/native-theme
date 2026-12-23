@@ -5573,7 +5573,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `a_pane_drags_past_the_themes_threshold`; iced_widget 0.14.2 and iced_aw 0.14.1 searched for a drag
       distance; release in the sorting: closed when iced's pane grid takes its drag distance from the
       application. Entered as the row's own `[toolkit]`.
-- [ ] [toolkit] (limits, 2026-12-23: Below scale 1 a popup (a drop-down's list, a menu) of a decorated window, or of any window under Wayland, may lie a device pixel off where KDE places it)
+- [ ] [toolkit] (limits, 2026-12-23: At a scale other than 1 a popup (a drop-down's list, a menu) of a decorated window, or of any window under Wayland, may lie a device pixel off where KDE places it)
       native-theme-iced src/scale.rs, `on_window`, `window_scale_at`: `[toolkit]`: on X11 KDE places a popup at
       the device pixel r(s × g), g its place on the screen with the window held at r(W / s), W the client
       area's device origin (K558); iced 0.14 gives only the outer position (iced_winit 0.14.1
@@ -5583,13 +5583,15 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       (K559). Ask iced for the client area's (inner) position. Crate: iced; size -; checked: K558, K559,
       KQ-W-5 to KQ-W-7; the test `a_popup_lies_where_kdes_does_beside_a_window_at_a_stated_origin`; release in
       the sorting: closed when iced gives a window's inner position.
-- [ ] [error 0.8.3] (limits, 2026-12-23: Above scale 1 a popup (a drop-down's list, a menu) lies where iced puts it, not on KDE's device pixel)
-      native-theme-iced `scale::on_window`: K558 measured KDE's X11 popups at 1.25 too, placed at r(s × g) (g the
-      whole-number place on the screen, the window held at r(W / s)) and sized r(s × size); the connector applies
-      rule WIN below scale 1 only, so at 1.25 iced lays a popup at s × its logical place, a pixel off KDE's where
-      the roundings differ (B127,84 button y 186; B128,83 combo and button x 140, y 185). Decide whether rule WIN
-      holds above 1 and apply it (the place where `window_scale_at` states the origin follows from K558). Crate:
-      iced; size S; checked: K558 (`out_q13_place_p_light_x1.25.txt`); release in the sorting: 0.8.3.
+- [ ] [toolkit] (limits, 2026-12-23: Without a `window_scale` round the bar, a key a bar's open menu does not take is used up, not passed on to the window)
+      native-theme-iced `widgets::menu`, `scale::pass_by_menu`: `[toolkit]`: KDE's open menu of a menu bar passes a
+      key it does not take on to the bar and the window, not to the focused widget (core's `PassOn`: K580, K605,
+      K608, K682); iced 0.14 hands an uncaptured overlay event to every widget, a focused `text_input` typing it,
+      so the connector passes it on only where a `window_scale` wraps the window's widgets and keeps it from them;
+      elsewhere the menu uses it up. Ask iced for a way to send an event past the widgets to the application.
+      Crate: iced; size -; checked: the tests `a_key_a_bar_s_open_menu_does_not_take_goes_on_to_the_window`,
+      `a_title_s_alt_letter_in_an_open_menu_reaches_not_the_application`; release in the sorting: closed when
+      iced can send an event to the application alone.
 - [ ] [error 0.8.3] (limits, 2026-12-23: A menu of `panel` takes no mnemonic and no key)
       native-theme-iced `widgets::menu::panel`: KDE's context menu takes letters as a bar's menu (K643) and its
       keys move its current row (K573 to K578); a `panel` in an application's own `iced_aw` bar or context menu

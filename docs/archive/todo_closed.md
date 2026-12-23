@@ -5114,3 +5114,16 @@ platform (`native-theme/src/watch/`).
       whole pixels, the odd pixel above it (K181), its baseline the line's top plus half the line plus
       `centre_baseline` cut to 1/64 px (K188, QU's entry baselines); `&New`'s ink from row 10, its line on row 21
       (42 and 43 at 2), as K613's (test `the_line_lies_where_kdes_qt_lays_it`); the row is D.
+
+- [x] [error 0.8.3] (limits, 2026-12-23: Above scale 1 a popup (a drop-down's list, a menu) lies where iced puts it, not on KDE's device pixel)
+      native-theme-iced `scale::on_window`: K558 measured KDE's X11 popups at 1.25 too, placed at r(s × g) (g the
+      whole-number place on the screen, the window held at r(W / s)) and sized r(s × size); the connector applies
+      rule WIN below scale 1 only, so at 1.25 iced lays a popup at s × its logical place, a pixel off KDE's where
+      the roundings differ (B127,84 button y 186; B128,83 combo and button x 140, y 185). Decide whether rule WIN
+      holds above 1 and apply it (the place where `window_scale_at` states the origin follows from K558). Crate:
+      iced; size S; checked: K558 (`out_q13_place_p_light_x1.25.txt`); release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (iced round 40, c75b99d85):* under a theme whose `layout.popup_placement` is
+      `GlobalRounded` (kde-breeze, core round 41) `on_window` places and sizes a popup on KDE's device pixels at
+      every scale (K558 at 1.25: B128,83 combo x 140, button y 185); other themes keep iced's place (tests
+      `a_popup_lies_where_kdes_does_beside_a_window_at_a_stated_origin`,
+      `a_popup_is_iced_s_where_the_theme_states_no_placement`); the row is D.
