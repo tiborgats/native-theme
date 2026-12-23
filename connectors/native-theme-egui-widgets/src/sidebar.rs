@@ -310,7 +310,21 @@ impl<'a> Sidebar<'a> {
         for (at, item) in items.enumerate() {
             item.selected &= deselected != Some(at);
         }
-        let shown = moved.or(current.filter(|_| waited));
+        // a key's item is shown in the key's own frame, as KDE's view paints it in the first frame
+        // after the key (kde-more.md K569)
+        let frame = ui.ctx().cumulative_frame_nr();
+        let keyed_id = id.with("keyed");
+        if let Some(item) = moved {
+            ui.data_mut(|d| d.insert_temp(keyed_id, (item, frame)));
+        }
+        let shown = Shown {
+            item: moved.or(current.filter(|_| waited)),
+            by_key: moved.is_some(),
+            asked: ui
+                .data(|d| d.get_temp::<(usize, u64)>(keyed_id))
+                .filter(|&(_, at)| at == frame && moved.is_none())
+                .map(|(item, _)| item),
+        };
         let lengths = r.filter(|r| drawn(r)).map(Lengths::of);
         let laid = match (atlas.as_ref(), r, lengths) {
             (Some(atlas), Some(r), Some(Ok(lengths))) => {
@@ -415,15 +429,15 @@ impl<'a> Sidebar<'a> {
         }
     }
 
-    /// The rows in the theme `r`, laid by `metrics`, the item a key `moved` to or the wait's end
-    /// shows scrolled into view, the `current` one ringed where it is not selected.
+    /// The rows in the theme `r`, laid by `metrics`, the item `shown` scrolled into view, the
+    /// `current` one ringed where it is not selected.
     fn painted(
         self,
         ui: &mut egui::Ui,
         id: egui::Id,
         (atlas, r): (&ThemeAtlas, &ResolvedTheme),
         metrics: &Metrics,
-        (moved, current): (Option<usize>, Option<usize>),
+        (shown, current): (Shown, Option<usize>),
     ) -> Laid {
         let focused = ui.ctx().input(|i| i.focused) && ui.ctx().memory(|m| m.has_focus(id));
         let view = View {
@@ -433,7 +447,10 @@ impl<'a> Sidebar<'a> {
         let spacing = ui.spacing().item_spacing.y;
         let gap = metrics.gap;
         ui.spacing_mut().item_spacing.y = 0.0;
-        let mut laid = Laid::default();
+        let mut laid = Laid {
+            shown,
+            ..Laid::default()
+        };
         let mut index: usize = 0;
         for (n, entry) in self.entries.into_iter().enumerate() {
             if n > 0 {
@@ -448,12 +465,7 @@ impl<'a> Sidebar<'a> {
                     let ring = current == Some(index);
                     let response = metrics.item(ui, (atlas, r), id.with(index), item, (view, ring));
                     let animation = ui.style().scroll_animation;
-                    laid.item(
-                        index,
-                        &response,
-                        moved,
-                        (ui.clip_rect(), spacing, animation),
-                    );
+                    laid.item(index, &response, (ui.clip_rect(), spacing, animation));
                     index = index.saturating_add(1);
                 }
             }
@@ -464,10 +476,13 @@ impl<'a> Sidebar<'a> {
     }
 
     /// The rows as egui's own selectable `Button`s and its `Label` in the heading's place, the
-    /// item `moved` to scrolled into view, and the widest row's width with its text on one line
+    /// item `shown` scrolled into view, and the widest row's width with its text on one line
     /// (egui's `Response::intrinsic_size`), which the room the rows were laid in does not change.
-    fn stock(self, ui: &mut egui::Ui, moved: Option<usize>) -> (Laid, f32) {
-        let mut laid = Laid::default();
+    fn stock(self, ui: &mut egui::Ui, shown: Shown) -> (Laid, f32) {
+        let mut laid = Laid {
+            shown,
+            ..Laid::default()
+        };
         let mut index: usize = 0;
         let mut widest: f32 = 0.0;
         let mut whole = |response: &egui::Response| {
@@ -498,7 +513,7 @@ impl<'a> Sidebar<'a> {
                         ui.spacing().item_spacing.y,
                         ui.style().scroll_animation,
                     );
-                    laid.item(index, &response, moved, within);
+                    laid.item(index, &response, within);
                     index = index.saturating_add(1);
                 }
             }
@@ -588,6 +603,25 @@ struct Laid {
     accessed: Option<usize>,
     /// Each item's rectangle, in their order.
     items: Vec<egui::Rect>,
+    /// The item this pass scrolls into view.
+    shown: Shown,
+}
+
+/// The item a pass of a side bar scrolls into view, and the one a key moved to in an earlier
+/// pass of its frame: a key's item is shown in the key's own frame, as KDE's view paints it in
+/// the first frame after the key (kde-more.md K569).
+#[derive(Clone, Copy, Debug, Default)]
+struct Shown {
+    /// The item a key moved to in this pass or the wait's end shows.
+    item: Option<usize>,
+    /// Whether a key moved to it: its scroll is made at once, and the pass laid again where it
+    /// asks for one.
+    by_key: bool,
+    /// The item a key moved to in an earlier pass of this frame. egui's scroll area lays its
+    /// content before it takes the scroll the pass before asked (egui 0.38.0
+    /// `src/containers/scroll_area.rs`, `ScrollArea::begin`), unless the application made it
+    /// `animated(false)`: a pass that lays it out of view is laid again too, its scroll asked once.
+    asked: Option<usize>,
 }
 
 impl Laid {
@@ -596,16 +630,15 @@ impl Laid {
         self.rect = Some(self.rect.map_or(rect, |all| all.union(rect)));
     }
 
-    /// The item `index`, answered by `response`, scrolled into view where it is the one `shown`,
-    /// `within` the view it is clipped to, its scroll area's `item_spacing.y` and the style's
-    /// scroll animation. A press and its
+    /// The item `index`, answered by `response`, scrolled into view where it is the one shown
+    /// ([`Shown`]), `within` the view it is clipped to, its scroll area's `item_spacing.y` and
+    /// the style's scroll animation. A press and its
     /// release in one pass (a tap, a click on a slow frame) are a press as well: egui sees the
     /// click, not the button held on the item.
     fn item(
         &mut self,
         index: usize,
         response: &egui::Response,
-        shown: Option<usize>,
         within: (egui::Rect, f32, egui::style::ScrollAnimation),
     ) {
         let clicked =
@@ -620,14 +653,33 @@ impl Laid {
         if response.clicked() && !response.clicked_by(egui::PointerButton::Primary) {
             self.accessed = Some(index);
         }
-        if shown == Some(index) {
-            // an item taller than the view with its top at the view's top (K540)
-            let (view, spacing, animation) = within;
-            if response.rect.height() > view.height() {
-                views::scroll_to_row(response, response.rect, view, (spacing, animation));
+        let (view, spacing, animation) = within;
+        let rect = response.rect;
+        // an item taller than the view with its top at the view's top (K540)
+        let taller = rect.height() > view.height();
+        let half = 0.5 / response.ctx.pixels_per_point();
+        let out = if taller {
+            (rect.top() - view.top()).abs() >= half
+        } else {
+            rect.top() < view.top() || rect.bottom() > view.bottom()
+        };
+        let shown = self.shown;
+        if shown.item == Some(index) {
+            let animation = if shown.by_key {
+                egui::style::ScrollAnimation::none()
             } else {
-                response.scroll_to_me(None);
+                animation
+            };
+            if taller {
+                views::scroll_to_row(response, rect, view, (spacing, animation));
+            } else {
+                response.scroll_to_me_animation(None, animation);
             }
+        }
+        let by_key = shown.by_key && shown.item == Some(index);
+        if out && (by_key || shown.asked == Some(index)) {
+            let ctx = &response.ctx;
+            ctx.request_discard("a side bar's key scrolls to an item out of view");
         }
         self.items.push(response.rect);
         self.add(response.rect);

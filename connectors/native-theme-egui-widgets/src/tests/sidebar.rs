@@ -1535,8 +1535,28 @@ fn long_bar_under(
     view: f32,
     above: f32,
 ) -> (SidebarResponse, Vec<egui::Rect>, egui::Rect) {
-    let mut got = None;
-    let _ = pass(ctx, input, |ui| {
+    let (shown, rows, area, _) = long_bar_out(ctx, input, (count, selected), view, above);
+    (shown, rows, area)
+}
+
+/// [`long_bar_under`] and the frame's output. Where a pass of the frame is laid again
+/// (`Context::request_discard`), the item it chose is selected in the passes after, as an
+/// application takes it, and is the one answered where the last pass chose none.
+fn long_bar_out(
+    ctx: &egui::Context,
+    input: egui::RawInput,
+    (count, mut selected): (usize, Option<usize>),
+    view: f32,
+    above: f32,
+) -> (
+    SidebarResponse,
+    Vec<egui::Rect>,
+    egui::Rect,
+    egui::FullOutput,
+) {
+    let mut got: Option<(SidebarResponse, Vec<egui::Rect>, egui::Rect)> = None;
+    let out = pass(ctx, input, |ui| {
+        let before = got.as_ref().and_then(|(shown, _, _)| shown.chosen);
         ui.set_max_width(200.0);
         ui.add_space(above);
         let area = egui::ScrollArea::vertical()
@@ -1557,10 +1577,13 @@ fn long_bar_under(
                     .collect();
                 (shown, rows)
             });
-        let (shown, rows) = area.inner;
+        let (mut shown, rows) = area.inner;
+        shown.chosen = shown.chosen.or(before);
+        selected = shown.chosen.or(selected);
         got = Some((shown, rows, area.inner_rect));
     });
-    got.unwrap()
+    let (shown, rows, area) = got.unwrap();
+    (shown, rows, area, out)
 }
 
 /// A pass in which `key` is pressed with `modifiers`.
@@ -1688,6 +1711,40 @@ fn an_item_taller_than_the_view_is_shown_from_its_top() -> TestResult {
             "{key:?} to {want}: its top {top} at the view's {}",
             area.top()
         );
+    }
+    Ok(())
+}
+
+/// K569 for the side bar, which stands for KDE's page list: End, Home and Down to an item out of
+/// the view paint the item whole in the key's own frame, as KDE's view paints it in the first
+/// frame after the key, where egui's scroll alone showed the view as it was (review AA, S6).
+#[test]
+fn a_key_shows_a_side_bar_item_in_its_own_frame() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let (_, rows, _) = long_bar(&ctx, idle(), (12, Some(0)), 1000.0);
+    let view = 3.5 * (rows[1].top() - rows[0].top());
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let _ = long_bar(&ctx, idle(), (12, Some(0)), view);
+    let _ = long_bar(&ctx, tab(), (12, Some(0)), view);
+    let mut steps = vec![(egui::Key::End, 11), (egui::Key::Home, 0)];
+    steps.extend((1..6).map(|item| (egui::Key::ArrowDown, item)));
+    let mut selected = 0;
+    for (key, want) in steps {
+        let (shown, _, area, out) =
+            long_bar_out(&ctx, pressed(key), (12, Some(selected)), view, 0.0);
+        assert_eq!(shown.chosen, Some(want), "{key:?} from {selected}");
+        selected = want;
+        let own = format!("{want}");
+        let whole = flat(&out.shapes).iter().any(|shape| {
+            matches!(shape, egui::Shape::Text(text) if text.galley.text() == own && {
+                let rect = text.visual_bounding_rect();
+                rect.top() >= area.top() - 0.5 && rect.bottom() <= area.bottom() + 0.5
+            })
+        });
+        assert!(whole, "{key:?}: item {want} painted in the view");
+        for _ in 0..30 {
+            let _ = long_bar(&ctx, idle(), (12, Some(selected)), view);
+        }
     }
     Ok(())
 }

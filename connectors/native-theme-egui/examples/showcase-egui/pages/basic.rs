@@ -2281,6 +2281,16 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
         state.basic_list = (!deselected).then_some(row);
     }
     let chosen = keyed.map(|(row, _)| row);
+    // the row a key chose in an earlier pass of this frame (K569, below)
+    let frame = ui.ctx().cumulative_frame_nr();
+    let keyed_id = egui::Id::unique("basic/list/keyed");
+    if let Some(row) = chosen {
+        ui.data_mut(|d| d.insert_temp(keyed_id, (row, frame)));
+    }
+    let asked = ui
+        .data(|d| d.get_temp::<(usize, u64)>(keyed_id))
+        .filter(|&(_, at)| at == frame && chosen.is_none())
+        .map(|(row, _)| row);
     // the list is one stop of the Tab key, as KDE's (review S, question (b)): a Tab or a
     // Shift+Tab from a row goes on from the list's last enabled row or its first, as the last
     // pass laid them, past the other rows, each of which egui counts as a stop
@@ -2478,7 +2488,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                     }
                                 }
                                 if waited && state.basic_list_current == Some(i) {
-                                    show_whole(ui, row.rect);
+                                    show_whole(ui, row.rect, ui.style().scroll_animation);
                                 }
                                 // asked only where the row has it not: egui's `request_focus`
                                 // puts back the default event filter, which would drop the one
@@ -2494,10 +2504,22 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                     row.request_focus();
                                 }
                                 second_clicked |= second && by_pointer;
-                                // a key's choice is given the focus and brought into view
+                                // a key's choice is given the focus and brought into view in the
+                                // key's own frame, as KDE's view paints it in the first frame
+                                // after the key (kde-more.md K569): scrolled at once, and the
+                                // pass laid again while it lays the row out of view, the area
+                                // taking the scroll after it lays its rows (egui 0.38.0
+                                // `src/containers/scroll_area.rs`, `ScrollArea::begin`)
+                                let mut unmade =
+                                    asked == Some(i) && whole_delta(ui, row.rect).is_some();
                                 if chosen == Some(i) && !row.has_focus() {
                                     row.request_focus();
-                                    show_whole(ui, row.rect);
+                                    let at_once = egui::style::ScrollAnimation::none();
+                                    unmade |= show_whole(ui, row.rect, at_once);
+                                }
+                                if unmade {
+                                    ui.ctx()
+                                        .request_discard("the Basic list's key scrolls to a row");
                                 }
                                 // a click chooses the row; a Ctrl+click on the selected row
                                 // takes the selection away, the row kept current, as a
@@ -2669,27 +2691,33 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
 /// row taller than the view with its top at the view's top, from above and from below (K540):
 /// `Response::scroll_to_me` would keep the area's own `item_spacing` between them
 /// (`egui-0.38.0/src/containers/scroll_area.rs`, `Prepared::end`), the scroll bar role's, which
-/// the rows' own spacing does not change.
-fn show_whole(ui: &egui::Ui, rect: egui::Rect) {
-    let view = ui.clip_rect();
-    let half = 0.5 / ui.pixels_per_point();
-    let delta = if rect.height() > view.height() {
-        if (rect.top() - view.top()).abs() < half {
-            return;
-        }
-        view.top() - rect.top()
-    } else if rect.top() < view.top() && rect.bottom() < view.bottom() {
-        view.top() - rect.top()
-    } else if rect.bottom() > view.bottom() && rect.top() > view.top() {
-        view.bottom() - rect.bottom()
-    } else {
-        return;
+/// the rows' own spacing does not change. By `animation`; whether it scrolled.
+fn show_whole(ui: &egui::Ui, rect: egui::Rect, animation: egui::style::ScrollAnimation) -> bool {
+    let Some(delta) = whole_delta(ui, rect) else {
+        return false;
     };
     let down = egui::Vec2 {
         y: delta,
         ..egui::Vec2::ZERO
     };
-    ui.scroll_with_delta_animation(down, ui.style().scroll_animation);
+    ui.scroll_with_delta_animation(down, animation);
+    true
+}
+
+/// The scroll down that shows `rect` whole in the view of `ui` as [`show_whole`] makes it; none
+/// where it is shown so.
+fn whole_delta(ui: &egui::Ui, rect: egui::Rect) -> Option<f32> {
+    let view = ui.clip_rect();
+    let half = 0.5 / ui.pixels_per_point();
+    if rect.height() > view.height() {
+        ((rect.top() - view.top()).abs() >= half).then(|| view.top() - rect.top())
+    } else if rect.top() < view.top() && rect.bottom() < view.bottom() {
+        Some(view.top() - rect.top())
+    } else if rect.bottom() > view.bottom() && rect.top() > view.top() {
+        Some(view.bottom() - rect.bottom())
+    } else {
+        None
+    }
 }
 
 /// The nearest row to `target` that is not the disabled row `dead`, from `target` back toward

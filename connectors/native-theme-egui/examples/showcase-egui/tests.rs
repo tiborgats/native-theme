@@ -9672,6 +9672,68 @@ fn a_page_of_the_basic_list_from_a_view_scrolled_part_of_a_row() -> Result<(), S
     Ok(())
 }
 
+/// K569 for the Basic list: End, Home and Down to a row out of the view paint the row whole in
+/// the key's own frame, as KDE's view paints it in the first frame after the key, where egui's
+/// scroll alone showed the view as it was (review AA, S6).
+#[test]
+fn a_key_shows_the_basic_lists_row_in_its_own_frame() -> Result<(), String> {
+    use crate::pages::basic::{LIST_DISABLED, LIST_ROWS, LIST_VISIBLE};
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
+    let place = |harness: &Harness<'static, App>, n: usize| {
+        harness.state().registry.places()[format!("basic.list.row_{n}").as_str()]
+    };
+    let selected = |harness: &Harness<'static, App>| harness.state().demo_state.basic_list;
+    let start = place(&harness, 1);
+    let stride = place(&harness, 2).top() - start.top();
+    let view_top = start.top();
+    let view_bottom = view_top + LIST_VISIBLE as f32 * stride - (stride - start.height());
+    harness.hover_at(start.center());
+    harness.step();
+    for pressed in [true, false] {
+        harness.event(egui::Event::PointerButton {
+            pos: start.center(),
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.step();
+    }
+    harness.run_steps(30);
+    assert_eq!(selected(&harness), Some(0), "the first row chosen");
+    // each key in a frame of its own, its release in the next
+    let key = |harness: &mut Harness<'static, App>, key: egui::Key, pressed: bool| {
+        harness.event(egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.step();
+    };
+    // Down passes over the disabled row, past the view's last row
+    let down = (1..LIST_ROWS)
+        .filter(|&row| row != LIST_DISABLED)
+        .take(LIST_VISIBLE);
+    let mut steps = vec![(egui::Key::End, LIST_ROWS - 1), (egui::Key::Home, 0)];
+    steps.extend(down.map(|row| (egui::Key::ArrowDown, row)));
+    for (pressed_key, row) in steps {
+        key(&mut harness, pressed_key, true);
+        assert_eq!(selected(&harness), Some(row), "{pressed_key:?} to {row}");
+        // only the first rows laid are named: the rows are one stride apart
+        let top = place(&harness, 1).top() + row as f32 * stride;
+        let bottom = top + start.height();
+        assert!(
+            top >= view_top - 0.5 && bottom <= view_bottom + 0.5,
+            "{pressed_key:?}: row {row} at {top} to {bottom} in the key's frame, the view \
+             {view_top} to {view_bottom}"
+        );
+        key(&mut harness, pressed_key, false);
+        harness.run_steps(30);
+    }
+    Ok(())
+}
+
 /// Probes Q1 and Q6 (K465, K505): under kde-breeze a double click on a row of the Basic
 /// list the view shows in part, its second press 5 points right of the first, ends the wait its
 /// first press began with no scroll; a second press 6 points off is no double click and starts
