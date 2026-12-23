@@ -103,10 +103,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 367, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 376, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1019,
+        1028,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -427,7 +427,7 @@ fn verdict_totals_match_the_specification() {
         [20, 3, 51, 19],
         [8, 73, 47, 61],
         [17, 136, 46, 80],
-        [3, 79, 47, 49],
+        [3, 79, 47, 58],
         [5, 20, 27, 64],
         [0, 84, 39, 41],
     ];
@@ -441,7 +441,7 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(212));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(221));
     assert_eq!(tags.get("egui-limited").copied(), Some(100));
     assert_eq!(
         tags.get("source-void").copied(),
@@ -1454,8 +1454,10 @@ const HOMES: &[&str] = &[
 /// button's margin (kde-more.md K149) and the four of a drop-down's round its frame (K250, K254),
 /// unmappable widgets-crate, egui's button and drop-down having none; and whether a dialog's
 /// header and footer count from the panel's outer edge (K255) and the room a text-only tool
-/// button keeps beside its label (K258), unmappable widgets-crate. Each
-/// row has no `leaf` and notes why.
+/// button keeps beside its label (K258), unmappable widgets-crate; and the sixteen of the frame
+/// round a focused view's current item, its line, width, fill, corners and margin on each side,
+/// enabled and disabled (K267, K275), unmappable widgets-crate, egui having no current item
+/// apart from its focus. Each row has no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
     "button.body(DISABLED).stroke.width",
@@ -1742,14 +1744,24 @@ const MODEL_ONLY: &[&str] = &[
     "list.header_rest(NONE).fill",
     "list.item_icon(NONE).opacity",
     "list.alternate_rows",
-    // K267: the frame round a focused view's current item, its line, corners and place
+    // K267: the frame round a focused view's current item, its line, fill, corners and place;
+    // K275 (1), (5): a disabled current item's
     "list.item_focus(FOCUSED).stroke.color",
     "list.item_focus(FOCUSED).stroke.width",
-    "list.item_focus(NONE).corners",
-    "list.item_focus(NONE).margin.bottom",
-    "list.item_focus(NONE).margin.left",
-    "list.item_focus(NONE).margin.right",
-    "list.item_focus(NONE).margin.top",
+    "list.item_focus(FOCUSED).fill",
+    "list.item_focus(FOCUSED).corners",
+    "list.item_focus(FOCUSED).margin.bottom",
+    "list.item_focus(FOCUSED).margin.left",
+    "list.item_focus(FOCUSED).margin.right",
+    "list.item_focus(FOCUSED).margin.top",
+    "list.item_focus(FOCUSED|DISABLED).stroke.color",
+    "list.item_focus(FOCUSED|DISABLED).stroke.width",
+    "list.item_focus(FOCUSED|DISABLED).fill",
+    "list.item_focus(FOCUSED|DISABLED).corners",
+    "list.item_focus(FOCUSED|DISABLED).margin.bottom",
+    "list.item_focus(FOCUSED|DISABLED).margin.left",
+    "list.item_focus(FOCUSED|DISABLED).margin.right",
+    "list.item_focus(FOCUSED|DISABLED).margin.top",
     // E16: how long egui's own fades last
     "motion_tokens.fast.duration_ms",
     // how the popups come in and vanish
