@@ -342,7 +342,13 @@ widget coverage, connector parity, the README versions, the showcase-parity comp
 data documents' five checks, docs and the archive index, then the docs.rs emulation,
 packaging, `cargo semver-checks`, `cargo audit`, `cargo outdated`, and the
 visual-asset and compatibility stamp checks, all release-only but `cargo audit`. Prints one line per check and a summary;
-exits 1 on a hard failure. A test leg that passes no test fails: a filter or a
+exits 1 on a hard failure. With `--keep-going` (in any mode) a hard failure does
+not end the run: every step runs, each failure is printed where it happens and
+again in the summary, and the script exits 1 where any step failed; a failed
+step's dependants may then fail for the same cause. The preflight's own
+failures (no `Cargo.toml`, no `jq`, no `cargo metadata`, no Python 3.11, a step
+the gate names wrongly) still end it at once. Without it the first hard failure
+ends the run, as the release needs. A test leg that passes no test fails: a filter or a
 cfg that matches nothing still exits 0. `CONTRIBUTING.md` lists every check.
 
 With `--commit` it runs the per-commit subset: the release-tag check, the gpui
@@ -405,6 +411,7 @@ removes the step's `--quick` record (without `--commit` or `--quick` it exits
 ./scripts/check_release.sh --commit
 ./scripts/check_release.sh --commit --no-cache
 ./scripts/check_release.sh
+./scripts/check_release.sh --keep-going
 ```
 
 ## publish_release.sh
