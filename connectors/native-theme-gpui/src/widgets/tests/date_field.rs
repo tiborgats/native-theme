@@ -461,9 +461,10 @@ fn the_names_end_at_scale_one_follows_k265_and_k269() {
 /// K356; probes P18, P21a and P21d, KP-18a, KP-18c, KP-21a and KP-21d.9;
 /// `names_row_below_one.txt`): 832 cases at 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5, among
 /// them tops at a fraction of a device pixel and P21a's, chosen where two orders of
-/// the end's sum part, and 156 at 0.4, 0.3 and 0.2, light and dark, both ways. The last device column of the names' ground, which every line
-/// row ends on too (`names_end_column`), at 0.5 and above; below it the 36 cases
-/// where it names one column past KDE's, which no rule fits. The ground's first and
+/// the end's sum part, and 156 at 0.4, 0.3 and 0.2, light and dark, both ways. The last
+/// device column of the names' ground, which every line row ends on too
+/// (`names_end_column`), in 35 cases below 0.5 the table's own last column (the
+/// ruling's part 2, CHILD), where the cells' end lies one past. The ground's first and
 /// last rows without the line, the line's row and whether the ground under it is
 /// whole or at the scale (`NamesRows`), the table's top counted from its window's.
 /// One case at 0.2 is not taken: its reading is not of one line (`UNREAD`).
@@ -475,7 +476,7 @@ fn below_scale_one_the_names_row_ends_and_lies_where_kdes_does() {
     // Its line read on three rows, ending on 56, 56 and 58, its ground to 8
     // and its line on 9, where its dark twin reads one row, 7 to 10 and 11.
     const UNREAD: &str = "light 0.2 rtl 289 8 ";
-    let (mut cases, mut readings, mut past, mut unread) = (0, 0, 0, 0);
+    let (mut cases, mut readings, mut unread) = (0, 0, 0);
     let fixture = include_str!("names_row_below_one.txt");
     for case in fixture.lines().filter(|line| !line.starts_with('#')) {
         let fields: Vec<&str> = case.split(' ').collect();
@@ -511,16 +512,7 @@ fn below_scale_one_the_names_row_ends_and_lies_where_kdes_does() {
                 "{case}: the line ends with the ground"
             );
         }
-        if scale >= 0.5 {
-            assert_eq!(end, number(ground) + 1.0, "{case}: the end");
-        } else if end != number(ground) + 1.0 {
-            assert_eq!(
-                end,
-                number(ground) + 2.0,
-                "{case}: the end, one column past"
-            );
-            past += 1;
-        }
+        assert_eq!(end, number(ground) + 1.0, "{case}: the end");
         let top = number(top) as f32;
         let names = Bounds::new(gpui::point(px(0.), px(top)), gpui::size(px(300.), px(24.)));
         let rows = NamesRows::of(names, 0.0, scale).expect("below 1");
@@ -556,10 +548,6 @@ fn below_scale_one_the_names_row_ends_and_lies_where_kdes_does() {
         (cases, readings, unread),
         (987, 1974, 1),
         "every reading but one"
-    );
-    assert_eq!(
-        past, 35,
-        "the ends below 0.5 no rule fits, the unread case's the 36th (KP-21d.9)"
     );
 }
 
