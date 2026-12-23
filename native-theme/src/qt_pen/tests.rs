@@ -693,6 +693,65 @@ fn open_thin_paths_lay_qt_s_ends() -> TestResult {
     Ok(())
 }
 
+/// Qt's drawings of wide lines, aliased rectangles and thin paths, drawn for this crate.
+const LINES_RECTS: &str = include_str!("../../tests/vectors/qt_lines_rects.txt");
+
+/// Section S of `qt_lines_rects.txt`: 8 thin square-capped subpaths whose last point lies one
+/// unit in the last place from the first, the two mapping to one device point: Qt takes them as
+/// open, as the path holds them, and lays both ends' caps; every pixel of each 24 by 24 image.
+#[test]
+fn a_subpath_ending_a_rounding_from_its_start_is_open() -> TestResult {
+    let image = DevicePixels::new(0, 0, 23, 23);
+    let lines: Vec<&str> = LINES_RECTS.lines().collect();
+    let (mut cases, mut pixels, mut wrong) = (0, 0, Vec::new());
+    for (i, line) in lines.iter().enumerate() {
+        let Some(rest) = line.strip_prefix("S ") else {
+            continue;
+        };
+        let [case, s, width, _, elements] = rest.split(" | ").collect::<Vec<_>>()[..] else {
+            return Err(format!("not an S case: {line}").into());
+        };
+        let path = element_path(elements)?;
+        let pen = qt_thin_pen_path(
+            &path,
+            s.parse()?,
+            [0.0; 2],
+            width.parse()?,
+            QtPenCap::Square,
+            image,
+            image,
+        )
+        .ok_or("no pen")?;
+        let rows = lines
+            .iter()
+            .skip(i + 1)
+            .take_while(|l| l.starts_with("Sp "))
+            .copied();
+        let mut want: BTreeMap<(i64, i64), u8> = (0..24)
+            .flat_map(|y| (0..24).map(move |x| ((x, y), 0)))
+            .collect();
+        for row in rows {
+            let [_, y, first, values] = row.split(" | ").collect::<Vec<_>>()[..] else {
+                return Err(format!("not a row: {row}").into());
+            };
+            let (y, first): (i64, i64) = (y.parse()?, first.parse()?);
+            for (k, value) in values.split(' ').enumerate() {
+                want.insert((first + k as i64, y), value.parse()?);
+            }
+        }
+        pixels += compare_image(&pen, &want, &format!("S{case}"), &mut wrong)?;
+        cases += 1;
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} wrong: {:#?}",
+        wrong.len(),
+        &wrong[..wrong.len().min(20)]
+    );
+    assert_eq!((cases, pixels), (8, 8 * 576));
+    Ok(())
+}
+
 /// The second part's vectors B (9.2): thin lines with ends far outside a 12 by 12 image, cut in
 /// double precision to the device widened by a pixel before and two after before their 1/64
 /// positions are taken, and a path whose first point `QPainterPath` ignores (1e300) starting at

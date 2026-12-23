@@ -228,7 +228,9 @@ pub fn qt_pen_path(
 /// first piece of the subpath (a line, or a cubic's first straight piece) starts half a pixel
 /// earlier along its major axis, its minor position moved back by half a step, and the last
 /// piece ends half a pixel later, the ends taken in the direction each piece is drawn. A closed
-/// subpath (its last mapped point its first) has no ends.
+/// subpath (its last point its first, as the path holds them, before they are mapped) has no
+/// ends; one whose last point lies a rounding from its first is open, even where the two map to
+/// one device point.
 ///
 /// The work grows with the path's elements (a cubic cut into at most 64 pieces) and, for each
 /// piece, with the columns or rows of `clip` it crosses: the clip bounds it.
@@ -273,13 +275,12 @@ pub fn qt_thin_pen_path(
         |[x, y]: Point| -> Point { [scale.mul_add(x, offset[0]), scale.mul_add(y, offset[1])] };
     let mut passes = Vec::new();
     // Each subpath's straight pieces in device pixels, drawn when the subpath ends, so that its
-    // first and last pieces are known.
+    // first and last pieces are known; and its first and last points as the path holds them,
+    // which decide whether it is open.
     let mut pieces: Vec<(Point, Point)> = Vec::new();
-    let mut draw = |pieces: &mut Vec<(Point, Point)>| -> Option<()> {
-        let open = match (pieces.first(), pieces.last()) {
-            (Some((start, _)), Some((_, end))) => start != end,
-            _ => false,
-        };
+    let mut own: Option<(Point, Point)> = None;
+    let mut draw = |pieces: &mut Vec<(Point, Point)>, own: Option<(Point, Point)>| -> Option<()> {
+        let open = !pieces.is_empty() && own.is_some_and(|(first, last)| first != last);
         let capped = open && cap == QtPenCap::Square;
         let last = pieces.len().saturating_sub(1);
         for (i, &(from, to)) in pieces.iter().enumerate() {
@@ -298,15 +299,18 @@ pub fn qt_thin_pen_path(
     for element in path.elements() {
         match *element {
             QtPathElement::MoveTo(at) => {
-                draw(&mut pieces)?;
+                draw(&mut pieces, own)?;
                 current = Some(map(at));
+                own = Some((at, at));
             }
             QtPathElement::LineTo(to) => {
+                own = own.map(|(first, _)| (first, to));
                 let to = map(to);
                 pieces.push((current?, to));
                 current = Some(to);
             }
             QtPathElement::CubicTo(c1, c2, to) => {
+                own = own.map(|(first, _)| (first, to));
                 let (c1, c2, to) = (map(c1), map(c2), map(to));
                 let mut ends = Vec::new();
                 cut(current?, c1, c2, to, CUT_LEVELS, &mut ends);
@@ -319,7 +323,7 @@ pub fn qt_thin_pen_path(
             }
         }
     }
-    draw(&mut pieces)?;
+    draw(&mut pieces, own)?;
     Some(QtThinPen::new(passes))
 }
 
