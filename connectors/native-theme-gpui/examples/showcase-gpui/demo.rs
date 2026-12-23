@@ -7566,9 +7566,10 @@ pub(crate) fn editor_scroll_bar(
 /// The `List` over `state`, with the connector's scroll bar on the list's
 /// own handle in place of gpui-base's (`widgets::ScrollBars`), its current
 /// row moved by the keys as a Qt view's (`support::list_key`, kde-more.md
-/// K271): the List's Up and Down, Home, End, Page Up, Page Down, Space and
-/// Control with Space; a press in it, on the empty part or a scroll bar
-/// as on a row, makes no row current as it gives the List the focus.
+/// K271, K275, K277): the List's Up and Down, Home, End, Page Up, Page
+/// Down and Space, each with Control too; a press in it on no enabled row,
+/// on the empty part, a scroll bar or a disabled row, keeps the current row
+/// and makes none current where none is, as it gives the List the focus.
 #[cfg(feature = "widgets")]
 fn list_with_bars(
     id: &'static str,
@@ -7614,6 +7615,12 @@ fn list_with_bars(
                 ("pagedown", false) => CurrentKey::PageDown,
                 ("space", false) => CurrentKey::Space,
                 ("space", true) => CurrentKey::ControlSpace,
+                ("up", true) => CurrentKey::ControlUp,
+                ("down", true) => CurrentKey::ControlDown,
+                ("home", true) => CurrentKey::ControlHome,
+                ("end", true) => CurrentKey::ControlEnd,
+                ("pageup", true) => CurrentKey::ControlPageUp,
+                ("pagedown", true) => CurrentKey::ControlPageDown,
                 _ => return,
             };
             let _ = keyed.update(cx, |list, cx| {
@@ -7676,6 +7683,8 @@ pub(crate) struct ListRow {
     label: SharedString,
     selected: bool,
     right_clicked: bool,
+    /// Whether the row is disabled (`disabled`).
+    disabled: bool,
     /// Whether the row is the List's first and its last: there its fill meets
     /// the frame (`at_edges`).
     edges: [bool; 2],
@@ -7708,6 +7717,7 @@ impl ListRow {
             label,
             selected: false,
             right_clicked: false,
+            disabled: false,
             edges: [false; 2],
             #[cfg(feature = "widgets")]
             unfocused: false,
@@ -7758,6 +7768,14 @@ impl ListRow {
     /// mid-scroll keeps its square corners.
     pub(crate) fn at_edges(mut self, first: bool, last: bool) -> Self {
         self.edges = [first, last];
+        self
+    }
+
+    /// Whether the row is disabled: drawn at `DISABLED`, never selected
+    /// (kde-more.md K275 (1)), and a press on it, which the List would
+    /// select, taken by `on_control_press` with or without Control.
+    pub(crate) fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
         self
     }
 }
@@ -8055,6 +8073,7 @@ impl ListRow {
             alternate,
             self.unfocused,
             self.current,
+            self.disabled,
         );
         // The text in a box of its own extent, which the layout dump records
         // where the row is one of the list's (`elements::list_row_text`).
@@ -8070,6 +8089,7 @@ impl ListRow {
             .view_focused(!self.unfocused)
             .current(self.current)
             .selected(self.selected)
+            .disabled(self.disabled)
             .secondary_selected(self.right_clicked)
             .child(label);
         // Rounded where it meets the frame, as `at_edges` says; the row's
@@ -8083,9 +8103,11 @@ impl ListRow {
                 row = row.rounded_bl(inner).rounded_br(inner);
             }
         }
-        // Control and a press the row takes itself gets no click from the
-        // List, which would select the row again.
+        // Control and a press the row takes itself, and any press on a
+        // disabled row, gets no click from the List, which would select the
+        // row.
         let on_control_press = self.on_control_press;
+        let disabled = self.disabled;
         Ok(div()
             .flex()
             .flex_col()
@@ -8094,8 +8116,8 @@ impl ListRow {
             .w_full()
             .when_some(on_control_press, |row, pressed| {
                 row.capture_any_mouse_down(move |event, window, cx| {
-                    let control =
-                        event.button == gpui::MouseButton::Left && event.modifiers.secondary(cx);
+                    let control = event.button == gpui::MouseButton::Left
+                        && (disabled || event.modifiers.secondary(cx));
                     if control && pressed(window, cx) {
                         cx.stop_propagation();
                     }
@@ -8151,7 +8173,7 @@ impl ListRow {
         let corners = row_box.as_ref().and_then(|b| b.corners).map(px);
         let [first, last] = self.edges;
         let item = native_info(
-            ListItem::new(SharedString::from(id.clone())),
+            ListItem::new(SharedString::from(id.clone())).disabled(self.disabled),
             cx,
             native_theme_gpui::geometry::list_item,
             "list_item",

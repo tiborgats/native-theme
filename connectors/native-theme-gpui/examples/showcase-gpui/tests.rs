@@ -10149,13 +10149,14 @@ fn a_focused_list_with_no_row_chosen_frames_its_first(cx: &mut TestAppContext) {
 }
 
 /// The Basic List's current row and its selection under the keys and the
-/// pointer, as a Qt view's (kde-more.md K271): from the chosen row Down
-/// selects the next, End the last, Home the first, and Up at the first
-/// nothing; Control and Space
+/// pointer, as a Qt view's (kde-more.md K271, K275): from the chosen row
+/// Down selects the next enabled one, past the disabled third, End the
+/// last, Home the first, and Up at the first nothing; Control and Space
 /// toggle the current row's selection, the row staying current, and Space
 /// selects it; Control and a press on the selected row unselect it, which
-/// stays current; a press on no row with none current leaves none, and
-/// Down then selects the first.
+/// stays current; Page Down and Page Up move by the three rows wholly in
+/// view less one, short of the disabled row (K275 (3), the ruling's L3 and
+/// D1); a press on the disabled row gives the focus and changes nothing.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_basic_lists_current_row_moves_as_qts(cx: &mut TestAppContext) {
@@ -10175,7 +10176,7 @@ fn the_basic_lists_current_row_moves_as_qts(cx: &mut TestAppContext) {
     click(&mut cx, "basic-list-row-1");
     assert_eq!(state(&mut cx), (Some(1), Some(1)), "the click");
     let steps = [
-        ("down", Some(2)),
+        ("down", Some(3)),
         ("end", Some(7)),
         ("home", Some(0)),
         ("up", Some(0)),
@@ -10187,7 +10188,7 @@ fn the_basic_lists_current_row_moves_as_qts(cx: &mut TestAppContext) {
     ];
     for (key, selected) in steps {
         let current = match key {
-            "down" => 2,
+            "down" => 3,
             "end" => 7,
             _ => 0,
         };
@@ -10205,6 +10206,48 @@ fn the_basic_lists_current_row_moves_as_qts(cx: &mut TestAppContext) {
             .is_some_and(|info| info.config.iter().any(|n| n.what == "current item")),
         "the unselected current row is framed: {info:?}"
     );
+    // The rows wholly in the List's view, by its own scroll handle.
+    let whole = read(&mut cx, &showcase, |this, cx| {
+        use gpui_base::ScrollbarHandle as _;
+        let handle = this.basic_list.read(cx).scroll_handle().clone();
+        let high = f32::from(handle.content_size().height) / 8.0;
+        let view = f32::from(handle.bounds().size.height);
+        (view / high + 1e-3).floor()
+    });
+    assert!(whole >= 2.0, "{whole} rows in view");
+    let page = (whole as usize).saturating_sub(1).max(1);
+    cx.simulate_keystrokes("down");
+    draw(&mut cx);
+    assert_eq!(state(&mut cx), (Some(1), Some(1)), "down");
+    cx.simulate_keystrokes("pagedown");
+    draw(&mut cx);
+    // Short of the disabled third row where the page would reach it.
+    let down = match 1 + page {
+        2 => 1,
+        row => row.min(7),
+    };
+    assert_eq!(
+        state(&mut cx),
+        (Some(down), Some(down)),
+        "pagedown by {page}"
+    );
+    cx.simulate_keystrokes("home");
+    draw(&mut cx);
+    click(&mut cx, "basic-list-row-2");
+    assert_eq!(
+        state(&mut cx),
+        (Some(0), Some(0)),
+        "a press on the disabled row"
+    );
+    cx.simulate_keystrokes("end");
+    draw(&mut cx);
+    cx.simulate_keystrokes("pageup");
+    draw(&mut cx);
+    let up = match 7 - page.min(7) {
+        2 => 3,
+        row => row,
+    };
+    assert_eq!(state(&mut cx), (Some(up), Some(up)), "pageup by {page}");
 }
 
 /// A press on the Data page's List below its rows gives it the focus with
@@ -16729,7 +16772,8 @@ fn the_table_headers_separators_take_their_colour(cx: &mut TestAppContext) {
 /// width, with `UNFOCUSED_VIEW` where the feature draws the rows of the List,
 /// which has not the focus (`widgets::ListRow`; without the `widgets` feature a box over the
 /// row in its suffix, `demo::ListRow`), and at rest they are not: under
-/// kde-breeze light, rows 1 and 3; the selected row 2 in its own
+/// kde-breeze light, rows 1 and 3, the disabled row 3 with `DISABLED` too
+/// with the feature; the selected row 2 in its own
 /// highlight's line with the feature, and never without it. With that
 /// stroke's colour patched to `colors.window.foreground`,
 /// the first row under the pointer is outlined in the patched colour.
@@ -16779,10 +16823,22 @@ fn a_hovered_list_row_takes_the_hover_border(cx: &mut TestAppContext) {
     } else {
         (None, None)
     };
+    // The third row is disabled: `widgets::ListRow` asks its highlight with
+    // `DISABLED` too (kde-more.md K275 (1)).
+    let disabled = if cfg!(feature = "widgets") {
+        r.as_ref().and_then(|r| {
+            let hovered = r
+                .list
+                .highlight(WidgetState::HOVER | WidgetState::DISABLED | view);
+            Some((state_stroke_color_of(&hovered)?, stroke_width_of(&hovered)?))
+        })
+    } else {
+        expected
+    };
     for (row, rest, hovered) in [
         ("basic-list-row-0", None, expected),
         ("basic-list-row-1", selected_rest, selected_hovered),
-        ("basic-list-row-2", None, expected),
+        ("basic-list-row-2", None, disabled),
     ] {
         hover(&mut cx, far);
         draw(&mut cx);

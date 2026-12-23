@@ -1848,7 +1848,9 @@ fn list_page(list: &ListState<SampleListDelegate>, rows: usize) -> usize {
     if !(content > 0. && count > 0. && view.is_finite()) {
         return 1;
     }
-    let whole = (view / (content / count)).floor().clamp(1., count);
+    // A thousandth of a row: the sizes are `f32` pixels, so a view as high
+    // as its rows may come out a rounding short of them.
+    let whole = (view / (content / count) + 1e-3).floor().clamp(1., count);
     whole as usize
 }
 
@@ -1866,13 +1868,17 @@ impl ListDelegate for SampleListDelegate {
         _cx: &mut Context<ListState<Self>>,
     ) -> Option<Self::Item> {
         let label = self.items.get(ix.row)?.clone();
+        let disabled = self.disabled == Some(ix.row);
         let row = demo::ListRow::new(&self.ui, self.id_prefix, ix.row, label)
             .at_edges(ix.row == 0, Some(ix.row) == self.items.len().checked_sub(1))
-            .selected(self.selected == Some(ix.row));
+            .selected(!disabled && self.selected == Some(ix.row))
+            .disabled(disabled);
         // The current row is framed while the List has the focus; with none
-        // the focus makes the first one current, unselected, as a Qt view
-        // does (kde-more.md K267, K271). Control and a press on the
-        // selected row unselect it, which stays current (K271 (3)).
+        // the focus makes the first enabled one current, unselected, as a
+        // Qt view does (kde-more.md K267, K271, K275 (2)). Control and a
+        // press on the selected row unselect it, which stays current
+        // (K271 (3)); a press on the disabled row gives the List the focus
+        // and changes nothing else (K274 (6), K276 (3)).
         #[cfg(feature = "widgets")]
         let row = {
             let focused = _window.is_window_active()
@@ -1880,9 +1886,9 @@ impl ListDelegate for SampleListDelegate {
                     .focus
                     .as_ref()
                     .is_some_and(|focus| focus.contains_focused(_window, _cx));
-            let disabled = self.disabled;
+            let off = self.disabled;
             self.current
-                .seen_skipping(focused, self.items.len(), |row| disabled == Some(row));
+                .seen_skipping(focused, self.items.len(), |row| off == Some(row));
             let list = _cx.entity().downgrade();
             let at = ix.row;
             row.view_focused(focused)
@@ -1890,12 +1896,14 @@ impl ListDelegate for SampleListDelegate {
                 .on_control_press(Rc::new(move |window: &mut Window, cx: &mut App| {
                     list.update(cx, |list, cx| {
                         let chosen = list.selected_index().map(|ix| ix.row) == Some(at);
-                        if chosen {
+                        if chosen && !disabled {
                             list.set_selected_index(None, window, cx);
+                        }
+                        if chosen || disabled {
                             list.focus(window, cx);
                             cx.notify();
                         }
-                        chosen
+                        chosen || disabled
                     })
                     .unwrap_or(false)
                 }))
