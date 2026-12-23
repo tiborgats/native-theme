@@ -6439,7 +6439,7 @@ fn toggle_fill(cx: &mut VisualTestContext, selector: &'static str) -> Option<gpu
 /// inside its edge on each side, top, right, bottom, left, read from the
 /// theme: its whole width, whatever its alignment; `None` on a side that
 /// draws no line. A `widgets::Button` adds it to its padding.
-#[cfg(feature = "widgets")]
+#[cfg(all(feature = "widgets", feature = "material-icons"))]
 fn framed_band_inside(framed: &native_theme::PartStyle) -> [Option<f32>; 4] {
     native_theme_gpui::widgets::stroke_sides_of(framed, "button.body")
         .unwrap_or_default()
@@ -34169,7 +34169,7 @@ fn the_segmented_control_keeps_its_segments_on_one_row(cx: &mut TestAppContext) 
 }
 
 /// [`open_with_widget_icons`], in a window of `window_size`.
-#[cfg(feature = "svg-rasterize")]
+#[cfg(all(feature = "svg-rasterize", feature = "material-icons"))]
 fn open_icons(
     cx: &mut TestAppContext,
     window_size: gpui::Size<Pixels>,
@@ -34184,7 +34184,7 @@ fn open_icons(
 }
 
 /// What the showcase's widget icons report; `None` where none are installed.
-#[cfg(feature = "svg-rasterize")]
+#[cfg(all(feature = "svg-rasterize", feature = "material-icons"))]
 fn widget_icons_report(
     cx: &mut VisualTestContext,
 ) -> Option<native_theme_gpui::icons::WidgetIconsReport> {
@@ -34193,7 +34193,7 @@ fn widget_icons_report(
 
 /// The set the widget icons loaded, and whether it is fixed (else they
 /// follow the theme); `None` where they loaded none.
-#[cfg(feature = "svg-rasterize")]
+#[cfg(all(feature = "svg-rasterize", feature = "material-icons"))]
 fn widget_icons_set(cx: &mut VisualTestContext) -> Option<(native_theme::icons::IconSet, bool)> {
     match widget_icons_report(cx) {
         Some(native_theme_gpui::icons::WidgetIconsReport::Loaded(set)) => {
