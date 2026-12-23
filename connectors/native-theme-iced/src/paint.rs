@@ -1849,6 +1849,88 @@ fn lay<Renderer: iced_core::Renderer>(
     .is_ok()
 }
 
+/// Draws `lines`, each its points in logical pixels from `origin`, in
+/// `color` as Qt's raster engine lays an antialiased pen `width` logical
+/// pixels wide along a polyline at the scale [`crate::scale::current`]
+/// gives: the passes of core's [`native_theme::qt_pen_path`], its ends
+/// square and its corners mitred at `QPen`'s limit 2, as Breeze's
+/// `renderArrow` draws an arrow (kde-more.md K42; K160), each physical
+/// pixel's passes laid over what is there in turn, cut to `clip`. `false`,
+/// drawing nothing, where core lays nothing for it.
+pub(crate) fn qt_polylines<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    origin: Point,
+    lines: &[Vec<[f32; 2]>],
+    width: f32,
+    color: Color,
+    clip: Rectangle,
+) -> bool {
+    let s = device_scale(crate::scale::current());
+    let moved = crate::scale::scrolled();
+    let mut path = native_theme::QtPath::default();
+    let (mut low, mut high) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+    for line in lines.iter().filter(|line| line.len() > 1) {
+        for (i, [x, y]) in line.iter().enumerate() {
+            let point = [
+                f64::from(origin.x) + f64::from(*x),
+                f64::from(origin.y - moved) + f64::from(*y),
+            ];
+            for ((low, high), v) in low.iter_mut().zip(high.iter_mut()).zip(point) {
+                *low = low.min(v * s);
+                *high = high.max(v * s);
+            }
+            if i == 0 {
+                path.move_to(point);
+            } else {
+                path.line_to(point);
+            }
+        }
+    }
+    let reach = (f64::from(width) * s).ceil() + 2.0;
+    let [left, top] = low.map(|v| (v - reach).floor());
+    let [right, bottom] = high.map(|v| (v + reach).ceil());
+    if ![left, top, right, bottom].iter().all(|v| v.is_finite()) {
+        return false;
+    }
+    // The pixels round the polyline counted from its box's corner, where
+    // the offset puts it, each a whole number of device pixels.
+    let (wide, high) = ((right - left) as i64, (bottom - top) as i64);
+    let pixels = native_theme::DevicePixels::new(0, 0, wide, high);
+    let Some(laid) = native_theme::qt_pen_path(
+        &path,
+        s,
+        [-left, -top],
+        f64::from(width),
+        native_theme::QtPenJoin::Miter(2.0),
+        pixels,
+        pixels,
+    ) else {
+        return false;
+    };
+    let logical = |v: f64| (v / s) as f32;
+    for y in 0..=high {
+        for x in 0..=wide {
+            let (at_x, at_y) = (left + x as f64, top + y as f64);
+            let cell = Rectangle {
+                x: logical(at_x),
+                y: logical(at_y) + moved,
+                width: logical(at_x + 1.0) - logical(at_x),
+                height: logical(at_y + 1.0) - logical(at_y),
+            };
+            let Some(cell) = cell.intersection(&clip) else {
+                continue;
+            };
+            for coverage in laid.at(x, y).iter().filter(|c| **c > 0) {
+                renderer.fill_quad(
+                    quad(cell, Border::default()),
+                    color.scale_alpha(f32::from(*coverage) / 255.0),
+                );
+            }
+        }
+    }
+    true
+}
+
 /// Draws a part on `bounds` with corners of `radii`, its fill `fill` and
 /// how far in it ends on each side (top, right, bottom, left), and over it
 /// its line `line` of one width and colour all round, where the window's

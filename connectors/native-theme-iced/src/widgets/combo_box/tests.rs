@@ -398,6 +398,69 @@ fn the_arrow_takes_kde_breezes_measured_colours() -> TestResult {
     Ok(())
 }
 
+/// K160's arrow ink at rest, light, scale 1, Breeze's 1.001 pen as Qt lays
+/// it: over the field's #ffffff the pixels at 85 % of #424447 or more span
+/// 10 by 5, the full colour (within 3 %) only on the two bottom ones, and
+/// the faint fringe round them 12 by 7.
+#[test]
+fn the_arrows_ink_is_k160s() -> TestResult {
+    let r = kde();
+    let all = fruit();
+    let (typed, picked) = (Picked::default(), Picked::default());
+    let ours = combo_box(&r, &all, "", &typed, &picked)?;
+    let look = drop_down_look(&r)?;
+    let column_width = look.column.ok_or("no arrow column")?;
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    let column = Rectangle {
+        x: at.x + at.width - look.padding.right - column_width,
+        y: at.y + 1.0,
+        width: column_width,
+        height: at.height - 2.0,
+    };
+    let pixels = shot(&mut window);
+    let span = |least: f32, [from_x, from_y, to_x, to_y]: [u32; 4]| {
+        let mut found: Option<[u32; 4]> = None;
+        let mut count = 0;
+        for y in from_y..to_y {
+            for x in from_x..to_x {
+                let Some([red, ..]) = px(&pixels, x as f32, y as f32) else {
+                    continue;
+                };
+                let share = (255.0 - f32::from(red)) / (255.0 - f32::from(0x42_u8));
+                if share >= least {
+                    count += 1;
+                    found = Some(match found {
+                        Some([l, t, r, b]) => [l.min(x), t.min(y), r.max(x), b.max(y)],
+                        None => [x, y, x, y],
+                    });
+                }
+            }
+        }
+        found.map(|[l, t, r, b]| ([l, t, r, b], count))
+    };
+    let whole = [
+        column.x as u32,
+        column.y as u32,
+        (column.x + column.width) as u32,
+        (column.y + column.height) as u32,
+    ];
+    let (strong, full) = (span(0.85, whole), span(0.97, whole));
+    let round = strong.map(|([l, t, r, b], _)| [l - 3, t - 3, r + 4, b + 4]);
+    let fringe = round.and_then(|round| span(0.02, round));
+    let size =
+        |found: Option<([u32; 4], u32)>| found.map(|([l, t, r, b], _)| (r - l + 1, b - t + 1));
+    assert_eq!(size(strong), Some((10, 5)), "strong");
+    assert_eq!(size(fringe), Some((12, 7)), "fringe");
+    assert_eq!(full.map(|(_, count)| count), Some(2), "full");
+    assert_eq!(
+        full.map(|([.., bottom], _)| bottom),
+        strong.map(|([.., bottom], _)| bottom),
+        "the full pixels on the bottom row"
+    );
+    Ok(())
+}
+
 /// The editable box's line is the text field's, its focus mixing the line
 /// of that moment without it (K194).
 #[test]
