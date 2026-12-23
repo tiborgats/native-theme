@@ -1444,7 +1444,7 @@ fn a_hovered_cells_line_is_half_the_pen(cx: &mut TestAppContext) {
 }
 
 /// Below scale 1 the hovered cell is KDE's one antialiased rectangle (probe
-/// G8, KG-8.1; K217): Highlight #3daee9 filled at 0.3 and its pen at 0.8 by
+/// G8, K449; K217): Highlight #3daee9 filled at 0.3 and its pen at 0.8 by
 /// model T, cut by the cell's device clip. gpui lays the cell's edge on a
 /// device pixel, where the pixel inside the edge holds the whole fill and
 /// half the pen's device-wide box, s / 2 × 0.8: 0.36, 0.32, 0.30, 0.28, 0.24

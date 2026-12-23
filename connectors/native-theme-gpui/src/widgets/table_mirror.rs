@@ -640,7 +640,7 @@ impl<S: TableSource> TableMirror<S> {
     }
 
     /// The theme's wait after a press on a row,
-    /// `timings.row_reveal_wait_ms()` (probe Q6, KQ-6.4).
+    /// `timings.row_reveal_wait_ms()` (probe Q6, K503).
     fn reveal_wait(cx: &App) -> Option<u32> {
         use crate::ActiveNativeTheme as _;
         cx.native_theme()
@@ -891,9 +891,9 @@ impl<S: TableSource> TableMirror<S> {
     /// selection, ends the wait with nothing scrolled and starts none, and
     /// of the left button tells `TableEvent::DoubleClickedRow`, or
     /// `TableEvent::DoubleClickedCell` in a table that selects cells, as
-    /// KDE's views do (probe Q6, KQ-6.2: the part-shown row stays so; KQ-6.5:
+    /// KDE's views do (probe Q6, K501: the part-shown row stays so; K504:
     /// after a key moved the current row, the row the key left current); a
-    /// second press on another cell is a press on it (KQ-6.3).
+    /// second press on another cell is a press on it (K502).
     ///
     /// The press scrolls nothing: it starts the wait of one double-click
     /// interval and 100 ms ([`TableMirror::start_wait`]), a press during it
@@ -912,8 +912,8 @@ impl<S: TableSource> TableMirror<S> {
     /// starts it, with Control or Shift too (K363); a press on a disabled
     /// row or below the rows starts none; a key's release, Control's after
     /// Control and a press too, ends nothing, a modifier pressed alone ends
-    /// it (probe G4, KG-4.1: 5 of 5); the same at intervals of 250 and
-    /// 900 ms (probe Q1, KQ-1.1, KQ-1.2). Not measured: a press on an
+    /// it (probe G4, K444: 5 of 5); the same at intervals of 250 and
+    /// 900 ms (probe Q1, K464, K465). Not measured: a press on an
     /// enabled row's
     /// header in a cell-selecting table, which is component's: it selects
     /// the row and scrolls it into view at once, with no wait (Qt's row
@@ -961,7 +961,7 @@ impl<S: TableSource> TableMirror<S> {
         table.focus_handle(cx).focus(window, cx);
         if double {
             // A double click changes neither the current cell nor the
-            // selection and ends the wait (probe Q6, KQ-6.2, KQ-6.5).
+            // selection and ends the wait (probe Q6, K501, K504).
             table.delegate_mut().wait = None;
             if left {
                 cx.emit(if cells {
@@ -1110,7 +1110,7 @@ impl<S: TableSource> TableMirror<S> {
     /// viewport holds whole from a row's top, the frozen rows left out
     /// (kde-more.md K274 (1): 5 at 5.72 rows in view), the same count from a
     /// view scrolled part of a row, where Page Up on the cut top row moves
-    /// nothing and scrolls nothing (probe Q1, KQ-1.9). What the key asked:
+    /// nothing and scrolls nothing (probe Q1, K472). What the key asked:
     /// [`CurrentAct::Leave`] where the table does not take it.
     pub(super) fn key(
         table: &mut TableState<Self>,

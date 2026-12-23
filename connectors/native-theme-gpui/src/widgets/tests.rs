@@ -2462,7 +2462,7 @@ fn device_scale_is_the_scales_shortest_decimal() {
 }
 
 /// The trial of the limits row 'gpui places a glyph on a whole device row'
-/// (probe G3, KG-3.1): KDE places K269's title ink continuously, at s × its
+/// (probe G3, K443): KDE places K269's title ink continuously, at s × its
 /// logical place, where gpui lays the text's box on a device pixel and
 /// rounds each glyph's device origin to a whole row (`Window::paint_glyph`,
 /// `SUBPIXEL_VARIANTS_Y` 1): each glyph's top lies on a whole device row

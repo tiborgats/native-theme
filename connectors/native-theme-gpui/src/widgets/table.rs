@@ -469,7 +469,7 @@ impl TablePlace {
 /// (kde-more.md K381), where component's table clears its selection
 /// (`TableState::action_cancel`) and keeps the key: it is passed on to what
 /// holds the room from a node beside the table, so a dialog round it
-/// closes (probe G5, KG-5.1: 27 of 27); with nothing selected it goes on as
+/// closes (probe G5, K445: 27 of 27); with nothing selected it goes on as
 /// component lets it.
 fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
     use gpui_base::actions::{
@@ -491,7 +491,7 @@ fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
     let (passing, pass_from) = (Rc::new(Cell::new(false)), beside.clone());
     // Any key the table receives with the focus, a lone modifier pressed
     // too, ends the wait a press started (kde-more.md K363); a modifier let
-    // go of, as after a Control+click, does not (probe G4, KG-4.1: 5 of 5
+    // go of, as after a Control+click, does not (probe G4, K444: 5 of 5
     // releases left the wait running).
     let (typed_focus, typed_alone) = (focus.clone(), typed.clone());
     let changed_focus = focus.clone();
@@ -672,7 +672,7 @@ impl RenderOnce for TablePlace {
                             // its last column, centred on the area's edge
                             // against the sections: column 71 of the probe's
                             // header at 1, device columns 141 and 142 at 2
-                            // (probe G10, KG-10.1), on floor(s × x) below 1.
+                            // (probe G10, K454), on floor(s × x) below 1.
                             let left = if rtl {
                                 let s = super::frame::device_scale(scale);
                                 let edge = (s * f64::from(f32::from(bounds.right()))).round();
@@ -756,7 +756,7 @@ impl RenderOnce for TablePlace {
                     room.child(boxed)
                 } else if rtl {
                     // Laid at the left but painted after the box: its line
-                    // lies on the box's first column (KG-10.1).
+                    // lies on the box's first column (K454).
                     room.flex_row_reverse().child(boxed).child(empty)
                 } else {
                     room.child(boxed).child(empty)

@@ -1878,7 +1878,7 @@ pub(crate) fn list_key(
 
 /// How far from the first press a second may lie, in logical pixels along
 /// each axis, and still make a double click: Qt's
-/// `mouseDoubleClickDistance` under KDE, 5 (probe Q6, KQ-6.6), as the
+/// `mouseDoubleClickDistance` under KDE, 5 (probe Q6, K505), as the
 /// connector's table counts it.
 #[cfg(feature = "widgets")]
 const DOUBLE_CLICK_DISTANCE: f32 = 5.0;
@@ -1900,7 +1900,7 @@ impl ListPress {
     /// it, the double-click interval `interval_ms` given: the same button
     /// on the same row, less than the interval after the first press, the
     /// releases playing no part, within `DOUBLE_CLICK_DISTANCE` of it, as
-    /// KDE's views tell one (probe Q6, KQ-6.1, KQ-6.3, KQ-6.5, KQ-6.6).
+    /// KDE's views tell one (probe Q6, K500, K502, K504, K505).
     pub(crate) fn doubled(self, before: Option<Self>, interval_ms: u32) -> bool {
         let Some(before) = before else {
             return false;
@@ -2077,8 +2077,8 @@ impl ListDelegate for SampleListDelegate {
                         list.update(cx, |list, cx| {
                             // A double click changes neither the current row
                             // nor the selection, ends the wait with nothing
-                            // shown and starts none (probe Q6, KQ-6.2,
-                            // KQ-6.5).
+                            // shown and starts none (probe Q6, K501,
+                            // K504).
                             let before = list.delegate_mut().last_press.take();
                             let double = match interval {
                                 Some(ms) => seen.doubled(before, ms),

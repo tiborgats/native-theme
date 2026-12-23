@@ -156,7 +156,7 @@ fn kde_breezes_stripes_move_under_reduced_motion(cx: &mut TestAppContext) {
 }
 
 /// A period of 0 (`progress_bar.indeterminate_period_ms`, Breeze's
-/// ProgressBarAnimated off, KQ-5.4): the stripes stand still, with motion
+/// ProgressBarAnimated off, K492): the stripes stand still, with motion
 /// not reduced.
 #[gpui::test]
 fn the_stripes_stand_still_at_a_period_of_0(cx: &mut TestAppContext) {

@@ -464,12 +464,12 @@ struct Wait {
 /// A left press `event` on the item `ix`: it scrolls nothing; the theme's
 /// double-click interval and 100 ms later (`timings.row_reveal_wait_ms()`,
 /// counted from the press) the item then current is scrolled the least
-/// that shows it whole, as KDE's page list does (probe Q1, KQ-1.3: 477 to
+/// that shows it whole, as KDE's page list does (probe Q1, K466: 477 to
 /// 530 ms after the press at 400, both faces), unless a key the sidebar
 /// receives or a scroll ends the wait first; a second press anew. A second
 /// press that makes a double click with the first
 /// ([`super::current_item::PressSeen::doubled`]) ends the wait with nothing
-/// scrolled and starts none (KQ-1.2, KQ-6.2, measured in a list). None
+/// scrolled and starts none (K465, K501, measured in a list). None
 /// where the theme states no interval.
 fn press_on_item(
     (wait, scroll, places): (&gpui::Entity<Wait>, &ScrollHandle, &Places),
@@ -554,8 +554,8 @@ type Places = Rc<RefCell<Vec<Bounds<Pixels>>>>;
 /// The rows Page Up and Page Down move in a view `view` high of rows `row`
 /// high, as KDE's page list moves them: the whole rows it shows less one,
 /// so none with one whole row and a part, and one with less than one whole
-/// row or exactly one (probe Q1, KQ-1.6: 6.19 rows, 5; probe Q6, KQ-6.7 and
-/// KQ-6.8, both faces).
+/// row or exactly one (probe Q1, K469: 6.19 rows, 5; probe Q6, K506 and
+/// K507, both faces).
 fn page_rows(view: f32, row: f32) -> usize {
     if row <= 0.0 || view <= 0.0 {
         return 0;
@@ -574,7 +574,7 @@ fn reveal(handle: &ScrollHandle, place: Bounds<Pixels>) {
     let (top, bottom) = (f32::from(place.top()), f32::from(place.bottom()));
     let (view_top, view_bottom) = (f32::from(view.top()), f32::from(view.bottom()));
     // An item taller than the view stands with its top at the view's top
-    // (probe Q6, KQ-6.7, KQ-6.8).
+    // (probe Q6, K506, K507).
     let taller = bottom - top > view_bottom - view_top;
     let down = if top < view_top || taller {
         view_top - top
@@ -733,7 +733,7 @@ impl RenderOnce for Sidebar {
                     return;
                 }
                 // Page Up and Page Down, Left and Right are the same with
-                // Control as without (probe Q1, KQ-1.5, KQ-1.6).
+                // Control as without (probe Q1, K468, K469).
                 let control = modifiers.secondary(cx) && modifiers.number_of_modifiers() == 1;
                 let either = matches!(key, "pageup" | "pagedown" | "left" | "right");
                 if modifiers.modified() && !(either && control) {
@@ -766,7 +766,7 @@ impl RenderOnce for Sidebar {
                         }
                     }
                     // A list with a current item keeps Left and Right and
-                    // does nothing with them (probe Q1, KQ-1.5: 64 of 64).
+                    // does nothing with them (probe Q1, K468: 64 of 64).
                     "left" | "right" => {
                         cx.stop_propagation();
                         return;
@@ -1145,9 +1145,9 @@ mod tests {
     use super::*;
 
     /// KDE's page list's Page Down and Page Up, the viewports and rows
-    /// measured: FlatList rows 26 high (probe Q1, KQ-1.6: 161, 5 rows;
-    /// probe Q6, KQ-6.7: 22 and 24 one, 27 to 40 none, 61 one), List face
-    /// rows 60 high (KQ-6.8: 40 and 60 one, 90 none, 150 one).
+    /// measured: FlatList rows 26 high (probe Q1, K469: 161, 5 rows;
+    /// probe Q6, K506: 22 and 24 one, 27 to 40 none, 61 one), List face
+    /// rows 60 high (K507: 40 and 60 one, 90 none, 150 one).
     #[test]
     fn a_page_is_the_whole_rows_shown_less_one_as_kdes_page_list() {
         for (view, row, rows) in [

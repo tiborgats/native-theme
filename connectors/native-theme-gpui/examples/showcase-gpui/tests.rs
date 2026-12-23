@@ -10488,7 +10488,7 @@ fn a_right_or_middle_press_chooses_a_list_row(cx: &mut TestAppContext) {
 /// K348, K303, K362, K363: with the Basic List scrolled 5 px, its first
 /// row cut at the top, a press on that row scrolls nothing; kde-breeze's
 /// double-click interval (400 ms) and 100 ms after it, 500 ms (probe Q6,
-/// KQ-6.4), the row is shown whole, nothing just before; a key during the wait, one the List does
+/// K503), the row is shown whole, nothing just before; a key during the wait, one the List does
 /// nothing with too, and Ctrl+Tab, ends it with nothing scrolled; Tab,
 /// which takes the focus out of the List, and F5 after it, the focus then
 /// elsewhere, end nothing (K363 (1)); nor does a press on the List's
@@ -10569,7 +10569,7 @@ fn a_pressed_list_row_is_shown_whole_the_interval_and_100_ms_later(base: &mut Te
     }
 }
 
-/// Probe Q6 (KQ-6.1, KQ-6.2, KQ-6.6), probe Q1 (KQ-1.2): with the Basic
+/// Probe Q6 (K500, K501, K505), probe Q1 (K465): with the Basic
 /// List's first row cut at the top, a second press on it 399 ms after the
 /// first, at the same point or 5 px to its right, is a double click: the
 /// row stays cut 2 s later, current and selected; 6 px to its right, or
@@ -10629,13 +10629,13 @@ fn a_double_click_on_a_list_row_shows_nothing(base: &mut TestAppContext) {
     }
 }
 
-/// Probe Q1 (KQ-1.9: a per-pixel `QListView` scrolled 7 px): Page Up on
+/// Probe Q1 (K472: a per-pixel `QListView` scrolled 7 px): Page Up on
 /// the cut top row moves nothing and leaves it cut, and Page Down from it
 /// moves by the whole rows the view fits less one, as from a whole-row
 /// scroll (5 of 6.5 rows there), short of the disabled third row.
 #[cfg(feature = "widgets")]
 #[gpui::test]
-fn a_lists_page_from_a_cut_top_row_is_kq_1_9s(app: &mut TestAppContext) {
+fn a_lists_page_from_a_cut_top_row_is_k472s(app: &mut TestAppContext) {
     let (showcase, mut cx) = cut_basic_list(app);
     let list = read(&mut cx, &showcase, |this, _| this.basic_list.clone());
     cx.update(|window, cx| list.read(cx).focus_handle(cx).focus(window, cx));
@@ -10734,7 +10734,7 @@ fn basic_list_offset(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) ->
 
 /// K362, K363: a right, a middle and a Control press on the Basic List's
 /// cut first row start the wait as a left one does, and Control let go of
-/// after its press ends nothing (probe G4, KG-4.1: 5 of 5 releases left the
+/// after its press ends nothing (probe G4, K444: 5 of 5 releases left the
 /// wait running): the wait's length later the row is shown whole.
 /// Shift pressed alone during the wait ends it as a key does, and a wheel's
 /// scroll ends it too, the List left where the wheel put it, one put back

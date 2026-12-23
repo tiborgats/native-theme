@@ -432,7 +432,7 @@ fn a_disabled_table_is_drawn_in_the_disabled_colours() {
         let striped = drawn(true, true, None);
         let count = seen(&striped, alternate);
         assert!(count >= 2000, "alternate row: {count} pixels");
-        // The hovered cell alone (probe Q2, KQ-2.5): the selected row's
+        // The hovered cell alone (probe Q2, K479): the selected row's
         // other cell keeps the row's fill.
         let hovered = drawn(false, true, Some([30., 50.]));
         let count = seen(&hovered, selected_hover);
@@ -442,7 +442,7 @@ fn a_disabled_table_is_drawn_in_the_disabled_colours() {
         );
         assert_close(hovered(75, 50), selected, "the selected cell beside it");
         // An unselected cell under the pointer, the next row's: the
-        // disabled Highlight at 0.3 over the ground (KQ-2.5: #eeefef light,
+        // disabled Highlight at 0.3 over the ground (K479: #eeefef light,
         // #16191b dark), the cell beside it the ground.
         let rows: Vec<u32> = (0..120)
             .filter(|&y| at_is(&plain, 30, y, selected))

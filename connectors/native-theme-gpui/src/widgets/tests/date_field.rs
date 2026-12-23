@@ -552,7 +552,7 @@ fn below_scale_one_the_names_row_ends_and_lies_where_kdes_does() {
 }
 
 /// Below 0.5 the line under the names lies on ceil(s × c) − 1, c = the table's
-/// top + 23 (probe F2, KF-2.1 and KF-2.2: the table at 37 + dy, dy 0 to 3; the
+/// top + 23 (probe F2, K424 and K425: the table at 37 + dy, dy 0 to 3; the
 /// recorded line's device y 23.94, 24.34, 25.14 at 0.4, 17.96, 18.26, 18.86 at
 /// 0.3 and 11.97, 12.17, 12.57 at 0.2 for dy 0, 1 and 3, its row the floor; dy 2
 /// by the form, which fits all 72 readings on the line's own row). The rule

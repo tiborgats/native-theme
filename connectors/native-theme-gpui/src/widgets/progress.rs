@@ -635,7 +635,7 @@ impl Stripes {
     /// width is not above 0, or the indeterminate fill has no colour. Where
     /// the theme states no period, one pair moves in gpui-component's
     /// sweep's, [`LOADING_PERIOD`]; where it states 0, they stand still
-    /// (Breeze's animation turned off, probe Q5, KQ-5.4). `state` is none
+    /// (Breeze's animation turned off, probe Q5, K492). `state` is none
     /// or `DISABLED`.
     fn of(r: &native_theme::ResolvedTheme, state: WidgetState) -> Option<Self> {
         let p = &r.progress_bar;

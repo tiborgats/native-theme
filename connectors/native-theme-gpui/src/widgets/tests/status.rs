@@ -991,12 +991,12 @@ fn long_sidebar(cx: &mut VisualTestContext) -> (&'static str, Bounds<Pixels>, Bo
     (name, bounds(cx, name), side)
 }
 
-/// Probe Q1 (KQ-1.3): a press on the part-shown item chooses it and
+/// Probe Q1 (K466): a press on the part-shown item chooses it and
 /// scrolls nothing; kde-breeze's double-click interval (400 ms, K83) and
 /// 100 ms later, 500 ms (KDE: 477 to 530 ms), the item is shown whole by
 /// the least scroll, nothing just before; a key the sidebar receives in
 /// between ends the wait with nothing scrolled, a second press 399 ms
-/// after the first at the same point, a double click, too (KQ-1.2), and a
+/// after the first at the same point, a double click, too (K465), and a
 /// scroll by the wheel (K362).
 #[gpui::test]
 fn a_pressed_sidebar_item_is_shown_whole_the_interval_and_100_ms_later(base: &mut TestAppContext) {
@@ -1074,9 +1074,9 @@ fn a_pressed_sidebar_item_is_shown_whole_the_interval_and_100_ms_later(base: &mu
 
 /// KDE's page list takes Page Up and Page Down, with Control the same, and
 /// moves its current page by the whole rows it shows less one, choosing it
-/// (probe Q1, KQ-1.6: 0, 5, 10, 11 and back 6, 1, 0 in 6.19 rows); Left
+/// (probe Q1, K469: 0, 5, 10, 11 and back 6, 1, 0 in 6.19 rows); Left
 /// and Right, with Control or without, do nothing and go nowhere else, the
-/// focus kept (KQ-1.5), where a key the sidebar does not take goes on.
+/// focus kept (K468), where a key the sidebar does not take goes on.
 #[gpui::test]
 fn the_sidebar_pages_as_kdes_page_list_and_keeps_left_and_right(cx: &mut TestAppContext) {
     let r = kde(&ThemeContext::light());

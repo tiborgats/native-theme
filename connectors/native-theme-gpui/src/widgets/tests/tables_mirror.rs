@@ -377,7 +377,7 @@ fn left_to_right_a_columns_told_index_is_its_own(cx: &mut TestAppContext) {
 }
 
 /// The header's separators in a [`TablePlace`] as `QHeaderView` draws them
-/// under Breeze (probe H, KH-2.1; probe G10, KG-10.1; K163): every section
+/// under Breeze (probe H, K458; probe G10, K454; K163): every section
 /// but the last draws one, the empty area beside the columns one at its
 /// edge against them, unclipped. Left to right a section's on its last
 /// column, the empty area's on its first (x 101 and 199 in the probe's
@@ -462,7 +462,7 @@ fn the_header_separators_lie_as_breezes_in_both_directions(base: &mut TestAppCon
     }
 }
 
-/// Probe G10's header (KG-10.1): two sections, 102 and 97 wide, in a header
+/// Probe G10's header (K454): two sections, 102 and 97 wide, in a header
 /// 260 wide at window x 10.
 struct GTen {
     parts: TableParts,
@@ -513,12 +513,12 @@ impl TableSource for GTen {
     }
 }
 
-/// Probe G10, KG-10.1, at scale 1, by the probe's own figures: right to
+/// Probe G10, K454, at scale 1, by the probe's own figures: right to
 /// left, sections 102 and 97 wide in a header 260 wide at window x 10, the
 /// empty area's line on column 71 and the line between the sections on
 /// column 169, and none other.
 #[gpui::test]
-fn right_to_left_the_header_lines_are_kg_10_1s(cx: &mut TestAppContext) {
+fn right_to_left_the_header_lines_are_k454s(cx: &mut TestAppContext) {
     cx.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
     let cx = window_with(
         cx,
@@ -2509,7 +2509,7 @@ fn right_to_left_a_header_section_is_mirrored_one_pixel_in(base: &mut TestAppCon
         Vec::<Pixels>::new(),
         "a separator on the last column"
     );
-    // Centred on the area's edge against the sections (KG-10.1), so half
+    // Centred on the area's edge against the sections (K454), so half
     // past it at the window's scale 2.
     let area = bounds(cx, "native-table-place-rest");
     let reach = Bounds::from_corners(area.origin, point(area.right() + width, area.bottom()));
@@ -3252,7 +3252,7 @@ fn wait_ms(cx: &mut VisualTestContext, ms: u64) {
 /// K348, K303, K362, K363: a press on the partly shown row 5 makes it
 /// current and selected and scrolls nothing; kde-breeze's double-click
 /// interval (400 ms, K83) and 100 ms after the press, 500 ms (probe Q6,
-/// KQ-6.4: 475 to 527 ms at 400), the least whole rows show it, one row;
+/// K503: 475 to 527 ms at 400), the least whole rows show it, one row;
 /// nothing just before. A right press and one with Shift or Control start
 /// the wait too, and a second press starts it anew.
 #[gpui::test]
@@ -3291,7 +3291,7 @@ fn a_pressed_row_is_shown_whole_the_interval_and_100_ms_later(base: &mut TestApp
         );
     }
     // A second press the interval after the first makes no double click
-    // (probe Q6, KQ-6.1) and starts the wait anew.
+    // (probe Q6, K500) and starts the wait anew.
     let mut app = base.clone();
     let (cx, state, high) = waiting_window(base, &mut app, &r);
     press_row_five(cx, high, MouseButton::Left, Modifiers::none());
@@ -3313,7 +3313,7 @@ fn a_pressed_row_is_shown_whole_the_interval_and_100_ms_later(base: &mut TestApp
     );
 }
 
-/// Probe Q6 (KQ-6.1 to KQ-6.3, KQ-6.5, KQ-6.6) and probe Q1 (KQ-1.2), at
+/// Probe Q6 (K500 to K502, K504, K505) and probe Q1 (K465), at
 /// kde-breeze's 400 ms: a second press on the part-shown row 5, 399 ms
 /// after the first at the same point or 5 px to its right, is a double
 /// click: the row stays part-shown 2 s later, current and selected, and
@@ -3592,7 +3592,7 @@ fn escape_changes_nothing_in_a_focused_table(base: &mut TestAppContext) {
     }
 }
 
-/// Probe G5 (KG-5.1, 27 of 27): Escape on a focused table inside a dialog,
+/// Probe G5 (K445, 27 of 27): Escape on a focused table inside a dialog,
 /// a row or a cell selected, closes the dialog, its current cell and its
 /// selection as they were (K381), where the mirror kept Escape from
 /// component's table, which clears the selection, and so from the dialog.
@@ -4023,14 +4023,14 @@ fn the_wait_goes_on_past_a_key_the_table_does_not_keep(base: &mut TestAppContext
     }
 }
 
-/// Probe Q1 (KQ-1.9: a per-pixel `QTableView` of 12 rows, its viewport
+/// Probe Q1 (K472: a per-pixel `QTableView` of 12 rows, its viewport
 /// 166 for rows 30 high, 5.53 rows, scrolled 7 px): a page from a view
 /// scrolled part of a row is floor(5.53) = 5 rows as from a whole-row
 /// scroll: from the cut top row 0 Page Down reaches 5, then 10; from row 1,
 /// 6; from row 3, 8; Page Up from rows 1 and 3, 0; Page Up on the cut top
 /// row 0 moves nothing and leaves it cut, 7 px scrolled.
 #[gpui::test]
-fn a_page_from_a_view_scrolled_part_of_a_row_is_kq_1_9s(base: &mut TestAppContext) {
+fn a_page_from_a_view_scrolled_part_of_a_row_is_k472s(base: &mut TestAppContext) {
     use gpui_component::table::TableSelection::Row;
     let mut app = base.clone();
     let (cx, state) = rows_window_in(&mut app, None, ThemeContext::light(), (Some(12), px(200.)));
@@ -4571,7 +4571,7 @@ fn whole_cell(cx: &mut VisualTestContext, cell: &'static str) -> Bounds<Pixels> 
     )
 }
 
-/// Probe Q2 (KQ-2.4): in a table that selects rows, focused, the pointer on
+/// Probe Q2 (K478): in a table that selects rows, focused, the pointer on
 /// a cell of the selected row lights that cell alone, opaque #44bfff in
 /// light and dark, the row's other cells keeping its fill, where the mirror,
 /// which draws the row selected itself, drew no hover there.

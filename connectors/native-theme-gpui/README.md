@@ -420,7 +420,7 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 | `Tag` | `tag.container` and `tag.label` at rest, hovered, pressed and chosen (`Tag::selected`), a Tab stop with `Tag::on_click`, and a button that takes it away with `Tag::on_remove`; a tag that answers nothing is gpui-component's with `geometry::tag`, one of a status `geometry::status_tag` |
 | `Badge` | `badge.container` and `badge.label` of a status kind, by itself or counting at the corner of its children; one line high |
 | `Breadcrumb`, `BreadcrumbItem` | `breadcrumb.container` as one bar that answers the pointer, its items `breadcrumb.item` and `item_label` at each state, the last at `SELECTED`, with `marks.arrow` in `arrow_room` between two; each item with a handler is a link that Enter activates |
-| `Sidebar`, `SidebarItem` | `sidebar.container` with its line on the edge towards the content, `sidebar.item`, `item_label` and `item_icon` at each state (`SELECTED`, and `UNFOCUSED_VIEW` without the focus), sections under `section_header`; one Tab stop whose Up, Down, Home and End choose the item they reach, Page Up and Page Down, with Control too, the item the whole rows it shows less one away, as KDE's page list (probe Q1, KQ-1.6; probe Q6, KQ-6.7, KQ-6.8: none with one whole row and a part, one with less than one whole row, an item taller than the view then shown from its top), whose Left and Right, with Control too, do nothing and go nowhere else (KQ-1.5), and whose Enter and Space choose the current one, Control with Space or with a press on the current item leaving it current and drawn unselected; while it has the focus `item_focus` round the current item, as a list's current row, which `kde-breeze` states on an unselected item alone (K278); a press on an item scrolls nothing, and the double-click interval and 100 ms later the item then current is scrolled whole, a key, a scroll or a double click in between ending the wait, as KDE's page list waits (probe Q1, KQ-1.2, KQ-1.3); `disabled` as a whole |
+| `Sidebar`, `SidebarItem` | `sidebar.container` with its line on the edge towards the content, `sidebar.item`, `item_label` and `item_icon` at each state (`SELECTED`, and `UNFOCUSED_VIEW` without the focus), sections under `section_header`; one Tab stop whose Up, Down, Home and End choose the item they reach, Page Up and Page Down, with Control too, the item the whole rows it shows less one away, as KDE's page list (probe Q1, K469; probe Q6, K506, K507: none with one whole row and a part, one with less than one whole row, an item taller than the view then shown from its top), whose Left and Right, with Control too, do nothing and go nowhere else (K468), and whose Enter and Space choose the current one, Control with Space or with a press on the current item leaving it current and drawn unselected; while it has the focus `item_focus` round the current item, as a list's current row, which `kde-breeze` states on an unselected item alone (K278); a press on an item scrolls nothing, and the double-click interval and 100 ms later the item then current is scrolled whole, a key, a scroll or a double click in between ending the wait, as KDE's page list waits (probe Q1, K465, K466); `disabled` as a whole |
 | `Separator` | Theme `separator.thickness` (≥ 1 device px) and `separator.color`; a vertical one as tall as its row |
 | `PartFrame`, `FrameParts` | A part's box as stated: its shadow layers (cut out of the box, CSS's exact blur), fill, line inside the box or per side, the fill ending where its alignment says, inner shadows, opacity; rest, hovered and pressed looks mixed over the stated `transition`; a panel fading in |
 | `Mark` | A theme's check mark, half-checked mark or arrow (`Marks`), turned to each side and mirrored right to left |
@@ -966,7 +966,7 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   table, of any button and with Control or Shift too, scrolls nothing: the
   double-click interval and 100 ms later (`timings.row_reveal_wait_ms()`,
   counted from the press, a second press that
-  makes no double click starting it anew; probe Q6, KQ-6.4, at 250, 400
+  makes no double click starting it anew; probe Q6, K503, at 250, 400
   and 900 ms) the view scrolls the least whole
   rows that show the item then current, wherever a sort, a move, an insert
   or a removal took it, as KDE's views do (kde-more.md K348, K303, K362,
@@ -981,7 +981,7 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   cell, less than the interval after the first press and within 5 px of
   it, is a double click: it changes neither the current cell nor the
   selection and ends the wait with nothing scrolled (probes Q1 and Q6,
-  KQ-1.2, KQ-6.1 to KQ-6.6). A press on component's scroll bars, which it
+  K465, K500 to K505). A press on component's scroll bars, which it
   lays over the rows' far end and over the table's bottom, is the bar's,
   not the row's under it.
   Escape on a focused `TablePlace` table changes neither the current cell
@@ -989,10 +989,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   (kde-more.md K381), where gpui-component's table clears its
   selection; with nothing selected the key goes on as component lets it;
   in a dialog it closes the dialog, the selection kept (probe G5,
-  KG-5.1).
+  K445).
   A modifier pressed alone ends the wait as a key does; a key's release,
   Control's after Control and a press too, ends nothing (probe G4,
-  KG-4.1). A scroll put back before the next frame is not seen. A press
+  K444). A scroll put back before the next frame is not seen. A press
   on an enabled row's header in a cell-selecting
   table is gpui-component's: it selects the row and scrolls it into view
   at once, with no wait (Qt's row headers are a widget of their own, not
@@ -1054,10 +1054,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   pins a column fixed at the start at the right, and its `TableParts` draw a
   section's separator at its left edge and its content one pixel right of
   its column, as Breeze does, and the empty area's on the column past its
-  edge against the sections (KG-10.1); below scale 1 a section's separator
+  edge against the sections (K454); below scale 1 a section's separator
   is drawn at every scale, where KDE's clip leaves it out at some, which
   depend on the section's logical place that gpui's layout rounds away
-  (KG-10.1: 4 of 12 readings); Home and End move to the first and the last
+  (K454: 4 of 12 readings); Home and End move to the first and the last
   column, at the right and the left. Left to right `TablePlace` ends the
   rows at the last column only where the theme says so
   (`list.rows_end_at_last_column`), else the table takes the room; right to
@@ -1146,7 +1146,7 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   feet (`tab.active_outward_corner_radius`) or whose line `PartFrame` cannot
   draw (kde-breeze's, open at its bottom beside its round upper corners,
   K249), a quad with its border, where KDE's current tab is one path filled
-  to its pen's centre line (probe G1, KG-1.1): a known error, the limits
+  to its pen's centre line (probe G1, K440): a known error, the limits
   row of the selected tab's fill. A slider's handle whose theme states its
   line is a `PartFrame` in every state. Under an opaque line that shows on
   the pixels the line covers partly, the rim of a round corner, where Breeze shows what

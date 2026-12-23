@@ -3802,27 +3802,27 @@ and many have since drifted, as the archive's [README](README.md) warns.
       a cut top row scrolls it whole) gpui's tables and lists, a page from a view scrolled part of a row: KDE's
       table moves floor(viewport / row height) rows, as the connector does, its list its whole rows less one
       (5 of 6.5), then the view scrolls the least that shows the new row whole; Page Up on the cut top row
-      moves nothing and leaves it cut (probe Q1, KQ-1.9). The connector's list pages by the rows the view
+      moves nothing and leaves it cut (probe Q1, K472). The connector's list pages by the rows the view
       fits whole, and its Page Up on the cut top row scrolls it into view. Crate: gpui; size S; checked:
       probe Q1 (`kde-measure/batch/q1-rows.md`); `widgets/current_item.rs` `CurrentItem`; `table_mirror.rs`
       `TableMirror::key`; release in the sorting: 0.8.3.
   *Closed 2026-12-23, no longer true (f8ae719eb):* the connector already does as KDE: `CurrentItem` pages a
       list by the whole rows the view fits less one (`CurrentItem::key_skipping`'s page), and a page key that
       reaches no other row is `CurrentAct::Nothing`, which scrolls nothing; the tests
-      `a_page_from_a_view_scrolled_part_of_a_row_is_kq_1_9s` (the table, KQ-1.9's rows from a view scrolled 7
-      px) and `a_lists_page_from_a_cut_top_row_is_kq_1_9s` (the showcase's list) show it.
+      `a_page_from_a_view_scrolled_part_of_a_row_is_k472s` (the table, K472's rows from a view scrolled 7
+      px) and `a_lists_page_from_a_cut_top_row_is_k472s` (the showcase's list) show it.
 
 - [x] [error 0.8.3] (limits, design run 15: A press on a row of a table scrolls nothing) gpui's tables, the
       scroll after a press on a row: a press on a row scrolls nothing; the double-click interval
-      (`timings.double_click_ms`) and 100 ms after the press (probe Q6, KQ-6.4: at 250, 400 and 900 ms) the
+      (`timings.double_click_ms`) and 100 ms after the press (probe Q6, K503: at 250, 400 and 900 ms) the
       view scrolls the least that shows the current item whole, as KDE's views do. Built in the table and the
       showcase's lists; not in `widgets::Sidebar`, whose press scrolls nothing ever, where KDE's page list
-      waits as a list (probe Q1, KQ-1.3: 477 to 530 ms after the press). K348, K303, K362 and K363 measured
-      it at the 400 ms default, KQ-1.1 at 250 and 900: counted from the press, a second press starting it
+      waits as a list (probe Q1, K466: 477 to 530 ms after the press). K348, K303, K362 and K363 measured
+      it at the 400 ms default, K464 at 250 and 900: counted from the press, a second press starting it
       anew, every button and Control or Shift with it, not a press on a disabled row or below the rows; a
-      key ends it at its press, a modifier pressed alone too, and its release nothing (probe G4, KG-4.1), and
+      key ends it at its press, a modifier pressed alone too, and its release nothing (probe G4, K444), and
       so does a change of the scroll bar's value, while the focus leaving and a press on the handle that
-      moves nothing do not; a double click ends it with nothing scrolled (KQ-1.2, KQ-6.2). The connector
+      moves nothing do not; a double click ends it with nothing scrolled (K465, K501). The connector
       does not see a scroll put back before the next frame. A theme that states no interval: no wait. Crate:
       gpui; size S; checked: `table_mirror.rs` `TableMirror::cell_pressed`, `start_wait`; `sidebar.rs`;
       release in the sorting: 0.8.3.
@@ -4325,7 +4325,7 @@ and many have since drifted, as the archive's [README](README.md) warns.
       there, as the connector does; what the bar has drawn on that row, which decides the colour read, was
       not taken. Crate: gpui; size S; checked: the ruling on scales below 1, its second amendment, item 4.
       Run: probe G1; release in the sorting: 0.8.3.
-  *Closed 2026-12-23, measured:* probe G1 (KG-1.1, KG-1.2) took the bar's last row: below 1 it is
+  *Closed 2026-12-23, measured:* probe G1 (K440, K441) took the bar's last row: below 1 it is
       the band of the current tab's antialiased outline, whose bottom lies below the bar; the focus line
       over it is U + s (Highlight − U), as the connector draws it, and none at 0.2, 13.5 pt. What gpui
       lacks is limits.md's class E row "Below 1 no band of the current tab's outline lies on the bar's last
@@ -4335,7 +4335,7 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `widgets::Dialog`: K269 (4)'s title, its first ink row r(s (Y + 5)), lies a row lower in six readings
       at 0.8, by the glyphs' placement. Crate: gpui; size S; checked: the ruling on scales below 1, its second
       amendment, item 6. Run: probe G3; release in the sorting: 0.8.3.
-  *Closed 2026-12-23, measured:* probe G3 (KG-3.1): KDE places the ink continuously, at s × its
+  *Closed 2026-12-23, measured:* probe G3 (K443): KDE places the ink continuously, at s × its
       logical place; gpui places each glyph on a whole device row (limits.md's class U row "The title's ink
       lies on whole device rows", its `[toolkit]` entry, the test
       `below_one_gpui_places_a_glyph_on_a_whole_device_row`).
@@ -4349,11 +4349,11 @@ and many have since drifted, as the archive's [README](README.md) warns.
       view. The row's other cases are measured since (K285, K287, K290, K291, KP-7) and follow the crate's
       rules. Crate: gpui; size S; checked: `widgets/current_item.rs` `CurrentItem` docs; `table_mirror.rs`
       `TableMirror::key`; `table_parts.rs` `TableParts::row`; release in the sorting: 0.8.3.
-  *Closed 2026-12-23, measured:* the hovers by probe Q2 (KQ-2.4, KQ-2.5): the hovered cell alone, on a
+  *Closed 2026-12-23, measured:* the hovers by probe Q2 (K478, K479): the hovered cell alone, on a
       selected row too, opaque #44bfff under kde-breeze in light and dark, and in a disabled view the same
       shapes at `DISABLED`, a selected cell #fafcfe light, #222528 dark; the connector now draws both so
       (`TableParts::row`, `TableCell`; tests `the_hovered_cell_of_a_selected_row_is_lit_alone`,
-      `a_disabled_table_is_drawn_in_the_disabled_colours`). The pages by probe Q1 (KQ-1.9), which differ in
+      `a_disabled_table_is_drawn_in_the_disabled_colours`). The pages by probe Q1 (K472), which differ in
       a list: limits.md's class E row "A list's page is the rows the view fits whole" and its
       `[error 0.8.3]` entry.
 

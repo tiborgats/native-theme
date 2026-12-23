@@ -5975,13 +5975,13 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a row of a list or a table scrolls nothing) the
       connectors' lists and tables, the scroll after a press: A press on a row scrolls nothing; the
       double-click interval (`timings.double_click_ms`) and 100 ms after it the view shows the current item
-      whole, as KDE's views do (K348, K303; probe Q6, KQ-6.4: 475 to 527 ms at 400, the same at 250 and 900
-      with probe Q1, KQ-1.1), where one interval was written before. Measured since by probes P1b and P17
-      (K362, K363), Q1 and Q6 (KQ-1.1 to KQ-1.3, KQ-6.1 to KQ-6.6) and G4 (KG-4.1): KDE's page list waits
-      as a list (KQ-1.3: 477 to 530 ms); a key ends the wait at its press, its release not (KG-4.1); a
+      whole, as KDE's views do (K348, K303; probe Q6, K503: 475 to 527 ms at 400, the same at 250 and 900
+      with probe Q1, K464), where one interval was written before. Measured since by probes P1b and P17
+      (K362, K363), Q1 and Q6 (K464 to K466, K500 to K505) and G4 (K444): KDE's page list waits
+      as a list (K466: 477 to 530 ms); a key ends the wait at its press, its release not (K444); a
       double click (a second press of the same button on the same row under the interval after the first,
-      within 5 px) ends it with nothing shown (KQ-1.2, KQ-6.2), a second press that makes none starts it
-      anew (KQ-6.1, KQ-6.3); the rest as before: counted from the
+      within 5 px) ends it with nothing shown (K465, K501), a second press that makes none starts it
+      anew (K500, K502); the rest as before: counted from the
       press, anew at a second press, started by any press on a row (left with or without Control or Shift,
       right, middle; the current row's too) and by none on a disabled row or under the rows; any key the
       focused view receives, one that changes nothing too, or any change of its scroll ends the wait with
@@ -5990,7 +5990,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       built, its own row; egui: its own row). Crate: iced (built: the list's and the table's wait, tests
       `a_press_shows_the_current_row_one_double_click_later`,
       `a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not`); size S; checked: K348, K362,
-      K363, the ruling on the probes P1 to P8 (§2.1, §5); KQ-1.1 to KQ-1.3, KQ-6.1 to KQ-6.6, KG-4.1 ran
+      K363, the ruling on the probes P1 to P8 (§2.1, §5); K464 to K466, K500 to K505, K444 ran
       what the entry named to run: a page list's rows, the intervals 250 and 900 ms, a key's press against
       its release; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A side bar's right or middle press acts as a list's) iced's
@@ -6025,7 +6025,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `QTableWidget` with a `QCheckBox` set in a cell by `setIndexWidget`, a press on the box: which cell is
       current and selected after it; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, 2026-12-23: The selected tab's fill runs under its whole line) gpui's
-      `widgets::TabBar`: KDE draws the current tab as one path with a pen and a brush (probe G1, KG-1.1), its
+      `widgets::TabBar`: KDE draws the current tab as one path with a pen and a brush (probe G1, K440), its
       fill ending at the pen's centre line; where `PartFrame` cannot draw the selected tab's line (kde-breeze's,
       K249) or the tab curves out at its feet, the connector paints a quad with its border, filled under the
       whole line. The way: the fill as `PartFrame::fill_ends` ends it, by the line's alignment. Crate: gpui;
@@ -6034,8 +6034,8 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       device row, and the focus line is drawn at 0.2) gpui's `widgets::TabBar`: KDE's current tab is one
       antialiased rounded path, pen #c6c8c9 / #4c4e51, brush #eff0f1, whose bottom side lies at h + s² +
       0.4995, below the bar; below 1 its band falls on the bar's last device row (0.4, 13.5 pt, row 32:
-      #e8eaea light, #272a2d dark under tab 0; KG-1.1). gpui's current tab has no bottom side, so nothing of
-      its outline reaches that row; at 0.2, 13.5 pt KDE draws no focus line (KG-1.2), the connector one row
+      #e8eaea light, #272a2d dark under tab 0; K440). gpui's current tab has no bottom side, so nothing of
+      its outline reaches that row; at 0.2, 13.5 pt KDE draws no focus line (K441), the connector one row
       at the share s. Crate: gpui; size M; checked: probe G1 (`kde-measure/batch/g-rows.md`), `tab_bar.rs`,
       `underline.rs` `Underline::rect`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, 2026-12-23: Below 1 the names' ground is one block and its line one row of one
@@ -6049,7 +6049,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       amendment, item 1; release in the sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-23: The title's ink lies on whole device rows, where KDE places it
       continuously) gpui's `widgets::Dialog` below 1: KDE places K269's title ink at s × its logical place,
-      unsnapped (KG-3.1: first ink row ceil(s Y + a), last floor(s Y + b), one interval of a and b per scale);
+      unsnapped (K443: first ink row ceil(s Y + a), last floor(s Y + b), one interval of a and b per scale);
       gpui lays the text's box on a device pixel and rounds each glyph's device origin to a whole row. Crate:
       gpui; size -; checked: gpui 0.3.0 and GPUI Fast 0.1.23 `Window::paint_glyph`, `SUBPIXEL_VARIANTS_Y`;
       the test `below_one_gpui_places_a_glyph_on_a_whole_device_row`; release in the sorting: -. `[toolkit]`:
@@ -6057,11 +6057,11 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [toolkit] (limits, 2026-12-23: Below 1 the line between two header sections is drawn at every scale,
       where KDE leaves it out at some) gpui's tables right to left below 1: KDE draws a section's separator
       on floor(s × c) only where the fraction of s × c is below one half, c the section's rect's logical
-      left edge in the window (KG-10.1: absent in 4 of 12 readings, 0.5 and 0.75 with the header at x 10,
+      left edge in the window (K454: absent in 4 of 12 readings, 0.5 and 0.75 with the header at x 10,
       0.8 and 0.9 at 13); gpui rounds every stated length to device pixels before layout, so the logical
       place is lost and the line is drawn at every scale. Crate: gpui; size -; checked: gpui 0.3.0
       `taffy.rs`; the tests `the_header_separators_lie_as_breezes_in_both_directions`,
-      `right_to_left_the_header_lines_are_kg_10_1s`; release in the sorting: -. `[toolkit]`: class U with no
+      `right_to_left_the_header_lines_are_k454s`; release in the sorting: -. `[toolkit]`: class U with no
       release, what was tried and what stopped it being the row's own (the rationale's C13).
 
 ### Showcase exceptions: the parity groups

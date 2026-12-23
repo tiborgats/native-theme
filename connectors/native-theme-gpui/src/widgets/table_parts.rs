@@ -632,7 +632,7 @@ impl TableParts {
         let sections = rounded(PartFrame::new(&look.header.rest, "list.header"));
         // Left to right the part beyond the last section draws its
         // separator at its own left edge, unclipped, which the last section
-        // draws none for (probe H, KH-2.1: `QHeaderView`'s empty area, its
+        // draws none for (probe H, K458: `QHeaderView`'s empty area, its
         // line at x 199 where the sections end, floor(s × (H + 199)) below
         // 1); right to left a [`super::TablePlace`]'s empty area draws it.
         let rest_line = look.separator.map(|(fill, width)| {
@@ -736,13 +736,13 @@ impl TableParts {
     /// (`table_hover`): the hover is the hovered cell's alone
     /// ([`TableParts::cell`]), as KDE's table draws it in either kind of
     /// table (kde-more.md K217, K275 (1)), on a selected row too (probe Q2,
-    /// KQ-2.4). With `list.grid_shown` stated `false` the row draws no line
+    /// K478). With `list.grid_shown` stated `false` the row draws no line
     /// along its lower edge.
     ///
     /// In a disabled view the row draws its ground itself, an alternate
     /// one's where the table is striped, and its lower line in
     /// `list.grid_color_disabled`, else `list.grid_color`; the hover is the
-    /// hovered cell's, as in an enabled view, at `DISABLED` (KQ-2.5).
+    /// hovered cell's, as in an enabled view, at `DISABLED` (K479).
     ///
     /// A row a [`super::TableMirror`]'s source names disabled
     /// ([`super::TableSource::row_disabled`]) in an enabled view is never
@@ -772,7 +772,7 @@ impl TableParts {
         }
         let focus = usize::from(self.unfocused || self.disabled);
         // The cells draw their hover, the hovered cell alone (kde-more.md
-        // K217; probe Q2, KQ-2.4, KQ-2.5).
+        // K217; probe Q2, K478, K479).
         let (fill, hover_fill) = match look.disabled {
             _ if selected => (look.selected.get(focus).and_then(|at| at.fill), None),
             // component's whole-row hover covered by the row's own ground.
@@ -854,8 +854,8 @@ impl TableParts {
     /// `HOVER`, `SELECTED` too where `selected` or its
     /// [`super::TableMirror`] draws it selected, `DISABLED` too in a
     /// disabled view, the line as wide as the theme states it (kde-more.md
-    /// K217, K275 (1); probe Q2, KQ-2.4: on a selected row opaque #44bfff
-    /// under kde-breeze; KQ-2.5: a disabled view draws it). A disabled row's cell
+    /// K217, K275 (1); probe Q2, K478: on a selected row opaque #44bfff
+    /// under kde-breeze; K479: a disabled view draws it). A disabled row's cell
     /// in an enabled view is lettered `list.item_label(DISABLED)`, and under
     /// the pointer filled and outlined by `list.highlight` and lettered
     /// `list.item_label`, each at `DISABLED` with `HOVER` (K275 (1)).
@@ -1032,7 +1032,7 @@ impl RenderOnce for TableCell {
 /// last logical column, the empty area's beyond the last section on floor(s
 /// × x), x its first, the last section drawing none, 28 of 28; kde-more.md
 /// K163; probe F5, the ruling on scales below 1, its third amendment, item
-/// 5; probe H, KH-2.1) and a `Separator` (K239); else `colour`.
+/// 5; probe H, K458) and a `Separator` (K239); else `colour`.
 pub(super) fn thin_share(colour: Hsla, width: f32, scale: f32) -> Hsla {
     thin_pen(0.0, 0.0, width, scale).map_or(colour, |pen| pen.colour(colour))
 }
@@ -1041,10 +1041,10 @@ pub(super) fn thin_share(colour: Hsla, width: f32, scale: f32) -> Hsla {
 /// column a section's separator lies on in its whole box `whole`, as
 /// `QHeaderView` draws it under Breeze: at the section's rect, one logical
 /// pixel right of its place, a pen on floor(s × c), c that rect's left
-/// edge (probe G10, KG-10.1; the ruling on scales below 1, its fourth
+/// edge (probe G10, K454; the ruling on scales below 1, its fourth
 /// amendment). KDE clips the pen to the rect snapped to device pixels, so
 /// draws it only where the fraction of s × c is below one half, the
-/// section's logical place deciding: 8 of KG-10.1's 12 readings below 1
+/// section's logical place deciding: 8 of K454's 12 readings below 1
 /// (none at 0.5 and 0.75 with the table at window x 10, at 0.8 and 0.9 at
 /// 13). gpui rounds every length to device pixels before it lays the box
 /// out (gpui 0.3.0 `taffy.rs`, "Pre-layout metric snapping"), so that place
@@ -1448,7 +1448,7 @@ impl RenderOnce for HeadCell {
         let scale = window.scale_factor();
         let device_pixel = px(1.0 / scale);
         // The last section draws none: the part of the header beyond it
-        // draws its own at its edge against the sections (probe H, KH-2.1;
+        // draws its own at its edge against the sections (probe H, K458;
         // [`TableParts::header`], [`super::TablePlace`]).
         let separator = look
             .as_ref()

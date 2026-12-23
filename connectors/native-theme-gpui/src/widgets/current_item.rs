@@ -606,7 +606,7 @@ impl ScrollSeen {
 
 /// How far from the first press a second may lie, in logical pixels along
 /// each axis, and still make a double click: Qt's
-/// `mouseDoubleClickDistance` under KDE, 5 (probe Q6, KQ-6.6: a second
+/// `mouseDoubleClickDistance` under KDE, 5 (probe Q6, K505: a second
 /// press 4 or 5 px to the right a double click, 6 to 20 px none; only
 /// horizontal moves were measured), the distance gpui's Linux platform
 /// counts its own clicks by on each axis (gpui_platform_linux
@@ -644,10 +644,10 @@ impl PressSeen {
     /// pressed less than the interval after the first press, the releases
     /// playing no part, within [`DOUBLE_CLICK_DISTANCE`] of it and on the
     /// same item, as KDE's views tell a double click under real input
-    /// (probe Q6: KQ-6.1, every second press under the interval a double
-    /// click and none at it or above, at 250, 400 and 900 ms; KQ-6.6; KQ-6.3,
+    /// (probe Q6: K500, every second press under the interval a double
+    /// click and none at it or above, at 250, 400 and 900 ms; K505; K502,
     /// a second press on the neighbouring row 3 px away a press on that row;
-    /// KQ-6.5, the same row after a key moved the current item a double
+    /// K504, the same row after a key moved the current item a double
     /// click). A press after a double click is a first press again.
     pub(crate) fn doubled(self, before: Option<Self>, interval_ms: u32) -> bool {
         let Some(before) = before else {
