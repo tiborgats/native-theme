@@ -684,24 +684,22 @@ impl<S: TableSource> TableMirror<S> {
     /// `table`; whether it is taken, the table's own press of the left
     /// button then left out. A press of the right or the middle button acts
     /// as one of the left, and goes on to the table, whose context menu a
-    /// right press opens (kde-more.md KA1-15, KA1-22). A press on a disabled row gives
-    /// the table the focus and changes neither the current cell nor the
-    /// selection (kde-more.md K274 (6), K276 (3)). In a table that selects
-    /// rows a press without Shift makes its cell current with the focus,
-    /// as Qt's view does on the press: with Control it turns the cell's row
-    /// over, unselected where it was selected (K274 (2)), else selected;
-    /// without, it selects the row, and a second press tells
-    /// `TableEvent::DoubleClickedRow`. In a table that selects cells,
-    /// Control and a press on the selected cell unselect it and make it
-    /// current (K271 (3)); any other press is the table's, the cell it
-    /// selects then made current ([`TableMirror::follow_selection`]).
+    /// right press opens (kde-more.md KA1-15, KA1-22). A press on a
+    /// disabled row gives the table the focus and changes neither the
+    /// current cell nor the selection (kde-more.md K274 (6), K276 (3)). In a
+    /// table that selects rows a press makes its cell current with the
+    /// focus, as Qt's view does on the press, with Shift as without
+    /// (KA1-4): with Control it turns the cell's row over, unselected where
+    /// it was selected (K274 (2)), else selected; without, it selects the
+    /// row, and a second press tells `TableEvent::DoubleClickedRow`. In a
+    /// table that selects cells, Control and a press on the selected cell
+    /// unselect it and make it current (K271 (3)); any other press of the
+    /// left button, and any with Shift, is the table's, the cell it selects
+    /// then made current ([`TableMirror::follow_selection`]).
     ///
     /// Control and a press turn the row over also where the application
     /// set `TableState::select_on_modifier_click(false)`, which the
-    /// connector cannot read. A press with Shift is component's in either
-    /// kind of table: in one that selects rows it selects the row and makes
-    /// the row's first cell current, not the cell pressed, unless the
-    /// current cell is in that row already.
+    /// connector cannot read.
     fn cell_pressed(
         table: &mut TableState<Self>,
         (row, col): (usize, usize),
@@ -725,7 +723,7 @@ impl<S: TableSource> TableMirror<S> {
             TableSelection::Cell(r, c) => cells && r == row && mirror.mapped(c, count) == col,
             _ => false,
         };
-        if (cells && left && !(control && chosen)) || modifiers.shift {
+        if cells && ((left && !(control && chosen)) || modifiers.shift) {
             return false;
         }
         mirror.with_current(|current| current.chosen(row, col));

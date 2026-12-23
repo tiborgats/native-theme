@@ -2617,6 +2617,43 @@ fn a_row_tables_current_cell_moves_as_qts(cx: &mut TestAppContext) {
     );
 }
 
+/// KA1-4: in a table that selects rows a press with Shift acts as one
+/// without: it makes the cell pressed current and selects its row, with no
+/// current cell too, and with Control it turns the row over.
+#[gpui::test]
+fn a_row_tables_press_with_shift_is_a_plain_press(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::{None as Nothing, Row};
+    let shift = Modifiers::shift();
+    let control_shift = Modifiers {
+        shift: true,
+        ..Modifiers::control()
+    };
+    let mut app = base.clone();
+    let (cx, state) = rows_window(&mut app, None);
+    let click = |cx: &mut VisualTestContext, (row, col), modifiers| {
+        let at = centre(bounds(cx, parted_cell(row, col)));
+        cx.simulate_click(at, modifiers);
+    };
+    click(cx, (2, 1), shift);
+    assert_eq!(
+        shown_rows(cx, &state),
+        (Some((2, 1)), Row(2), false),
+        "with no current cell"
+    );
+    click(cx, (1, 2), shift);
+    assert_eq!(
+        shown_rows(cx, &state),
+        (Some((1, 2)), Row(1), false),
+        "from a selected row"
+    );
+    click(cx, (1, 1), control_shift);
+    assert_eq!(
+        shown_rows(cx, &state),
+        (Some((1, 1)), Nothing, true),
+        "with Control on the selected row"
+    );
+}
+
 /// A point 2 inside the left edge of the whole cell whose content is
 /// tagged `cell`, in its padding, half way down.
 fn padded(cx: &mut VisualTestContext, cell: &'static str) -> gpui::Point<Pixels> {
