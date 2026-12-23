@@ -74,10 +74,12 @@ pub enum QtPathElement {
     CubicTo([f64; 2], [f64; 2], [f64; 2]),
 }
 
-/// Where a rounded box's path ([`QtPath::rounded_box`]) starts and which way it runs. Fills and
-/// wide pens are the same in every order; the thin pen lays a pass for every pixel each
-/// segment touches, so a pixel two segments touch gets two passes in the path's order, and the
-/// order changes its colour (part 2, 3.1: 25 pixels of G7 and G9).
+/// Where a rounded box's path ([`QtPath::rounded_box`]) starts and which way it runs. The two
+/// clockwise orders fill alike, the anticlockwise one does not (the rasteriser's crossings are
+/// rounded down along the other direction); wide pens are the same in every order. The thin
+/// pen lays a pass for every pixel each segment touches, so a pixel two segments touch gets two
+/// passes in the path's order, and the order changes its colour (part 2, 3.1: 25 pixels of G7
+/// and G9).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum QtBoxPath {
@@ -85,14 +87,15 @@ pub enum QtBoxPath {
     /// clockwise on the screen: the top side, the top-right corner, the right side, the
     /// bottom-right corner, the bottom side, the bottom-left corner, the left side and the
     /// top-left corner, a side of no length kept (the thin drawer draws nothing for it). The
-    /// order of Breeze's frames (G7, G9: their pixels show it).
+    /// order of Breeze's frames, its list hover box among them (G7, G9: their pixels show it;
+    /// vector EO, G9 k310 at scale 0.6, pixel (4, 45)).
     #[default]
     TopClockwise,
     /// `addRoundedRect`'s order (the description's 3.2): from the left side's top end,
     /// clockwise on the screen: the top-left corner, the top side, the top-right corner, the
     /// right side, the bottom-right corner, the bottom side, the bottom-left corner and the
-    /// left side, a side of no length left out. The order probe H4 (a) recorded for Breeze's
-    /// list hover box.
+    /// left side, a side of no length left out. The order the probes' recorder logged
+    /// `drawRoundedRect`'s frames in (part 2, 3.1), not the order Qt draws them in.
     LeftClockwise,
     /// From the top side's left end, anticlockwise on the screen: the top-left corner, the
     /// left side, the bottom-left corner, the bottom side, the bottom-right corner, the right
@@ -166,13 +169,17 @@ impl QtPath {
     /// its side, one subpath clockwise on the screen from the top side's left end, a cubic per
     /// corner, its last point its first, filled odd-even.
     ///
-    /// `None` where a value is not finite, the width or height is not above 0, or a radius is
-    /// not above 0 (Qt then draws a rectangle by another route, not described).
+    /// `None` where a value is not finite, the width or height is not above 0, a radius is not
+    /// above 0 (Qt then draws a rectangle by another route, not described), or an edge is one
+    /// `QPainterPath` ignores ([`QtPath`]).
     #[must_use]
     pub fn rounded_rect(rect: [f64; 4], radius: [f64; 2]) -> Option<Self> {
-        let [_, _, w, h] = rect;
+        let [x, y, w, h] = rect;
         let [rx, ry] = radius;
         if !finite(&rect) || !finite(&radius) || w <= 0.0 || h <= 0.0 || rx <= 0.0 || ry <= 0.0 {
+            return None;
+        }
+        if !usable(&[[x, y], [x + w, y + h]]) {
             return None;
         }
         let corner = [rx.min(w / 2.0), ry.min(h / 2.0)];
@@ -189,11 +196,14 @@ impl QtPath {
     /// [`QtBoxPath::TopClockwise`]. One path serves the fill ([`qt_fill_path`]), the wide pen
     /// ([`qt_wide_pen_path`]) and the thin pen ([`crate::qt_thin_pen_path`]).
     ///
-    /// `None` where a value is not finite or negative, an edge of the box is one `QPainterPath`
-    /// ignores ([`QtPath`]), or the two radii along one side are longer together than that
-    /// side by more than a billionth of the distance of its far edge from 0 (and of a pixel):
-    /// a box whose radii meet, built from its edges' coordinates (a pill from 0.5005 to 9.4995
-    /// with radii of 4.4995), is drawn.
+    /// A corner with a radius of 0 on either axis is square on both. `None` where a value is
+    /// not finite or negative, an edge of the box is one `QPainterPath` ignores ([`QtPath`]),
+    /// or the two radii along one side (a square corner's 0) are longer together than that side
+    /// by more than a billionth of the distance of its far edge from 0 (and of a pixel). Two
+    /// radii longer than their side within that are cut as `drawRoundedRect` cuts its radius:
+    /// both to half the side where both are longer than half of it, else the longer to what
+    /// the shorter leaves; so a box whose radii meet, built from its edges' coordinates (a pill
+    /// from 0.5005 to 9.4995 with radii of 4.4995), is [`QtPath::rounded_rect`]'s.
     #[must_use]
     pub fn rounded_box(rect: [f64; 4], radii: [[f64; 2]; 4], order: QtBoxPath) -> Option<Self> {
         let [x, y, w, h] = rect;
@@ -203,17 +213,6 @@ impl QtPath {
         if !usable(&[[x, y], [x + w, y + h]]) || radii.iter().flatten().any(|r| *r < 0.0) {
             return None;
         }
-        let [top_left, top_right, bottom_right, bottom_left] = radii;
-        let fits = |a: f64, b: f64, near: f64, side: f64| {
-            a + b - side <= SIDE_TOLERANCE * (near + side).abs().max(1.0)
-        };
-        if !fits(top_left[0], top_right[0], x, w)
-            || !fits(bottom_left[0], bottom_right[0], x, w)
-            || !fits(top_left[1], bottom_left[1], y, h)
-            || !fits(top_right[1], bottom_right[1], y, h)
-        {
-            return None;
-        }
         let square = |r: [f64; 2]| {
             if r[0] > 0.0 && r[1] > 0.0 {
                 r
@@ -221,17 +220,58 @@ impl QtPath {
                 [0.0; 2]
             }
         };
-        Some(corner_path(rect, radii.map(square), order))
+        let [
+            mut top_left,
+            mut top_right,
+            mut bottom_right,
+            mut bottom_left,
+        ] = radii.map(square);
+        let fit = |a: &mut f64, b: &mut f64, near: f64, side: f64| {
+            let over = *a + *b - side;
+            if over > SIDE_TOLERANCE * (near + side).abs().max(1.0) {
+                return false;
+            }
+            if over > 0.0 {
+                let half = side / 2.0;
+                if *a > half && *b > half {
+                    (*a, *b) = (half, half);
+                } else if *a > *b {
+                    *a = side - *b;
+                } else {
+                    *b = side - *a;
+                }
+            }
+            true
+        };
+        let fits_top = fit(&mut top_left[0], &mut top_right[0], x, w);
+        let fits_bottom = fit(&mut bottom_left[0], &mut bottom_right[0], x, w);
+        let fits_left = fit(&mut top_left[1], &mut bottom_left[1], y, h);
+        let fits_right = fit(&mut top_right[1], &mut bottom_right[1], y, h);
+        if !(fits_top && fits_bottom && fits_left && fits_right) {
+            return None;
+        }
+        Some(corner_path(
+            rect,
+            [top_left, top_right, bottom_right, bottom_left],
+            order,
+        ))
     }
 
     /// The path `QPainterPath::addRoundedRect(QRectF(x, y, w, h), rx, ry)` adds with the radii
     /// in absolute size, `rect` `[x, y, w, h]` and `radius` `[rx, ry]`: the rectangle
     /// normalised, the radii taken through percentages of the half sides, one subpath
     /// clockwise on the screen from the left side's top end, a cubic per corner, closed by a
-    /// line back to its start; empty for a rectangle of no width and no height.
+    /// line back to its start; empty for a rectangle of no width and no height. Breeze's frames
+    /// are `drawRoundedRect` calls ([`QtPath::rounded_rect`], [`QtPath::rounded_box`] in
+    /// [`QtBoxPath::TopClockwise`]); this path is for a shape a toolkit adds with
+    /// `addRoundedRect` and draws with `drawPath`. [`QtPath::rounded_box`] in
+    /// [`QtBoxPath::LeftClockwise`] runs the same order through `drawRoundedRect`'s arithmetic,
+    /// so their points can differ in the last bits.
     ///
-    /// `None` where a value is not finite, or where a radius comes to 0 or less (Qt then adds
-    /// a plain rectangle, whose elements are not described).
+    /// `None` where a value is not finite, where a radius comes to 0 or less (Qt then adds a
+    /// plain rectangle, whose elements are not described), or where an edge is one
+    /// `QPainterPath` ignores ([`QtPath`]; Qt's `addRoundedRect` itself was not described for
+    /// it).
     #[must_use]
     pub fn added_rounded_rect(rect: [f64; 4], radius: [f64; 2]) -> Option<Self> {
         if !finite(&rect) || !finite(&radius) {
@@ -245,6 +285,9 @@ impl QtPath {
         if h < 0.0 {
             y += h;
             h = -h;
+        }
+        if !usable(&[[x, y], [x + w, y + h]]) {
+            return None;
         }
         let mut path = Self::new();
         if w == 0.0 && h == 0.0 {
@@ -294,11 +337,12 @@ impl QtPath {
     /// subpath of four cubics clockwise on the screen from the right side's middle, filled
     /// odd-even.
     ///
-    /// `None` where a value is not finite or the width or height is not above 0.
+    /// `None` where a value is not finite, the width or height is not above 0, or an edge is one
+    /// `QPainterPath` ignores ([`QtPath`]).
     #[must_use]
     pub fn ellipse(rect: [f64; 4]) -> Option<Self> {
         let [x, y, w, h] = rect;
-        if !finite(&rect) || w <= 0.0 || h <= 0.0 {
+        if !finite(&rect) || w <= 0.0 || h <= 0.0 || !usable(&[[x, y], [x + w, y + h]]) {
             return None;
         }
         let (w2, h2) = (w / 2.0, h / 2.0);

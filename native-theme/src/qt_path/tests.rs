@@ -1347,9 +1347,16 @@ fn recorded_thin_pens_are_qts() -> TestResult {
             let [s, dx, dy] = t[..] else {
                 return Err(format!("no transform: {line}").into());
             };
-            let pen =
-                crate::qt_thin_pen_path(&recorded_path(elements)?, s, [dx, dy], width, CLIP, CLIP)
-                    .ok_or(format!("None: {line}"))?;
+            let pen = crate::qt_thin_pen_path(
+                &recorded_path(elements)?,
+                s,
+                [dx, dy],
+                width,
+                crate::QtPenCap::Square,
+                CLIP,
+                CLIP,
+            )
+            .ok_or(format!("None: {line}"))?;
             let tag = head.strip_prefix("CASE ").ok_or("no tag")?.to_string();
             current = Some((tag, pen));
             cases += 1;

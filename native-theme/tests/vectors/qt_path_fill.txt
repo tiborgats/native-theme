@@ -17,7 +17,8 @@
 # QTransform(s, 0, 0, s, dx, dy), SourceOver, solid colours, pens solid with the QPen defaults SquareCap and BevelJoin.
 # Numbers are written as Python writes a double (shortest round-trip) where they are not integers.
 # In native-theme's test data the sections G7, G9 and P21c (measured composites, which need the thin pen and the
-# compositing besides this description) are left out; the rest is as the describer wrote it.
+# compositing besides this description) are left out; the rest is as the describer wrote it, but for R2 and R19, redrawn
+# by Qt from their elements at full precision (the note before CASE R2).
 
 # ===== Section P22: measured (probe P22, out_p22_q_<shape>_x<scale>.txt), every pixel of the four corner boxes =====
 # Columns: P22 | shape | scale | x,y | brush coverage | pen coverage | measured colour

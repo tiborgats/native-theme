@@ -168,11 +168,21 @@ fn h4_s_scroll_bar_thumb_has_a_radius_per_axis() -> TestResult {
         1.0,
         [177.0, 2.0],
         1.001,
+        QtPenCap::Square,
         DevicePixels::new(0, 0, 199, 159),
         DevicePixels::new(177, 2, 197, 157),
     );
     assert_eq!(pen, None, "1.001 at scale 1 is the wide pen");
-    let pen = qt_thin_pen_path(&drawn, 0.5, [88.5, 1.0], 1.001, DEVICE, DEVICE).ok_or("no pen")?;
+    let pen = qt_thin_pen_path(
+        &drawn,
+        0.5,
+        [88.5, 1.0],
+        1.001,
+        QtPenCap::Square,
+        DEVICE,
+        DEVICE,
+    )
+    .ok_or("no pen")?;
     assert!(!pen.passes().is_empty());
     Ok(())
 }
@@ -457,6 +467,7 @@ fn a_line_within_one_column_is_drawn_by_its_length() -> TestResult {
         [10.1, 5.5],
         [10.6, 5.5],
         256,
+        Ends::default(),
         DevicePixels::new(0, 0, 20, 20),
         &mut passes,
     )
@@ -562,7 +573,8 @@ fn thin_paths_at_negative_coordinates_are_qt_s() -> TestResult {
         }
         // The device points are the drawing's mapped points: drawn at scale 1 with the pen's
         // width times the scale, its factor ⌊256 × 1 × s⌋.
-        let pen = qt_thin_pen_path(&path, 1.0, [0.0; 2], s, image, image).ok_or("no pen")?;
+        let pen = qt_thin_pen_path(&path, 1.0, [0.0; 2], s, QtPenCap::Flat, image, image)
+            .ok_or("no pen")?;
         pixels += compare_image(&pen, want, case, &mut wrong)?;
     }
     assert!(
@@ -572,6 +584,111 @@ fn thin_paths_at_negative_coordinates_are_qt_s() -> TestResult {
         &wrong[..wrong.len().min(20)]
     );
     assert_eq!((cases.len(), pixels), (200, 28_800));
+    Ok(())
+}
+
+/// Qt's drawings of open thin paths (`qt_thin_pen_caps.txt`).
+const CAPS: &str = include_str!("../../tests/vectors/qt_thin_pen_caps.txt");
+
+/// The path of `M(x,y) L(x,y) C(x,y) c(x,y) c(x,y)` elements.
+fn element_path(text: &str) -> Result<QtPath, Box<dyn std::error::Error>> {
+    let mut points = Vec::new();
+    for word in text.split(' ') {
+        let kind = word.get(..1).ok_or("an element")?;
+        let [x, y] = <[f64; 2]>::try_from(numbers(word.get(1..).ok_or("a point")?))
+            .map_err(|_| format!("a point: {word}"))?;
+        points.push((kind, [x, y]));
+    }
+    let mut path = QtPath::new();
+    let mut i = 0;
+    while let Some(&(kind, at)) = points.get(i) {
+        match kind {
+            "M" => path.move_to(at),
+            "L" => path.line_to(at),
+            "C" => {
+                let (Some(&("c", c2)), Some(&("c", to))) = (points.get(i + 1), points.get(i + 2))
+                else {
+                    return Err(format!("a cubic: {text}").into());
+                };
+                path.cubic_to(at, c2, to);
+                i += 2;
+            }
+            other => return Err(format!("an element {other}").into()),
+        }
+        i += 1;
+    }
+    Ok(path)
+}
+
+/// Qt's drawings of 75 open thin paths (lines, polylines, cubics and a line, a cubic and a line
+/// in one subpath) on a 24 by 24 image at scales 0.5, 0.75 and 1, pens of 1 and 1.001, with
+/// `QPen`'s default ends and with FlatCap: every pixel of each image is the second part's 2.3,
+/// the default ends laid by the one call [`qt_pen_path`], as the wide pen's above the switch.
+#[test]
+fn open_thin_paths_lay_qt_s_ends() -> TestResult {
+    let image = DevicePixels::new(0, 0, 23, 23);
+    let black = source(opaque([0, 0, 0]))?;
+    let lines: Vec<&str> = CAPS.lines().collect();
+    let (mut cases, mut squares, mut pixels, mut wrong) = (0, 0, 0, Vec::new());
+    for (i, line) in lines.iter().enumerate() {
+        let Some(rest) = line.strip_prefix("T ") else {
+            continue;
+        };
+        let f: Vec<&str> = rest.split(" | ").collect();
+        let [case, s, width, cap, elements] = f[..] else {
+            return Err(format!("not a T case: {line}").into());
+        };
+        let (s, width): (f64, f64) = (s.parse()?, width.parse()?);
+        let path = element_path(elements)?;
+        let pen = match cap {
+            "square" => {
+                squares += 1;
+                qt_pen_path(&path, s, [0.0; 2], width, image, image).ok_or("no pen")?
+            }
+            "flat" => QtPenLaid::Thin(
+                qt_thin_pen_path(&path, s, [0.0; 2], width, QtPenCap::Flat, image, image)
+                    .ok_or("no pen")?,
+            ),
+            other => return Err(format!("a cap {other}").into()),
+        };
+        assert!(matches!(pen, QtPenLaid::Thin(_)), "{case}: the thin drawer");
+        let tag = format!("Tp {case} |");
+        let rows = lines
+            .iter()
+            .skip(i + 1)
+            .take_while(|l| l.starts_with("Tp "))
+            .copied();
+        let mut want: BTreeMap<(i64, i64), u8> = (0..24)
+            .flat_map(|y| (0..24).map(move |x| ((x, y), 0)))
+            .collect();
+        for row in rows.filter(|l| l.starts_with(&tag)) {
+            let [_, y, first, values] = row.split(" | ").collect::<Vec<_>>()[..] else {
+                return Err(format!("not a row: {row}").into());
+            };
+            let (y, first): (i64, i64) = (y.parse()?, first.parse()?);
+            for (k, value) in values.split(' ').enumerate() {
+                want.insert((first + k as i64, y), value.parse()?);
+            }
+        }
+        for (&(x, y), &expected) in &want {
+            let [red, _, _] = pen.composite([255; 3], black, x, y).ok_or("no composite")?;
+            if 255 - red != expected {
+                wrong.push(format!(
+                    "T{case} ({x}, {y}): {:?}, Qt {expected}",
+                    pen.at(x, y)
+                ));
+            }
+        }
+        pixels += want.len();
+        cases += 1;
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} wrong: {:#?}",
+        wrong.len(),
+        &wrong[..wrong.len().min(20)]
+    );
+    assert_eq!((cases, squares, pixels), (75, 50, 75 * 576));
     Ok(())
 }
 
@@ -595,7 +712,8 @@ fn thin_lines_at_very_large_coordinates_are_qt_s() -> TestResult {
         let mut path = QtPath::new();
         path.move_to(point(a)?);
         path.line_to(point(b)?);
-        let pen = qt_thin_pen_path(&path, 1.0, [0.0; 2], 1.0, image, image).ok_or("no pen")?;
+        let pen = qt_thin_pen_path(&path, 1.0, [0.0; 2], 1.0, QtPenCap::Flat, image, image)
+            .ok_or("no pen")?;
         pixels += compare_image(&pen, want, case, &mut wrong)?;
     }
     assert!(
@@ -664,19 +782,71 @@ fn a_pen_the_drawer_does_not_draw_gives_none() {
         QtBoxPath::TopClockwise,
     );
     assert!(
-        far.and_then(|path| qt_thin_pen_path(&path, 1.0, [0.0; 2], 1.0, huge, clip))
-            .is_none(),
+        far.and_then(|path| {
+            qt_thin_pen_path(&path, 1.0, [0.0; 2], 1.0, QtPenCap::Square, huge, clip)
+        })
+        .is_none(),
         "a 1/64 position beyond 32 bits"
     );
 }
 
+/// Every shape constructor refuses an edge `QPainterPath` ignores (10^128 and beyond) rather
+/// than build a part of the shape.
+#[test]
+fn a_shape_with_an_ignored_edge_is_none() {
+    let far = [0.0, 0.0, 1e128, 10.0];
+    assert_eq!(QtPath::rounded_rect(far, [2.0; 2]), None);
+    assert_eq!(QtPath::ellipse(far), None);
+    assert_eq!(QtPath::added_rounded_rect(far, [2.0; 2]), None);
+    assert_eq!(
+        QtPath::rounded_box(far, [[2.0; 2]; 4], QtBoxPath::TopClockwise),
+        None
+    );
+    assert!(QtPath::rounded_rect([0.0, 0.0, 1e127, 10.0], [2.0; 2]).is_some());
+}
+
 /// A pill whose radii meet, built from its edges' coordinates, is drawn, though its width
-/// computed from them falls short of the radii's sum by a rounding.
+/// computed from them falls short of the radii's sum by a rounding: its radii cut to half the
+/// width as `drawRoundedRect` cuts them, it is [`QtPath::rounded_rect`]'s path.
 #[test]
 fn a_pill_built_from_its_edges_is_drawn() -> TestResult {
     let (left, right) = (0.5005, 9.4995);
     let width = right - left;
     assert!(2.0 * 4.4995 > width, "the rounding the rule allows");
+    let rect = [left, 0.5005, width, 20.0];
+    assert_eq!(
+        QtPath::rounded_box(rect, [[4.4995; 2]; 4], QtBoxPath::TopClockwise),
+        QtPath::rounded_rect(rect, [4.4995; 2])
+    );
+    // One radius longer than half the side, the other not: the longer cut to what the shorter
+    // leaves.
+    let cut = QtPath::rounded_box(
+        [0.0, 0.0, 10.0, 20.0],
+        [[6.0 + 1e-12, 2.0], [4.0, 2.0], [0.0; 2], [0.0; 2]],
+        QtBoxPath::TopClockwise,
+    )
+    .ok_or("no box")?;
+    assert_eq!(
+        cut.elements().first(),
+        Some(&QtPathElement::MoveTo([6.0, 0.0]))
+    );
+    // A corner square on one axis is square on both before the radii are fitted to the sides.
+    let square = |down: f64| {
+        QtPath::rounded_box(
+            [0.0, 0.0, 15.0, 20.0],
+            [[10.0, down], [10.0, down], [0.0; 2], [0.0; 2]],
+            QtBoxPath::TopClockwise,
+        )
+    };
+    assert_eq!(
+        square(0.0),
+        QtPath::rounded_box(
+            [0.0, 0.0, 15.0, 20.0],
+            [[0.0; 2]; 4],
+            QtBoxPath::TopClockwise
+        )
+    );
+    assert_eq!(square(1.0), None, "two round corners of 10 on a side of 15");
     let pill = qt_thin_pen_box(
         [left, 0.5005, width, 20.0],
         [[4.4995; 2]; 4],
@@ -722,6 +892,50 @@ fn one_pen_call_serves_every_scale() -> TestResult {
         );
     }
     assert!(qt_pen_path(&path, f64::INFINITY, [0.0; 2], 1.0, DEVICE, DEVICE).is_none());
+    Ok(())
+}
+
+/// The switch at a product of exactly 1: a pen of 2 at scale 0.5 is the thin drawer's, the next
+/// double up the wide pen's.
+#[test]
+fn the_pen_switches_above_a_product_of_1() -> TestResult {
+    let path = QtPath::rounded_box(
+        [2.5, 2.5, 20.0, 10.0],
+        [[4.0; 2]; 4],
+        QtBoxPath::TopClockwise,
+    )
+    .ok_or("no path")?;
+    let pen = |width: f64| qt_pen_path(&path, 0.5, [0.0; 2], width, DEVICE, DEVICE);
+    assert!(matches!(pen(2.0), Some(QtPenLaid::Thin(_))));
+    assert!(matches!(pen(2.0_f64.next_up()), Some(QtPenLaid::Wide(_))));
+    Ok(())
+}
+
+/// Vector EO (the second part's 3.1): G9's k267 frame at scale 0.75 (light), a thin pen 1 wide
+/// along the box from 0.5005 to 199.4995 by 0.5005 to 159.4995 with corners of 4.5, takes its
+/// passes at (3, 0) and (0, 3) as 42 then 132 in `drawRoundedRect`'s order, as grabbed, and as
+/// 132 then 42 in `addRoundedRect`'s, which composite a step off.
+#[test]
+fn the_two_clockwise_orders_differ_where_g9_shows_it() -> TestResult {
+    let frame = |order| {
+        qt_thin_pen_box(
+            [0.5005, 0.5005, 199.4995 - 0.5005, 159.4995 - 0.5005],
+            [[4.5; 2]; 4],
+            order,
+            0.75,
+            [0.0; 2],
+            1.0,
+            DEVICE,
+            DEVICE,
+        )
+        .ok_or("no pen")
+    };
+    let top = frame(QtBoxPath::TopClockwise)?;
+    let left = frame(QtBoxPath::LeftClockwise)?;
+    for (x, y) in [(3, 0), (0, 3)] {
+        assert_eq!(top.at(x, y), [42, 132], "({x}, {y})");
+        assert_eq!(left.at(x, y), [132, 42], "({x}, {y})");
+    }
     Ok(())
 }
 

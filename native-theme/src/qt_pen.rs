@@ -102,6 +102,19 @@ fn fold(passes: &[u8]) -> u8 {
     folded.min(255) as u8
 }
 
+/// The ends of a pen's open subpaths, `Qt::PenCapStyle` (the second part's 2.3 for the thin
+/// drawer); a closed subpath (its last point its first) has none.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum QtPenCap {
+    /// `Qt::FlatCap`: the pen ends at the subpath's ends.
+    Flat,
+    /// `Qt::SquareCap`, `QPen`'s default and the wide pen's ([`crate::qt_wide_pen_path`]): the
+    /// thin drawer lengthens the first and the last piece by half a pixel along its major axis.
+    #[default]
+    Square,
+}
+
 /// A pen as Qt 6.12.1's raster engine lays it at one scale ([`qt_pen_path`]): the thin
 /// drawer's passes where `width × scale` is at most 1, the wide pen's outline coverage above.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -143,8 +156,9 @@ impl QtPenLaid {
 /// The pen `width` logical pixels wide along `path` as Qt 6.12.1's raster engine lays it at
 /// `scale`, the one call for every scale: [`qt_thin_pen_path`] where `width × scale` is at
 /// most 1, [`crate::qt_wide_pen_path`] above, with the same arguments (`device` the thin
-/// drawer's alone). The brush under it is [`crate::qt_fill_path`] of the same path; a box's
-/// path is [`QtPath::rounded_box`].
+/// drawer's alone) and `QPen`'s default ends on both sides of that switch
+/// ([`QtPenCap::Square`], the wide pen's). The brush under it is [`crate::qt_fill_path`] of
+/// the same path; a box's path is [`QtPath::rounded_box`].
 ///
 /// `None` where the function it takes is.
 #[must_use]
@@ -162,7 +176,8 @@ pub fn qt_pen_path(
     if width * scale > 1.0 {
         crate::qt_wide_pen_path(path, scale, offset, width, clip).map(QtPenLaid::Wide)
     } else {
-        qt_thin_pen_path(path, scale, offset, width, device, clip).map(QtPenLaid::Thin)
+        qt_thin_pen_path(path, scale, offset, width, QtPenCap::Square, device, clip)
+            .map(QtPenLaid::Thin)
     }
 }
 
@@ -184,24 +199,28 @@ pub fn qt_pen_path(
 /// caller's: the passes are laid after the brush's, in order ([`qt_raster_source8`],
 /// [`qt_raster_composite`]).
 ///
-/// An open subpath's ends are Qt::FlatCap's: a pen with another cap lengthens them (the second
-/// part's 2.3), which this function does not lay. A closed subpath (its last point its first)
-/// has no ends.
+/// An open subpath's ends are `cap`'s (the second part's 2.3): with [`QtPenCap::Square`] the
+/// first piece of the subpath (a line, or a cubic's first straight piece) starts half a pixel
+/// earlier along its major axis, its minor position moved back by half a step, and the last
+/// piece ends half a pixel later, the ends taken in the direction each piece is drawn. A closed
+/// subpath (its last mapped point its first) has no ends.
 ///
 /// The work grows with the path's elements (a cubic cut into at most 64 pieces) and, for each
 /// piece, with the columns or rows of `clip` it crosses: the clip bounds it.
 ///
 /// `None` where the drawer does not draw the pen or where the descriptions stop:
 /// `width × scale` above 1 (Qt then fills the pen's outline, [`crate::qt_wide_pen_path`]); a
-/// width, scale or offset that is not finite; a scale not above 0; a negative width; and a
-/// device so large that a 1/64 position leaves 32 bits (about 33.5 million pixels), or
-/// arithmetic past 64 bits.
+/// width, scale or offset that is not finite; a scale not above 0; a negative width; a piece
+/// given a square end whose ends share their 1/64 position (a point, whose ends are not
+/// described); and a device so large that a 1/64 position leaves 32 bits (about 33.5 million
+/// pixels), or arithmetic past 64 bits.
 #[must_use]
 pub fn qt_thin_pen_path(
     path: &QtPath,
     scale: f64,
     offset: [f64; 2],
     width: f64,
+    cap: QtPenCap,
     device: DevicePixels,
     clip: DevicePixels,
 ) -> Option<QtThinPen> {
@@ -228,19 +247,38 @@ pub fn qt_thin_pen_path(
     let map =
         |[x, y]: Point| -> Point { [scale.mul_add(x, offset[0]), scale.mul_add(y, offset[1])] };
     let mut passes = Vec::new();
-    let draw = |from: Point, to: Point, passes: &mut Vec<QtPenPass>| -> Option<()> {
-        match rough_clip(from, to, bounds) {
-            Some((from, to)) => line(from, to, factor, clip, passes),
-            None => Some(()),
+    // Each subpath's straight pieces in device pixels, drawn when the subpath ends, so that its
+    // first and last pieces are known.
+    let mut pieces: Vec<(Point, Point)> = Vec::new();
+    let mut draw = |pieces: &mut Vec<(Point, Point)>| -> Option<()> {
+        let open = match (pieces.first(), pieces.last()) {
+            (Some((start, _)), Some((_, end))) => start != end,
+            _ => false,
+        };
+        let capped = open && cap == QtPenCap::Square;
+        let last = pieces.len().saturating_sub(1);
+        for (i, &(from, to)) in pieces.iter().enumerate() {
+            let ends = Ends {
+                begin: capped && i == 0,
+                end: capped && i == last,
+            };
+            if let Some((from, to)) = rough_clip(from, to, bounds) {
+                line(from, to, factor, ends, clip, &mut passes)?;
+            }
         }
+        pieces.clear();
+        Some(())
     };
     let mut current = None;
     for element in path.elements() {
         match *element {
-            QtPathElement::MoveTo(at) => current = Some(map(at)),
+            QtPathElement::MoveTo(at) => {
+                draw(&mut pieces)?;
+                current = Some(map(at));
+            }
             QtPathElement::LineTo(to) => {
                 let to = map(to);
-                draw(current?, to, &mut passes)?;
+                pieces.push((current?, to));
                 current = Some(to);
             }
             QtPathElement::CubicTo(c1, c2, to) => {
@@ -249,14 +287,25 @@ pub fn qt_thin_pen_path(
                 cut(current?, c1, c2, to, CUT_LEVELS, &mut ends);
                 let mut start = current?;
                 for end in ends {
-                    draw(start, end, &mut passes)?;
+                    pieces.push((start, end));
                     start = end;
                 }
                 current = Some(to);
             }
         }
     }
+    draw(&mut pieces)?;
     Some(QtThinPen::new(passes))
+}
+
+/// Which ends of a piece the pen lengthens ([`QtPenCap::Square`]), in the direction the path
+/// runs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Ends {
+    /// The piece's start.
+    begin: bool,
+    /// The piece's end.
+    end: bool,
 }
 
 /// The thin pen ([`qt_thin_pen_path`]) along the rounded box `rect` (`[x, y, width, height]`,
@@ -278,7 +327,7 @@ pub fn qt_thin_pen_box(
     clip: DevicePixels,
 ) -> Option<QtThinPen> {
     let path = QtPath::rounded_box(rect, radii, order)?;
-    qt_thin_pen_path(&path, scale, offset, width, device, clip)
+    qt_thin_pen_path(&path, scale, offset, width, QtPenCap::Square, device, clip)
 }
 
 /// How many times a cubic may be cut in two, each half once more.
@@ -371,14 +420,16 @@ fn fixed(v: f64) -> Option<i64> {
     (sixty_fourths.abs() <= FIXED_LIMIT).then_some(sixty_fourths as i64)
 }
 
-/// The thin drawer's passes for the line from `from` to `to` (device pixels), each coverage
-/// scaled by `factor` / 256, those inside `clip` appended to `passes` in the drawer's order:
-/// along the major axis, two pixels a step across it. `None` where the arithmetic leaves 64
-/// bits or a position leaves 32.
+/// The thin drawer's passes for the line from `from` to `to` (device pixels), its `ends`
+/// lengthened by half a pixel along the major axis, each coverage scaled by `factor` / 256,
+/// those inside `clip` appended to `passes` in the drawer's order: along the major axis, two
+/// pixels a step across it. `None` where the arithmetic leaves 64 bits or a position leaves
+/// 32, or where a lengthened line's ends share their 1/64 position.
 fn line(
     from: Point,
     to: Point,
     factor: u64,
+    ends: Ends,
     clip: DevicePixels,
     passes: &mut Vec<QtPenPass>,
 ) -> Option<()> {
@@ -395,19 +446,32 @@ fn line(
     } else {
         (x1, y1, x2, y2)
     };
+    // The ends swap with the points.
+    let Ends { mut begin, mut end } = ends;
     if a2 < a1 {
         (a1, b1, a2, b2) = (a2, b2, a1, b1);
+        (begin, end) = (end, begin);
     }
     let da = a2.checked_sub(a1)?;
     if da == 0 {
-        return Some(());
+        return (!begin && !end).then_some(());
     }
     let step = b2.checked_sub(b1)?.checked_mul(65536)?.checked_div(da)?;
     let lead = a1.rem_euclid(64).checked_sub(32)?.checked_mul(step)?;
-    let start = b1
+    let mut start = b1
         .checked_sub(32)?
         .checked_mul(1024)?
         .checked_sub(lead.div_euclid(64))?;
+    // The second part's 2.3: the start moved back by half a pixel and the minor position by
+    // half a step after the minor position is taken; the end moved on by half a pixel.
+    if begin {
+        a1 = a1.checked_sub(32)?;
+        start = start.checked_sub(step.div_euclid(2))?;
+    }
+    if end {
+        a2 = a2.checked_add(32)?;
+    }
+    let da = a2.checked_sub(a1)?;
     let (first, last) = (a1.div_euclid(64), a2.div_euclid(64));
     let (first_weight, last_weight) = if first == last {
         (da, 0)
