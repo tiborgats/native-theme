@@ -1633,13 +1633,19 @@ impl Menu {
     /// Does what `keystroke` does to the open menu as a mnemonic
     /// ([`mnemonic_in_open_menu`]), where the menu reads mnemonics and the
     /// theme states a mode; whether it took the key. A case core leaves
-    /// unmeasured, and a key that is no mnemonic, go on as before.
+    /// unmeasured, and a key that is no mnemonic, go on as before. Only
+    /// where the menu itself has the focus: a key its open submenu left
+    /// bubbles here (gpui keeps a deferred element's dispatch parent), and
+    /// the parent's letters do nothing in a submenu (K642).
     fn mnemonic(
         &mut self,
         keystroke: &Keystroke,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        if !self.focus.is_focused(window) {
+            return false;
+        }
         let Some(titles) = self.mnemonics.clone() else {
             return false;
         };
@@ -1667,11 +1673,15 @@ impl Menu {
         let row = |at: usize| entries.get(at).map(|(ix, _)| *ix);
         match mnemonic_in_open_menu(&items, &titles, active, key) {
             Some(MnemonicAction::Nothing) => {}
-            Some(MnemonicAction::Trigger(at)) => {
-                if let Some(ix) = row(at) {
-                    self.choose(ix, true, window, cx);
+            // An entry whose submenu holds no rows is triggered as core
+            // says: it opens nothing and every menu closes.
+            Some(MnemonicAction::Trigger(at)) => match row(at) {
+                Some(ix) if matches!(self.rows.get(ix), Some(Row::Submenu(..))) => {
+                    self.dismiss(window, cx);
                 }
-            }
+                Some(ix) => self.choose(ix, true, window, cx),
+                None => {}
+            },
             Some(MnemonicAction::OpenSubmenu(at)) => {
                 if let Some(ix) = row(at) {
                     self.highlight(Some(ix), cx);

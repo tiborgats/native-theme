@@ -3700,6 +3700,66 @@ fn alt_and_an_empty_titles_letter_lights_it(base: &mut TestAppContext) {
     }
 }
 
+/// K642: a letter in an open submenu is the submenu's alone. Where the
+/// submenu does nothing with it (two of its rows share it and the
+/// highlighted one is not among them, which core leaves unmeasured), the
+/// parent menu's row marking it is not triggered: nothing is chosen and
+/// both menus stay open.
+#[gpui::test]
+fn a_letter_the_submenu_leaves_does_not_reach_its_parent(cx: &mut TestAppContext) {
+    let chosen = Chosen::default();
+    let log = chosen.clone();
+    let (cx, bar, _) = bar_stage_of(cx, move |bar| {
+        bar.menu("&File", move |b| {
+            let (one, two) = (log.clone(), log.clone());
+            b.item(MenuItem::new("&Settings").on_click(move |_, _| {
+                one.borrow_mut().push("Settings");
+            }))
+            .submenu("&Recent", move |b| {
+                let (save, send) = (two.clone(), two.clone());
+                b.item(MenuItem::new("&Save").on_click(move |_, _| {
+                    save.borrow_mut().push("Save");
+                }))
+                .item(MenuItem::new("&Send").on_click(move |_, _| {
+                    send.borrow_mut().push("Send");
+                }))
+                .item(MenuItem::new("&Other"))
+            })
+        })
+        .mnemonics()
+    });
+    key(cx, "alt-f");
+    key(cx, "r");
+    assert_eq!(opened(cx, &bar), Some((0, Some(1), Some(Some(0)))), "r");
+    key(cx, "down");
+    key(cx, "down");
+    assert_eq!(opened(cx, &bar), Some((0, Some(1), Some(Some(2)))), "Other");
+    key(cx, "s");
+    assert_eq!(
+        opened(cx, &bar),
+        Some((0, Some(1), Some(Some(2)))),
+        "the menus after s"
+    );
+    assert!(chosen.borrow().is_empty(), "s chose {:?}", chosen.borrow());
+}
+
+/// Core's `MnemonicItem::has_submenu`: an entry whose submenu holds no rows
+/// is triggered by its letter as one without a submenu, and every menu
+/// closes; no empty submenu opens.
+#[gpui::test]
+fn an_entry_with_an_empty_submenu_is_triggered_by_its_letter(cx: &mut TestAppContext) {
+    let (cx, bar, _) = bar_stage_of(cx, |bar| {
+        bar.menu("&File", |b| {
+            b.item(MenuItem::new("&New")).submenu("&Recent", |b| b)
+        })
+        .mnemonics()
+    });
+    key(cx, "alt-f");
+    assert_eq!(opened(cx, &bar), Some((0, Some(0), None)), "Alt+F");
+    key(cx, "r");
+    assert_eq!(opened(cx, &bar), None, "r");
+}
+
 /// AltGr is no mnemonic key with the letter on its key: under X11 and
 /// Wayland it holds no Alt (xkb's Mod1 stays off, gpui_platform_linux
 /// 0.3.0 `modifiers_from_xkb`) and its key types its own character, which
