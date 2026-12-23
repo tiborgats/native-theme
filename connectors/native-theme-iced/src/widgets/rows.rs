@@ -950,9 +950,10 @@ const QT_RECT_BOTTOM: f32 = 1.0;
 /// The keys a view answers while it holds the focus.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Keys {
-    /// Up, Down, Home and End; Up, Down and Home choose the first row and
-    /// End the last where none is chosen; Space and Ctrl+Space select and
-    /// unselect the chosen row ([`State::deselected`]).
+    /// Up, Down, Home, End, Page Up and Page Down, a page the whole rows
+    /// shown less one, Control changing nothing (KQ-1.6); Up, Down and Home
+    /// choose the first row and End the last where none is chosen; Space and
+    /// Ctrl+Space select and unselect the chosen row ([`State::deselected`]).
     SideBar,
     /// Up, Down, Home, End, Page Up and Page Down; [`key_move`] makes the
     /// first row current where none is (qtableview.cpp `moveCursor`, K271).

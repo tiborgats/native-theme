@@ -1360,8 +1360,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   right to left a header's sections, their titles and arrows, are drawn
   one column right of their mirrored place, as `QHeaderView` draws them,
   the line between two cut to the section (below 1 shown only where its
-  column lies in the section's physical span); at 2 the lines lie half a
-  logical pixel left of that, as KDE draws them there.
+  column lies in the section's physical span). At 2, in both directions,
+  the separators lie half a logical pixel left of their column and the
+  bottom line half a logical pixel up, cut to each section, as KDE draws
+  them there; at 1.25, 1.5, 1.75 and 3 no reading places them, and they
+  stay on their columns and rows.
 - **Focus & interaction:** iced's own `Button` and sliders do not take keyboard
   focus, and iced's sliders have no disabled state and draw no tick marks, so
   the theme's focused line and ring reach only `widgets::Button`, and the
@@ -1441,14 +1444,23 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   another widget's animation) ends the wait though the focus then leaves
   the list. KDE counts the interval from the press; the connector counts
   from the first frame iced draws after the press, as iced's mouse events
-  carry no time. A double click, which ends the wait with nothing shown
-  (KQ-1.2), the connector takes as a second press of the same button on
-  the same row (a table's cell) while the wait runs. A key's press ends
-  it, its release does not (KG-4.1). Not measured: the 50 to 156 ms the scroll came after the interval in the
-  offscreen runs (KQ-1.1); a double click by real input, and how far apart
-  its presses may lie. A theme that states no interval: no
-  wait, and a press scrolls nothing; a change to such a theme ends a
-  wait.
+  carry no time. A double click ends the wait with nothing shown
+  (KQ-1.2); the connector takes a second press of the same button on the
+  same row (a table's cell) while the wait runs for one. That rule is
+  inferred from KQ-1.2 and KH-3.1 (a real press 200 ms after the first is
+  a double click); the second presses on the same row that K362 and
+  KQ-1.2 read as starting the wait anew were QTest's, which Qt took for no
+  double click, and Qt decides by the time since the last press and the
+  double-click distance, not by the wait. A key's press ends it, its
+  release does not (KG-4.1). Not measured: the 50 to 156 ms the scroll
+  came after the interval in the offscreen runs (KQ-1.1); a double click
+  by real input on the wait, and how far apart its presses may lie; a key
+  that ended the wait, then a second press within the interval (the
+  connector starts a new wait); two presses on one row farther apart than
+  the double-click distance (the connector ends the wait); two taps of a
+  finger on one row (the connector takes them for a double click). A
+  theme that states no interval: no wait, and a press scrolls nothing; a
+  change to such a theme ends a wait.
 - **Keys onto a disabled row:** a list's Home, End, Page Up and Page Down
   where the row they would reach is disabled: KDE's list does nothing,
   even with enabled rows on the way (kde-more.md K275 (2), (3)), while

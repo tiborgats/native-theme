@@ -304,6 +304,36 @@ impl Look {
         !self.shadows.is_empty()
     }
 
+    /// This look without its bottom line, and that line's width and colour,
+    /// where it states one inside its edge on a side of its own; else the
+    /// look as it is and none.
+    pub(crate) fn without_bottom_line(self) -> (Self, Option<(f32, Color)>) {
+        let Some(Lines::Sides {
+            widths,
+            colors,
+            align: LineAlign::Inside,
+        }) = &self.line
+        else {
+            return (self, None);
+        };
+        let ([top, right, bottom, left], [over, beside, under, before]) = (*widths, *colors);
+        let (Some(color), true) = (under, bottom > 0.0) else {
+            return (self, None);
+        };
+        let line = Lines::Sides {
+            widths: [top, right, 0.0, left],
+            colors: [over, beside, None, before],
+            align: LineAlign::Inside,
+        };
+        (
+            Self {
+                line: Some(line),
+                ..self
+            },
+            Some((bottom, color)),
+        )
+    }
+
     /// Whether the look holds a shadow.
     pub(crate) fn has_shadows(&self) -> bool {
         !self.shadows.is_empty()

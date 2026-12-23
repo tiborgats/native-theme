@@ -4472,6 +4472,10 @@ fn right_to_left_a_section_is_drawn_one_column_right() -> TestResult {
         near(px(&window, &shot, first.x - 1.0, y), rest, 2.0),
         "the second section's fill on the column left of the first's line"
     );
+    assert!(
+        near(px(&window, &shot, first.x, y), rest, 2.0),
+        "the first's laid-out left column the second section's, at rest"
+    );
     let shot = shot_at(&mut window, at(second.center()));
     assert!(
         near(px(&window, &shot, second.x + second.width, y), hovered, 2.0),
@@ -4481,6 +4485,72 @@ fn right_to_left_a_section_is_drawn_one_column_right() -> TestResult {
         near(px(&window, &shot, second.x + 1.0, y), hovered, 2.0),
         "and starts one column right"
     );
+    Ok(())
+}
+
+/// At 2 the header's bottom line lies half a logical pixel up, on the two
+/// device rows above the header's last, cut to each section, whose last
+/// device column it leaves bare, in both directions (K163 left to right:
+/// rows 57 and 58 of a header 30 high, row 59 bare, columns 199 and 399
+/// bare; KG-10.1 right to left: rows 97 and 98 of one ending at 50, the
+/// sections drawn one column right, columns 143 and 337 bare).
+#[test]
+fn at_two_the_headers_bottom_line_lies_half_a_pixel_up_cut_to_each_section() -> TestResult {
+    let scale = 2.0_f32;
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        let header = r.list.header(q(WidgetState::NONE));
+        let (_, line) = Look::of(&header, "list.header", None)?.without_bottom_line();
+        let (width, line) = line.ok_or("no bottom line")?;
+        assert_eq!(width, 1.0);
+        let ground = fill(&header)?;
+        let line = over(ground, line);
+        let columns: Vec<_> = (0..2)
+            .map(|i| {
+                Column::new(label(if i == 0 { "Name" } else { "Size" })).width(Length::Fixed(100.0))
+            })
+            .collect();
+        let rows = (0..3).map(|_| vec![label("Cell"), label("Cell")]).collect();
+        let table: El<'static> = Table::new(&r, columns, rows, None, |_| ())?.into();
+        let mut window = Window::new(crate::widgets::window_scale(Some(scale), table), SIZE)?;
+        let (_, headers, _) = nodes(&window);
+        let shot = window.shot(scale);
+        let pixel = |x: f32, y: f32| window.pixel(&shot, scale, x as u32, y as u32);
+        let shift = if direction == Direction::Rtl {
+            1.0
+        } else {
+            0.0
+        };
+        for (i, section) in headers.iter().enumerate() {
+            let what = format!("{direction:?}, section {i}");
+            let bottom = scale * (section.y + section.height);
+            let inside = scale * (section.x + shift + 20.0);
+            for row in [bottom - 3.0, bottom - 2.0] {
+                assert!(
+                    near(pixel(inside, row), line, 2.0),
+                    "{what}: the line on {row}"
+                );
+            }
+            for row in [bottom - 4.0, bottom - 1.0] {
+                assert!(near(pixel(inside, row), ground, 2.0), "{what}: {row} bare");
+            }
+            let end = scale * (section.x + shift + section.width);
+            // The last column of a section with another after it: left to
+            // right the first, right to left the second, left of the first.
+            // Left to right the separator covers the columns before it.
+            if i + usize::from(direction == Direction::Ltr) == 1 {
+                assert!(
+                    direction == Direction::Ltr || near(pixel(end - 2.0, bottom - 2.0), line, 2.0),
+                    "{what}: the line on the column before the last"
+                );
+                assert!(
+                    !near(pixel(end - 1.0, bottom - 2.0), line, 2.0),
+                    "{what}: the last column bare"
+                );
+            }
+        }
+    }
     Ok(())
 }
 
@@ -4497,7 +4567,7 @@ fn a_headers_separators_from_left_to_right_lie_where_qheaderview_draws_them() {
     for (at, inner, outer) in [(10.0_f32, 111.0, 209.0), (13.0, 114.0, 212.0)] {
         let first = Rectangle::new(Point::new(at, 0.0), Size::new(102.0, 30.0));
         let second = Rectangle::new(Point::new(at + 102.0, 0.0), Size::new(97.0, 30.0));
-        for scale in [1.0_f32, 1.25, 2.0] {
+        for scale in [1.0_f32, 1.25] {
             crate::scale::with_scale(Some(scale), || {
                 assert_eq!(
                     section_line_at(first, 1.0, false, true),
@@ -4512,6 +4582,25 @@ fn a_headers_separators_from_left_to_right_lie_where_qheaderview_draws_them() {
             });
         }
     }
+    // K163 at 2: sections of 100 from 0, the lines on device 197 to 198 and
+    // 397 to 398, the rest's after the third on 599 to 600.
+    crate::scale::with_scale(Some(2.0), || {
+        let device = |(x, width, _): (f32, f32, PenAt)| (2.0 * x, 2.0 * (x + width));
+        for (i, (from, to)) in [(197.0, 199.0), (397.0, 399.0)].into_iter().enumerate() {
+            let section = Rectangle::new(Point::new(100.0 * i as f32, 0.0), Size::new(100.0, 30.0));
+            assert_eq!(
+                section_line_at(section, 1.0, false, true).map(device),
+                Some((from, to)),
+                "the line after section {i} at 2"
+            );
+        }
+        let last = Rectangle::new(Point::new(200.0, 0.0), Size::new(100.0, 30.0));
+        assert_eq!(
+            section_line_at(last, 1.0, false, false).map(device),
+            Some((599.0, 601.0)),
+            "the rest's line at 2"
+        );
+    });
     let first = Rectangle::new(Point::new(10.0, 0.0), Size::new(102.0, 30.0));
     for (scale, shown) in [(0.3_f32, true), (0.2, false)] {
         crate::scale::with_scale(Some(scale), || {
