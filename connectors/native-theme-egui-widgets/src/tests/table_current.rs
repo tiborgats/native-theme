@@ -2878,7 +2878,7 @@ fn a_press_on_a_selected_row_among_several_selects_it_alone_at_the_release() -> 
 }
 
 /// Review U, should 4 and minor 3: a left press with Shift on a row selected among several
-/// chooses it at the press, as before KG-6 (what KDE's view does then is not measured); a
+/// chooses it at the press, as KDE's view selects the range there (KQ-1.10); a
 /// second press on a row the theme's double-click interval after the first is a click of its
 /// own (KH-3.1: presses 400 ms apart are two clicks), one sooner the second of a double click,
 /// which chooses nothing.

@@ -2556,8 +2556,9 @@ impl Look {
     /// the selection; its release on the row chooses it ([`Look::chosen_by_release`]); the
     /// second press of a double click, a left press on the same row less than the double-click
     /// interval after the last, chooses nothing, so a Ctrl double click turns the row over once
-    /// (KG-6.1, KH-3.1). A left press with Shift on a selected row chooses it here, as before
-    /// KG-6: what KDE's view does then is not measured. In a view that selects one row
+    /// (KG-6.1, KH-3.1). A left press with Shift on a selected row chooses it here, as KDE's view
+    /// selects the range at the press and its release changes nothing (KQ-1.10); a press held
+    /// long acts as a short one (KQ-1.11). In a view that selects one row
     /// (SingleSelection) KDE takes a Ctrl press on the selected row away at its release, not
     /// at the press (KG-6.2): an application that selects one row deselects it at the row's
     /// click, and selects here only a row it does not show selected.

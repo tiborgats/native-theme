@@ -297,7 +297,7 @@ assistive technology's click still choose; a left press without Ctrl or
 Shift on a selected row, one of several too, keeps the selection and
 `Look::chosen_by_release` tells the row at its release, to be selected alone,
 and the second press of a double click chooses nothing, KG-6; one with Shift
-chooses at the press, which is not measured), and
+chooses at the press, as KDE's view selects the range there, KQ-1.10), and
 `Look::pressed_row` the row and the button, for a context menu opened at the
 press, where egui's `Response::context_menu` opens at the release. Escape
 leaves the view the focus, the
