@@ -3512,20 +3512,41 @@ fn a_double_click_ends_the_wait_with_nothing_shown(base: &mut TestAppContext) {
     wait_ms(cx, 1);
     let down = body_of(cx, &state).2;
     assert!((down - high).abs() < 0.5, "500 ms after it: {down}");
-    let mut app = base.clone();
-    let (cx, state, high) = waiting_window(base, &mut app, &r);
-    let row_two = gpui::point(first.x, first.y + px(2.0 * high));
-    press(cx, row_two);
-    cx.simulate_keystrokes("down");
-    assert_eq!(shown_rows(cx, &state).0, Some((3, 1)), "Down");
-    wait_ms(cx, 200);
-    press(cx, row_two);
-    let (current, selection, _) = shown_rows(cx, &state);
-    assert_eq!(
-        (current, selection),
-        (Some((3, 1)), Row(3)),
-        "a double click after a key"
-    );
+    // Probe Q13 (KQ-13.6): of either button, the double click names the
+    // pressed row while the row the key moved to stays current and
+    // selected.
+    for button in [MouseButton::Left, MouseButton::Right] {
+        let mut app = base.clone();
+        let (cx, state, high) = waiting_window(base, &mut app, &r);
+        let doubles: Rc<RefCell<Vec<usize>>> = Rc::default();
+        let told = doubles.clone();
+        cx.update(|_, cx| {
+            cx.subscribe(&state, move |_, event: &TableEvent, _| {
+                if let TableEvent::DoubleClickedRow(row) = event {
+                    told.borrow_mut().push(*row);
+                }
+            })
+            .detach();
+        });
+        let row_two = gpui::point(first.x, first.y + px(2.0 * high));
+        let press = |cx: &mut VisualTestContext| {
+            cx.simulate_mouse_down(row_two, button, Modifiers::none());
+            cx.simulate_mouse_up(row_two, button, Modifiers::none());
+            redraw(cx);
+        };
+        press(cx);
+        cx.simulate_keystrokes("down");
+        assert_eq!(shown_rows(cx, &state).0, Some((3, 1)), "{button:?}: Down");
+        wait_ms(cx, 200);
+        press(cx);
+        let (current, selection, _) = shown_rows(cx, &state);
+        assert_eq!(
+            (current, selection),
+            (Some((3, 1)), Row(3)),
+            "{button:?}: a double click after a key"
+        );
+        assert_eq!(*doubles.borrow(), [2], "{button:?}: the pressed row told");
+    }
 }
 
 /// Probe Q10 (K537, K541), at kde-breeze's 400 ms: left, right, left
