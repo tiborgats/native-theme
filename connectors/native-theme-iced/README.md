@@ -412,9 +412,10 @@ let controls: Column<'_, Message> = column![
   key that cannot move, Up, Home or Page Up on the first row, Down or End
   on the last, leaves it unselected, the page unchanged (KA1-23). A
   disabled chosen row is drawn unselected and framed too, in dark a
-  #222528 line (the list's colour, K275; a side bar's disabled item not
-  measured; a row disabled from the start not measured, Qt makes no
-  disabled row current, K275 (1)).
+  #222528 line (the list's colour, K275, K311: KDE's page list draws,
+  passes over and frames its disabled item as the list does; the frame of
+  a row disabled from the start not measured, KDE's page list making one
+  named by code current and unselected, K311).
 - `widgets::List` (`ListRow`) — a list view as `list.*` states it: the
   frame `list.container`, its line turning `FOCUSED`'s with the focus and
   `HOVER`'s under the pointer (no ring where the theme states none,
@@ -447,7 +448,8 @@ let controls: Column<'_, Message> = column![
   that that place is wholly in view, clamped: from below the view that
   shows it, from above it leaves it one row above the view, as KDE does
   (K298; a view scrolled by part of a row not measured); in a disabled
-  view too (K288; several rows removed at once not measured); where
+  view too (K288; several rows removed or inserted at once as one,
+  K285); where
   none of the rows is kept none is current until a key (K273, K275,
   K277); without a key for every row, or with two rows of one key, it
   keeps its number (see Limits);
@@ -464,9 +466,9 @@ let controls: Column<'_, Message> = column![
   the focus and changes nothing else, the current cell and the choice kept
   (K274, K276). A key with Control turns the row of the cell it reaches
   over, clearing the choice where that row is chosen and choosing it where
-  not (K274, K275, K277; Ctrl+Page Up and Ctrl+Page Down not measured); a
-  list's Control with Down and Up chooses as without (K277; with Home, End
-  and the page keys not measured). A press
+  not (K274, K275, K277; Ctrl+Page Up and Ctrl+Page Down as without
+  Control, K290); a list's Control with Down, Up, Home, End and the page
+  keys chooses as without (K277, K290). A press
   chooses a row and takes the focus, and a press on the scroll bar takes
   the focus too, as on a Qt view (the table's likewise); Up, Down, Home, End, Page Up and Page
   Down move the selection from the current row and scroll it into view, a

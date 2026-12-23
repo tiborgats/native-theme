@@ -201,8 +201,8 @@ enum Found {
 /// where its own row is removed, the first row not
 /// disabled after it is made current and chosen, and where no row follows
 /// it the new last row (K275 (7), K277; where every row after it is
-/// disabled, the nearest before it, not measured; several rows removed at
-/// once not measured), and where none of the rows is kept
+/// disabled, the nearest before it, not measured; several rows removed or
+/// inserted at once as one, K285), and where none of the rows is kept
 /// none is current, and none is made current while the view keeps the
 /// focus, until a key (K273 (5)). Without keys the current row keeps its
 /// number, and where that lies past the last row none is current, as
@@ -680,7 +680,7 @@ impl<'a, Message, Renderer> ListRow<'a, Message, Renderer> {
     /// it, from above it leaves it one row above the view, as KDE's list
     /// does (K275 (7), K277 (M5), K298; a view scrolled by part of a row
     /// not measured; where every row after it is disabled, the nearest
-    /// before it, not measured; several rows removed at once not measured);
+    /// before it, not measured; several rows removed at once as one, K285);
     /// in a disabled list too (K288);
     /// where none of the rows is kept, none is current until a key (K273
     /// (5)). Where a row has no key or two rows have one, the current row
@@ -723,7 +723,8 @@ impl<'a, Message, Renderer> ListRow<'a, Message, Renderer> {
     /// list's Down, Home, End and page keys; K292: Up to the nearest
     /// enabled row above). A side bar's
     /// disabled
-    /// row is drawn and passed over alike (not measured). A control in it
+    /// row is drawn and passed over alike (K311: KDE's page list draws and
+    /// passes over its disabled item as the list does). A control in it
     /// takes no press, no key and no focus, and one that held the focus
     /// loses it.
     #[must_use]
@@ -1479,7 +1480,7 @@ where
                 // Control with the key turns the target's choice over (the
                 // ruling on K275 (6)); a list's key never reaches its chosen
                 // row, so there it chooses as without (K277: Ctrl+Down and
-                // Ctrl+Up; the other keys not measured in a list).
+                // Ctrl+Up; K290: Ctrl+Home, Ctrl+End and the page keys).
                 let on_deselect = self.on_deselect.as_deref();
                 let control = named.1 && list;
                 let message = moved_to(next, self.selected, control, &*self.on_select, on_deselect);

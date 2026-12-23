@@ -3102,6 +3102,93 @@ fn tab_passes_over_a_disabled_row() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K291 (M17, M18): Tab and Shift+Tab beside several disabled
+/// rows: rows 5 and 6 disabled, Tab from (4, 2) to (7, 0) and Shift+Tab
+/// from (7, 0) to (4, 2); rows 5 to 7, Tab to (8, 0) and Shift+Tab from
+/// (8, 0) to (4, 2); rows 10 and 11, Tab from (9, 2) wraps to (0, 0); rows
+/// 0 and 1, Shift+Tab from (2, 0) wraps to (11, 2); each choosing its row.
+/// Shift+Tab from (0, 0) with row 11 alone or rows 10 and 11 disabled, and
+/// Tab from (11, 2) with rows 0 and 1, leave the table, the cell kept.
+#[test]
+fn tab_passes_over_several_disabled_rows() -> TestResult {
+    let r = kde();
+    let away = mouse::Cursor::Unavailable;
+    let keys: Vec<u32> = (0..12).collect();
+    let tab = |back: bool| {
+        tab_with(if back {
+            keyboard::Modifiers::SHIFT
+        } else {
+            keyboard::Modifiers::default()
+        })
+    };
+    for (off, from, back, to) in [
+        (
+            &[5_usize, 6][..],
+            (4_usize, 2_usize),
+            false,
+            (7_usize, 0_usize),
+        ),
+        (&[5, 6], (7, 0), true, (4, 2)),
+        (&[5, 6, 7], (4, 2), false, (8, 0)),
+        (&[5, 6, 7], (8, 0), true, (4, 2)),
+        (&[10, 11], (9, 2), false, (0, 0)),
+        (&[0, 1], (2, 0), true, (11, 2)),
+    ] {
+        let what = format!("{off:?} from {from:?}, back: {back}");
+        let (mut window, log) = current_at(&r, (&keys, off), from, false)?;
+        assert!(send(&mut window, tab(back), away), "{what}");
+        assert_eq!(*log.borrow(), vec![Sent::Row(to.0)], "{what}");
+        assert_eq!(column_of(&window), Some(to.1), "{what}");
+    }
+    for (off, from, back) in [
+        (&[11_usize][..], (0_usize, 0_usize), true),
+        (&[10, 11], (0, 0), true),
+        (&[0, 1], (11, 2), false),
+    ] {
+        let what = format!("{off:?} from {from:?}, back: {back}");
+        let (mut window, log) = current_at(&r, (&keys, off), from, false)?;
+        assert_eq!(
+            send_told(&mut window, tab(back), away),
+            (false, 0),
+            "{what}"
+        );
+        assert!(log.borrow().is_empty(), "{what}");
+        assert_eq!(column_of(&window), Some(from.1), "{what}");
+    }
+    Ok(())
+}
+
+/// kde-more.md K290 (M15): Control with Page Down and Page Up goes and
+/// chooses as without Control, from (5, 1), chosen or not.
+#[test]
+fn control_with_the_page_keys_goes_as_without() -> TestResult {
+    let r = kde();
+    let away = mouse::Cursor::Unavailable;
+    let keys: Vec<u32> = (0..12).collect();
+    for named in [key::Named::PageDown, key::Named::PageUp] {
+        for cleared in [false, true] {
+            let what = format!("{named:?}, cleared: {cleared}");
+            let mut reached = Vec::new();
+            for event in [plain_key(named), control_key(named)] {
+                let (mut window, _) = current_at(&r, (&keys, &[]), (5, 0), cleared)?;
+                let log = rebuilt(&mut window, &r, keyed(&keys, &[], (!cleared).then_some(5)))?;
+                let right = plain_key(key::Named::ArrowRight);
+                let _ = send(&mut window, right, away);
+                log.borrow_mut().clear();
+                assert!(send(&mut window, event, away), "{what}");
+                reached.push((log.borrow().clone(), column_of(&window)));
+            }
+            let [plain, control] = reached.as_slice() else {
+                return Err("two runs".into());
+            };
+            assert_eq!(plain.0.len(), 1, "{what}");
+            assert_eq!(plain.1, Some(1), "{what}");
+            assert_eq!(plain, control, "{what}");
+        }
+    }
+    Ok(())
+}
+
 /// K275 (2): with rows 0 to 3 and 11 disabled, from (8, 0) of the chosen
 /// row 8, Page Up and Ctrl+Home make (4, 0) current, Page Down (10, 0),
 /// Ctrl+End (10, 2), each choosing its row; Home and End stay in row 8.

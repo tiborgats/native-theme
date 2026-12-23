@@ -733,7 +733,7 @@ where
 /// not (K274 (1), K275 (6), K277: Ctrl+Left, Ctrl+Right, Ctrl+Tab and
 /// Ctrl+Shift+Tab within the chosen row clear it, Ctrl+Up, Ctrl+Down and
 /// Ctrl+End to another row choose it, Ctrl+Home from (0, 2) of the chosen
-/// row 0 clears it; Control with the page keys not measured). The table
+/// row 0 clears it; Control with the page keys as without, K290). The table
 /// keeps Tab: Tab and Shift+Tab, with Control too, move the current cell
 /// to the next and the previous cell along the rows, from a row's last
 /// cell to the next row's first, from the last cell to the first and back,
@@ -848,9 +848,9 @@ where
     /// the current row (K275 (2)); Tab and Shift+Tab pass over its cells
     /// (K277), and where they wrap from the last cell to (0, 0), or back,
     /// and that cell's row is disabled they are left to what is round the
-    /// table, the current cell and the choice kept (K275 (2), K277; two
-    /// disabled rows together and Shift+Tab with row 11 alone disabled not
-    /// measured). The focus with no cell current makes the first row not
+    /// table, the current cell and the choice kept (K275 (2), K277; K291:
+    /// past several disabled rows together, and Shift+Tab from (0, 0) with
+    /// row 11 alone or rows 10 and 11 disabled). The focus with no cell current makes the first row not
     /// disabled current in its column 0, unselected (K275 (2): KDE's table
     /// makes none current there, which leaves its keys no row, a defect not
     /// copied; KDE's list makes its first enabled row current). A current
@@ -886,7 +886,7 @@ where
     /// above the view, as KDE's table does (K275 (7), K277 (M5), K298; a
     /// view scrolled by part of a row not measured; where every row after it
     /// is disabled, the nearest before it, not measured; several rows
-    /// removed at once not measured); in a disabled table too (K288); where
+    /// removed at once as one, K285); in a disabled table too (K288); where
     /// none
     /// of the rows is kept, none is current until a key (K273 (5)), and the
     /// column of the cell next made current is the first. Without a key for
@@ -1454,7 +1454,7 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
     /// wrapping round, and choose its row, with Control too (K271 (5), K274
     /// (1): Shift+Tab from (0, 0) to the last cell, Ctrl+Tab choosing),
     /// passing over a disabled row's cells (K277: Tab from (4, 2) to (6, 0)
-    /// past a disabled row 5; two disabled rows together not measured), and
+    /// past a disabled row 5; K291: past several together), and
     /// where they wrap onto a disabled row are not the table's (K275 (2),
     /// K277: the focus leaves the table, the current cell and the choice
     /// kept);

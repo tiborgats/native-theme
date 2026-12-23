@@ -235,9 +235,10 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// the first row, Down or End on the last, leaves it unselected and the
 /// page unchanged, KA1-23; Space not measured in a side bar: a list's,
 /// K271). A disabled chosen row is drawn unselected too,
-/// framed in #222528 in dark, the list's (K275 (5); a side bar's disabled
-/// item not measured), whether disabled later or from the start (from the
-/// start not measured: Qt makes no disabled row current, K275 (1)).
+/// framed in #222528 in dark, the list's (K275 (5), K311: KDE's page list
+/// frames its disabled current item so), whether disabled later or from
+/// the start (from the start the frame not measured: KDE's page list makes
+/// a disabled item named by code current and unselected, K311).
 ///
 /// A section header is the caller's element, laid like a row without an
 /// icon, in `sidebar.section_header(NONE)`'s colour where the theme states

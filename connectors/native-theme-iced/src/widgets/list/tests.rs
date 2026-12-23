@@ -1656,6 +1656,96 @@ fn removing_the_current_row_chooses_the_next() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K285 (M10): several rows removed or inserted at once follow
+/// the rules of one. Of rows 0 to 11, row 5 current, chosen or not: rows 2
+/// and 3 removed move it to row 3, unchosen still where it was, nothing
+/// sent; a block holding it (rows 5 and 6, rows 4 to 6) makes the first
+/// row after the block current and chooses it, rows 5 and 4; no row after
+/// the block (rows 5 to 11, rows 3 to 11) the new last row, 4 and 2; two
+/// rows inserted at 5 move it to row 7, three at 2 to row 8.
+#[test]
+fn several_rows_at_once_follow_the_rules_of_one() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let now = iced_core::time::Instant::now;
+    let away = mouse::Cursor::Unavailable;
+    let keys: Vec<u32> = (0..12).collect();
+    let without = |gone: std::ops::Range<u32>| -> Vec<u32> {
+        keys.iter().copied().filter(|k| !gone.contains(k)).collect()
+    };
+    let with = |at: usize, new: &[u32]| -> Vec<u32> {
+        let mut all = keys.clone();
+        all.splice(at..at, new.iter().copied());
+        all
+    };
+    for cleared in [false, true] {
+        for (rows, made) in [
+            (without(5..7), 5_usize),
+            (without(4..7), 4),
+            (without(5..12), 4),
+            (without(3..12), 2),
+        ] {
+            let what = format!("{rows:?}, cleared: {cleared}");
+            let (mut window, chosen) = current_at(&r, (&keys, &[]), 5, cleared)?;
+            chosen.borrow_mut().clear();
+            window.rebuild(keyed(&r, (&rows, &[], true), None, &chosen)?);
+            let _ = window.redraw_at(now());
+            assert_eq!(*chosen.borrow(), vec![made], "{what}");
+        }
+        for (rows, moved) in [
+            (without(2..4), 3_usize),
+            (with(5, &[20, 21]), 7),
+            (with(2, &[20, 21, 22]), 8),
+        ] {
+            let what = format!("{rows:?}, cleared: {cleared}");
+            let (mut window, chosen) = current_at(&r, (&keys, &[]), 5, cleared)?;
+            chosen.borrow_mut().clear();
+            let selected = (!cleared).then_some(moved);
+            window.rebuild(keyed(&r, (&rows, &[], true), selected, &chosen)?);
+            let _ = window.redraw_at(now());
+            assert!(chosen.borrow().is_empty(), "{what}: nothing sent");
+            let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+            assert!(send(&mut window, down, away), "{what}");
+            assert_eq!(*chosen.borrow(), vec![moved + 1], "{what}: Down");
+        }
+    }
+    Ok(())
+}
+
+/// kde-more.md K290 (M16): a list's Control with Home, End, Page Down and
+/// Page Up goes and chooses as without Control, from row 5 of 12, chosen
+/// or not.
+#[test]
+fn control_with_home_end_and_the_page_keys_goes_as_without() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let away = mouse::Cursor::Unavailable;
+    let keys: Vec<u32> = (0..12).collect();
+    for named in [
+        key::Named::Home,
+        key::Named::End,
+        key::Named::PageDown,
+        key::Named::PageUp,
+    ] {
+        for cleared in [false, true] {
+            let mut reached = Vec::new();
+            for event in [
+                key_event(keyboard::Key::Named(named), None, false),
+                control_key(named),
+            ] {
+                let (mut window, chosen) = current_at(&r, (&keys, &[]), 5, cleared)?;
+                chosen.borrow_mut().clear();
+                assert!(send(&mut window, event, away), "{named:?}");
+                reached.push(chosen.borrow().clone());
+            }
+            let [plain, control] = reached.as_slice() else {
+                return Err("two runs".into());
+            };
+            assert_eq!(plain.len(), 1, "{named:?}, cleared: {cleared}");
+            assert_eq!(plain, control, "{named:?}, cleared: {cleared}");
+        }
+    }
+    Ok(())
+}
+
 /// The vertical scroll of the list in `window`.
 fn scrolled_y(window: &Window<'_>) -> Result<f32, Box<dyn std::error::Error>> {
     let area = window.tree.children.first().ok_or("no area")?;
