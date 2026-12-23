@@ -370,9 +370,13 @@ impl ComboBox {
                 let arrow_box = std::rc::Rc::new(std::cell::Cell::new(None));
                 let painted = std::rc::Rc::clone(&arrow_box);
                 combo = combo.icon(move |ui, rect, visuals, _open| {
-                    let centre = sides.and_then(|s| s.column_centre(rect, margin.right, border));
+                    // the button's edge as near as the icon's box tells it; placed on the
+                    // button's own edge once egui has laid it, which rounds the box to its grid
+                    let edge = rect.right() + margin.right;
+                    let centre = sides.and_then(|s| s.column_centre(edge, border));
+                    let at = text::next_shape(ui);
                     let place = paint_chevron(ui, rect, visuals, grow, (centre, mark.as_ref()));
-                    painted.set(Some(place));
+                    painted.set(Some((place, at)));
                 });
                 let vertical = ui.layout().vertical_align();
                 // the field's outer layers under it, in the state egui draws it in (the 0.8.3 spec,
@@ -451,6 +455,18 @@ impl ComboBox {
                     },
                 );
                 let button = out.response.rect;
+                let arrow = arrow_box.get().map(|(place, at)| {
+                    let Some(x) = sides.and_then(|s| s.column_centre(button.right(), border))
+                    else {
+                        return place;
+                    };
+                    let by = egui::vec2(x - place.center().x, 0.0);
+                    ui.ctx().graphics_mut(|graphics| {
+                        let list = graphics.entry(ui.layer_id());
+                        list.mutate_shape(at, |clipped| clipped.shape.translate(by));
+                    });
+                    place.translate(by)
+                });
                 if rtl {
                     mirror(ui, first, button);
                 }
@@ -498,7 +514,6 @@ impl ComboBox {
                         text_size,
                     )),
                 );
-                let arrow = arrow_box.get();
                 if let Some(arrow) = arrow {
                     parts.push("arrow", placed(arrow));
                 }
@@ -510,7 +525,7 @@ impl ComboBox {
                         let side = side.and_then(scope::length);
                         side.map_or(own, |side| side + border)
                     };
-                    let column = sides.and_then(|s| Some(s.right? + border + s.column?));
+                    let column = sides.and_then(|s| s.column_room(border));
                     let right = match (column, arrow) {
                         (Some(column), _) => button.right() - column,
                         (None, Some(arrow)) => arrow.left() - arrow_gap,
@@ -1078,14 +1093,19 @@ impl Sides {
     /// Where the arrow's column is centred: the column `arrow_area_width` wide, at the button's
     /// right edge `arrow_inset` in (where unstated, inside its border) and the field's right
     /// padding — Breeze centres its arrow in its `MenuButton_IndicatorWidth` column
-    /// (`docs/platform-facts.md` §2.24), its line of 1 in, not its 1.001 pen (K250). `icon` is
-    /// the box egui hands the icon, flush right in the content, which ends `margin` (the frame's
-    /// total right margin) inside the button's edge (`combo_box_dyn`), and `border` the border's
-    /// width. `None` where the theme states no right padding or column: egui's own place stands.
-    fn column_centre(self, icon: egui::Rect, margin: f32, border: f32) -> Option<f32> {
+    /// (`docs/platform-facts.md` §2.24), its line of 1 in, not its 1.001 pen (K250). `edge` is
+    /// the button's right edge and `border` the border's width. `None` where the theme states no
+    /// right padding or column: egui's own place stands.
+    fn column_centre(self, edge: f32, border: f32) -> Option<f32> {
         let (right, column) = (self.right?, self.column?);
-        let inset = self.inset.unwrap_or(border);
-        Some(icon.right() + margin - inset - right - 0.5 * column)
+        Some(edge - self.inset.unwrap_or(border) - right - 0.5 * column)
+    }
+
+    /// How far the label's room ends before the button's right edge: the arrow's column and the
+    /// field's right padding, `arrow_inset` (where unstated, the border) from the edge. `None`
+    /// where the theme states no right padding or column.
+    fn column_room(self, border: f32) -> Option<f32> {
+        Some(self.right? + self.inset.unwrap_or(border) + self.column?)
     }
 }
 

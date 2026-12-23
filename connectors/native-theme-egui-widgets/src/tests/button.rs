@@ -1329,6 +1329,8 @@ fn a_push_buttons_label_box_is_even() -> TestResult {
         assert_eq!(r.button.even_label_box, Some(true));
         let [_, right, _, left] = native_theme_egui::padding_of(&r.button.body(S::NONE));
         let sides = left.ok_or("no padding")? + right.ok_or("no padding")?;
+        // the frame's pen on both sides, Breeze's 1.001 (K215)
+        let pen = native_theme_egui::stroke_width_of(&r.button.body(S::NONE)).ok_or("no pen")?;
         let ctx = installed(&theme);
         let _ = pass(&ctx, idle(), |ui| {
             for (words, want) in ["One", "One\ntwo", "One\ntwo\nthree"].into_iter().zip(want) {
@@ -1340,8 +1342,9 @@ fn a_push_buttons_label_box_is_even() -> TestResult {
                 }
             }
             for words in ["A longer text than that", "A longer text than those"] {
-                let inner = ui.add(Button::new(words)).rect.width() - sides - 2.0;
-                assert_eq!(inner % 2.0, 0.0, "{points} pt: {inner}");
+                let inner = ui.add(Button::new(words)).rect.width() - sides - 2.0 * pen;
+                let even = 2.0 * (inner / 2.0).round();
+                assert!((inner - even).abs() < 1e-3, "{points} pt: {inner}");
             }
         });
     }

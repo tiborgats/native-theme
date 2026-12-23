@@ -3958,12 +3958,7 @@ fn the_drop_down_is_as_tall_as_its_text() -> TestResult {
     };
     // the column `combo_box.arrow_inset` in from the edge, Breeze's line of 1 (K250)
     let centre = combo.rect.right() - c.inset.unwrap_or(border) - right - 0.5 * column;
-    assert!(
-        (a.center().x - centre).abs() < 1e-3,
-        "{} {centre} {}",
-        a.center().x,
-        combo.rect.right()
-    );
+    assert!((a.center().x - centre).abs() < 1e-3, "{a:?} {centre}");
     assert!((a.center().y - combo.rect.center().y).abs() < 0.5, "{a:?}");
     let text = Parts::of(&combo).and_then(|parts| parts.get("text"));
     assert!(
