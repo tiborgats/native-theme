@@ -7782,7 +7782,7 @@ impl ListRow {
 
 impl Selectable for ListRow {
     fn selected(mut self, selected: bool) -> Self {
-        self.selected = selected;
+        self.selected = selected && !self.disabled;
         self
     }
     fn is_selected(&self) -> bool {

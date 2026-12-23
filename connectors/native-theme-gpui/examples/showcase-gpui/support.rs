@@ -1780,7 +1780,10 @@ pub(crate) struct SampleListDelegate {
     pub(crate) current: native_theme_gpui::widgets::CurrentItem,
     /// The row drawn disabled, where one is: never selected nor made
     /// current by a press, which gives the List the focus alone, and
-    /// stepped over by the keys (kde-more.md K274 (6), K275).
+    /// stepped over by the keys (kde-more.md K274 (6), K275). Without the
+    /// `widgets` feature the List's own keys move by one row and cannot
+    /// pass it: the List selects the row they reach, and the disabled one
+    /// is refused (`set_selected_index`).
     pub(crate) disabled: Option<usize>,
 }
 
@@ -1917,6 +1920,17 @@ impl ListDelegate for SampleListDelegate {
         _window: &mut Window,
         _cx: &mut Context<ListState<Self>>,
     ) {
+        // The List selects any row a press or its own keys reach; the
+        // disabled one is never chosen (kde-more.md K275 (1)), and the List
+        // is put back on the row chosen before.
+        if ix.is_some_and(|ix| self.disabled == Some(ix.row)) {
+            let back = self.selected.map(|row| IndexPath::default().row(row));
+            _cx.defer_in(_window, move |list, window, cx| {
+                list.set_selected_index(back, window, cx);
+                cx.notify();
+            });
+            return;
+        }
         self.selected = ix.map(|i| i.row);
         #[cfg(feature = "widgets")]
         if let Some(ix) = ix {
