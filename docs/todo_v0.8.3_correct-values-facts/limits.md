@@ -526,12 +526,13 @@ is gone with its `[toolkit]` entry.
 
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|
-| native-theme src/reader/kde.rs, `with_named_face` | Qt's artificial bold or slant on a named face is reported, not drawn | U | Where a font string asks a weight of 700 or more of a lighter named face, or italic or oblique of an upright one, Qt draws the named face emboldened or slanted artificially (KQ-2.6: weight 700 over Regular, stems 4.312 to 6.277 px at 36 pt where the Bold face has 7.238, and over Light 2.782 to 4.748); the model has no word for it and no connector could draw it (cosmic-text 0.15.0 and 0.19.0 hold an artificial slant, `CacheKeyFlags::FAKE_ITALIC`, and no artificial bold; none of the three connectors asks a toolkit for either). The font states the named face's weight and style, and the reader reports the case in the snapshot's diagnostics (source "font face") | native-theme | - | NEW | the tests `an_artificial_bold_is_reported` and `an_artificial_slant_is_reported` (src/reader/kde/tests.rs); the design ruling `reviews/design-d-items.md`, item 2 | - |
+| native-theme src/reader/kde.rs, `with_named_face` | Qt's artificial bold or slant on a named face is reported, not drawn | U | Where a font string asks a weight of 700 or more of a lighter named face, or italic or oblique of an upright one, Qt draws the named face emboldened or slanted artificially (KQ-2.6: weight 700 over Regular, stems 4.312 to 6.277 px at 36 pt where the Bold face has 7.238, and over Light 2.782 to 4.748); the model has no word for it and no connector could draw it (cosmic-text 0.15.0 and 0.19.0 hold an artificial slant, `CacheKeyFlags::FAKE_ITALIC`, and no artificial bold; none of the three connectors asks a toolkit for either). The font states the named face's weight and style, and the reader reports the case in the snapshot's diagnostics (source "font face"), a case KQ-2.6 did not read (another weight asked, a face of another weight, oblique) marked not measured | native-theme | - | NEW | the tests `an_artificial_bold_is_reported`, `an_artificial_slant_is_reported` and `an_unmeasured_artificial_bold_or_slant_is_marked` (src/reader/kde/tests.rs); the design ruling `reviews/design-d-items.md`, item 2 | - |
 
 ## Counts
 
 The second row of design run 13 is sized by part, so it stands in no size column; the row of iced's shadow at a box's
-edge is not sized.
+edge is not sized; the row of a plain list's hovered line at its rounded corners (core round 28) is sized with the rows
+it goes with, so it stands in no size column either.
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|

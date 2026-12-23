@@ -1297,20 +1297,31 @@ fn style_flag(breezerc: &Ini, key: &str) -> (Option<bool>, Option<DiagnosticEntr
 /// whole number, one not above 0, whose effect was not measured, and one past
 /// 2147483647, beyond KConfig's 32-bit integer.
 fn style_ms(breezerc: &Ini, key: &str) -> (Option<u32>, Option<DiagnosticEntry>) {
+    const NOT_ABOVE_0: &str =
+        "is not above 0, a duration whose effect was not measured; it is not read";
+    const PAST: &str = "is past 2147483647, beyond KConfig's 32-bit integer; it is not read";
     let Some(value) = breezerc.get(BREEZE_STYLE, key) else {
         return (None, None);
     };
-    let why = match value.trim().parse::<i64>() {
+    let trimmed = value.trim();
+    let why = match trimmed.parse::<i64>() {
         Ok(ms) => match u32::try_from(ms) {
             Ok(ms) if ms > 0 && i32::try_from(ms).is_ok() => return (Some(ms), None),
-            _ if ms <= 0 => {
-                "is not above 0, a duration whose effect was not measured; it is not read"
-            }
-            _ => "is past 2147483647, beyond KConfig's 32-bit integer; it is not read",
+            _ if ms <= 0 => NOT_ABOVE_0,
+            _ => PAST,
         },
-        Err(_) => "is not a whole number of milliseconds; it is not read",
+        Err(_) => match trimmed.strip_prefix('-') {
+            Some(digits) if all_digits(digits) => NOT_ABOVE_0,
+            _ if all_digits(trimmed.strip_prefix('+').unwrap_or(trimmed)) => PAST,
+            _ => "is not a whole number of milliseconds; it is not read",
+        },
     };
     (None, Some(style_report(key, &value, why)))
+}
+
+/// Whether `s` is one or more ASCII digits.
+fn all_digits(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
 }
 
 /// The report of `breezerc`'s `[Style]`/`key` stated as `value`, which the
@@ -1408,6 +1419,11 @@ fn name_faces(
 #[cfg(any(test, feature = "system-fonts"))]
 const FONT_FACE_SOURCE: &str = "font face";
 
+/// The mark of an artificial bold KQ-2.6 did not read: it read weight 700
+/// over faces of weight 400 and 300 alone ([`with_named_face`]).
+#[cfg(any(test, feature = "system-fonts"))]
+const UNMEASURED_FACE: &str = " (not measured: KQ-2.6 read weight 700 over faces of 400 and 300)";
+
 /// `font`, read from `fields`, with the weight (bounded to CSS 100..=900 as
 /// [`font_of`] bounds it), style and width of the face of its family whose
 /// style name is exactly the string's, where the string has one and
@@ -1417,7 +1433,9 @@ const FONT_FACE_SOURCE: &str = "font face";
 /// cannot state: where the string asks a weight of 700 or more of a lighter
 /// face, Qt emboldens the face artificially, and where it asks italic or
 /// oblique of an upright face, Qt slants it (KQ-2.6, measured: weight 700
-/// over Regular and over Light, the italic field over an upright face).
+/// over Regular and over Light, the italic field over an upright face). A
+/// case KQ-2.6 did not read (another weight asked, a face of another
+/// weight, oblique) is reported as such: the ruling's rule, not measured.
 #[cfg(any(test, feature = "system-fonts"))]
 fn with_named_face(
     mut font: OsFont,
@@ -1438,8 +1456,10 @@ fn with_named_face(
         .weight
         .filter(|asked| *asked >= QFONT_BOLD_WEIGHT && *asked > weight)
     {
+        let measured = asked == QFONT_BOLD_WEIGHT && matches!(weight, 300 | 400);
         added.push(format!(
-            "emboldened artificially, as the string asks weight {asked}"
+            "emboldened artificially, as the string asks weight {asked}{}",
+            if measured { "" } else { UNMEASURED_FACE }
         ));
     }
     if let Some(asked) = font
@@ -1449,7 +1469,7 @@ fn with_named_face(
         let asked = if asked == FontStyle::Italic {
             "italic"
         } else {
-            "oblique"
+            "oblique (not measured)"
         };
         added.push(format!("slanted artificially, as the string asks {asked}"));
     }

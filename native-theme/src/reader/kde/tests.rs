@@ -922,7 +922,7 @@ fn fonts_as_qt_reads_them() {
 /// Two faces of Noto Sans by their style names, Regular at 400 and Light at
 /// 300, as [`crate::fonts::face_by_style_name`] finds them.
 fn noto_sans_faces() -> Vec<crate::fonts::NamedFace> {
-    [("Regular", 400), ("Light", 300)]
+    [("Regular", 400), ("Light", 300), ("Bold", 700)]
         .into_iter()
         .map(|(name, weight)| crate::fonts::NamedFace {
             families: vec!["Noto Sans".to_owned()],
@@ -1014,6 +1014,45 @@ fn an_artificial_slant_is_reported() {
             "[General] font: Qt draws Noto Sans \"Regular\", weight 400, slanted artificially, \
              as the string asks italic; the font states the face as it is (KQ-2.6)"
         ]
+    );
+}
+
+/// The review of core round 28, minor 1: the cases KQ-2.6 did not read are reported as the
+/// ruling's rule, marked not measured: weight 900 over "Bold", 800 over "Regular", oblique
+/// over an upright face. Weight 700 over "Bold" asks nothing the face lacks.
+#[test]
+fn an_unmeasured_artificial_bold_or_slant_is_marked() {
+    for (asked, name, weight) in [(900, "Bold", 700), (800, "Regular", 400)] {
+        assert_eq!(
+            named_face_reports(
+                &format!("Noto Sans,10,-1,5,{asked},0,0,0,0,0,0,0,0,0,0,1,{name}"),
+                FONT_FACE_SOURCE
+            ),
+            [format!(
+                "[General] font: Qt draws Noto Sans \"{name}\", weight {weight}, emboldened \
+                 artificially, as the string asks weight {asked} (not measured: KQ-2.6 read \
+                 weight 700 over faces of 400 and 300); the font states the face as it is \
+                 (KQ-2.6)"
+            )]
+        );
+    }
+    assert_eq!(
+        named_face_reports(
+            "Noto Sans,10,-1,5,400,2,0,0,0,0,0,0,0,0,0,1,Regular",
+            FONT_FACE_SOURCE
+        ),
+        [
+            "[General] font: Qt draws Noto Sans \"Regular\", weight 400, slanted artificially, \
+             as the string asks oblique (not measured); the font states the face as it is \
+             (KQ-2.6)"
+        ]
+    );
+    assert_eq!(
+        named_face_reports(
+            "Noto Sans,10,-1,5,700,0,0,0,0,0,0,0,0,0,0,1,Bold",
+            FONT_FACE_SOURCE
+        ),
+        Vec::<String>::new()
     );
 }
 
@@ -2231,12 +2270,30 @@ fn breezerc_s_values_not_read_as_written_are_reported() {
              effect was not measured; it is not read",
         ]
     );
-    for value in ["-800", "2147483648"] {
+    let not_above_0 = "is not above 0, a duration whose effect was not measured; it is not read";
+    let past = "is past 2147483647, beyond KConfig's 32-bit integer; it is not read";
+    for (value, why) in [
+        ("-800", not_above_0),
+        ("-99999999999999999999", not_above_0),
+        ("2147483648", past),
+        ("99999999999999999999", past),
+        ("+99999999999999999999", past),
+        ("-", "is not a whole number of milliseconds; it is not read"),
+    ] {
         let (settings, reports) = breeze_settings(
             &format!("[Style]\nProgressBarBusyStepDuration={value}\n"),
             "",
         );
-        assert_eq!((settings.3, reports.len()), (None, 1), "{value}");
+        assert_eq!(
+            (settings.3, reports),
+            (
+                None,
+                vec![format!(
+                    "breezerc: [Style] ProgressBarBusyStepDuration \"{value}\" {why}"
+                )]
+            ),
+            "{value}"
+        );
     }
 }
 

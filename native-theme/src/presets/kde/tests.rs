@@ -5243,7 +5243,8 @@ fn durations(overrides: SystemOverrides) -> ([u32; 4], u32, Option<u32>) {
 /// `breezerc`'s `AnimationsDuration` where kdeglobals states no factor (the reader then gives it),
 /// and 100 ms times the factor where it does (the reader then does not); `AnimationsEnabled`
 /// false ends them at once. Kirigami's animations follow the factor alone, and the busy bar's
-/// period none of these (KQ-5.6, KQ-5.7).
+/// period none of these (KQ-5.6, KQ-5.7). Overrides holding both a factor and a duration, as the
+/// reader never gives them, take the factor (KQ-5.11: 100 ms times 0.5, not 400 ms times it).
 #[test]
 fn breeze_s_animations_follow_breezerc_and_the_factor() {
     let with = |enabled, duration, scale| SystemOverrides {
@@ -5261,6 +5262,8 @@ fn breeze_s_animations_follow_breezerc_and_the_factor() {
         (with(Some(false), None, None), 0, 200),
         (with(Some(false), Some(400), None), 0, 200),
         (with(Some(false), None, Some(0.5)), 0, 100),
+        (with(None, Some(400), Some(0.5)), 50, 100),
+        (with(None, Some(400), Some(1.0)), 100, 200),
     ] {
         let label = format!("{overrides:?}");
         assert_eq!(

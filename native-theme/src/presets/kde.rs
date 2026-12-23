@@ -7345,16 +7345,18 @@ struct KdeMotion {
 /// The duration of Breeze's animations of its Qt Widgets controls and tab
 /// bars before the user's `AnimationDurationFactor`: 0 where `breezerc`'s
 /// `[Style] AnimationsEnabled` is false, which ends them at once (KQ-5.6's
-/// control, a tab's hover fade); else its `AnimationsDuration`, which the
-/// reader reads only where kdeglobals states no factor (KQ-5.9: 50, 100, 200
-/// and 400 ms measured; KQ-5.11); else 100 ms, which the factor multiplies
-/// (KQ-5.11, [`CONTROL_TRANSITION`]). A busy bar's stripes take none of these
-/// (KQ-5.6, KQ-5.7).
+/// control, a tab's hover fade); else its `AnimationsDuration` where no factor
+/// is stated (KQ-5.9: 50, 100, 200 and 400 ms measured), which the reader
+/// reads only where kdeglobals states none and which is ignored here where
+/// `animation_scale` holds one (KQ-5.11); else 100 ms, which the factor
+/// multiplies (KQ-5.11, [`CONTROL_TRANSITION`]). A busy bar's stripes take
+/// none of these (KQ-5.6, KQ-5.7).
 fn breeze_ms(system: Option<&SystemOverrides>) -> u32 {
     if system.and_then(|s| s.kde_style_animations_enabled) == Some(false) {
         return 0;
     }
     system
+        .filter(|s| s.animation_scale.is_none())
         .and_then(|s| s.kde_style_animations_duration_ms)
         .unwrap_or(CONTROL_TRANSITION.duration_ms)
 }
