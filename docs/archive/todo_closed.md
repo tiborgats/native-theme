@@ -5062,3 +5062,12 @@ platform (`native-theme/src/watch/`).
   *Closed 2026-12-23, fixed (core rounds 30 to 34, merged at 2dd215ea5):* kde-breeze states the Primary
       fill on HOVER and PRESSED; iced paints it (test `kde_breezes_primary_button_keeps_its_fill_hovered_and_pressed`);
       the row is D.
+
+- [x] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 Qt's antialiased pen covers a pixel as model T's
+      band does) native-theme-iced src/paint.rs, `pen_ring`: T is 1 to 1.8 steps from Qt's pen (K388); at
+      K162's left edge under kde-breeze dark at 0.8 it gives blue 176.1 where KDE draws 173 and Qt's own pen
+      in P21c's emulation 0 off, so that test holds 4 steps there. Clean room: Qt's antialiased pen coverage,
+      then that edge's pixel by it. Crate: iced; size S; checked: P21c (K388, K390); the test
+      `a_dark_frame_below_a_pixel_is_qts_antialiased_pen`; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed:* `pen_ring` lays core's `qt_pen_path` passes (the ruling on probe G1's pen, P1);
+      K162 dark at 0.8 is 2 steps off, every frame test edge within 3; the row is D.

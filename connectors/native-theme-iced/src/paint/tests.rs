@@ -2478,17 +2478,14 @@ fn edge_part(edge: &FrameEdge, width: f32) -> PartStyle {
 }
 
 /// How many steps a channel a pixel of `edge` may be off KDE's at `scale`:
-/// 3, but 4 at K162's left edge under kde-breeze dark at 0.8, where T's
-/// exact cover gives blue 176.1 and KDE 173 (#3284ad) while Qt's own pen
-/// on the half pixel in P21c's emulation is 0 off: how Qt's antialiased pen
-/// covers that pixel is not modelled (limits.md, iced below scale 1, the
-/// class M row of Qt's pen coverage).
-fn frame_steps(edge: &FrameEdge, scale: f32) -> u8 {
-    if edge.name == "K162 dark, left" && scale == 0.8 {
-        4
-    } else {
-        3
-    }
+/// 3. The pen is Qt's own (core's `qt_pen_path`; K162's left edge under
+/// kde-breeze dark at 0.8, 4 off under model T's band, is 2 off); what is
+/// left lies on pixels the fill covers in part or not at all, whose ground
+/// iced blends the cell over in floats, and on the fill's own edge, its
+/// cover the exact area (the ruling on probe G1's pen, section 5, what
+/// stays); read on these edges: up to 3 steps, 2 at K162.
+fn frame_steps(_edge: &FrameEdge, _scale: f32) -> u8 {
+    3
 }
 
 /// Each pixel of `edges` iced draws further from KDE's than

@@ -5497,12 +5497,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `a_headers_separators_from_right_to_left_lie_where_qheaderview_draws_them`,
       `at_two_the_headers_bottom_line_lies_half_a_pixel_up_cut_to_each_section`; release in the sorting:
       0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 Qt's antialiased pen covers a pixel as model T's
-      band does) native-theme-iced src/paint.rs, `pen_ring`: T is 1 to 1.8 steps from Qt's pen (K388); at
-      K162's left edge under kde-breeze dark at 0.8 it gives blue 176.1 where KDE draws 173 and Qt's own pen
-      in P21c's emulation 0 off, so that test holds 4 steps there. Clean room: Qt's antialiased pen coverage,
-      then that edge's pixel by it. Crate: iced; size S; checked: P21c (K388, K390); the test
-      `a_dark_frame_below_a_pixel_is_qts_antialiased_pen`; release in the sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-23: At 0.8 a dialog's title's ink lies on whole device rows)
       native-theme-iced src/widgets/dialog.rs, the title: `[toolkit]`: At 0.8 a dialog's title's ink lies on
       whole device rows. Probe G3 (K443): KDE places the heading's ink continuously, its first row

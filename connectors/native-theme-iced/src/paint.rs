@@ -13,8 +13,9 @@ use iced_core::{
     Theme, Vector, mouse, overlay, renderer,
 };
 use native_theme::{
-    CornerRadius, IndicatorFill, IndicatorPass, Paint, PartStated, PartStyle, ShadowLayer, Stroke,
-    TextStyle, WidgetState,
+    CornerRadius, DevicePixels, IndicatorFill, IndicatorPass, Paint, PartStated, PartStyle,
+    QtBoxPath, QtPath, QtPenJoin, ShadowLayer, Stroke, TextStyle, WidgetState, qt_pen_path,
+    qt_raster_composite, qt_raster_source8,
 };
 
 use crate::fade::{looks, mix_colors};
@@ -1654,7 +1655,7 @@ impl Round {
 }
 
 /// How many points across and down a physical pixel in a corner of
-/// [`pen_ring`]'s line is sampled at.
+/// [`pen_ring`]'s fill is sampled at.
 const CORNER_SAMPLES: i32 = 16;
 
 /// The widest pen Qt draws as its 1 px pen that a preset states: Breeze's
@@ -1684,17 +1685,19 @@ fn pen_inset(width: f32, align: LineAlign) -> Option<f32> {
 
 /// Draws the line `width` wide in `color`, aligned `align`, along the
 /// inside of the edge of `bounds`, its corners of `radii`, below scale 1 as
-/// Qt's antialiased 1 px pen draws it there (probe P21c, model T, K388 and
-/// K390: kde.md D42, kde-more.md K162, K266, K328, K172; K217): a band one
-/// physical pixel wide centred on the pen's centre ([`pen_inset`]), each
-/// physical pixel at the share `scale` of the alpha times the part of it
-/// the band covers, along the sides that part exactly, in a rounded corner
-/// from [`CORNER_SAMPLES`]² points of a pixel the band's edge crosses; all
-/// of it cut to the device span ([`span`]) of the widget its painter states
-/// ([`crate::scale::with_widget`]; rule CHILD: K413, the combo box's rows;
-/// K217). With a `fill`, the part's fill up to the pen's centre is drawn
-/// too, each pixel the pen and the part of it the fill covers in one
-/// colour, the pen over the fill, as Qt fills and strokes one path.
+/// Qt's antialiased 1 px pen draws it there (probe P21c, K388 and K390:
+/// kde.md D42, kde-more.md K162, K266, K328, K172; K217; probe G1): the
+/// passes core's `qt_pen_path` gives for the pen along the box whose edge
+/// is the pen's centre ([`pen_inset`]; `QtPath::rounded_box` in
+/// `drawRoundedRect`'s order), each physical pixel the pen's colour at
+/// their coverage; all of it cut to the device span ([`span`]) of the
+/// widget its painter states ([`crate::scale::with_widget`]; rule CHILD:
+/// K413, the combo box's rows; K217). With a `fill`, the part's fill up to
+/// the pen's centre is drawn too, by the part of a pixel it covers (in a
+/// rounded corner from [`CORNER_SAMPLES`]² points of a pixel its edge
+/// crosses), each pixel the pen and the fill in one colour, the pen over
+/// the fill, as Qt fills and strokes one path; over the whole of an opaque
+/// fill the pen's passes are laid in Qt's 8-bit arithmetic.
 /// `false`, drawing nothing, at scale 1 and above, or for a line
 /// [`pen_inset`] has no pen for.
 fn pen_ring<Renderer: iced_core::Renderer>(
@@ -1711,30 +1714,35 @@ fn pen_ring<Renderer: iced_core::Renderer>(
     if !(scale.is_finite() && scale > 0.0 && scale < 1.0) {
         return false;
     }
-    let share = scale;
+    // The half pen on the edge (K217) is half of the pen Qt draws.
+    let pen_width = if inset > 0.0 { width } else { width + width };
     let s = device_scale(scale);
     let moved = f64::from(crate::scale::scrolled());
     let half = f64::from(inset);
     let (x, y) = (f64::from(bounds.x), f64::from(bounds.y) - moved);
     let (w, h) = (f64::from(bounds.width), f64::from(bounds.height));
+    let logical = radii.map(|radius| (f64::from(radius) - half).max(0.0));
+    let Some(line) = QtPath::rounded_box(
+        [x + half, y + half, w - half - half, h - half - half],
+        logical.map(|radius| [radius; 2]),
+        QtBoxPath::TopClockwise,
+    ) else {
+        return false;
+    };
     let [left, top, right, bottom] =
         [x + half, y + half, x + w - half, y + h - half].map(|v| v * s);
-    let centre = radii.map(|radius| (f64::from(radius) - half).max(0.0) * s);
-    let outer = Round {
-        edges: [left - 0.5, top - 0.5, right + 0.5, bottom + 0.5],
-        radii: centre.map(|radius| if radius > 0.0 { radius + 0.5 } else { 0.0 }),
-    };
-    let inner = Round {
-        edges: [left + 0.5, top + 0.5, right - 0.5, bottom - 0.5],
-        radii: centre.map(|radius| (radius - 0.5).max(0.0)),
-    };
+    let centre = logical.map(|radius| radius * s);
+    // Qt's pen below a pixel is a line two device pixels thick across its
+    // centre line: it lays nothing beyond one pixel either side of it.
+    let outer = [left - 1.0, top - 1.0, right + 1.0, bottom + 1.0];
+    let inner = [left + 1.0, top + 1.0, right - 1.0, bottom - 1.0];
     let path = Round {
         edges: [left, top, right, bottom],
         radii: centre,
     };
     let floor = |v: f64| v.floor() as i32;
     let ceil = |v: f64| v.ceil() as i32;
-    let [outer_left, outer_top, outer_right, outer_bottom] = outer.edges;
+    let [outer_left, outer_top, outer_right, outer_bottom] = outer;
     let (mut columns, mut rows) = (
         (floor(outer_left), ceil(outer_right)),
         (floor(outer_top), ceil(outer_bottom)),
@@ -1748,6 +1756,32 @@ fn pen_ring<Renderer: iced_core::Renderer>(
     if columns.0 >= columns.1 || rows.0 >= rows.1 {
         return true;
     }
+    let wide = |v: i32| i64::from(v);
+    let clip = DevicePixels::new(
+        wide(columns.0),
+        wide(rows.0),
+        wide(columns.1).saturating_sub(1),
+        wide(rows.1).saturating_sub(1),
+    );
+    // A device round the pen wider than its reach, so that no line of it
+    // is cut where the window's edge would not cut it.
+    let device = DevicePixels::new(
+        wide(floor(outer_left)).saturating_sub(2),
+        wide(floor(outer_top)).saturating_sub(2),
+        wide(ceil(outer_right)).saturating_add(2),
+        wide(ceil(outer_bottom)).saturating_add(2),
+    );
+    let Some(pen) = qt_pen_path(
+        &line,
+        s,
+        [0.0, 0.0],
+        f64::from(pen_width),
+        QtPenJoin::Bevel,
+        device,
+        clip,
+    ) else {
+        return false;
+    };
     let [top_left, top_right, bottom_right, bottom_left] = centre;
     // Each corner: its pen's radius; the pixels it may cross (first column,
     // first row, end column, end row); its circles' centre; the side of the
@@ -1807,8 +1841,8 @@ fn pen_ring<Renderer: iced_core::Renderer>(
             }
         })
     };
-    let breaks = |edges: [f64; 4], cuts: [[i32; 2]; 4], (from, to): (i32, i32)| {
-        let mut at = [from; 18];
+    let breaks = |edges: [f64; 6], cuts: [[i32; 2]; 4], (from, to): (i32, i32)| {
+        let mut at = [from; 22];
         let values = edges
             .iter()
             .flat_map(|edge| [floor(*edge), floor(*edge).saturating_add(1)])
@@ -1820,68 +1854,73 @@ fn pen_ring<Renderer: iced_core::Renderer>(
         at.sort_unstable();
         at
     };
+    // Every device column (row) the pen may lay on a run of its own.
     let across = breaks(
-        [outer_left, outer_right, inner.edges[0], inner.edges[2]],
+        [outer_left, outer_right, left, right, inner[0], inner[2]],
         cuts(|[a, _, c, _]| [a, c], columns.0),
         columns,
     );
     let down = breaks(
-        [outer_top, outer_bottom, inner.edges[1], inner.edges[3]],
+        [outer_top, outer_bottom, top, bottom, inner[1], inner[3]],
         cuts(|[_, b, _, d]| [b, d], rows.0),
         rows,
     );
-    // The part of a pixel the band covers, and the part the fill covers
+    // The pen's passes over a pixel, and the part of it the fill covers
     // (none without a fill).
     let filling = fill.is_some();
-    let cover = |i: i32, j: i32| {
-        let ((outer_x, outer_y), (inner_x, inner_y)) = (outer.overlaps(i, j), inner.overlaps(i, j));
+    let laid = |i: i32, j: i32| pen.at(wide(i), wide(j));
+    let under = |i: i32, j: i32| {
         let (path_x, path_y) = path.overlaps(i, j);
-        let under = if filling { path_x * path_y } else { 0.0 };
-        (outer_x * outer_y - inner_x * inner_y, under)
+        if filling { path_x * path_y } else { 0.0 }
     };
-    // A pixel of a corner wholly on the corner's side of its circles'
-    // centre whose band's edges, and the fill's, do not cross it is wholly
-    // in each or out of it; only one they cross is sampled.
+    // A pixel of a corner wholly on the corner's side of its circle's
+    // centre that the fill's edge does not cross is wholly in the fill or
+    // out of it; only one it crosses is sampled.
     let sampled = |i: i32, j: i32, radius: f64, (cx, cy): (f64, f64), (sx, sy): (f64, f64)| {
+        if !filling {
+            return 0.0;
+        }
         let (x0, y0) = (f64::from(i), f64::from(j));
         let (x1, y1) = (x0 + 1.0, y0 + 1.0);
         let beside = |low: f64, high: f64, c: f64, side: f64| {
             if side < 0.0 { high <= c } else { low >= c }
         };
-        let (out, within) = (radius + 0.5, radius - 0.5);
-        let whole = f64::from(u8::from(filling));
-        if within > 0.0 && beside(x0, x1, cx, sx) && beside(y0, y1, cy, sy) {
+        if beside(x0, x1, cx, sx) && beside(y0, y1, cy, sy) {
             let near = |low: f64, high: f64, c: f64| (low - c).abs().min((high - c).abs());
             let far = |low: f64, high: f64, c: f64| (low - c).abs().max((high - c).abs());
-            let least = near(x0, x1, cx).hypot(near(y0, y1, cy));
-            let most = far(x0, x1, cx).hypot(far(y0, y1, cy));
-            if least >= out {
-                return (0.0, 0.0);
+            if near(x0, x1, cx).hypot(near(y0, y1, cy)) >= radius {
+                return 0.0;
             }
-            if most <= within {
-                return (0.0, whole);
-            }
-            if least >= within && most <= out && (!filling || least >= radius) {
-                return (1.0, 0.0);
-            }
-            if least >= within && most <= radius {
-                return (1.0, whole);
+            if far(x0, x1, cx).hypot(far(y0, y1, cy)) <= radius {
+                return 1.0;
             }
         }
         let n = f64::from(CORNER_SAMPLES);
         let at = |pixel: i32, k: i32| f64::from(pixel) + (f64::from(k) + 0.5) / n;
-        let (mut band, mut under) = (0_u32, 0_u32);
+        let mut inside = 0_u32;
         for (a, b) in (0..CORNER_SAMPLES).flat_map(|a| (0..CORNER_SAMPLES).map(move |b| (a, b))) {
-            let (x, y) = (at(i, a), at(j, b));
-            band = band.saturating_add(u32::from(outer.holds(x, y) && !inner.holds(x, y)));
-            under = under.saturating_add(u32::from(filling && path.holds(x, y)));
+            inside = inside.saturating_add(u32::from(path.holds(at(i, a), at(j, b))));
         }
-        (f64::from(band) / (n * n), f64::from(under) / (n * n))
+        f64::from(inside) / (n * n)
     };
     // The fill's colour under the pen; `under` is none without a fill.
     let below = fill.unwrap_or(color);
-    let mut paint = |(i0, i1): (i32, i32), (j0, j1): (i32, i32), (band, under): (f64, f64)| {
-        let pen = f64::from(color.a) * f64::from(share) * band;
+    let model = |c: Color| native_theme::Color::new(c.r, c.g, c.b, c.a);
+    // The cells of `(i0, i1)` by `(j0, j1)`, each pixel of them with the
+    // pen's passes over the first and `under` of it in the fill.
+    let mut paint = |(i0, i1): (i32, i32), (j0, j1): (i32, i32), under: f64| {
+        let (first, top) = (wide(i0), wide(j0));
+        let passes = pen.at(first, top);
+        // Over the whole of an opaque fill the pixel's ground is known: the
+        // pen's passes over it in Qt's 8-bit arithmetic give its colour.
+        let laid_over = (filling && under >= 1.0 && below.a >= 1.0 && !passes.is_empty())
+            .then(|| {
+                let ground =
+                    qt_raster_composite([0; 3], qt_raster_source8(model(below), 1.0)?, &[255])?;
+                qt_raster_composite(ground, qt_raster_source8(model(color), 1.0)?, passes)
+            })
+            .flatten();
+        let pen = f64::from(color.a) * f64::from(pen.coverage(first, top)) / 255.0;
         let ground = f64::from(below.a) * under;
         let alpha = 1.0 - (1.0 - ground) * (1.0 - pen);
         if alpha <= 0.0 {
@@ -1891,12 +1930,15 @@ fn pen_ring<Renderer: iced_core::Renderer>(
         let mix = |under: f32, line: f32| {
             ((f64::from(under) * ground * (1.0 - pen) + f64::from(line) * pen) / alpha) as f32
         };
-        let cell_color = Color::from_rgba(
-            mix(below.r, color.r),
-            mix(below.g, color.g),
-            mix(below.b, color.b),
-            alpha as f32,
-        );
+        let cell_color = match laid_over {
+            Some([r, g, b]) => Color::from_rgb8(r, g, b),
+            None => Color::from_rgba(
+                mix(below.r, color.r),
+                mix(below.g, color.g),
+                mix(below.b, color.b),
+                alpha as f32,
+            ),
+        };
         let logical = |v: i32| (f64::from(v) / s) as f32;
         let cell = Rectangle {
             x: logical(i0),
@@ -1930,8 +1972,42 @@ fn pen_ring<Renderer: iced_core::Renderer>(
                         );
                     }
                 }
+            } else if i0.saturating_add(1) == i1 || j0.saturating_add(1) == j1 {
+                // A run one pixel across, where the pen may lay: its pixels
+                // in runs of one colour along it.
+                let along_x = i1.saturating_sub(i0) >= j1.saturating_sub(j0);
+                let ((from, to), (first, end)) = if along_x {
+                    ((i0, i1), (j0, j1))
+                } else {
+                    ((j0, j1), (i0, i1))
+                };
+                for k in first..end {
+                    let place = |m: i32| if along_x { (m, k) } else { (k, m) };
+                    let cover_at = |m: i32| {
+                        let (i, j) = place(m);
+                        (laid(i, j), under(i, j))
+                    };
+                    let (mut start, mut last) = (from, cover_at(from));
+                    for m in from.saturating_add(1)..=to {
+                        let now = (m < to).then(|| cover_at(m));
+                        if now != Some(last) {
+                            let (a, b) = (place(start), place(m));
+                            let (i, j) = (a.0, a.1);
+                            let (cells_x, cells_y) = if along_x {
+                                ((i, b.0), (j, j.saturating_add(1)))
+                            } else {
+                                ((i, i.saturating_add(1)), (j, b.1))
+                            };
+                            paint(cells_x, cells_y, last.1);
+                            if let Some(now) = now {
+                                (start, last) = (m, now);
+                            }
+                        }
+                    }
+                }
             } else {
-                paint((i0, i1), (j0, j1), cover(i0, j0));
+                // Wider runs lie beyond the pen's reach.
+                paint((i0, i1), (j0, j1), under(i0, j0));
             }
         }
     }
