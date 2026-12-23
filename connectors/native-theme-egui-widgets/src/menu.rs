@@ -487,6 +487,9 @@ impl<'a> BarTitle<'a> {
                 && ui.is_enabled()
             {
                 egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(last));
+                // a lit title laid before this one was drawn lit in this pass
+                ui.ctx()
+                    .request_discard("a menu opened from a lit title with no entries");
             }
             let open = last.as_ref().is_some_and(|last| {
                 egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(last))
@@ -517,9 +520,14 @@ impl<'a> BarTitle<'a> {
     /// (probe Q13): a click opens nothing and lights the title in the open look
     /// (`menu_bar.item(OPEN)`), which a second click, a press elsewhere, Escape and the pointer
     /// leaving leave lit; the pointer on another title of the bar then opens that one's menu.
+    /// A title lit by a click takes no key: Left, Right and Escape leave it lit (KQ-14.6).
     /// The pointer moved onto it while another title's menu is open closes that menu and lights
-    /// it, the bar taking the keys, so that Escape then puts it out. With no atlas installed it
-    /// is egui's own `MenuButton`, its menu empty.
+    /// it, the bar taking the keys where the focus is on no widget or on a title, as a
+    /// `QMenuBar` that holds the focus (KQ-14.7): Left opens the menu of the title before it,
+    /// Right the one after, round the bar's ends, its first row in focus; Escape puts it out;
+    /// Up, Down, Enter and Space do nothing. Left and Right from another title's open menu pass
+    /// over it to the next title with entries (not measured). With no atlas installed it is
+    /// egui's own `MenuButton`, its menu empty.
     pub fn empty(self, ui: &mut egui::Ui) -> egui::Response {
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let Some(r) = atlas.as_ref().and_then(|a| a.resolved(ui.ctx())) else {
@@ -542,15 +550,23 @@ impl<'a> BarTitle<'a> {
             let state = title_look(ui, r, last.as_ref(), shown);
             let words = r.menu_bar.item_label(state);
             let response = text::settled(ui, Some(&words), |ui| ui.add(egui::Button::new(atoms)));
+            let takes = Bar::takes_keys(ui);
             if onto.is_some() {
-                lit = Some((response.id, true));
+                lit = Some((response.id, takes));
+                // a title laid before this one drew the menu closed here open in this pass
+                ui.ctx()
+                    .request_discard("a menu closed by the pointer onto a title with no entries");
             } else if response.clicked() {
                 let keys = this(lit).is_some_and(|(_, keys)| keys);
                 lit = Some((response.id, keys));
             }
-            let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
-            if escape && lit.is_some_and(|(title, keys)| title == response.id && keys) {
-                lit = None;
+            if lit.is_some_and(|(title, keys)| title == response.id && keys && takes) {
+                if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    lit = None;
+                } else if let Some(way) = Bar::take_arrow(ui) {
+                    bar.go_from(ui, response.rect.center().x, way);
+                    lit = None;
+                }
             }
             bar.set_lit(ui, lit);
             response

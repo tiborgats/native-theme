@@ -359,10 +359,9 @@ impl Bar {
         });
     }
 
-    /// Opens the menu next to the open one `popup` on the side of `way`, round the end, its
-    /// first row to take the focus.
-    pub(super) fn go(self, ui: &egui::Ui, popup: Id, way: Way) {
-        let ctx = ui.ctx();
+    /// The titles of the bar that can be opened, as the pass before drew them, from the left,
+    /// from the right on the side of `way` Left.
+    fn titles(self, ui: &egui::Ui, way: Way) -> Vec<Place> {
         let mut titles = ui
             .data(|d| d.get_temp::<Titles>(self.id))
             .unwrap_or_default()
@@ -371,16 +370,64 @@ impl Bar {
         if way == Way::Left {
             titles.reverse();
         }
+        titles
+    }
+
+    /// Opens the menu next to the open one `popup` on the side of `way`, round the end, its
+    /// first row to take the focus.
+    pub(super) fn go(self, ui: &egui::Ui, popup: Id, way: Way) {
+        let titles = self.titles(ui, way);
         let after = titles.iter().skip_while(|(id, _)| *id != popup).nth(1);
-        let Some((next, _)) = after.or(titles.first()).filter(|(id, _)| *id != popup) else {
-            return;
-        };
-        egui::Popup::open_id(ctx, *next);
+        if let Some((next, _)) = after.or(titles.first()).filter(|(id, _)| *id != popup) {
+            self.open(ui, *next);
+        }
+    }
+
+    /// Opens the menu of the title next to the place `at` across on the side of `way`, round
+    /// the end, its first row to take the focus: Left and Right from a lit title with no
+    /// entries ([`BarTitle::empty`], probe Q14).
+    ///
+    /// [`BarTitle::empty`]: super::BarTitle::empty
+    pub(super) fn go_from(self, ui: &egui::Ui, at: f32, way: Way) {
+        let titles = self.titles(ui, way);
+        let beyond = |x: f32| if way == Way::Right { x > at } else { x < at };
+        let next = titles.iter().find(|(_, x)| beyond(*x)).or(titles.first());
+        if let Some((next, _)) = next {
+            self.open(ui, *next);
+        }
+    }
+
+    /// Opens the menu `popup` of the bar from a key, its first row to take the focus.
+    fn open(self, ui: &egui::Ui, popup: Id) {
+        let ctx = ui.ctx();
+        egui::Popup::open_id(ctx, popup);
         let pass = ctx.cumulative_pass_nr();
         ui.data_mut(|d| {
             d.insert_temp(self.by_key(), true);
-            d.insert_temp(first_key(), (*next, pass));
+            d.insert_temp(first_key(), (popup, pass));
         });
         ctx.request_repaint();
+    }
+
+    /// Whether a key of this pass reaches the bar: where the focus is on no widget or on a
+    /// title of a bar, as a `QMenuBar` that holds the focus (probe Q14: a focused line edit
+    /// keeps every key).
+    pub(super) fn takes_keys(ui: &egui::Ui) -> bool {
+        let drawn = Drawn::of(ui.ctx());
+        ui.memory(|m| m.focused()).is_none_or(|id| drawn.title(id))
+    }
+
+    /// Left or Right of this pass, with no modifier, taken from the pass's input, so that the
+    /// menu it opens, laid after it in the same pass, does not take it again ([`Bar::way`]).
+    pub(super) fn take_arrow(ui: &egui::Ui) -> Option<Way> {
+        let way = if pressed(ui, Key::ArrowRight) {
+            (Way::Right, Key::ArrowRight)
+        } else if pressed(ui, Key::ArrowLeft) {
+            (Way::Left, Key::ArrowLeft)
+        } else {
+            return None;
+        };
+        ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, way.1));
+        Some(way.0)
     }
 }

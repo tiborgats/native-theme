@@ -519,6 +519,122 @@ fn a_title_with_no_entries_lights_and_holds_the_bar() -> TestResult {
     Ok(())
 }
 
+/// Probe Q14 (KQ-14.6, KQ-14.7), the bar of [`a_title_with_no_entries_lights_and_holds_the_bar`]:
+/// View lit by a click takes no key, Left, Right, Up, Down, Enter, Space and Escape leaving it
+/// lit with nothing open; lit by the pointer come onto it from File's menu, or back from Help's,
+/// a press on it too, Left opens File's menu and Right Help's, and Up, Down, Enter and Space do
+/// nothing.
+#[test]
+fn a_title_with_no_entries_takes_the_keys_only_from_an_open_menu() -> TestResult {
+    use egui::Key::{ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Enter, Escape, Space};
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let open = native_theme_egui::fill_of(&r.menu_bar.item(WidgetState::OPEN), "menu_bar.item")?
+        .ok_or("no open fill")?;
+    let key = |key: egui::Key| {
+        vec![egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }]
+    };
+    let click = |at: egui::Pos2| [button(at, true), button(at, false)];
+    // a fresh window: a pass of its bar, the menus shown in the last pass, the titles' places
+    let window = || {
+        use std::rc::Rc;
+        let ctx = installed(&theme);
+        let shown = Rc::new(RefCell::new(Vec::new()));
+        let titles = Rc::new(RefCell::new(Vec::new()));
+        let clock = Rc::new(Cell::new(0.0));
+        let (s, t) = (Rc::clone(&shown), Rc::clone(&titles));
+        let step = move |events: Vec<egui::Event>| {
+            clock.set(clock.get() + 0.25);
+            let add = |ui: &mut egui::Ui| {
+                s.borrow_mut().clear();
+                let style =
+                    native_theme_egui::role_modifier(ui, Role::Menu, RoleVariant::Normal).unwrap();
+                let bar = egui::MenuBar::new().config(MenuConfig::new().style(style));
+                bar.ui(ui, |ui| {
+                    let file = BarTitle::new("File").show(ui, |ui| {
+                        s.borrow_mut().push("File");
+                        ui.add(Item::new("Open"));
+                    });
+                    let view = BarTitle::new("View").empty(ui);
+                    let help = BarTitle::new("Help").show(ui, |ui| {
+                        s.borrow_mut().push("Help");
+                        ui.add(Item::new("About"));
+                    });
+                    *t.borrow_mut() = vec![file.0.rect, view.rect, help.0.rect];
+                });
+                ui.add_space(100.0);
+            };
+            pass(&ctx, at_with(clock.get(), events), add)
+        };
+        (step, shown, titles)
+    };
+    let (step, _, titles) = window();
+    let _ = step(Vec::new());
+    let _ = step(Vec::new());
+    let [file, view, help] =
+        <[egui::Rect; 3]>::try_from(titles.borrow().clone()).map_err(|_| "three titles")?;
+    let body = egui::pos2(view.center().x, view.bottom() + 60.0);
+    let lit = |out: &egui::FullOutput| fill_over(out, view).is_some_and(|s| s.fill == open);
+    // lit by a click: no key reaches it
+    for pressed in [
+        ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Enter, Space, Escape,
+    ] {
+        let (step, shown, _) = window();
+        let _ = step(Vec::new());
+        for events in click(view.center()) {
+            let _ = step(events);
+        }
+        let _ = step(moved(body));
+        let _ = step(key(pressed));
+        let out = step(Vec::new());
+        assert!(lit(&out), "clicked, {pressed:?}: still lit");
+        assert!(
+            shown.borrow().is_empty(),
+            "clicked, {pressed:?}: nothing opens"
+        );
+    }
+    // lit from File's menu, from Help's, and pressed after either
+    for (from, press) in [(file, false), (help, false), (file, true), (help, true)] {
+        for (pressed, want) in [
+            (ArrowLeft, Some("File")),
+            (ArrowRight, Some("Help")),
+            (ArrowUp, None),
+            (ArrowDown, None),
+            (Enter, None),
+            (Space, None),
+        ] {
+            let what = format!("from {:?}, pressed {press}, {pressed:?}", from.center());
+            let (step, shown, _) = window();
+            let _ = step(Vec::new());
+            for events in click(from.center()) {
+                let _ = step(events);
+            }
+            let _ = step(Vec::new());
+            let _ = step(moved(view.center()));
+            let _ = step(Vec::new());
+            if press {
+                for events in click(view.center()) {
+                    let _ = step(events);
+                }
+            }
+            let out = step(Vec::new());
+            assert!(lit(&out) && shown.borrow().is_empty(), "{what}: View lit");
+            let _ = step(key(pressed));
+            let out = step(Vec::new());
+            let menus: Vec<&str> = shown.borrow().clone();
+            assert_eq!(menus, want.into_iter().collect::<Vec<_>>(), "{what}");
+            assert_eq!(lit(&out), want.is_none(), "{what}: View lit");
+        }
+    }
+    Ok(())
+}
+
 /// A title is drawn open (`menu_bar.item(OPEN)`) in the pass its menu shows.
 #[test]
 fn a_title_is_open_in_the_pass_its_menu_shows() {
