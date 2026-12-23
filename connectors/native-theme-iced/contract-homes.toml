@@ -3062,6 +3062,16 @@ moves = [
   { row = "crate::widgets::SideBar (disabled)" },
 ]
 
+[homes."sidebar.item_focus(FOCUSED|DISABLED).fill"]
+moves = [
+  { row = "crate::widgets::SideBar (disabled)" },
+]
+
+[homes."sidebar.item_focus(FOCUSED|DISABLED).stroke.color"]
+moves = [
+  { row = "crate::widgets::SideBar (disabled)" },
+]
+
 [homes."sidebar.item_label(NONE).color"]
 leaves = ["sidebar.font.color"]
 moves = [
@@ -4723,7 +4733,7 @@ homes = ["focus_ring.stroke.color"]
 homes = ["sidebar.item_focus(FOCUSED).fill", "sidebar.item_focus(FOCUSED).stroke.color"]
 
 [rows."crate::widgets::SideBar (disabled)"]
-homes = ["focus_ring.stroke.color", "sidebar.item(HOVER).fill", "sidebar.item(SELECTED).fill", "sidebar.item_focus(FOCUSED).fill", "sidebar.item_focus(FOCUSED).stroke.color", "sidebar.item_label(SELECTED).color"]
+homes = ["focus_ring.stroke.color", "sidebar.item(HOVER).fill", "sidebar.item(SELECTED).fill", "sidebar.item_focus(FOCUSED).fill", "sidebar.item_focus(FOCUSED).stroke.color", "sidebar.item_focus(FOCUSED|DISABLED).fill", "sidebar.item_focus(FOCUSED|DISABLED).stroke.color", "sidebar.item_label(SELECTED).color"]
 
 [rows."crate::widgets::SideBar (panel)"]
 homes = ["sidebar.container(NONE).fill", "sidebar.container(NONE).stroke.color"]
