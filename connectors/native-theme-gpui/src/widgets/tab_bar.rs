@@ -14,7 +14,7 @@ use gpui_base::{LayoutDirection, LogicalStyledExt as _, Tab as BaseTab, Tabs as 
 use gpui_component::StyledExt as _;
 use native_theme::TabIndicatorSide;
 
-use super::frame::round_half_toward_zero;
+use super::frame::{round_half_toward_zero, round_half_toward_zero_wide};
 use super::{Part, PartBounds, ThemeSource, length, outer_edge, over, part_bounds_above};
 use crate::{Mapped, Unmapped, fill, radius, state_fill_of, stated, text_color};
 
@@ -100,6 +100,9 @@ pub struct TabLook {
     /// (docs/platform-facts.md §2.11, `active_outward_corner_radius`;
     /// [`TabBar`]).
     pub outward_radius: Option<Pixels>,
+    /// `tab.tab(SELECTED).stroke_inset`: how far inside the selected tab's
+    /// outer edge its outline's centre lies; `None`: half the line.
+    pub stroke_inset: Option<Pixels>,
 }
 
 /// One quad of the selected tab's flares ([`flare_quads`]): an annulus,
@@ -292,6 +295,7 @@ impl TabLook {
                 indicator_width: line.min_size[1],
                 indicator_side: t.indicator_side,
                 outward_radius: t.active_outward_corner_radius,
+                stroke_inset: selected.stroke_inset,
             }),
             "tab.tab(NONE)",
         )
@@ -331,6 +335,7 @@ impl TabLook {
                 _ => None,
             },
             outward_radius: side(t.outward_radius).ok()?.filter(|r| *r > px(0.)),
+            stroke_inset: side(t.stroke_inset).ok()?,
         })
     }
 
@@ -487,9 +492,10 @@ fn qt_colour(c: Hsla) -> native_theme::Color {
 /// The quads, each one device row's run of opaque pixels, of the selected
 /// tab whose outer bounds are `tab`, as Breeze's Qt paints its current tab
 /// below scale 1 (probe G1, K440): one antialiased rounded path, its top
-/// corners `radius` less half the line round, its bottom ones square, half
-/// the line `look.border_width` inside the tab's sides and top, its foot at
-/// the tab's height + s² + 1 less half the line, below the bar; the brush
+/// corners `radius` less the line's inset round, its bottom ones square,
+/// the inset `look.stroke_inset` (half the line `look.border_width` where
+/// the theme states none) inside the tab's sides and top, its foot at the
+/// tab's height + s² + 1 less the inset, below the bar; the brush
 /// `look.active` filled by its area over the bar's `look.bar`, to the line's
 /// centre, then the line in `look.border` by Qt's thin line drawer (the
 /// pen's passes, the path run anticlockwise from its top side's left end),
@@ -507,14 +513,15 @@ fn qt_selected_tab(
     let s = f64::from(scale);
     let f = |v: Pixels| f64::from(f32::from(v));
     let line = f(look.border_width);
-    let round = (f(look.radius) - line / 2.0).max(0.0);
-    let foot = f(tab.size.height) + s * s + 1.0 - line / 2.0;
+    let inset = look.stroke_inset.map_or(line / 2.0, f);
+    let round = (f(look.radius) - inset).max(0.0);
+    let foot = f(tab.size.height) + s * s + 1.0 - inset;
     let path = QtPath::rounded_box(
         [
-            f(tab.left()) + line / 2.0,
-            f(tab.top()) + line / 2.0,
-            f(tab.size.width) - line,
-            foot - line / 2.0,
+            f(tab.left()) + inset,
+            f(tab.top()) + inset,
+            f(tab.size.width) - inset - inset,
+            foot - inset,
         ],
         [[round; 2], [round; 2], [0.0; 2], [0.0; 2]],
         QtBoxPath::TopAnticlockwise,
@@ -612,7 +619,7 @@ fn paint_qt_selected_tab(
     let path_tab = match stated.filter(|_| scale > 0.0) {
         Some(stated) => {
             let (h, s) = (f64::from(f32::from(stated)), f64::from(scale));
-            let laid = ((h * s).abs() - 0.5).ceil().copysign(h) / s;
+            let laid = round_half_toward_zero_wide(h * s) / s;
             let height = f64::from(f32::from(tab.size.height)) + h - laid;
             Bounds {
                 origin: tab.origin,
@@ -735,6 +742,7 @@ struct TabReads {
     indicator_width: Option<f32>,
     indicator_side: Option<TabIndicatorSide>,
     outward_radius: Option<f32>,
+    stroke_inset: Option<f32>,
 }
 
 /// The selected tab's indicator: a strip `line.width` thick across the tab's

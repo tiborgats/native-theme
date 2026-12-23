@@ -1677,6 +1677,11 @@ pub(super) fn round_half_toward_zero(device: f32) -> f32 {
     (device.abs() - 0.5).ceil().copysign(device)
 }
 
+/// [`round_half_toward_zero`] in `f64`, for a figure taken further in it.
+pub(super) fn round_half_toward_zero_wide(device: f64) -> f64 {
+    (device.abs() - 0.5).ceil().copysign(device)
+}
+
 /// A line's `width` as gpui puts a quad's border on the device pixels of
 /// `scale`, in logical pixels: rounded as [`snapped`] rounds an edge, at
 /// least one device pixel where the width is not 0 (gpui
