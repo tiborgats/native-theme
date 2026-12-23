@@ -607,8 +607,9 @@ fn a_value_that_does_not_read_is_reported() {
     assert_eq!(
         reported("[General]\nXftAntialias=maybe\nXftSubPixel=rgb\n"),
         [
-            "[General] XftAntialias \"maybe\" is not one of KConfig's words for a boolean \
-             (true, yes, on, 1, false, no, off, 0); it is read as true, as KConfig reads it"
+            "[General] XftAntialias \"maybe\" is none of false, no, off, 0 nor their \
+             counterparts true, yes, on, 1; it is read as true, as KConfig reads every value but \
+             the four false words"
         ]
     );
     // Three fields: `QFont::fromString` refuses three to nine.
@@ -648,6 +649,42 @@ fn a_value_that_does_not_read_is_reported() {
             "[WM] activeBackground \"no colour\" is not a colour the reader reads (red, green \
              and blue, each 0 to 255, comma-separated); it is not read"
         ]
+    );
+}
+
+/// Each colour key of the inventory ([`COLOUR_KEYS`]), alone in a file at a value that is no
+/// colour, is reported once, naming it; so are a whole number of an `i64` (an effect), a finite
+/// `f64` (`frameContrast`) and a word of `XftSubPixel` that are not of their kind (the review of
+/// round 24, minor 5).
+#[test]
+fn each_key_s_value_that_does_not_read_is_reported_once() {
+    let reported = |content: &str| {
+        overrides_from_kdeglobals(&parsed(content), None, None)
+            .diagnostics
+            .into_iter()
+            .map(|entry| entry.message)
+            .collect::<Vec<_>>()
+    };
+    let not_a_colour = "is not a colour the reader reads (red, green and blue, each 0 to 255, \
+                        comma-separated); it is not read";
+    for (section, key, _) in COLOUR_KEYS {
+        assert_eq!(
+            reported(&format!("[{section}]\n{key}=no colour\n")),
+            [format!("[{section}] {key} \"no colour\" {not_a_colour}")],
+            "{section} {key}"
+        );
+    }
+    assert_eq!(
+        reported("[ColorEffects:Inactive]\nIntensityEffect=1.5\n"),
+        ["[ColorEffects:Inactive] IntensityEffect \"1.5\" is not a whole number; it is not read"]
+    );
+    assert_eq!(
+        reported("[KDE]\nframeContrast=NaN\n"),
+        ["[KDE] frameContrast \"NaN\" is not a finite number; it is not read"]
+    );
+    assert_eq!(
+        reported("[General]\nXftSubPixel=rbg\n"),
+        ["[General] XftSubPixel \"rbg\" is not one of none, rgb, bgr, vrgb, vbgr; it is not read"]
     );
 }
 

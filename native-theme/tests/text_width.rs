@@ -469,8 +469,9 @@ const ADWAITA_SCALES: [f32; 2] = [1.0, 1.25];
 /// default instance (M45, K323): its five strings at 12, 13 and 18 px, each at scales 1 and 1.25,
 /// both widths as Qt measured them (`tests/fixtures/qt-width-adwaita.txt`), in a face read by
 /// `TextWidthFace::at_default_instance` for its own weight, width and slant; `TextWidthFace::new`
-/// refuses the face, and `at_default_instance` any other instance. Skipped as K251's replay where
-/// the system's face is not the measured one.
+/// refuses the face, and `at_default_instance` any other weight, width or slant. The face's axes
+/// are the fixture header's (`opsz`, `wght`), the axes `at_default_instance` takes. Skipped as
+/// K251's replay where the system's face is not the measured one.
 #[test]
 fn adwaita_sans_at_its_default_instance_is_as_wide_as_qt_measures_it() {
     let rows = rows(ADWAITA, 1, 6);
@@ -479,6 +480,22 @@ fn adwaita_sans_at_its_default_instance_is_as_wide_as_qt_measures_it() {
         return;
     };
     let data = &face.data[..];
+    let parsed = ttf_parser::Face::parse(data, face.index).expect("the face");
+    let axes: Vec<String> = parsed
+        .variation_axes()
+        .into_iter()
+        .map(|axis| {
+            format!(
+                "{}\t{}\t{}\t{}",
+                axis.tag, axis.min_value, axis.def_value, axis.max_value
+            )
+        })
+        .collect();
+    let header: Vec<&str> = ADWAITA
+        .lines()
+        .filter_map(|line| line.strip_prefix("# axis\t"))
+        .collect();
+    assert_eq!(axes, header, "the face's axes against the fixture's header");
     assert!(TextWidthFace::new(data, face.index).is_none());
     for (weight, width, style) in [
         (700, 5, FontStyle::Normal),

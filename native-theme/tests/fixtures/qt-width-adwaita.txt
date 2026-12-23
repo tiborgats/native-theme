@@ -10,6 +10,10 @@
 # 13 and 18 px; the shaped glyphs in visual order, space-separated, each glyph id,x_advance,x_offset in font units
 # (Qt's glyph ids; the advance is the hmtx advance plus the GPOS pair adjustment, which reproduced Qt's pen
 # positions for every string); the text as Qt was given it.
+# The face's variation axes as its fvar table states them (read 2026-12-23 by the replay test from the face fontconfig
+# gives, the same fontRevision and checkSumAdjustment), columns: tag, least, default, greatest value.
+# axis	opsz	14	14	32
+# axis	wght	100	400	900
 # face	adwaita	Adwaita Sans Regular 400	fontRevision 0x00040042	checkSumAdjustment 0x4cfd0caf
 adwaita	28	30	41	29	31	43	95,1231,0 586,1170,0 670,1211,0 790,1228,0	Echo
 adwaita	24	26	37	25	27	38	137,1209,0 689,496,0 852,771,0 871,1081,0 889,670,0	First

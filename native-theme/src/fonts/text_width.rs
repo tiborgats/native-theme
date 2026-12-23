@@ -200,24 +200,31 @@ pub fn qt_bounding_width_items<I: IntoIterator<Item = ShapedGlyph>>(
 /// to U+03FF but Coptic's U+03E2 to U+03EF and U+0374, and in U+1F00 to U+1FFF, and U+0384;
 /// Cyrillic's in U+0400 to U+052F), a new item where the script of the letters changes; the
 /// space U+0020, the digits and the punctuation of ASCII join the item before them, those at the
-/// text's start the item of its first letter (measured: that split gave Qt's widths, 378 of 378
-/// at each of scales 1 and 1.25, where joining them to the item after them or making them an item
-/// of their own missed, in `'Echo, Ελλάδα!'`, `'Ελλάδα (Echo)'`, `'12 Ελλάδα'` and `'Ελλάδα 12'`
-/// among others); a combining mark of U+0300 to U+036F joins the item before it (K251's Fira Mono
-/// fixture, `tests/fixtures/qt-bounding-width-fira.txt`: 167 of its texts hold such a mark with a
-/// letter after it, each, taken as one item, as wide as Qt measured it); a modifier
+/// text's start the item of its first letter (measured between two scripts: the space, `! ( ) ,
+/// .` and the digits 1 and 2; that split gave Qt's widths, 378 of 378 at each of scales 1 and
+/// 1.25, where joining them to the item after them or making them an item of their own missed, in
+/// `'Echo, Ελλάδα!'`, `'Ελλάδα (Echo)'`, `'12 Ελλάδα'` and `'Ελλάδα 12'` among others; the rest
+/// of ASCII's punctuation is taken by its class); the symbols `$ + < = > ^ | ~` and U+2026 in a
+/// text of one item (K251, `tests/fixtures/qt-bounding-width.txt`: each of its 1198 texts, of one
+/// script at most, one item); a combining mark of U+0300 to U+036F joins the item before it
+/// (K251's Fira Mono fixture, `tests/fixtures/qt-bounding-width-fira.txt`: 167 of its texts, each
+/// of one script, hold such a mark with a letter after it, each, taken as one item, as wide as Qt
+/// measured it: a mark does not split a script's item; that it joins the item before it where the
+/// script changes after it is the rule, not measured); a modifier
 /// letter of U+02B0 to U+02FF joins a Latin item (measured: "f", U+02B9, one item; Latin or of no
 /// script, it would join one either way); U+200E splits nothing, joining the item it stands in;
-/// and U+200F is an item of its own, the characters after it a new one (`'a\u{200f}b'`,
-/// `'a\u{200e}b\u{200f}'`, `'Wolf\u{200f} Wolf'`). A text of no letter is one item; a text of no
-/// character none.
+/// and U+200F, after an item that holds a letter, is an item of its own, the characters after it
+/// a new one (`'a\u{200f}b'`, `'a\u{200e}b\u{200f}'`, `'ab\u{200f}cd'`, `'Wolf\u{200f} Wolf'`,
+/// `'Echo\u{200f}Ελλάδα'`). A text of no letter is one item; a text of no character none.
 ///
 /// `None` for what was not measured: a character of any other script (kana and Han among them),
-/// symbol, space or digit; a bidi control other than U+200E and U+200F; a mark, a U+200E or a
-/// U+200F where no item stands before it (at the text's start, or after a U+200F); a modifier
-/// letter in an item not Latin; and a space, digit or punctuation after a U+200F where the letter
-/// after them is of another script than the item before the U+200F, or where no letter follows
-/// them (`'Echo\u{200f} Ελλάδα'`).
+/// another symbol, space or digit; a symbol in a text of more than one item; a bidi control other
+/// than U+200E and U+200F; a mark or a U+200E where no item stands before it (at the text's
+/// start, or after a U+200F); a U+200F whose item before it holds no letter (at the text's start,
+/// or after a space, digit or punctuation alone); a modifier letter in an item not Latin; after a
+/// U+200F, before the next letter, any character but U+0020 (`'a\u{200f}1b'`, `'a\u{200f}-b'`);
+/// and a U+0020 after a U+200F where the letter after it is of another script than the item
+/// before the U+200F, or where no letter follows it (`'Echo\u{200f} Ελλάδα'`).
 ///
 /// Two things the caller does that this does not see: each item is shaped alone, as Qt shapes it,
 /// so that no kerning pair spans two items (shaping the whole text and cutting its glyphs at the
@@ -230,8 +237,13 @@ pub fn qt_text_items(text: &str) -> Option<Vec<Range<usize>>> {
     let mut items = Vec::new();
     let mut open: Option<(usize, Option<Script>)> = None;
     let mut after_rtl_mark: Option<Option<Script>> = None;
+    let mut symbol = false;
     for (at, c) in text.char_indices() {
-        match ItemChar::of(c)? {
+        let kind = ItemChar::of(c)?;
+        if matches!(kind, ItemChar::Symbol) {
+            symbol = true;
+        }
+        match kind {
             ItemChar::Letter(script) => {
                 match open {
                     Some((start, Some(own))) if own != script => {
@@ -249,7 +261,10 @@ pub fn qt_text_items(text: &str) -> Option<Vec<Range<usize>>> {
                 }
                 after_rtl_mark = None;
             }
-            ItemChar::Neutral => {
+            ItemChar::Neutral | ItemChar::Symbol => {
+                if after_rtl_mark.is_some() && c != ' ' {
+                    return None;
+                }
                 if open.is_none() {
                     open = Some((at, None));
                 }
@@ -264,9 +279,7 @@ pub fn qt_text_items(text: &str) -> Option<Vec<Range<usize>>> {
             }
             ItemChar::RightToLeftMark => {
                 let (start, script) = open.take()?;
-                if script.is_none() && after_rtl_mark.is_some() {
-                    return None;
-                }
+                script?;
                 items.push(start..at);
                 items.push(at..at.checked_add(c.len_utf8())?);
                 after_rtl_mark = Some(script);
@@ -278,6 +291,9 @@ pub fn qt_text_items(text: &str) -> Option<Vec<Range<usize>>> {
             return None;
         }
         items.push(start..text.len());
+    }
+    if symbol && items.len() > 1 {
+        return None;
     }
     Some(items)
 }
@@ -296,6 +312,8 @@ enum ItemChar {
     Letter(Script),
     /// The space U+0020, an ASCII digit or ASCII punctuation.
     Neutral,
+    /// A symbol K251 measured inside a text of one item: `$ + < = > ^ | ~` and U+2026.
+    Symbol,
     /// A combining mark of U+0300 to U+036F, or U+200E.
     Joining,
     /// A modifier letter of U+02B0 to U+02FF.
@@ -319,6 +337,7 @@ impl ItemChar {
             '\u{200e}' | '\u{300}'..='\u{36f}' => Self::Joining,
             '\u{200f}' => Self::RightToLeftMark,
             ' ' | '0'..='9' => Self::Neutral,
+            '$' | '+' | '<' | '=' | '>' | '^' | '|' | '~' | '\u{2026}' => Self::Symbol,
             '\u{384}' => Self::Letter(Script::Greek),
             _ if c.is_ascii_punctuation()
                 && matches!(
@@ -700,16 +719,21 @@ impl<D: AsRef<[u8]>> TextWidthFace<D> {
     /// at its default instance, every axis at its default (M45, K323: KA2-20 measured both rules
     /// in Adwaita Sans Regular there, 15 of 15 widths each at scales 1 and 1.25): `weight`,
     /// `width` (a width class, 1 to 9, normal 5) and `style` are the font the caller asks for,
-    /// and are to be the face's own. `None` where [`TextWidthFace::new`] would refuse the face
-    /// for any reason but its axes, where the face has no `OS/2` table, where `weight`, `width`
-    /// or `style` is not its `OS/2` table's (`usWeightClass`, `usWidthClass`, the italic and
-    /// oblique bits of `fsSelection`), where an axis the caller's font names stands elsewhere by
-    /// default than that font (`wght` at another weight than `weight`, `wdth` at another
-    /// percentage than `width`'s, `ital` at another value than 1 for `Italic` and 0 otherwise,
-    /// `slnt` at another value than 0 for `Normal`; the OpenType specification's registered
-    /// axes), or where the face has an `fvar` table ttf-parser does not read. Any other instance
-    /// is refused: one a toolkit draws for another weight, width or slant than the face's own,
-    /// whose outlines and advances FreeType varies in steps this does not follow.
+    /// and are to be the face's own. Taken only with the axes the measured face has (Adwaita Sans
+    /// Regular: `wght` 100 to 900 by default 400, `opsz` 14 to 32 by default 14): `None` where
+    /// [`TextWidthFace::new`] would refuse the face for any reason but its axes, where the face
+    /// has no `OS/2` table, where `weight`, `width` or `style` is not its `OS/2` table's
+    /// (`usWeightClass`, `usWidthClass`, 1 to 9, the italic and oblique bits of `fsSelection`),
+    /// where its `wght` axis stands by default at another weight than `weight`, where its `opsz`
+    /// axis stands by default elsewhere than at its least value, where it has any other axis, or
+    /// where it has an `fvar` table ttf-parser does not read. The advances and bearings are
+    /// `hmtx`'s as written, never varied by `HVAR`; `avar` is not read (a conforming one maps
+    /// each default to itself).
+    ///
+    /// What this cannot see is the instance the caller draws: it answers for a toolkit that draws
+    /// the face at its default instance, and the caller answers for that. KA2-20's sizes, 9 to
+    /// 13.5 pt, all lie below the measured `opsz`'s least value 14, so whether Qt varies the face
+    /// by an optical size above it was not measured.
     #[must_use]
     pub fn at_default_instance(
         data: D,
@@ -919,15 +943,18 @@ fn default_instance_is(face: &Face<'_>, weight: u16, width: u16, style: FontStyl
     if class(4) != Some(weight) || class(6) != Some(width) || own_style != style {
         return false;
     }
-    let Some(percent) = usize::from(width)
+    if usize::from(width)
         .checked_sub(1)
         .and_then(|class| super::WIDTH_CLASS_PERCENT.get(class))
-    else {
+        .is_none()
+    {
         return false;
-    };
+    }
     if face.raw_face().table(Tag::from_bytes(b"fvar")).is_some() && face.tables().fvar.is_none() {
         return false;
     }
+    // the axes of the measured face, Adwaita Sans Regular: `opsz` 14 to 32, by default 14, and
+    // `wght` 100 to 900, by default 400 (`tests/fixtures/qt-width-adwaita.txt`)
     face.variation_axes().into_iter().all(|axis| {
         let default = f64::from(axis.def_value);
         #[allow(
@@ -936,10 +963,8 @@ fn default_instance_is(face: &Face<'_>, weight: u16, width: u16, style: FontStyl
         )]
         match &axis.tag.to_bytes() {
             b"wght" => default == f64::from(weight),
-            b"wdth" => default == *percent,
-            b"ital" => default == if style == FontStyle::Italic { 1.0 } else { 0.0 },
-            b"slnt" => style != FontStyle::Normal || default == 0.0,
-            _ => true,
+            b"opsz" => axis.def_value == axis.min_value,
+            _ => false,
         }
     })
 }
@@ -1027,16 +1052,18 @@ impl<'a> AtSize<'a> {
     /// The difference of the glyph whose advance it takes is that glyph's as loaded, its offset
     /// as a component not in it (`load_truetype_glyph`), so where its bearing is the `xMin` of
     /// its contours nothing moves the outline, whatever the offset.
+    /// The advance and the bearing are `hmtx`'s as written, never varied by `HVAR`: the rules
+    /// read a face at its default instance.
     fn own(&self, glyph: u16) -> Option<(i64, Option<(i64, i64)>)> {
-        let own = self.face.glyph_hor_advance(GlyphId(glyph))?;
+        let hmtx = self.face.tables().hmtx?;
+        let own = hmtx.advance(GlyphId(glyph))?;
         let outline = self.outlines.glyph(glyph, self.load, self.scale.x_scale)?;
-        if outline.metrics != glyph && self.face.glyph_hor_advance(GlyphId(outline.metrics))? != own
-        {
+        if outline.metrics != glyph && hmtx.advance(GlyphId(outline.metrics))? != own {
             return None;
         }
         if outline.extent.is_some() {
             for read in [glyph, outline.metrics] {
-                let bearing = self.face.glyph_hor_side_bearing(GlyphId(read))?;
+                let bearing = hmtx.side_bearing(GlyphId(read))?;
                 if self.outlines.x_min(read) != Some(bearing) {
                     return None;
                 }
@@ -1334,10 +1361,13 @@ mod tests {
         }
     }
 
-    /// The items of the texts Qt's split was measured on (M45, KA2-20) and `None` for what it was
-    /// not: other scripts, symbols and bidi controls, a mark or a control with no item before it,
-    /// a modifier letter outside a Latin item, and a space or digit after U+200F before another
-    /// script or the text's end.
+    /// The items of the texts Qt's split was measured on (M45, KA2-20; K251's symbols in a text of
+    /// one item) and `None` for what it was not: other scripts, symbols and bidi controls, a symbol
+    /// in a text of two items, a mark or a control with no item before it, a U+200F after no
+    /// letter, a modifier letter outside a Latin item, any character but a space after U+200F
+    /// before the next letter, and a space after U+200F before another script or the text's end
+    /// (the review of round 24, M1: the eight texts UAX #9 would split otherwise or nothing
+    /// measured covers).
     #[test]
     fn a_text_s_items_are_qt_s_where_they_were_measured() {
         let split = |text: &str| {
@@ -1375,11 +1405,26 @@ mod tests {
             split("Echo\u{200f}Ελλάδα"),
             some(&["Echo", "\u{200f}", "Ελλάδα"])
         );
+        assert_eq!(split("ab\u{200f}cd"), some(&["ab", "\u{200f}", "cd"]));
+        assert_eq!(split("a$b"), some(&["a$b"]));
+        assert_eq!(split("Custom…"), some(&["Custom…"]));
+        assert_eq!(split("<=> ^|~ +"), some(&["<=> ^|~ +"]));
         for text in [
             "かな",
             "漢字",
             "a漢",
-            "a$b",
+            "a`b",
+            "a$Ελ",
+            "Ελ a…",
+            "a\u{200f}b$",
+            "a\u{200f}1b",
+            "Wolf\u{200f} 12 Wolf",
+            "a\u{200f}-b",
+            "a\u{200f}%1b",
+            "1\u{200f}a",
+            " \u{200f}",
+            "(\u{200f}a",
+            "12\u{200f}Ελ",
             "a\u{a0}b",
             "a\u{663}",
             "a\u{202b}b",
@@ -1402,6 +1447,24 @@ mod tests {
             "1\u{200f} a",
         ] {
             assert_eq!(qt_text_items(text), None, "{text:?}");
+        }
+    }
+
+    /// K251 measured each text of `tests/fixtures/qt-bounding-width.txt` as one item (Noto Sans,
+    /// `boundingRect` of the whole text): each is one item here too, its symbols among them.
+    #[test]
+    fn each_text_k251_measured_is_one_item() {
+        let fixture = include_str!("../../tests/fixtures/qt-bounding-width.txt");
+        let texts: Vec<&str> = fixture
+            .lines()
+            .filter(|line| !line.starts_with('#') && !line.starts_with("face\t"))
+            .filter_map(|line| line.rsplit('\t').next())
+            .collect();
+        assert_eq!(texts.len(), 2396);
+        for text in texts {
+            let one = qt_text_items(text)
+                .is_some_and(|items| items.len() == 1 && items.first() == Some(&(0..text.len())));
+            assert!(one, "{text:?}");
         }
     }
 
@@ -1612,9 +1675,9 @@ mod tests {
     }
 
     /// Fira Mono Medium (`usWeightClass` 500, `usWidthClass` 5, upright) with an `fvar` table of
-    /// the one axis `tag` at `default`, written where its `fpgm` stood (the directory's eighth
-    /// record, between `cvt ` and `gasp`).
-    fn fira_mono_with_axis(tag: &[u8; 4], default: f64) -> Vec<u8> {
+    /// the one axis `tag` of the least, default and greatest values `values`, written where its
+    /// `fpgm` stood (the directory's eighth record, between `cvt ` and `gasp`).
+    fn fira_mono_with_axis(tag: &[u8; 4], values: [f64; 3]) -> Vec<u8> {
         let mut face = fira_mono();
         let (at, length) = table(&face, b"fpgm");
         let fixed = |value: f64| ((value * 65_536.0) as i32).to_be_bytes();
@@ -1623,7 +1686,7 @@ mod tests {
             fvar.extend(value.to_be_bytes());
         }
         fvar.extend(tag);
-        for value in [default - 10.0, default, default + 10.0] {
+        for value in values {
             fvar.extend(fixed(value));
         }
         fvar.extend([0; 4]);
@@ -1638,10 +1701,11 @@ mod tests {
     }
 
     /// A face with variation axes is read for a caller that draws its default instance (M45,
-    /// K323), where the weight, width and slant asked are its own and each axis that names one
-    /// stands there by default: then it measures as the face without axes; any other is `None`,
-    /// and so is an `fvar` that does not read (here the `fpgm` renamed). A static face is read
-    /// so too, for its own weight, width and slant.
+    /// K323), where the weight, width and slant asked are its own and its axes are the measured
+    /// face's, `wght` at the weight asked by default and `opsz` at its least value: then it
+    /// measures as the face without axes; any other axis or default is `None`, and so is an
+    /// `fvar` that does not read (here the `fpgm` renamed). A static face is read so too, for its
+    /// own weight, width and slant.
     #[test]
     fn a_variable_face_is_read_at_its_default_instance_alone() {
         let plain = fira_mono();
@@ -1661,25 +1725,24 @@ mod tests {
         ] {
             assert_eq!(at(&plain, weight, width, style), None, "{weight} {width}");
         }
-        for (tag, default, taken) in [
-            (b"wght", 500.0, true),
-            (b"wght", 400.0, false),
-            (b"wdth", 100.0, true),
-            (b"wdth", 87.5, false),
-            (b"ital", 0.0, true),
-            (b"ital", 1.0, false),
-            (b"slnt", 0.0, true),
-            (b"slnt", -10.0, false),
-            (b"opsz", 14.0, true),
+        for (tag, values, taken) in [
+            (b"wght", [100.0, 500.0, 900.0], true),
+            (b"wght", [100.0, 400.0, 900.0], false),
+            (b"opsz", [14.0, 14.0, 32.0], true),
+            (b"opsz", [6.0, 14.0, 32.0], false),
+            (b"wdth", [75.0, 100.0, 125.0], false),
+            (b"ital", [0.0, 0.0, 1.0], false),
+            (b"slnt", [-10.0, 0.0, 0.0], false),
+            (b"GRAD", [-50.0, 0.0, 50.0], false),
         ] {
-            let face = fira_mono_with_axis(tag, default);
+            let face = fira_mono_with_axis(tag, values);
             assert!(TextWidthFace::new(&face[..], 0).is_none());
             assert_eq!(qt_bounding_width(&face, 0, 13.0, 1.25, [H, H]), None);
             let expected = taken.then_some(width);
             assert_eq!(
                 at(&face, 500, 5, FontStyle::Normal),
                 expected,
-                "{tag:?} {default}"
+                "{tag:?} {values:?}"
             );
         }
         let mut unread = fira_mono();

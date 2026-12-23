@@ -5514,6 +5514,9 @@ fn an_explicit_accent_moves_only_what_reads_its_settings() {
             highlight
         )
     );
+    // the same figures as the review of round 24 recomputed them apart from these kernels
+    assert_eq!(c.checkbox_checked_inactive, hex(0xfaf2e2));
+    assert_eq!(c.checkbox_checked_pressed_inactive, hex(0xeae2d2));
     assert_ne!(
         c.checkbox_checked_pressed_inactive,
         LIGHT.checkbox_checked_pressed_inactive
@@ -10316,44 +10319,14 @@ fn a_derived_indicator_s_frame_follows_its_state_s_role() {
     }
 }
 
-/// The pixel the probe read at the left of a radio button's ring, (0, 8): Qt's antialiased
-/// ellipse covers it with the ring's line `line` in part, the rest the ring's fill `fill`. A
-/// share of 0.946 (fitted: each of 0.943 to 0.95 does it) reproduces the four pixels KA2-14 read
-/// there, against the check box's line,
-/// which covers its pixel wholly: enabled #c9cbcc / #4a4c4f for the line #c6c8c9 / #4c4e51 over
-/// #fcfcfc / #292c30; disabled #d7d8da / #2d3033 for #d6d7d9 / #2d3033 over #f0f0f0 / #272a2e
-/// (`out_a2a6_a5_{light,dark}_x1_m39_m41.txt`). So the ring's line is the box's; what a toolkit
-/// shows at the ring's edge is its own antialiasing (the review of round 23, should 2).
-fn ring_edge(line: Color, fill: Color) -> Color {
-    const SHARE: f32 = 0.946;
-    let [lr, lg, lb, _] = line.to_srgb8();
-    let [fr, fg, fb, _] = fill.to_srgb8();
-    let mix = |l: u8, f: u8| (f32::from(l) * SHARE + f32::from(f) * (1.0 - SHARE)).round() as u8;
-    Color::from_srgb8(mix(lr, fr), mix(lg, fg), mix(lb, fb), u8::MAX)
-}
-
-/// The enabled ring's pixel (0, 8), as [`ring_edge`] says: the line at rest over the button's
-/// fill gives what KA2-14 read there, in both schemes.
-#[test]
-fn a_radio_ring_s_edge_pixel_is_its_line_in_part() {
-    for (ctx, line, fill, pixel) in [
-        (ThemeContext::light(), 0xc6c8c9, 0xfcfcfc, 0xc9cbcc),
-        (ThemeContext::dark(), 0x4c4e51, 0x292c30, 0x4a4c4f),
-    ] {
-        let theme = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
-        let rest = theme.radio.indicator(WidgetState::NONE);
-        assert_eq!(outline_color(&rest.stroke), Some(hex(line)));
-        assert_eq!(solid(&rest.fill), Some(hex(fill)));
-        assert_eq!(ring_edge(hex(line), hex(fill)), hex(pixel));
-    }
-}
-
 /// kde-more.md K317 (KA2-14, measured 2026-12-23, light and dark, scale 1), light / dark, each
 /// exactly. In a background window the unchecked box and radio button are as in an
 /// active window, and under the pointer a checked or partly checked one's line is
 /// DecorationFocus, #3daee9. Disabled, active or not, under the pointer or not: unchecked filled
-/// #f0f0f0 / #272a2e in a line #d6d7d9 / #2d3033 (the pixel the probe read at the radio button's
-/// ring #d7d8da / #2d3033, its line in part, [`ring_edge`]); checked
+/// #f0f0f0 / #272a2e in a line #d6d7d9 / #2d3033, the radio button's ring the box's line (P20-b,
+/// KP-P20.5: a pixel the ring covers wholly, at scales 2 and 3, reads #d6d7d9 / #2d3033
+/// disabled and #c6c8c9 / #4c4e51 at rest; K317's #d7d8da at scale 1 is the ring's partly covered
+/// edge, `out_p20_radio_{light,dark}_x{1,2,3}.txt`); checked
 /// and partly checked the Disabled Highlight's line #e3e5e7 / #1f2124 and fill #eceded / #24272b,
 /// the mark Disabled Text, #aaabac / #606263. Checked or partly checked in a background window,
 /// the Inactive Highlight's line #c2e0f5 / #1b4155 and its fill at 0.3 over Button #eaf3f9 /
@@ -10385,12 +10358,12 @@ fn an_indicator_in_a_background_window_and_disabled_is_as_measured() {
     };
     let schemes = [
         (
-            [0xf0f0f0, 0xd6d7d9, 0xd7d8da],
+            [0xf0f0f0, 0xd6d7d9],
             [0xe3e5e7, 0xeceded, 0xaaabac],
             [0xc2e0f5, 0xeaf3f9],
         ),
         (
-            [0x272a2e, 0x2d3033, 0x2d3033],
+            [0x272a2e, 0x2d3033],
             [0x1f2124, 0x24272b, 0x606263],
             [0x1b4155, 0x25333c],
         ),
@@ -10424,10 +10397,6 @@ fn an_indicator_in_a_background_window_and_disabled_is_as_measured() {
                     let style = indicator(theme, name, state);
                     let line = outline_color(&style.stroke);
                     check(at("disabled unchecked"), line, unchecked[1]);
-                    if name == "radio" {
-                        let pixel = line.map(|line| ring_edge(line, hex(unchecked[0])));
-                        check(at("disabled unchecked ring pixel"), pixel, unchecked[2]);
-                    }
                     check(at("disabled unchecked"), solid(&style.fill), unchecked[0]);
                 }
             }

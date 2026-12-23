@@ -615,8 +615,9 @@ enum ValueKind {
     OneOf(&'static [&'static str]),
 }
 
-/// KConfig's words for a boolean: [`kconfig_bool`] reads every value but the
-/// last four as true.
+/// The four words KConfig reads as false, the last four, and their
+/// counterparts: KConfig knows only the false ones ([`kconfig_bool`] reads
+/// every other value as true); a value outside the eight is reported.
 const KCONFIG_BOOL_WORDS: [&str; 8] = ["true", "yes", "on", "1", "false", "no", "off", "0"];
 
 impl ValueKind {
@@ -651,8 +652,9 @@ impl ValueKind {
             Self::Colour => "is not a colour the reader reads (red, green and blue, each 0 to \
                              255, comma-separated); it is not read"
                 .to_owned(),
-            Self::Bool => "is not one of KConfig's words for a boolean (true, yes, on, 1, false, \
-                           no, off, 0); it is read as true, as KConfig reads it"
+            Self::Bool => "is none of false, no, off, 0 nor their counterparts true, yes, on, \
+                           1; it is read as true, as KConfig reads every value but the four \
+                           false words"
                 .to_owned(),
             Self::Font => "is not a QFont string that states a font; it is not read".to_owned(),
             Self::OneOf(words) => format!("is not one of {}; it is not read", words.join(", ")),
