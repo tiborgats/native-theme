@@ -184,6 +184,30 @@ fn halved_bottom(part: &Fitted, drawn: Rectangle) -> (Cow<'_, Fitted>, Option<(R
     }
 }
 
+/// How far above the bottom of `part`, a header's section or its empty rest,
+/// its bottom line starts at the scale drawn at now ([`halved_bottom`]),
+/// which is where a header's line over it ends: at 1 and above, where the
+/// two cross, `QHeaderView`'s pixel is the line's colour once, and on the
+/// rest's line the rest's own paler bottom line alone (K163 left to right:
+/// at 1 column 99 rows 0 to 29 #d1d2d2, column 300 row 29 #e6e6e6; at 2
+/// column 198 rows 0 to 58 #d1d2d2, row 59 bare, column 599 rows 57 and 58
+/// #e6e6e6; KG-10.1 the same right to left at 1 and 2). 0 without a bottom
+/// line, and below 1, where KDE's antialiased lines add where they cross
+/// (KG-10.1 at 0.75: column 53 on row 36 #cecfcf, the rest's line #ececec
+/// beside it and the separator #dbdcdc above it).
+fn above_bottom_line(part: &Fitted) -> f32 {
+    match part.look.bottom_line_width() {
+        Some(width) if crate::scale::current() >= 1.0 => {
+            if left_by_half(width) {
+                width + width / 2.0
+            } else {
+                width
+            }
+        }
+        _ => 0.0,
+    }
+}
+
 /// The state of a header over a selected cell or not, in the pointer's
 /// state `pointer`.
 fn header_state(selected: bool, pointer: usize) -> WidgetState {
@@ -2352,6 +2376,11 @@ where
                             x: section.x + shift,
                             ..section
                         };
+                        let inner = i.saturating_add(1) < count;
+                        // The line between two sections stands over the
+                        // first's bottom line, the one after the last over
+                        // the rest's.
+                        let foot = above_bottom_line(if inner { part } else { &look.rest });
                         let (part, bottom) = halved_bottom(part, drawn);
                         part.paint(renderer, drawn, clip, frame, look.inner_radius);
                         if let Some((line, color)) = bottom
@@ -2367,13 +2396,13 @@ where
                             ..section
                         };
                         if let Some((color, width)) = look.section_line
-                            && (i.saturating_add(1) < count || rest.is_some())
+                            && (inner || rest.is_some())
                             && let Some((x, wide, at)) =
-                                section_line_at(shown, width, look.rtl, i.saturating_add(1) < count)
+                                section_line_at(shown, width, look.rtl, inner)
                         {
                             let line = Rectangle::new(
                                 Point::new(x, section.y),
-                                Size::new(wide, section.height),
+                                Size::new(wide, (section.height - foot).max(0.0)),
                             );
                             let (line, color) = pen_drawn(line, true, at, color);
                             let line = Rectangle {

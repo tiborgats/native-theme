@@ -4579,6 +4579,91 @@ fn at_two_the_headers_bottom_line_lies_half_a_pixel_up_cut_to_each_section() -> 
     Ok(())
 }
 
+/// At 1 and 2, in both directions, a header's line ends where the bottom
+/// line under it starts: where the two cross the pixel is the line's colour
+/// once, and on the rest's line the rest's own paler bottom line alone; at
+/// 2 the device row under both bare (K163 left to right: at 1 column 99
+/// rows 0 to 29 #d1d2d2, column 300 row 29 #e6e6e6; at 2 column 198 rows 0
+/// to 58 #d1d2d2, row 59 bare, column 599 rows 57 and 58 #e6e6e6; KG-10.1
+/// right to left: at 1 column 169 row 49 #d1d2d2, 71 #e6e6e6; at 2 column
+/// 338 rows 97 and 98 #d1d2d2, 141 and 142 #e6e6e6, row 99 bare).
+#[test]
+fn where_a_headers_line_crosses_its_bottom_line_the_pixel_is_drawn_once() -> TestResult {
+    for scale in [1.0_f32, 2.0] {
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            let r = native_theme::Theme::preset(Preset::KdeBreeze)
+                .resolve(&ThemeContext::light().with_direction(direction));
+            let ground = fill(&r.list.header(q(WidgetState::NONE)))?;
+            let line = over(
+                ground,
+                fill(&r.list.header_separator(q(WidgetState::NONE)))?,
+            );
+            let rest = r.list.header_rest(q(WidgetState::NONE));
+            let (_, rest_line) = Look::of(&rest, "list.header_rest", None)?.without_bottom_line();
+            let (_, rest_line) = rest_line.ok_or("no bottom line on the rest")?;
+            let rest_line = over(fill(&rest)?, rest_line);
+            let columns: Vec<_> = (0..2)
+                .map(|i| {
+                    Column::new(label(if i == 0 { "Name" } else { "Size" }))
+                        .width(Length::Fixed(100.0))
+                })
+                .collect();
+            let rows = (0..3).map(|_| vec![label("Cell"), label("Cell")]).collect();
+            let table: El<'static> = Table::new(&r, columns, rows, None, |_| ())?.into();
+            let mut window = Window::new(crate::widgets::window_scale(Some(scale), table), SIZE)?;
+            let (_, headers, _) = nodes(&window);
+            let (first, second) = (
+                *headers.first().ok_or("no header")?,
+                *headers.get(1).ok_or("no second header")?,
+            );
+            let shot = window.shot(scale);
+            let pixel = |x: f32, y: f32| window.pixel(&shot, scale, x as u32, y as u32);
+            // The device column of each line, as the readings place it.
+            let (inner, outer) = if direction == Direction::Rtl {
+                (scale * (first.x + 1.0), scale * second.x - (scale - 1.0))
+            } else {
+                (
+                    scale * (first.x + first.width) - scale,
+                    scale * (second.x + second.width) - (scale - 1.0),
+                )
+            };
+            let bottom = scale * (first.y + first.height);
+            let on_line = bottom - scale;
+            let what = |at: &str| format!("{direction:?} at {scale}: {at}");
+            assert!(
+                near(pixel(inner, on_line - 2.0), line, 2.0),
+                "{}",
+                what("the inner line above the bottom line")
+            );
+            assert!(
+                near(pixel(inner, on_line), line, 2.0),
+                "{}",
+                what("the inner line on the bottom line, once")
+            );
+            assert!(
+                near(pixel(outer, on_line - 2.0), line, 2.0),
+                "{}",
+                what("the rest's line above the bottom line")
+            );
+            assert!(
+                near(pixel(outer, on_line), rest_line, 2.0),
+                "{}",
+                what("the rest's bottom line alone under the rest's line")
+            );
+            if scale > 1.0 {
+                for x in [inner, outer] {
+                    assert!(
+                        near(pixel(x, bottom - 1.0), ground, 2.0),
+                        "{}",
+                        what(&format!("column {x} on the last row bare"))
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Left to right the line between two sections lies on the first's last
 /// column, cut to its rect, and the line after the last section on the
 /// header's empty rest's first column, at scale 1 and above as below it

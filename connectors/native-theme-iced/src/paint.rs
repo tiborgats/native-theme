@@ -334,6 +334,19 @@ impl Look {
         )
     }
 
+    /// The width of the bottom line [`Self::without_bottom_line`] takes off,
+    /// where the look has one.
+    pub(crate) fn bottom_line_width(&self) -> Option<f32> {
+        match &self.line {
+            Some(Lines::Sides {
+                widths: [_, _, bottom, _],
+                colors: [_, _, Some(_), _],
+                align: LineAlign::Inside,
+            }) if *bottom > 0.0 => Some(*bottom),
+            _ => None,
+        }
+    }
+
     /// Whether the look holds a shadow.
     pub(crate) fn has_shadows(&self) -> bool {
         !self.shadows.is_empty()
