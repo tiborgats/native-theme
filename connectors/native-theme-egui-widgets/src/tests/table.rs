@@ -1305,6 +1305,48 @@ fn the_header_goes_on_beyond_its_last_section() -> TestResult {
     Ok(())
 }
 
+/// Probe H (KH-2.1; review U, probe H's question): the line after the last title is the empty
+/// area's own, at its left edge, not clipped: below scale 1 one device column at the floor of
+/// the scale times the column it has at 1, at the scale's share of the separator's colour, as
+/// the lines between titles (K404: at 0.5 the empty area at 199 draws column 99 at alpha 0.5,
+/// at 0.75 column 149 at 0.75).
+#[test]
+fn below_one_the_line_after_the_last_title_is_one_device_column() -> TestResult {
+    let kde = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&kde);
+    let between = reads::fill_of(&r.list.header_separator(q(S::NONE, false)), "test")?
+        .ok_or("a separator")?;
+    assert_eq!([0.5_f64, 0.75].map(|s| (s * 199.0).floor()), [99.0, 149.0]);
+    let at_one = {
+        let ctx = installed_still(&kde);
+        let (out, title, _) = beside_the_header(&ctx, (true, 2));
+        let all = rects(&out);
+        let line = all
+            .iter()
+            .find(|s| s.fill == between && s.rect.left() == title.right())
+            .ok_or("the rest's line at 1")?;
+        line.rect.left()
+    };
+    for s in [0.9_f32, 0.8, 0.75, 0.7, 0.6, 0.5] {
+        let ctx = installed_still(&kde);
+        ctx.set_pixels_per_point(s);
+        let (out, _, _) = beside_the_header(&ctx, (true, 2));
+        let stated = s.to_string().parse::<f64>()?;
+        let lines: Vec<(f64, f64)> = rects(&out)
+            .iter()
+            .filter(|d| d.fill == between.gamma_multiply(s))
+            .map(|d| {
+                let left = (f64::from(d.rect.left()) * stated).round();
+                let wide = (f64::from(d.rect.width()) * stated).round();
+                (left, wide)
+            })
+            .collect();
+        let want = ((stated * f64::from(at_one)).floor(), 1.0);
+        assert!(lines.contains(&want), "{s}: {lines:?}, {want:?}");
+    }
+    Ok(())
+}
+
 /// The rest ends where the view does, at a vertical bar that takes room; a table no wider than
 /// its columns has none.
 #[test]

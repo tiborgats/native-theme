@@ -1868,6 +1868,17 @@ fn rest_of_header(
             (edge - width).max(rest.left())..=edge
         };
         let line = egui::Rect::from_x_y_ranges(x, header.y_range());
+        // one thinner than a device pixel one device column at the floor of the scale times its
+        // column, at its share of the colour, not clipped (the empty area's own line, KH-2.1:
+        // floor(s (H + 199)); KG-10.1 from right to left: floor(s c2))
+        let ppp = ui.pixels_per_point();
+        let thin = ThinPen::at(line.left(), line.width(), ppp).and_then(|pen| {
+            let along = DeviceBox::of_widget(line, ppp)?.y;
+            DeviceBox::new(pen.across(), along, ppp)
+                .to_rect()
+                .map(|thin| (thin, pen.color(fill)))
+        });
+        let (line, fill) = thin.unwrap_or((line, fill));
         painter.rect_filled(line, egui::CornerRadius::ZERO, fill);
     }
 }
