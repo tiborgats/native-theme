@@ -296,12 +296,12 @@ over the row's click only where it is the pointer's,
 assistive technology's click still choose; a left press without Ctrl on a
 selected row, one of several too, keeps the selection and
 `Look::chosen_by_release` tells the row at its release, to be selected alone,
-and the second press of a double click chooses nothing, KG-6), and
+and the second press of a double click chooses nothing, K446, K447), and
 `Look::pressed_row` the row and the button, for a context menu opened at the
 press, where egui's `Response::context_menu` opens at the release. Escape
 leaves the view the focus, the
 current item and the selection (K381), where egui would take the focus; in a
-`Dialog` the key still reaches the dialog, which closes (KG-5.1).
+`Dialog` the key still reaches the dialog, which closes (K445).
 While the view holds the focus the table takes the keys: Down and Up to the
 next enabled row, PageDown and PageUp a page of the rows wholly in view,
 Ctrl+Home and Ctrl+End to the first and the last row, each stopping short of a
@@ -432,7 +432,7 @@ egui_extras' own `TableBuilder::striped`.
   a side bar's rows (they start no wait), other intervals than 400 ms, whether
   the 57 to 147 ms the scroll came after the interval in the offscreen run; a
   scroll put back within one egui pass is not seen. A key ends it as it goes
-  down; its release ends nothing (KG-4: Ctrl, Shift or a letter let go 120 to
+  down; its release ends nothing (K444: Ctrl, Shift or a letter let go 120 to
   305 ms after the press, the scroll still came), a modifier let go while
   another stays held neither. A theme that states no interval: no wait, and a
   press scrolls nothing.
