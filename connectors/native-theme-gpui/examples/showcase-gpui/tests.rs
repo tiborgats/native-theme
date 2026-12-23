@@ -28445,7 +28445,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                     line(&r.slider.track(WidgetState::NONE)),
                     (
                         "slider.track(NONE).stroke.color",
-                        "native-theme-gpui/widgets/slider.rs:871",
+                        "native-theme-gpui/widgets/slider.rs:933",
                     ),
                 ),
                 (
@@ -28453,7 +28453,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                     line(&r.slider.active_track(WidgetState::NONE)),
                     (
                         "slider.active_track(NONE).stroke.color",
-                        "native-theme-gpui/widgets/slider.rs:878",
+                        "native-theme-gpui/widgets/slider.rs:940",
                     ),
                 ),
                 (

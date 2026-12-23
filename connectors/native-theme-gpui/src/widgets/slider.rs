@@ -2,10 +2,10 @@
 //! thumb, painted from `SliderWidget`, and made focusable with keyboard steps.
 
 use gpui::{
-    AccessibleAction, AnyElement, App, Axis, ElementId, Entity, Hsla, InteractiveElement,
+    AccessibleAction, AnyElement, App, Axis, Bounds, ElementId, Entity, Hsla, InteractiveElement,
     IntoElement, KeyDownEvent, Length, MouseButton, Orientation, ParentElement, Pixels, RenderOnce,
-    Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder as _, px, relative,
+    Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas,
+    div, point, prelude::FluentBuilder as _, px, relative,
 };
 use gpui_base::slider::{SliderState, SliderValue};
 use gpui_base::{
@@ -664,7 +664,22 @@ impl TickMarks {
         let mut drawn = Vec::new();
         for &(share, colour) in &self.marks {
             for (from, length) in [above, below].into_iter().flatten() {
-                let mark = div().absolute().bg(colour);
+                let long = f32::from(length);
+                let mark = div().absolute().child(
+                    canvas(
+                        |_, _, _| {},
+                        move |laid, (), window, _| {
+                            let (line, share) =
+                                mark_pen(laid, long, vertical, window.scale_factor());
+                            let colour = Hsla {
+                                a: colour.a * share,
+                                ..colour
+                            };
+                            window.paint_quad(gpui::fill(line, colour));
+                        },
+                    )
+                    .size_full(),
+                );
                 let mark = if vertical {
                     mark.left(px(from)).w(length).h(one)
                 } else {
@@ -675,6 +690,53 @@ impl TickMarks {
         }
         drawn
     }
+}
+
+/// The box a tick mark laid on `laid`, `length` long, fills at `scale`, and
+/// the share of its colour. Below scale 1 the mark, a pen 1 wide, is one
+/// device pixel across on floor(s × x), x its logical place across at scale
+/// 1, at the share s of its colour, and along it on the device pixels
+/// floor(s × u0) to floor(s × u1), u0 and u1 its first and last logical
+/// pixel (kde-more.md K130: x 10, 46 and 82 on columns 9, 41, 73 at 0.9 to
+/// 4, 18, 32 at 0.4; probe F4: the ends the same at every scale; the ruling
+/// on scales below 1, part 2 section 4, its third amendment, item 4). An
+/// edge gpui laid on a whole device pixel is that pixel. Else `laid`, whole.
+pub(super) fn mark_pen(
+    laid: Bounds<Pixels>,
+    length: f32,
+    vertical: bool,
+    scale: f32,
+) -> (Bounds<Pixels>, f32) {
+    let Some(pen) = super::frame::thin_pen(0.0, 0.0, 1.0, scale).filter(|_| scale < 1.0) else {
+        return (laid, 1.0);
+    };
+    let s = super::frame::device_scale(scale);
+    let device = |logical: Pixels| {
+        let at = s * f64::from(f32::from(logical));
+        if (at - at.round()).abs() < 1e-3 {
+            at.round()
+        } else {
+            at
+        }
+    };
+    let (across, along) = if vertical {
+        (laid.top(), laid.left())
+    } else {
+        (laid.left(), laid.top())
+    };
+    let column = device(across).floor();
+    let first = device(along);
+    let last = (first + s * f64::from(length - 1.0)).floor();
+    let logical = |device: f64| px((device / s) as f32);
+    let (from, to) = ([column, first.floor()], [column + 1.0, last + 1.0]);
+    let corner = |[across, along]: [f64; 2]| {
+        if vertical {
+            point(logical(along), logical(across))
+        } else {
+            point(logical(across), logical(along))
+        }
+    };
+    (Bounds::from_corners(corner(from), corner(to)), pen.share)
 }
 
 /// The part of an enabled thumb at `state` by the fades the theme states for
@@ -997,6 +1059,29 @@ impl RenderOnce for Slider {
                     travel.w_full().h(look.track_height)
                 }
             })
+            // The marks under the rail and the thumbs, as Breeze paints its
+            // groove over a mark's end that reaches it below scale 1 and its
+            // handle over them (K130; probe F4).
+            .children(
+                ticks
+                    .as_ref()
+                    .map(|t| {
+                        t.draw(look.track_height, vertical, |mark, share| {
+                            if vertical {
+                                mark.bottom(relative(share)).mb(px(-1.))
+                            } else {
+                                mark.inset_s(relative(share), cx)
+                            }
+                        })
+                        .into_iter()
+                        .enumerate()
+                        .map(|(ix, mark)| {
+                            mark.debug_selector(move || format!("native-slider-tick-{ix}"))
+                        })
+                    })
+                    .into_iter()
+                    .flatten(),
+            )
             .child(
                 div()
                     .absolute()
@@ -1027,28 +1112,6 @@ impl RenderOnce for Slider {
                     .child(filled.size_full())
                     .debug_selector(|| "native-slider-fill".into())
                     .children(observer.map(|o| part_bounds(Part::Fill, o, px(0.)))),
-            )
-            // The marks under the thumbs, as Breeze paints its handle over
-            // them (K130).
-            .children(
-                ticks
-                    .as_ref()
-                    .map(|t| {
-                        t.draw(look.track_height, vertical, |mark, share| {
-                            if vertical {
-                                mark.bottom(relative(share)).mb(px(-1.))
-                            } else {
-                                mark.inset_s(relative(share), cx)
-                            }
-                        })
-                        .into_iter()
-                        .enumerate()
-                        .map(|(ix, mark)| {
-                            mark.debug_selector(move || format!("native-slider-tick-{ix}"))
-                        })
-                    })
-                    .into_iter()
-                    .flatten(),
             )
             .children(start_thumb)
             .child(end_thumb);
