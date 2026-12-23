@@ -2062,6 +2062,8 @@ impl Showcase {
                 focus: None,
                 #[cfg(feature = "widgets")]
                 current: Default::default(),
+                #[cfg(feature = "widgets")]
+                wait: None,
                 disabled: None,
             };
             let list = ListState::new(delegate, window, cx);
@@ -2081,6 +2083,8 @@ impl Showcase {
                 focus: None,
                 #[cfg(feature = "widgets")]
                 current: Default::default(),
+                #[cfg(feature = "widgets")]
+                wait: None,
                 disabled: Some(BASIC_LIST_DISABLED),
             };
             let mut state = ListState::new(delegate, window, cx);

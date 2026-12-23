@@ -7599,9 +7599,23 @@ fn list_with_bars(
     };
     let (up, down, keyed) = (on(CurrentKey::Up), on(CurrentKey::Down), state.downgrade());
     let pressed = state.downgrade();
+    // Any key the List receives with the focus, a lone modifier too, ends
+    // the wait a press started (`support::end_list_wait`, kde-more.md KP-17).
+    let (typed, typed_alone) = (state.downgrade(), state.downgrade());
+    let (focus, alone_focus) = (state.focus_handle(cx), state.focus_handle(cx));
     div()
         .size_full()
         .child(bars)
+        .capture_key_down(move |_, window, cx| {
+            if focus.contains_focused(window, cx) {
+                let _ = typed.update(cx, |list, _| crate::support::end_list_wait(list));
+            }
+        })
+        .on_modifiers_changed(move |_, window, cx| {
+            if alone_focus.contains_focused(window, cx) {
+                let _ = typed_alone.update(cx, |list, _| crate::support::end_list_wait(list));
+            }
+        })
         .capture_action(move |_: &SelectUp, window, cx| up(window, cx))
         .capture_action(move |_: &SelectDown, window, cx| down(window, cx))
         .on_key_down(move |event: &gpui::KeyDownEvent, window, cx| {

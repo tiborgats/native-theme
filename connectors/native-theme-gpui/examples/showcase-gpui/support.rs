@@ -1805,6 +1805,10 @@ pub(crate) struct SampleListDelegate {
     /// move it (`list_key`).
     #[cfg(feature = "widgets")]
     pub(crate) current: native_theme_gpui::widgets::CurrentItem,
+    /// The wait a press on an enabled row started (`start_list_wait`): its
+    /// timer, and the List's scroll offset at the press.
+    #[cfg(feature = "widgets")]
+    pub(crate) wait: Option<(gpui::Task<()>, gpui::Point<gpui::Pixels>)>,
     /// The row drawn disabled, where one is: never selected nor made
     /// current by a press, which gives the List the focus alone, and
     /// stepped over by the keys (kde-more.md K274 (6), K275). Without the
@@ -1862,6 +1866,56 @@ pub(crate) fn list_key(
     cx.notify();
 }
 
+/// Starts the wait after a press on an enabled row of `list` anew: one
+/// double-click interval of the theme's (`timings.double_click_ms`), at
+/// whose end the row then current is scrolled into view as the keys scroll
+/// it, unless a key (`end_list_wait`) or a scroll came in between, as
+/// KDE's views do (kde-more.md KP-1, K303, KP-16, KP-17); none where the
+/// theme states no interval. The scroll is read at the end, so one put
+/// back before it is not seen.
+#[cfg(feature = "widgets")]
+pub(crate) fn start_list_wait(
+    list: &mut ListState<SampleListDelegate>,
+    window: &mut Window,
+    cx: &mut Context<ListState<SampleListDelegate>>,
+) {
+    use native_theme_gpui::ActiveNativeTheme as _;
+    let interval = cx
+        .native_theme()
+        .and_then(|theme| theme.resolved(cx))
+        .and_then(|r| r.timings.double_click_ms);
+    let at = list.scroll_handle().offset();
+    list.delegate_mut().wait = interval.map(|ms| {
+        let end = cx.spawn_in(window, async move |list, cx| {
+            let interval = std::time::Duration::from_millis(u64::from(ms));
+            cx.background_executor().timer(interval).await;
+            // An error is a List gone, and its wait with it.
+            let _ = list.update_in(cx, |list, window, cx| {
+                let Some((_, at)) = list.delegate_mut().wait.take() else {
+                    return;
+                };
+                let current = list.delegate().current.get();
+                if list.scroll_handle().offset() != at {
+                    return;
+                }
+                if let Some((row, _)) = current {
+                    let ix = IndexPath::default().row(row);
+                    list.scroll_to_item(ix, gpui::ScrollStrategy::Nearest, window, cx);
+                    cx.notify();
+                }
+            });
+        });
+        (end, at)
+    });
+}
+
+/// A key the List received with the focus: it ends the wait a press
+/// started (`start_list_wait`; kde-more.md KP-17).
+#[cfg(feature = "widgets")]
+pub(crate) fn end_list_wait(list: &mut ListState<SampleListDelegate>) {
+    list.delegate_mut().wait = None;
+}
+
 /// How many of `list`'s `rows`, as high as each other, its view holds
 /// whole, at least one.
 #[cfg(feature = "widgets")]
@@ -1908,7 +1962,9 @@ impl ListDelegate for SampleListDelegate {
         // press on an enabled row chooses it as a left one, the List keeping
         // its own right press for its context menu (KA1-15, KA1-22), with
         // Control too as Control and a left press (K300's rule; Control with
-        // another button not measured).
+        // another button not measured). A press of any button on an
+        // enabled row scrolls nothing at once: it starts the wait after
+        // which the current row is shown (`start_list_wait`).
         #[cfg(feature = "widgets")]
         let row = {
             let focused = _window.is_window_active()
@@ -1928,6 +1984,9 @@ impl ListDelegate for SampleListDelegate {
                         let left = event.button == gpui::MouseButton::Left;
                         let control = event.modifiers.secondary(cx);
                         list.update(cx, |list, cx| {
+                            if !disabled {
+                                start_list_wait(list, window, cx);
+                            }
                             let chosen = list.selected_index().map(|ix| ix.row) == Some(at);
                             if !left && control && chosen && !disabled {
                                 list.set_selected_index(None, window, cx);

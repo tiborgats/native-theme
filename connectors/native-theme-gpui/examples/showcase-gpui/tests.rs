@@ -10485,6 +10485,56 @@ fn a_right_or_middle_press_chooses_a_list_row(cx: &mut TestAppContext) {
     );
 }
 
+/// KP-1, K303, KP-16, KP-17: with the Basic List scrolled 5 px, its first
+/// row cut at the top, a press on that row scrolls nothing; one
+/// double-click interval of kde-breeze's (400 ms) after it the row is shown
+/// whole, nothing just before; a key during the wait, one the List does
+/// nothing with too, ends it with nothing scrolled.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn a_pressed_list_row_is_shown_whole_one_double_click_interval_later(base: &mut TestAppContext) {
+    for key in [None, Some("f5")] {
+        let mut app = base.clone();
+        let (showcase, _root, mut cx) = open(&mut app, WINDOW_SIZE);
+        use_preset(&mut cx, &showcase, "kde-breeze");
+        show(&mut cx, &showcase, Page::Basic);
+        activate(&mut cx);
+        let offset = |cx: &mut VisualTestContext| {
+            read(cx, &showcase, |this, cx| {
+                f32::from(this.basic_list.read(cx).scroll_handle().offset().y)
+            })
+        };
+        read(&mut cx, &showcase, |this, cx| {
+            let handle = this.basic_list.read(cx).scroll_handle().clone();
+            handle.set_offset(gpui::point(px(0.), px(-5.)));
+        });
+        cx.run_until_parked();
+        draw(&mut cx);
+        assert_eq!(offset(&mut cx), -5.0, "the List scrolls by 5 px");
+        let row = bounds_of(&mut cx, "basic-list-row-0");
+        let at = gpui::point(row.center().x, row.bottom() - px(3.));
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+        cx.run_until_parked();
+        draw(&mut cx);
+        assert_eq!(offset(&mut cx), -5.0, "the press scrolls nothing");
+        if let Some(key) = key {
+            cx.simulate_keystrokes(key);
+        }
+        let wait = |cx: &mut VisualTestContext, ms: u64| {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(ms));
+            cx.run_until_parked();
+            draw(cx);
+        };
+        wait(&mut cx, 399);
+        assert_eq!(offset(&mut cx), -5.0, "{key:?}: just before the interval");
+        wait(&mut cx, 1);
+        let want = if key.is_some() { -5.0 } else { 0.0 };
+        assert_eq!(offset(&mut cx), want, "{key:?}: at the interval");
+    }
+}
+
 /// A Tree row reports itself though `Tree::new` gives nothing room to wrap
 /// it, and its info follows a click that selects it.
 #[gpui::test]
