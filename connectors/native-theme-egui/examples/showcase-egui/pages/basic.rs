@@ -2235,7 +2235,15 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
     // any key the list receives while a row holds the focus, one that changes nothing too, but
     // the Tab or Shift+Tab that takes the focus out of it (Ctrl+Tab, which egui moves no focus
     // for, ends it, as KP-17 measured), ends the wait a press started, with no scroll at its end
-    // (the probe rows KP-16, KP-17; egui tells a modifier as the set held changing), Escape too
+    // (the probe rows KP-16, KP-17), Escape too; egui tells a modifier as the set held changing,
+    // so one that goes down is a set holding one the last did not, and a release, a modifier let
+    // go while another stays held too, ends nothing (the R1 rule: a release not measured, taken
+    // as ending nothing)
+    let modifiers_id = egui::Id::new("basic/list/modifiers");
+    let before = ui.data(|d| d.get_temp::<egui::Modifiers>(modifiers_id));
+    let now = ui.input(|i| i.modifiers);
+    ui.data_mut(|d| d.insert_temp(modifiers_id, now));
+    let mut held = before.unwrap_or_default();
     let key_down = state.basic_list_focused
         && ui.input(|i| {
             i.events.iter().any(|event| match event {
@@ -2249,7 +2257,11 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                         && (modifiers.is_none() || *modifiers == egui::Modifiers::SHIFT);
                     *pressed && !out
                 }
-                egui::Event::ModifiersChanged(held) => !held.is_none(),
+                egui::Event::ModifiersChanged(now) => {
+                    let added = !held.contains(*now);
+                    held = *now;
+                    added
+                }
                 _ => false,
             })
         });

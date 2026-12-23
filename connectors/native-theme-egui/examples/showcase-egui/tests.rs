@@ -9831,6 +9831,52 @@ fn the_basic_list_is_one_tab_stop() -> Result<(), String> {
     Ok(())
 }
 
+/// The R1 rule on the Basic list under kde-breeze: a key's release ends no wait (not measured,
+/// taken as ending nothing): Ctrl let go after a Ctrl+Shift+click, Shift still held, and then
+/// Shift; a Ctrl pressed again ends it.
+#[test]
+fn letting_go_of_a_modifier_keeps_the_basic_lists_wait() -> Result<(), String> {
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
+    let start = harness.state().registry.places()["basic.list.row_1"];
+    let at = egui::pos2(start.center().x, start.top() + 1.5 * start.height());
+    harness.hover_at(at);
+    let mut time = harness.ctx.input(|i| i.time) + 0.05;
+    harness.input_mut().time = Some(time);
+    harness.step();
+    let held = egui::Modifiers::CTRL | egui::Modifiers::SHIFT;
+    let mut pass = |harness: &mut Harness<'static, App>, events: Vec<egui::Event>| {
+        for event in events {
+            harness.event(event);
+        }
+        time += 0.02;
+        harness.input_mut().time = Some(time);
+        harness.step();
+        harness.state().demo_state.basic_list_wait.is_some()
+    };
+    let button = |pressed| egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: held,
+    };
+    let _ = pass(
+        &mut harness,
+        vec![egui::Event::ModifiersChanged(held), button(true)],
+    );
+    assert!(pass(&mut harness, vec![button(false)]), "the press waits");
+    for left in [egui::Modifiers::SHIFT, egui::Modifiers::NONE] {
+        let kept = pass(&mut harness, vec![egui::Event::ModifiersChanged(left)]);
+        assert!(kept, "{left:?}: a release keeps the wait");
+    }
+    let ended = !pass(
+        &mut harness,
+        vec![egui::Event::ModifiersChanged(egui::Modifiers::CTRL)],
+    );
+    assert!(ended, "Ctrl pressed ends it");
+    harness.input_mut().time = None;
+    Ok(())
+}
+
 /// KP-17 on the Basic list under kde-breeze: Ctrl+Tab and Escape, which both leave the list the
 /// focus, each end the wait a press on a row started, as any key the list receives; Escape
 /// leaves the current item and the selection too, a second Escape the same (KP-P20.7).

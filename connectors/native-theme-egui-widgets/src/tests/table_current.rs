@@ -2402,6 +2402,46 @@ fn a_scroll_moving_at_the_press_ends_no_wait() -> TestResult {
     Ok(())
 }
 
+/// The R1 rule as measured: a key's release ends no wait (not measured, taken as ending nothing):
+/// letting go of Ctrl after a Ctrl+click, and of Ctrl with Shift still held, which egui tells as
+/// the modifiers held changing; rows inserted above are followed by the scroll at the wait's end.
+#[test]
+fn letting_go_of_a_modifier_ends_no_wait() -> TestResult {
+    use egui::Modifiers;
+    for (held, left) in [
+        (Modifiers::CTRL, Modifiers::NONE),
+        (Modifiers::CTRL | Modifiers::SHIFT, Modifiers::SHIFT),
+    ] {
+        let mut window = Window::of(16, false);
+        window.height.set(166.0);
+        window.multi.set(true);
+        window.settle(idle());
+        let at = window.cell(2, 1)?.center();
+        for pressed in [true, false] {
+            let mut input = pointer(at, pressed);
+            for event in &mut input.events {
+                if let egui::Event::PointerButton { modifiers, .. } = event {
+                    *modifiers = held;
+                }
+            }
+            if pressed {
+                input.events.insert(0, egui::Event::ModifiersChanged(held));
+            }
+            window.pass(input);
+        }
+        let mut input = idle();
+        input.events.push(egui::Event::ModifiersChanged(left));
+        window.pass(input);
+        window.change(true, 0, 8);
+        window.rest();
+        assert!(
+            window.in_view(10)?,
+            "{held:?} to {left:?}: the wait kept, its end scrolling to the row's new place"
+        );
+    }
+    Ok(())
+}
+
 /// KP-P20.7: Escape on the focused view leaves it the focus, the current item and the
 /// selection, a second Escape the same, where egui would take the focus away; and it ends the
 /// wait a press started as any key the view receives (KP-17): rows inserted above then are

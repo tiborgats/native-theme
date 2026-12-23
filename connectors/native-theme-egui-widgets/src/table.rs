@@ -434,6 +434,8 @@ struct Cursor {
     /// Whether the body was moving as the wait began and has moved in every pass since, no
     /// wheel, press or drag of the user's in between: that scroll ends no wait.
     coasting: bool,
+    /// The modifiers held as the pass ended ([`key_went_down`]).
+    modifiers: egui::Modifiers,
 }
 
 /// How the body scrolls to a row, as little as shows it, the row's edge at the view's as KDE's
@@ -733,11 +735,18 @@ fn step_of(key: egui::Key, modifiers: egui::Modifiers) -> Option<(Step, bool)> {
 }
 
 /// Whether a key went down in this pass: any key, or a modifier, which egui tells only as the
-/// modifiers held changing to a set that is not empty.
-fn key_went_down(input: &egui::InputState) -> bool {
+/// modifiers held changing, from `before`, those held as the last pass ended, to a set holding
+/// one they did not; a release, a modifier let go while another stays held too, is none (the
+/// R1 rule: a release not measured, taken as ending nothing).
+fn key_went_down(input: &egui::InputState, before: egui::Modifiers) -> bool {
+    let mut held = before;
     input.events.iter().any(|event| match event {
         egui::Event::Key { pressed, .. } => *pressed,
-        egui::Event::ModifiersChanged(held) => !held.is_none(),
+        egui::Event::ModifiersChanged(now) => {
+            let added = !held.contains(*now);
+            held = *now;
+            added
+        }
         _ => false,
     })
 }
@@ -942,7 +951,7 @@ fn show_themed<R>(
     // any key the view receives while it holds the focus, one that changes nothing too (F5, a
     // lone Shift, a letter no row starts with), Tab among them, ends the wait a press started,
     // with no scroll at its end (the probe rows KP-16, KP-17), Escape too
-    let keyed_on = keyed && ctx.input(key_went_down);
+    let keyed_on = keyed && ctx.input(|i| key_went_down(i, kept.modifiers));
     let (mut stepped, chosen, left) = if keyed {
         take_keys(ui, &mut cursor, (rows, rtl), &disabled_rows)
     } else {
@@ -1418,6 +1427,7 @@ fn show_themed<R>(
             left.wait = None;
         }
         left.scrolled = top.or(kept.scrolled);
+        left.modifiers = ctx.input(|i| i.modifiers);
         if let Some(end) = left.wait {
             ctx.request_repaint_after_secs((end - now).max(0.0) as f32);
         }
@@ -3217,8 +3227,9 @@ impl Rows<'_> {
     /// holds the focus ends it with no scroll at its end, one that changes nothing too (F5, a
     /// lone Shift, a letter), Tab among them, and Escape, which leaves the view the focus, the
     /// current item and the selection, as KDE's view in a window (KP-P20.7), where egui would
-    /// take the focus away; a modifier let go while another stays held
-    /// counts as one, egui telling only the set held; so does a scroll of the body in between
+    /// take the focus away; a key's release ends nothing, a modifier let go while another stays
+    /// held neither (the R1 rule: a release not measured, taken as ending nothing); so does a
+    /// scroll of the body in between
     /// that moves it, by a wheel, the scroll bar's handle or groove, the application or a removal's own
     /// scroll, even one put back. The focus leaving the view, a press on the handle that moves
     /// nothing and rows inserted or removed do not end it (KP-16, KP-17), nor does a scroll

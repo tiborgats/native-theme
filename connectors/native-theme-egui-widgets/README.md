@@ -425,9 +425,9 @@ egui_extras' own `TableBuilder::striped`.
   a key ends it as it goes down or as it comes up (here: down), the 57 to 147
   ms the scroll came after the interval in the offscreen run; a scroll put
   back within one egui pass is not seen, nor one of less than half a device
-  pixel in the showcase's list. egui tells a modifier only as the set held
-  changing: one let go while another stays held (Ctrl released with Shift
-  held) counts as a key going down. A theme that states no interval: no wait, and a
+  pixel in the showcase's list. A key's release ends nothing (not measured:
+  letting go of Ctrl after a Ctrl+click), a modifier let go while another
+  stays held neither. A theme that states no interval: no wait, and a
   press scrolls nothing.
 - A list's Home, End, Page Up and Page Down where the row they would reach is
   disabled: KDE's list does nothing, even with enabled rows on the way
