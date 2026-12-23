@@ -22,12 +22,15 @@ use super::*;
 use crate::Mapped;
 use crate::styles;
 use crate::toolkit::styles::SegmentPosition;
-use iced_aw::style::{card, menu_bar, selection_list, sidebar, tab_bar};
+use iced_aw::style::{
+    badge, card, color_picker, date_picker, menu_bar, selection_list, sidebar, tab_bar, time_picker,
+};
+use iced_aw::widget::labeled_frame;
 use iced_core::Color;
 use iced_core::theme::Theme;
 use iced_widget::overlay::menu;
 use iced_widget::{container, pane_grid, progress_bar, rule};
-use native_theme::{Stroke, TextStated, ThemeContext, ThemePatch, WidgetState};
+use native_theme::{StatusKind, Stroke, TextStated, ThemeContext, ThemePatch, WidgetState};
 use native_theme_showcase_support::patch::home_patch_toml;
 
 /// The exported home-to-row map as committed: the iced showcase reads it to
@@ -38,10 +41,29 @@ const CONTRACT_HOMES: &str = include_str!("../../contract-homes.toml");
 /// How many colour homes `contract-homes.toml` lists: the 316 it listed when
 /// the 0.7.2 walk last wrote it (5e8ce7e41), which the walk takes as fixed
 /// data, `expander.container(NONE).fill`, which `styles::
-/// expander_frame` draws since M5 B8 and the showcases list, and
+/// expander_frame` draws since M5 B8 and the showcases list,
 /// `menu.shortcut(NONE).color`, which kde-breeze states and the showcases
-/// list since 0.8.1.
-const HOMES_LISTED: usize = 318;
+/// list since 0.8.1, and `colors.text_selection.unfocused_background` and
+/// `unfocused_foreground`, which `widgets::TextField` and `TextArea` read
+/// before `colors.selection`'s since 0.8.3 (I6), and the 14 of the combo
+/// box's list, rows, row labels and editable arrow, which
+/// `widgets::DropDown` and `widgets::ComboBox` read since 0.8.3 (I8), and
+/// the primary button's hovered and pressed fills and labels, which
+/// `styles::button_primary` reads since 0.8.3 (design run 7, ID1), the 4
+/// of a number input's arrows, `input.step_arrow`'s, which
+/// `widgets::NumberField` and `widgets::number_arrows` read since 0.8.3, a
+/// progress bar's fill while its value is unknown, which
+/// `widgets::ProgressBar` reads since 0.8.3, and the group box's 3 and the
+/// badge's 3 of each of its 4 kinds, which `widgets::group_box` and
+/// `styles::aw::badge` read since 0.8.3, and the current item's fill and
+/// line, `list.item_focus(FOCUSED)`'s, which `widgets::List` and
+/// `widgets::Table` read since 0.8.3 (K267), and a disabled row's hovered
+/// fill, line and label, `list.highlight(HOVER|DISABLED)`'s and
+/// `list.item_label(HOVER|DISABLED)`'s, which the showcases list on the
+/// Basic list's disabled row since 0.8.3 (K275 (1)), and the side bar's
+/// current item's fill and line, `sidebar.item_focus(FOCUSED)`'s, which
+/// `widgets::SideBar` reads since 0.8.3 (K278).
+const HOMES_LISTED: usize = 365;
 
 /// The command that rewrites `contract-homes.toml`, which
 /// `every_colour_home_moves_a_row_or_is_named` names when the file is stale.
@@ -56,224 +78,14 @@ struct UnreadHome {
     why: &'static str,
 }
 
-/// Why iced draws no disabled radio button.
-const NO_DISABLED_RADIO: &str = "iced 0.14's radio has no disabled status (iced_widget \
-     0.14.2 src/radio.rs, `Status`: Active and Hovered), so `styles::radio` draws none";
-
 /// Why no row reads the switch's label colour.
 const SWITCH_LABEL: &str = "the showcase colours the switch's label, the text it lays beside \
      iced's `Toggler`; no connector style reads it (`styles::toggler` keeps iced's own \
      `text_color`, src/styles.rs, `toggler_from`)";
 
-/// Why no row reads a flat button's own label at rest, its own hovered,
-/// pressed, checked or focused looks or its icon's colour.
-const FLAT_BUTTON: &str = "no `styles` function draws a flat button; the iced \
-     showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label \
-     and outline and a checked one's fill, label and outline and its \
-     `icon_colour` loads an icon in the colour the theme states for it, each outside the \
-     connector; iced's button takes no keyboard focus";
-
-/// Why no row reads a toolbar button's icon colour.
-const TOOL_ICON: &str = "iced's button draws its content in one `text_color` and passes it no \
-     status (iced_widget 0.14.2 src/button.rs, `draw`), an `svg`'s status is the pointer over \
-     its own bounds (src/svg.rs, `Status`), so the connector gives no style for a toolbar \
-     button's icon (the crate's README, Limits); an application loads the icon in a colour \
-     (`icons::to_svg_handle`)";
-
 /// The colour homes no row reads, or no patch states, that [`LEAF_HOMES`]
 /// does not name.
 const UNREAD_HOMES: &[UnreadHome] = &[
-    UnreadHome {
-        home: "button.body(CHECKED; variant=Flat).stroke.color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.body(FOCUS_VISIBLE|CHECKED; variant=Flat).stroke.color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.body(HOVER|CHECKED; variant=Flat).stroke.color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.body(PRESSED|CHECKED; variant=Flat).stroke.color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.body(FOCUS_VISIBLE; variant=Flat).stroke.color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.body(FOCUS_VISIBLE; variant=Primary).stroke.color",
-        kind: "no receiver",
-        why: "an iced button takes no keyboard focus: it implements no `operate` for \
-             `Focusable`, and its status has no focused variant \
-             (`iced_widget-0.14.2/src/button.rs:257-273`, `:471-498`)",
-    },
-    UnreadHome {
-        home: "button.label(NONE; variant=Flat).color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.label(CHECKED; variant=Flat).color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.body(CHECKED; variant=Flat).fill",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.body(HOVER; variant=Flat).fill",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.body(PRESSED; variant=Flat).fill",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.body(HOVER; variant=Flat).stroke.color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.body(PRESSED; variant=Flat).stroke.color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.label(HOVER; variant=Flat).color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.label(PRESSED; variant=Flat).color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.body(HOVER|CHECKED; variant=Flat).fill",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.body(PRESSED|CHECKED; variant=Flat).fill",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.label(HOVER|CHECKED; variant=Flat).color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.label(PRESSED|CHECKED; variant=Flat).color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.icon(CHECKED; variant=Flat).color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.icon(HOVER; variant=Flat).color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.icon(HOVER|CHECKED; variant=Flat).color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.icon(NONE; variant=Flat).color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.icon(PRESSED; variant=Flat).color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.icon(PRESSED|CHECKED; variant=Flat).color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "toolbar.button_icon(CHECKED).color",
-        kind: "no receiver",
-        why: TOOL_ICON,
-    },
-    UnreadHome {
-        home: "toolbar.button_icon(DISABLED).color",
-        kind: "no receiver",
-        why: TOOL_ICON,
-    },
-    UnreadHome {
-        home: "toolbar.button_icon(HOVER).color",
-        kind: "no receiver",
-        why: TOOL_ICON,
-    },
-    UnreadHome {
-        home: "toolbar.button_icon(HOVER|CHECKED).color",
-        kind: "no receiver",
-        why: TOOL_ICON,
-    },
-    UnreadHome {
-        home: "toolbar.button_icon(NONE).color",
-        kind: "no receiver",
-        why: TOOL_ICON,
-    },
-    UnreadHome {
-        home: "toolbar.button_icon(PRESSED).color",
-        kind: "no receiver",
-        why: TOOL_ICON,
-    },
-    UnreadHome {
-        home: "toolbar.button_icon(PRESSED|CHECKED).color",
-        kind: "no receiver",
-        why: TOOL_ICON,
-    },
-    UnreadHome {
-        home: "menu.shortcut(NONE).color",
-        kind: "no receiver",
-        why: "iced's drop-down menu `Style` has no shortcut text \
-             (`iced_widget-0.14.2/src/overlay/menu.rs:598-611`), and an `iced_aw` menu's items \
-             are the consumer's own widgets (`iced_aw-0.14.1/src/widget/menu/menu_tree.rs:830`): \
-             the iced showcase letters its rows' shortcut itself",
-    },
-    UnreadHome {
-        home: "radio.indicator(DISABLED).fill",
-        kind: "no receiver",
-        why: NO_DISABLED_RADIO,
-    },
-    UnreadHome {
-        home: "radio.indicator(DISABLED|CHECKED).fill",
-        kind: "no receiver",
-        why: NO_DISABLED_RADIO,
-    },
-    UnreadHome {
-        home: "radio.label(DISABLED).color",
-        kind: "no receiver",
-        why: NO_DISABLED_RADIO,
-    },
-    UnreadHome {
-        home: "slider.thumb(HOVER|FOCUSED).stroke.color",
-        kind: "no receiver",
-        why: "iced 0.14's slider has no focused status (iced_widget 0.14.2 src/slider.rs, \
-             `Status`: Active, Hovered and Dragged)",
-    },
     UnreadHome {
         home: "switch.label(CHECKED).color",
         kind: "ruled",
@@ -316,25 +128,6 @@ struct LeafHome {
     why: &'static str,
 }
 
-const UNFOCUSED_SELECTION: &str = "iced draws a text field's selection only while the field is \
-     focused (`iced_widget-0.14.2/src/text_input.rs:500-503`, `text_editor.rs:1021`), so an \
-     unfocused selection has no look to give";
-
-const MENU_PRESSED: &str = "`iced_aw` paints its menus' `path` from one `Style` asked for `Active` \
-     alone, with no pressed status (`iced_aw-0.14.1/src/widget/menu/menu_bar.rs:587`); iced's \
-     drop-down menu `Style` has a selected look only \
-     (`iced_widget-0.14.2/src/overlay/menu.rs:598-611`); and an `iced_aw` menu's items are the \
-     consumer's own widgets (`iced_aw-0.14.1/src/widget/menu/menu_tree.rs:830`)";
-
-const MENU_BAR_TITLE: &str = "iced_aw paints an open bar title's highlight with the menus' `path`, \
-     one `Style` asked for `Active` alone (`iced_aw-0.14.1/src/widget/menu/menu_bar.rs:587`, \
-     `:598-621`, `src/style/menu_bar.rs:7-26`), and a title is the consumer's own widget";
-
-const NO_DISABLED_SLIDER: &str = "the same: no disabled slider \
-     (`iced_widget-0.14.2/src/slider.rs:578-585`)";
-
-const NO_STATUS_BAR: &str = "iced 0.14 and `iced_aw` 0.14.1 have no status bar";
-
 const WINDOW_DECORATIONS: &str = "iced's window takes `decorations: bool` -- whether the OS draws \
      a border and a title bar at all -- and nothing to colour them with \
      (`iced_core-0.14.0/src/window/settings.rs:65-66`)";
@@ -342,24 +135,6 @@ const WINDOW_DECORATIONS: &str = "iced's window takes `decorations: bool` -- whe
 /// The colour homes no row reads that the 0.7.2 tables named by a leaf the
 /// home holds.
 const LEAF_HOMES: &[LeafHome] = &[
-    LeafHome {
-        home: "button.body(FOCUS_VISIBLE).stroke.color",
-        table: "UNREAD_COLOURS",
-        entry: "button.focus_border_color",
-        kind: "no receiver",
-        why: "an iced button takes no keyboard focus: it implements no `operate` for `Focusable`, \
-             and its status has no focused variant (`iced_widget-0.14.2/src/button.rs:257-273`, \
-             `:471-498`)",
-    },
-    LeafHome {
-        home: "colors.caret",
-        table: "UNREAD_COLOURS",
-        entry: "input.caret_color",
-        kind: "no receiver",
-        why: "iced draws the caret in the value colour: a 1 px quad filled with `style.value` \
-             (`iced_widget-0.14.2/src/text_input.rs:520-533`, `text_editor.rs:1040-1046`), and \
-             neither `Style` has a caret field",
-    },
     LeafHome {
         home: "colors.selection.foreground",
         table: "UNREAD_COLOURS",
@@ -370,286 +145,14 @@ const LEAF_HOMES: &[LeafHome] = &[
              (`docs/inheritance-rules.toml:198`, `:227`, `:243`)",
     },
     LeafHome {
-        home: "colors.selection.unfocused_background",
-        table: "UNREAD_COLOURS",
-        entry: "defaults.selection_inactive_background",
-        kind: "no receiver",
-        why: UNFOCUSED_SELECTION,
-    },
-    LeafHome {
-        home: "colors.selection.unfocused_foreground",
-        table: "UNREAD_COLOURS",
-        entry: "defaults.selection_inactive_text_color",
-        kind: "no receiver",
-        why: UNFOCUSED_SELECTION,
-    },
-    LeafHome {
         home: "colors.shadow",
         table: "UNREAD_COLOURS",
         entry: "defaults.shadow_color",
         kind: "no receiver",
         why: "an iced `Shadow` is a colour, an offset and a blur radius \
-             (`iced_core-0.14.0/src/shadow.rs:5-14`), and the model states the colour alone, so \
-             every `shadow` field stays iced's default (the `.shadow` entries of `DERIVED`)",
-    },
-    LeafHome {
-        home: "colors.text_selection.foreground",
-        table: "UNREAD_COLOURS",
-        entry: "defaults.text_selection_color",
-        kind: "no receiver",
-        why: "`text_input::Style.selection` and `text_editor::Style.selection` are the fill of a \
-             quad drawn behind the text (`iced_widget-0.14.2/src/text_input.rs:561-571`, \
-             `text_editor.rs:1049-1059`), and the text over it is drawn whole in `value` \
-             (`text_input.rs:615-627`, `text_editor.rs:1010-1015`): no colour for the selected \
-             run",
-    },
-    LeafHome {
-        home: "colors.window.foreground_muted",
-        table: "UNREAD_COLOURS",
-        entry: "defaults.muted_color",
-        kind: "ruled",
-        why: "iced's secondary text, `text::secondary`, paints `extended.secondary.base.color` \
-             (`iced_core-0.14.0/src/widget/text.rs:452-456`), and the connector fills that slot \
-             from `input.placeholder_color` (`src/extended.rs:99-100`) on purpose: the slot is \
-             also `button::secondary`'s fill, and the contract counts the labels `readable()` \
-             substitutes on it (`SECONDARY_LABEL_SUBSTITUTED`). The muted colour reaches iced \
-             through the leaves that inherit it, `input.placeholder_color` among them \
-             (`docs/inheritance-rules.toml:174`, `:205`, `:206`, `:210`, `:216`). Ruling T12a C3",
-    },
-    LeafHome {
-        home: "combo_box.field(DISABLED).fill",
-        table: "UNREAD_COLOURS",
-        entry: "combo_box.disabled_background",
-        kind: "no receiver",
-        why: "`pick_list::Status` is Active, Hovered and Opened, with no disabled state \
-             (`iced_widget-0.14.2/src/pick_list.rs:838-848`)",
-    },
-    LeafHome {
-        home: "combo_box.label(DISABLED).color",
-        table: "UNREAD_COLOURS",
-        entry: "combo_box.disabled_text_color",
-        kind: "no receiver",
-        why: "the same: no disabled pick list (`iced_widget-0.14.2/src/pick_list.rs:838-848`)",
-    },
-    LeafHome {
-        home: "link.label(VISITED).color",
-        table: "UNREAD_COLOURS",
-        entry: "link.visited_text_color",
-        kind: "no receiver",
-        why: "`button::Status` is Active, Hovered, Pressed and Disabled, with no visited state \
-             (`iced_widget-0.14.2/src/button.rs:471-480`)",
-    },
-    LeafHome {
-        home: "list.grid_color",
-        table: "UNREACHABLE",
-        entry: "list.grid_color",
-        kind: "no receiver",
-        why: "a `SelectionList` draws no line between its rows or columns \
-             (`selection_list/list.rs:215-275`), and its `Style` has no color for one \
-             (`style/selection_list.rs:10-19`)",
-    },
-    LeafHome {
-        home: "list.header(NONE).fill",
-        table: "UNREACHABLE",
-        entry: "list.header_background",
-        kind: "no receiver",
-        why: "a `SelectionList` draws rows and nothing above them \
-             (`selection_list/list.rs:215-275`): it has no column header, and its `Style` no \
-             field for one (`style/selection_list.rs:10-19`)",
-    },
-    LeafHome {
-        home: "list.header_label(NONE).color",
-        table: "UNREACHABLE",
-        entry: "list.header_font",
-        kind: "no receiver",
-        why: "the same: a `SelectionList` has no column header to set in it \
-             (`selection_list/list.rs:215-275`)",
-    },
-    LeafHome {
-        home: "list.header_separator(NONE).fill",
-        table: "UNREACHABLE",
-        entry: "list.header_separator_color",
-        kind: "no receiver",
-        why: "the same: a `SelectionList` has no column header, so no section line to draw \
-             (`selection_list/list.rs:215-275`), and its `Style` no color for one \
-             (`style/selection_list.rs:10-19`)",
-    },
-    LeafHome {
-        home: "list.highlight(HOVER).stroke.color",
-        table: "UNREACHABLE",
-        entry: "list.hover_border_color",
-        kind: "no receiver",
-        why: "a `SelectionList` fills a hovered row with a quad whose border is hardcoded 0 wide \
-             (`selection_list/list.rs:226-249`)",
-    },
-    LeafHome {
-        home: "list.row(NONE; alternate=true).fill",
-        table: "UNREACHABLE",
-        entry: "list.alternate_row_background",
-        kind: "no receiver",
-        why: "`selection_list::Style` is four fields -- text_color, background, border_width, \
-             border_color (`style/selection_list.rs:10-19`) -- and a row is filled only while \
-             selected or hovered (`selection_list/list.rs:226-248`); every other row shows the \
-             list's one background (`selection_list.rs:302-315`), so there is no striping",
-    },
-    LeafHome {
-        home: "menu.item(NONE).stroke.color",
-        table: "UNREAD_COLOURS",
-        entry: "menu.border.color",
-        kind: "ruled",
-        why: "both menu styles frame their panel in `popover.border`, the popup's frame \
-             (`src/styles.rs` and `src/styles/aw.rs`, `menu`), into iced's `menu::Style::border` \
-             (`iced_widget-0.14.2/src/overlay/menu.rs:602`) and `iced_aw`'s `menu_border` \
-             (`iced_aw-0.14.1/src/style/menu_bar.rs:18`): `MenuTheme`'s border has no kind of its \
-             own and states no line (`MenuTheme` in `native-theme/src/model/widgets/mod.rs`), and \
-             the facts give a menu's frame to the popover (docs/platform-facts.md §2.6); \
-             docs/issues/0004_kde-open-items-rationale.md D3",
-    },
-    LeafHome {
-        home: "menu.item(PRESSED).fill",
-        table: "UNREAD_COLOURS",
-        entry: "menu.active_background",
-        kind: "no receiver",
-        why: MENU_PRESSED,
-    },
-    LeafHome {
-        home: "menu.item_label(DISABLED).color",
-        table: "UNREAD_COLOURS",
-        entry: "menu.disabled_text_color",
-        kind: "no receiver",
-        why: "iced's menu `Style` has a text colour and a selected one and no disabled one \
-             (`iced_widget-0.14.2/src/overlay/menu.rs:598-611`), and an `iced_aw` menu's items \
-             are the consumer's own widgets (`iced_aw-0.14.1/src/widget/menu/menu_tree.rs:830`), \
-             its `menu_bar::Style` backgrounds, borders and shadows only \
-             (`style/menu_bar.rs:7-26`)",
-    },
-    LeafHome {
-        home: "menu.item_label(PRESSED).color",
-        table: "UNREAD_COLOURS",
-        entry: "menu.active_text_color",
-        kind: "no receiver",
-        why: MENU_PRESSED,
-    },
-    LeafHome {
-        home: "menu.separator(NONE).fill",
-        table: "UNREAD_COLOURS",
-        entry: "menu.separator_color",
-        kind: "no receiver",
-        why: "neither menu style has a separator: iced's menu `Style` \
-             (`iced_widget-0.14.2/src/overlay/menu.rs:598-611`) nor `iced_aw`'s `menu_bar::Style` \
-             (`iced_aw-0.14.1/src/style/menu_bar.rs:7-26`); a separator in an `iced_aw` menu is \
-             an item the consumer builds",
-    },
-    LeafHome {
-        home: "menu_bar.item(HOVER).fill",
-        table: "UNREAD_COLOURS",
-        entry: "menu.bar_hover_background",
-        kind: "no receiver",
-        why: MENU_BAR_TITLE,
-    },
-    LeafHome {
-        home: "menu_bar.item(OPEN).fill",
-        table: "UNREAD_COLOURS",
-        entry: "menu.bar_open_background",
-        kind: "no receiver",
-        why: MENU_BAR_TITLE,
-    },
-    LeafHome {
-        home: "menu_bar.item_label(HOVER).color",
-        table: "UNREAD_COLOURS",
-        entry: "menu.bar_hover_text_color",
-        kind: "no receiver",
-        why: MENU_BAR_TITLE,
-    },
-    LeafHome {
-        home: "menu_bar.item_label(OPEN).color",
-        table: "UNREAD_COLOURS",
-        entry: "menu.bar_hover_text_color",
-        kind: "no receiver",
-        why: MENU_BAR_TITLE,
-    },
-    LeafHome {
-        home: "popover.panel.fill",
-        table: "UNREAD_COLOURS",
-        entry: "popover.background_color",
-        kind: "ruled",
-        why: "a drop-down, the one surface the popover's fill could reach, is filled from \
-             `menu.background_color` (`src/styles.rs`, `menu`), the background iced fills its \
-             list with (`iced_widget-0.14.2/src/overlay/menu.rs:316-324`): its rows' highlight \
-             and text are the menu's, stated against the menu's fill \
-             (docs/issues/0004_kde-open-items-rationale.md D3 (i))",
-    },
-    LeafHome {
-        home: "popover.text.color",
-        table: "UNREAD_COLOURS",
-        entry: "popover.font.color",
-        kind: "no receiver",
-        why: "iced 0.14 has no popover, nor has `iced_aw` 0.14.1 (its \
-             `context_menu::Style.background` is the backdrop of a modal, \
-             `style/context_menu.rs:8-14`); a drop-down, which takes only the popover's line, is \
-             a menu's list lettered in the menu's text \
-             (`iced_widget-0.14.2/src/overlay/menu.rs:598-611`)",
-    },
-    LeafHome {
-        home: "slider.active_track(DISABLED).fill",
-        table: "UNREAD_COLOURS",
-        entry: "slider.disabled_fill_color",
-        kind: "no receiver",
-        why: "`slider::Status` is Active, Hovered and Dragged, with no disabled state \
-             (`iced_widget-0.14.2/src/slider.rs:578-585`)",
-    },
-    LeafHome {
-        home: "slider.thumb(DISABLED).fill",
-        table: "UNREAD_COLOURS",
-        entry: "slider.disabled_thumb_color",
-        kind: "no receiver",
-        why: NO_DISABLED_SLIDER,
-    },
-    LeafHome {
-        home: "slider.thumb(FOCUSED).stroke.color",
-        table: "UNREAD_COLOURS",
-        entry: "slider.thumb_focus_border_color",
-        kind: "no receiver",
-        why: "`slider::Status` is Active, Hovered and Dragged, with no focused state \
-             (`iced_widget-0.14.2/src/slider.rs:578-585`)",
-    },
-    LeafHome {
-        home: "slider.track(DISABLED).fill",
-        table: "UNREAD_COLOURS",
-        entry: "slider.disabled_track_color",
-        kind: "no receiver",
-        why: NO_DISABLED_SLIDER,
-    },
-    LeafHome {
-        home: "splitter.handle(NONE).fill",
-        table: "UNREAD_COLOURS",
-        entry: "splitter.divider_color",
-        kind: "no receiver",
-        why: "iced draws a split line only while it is hovered or picked \
-             (`iced_widget-0.14.2/src/pane_grid.rs:949-956`), never at rest, so a resting divider \
-             has no colour to take; `styles::pane_grid` draws the hovered and the picked line in \
-             `splitter.hover_color`",
-    },
-    LeafHome {
-        home: "status_bar.bar.fill",
-        table: "UNREAD_COLOURS",
-        entry: "status_bar",
-        kind: "no widget",
-        why: NO_STATUS_BAR,
-    },
-    LeafHome {
-        home: "status_bar.bar.stroke.color",
-        table: "UNREAD_COLOURS",
-        entry: "status_bar",
-        kind: "no widget",
-        why: NO_STATUS_BAR,
-    },
-    LeafHome {
-        home: "status_bar.label.color",
-        table: "UNREAD_COLOURS",
-        entry: "status_bar",
-        kind: "no widget",
-        why: NO_STATUS_BAR,
+             (`iced_core-0.14.0/src/shadow.rs:5-14`), which the role states the colour of alone; \
+             the shadows drawn are the parts' own layers, each with its own colour \
+             (`ShadowLayer::color`): the first outset one in `styles::*`, every one in `part_box`",
     },
     LeafHome {
         home: "typography.body.color",
@@ -1167,6 +670,89 @@ fn aw_selection_list_texts(s: &selection_list::Style) -> Texts {
     out
 }
 
+fn aw_badge_texts(s: &badge::Style) -> Texts {
+    let mut out = Vec::new();
+    texts!(
+        out,
+        s,
+        "",
+        badge::Style {
+            background,
+            border_radius,
+            border_width,
+            border_color,
+            text_color
+        }
+    );
+    out
+}
+
+fn aw_labeled_frame_texts(s: &labeled_frame::Style) -> Texts {
+    let mut out = Vec::new();
+    texts!(out, s, "", labeled_frame::Style { color, radius });
+    out
+}
+
+fn aw_date_picker_texts(s: &date_picker::Style) -> Texts {
+    let mut out = Vec::new();
+    texts!(
+        out,
+        s,
+        "",
+        date_picker::Style {
+            background,
+            border_radius,
+            border_width,
+            border_color,
+            text_color,
+            text_attenuated_color,
+            day_background
+        }
+    );
+    out
+}
+
+fn aw_color_picker_texts(s: &color_picker::Style) -> Texts {
+    let mut out = Vec::new();
+    texts!(
+        out,
+        s,
+        "",
+        color_picker::Style {
+            background,
+            border_radius,
+            border_width,
+            border_color,
+            bar_border_radius,
+            bar_border_width,
+            bar_border_color
+        }
+    );
+    out
+}
+
+fn aw_time_picker_texts(s: &time_picker::Style) -> Texts {
+    let mut out = Vec::new();
+    texts!(
+        out,
+        s,
+        "",
+        time_picker::Style {
+            background,
+            border_radius,
+            border_width,
+            border_color,
+            text_color,
+            clock_number_color,
+            clock_number_background,
+            clock_dots_color,
+            clock_hand_color,
+            clock_hand_width
+        }
+    );
+    out
+}
+
 /// A style function that takes no status, as one whose status is `()`: its
 /// rows are recorded with none.
 fn statusless<O>(style: impl Fn(&Theme) -> O) -> impl Fn(&Theme, ()) -> O {
@@ -1298,9 +884,9 @@ impl Reading {
         x.accessor("crate::disabled_text_color", crate::disabled_text_color(r));
         x.accessor(
             "crate::tab_indicator_line",
-            crate::tab_indicator_look(r).map(|look| look.map(|look| look.color)),
+            crate::tab_indicator_look(r, true).map(|look| look.map(|look| look.color)),
         );
-        let flares = crate::tab_flares_look(r);
+        let flares = crate::tab_flares_look(r, true);
         x.accessor(
             "crate::tab_flares (fill)",
             flares
@@ -1326,6 +912,598 @@ impl Reading {
             "crate::radio (dot)",
             crate::radio_look(r).map(|look| look.dot.map(|(_, color)| color)),
         );
+        // The card through the part painter, as the showcase draws it: its
+        // fill, stroke and shadows.
+        x.accessor(
+            "crate::widgets::part_box (card.container(NONE))",
+            crate::paint::Look::of(
+                &r.card.container(native_theme::WidgetState::NONE),
+                "card.container(NONE)",
+                None,
+            ),
+        );
+        // What the button draws outside its style function, by kind,
+        // unchecked and checked, at rest, hovered, pressed and disabled: the
+        // focused line, the icon's colour, the shadow.
+        for kind in crate::widgets::BUTTON_KINDS {
+            let look = crate::widgets::button_look(r, kind);
+            x.accessor(
+                &format!("crate::widgets::Button ({kind:?}, ring)"),
+                look.as_ref().map(|look| look.rings),
+            );
+            for checked in [false, true] {
+                for (status, name) in ["rest", "hovered", "pressed", "disabled"]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let state = look.as_ref().map(|look| {
+                        look.states
+                            .get(usize::from(checked))
+                            .and_then(|states| states.get(status))
+                            .cloned()
+                    });
+                    let row = |what: &str| {
+                        format!(
+                            "crate::widgets::Button ({kind:?}, checked {checked}, {name}, {what})"
+                        )
+                    };
+                    x.accessor(
+                        &row("focused line"),
+                        state.as_ref().map(|s| s.as_ref().map(|s| s.focus_line)),
+                    );
+                    x.accessor(
+                        &row("icon"),
+                        state.as_ref().map(|s| s.as_ref().map(|s| s.icon.color)),
+                    );
+                    x.accessor(
+                        &row("shadow"),
+                        state
+                            .as_ref()
+                            .map(|s| s.as_ref().map(|s| s.shadows.clone())),
+                    );
+                }
+            }
+        }
+        // What the segmented control draws on its own where the theme
+        // states a gap: each segment's part and label colour, by position
+        // and state; and its rings, by position.
+        let segmented = crate::widgets::segmented_look(r);
+        x.accessor(
+            "crate::widgets::Segmented (ring)",
+            segmented.as_ref().map(|look| look.rings),
+        );
+        for (p, position) in crate::widgets::SEGMENT_POSITIONS.iter().enumerate() {
+            for i in 0..crate::widgets::SEGMENT_STATES {
+                let Some((_, name)) = crate::widgets::segment_state(i) else {
+                    continue;
+                };
+                x.accessor(
+                    &format!("crate::widgets::Segmented ({position:?}, {name})"),
+                    segmented.as_ref().map(|look| {
+                        look.own
+                            .as_ref()
+                            .and_then(|own| own.states.get(p))
+                            .and_then(|states| states.get(i))
+                            .cloned()
+                    }),
+                );
+            }
+        }
+        // What the tab bar draws: the bar, its tabs' room, the selected
+        // tab's indicator and flares, the focus, and each tab's part and
+        // label colour by state.
+        x.accessor(
+            "crate::widgets::TabBar (disabled)",
+            crate::widgets::tab_bar_look(r, false),
+        );
+        let tabs = crate::widgets::tab_bar_look(r, true);
+        x.accessor(
+            "crate::widgets::TabBar (bar)",
+            tabs.as_ref().map(|look| look.bar.clone()),
+        );
+        x.accessor(
+            "crate::widgets::TabBar (padding, least size, gap, flare room)",
+            tabs.as_ref()
+                .map(|look| (look.padding, look.min, look.gap, look.room)),
+        );
+        x.accessor(
+            "crate::widgets::TabBar (indicator)",
+            tabs.as_ref().map(|look| look.indicator),
+        );
+        x.accessor(
+            "crate::widgets::TabBar (flares)",
+            tabs.as_ref().map(|look| look.flares),
+        );
+        x.accessor(
+            "crate::widgets::TabBar (focus)",
+            tabs.as_ref().map(|look| look.focus),
+        );
+        for (i, (_, name)) in crate::widgets::tab_states().into_iter().enumerate() {
+            x.accessor(
+                &format!("crate::widgets::TabBar ({name})"),
+                tabs.as_ref().map(|look| look.tabs.get(i).cloned()),
+            );
+        }
+        // What the side bar draws: the panel without the focus and with
+        // it, the rows' room and place, the ring, the headers' colour, the
+        // current row's frame, and each row's highlight, label and icon
+        // paint by state.
+        x.accessor(
+            "crate::widgets::SideBar (disabled)",
+            crate::widgets::side_bar_look(r, false),
+        );
+        let side = crate::widgets::side_bar_look(r, true);
+        x.accessor(
+            "crate::widgets::SideBar (panel)",
+            side.as_ref().map(|look| look.view.frame.looks.clone()),
+        );
+        x.accessor(
+            "crate::widgets::SideBar (inset, margin, padding, gap, width)",
+            side.as_ref().map(|look| {
+                (
+                    look.view.inset,
+                    look.margin,
+                    look.padding,
+                    look.view.gap,
+                    look.width,
+                )
+            }),
+        );
+        x.accessor(
+            "crate::widgets::SideBar (icon size, inset, gap, room)",
+            side.as_ref().map(|look| {
+                (
+                    look.view.icon_size,
+                    look.view.icon_x,
+                    look.view.icon_gap,
+                    look.view.icon_room,
+                )
+            }),
+        );
+        x.accessor(
+            "crate::widgets::SideBar (ring)",
+            side.as_ref().map(|look| look.view.ring),
+        );
+        x.accessor(
+            "crate::widgets::SideBar (section header)",
+            side.as_ref().map(|look| look.view.header),
+        );
+        x.accessor(
+            "crate::widgets::SideBar (current row)",
+            side.as_ref().map(|look| look.view.focus.clone()),
+        );
+        for (i, (_, name)) in crate::widgets::side_row_states().into_iter().enumerate() {
+            x.accessor(
+                &format!("crate::widgets::SideBar ({name})"),
+                side.as_ref().map(|look| look.view.rows.get(i).cloned()),
+            );
+        }
+        // What the list draws: the frame by the pointer and the focus, the
+        // rows' room and place, the icon's, the ring, the current row's
+        // frame, and each row's own part, highlight and label by state.
+        x.accessor(
+            "crate::widgets::List (disabled)",
+            crate::widgets::list_look(r, false),
+        );
+        let list = crate::widgets::list_look(r, true);
+        x.accessor(
+            "crate::widgets::List (frame)",
+            list.as_ref().map(|look| look.frame.looks.clone()),
+        );
+        x.accessor(
+            "crate::widgets::List (inset, padding, least height)",
+            list.as_ref()
+                .map(|look| (look.inset, look.content, look.min_height)),
+        );
+        x.accessor(
+            "crate::widgets::List (icon size, inset, gap, room)",
+            list.as_ref()
+                .map(|look| (look.icon_size, look.icon_x, look.icon_gap, look.icon_room)),
+        );
+        x.accessor(
+            "crate::widgets::List (ring)",
+            list.as_ref().map(|look| look.ring),
+        );
+        x.accessor(
+            "crate::widgets::List (current row)",
+            list.as_ref().map(|look| look.focus.clone()),
+        );
+        for (i, (_, name)) in crate::widgets::list_row_states().into_iter().enumerate() {
+            x.accessor(
+                &format!("crate::widgets::List ({name})"),
+                list.as_ref().map(|look| look.rows.get(i).cloned()),
+            );
+        }
+        // What the table draws: the frame, the cells' room and place, the
+        // grid and the stripes, the headers' room, line, section line,
+        // arrows and title's place, the ring, the current cell's frame,
+        // each cell by state and each header by state.
+        x.accessor(
+            "crate::widgets::Table (disabled)",
+            crate::widgets::table_look(r, false),
+        );
+        let table = crate::widgets::table_look(r, true);
+        x.accessor(
+            "crate::widgets::Table (frame)",
+            table.as_ref().map(|look| look.frame.looks.clone()),
+        );
+        x.accessor(
+            "crate::widgets::Table (inset, padding, least height)",
+            table
+                .as_ref()
+                .map(|look| (look.inset, look.content, look.min_height)),
+        );
+        x.accessor(
+            "crate::widgets::Table (grid, stripes)",
+            table.as_ref().map(|look| {
+                (
+                    look.grid_shown,
+                    look.grid_width,
+                    look.grid_color,
+                    look.stripes,
+                )
+            }),
+        );
+        x.accessor(
+            "crate::widgets::Table (header room, line, least height)",
+            table
+                .as_ref()
+                .map(|look| (look.header_padding, look.header_line, look.min_header)),
+        );
+        x.accessor(
+            "crate::widgets::Table (section line)",
+            table.as_ref().map(|look| look.section_line),
+        );
+        x.accessor(
+            "crate::widgets::Table (sort arrows, gap, title's place)",
+            table
+                .as_ref()
+                .map(|look| (look.arrows.clone(), look.arrow_gap, look.align)),
+        );
+        x.accessor(
+            "crate::widgets::Table (ring)",
+            table.as_ref().map(|look| look.ring),
+        );
+        x.accessor(
+            "crate::widgets::Table (current cell)",
+            table.as_ref().map(|look| look.focus.clone()),
+        );
+        for (i, (_, _, name)) in crate::widgets::table_cell_states().into_iter().enumerate() {
+            x.accessor(
+                &format!("crate::widgets::Table (cell, {name})"),
+                table.as_ref().map(|look| look.cells.get(i).cloned()),
+            );
+        }
+        for (i, (_, name)) in crate::widgets::header_states().into_iter().enumerate() {
+            x.accessor(
+                &format!("crate::widgets::Table (header, {name})"),
+                table.as_ref().map(|look| look.headers.get(i).cloned()),
+            );
+        }
+        // What the slider draws, along each orientation, by the pointer's
+        // state and the focus's, and disabled: the groove, the filled part,
+        // the handle and the marks; and its focus ring. The part comes
+        // before the state, so that a row's prefix names one part.
+        for orientation in [
+            native_theme::Orientation::Horizontal,
+            native_theme::Orientation::Vertical,
+        ] {
+            let look = crate::widgets::slider_look(r, orientation);
+            x.accessor(
+                &format!("crate::widgets::Slider ({orientation:?}, ring)"),
+                look.as_ref().map(|look| look.rings),
+            );
+            let mut states = Vec::new();
+            for (pointer, pointer_name) in ["rest", "hovered", "pressed"].into_iter().enumerate() {
+                for (focus, focus_name) in ["", ", focused", ", focused by key"]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let parts = look.as_ref().map(|look| {
+                        look.states
+                            .get(pointer)
+                            .and_then(|row| row.get(focus))
+                            .cloned()
+                    });
+                    states.push((format!("{pointer_name}{focus_name}"), parts));
+                }
+            }
+            states.push((
+                String::new(),
+                look.as_ref().map(|look| Some(look.disabled.clone())),
+            ));
+            for (state, parts) in &states {
+                let row = |part: &str| {
+                    if state.is_empty() {
+                        format!("crate::widgets::Slider ({orientation:?}, disabled, {part})")
+                    } else {
+                        format!("crate::widgets::Slider ({orientation:?}, {part}, {state})")
+                    }
+                };
+                x.accessor(
+                    &row("track"),
+                    parts.as_ref().map(|p| p.as_ref().map(|p| p.track.clone())),
+                );
+                x.accessor(
+                    &row("filled part"),
+                    parts
+                        .as_ref()
+                        .map(|p| p.as_ref().map(|p| p.active_track.clone())),
+                );
+                x.accessor(
+                    &row("handle"),
+                    parts.as_ref().map(|p| p.as_ref().map(|p| p.thumb.clone())),
+                );
+                x.accessor(
+                    &row("marks"),
+                    parts.as_ref().map(|p| p.as_ref().map(|p| p.ticks)),
+                );
+            }
+        }
+        // What a progress bar draws: its groove, the filled part of a known
+        // value, the whole bar of an unknown one and the value's text.
+        for (enabled, also) in [(true, ""), (false, ", disabled")] {
+            let bar = crate::widgets::progress_bar_look(r, enabled);
+            let row = |part: &str| format!("crate::widgets::ProgressBar ({part}{also})");
+            x.accessor(&row("groove"), bar.as_ref().map(|look| look.track.clone()));
+            x.accessor(
+                &row("filled part"),
+                bar.as_ref().map(|look| look.fill.clone()),
+            );
+            x.accessor(
+                &row("value unknown"),
+                bar.as_ref().map(|look| look.busy.clone()),
+            );
+            x.accessor(
+                &row("value unknown, stripes"),
+                bar.as_ref().map(|look| look.stripes.clone()),
+            );
+            x.accessor(&row("text"), bar.as_ref().map(|look| look.label.clone()));
+        }
+        // What the check box and the radio button draw, by the check's
+        // state, the pointer's and the focus's, and disabled: the box or
+        // the circle, the mark's or the dot's paint, the label's colour;
+        // and the focus ring.
+        for (control, name, checks) in [
+            (
+                crate::widgets::Control::Checkbox,
+                "Checkbox",
+                &["off", "on", "mixed"][..],
+            ),
+            (crate::widgets::Control::Radio, "Radio", &["off", "on"][..]),
+        ] {
+            let look = crate::widgets::toggle_look(r, control);
+            x.accessor(
+                &format!("crate::widgets::{name} (ring)"),
+                look.as_ref().map(|look| look.rings),
+            );
+            for (c, check) in checks.iter().enumerate() {
+                for (p, pointer) in ["rest", "hovered", "pressed", "pressed by a key"]
+                    .into_iter()
+                    .enumerate()
+                {
+                    for (f, focus) in ["", ", focused", ", focused by key"]
+                        .into_iter()
+                        .enumerate()
+                    {
+                        let state = look.as_ref().map(|look| {
+                            look.states
+                                .get(c)
+                                .and_then(|row| row.get(p))
+                                .and_then(|row| row.get(f))
+                                .cloned()
+                        });
+                        x.accessor(
+                            &format!("crate::widgets::{name} ({check}, {pointer}{focus})"),
+                            state,
+                        );
+                    }
+                }
+                x.accessor(
+                    &format!("crate::widgets::{name} ({check}, disabled)"),
+                    look.as_ref().map(|look| look.disabled.get(c).cloned()),
+                );
+            }
+        }
+        x.accessor("crate::switch (ring)", crate::mapping::switch_rings(r));
+        // The expander's arrow at rest and hovered: its paint where stated.
+        for (state, name) in [(WidgetState::NONE, "rest"), (WidgetState::HOVER, "hovered")] {
+            x.accessor(
+                &format!("crate::widgets::expander_arrow ({name})"),
+                crate::widgets::MarkPaint::of(&r.expander.arrow(state)),
+            );
+        }
+        x.accessor(
+            "crate::widgets::NumberField, number_arrows (arrows)",
+            crate::widgets::StepColors::of(r),
+        );
+        x.accessor(
+            "crate::widgets::NumberField, number_arrows (step buttons)",
+            crate::widgets::StepColumn::of(r),
+        );
+        // What the boxes draw: each part's box and its text colour
+        // (`widgets::popover`, `status_bar`, `tool_bar`, `card`, `dialog`),
+        // the group box with its title's.
+        let title = r.group_box.title(WidgetState::NONE);
+        for (name, part, home, text) in [
+            (
+                "group_box",
+                r.group_box.container(WidgetState::NONE),
+                "group_box.container(NONE)",
+                Some(&title),
+            ),
+            (
+                "popover",
+                r.popover.panel.clone(),
+                "popover.panel",
+                Some(&r.popover.text),
+            ),
+            (
+                "status_bar",
+                r.status_bar.bar.clone(),
+                "status_bar.bar",
+                Some(&r.status_bar.label),
+            ),
+            (
+                "tool_bar",
+                r.toolbar.bar(WidgetState::NONE),
+                "toolbar.bar(NONE)",
+                Some(&r.toolbar.button_label(WidgetState::NONE)),
+            ),
+            (
+                "card",
+                r.card.container(WidgetState::NONE),
+                "card.container(NONE)",
+                None,
+            ),
+            (
+                "dialog",
+                r.dialog.panel.clone(),
+                "dialog.panel",
+                Some(&r.dialog.body),
+            ),
+            (
+                "Tooltip",
+                r.tooltip.panel.clone(),
+                "tooltip.panel",
+                Some(&r.tooltip.text),
+            ),
+        ] {
+            x.accessor(
+                &format!("crate::widgets::{name}"),
+                crate::paint::Look::of(&part, home, text),
+            );
+        }
+        x.accessor(
+            "crate::widgets::Dialog",
+            (crate::widgets::dialog_look(r), &r.dialog.title),
+        );
+        // What `iced_aw`'s slide bar is given: its groove and the part before
+        // its value.
+        let bar = iced_aw::widget::SlideBar::new(0.0..=1.0_f32, 0.0, |_| ());
+        x.accessor(
+            "crate::widgets::slide_bar",
+            crate::widgets::slide_bar(r, bar)
+                .map(|bar| (bar.background, bar.border_color, bar.color)),
+        );
+        // What the scroll area's bars draw, by the view's focus and the
+        // bar's orientation: the groove, the handle off the bar, on the
+        // groove, on the handle and held, their thickness and the line's
+        // reach into the groove; and how the area lays them out.
+        for (view, view_name) in [
+            (WidgetState::NONE, "focused view"),
+            (WidgetState::UNFOCUSED_VIEW, "unfocused view"),
+            (WidgetState::DISABLED, "disabled view"),
+        ] {
+            let look = crate::widgets::scroll_look(r, view);
+            for (b, bar) in ["vertical", "horizontal"].into_iter().enumerate() {
+                let bar_look = look.as_ref().map(|look| look.bars.get(b).cloned());
+                x.accessor(
+                    &format!("crate::widgets::scroll ({view_name}, {bar}, groove)"),
+                    bar_look
+                        .as_ref()
+                        .map(|l| l.as_ref().map(|l| (l.track.clone(), l.groove, l.inside))),
+                );
+                for (p, pointer) in ["rest", "on the groove", "on the handle", "held"]
+                    .into_iter()
+                    .enumerate()
+                {
+                    x.accessor(
+                        &format!("crate::widgets::scroll ({view_name}, {bar}, handle, {pointer})"),
+                        bar_look
+                            .as_ref()
+                            .map(|l| l.as_ref().map(|l| (l.thumbs.get(p).cloned(), l.thumb))),
+                    );
+                }
+            }
+            x.accessor(
+                &format!("crate::widgets::scroll ({view_name}, layout)"),
+                look.as_ref()
+                    .map(|l| (l.min_thumb_length, l.overlay, l.rtl, l.chaining)),
+            );
+        }
+        // What the text field and the text area paint over iced's: the
+        // caret, the selected text, and the selection while the window is
+        // in the background.
+        let text = crate::widgets::text_look(r);
+        x.accessor(
+            "crate::widgets::TextField, TextArea (caret)",
+            text.as_ref().map(|look| look.caret),
+        );
+        x.accessor(
+            "crate::widgets::TextField, TextArea (selected text)",
+            text.as_ref().map(|look| look.selected),
+        );
+        x.accessor(
+            "crate::widgets::TextField, TextArea (background window's selection, \
+             colors.text_selection read before colors.selection)",
+            text.as_ref().map(|look| look.unfocused_background),
+        );
+        x.accessor(
+            "crate::widgets::TextField, TextArea (background window's selected text, \
+             colors.text_selection read before colors.selection)",
+            text.as_ref().map(|look| look.unfocused_foreground),
+        );
+        // What the drop-down and the editable combo box draw: the field by
+        // open or not, the pointer's state and the focus's, and disabled;
+        // its placeholder and ring; the editable box's arrow; the open
+        // list's panel and its rows at rest, current and pressed.
+        let drop_down = crate::widgets::drop_down_look(r);
+        for (open, open_name) in ["closed", "open"].into_iter().enumerate() {
+            for (pointer, pointer_name) in ["rest", "hovered", "pressed"].into_iter().enumerate() {
+                for (focus, focus_name) in ["", ", focused", ", focused by key"]
+                    .into_iter()
+                    .enumerate()
+                {
+                    x.accessor(
+                        &format!(
+                            "crate::widgets::DropDown (field, {open_name}, {pointer_name}{focus_name})"
+                        ),
+                        drop_down
+                            .as_ref()
+                            .map(|look| look.field(true, open == 1, pointer, focus, None)),
+                    );
+                }
+            }
+        }
+        x.accessor(
+            "crate::widgets::DropDown (field, disabled)",
+            drop_down
+                .as_ref()
+                .map(|look| look.field(false, false, 0, 0, None)),
+        );
+        x.accessor(
+            "crate::widgets::DropDown (placeholder)",
+            drop_down.as_ref().map(|look| look.placeholder),
+        );
+        x.accessor(
+            "crate::widgets::DropDown (ring)",
+            drop_down.as_ref().map(|look| look.rings),
+        );
+        x.accessor(
+            "crate::widgets::ComboBox (arrow)",
+            drop_down.as_ref().map(|look| look.edit_arrow),
+        );
+        x.accessor(
+            "crate::widgets::DropDown, ComboBox (list panel)",
+            drop_down.as_ref().map(|look| look.list.panel.clone()),
+        );
+        for (row, name) in ["rest", "current", "current, pressed"]
+            .into_iter()
+            .enumerate()
+        {
+            x.accessor(
+                &format!("crate::widgets::DropDown, ComboBox (list row, {name})"),
+                drop_down
+                    .as_ref()
+                    .map(|look| look.list.rows.get(row).cloned()),
+            );
+        }
+        // What a menu's rows, separators, headings and shadow and a menu
+        // bar's titles draw.
+        for (accessor, value) in crate::widgets::menu::walked(r) {
+            x.accessor(&accessor, value);
+        }
         #[cfg(feature = "spinner")]
         {
             let spinner = crate::spinner_look(r);
@@ -1391,6 +1569,20 @@ impl Reading {
         );
         x.style(
             s,
+            "styles::link(visited)",
+            styles::link(r, true),
+            BUTTON_STATUSES,
+            button_texts,
+        );
+        x.style(
+            s,
+            "styles::button_background",
+            styles::button_background(r),
+            BUTTON_STATUSES,
+            button_texts,
+        );
+        x.style(
+            s,
             "styles::button_toggle",
             flagged(|checked| styles::button_toggle(r, checked)),
             BUTTON_TOGGLE_STATUSES,
@@ -1401,6 +1593,13 @@ impl Reading {
             "styles::toolbar_button",
             flagged(|checked| styles::toolbar_button(r, checked)),
             TOOLBAR_BUTTON_STATUSES,
+            button_texts,
+        );
+        x.style(
+            s,
+            "styles::button_flat",
+            flagged(|checked| styles::button_flat(r, checked)),
+            BUTTON_TOGGLE_STATUSES,
             button_texts,
         );
         x.style(
@@ -1450,6 +1649,20 @@ impl Reading {
             "styles::toggler",
             styles::toggler(r),
             TOGGLER_STATUSES,
+            toggler_texts,
+        );
+        // The switch's track while a key holds it, the pointer away, off
+        // and on, over the window as `crate::switch` draws it.
+        x.style(
+            s,
+            "crate::switch (pressed by a key)",
+            r.colors
+                .window
+                .background
+                .map(crate::to_color)
+                .ok_or(crate::Unmapped("colors.window.background"))
+                .and_then(|window| crate::mapping::styles::toggler_pressed_over(r, window)),
+            &[false, true],
             toggler_texts,
         );
         x.style(
@@ -1550,6 +1763,29 @@ impl Reading {
             &[()],
             progress_bar_texts,
         );
+        for (role, name) in STATUS_ROLES {
+            x.style(
+                s,
+                &format!("styles::container_status({name})"),
+                Ok(statusless(styles::container_status(r, role))),
+                &[()],
+                container_texts,
+            );
+            x.style(
+                s,
+                &format!("styles::checkbox_status({name})"),
+                styles::checkbox_status(r, role),
+                CHECKBOX_STATUSES,
+                checkbox_texts,
+            );
+            x.style(
+                s,
+                &format!("styles::progress_bar_status({name})"),
+                styles::progress_bar_status(r, role).map(statusless),
+                &[()],
+                progress_bar_texts,
+            );
+        }
         x.style(
             s,
             "styles::rule",
@@ -1570,6 +1806,20 @@ impl Reading {
             styles::pane_grid(r).map(statusless),
             &[()],
             pane_grid_texts,
+        );
+        x.style(
+            s,
+            "widgets::pane_grid_lines",
+            crate::widgets::pane_grid_lines_style(r).map(statusless),
+            &[()],
+            container_texts,
+        );
+        x.style(
+            s,
+            "styles::pane",
+            styles::pane(r).map(statusless),
+            &[()],
+            container_texts,
         );
         x.style(
             s,
@@ -1612,6 +1862,48 @@ impl Reading {
             styles::aw::selection_list(r),
             AW_STATUSES,
             aw_selection_list_texts,
+        );
+        for kind in [
+            StatusKind::Error,
+            StatusKind::Warning,
+            StatusKind::Success,
+            StatusKind::Information,
+        ] {
+            x.style(
+                s,
+                &format!("styles::aw::badge({kind:?})"),
+                styles::aw::badge(r, kind),
+                AW_STATUSES,
+                aw_badge_texts,
+            );
+        }
+        x.style(
+            s,
+            "styles::aw::labeled_frame",
+            styles::aw::labeled_frame(r).map(statusless),
+            &[()],
+            aw_labeled_frame_texts,
+        );
+        x.style(
+            s,
+            "styles::aw::date_picker",
+            styles::aw::date_picker(r),
+            AW_STATUSES,
+            aw_date_picker_texts,
+        );
+        x.style(
+            s,
+            "styles::aw::color_picker",
+            styles::aw::color_picker(r),
+            AW_STATUSES,
+            aw_color_picker_texts,
+        );
+        x.style(
+            s,
+            "styles::aw::time_picker",
+            styles::aw::time_picker(r),
+            AW_STATUSES,
+            aw_time_picker_texts,
         );
         x.style(
             s,

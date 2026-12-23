@@ -40,11 +40,11 @@
 //! | `scrollable` | [`scrollable`]; [`scrollbar`] for its `direction` |
 //! | `progress_bar` | [`progress_bar`] |
 //! | `rule` | [`rule`]; [`toolbar_rule`] under a toolbar |
-//! | `pane_grid` | [`pane_grid`] |
+//! | `pane_grid` | [`pane_grid`]; [`pane`] for each pane's `Content::style`, inside [`crate::widgets::pane_grid_lines`] |
 //! | `tooltip` | [`tooltip`] |
 //! | `container` | [`container_card`], [`dialog`], [`toolbar`], [`segmented_control`], [`segment_separator`], [`expander_frame`]: the surfaces iced has no widget for |
 //! | `iced::application(..).style(..)` | [`application`], the window's background |
-//! | the `iced_aw` widgets (feature `iced_aw`) | `aw::card`, `aw::menu`, `aw::tab_bar`, `aw::sidebar`, `aw::selection_list`, `aw::spinner` |
+//! | the `iced_aw` widgets (feature `iced_aw`) | `aw::card`, `aw::menu`, `aw::tab_bar`, `aw::sidebar`, `aw::selection_list`, `aw::spinner`, `aw::badge`, `aw::labeled_frame`, `aw::date_picker`, `aw::color_picker`, `aw::time_picker` |
 //!
 //! Each style captures the values it needs by value and is a `'static`
 //! closure a widget can store. Every closure is `Clone`: it captures only
@@ -65,8 +65,8 @@ use iced_core::border::Radius;
 use iced_core::theme::Theme;
 use iced_core::{Padding, Shadow, Vector};
 use native_theme::{
-    ButtonQuery, IconStated, Orientation, Paint, PartStated, PartStyle, ResolvedTheme, Stroke,
-    StyleQuery, TextStated, TextStyle, WidgetState, WindowState,
+    ButtonQuery, IconStated, Orientation, Paint, PartStated, PartStyle, ResolvedTheme, StatusKind,
+    Stroke, StyleQuery, TextStated, TextStyle, WidgetState, WindowState,
 };
 
 use super::borders::{
@@ -74,14 +74,14 @@ use super::borders::{
     stroke_width,
 };
 use super::{
-    Mapped, Unmapped, fill, fill_of, padding_of, state_fill_of, state_text_color, stated,
-    text_color_of, to_color,
+    Mapped, Unmapped, border_stroke, bottom_side, fill, fill_of, padding_of, state_fill_of,
+    state_text_color, stated, text_color_of, to_color,
 };
 use crate::toolkit::styles::{
     self as old, ButtonSource, CheckFills, CheckboxSource, CheckedBorders, CheckedStates,
     ExpanderSource, InputSource, Layer, Line, LinkSource, MenuSource, Outline, PartOutline,
-    PickListSource, ScrollbarSource, SegmentedSource, SliderSource, StateLine, SwitchSource,
-    ToolbarButtonSource, ToolbarLabels, ToolbarOutline,
+    PickListSource, ScrollbarSource, SegmentedSource, SliderSource, StateLine, SwitchEdges,
+    SwitchSource, ToolbarButtonSource, ToolbarLabels, ToolbarOutline,
 };
 pub use crate::toolkit::styles::{SegmentPosition, composite_over};
 
@@ -198,6 +198,22 @@ fn button_source(r: &ResolvedTheme) -> Mapped<ButtonSource> {
         checked_borders: CheckedBorders::default(),
         primary_background: fill_of(&primary, "button.body(NONE; variant=Primary).fill")?,
         primary_label: text_color_of(&b.label(ButtonQuery::primary())),
+        primary_hover_background: state_layer(
+            &b.body(ButtonQuery::primary().state(WidgetState::HOVER)),
+            "button.body(HOVER; variant=Primary).fill",
+        )?,
+        primary_active_background: state_layer(
+            &b.body(ButtonQuery::primary().state(WidgetState::PRESSED)),
+            "button.body(PRESSED; variant=Primary).fill",
+        )?,
+        primary_hover_label: state_text_color(
+            &b.label(ButtonQuery::primary().state(WidgetState::HOVER)),
+            "button.label(HOVER; variant=Primary).color",
+        )?,
+        primary_active_label: state_text_color(
+            &b.label(ButtonQuery::primary().state(WidgetState::PRESSED)),
+            "button.label(PRESSED; variant=Primary).color",
+        )?,
         default_background: state_fill_of(&default, "button.body(DEFAULT).fill")?,
         default_label: state_text_color(
             &b.label(WidgetState::DEFAULT),
@@ -494,8 +510,8 @@ fn toolbar_button_source(r: &ResolvedTheme) -> Mapped<ToolbarButtonSource> {
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states no window background or
-/// foreground, or states a value in a form iced cannot draw (a per-side
-/// stroke not reduced, a concentric radius); a value at rest it leaves
+/// foreground, or states a value in a form iced cannot draw (a concentric
+/// radius); a value at rest it leaves
 /// unstated is iced's own class's (spec §10, rule 0).
 pub fn button(
     r: &ResolvedTheme,
@@ -534,8 +550,8 @@ pub fn button(
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states no window background or
-/// foreground, or states a value in a form iced cannot draw (a per-side
-/// stroke not reduced, a concentric radius); a value at rest it leaves
+/// foreground, or states a value in a form iced cannot draw (a concentric
+/// radius); a value at rest it leaves
 /// unstated is iced's own class's (spec §10, rule 0).
 pub fn button_toggle(
     r: &ResolvedTheme,
@@ -592,8 +608,8 @@ pub fn button_toggle(
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states no window background or
-/// foreground, or states a value in a form iced cannot draw (a per-side
-/// stroke not reduced, a concentric radius); a value at rest it leaves
+/// foreground, or states a value in a form iced cannot draw (a concentric
+/// radius); a value at rest it leaves
 /// unstated is iced's own class's (spec §10, rule 0).
 pub fn toolbar_button(
     r: &ResolvedTheme,
@@ -631,8 +647,8 @@ pub fn toolbar_button(
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states no window background or
-/// foreground, or states a value in a form iced cannot draw (a per-side
-/// stroke not reduced, a concentric radius); a value at rest it leaves
+/// foreground, or states a value in a form iced cannot draw (a concentric
+/// radius); a value at rest it leaves
 /// unstated is iced's own class's (spec §10, rule 0).
 pub fn button_primary(
     r: &ResolvedTheme,
@@ -652,8 +668,8 @@ pub fn button_primary(
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states no window background or
-/// foreground, or states a value in a form iced cannot draw (a per-side
-/// stroke not reduced, a concentric radius); a value at rest it leaves
+/// foreground, or states a value in a form iced cannot draw (a concentric
+/// radius); a value at rest it leaves
 /// unstated is iced's own class's (spec §10, rule 0).
 pub fn button_default(
     r: &ResolvedTheme,
@@ -666,78 +682,78 @@ pub fn button_default(
 /// The platform's own destructive button, for `button(..).style(..)`.
 ///
 /// Replaces `iced_widget::button::danger`, which paints the palette's `danger`
-/// family on a hardcoded `border::rounded(2)`. The idle fill and label are
-/// the error role's fill and foreground; see `class_button` for what the
-/// other states are and why.
+/// family on a hardcoded `border::rounded(2)`. The idle fill is the error
+/// role's fill, the label its foreground where the theme states one
+/// (`RequiredValue::StatusForeground`), else the text iced pairs with the
+/// fill; see `class_button` for what the other states are and why.
 ///
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states no window background or
-/// foreground, or states a value in a form iced cannot draw (a per-side
-/// stroke not reduced, a concentric radius); a value at rest it leaves
+/// foreground, or states a value in a form iced cannot draw (a concentric
+/// radius); a value at rest it leaves
 /// unstated is iced's own class's (spec §10, rule 0).
 pub fn button_danger(
     r: &ResolvedTheme,
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
-    let role = &r.colors.error;
     Ok(old::class_button(
         &button_source(r)?,
-        Some(to_color(role.fill)),
-        Some(to_color(role.foreground)),
+        Some(to_color(r.colors.error.fill)),
+        super::status_text(r, StatusKind::Error),
         iced_widget::button::danger,
     ))
 }
 
 /// The platform's own confirming button, for `button(..).style(..)`.
 ///
-/// Replaces `iced_widget::button::success`. The idle fill and label are the
-/// success role's fill and foreground; see `class_button` for what the
-/// other states are and why.
+/// Replaces `iced_widget::button::success`. The idle fill is the success
+/// role's fill, the label its foreground where the theme states one, else
+/// the text iced pairs with the fill; see `class_button` for what the other
+/// states are and why.
 ///
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states no window background or
-/// foreground, or states a value in a form iced cannot draw (a per-side
-/// stroke not reduced, a concentric radius); a value at rest it leaves
+/// foreground, or states a value in a form iced cannot draw (a concentric
+/// radius); a value at rest it leaves
 /// unstated is iced's own class's (spec §10, rule 0).
 pub fn button_success(
     r: &ResolvedTheme,
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
-    let role = &r.colors.success;
     Ok(old::class_button(
         &button_source(r)?,
-        Some(to_color(role.fill)),
-        Some(to_color(role.foreground)),
+        Some(to_color(r.colors.success.fill)),
+        super::status_text(r, StatusKind::Success),
         iced_widget::button::success,
     ))
 }
 
 /// The platform's own risky-action button, for `button(..).style(..)`.
 ///
-/// Replaces `iced_widget::button::warning`. The idle fill and label are the
-/// warning role's fill and foreground; see `class_button` for what the
-/// other states are and why.
+/// Replaces `iced_widget::button::warning`. The idle fill is the warning
+/// role's fill, the label its foreground where the theme states one, else
+/// the text iced pairs with the fill; see `class_button` for what the other
+/// states are and why.
 ///
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states no window background or
-/// foreground, or states a value in a form iced cannot draw (a per-side
-/// stroke not reduced, a concentric radius); a value at rest it leaves
+/// foreground, or states a value in a form iced cannot draw (a concentric
+/// radius); a value at rest it leaves
 /// unstated is iced's own class's (spec §10, rule 0).
 pub fn button_warning(
     r: &ResolvedTheme,
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
-    let role = &r.colors.warning;
     Ok(old::class_button(
         &button_source(r)?,
-        Some(to_color(role.fill)),
-        Some(to_color(role.foreground)),
+        Some(to_color(r.colors.warning.fill)),
+        super::status_text(r, StatusKind::Warning),
         iced_widget::button::warning,
     ))
 }
@@ -764,12 +780,341 @@ pub fn button_link(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
-    Ok(old::button_link_from(&link_source(r)?))
+    link(r, false)
+}
+
+/// The platform's own hyperlink, visited or not, as a button, for
+/// `button(..).style(..)`: [`button_link`] where `visited` is false; where
+/// it is true, the label at rest `link.label(VISITED)`, hovered and pressed
+/// `link.label(VISITED|HOVER)` and `link.label(VISITED|PRESSED)` where a
+/// rule states them (a `VISITED` rule, or the unvisited `HOVER` and
+/// `PRESSED` ones the model applies to a visited link too), iced's own text
+/// button's change otherwise. Whether a link was visited the application
+/// says.
+///
+/// # Errors
+///
+/// [`super::Unmapped`] where a state's fill or label is stated in a form
+/// iced cannot paint (a layered paint with no fallback colour).
+pub fn link(
+    r: &ResolvedTheme,
+    visited: bool,
+) -> Mapped<
+    impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
+> {
+    Ok(old::button_link_from(&link_source(r, visited)?))
+}
+
+/// A button that looks like the background, for `button(..).style(..)`:
+/// replaces `iced_widget::button::background`, as [`button_flat`] draws it
+/// (its label, its border and its homes) with each status's fill laid over
+/// the window background, `colors.window.background` (opaque in every
+/// preset; a translucent one is handed on as stated): the window
+/// itself at rest and disabled, the stated hovered and pressed flat fills
+/// (`button.body(HOVER; variant=Flat).fill`, `(PRESSED; ..)`) over it, and
+/// iced's own `background.weak` and `background.strong` where a rule states
+/// neither (spec §10, rule 0): the slots iced_widget 0.14.2 `button.rs`
+/// `background` reads hovered and pressed, under the palette the connector
+/// installs, where `background.weak.color` is the theme's surface
+/// (`extended::apply_overrides`).
+///
+/// # Errors
+///
+/// [`super::Unmapped`] where the theme states no window background, or as
+/// [`button_flat`].
+pub fn button_background(
+    r: &ResolvedTheme,
+) -> Mapped<
+    impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
+> {
+    use iced_widget::button::Status;
+    let look = button_flat(r, false)?;
+    let b = &r.button;
+    let window = to_color(stated(
+        r.colors.window.background,
+        "colors.window.background",
+    )?);
+    let hover = state_fill_of(
+        &b.body(flat(WidgetState::HOVER)),
+        "button.body(HOVER; variant=Flat).fill",
+    )?;
+    let pressed = state_fill_of(
+        &b.body(flat(WidgetState::PRESSED)),
+        "button.body(PRESSED; variant=Flat).fill",
+    )?;
+    let over = move |fill: iced_core::Color| old::composite_over(fill, window);
+    Ok(move |theme: &Theme, status: Status| {
+        let p = theme.extended_palette();
+        let fill = match status {
+            Status::Active | Status::Disabled => window,
+            Status::Hovered => hover.map_or(p.background.weak.color, over),
+            Status::Pressed => pressed.map_or(p.background.strong.color, over),
+        };
+        iced_widget::button::Style {
+            background: Some(iced_core::Background::Color(fill)),
+            ..look(theme, status)
+        }
+    })
+}
+
+/// The query of a flat button in `state`: `ButtonQuery::flat`, the
+/// `variant=Flat` button of the table of homes.
+pub(crate) fn flat(state: WidgetState) -> ButtonQuery {
+    ButtonQuery::flat().state(state)
+}
+
+/// The query of a flat button checked in `state`, `CHECKED | state`,
+/// asking `CHECKED` (`StyleQuery::asking`): the second of the spec's two
+/// queries for the checked look [`button_flat`] keeps its own way of
+/// showing, the first `flat(CHECKED)` (spec §2, `from_state`).
+fn flat_checked(state: WidgetState) -> ButtonQuery {
+    flat(WidgetState::CHECKED | state).asking(WidgetState::CHECKED)
+}
+
+/// The border iced is handed for `part`'s stroke, a state's own, on a
+/// button it paints `under` under: the stroke's colour laid over the fill
+/// as its alignment lays it ([`Line::over`]), at its width, a stated
+/// `Stroke::None` 0 wide; square, the caller rounds it.
+fn state_border(
+    part: &PartStyle,
+    under: iced_core::Color,
+    (color, width): (&'static str, &'static str),
+) -> Mapped<iced_core::Border> {
+    let line = line_or_none(part, color)?;
+    Ok(iced_core::Border {
+        color: line.over(under),
+        width: line.width(stroke_width(part, width)?),
+        ..iced_core::Border::default()
+    })
+}
+
+/// The platform's own flat button, for `button(..).style(..)`, as the gpui
+/// connector's `variants::ghost_button` reads its homes, each the flat
+/// button's (`variant=Flat`): no fill and no frame at rest, its label
+/// `button.label(NONE; variant=Flat).color`;
+/// `button.body(HOVER; variant=Flat).fill` and
+/// `button.label(HOVER; variant=Flat).color` under the pointer,
+/// `button.body(PRESSED; variant=Flat).fill` and
+/// `button.label(PRESSED; variant=Flat).color` while pressed;
+/// `button.label(DISABLED; variant=Flat).color` disabled. Outlined hovered
+/// by `button.body(HOVER; variant=Flat).stroke` and pressed by
+/// `button.body(PRESSED; variant=Flat).stroke` where a rule states it for
+/// the state (Breeze's Highlight pen), laid over that state's fill as its
+/// alignment lays it, on the bounds, over the padding, so it moves nothing
+/// (iced_widget 0.14.2 `src/button.rs`, `layout` and `draw`); rounded by
+/// `button.body(NONE; variant=Flat).corners`. A rule that names no variant
+/// answers the flat button's query too, so where no rule states the flat
+/// button it takes the button's own states.
+///
+/// While `checked`, a toggle that is on, a state iced's button has no
+/// status for (spec §10, rule 0a): filled in
+/// `button.body(CHECKED; variant=Flat).fill` where a rule states it,
+/// lettered in `button.label(CHECKED; variant=Flat).color` where a rule
+/// states it, else in the label at rest; where no rule states the fill, in
+/// [`button_primary`]'s fill and label in the same status, a stated checked
+/// label laid over. Where the theme states the checked fill, label or
+/// stroke for `CHECKED` by the spec's two queries (spec §2, `from_state`),
+/// the checked button under the pointer and pressed takes the theme's
+/// answer for `CHECKED | HOVER` and `CHECKED | PRESSED`, as
+/// [`button_toggle`] draws the plain button; where none states the stroke,
+/// it is outlined as the unchecked button in the same status. A disabled
+/// button is drawn unchecked. Each property the theme leaves unstated in a
+/// status is iced's own flat button's, `button::text` (spec §10, rule 0).
+/// iced's button takes no keyboard focus; [`crate::widgets::Button`] draws
+/// the focused look.
+///
+/// # Errors
+///
+/// [`super::Unmapped`] where the theme states a value in a form iced cannot
+/// draw (a layered fill with no fallback colour, a concentric radius), or
+/// where [`button_primary`] maps none.
+pub fn button_flat(
+    r: &ResolvedTheme,
+    checked: bool,
+) -> Mapped<
+    impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
+> {
+    use iced_widget::button::{Status, Style};
+    let b = &r.button;
+    let label = text_color_of(&b.label(flat(WidgetState::NONE)));
+    let hover_part = b.body(flat(WidgetState::HOVER));
+    let hover = state_fill_of(&hover_part, "button.body(HOVER; variant=Flat).fill")?;
+    let hover_label = state_text_color(
+        &b.label(flat(WidgetState::HOVER)),
+        "button.label(HOVER; variant=Flat).color",
+    )?;
+    let pressed_part = b.body(flat(WidgetState::PRESSED));
+    let pressed = state_fill_of(&pressed_part, "button.body(PRESSED; variant=Flat).fill")?;
+    let pressed_label = state_text_color(
+        &b.label(flat(WidgetState::PRESSED)),
+        "button.label(PRESSED; variant=Flat).color",
+    )?;
+    let disabled_label = state_text_color(
+        &b.label(flat(WidgetState::DISABLED)),
+        "button.label(DISABLED; variant=Flat).color",
+    )?;
+    let checked_part = b.body(flat(WidgetState::CHECKED));
+    let checked_fill = state_fill_of(&checked_part, "button.body(CHECKED; variant=Flat).fill")?;
+    let checked_label = state_text_color(
+        &b.label(flat(WidgetState::CHECKED)),
+        "button.label(CHECKED; variant=Flat).color",
+    )?;
+    let checked_stroke = checked_part.from_state.contains(PartStated::STROKE);
+    let homes = [
+        (
+            "button.body(CHECKED; variant=Flat).fill",
+            "button.body(CHECKED; variant=Flat).stroke.color",
+            "button.body(CHECKED; variant=Flat).stroke.width",
+        ),
+        (
+            "button.body(HOVER|CHECKED; variant=Flat).fill",
+            "button.body(HOVER|CHECKED; variant=Flat).stroke.color",
+            "button.body(HOVER|CHECKED; variant=Flat).stroke.width",
+        ),
+        (
+            "button.body(PRESSED|CHECKED; variant=Flat).fill",
+            "button.body(PRESSED|CHECKED; variant=Flat).stroke.color",
+            "button.body(PRESSED|CHECKED; variant=Flat).stroke.width",
+        ),
+    ];
+    let mut checked_states = [(None, None, None); 3];
+    for ((slot, state), (fill_home, color_home, width_home)) in checked_states
+        .iter_mut()
+        .zip([WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED])
+        .zip(homes)
+    {
+        let part = b.body(flat_checked(state));
+        let lettering = b.label(flat_checked(state));
+        let fill = if checked_fill.is_some() || part.from_state.contains(PartStated::FILL) {
+            fill_of(&part, fill_home)?.or(checked_fill)
+        } else {
+            None
+        };
+        let label = if checked_label.is_some() || lettering.from_state.contains(TextStated::COLOR) {
+            text_color_of(&lettering).or(checked_label)
+        } else {
+            None
+        };
+        let edge = if checked_stroke || part.from_state.contains(PartStated::STROKE) {
+            Some((
+                line_or_none(&part, color_home)?,
+                stroke_width(&part, width_home)?,
+            ))
+        } else {
+            None
+        };
+        *slot = (fill, label, edge);
+    }
+    let primary = button_primary(r)?;
+    let radius = super::radius_of(&b.body(flat(WidgetState::NONE)));
+    let edge = |part: &PartStyle, fill: Option<iced_core::Color>, homes| {
+        if part.from_state.contains(PartStated::STROKE) {
+            state_border(part, fill.unwrap_or(iced_core::Color::TRANSPARENT), homes).map(Some)
+        } else {
+            Ok(None)
+        }
+    };
+    let hover_edge = edge(
+        &hover_part,
+        hover,
+        (
+            "button.body(HOVER; variant=Flat).stroke.color",
+            "button.body(HOVER; variant=Flat).stroke.width",
+        ),
+    )?;
+    let pressed_edge = edge(
+        &pressed_part,
+        pressed,
+        (
+            "button.body(PRESSED; variant=Flat).stroke.color",
+            "button.body(PRESSED; variant=Flat).stroke.width",
+        ),
+    )?;
+    Ok(move |theme: &Theme, status: Status| {
+        let rest = iced_widget::button::text(theme, Status::Active);
+        let own = iced_widget::button::text(theme, status);
+        let (fill, stated_label, edge) = match status {
+            Status::Active => (None, None, None),
+            Status::Hovered => (hover, hover_label, hover_edge),
+            Status::Pressed => (pressed, pressed_label, pressed_edge),
+            Status::Disabled => (None, disabled_label, None),
+        };
+        let border = edge.map_or(own.border, |edge| iced_core::Border {
+            radius: own.border.radius,
+            ..edge
+        });
+        let border = radius.map_or(border, |radius| border.rounded(radius));
+        let unchecked = Style {
+            background: old::in_state(
+                fill.map(|fill| Some(iced_core::Background::Color(fill))),
+                None,
+                (rest.background, own.background),
+            ),
+            text_color: old::in_state(
+                stated_label,
+                label.unwrap_or(rest.text_color),
+                (rest.text_color, own.text_color),
+            ),
+            border,
+            ..own
+        };
+        if !checked || status == Status::Disabled {
+            return unchecked;
+        }
+        let [at_rest, hovered, held] = &checked_states;
+        let (fill, checked_text, edge) = match status {
+            Status::Hovered => hovered,
+            Status::Pressed => held,
+            Status::Active | Status::Disabled => at_rest,
+        };
+        let (background, text_color) = match *fill {
+            Some(fill) => (
+                Some(iced_core::Background::Color(fill)),
+                checked_text.unwrap_or(label.unwrap_or(rest.text_color)),
+            ),
+            None => {
+                let shown = primary(theme, status);
+                (shown.background, checked_text.unwrap_or(shown.text_color))
+            }
+        };
+        let under = old::painted(background);
+        let border = edge.map_or(unchecked.border, |(line, width)| iced_core::Border {
+            color: line.over(under),
+            width: line.width(width),
+            radius: unchecked.border.radius,
+        });
+        Style {
+            background,
+            text_color,
+            border,
+            ..unchecked
+        }
+    })
 }
 
 /// [`LinkSource`] of the 0.8.0 model.
-fn link_source(r: &ResolvedTheme) -> Mapped<LinkSource> {
+fn link_source(r: &ResolvedTheme, visited: bool) -> Mapped<LinkSource> {
     let l = &r.link;
+    let (label, hover_label, active_label) = if visited {
+        let v = WidgetState::VISITED;
+        (
+            text_color_of(&l.label(v)),
+            state_text_color(
+                &l.label(v | WidgetState::HOVER),
+                "link.label(HOVER|VISITED).color",
+            )?,
+            state_text_color(
+                &l.label(v | WidgetState::PRESSED),
+                "link.label(PRESSED|VISITED).color",
+            )?,
+        )
+    } else {
+        (
+            text_color_of(&l.label(WidgetState::NONE)),
+            state_text_color(&l.label(WidgetState::HOVER), "link.label(HOVER).color")?,
+            state_text_color(&l.label(WidgetState::PRESSED), "link.label(PRESSED).color")?,
+        )
+    };
     Ok(LinkSource {
         background: fill_of(&l.container(WidgetState::NONE), "link.container(NONE).fill")?,
         hover_background: state_layer(
@@ -780,12 +1125,9 @@ fn link_source(r: &ResolvedTheme) -> Mapped<LinkSource> {
             &l.container(WidgetState::PRESSED),
             "link.container(PRESSED).fill",
         )?,
-        label: text_color_of(&l.label(WidgetState::NONE)),
-        hover_label: state_text_color(&l.label(WidgetState::HOVER), "link.label(HOVER).color")?,
-        active_label: state_text_color(
-            &l.label(WidgetState::PRESSED),
-            "link.label(PRESSED).color",
-        )?,
+        label,
+        hover_label,
+        active_label,
         disabled_label: text_color_of(&l.label(WidgetState::DISABLED)),
         disabled_opacity: r.colors.disabled_opacity,
     })
@@ -802,6 +1144,14 @@ macro_rules! input_source {
         let rest = i.field(WidgetState::NONE);
         Ok::<InputSource, Unmapped>(InputSource {
             background: fill_of(&rest, concat!($home, ".field(NONE).fill"))?,
+            hover_background: state_fill_of(
+                &i.field(WidgetState::HOVER),
+                concat!($home, ".field(HOVER).fill"),
+            )?,
+            focus_background: state_fill_of(
+                &i.field(WidgetState::FOCUSED),
+                concat!($home, ".field(FOCUSED).fill"),
+            )?,
             disabled_background: state_fill_of(
                 &i.field(WidgetState::DISABLED),
                 concat!($home, ".field(DISABLED).fill"),
@@ -820,6 +1170,10 @@ macro_rules! input_source {
             focus_border_color: state_line(
                 &i.field(WidgetState::FOCUSED),
                 concat!($home, ".field(FOCUSED).stroke.color"),
+            )?,
+            disabled_border_color: state_line(
+                &i.field(WidgetState::DISABLED),
+                concat!($home, ".field(DISABLED).stroke.color"),
             )?,
             placeholder: text_color_of(&i.placeholder(WidgetState::NONE)),
             selection: to_color(r.colors.text_selection.background),
@@ -848,7 +1202,7 @@ macro_rules! input_source {
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states a value in a form iced cannot
-/// draw (a layered fill with no fallback colour, a per-side stroke not reduced); a
+/// draw (a layered fill with no fallback colour); a
 /// value at rest it leaves unstated is iced's own field's (spec §10, rule
 /// 0).
 pub fn text_input(
@@ -878,7 +1232,7 @@ fn text_input_source(r: &ResolvedTheme) -> Mapped<InputSource> {
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states a value in a form iced cannot
-/// draw (a layered fill with no fallback colour, a per-side stroke not reduced); a
+/// draw (a layered fill with no fallback colour); a
 /// value at rest it leaves unstated is iced's own text area's (spec §10,
 /// rule 0).
 pub fn text_editor(
@@ -890,7 +1244,7 @@ pub fn text_editor(
 }
 
 /// [`InputSource`] of the 0.8.0 model's text area.
-fn text_area_source(r: &ResolvedTheme) -> Mapped<InputSource> {
+pub(crate) fn text_area_source(r: &ResolvedTheme) -> Mapped<InputSource> {
     input_source!(r, text_area, "text_area")
 }
 
@@ -1030,7 +1384,7 @@ fn checkbox_source(r: &ResolvedTheme) -> Mapped<CheckboxSource> {
 ///
 /// [`super::Unmapped`] where the theme states no window background, or
 /// states a value in a form iced cannot draw (a layered fill with no
-/// fallback colour, a per-side stroke not reduced, a concentric radius); a value at
+/// fallback colour, a concentric radius); a value at
 /// rest it leaves unstated is iced's own box's (spec §10, rule 0).
 pub fn checkbox(
     r: &ResolvedTheme,
@@ -1047,7 +1401,7 @@ pub fn checkbox(
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states a value in a form iced cannot
-/// draw (a layered fill with no fallback colour, a per-side stroke not reduced, a
+/// draw (a layered fill with no fallback colour, a
 /// concentric radius); a value at rest it leaves unstated is iced's own
 /// box's (spec §10, rule 0).
 pub fn checkbox_over(
@@ -1079,7 +1433,7 @@ pub fn checkbox_over(
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states a value in a form iced cannot
-/// draw (a layered fill with no fallback colour, a per-side stroke not reduced); a
+/// draw (a layered fill with no fallback colour); a
 /// value at rest it leaves unstated is iced's own radio's (spec §10, rule
 /// 0).
 pub fn radio(
@@ -1135,8 +1489,15 @@ fn radius_or_iced(part: &PartStyle, home: &'static str) -> Mapped<Option<f32>> {
     }
 }
 
-/// [`SwitchSource`] of the 0.8.0 model.
+/// [`switch_source_with`] of no further state.
 fn switch_source(r: &ResolvedTheme) -> Mapped<SwitchSource> {
+    switch_source_with(r, WidgetState::NONE)
+}
+
+/// [`SwitchSource`] of the 0.8.0 model, the lines of each status those the
+/// theme states for it together with `also`: the keyboard's focus, or the
+/// pointer on a disabled switch.
+fn switch_source_with(r: &ResolvedTheme, also: WidgetState) -> Mapped<SwitchSource> {
     let s = &r.switch;
     let off = s.track(WidgetState::NONE);
     let on = s.track(WidgetState::CHECKED);
@@ -1147,8 +1508,9 @@ fn switch_source(r: &ResolvedTheme) -> Mapped<SwitchSource> {
     let [unchecked_thumb_diameter, _] = thumb_off.min_size;
     let hover = WidgetState::HOVER;
     let hover_on = asking(hover | WidgetState::CHECKED, hover);
+    let checked = WidgetState::CHECKED;
     let disabled = WidgetState::DISABLED;
-    let disabled_on = asking(disabled | WidgetState::CHECKED, disabled);
+    let disabled_on = asking(disabled | checked, disabled);
     Ok(SwitchSource {
         disabled_opacity: s.disabled_opacity,
         checked_background: fill_of(&on, "switch.track(CHECKED).fill")?,
@@ -1190,25 +1552,46 @@ fn switch_source(r: &ResolvedTheme) -> Mapped<SwitchSource> {
             &s.thumb(disabled),
             "switch.thumb(DISABLED).fill",
         )?,
-        checked_track_border: edge(&on, "switch.track(CHECKED).stroke")?,
-        unchecked_track_border: edge(&off, "switch.track(NONE).stroke")?,
-        disabled_checked_track_border: flagged(
-            &s.track(disabled),
-            &s.track(disabled_on),
-            PartStated::STROKE,
-            |p| edge(p, "switch.track(DISABLED|CHECKED).stroke"),
-        )?
-        .flatten(),
-        disabled_unchecked_track_border: {
-            let track = s.track(disabled);
-            if track.from_state.contains(PartStated::STROKE) {
-                edge(&track, "switch.track(DISABLED).stroke")?
-            } else {
-                None
-            }
+        track_borders: SwitchEdges {
+            rest: [
+                edge(&s.track(also), "switch.track(NONE).stroke")?,
+                edge(&s.track(also | checked), "switch.track(CHECKED).stroke")?,
+            ],
+            hovered: [
+                edge(&s.track(also | hover), "switch.track(HOVER).stroke")?,
+                edge(
+                    &s.track(also | hover | checked),
+                    "switch.track(HOVER|CHECKED).stroke",
+                )?,
+            ],
+            disabled: [
+                edge(&s.track(also | disabled), "switch.track(DISABLED).stroke")?,
+                edge(
+                    &s.track(also | disabled | checked),
+                    "switch.track(DISABLED|CHECKED).stroke",
+                )?,
+            ],
         },
-        thumb_border: edge(&thumb_on, "switch.thumb(CHECKED).stroke")?,
-        unchecked_thumb_border: edge(&thumb_off, "switch.thumb(NONE).stroke")?,
+        thumb_borders: SwitchEdges {
+            rest: [
+                edge(&s.thumb(also), "switch.thumb(NONE).stroke")?,
+                edge(&s.thumb(also | checked), "switch.thumb(CHECKED).stroke")?,
+            ],
+            hovered: [
+                edge(&s.thumb(also | hover), "switch.thumb(HOVER).stroke")?,
+                edge(
+                    &s.thumb(also | hover | checked),
+                    "switch.thumb(HOVER|CHECKED).stroke",
+                )?,
+            ],
+            disabled: [
+                edge(&s.thumb(also | disabled), "switch.thumb(DISABLED).stroke")?,
+                edge(
+                    &s.thumb(also | disabled | checked),
+                    "switch.thumb(DISABLED|CHECKED).stroke",
+                )?,
+            ],
+        },
         track_radius: radius_or_iced(&off, "switch.track(NONE).corners")?,
         track_height,
         thumb_diameter,
@@ -1258,7 +1641,7 @@ fn switch_source(r: &ResolvedTheme) -> Mapped<SwitchSource> {
 ///
 /// [`super::Unmapped`] where the theme states no window background, or
 /// states a value in a form iced cannot draw (a layered fill with no
-/// fallback colour, a per-side stroke not reduced, a concentric radius); a fill at rest
+/// fallback colour, a concentric radius); a fill at rest
 /// it leaves unstated is iced's own switch's (spec §10, rule 0).
 pub fn toggler(
     r: &ResolvedTheme,
@@ -1275,7 +1658,7 @@ pub fn toggler(
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states a value in a form iced cannot
-/// draw (a layered fill with no fallback colour, a per-side stroke not reduced, a
+/// draw (a layered fill with no fallback colour, a
 /// concentric radius); a fill at rest it leaves unstated is iced's own
 /// switch's (spec §10, rule 0).
 pub fn toggler_over(
@@ -1285,6 +1668,72 @@ pub fn toggler_over(
     impl Fn(&Theme, iced_widget::toggler::Status) -> iced_widget::toggler::Style + Clone + use<>,
 > {
     Ok(old::toggler_from(&switch_source(r)?, backdrop))
+}
+
+/// [`toggler_over`] of a switch that is also in the states `also`, its
+/// track's and its thumb's lines theirs: `FOCUS_VISIBLE` while it shows the
+/// keyboard's focus, `HOVER` while it is disabled under the pointer, which
+/// iced's status does not tell.
+///
+/// # Errors
+///
+/// As [`toggler_over`].
+pub(crate) fn toggler_with(
+    r: &ResolvedTheme,
+    backdrop: iced_core::Color,
+    also: WidgetState,
+) -> Mapped<
+    impl Fn(&Theme, iced_widget::toggler::Status) -> iced_widget::toggler::Style + Clone + use<>,
+> {
+    Ok(old::toggler_from(&switch_source_with(r, also)?, backdrop))
+}
+
+/// [`toggler_over`]'s look of a switch Space holds pressed with the pointer
+/// away, on and off (the `bool`): the track as `switch.track(PRESSED)`
+/// states it, without `HOVER` (Breeze draws a hover look only for the
+/// pointer, all-lanes item 8a), its lines and the thumb's as they are
+/// pressed with the keyboard's focus; the look at rest where the theme
+/// states nothing for a pressed track.
+///
+/// # Errors
+///
+/// As [`toggler_over`].
+pub(crate) fn toggler_pressed_over(
+    r: &ResolvedTheme,
+    backdrop: iced_core::Color,
+) -> Mapped<impl Fn(&Theme, bool) -> iced_widget::toggler::Style + use<>> {
+    use iced_widget::toggler::Status;
+    let s = &r.switch;
+    let pressed = WidgetState::PRESSED;
+    let pressed_on = asking(pressed | WidgetState::CHECKED, pressed);
+    let mut source = switch_source_with(r, pressed | WidgetState::FOCUS_VISIBLE)?;
+    source.track_borders.hovered = source.track_borders.rest;
+    source.thumb_borders.hovered = source.thumb_borders.rest;
+    source.hovered_checked_background = flagged(
+        &s.track(pressed),
+        &s.track(pressed_on),
+        PartStated::FILL,
+        |p| layer(p, "switch.track(PRESSED|CHECKED).fill"),
+    )?
+    .map(Layer::as_given);
+    source.hovered_unchecked_background =
+        state_layer(&s.track(pressed), "switch.track(PRESSED).fill")?.map(Layer::as_given);
+    let stated = (
+        source.hovered_unchecked_background.is_some(),
+        source.hovered_checked_background.is_some(),
+    );
+    let style = old::toggler_from(&source, backdrop);
+    Ok(move |theme: &Theme, is_toggled: bool| {
+        let by_pressed = if is_toggled { stated.1 } else { stated.0 };
+        style(
+            theme,
+            if by_pressed {
+                Status::Hovered { is_toggled }
+            } else {
+                Status::Active { is_toggled }
+            },
+        )
+    })
 }
 
 /// The platform's own drop-down field, for `pick_list(..).style(..)`: the
@@ -1304,7 +1753,7 @@ pub fn toggler_over(
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states a value in a form iced cannot
-/// draw (a layered fill with no fallback colour, a per-side stroke not reduced); a
+/// draw (a layered fill with no fallback colour); a
 /// value at rest it leaves unstated is iced's own field's (spec §10, rule
 /// 0).
 pub fn pick_list(
@@ -1410,7 +1859,7 @@ fn menu_source(r: &ResolvedTheme) -> Mapped<MenuSource> {
         )
     };
     let (line, width) = if frame.stated.contains(PartStated::STROKE) {
-        let line = match frame.stroke.prevailing() {
+        let line = match border_stroke(&frame.stroke) {
             Stroke::None => None,
             _ => Some(line(frame, color_home)?),
         };
@@ -1438,9 +1887,10 @@ fn menu_source(r: &ResolvedTheme) -> Mapped<MenuSource> {
 
 /// A part's stroke at rest as the slider's thumb takes it: its width and
 /// its stroke where stated, `None` for each where not or where the stroke
-/// is none.
+/// is none or one iced's one border cannot draw.
 fn thumb_edge(part: &PartStyle) -> Mapped<(Option<f32>, Option<Line>)> {
-    if !part.stated.contains(PartStated::STROKE) || matches!(part.stroke.prevailing(), Stroke::None)
+    if !part.stated.contains(PartStated::STROKE)
+        || matches!(border_stroke(&part.stroke), Stroke::None)
     {
         return Ok((None, None));
     }
@@ -1553,7 +2003,10 @@ fn slider_source(r: &ResolvedTheme, orientation: Orientation) -> Mapped<SliderSo
     })
 }
 
-/// The platform's own scrollbars, for `scrollable(..).style(..)`.
+/// The platform's own scrollbars, for `scrollable(..).style(..)`, as near as
+/// iced's own `Scrollable` draws them: `widgets::scroll` draws the groove's
+/// line on one edge, the pointer on the groove and the handle's least
+/// length, which iced's rails cannot.
 ///
 /// Replaces `iced_widget::scrollable::default` (`scrollable.rs:2345`), which
 /// paints both rails in the palette's weak background and takes their
@@ -1636,7 +2089,7 @@ fn scrollbar_source(r: &ResolvedTheme, view: WidgetState) -> Mapped<ScrollbarSou
 
 /// The platform's own scrollbar geometry, for
 /// `scrollable(..).direction(Direction::Vertical(..))` and its horizontal and
-/// two-axis siblings.
+/// two-axis siblings; `widgets::scroll` lays out bars of its own.
 ///
 /// Not a closure and not a `Style`: a scrollbar's geometry is built into
 /// the `Scrollbar` a `Direction` carries, so it cannot travel with
@@ -1694,7 +2147,7 @@ fn segmented_source(r: &ResolvedTheme) -> Mapped<SegmentedSource> {
         separator: if separator.stated.contains(PartStated::FILL) {
             Some(fill(&separator, "segmented_control.separator(NONE).fill")?)
         } else if !track.stated.contains(PartStated::STROKE)
-            || matches!(track.stroke.prevailing(), Stroke::None)
+            || matches!(border_stroke(&track.stroke), Stroke::None)
         {
             None
         } else {
@@ -1766,7 +2219,7 @@ fn segmented_source(r: &ResolvedTheme) -> Mapped<SegmentedSource> {
 ///
 /// [`super::Unmapped`] where the theme states no window background, or
 /// states a value in a form iced cannot draw (a layered fill with no
-/// fallback colour, a per-side stroke not reduced, a concentric radius); a value at
+/// fallback colour, a concentric radius); a value at
 /// rest it leaves unstated is iced's own container's (spec §10, rule 0).
 pub fn segmented_control(
     r: &ResolvedTheme,
@@ -1789,7 +2242,7 @@ pub fn segmented_control(
 ///
 /// [`super::Unmapped`] where the theme states no window background, or
 /// states a value in a form iced cannot draw (a layered fill with no
-/// fallback colour, a per-side stroke not reduced, a concentric radius).
+/// fallback colour, a concentric radius).
 pub fn segment_separator(
     r: &ResolvedTheme,
     disabled: bool,
@@ -1827,7 +2280,7 @@ pub fn segment_separator(
 ///
 /// [`super::Unmapped`] where the theme states no window background, or
 /// states a value in a form iced cannot draw (a layered fill with no
-/// fallback colour, a per-side stroke not reduced, a concentric radius); a fill or a
+/// fallback colour, a concentric radius); a fill or a
 /// label at rest it leaves unstated is iced's own segment's (spec §10, rule
 /// 0).
 pub fn segment(
@@ -1883,7 +2336,7 @@ fn expander_source(r: &ResolvedTheme) -> Mapped<ExpanderSource> {
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states a value in a form iced cannot
-/// draw (a layered fill with no fallback colour, a per-side stroke not reduced, a
+/// draw (a layered fill with no fallback colour, a
 /// concentric radius); a label or a frame property it leaves unstated is
 /// iced's own (spec §10, rule 0).
 pub fn expander(
@@ -1911,7 +2364,7 @@ pub fn expander(
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states a value in a form iced cannot
-/// draw (a layered fill with no fallback colour, a per-side stroke not reduced, a
+/// draw (a layered fill with no fallback colour, a
 /// concentric radius); a frame property it leaves unstated is iced's own
 /// container's (spec §10, rule 0).
 pub fn expander_frame(
@@ -1982,26 +2435,24 @@ pub fn rule(r: &ResolvedTheme) -> impl Fn(&Theme) -> iced_widget::rule::Style + 
 /// [`crate::toolbar_border_line_width`] gives `rule::horizontal`.
 /// `radius`, `fill_mode` and `snap` are iced's, as [`rule`]'s are.
 ///
-/// The toolbar's stroke colour as stated,
+/// The toolbar's stroke colour as stated, of a stroke per side its bottom
+/// side's, since the rule under the bar is that line (spec I2),
 /// iced's own rule's where the theme leaves it unstated (spec §10, rule 0);
-/// a stroke stated as none is no rule, drawn transparent. The rule is a
-/// line of its own under the bar, not a border over the bar's fill, so no
-/// fill is composited under it.
+/// a stroke stated as none, or a bottom side 0 wide, is no rule, drawn
+/// transparent. The rule is a line of its own under the bar, not a border
+/// over the bar's fill, so no fill is composited under it.
 ///
 /// # Errors
 ///
-/// [`super::Unmapped`] where the theme states a toolbar stroke per side and
-/// [`Stroke::prevailing`] does not reduce it: iced's rule is one line (spec
-/// §10, rule 4).
+/// None: every stroke the theme states has a bottom side.
 pub fn toolbar_rule(
     r: &ResolvedTheme,
 ) -> Mapped<impl Fn(&Theme) -> iced_widget::rule::Style + Clone + use<>> {
     let bar = r.toolbar.bar(WidgetState::NONE);
-    let line = match &bar.stroke.prevailing() {
+    let line = match bottom_side(&bar.stroke) {
         _ if !bar.stated.contains(PartStated::STROKE) => None,
-        Stroke::None => Some(iced_core::Color::TRANSPARENT),
-        Stroke::Uniform { color, .. } => Some(to_color(*color)),
-        _ => return Err(Unmapped("toolbar.bar(NONE).stroke.color")),
+        Stroke::Uniform { color, .. } => Some(to_color(color)),
+        _ => Some(iced_core::Color::TRANSPARENT),
     };
     Ok(old::rule_from(line))
 }
@@ -2034,6 +2485,29 @@ pub fn pane_grid(
     Ok(old::pane_grid_from(color, s.divider_width))
 }
 
+/// A pane's own fill, for `pane_grid::Content::style(..)`: the window's
+/// background, `window.frame(normal).fill`, which [`application`] paints
+/// under the window, the theme's base style's where the theme leaves it
+/// unstated (spec §10, rule 0).
+///
+/// A pane in [`crate::widgets::pane_grid_lines`] needs a fill of its own:
+/// the grid stands on the splitter's line colour, which shows wherever a
+/// pane leaves it bare.
+///
+/// # Errors
+///
+/// [`super::Unmapped`] where the theme states the frame's fill in a form
+/// iced cannot paint (a layered fill with no fallback colour).
+pub fn pane(
+    r: &ResolvedTheme,
+) -> Mapped<impl Fn(&Theme) -> iced_widget::container::Style + Clone + use<>> {
+    let background = fill_of(
+        &r.window.frame(WindowState::default()),
+        "window.frame(normal).fill",
+    )?;
+    Ok(old::pane_from(background))
+}
+
 /// The platform's own tooltip, for `Tooltip::style(..)`.
 ///
 /// A tooltip is styled as a container (`tooltip.rs:139-148`), so this returns a
@@ -2053,8 +2527,8 @@ pub fn pane_grid(
 /// # Errors
 ///
 /// [`super::Unmapped`] where the panel's fill or border is stated in a form
-/// iced cannot draw (a layered fill with no fallback colour, a per-side
-/// stroke not reduced, a concentric radius).
+/// iced cannot draw (a layered fill with no fallback colour, a concentric
+/// radius).
 pub fn tooltip(
     r: &ResolvedTheme,
 ) -> Mapped<impl Fn(&Theme) -> iced_widget::container::Style + Clone + use<>> {
@@ -2092,6 +2566,149 @@ pub fn container_card(
         None,
         Some(outline_or_iced!(card, "card.container(NONE)")?),
     ))
+}
+
+/// The role a status class shows: the accent, the secondary (muted) role,
+/// or a status of success, warning or danger (`colors.error`).
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StatusRole {
+    /// `colors.accent`, iced's `primary` class.
+    Accent,
+    /// `colors.window.foreground_muted` with `colors.window.background` on
+    /// it, iced's `secondary` class.
+    Secondary,
+    /// `colors.success`.
+    Success,
+    /// `colors.warning`.
+    Warning,
+    /// `colors.error`, iced's `danger` class.
+    Danger,
+}
+
+/// A role's fill and the text on it, as the theme states them; `None` where
+/// iced's own pair of the class stands ([`RoleColors::on`]).
+#[derive(Clone, Copy, Debug)]
+struct RoleColors {
+    role: StatusRole,
+    fill: Option<iced_core::Color>,
+    text: Option<iced_core::Color>,
+}
+
+impl RoleColors {
+    /// `role`'s colours in `r`: the accent's fill and foreground; a
+    /// status's fill and its foreground where the theme states it
+    /// (`RequiredValue::StatusForeground`, 1005); the muted text with the
+    /// window's background on it, both iced's where the theme states either
+    /// not.
+    fn of(r: &ResolvedTheme, role: StatusRole) -> Self {
+        let c = &r.colors;
+        let status =
+            |fill: native_theme::Color, kind| (Some(to_color(fill)), super::status_text(r, kind));
+        let (fill, text) = match role {
+            StatusRole::Accent => (
+                Some(to_color(c.accent.fill)),
+                Some(to_color(c.accent.foreground)),
+            ),
+            StatusRole::Secondary => match (c.window.foreground_muted, c.window.background) {
+                (Some(muted), Some(window)) => (Some(to_color(muted)), Some(to_color(window))),
+                _ => (None, None),
+            },
+            StatusRole::Success => status(c.success.fill, StatusKind::Success),
+            StatusRole::Warning => status(c.warning.fill, StatusKind::Warning),
+            StatusRole::Danger => status(c.error.fill, StatusKind::Error),
+        };
+        Self { role, fill, text }
+    }
+
+    /// The fill and the text on it over iced's palette `p` (a theme's
+    /// `extended_palette()`), each iced's own pair of the role's class
+    /// (`<class>.base`) where the theme states it not.
+    fn on(&self, p: &iced_core::theme::palette::Extended) -> (iced_core::Color, iced_core::Color) {
+        let pair = match self.role {
+            StatusRole::Accent => p.primary.base,
+            StatusRole::Secondary => p.secondary.base,
+            StatusRole::Success => p.success.base,
+            StatusRole::Warning => p.warning.base,
+            StatusRole::Danger => p.danger.base,
+        };
+        (
+            self.fill.unwrap_or(pair.color),
+            self.text.unwrap_or(pair.text),
+        )
+    }
+}
+
+/// A box in the colours of `role`, for `container(..).style(..)`: iced's
+/// status classes (`container::primary`, `secondary`, `success`,
+/// `warning`, `danger`) with the role's fill and the text on it
+/// ([`StatusRole`]), in iced's own geometry, `border::rounded(2)` and no
+/// line. A message or a badge reads the theme's parts `message` and `badge`
+/// instead.
+pub fn container_status(
+    r: &ResolvedTheme,
+    role: StatusRole,
+) -> impl Fn(&Theme) -> iced_widget::container::Style + Clone + use<> {
+    let colors = RoleColors::of(r, role);
+    move |theme| {
+        let (fill, text) = colors.on(theme.extended_palette());
+        iced_widget::container::Style {
+            background: Some(iced_core::Background::Color(fill)),
+            text_color: Some(text),
+            border: iced_core::border::rounded(2),
+            ..iced_widget::container::Style::default()
+        }
+    }
+}
+
+/// [`checkbox`] in the colours of `role`, for `checkbox(..).style(..)`: a
+/// checked box at rest and hovered filled and outlined in the role's fill,
+/// its mark in the text on it ([`StatusRole`]); an unchecked or disabled
+/// box [`checkbox`]'s.
+///
+/// # Errors
+///
+/// As [`checkbox`].
+pub fn checkbox_status(
+    r: &ResolvedTheme,
+    role: StatusRole,
+) -> Mapped<
+    impl Fn(&Theme, iced_widget::checkbox::Status) -> iced_widget::checkbox::Style + Clone + use<>,
+> {
+    use iced_widget::checkbox::Status;
+    let base = checkbox(r)?;
+    let colors = RoleColors::of(r, role);
+    Ok(move |theme: &Theme, status| {
+        let mut style = base(theme, status);
+        if let Status::Active { is_checked: true } | Status::Hovered { is_checked: true } = status {
+            let (fill, text) = colors.on(theme.extended_palette());
+            style.background = iced_core::Background::Color(fill);
+            style.border.color = fill;
+            style.icon_color = text;
+        }
+        style
+    })
+}
+
+/// [`progress_bar`] with its filled part in the fill of `role`
+/// ([`StatusRole`]); the track and its line [`progress_bar`]'s.
+///
+/// # Errors
+///
+/// As [`progress_bar`].
+pub fn progress_bar_status(
+    r: &ResolvedTheme,
+    role: StatusRole,
+) -> Mapped<impl Fn(&Theme) -> iced_widget::progress_bar::Style + Clone + use<>> {
+    let base = progress_bar(r)?;
+    let colors = RoleColors::of(r, role);
+    Ok(move |theme: &Theme| {
+        let (fill, _) = colors.on(theme.extended_palette());
+        iced_widget::progress_bar::Style {
+            bar: iced_core::Background::Color(fill),
+            ..base(theme)
+        }
+    })
 }
 
 /// The platform's dialog surface, for `container(..).style(..)` on the

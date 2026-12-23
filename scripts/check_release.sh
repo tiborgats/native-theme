@@ -816,7 +816,7 @@ declare -A CACHE_INPUTS=(
     ["strict-panic (native-theme, no features)"]="@rust:native-theme $STRICT_PANIC_INPUTS"
     ["strict-panic (native-theme-iced, iced_aw, watch, native)"]="@rust:native-theme-iced $STRICT_PANIC_INPUTS"
     ["strict-panic (showcase-iced, iced_aw, watch, native)"]="@rust:native-theme-iced $STRICT_PANIC_INPUTS"
-    ["strict-panic (showcase-iced, default features)"]="@rust:native-theme-iced $STRICT_PANIC_INPUTS"
+    ["strict-panic (showcase-iced, default features, iced_aw)"]="@rust:native-theme-iced $STRICT_PANIC_INPUTS"
     ["strict-panic (native-theme-gpui, native, watch)"]="@rust:native-theme-gpui $STRICT_PANIC_INPUTS"
     ["strict-panic (native-theme-gpui, gpui-fast, native, watch)"]="@rust:native-theme-gpui $STRICT_PANIC_INPUTS"
     ["strict-panic (showcase-gpui, native, watch)"]="@rust:native-theme-gpui $STRICT_PANIC_INPUTS"
@@ -1234,12 +1234,13 @@ run_check "strict-panic (native-theme-build)" \
 # `watch.rs` are linted too; nothing in the library is compiled only without one.
 run_check "strict-panic (native-theme-iced, iced_aw, watch, native)" \
     bash scripts/check_strict_panic.sh -p native-theme-iced --lib --features iced_aw,watch,native
-# Its showcase, with the connector's features, and in its default build,
-# whose code without iced_aw the first run never compiles.
+# Its showcase, with the connector's features, and in its default build with
+# iced_aw, which it requires (its window menus are `widgets::menu`), whose
+# code without watch and native the first run never compiles.
 run_check "strict-panic (showcase-iced, iced_aw, watch, native)" \
     bash scripts/check_strict_panic.sh -p native-theme-iced --example showcase-iced --features iced_aw,watch,native
-run_check "strict-panic (showcase-iced, default features)" \
-    bash scripts/check_strict_panic.sh -p native-theme-iced --example showcase-iced
+run_check "strict-panic (showcase-iced, default features, iced_aw)" \
+    bash scripts/check_strict_panic.sh -p native-theme-iced --example showcase-iced --features iced_aw
 # The gpui connector with `native` and `watch` too, so `watch.rs` is linted.
 run_check "strict-panic (native-theme-gpui, native, watch)" \
     bash scripts/check_strict_panic.sh -p native-theme-gpui --lib --features native,watch
@@ -1319,6 +1320,41 @@ k251_replay_ran() {
 }
 run_check "K251 replay ran (native-theme, Linux features)" \
     k251_replay_ran -p native-theme --features "$NT_FEATURES"
+# The iced connector's figures in Noto Sans (K251's widths, K257's and
+# K258's natural widths and spaces, K259's rows, K260's forms, K263's ends
+# of a label, K266's text tool buttons' heights) are checked
+# only where the face iced's font system draws Noto Sans in is static Noto
+# Sans Regular (drop_down::tests::not_static_noto_sans), and otherwise pass
+# with a line "skipped: ... not static Noto Sans Regular" in their captured
+# output. A release is checked with them run: this step runs those tests
+# with their output shown and fails on that line.
+iced_noto_figures_ran() {
+    local output
+    if ! output=$(cargo test -p native-theme-iced --lib -- --nocapture \
+        widgets::drop_down::tests::echo_is_29_wide_as_k251_works_it_out \
+        widgets::drop_down::tests::a_pair_kerned_across_a_word_break_is_measured_as_qt_kerns_it \
+        widgets::drop_down::tests::a_line_of_two_scripts_is_not_measured_by_k251s_rule \
+        widgets::drop_down::tests::k250s_texts_are_as_wide_as_qt_measures_them \
+        widgets::drop_down::bounding::tests::the_shaping_language_chooses_k260s_form \
+        widgets::drop_down::bounding::tests::a_text_is_shaped_in_qts_language \
+        widgets::drop_down::bounding::tests::a_labels_end_is_read_as_qt_reads_it \
+        widgets::button::tests::a_text_tool_button_is_k258s_width_from_7_to_14_pt \
+        widgets::button::tests::a_text_tool_buttons_space_is_k258s_whatever_its_text \
+        widgets::button::tests::k266s_text_tool_buttons_at_other_fonts \
+        widgets::tab_bar::tests::a_tabs_label_is_qts_natural_width_from_7_to_14_pt \
+        widgets::tab_bar::tests::a_tabs_label_stands_on_k259s_row 2>&1); then
+        printf "%s\n" "$output"
+        return 1
+    fi
+    if printf "%s\n" "$output" | grep "not static Noto Sans Regular"; then
+        return 1
+    fi
+    if ! printf "%s\n" "$output" | grep -q "test result: ok. 12 passed"; then
+        printf "%s\n" "$output"
+        return 1
+    fi
+}
+run_check "Noto Sans figures ran (native-theme-iced)" iced_noto_figures_ran
 # The freedesktop stem index against freedesktop-icons' unfiltered lookup over
 # the host's installed Breeze and Adwaita themes: `#[ignore]`d for its run time
 # (~30-50 s), so the per-commit subset leaves it to the full run. On a host
@@ -1355,32 +1391,41 @@ fi
 # ─────────────────────────────────────────────────────────────────────────────
 # Section: iced connector configurations
 #
-# The per-crate loops above run the connector with its default features only.
-# Its other three supported configurations are gated here:
-# `--no-default-features` (no icon or system-font support);
-# `--features iced_aw,watch,native`; and the showcase's required features
-# alone, linted (below). The second is the optional widget set the showcase's
-# `iced_aw` tab renders, `theme_changes()` with its tests and the showcase's
-# `watch` code, and the OS readers. Each is additive, so the one leg covers
-# `iced_aw` alone too. The `watch` tests start no OS watcher, and on Linux the
-# tests read the OS theme with or without `native` (the dev-dependencies turn
-# on native-theme's `linux`), a read that cannot fail there: with no reader it
-# is the platform preset. Same hard class as the connector's default test and
-# clippy checks. .github/workflows/ci.yml runs the same four commands, so no
-# configuration reaches a release that CI never saw.
+# The per-crate loops above run the connector with its default features only,
+# which leave the showcase out (it requires `iced_aw`). Its other supported
+# configurations are gated here: `--no-default-features` (no icon or
+# system-font support), tested; `--features iced_aw,watch,native`, tested,
+# the showcase's tests among them, and held to listing them; the showcase's
+# own tests in its default build, `--features iced_aw`; and the showcase's
+# required features alone, linted (below). `iced_aw,watch,native` is the
+# optional widget set the showcase renders, `theme_changes()` with its tests
+# and the showcase's `watch` code, and the OS readers. The `watch` tests start
+# no OS watcher, and on Linux the tests read the OS theme with or without
+# `native` (the dev-dependencies turn on native-theme's `linux`), a read that
+# cannot fail there: with no reader it is the platform preset. Same hard class
+# as the connector's default test and clippy checks. .github/workflows/ci.yml
+# runs the same test, listing and clippy commands, so no configuration
+# reaches a release that CI never saw.
 # ─────────────────────────────────────────────────────────────────────────────
 print_section "iced connector configurations"
 run_tests "test (native-theme-iced, no features)" \
     cargo_tests -p native-theme-iced --no-default-features
 run_tests "test (native-theme-iced, iced_aw, watch, native)" \
     cargo_tests -p native-theme-iced --features iced_aw,watch,native
+# The showcase requires iced_aw (its window menus are `widgets::menu`): a
+# run without it leaves the showcase out unasked, so the leg above is held
+# to having run the showcase's own tests, counted from its test list.
+run_tests "test (iced showcase, default features, iced_aw)" \
+    cargo_tests -p native-theme-iced --features iced_aw --example showcase-iced
+run_check "test count (iced showcase, iced_aw, watch, native)" \
+    bash -c 'out=$(cargo test -p native-theme-iced --features iced_aw,watch,native --example showcase-iced -- --list 2>&1); listed=$(printf "%s\n" "$out" | grep -c ": test$"); printf "%s showcase tests listed\n" "$listed"; if [ "$listed" -eq 0 ]; then printf "%s\n" "$out"; exit 1; fi'
 run_check "clippy (native-theme-iced, iced_aw, watch, native)" \
     cargo clippy -p native-theme-iced --all-targets --features iced_aw,watch,native -- -D warnings
 # The `Spinner` without the bundled icon sets: the showcase's required
 # features alone, which leave the `material-icons`-gated tests out, so an
 # import only they use warns where no other run sees it.
 run_check "clippy (native-theme-iced, the showcase's required features)" \
-    cargo clippy -p native-theme-iced --all-targets --no-default-features --features widgets,spinner,system-fonts,advanced-shaping -- -D warnings
+    cargo clippy -p native-theme-iced --all-targets --no-default-features --features widgets,spinner,system-fonts,advanced-shaping,iced_aw -- -D warnings
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Section: egui connector configurations
@@ -1423,8 +1468,9 @@ run_check "clippy (native-theme-egui-widgets, all features)" \
 # test binary in that environment (its header gives the evidence for each
 # part). Each showcase in every feature set ci.yml's test-connectors job tests
 # it with: the egui showcase with its defaults, none and all; the iced
-# showcase with its defaults and with iced_aw, watch and native (without
-# default features its required features leave it out); the gpui showcase
+# showcase with its defaults and iced_aw, which it requires, and with
+# iced_aw, watch and native (without default features its required features
+# leave it out); the gpui showcase
 # with its defaults, with native and watch, which add to them, and on GPUI
 # Fast with native and watch. A test leg above builds each but the gpui
 # showcase's defaults, which the tests above leave to the native and watch
@@ -1475,8 +1521,8 @@ else
         scripts/run_in_runner_env.sh test -p native-theme-egui --no-default-features --example showcase-egui
     run_tests "test (egui showcase, all features, runner environment)" \
         scripts/run_in_runner_env.sh test -p native-theme-egui --all-features --example showcase-egui
-    run_tests "test (iced showcase, runner environment)" \
-        scripts/run_in_runner_env.sh test -p native-theme-iced --example showcase-iced
+    run_tests "test (iced showcase, iced_aw, runner environment)" \
+        scripts/run_in_runner_env.sh test -p native-theme-iced --features iced_aw --example showcase-iced
     run_tests "test (iced showcase, iced_aw, watch, native, runner environment)" \
         scripts/run_in_runner_env.sh test -p native-theme-iced --features iced_aw,watch,native --example showcase-iced
     run_tests "test (gpui showcase, runner environment)" \

@@ -1,0 +1,1497 @@
+//! [`TabBar`]: the platform's tab bar, a strip of tabs of which one is
+//! open, which scrolls sideways where the tabs do not fit.
+
+use std::sync::Arc;
+
+use iced_core::layout::{self, Layout};
+use iced_core::renderer::{self, Quad};
+use iced_core::widget::operation::Focusable as _;
+use iced_core::widget::{self, Operation, Tree, tree};
+use iced_core::{
+    Background, Clipboard, Color, Element, Event, Length, Padding, Point, Rectangle, Shell, Size,
+    Theme, Vector, keyboard, mouse, overlay, touch, window,
+};
+use iced_widget::button;
+use native_theme::{
+    Direction, FocusKind, PartStated, PartStyle, ResolvedTheme, Stroke, WidgetState,
+};
+
+use super::drop_down::bounding::{NaturalWidths, label_paragraph};
+use super::scroll::{asked, reaches_disabled};
+use super::text_field::{state_mut, state_of};
+use crate::fade::{FadedPart, Fades, faded_focus, frame_parts};
+use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box, weighted};
+use crate::opacity::{faded, ink};
+use crate::paint::{Look, paint_part, paint_part_layered};
+use crate::scale;
+use crate::tab_flares::FlareLook;
+use crate::tab_indicator::IndicatorLook;
+use crate::{Mapped, RingHomes, Unmapped, part_focus, part_ring_look, text_color_of};
+
+/// The pointer's states a tab is asked in: at rest, hovered, pressed, which
+/// shows only while the pointer is over it.
+const POINTER: [WidgetState; 3] = [
+    WidgetState::NONE,
+    WidgetState::HOVER,
+    WidgetState::PRESSED.union(WidgetState::HOVER),
+];
+
+/// The flags a tab's fades draw it from.
+const FLAGS: [WidgetState; 5] = [
+    WidgetState::SELECTED,
+    WidgetState::HOVER,
+    WidgetState::PRESSED,
+    WidgetState::FOCUSED,
+    WidgetState::FOCUS_VISIBLE,
+];
+
+/// The focus's states a tab is asked in: none, the focus a pointer gave,
+/// the focus a key gave.
+const FOCUS: [WidgetState; 3] = [
+    WidgetState::NONE,
+    WidgetState::FOCUSED,
+    WidgetState::FOCUSED.union(WidgetState::FOCUS_VISIBLE),
+];
+
+/// How many states a tab is read in: unselected in every pointer's state,
+/// and selected in every pointer's and focus's state (the bar's focus
+/// shows on its selected tab alone).
+pub(crate) const STATES: usize = POINTER.len() + POINTER.len() * FOCUS.len();
+
+/// The states a tab is read in, in the order of [`TabBarLook::tabs`], each
+/// with its flags and a name for the contract's rows.
+pub(crate) fn tab_states() -> Vec<(WidgetState, String)> {
+    let mut states = Vec::with_capacity(STATES);
+    let at = ["rest", "hovered", "pressed"];
+    for (pointer, at) in POINTER.iter().zip(at) {
+        states.push((*pointer, format!("unselected, {at}")));
+    }
+    for (pointer, at) in POINTER.iter().zip(at) {
+        for (focus, held) in FOCUS.iter().zip(["", ", focused", ", focused by key"]) {
+            states.push((
+                WidgetState::SELECTED | *pointer | *focus,
+                format!("selected, {at}{held}"),
+            ));
+        }
+    }
+    states
+}
+
+/// The index in [`TabBarLook::tabs`] of a tab selected or not, in the
+/// pointer's state `pointer` and the focus's `focus`, each an index into
+/// its table; an unselected tab has no focus's state.
+fn index_of(selected: bool, pointer: usize, focus: usize) -> Option<usize> {
+    if selected {
+        pointer
+            .checked_mul(FOCUS.len())?
+            .checked_add(focus)?
+            .checked_add(POINTER.len())
+    } else {
+        (focus == 0).then_some(pointer)
+    }
+}
+
+/// What a tab draws in one state: its part and its label's colour, where
+/// the label's style states one.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct TabLook {
+    pub(crate) look: Look,
+    pub(crate) label: Option<Color>,
+}
+
+/// How a focused bar shows its focus, on its selected tab.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum TabFocus {
+    /// The theme states none.
+    None,
+    /// A ring inside the tab, for a focus a pointer gave and one a key
+    /// gave: its offset minus its width and its corners the tab's grown
+    /// by that, whatever the theme states for either.
+    Ring(Option<RingLook>, Option<RingLook>),
+    /// A line under the label ([`UnderlineLook::rect`]), shown for a focus
+    /// a key gave alone where it says keyboard only.
+    Underline(UnderlineLook),
+}
+
+/// What a [`TabBar`] reads of the theme, once ([`tab_bar_look`]).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct TabBarLook {
+    /// `tab.bar(NONE)`, drawn over the whole bar.
+    pub(crate) bar: Look,
+    /// Each tab state of [`tab_states`]: `tab.tab` and `tab.label`, the
+    /// selected tab rounded on its top corners alone.
+    pub(crate) tabs: Vec<TabLook>,
+    /// The tabs' fades, where the theme states them.
+    fades: Option<FadedPart>,
+    /// A tab's padding round its label.
+    pub(crate) padding: Padding,
+    /// A tab's least width and height, where stated.
+    pub(crate) min: [Option<f32>; 2],
+    /// `tab.item_gap`: the space between neighbours.
+    pub(crate) gap: f32,
+    /// The room the strip keeps at both ends for the selected tab's flares.
+    pub(crate) room: f32,
+    /// The selected tab's flares, where the theme states them.
+    pub(crate) flares: Option<FlareLook>,
+    /// The selected tab has a line and none at its bottom: it is open to
+    /// its page.
+    pub(crate) open: bool,
+    /// The selected tab's indicator line, where the theme states one.
+    pub(crate) indicator: Option<IndicatorLook>,
+    /// The focus's look.
+    pub(crate) focus: TabFocus,
+    /// The context's direction is right to left: the first tab stands
+    /// right-most.
+    pub(crate) rtl: bool,
+    /// `typography.font_whole_pixels`: a label is as wide as Qt's font
+    /// metrics give it (K180), its text's natural width (K257,
+    /// [`super::drop_down::bounding::natural_width`]) where it is a
+    /// [`super::TextLine`] or iced's `text` read so, else its advance
+    /// rounded up to a whole pixel.
+    pub(crate) whole_pixels: bool,
+}
+
+impl TabBarLook {
+    /// The width of a tab whose label is `label` wide: the label, rounded
+    /// up to a whole pixel where `whole_pixels`, inside the padding, at
+    /// least the least width where stated.
+    fn tab_width(&self, label: f32) -> f32 {
+        let label = if self.whole_pixels {
+            label.ceil()
+        } else {
+            label
+        };
+        let width = label + self.padding.x();
+        match self.min {
+            [Some(min), _] => width.max(min),
+            [None, _] => width,
+        }
+    }
+
+    /// The width of a strip of tabs `widths` wide: the tabs, the gap
+    /// between neighbours, and the flares' room at both ends.
+    fn strip_width(&self, widths: &[f32]) -> f32 {
+        let gaps = self.gap * widths.len().saturating_sub(1) as f32;
+        self.room + widths.iter().sum::<f32>() + gaps + self.room
+    }
+}
+
+/// The [`TabBarLook`] of `r`, every part asked with `DISABLED` too where
+/// not `enabled`; a disabled bar, which never holds the focus, shows none.
+///
+/// Each tab is `tab.tab` and its label `tab.label` in its state
+/// ([`Look::of`]), the selected one's corners on its top alone; the bar
+/// `tab.bar(NONE)`. A tab's padding is each side `tab.tab(NONE).padding`
+/// states plus the width of the selected tab's line on that side, the
+/// model's padding counting from the stroke's inner edge (S §2), so every
+/// tab keeps that room and a label does not move when its tab is chosen
+/// (kde-breeze: 7 and the line 1 at the sides, the label 8 in, as K252
+/// measured); iced's button padding on a side it leaves unstated; its least
+/// size `tab.tab(NONE).min_size`;
+/// `tab.item_gap` between tabs, none where unstated; at both ends the room
+/// for the flares, `tab.active_outward_corner_radius` where positive and
+/// finite. The focus is `tab.tab(SELECTED | FOCUSED)`'s indicator where
+/// the theme states one, else the theme's `focus_ring`: an `Underline`
+/// under the label, a `Ring` inside the tab.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] where the theme states a part, the indicator, the
+/// flares or the focus in a form iced cannot draw, the focus as a fill, or
+/// a width of the selected tab's line that is not a length of 0 or more.
+pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLook> {
+    let t = &r.tab;
+    let always = asked(enabled);
+    let tab = |flags: WidgetState| -> Mapped<Look> {
+        let flags = flags | always;
+        let look = Look::of(&t.tab(flags), "tab.tab(..)", Some(&t.label(flags)))?;
+        Ok(if flags.contains(WidgetState::SELECTED) {
+            let [top_left, top_right, _, _] = look.radii();
+            look.with_radii([top_left, top_right, 0.0, 0.0])
+        } else {
+            look
+        })
+    };
+    let tabs = tab_states()
+        .into_iter()
+        .map(|(flags, _)| {
+            Ok(TabLook {
+                look: tab(flags)?,
+                label: text_color_of(&t.label(flags | always)),
+            })
+        })
+        .collect::<Mapped<Vec<_>>>()?;
+    let selected = tab(WidgetState::SELECTED)?;
+    let [_, _, foot, _] = selected.line_sides();
+    let room = t
+        .active_outward_corner_radius
+        .filter(|radius| radius.is_finite() && *radius > 0.0)
+        .unwrap_or_default();
+    let focused = t.tab(WidgetState::SELECTED | WidgetState::FOCUSED);
+    let focus = match part_focus(r, &focused, RingHomes::TAB).filter(|_| enabled) {
+        None => TabFocus::None,
+        Some((f, homes)) => match f.kind {
+            FocusKind::Underline => crate::mapping::underline_look(f, &homes)?
+                .map_or(TabFocus::None, TabFocus::Underline),
+            FocusKind::Ring => {
+                let ring = |flags: WidgetState| -> Mapped<Option<RingLook>> {
+                    Ok(
+                        part_ring_look(r, &t.tab(flags), RingHomes::TAB, 0.0)?.map(|ring| {
+                            RingLook {
+                                offset: -ring.width,
+                                corners: None,
+                                ..ring
+                            }
+                        }),
+                    )
+                };
+                TabFocus::Ring(
+                    ring(WidgetState::SELECTED | WidgetState::FOCUSED)?,
+                    ring(
+                        WidgetState::SELECTED | WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE,
+                    )?,
+                )
+            }
+            _ => return Err(Unmapped(homes.kind)),
+        },
+    };
+    Ok(TabBarLook {
+        bar: Look::of(
+            &t.bar(always),
+            if enabled {
+                "tab.bar(NONE)"
+            } else {
+                "tab.bar(DISABLED)"
+            },
+            None,
+        )?,
+        tabs,
+        fades: FadedPart::of(
+            r,
+            &t.tab(WidgetState::NONE),
+            "tab.tab(NONE).fades",
+            &FLAGS,
+            tab,
+        )?,
+        padding: crate::padding_with_sides(
+            &t.tab(WidgetState::NONE),
+            stroke_sides(
+                &t.tab(WidgetState::SELECTED),
+                "tab.tab(SELECTED).stroke.width",
+            )?,
+            button::DEFAULT_PADDING,
+        ),
+        min: t.tab(WidgetState::NONE).min_size,
+        gap: t.item_gap.unwrap_or_default(),
+        room,
+        flares: crate::tab_flares_look(r, enabled)?,
+        open: selected.line_width() > 0.0 && foot == 0.0,
+        indicator: crate::tab_indicator_look(r, enabled)?,
+        focus,
+        rtl: r.context.direction == Direction::Rtl,
+        whole_pixels: r.typography.font_whole_pixels == Some(true),
+    })
+}
+
+/// The width of `part`'s stroke on each side, top, right, bottom, left, as
+/// the theme states it, a side's band whether drawn or not; none where it
+/// states no stroke.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] at `home` where a side's width is not a length of 0
+/// or more.
+fn stroke_sides(part: &PartStyle, home: &'static str) -> Mapped<[f32; 4]> {
+    let widths = match &part.stroke {
+        _ if !part.stated.contains(PartStated::STROKE) => [0.0; 4],
+        Stroke::None => [0.0; 4],
+        Stroke::Uniform { width, .. } => [*width; 4],
+        Stroke::Complex(sides) => [
+            sides.top.width,
+            sides.right.width,
+            sides.bottom.width,
+            sides.left.width,
+        ],
+    };
+    if widths
+        .iter()
+        .all(|width| width.is_finite() && *width >= 0.0)
+    {
+        Ok(widths)
+    } else {
+        Err(Unmapped(home))
+    }
+}
+
+/// The left edges of tabs `widths` wide, laid `gap` apart after `room`, in
+/// the strip's own coordinates.
+fn tab_lefts(widths: &[f32], gap: f32, room: f32) -> Vec<f32> {
+    widths
+        .iter()
+        .scan(room, |left, width| {
+            let at = *left;
+            *left += width + gap;
+            Some(at)
+        })
+        .collect()
+}
+
+/// The offset a strip is scrolled to so tab `start` is the first it shows:
+/// none for the first tab, which `room` precedes; for another, its left
+/// edge less as much of the gap before it as the selected tab's flare
+/// needs, no more than the gap, so no part of the tab before it shows.
+fn strip_offset(widths: &[f32], gap: f32, room: f32, start: usize) -> f32 {
+    if start == 0 {
+        return 0.0;
+    }
+    let before: f32 = widths.iter().take(start).map(|width| width + gap).sum();
+    room + before - gap.min(room)
+}
+
+/// How wide the strip's view is where `available` is the room for it and
+/// it shows tab `start` first ([`strip_offset`]): `None`, all of it, where
+/// the whole row fits from its first tab; otherwise as far as the end of
+/// the last tab that fits whole, `widths` laid `gap` apart after `room`, and
+/// on into the gap after it by no more than `room` (past the last tab,
+/// `room` itself), so no part of the next tab shows. A tab that does not
+/// fit whole is out of the view, not cut by its edge, but where not even
+/// tab `start` fits, the view is all of `available` and shows it cut.
+fn whole_tabs_width(
+    widths: &[f32],
+    gap: f32,
+    room: f32,
+    available: f32,
+    start: usize,
+) -> Option<f32> {
+    let row = widths.iter().sum::<f32>() + gap * widths.len().saturating_sub(1) as f32;
+    if start == 0 && room + row + room <= available {
+        return None;
+    }
+    let offset = strip_offset(widths, gap, room, start);
+    let lefts = tab_lefts(widths, gap, room);
+    let mut end = offset + if start == 0 { room } else { gap.min(room) };
+    for (n, (left, width)) in lefts.iter().zip(widths).enumerate().skip(start) {
+        let right = left + width;
+        if right - offset > available {
+            if n == start {
+                // Not even the first tab shown fits: it is shown cut.
+                return Some(available);
+            }
+            break;
+        }
+        let tail = if Some(n) == widths.len().checked_sub(1) {
+            room
+        } else {
+            gap.min(room)
+        };
+        end = (right + tail).min(offset + available);
+    }
+    Some(end - offset)
+}
+
+/// The last first tab the strip can show whole in `available`: the first
+/// tab from which every tab to the row's end fits (each `widths` wide,
+/// `gap` apart after `room`, `room` after the last), the first tab itself
+/// where the whole row fits, and the last tab where none but it does.
+fn last_start(widths: &[f32], gap: f32, room: f32, available: f32) -> usize {
+    let lefts = tab_lefts(widths, gap, room);
+    let end = match (lefts.last(), widths.last()) {
+        (Some(left), Some(width)) => left + width + room,
+        _ => return 0,
+    };
+    (0..widths.len())
+        .find(|&first| end - strip_offset(widths, gap, room, first) <= available)
+        .unwrap_or(widths.len().saturating_sub(1))
+}
+
+/// The first tab the strip shows whole so its tab `open` shows too, from
+/// the first tab shown now, `start`, clamped to the row's range
+/// ([`last_start`]), so a strip that grows moves back and shows every tab
+/// that fits: `start` where `open` fits after it in `available`, `open`
+/// where it lies before it, and otherwise the nearest after `start` from
+/// which `open` fits, moving as little as the open tab needs.
+fn reveal_start(
+    widths: &[f32],
+    gap: f32,
+    room: f32,
+    available: f32,
+    open: usize,
+    start: usize,
+) -> usize {
+    let lefts = tab_lefts(widths, gap, room);
+    let right = match (lefts.get(open), widths.get(open)) {
+        (Some(left), Some(width)) => left + width,
+        _ => return 0,
+    };
+    let mut first = start
+        .min(open)
+        .min(last_start(widths, gap, room, available));
+    while first < open && right - strip_offset(widths, gap, room, first) > available {
+        first = first.saturating_add(1);
+    }
+    first
+}
+
+/// The platform's tab bar: `labels` side by side on the bar, the one at
+/// `selected` open (none where it is past the last), and an optional
+/// trailing element at the bar's far end.
+///
+/// Each tab is `tab.tab` in its state, selected, hovered and pressed
+/// together, so the theme's rules decide (a selected tab under the pointer
+/// keeps the selected look where its rules say so), its label in
+/// `tab.label`'s colour; the selected tab is rounded on its top corners
+/// alone, carries the indicator line where the theme states one
+/// (`tab.indicator(SELECTED)` along `tab.indicator_side`, along the top the
+/// tab's rounded outline cut off at the line's thickness), has no line at a
+/// bottom the theme states none for ([`Self::page_line`]), and curves out
+/// into the bar at both feet where it states
+/// `tab.active_outward_corner_radius`, the strip keeping that room free at
+/// both ends. A tab is at least `tab.tab(NONE).min_size`, every tab as high
+/// as the highest, `tab.item_gap` apart. From right to left (the theme's
+/// context) the first tab stands right-most and the trailing element at the
+/// left end.
+///
+/// More tabs than fit scroll sideways with no bar of their own: the strip
+/// shows whole tabs alone, keeps the selected one in view when it or the
+/// room changes, and scrolls a tab at a time under a touchpad's sideways
+/// stroke. Choosing a tab moves nothing (K57).
+///
+/// The wheel over the strip chooses tabs, as `QTabBar::wheelEvent` does
+/// under Breeze: each whole line, either way, chooses the tab before the
+/// selected one where it turns up or left and the one after it where it
+/// turns down or right, stopping at the ends, not swapped from right to
+/// left; a wheel turned up or down is kept by the bar even at an end, one
+/// turned sideways passes on where it chose nothing. A touchpad's pixels
+/// scroll the strip where they run sideways and it can move that way
+/// (swapped from right to left), and pass on otherwise.
+///
+/// A press on a tab chooses it at the press, as `QTabBar` does
+/// (`SH_TabBar_SelectMouseType`). The bar is one Tab stop, which a press
+/// does not give (`QTabBar` takes the focus by Tab alone, K168); while it
+/// holds the focus Left and Right choose the neighbour of the selected tab,
+/// on every press, repeats too, stopping at the ends, swapped from right to
+/// left, as `QTabBar::keyPressEvent` does, and no other key is taken. The
+/// focus shows on the selected tab as `tab.tab(SELECTED | FOCUSED)`'s
+/// indicator says, else the theme's `focus_ring`: an `Underline` as a line
+/// under the label (its box the label's bounds, each edge moved outward to
+/// a whole pixel; the line `stroke.width` thick, its centre line `offset`
+/// below the box, reaching half its width beyond the box's sides, its
+/// edges on whole device pixels and clipped to the bar), a `Ring`
+/// inside the tab, its stated offset and corners not drawn. Tabs do not
+/// close: no theme states a close button.
+///
+/// The labels are the caller's elements: a text takes the tab's label
+/// colour where it states none of its own.
+pub struct TabBar<'a, Message, Renderer> {
+    labels: Vec<Element<'a, Message, Theme, Renderer>>,
+    trailing: Option<Element<'a, Message, Theme, Renderer>>,
+    selected: usize,
+    on_select: Box<dyn Fn(usize) -> Message + 'a>,
+    width: Length,
+    /// How thick the page's line under the bar is; 0 for none.
+    page_line: f32,
+    id: Option<widget::Id>,
+    /// The look while `enabled` and the one while not.
+    looks: [Arc<TabBarLook>; 2],
+    enabled: bool,
+}
+
+impl<'a, Message, Renderer> TabBar<'a, Message, Renderer>
+where
+    Message: 'a,
+    Renderer: iced_core::Renderer + 'a,
+{
+    /// The tab bar of the theme `r` showing `labels`, each a
+    /// [`super::TextLine`] or any element, the one at `selected` open;
+    /// `on_select` makes the message that chooses a tab.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Unmapped`] where the theme states the bar, a tab, the
+    /// indicator, the flares or the focus in a form iced cannot draw.
+    pub fn new(
+        r: &ResolvedTheme,
+        labels: Vec<Element<'a, Message, Theme, Renderer>>,
+        selected: usize,
+        on_select: impl Fn(usize) -> Message + 'a,
+    ) -> Mapped<Self> {
+        Ok(Self {
+            labels,
+            trailing: None,
+            selected,
+            on_select: Box::new(on_select),
+            width: Length::Fill,
+            page_line: 0.0,
+            id: None,
+            looks: [
+                Arc::new(tab_bar_look(r, true)?),
+                Arc::new(tab_bar_look(r, false)?),
+            ],
+            enabled: true,
+        })
+    }
+
+    /// Whether the bar takes the pointer and the keys. A disabled one is
+    /// drawn with `DISABLED` in every part's query, the bar, its tabs, their
+    /// labels and the indicator, chooses nothing and is no Tab stop; its
+    /// trailing element is the caller's to disable.
+    #[must_use]
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+
+    /// An element at the bar's far end, after the strip: the right end,
+    /// the left one from right to left. It is laid out first, in the bar's
+    /// whole room: one whose width is `Fill` leaves the tabs none.
+    #[must_use]
+    pub fn trailing(mut self, trailing: impl Into<Element<'a, Message, Theme, Renderer>>) -> Self {
+        self.trailing = Some(trailing.into());
+        self
+    }
+
+    /// The bar's width; `Fill` where unset, as `iced_aw`'s `TabBar`.
+    #[must_use]
+    pub fn width(mut self, width: impl Into<Length>) -> Self {
+        self.width = width.into();
+        self
+    }
+
+    /// The bar stands on the page's line, one `width` thick that the
+    /// application draws right under it, as a separator along the page's
+    /// top: where the theme's selected tab has a line and none at its
+    /// bottom, the tab is open to its page, its fill and its side lines
+    /// going on over the page's line. Elsewhere, and where unset, the line
+    /// stays whole.
+    #[must_use]
+    pub fn page_line(mut self, width: f32) -> Self {
+        self.page_line = width;
+        self
+    }
+
+    /// The bar's id, by which iced's focus operations find it.
+    #[must_use]
+    pub fn id(mut self, id: impl Into<widget::Id>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+
+    /// The width a bar of the theme `r` with no trailing element takes at
+    /// `width(Length::Shrink)`, its labels `labels` wide as iced lays them
+    /// out: for a layout that must know it before the bar is laid out.
+    ///
+    /// # Errors
+    ///
+    /// As [`TabBar::new`].
+    pub fn shrink_width(r: &ResolvedTheme, labels: impl IntoIterator<Item = f32>) -> Mapped<f32> {
+        let look = tab_bar_look(r, true)?;
+        let widths: Vec<f32> = labels.into_iter().map(|w| look.tab_width(w)).collect();
+        Ok(look.strip_width(&widths))
+    }
+}
+
+/// The bar's own state: its focus, the tab the pointer holds pressed, the
+/// first tab the strip shows, the last it can show first, and the
+/// selection, room and tab widths it was last revealed for, the pixels a touchpad has
+/// moved the strip by since the last tab it scrolled, the wheel's lines
+/// since the last step it took, the strip's view in the bar's coordinates,
+/// what was shown at the last redraw, each tab's fades, and the labels'
+/// natural widths.
+struct State {
+    focus: Focus,
+    pressed: Option<usize>,
+    start: usize,
+    last_start: usize,
+    revealed: Option<(usize, f32, Vec<f32>)>,
+    wheel: f32,
+    lines: Vector,
+    view: Rectangle,
+    shown: Option<Shown>,
+    fades: Vec<Fades>,
+    natural: NaturalWidths,
+}
+
+/// What a redraw showed: the tab hovered, the tab pressed, the focus.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Shown {
+    hovered: Option<usize>,
+    pressed: Option<usize>,
+    focus: Focus,
+}
+
+impl<Message, Renderer> TabBar<'_, Message, Renderer> {
+    /// The look the bar is drawn in.
+    fn look(&self) -> &Arc<TabBarLook> {
+        let [enabled, disabled] = &self.looks;
+        if self.enabled { enabled } else { disabled }
+    }
+
+    /// The strip's view in window coordinates.
+    fn view(state: &State, layout: Layout<'_>) -> Rectangle {
+        let bounds = layout.bounds();
+        Rectangle::new(
+            Point::new(state.view.x + bounds.x, state.view.y + bounds.y),
+            state.view.size(),
+        )
+    }
+
+    /// Where tab `i`, laid on `bounds`, is drawn: a neighbour right beside
+    /// the tab `selected` that is open to its page runs on under its round
+    /// corner, as Breeze's do (measured, kde-more.md K249's pictures: the
+    /// neighbour's fill shows outside the corner).
+    fn under_the_selected(
+        &self,
+        bounds: Rectangle,
+        i: usize,
+        selected: Option<Rectangle>,
+    ) -> Rectangle {
+        let look = self.look();
+        let beside = i.abs_diff(self.selected) == 1 && look.open && look.gap <= 0.0;
+        let rounded = index_of(true, 0, 0)
+            .and_then(|at| look.tabs.get(at))
+            .map(|tab| tab.look.radii());
+        let (Some(open), Some([left, right, ..])) = (selected.filter(|_| beside), rounded) else {
+            return bounds;
+        };
+        let (before, after) = if open.x > bounds.x {
+            (0.0, left)
+        } else {
+            (right, 0.0)
+        };
+        Rectangle {
+            x: bounds.x - before,
+            width: bounds.width + before + after,
+            ..bounds
+        }
+    }
+
+    /// The tab under `cursor` that the strip shows.
+    fn tab_at(&self, state: &State, layout: Layout<'_>, cursor: mouse::Cursor) -> Option<usize> {
+        if !cursor.is_over(Self::view(state, layout)) {
+            return None;
+        }
+        layout
+            .children()
+            .take(self.labels.len())
+            .position(|tab| cursor.is_over(tab.bounds()))
+    }
+
+    /// The tab next to the selected one in the direction of `key`, Left
+    /// or Right, swapped from right to left; `None` at an end.
+    fn neighbour(&self, key: keyboard::key::Named) -> Option<usize> {
+        use keyboard::key::Named;
+        let forward = match key {
+            Named::ArrowRight => !self.look().rtl,
+            Named::ArrowLeft => self.look().rtl,
+            _ => return None,
+        };
+        let next = if forward {
+            self.selected.checked_add(1)?
+        } else {
+            self.selected.checked_sub(1)?
+        };
+        (next < self.labels.len()).then_some(next)
+    }
+
+    /// What shows the focus on the selected tab where the strip's `view`
+    /// shows it, the pointer over tab `hovered`: the underline under its
+    /// label, or the ring inside it, by the tab's fades; nothing while the
+    /// bar lacks the focus.
+    fn focus_quads(
+        &self,
+        state: &State,
+        layout: Layout<'_>,
+        view: Rectangle,
+        hovered: Option<usize>,
+    ) -> Vec<(Quad, Background)> {
+        let Some(tab) = layout
+            .children()
+            .nth(self.selected)
+            .filter(|tab| view.contains(tab.bounds().center()))
+        else {
+            return Vec::new();
+        };
+        let runs = self.look().fades.as_ref().map(|part| &part.runs);
+        let settled = Fades::default();
+        let fades = state.fades.get(self.selected).unwrap_or(&settled);
+        let flags = self.tab_state(state, self.selected, hovered);
+        match self.look().focus {
+            TabFocus::None => Vec::new(),
+            TabFocus::Underline(line) => {
+                let Some(label) = tab.children().next().map(|label| label.bounds()) else {
+                    return Vec::new();
+                };
+                let shown = |flags| Focus::of(flags).underlines(&line).then_some(line);
+                faded_focus(runs, fades, flags, shown)
+                    .and_then(|(line, weight)| {
+                        line.quad(text_box(label), layout.bounds(), crate::scale::current())
+                            .map(|quad| weighted(quad, weight))
+                    })
+                    .into_iter()
+                    .collect()
+            }
+            TabFocus::Ring(pointer, key) => {
+                let Some(radii) = self
+                    .tab_look(state, self.selected, hovered)
+                    .map(|tab| tab.look.radii())
+                else {
+                    return Vec::new();
+                };
+                let rounded = |ring: Option<RingLook>| {
+                    ring.map(|ring| {
+                        let grown = |r: f32| (r + ring.offset).max(0.0);
+                        let [top_left, top_right, bottom_right, bottom_left] = radii.map(grown);
+                        RingLook {
+                            corners: Some(iced_core::border::Radius {
+                                top_left,
+                                top_right,
+                                bottom_right,
+                                bottom_left,
+                            }),
+                            ..ring
+                        }
+                    })
+                };
+                let bounds = tab.bounds();
+                let (pointer, key) = (rounded(pointer), rounded(key));
+                faded_focus(runs, fades, flags, |flags| {
+                    Focus::of(flags).shown(pointer, key)
+                })
+                .map(|(ring, weight)| {
+                    [ring.quad(bounds), ring.inner_quad(bounds)]
+                        .into_iter()
+                        .flatten()
+                        .map(|quad| weighted(quad, weight))
+                        .collect()
+                })
+                .unwrap_or_default()
+            }
+        }
+    }
+
+    /// The look of tab `i` in `state`, with the pointer over tab `hovered`.
+    fn tab_look(&self, state: &State, i: usize, hovered: Option<usize>) -> Option<&TabLook> {
+        let (pointer, focus) = self.tab_indices(state, i, hovered);
+        self.look()
+            .tabs
+            .get(index_of(i == self.selected, pointer, focus)?)
+    }
+
+    /// The flags of tab `i` in `state`, with the pointer over tab `hovered`.
+    fn tab_state(&self, state: &State, i: usize, hovered: Option<usize>) -> WidgetState {
+        let (pointer, focus) = self.tab_indices(state, i, hovered);
+        let flags = |table: [WidgetState; 3], at: usize| table.get(at).copied().unwrap_or_default();
+        let selected = if i == self.selected {
+            WidgetState::SELECTED
+        } else {
+            WidgetState::NONE
+        };
+        selected | flags(POINTER, pointer) | flags(FOCUS, focus)
+    }
+
+    /// The indices into [`POINTER`] and [`FOCUS`] of tab `i` in `state`,
+    /// with the pointer over tab `hovered`.
+    fn tab_indices(&self, state: &State, i: usize, hovered: Option<usize>) -> (usize, usize) {
+        let selected = i == self.selected;
+        let pointer = if state.pressed == Some(i) && hovered == Some(i) {
+            2
+        } else if hovered == Some(i) && state.pressed.is_none() {
+            1
+        } else {
+            0
+        };
+        let focus = if selected && state.focus.field && state.focus.window {
+            if state.focus.by_key { 2 } else { 1 }
+        } else {
+            0
+        };
+        (pointer, focus)
+    }
+}
+
+impl<Message, Renderer> iced_core::Widget<Message, Theme, Renderer>
+    for TabBar<'_, Message, Renderer>
+where
+    Renderer: iced_core::Renderer,
+{
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<State>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(State {
+            focus: Focus::default(),
+            pressed: None,
+            start: 0,
+            last_start: 0,
+            revealed: None,
+            wheel: 0.0,
+            lines: Vector::ZERO,
+            view: Rectangle::default(),
+            shown: None,
+            fades: Vec::new(),
+            natural: NaturalWidths::default(),
+        })
+    }
+
+    fn children(&self) -> Vec<Tree> {
+        self.labels
+            .iter()
+            .chain(&self.trailing)
+            .map(Tree::new)
+            .collect()
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        let children: Vec<&Element<'_, Message, Theme, Renderer>> =
+            self.labels.iter().chain(&self.trailing).collect();
+        tree.diff_children(&children);
+        let count = self.labels.len();
+        if let Some(state) = state_mut::<State>(tree) {
+            state.pressed = state.pressed.filter(|i| *i < count);
+            state.shown = None;
+        }
+    }
+
+    fn size(&self) -> Size<Length> {
+        Size::new(self.width, Length::Shrink)
+    }
+
+    /// One node per tab, its label's node inside it centred in the room its
+    /// padding leaves, at the place the strip's scrolling gives it, then
+    /// the trailing element's node at the bar's far end.
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let look = Arc::clone(self.look());
+        let pad = look.padding;
+        let [_, min_h] = look.min;
+        let count = self.labels.len();
+        let floored = |value: f32, min: Option<f32>| min.map_or(value, |min| value.max(min));
+        let inner = layout::Limits::new(Size::ZERO, Size::new(f32::INFINITY, limits.max().height))
+            .shrink(pad);
+        let split = count.min(tree.children.len());
+        let (label_trees, trailing_tree) = tree.children.split_at_mut(split);
+        let mut natural = match &mut tree.state {
+            tree::State::Some(state) => state
+                .downcast_mut::<State>()
+                .map(|state| &mut state.natural),
+            tree::State::None => None,
+        }
+        .filter(|_| look.whole_pixels);
+        if let Some(natural) = natural.as_deref_mut() {
+            natural.truncate(count);
+        }
+        let scale = scale::current();
+        let nodes: Vec<layout::Node> = self
+            .labels
+            .iter_mut()
+            .zip(label_trees.iter_mut())
+            .enumerate()
+            .map(|(i, (label, child))| {
+                let node = label.as_widget_mut().layout(child, renderer, &inner);
+                // Qt's natural width of the label's text (K257), where it
+                // is read so.
+                let width = natural
+                    .as_deref_mut()
+                    .and_then(|natural| natural.width(i, label_paragraph(child)?, scale));
+                match width {
+                    Some(width) => layout::Node::with_children(
+                        Size::new(width, node.size().height),
+                        node.children().to_vec(),
+                    ),
+                    None => node,
+                }
+            })
+            .collect();
+        let trailing = match (&mut self.trailing, trailing_tree.first_mut()) {
+            (Some(element), Some(child)) => Some(element.as_widget_mut().layout(
+                child,
+                renderer,
+                &layout::Limits::new(Size::ZERO, limits.max()),
+            )),
+            _ => None,
+        };
+        let tab_height = nodes
+            .iter()
+            .map(|node| floored(node.size().height + pad.y(), min_h))
+            .fold(0.0, f32::max);
+        let widths: Vec<f32> = nodes
+            .iter()
+            .map(|node| look.tab_width(node.size().width))
+            .collect();
+        let trailing_size = trailing.as_ref().map_or(Size::ZERO, layout::Node::size);
+        let height = tab_height.max(trailing_size.height);
+        let (gap, room) = (look.gap, look.room);
+        let natural = look.strip_width(&widths) + trailing_size.width;
+        let size = limits.resolve(self.width, Length::Shrink, Size::new(natural, height));
+        let available = (size.width - trailing_size.width).max(0.0);
+        let mut start = 0;
+        if let Some(state) = state_mut::<State>(tree) {
+            let shown = state.revealed.as_ref().is_some_and(|(open, room, tabs)| {
+                *open == self.selected && *room == available && *tabs == widths
+            });
+            if self.selected < count && !shown {
+                state.start =
+                    reveal_start(&widths, gap, room, available, self.selected, state.start);
+                state.revealed = Some((self.selected, available, widths.clone()));
+            }
+            state.last_start = last_start(&widths, gap, room, available);
+            state.start = state.start.min(state.last_start);
+            start = state.start;
+        }
+        let offset = strip_offset(&widths, gap, room, start);
+        let view_width =
+            whole_tabs_width(&widths, gap, room, available, start).unwrap_or(available);
+        let mirrored = |x: f32, width: f32| {
+            if look.rtl { size.width - x - width } else { x }
+        };
+        let lefts = tab_lefts(&widths, gap, room);
+        let mut children: Vec<layout::Node> = nodes
+            .into_iter()
+            .zip(lefts.iter().zip(&widths))
+            .map(|(node, (left, width))| {
+                let label = node.size();
+                let x = pad.left + (width - pad.x() - label.width) / 2.0;
+                let y = pad.top + (tab_height - pad.y() - label.height) / 2.0;
+                layout::Node::with_children(
+                    Size::new(*width, tab_height),
+                    vec![node.move_to(Point::new(x, y))],
+                )
+                .move_to(Point::new(
+                    mirrored(left - offset, *width),
+                    (height - tab_height) / 2.0,
+                ))
+            })
+            .collect();
+        if let Some(node) = trailing {
+            let end = size.width - trailing_size.width;
+            children.push(node.move_to(Point::new(
+                mirrored(end, trailing_size.width),
+                (height - trailing_size.height) / 2.0,
+            )));
+        }
+        if let Some(state) = state_mut::<State>(tree) {
+            state.view = Rectangle::new(
+                Point::new(mirrored(0.0, view_width), 0.0),
+                Size::new(view_width, height),
+            );
+        }
+        layout::Node::with_children(size, children)
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        let count = self.labels.len();
+        if self.enabled
+            && let Some(state) = state_mut::<State>(tree)
+        {
+            operation.focusable(self.id.as_ref(), layout.bounds(), &mut state.focus);
+        }
+        operation.container(self.id.as_ref(), layout.bounds());
+        operation.traverse(&mut |operation| {
+            for ((label, child), tab) in self
+                .labels
+                .iter_mut()
+                .zip(tree.children.iter_mut())
+                .zip(layout.children())
+            {
+                if let Some(content) = tab.children().next() {
+                    label
+                        .as_widget_mut()
+                        .operate(child, content, renderer, operation);
+                }
+            }
+            if let (Some(trailing), Some(child), Some(node)) = (
+                &mut self.trailing,
+                tree.children.get_mut(count),
+                layout.children().nth(count),
+            ) {
+                trailing
+                    .as_widget_mut()
+                    .operate(child, node, renderer, operation);
+            }
+        });
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        let count = self.labels.len();
+        let Some(state) = state_mut::<State>(tree) else {
+            return;
+        };
+        let before = state.focus;
+        if let Some(key) = key_or_pointer(event) {
+            state.focus.key_last = key;
+        }
+        match event {
+            Event::Window(window::Event::Focused) => state.focus.window = true,
+            Event::Window(window::Event::Unfocused) => state.focus.window = false,
+            _ => {}
+        }
+        if !self.enabled {
+            state.focus.unfocus();
+            state.pressed = None;
+            state.wheel = 0.0;
+            state.lines = Vector::ZERO;
+        }
+        let answers = self.enabled || reaches_disabled(event);
+        for ((label, child), tab) in self
+            .labels
+            .iter_mut()
+            .zip(tree.children.iter_mut())
+            .zip(layout.children())
+        {
+            if let Some(content) = tab.children().next().filter(|_| answers) {
+                label.as_widget_mut().update(
+                    child, event, content, cursor, renderer, clipboard, shell, viewport,
+                );
+            }
+        }
+        if let (Some(trailing), Some(child), Some(node)) = (
+            &mut self.trailing,
+            tree.children.get_mut(count),
+            layout.children().nth(count),
+        ) {
+            trailing.as_widget_mut().update(
+                child, event, node, cursor, renderer, clipboard, shell, viewport,
+            );
+        }
+        let Some(state) = state_of::<State>(tree) else {
+            return;
+        };
+        let hit = self.tab_at(state, layout, cursor);
+        let over_view = cursor.is_over(Self::view(state, layout));
+        let first = layout
+            .children()
+            .nth(state.start)
+            .map(|tab| tab.bounds().width);
+        let Some(state) = state_mut::<State>(tree) else {
+            return;
+        };
+        // A press anywhere but on a tab takes the focus away, as iced's
+        // text input lets it go; a press on a tab leaves it as it is.
+        if let Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+        | Event::Touch(touch::Event::FingerPressed { .. }) = event
+            && hit.is_none()
+        {
+            state.focus.unfocus();
+        }
+        if self.enabled && !shell.is_event_captured() {
+            match event {
+                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+                | Event::Touch(touch::Event::FingerPressed { .. }) => {
+                    if let Some(i) = hit {
+                        state.pressed = Some(i);
+                        if i != self.selected {
+                            shell.publish((self.on_select)(i));
+                        }
+                        shell.capture_event();
+                    }
+                }
+                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+                | Event::Touch(
+                    touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. },
+                ) => {
+                    if state.pressed.take().is_some() {
+                        shell.capture_event();
+                    }
+                }
+                Event::Keyboard(keyboard::Event::KeyPressed {
+                    key:
+                        keyboard::Key::Named(
+                            named @ (keyboard::key::Named::ArrowLeft
+                            | keyboard::key::Named::ArrowRight),
+                        ),
+                    ..
+                }) if state.focus.field && state.focus.window => {
+                    if let Some(next) = self.neighbour(*named) {
+                        shell.publish((self.on_select)(next));
+                    }
+                    shell.capture_event();
+                }
+                // A wheel's lines choose a tab, a touchpad's pixels scroll
+                // the strip, as `QTabBar::wheelEvent` does under Breeze
+                // (`SH_TabBar_AllowWheelScrolling`, QCommonStyle's true).
+                Event::Mouse(mouse::Event::WheelScrolled {
+                    delta: mouse::ScrollDelta::Lines { x, y },
+                }) if over_view => {
+                    let across = y.abs() > x.abs();
+                    state.lines = Vector::new(state.lines.x + *x, state.lines.y + *y);
+                    let (steps_x, steps_y) = (state.lines.x.trunc(), state.lines.y.trunc());
+                    let back = if steps_x > 0.0 || steps_y > 0.0 {
+                        Some(true)
+                    } else if steps_x < 0.0 || steps_y < 0.0 {
+                        Some(false)
+                    } else {
+                        None
+                    };
+                    let current = (self.selected < count).then_some(self.selected);
+                    let next = match back {
+                        Some(true) => current.and_then(|i| i.checked_sub(1)),
+                        Some(false) => current
+                            .map_or(Some(0), |i| i.checked_add(1))
+                            .filter(|next| *next < count),
+                        None => None,
+                    };
+                    if back.is_some() {
+                        state.lines = Vector::ZERO;
+                    }
+                    if let Some(next) = next {
+                        shell.publish((self.on_select)(next));
+                    }
+                    if across || next.is_some() {
+                        shell.capture_event();
+                    }
+                }
+                Event::Mouse(mouse::Event::WheelScrolled {
+                    delta: mouse::ScrollDelta::Pixels { x, y },
+                }) if over_view => {
+                    let along = match (y.abs() > x.abs(), self.look().rtl) {
+                        (true, _) => 0.0,
+                        (false, false) => *x,
+                        (false, true) => -*x,
+                    };
+                    let movable = (along > 0.0 && state.start > 0)
+                        || (along < 0.0 && state.start < state.last_start);
+                    if movable {
+                        state.wheel += along;
+                        if let Some(tab) = first
+                            && tab > 0.0
+                            && state.wheel.abs() >= tab
+                        {
+                            state.start = if state.wheel > 0.0 {
+                                state.start.saturating_sub(1)
+                            } else {
+                                state.start.saturating_add(1).min(state.last_start)
+                            };
+                            state.wheel = 0.0;
+                            shell.invalidate_layout();
+                            shell.request_redraw();
+                        }
+                        shell.capture_event();
+                    } else {
+                        state.wheel = 0.0;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let shown = Shown {
+            hovered: hit,
+            pressed: state.pressed,
+            focus: state.focus,
+        };
+        if let Event::Window(window::Event::RedrawRequested(now)) = event {
+            state.shown = Some(shown);
+            if let Some(part) = &self.look().fades {
+                let states: Vec<WidgetState> =
+                    (0..count).map(|i| self.tab_state(state, i, hit)).collect();
+                state.fades.resize_with(count, Fades::default);
+                if frame_parts(&mut state.fades, &part.runs, &states, *now) {
+                    shell.request_redraw();
+                }
+            }
+        } else if state.focus != before || state.shown.is_some_and(|last| last != shown) {
+            shell.request_redraw();
+        }
+    }
+
+    /// The bar; the strip's tabs, the selected one last, each with its
+    /// label, the selected one's indicator and its flares, cut by the
+    /// strip's view; the trailing element; the focus on the selected tab.
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        let Some(state) = state_of::<State>(tree) else {
+            return;
+        };
+        let look = self.look();
+        let count = self.labels.len();
+        paint_part(renderer, layout.bounds(), &look.bar);
+        // As the last frame's update saw the pointer, whose state the fades
+        // are at.
+        let hovered = match state.shown {
+            Some(shown) => shown.hovered,
+            None => self.tab_at(state, layout, cursor),
+        };
+        let view = Self::view(state, layout);
+        let tabs: Vec<Rectangle> = layout.children().take(count).map(|t| t.bounds()).collect();
+        let selected = tabs.get(self.selected).copied();
+        if let Some(clip) = footed(view, self.page_line > 0.0).intersection(viewport) {
+            // Tab `i`, `foot` longer than its place; whether its part was
+            // drawn in layers of its own ([`paint_part_layered`]), its label
+            // and indicator then in one after them.
+            let draw_tab = |renderer: &mut Renderer, i: usize, foot: f32, clip: Rectangle| {
+                let (Some(bounds), Some(tab)) = (tabs.get(i), self.tab_look(state, i, hovered))
+                else {
+                    return false;
+                };
+                if bounds.intersection(&clip).is_none() {
+                    return false;
+                }
+                let bounds = Rectangle {
+                    height: bounds.height + foot,
+                    ..self.under_the_selected(*bounds, i, selected)
+                };
+                let bounds = if i == self.selected {
+                    footed(bounds, foot > 0.0)
+                } else {
+                    let touches = look.gap <= 0.0;
+                    let bounds = footed(bounds, self.page_line > 0.0);
+                    let last = count.saturating_sub(1);
+                    // The sides towards the tab before it and the one after.
+                    let (before, after) = (touches && i > 0, touches && i < last);
+                    if look.rtl {
+                        shared_sides(bounds, after, before)
+                    } else {
+                        shared_sides(bounds, before, after)
+                    }
+                };
+                let layered = match (&look.fades, state.fades.get(i)) {
+                    (Some(part), Some(fades)) => {
+                        let flags = self.tab_state(state, i, hovered);
+                        let faded = part.look(fades, flags, &tab.look);
+                        paint_part_layered(renderer, bounds, &faded, clip)
+                    }
+                    _ => paint_part_layered(renderer, bounds, &tab.look, clip),
+                };
+                let over = |renderer: &mut Renderer| {
+                    if let (Some(label), Some(child), Some(content)) = (
+                        self.labels.get(i),
+                        tree.children.get(i),
+                        layout.children().nth(i).and_then(|t| t.children().next()),
+                    ) {
+                        label.as_widget().draw(
+                            child,
+                            renderer,
+                            theme,
+                            &renderer::Style {
+                                text_color: tab.label.map_or(style.text_color, ink),
+                            },
+                            content,
+                            cursor,
+                            &clip,
+                        );
+                    }
+                    if i == self.selected
+                        && let Some(line) = look.indicator
+                    {
+                        line.draw(renderer, bounds, &clip);
+                    }
+                };
+                if layered {
+                    renderer.with_layer(clip, over);
+                } else {
+                    over(renderer);
+                }
+                layered
+            };
+            // The open tab's foot over the page's line: in a layer of its
+            // own, which lies over what is drawn after the bar.
+            let foot = selected
+                .map(|tab| layout.bounds().y + layout.bounds().height - tab.y - tab.height)
+                .filter(|under| look.open && self.page_line > 0.0 && under.abs() < 0.01)
+                .map(|under| under + self.page_line);
+            renderer.with_layer(clip, |renderer| {
+                for i in (0..count).filter(|i| *i != self.selected) {
+                    draw_tab(renderer, i, 0.0, clip);
+                }
+                let layered = foot.is_none() && draw_tab(renderer, self.selected, 0.0, clip);
+                if let (Some(flares), Some(tab)) = (look.flares, selected)
+                    && let Some(strip) = flares.strip(tab)
+                {
+                    let strip = |renderer: &mut Renderer| {
+                        renderer.fill_quad(
+                            Quad {
+                                bounds: strip,
+                                ..Quad::default()
+                            },
+                            ink(flares.fill),
+                        );
+                    };
+                    if layered {
+                        renderer.with_layer(clip, strip);
+                    } else {
+                        strip(renderer);
+                    }
+                }
+            });
+            let grown = |foot: f32| {
+                let grown = Rectangle {
+                    height: view.height + foot,
+                    ..view
+                };
+                footed(grown, true)
+            };
+            if let Some(foot) = foot
+                && let Some(clip) = grown(foot).intersection(viewport)
+            {
+                renderer.with_layer(clip, |renderer| {
+                    draw_tab(renderer, self.selected, foot, clip);
+                });
+            }
+            if let (Some(flares), Some(tab)) = (look.flares, selected) {
+                for flare in flares.flares(tab) {
+                    let Some(cut) = flare.square.intersection(&clip) else {
+                        continue;
+                    };
+                    renderer.with_layer(cut, |renderer| {
+                        for ring in std::iter::once(flare.fill).chain(flare.outline) {
+                            let (quad, background) = faded(ring.quad());
+                            renderer.fill_quad(quad, background);
+                        }
+                    });
+                }
+            }
+        }
+        if let (Some(trailing), Some(child), Some(node)) = (
+            &self.trailing,
+            tree.children.get(count),
+            layout.children().nth(count),
+        ) {
+            trailing
+                .as_widget()
+                .draw(child, renderer, theme, style, node, cursor, viewport);
+        }
+        let focus = self.focus_quads(state, layout, view, hovered);
+        if !focus.is_empty() {
+            // Over the tabs: what is drawn after a layer ends goes to the
+            // layer before it, under the tabs.
+            renderer.with_layer(*viewport, |renderer| {
+                for (quad, background) in focus {
+                    renderer.fill_quad(quad, background);
+                }
+            });
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        let count = self.labels.len();
+        if self.enabled
+            && let Some(state) = state_of::<State>(tree)
+            && self.tab_at(state, layout, cursor).is_some()
+        {
+            return mouse::Interaction::Pointer;
+        }
+        match (
+            &self.trailing,
+            tree.children.get(count),
+            layout.children().nth(count),
+        ) {
+            (Some(trailing), Some(child), Some(node)) => trailing
+                .as_widget()
+                .mouse_interaction(child, node, cursor, viewport, renderer),
+            _ => mouse::Interaction::default(),
+        }
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        layout: Layout<'b>,
+        renderer: &Renderer,
+        viewport: &Rectangle,
+        translation: Vector,
+    ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
+        let count = self.labels.len();
+        let node = layout.children().nth(count)?;
+        let child = tree.children.get_mut(count)?;
+        self.trailing.as_mut()?.as_widget_mut().overlay(
+            child,
+            node,
+            renderer,
+            viewport,
+            translation,
+        )
+    }
+}
+
+/// `bounds`, where `down`, with its bottom on the first physical pixel at or
+/// under it, where a [`super::window_scale`] states the scale: a foot across
+/// a pixel would leave what is under the tab half shown.
+fn footed(bounds: Rectangle, down: bool) -> Rectangle {
+    let Some(scale) = scale::stated().filter(|_| down) else {
+        return bounds;
+    };
+    let moved = scale::scrolled();
+    let foot = (bounds.y + bounds.height - moved) * scale;
+    // A foot on a pixel but for the rounding of its sums stays there.
+    let foot = if (foot - foot.round()).abs() < scale::WHOLE {
+        foot.round()
+    } else {
+        foot.ceil()
+    };
+    Rectangle {
+        height: foot / scale + moved - bounds.y,
+        ..bounds
+    }
+}
+
+/// `bounds` with its left and its right side, each where another tab begins
+/// there, on the nearest physical pixel, where a [`super::window_scale`]
+/// states the scale: two tabs that meet across a pixel would each cover a
+/// part of it, and the ground show through.
+fn shared_sides(bounds: Rectangle, left: bool, right: bool) -> Rectangle {
+    let Some(scale) = scale::stated() else {
+        return bounds;
+    };
+    let side = |at: f32, shared: bool| {
+        if shared {
+            (at * scale).round() / scale
+        } else {
+            at
+        }
+    };
+    let x = side(bounds.x, left);
+    Rectangle {
+        x,
+        width: side(bounds.x + bounds.width, right) - x,
+        ..bounds
+    }
+}
+
+impl<'a, Message, Renderer> From<TabBar<'a, Message, Renderer>>
+    for Element<'a, Message, Theme, Renderer>
+where
+    Message: 'a,
+    Renderer: iced_core::Renderer + 'a,
+{
+    fn from(bar: TabBar<'a, Message, Renderer>) -> Self {
+        Element::new(bar)
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests;

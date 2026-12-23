@@ -37,7 +37,10 @@
 //! an `Inside` one, which the theme lays over the fill, is the stroke
 //! composited over the fill; a `Center` one, over the fill at half its
 //! alpha, the band's mean (spec §2, `StrokeAlign`). Under an opaque stroke
-//! the three are the stated colour. iced on tiny-skia fills the whole bounds
+//! the three are the stated colour, which is the stated picture on every
+//! pixel the stroke covers whole; on those it covers partly, a round
+//! corner's rim, iced shows its own fill's end in place of the stated one.
+//! iced on tiny-skia fills the whole bounds
 //! under the border, as gpui does; a style function does not know the
 //! renderer, so the connector computes for wgpu and its README records
 //! tiny-skia.
@@ -52,15 +55,18 @@ pub(crate) mod borders;
 pub mod styles;
 
 #[cfg(test)]
+mod every_theme;
+#[cfg(test)]
 mod tests;
 
 use std::fmt;
 use std::time::Duration;
 
-use iced_core::Color as IcedColor;
+use iced_core::{Color as IcedColor, Theme as IcedTheme};
 use native_theme::{
-    Color, DialogButtonOrder, IconSizes, IconStated, InputQuery, Orientation, Paint, PartStated,
-    PartStyle, ResolvedTheme, Stroke, StyleQuery, TextStated, TextStyle, WidgetState,
+    Color, ComplexStroke, DialogButtonOrder, IconSizes, IconStated, InputQuery, Orientation, Paint,
+    PartStated, PartStyle, RequiredValue, ResolvedTheme, StatusKind, Stroke, StrokeSide,
+    StyleQuery, TextStated, TextStyle, WidgetState,
 };
 
 use crate::extended::OverrideColors;
@@ -184,15 +190,28 @@ pub fn state_fill_of(part: &PartStyle, home: &'static str) -> Mapped<Option<Iced
     }
 }
 
+/// `stroke` as iced's one border draws it: as [`Stroke::prevailing`] gives
+/// it (spec §10, rule 2), and a per-side stroke that does not reduce to one,
+/// a line on one edge among them, as no stroke, a border 0 wide that keeps
+/// the part's corners. So such a line never fails the theme; it is not
+/// drawn (the README's *Limits*).
+pub(crate) fn border_stroke(stroke: &Stroke) -> Stroke {
+    match stroke.prevailing() {
+        Stroke::Complex(_) => Stroke::None,
+        reduced => reduced,
+    }
+}
+
 /// A part's stroke colour as stated, where stated as one stroke of one
 /// colour, in any alignment; `None` where it is not stated, or stated in a
 /// form iced cannot draw. The style functions take it with its alignment
 /// and composite it over the fill each state paints (the module's doc), so
 /// this is the theme's colour, not always the one iced draws. A per-side
 /// stroke is read as [`Stroke::prevailing`] gives it (spec §10, rule 2): a
-/// fourth side's other colour is not drawn.
+/// fourth side's other colour is not drawn; one that does not reduce has no
+/// colour iced draws.
 pub fn stroke_color_of(part: &PartStyle) -> Option<IcedColor> {
-    match &part.stroke.prevailing() {
+    match &border_stroke(&part.stroke) {
         Stroke::Uniform { color, .. } if part.stated.contains(PartStated::STROKE) => {
             Some(to_color(*color))
         }
@@ -211,14 +230,14 @@ pub fn state_stroke_color_of(part: &PartStyle) -> Option<IcedColor> {
 }
 
 /// A part's stroke width, where stated as one stroke, in any alignment, or
-/// as none, which is no width; `None` where it is not stated, or stated in
-/// a form iced cannot draw (a per-side stroke [`Stroke::prevailing`] does
-/// not reduce).
+/// as none, which is no width, as is a per-side stroke
+/// [`Stroke::prevailing`] does not reduce, which iced's one border cannot
+/// draw; `None` where it is not stated.
 pub fn stroke_width_of(part: &PartStyle) -> Option<f32> {
     if !part.stated.contains(PartStated::STROKE) {
         return None;
     }
-    match &part.stroke.prevailing() {
+    match &border_stroke(&part.stroke) {
         Stroke::None => Some(0.0),
         Stroke::Uniform { width, .. } => Some(*width),
         _ => None,
@@ -333,10 +352,28 @@ fn override_colors(r: &ResolvedTheme) -> Mapped<OverrideColors> {
         surface: to_color(stated(c.view.background, "colors.view.background")?),
         foreground: to_color(stated(c.window.foreground, "colors.window.foreground")?),
         accent_fg: to_color(c.accent.foreground),
-        success_fg: to_color(c.success.foreground),
-        danger_fg: to_color(c.error.foreground),
-        warning_fg: to_color(c.warning.foreground),
+        success_fg: status_text(r, StatusKind::Success),
+        danger_fg: status_text(r, StatusKind::Error),
+        warning_fg: status_text(r, StatusKind::Warning),
     })
+}
+
+/// The text on the status colour of `kind`
+/// (`colors.<kind>.foreground`) where the theme states it
+/// (`RequiredValue::StatusForeground`); `None` where it holds the model's
+/// default, for which iced's own pair stands (spec §2.1, the toolkit's own
+/// value; kde-breeze states none, K121).
+pub(crate) fn status_text(r: &ResolvedTheme, kind: StatusKind) -> Option<IcedColor> {
+    let c = &r.colors;
+    let colors = match kind {
+        StatusKind::Error => &c.error,
+        StatusKind::Success => &c.success,
+        StatusKind::Warning => &c.warning,
+        StatusKind::Information => &c.info,
+        _ => return None,
+    };
+    r.states(RequiredValue::StatusForeground(kind))
+        .then(|| to_color(colors.foreground))
 }
 
 /// The iced theme, named by the theme's name, its light/dark flag
@@ -373,6 +410,20 @@ pub fn to_theme(r: &ResolvedTheme) -> Mapped<iced_core::theme::Theme> {
         override_colors(r)?,
         r.context.scheme,
     ))
+}
+
+/// The theme `around`, its lines between the cells of iced's own `table` in
+/// `list.grid_color`. iced's `Table` has a `Catalog` and a `Style` but no
+/// setter for either, and draws its lines in the palette's
+/// `background.strong` (iced_widget 0.14.2 `src/table.rs`, `default`): give
+/// this to an `iced_widget::themer` round the table alone, as a cell that
+/// reads that colour takes it too. [`widgets::Table`](crate::widgets::Table)
+/// draws the whole table as the theme states it.
+#[must_use]
+pub fn table_theme(r: &ResolvedTheme, around: &IcedTheme) -> IcedTheme {
+    let mut extended = *around.extended_palette();
+    extended.background.strong.color = to_color(r.list.grid_color);
+    IcedTheme::custom_with_fn(around.to_string(), around.palette(), move |_| extended)
 }
 
 // ---------------------------------------------------------------------------
@@ -419,17 +470,22 @@ pub fn disabled_text_color(r: &ResolvedTheme) -> IcedColor {
 }
 
 /// The focus ring's stroke width, in logical pixels
-/// (`focus_ring.stroke.width`); 0 where the ring has no stroke.
+/// (`focus_ring.stroke.width`); 0 where the ring has no stroke. A stroke
+/// per side whose sides differ gives the width the connector's ring draws
+/// all round, its widest painted side's (`ring_stroke`, a `[toolkit]`
+/// limit: iced's `Border` has one width).
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the ring's stroke is per side.
+/// [`Unmapped`] where every side of a stroke per side that has a width is
+/// painted with a gradient alone.
 pub fn focus_ring_width(r: &ResolvedTheme) -> Mapped<f32> {
-    match &r.focus_ring.stroke {
-        Stroke::None => Ok(0.0),
-        Stroke::Uniform { width, .. } => Ok(*width),
-        _ => Err(Unmapped("focus_ring.stroke.width")),
-    }
+    Ok(
+        match ring_stroke(&r.focus_ring.stroke, "focus_ring.stroke.width")? {
+            Some((width, _)) => width,
+            None => 0.0,
+        },
+    )
 }
 
 /// The gap between an element's edge and its focus ring, in logical pixels
@@ -544,19 +600,33 @@ pub fn dialog_button_gap(r: &ResolvedTheme) -> f32 {
     r.dialog.button_gap
 }
 
+/// iced's own scroll bar width: `Scrollbar::new()` is `Scrollbar::default()`,
+/// `width: 10.0` (iced_widget 0.14.2 `src/scrollable.rs:330-346`), a field
+/// the crate exposes no getter for.
+pub(crate) const ICED_SCROLLBAR_WIDTH: f32 = 10.0;
+
+/// iced's own scroller width: `Scrollbar::default()`'s `scroller_width: 10.0`
+/// (iced_widget 0.14.2 `src/scrollable.rs`, `impl Default for Scrollbar`), a
+/// field the crate exposes no getter for.
+#[cfg(feature = "widgets")]
+pub(crate) const ICED_SCROLLER_WIDTH: f32 = 10.0;
+
 /// The vertical scroll bar's groove
 /// width, in logical pixels (`scrollbar.track(NONE; orientation=Vertical)
-/// .min_size[0]`).
+/// .min_size[0]`), iced's own (10) where the theme states none, as
+/// `styles::scrollbar` (feature `widgets`) then leaves it.
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the theme states no groove width.
+/// None: a theme that states no groove width gets iced's own.
 pub fn scrollbar_groove_width(r: &ResolvedTheme) -> Mapped<f32> {
     let vertical = StyleQuery::<()>::new(WidgetState::NONE).orientation(Orientation::Vertical);
-    stated(
-        r.scrollbar.track(vertical).min_size[0],
-        "scrollbar.track(NONE; orientation=Vertical).min_size[0]",
-    )
+    scrollbar_groove_width_of(r.scrollbar.track(vertical).min_size[0])
+}
+
+/// [`scrollbar_groove_width`] of the groove's least width.
+fn scrollbar_groove_width_of(width: Option<f32>) -> Mapped<f32> {
+    Ok(width.unwrap_or(ICED_SCROLLBAR_WIDTH))
 }
 
 /// The fill of a hovered column-header section, where a rule states one
@@ -661,17 +731,33 @@ pub fn info_color(r: &ResolvedTheme) -> IcedColor {
 }
 
 /// The text colour on an info fill
-/// (`colors.info.foreground`).
+/// (`colors.info.foreground`), the model's default where the theme states
+/// none: iced has no information family to pair one with (spec S §2.1, the
+/// default otherwise). A message or a badge reads the theme's parts
+/// `message` and `badge` instead, which put no text on a solid status
+/// colour.
 #[must_use]
 pub fn info_text_color(r: &ResolvedTheme) -> IcedColor {
     to_color(r.colors.info.foreground)
 }
 
-/// The text colour on a warning fill (`colors.warning.foreground`). The
-/// warning fill itself is mapped to `palette.warning` already.
+/// The text colour on a warning fill: `colors.warning.foreground` where the
+/// theme states it (`RequiredValue::StatusForeground`), else the text iced
+/// pairs with the warning fill (`Pair::new` against the window's text, as
+/// `to_theme`'s `extended_palette().warning.base.text`; the model's own
+/// default where the theme states no window text either, which `to_theme`
+/// cannot map). The warning fill itself is mapped to `palette.warning`
+/// already.
 #[must_use]
 pub fn warning_text_color(r: &ResolvedTheme) -> IcedColor {
-    to_color(r.colors.warning.foreground)
+    let c = &r.colors;
+    match (status_text(r, StatusKind::Warning), c.window.foreground) {
+        (Some(stated), _) => stated,
+        (None, Some(text)) => {
+            iced_core::theme::palette::Pair::new(to_color(c.warning.fill), to_color(text)).text
+        }
+        (None, None) => to_color(c.warning.foreground),
+    }
 }
 
 /// The colour of a dialog's title (`dialog.title.color`), for the title
@@ -833,40 +919,114 @@ pub fn toolbar_item_gap(r: &ResolvedTheme) -> Option<f32> {
 }
 
 /// The height of the rule under a toolbar in logical pixels
-/// (`toolbar.bar(NONE).stroke.width`), for `rule::horizontal`
+/// (`toolbar.bar(NONE).stroke.width`, of a stroke per side its bottom
+/// side's), for `rule::horizontal`
 /// (`styles::toolbar_rule` styles it): the toolbar's edge is this one line,
 /// not a frame. 0 draws none.
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the theme states no stroke for the bar, or a stroke
-/// per side and not reduced.
+/// [`Unmapped`] where the theme states no stroke for the bar.
 pub fn toolbar_border_line_width(r: &ResolvedTheme) -> Mapped<f32> {
     let bar = r.toolbar.bar(WidgetState::NONE);
     if !bar.stated.contains(PartStated::STROKE) {
         return Err(Unmapped("toolbar.bar(NONE).stroke.width"));
     }
-    line_width(&bar, "toolbar.bar(NONE).stroke.width")
+    Ok(match bottom_side(&bar.stroke) {
+        Stroke::Uniform { width, .. } => width,
+        _ => 0.0,
+    })
+}
+
+/// The line on the bottom edge of `stroke`, as one stroke: a uniform stroke
+/// or none as it is, and of a stroke per side its bottom side, in its
+/// colour, or the colour a toolkit that paints one colour renders in place
+/// of a layered paint ([`Paint::fallback_color`]); no stroke where that
+/// side is 0 wide or has no colour. The rule under a toolbar is that line
+/// (spec I2).
+pub(crate) fn bottom_side(stroke: &Stroke) -> Stroke {
+    one_side(stroke, |sides| &sides.bottom)
+}
+
+/// The line on the top edge of `stroke`, as [`bottom_side`] reads the
+/// bottom one: a status bar's.
+#[cfg(feature = "widgets")]
+pub(crate) fn top_side(stroke: &Stroke) -> Stroke {
+    one_side(stroke, |sides| &sides.top)
+}
+
+/// The side `side` picks of `stroke`, as one stroke ([`bottom_side`]).
+fn one_side(stroke: &Stroke, side: impl Fn(&ComplexStroke) -> &StrokeSide) -> Stroke {
+    let Stroke::Complex(sides) = stroke else {
+        return stroke.clone();
+    };
+    let side = side(sides);
+    let color = match &side.paint {
+        Paint::Solid(color) => Some(*color),
+        paint => paint.fallback_color(),
+    };
+    match color {
+        Some(color) if side.width > 0.0 => Stroke::Uniform {
+            width: side.width,
+            color,
+            align: sides.align,
+        },
+        _ => Stroke::None,
+    }
 }
 
 /// A part's stroke width as iced outlines it: the stated one, a stated
-/// `Stroke::None` no width, and the width of iced's own border,
+/// `Stroke::None` no width, as is a stroke iced's one border cannot draw
+/// ([`border_stroke`]), and the width of iced's own border,
 /// `Border::default()`, where the theme states none (spec §10, rule 0).
-fn line_width(part: &PartStyle, home: &'static str) -> Mapped<f32> {
+pub(crate) fn line_width(part: &PartStyle) -> f32 {
     if !part.stated.contains(PartStated::STROKE) {
-        return Ok(iced_core::Border::default().width);
+        return iced_core::Border::default().width;
     }
-    match &part.stroke.prevailing() {
-        Stroke::None => Ok(0.0),
-        Stroke::Uniform { width, .. } => Ok(*width),
-        _ => Err(Unmapped(home)),
+    match border_stroke(&part.stroke) {
+        Stroke::Uniform { width, .. } => width,
+        _ => 0.0,
     }
+}
+
+/// The padding inside a flat look's part `part`, whose framed kind is
+/// `framed`: each stated side plus the resting, framed stroke's width (S
+/// §2, sizes and states: a flat look never changes the size), the part's
+/// own line where it draws one at rest, else `framed`'s; `default`'s side
+/// where the theme states none.
+pub(crate) fn padding_framed(
+    part: &PartStyle,
+    framed: &PartStyle,
+    default: iced_core::Padding,
+) -> iced_core::Padding {
+    let own = line_width(part);
+    let line = if part.stated.contains(PartStated::STROKE) && own > 0.0 {
+        own
+    } else {
+        line_width(framed)
+    };
+    padding_with(part, line, default)
 }
 
 /// A part's padding, each side the stated side plus `extra`, and
 /// `default`'s side where the theme states none.
-fn padding_with(part: &PartStyle, extra: f32, default: iced_core::Padding) -> iced_core::Padding {
-    let side = |bit: PartStated, v: f32, own: f32| {
+pub(crate) fn padding_with(
+    part: &PartStyle,
+    extra: f32,
+    default: iced_core::Padding,
+) -> iced_core::Padding {
+    padding_with_sides(part, [extra; 4], default)
+}
+
+/// A part's padding, each side the stated side plus that side's `extra`,
+/// top, right, bottom, left, and `default`'s side where the theme states
+/// none.
+pub(crate) fn padding_with_sides(
+    part: &PartStyle,
+    extra: [f32; 4],
+    default: iced_core::Padding,
+) -> iced_core::Padding {
+    let side = |bit: PartStated, v: f32, extra: f32, own: f32| {
         if part.stated.contains(bit) {
             v + extra
         } else {
@@ -874,11 +1034,12 @@ fn padding_with(part: &PartStyle, extra: f32, default: iced_core::Padding) -> ic
         }
     };
     let p = &part.padding;
+    let [top, right, bottom, left] = extra;
     iced_core::Padding {
-        top: side(PartStated::PADDING_TOP, p.top, default.top),
-        right: side(PartStated::PADDING_RIGHT, p.right, default.right),
-        bottom: side(PartStated::PADDING_BOTTOM, p.bottom, default.bottom),
-        left: side(PartStated::PADDING_LEFT, p.left, default.left),
+        top: side(PartStated::PADDING_TOP, p.top, top, default.top),
+        right: side(PartStated::PADDING_RIGHT, p.right, right, default.right),
+        bottom: side(PartStated::PADDING_BOTTOM, p.bottom, bottom, default.bottom),
+        left: side(PartStated::PADDING_LEFT, p.left, left, default.left),
     }
 }
 
@@ -895,12 +1056,8 @@ fn padding_with(part: &PartStyle, extra: f32, default: iced_core::Padding) -> ic
 /// side reaches iced as the side plus the line width, and the content sits
 /// where the platform puts it. An unstated side is `default`'s, the widget's
 /// own geometry, measured as iced measures it.
-fn padding_inside(
-    part: &PartStyle,
-    default: iced_core::Padding,
-    home: &'static str,
-) -> Mapped<iced_core::Padding> {
-    Ok(padding_with(part, line_width(part, home)?, default))
+pub(crate) fn padding_inside(part: &PartStyle, default: iced_core::Padding) -> iced_core::Padding {
+    padding_with(part, line_width(part), default)
 }
 
 /// The padding inside a dialog's border as an iced
@@ -913,12 +1070,13 @@ fn padding_inside(
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the panel's stroke is per side and not reduced.
+/// None: a stroke per side that [`Stroke::prevailing`] does not reduce,
+/// which iced's one border cannot draw, adds no width.
 pub fn dialog_padding(
     r: &ResolvedTheme,
     default: iced_core::Padding,
 ) -> Mapped<iced_core::Padding> {
-    padding_inside(&r.dialog.panel, default, "dialog.panel.stroke.width")
+    Ok(padding_inside(&r.dialog.panel, default))
 }
 
 /// The padding of a toolbar's bar as an iced
@@ -943,14 +1101,14 @@ pub fn toolbar_padding(r: &ResolvedTheme, default: iced_core::Padding) -> iced_c
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the body's stroke is per side and not reduced.
+/// None: a stroke per side that [`Stroke::prevailing`] does not reduce,
+/// which iced's one border cannot draw, adds no width.
 #[cfg(feature = "widgets")]
 pub fn button_padding(r: &ResolvedTheme) -> Mapped<iced_core::Padding> {
-    padding_inside(
-        &r.button.body(WidgetState::NONE),
-        iced_widget::button::DEFAULT_PADDING,
-        "button.body(NONE).stroke.width",
-    )
+    Ok(crate::widgets::button_kind_padding(
+        r,
+        crate::widgets::ButtonKind::Plain,
+    ))
 }
 
 /// The padding inside a text input's border (`input.field(NONE)`), as an
@@ -963,14 +1121,14 @@ pub fn button_padding(r: &ResolvedTheme) -> Mapped<iced_core::Padding> {
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the field's stroke is per side and not reduced.
+/// None: a stroke per side that [`Stroke::prevailing`] does not reduce,
+/// which iced's one border cannot draw, adds no width.
 #[cfg(feature = "widgets")]
 pub fn input_padding(r: &ResolvedTheme) -> Mapped<iced_core::Padding> {
-    padding_inside(
+    Ok(padding_inside(
         &r.input.field(InputQuery::from(WidgetState::NONE)),
         iced_widget::text_input::DEFAULT_PADDING,
-        "input.field(NONE).stroke.width",
-    )
+    ))
 }
 
 /// The padding inside a text editor's border (`text_area.field(NONE)`), as
@@ -986,14 +1144,14 @@ pub fn input_padding(r: &ResolvedTheme) -> Mapped<iced_core::Padding> {
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the field's stroke is per side and not reduced.
+/// None: a stroke per side that [`Stroke::prevailing`] does not reduce,
+/// which iced's one border cannot draw, adds no width.
 #[cfg(feature = "widgets")]
 pub fn text_area_padding(r: &ResolvedTheme) -> Mapped<iced_core::Padding> {
-    padding_inside(
+    Ok(padding_inside(
         &r.text_area.field(InputQuery::from(WidgetState::NONE)),
         iced_core::Padding::new(crate::TEXT_EDITOR_PADDING),
-        "text_area.field(NONE).stroke.width",
-    )
+    ))
 }
 
 /// The padding inside a drop-down's border (`combo_box.field(NONE)`), as an
@@ -1014,7 +1172,8 @@ pub fn text_area_padding(r: &ResolvedTheme) -> Mapped<iced_core::Padding> {
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the field's stroke is per side and not reduced.
+/// None: a stroke per side that [`Stroke::prevailing`] does not reduce,
+/// which iced's one border cannot draw, adds no width.
 #[cfg(feature = "widgets")]
 pub fn combo_box_padding(r: &ResolvedTheme) -> Mapped<iced_core::Padding> {
     combo_box_padding_with(r, chevron_size(r))
@@ -1026,11 +1185,7 @@ pub fn combo_box_padding(r: &ResolvedTheme) -> Mapped<iced_core::Padding> {
 fn combo_box_padding_with(r: &ResolvedTheme, chevron: Option<f32>) -> Mapped<iced_core::Padding> {
     let c = &r.combo_box;
     let field = c.field(WidgetState::NONE);
-    let pad = padding_inside(
-        &field,
-        iced_widget::button::DEFAULT_PADDING,
-        "combo_box.field(NONE).stroke.width",
-    )?;
+    let pad = padding_inside(&field, iced_widget::button::DEFAULT_PADDING);
     Ok(
         match (
             field.stated.contains(PartStated::PADDING_RIGHT),
@@ -1048,23 +1203,23 @@ fn combo_box_padding_with(r: &ResolvedTheme, chevron: Option<f32>) -> Mapped<ice
 /// The smallest content box a themed button has: its least size on each
 /// axis (`button.body(NONE).min_size`) less its padding
 /// ([`button_padding`]), no less than 0. `None` on an axis the theme states
-/// no minimum for (issue #4's `Z1`: a minimum width and no minimum height).
-/// For [`crate::at_least`] round the button's label, as an
-/// `iced_core::Size` with no floor (0) on an axis that is `None`.
+/// no minimum for (issue #4's `Z1`: a minimum width and no minimum height),
+/// where [`crate::at_least`], which takes it round the button's label, puts
+/// no floor. The width is for a button that shows text; one that shows an
+/// icon alone has the height alone.
 ///
 /// Requires the `widgets` feature (on by default).
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the body's stroke is per side and not reduced.
+/// None: a stroke per side that [`Stroke::prevailing`] does not reduce,
+/// which iced's one border cannot draw, adds no width.
 #[cfg(feature = "widgets")]
 pub fn button_content_min_size(r: &ResolvedTheme) -> Mapped<[Option<f32>; 2]> {
-    let [width, height] = r.button.body(WidgetState::NONE).min_size;
-    let p = button_padding(r)?;
-    Ok([
-        width.map(|w| (w - p.left - p.right).max(0.0)),
-        height.map(|h| (h - p.top - p.bottom).max(0.0)),
-    ])
+    Ok(crate::widgets::button_kind_content_min_size(
+        r,
+        crate::widgets::ButtonKind::Plain,
+    ))
 }
 
 // The crate root's widgets, widget parts and fonts, each read at its home
@@ -1100,12 +1255,30 @@ pub fn control_line_height(
     )
 }
 
+/// The line height of a single-line control whose text is `text`, one of
+/// the theme's text styles, at least `min_height` tall inside `padding`:
+/// the line `text` states, which no multiplier changes (the theme states
+/// the platform's whole-pixel text line, S §3.1), else its size by
+/// `typography.line_height_multiplier`, as [`control_line_height`]; in
+/// either case raised to what the minimum leaves inside the padding.
+#[must_use]
+pub fn text_line_height(
+    r: &ResolvedTheme,
+    text: &TextStyle,
+    min_height: f32,
+    padding: iced_core::Padding,
+) -> iced_core::text::LineHeight {
+    let own =
+        crate::stated_line(text).unwrap_or(text.size_px * r.typography.line_height_multiplier);
+    crate::line_at_least(own, min_height, padding)
+}
+
 /// [`crate::SwitchLook`] of the 0.8.0 model: the track's least size
 /// (`switch.track(NONE).min_size`), the thumb's diameter on
 /// (`switch.thumb(CHECKED).min_size[0]`) and off
 /// (`switch.thumb(NONE).min_size[0]`).
 #[cfg(feature = "widgets")]
-pub(crate) fn switch_look(r: &ResolvedTheme) -> Mapped<crate::SwitchLook> {
+pub(crate) fn switch_look(r: &ResolvedTheme) -> crate::SwitchLook {
     let s = &r.switch;
     switch_look_of(
         s.track(WidgetState::NONE).min_size,
@@ -1115,19 +1288,43 @@ pub(crate) fn switch_look(r: &ResolvedTheme) -> Mapped<crate::SwitchLook> {
 }
 
 /// [`switch_look`] of the least sizes of the track, the checked thumb and
-/// the unchecked one, each `Unmapped` where unstated.
+/// the unchecked one, each iced's own toggler's where unstated (spec §10,
+/// rule 0): the track as iced lays out a toggler with no label, the
+/// track's height where stated and `Toggler::DEFAULT_SIZE` where not
+/// (iced_widget 0.14.2 `src/toggler.rs:111`, `:272-287`), and a thumb as
+/// iced's own draws it in that track, inset on each side by its default
+/// style's `padding_ratio` of the track's height, rounded (`:444-455`).
 #[cfg(feature = "widgets")]
 fn switch_look_of(
     [track_width, track_height]: [Option<f32>; 2],
     [thumb_on, _]: [Option<f32>; 2],
     [thumb_off, _]: [Option<f32>; 2],
-) -> Mapped<crate::SwitchLook> {
-    Ok(crate::SwitchLook {
-        track_width: stated(track_width, "switch.track(NONE).min_size[0]")?,
-        track_height: stated(track_height, "switch.track(NONE).min_size[1]")?,
-        thumb_diameter: stated(thumb_on, "switch.thumb(CHECKED).min_size[0]")?,
-        unchecked_thumb_diameter: stated(thumb_off, "switch.thumb(NONE).min_size[0]")?,
-    })
+) -> crate::SwitchLook {
+    use crate::undrawn::Undrawn;
+    use iced_core::Widget;
+    use iced_widget::toggler;
+
+    type IcedToggler = iced_widget::Toggler<'static, (), iced_core::Theme, Undrawn>;
+    let mut iced = IcedToggler::new(false);
+    if let Some(height) = track_height {
+        iced = iced.size(height);
+    }
+    let mut tree =
+        iced_core::widget::Tree::new(&iced as &dyn Widget<(), iced_core::Theme, Undrawn>);
+    let limits = iced_core::layout::Limits::new(iced_core::Size::ZERO, iced_core::Size::INFINITE);
+    let track = iced.layout(&mut tree, &Undrawn, &limits).size();
+    let height = track_height.unwrap_or(track.height);
+    // iced's default style states its ratio alike in every theme and status
+    // (`src/toggler.rs:611`); the light theme stands for them all.
+    let status = toggler::Status::Active { is_toggled: false };
+    let ratio = toggler::default(&iced_core::Theme::Light, status).padding_ratio;
+    let iced_thumb = height - 2.0 * (ratio * height).round();
+    crate::SwitchLook {
+        track_width: track_width.unwrap_or(track.width),
+        track_height: height,
+        thumb_diameter: thumb_on.unwrap_or(iced_thumb),
+        unchecked_thumb_diameter: thumb_off.unwrap_or(iced_thumb),
+    }
 }
 
 /// A switch at the platform's size: a track `switch.track(NONE).min_size`
@@ -1156,14 +1353,33 @@ fn switch_look_of(
 /// qqc2-desktop-style's 18 handle on its 12 track is `Math.floor(width / 2)`
 /// (docs/platform-facts.md §2.21).
 ///
+/// It takes the keyboard focus: `focus_next` and `focus_previous` reach it,
+/// a left press on it gives it the focus and a press elsewhere takes it
+/// away, Space and Select toggle it at the key's release while it holds the
+/// focus, its track drawn as `switch.track(PRESSED)` states it while the key
+/// holds it with the pointer away, Escape or the focus leaving letting it go
+/// untoggled, Enter left to the dialog, and it draws the focus ring round the track
+/// (`switch.track`'s own where stated, else `focus_ring`), which shows for
+/// a focus that followed a click only where the ring is not keyboard-only.
+/// A disabled switch is no Tab stop and holds no focus.
+///
+/// Toggled, its thumb slides to the other end as `switch.thumb`'s
+/// `transition` states, back from where it stands when toggled again on the
+/// way. While it slides the track holds the unchecked fill, over it the
+/// checked one from the off end to the thumb's far edge, and the line of the
+/// state it goes to; nothing else fades. The change is at once where the
+/// transition is unstated, the thumb states its `fades` (its transition is
+/// then not read) or the theme is resolved for less motion. From right to
+/// left off is the right end.
+///
 /// The switch has no label.
 ///
 /// Requires the `widgets` feature (on by default).
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the theme states no window background, or no value
-/// the switch needs.
+/// [`Unmapped`] where the theme states no window background, no value the
+/// switch needs, or a focus ring in a form iced cannot draw.
 #[cfg(feature = "widgets")]
 pub fn switch<'a, Message, Renderer>(
     r: &ResolvedTheme,
@@ -1199,10 +1415,59 @@ where
     Renderer: iced_core::Renderer + 'a,
 {
     Ok(crate::switch_from(
-        switch_look(r)?,
-        styles::toggler_over(r, backdrop)?,
+        (switch_look(r), switch_slide(r)),
+        crate::SwitchStyles {
+            own: Box::new(styles::toggler_over(r, backdrop)?),
+            focused: Box::new(styles::toggler_with(
+                r,
+                backdrop,
+                WidgetState::FOCUS_VISIBLE,
+            )?),
+            pointed: Box::new(styles::toggler_with(r, backdrop, WidgetState::HOVER)?),
+            pressed: Box::new(styles::toggler_pressed_over(r, backdrop)?),
+        },
         is_toggled,
         on_toggle,
+        switch_rings(r)?,
+    ))
+}
+
+/// How a switch's thumb slides: by `switch.thumb`'s `transition` in the
+/// state it goes to ([`crate::fade::Motion::of_part`]), off at the leading
+/// end of the context's direction.
+#[cfg(feature = "widgets")]
+pub(crate) fn switch_slide(r: &ResolvedTheme) -> crate::SwitchSlide {
+    let motion = |state: WidgetState| {
+        let thumb = r.switch.thumb(state);
+        crate::fade::Motion::of_part(r, &thumb, "switch.thumb.transition")
+    };
+    let each = |state: WidgetState| [motion(state), motion(state | WidgetState::CHECKED)];
+    crate::SwitchSlide {
+        motions: [
+            each(WidgetState::NONE),
+            each(WidgetState::HOVER),
+            each(WidgetState::DISABLED),
+        ],
+        rtl: r.context.direction == native_theme::Direction::Rtl,
+    }
+}
+
+/// The focus ring round a switch's track at `FOCUSED` and at
+/// `FOCUS_VISIBLE`: the track's own where `switch.track` states one, else
+/// the global ring ([`part_ring_look`]); its curves the track's corners.
+///
+/// # Errors
+///
+/// As [`part_ring_look`].
+#[cfg(feature = "widgets")]
+pub(crate) fn switch_rings(
+    r: &ResolvedTheme,
+) -> Mapped<(Option<crate::RingLook>, Option<crate::RingLook>)> {
+    let ring =
+        |flags: WidgetState| part_ring_look(r, &r.switch.track(flags), RingHomes::SWITCH, 0.0);
+    Ok((
+        ring(WidgetState::FOCUSED)?,
+        ring(WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE)?,
     ))
 }
 
@@ -1322,20 +1587,44 @@ where
     crate::handle_at::<Renderer>(chevron_size(r))
 }
 
-/// [`crate::IndicatorLook`] of the 0.8.0 model: the selected tab's
+/// The line's look in the 0.8.0 model: the selected tab's
 /// indicator (`tab.indicator(SELECTED)`: its fill, its least height as the
-/// line's thickness) along `tab.indicator_side`, rounded on top as the
-/// selected tab's corners (`tab.tab(SELECTED).corners`) where it runs along
-/// the top, square, iced's own, where the theme states no corners; `None`
+/// line's thickness) along `tab.indicator_side`, rounded on top by its own
+/// corners, else by the selected tab's (`tab.tab(SELECTED).corners`), where
+/// it runs along the top, square where the theme states neither; `None`
 /// where the theme leaves the fill, the thickness or the side unstated, or
-/// states a thickness that is not a positive, finite length.
+/// states a thickness that is not a positive, finite length. Each part is
+/// asked with `DISABLED` too where not `enabled`.
 #[cfg(feature = "widgets")]
-pub(crate) fn tab_indicator_look(r: &ResolvedTheme) -> Mapped<Option<crate::IndicatorLook>> {
+pub(crate) fn tab_indicator_look(
+    r: &ResolvedTheme,
+    enabled: bool,
+) -> Mapped<Option<crate::tab_indicator::IndicatorLook>> {
+    use crate::tab_indicator::{IndicatorLook, top_corners};
     use iced_core::alignment::Vertical;
     use native_theme::TabIndicatorSide;
 
     let t = &r.tab;
-    let indicator = t.indicator(WidgetState::SELECTED);
+    let (state, fill_home, corner_homes) = if enabled {
+        (
+            WidgetState::SELECTED,
+            "tab.indicator(SELECTED).fill",
+            [
+                "tab.indicator(SELECTED).corners",
+                "tab.tab(SELECTED).corners",
+            ],
+        )
+    } else {
+        (
+            WidgetState::SELECTED | WidgetState::DISABLED,
+            "tab.indicator(SELECTED|DISABLED).fill",
+            [
+                "tab.indicator(SELECTED|DISABLED).corners",
+                "tab.tab(SELECTED|DISABLED).corners",
+            ],
+        )
+    };
+    let indicator = t.indicator(state);
     let [_, width] = indicator.min_size;
     let (Some(width), Some(side)) = (width, t.indicator_side) else {
         return Ok(None);
@@ -1343,20 +1632,23 @@ pub(crate) fn tab_indicator_look(r: &ResolvedTheme) -> Mapped<Option<crate::Indi
     if !indicator.stated.contains(PartStated::FILL) || !width.is_finite() || width <= 0.0 {
         return Ok(None);
     }
-    let color = fill(&indicator, "tab.indicator(SELECTED).fill")?;
+    let color = fill(&indicator, fill_home)?;
     let (align, radius) = match side {
         TabIndicatorSide::Top => {
-            let tab = t.tab(WidgetState::SELECTED);
-            let radius = if tab.stated.contains(PartStated::CORNERS) {
-                crate::top_corners(borders::radius(&tab, "tab.tab(SELECTED).corners")?)
-            } else {
-                iced_core::border::Radius::default()
+            let tab = t.tab(state);
+            let round = [&indicator, &tab]
+                .into_iter()
+                .zip(corner_homes)
+                .find(|(part, _)| part.stated.contains(PartStated::CORNERS));
+            let radius = match round {
+                Some((part, home)) => top_corners(borders::part_radii(part, home)?),
+                None => iced_core::border::Radius::default(),
             };
             (Vertical::Top, radius)
         }
         TabIndicatorSide::Bottom => (Vertical::Bottom, iced_core::border::Radius::default()),
     };
-    Ok(Some(crate::IndicatorLook {
+    Ok(Some(IndicatorLook {
         color,
         width,
         align,
@@ -1387,8 +1679,8 @@ where
     Message: 'a,
     Renderer: iced_core::Renderer + 'a,
 {
-    Ok(crate::tab_indicator_with(
-        tab_indicator_look(r)?,
+    Ok(crate::tab_indicator::tab_indicator_with(
+        tab_indicator_look(r, true)?,
         tab,
         active,
     ))
@@ -1398,9 +1690,10 @@ where
 /// selected tab's indicator is tall (`tab.indicator(SELECTED).min_size[1]`)
 /// in its fill (`tab.indicator(SELECTED).fill`), as wide as the space it is
 /// given, along the top or the bottom of that space as `tab.indicator_side`
-/// says -- rounded on top as the selected tab's corners are
-/// (`tab.tab(SELECTED).corners`, square where the theme states none), since
-/// Breeze fills its strip from the tab's rounded frame
+/// says -- along the top, the tab's rounded outline cut off at the line's
+/// thickness, the corners its own (`tab.indicator(SELECTED).corners`), else
+/// the selected tab's (`tab.tab(SELECTED).corners`), square where the theme
+/// states neither, since Breeze fills its strip from the tab's rounded frame
 /// (docs/platform-facts.md §2.11). `None` where the theme leaves the fill,
 /// the thickness or the side unstated, or states a thickness that is not a
 /// positive, finite length. Lay it over a tab as [`tab_indicator`] does, or
@@ -1420,33 +1713,49 @@ where
     Message: 'a,
     Renderer: iced_core::Renderer + 'a,
 {
-    Ok(tab_indicator_look(r)?.map(crate::indicator_line))
+    Ok(tab_indicator_look(r, true)?.map(crate::tab_indicator::indicator_line))
 }
 
 /// The flares [`tab_flares`] draws: the outward radius
 /// (`tab.active_outward_corner_radius`), the selected tab's fill and
 /// outline (`tab.tab(SELECTED)`); `None` where the theme states no positive,
-/// finite radius, whatever it states for the tab.
+/// finite radius, whatever it states for the tab. Each part is asked with
+/// `DISABLED` too where not `enabled`.
 #[cfg(feature = "widgets")]
-pub(crate) fn tab_flares_look(r: &ResolvedTheme) -> Mapped<Option<crate::tab_flares::FlareLook>> {
+pub(crate) fn tab_flares_look(
+    r: &ResolvedTheme,
+    enabled: bool,
+) -> Mapped<Option<crate::tab_flares::FlareLook>> {
     let t = &r.tab;
+    let (state, fill_home, stroke_home) = if enabled {
+        (
+            WidgetState::SELECTED,
+            "tab.tab(SELECTED).fill",
+            "tab.tab(SELECTED).stroke",
+        )
+    } else {
+        (
+            WidgetState::SELECTED | WidgetState::DISABLED,
+            "tab.tab(SELECTED|DISABLED).fill",
+            "tab.tab(SELECTED|DISABLED).stroke",
+        )
+    };
     let Some(radius) = t
         .active_outward_corner_radius
         .filter(|radius| radius.is_finite() && *radius > 0.0)
     else {
         return Ok(None);
     };
-    let tab = t.tab(WidgetState::SELECTED);
-    let selected = fill(&tab, "tab.tab(SELECTED).fill")?;
-    let (width, outline) = match &tab.stroke.prevailing() {
+    let tab = t.tab(state);
+    let selected = fill(&tab, fill_home)?;
+    let (width, outline) = match &border_stroke(&tab.stroke) {
         _ if !tab.stated.contains(PartStated::STROKE) => {
-            return Err(Unmapped("tab.tab(SELECTED).stroke"));
+            return Err(Unmapped(stroke_home));
         }
-        Stroke::None => (0.0, IcedColor::TRANSPARENT),
         Stroke::Uniform { width, color, .. } => (*width, to_color(*color)),
-        _ => return Err(Unmapped("tab.tab(SELECTED).stroke")),
+        _ => (0.0, IcedColor::TRANSPARENT),
     };
-    let bottom_line = tab_indicator_look(r)?
+    let bottom_line = tab_indicator_look(r, enabled)?
         .is_some_and(|look| look.align == iced_core::alignment::Vertical::Bottom);
     Ok(crate::tab_flares::flares_look_from(
         Some(radius),
@@ -1531,16 +1840,49 @@ where
     Message: 'a,
     Renderer: iced_core::Renderer + 'a,
 {
-    Ok(crate::tab_flares_with(tab_flares_look(r)?, tabs, selected))
+    Ok(crate::tab_flares_with(
+        tab_flares_look(r, true)?,
+        tabs,
+        selected,
+    ))
 }
 
 /// A focus ring's stroke (`focus_ring.stroke`, or its `inner_stroke` at
 /// `home`): its width and colour, `None` where the theme states none.
+///
+/// A stroke per side is read as [`Stroke::prevailing`] gives it (spec §10,
+/// rule 2), and one that does not reduce is drawn all round in its widest
+/// painted side's width and colour, of sides equally wide the first of top,
+/// right, bottom and left; a layered paint gives its fallback colour. The
+/// ring is drawn as an iced `Border`, one width and one colour on every side
+/// (iced_core 0.14.0 `src/border.rs:6-15`), and a ring whose sides differ
+/// round rounded corners needs a path, which a quad does not draw: that the
+/// sides are not drawn apart is a `[toolkit]` limit. The widest side is the
+/// one taken because a focus ring is there to be seen: the ring is never
+/// thinner than the widest line the theme draws for it, and shows wherever
+/// the theme shows one, as a line on one edge alone.
+///
+/// # Errors
+///
+/// [`Unmapped`] at `home` where no side is painted in a colour: every side
+/// with a width a gradient alone.
 pub(crate) fn ring_stroke(stroke: &Stroke, home: &'static str) -> Mapped<Option<(f32, IcedColor)>> {
-    match stroke {
-        Stroke::None => Ok(None),
-        Stroke::Uniform { width, color, .. } => Ok(Some((*width, to_color(*color)))),
-        _ => Err(Unmapped(home)),
+    let sides = match stroke.prevailing() {
+        Stroke::None => return Ok(None),
+        Stroke::Uniform { width, color, .. } => return Ok(Some((width, to_color(color)))),
+        Stroke::Complex(sides) => sides,
+    };
+    let drawn = [&sides.top, &sides.right, &sides.bottom, &sides.left]
+        .into_iter()
+        .filter(|side| side.width > 0.0 && !matches!(side.paint, native_theme::Paint::None));
+    let widest = drawn
+        .clone()
+        .filter_map(|side| Some((side.width, side.paint.fallback_color()?)))
+        .reduce(|widest, side| if side.0 > widest.0 { side } else { widest });
+    match widest {
+        Some((width, color)) => Ok(Some((width, to_color(color)))),
+        None if drawn.count() > 0 => Err(Unmapped(home)),
+        None => Ok(None),
     }
 }
 
@@ -1557,8 +1899,9 @@ pub(crate) fn ring_stroke(stroke: &Stroke, home: &'static str) -> Mapped<Option<
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the indicator is not a ring (`focus_ring.kind`), or a
-/// stroke is per side or the corners concentric (`borders::corner_radii`).
+/// [`Unmapped`] where the indicator is not a ring (`focus_ring.kind`), a
+/// stroke per side is painted with gradients alone (`ring_stroke`), or the
+/// corners are concentric (`borders::corner_radii`).
 #[cfg(feature = "widgets")]
 pub fn ring_look(r: &ResolvedTheme, radius: f32) -> Mapped<Option<RingLook>> {
     indicator_look(&r.focus_ring, &RingHomes::GLOBAL, radius)
@@ -1574,9 +1917,9 @@ pub fn ring_look(r: &ResolvedTheme, radius: f32) -> Mapped<Option<RingLook>> {
 pub struct RingHomes {
     /// The indicator's `kind`.
     pub kind: &'static str,
-    /// Its `stroke`, stated per side.
+    /// Its `stroke`, stated per side in gradients alone.
     pub stroke: &'static str,
-    /// Its `inner_stroke`, stated per side.
+    /// Its `inner_stroke`, stated per side in gradients alone.
     pub inner_stroke: &'static str,
     /// Its `corners`, concentric.
     pub corners: &'static str,
@@ -1603,6 +1946,104 @@ impl RingHomes {
         stroke: "text_area.field(FOCUSED).focus.stroke",
         inner_stroke: "text_area.field(FOCUSED).focus.inner_stroke",
         corners: "text_area.field(FOCUSED).focus.corners",
+    };
+    /// The push button's own, `button.body`.
+    pub const BUTTON: Self = Self {
+        kind: "button.body(FOCUSED).focus.kind",
+        stroke: "button.body(FOCUSED).focus.stroke",
+        inner_stroke: "button.body(FOCUSED).focus.inner_stroke",
+        corners: "button.body(FOCUSED).focus.corners",
+    };
+    /// The toolbar button's own, `toolbar.button`.
+    pub const TOOLBAR_BUTTON: Self = Self {
+        kind: "toolbar.button(FOCUSED).focus.kind",
+        stroke: "toolbar.button(FOCUSED).focus.stroke",
+        inner_stroke: "toolbar.button(FOCUSED).focus.inner_stroke",
+        corners: "toolbar.button(FOCUSED).focus.corners",
+    };
+    /// The slider handle's own, `slider.thumb`.
+    pub const SLIDER_THUMB: Self = Self {
+        kind: "slider.thumb(FOCUSED).focus.kind",
+        stroke: "slider.thumb(FOCUSED).focus.stroke",
+        inner_stroke: "slider.thumb(FOCUSED).focus.inner_stroke",
+        corners: "slider.thumb(FOCUSED).focus.corners",
+    };
+    /// The check box's own, `checkbox.indicator`.
+    pub const CHECKBOX: Self = Self {
+        kind: "checkbox.indicator(FOCUSED).focus.kind",
+        stroke: "checkbox.indicator(FOCUSED).focus.stroke",
+        inner_stroke: "checkbox.indicator(FOCUSED).focus.inner_stroke",
+        corners: "checkbox.indicator(FOCUSED).focus.corners",
+    };
+    /// The radio button's own, `radio.indicator`.
+    pub const RADIO: Self = Self {
+        kind: "radio.indicator(FOCUSED).focus.kind",
+        stroke: "radio.indicator(FOCUSED).focus.stroke",
+        inner_stroke: "radio.indicator(FOCUSED).focus.inner_stroke",
+        corners: "radio.indicator(FOCUSED).focus.corners",
+    };
+    /// The whole check box's, its label's line: `checkbox.container`.
+    pub const CHECKBOX_CONTAINER: Self = Self {
+        kind: "checkbox.container(FOCUSED).focus.kind",
+        stroke: "checkbox.container(FOCUSED).focus.stroke",
+        inner_stroke: "checkbox.container(FOCUSED).focus.inner_stroke",
+        corners: "checkbox.container(FOCUSED).focus.corners",
+    };
+    /// The whole radio button's, its label's line: `radio.container`.
+    pub const RADIO_CONTAINER: Self = Self {
+        kind: "radio.container(FOCUSED).focus.kind",
+        stroke: "radio.container(FOCUSED).focus.stroke",
+        inner_stroke: "radio.container(FOCUSED).focus.inner_stroke",
+        corners: "radio.container(FOCUSED).focus.corners",
+    };
+    /// The drop-down's own, `combo_box.field`.
+    pub const COMBO_BOX: Self = Self {
+        kind: "combo_box.field(FOCUSED).focus.kind",
+        stroke: "combo_box.field(FOCUSED).focus.stroke",
+        inner_stroke: "combo_box.field(FOCUSED).focus.inner_stroke",
+        corners: "combo_box.field(FOCUSED).focus.corners",
+    };
+    /// The switch's own, `switch.track`.
+    pub const SWITCH: Self = Self {
+        kind: "switch.track(FOCUSED).focus.kind",
+        stroke: "switch.track(FOCUSED).focus.stroke",
+        inner_stroke: "switch.track(FOCUSED).focus.inner_stroke",
+        corners: "switch.track(FOCUSED).focus.corners",
+    };
+    /// The expander header's own, `expander.header`.
+    pub const EXPANDER_HEADER: Self = Self {
+        kind: "expander.header(FOCUSED).focus.kind",
+        stroke: "expander.header(FOCUSED).focus.stroke",
+        inner_stroke: "expander.header(FOCUSED).focus.inner_stroke",
+        corners: "expander.header(FOCUSED).focus.corners",
+    };
+    /// The segmented control's segment's own, `segmented_control.segment`.
+    pub const SEGMENT: Self = Self {
+        kind: "segmented_control.segment(FOCUSED).focus.kind",
+        stroke: "segmented_control.segment(FOCUSED).focus.stroke",
+        inner_stroke: "segmented_control.segment(FOCUSED).focus.inner_stroke",
+        corners: "segmented_control.segment(FOCUSED).focus.corners",
+    };
+    /// The tab's own, `tab.tab`.
+    pub const TAB: Self = Self {
+        kind: "tab.tab(FOCUSED).focus.kind",
+        stroke: "tab.tab(FOCUSED).focus.stroke",
+        inner_stroke: "tab.tab(FOCUSED).focus.inner_stroke",
+        corners: "tab.tab(FOCUSED).focus.corners",
+    };
+    /// The side bar's own, `sidebar.container`.
+    pub const SIDEBAR: Self = Self {
+        kind: "sidebar.container(FOCUSED).focus.kind",
+        stroke: "sidebar.container(FOCUSED).focus.stroke",
+        inner_stroke: "sidebar.container(FOCUSED).focus.inner_stroke",
+        corners: "sidebar.container(FOCUSED).focus.corners",
+    };
+    /// The list's and the table's own, `list.container`.
+    pub const LIST: Self = Self {
+        kind: "list.container(FOCUSED).focus.kind",
+        stroke: "list.container(FOCUSED).focus.stroke",
+        inner_stroke: "list.container(FOCUSED).focus.inner_stroke",
+        corners: "list.container(FOCUSED).focus.corners",
     };
 }
 
@@ -1645,6 +2086,35 @@ pub fn part_ring_look(
         Some((f, homes)) => indicator_look(f, &homes, radius),
         None => Ok(None),
     }
+}
+
+/// The line of the indicator `f` of kind `Underline`, the homes of its
+/// fields `homes`: its stroke's colour and width, its offset and its
+/// trigger; `None` where its stroke draws no line or its width or offset is
+/// not finite.
+///
+/// # Errors
+///
+/// [`Unmapped`] at the kind's home where `f` is no `Underline`, at the
+/// stroke's where it is stated per side in gradients alone.
+#[cfg(feature = "widgets")]
+pub(crate) fn underline_look(
+    f: &native_theme::FocusIndicator,
+    homes: &RingHomes,
+) -> Mapped<Option<crate::focus_ring::UnderlineLook>> {
+    use native_theme::{FocusKind, FocusTrigger};
+
+    if f.kind != FocusKind::Underline {
+        return Err(Unmapped(homes.kind));
+    }
+    Ok(ring_stroke(&f.stroke, homes.stroke)?
+        .filter(|(width, _)| width.is_finite() && *width > 0.0 && f.offset.is_finite())
+        .map(|(width, color)| crate::focus_ring::UnderlineLook {
+            color,
+            width,
+            offset: f.offset,
+            keyboard_only: f.trigger == Some(FocusTrigger::KeyboardOnly),
+        }))
 }
 
 /// [`ring_look`] of the indicator `f`, the homes of its fields `homes`.
@@ -1716,8 +2186,8 @@ fn indicator_look(
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the indicator is not a ring, a stroke is per side or
-/// the corners concentric.
+/// [`Unmapped`] where the indicator is not a ring, a stroke per side is
+/// painted with gradients alone, or the corners are concentric.
 #[cfg(feature = "widgets")]
 pub fn focus_ring<'a, Message, Renderer>(
     r: &ResolvedTheme,
@@ -1767,35 +2237,52 @@ where
     crate::focus_ring::FocusRing::keyed(field.into(), look, key).into()
 }
 
-/// What [`spinner`] reads: its diameter, stroke width, colour and period
-/// (`spinner`), and the window's text colour (`colors.window.foreground`)
-/// for a freedesktop indicator's `currentColor`.
+/// What [`spinner`] reads: its kind, diameter, room, stroke width, colour,
+/// period and fade (`spinner`), and the window's text colour
+/// (`colors.window.foreground`) for a freedesktop indicator's
+/// `currentColor`.
 #[cfg(feature = "spinner")]
 pub(crate) fn spinner_look(r: &ResolvedTheme) -> Mapped<crate::spinner::Look> {
+    use crate::spinner::Wanted;
+    use native_theme::SpinnerKind;
     let s = &r.spinner;
     let text = stated(r.colors.window.foreground, "colors.window.foreground")?;
+    let wanted = match s.kind {
+        None => Wanted::Indicator,
+        Some(SpinnerKind::Icon) => Wanted::Icon,
+        Some(SpinnerKind::Arc) => Wanted::Arc,
+        Some(_) => return Err(Unmapped("spinner.kind")),
+    };
     let period_ms = match s.period_ms {
         Some(ms) => Some(std::num::NonZeroU32::new(ms).ok_or(Unmapped("spinner.period_ms"))?),
         None => None,
     };
     Ok(crate::spinner::Look {
+        wanted,
         diameter: s.diameter,
+        room: s.room,
         stroke_width: s.stroke_width,
         color: to_color(s.color),
         current_color: to_color(text),
         period_ms,
+        fade: crate::fade::Motion::of(r, s.fade, "spinner.fade"),
     })
 }
 
-/// The spinner of `icon_set` (for `IconSet::Freedesktop` the indicator of
-/// `icon_theme`, the system's icon theme where `None`, never another
-/// theme's), or an arc at the theme's stroke, turning once per
-/// `spinner.period_ms` where the theme states it, else a turn a second.
+/// The spinner of the theme's kind (`spinner.kind`) from `icon_set` (for
+/// `IconSet::Freedesktop` from `icon_theme`, the system's icon theme where
+/// `None`, never another theme's): the icon of the role
+/// `IconRole::StatusBusy`, turned; or an arc at the theme's stroke; where
+/// the theme states no kind, the set's animated indicator. A set with no
+/// such icon or indicator gets the arc. What turns, turns once per
+/// `spinner.period_ms` where the theme states it, else once a second or, an
+/// indicator, as its set turns it.
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the theme states no window text colour, or a period
-/// of 0.
+/// [`Unmapped`] where the theme states no window text colour, a period of
+/// 0, a kind this crate does not know, or a fade whose curve cannot be
+/// drawn.
 #[cfg(feature = "spinner")]
 pub fn spinner(
     r: &ResolvedTheme,
@@ -1806,6 +2293,15 @@ pub fn spinner(
         spinner_look(r)?,
         icon_set,
         icon_theme,
+        |size| {
+            crate::icons::role_icon_in(
+                r,
+                icon_set,
+                icon_theme,
+                native_theme::icons::IconRole::StatusBusy,
+                size,
+            )
+        },
     ))
 }
 
@@ -1903,6 +2399,26 @@ pub fn system_font_family(text: &TextStyle) -> Mapped<std::sync::Arc<str>> {
 /// selects a face as [`system_font_family`] does, so build a theme's fonts
 /// when the theme changes, not per frame.
 ///
+/// The font is one iced can draw. iced 0.14 (cosmic-text 0.15) takes a face
+/// only where the family has one at exactly the weight, the style and the
+/// width asked for, and else draws the text in the next family of the
+/// platform's fallback list that has one: on macOS the monospace Menlo
+/// stands second, so a bold title asked of the system font would be drawn
+/// in Menlo Bold. So where the family has no face at the weight but a
+/// variable face of it covers that weight, `font` files a copy of that
+/// face at the weight in the font database iced draws text from
+/// (`iced_graphics::text::font_system`), which then draws the variable font
+/// at the true weight; where none covers it, the font asks for the family's
+/// nearest weight iced can ask for, in the style of the family nearest the
+/// one stated. A family the database holds only at weights iced cannot ask
+/// for is drawn in iced's generic family, as cosmic-text draws it: the
+/// monospace one for a monospaced family, at the weight stated; else the
+/// sans-serif one, at the nearest weight of the family that resolves to,
+/// filed where a variable face of it covers the weight stated. A family
+/// the database does not hold is asked for as it is,
+/// and iced draws it as it draws any family it lacks, in cosmic-text's own
+/// fallback.
+///
 /// # Errors
 ///
 /// [`Unmapped`] where the style states no family, weight or slant, or a
@@ -1911,12 +2427,38 @@ pub fn system_font_family(text: &TextStyle) -> Mapped<std::sync::Arc<str>> {
 pub fn font(text: &TextStyle) -> Mapped<iced_core::Font> {
     let style = face_style(text)?;
     let font = crate::font_of(&text.family, text.weight, style, slant(style)?);
-    if !text.stated.contains(TextStated::WIDTH) {
-        return Ok(font);
-    }
-    Ok(iced_core::Font {
-        stretch: stretch(text.width)?,
-        ..font
+    let font = if text.stated.contains(TextStated::WIDTH) {
+        iced_core::Font {
+            stretch: stretch(text.width)?,
+            ..font
+        }
+    } else {
+        font
+    };
+    Ok(crate::font_database::drawable(font))
+}
+
+/// The settings an iced application starts with, for
+/// `iced::application(..).settings(..)`: the theme's body text,
+/// `typography.body`, as the default font ([`font`]) and its size as the
+/// default text size, iced's own settings otherwise
+/// (`iced_core::Settings::default()`).
+///
+/// iced fixes both defaults when it makes its renderer, at the start: a
+/// text that sets no font or size of its own keeps the start's after the
+/// theme changes, so set them on each text where the theme can change.
+///
+/// # Errors
+///
+/// [`Unmapped`] where the body states no family, weight or slant, or a
+/// slant iced has no face for.
+#[cfg(feature = "system-fonts")]
+pub fn settings(r: &ResolvedTheme) -> Mapped<iced_core::Settings> {
+    let body = &r.typography.body;
+    Ok(iced_core::Settings {
+        default_font: font(body)?,
+        default_text_size: iced_core::Pixels(body.size_px),
+        ..iced_core::Settings::default()
     })
 }
 

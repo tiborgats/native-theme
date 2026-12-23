@@ -1,0 +1,556 @@
+//! The window's scale for the part painter (spec I1): iced 0.14 gives a
+//! widget none (no accessor on `Renderer`; `Limits`, `Layout` and `Shell`
+//! are logical; X11 sends no `Rescaled` at the start), so the application
+//! hands it in through [`window_scale`], which [`window_scale_changes`]
+//! tells it when to ask again.
+
+use std::cell::Cell;
+use std::thread::LocalKey;
+
+use iced_core::layout::{self, Layout};
+use iced_core::widget::operation::Focusable;
+use iced_core::widget::{Id, Operation, Tree, tree};
+use iced_core::{
+    Clipboard, Element, Event, Length, Rectangle, Shell, Size, Theme, Vector, mouse, overlay,
+    renderer, window,
+};
+use iced_futures::Subscription;
+
+/// The scale drawn at where no [`window_scale`] states one: the spec's I1
+/// ("unwrapped, `None`, non-finite or not above 0: drawn as for scale 1").
+const UNSTATED: f32 = 1.0;
+
+/// How near a whole logical pixel a side counts as on it: what adding up a
+/// layout's `f32`s leaves.
+pub(crate) const WHOLE: f32 = 1.0 / 256.0;
+
+thread_local! {
+    /// The scale of the window being drawn or taking an event, as the
+    /// innermost [`window_scale`] doing so now states it.
+    static SCALE: Cell<Option<f32>> = const { Cell::new(None) };
+    /// How far up the scroll areas drawing now move what they draw.
+    static SCROLLED: Cell<f32> = const { Cell::new(0.0) };
+    /// Whether a [`window_scale`] round the widgets taking an event now
+    /// leaves the focus with one of them ([`one_focus`]).
+    static ONE_FOCUS: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether a [`window_scale`] round the widget taking an event now takes
+/// the focus from the others where the event gives it to that one: else a
+/// focus the widget took unheard would leave two widgets with it.
+pub(crate) fn keeps_one_focus() -> bool {
+    ONE_FOCUS.with(Cell::get)
+}
+
+/// The scale the innermost [`window_scale`] drawing or taking an event now
+/// states, where it is finite and above 0.
+pub(crate) fn stated() -> Option<f32> {
+    SCALE
+        .with(Cell::get)
+        .filter(|scale| scale.is_finite() && *scale > 0.0)
+}
+
+/// The scale the part painter draws at: the [`stated`] one, else
+/// [`UNSTATED`].
+pub(crate) fn current() -> f32 {
+    stated().unwrap_or(UNSTATED)
+}
+
+/// `draw` with the scale `scale` stated, the one stated before restored
+/// after it, also where `draw` unwinds.
+pub(crate) fn with_scale<R>(scale: Option<f32>, draw: impl FnOnce() -> R) -> R {
+    with(&SCALE, scale, draw)
+}
+
+/// How far up, in logical pixels, the crate's scroll areas round what is
+/// being drawn move it ([`with_scrolled`]).
+pub(crate) fn scrolled() -> f32 {
+    SCROLLED.with(Cell::get)
+}
+
+/// `draw` of a scroll area's content, moved up by `by` more than the area
+/// itself, restored after it as [`with_scale`] does.
+pub(crate) fn with_scrolled<R>(by: f32, draw: impl FnOnce() -> R) -> R {
+    with(&SCROLLED, scrolled() + by, draw)
+}
+
+/// `bounds` with no side across a physical pixel it need not cross: where a
+/// [`window_scale`] states the scale, a side off the whole logical pixels,
+/// where room shared out or halved puts one, lies on the nearest physical
+/// one. A side on a whole logical pixel stays there at every scale, as a KDE
+/// widget's sides, which are whole numbers, do.
+pub(crate) fn on_pixels(bounds: Rectangle) -> Rectangle {
+    let Some(scale) = stated() else {
+        return bounds;
+    };
+    let side = |at: f32, scrolled: f32| {
+        let at = at - scrolled;
+        let placed = if (at - at.round()).abs() < WHOLE {
+            at
+        } else {
+            (at * scale).round() / scale
+        };
+        placed + scrolled
+    };
+    let (x, y) = (side(bounds.x, 0.0), side(bounds.y, scrolled()));
+    Rectangle {
+        x,
+        y,
+        width: side(bounds.x + bounds.width, 0.0) - x,
+        height: side(bounds.y + bounds.height, scrolled()) - y,
+    }
+}
+
+/// `draw` with `value` in `cell`, the value before put back after it, also
+/// where `draw` unwinds; where the thread's `cell` is already gone (the
+/// thread ending), `draw` alone, as it cannot be set.
+pub(crate) fn with<T: Copy + 'static, R>(
+    cell: &'static LocalKey<Cell<T>>,
+    value: T,
+    draw: impl FnOnce() -> R,
+) -> R {
+    /// Puts the value it holds back when dropped.
+    struct Restore<T: Copy + 'static>(&'static LocalKey<Cell<T>>, T);
+
+    impl<T: Copy + 'static> Drop for Restore<T> {
+        fn drop(&mut self) {
+            let _ = self.0.try_with(|cell| cell.set(self.1));
+        }
+    }
+
+    let _restore =
+        (cell.try_with(|cell| cell.replace(value)).ok()).map(|before| Restore(cell, before));
+    draw()
+}
+
+/// The windows whose scale may have changed, as an iced [`Subscription`]:
+/// each window when it opens and when its scale changes. On each, ask
+/// iced for the window's scale (`iced::window::scale_factor(id)`), multiply
+/// it by the application's own `scale_factor` where it sets one, keep it
+/// for that window, and hand it to [`window_scale`] in that window's
+/// `view`.
+///
+/// ```rust,ignore
+/// fn subscription(_state: &State) -> iced::Subscription<Message> {
+///     native_theme_iced::window_scale_changes().map(Message::ScaleChanged)
+/// }
+///
+/// // In update():
+/// Message::ScaleChanged(id) => {
+///     return iced::window::scale_factor(id).map(move |scale| Message::Scaled(id, scale));
+/// }
+/// Message::Scaled(id, scale) => {
+///     let scale = scale * state.scale_factor;
+///     state.scales.insert(id, scale);
+///     // The theme for this window: KDE's text lines depend on the scale.
+///     let context = state.theme.context().clone().with_display_scale(scale);
+///     state.resolved.insert(id, state.theme.resolve(&context));
+/// }
+///
+/// // In view(id):
+/// native_theme_iced::window_scale(state.scales.get(&id).copied(), content)
+/// ```
+#[must_use = "the subscription tells nothing until `subscription()` returns it"]
+pub fn window_scale_changes() -> Subscription<window::Id> {
+    iced_futures::event::listen_with(|event, _status, id| match event {
+        Event::Window(window::Event::Opened { .. } | window::Event::Rescaled(_)) => Some(id),
+        _ => None,
+    })
+}
+
+/// `content`, whose parts the part painter draws at `scale`, the window's
+/// physical pixels per logical pixel ([`window_scale_changes`] says how to
+/// keep it). Shadows are computed on the physical pixels: unwrapped, or
+/// with a scale that is `None`, not finite or not above 0, they are drawn
+/// as for scale 1, exact on a window at scale 1 and in cells of whole
+/// logical pixels on another.
+///
+/// The wrapper is transparent: its tree, layout and events are
+/// `content`'s. It states the scale while it lays out and draws `content`
+/// and each of its overlays, nested ones too, and while they take an event,
+/// and restores the one stated before after it: a label measured as Qt
+/// measures it at a scale (K251, K257) is measured at the window's. Where a press of another button
+/// than the left gives a widget the focus, as one on a
+/// [`crate::widgets::Table`]'s header does, or the wheel does, as over a
+/// [`crate::widgets::NumberField`], it takes the focus from the widget that
+/// held it.
+pub fn window_scale<'a, Message, Renderer>(
+    scale: Option<f32>,
+    content: impl Into<Element<'a, Message, Theme, Renderer>>,
+) -> Element<'a, Message, Theme, Renderer>
+where
+    Message: 'a,
+    Renderer: iced_core::Renderer + 'a,
+{
+    Element::new(WindowScale {
+        scale,
+        content: content.into(),
+    })
+}
+
+/// Whether each widget that can hold the keyboard focus holds it, in the
+/// order an operation meets them.
+#[derive(Default)]
+struct Focused(Vec<bool>);
+
+impl Operation for Focused {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+        operate(self);
+    }
+
+    fn focusable(&mut self, _id: Option<&Id>, _bounds: Rectangle, state: &mut dyn Focusable) {
+        self.0.push(state.is_focused());
+    }
+}
+
+/// Takes the focus from the widgets a [`Focused`] says held it.
+struct Leave(std::vec::IntoIter<bool>);
+
+impl Operation for Leave {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+        operate(self);
+    }
+
+    fn focusable(&mut self, _id: Option<&Id>, _bounds: Rectangle, state: &mut dyn Focusable) {
+        if self.0.next() == Some(true) {
+            state.unfocus();
+        }
+    }
+}
+
+/// Whether `event` may give a widget the focus without the others hearing
+/// of it: a left press and a finger take the focus from every widget they
+/// are not on, as iced's own text input has it; no other button does, nor
+/// the wheel.
+fn focuses_unheard(event: &Event) -> bool {
+    matches!(event, Event::Mouse(
+        mouse::Event::ButtonPressed(button)) if *button != mouse::Button::Left)
+        || matches!(event, Event::Mouse(mouse::Event::WheelScrolled { .. }))
+}
+
+/// `update` of widgets that `operate` goes through, by `event`: where it
+/// leaves more than one of them with the focus, the one that held it before
+/// loses it.
+fn one_focus<W>(
+    widgets: &mut W,
+    event: &Event,
+    operate: impl Fn(&mut W, &mut dyn Operation),
+    update: impl FnOnce(&mut W),
+) -> bool {
+    if !focuses_unheard(event) {
+        with(&ONE_FOCUS, true, || update(widgets));
+        return false;
+    }
+    let mut before = Focused::default();
+    operate(widgets, &mut before);
+    with(&ONE_FOCUS, true, || update(widgets));
+    let mut after = Focused::default();
+    operate(widgets, &mut after);
+    let two = after.0.iter().filter(|held| **held).count() > 1;
+    if two {
+        operate(widgets, &mut Leave(before.0.into_iter()));
+    }
+    two
+}
+
+/// The widget [`window_scale`] returns.
+struct WindowScale<'a, Message, Renderer> {
+    scale: Option<f32>,
+    content: Element<'a, Message, Theme, Renderer>,
+}
+
+impl<Message, Renderer> iced_core::Widget<Message, Theme, Renderer>
+    for WindowScale<'_, Message, Renderer>
+where
+    Renderer: iced_core::Renderer,
+{
+    fn tag(&self) -> tree::Tag {
+        self.content.as_widget().tag()
+    }
+
+    fn state(&self) -> tree::State {
+        self.content.as_widget().state()
+    }
+
+    fn children(&self) -> Vec<Tree> {
+        self.content.as_widget().children()
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        self.content.as_widget().diff(tree);
+    }
+
+    fn size(&self) -> Size<Length> {
+        self.content.as_widget().size()
+    }
+
+    fn size_hint(&self) -> Size<Length> {
+        self.content.as_widget().size_hint()
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        with_scale(self.scale, || {
+            self.content.as_widget_mut().layout(tree, renderer, limits)
+        })
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        with_scale(self.scale, || {
+            self.content
+                .as_widget()
+                .draw(tree, renderer, theme, style, layout, cursor, viewport);
+        });
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        self.content
+            .as_widget_mut()
+            .operate(tree, layout, renderer, operation);
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        let scale = self.scale;
+        let mut content = (&mut self.content, tree);
+        let left = one_focus(
+            &mut content,
+            event,
+            |(content, tree), operation| {
+                content
+                    .as_widget_mut()
+                    .operate(tree, layout, renderer, operation);
+            },
+            |(content, tree)| {
+                with_scale(scale, || {
+                    content.as_widget_mut().update(
+                        tree, event, layout, cursor, renderer, clipboard, shell, viewport,
+                    );
+                });
+            },
+        );
+        if left {
+            shell.request_redraw();
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        self.content
+            .as_widget()
+            .mouse_interaction(tree, layout, cursor, viewport, renderer)
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        layout: Layout<'b>,
+        renderer: &Renderer,
+        viewport: &Rectangle,
+        translation: Vector,
+    ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
+        let scale = self.scale;
+        self.content
+            .as_widget_mut()
+            .overlay(tree, layout, renderer, viewport, translation)
+            .map(|content| scaled(scale, content))
+    }
+}
+
+/// `content`, an overlay, drawn with `scale` stated.
+fn scaled<'a, Message, Renderer>(
+    scale: Option<f32>,
+    content: overlay::Element<'a, Message, Theme, Renderer>,
+) -> overlay::Element<'a, Message, Theme, Renderer>
+where
+    Renderer: iced_core::Renderer + 'a,
+    Message: 'a,
+{
+    overlay::Element::new(Box::new(ScaledOverlay { scale, content }))
+}
+
+/// An overlay of [`window_scale`]'s content.
+struct ScaledOverlay<'a, Message, Renderer> {
+    scale: Option<f32>,
+    content: overlay::Element<'a, Message, Theme, Renderer>,
+}
+
+impl<Message, Renderer> overlay::Overlay<Message, Theme, Renderer>
+    for ScaledOverlay<'_, Message, Renderer>
+where
+    Renderer: iced_core::Renderer,
+{
+    fn layout(&mut self, renderer: &Renderer, bounds: Size) -> layout::Node {
+        with_scale(self.scale, || {
+            self.content.as_overlay_mut().layout(renderer, bounds)
+        })
+    }
+
+    fn draw(
+        &self,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+    ) {
+        with_scale(self.scale, || {
+            self.content
+                .as_overlay()
+                .draw(renderer, theme, style, layout, cursor);
+        });
+    }
+
+    fn operate(&mut self, layout: Layout<'_>, renderer: &Renderer, operation: &mut dyn Operation) {
+        self.content
+            .as_overlay_mut()
+            .operate(layout, renderer, operation);
+    }
+
+    fn update(
+        &mut self,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        let scale = self.scale;
+        let left = one_focus(
+            &mut self.content,
+            event,
+            |content, operation| {
+                content
+                    .as_overlay_mut()
+                    .operate(layout, renderer, operation);
+            },
+            |content| {
+                with_scale(scale, || {
+                    content
+                        .as_overlay_mut()
+                        .update(event, layout, cursor, renderer, clipboard, shell);
+                });
+            },
+        );
+        if left {
+            shell.request_redraw();
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        self.content
+            .as_overlay()
+            .mouse_interaction(layout, cursor, renderer)
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        layout: Layout<'b>,
+        renderer: &Renderer,
+    ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
+        let scale = self.scale;
+        self.content
+            .as_overlay_mut()
+            .overlay(layout, renderer)
+            .map(|content| scaled(scale, content))
+    }
+
+    fn index(&self) -> f32 {
+        self.content.as_overlay().index()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::rc::Rc;
+
+    use super::*;
+
+    /// A widget that keeps the scale stated while it is laid out.
+    struct Probe(Rc<Cell<Option<f32>>>);
+
+    impl<Message, Renderer> iced_core::Widget<Message, Theme, Renderer> for Probe
+    where
+        Renderer: iced_core::Renderer,
+    {
+        fn size(&self) -> Size<Length> {
+            Size::new(Length::Shrink, Length::Shrink)
+        }
+
+        fn layout(
+            &mut self,
+            _tree: &mut Tree,
+            _renderer: &Renderer,
+            _limits: &layout::Limits,
+        ) -> layout::Node {
+            self.0.set(stated());
+            layout::Node::new(Size::ZERO)
+        }
+
+        fn draw(
+            &self,
+            _tree: &Tree,
+            _renderer: &mut Renderer,
+            _theme: &Theme,
+            _style: &renderer::Style,
+            _layout: Layout<'_>,
+            _cursor: mouse::Cursor,
+            _viewport: &Rectangle,
+        ) {
+        }
+    }
+
+    /// A widget inside a [`window_scale`] is laid out at its scale, which
+    /// is no longer stated after it.
+    #[test]
+    fn a_layout_inside_hears_the_scale() {
+        let seen = Rc::new(Cell::new(None));
+        let probe: Element<'_, (), Theme, ()> = Element::new(Probe(Rc::clone(&seen)));
+        let mut element = window_scale(Some(1.25), probe);
+        let mut tree = Tree::new(&element);
+        let limits = layout::Limits::new(Size::ZERO, Size::new(10.0, 10.0));
+        let _ = element.as_widget_mut().layout(&mut tree, &(), &limits);
+        assert_eq!(seen.get(), Some(1.25));
+        assert_eq!(stated(), None);
+    }
+}

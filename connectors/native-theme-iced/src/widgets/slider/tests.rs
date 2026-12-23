@@ -1,0 +1,966 @@
+use std::cell::Cell;
+use std::rc::Rc;
+
+use iced_core::keyboard::key;
+use iced_core::time::Instant;
+use iced_core::widget::operation::focusable;
+use native_theme::{
+    MotionPreference, PartPatch, Preset, SliderPatch, SliderRule, ThemeContext, ThemePatch,
+    WidgetPatchMap,
+};
+
+use super::*;
+use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, assert_between, kde};
+
+const ID: &str = "slider";
+/// A window that holds a horizontal slider 220 long, 20 in from each
+/// edge: from 0 to 10, a step moves the handle's centre by 20 px, from 10
+/// (kde-breeze's 20 px handle space) to 210.
+const WIDE: Size = Size::new(260.0, 80.0);
+/// [`WIDE`] turned for a vertical slider.
+const TALL: Size = Size::new(80.0, 260.0);
+
+type Ours = Slider<'static, f32, ()>;
+
+/// A slider of `r` from 0 to 10 at `value`, its value kept in `seen` as it
+/// changes.
+fn slider(r: &ResolvedTheme, value: f32, seen: &Rc<Cell<f32>>) -> Mapped<Ours> {
+    let seen = Rc::clone(seen);
+    Ok(Slider::new(r, 0.0..=10.0, value, move |v| seen.set(v))?.id(ID))
+}
+
+/// `slider` in a container padded 20 on each side.
+fn framed(slider: Ours) -> El<'static> {
+    iced_widget::container(Element::from(slider))
+        .padding(20.0)
+        .into()
+}
+
+/// The slider's bounds in the window: the container's child.
+fn bounds(window: &Window<'_>) -> Option<Rectangle> {
+    Layout::new(&window.node)
+        .children()
+        .next()
+        .map(|slider| slider.bounds())
+}
+
+fn key_event(named: key::Named, repeat: bool) -> Event {
+    Event::Keyboard(keyboard::Event::KeyPressed {
+        key: keyboard::Key::Named(named),
+        modified_key: keyboard::Key::Named(named),
+        physical_key: key::Physical::Unidentified(key::NativeCode::Unidentified),
+        location: keyboard::Location::Standard,
+        modifiers: keyboard::Modifiers::empty(),
+        text: None,
+        repeat,
+    })
+}
+
+fn redraw(window: &mut Window<'_>, cursor: mouse::Cursor) {
+    let _ = window.event(
+        Event::Window(window::Event::RedrawRequested(Instant::now())),
+        cursor,
+    );
+}
+
+/// `color` laid over the opaque `under`.
+fn over(under: Color, color: Color) -> Color {
+    let a = color.a;
+    Color {
+        r: color.r * a + under.r * (1.0 - a),
+        g: color.g * a + under.g * (1.0 - a),
+        b: color.b * a + under.b * (1.0 - a),
+        a: 1.0,
+    }
+}
+
+/// Whether `pixel` is `color` within `steps` a channel.
+fn near(pixel: Option<[u8; 3]>, color: Color, steps: f32) -> bool {
+    let want = [color.r, color.g, color.b].map(|c| (c * 255.0).round());
+    pixel.is_some_and(|got| {
+        got.iter()
+            .zip(want)
+            .all(|(&got, want)| (f32::from(got) - want).abs() <= steps)
+    })
+}
+
+/// The fill `part` states.
+fn fill(part: &native_theme::PartStyle) -> Result<Color, Box<dyn std::error::Error>> {
+    Ok(fill_of(part, "fill")?.ok_or("no fill")?)
+}
+
+/// How the test brings the slider into a state.
+#[derive(Clone, Copy, Debug)]
+enum Put {
+    Rest,
+    HandleHovered,
+    Pressed,
+    FocusedByKey,
+    Disabled,
+}
+
+/// The groove past the handle, the filled part before it and the handle's
+/// centre, in each state, are the fills the parts state for its query,
+/// each laid over what lies under it; along `orientation`.
+fn each_state_draws_the_parts_fills(orientation: Orientation) -> TestResult {
+    let r = kde();
+    let vertical = orientation == Orientation::Vertical;
+    let q = |flags: WidgetState| StyleQuery::new(flags).orientation(orientation);
+    for into in [
+        Put::Rest,
+        Put::HandleHovered,
+        Put::Pressed,
+        Put::FocusedByKey,
+        Put::Disabled,
+    ] {
+        let seen = Rc::new(Cell::new(5.0));
+        let mut ours = slider(&r, 5.0, &seen)?.enabled(!matches!(into, Put::Disabled));
+        if vertical {
+            ours = ours.vertical();
+        }
+        let mut window = Window::new(framed(ours), if vertical { TALL } else { WIDE })?;
+        let b = bounds(&window).ok_or("no slider")?;
+        let (handle, groove, filled) = if vertical {
+            (
+                Point::new(b.center_x(), b.y + b.height - 110.0),
+                Point::new(b.center_x(), b.y + 40.0),
+                Point::new(b.center_x(), b.y + b.height - 40.0),
+            )
+        } else {
+            (
+                Point::new(b.x + 110.0, b.center_y()),
+                Point::new(b.x + 180.0, b.center_y()),
+                Point::new(b.x + 40.0, b.center_y()),
+            )
+        };
+        let cursor = match into {
+            Put::HandleHovered => mouse::Cursor::Available(handle),
+            Put::Pressed => {
+                let at = mouse::Cursor::Available(handle);
+                let _ = window.event(
+                    Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+                    at,
+                );
+                at
+            }
+            Put::FocusedByKey => {
+                let _ = window.event(
+                    key_event(key::Named::Tab, false),
+                    mouse::Cursor::Unavailable,
+                );
+                window.operate_chained(focusable::focus_next());
+                mouse::Cursor::Unavailable
+            }
+            Put::Rest | Put::Disabled => mouse::Cursor::Unavailable,
+        };
+        redraw(&mut window, cursor);
+        assert_eq!(seen.get(), 5.0, "{into:?}: the value moved");
+        let flags = match into {
+            Put::Rest => WidgetState::NONE,
+            Put::HandleHovered => WidgetState::HOVER,
+            Put::Pressed => WidgetState::PRESSED | WidgetState::FOCUSED,
+            Put::FocusedByKey => WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE,
+            Put::Disabled => WidgetState::DISABLED,
+        };
+        let s = &r.slider;
+        let track = over(Color::WHITE, fill(&s.track(q(flags)))?);
+        let active = s.active_track(q(flags));
+        let filled_colour = if active.stated.contains(PartStated::FILL) && fill(&active)?.a > 0.0 {
+            over(track, fill(&active)?)
+        } else {
+            track
+        };
+        let thumb = over(Color::WHITE, fill(&s.thumb(q(flags)))?);
+        let shot = window.shot(1.0);
+        let pixel = |p: Point| window.pixel(&shot, 1.0, p.x as u32, p.y as u32);
+        assert!(
+            near(pixel(groove), track, 2.0),
+            "{into:?} {orientation:?}: groove {:?}",
+            pixel(groove)
+        );
+        assert!(
+            near(pixel(filled), filled_colour, 2.0),
+            "{into:?} {orientation:?}: filled part {:?}",
+            pixel(filled)
+        );
+        assert!(
+            near(pixel(handle), thumb, 2.0),
+            "{into:?} {orientation:?}: handle {:?}",
+            pixel(handle)
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn each_state_draws_the_parts_fills_horizontal() -> TestResult {
+    each_state_draws_the_parts_fills(Orientation::Horizontal)
+}
+
+#[test]
+fn each_state_draws_the_parts_fills_vertical() -> TestResult {
+    each_state_draws_the_parts_fills(Orientation::Vertical)
+}
+
+/// The handle's outline is the part's stroke for its state: hovered only
+/// while the pointer is over the handle, not over the groove beside it
+/// (Breeze's `handleActive`); a disabled slider takes the disabled one.
+#[test]
+fn the_handle_is_hovered_over_the_handle_alone() -> TestResult {
+    let r = kde();
+    let outline = |flags: WidgetState| -> Result<Color, Box<dyn std::error::Error>> {
+        match r.slider.thumb(flags).stroke {
+            native_theme::Stroke::Uniform { color, .. } => {
+                Ok(over(fill(&r.slider.thumb(flags))?, to_color(color)))
+            }
+            _ => Err("no uniform outline".into()),
+        }
+    };
+    let rest = outline(WidgetState::NONE)?;
+    let hovered = outline(WidgetState::HOVER)?;
+    // How far `pixel` is from `color`, the largest channel's difference.
+    let off = |pixel: Option<[u8; 3]>, color: Color| -> f32 {
+        let want = [color.r, color.g, color.b].map(|c| c * 255.0);
+        pixel.map_or(f32::INFINITY, |got| {
+            got.iter()
+                .zip(want)
+                .map(|(&got, want)| (f32::from(got) - want).abs())
+                .fold(0.0, f32::max)
+        })
+    };
+    for (cursor_at, want, other) in [
+        (110.0, hovered, rest),
+        (180.0, rest, hovered),
+        (-1.0, rest, hovered),
+    ] {
+        let seen = Rc::new(Cell::new(5.0));
+        let mut window = Window::new(framed(slider(&r, 5.0, &seen)?), WIDE)?;
+        let b = bounds(&window).ok_or("no slider")?;
+        let cursor = if cursor_at < 0.0 {
+            mouse::Cursor::Unavailable
+        } else {
+            mouse::Cursor::Available(Point::new(b.x + cursor_at, b.center_y()))
+        };
+        redraw(&mut window, cursor);
+        let shot = window.shot(1.0);
+        // The outline's pixel left of the handle's centre on its row, which
+        // the round outline covers nearly whole.
+        let edge = window.pixel(&shot, 1.0, (b.x + 110.0 - 9.0) as u32, b.center_y() as u32);
+        assert!(
+            off(edge, want) < off(edge, other),
+            "cursor at {cursor_at}: {edge:?}"
+        );
+    }
+    Ok(())
+}
+
+/// The ring round the handle shows for a focus by a key and not for a
+/// focus by a press (`focus_ring.trigger` keyboard-only in `kde-breeze`).
+#[test]
+fn the_ring_shows_round_the_handle_for_a_focus_by_key() -> TestResult {
+    let r = kde();
+    let seen = Rc::new(Cell::new(5.0));
+    let look = slider_look(&r, Orientation::Horizontal)?;
+    assert!(look.ring_on_handle, "kde-breeze states the handle's focus");
+    let ring = look.rings.1.ok_or("no ring at FOCUS_VISIBLE")?;
+    let shots = |by_key: bool| -> Result<[Option<[u8; 3]>; 2], Box<dyn std::error::Error>> {
+        let mut window = Window::new(framed(slider(&r, 5.0, &seen)?), WIDE)?;
+        let b = bounds(&window).ok_or("no slider")?;
+        let handle = Point::new(b.x + 110.0, b.center_y());
+        if by_key {
+            let _ = window.event(
+                key_event(key::Named::Tab, false),
+                mouse::Cursor::Unavailable,
+            );
+            window.operate_chained(focusable::focus_next());
+        } else {
+            let at = mouse::Cursor::Available(handle);
+            let _ = window.event(
+                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+                at,
+            );
+            let _ = window.event(
+                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+                at,
+            );
+        }
+        assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+        redraw(&mut window, mouse::Cursor::Unavailable);
+        let shot = window.shot(1.0);
+        // Above the handle, past its outline, within the band.
+        let band = window.pixel(&shot, 1.0, handle.x as u32, (handle.y - 10.0) as u32);
+        let unfocused = {
+            let mut plain = Window::new(framed(slider(&r, 5.0, &seen)?), WIDE)?;
+            redraw(&mut plain, mouse::Cursor::Unavailable);
+            let shot = plain.shot(1.0);
+            plain.pixel(&shot, 1.0, handle.x as u32, (handle.y - 10.0) as u32)
+        };
+        Ok([band, unfocused])
+    };
+    let [keyed, unfocused] = shots(true)?;
+    assert!(
+        near(keyed, over(Color::WHITE, ring.color), 3.0),
+        "by key: {keyed:?}"
+    );
+    let [pressed, _] = shots(false)?;
+    assert_eq!(pressed, unfocused, "a press shows no ring");
+    Ok(())
+}
+
+/// Marks at 0, 5 and 10 below the groove of a slider at 5: one under each
+/// value at the handle's centre, `slider.tick_length` long from one free
+/// row under the groove (`slider.tick`'s margin), those up to the value in
+/// `slider.tick(CHECKED)`'s fill, the last in `slider.tick`'s; and the
+/// slider grows by what they reach beyond the handle.
+#[test]
+fn a_mark_under_each_value_at_the_handles_centre() -> TestResult {
+    let r = kde();
+    let seen = Rc::new(Cell::new(5.0));
+    let ours = slider(&r, 5.0, &seen)?.ticks([0.0, 5.0, 10.0], TickSide::Below);
+    let mut window = Window::new(framed(ours), WIDE)?;
+    let b = bounds(&window).ok_or("no slider")?;
+    let groove = r
+        .slider
+        .track(StyleQuery::new(WidgetState::NONE).orientation(Orientation::Horizontal))
+        .min_size[1]
+        .ok_or("no groove")?;
+    let thumb = r.slider.thumb(WidgetState::NONE);
+    let space = thumb.min_size[1].ok_or("no handle")? + thumb.margin.top + thumb.margin.bottom;
+    let tick = r
+        .slider
+        .tick(StyleQuery::new(WidgetState::NONE).orientation(Orientation::Horizontal));
+    let reach = groove / 2.0 + tick.margin.top + r.slider.tick_length + tick.margin.bottom;
+    assert_eq!(b.height, space / 2.0 + reach);
+    redraw(&mut window, mouse::Cursor::Unavailable);
+    let shot = window.shot(1.0);
+    let centre = b.y + space / 2.0;
+    let first = centre + groove / 2.0 + tick.margin.top;
+    let passed = fill(&r.slider.tick(WidgetState::CHECKED))?;
+    let ahead = fill(&r.slider.tick(WidgetState::NONE))?;
+    let last = first + r.slider.tick_length - 1.0;
+    // The handle at 5 covers the top of the mark under it, as Breeze's
+    // handle, drawn after the marks, does; its last row shows.
+    for (at, colour, whole) in [
+        (10.0, passed, true),
+        (110.0, passed, false),
+        (210.0, ahead, true),
+    ] {
+        let x = b.x + at;
+        let marked: Vec<u32> = ((x - 2.0) as u32..=(x + 2.0) as u32)
+            .filter(|&px| {
+                near(
+                    window.pixel(&shot, 1.0, px, last as u32),
+                    over(Color::WHITE, colour),
+                    2.0,
+                )
+            })
+            .collect();
+        assert_eq!(marked, [x as u32], "one column marked at {at}");
+        if !whole {
+            continue;
+        }
+        let column = marked.first().copied().ok_or("no column")?;
+        let rows: Vec<u32> = (b.y as u32..(b.y + b.height) as u32)
+            .filter(|&y| {
+                near(
+                    window.pixel(&shot, 1.0, column, y),
+                    over(Color::WHITE, colour),
+                    2.0,
+                )
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            (first as u32..(first + r.slider.tick_length) as u32).collect::<Vec<_>>(),
+            "the mark at {at}"
+        );
+    }
+    Ok(())
+}
+
+/// Marks above the groove grow the slider as much as marks below, both
+/// sides grow it on both, and a value outside the range or not finite is
+/// left out: no mark, the slider as without marks.
+#[test]
+fn marks_on_each_side_and_none_outside_the_range() -> TestResult {
+    let r = kde();
+    let seen = Rc::new(Cell::new(5.0));
+    let height = |ours: Ours| -> Result<f32, Box<dyn std::error::Error>> {
+        let window = Window::new(framed(ours), WIDE)?;
+        Ok(bounds(&window).ok_or("no slider")?.height)
+    };
+    let below = height(slider(&r, 5.0, &seen)?.ticks([5.0], TickSide::Below))?;
+    let above = height(slider(&r, 5.0, &seen)?.ticks([5.0], TickSide::Above))?;
+    let both = height(slider(&r, 5.0, &seen)?.ticks([5.0], TickSide::Both))?;
+    let none = height(slider(&r, 5.0, &seen)?)?;
+    let outside = height(
+        slider(&r, 5.0, &seen)?.ticks([-1.0, 11.0, f32::NAN, f32::INFINITY], TickSide::Both),
+    )?;
+    assert_eq!(outside, none);
+    assert_eq!(above, below);
+    assert_eq!(both - none, 2.0 * (below - none));
+    Ok(())
+}
+
+/// What a pixel of a slider in a shot is: a mark's colour up to the value
+/// or past it, or another.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Seen {
+    Passed,
+    Ahead,
+    Other,
+}
+
+/// kde-more.md K130's measured rows, a slider 200 long from 0 to 100 at 50
+/// with a mark every 20 (offscreen Breeze 6.8.4): 20 across without marks,
+/// 23 with marks on one side, 26 with both; the groove's rows 7 to 12
+/// (none, below), 9 to 14 (above alone), 10 to 15 (both); the marks 9 long
+/// from one free row beside the groove, above alone 8 (rows 0 to 7, the
+/// widget's edge cutting the ninth); the marks at 10, 46, 82, 118, 154 and
+/// 190, the end ones under the handle's centre at each end, 10 inside, and
+/// the handle 18 across, 1 inside its space of 20. Vertical: the same
+/// transposed, the passed marks the lower ones.
+fn breeze_s_measured_rows(orientation: Orientation) -> TestResult {
+    let r = kde();
+    let vertical = orientation == Orientation::Vertical;
+    let passed = over(Color::WHITE, fill(&r.slider.tick(WidgetState::CHECKED))?);
+    let ahead = over(Color::WHITE, fill(&r.slider.tick(WidgetState::NONE))?);
+    let marks = [10_u32, 46, 82, 118, 154, 190];
+    // The marks' side, the slider across, the groove's first and last row,
+    // the marks' rows, and the handle space's first row.
+    type Case = (Option<TickSide>, f32, [u32; 2], Vec<u32>, f32);
+    let cases: [Case; 4] = [
+        (None, 20.0, [7, 12], Vec::new(), 0.0),
+        (
+            Some(TickSide::Below),
+            23.0,
+            [7, 12],
+            (14..=22).collect(),
+            0.0,
+        ),
+        (Some(TickSide::Above), 23.0, [9, 14], (0..=7).collect(), 2.0),
+        (
+            Some(TickSide::Both),
+            26.0,
+            [10, 15],
+            (0..=8).chain(17..=25).collect(),
+            3.0,
+        ),
+    ];
+    for (side, across, groove, mark_rows, space_top) in cases {
+        let seen = Rc::new(Cell::new(50.0));
+        let build = || -> Mapped<Ours> {
+            let into = Rc::clone(&seen);
+            let mut ours = Slider::new(&r, 0.0..=100.0, 50.0_f32, move |v| into.set(v))?.id(ID);
+            if let Some(side) = side {
+                ours = ours.ticks([0.0, 20.0, 40.0, 60.0, 80.0, 100.0], side);
+            }
+            Ok(if vertical { ours.vertical() } else { ours })
+        };
+        let ours = build()?;
+        let size = if vertical {
+            Size::new(80.0, 240.0)
+        } else {
+            Size::new(240.0, 80.0)
+        };
+        let mut window = Window::new(framed(ours), size)?;
+        let b = bounds(&window).ok_or("no slider")?;
+        let (length, thickness) = if vertical {
+            (b.height, b.width)
+        } else {
+            (b.width, b.height)
+        };
+        assert_eq!(
+            (length, thickness),
+            (200.0, across),
+            "{side:?} {orientation:?}"
+        );
+        redraw(&mut window, mouse::Cursor::Unavailable);
+        let shot = window.shot(1.0);
+        // The pixel `along` the slider from its left (top) and `over` across
+        // it from its top (left).
+        let pixel_at = |along: u32, over: u32| {
+            let (x, y) = if vertical {
+                (b.x as u32 + over, b.y as u32 + along)
+            } else {
+                (b.x as u32 + along, b.y as u32 + over)
+            };
+            window.pixel(&shot, 1.0, x, y)
+        };
+        let seen_at = |along: u32, over: u32| {
+            let pixel = pixel_at(along, over);
+            if near(pixel, passed, 2.0) {
+                Seen::Passed
+            } else if near(pixel, ahead, 2.0) {
+                Seen::Ahead
+            } else {
+                Seen::Other
+            }
+        };
+        let rows = 0..across as u32;
+        // The rows the groove covers, its line inside them on its first and
+        // last row (renderSliderGroove insets the line by 0.5), so the row
+        // on either side is the window's. Read past the handle, between two
+        // marks: the groove there is not filled.
+        let past = if vertical { 64 } else { 136 };
+        for outside in [groove[0] - 1, groove[1] + 1] {
+            assert!(
+                near(pixel_at(past, outside), Color::WHITE, 0.0),
+                "the row {outside} beside the groove: {:?}, {side:?} {orientation:?}",
+                pixel_at(past, outside)
+            );
+        }
+        let grooved: Vec<u32> = rows
+            .clone()
+            .filter(|&over| !near(pixel_at(past, over), Color::WHITE, 0.0))
+            .collect();
+        assert_eq!(
+            grooved,
+            (groove[0]..=groove[1]).collect::<Vec<_>>(),
+            "the groove, {side:?} {orientation:?}: {:?}",
+            rows.clone()
+                .map(|over| (over, pixel_at(past, over)))
+                .collect::<Vec<_>>()
+        );
+        // The filled part may be in a passed mark's colour: the rows beside
+        // the groove.
+        let beside_groove = || {
+            rows.clone()
+                .filter(|over| !(groove[0]..=groove[1]).contains(over))
+        };
+        for (index, at) in marks.into_iter().enumerate() {
+            let is_passed = if vertical { index >= 3 } else { index < 3 };
+            let colour = if is_passed { Seen::Passed } else { Seen::Ahead };
+            let marked: Vec<u32> = beside_groove()
+                .filter(|&over| seen_at(at, over) == colour)
+                .collect();
+            assert_eq!(
+                marked, mark_rows,
+                "the mark at {at}, {side:?} {orientation:?}"
+            );
+            for beside in [at - 1, at + 1] {
+                assert!(
+                    beside_groove().all(|over| seen_at(beside, over) != colour),
+                    "beside the mark at {at}: {beside}, {side:?} {orientation:?}"
+                );
+            }
+        }
+        let alone = build()?;
+        let handle = alone
+            .geometry(b)
+            .and_then(|geometry| alone.handle(&geometry))
+            .ok_or("no handle")?;
+        let (handle_along, handle_over) = if vertical {
+            (handle.y - b.y, handle.x - b.x)
+        } else {
+            (handle.x - b.x, handle.y - b.y)
+        };
+        assert_eq!(
+            (handle_along, handle_over, handle.width, handle.height),
+            (91.0, space_top + 1.0, 18.0, 18.0),
+            "the handle at 50, {side:?} {orientation:?}"
+        );
+        for (press, want) in [(10.0, 0.0), (100.0, 50.0), (190.0, 100.0)] {
+            let point = if vertical {
+                Point::new(b.center_x(), b.y + press)
+            } else {
+                Point::new(b.x + press, b.center_y())
+            };
+            let cursor = mouse::Cursor::Available(point);
+            let _ = window.event(
+                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+                cursor,
+            );
+            let _ = window.event(
+                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+                cursor,
+            );
+            let want = if vertical { 100.0 - want } else { want };
+            assert_eq!(
+                seen.get(),
+                want,
+                "a press at {press}, {side:?} {orientation:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn breeze_s_measured_rows_horizontal() -> TestResult {
+    breeze_s_measured_rows(Orientation::Horizontal)
+}
+
+#[test]
+fn breeze_s_measured_rows_vertical() -> TestResult {
+    breeze_s_measured_rows(Orientation::Vertical)
+}
+
+/// The focused slider moves by the step on the arrows, by `shift_step` on
+/// Page Up and Page Down and to its ends on Home and End, a repeat as a
+/// press, held to the range; unfocused, it takes no key.
+#[test]
+fn keys_move_by_step_page_and_ends() -> TestResult {
+    let r = kde();
+    let seen = Rc::new(Cell::new(5.0));
+    let ours = slider(&r, 5.0, &seen)?.step(1.0_f32).shift_step(3.0_f32);
+    let mut window = Window::new(framed(ours), WIDE)?;
+    let none = mouse::Cursor::Unavailable;
+    let unfocused = window.event(key_event(key::Named::ArrowRight, false), none);
+    assert_eq!(unfocused.published, 0);
+    window.operate_chained(focusable::focus_next());
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    for (named, repeat, want) in [
+        (key::Named::ArrowRight, false, 6.0),
+        (key::Named::ArrowUp, true, 7.0),
+        (key::Named::ArrowLeft, false, 6.0),
+        (key::Named::ArrowDown, true, 5.0),
+        (key::Named::PageUp, false, 8.0),
+        (key::Named::PageUp, true, 10.0),
+        (key::Named::PageDown, false, 7.0),
+        (key::Named::Home, false, 0.0),
+        (key::Named::ArrowLeft, false, 0.0),
+        (key::Named::End, false, 10.0),
+    ] {
+        let _ = window.event(key_event(named, repeat), none);
+        assert_eq!(seen.get(), want, "{named:?}");
+    }
+    Ok(())
+}
+
+/// A press on the groove moves the handle there on the step and focuses
+/// the slider; a drag follows the pointer and its release sends
+/// `on_release` once; a press elsewhere takes the focus away.
+#[test]
+fn a_press_and_a_drag_move_the_value_on_the_step() -> TestResult {
+    let r = kde();
+    let seen = Rc::new(Cell::new(5.0));
+    let ours = slider(&r, 5.0, &seen)?.on_release(());
+    let mut window = Window::new(framed(ours), WIDE)?;
+    let b = bounds(&window).ok_or("no slider")?;
+    let at = |x: f32| mouse::Cursor::Available(Point::new(b.x + x, b.center_y()));
+    let press = window.event(
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        at(52.0),
+    );
+    assert!(press.captured);
+    assert_eq!(seen.get(), 2.0);
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    let _ = window.event(
+        Event::Mouse(mouse::Event::CursorMoved {
+            position: Point::new(b.x + 171.0, b.center_y()),
+        }),
+        at(171.0),
+    );
+    assert_eq!(seen.get(), 8.0);
+    let release = window.event(
+        Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+        at(171.0),
+    );
+    assert_eq!(release.published, 1);
+    let _ = window.event(
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        mouse::Cursor::Available(Point::new(1.0, 1.0)),
+    );
+    assert_eq!(window.focused(), None);
+    Ok(())
+}
+
+/// A press on a widget before the slider that captures the press, iced's
+/// own button above it, still takes the focus from it, so a later key
+/// moves nothing.
+#[test]
+fn a_press_captured_before_the_slider_takes_its_focus() -> TestResult {
+    let r = kde();
+    let seen = Rc::new(Cell::new(5.0));
+    let above = iced_widget::button(iced_widget::text("Above").size(14.0)).on_press(());
+    let column = iced_widget::column![above, Element::from(slider(&r, 5.0, &seen)?)];
+    let mut window = Window::new(column.into(), WIDE)?;
+    let children: Vec<Rectangle> = Layout::new(&window.node)
+        .children()
+        .map(|child| child.bounds())
+        .collect();
+    let [a, b] = children.as_slice() else {
+        return Err("two children".into());
+    };
+    let (a, b) = (*a, *b);
+    let press = || Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+    let _ = window.event(press(), mouse::Cursor::Available(b.center()));
+    let _ = window.event(
+        Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+        mouse::Cursor::Available(b.center()),
+    );
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    let value = seen.get();
+    let captured = window.event(press(), mouse::Cursor::Available(a.center()));
+    assert!(captured.captured, "iced's button captures its press");
+    assert_eq!(window.focused(), None);
+    let _ = window.event(
+        key_event(key::Named::End, false),
+        mouse::Cursor::Unavailable,
+    );
+    assert_eq!(seen.get(), value);
+    Ok(())
+}
+
+/// A disabled slider answers no press, drag or key, is no Tab stop, and
+/// drops a focus it held when it was disabled.
+#[test]
+fn a_disabled_slider_answers_nothing_and_is_no_tab_stop() -> TestResult {
+    let r = kde();
+    let seen = Rc::new(Cell::new(5.0));
+    let mut window = Window::new(framed(slider(&r, 5.0, &seen)?.enabled(false)), WIDE)?;
+    let b = bounds(&window).ok_or("no slider")?;
+    let at = mouse::Cursor::Available(Point::new(b.x + 52.0, b.center_y()));
+    let press = window.event(
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        at,
+    );
+    assert_eq!((press.published, press.captured), (0, false));
+    window.operate_chained(focusable::focus_next());
+    assert_eq!(window.focused(), None);
+    let key = window.event(key_event(key::Named::End, false), at);
+    assert_eq!(key.published, 0);
+
+    let mut window = Window::new(framed(slider(&r, 5.0, &seen)?), WIDE)?;
+    window.operate_chained(focusable::focus_next());
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    window.element = framed(slider(&r, 5.0, &seen)?.enabled(false));
+    window.tree.diff(&window.element);
+    let _ = window.event(
+        key_event(key::Named::End, false),
+        mouse::Cursor::Unavailable,
+    );
+    assert_eq!(seen.get(), 5.0);
+    let state = state_of::<State>(&window.tree).ok_or("no slider state")?;
+    assert!(!state.focus.field, "the disabled slider kept the focus");
+    Ok(())
+}
+
+/// Where `slider.disabled_opacity` is below 1, a disabled slider is faded
+/// as one over the window's colour, or over the backdrop it is given; its
+/// handle's fill mixed towards it by the opacity.
+#[test]
+fn a_disabled_slider_fades_over_its_backdrop() -> TestResult {
+    let patch = ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().slider(SliderPatch::new().disabled_opacity(0.5)));
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    let seen = Rc::new(Cell::new(5.0));
+    let thumb = fill(&r.slider.thumb(WidgetState::DISABLED))?;
+    let window_colour = to_color(r.colors.window.background.ok_or("no window colour")?);
+    let backdrop = Color::from_rgb(0.2, 0.4, 0.6);
+    for (given, under) in [(None, window_colour), (Some(backdrop), backdrop)] {
+        let mut ours = slider(&r, 5.0, &seen)?.enabled(false);
+        if let Some(given) = given {
+            ours = ours.backdrop(given);
+        }
+        let mut window = Window::new(framed(ours), WIDE)?;
+        let b = bounds(&window).ok_or("no slider")?;
+        redraw(&mut window, mouse::Cursor::Unavailable);
+        let shot = window.shot(1.0);
+        let centre = window.pixel(&shot, 1.0, (b.x + 110.0) as u32, b.center_y() as u32);
+        let want = faded_as_one(under, under, thumb, 0.5);
+        assert!(
+            near(centre, over(Color::WHITE, want), 2.0),
+            "{given:?}: {centre:?}"
+        );
+    }
+    Ok(())
+}
+
+/// Marks above the groove alone take `slider.tick_length_above_only`: the
+/// slider as large as with marks below, the groove nearer the marks by the
+/// length it takes off `slider.tick_length`, the marks of the stated length
+/// from the slider's edge. kde-breeze patched to 7: 2 nearer, marks on rows
+/// 0 to 6. A preset that leaves it unstated shifts nothing: the groove's
+/// centre as far from the far edge as without marks.
+#[test]
+fn marks_above_alone_take_their_stated_length() -> TestResult {
+    let patch = ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().slider(SliderPatch::new().tick_length_above_only(7.0)));
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    assert_eq!(r.slider.tick_length, 9.0);
+    let seen = Rc::new(Cell::new(5.0));
+    let ours = slider(&r, 5.0, &seen)?.ticks([0.0, 5.0, 10.0], TickSide::Above);
+    let mut window = Window::new(framed(ours), WIDE)?;
+    let b = bounds(&window).ok_or("no slider")?;
+    assert_eq!(b.height, 23.0);
+    let alone = slider(&r, 5.0, &seen)?.ticks([0.0, 5.0, 10.0], TickSide::Above);
+    let geometry = alone.geometry(b).ok_or("no geometry")?;
+    assert_eq!(geometry.centre, 13.0 - 2.0);
+    redraw(&mut window, mouse::Cursor::Unavailable);
+    let shot = window.shot(1.0);
+    let passed = over(Color::WHITE, fill(&r.slider.tick(WidgetState::CHECKED))?);
+    let marked: Vec<u32> = (0..23)
+        .filter(|&over| {
+            near(
+                window.pixel(&shot, 1.0, b.x as u32 + 10, b.y as u32 + over),
+                passed,
+                2.0,
+            )
+        })
+        .collect();
+    assert_eq!(marked, (0..=6).collect::<Vec<_>>());
+
+    let mut unstated = 0;
+    for preset in Preset::ALL {
+        let r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
+        if r.slider.tick_length_above_only.is_some() || r.slider.tick_length <= 0.0 {
+            continue;
+        }
+        unstated += 1;
+        let bounds = Rectangle::new(Point::ORIGIN, Size::new(220.0, 60.0));
+        let geometry = |side: Option<TickSide>| -> Result<Geometry, Box<dyn std::error::Error>> {
+            let mut ours = slider(&r, 5.0, &seen)?;
+            if let Some(side) = side {
+                ours = ours.ticks([5.0], side);
+            }
+            Ok(ours.geometry(bounds).ok_or("no geometry")?)
+        };
+        let plain = geometry(None)?;
+        let above = geometry(Some(TickSide::Above))?;
+        assert_eq!(
+            above.across - above.centre,
+            plain.centre,
+            "{preset:?}: no shift"
+        );
+    }
+    assert!(unstated > 0, "a preset leaves the length unstated");
+    Ok(())
+}
+
+/// kde-breeze with the handle's line blue with the focus and red under the
+/// pointer and held, which lie over the focus as Breeze's do.
+fn lined(motion: MotionPreference) -> ResolvedTheme {
+    let line = |flag: WidgetState, r, g, b| {
+        SliderRule::new()
+            .states(flag)
+            .thumb(
+                PartPatch::new().stroke(native_theme::Stroke::uniform_aligned(
+                    1.0,
+                    native_theme::Color::rgb(r, g, b),
+                    native_theme::StrokeAlign::Center,
+                )),
+            )
+    };
+    let patch = ThemePatch::new()
+        .slider(line(WidgetState::FOCUSED, 0.0, 0.0, 1.0))
+        .slider(line(WidgetState::HOVER, 1.0, 0.0, 0.0))
+        .slider(line(WidgetState::PRESSED, 1.0, 0.0, 0.0));
+    native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light().with_motion(motion))
+}
+
+/// A slider in a window whose frames are taken at set times, the pointer on
+/// its handle, and the pixel of the handle's line left of that.
+type Followed = (Timed<'static>, mouse::Cursor, (u32, u32));
+
+/// A slider at 5 under [`lined`].
+fn followed(motion: MotionPreference) -> Result<Followed, Box<dyn std::error::Error>> {
+    let r = lined(motion);
+    let timed = Timed::new(framed(slider(&r, 5.0, &Rc::new(Cell::new(5.0)))?), WIDE)?;
+    let b = bounds(&timed.window).ok_or("no slider")?;
+    let handle = Point::new(b.x + 110.0, b.center_y());
+    Ok((
+        timed,
+        mouse::Cursor::Available(handle),
+        ((handle.x - 9.0) as u32, handle.y as u32),
+    ))
+}
+
+/// K195: the handle's line fades both ways over 100 ms, on the pointer and
+/// on the focus; while both run the pointer's fade alone is drawn, between
+/// the lines of the state now without the pointer and with it.
+#[test]
+fn the_hover_fade_shows_before_the_focus_fade() -> TestResult {
+    let (mut s, over, line) = followed(MotionPreference::Full)?;
+    let none = mouse::Cursor::Unavailable;
+    let rest = s.at(0, none).px(line);
+    assert_eq!(s.at(100, over).px(line), rest, "the fade's start");
+    assert!(s.redraw);
+    let hovered = s.at(200, over).px(line);
+    assert!(!s.redraw, "nothing to draw further");
+    let _ = s.at(300, none);
+    assert_between(s.at(350, none).px(line), hovered, rest, 0.5, "leaving");
+
+    // The focus, then the pointer on its way: both fades run.
+    s.window.focus(ID);
+    let _ = s.at(500, none);
+    let focused = s.at(600, none).px(line);
+    assert!(focused != rest && focused != hovered);
+    let (mut s, ..) = followed(MotionPreference::Full)?;
+    let _ = s.at(0, none);
+    s.window.focus(ID);
+    assert_eq!(s.at(500, over).px(line), focused, "without the pointer");
+    assert_between(s.at(550, over).px(line), focused, hovered, 0.5, "both");
+    assert_eq!(s.at(600, over).px(line), hovered);
+    Ok(())
+}
+
+/// K206: a held handle keeps the pointer's line, dragged off it too, until
+/// the release. The line's outer pixels show a step of the shadow, which a
+/// pressed handle has none of.
+#[test]
+fn a_held_handle_keeps_its_hovered_line() -> TestResult {
+    let (mut s, over, line) = followed(MotionPreference::Full)?;
+    let none = mouse::Cursor::Unavailable;
+    let _ = s.at(0, over);
+    let hovered = s.at(100, over).px(line);
+    let button = |event| Event::Mouse(event);
+    let left = mouse::Button::Left;
+    let _ = s
+        .window
+        .event(button(mouse::Event::ButtonPressed(left)), over);
+    assert_between(s.at(200, over).px(line), hovered, hovered, 1.0, "held");
+    let _ = s.at(300, none);
+    let off = s.at(400, none).px(line);
+    assert_between(off, hovered, hovered, 1.0, "dragged off it");
+    let _ = s
+        .window
+        .event(button(mouse::Event::ButtonReleased(left)), none);
+    let start = s.at(500, none).px(line);
+    assert_between(start, hovered, hovered, 1.0, "the fade's start");
+    let focused = s.at(700, none).px(line);
+    let off = |(a, b): (u8, u8)| a.abs_diff(b) > 2;
+    assert!(focused.into_iter().zip(hovered).any(off), "{focused:?}");
+    Ok(())
+}
+
+/// Under less motion than `Full` each change is drawn in one frame.
+#[test]
+fn less_motion_changes_the_handles_line_at_once() -> TestResult {
+    let none = mouse::Cursor::Unavailable;
+    let (mut s, over, line) = followed(MotionPreference::Full)?;
+    let rest = s.at(0, none).px(line);
+    let _ = s.at(100, over);
+    let hovered = s.at(300, over).px(line);
+    for motion in [MotionPreference::None, MotionPreference::Reduced] {
+        let (mut s, over, line) = followed(motion)?;
+        assert_eq!(s.at(0, none).px(line), rest);
+        assert_eq!(s.at(100, over).px(line), hovered, "{motion:?}");
+        assert!(!s.redraw);
+        assert_eq!(s.at(200, none).px(line), rest, "{motion:?}");
+        assert!(!s.redraw);
+    }
+    Ok(())
+}
+
+/// Every bundled preset's slider maps along both orientations.
+#[test]
+fn every_preset_maps_its_slider() -> TestResult {
+    for preset in Preset::ALL {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(*preset).resolve(&context);
+            let seen = Rc::new(Cell::new(0.0));
+            if let Err(error) = slider(&r, 0.0, &seen) {
+                return Err(format!("{preset:?}: {error:?}").into());
+            }
+        }
+    }
+    Ok(())
+}

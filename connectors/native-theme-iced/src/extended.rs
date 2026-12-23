@@ -2,7 +2,7 @@
 //!
 //! After iced generates an `Extended` palette from the base `Palette`,
 //! this module overrides specific sub-palette entries with native-theme
-//! values, unconditionally.
+//! values: the text on a status colour only where the theme states it.
 
 use iced_core::Color;
 use iced_core::theme::palette::Pair;
@@ -18,9 +18,12 @@ pub(crate) struct OverrideColors {
     pub surface: Color,
     pub foreground: Color,
     pub accent_fg: Color,
-    pub success_fg: Color,
-    pub danger_fg: Color,
-    pub warning_fg: Color,
+    /// The text on the success colour where the theme states it.
+    pub success_fg: Option<Color>,
+    /// The text on the error colour where the theme states it.
+    pub danger_fg: Option<Color>,
+    /// The text on the warning colour where the theme states it.
+    pub warning_fg: Option<Color>,
 }
 
 /// Override auto-generated Extended palette entries with resolved theme fields.
@@ -30,13 +33,18 @@ pub(crate) struct OverrideColors {
 /// - `secondary.base` <- placeholder color, paired with the window's text
 ///   through `Pair::new`, which runs `readable()` and may substitute a label
 ///   of iced's own
-/// - `secondary.strong` <- a copy of `secondary.base`
+/// - `secondary.strong` <- a copy of `secondary.base`: the model has no
+///   home for a stronger placeholder, and the one `Extended::generate`
+///   derives would start from the placeholder colour, a fill no theme
+///   states for it
 /// - `background.weak.color` <- surface color
 /// - `background.weak.text` <- foreground text color
 /// - `primary.base.text` <- accent foreground (text on accent bg)
-/// - `success.base.text` <- success foreground (text on success bg)
-/// - `danger.base.text` <- danger foreground (text on danger bg)
-/// - `warning.base.text` <- warning foreground (text on warning bg)
+/// - `success.base.text`, `danger.base.text`, `warning.base.text` <- the
+///   success, error and warning foreground (the text on that status's
+///   colour) where the theme states it; elsewhere the text
+///   `Extended::generate` pairs with the status colour (`Pair::new`, which
+///   picks a readable one) stays
 ///
 /// Note: `.base.color` overrides for primary/success/danger/warning are
 /// redundant because `Extended::generate()` already sets them correctly
@@ -60,7 +68,11 @@ pub(crate) fn apply_overrides(
     // the platform's colour. It need not be what comes out: `Pair::new` runs
     // `readable()` against the placeholder fill, and placeholder grey and
     // window text are close by construction -- the pair `readable()` rejects
-    // where their contrast falls below its threshold.
+    // where their contrast falls below its threshold. The fill is the slot
+    // iced reads as the placeholder (iced_widget 0.14.2 `text_input.rs`,
+    // `text_editor.rs` and `pick_list.rs`: `palette.secondary.base.color`);
+    // the label, on a fill the theme states no label on, is iced's own
+    // pairing (iced_core 0.14.0 `theme/palette.rs`, `Pair::new`, `readable`).
     extended.secondary.base = Pair::new(colors.placeholder, extended.background.base.text);
     // A hovered `button::secondary` keeps the base label and swaps only the
     // fill, so the fill must be one that label was chosen for.
@@ -68,9 +80,15 @@ pub(crate) fn apply_overrides(
     extended.background.weak.color = colors.surface;
     extended.background.weak.text = colors.foreground;
     extended.primary.base.text = colors.accent_fg;
-    extended.success.base.text = colors.success_fg;
-    extended.danger.base.text = colors.danger_fg;
-    extended.warning.base.text = colors.warning_fg;
+    for (pair, text) in [
+        (&mut extended.success.base, colors.success_fg),
+        (&mut extended.danger.base, colors.danger_fg),
+        (&mut extended.warning.base, colors.warning_fg),
+    ] {
+        if let Some(text) = text {
+            pair.text = text;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -86,9 +104,9 @@ mod tests {
             surface: Color::from_rgb8(0x21, 0x32, 0x43),
             foreground: Color::from_rgb8(0x31, 0x42, 0x53),
             accent_fg: Color::from_rgb8(0x41, 0x52, 0x63),
-            success_fg: Color::from_rgb8(0x51, 0x62, 0x73),
-            danger_fg: Color::from_rgb8(0x61, 0x72, 0x83),
-            warning_fg: Color::from_rgb8(0x71, 0x82, 0x93),
+            success_fg: Some(Color::from_rgb8(0x51, 0x62, 0x73)),
+            danger_fg: Some(Color::from_rgb8(0x61, 0x72, 0x83)),
+            warning_fg: Some(Color::from_rgb8(0x71, 0x82, 0x93)),
         }
     }
 
@@ -126,8 +144,28 @@ mod tests {
         let extended = overridden();
         let c = colors();
         assert_eq!(extended.primary.base.text, c.accent_fg);
-        assert_eq!(extended.success.base.text, c.success_fg);
-        assert_eq!(extended.danger.base.text, c.danger_fg);
-        assert_eq!(extended.warning.base.text, c.warning_fg);
+        assert_eq!(Some(extended.success.base.text), c.success_fg);
+        assert_eq!(Some(extended.danger.base.text), c.danger_fg);
+        assert_eq!(Some(extended.warning.base.text), c.warning_fg);
+    }
+
+    /// A status text the theme does not state leaves the text iced pairs
+    /// with the status colour (`Pair::new`).
+    #[test]
+    fn an_unstated_status_text_keeps_the_generated_pair() {
+        let generated = Extended::generate(iced_core::theme::Palette::DARK);
+        let mut extended = generated;
+        apply_overrides(
+            &mut extended,
+            &OverrideColors {
+                success_fg: None,
+                danger_fg: None,
+                warning_fg: None,
+                ..colors()
+            },
+        );
+        assert_eq!(extended.success.base.text, generated.success.base.text);
+        assert_eq!(extended.danger.base.text, generated.danger.base.text);
+        assert_eq!(extended.warning.base.text, generated.warning.base.text);
     }
 }

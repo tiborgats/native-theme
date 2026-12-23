@@ -317,6 +317,11 @@ model_only_homes = [
   { home = "expander.container(NONE).fill", reason = "the fill of the expander's frame (docs/archive/v0.8.0-spec.md §5, `expander`'s `container` part); 0.7.2's `[expander]` has no fill" },
   { home = "menu.shortcut(NONE).color", reason = "the colour of a menu item's shortcut text at rest (docs/archive/v0.8.0-spec.md §5, `menu`'s `shortcut` part); 0.7.2's `[menu]` (docs/property-registry.toml) has no shortcut colour" },
   { home = "switch.label_gap", reason = "the space between a switch's track and its label (docs/archive/v0.8.0-spec.md §5, `switch`); 0.7.2's switch has no label, so no field of it places one (§5: the switch's label has no 0.7.2 field)" },
+  { home = "list.grid_line_after_last_column", reason = "whether a table's last column has the grid's line at its far edge where the columns are narrower than the view (ListWidget::grid_line_after_last_column, 0.8.3, kde-more.md K256); 0.7.2's `[list]` has the grid's colour, grid_color, and nothing of where its lines stand" },
+  { home = "list.highlight(HOVER|DISABLED).fill", reason = "a disabled row's highlight under the pointer (docs/archive/v0.8.0-spec.md §5, `list`'s `highlight` part; kde-more.md K275 (1)); 0.7.2's `[list]` has one hover fill, hover_background, and no disabled row" },
+  { home = "list.highlight(HOVER|DISABLED).stroke.color", reason = "a disabled row's highlight line under the pointer (docs/archive/v0.8.0-spec.md §5, `list`'s `highlight` part; kde-more.md K275 (1)); 0.7.2's `[list]` has one hover line, hover_border_color, and no disabled row" },
+  { home = "list.item_label(HOVER|DISABLED).color", reason = "a disabled row's label colour under the pointer (docs/archive/v0.8.0-spec.md §5, `list`'s `item_label` part; kde-more.md K275 (1)); 0.7.2's `[list]` has disabled_text_color and hover_text_color, neither for a hovered disabled row" },
+  { home = "list.rows_end_at_last_column", reason = "whether a table's rows end at the last column or run across the view where the columns are narrower than it (ListWidget::rows_end_at_last_column, 0.8.3, kde-more.md K256); 0.7.2's `[list]` has no field of it" },
 ]
 
 # =============================================================================================
@@ -584,9 +589,7 @@ sample = { text = "glyph" }
 id = "chrome.side_panel.settings.theme"
 name = "Drop-down"
 parent = "chrome.side_panel.settings.theme_label"
-# homes: input.selection_background: the selection of a Theme row its toolkit lets one type in
-#          (iced's ComboBox).
-homes = ["combo_box.field(NONE).fill", "combo_box.label(NONE)", "combo_box.label(NONE).color", "combo_box.field(NONE).min_size[1]", "combo_box.field(NONE).min_size[0]", "combo_box.chevron(NONE).size", "combo_box.arrow_area_width", "combo_box.field(HOVER).fill", "combo_box.field(HOVER).stroke.color", "combo_box.field(NONE).stroke.color", "combo_box.field(NONE).corners", "combo_box.field(NONE).stroke.width", "combo_box.field(NONE).shadows", "combo_box.field(NONE).padding.top", "combo_box.field(NONE).padding.right", "combo_box.field(NONE).padding.bottom", "combo_box.field(NONE).padding.left", "colors.text_selection.background", "typography.line_height_multiplier"]
+homes = ["combo_box.field(NONE).fill", "combo_box.label(NONE)", "combo_box.label(NONE).color", "combo_box.field(NONE).min_size[1]", "combo_box.field(NONE).min_size[0]", "combo_box.chevron(NONE).size", "combo_box.arrow_area_width", "combo_box.field(HOVER).fill", "combo_box.field(HOVER).stroke.color", "combo_box.field(NONE).stroke.color", "combo_box.field(NONE).corners", "combo_box.field(NONE).stroke.width", "combo_box.field(NONE).shadows", "combo_box.field(NONE).padding.top", "combo_box.field(NONE).padding.right", "combo_box.field(NONE).padding.bottom", "combo_box.field(NONE).padding.left", "typography.line_height_multiplier"]
 states = ["Normal"]
 sample = { fill = [0.5, 1.0, 0.0, -2.5], border = [0.5, 1.0, 0.0, -0.5], text = { glyph = [0.0, 0.2, 0.6, 0.8] } }
 
@@ -1655,7 +1658,7 @@ sample = { mark = "glyph" }
 # --- Column 3: Number input -------------------------------------------------------------------
 
 # The field and its text only: the step buttons are drawn differently by each toolkit (gpui's
-# NumberInput, iced_aw's NumberInput, egui's DragValue, which has none), so no part of them is
+# NumberInput, iced's NumberField, egui's DragValue, which has none), so no part of them is
 # shared.
 [[element]]
 id = "basic.number_input.heading"
@@ -1846,6 +1849,7 @@ sample = { fill = [0.5, 0.0, 0.0, 2.5], text = { glyph = [0.1, 0.2, 0.9, 0.8] } 
 [[element]]
 id = "basic.segmented.divider_1"
 name = "Segment divider"
+when = "the theme states no segmented_control.segment_gap: with a gap the segments draw their own lines (K19, K25)"
 parent = "basic.segmented.day"
 # homes: the line's colour twice: segmented_control.separator(NONE).fill, which the three draw it
 #          in (model_only_homes), and the frame's, which egui-widgets draws it in where the
@@ -1867,6 +1871,7 @@ sample = { fill = [0.5, 0.0, 0.0, 2.5], text = { glyph = [0.1, 0.2, 0.9, 0.8] } 
 [[element]]
 id = "basic.segmented.divider_2"
 name = "Segment divider"
+when = "the theme states no segmented_control.segment_gap: with a gap the segments draw their own lines (K19, K25)"
 parent = "basic.segmented.week"
 # homes: the line's colour twice: segmented_control.separator(NONE).fill, which the three draw it
 #          in (model_only_homes), and the frame's, which egui-widgets draws it in where the
@@ -2221,8 +2226,11 @@ name = "List row"
 parent = "basic.list.row_2"
 # homes: list.border.padding_*_px: also kde-breeze's list.highlight(NONE).margin.*
 #          (homes_by_preset).
-homes = ["list.container(NONE).fill", "list.item_label(NONE)", "list.item_label(NONE).color", "list.row(NONE).min_size[1]", "list.highlight(HOVER).fill", "list.item_label(HOVER).color", "list.highlight(HOVER).stroke.color", "list.container(NONE).corners", "list.container(NONE).stroke.width", "list.row(NONE).padding.top", "list.highlight(NONE).margin.top", "list.row(NONE).padding.right", "list.highlight(NONE).margin.right", "list.row(NONE).padding.bottom", "list.highlight(NONE).margin.bottom", "list.row(NONE).padding.left", "list.highlight(NONE).margin.left", "typography.line_height_multiplier", "layout.border_width"]
-states = ["Normal"]
+#        list.item_label(DISABLED).color, list.highlight(HOVER|DISABLED): a disabled row of an
+#          enabled list keeps the view's ground, its label and its highlight asked with DISABLED,
+#          under the pointer with HOVER too (kde-more.md K275 (1)).
+homes = ["list.container(NONE).fill", "list.item_label(NONE)", "list.item_label(DISABLED).color", "list.row(NONE).min_size[1]", "list.highlight(HOVER|DISABLED).fill", "list.item_label(HOVER|DISABLED).color", "list.highlight(HOVER|DISABLED).stroke.color", "list.container(NONE).corners", "list.container(NONE).stroke.width", "list.row(NONE).padding.top", "list.highlight(NONE).margin.top", "list.row(NONE).padding.right", "list.highlight(NONE).margin.right", "list.row(NONE).padding.bottom", "list.highlight(NONE).margin.bottom", "list.row(NONE).padding.left", "list.highlight(NONE).margin.left", "typography.line_height_multiplier", "layout.border_width"]
+states = ["Disabled"]
 part = true
 sample = { fill = [0.6, 0.5], text = { glyph = [0.0, 0.0, 0.5, 1.0] } }
 
@@ -2230,8 +2238,8 @@ sample = { fill = [0.6, 0.5], text = { glyph = [0.0, 0.0, 0.5, 1.0] } }
 id = "basic.list.row_3.text"
 name = "Label"
 parent = "basic.list.row_3"
-homes = ["list.item_label(NONE)", "list.item_label(NONE).color", "typography.line_height_multiplier"]
-states = ["Normal"]
+homes = ["list.item_label(NONE)", "list.item_label(DISABLED).color", "typography.line_height_multiplier"]
+states = ["Disabled"]
 part = true
 sample = { text = "glyph" }
 
@@ -2373,7 +2381,7 @@ name = "Table"
 parent = "basic.table.heading"
 # homes: list.border.padding_*_px: also kde-breeze's list.highlight(NONE).margin.*
 #          (homes_by_preset).
-homes = ["list.container(NONE).fill", "list.item_label(NONE)", "list.item_label(NONE).color", "list.highlight(SELECTED).fill", "list.item_label(SELECTED).color", "list.header_label(NONE)", "list.header_label(NONE).color", "list.header(NONE).fill", "list.grid_color", "separator.thickness", "list.row(NONE).min_size[1]", "list.header(NONE).min_size[1]", "list.header(HOVER).fill", "list.header(PRESSED).fill", "list.header_separator(NONE).fill", "list.highlight(HOVER).fill", "list.item_label(HOVER).color", "list.highlight(HOVER).stroke.color", "list.container(NONE).stroke.color", "list.container(NONE).corners", "list.container(NONE).stroke.width", "list.row(NONE).padding.top", "list.highlight(NONE).margin.top", "list.row(NONE).padding.right", "list.highlight(NONE).margin.right", "list.row(NONE).padding.bottom", "list.highlight(NONE).margin.bottom", "list.row(NONE).padding.left", "list.highlight(NONE).margin.left", "typography.line_height_multiplier", "colors.selection.unfocused_background", "colors.selection.unfocused_foreground", "layout.border_width"]
+homes = ["list.container(NONE).fill", "list.item_label(NONE)", "list.item_label(NONE).color", "list.highlight(SELECTED).fill", "list.item_label(SELECTED).color", "list.header_label(NONE)", "list.header_label(NONE).color", "list.header(NONE).fill", "list.grid_color", "list.grid_line_after_last_column", "list.rows_end_at_last_column", "separator.thickness", "list.row(NONE).min_size[1]", "list.header(NONE).min_size[1]", "list.header(HOVER).fill", "list.header(PRESSED).fill", "list.header_separator(NONE).fill", "list.highlight(HOVER).fill", "list.item_label(HOVER).color", "list.highlight(HOVER).stroke.color", "list.container(NONE).stroke.color", "list.container(NONE).corners", "list.container(NONE).stroke.width", "list.row(NONE).padding.top", "list.highlight(NONE).margin.top", "list.row(NONE).padding.right", "list.highlight(NONE).margin.right", "list.row(NONE).padding.bottom", "list.highlight(NONE).margin.bottom", "list.row(NONE).padding.left", "list.highlight(NONE).margin.left", "typography.line_height_multiplier", "colors.selection.unfocused_background", "colors.selection.unfocused_foreground", "layout.border_width"]
 states = ["Row 2 selected"]
 sample = { border = [0.0, 0.5, 0.5, 0.0] }
 

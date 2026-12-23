@@ -105,8 +105,14 @@ jobs:
       # `!cancelled()` for the reason given at Widget coverage below: a Clippy
       # failure, a new lint in a stable toolchain among them, must not hide a
       # test failure of the same night.
+      # The runner has no GPU adapter: NT_NO_GPU=1 skips the tests that need
+      # one, the gpui connector's that read a frame back from its headless
+      # renderer and the iced connector's that compares wgpu's pixels with
+      # tiny-skia's, and says why; without it a missing adapter fails them.
       - name: Test
         if: ${{ !cancelled() }}
+        env:
+          NT_NO_GPU: "1"
         run: |
           cargo test -p native-theme-build
           cargo test -p native-theme --features material-icons,lucide-icons,system-icons,svg-rasterize,system-fonts

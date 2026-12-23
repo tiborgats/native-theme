@@ -432,6 +432,242 @@ pub(crate) fn selection_list_from(
     }
 }
 
+/// A fill, the line round it and its corners: each `None` where the theme
+/// leaves it unstated, `iced_aw`'s own then (spec §10, rule 0).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct BoxSource {
+    pub background: Option<Color>,
+    /// The stroke, laid over the fill; `None` with a stated `width` is no
+    /// line.
+    pub line: Option<Line>,
+    pub width: Option<f32>,
+    pub radius: Option<f32>,
+}
+
+impl BoxSource {
+    /// The fill, the line's colour and width and the radius, each of `iced`,
+    /// the widget's own, where it is unstated.
+    pub(crate) fn or(&self, iced: (Background, Color, f32, f32)) -> (Background, Color, f32, f32) {
+        let (background, color, width, radius) = iced;
+        let background = self.background.map_or(background, Background::Color);
+        (
+            background,
+            self.line
+                .map_or(color, |line| line.over(painted(Some(background)))),
+            self.width.unwrap_or(width),
+            self.radius.unwrap_or(radius),
+        )
+    }
+}
+
+/// [`crate::styles::aw::badge`] of what it reads: the badge's box and its
+/// label's colour.
+pub(crate) fn badge_from(
+    b: &BoxSource,
+    label: Option<Color>,
+) -> impl Fn(&Theme, Status) -> iced_aw::style::badge::Style + Clone + use<> {
+    use iced_aw::style::badge::Style;
+
+    let b = *b;
+
+    move |theme, status| {
+        let iced = iced_aw::style::badge::primary(theme, status);
+        let background = b.background.map_or(iced.background, Background::Color);
+        Style {
+            background,
+            border_radius: b.radius.or(iced.border_radius),
+            border_width: b.width.unwrap_or(iced.border_width),
+            border_color: b
+                .line
+                .map(|line| line.over(painted(Some(background))))
+                .or(iced.border_color),
+            text_color: label.unwrap_or(iced.text_color),
+        }
+    }
+}
+
+/// [`crate::styles::aw::labeled_frame`] of what it reads: the line, which
+/// the frame draws as quads of its own, so that a translucent one lies on
+/// what stands under it, and the corners.
+pub(crate) fn labeled_frame_from(
+    line: Option<Line>,
+    radius: Option<Radius>,
+) -> impl Fn(&Theme) -> iced_aw::widget::labeled_frame::Style + Clone + use<> {
+    use iced_aw::widget::labeled_frame::{Catalog, Style};
+
+    move |theme| {
+        let iced = theme.style(&<Theme as Catalog>::default());
+        Style {
+            color: line.map_or(iced.color, |line| {
+                Background::Color(if line.drawn {
+                    line.color
+                } else {
+                    Color::TRANSPARENT
+                })
+            }),
+            radius: radius.unwrap_or(iced.radius),
+        }
+    }
+}
+
+/// What the date picker's style reads from the theme: its panel, the days'
+/// colour, that of other months' days, and the chosen and the hovered day's
+/// fill and colour. A hovered value `None` is one the theme states nothing
+/// for (spec §2, `from_state`), any other one it leaves unstated, `iced_aw`'s
+/// own then (spec §10, rule 0).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct DatePickerSource {
+    pub panel: BoxSource,
+    pub label: Option<Color>,
+    pub attenuated: Option<Color>,
+    pub selected: (Option<Color>, Option<Color>),
+    pub hovered: (Option<Color>, Option<Color>),
+}
+
+/// [`crate::styles::aw::date_picker`] of what it reads.
+pub(crate) fn date_picker_from(
+    d: &DatePickerSource,
+) -> impl Fn(&Theme, Status) -> iced_aw::style::date_picker::Style + Clone + use<> {
+    use iced_aw::style::date_picker::{Style, primary};
+
+    let d = *d;
+
+    move |theme, status| {
+        let iced = primary(theme, status);
+        let rest = primary(theme, Status::Active);
+        let (background, border_color, border_width, border_radius) = d.panel.or((
+            iced.background,
+            iced.border_color,
+            iced.border_width,
+            iced.border_radius,
+        ));
+        // The panel shows under a day at rest: `iced_aw` fills each day over
+        // it (src/widget/overlay/date_picker.rs, fn day_table).
+        let day = match d.panel.background {
+            Some(_) => Background::Color(Color::TRANSPARENT),
+            None => rest.day_background,
+        };
+        let label = d.label.unwrap_or(rest.text_color);
+        let (day_background, text_color) = match status {
+            Status::Selected => (
+                d.selected.0.map_or(iced.day_background, Background::Color),
+                d.selected.1.unwrap_or(iced.text_color),
+            ),
+            Status::Hovered => (
+                in_state(
+                    d.hovered.0.map(Background::Color),
+                    day,
+                    (rest.day_background, iced.day_background),
+                ),
+                in_state(d.hovered.1, label, (rest.text_color, iced.text_color)),
+            ),
+            _ => (day, label),
+        };
+        let (border_color, border_width) = match status {
+            Status::Focused => (iced.border_color, iced.border_width),
+            _ => (border_color, border_width),
+        };
+        Style {
+            background,
+            border_radius,
+            border_width,
+            border_color,
+            text_color,
+            text_attenuated_color: d.attenuated.unwrap_or(iced.text_attenuated_color),
+            day_background,
+        }
+    }
+}
+
+/// [`crate::styles::aw::color_picker`] of what it reads: the panel, and the
+/// line and corners of its bars.
+pub(crate) fn color_picker_from(
+    panel: &BoxSource,
+    bar: &BoxSource,
+) -> impl Fn(&Theme, Status) -> iced_aw::style::color_picker::Style + Clone + use<> {
+    use iced_aw::style::color_picker::{Style, primary};
+
+    let (panel, bar) = (*panel, *bar);
+
+    move |theme, status| {
+        let iced = primary(theme, status);
+        let (background, border_color, border_width, border_radius) = panel.or((
+            iced.background,
+            iced.border_color,
+            iced.border_width,
+            iced.border_radius,
+        ));
+        let (_, bar_border_color, bar_border_width, bar_border_radius) = bar.or((
+            iced.background,
+            iced.bar_border_color,
+            iced.bar_border_width,
+            iced.bar_border_radius,
+        ));
+        let stated = Style {
+            background,
+            border_radius,
+            border_width,
+            border_color,
+            bar_border_radius,
+            bar_border_width,
+            bar_border_color,
+        };
+        match status {
+            Status::Focused => Style {
+                border_width: iced.border_width,
+                border_color: iced.border_color,
+                bar_border_width: iced.bar_border_width,
+                bar_border_color: iced.bar_border_color,
+                ..stated
+            },
+            _ => stated,
+        }
+    }
+}
+
+/// [`crate::styles::aw::time_picker`] of what it reads: the panel, the text
+/// on it and the clock's hand.
+pub(crate) fn time_picker_from(
+    panel: &BoxSource,
+    label: Option<Color>,
+    hand: Color,
+) -> impl Fn(&Theme, Status) -> iced_aw::style::time_picker::Style + Clone + use<> {
+    use iced_aw::style::time_picker::{Style, primary};
+
+    let panel = *panel;
+
+    move |theme, status| {
+        let iced = primary(theme, status);
+        let (background, border_color, border_width, border_radius) = panel.or((
+            iced.background,
+            iced.border_color,
+            iced.border_width,
+            iced.border_radius,
+        ));
+        let (border_color, border_width) = match status {
+            Status::Focused => (iced.border_color, iced.border_width),
+            _ => (border_color, border_width),
+        };
+        Style {
+            background,
+            border_radius,
+            border_width,
+            border_color,
+            text_color: label.unwrap_or(iced.text_color),
+            // The number chosen keeps `iced_aw`'s own colour on its own
+            // fill under it.
+            clock_number_color: match status {
+                Status::Selected => iced.clock_number_color,
+                _ => label.unwrap_or(iced.clock_number_color),
+            },
+            clock_number_background: iced.clock_number_background,
+            clock_dots_color: iced.clock_dots_color,
+            clock_hand_color: hand,
+            clock_hand_width: iced.clock_hand_width,
+        }
+    }
+}
+
 /// [`crate::styles::aw::spinner`] of what it reads: the arc's colour.
 pub(crate) fn spinner_from(arc: Color) -> impl Fn(&Theme) -> container::Style + Clone + use<> {
     use iced_widget::container::Style;

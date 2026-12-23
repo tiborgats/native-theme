@@ -319,24 +319,45 @@ Not read from a comment: the limits that design run 15 leaves (kde-more.md K180,
 |---|---|---|---|---|---|---|---|---|
 | the connectors' number field, its keys and focus | Ctrl with an arrow key and Page Up or Down step 10, a step selects the whole number, and a press on an arrow gives the field the focus, under every theme | M | These are Qt Widgets' (K243); measure Windows, macOS and GNOME. Until then they are kept under every theme, as the combo box's keys (L237) | connectors | M | NEW | K243; design run 15, Q8. Run: the same steps on each platform | 0.8.4 |
 | the connectors' number field, a held key | A held Up or Down steps once per key event of the system | F | The design: Qt's own 30 ms timer after 500 ms is its misreading of 30 steps a second as a period (K243) | connectors | - | NEW | design run 15, Q8 | - |
+| the connectors' number field, a held arrow | A held arrow stops as soon as the pointer leaves it, also before its first repeat | F | The design (design run 15, Q8: the repeat stops when the pointer leaves the arrow). Qt Widgets goes on repeating where the pointer left before the first repeat and then rests (K243): its `mouseMoveEvent` checks the place only while `spinClickTimer`, the repeat's timer, runs | connectors | - | NEW | K243; design run 15, Q8; qabstractspinbox.cpp `mouseMoveEvent` (qtbase v6.12.1) | - |
+| the connectors' number field, its decimal separator | A number is shown and read with `.` unless the application gives its separator | U | The model has no number locale: KDE's Qt writes and reads a spin box's number in the widget's `QLocale` (hu_HU shows 0,30) and, for a range of 1000 or more, takes group separators in typed text. The separator is the application's to give (iced: `NumberField::decimal_separator`) | connectors | - | NEW | qspinbox.cpp `validateAndInterpret` (qtbase v6.12.1); review of iced's number field, item 4 | - |
+| the connectors' number field, its group separator | Typed text is read with `,` between groups of digits, where the range reaches 1000 from zero, unless the application gives its separator | U | The model has no number locale: KDE's Qt reads a spin box's group separators in the widget's `QLocale`. The separator is the application's to give (iced: `NumberField::group_separator`) | connectors | - | NEW | qspinbox.cpp `validateAndInterpret` (qtbase v6.12.1), as `prep/number-field-qt-validator.md` describes it | - |
 | presets/kde.rs, `message.icon` DISABLED; `icons::gray_icon` | A disabled message's icon is greyed by `qGray`, Kirigami's shader takes 0.2126 r + 0.7152 g + 0.0722 b | F | Nothing draws it today: of the three connectors gpui alone has a message widget, and it has no disabled state. It becomes an error the day a connector's message can be disabled, and needs the weights stated then: a stated colour would paint the emblem's white glyph over. The discs' greys by the shader and by `qGray`: information 154 and 144, success 140 and 115, warning 135 and 142, error 101 and 121, half as far apart as seen (computed, not measured) | native-theme, connectors | M | NEW | K224, K244 | - |
 | the connectors' tab bars | The selected tab has a line under it, or the toolkit's own outline, and an accent line with square ends | E | Breeze's selected tab is open at its bottom: a line on three sides, the upper corners 5, the lower square, and an accent line cut from that outline (K249, measured). The core's part is built (core C16: a stroke per side whose bottom has no width, corners that differ, on `tab.tab` and `tab.indicator`); no connector's reader takes such a stroke as one line or such corners as one radius, so open until each draws them | connectors | M | NEW | K249; the connectors' `stroke_width_of`, `radius_of` read | 0.8.3 |
 | a tab bar in document mode that fills its width | The look of Breeze's expanding bar is not stated | F | The model does not know this kind of bar and no connector has one: 34 high, the accent line with square ends over the whole tab, the selected fill Highlight at 0.2, side lines but none at the bar's two ends (K249, measured) | native-theme | - | NEW | K249 (`renderStaticTabBarTab`) | - |
 | the connectors' combo box | Its width, and an editable one's arrow | E | Breeze makes a combo box as wide as its widest item and 30 from that text's end to the frame's trailing edge, and centres an editable one's arrow 12 from that edge, a plain one's 11 (K250, measured). The core's part is built (core C17: `ComboBoxWidget::text_end_room`, `edit_arrow_inset`); until a connector reads them its box sized to its rows has another width than KDE's | connectors | S | NEW | K250 | 0.8.3 |
 
+## iced's date picker (2026-12-22)
+
+Not read from a comment: what of design run 15's Q7 and of K242 `iced_aw`'s calendar cannot draw.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| native-theme-iced README.md, *Limits*, Date, colour and time pickers | `[toolkit]`: `iced_aw`'s calendar has no year field | E | KDE's date picker types the year in a square raised box of three lines a side, 131 x 28 at 10 pt (K241; design run 15, Q7); `iced_aw` 0.14.1's `DatePicker` steps the year with two arrows round a label and takes no style for it, so `calendar.year_popup`, `year_bevel` and `year_field_chars` are not drawn | iced | L | NEW | iced_aw 0.14.1 `src/widget/overlay/date_picker.rs`, `on_event_month_year` (the year's arrows) | closed when the connector draws its own calendar, or upstream gives the year a field |
+| native-theme-iced README.md, *Limits*, Date, colour and time pickers | `[toolkit]`: `iced_aw`'s calendar lays its days itself | E | KDE's chosen and hovered day is a fill 1 inside the cell's top and 2 inside its bottom, the line under the weekday names a pen of 1 from 22.5 to 23.5, the numbers centred in the cell less one, 23 high, and 0.5 left of its middle, at every scale (K242); `iced_aw` 0.14.1 fills each day's whole cell as a pill (radius half its height), draws no line under the names and centres a number in its whole cell | iced | L | NEW | iced_aw 0.14.1 `src/widget/overlay/date_picker.rs`, `day_table` | closed when the connector draws its own calendar, or upstream takes these from a style |
+
+## iced's shadow at a box's edge (2026-12-22)
+
+Not read from a comment: gate 1's item on the edge cover of `e366f77c3`.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| native-theme-iced README.md, *Limits*, Strokes, corners, fills, shadows | An outer shadow under a line of alpha 0.8 or more laid inside the box (`StrokeAlign::Inside`), on an edge off the pixel grid | E | The pixel the edge crosses would need more than an opaque shadow for the fill and the line, laid over it by their own anti-aliasing, to leave the share of the shadow that lies outside the box; it holds an opaque one, up to 15 steps of 255 too light with kde-breeze's dark card shadow. No shipped preset draws such a part | iced | - | NEW | `shadow.rs` `Grid::of` (the edge cover: "no cell is more than opaque"); the edge cover kept by measurement (reviews/iced-44-looks-truth.md); the figures are gate 1's list's, not measured again | - |
+
 ## Counts
 
-The second row of design run 13 is sized by part, so it stands in no size column.
+The second row of design run 13 is sized by part, so it stands in no size column; the row of iced's shadow at a box's
+edge is not sized.
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 134 | 84 | 37 | 35 | 11 |
+| E | 137 | 87 | 37 | 35 | 13 |
 | M | 28 | 21 | 16 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 9 | 5 | 0 | 0 | 0 |
+| U | 11 | 7 | 0 | 0 | 0 |
 | D | 10 | 0 | 0 | 0 | 0 |
-| F | 27 | 5 | 0 | 1 | 0 |
-| all | 213 | 115 | 53 | 40 | 12 |
+| F | 28 | 6 | 0 | 1 | 0 |
+| all | 219 | 121 | 53 | 40 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

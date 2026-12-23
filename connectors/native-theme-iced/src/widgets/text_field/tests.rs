@@ -1,0 +1,824 @@
+use iced::Font;
+use iced::advanced::renderer::Headless;
+use iced_core::time::Duration;
+use iced_core::widget::operation::{focusable, text_input as text_operation};
+use iced_core::{Renderer as _, clipboard};
+use native_theme::{PartPatch, Preset, ThemeContext, ThemePatch};
+
+use super::*;
+
+pub(crate) type TestResult = Result<(), Box<dyn std::error::Error>>;
+pub(crate) type El<'a> = Element<'a, (), Theme, iced::Renderer>;
+type Paragraph = <iced::Renderer as text::Renderer>::Paragraph;
+
+/// The renderer the pixels are read from: `ICED_TEST_BACKEND`'s
+/// (`tiny-skia` or `wgpu`), tiny-skia where it names none.
+pub(crate) fn renderer() -> Result<iced::Renderer, String> {
+    let backend = std::env::var("ICED_TEST_BACKEND").unwrap_or_else(|_| "tiny-skia".to_owned());
+    iced::futures::executor::block_on(<iced::Renderer as Headless>::new(
+        Font::DEFAULT,
+        Pixels(16.0),
+        Some(&backend),
+    ))
+    .ok_or(format!("no {backend} renderer"))
+}
+
+pub(crate) fn kde() -> ResolvedTheme {
+    native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light())
+}
+
+/// A label `0` wide and high, filled with the text colour it is given: a
+/// pixel of it is the colour the widget round it draws its label in.
+pub(crate) struct Swatch(pub(crate) f32);
+
+impl iced_core::Widget<(), Theme, iced::Renderer> for Swatch {
+    fn size(&self) -> Size<Length> {
+        Size::new(Length::Fixed(self.0), Length::Fixed(self.0))
+    }
+
+    fn layout(
+        &mut self,
+        _tree: &mut Tree,
+        _renderer: &iced::Renderer,
+        _limits: &layout::Limits,
+    ) -> layout::Node {
+        layout::Node::new(Size::new(self.0, self.0))
+    }
+
+    fn draw(
+        &self,
+        _tree: &Tree,
+        renderer: &mut iced::Renderer,
+        _theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        _cursor: mouse::Cursor,
+        _viewport: &Rectangle,
+    ) {
+        renderer.fill_quad(
+            renderer::Quad {
+                bounds: layout.bounds(),
+                ..renderer::Quad::default()
+            },
+            style.text_color,
+        );
+    }
+}
+
+/// An element laid out on `size`, its tree, and the renderer it is drawn
+/// on: the frame of a window holding it alone.
+pub(crate) struct Window<'a> {
+    pub(crate) element: El<'a>,
+    pub(crate) tree: Tree,
+    pub(crate) node: layout::Node,
+    pub(crate) renderer: iced::Renderer,
+    pub(crate) size: Size,
+}
+
+/// What a [`Window::event`] left in the shell.
+pub(crate) struct Handled {
+    pub(crate) layout_invalid: bool,
+    pub(crate) input_method: InputMethodShown,
+    /// How many messages the widget published.
+    pub(crate) published: usize,
+    /// Whether the widget captured the event.
+    pub(crate) captured: bool,
+    /// Whether the widget asked for a frame.
+    pub(crate) redraw: bool,
+    /// The frame the widget asked for, at once, at a time or none.
+    pub(crate) asked: window::RedrawRequest,
+}
+
+/// Whether the shell asked for the input method.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum InputMethodShown {
+    Enabled,
+    Disabled,
+}
+
+impl<'a> Window<'a> {
+    pub(crate) fn new(element: El<'a>, size: Size) -> Result<Self, String> {
+        let renderer = renderer()?;
+        let mut element = element;
+        let mut tree = Tree::new(&element);
+        let node = element.as_widget_mut().layout(
+            &mut tree,
+            &renderer,
+            &layout::Limits::new(Size::ZERO, size),
+        );
+        Ok(Self {
+            element,
+            tree,
+            node,
+            renderer,
+            size,
+        })
+    }
+
+    pub(crate) fn relayout(&mut self) {
+        self.node = self.element.as_widget_mut().layout(
+            &mut self.tree,
+            &self.renderer,
+            &layout::Limits::new(Size::ZERO, self.size),
+        );
+    }
+
+    /// `element` in place of the window's, its widgets' state kept as
+    /// iced's runtime keeps it across a view: diffed, then laid out.
+    pub(crate) fn rebuild(&mut self, element: El<'a>) {
+        self.element = element;
+        self.tree.diff(self.element.as_widget());
+        self.relayout();
+    }
+
+    pub(crate) fn operate(&mut self, operation: &mut dyn Operation) {
+        self.element.as_widget_mut().operate(
+            &mut self.tree,
+            Layout::new(&self.node),
+            &self.renderer,
+            operation,
+        );
+    }
+
+    pub(crate) fn focus(&mut self, id: &'static str) {
+        self.operate(&mut focusable::focus(widget::Id::new(id)));
+    }
+
+    /// `operation`, and each operation its `finish` chains to, as iced's
+    /// runtime runs one (iced_test 0.14.0 `src/emulator.rs`): `focus_next`
+    /// first counts the focusable widgets, then moves the focus.
+    pub(crate) fn operate_chained(&mut self, operation: impl Operation + 'static) {
+        let mut current: Box<dyn Operation> = Box::new(operation);
+        loop {
+            self.operate(current.as_mut());
+            let widget::operation::Outcome::Chain(next) = current.finish() else {
+                break;
+            };
+            current = next;
+        }
+    }
+
+    /// The id of the focused widget, where one with an id is focused.
+    pub(crate) fn focused(&mut self) -> Option<widget::Id> {
+        let mut find = focusable::find_focused();
+        self.operate(&mut widget::operation::black_box(&mut find));
+        match widget::operation::Operation::finish(&find) {
+            widget::operation::Outcome::Some(id) => Some(id),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn event(&mut self, event: Event, cursor: mouse::Cursor) -> Handled {
+        let mut messages = Vec::new();
+        let mut shell = Shell::new(&mut messages);
+        self.element.as_widget_mut().update(
+            &mut self.tree,
+            &event,
+            Layout::new(&self.node),
+            cursor,
+            &self.renderer,
+            &mut clipboard::Null,
+            &mut shell,
+            &Rectangle::with_size(self.size),
+        );
+        let layout_invalid = shell.is_layout_invalid();
+        let input_method = if shell.input_method().is_enabled() {
+            InputMethodShown::Enabled
+        } else {
+            InputMethodShown::Disabled
+        };
+        let captured = shell.is_event_captured();
+        let asked = shell.redraw_request();
+        let redraw = asked == window::RedrawRequest::NextFrame;
+        Handled {
+            redraw,
+            asked,
+            layout_invalid,
+            input_method,
+            published: messages.len(),
+            captured,
+        }
+    }
+
+    pub(crate) fn redraw_at(&mut self, now: Instant) -> Handled {
+        self.frame(now, mouse::Cursor::Unavailable)
+    }
+
+    /// The frame at `now` with the pointer at `cursor`.
+    pub(crate) fn frame(&mut self, now: Instant, cursor: mouse::Cursor) -> Handled {
+        self.event(Event::Window(window::Event::RedrawRequested(now)), cursor)
+    }
+
+    /// The window drawn at `scale` over white: red, green, blue, alpha by
+    /// pixel.
+    pub(crate) fn shot(&mut self, scale: f32) -> Vec<u8> {
+        self.shot_under(scale, mouse::Cursor::Unavailable)
+    }
+
+    /// [`Self::shot`] with the pointer at `cursor`, which iced's runtime
+    /// hands a draw as it handed the update before it.
+    pub(crate) fn shot_under(&mut self, scale: f32, cursor: mouse::Cursor) -> Vec<u8> {
+        let viewport = Rectangle::with_size(self.size);
+        self.renderer.reset(viewport);
+        self.element.as_widget().draw(
+            &self.tree,
+            &mut self.renderer,
+            &Theme::Light,
+            &renderer::Style {
+                text_color: Color::BLACK,
+            },
+            Layout::new(&self.node),
+            cursor,
+            &viewport,
+        );
+        let physical = Size::new(
+            (self.size.width * scale).round() as u32,
+            (self.size.height * scale).round() as u32,
+        );
+        self.renderer.screenshot(physical, scale, Color::WHITE)
+    }
+
+    /// The pixel at `(x, y)` physical of `shot`, red, green and blue.
+    pub(crate) fn pixel(&self, shot: &[u8], scale: f32, x: u32, y: u32) -> Option<[u8; 3]> {
+        let width = (self.size.width * scale).round() as usize;
+        let at = (y as usize * width + x as usize) * 4;
+        let rgb = shot.get(at..at + 3)?;
+        Some([rgb[0], rgb[1], rgb[2]])
+    }
+}
+
+/// A window whose frames are taken at set times, to follow a fade.
+pub(crate) struct Timed<'a> {
+    pub(crate) window: Window<'a>,
+    start: Instant,
+    shot: Vec<u8>,
+    /// Whether the last frame asked for another.
+    pub(crate) redraw: bool,
+    /// The frame the last one asked for, at once, at a time or none.
+    pub(crate) asked: window::RedrawRequest,
+}
+
+impl<'a> Timed<'a> {
+    /// `element` at rest, the pointer away, its first frame 1 s before the
+    /// times [`Self::at`] counts.
+    pub(crate) fn new(element: El<'a>, size: Size) -> Result<Self, String> {
+        let start = Instant::now() + Duration::from_secs(1);
+        let mut window = Window::new(element, size)?;
+        let _ = window.redraw_at(start - Duration::from_secs(1));
+        Ok(Self {
+            window,
+            start,
+            shot: Vec::new(),
+            redraw: false,
+            asked: window::RedrawRequest::Wait,
+        })
+    }
+
+    /// The frame `ms` ms in with the pointer at `cursor`, drawn at scale 1.
+    pub(crate) fn at(&mut self, ms: u64, cursor: mouse::Cursor) -> &Self {
+        let handled = self
+            .window
+            .frame(self.start + Duration::from_millis(ms), cursor);
+        self.redraw = handled.redraw;
+        self.asked = handled.asked;
+        self.shot = self.window.shot_under(1.0, cursor);
+        self
+    }
+
+    /// The pixel at `(x, y)` in the last frame; white outside it.
+    pub(crate) fn px(&self, (x, y): (u32, u32)) -> [u8; 3] {
+        self.window
+            .pixel(&self.shot, 1.0, x, y)
+            .unwrap_or([u8::MAX; 3])
+    }
+}
+
+/// Asserts that `got` is `part` of the way from `a` to `b`, within two steps
+/// a channel.
+#[track_caller]
+pub(crate) fn assert_between(got: [u8; 3], a: [u8; 3], b: [u8; 3], part: f32, what: &str) {
+    for ((got, a), b) in got.into_iter().zip(a).zip(b) {
+        let want = f32::from(a) + (f32::from(b) - f32::from(a)) * part;
+        assert!(
+            (f32::from(got) - want).abs() <= 2.0,
+            "{what}: {got}, expected {want} ({part} from {a} to {b})"
+        );
+    }
+}
+
+/// kde-breeze with a field's line, set by `part`, red under the pointer and
+/// blue with the focus.
+pub(crate) fn lined(
+    part: impl Fn(ThemePatch, WidgetState, PartPatch) -> ThemePatch,
+) -> ResolvedTheme {
+    let line = |r, g, b| {
+        PartPatch::new().stroke(native_theme::Stroke::uniform_aligned(
+            1.0,
+            native_theme::Color::rgb(r, g, b),
+            native_theme::StrokeAlign::Center,
+        ))
+    };
+    let patch = part(ThemePatch::new(), WidgetState::HOVER, line(1.0, 0.0, 0.0));
+    let patch = part(patch, WidgetState::FOCUSED, line(0.0, 0.0, 1.0));
+    native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light())
+}
+
+/// K194: a field's line fades both ways under the pointer, and gaining or
+/// losing the focus it mixes the line of that moment without the focus, the
+/// hovered or the resting one, with the focused: `field`, its line red
+/// under the pointer and blue with the focus ([`lined`]), the point `line`
+/// on that line and `over` inside it, the id [`widget::Id`] `id`.
+pub(crate) fn assert_focus_fades_from_the_hovered_line(
+    field: El<'_>,
+    size: Size,
+    line: (u32, u32),
+    over: Point,
+    id: &'static str,
+) -> TestResult {
+    let (red, blue) = ([255, 0, 0], [0, 0, 255]);
+    let none = mouse::Cursor::Unavailable;
+    let over = mouse::Cursor::Available(over);
+    let mut t = Timed::new(field, size)?;
+    let rest = t.at(0, none).px(line);
+    assert!(!t.redraw, "at rest");
+    assert_eq!(t.at(0, over).px(line), rest, "the pointer just on it");
+    assert!(t.redraw);
+    assert_between(t.at(50, over).px(line), rest, red, 0.5, "50 ms under it");
+    assert_between(t.at(100, over).px(line), rest, red, 1.0, "hovered");
+    assert!(!t.redraw, "hovered and settled");
+
+    t.window.focus(id);
+    assert_between(t.at(200, over).px(line), red, blue, 0.0, "focused");
+    assert_between(t.at(250, over).px(line), red, blue, 0.5, "50 ms on");
+    // The pointer leaves: the fade goes on from the resting line.
+    assert_between(t.at(265, none).px(line), rest, blue, 0.6, "left");
+    assert_between(t.at(300, none).px(line), rest, blue, 1.0, "settled");
+
+    // The pointer on a focused field shows nothing; the focus then leaves
+    // towards the hovered line.
+    assert_between(t.at(400, over).px(line), rest, blue, 1.0, "hovered");
+    t.window.operate(&mut focusable::unfocus::<()>());
+    let _ = t.at(500, over);
+    assert_between(t.at(550, over).px(line), blue, red, 0.5, "unfocused");
+    assert_between(t.at(600, over).px(line), blue, red, 1.0, "back");
+    Ok(())
+}
+
+#[test]
+fn the_focus_fade_starts_from_the_hovered_line() -> TestResult {
+    let r = lined(|patch, state, part| {
+        patch.input(native_theme::InputRule::new().states(state).field(part))
+    });
+    let field = ours(&r, "text", |field| field)?;
+    assert_focus_fades_from_the_hovered_line(field, SIZE, (0, 10), Point::new(80.0, 10.0), ID)
+}
+
+/// Where a theme states a fade of a field's fill, the fill fades as its
+/// line does: half-way 50 ms after the pointer came, whole at 100 ms and
+/// half-way back 50 ms after it left.
+#[test]
+fn a_stated_fill_fade_mixes_the_fill() -> TestResult {
+    use native_theme::{FadeDrawn, FlagFade, Paint, PartStated, Timing, Transition};
+    let fade = FlagFade::new(
+        WidgetState::HOVER,
+        WidgetState::NONE,
+        PartStated::FILL,
+        FadeDrawn::Both,
+        Transition {
+            duration_ms: 100,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        },
+    );
+    let fill = |r, g, b| PartPatch::new().fill(Paint::Solid(native_theme::Color::rgb(r, g, b)));
+    let rest = fill(1.0, 1.0, 0.0).fades(Some(Arc::from([fade])));
+    let hovered = || fill(0.0, 0.0, 1.0);
+    let rule = native_theme::InputRule::new;
+    let patch = ThemePatch::new()
+        .input(rule().field(rest.clone()))
+        .input(rule().states(WidgetState::HOVER).field(hovered()))
+        .text_area(rule().field(rest))
+        .text_area(rule().states(WidgetState::HOVER).field(hovered()));
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    let content = iced_widget::text_editor::Content::with_text("text");
+    let area: El<'_> = Element::new(
+        crate::widgets::TextArea::new(&r, &content)?
+            .on_action(|_| ())
+            .height(Length::Fixed(40.0)),
+    );
+    let (yellow, blue) = ([255, 255, 0], [0, 0, 255]);
+    let none = mouse::Cursor::Unavailable;
+    let over = mouse::Cursor::Available(Point::new(80.0, 10.0));
+    for (what, element) in [("field", ours(&r, "text", |field| field)?), ("area", area)] {
+        let mut t = Timed::new(element, SIZE)?;
+        let at = (140, 6);
+        assert_eq!(t.at(0, none).px(at), yellow, "{what}");
+        let _ = t.at(100, over);
+        assert_between(t.at(150, over).px(at), yellow, blue, 0.5, what);
+        assert_eq!(t.at(200, over).px(at), blue, "{what}");
+        let _ = t.at(300, none);
+        assert_between(t.at(350, none).px(at), yellow, blue, 0.5, what);
+        assert_eq!(t.at(400, none).px(at), yellow, "{what}");
+    }
+    Ok(())
+}
+
+/// The fields' lines change in one frame where the theme was resolved for
+/// less motion than full, and where a field is disabled under the pointer.
+#[test]
+fn less_motion_and_disabling_change_the_line_at_once() -> TestResult {
+    let (line, none) = ((0, 10), mouse::Cursor::Unavailable);
+    let over = mouse::Cursor::Available(Point::new(80.0, 10.0));
+    for motion in [
+        native_theme::MotionPreference::None,
+        native_theme::MotionPreference::Reduced,
+    ] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_motion(motion));
+        let mut t = Timed::new(ours(&r, "text", |field| field)?, SIZE)?;
+        let rest = t.at(0, none).px(line);
+        let hovered = t.at(100, over).px(line);
+        assert!(!t.redraw, "{motion:?}");
+        assert_ne!(rest, hovered, "{motion:?}");
+        assert_eq!(t.at(101, over).px(line), hovered, "{motion:?}");
+        assert_eq!(t.at(200, none).px(line), rest, "{motion:?}");
+    }
+    let r = kde();
+    let disabled = || -> Result<El<'static>, Unmapped> {
+        Ok(Element::new(
+            TextField::new(&r, "", "text")?.width(160.0).size(14.0),
+        ))
+    };
+    let mut off = Timed::new(disabled()?, SIZE)?;
+    let want = off.at(0, over).px(line);
+    let mut t = Timed::new(ours(&r, "text", |field| field)?, SIZE)?;
+    let _ = t.at(0, over);
+    let _ = t.at(200, over);
+    t.window.rebuild(disabled()?);
+    assert_eq!(t.at(210, over).px(line), want);
+    Ok(())
+}
+
+const SIZE: Size = Size::new(200.0, 40.0);
+const ID: &str = "field";
+
+/// Our field as a bare widget (no focus ring round it), focusable as
+/// [`ID`].
+fn ours(
+    r: &ResolvedTheme,
+    value: &'static str,
+    change: impl Fn(TextField<'static, (), iced::Renderer>) -> TextField<'static, (), iced::Renderer>,
+) -> Result<El<'static>, Unmapped> {
+    let field = TextField::new(r, "", value)?
+        .on_input(|_| ())
+        .id(ID)
+        .width(160.0)
+        .size(14.0);
+    Ok(Element::new(change(field)))
+}
+
+/// iced's own field in the field style, as [`ours`] sets it.
+fn icy(
+    r: &ResolvedTheme,
+    value: &'static str,
+    change: impl Fn(
+        TextInput<'static, (), Theme, iced::Renderer>,
+    ) -> TextInput<'static, (), Theme, iced::Renderer>,
+) -> Result<El<'static>, Unmapped> {
+    let input = TextInput::new("", value)
+        .style(crate::styles::text_input(r)?)
+        .on_input(|_| ())
+        .id(ID)
+        .width(160.0)
+        .size(14.0);
+    Ok(Element::new(change(input)))
+}
+
+/// `element`, focused (its cursor at the end of its value), the graphemes
+/// `selected` selected, and redrawn now, drawn at `scale`.
+fn focused_shot(
+    element: El<'_>,
+    selected: Option<(usize, usize)>,
+    scale: f32,
+) -> Result<Vec<u8>, String> {
+    let mut window = Window::new(element, SIZE)?;
+    window.focus(ID);
+    if let Some((start, end)) = selected {
+        window.operate(&mut text_operation::select_range(
+            widget::Id::new(ID),
+            start,
+            end,
+        ));
+    }
+    let _ = window.redraw_at(Instant::now());
+    Ok(window.shot(scale))
+}
+
+/// Escape with the focus in the field, its caret at 3 or characters 2 to 7
+/// selected: the key goes on to the parent, and the focus, the text, the
+/// caret and the selection stay, after one press and after a second, as
+/// Qt's line edit leaves them (K264).
+#[test]
+fn escape_leaves_the_field_as_it_is() -> TestResult {
+    let r = kde();
+    let id = widget::Id::new(ID);
+    for (what, mut place) in [
+        (
+            "the caret at 3",
+            Box::new(text_operation::move_cursor_to(id.clone(), 3)) as Box<dyn Operation>,
+        ),
+        (
+            "2 to 7 selected",
+            Box::new(text_operation::select_range(id.clone(), 2, 7)),
+        ),
+    ] {
+        let mut window = Window::new(ours(&r, "hello world", |f| f)?, SIZE)?;
+        window.focus(ID);
+        window.operate(place.as_mut());
+        let before = input_of::<Paragraph>(&window.tree).ok_or("no field")?;
+        assert!(before.0, "{what}: precondition");
+        for press in 1..=2 {
+            let escape = window.event(
+                crate::widgets::drop_down::tests::key_event(
+                    keyboard::Key::Named(keyboard::key::Named::Escape),
+                    None,
+                    false,
+                ),
+                mouse::Cursor::Unavailable,
+            );
+            assert!(!escape.captured, "{what}, press {press}: the key goes on");
+            assert_eq!(escape.published, 0, "{what}, press {press}: no input");
+            assert_eq!(
+                input_of::<Paragraph>(&window.tree),
+                Some(before),
+                "{what}, press {press}: the focus, caret and selection stay"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// O3's comparison: iced's own field, its text, caret and selection drawn
+/// by iced, against ours, the caret's and the selected text's colours the
+/// text's: the same pixels for a short value, one longer than the field
+/// (scrolled, the cursor at its end), one aligned right, a secure one, and
+/// a selection in the middle of a short and of a scrolled value (the text
+/// drawn in three pieces), at scales 1 and 2.
+#[test]
+fn text_and_caret_at_icy_pixels() -> TestResult {
+    let mut r = kde();
+    let text = r.input.text(WidgetState::NONE).color;
+    r.colors.caret = text;
+    r.colors.text_selection.foreground = text;
+    type Change<T> = fn(T) -> T;
+    type Case = (
+        &'static str,
+        &'static str,
+        Option<(usize, usize)>,
+        Change<TextField<'static, (), iced::Renderer>>,
+        Change<TextInput<'static, (), Theme, iced::Renderer>>,
+    );
+    let long = "A value much longer than the field shows at once";
+    let cases: [Case; 6] = [
+        ("short", "Short", None, |f| f, |i| i),
+        ("scrolled", long, None, |f| f, |i| i),
+        (
+            "right-aligned",
+            "Right",
+            None,
+            |f| f.align_x(alignment::Horizontal::Right),
+            |i| i.align_x(alignment::Horizontal::Right),
+        ),
+        (
+            "secure",
+            "password",
+            None,
+            |f| f.secure(true),
+            |i| i.secure(true),
+        ),
+        ("selected", "Hello world again", Some((6, 11)), |f| f, |i| i),
+        ("selected, scrolled", long, Some((30, 44)), |f| f, |i| i),
+    ];
+    for (name, value, selected, field, input) in cases {
+        for scale in [1.0, 2.0] {
+            let theirs = focused_shot(icy(&r, value, input)?, selected, scale)?;
+            let mine = focused_shot(ours(&r, value, field)?, selected, scale)?;
+            let differing = theirs
+                .chunks(4)
+                .zip(mine.chunks(4))
+                .filter(|(a, b)| a != b)
+                .count();
+            assert_eq!(differing, 0, "{name} at {scale}: {differing} pixels differ");
+        }
+    }
+    Ok(())
+}
+
+/// Whether `pixel` lies, channel by channel, between `a` and `b`, within
+/// `slack`.
+fn between(pixel: [u8; 3], a: Color, b: Color, slack: f32) -> bool {
+    let a = a.into_rgba8();
+    let b = b.into_rgba8();
+    (0..3).all(|c| {
+        let (lo, hi) = (a[c].min(b[c]), a[c].max(b[c]));
+        let p = f32::from(pixel[c]);
+        p >= f32::from(lo) - slack && p <= f32::from(hi) + slack
+    })
+}
+
+/// A selection in the middle: the glyphs inside it in
+/// `colors.text_selection.foreground` over its fill, with no pixel darker
+/// than both (no edge of the text's colour round the light glyphs), and the
+/// glyphs outside it in the text's colour over the field's fill.
+#[test]
+fn selected_text_in_two_colours() -> TestResult {
+    let r = kde();
+    let look = text_look(&r)?;
+    let style =
+        crate::styles::text_input(&r)?(&Theme::Light, Status::Focused { is_hovered: false });
+    let iced_core::Background::Color(field) = style.background else {
+        return Err("the field's fill is a colour".into());
+    };
+    let mut window = Window::new(ours(&r, "Hello world again", |f| f)?, SIZE)?;
+    window.focus(ID);
+    window.operate(&mut text_operation::select_range(
+        widget::Id::new(ID),
+        6,
+        11,
+    ));
+    let _ = window.redraw_at(Instant::now());
+    let scale = 2.0;
+    let shot = window.shot(scale);
+
+    let text = Layout::new(&window.node)
+        .children()
+        .next()
+        .ok_or("no text box")?
+        .bounds();
+    let state = state_of::<State<Paragraph>>(&window.tree).ok_or("no state")?;
+    let column = |i| text.x + caret_and_scroll(state.value.raw(), text.width, i).0;
+    let (from, to) = (column(6), column(11));
+    let (top, bottom) = (text.y, text.y + text.height);
+
+    let (mut inside, mut light, mut outside, mut dark) = (0, 0, 0, 0);
+    for y in ((top * scale).ceil() as u32)..((bottom * scale).floor() as u32) {
+        for x in ((text.x * scale).ceil() as u32)..((column(17) * scale).floor() as u32) {
+            let fx = x as f32 / scale;
+            let pixel = window.pixel(&shot, scale, x, y).ok_or("outside the shot")?;
+            // A pixel the boundary between the runs crosses belongs to
+            // neither.
+            if (fx - from).abs() < 1.0 / scale || (fx - to).abs() < 1.0 / scale {
+                continue;
+            }
+            if fx > from && fx < to {
+                inside += 1;
+                assert!(
+                    between(pixel, style.selection, look.selected, 1.0),
+                    "inside the selection at ({x}, {y}): {pixel:?}"
+                );
+                if pixel.iter().all(|&c| c > 240) {
+                    light += 1;
+                }
+            } else {
+                outside += 1;
+                assert!(
+                    between(pixel, field, style.value, 1.0),
+                    "outside the selection at ({x}, {y}): {pixel:?}"
+                );
+                if pixel.iter().all(|&c| c < 100) {
+                    dark += 1;
+                }
+            }
+        }
+    }
+    assert!(inside > 0 && outside > 0);
+    assert!(
+        light > 20,
+        "the selected glyphs are drawn light: {light} pixels"
+    );
+    assert!(dark > 20, "the other glyphs are drawn dark: {dark} pixels");
+    Ok(())
+}
+
+/// The caret by the clock's time: shown 250 ms after the field gained the
+/// focus, hidden at 750, shown again at 1250 (KDE's 500/500), in
+/// `colors.caret`.
+#[test]
+fn caret_follows_blink_at_given_times() -> TestResult {
+    caret_at_times(&kde(), &[(250, true), (750, false), (1250, true)])
+}
+
+/// Whether the field focused under `r` shows its caret, in `colors.caret`
+/// on each of the `caret.width` columns from the text's start (and not on
+/// the next), at each of `times` (ms after it gained the focus).
+fn caret_at_times(r: &ResolvedTheme, times: &[(u64, bool)]) -> TestResult {
+    let look = text_look(r)?;
+    let mut window = Window::new(ours(r, "", |f| f)?, SIZE)?;
+    window.focus(ID);
+    let changed = state_of::<State<Paragraph>>(&window.tree)
+        .ok_or("no state")?
+        .changed;
+    let text = Layout::new(&window.node)
+        .children()
+        .next()
+        .ok_or("no text box")?
+        .bounds();
+    let (x, y) = (text.x.floor() as u32, (text.y + text.height / 2.0) as u32);
+    let caret = look.caret.into_rgba8();
+    let wide = look.caret_width.round() as u32;
+    for &(ms, shown) in times {
+        let _ = window.redraw_at(changed + Duration::from_millis(ms));
+        let shot = window.shot(1.0);
+        for column in x..x.saturating_add(wide.max(1)) {
+            let pixel = window.pixel(&shot, 1.0, column, y).ok_or("outside")?;
+            assert_eq!(
+                pixel == [caret[0], caret[1], caret[2]],
+                shown,
+                "at {ms} ms, column {column}: {pixel:?}"
+            );
+        }
+        let past = window.pixel(&shot, 1.0, x.saturating_add(wide.max(1)), y);
+        assert_ne!(past, Some([caret[0], caret[1], caret[2]]), "at {ms} ms");
+    }
+    Ok(())
+}
+
+/// A blink of 300 ms on and 700 off: hidden at 400 ms, where iced's own
+/// (500 on, 500 off) shows it; and a blink of KDE's 500 and 500 that stops
+/// after 1000 ms: shown for good at 1750, where iced's hides it.
+#[test]
+fn caret_follows_the_themes_blink_where_iceds_differs() -> TestResult {
+    let mut r = kde();
+    r.caret.blink_on_ms = Some(300);
+    r.caret.blink_off_ms = Some(700);
+    caret_at_times(&r, &[(100, true), (400, false), (1100, true)])?;
+    let mut r = kde();
+    r.caret.blink_timeout_ms = Some(1000);
+    caret_at_times(&r, &[(750, false), (1750, true)])
+}
+
+/// A caret `caret.width` 2 wide: both columns in `colors.caret`, the next
+/// not.
+#[test]
+fn caret_is_as_wide_as_the_theme_states() -> TestResult {
+    let mut r = kde();
+    r.caret.width = Some(2.0);
+    caret_at_times(&r, &[(250, true), (750, false)])
+}
+
+/// A field scrolled to its end: a click a quarter into a letter's drawn
+/// box puts the cursor before that letter, so our scroll is iced's.
+#[test]
+fn click_lands_on_letter_after_scrolling() -> TestResult {
+    let r = kde();
+    let value = "The quick brown fox jumps over the lazy dog, twice over";
+    let mut window = Window::new(ours(&r, value, |f| f)?, SIZE)?;
+    window.focus(ID);
+    let _ = window.redraw_at(Instant::now());
+    let text = Layout::new(&window.node)
+        .children()
+        .next()
+        .ok_or("no text box")?
+        .bounds();
+    let state = state_of::<State<Paragraph>>(&window.tree).ok_or("no state")?;
+    let raw = state.value.raw();
+    let scroll = caret_and_scroll(raw, text.width, value.len()).1;
+    assert!(scroll > 0.0, "the value is longer than the field");
+    let letters: Vec<(usize, f32, f32)> = [value.len() - 3, value.len() - 12, value.len() - 20]
+        .into_iter()
+        .map(|letter| {
+            (
+                letter,
+                text.x + caret_and_scroll(raw, text.width, letter).0 - scroll,
+                text.x + caret_and_scroll(raw, text.width, letter + 1).0 - scroll,
+            )
+        })
+        .collect();
+    for (letter, x0, x1) in letters {
+        assert!(x0 >= text.x, "letter {letter} is shown");
+        let at = Point::new(x0 + (x1 - x0) / 4.0, text.y + text.height / 2.0);
+        let _ = window.event(
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+            mouse::Cursor::Available(at),
+        );
+        let _ = window.event(
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+            mouse::Cursor::Available(at),
+        );
+        let (_, cursor) = input_of::<Paragraph>(&window.tree).ok_or("no field")?;
+        assert_eq!(
+            cursor.state(&Value::new(value)),
+            cursor::State::Index(letter),
+            "a click at {at:?}"
+        );
+        // Back to the end, scrolled as before.
+        window.operate(&mut text_operation::move_cursor_to_end(widget::Id::new(ID)));
+        // Clicks this close are a double click to iced: wait one out.
+        std::thread::sleep(Duration::from_millis(400));
+    }
+    Ok(())
+}

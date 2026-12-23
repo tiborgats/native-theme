@@ -1,0 +1,2545 @@
+use iced::advanced::renderer::Headless;
+use iced::{Font, Pixels};
+use iced_core::Renderer as _;
+use iced_core::layout::Limits;
+use iced_core::{Widget, image};
+use native_theme::{Color as ModelColor, Corners, StrokeAlign, StrokeSide};
+
+use super::*;
+use crate::shadow::tests::{Case, kde_cases, margin, physical, reference_of, sampled};
+use crate::widgets::window_scale;
+
+type El = Element<'static, (), Theme, iced::Renderer>;
+
+/// The renderer the pixels are read from: `ICED_TEST_BACKEND`'s
+/// (`tiny-skia` or `wgpu`), tiny-skia where it names none.
+fn renderer() -> iced::Renderer {
+    let backend = std::env::var("ICED_TEST_BACKEND").unwrap_or_else(|_| "tiny-skia".to_owned());
+    renderer_of(&backend).unwrap_or_else(|| panic!("no {backend} renderer"))
+}
+
+fn renderer_of(backend: &str) -> Option<iced::Renderer> {
+    iced::futures::executor::block_on(<iced::Renderer as Headless>::new(
+        Font::DEFAULT,
+        Pixels(16.0),
+        Some(backend),
+    ))
+}
+
+/// The part of `case`: its corners and shadows, no fill and no stroke.
+fn part_of(case: &Case) -> PartStyle {
+    let mut part = PartStyle::default();
+    part.corners = Corners::uniform(case.radius as f32);
+    part.shadows = Some(
+        case.layers
+            .iter()
+            .map(|l| ShadowLayer {
+                offset_x: l.offset_x as f32,
+                offset_y: l.offset_y as f32,
+                blur: l.blur as f32,
+                spread: l.spread as f32,
+                color: ModelColor::new(
+                    l.color[0] as f32,
+                    l.color[1] as f32,
+                    l.color[2] as f32,
+                    l.color[3] as f32,
+                ),
+                inset: l.inset,
+            })
+            .collect(),
+    );
+    part.stated = PartStated::CORNERS | PartStated::SHADOWS;
+    part
+}
+
+/// `case`'s box as a [`part_box`] of its size, placed at its margin on a
+/// canvas of the margin all round.
+fn boxed(case: &Case) -> El {
+    let content = iced_widget::Space::new()
+        .width(case.width as f32)
+        .height(case.height as f32);
+    let part = part_box(&part_of(case), "test", None, content)
+        .unwrap_or_else(|e| panic!("{}: {e:?}", case.name));
+    iced_widget::container(part)
+        .padding(margin(case) as f32)
+        .into()
+}
+
+/// The logical size of `case`'s canvas.
+fn canvas(case: &Case) -> Size {
+    let at = margin(case);
+    Size::new(
+        (case.width + 2.0 * at) as f32,
+        (case.height + 2.0 * at) as f32,
+    )
+}
+
+/// `element` laid out on `size` and drawn on `renderer`, its overlay over
+/// it, read back at `scale` over white: red, green, blue, alpha by pixel.
+fn shot(renderer: &mut iced::Renderer, element: &mut El, size: Size, scale: f32) -> Vec<u8> {
+    shot_scrolled(renderer, element, size, scale, None)
+}
+
+/// [`shot`], the scrollable `scrolled.0` within `element` first scrolled
+/// down by `scrolled.1` logical pixels.
+fn shot_scrolled(
+    renderer: &mut iced::Renderer,
+    element: &mut El,
+    size: Size,
+    scale: f32,
+    scrolled: Option<(&'static str, f32)>,
+) -> Vec<u8> {
+    let mut tree = Tree::new(&*element);
+    let node = element
+        .as_widget_mut()
+        .layout(&mut tree, renderer, &Limits::new(Size::ZERO, size));
+    if let Some((id, y)) = scrolled {
+        use iced_core::widget::operation::scrollable::{AbsoluteOffset, scroll_to};
+        let mut operation = scroll_to(
+            iced_core::widget::Id::new(id),
+            AbsoluteOffset {
+                x: None,
+                y: Some(y),
+            },
+        );
+        element
+            .as_widget_mut()
+            .operate(&mut tree, Layout::new(&node), renderer, &mut operation);
+    }
+    let viewport = Rectangle::with_size(size);
+    let style = renderer::Style {
+        text_color: Color::BLACK,
+    };
+    renderer.reset(viewport);
+    element.as_widget().draw(
+        &tree,
+        renderer,
+        &Theme::Light,
+        &style,
+        Layout::new(&node),
+        mouse::Cursor::Unavailable,
+        &viewport,
+    );
+    if let Some(mut overlay) = element.as_widget_mut().overlay(
+        &mut tree,
+        Layout::new(&node),
+        renderer,
+        &viewport,
+        Vector::ZERO,
+    ) {
+        let node = overlay.as_overlay_mut().layout(renderer, size);
+        overlay.as_overlay().draw(
+            renderer,
+            &Theme::Light,
+            &style,
+            Layout::new(&node),
+            mouse::Cursor::Unavailable,
+        );
+    }
+    let physical = Size::new(
+        (size.width * scale).round() as u32,
+        (size.height * scale).round() as u32,
+    );
+    renderer.screenshot(physical, scale, Color::WHITE)
+}
+
+/// What a check of a screenshot against S §4 found.
+#[derive(Debug, Default)]
+struct Found {
+    /// The largest difference from the formula outside the box, in steps.
+    max: f64,
+    /// Pixels outside the box more than one step off.
+    over: usize,
+    /// Pixels inside the box that are not the background.
+    inside_touched: usize,
+}
+
+/// The screenshot `rgba` of `case` drawn at `scale`, against S §4: the
+/// formula's shadow over white within one step at each sampled pixel
+/// outside the box, the inside untouched.
+fn check(case: &Case, rgba: &[u8], scale: f64) -> Found {
+    let at = margin(case);
+    check_at(case, rgba, scale, (at, at), canvas(case))
+}
+
+/// [`check`] of `case`'s box at `at` logical on a canvas of `size`.
+fn check_at(case: &Case, rgba: &[u8], scale: f64, at: (f64, f64), size: Size) -> Found {
+    let (part, layers) = physical(case, at, (case.width, case.height), scale);
+    let shadow = reference_of(&part, &layers);
+    let width = (f64::from(size.width) * scale).round() as i32;
+    let height = (f64::from(size.height) * scale).round() as i32;
+    let mut found = Found::default();
+    for (x, y) in sampled(&part, margin(case), scale) {
+        if !(0..width).contains(&x) || !(0..height).contains(&y) {
+            continue;
+        }
+        let i = ((y * width + x) * 4) as usize;
+        let Some(got) = rgba.get(i..i + 3) else {
+            continue;
+        };
+        match shadow.place(x, y) {
+            reference::Place::Inside => {
+                if got != [255, 255, 255] {
+                    found.inside_touched += 1;
+                }
+            }
+            reference::Place::Edge => {}
+            reference::Place::Outside => {
+                let Some(want) = shadow.over([1.0; 3], x, y) else {
+                    continue;
+                };
+                let off = got
+                    .iter()
+                    .zip(want)
+                    .map(|(g, w)| (f64::from(*g) - w * 255.0).abs())
+                    .fold(0.0, f64::max);
+                found.max = found.max.max(off);
+                if off > 1.0 {
+                    found.over += 1;
+                }
+            }
+        }
+    }
+    found
+}
+
+use native_theme_test_fixtures::shadow as reference;
+
+/// Asserts `found` meets S §4.
+fn meets(found: &Found, what: &str) {
+    println!("{what}: largest difference {:.3} steps", found.max);
+    assert!(
+        found.over == 0 && found.inside_touched == 0,
+        "{what}: {found:?}"
+    );
+}
+
+/// S §4's cases through `window_scale(Some(s), ..)` at 1, 1.25 and 2:
+/// within one step outside the box, the inside untouched.
+#[test]
+fn shadows_meet_s4_at_each_scale() {
+    let mut renderer = renderer();
+    for case in kde_cases() {
+        for scale in [1.0_f32, 1.25, 2.0] {
+            let mut element = window_scale(Some(scale), boxed(&case));
+            let rgba = shot(&mut renderer, &mut element, canvas(&case), scale);
+            let found = check(&case, &rgba, f64::from(scale));
+            meets(&found, &format!("{} at {scale}", case.name));
+        }
+    }
+}
+
+/// The most an unwrapped tree's shadow misses S §4 by at 1.25 and 2, in
+/// steps, over KDE's shadows: the README's *Limits* states it. Measured
+/// 23.5 on tiny-skia, K6's at 2, and 24.8 on wgpu, K8's at 1.25, where its
+/// snap puts each cell on whole pixels; unsnapped, K6's misses by 47.8
+/// there.
+const UNWRAPPED_MISS: f64 = 25.0;
+
+/// The most a shadow in a scrolled `scrollable` misses S §4 by at 1.25,
+/// in steps, over KDE's shadows and the scroll offsets 1, 2, 3 and 7 (the
+/// three places between two pixels a whole offset takes at 1.25): the
+/// README's *Limits* states it. Measured 27.9 on tiny-skia and on wgpu,
+/// K6's at an offset of 2.
+const SCROLLED_MISS: f64 = 28.0;
+
+/// With no scale, at 1, the shadows meet S §4; at 2 they are the scale-1
+/// picture with every pixel doubled; at 1.25 and 2 they miss by
+/// [`UNWRAPPED_MISS`] at the most.
+#[test]
+fn no_scale_draws_as_for_one() {
+    let mut renderer = renderer();
+    let mut worst = 0.0_f64;
+    for case in kde_cases() {
+        let size = canvas(&case);
+        let mut element = window_scale(None, boxed(&case));
+        let one = shot(&mut renderer, &mut element, size, 1.0);
+        meets(
+            &check(&case, &one, 1.0),
+            &format!("{} unscaled at 1", case.name),
+        );
+        let two = shot(&mut renderer, &mut boxed(&case), size, 2.0);
+        let width = size.width as usize;
+        let mut differ = 0;
+        for (i, pixel) in two.as_chunks::<4>().0.iter().enumerate() {
+            let (x, y) = (i % (2 * width), i / (2 * width));
+            let j = ((y / 2) * width + x / 2) * 4;
+            if one.get(j..j + 4) != Some(pixel.as_slice()) {
+                differ += 1;
+            }
+        }
+        assert_eq!(
+            differ, 0,
+            "{}: pixels at 2 not those at 1 doubled",
+            case.name
+        );
+        for scale in [1.25_f32, 2.0] {
+            let rgba = shot(&mut renderer, &mut boxed(&case), size, scale);
+            let found = check(&case, &rgba, f64::from(scale));
+            println!(
+                "{} unwrapped at {scale}: largest difference {:.3} steps, \
+                 {} pixels over one step, {} inside touched",
+                case.name, found.max, found.over, found.inside_touched
+            );
+            worst = worst.max(found.max);
+        }
+    }
+    println!("unwrapped: at most {worst:.3} steps");
+    assert!(worst <= UNWRAPPED_MISS, "{worst} steps");
+}
+
+/// A widget with `content` in place and `floating` in an overlay at its
+/// top left: a popup's part.
+struct Floating {
+    content: El,
+    floating: El,
+}
+
+impl Widget<(), Theme, iced::Renderer> for Floating {
+    fn children(&self) -> Vec<Tree> {
+        vec![Tree::new(&self.content), Tree::new(&self.floating)]
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        tree.diff_children(&[&self.content, &self.floating]);
+    }
+
+    fn size(&self) -> Size<Length> {
+        self.content.as_widget().size()
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &iced::Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let Some(tree) = tree.children.first_mut() else {
+            return layout::Node::new(Size::ZERO);
+        };
+        self.content.as_widget_mut().layout(tree, renderer, limits)
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut iced::Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        if let Some(tree) = tree.children.first() {
+            self.content
+                .as_widget()
+                .draw(tree, renderer, theme, style, layout, cursor, viewport);
+        }
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        _layout: Layout<'b>,
+        _renderer: &iced::Renderer,
+        _viewport: &Rectangle,
+        _translation: Vector,
+    ) -> Option<overlay::Element<'b, (), Theme, iced::Renderer>> {
+        let [_, tree] = tree.children.as_mut_slice() else {
+            return None;
+        };
+        Some(overlay::Element::new(Box::new(Popup {
+            element: &mut self.floating,
+            tree,
+        })))
+    }
+}
+
+/// [`Floating`]'s overlay.
+struct Popup<'b> {
+    element: &'b mut El,
+    tree: &'b mut Tree,
+}
+
+impl overlay::Overlay<(), Theme, iced::Renderer> for Popup<'_> {
+    fn layout(&mut self, renderer: &iced::Renderer, bounds: Size) -> layout::Node {
+        self.element
+            .as_widget_mut()
+            .layout(self.tree, renderer, &Limits::new(Size::ZERO, bounds))
+    }
+
+    fn draw(
+        &self,
+        renderer: &mut iced::Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+    ) {
+        self.element.as_widget().draw(
+            self.tree,
+            renderer,
+            theme,
+            style,
+            layout,
+            cursor,
+            &layout.bounds(),
+        );
+    }
+}
+
+/// A part drawn in an overlay of `window_scale(Some(2), ..)`'s content
+/// meets S §4 at 2.
+#[test]
+fn an_overlays_shadow_meets_s4_at_two() {
+    let mut renderer = renderer();
+    for case in kde_cases()
+        .iter()
+        .filter(|case| case.name.starts_with("K1 ") || case.name.starts_with("K11"))
+    {
+        let floating = Floating {
+            content: iced_widget::Space::new().into(),
+            floating: boxed(case),
+        };
+        let mut element = window_scale(Some(2.0), Element::new(floating));
+        let rgba = shot(&mut renderer, &mut element, canvas(case), 2.0);
+        meets(
+            &check(case, &rgba, 2.0),
+            &format!("{} in an overlay at 2", case.name),
+        );
+    }
+}
+
+/// Two trees, one at 1 and one at 2, drawn one after the other twice, each
+/// meet S §4, and no scale is left stated after either.
+#[test]
+fn two_trees_drawn_alternately_each_meet_s4() {
+    let mut renderer = renderer();
+    let cases = kde_cases();
+    let case = cases
+        .iter()
+        .find(|case| case.name.starts_with("K11"))
+        .unwrap_or_else(|| panic!("K11 is a case"));
+    for round in 0..2 {
+        for scale in [1.0_f32, 2.0] {
+            let mut element = window_scale(Some(scale), boxed(case));
+            let rgba = shot(&mut renderer, &mut element, canvas(case), scale);
+            meets(
+                &check(case, &rgba, f64::from(scale)),
+                &format!("round {round}, the tree at {scale}"),
+            );
+            assert_eq!(crate::scale::current(), 1.0);
+        }
+    }
+}
+
+/// What a [`Recorder`] was asked to fill, in order.
+#[derive(Default)]
+struct Recorder(Vec<(Quad, Background)>);
+
+impl iced_core::Renderer for Recorder {
+    fn start_layer(&mut self, _: Rectangle) {}
+
+    fn end_layer(&mut self) {}
+
+    fn start_transformation(&mut self, _: iced_core::Transformation) {}
+
+    fn end_transformation(&mut self) {}
+
+    fn fill_quad(&mut self, quad: Quad, background: impl Into<Background>) {
+        self.0.push((quad, background.into()));
+    }
+
+    fn reset(&mut self, _: Rectangle) {}
+
+    fn allocate_image(
+        &mut self,
+        _: &image::Handle,
+        _: impl FnOnce(Result<image::Allocation, image::Error>) + Send + 'static,
+    ) {
+    }
+}
+
+/// `element` laid out on `size` and drawn on a [`Recorder`]: the quads.
+fn recorded(mut element: Element<'_, (), Theme, Recorder>, size: Size) -> Vec<(Quad, Background)> {
+    let mut recorder = Recorder::default();
+    let mut tree = Tree::new(&element);
+    let node = element
+        .as_widget_mut()
+        .layout(&mut tree, &recorder, &Limits::new(Size::ZERO, size));
+    element.as_widget().draw(
+        &tree,
+        &mut recorder,
+        &Theme::Light,
+        &renderer::Style {
+            text_color: Color::BLACK,
+        },
+        Layout::new(&node),
+        mouse::Cursor::Unavailable,
+        &Rectangle::with_size(size),
+    );
+    recorder.0
+}
+
+/// A part box of `part` on a 100 × 40 box at (10, 10), drawn on a
+/// [`Recorder`].
+fn quads_of(part: &PartStyle, wrap: Option<f32>) -> Vec<(Quad, Background)> {
+    let content = iced_widget::Space::new().width(100.0).height(40.0);
+    let boxed = part_box(part, "test", None, content).unwrap_or_else(|e| panic!("{e:?}"));
+    let padded = iced_widget::container(boxed).padding(10.0);
+    let element = match wrap {
+        Some(scale) => window_scale(Some(scale), padded),
+        None => padded.into(),
+    };
+    recorded(element, Size::new(120.0, 60.0))
+}
+
+/// After a tree wrapped at 2 is drawn, an unwrapped one is drawn at 1: its
+/// shadow's cells lie on whole logical pixels, those at 2 on halves.
+#[test]
+fn an_unwrapped_tree_after_a_wrapped_one_gets_one() {
+    let mut part = PartStyle::default();
+    part.shadows = Some(Arc::from([ShadowLayer {
+        offset_x: 0.0,
+        offset_y: 1.0,
+        blur: 3.0,
+        spread: 0.0,
+        color: ModelColor::new(0.0, 0.0, 0.0, 0.3),
+        inset: false,
+    }]));
+    part.stated = PartStated::SHADOWS;
+    let on_grid = |quads: &[(Quad, Background)], step: f32| {
+        quads.iter().all(|(quad, _)| {
+            let b = quad.bounds;
+            [b.x, b.y, b.width, b.height]
+                .iter()
+                .all(|v| (v / step).fract() == 0.0)
+        })
+    };
+    let wrapped = quads_of(&part, Some(2.0));
+    assert!(!on_grid(&wrapped, 1.0) && on_grid(&wrapped, 0.5));
+    let unwrapped = quads_of(&part, None);
+    assert!(!unwrapped.is_empty() && on_grid(&unwrapped, 1.0));
+}
+
+/// A part with a shadow, a translucent fill and an opaque line drawn at
+/// half its opacity draws the quads it draws whole, each colour's alpha
+/// halved, and its shadow from the cells computed already.
+#[test]
+fn faded_part_keeps_its_shadow_key_and_scales_alpha() -> Mapped<()> {
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(ModelColor::new(0.2, 0.4, 0.6, 0.5));
+    part.shadows = Some(Arc::from([ShadowLayer {
+        offset_x: 0.0,
+        offset_y: 1.0,
+        blur: 3.0,
+        spread: 0.0,
+        color: ModelColor::new(0.0, 0.0, 0.0, 0.3),
+        inset: false,
+    }]));
+    part.stated = PartStated::SHADOWS | PartStated::FILL;
+    let mut look = Look::of(&part, "test", None)?;
+    look.line = Some(Lines::Uniform {
+        width: 1.0,
+        color: Color::BLACK,
+        align: LineAlign::Inside,
+    });
+    let bounds = Rectangle::new(Point::new(10.0, 10.0), Size::new(100.0, 40.0));
+    let drawn = |opacity: f32| {
+        let mut recorder = Recorder::default();
+        crate::opacity::with_opacity(opacity, || paint_part(&mut recorder, bounds, &look));
+        recorder.0
+    };
+    let whole = drawn(1.0);
+    let kept = crate::shadow::kept();
+    let half = drawn(0.5);
+    assert_eq!((kept, crate::shadow::kept()), (1, 1));
+    assert!(whole.len() > 3, "a shadow, a fill and a line");
+    assert_eq!(whole.len(), half.len());
+    let alpha = |background: &Background| match background {
+        Background::Color(color) => color.a,
+        Background::Gradient(_) => f32::NAN,
+    };
+    for ((a, whole), (b, half)) in whole.iter().zip(&half) {
+        assert_eq!(
+            (a.bounds, a.border.width, a.border.radius),
+            (b.bounds, b.border.width, b.border.radius)
+        );
+        assert_eq!(b.border.color, a.border.color.scale_alpha(0.5));
+        assert_eq!(alpha(half), alpha(whole) * 0.5);
+    }
+    assert_eq!(crate::opacity::current(), 1.0);
+    Ok(())
+}
+
+/// A part whose shadow would take more than the cache's bound at scale 1
+/// (a blur of 2000 or 1e9, an offset of 1e9) is `Unmapped` at its home;
+/// one that fits at 1 but not at a window scale of 1e6 draws no shadow
+/// there, and its fill still.
+#[test]
+fn a_shadow_past_the_bound_is_unmapped_or_not_drawn() {
+    let layer = |offset_x: f32, blur: f32| ShadowLayer {
+        offset_x,
+        offset_y: 4.0,
+        blur,
+        spread: 0.0,
+        color: ModelColor::new(0.0, 0.0, 0.0, 0.3),
+        inset: false,
+    };
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(ModelColor::new(1.0, 1.0, 1.0, 1.0));
+    part.stated = PartStated::SHADOWS | PartStated::FILL;
+    for (offset_x, blur) in [(0.0, 2000.0), (0.0, 1e9), (1e9, 4.2)] {
+        part.shadows = Some(Arc::from([layer(offset_x, blur)]));
+        assert_eq!(
+            Look::of(&part, "popover.panel", None).err(),
+            Some(Unmapped("popover.panel")),
+            "offset {offset_x}, blur {blur}"
+        );
+    }
+    part.shadows = Some(Arc::from([layer(0.0, 4.2)]));
+    assert!(quads_of(&part, Some(1.0)).len() > 1, "drawn at 1");
+    let huge = quads_of(&part, Some(1e6));
+    assert_eq!(huge.len(), 1, "the fill alone at 1e6: {}", huge.len());
+}
+
+/// Two layers of blur 0.1 are `Unmapped` on corners of radius 25, whose
+/// tables take more than the bound, and drawn on square corners.
+#[test]
+fn a_shadows_bound_counts_the_stated_corners() {
+    let layer = |offset_y: f32| ShadowLayer {
+        offset_x: 0.0,
+        offset_y,
+        blur: 0.1,
+        spread: 0.0,
+        color: ModelColor::new(0.0, 0.0, 0.0, 0.3),
+        inset: false,
+    };
+    let mut part = PartStyle::default();
+    part.shadows = Some(Arc::from([layer(1.0), layer(2.0)]));
+    part.stated = PartStated::SHADOWS | PartStated::CORNERS;
+    assert!(Look::of(&part, "card.container", None).is_ok());
+    part.corners = Corners::uniform(25.0);
+    assert_eq!(
+        Look::of(&part, "card.container", None).err(),
+        Some(Unmapped("card.container"))
+    );
+}
+
+/// A part box wholly outside the viewport, its shadow's reach included,
+/// draws nothing; one whose shadow alone reaches into it draws.
+#[test]
+fn a_box_outside_the_viewport_draws_nothing() -> Mapped<()> {
+    let mut part = PartStyle::default();
+    part.shadows = Some(Arc::from([ShadowLayer {
+        offset_x: 0.0,
+        offset_y: 4.0,
+        blur: 4.2,
+        spread: 0.0,
+        color: ModelColor::new(0.0, 0.0, 0.0, 0.3),
+        inset: false,
+    }]));
+    part.stated = PartStated::SHADOWS;
+    // The quads drawn with the viewport `gap` below the box; the shadow
+    // reaches 14.5 below it.
+    let drawn_below = |gap: f32| -> Mapped<usize> {
+        let content = iced_widget::Space::new().width(100.0).height(40.0);
+        let mut element: Element<'_, (), Theme, Recorder> = part_box(&part, "test", None, content)?;
+        let mut recorder = Recorder::default();
+        let mut tree = Tree::new(&element);
+        let node = element.as_widget_mut().layout(
+            &mut tree,
+            &recorder,
+            &Limits::new(Size::ZERO, Size::new(100.0, 40.0)),
+        );
+        element.as_widget().draw(
+            &tree,
+            &mut recorder,
+            &Theme::Light,
+            &renderer::Style {
+                text_color: Color::BLACK,
+            },
+            Layout::new(&node),
+            mouse::Cursor::Unavailable,
+            &Rectangle::new(Point::new(0.0, 40.0 + gap), Size::new(100.0, 60.0)),
+        );
+        Ok(recorder.0.len())
+    };
+    assert_eq!(drawn_below(30.0)?, 0, "the viewport far below the box");
+    assert!(
+        drawn_below(2.0)? > 0,
+        "its shadow reaches down into the viewport"
+    );
+    Ok(())
+}
+
+/// A stroke stated on one side alone draws one quad: that side's band.
+#[test]
+fn one_side_draws_one_quad() {
+    let line = ModelColor::new(0.2, 0.3, 0.4, 1.0);
+    let none = StrokeSide::default();
+    let mut part = PartStyle::default();
+    part.stroke = Stroke::sides(
+        none.clone(),
+        none.clone(),
+        StrokeSide {
+            width: 2.0,
+            paint: Paint::Solid(line),
+        },
+        none,
+        StrokeAlign::Inside,
+    );
+    part.stated = PartStated::STROKE;
+    let quads = quads_of(&part, None);
+    assert_eq!(quads.len(), 1, "{quads:?}");
+    let (quad, background) = &quads[0];
+    assert_eq!(
+        quad.bounds,
+        Rectangle::new(Point::new(10.0, 48.0), Size::new(100.0, 2.0))
+    );
+    assert_eq!(*background, Background::Color(to_color(line)));
+}
+
+/// A per-side stroke on a rounded corner it meets draws no line, and no
+/// error: the fill and its stated corners stay (prep Settled 1; C10).
+#[test]
+fn a_side_meeting_a_rounded_corner_draws_no_line() -> Result<(), Unmapped> {
+    let fill = ModelColor::new(0.9, 0.9, 0.9, 1.0);
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(fill);
+    part.corners = Corners::uniform(4.0);
+    part.stroke = Stroke::sides(
+        StrokeSide {
+            width: 1.0,
+            paint: Paint::Solid(ModelColor::new(0.0, 0.0, 0.0, 1.0)),
+        },
+        StrokeSide::default(),
+        StrokeSide::default(),
+        StrokeSide::default(),
+        StrokeAlign::Inside,
+    );
+    part.stated = PartStated::FILL | PartStated::STROKE | PartStated::CORNERS;
+    let look = Look::of(&part, "tab.tab", None)?;
+    assert_eq!(look.line, None);
+    let quads = quads_of(&part, None);
+    let [(body, body_fill)] = quads.as_slice() else {
+        panic!("one quad: {quads:?}")
+    };
+    assert_eq!(body.border.radius, Radius::from(4.0));
+    assert_eq!(body.border.width, 0.0);
+    assert_eq!(*body_fill, Background::Color(to_color(fill)));
+    Ok(())
+}
+
+/// [`Look::mixed`] sums two looks' lines side by side by their weights
+/// (design run 9, ruling 9): colour and width; a side one of them leaves
+/// out at the other's width, the colour fading in from nothing; lines of
+/// different alignments are the part's own at once; and their fills, a
+/// missing one the other's at alpha 0.
+#[test]
+fn two_looks_mix_their_lines_side_by_side() -> Result<(), Unmapped> {
+    let side = |width: f32, color: ModelColor| StrokeSide {
+        width,
+        paint: Paint::Solid(color),
+    };
+    let (red, blue) = (
+        ModelColor::new(1.0, 0.0, 0.0, 1.0),
+        ModelColor::new(0.0, 0.0, 1.0, 1.0),
+    );
+    let look = |top: StrokeSide, rest: StrokeSide, align, fill: Option<ModelColor>| {
+        let mut part = PartStyle::default();
+        part.stroke = Stroke::sides(top, rest.clone(), rest.clone(), rest, align);
+        part.stated = PartStated::STROKE;
+        if let Some(fill) = fill {
+            part.fill = Paint::Solid(fill);
+            part.stated |= PartStated::FILL;
+        }
+        Look::of(&part, "tab.tab", None)
+    };
+    let inside = StrokeAlign::Inside;
+    let thin = look(side(1.0, red), side(1.0, red), inside, None)?;
+    let wide = look(side(3.0, blue), side(3.0, blue), inside, Some(blue))?;
+    let bare = look(StrokeSide::default(), StrokeSide::default(), inside, None)?;
+    let mix = |a: &Look, b: &Look, part: f32| {
+        let of = [(a.clone(), 1.0 - part), (b.clone(), part)];
+        b.clone().mixed(&of, &of)
+    };
+    let uniform = |look: &Look| match look.line {
+        Some(Lines::Uniform { width, color, .. }) => Some((width, color)),
+        _ => None,
+    };
+    let near = |got: Option<(f32, Color)>, width: f32, color: [f32; 4]| {
+        got.is_some_and(|(w, c)| {
+            (w - width).abs() < 1e-4
+                && [c.r, c.g, c.b, c.a]
+                    .into_iter()
+                    .zip(color)
+                    .all(|(got, want)| (got - want).abs() < 1e-4)
+        })
+    };
+    let half = mix(&thin, &wide, 0.5);
+    assert!(near(uniform(&half), 2.0, [0.5, 0.0, 0.5, 1.0]), "{half:?}");
+    let fill = half.fill().ok_or("no fill").map_err(|_| Unmapped("fill"))?;
+    assert!(near(Some((0.0, fill)), 0.0, [0.0, 0.0, 1.0, 0.5]));
+    let fading = mix(&bare, &wide, 0.25);
+    assert!(
+        near(uniform(&fading), 3.0, [0.0, 0.0, 1.0, 0.25]),
+        "{fading:?}"
+    );
+    assert_eq!(mix(&bare, &bare, 0.5).line, None);
+
+    let top = look(side(2.0, red), StrokeSide::default(), inside, None)?;
+    let Some(Lines::Sides { widths, colors, .. }) = mix(&top, &wide, 0.5).line else {
+        panic!("a line of its own on each side")
+    };
+    assert_eq!(widths, [2.5, 3.0, 3.0, 3.0]);
+    assert!(near(colors[0].map(|c| (0.0, c)), 0.0, [0.5, 0.0, 0.5, 1.0]));
+    assert!(near(colors[1].map(|c| (0.0, c)), 0.0, [0.0, 0.0, 1.0, 0.5]));
+
+    let outside = look(side(1.0, red), side(1.0, red), StrokeAlign::Outside, None)?;
+    assert_eq!(mix(&outside, &wide, 0.5).line, wide.line, "at once");
+    Ok(())
+}
+
+/// `breeze_indicator.tsv` (K211): the pixels Breeze's indicator covers
+/// partly, at rest, hovered, disabled and while the check fades, at the
+/// frame a check box's or a radio button's own fades show at that progress.
+/// Laid by the shares Breeze covers them with (`s` the shape to the line's
+/// centre line, `k` the line), the quads of [`paint_indicator`] give each
+/// within 2 steps:
+/// every fill ends half a line in from the indicator's edge, every line lies
+/// inside that edge. How much of such a pixel iced's own rasteriser covers
+/// is its own and not compared.
+#[test]
+fn an_indicators_partly_covered_pixels_are_breezes() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::widgets::{Control, IndicatorFades, toggle_look};
+    use iced_core::time::{Duration, Instant};
+    use native_theme::{Preset, Theme as Model, ThemeContext, Timing, WidgetState};
+    const VECTORS: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../native-theme/tests/vectors/breeze_indicator.tsv"
+    );
+    let state_of = |cell: &str| {
+        cell.split('+').try_fold(WidgetState::NONE, |state, flag| {
+            Ok::<_, String>(
+                state
+                    | match flag {
+                        "none" => WidgetState::NONE,
+                        "checked" => WidgetState::CHECKED,
+                        "partial" => WidgetState::INDETERMINATE,
+                        "hover" => WidgetState::HOVER,
+                        "disabled" => WidgetState::DISABLED,
+                        _ => return Err(format!("no flag {flag}")),
+                    },
+            )
+        })
+    };
+    let [light, dark] = [ThemeContext::light(), ThemeContext::dark()]
+        .map(|context| Model::preset(Preset::KdeBreeze).resolve(&context));
+    let table = std::fs::read_to_string(VECTORS)?;
+    let mut rows = table.lines().filter(|line| !line.starts_with('#'));
+    let columns: Vec<&str> = rows.next().ok_or("no columns")?.split('\t').collect();
+    let mut read = 0;
+    for row in rows {
+        let cells: Vec<&str> = row.split('\t').collect();
+        let cell = |name: &str| {
+            let at = columns.iter().position(|column| *column == name);
+            at.and_then(|at| cells.get(at).copied())
+                .ok_or(format!("no {name}: {row}"))
+        };
+        let color = |name: &str| -> Result<Color, Box<dyn std::error::Error>> {
+            Ok(crate::to_color(ModelColor::from_hex(cell(name)?)?))
+        };
+        let r = match cell("scheme")? {
+            "dark" => &dark,
+            _ => &light,
+        };
+        let radio = cell("control")? == "radio";
+        let toggle = toggle_look(
+            r,
+            if radio {
+                Control::Radio
+            } else {
+                Control::Checkbox
+            },
+        )?;
+        let part = if radio {
+            r.radio.indicator(WidgetState::NONE)
+        } else {
+            r.checkbox.indicator(WidgetState::NONE)
+        };
+        let whole = part.transition.ok_or("no transition")?.duration_ms;
+        let state = state_of(cell("state")?)?;
+        let start = Instant::now();
+        let mut fades = IndicatorFades::default();
+        if cell("c")? == "none" {
+            let _ = fades.frame(&toggle, state, start);
+        } else {
+            // Set off from the check's other end, now in the middle of the
+            // step at `c` of the 10 the transition is shown in (K49).
+            assert_eq!(part.transition.map(|t| t.timing), Some(Timing::Steps(10)));
+            let flag = state_of(cell("check")?)?;
+            let c: f32 = cell("c")?.parse()?;
+            let (from, gone) = if state.contains(flag) {
+                (state.difference(flag), c + 0.05)
+            } else {
+                (state | flag, 1.0 - c - 0.05)
+            };
+            let _ = fades.frame(&toggle, from, start);
+            let _ = fades.frame(&toggle, state, start);
+            let now = start + Duration::from_millis(whole.into()).mul_f32(gone);
+            assert!(fades.frame(&toggle, state, now), "not fading: {row}");
+        }
+        let passes = toggle.passes(&fades, state);
+        let look = |state| toggle.at(state).map(|look| look.indicator.clone());
+        let now = look(state).ok_or("no look")?;
+        let side = 16.0;
+        let edge = Rectangle::new(Point::new(4.0, 4.0), Size::new(side, side));
+        let mut recorder = Recorder::default();
+        paint_indicator(&mut recorder, edge, &now, &passes, |state| {
+            look(state).unwrap_or_else(|| now.clone())
+        });
+        let (shape, line): (f32, f32) = (cell("s")?.parse()?, cell("k")?.parse()?);
+        let mut shown = color("window")?;
+        let mut lay = |over: Color, share: f32| {
+            let a = over.a * share;
+            let mix = |over: f32, under: f32| over * a + under * (1.0 - a);
+            shown = Color::from_rgb(
+                mix(over.r, shown.r),
+                mix(over.g, shown.g),
+                mix(over.b, shown.b),
+            );
+        };
+        for (quad, background) in &recorder.0 {
+            let Background::Color(fill) = background else {
+                return Err("a gradient".into());
+            };
+            if fill.a > 0.0 {
+                assert_eq!(quad.bounds, grown(edge, [-0.5; 4]), "the fill's: {row}");
+                assert_eq!(quad.border.width, 0.0, "a line with the fill: {row}");
+                lay(*fill, shape);
+            }
+            if quad.border.width > 0.0 {
+                assert_eq!(quad.bounds, edge, "the line's: {row}");
+                assert_eq!(quad.border.width, 1.0, "{row}");
+                lay(quad.border.color, line);
+            }
+        }
+        let want = color("result")?;
+        for (shown, want) in [(shown.r, want.r), (shown.g, want.g), (shown.b, want.b)] {
+            let off = (shown - want).abs() * 255.0;
+            assert!(off <= 2.5, "{off} steps off: {row}");
+        }
+        read += 1;
+    }
+    assert_eq!(read, 130);
+    Ok(())
+}
+
+/// An indicator's line lies inside its edge and each pass's fill ends where
+/// the line's alignment says: half-way through a check fade, under a line 2
+/// wide, a pixel the fill reaches shows the checked line's colour over the
+/// line at the layer's alpha times `(1 - c) c` (K208), and one it does not
+/// reach the line alone: both of the line's pixels are reached where it is
+/// aligned inside, the inner one where it is centred, none where outside.
+/// So on the left side of a line 2 wide there and 1 wide elsewhere, in one
+/// colour; one whose sides have two colours has none to lay as the checked
+/// fill, and shows its own alone.
+#[test]
+fn an_indicators_fills_end_where_the_line_is_aligned() -> Result<(), Unmapped> {
+    use native_theme::indicator_passes;
+    let (grey, blue) = (
+        ModelColor::new(0.5, 0.5, 0.5, 1.0),
+        ModelColor::new(0.0, 0.0, 1.0, 1.0),
+    );
+    let (layer, c) = (0.5, 0.5);
+    let passes = indicator_passes(
+        &[],
+        WidgetState::CHECKED,
+        Some((WidgetState::CHECKED, c)),
+        &[],
+        Some(layer),
+        None,
+    );
+    let mixed = 1.0 - c * (1.0 - c) * layer;
+    // Whether the fill reaches the line's outer and its inner pixel.
+    let side = |width: f32, color: ModelColor| StrokeSide {
+        width,
+        paint: Paint::Solid(color),
+    };
+    let uneven = |top: ModelColor, line: ModelColor, align: StrokeAlign| {
+        let thin = side(1.0, line);
+        Stroke::sides(side(1.0, top), thin.clone(), thin, side(2.0, line), align)
+    };
+    type LineOf<'a> = &'a dyn Fn(ModelColor, StrokeAlign) -> Stroke;
+    let even: LineOf<'_> = &|line, align| Stroke::uniform_aligned(2.0, line, align);
+    let one_color: LineOf<'_> = &|line, align| uneven(line, line, align);
+    let two_colors: LineOf<'_> = &|line, align| uneven(ModelColor::BLACK, line, align);
+    let none = [false, false];
+    for (align, tinted, stroke) in [
+        (StrokeAlign::Inside, [true, true], even),
+        (StrokeAlign::Center, [false, true], even),
+        (StrokeAlign::Outside, none, even),
+        (StrokeAlign::Inside, [true, true], one_color),
+        (StrokeAlign::Center, [false, true], one_color),
+        (StrokeAlign::Outside, none, one_color),
+        (StrokeAlign::Inside, none, two_colors),
+    ] {
+        let look = |line: ModelColor| {
+            let mut part = PartStyle::default();
+            part.fill = Paint::Solid(ModelColor::WHITE);
+            part.stroke = stroke(line, align);
+            part.stated = PartStated::FILL | PartStated::STROKE;
+            Look::of(&part, "checkbox.indicator", None)
+        };
+        let (off, on) = (look(grey)?, look(blue)?);
+        let size = Size::new(20.0, 20.0);
+        let mut renderer = renderer();
+        renderer.reset(Rectangle::with_size(size));
+        let bounds = Rectangle::new(Point::new(4.0, 4.0), Size::new(12.0, 12.0));
+        paint_indicator(&mut renderer, bounds, &on, &passes, |state| {
+            if state.contains(WidgetState::CHECKED) {
+                on.clone()
+            } else {
+                off.clone()
+            }
+        });
+        let rgba = renderer.screenshot(Size::new(20, 20), 1.0, Color::WHITE);
+        for (x, tinted) in [4, 5].into_iter().zip(tinted) {
+            let at = (10 * 20 + x) * 4;
+            let red = rgba.get(at).copied().map(f32::from);
+            let want = grey.r * 255.0 * if tinted { mixed } else { 1.0 };
+            assert!(
+                red.is_some_and(|red| (red - want).abs() <= 2.0),
+                "{align:?}, x {x}: {red:?}, not {want}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// A part's line lies inside its box at every alignment, which says where
+/// the fill ends (design run 13): under an opaque and a translucent line 2
+/// wide, all round and on the left side alone, the line's outer pixel and
+/// its inner one show the line over the fill where the fill reaches them,
+/// both at `Inside`, the inner one at `Center`, none at `Outside`, and over
+/// what is under the part where it does not; the pixel outside the box
+/// stays as it was and the one inside the line is the fill.
+#[test]
+fn a_parts_fill_ends_where_its_line_is_aligned() -> Mapped<()> {
+    let fill = ModelColor::new(0.0, 0.0, 1.0, 1.0);
+    let size = Size::new(20.0, 20.0);
+    let bounds = Rectangle::new(Point::new(4.0, 4.0), Size::new(12.0, 12.0));
+    let mut renderer = renderer();
+    for alpha in [1.0, 0.4] {
+        let line = ModelColor::new(0.0, 0.0, 0.0, alpha);
+        for (align, reached) in [
+            (StrokeAlign::Inside, [true, true]),
+            (StrokeAlign::Center, [false, true]),
+            (StrokeAlign::Outside, [false, false]),
+        ] {
+            let side = StrokeSide {
+                width: 2.0,
+                paint: Paint::Solid(line),
+            };
+            let none = StrokeSide::default();
+            for stroke in [
+                Stroke::uniform_aligned(2.0, line, align),
+                Stroke::sides(none.clone(), none.clone(), none, side, align),
+            ] {
+                let mut part = PartStyle::default();
+                part.fill = Paint::Solid(fill);
+                part.stroke = stroke.clone();
+                part.stated = PartStated::FILL | PartStated::STROKE;
+                renderer.reset(Rectangle::with_size(size));
+                paint_part(&mut renderer, bounds, &Look::of(&part, "test", None)?);
+                let rgba = renderer.screenshot(Size::new(20, 20), 1.0, Color::WHITE);
+                let red_at = |x: usize| rgba.get((10 * 20 + x) * 4).copied().map(f32::from);
+                // White is red 255, the fill and the line red 0.
+                let over = |reached: bool| if reached { 0.0 } else { 255.0 * (1.0 - alpha) };
+                let [outer, inner] = reached.map(over);
+                for (x, want) in [(3, 255.0), (4, outer), (5, inner), (6, 0.0)] {
+                    let red = red_at(x);
+                    assert!(
+                        red.is_some_and(|red| (red - want).abs() <= 1.0),
+                        "{align:?}, alpha {alpha}, {stroke:?}, x {x}: {red:?}, not {want}"
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// No quad of a part reaches outside its box, whatever its line's width,
+/// alignment and alpha, all round and side by side; and the fill, where
+/// the line's sides differ, ends on each side by that side's own width.
+#[test]
+fn no_quad_reaches_outside_the_box() {
+    let outer = Rectangle::new(Point::new(10.0, 10.0), Size::new(100.0, 40.0));
+    let aligns = [
+        (StrokeAlign::Inside, 0.0),
+        (StrokeAlign::Center, 0.5),
+        (StrokeAlign::Outside, 1.0),
+    ];
+    for (align, share) in aligns {
+        for alpha in [1.0, 0.3] {
+            let line = ModelColor::new(0.2, 0.3, 0.4, alpha);
+            let side = |width: f32| StrokeSide {
+                width,
+                paint: Paint::Solid(line),
+            };
+            for (stroke, widths) in [
+                (Stroke::uniform_aligned(1.0, line, align), [1.0; 4]),
+                (Stroke::uniform_aligned(3.0, line, align), [3.0; 4]),
+                (
+                    Stroke::sides(side(1.0), side(0.0), side(2.0), side(4.0), align),
+                    [1.0, 0.0, 2.0, 4.0],
+                ),
+            ] {
+                let mut part = PartStyle::default();
+                part.fill = Paint::Solid(ModelColor::WHITE);
+                part.stroke = stroke.clone();
+                part.stated = PartStated::FILL | PartStated::STROKE;
+                let quads = quads_of(&part, None);
+                for (quad, _) in &quads {
+                    assert!(quad.bounds.is_within(&outer), "{stroke:?}: {quad:?}");
+                }
+                let [(body, _), ..] = quads.as_slice() else {
+                    panic!("no quad: {stroke:?}")
+                };
+                assert_eq!(
+                    body.bounds,
+                    grown(outer, widths.map(|w| -w * share)),
+                    "{stroke:?}"
+                );
+                assert_eq!(body.border.width, 0.0, "{stroke:?}");
+            }
+        }
+    }
+}
+
+/// A line narrower than a device pixel is drawn one device pixel wide, its
+/// alpha times its share of that pixel (design run 13), the fill ending by
+/// the width stated.
+#[test]
+fn a_line_narrower_than_a_pixel_is_one_pixel_at_its_share() {
+    let line = ModelColor::new(0.2, 0.3, 0.4, 0.8);
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(ModelColor::WHITE);
+    part.stroke = Stroke::uniform_aligned(0.5, line, StrokeAlign::Center);
+    part.stated = PartStated::FILL | PartStated::STROKE;
+    for (scale, width, share) in [(1.0, 1.0, 0.5), (1.25, 0.8, 0.625), (2.0, 0.5, 1.0)] {
+        let quads = quads_of(&part, Some(scale));
+        let [(body, _), (outline, _)] = quads.as_slice() else {
+            panic!("two quads: {quads:?}")
+        };
+        assert_eq!(
+            body.bounds,
+            Rectangle::new(Point::new(10.25, 10.25), Size::new(99.5, 39.5))
+        );
+        assert_eq!(outline.border.width, width, "at {scale}");
+        let alpha = outline.border.color.a;
+        assert!((alpha - 0.8 * share).abs() < 1e-6, "at {scale}: {alpha}");
+    }
+}
+
+/// A look faded as one over a backdrop shows, at every alignment of its
+/// line, each pixel of the look at full strength mixed towards the
+/// backdrop by the opacity (S §2.3's whole-widget fade).
+#[test]
+fn a_look_fades_as_one_at_every_alignment() -> Mapped<()> {
+    let size = Size::new(20.0, 20.0);
+    let bounds = Rectangle::new(Point::new(4.0, 4.0), Size::new(12.0, 12.0));
+    let mut renderer = renderer();
+    let opacity = 0.5;
+    for align in [
+        StrokeAlign::Inside,
+        StrokeAlign::Center,
+        StrokeAlign::Outside,
+    ] {
+        let mut part = PartStyle::default();
+        part.fill = Paint::Solid(ModelColor::new(0.2, 0.4, 0.8, 0.7));
+        part.stroke = Stroke::uniform_aligned(2.0, ModelColor::new(0.9, 0.1, 0.1, 0.4), align);
+        part.stated = PartStated::FILL | PartStated::STROKE;
+        let look = Look::of(&part, "test", None)?;
+        let mut row = |look: &Look| {
+            renderer.reset(Rectangle::with_size(size));
+            paint_part(&mut renderer, bounds, look);
+            let rgba = renderer.screenshot(Size::new(20, 20), 1.0, Color::WHITE);
+            rgba.get(10 * 20 * 4..11 * 20 * 4).map(<[u8]>::to_vec)
+        };
+        let whole = row(&look);
+        let faded = row(&look.faded_over(Color::WHITE, opacity));
+        for (i, (whole, faded)) in whole
+            .iter()
+            .flatten()
+            .zip(faded.iter().flatten())
+            .enumerate()
+        {
+            let want = 255.0 + (f32::from(*whole) - 255.0) * opacity;
+            let off = (f32::from(*faded) - want).abs();
+            assert!(off <= 2.0, "{align:?}, byte {i}: {faded}, not {want}");
+        }
+        assert!(whole.is_some_and(|row| row.iter().any(|v| *v < 200)));
+    }
+    Ok(())
+}
+
+/// A line on three sides that runs round two corners, as a selected tab's,
+/// drawn at half its opacity in layers ([`paint_part_layered`]) shows its
+/// inside as the fill at half over the ground, the band along its open
+/// side too, within a step: the line's colour does not show through it
+/// (light kde-breeze's tab line and fill). At scales 1.25 and 1.5 the line
+/// is 1.25 and 1.5 physical pixels wide, its inner edge across a pixel: the
+/// band along the open side takes that pixel whole, so it shows the fill
+/// alone too.
+#[test]
+fn a_line_round_its_corners_fades_with_no_line_under_the_fill() -> Mapped<()> {
+    for scale in [1.0, 1.25, 1.5] {
+        crate::scale::with_scale(Some(scale), || fades_with_no_line_under_the_fill(scale))?;
+    }
+    Ok(())
+}
+
+/// [`a_line_round_its_corners_fades_with_no_line_under_the_fill`] at
+/// `scale`, stated.
+fn fades_with_no_line_under_the_fill(scale: f32) -> Mapped<()> {
+    let (line, fill) = (
+        Color::from_rgb8(0xc6, 0xc8, 0xc9),
+        Color::from_rgb8(0xef, 0xf0, 0xf1),
+    );
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(ModelColor::new(fill.r, fill.g, fill.b, 1.0));
+    part.stated = PartStated::FILL;
+    let mut look = Look::of(&part, "test", None)?;
+    look.radii = [5.0, 5.0, 0.0, 0.0];
+    look.line = Some(Lines::Sides {
+        widths: [1.0, 1.0, 0.0, 1.0],
+        colors: [Some(line), Some(line), None, Some(line)],
+        align: LineAlign::Inside,
+    });
+    let bounds = Rectangle::new(Point::new(10.0, 10.0), Size::new(60.0, 30.0));
+    let mut renderer = renderer();
+    let canvas = Rectangle::with_size(Size::new(80.0, 48.0));
+    renderer.reset(canvas);
+    let layered = crate::opacity::with_opacity(0.5, || {
+        paint_part_layered(&mut renderer, bounds, &look, canvas)
+    });
+    assert!(layered, "{scale}: not drawn in layers");
+    // The physical pixels from logical `from` to `to`, those `to` only
+    // crosses included where `cut`.
+    let pixels = |from: f32, to: f32, cut: bool| {
+        let end = if cut {
+            (to * scale).ceil()
+        } else {
+            (to * scale).floor()
+        };
+        (from * scale).ceil() as usize..end as usize
+    };
+    let wide = (80.0 * scale) as usize;
+    let rgba = renderer.screenshot(
+        Size::new(wide as u32, (48.0 * scale) as u32),
+        scale,
+        Color::WHITE,
+    );
+    let want = [fill.r, fill.g, fill.b].map(|c| 255.0 * (1.0 + c) / 2.0);
+    let mut wrong = Vec::new();
+    // A pixel clear of the line, down to the open side's band (the pixels
+    // over logical row 39); the round corners' squares from the line's
+    // inside to the end of their curve are left out but at scale 1, where
+    // the pixels inside the curve next to the line are taken.
+    let (xs, ys) = (pixels(11.0, 69.0, false), pixels(11.0, 40.0, false));
+    let (left, right, top) = (
+        pixels(10.0, 15.0, true),
+        pixels(65.0, 70.0, true),
+        pixels(10.0, 15.0, true),
+    );
+    let inside = xs.flat_map(|x| ys.clone().map(move |y| (x, y)));
+    let inside =
+        inside.filter(|(x, y)| !(top.contains(y) && (left.contains(x) || right.contains(x))));
+    let corners: &[(usize, usize)] = if scale == 1.0 {
+        &[(12, 13), (13, 12), (67, 12), (66, 13)]
+    } else {
+        &[]
+    };
+    for (x, y) in inside.chain(corners.iter().copied()) {
+        let pixel = rgba.get((y * wide + x) * 4..(y * wide + x) * 4 + 3);
+        let off = pixel.is_none_or(|pixel| {
+            pixel
+                .iter()
+                .zip(want)
+                .any(|(got, want)| (f32::from(*got) - want).abs() > 1.0)
+        });
+        if off {
+            wrong.push(((x, y), pixel.map(<[u8]>::to_vec)));
+        }
+    }
+    assert!(wrong.is_empty(), "{scale}: not {want:?}: {wrong:?}");
+    // The line at half over the ground, on a pixel it covers whole; tiny-skia
+    // strokes a quad's border over its whole fill, which leaves it 4 steps
+    // darker (222.5 for 226.5), and a step more as it is stored.
+    let lined = [line.r, line.g, line.b].map(|c| 255.0 * (1.0 + c) / 2.0);
+    let (left, right, top) = (
+        pixels(10.0, 11.0, false),
+        pixels(69.0, 70.0, false),
+        pixels(10.0, 11.0, false),
+    );
+    let (middle, last) = ((20.0 * scale) as usize, (40.0 * scale) as usize - 1);
+    let mut on_line = Vec::new();
+    for x in left.chain(right) {
+        on_line.extend([(x, middle), (x, last)]);
+    }
+    on_line.extend(top.map(|y| ((40.0 * scale) as usize, y)));
+    for (x, y) in on_line {
+        let pixel = rgba.get((y * wide + x) * 4..(y * wide + x) * 4 + 3);
+        assert!(
+            pixel.is_some_and(|pixel| pixel
+                .iter()
+                .zip(lined)
+                .all(|(got, want)| (f32::from(*got) - want).abs() <= 5.0)),
+            "{scale}: ({x}, {y}): {pixel:?}, not {lined:?}"
+        );
+    }
+    Ok(())
+}
+
+/// The selected tab's look of [`fades_with_no_line_under_the_fill`], open
+/// on the side `open` (0 top, 1 right, 2 bottom, 3 left) where the tab bar
+/// lays it open at the bottom: light kde-breeze's tab line on the other
+/// three sides, round the two corners between them, over its fill.
+fn a_selected_tabs_look(open: usize) -> Mapped<Look> {
+    let (line, fill) = (
+        Color::from_rgb8(0xc6, 0xc8, 0xc9),
+        Color::from_rgb8(0xef, 0xf0, 0xf1),
+    );
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(ModelColor::new(fill.r, fill.g, fill.b, 1.0));
+    part.stated = PartStated::FILL;
+    let mut look = Look::of(&part, "test", None)?;
+    // Each corner, top left first, and the two sides it joins.
+    let joins = [[0, 3], [0, 1], [1, 2], [2, 3]];
+    look.radii = joins.map(|sides| if sides.contains(&open) { 0.0 } else { 5.0 });
+    let lined = [0, 1, 2, 3].map(|side| side != open);
+    look.line = Some(Lines::Sides {
+        widths: lined.map(|lined| if lined { 1.0 } else { 0.0 }),
+        colors: lined.map(|lined| lined.then_some(line)),
+        align: LineAlign::Inside,
+    });
+    Ok(look)
+}
+
+/// [`a_selected_tabs_look`] open on each of its other sides, top, right and
+/// left, a part built for the test (the tab bar lays its tabs open at the
+/// bottom alone, which [`fades_with_no_line_under_the_fill`] checks), drawn
+/// at half its opacity in layers ([`paint_part_layered`]) at scales 1, 1.25
+/// and 1.5: every pixel clear of the line shows the fill at half over the
+/// ground, within a step, the band along the open side through to the
+/// part's edge too, where the border's inner edge crosses a pixel; the
+/// round corners' squares are left out.
+#[test]
+fn a_tab_open_on_its_other_sides_fades_with_no_line_under_the_fill() -> Mapped<()> {
+    let fill = Color::from_rgb8(0xef, 0xf0, 0xf1);
+    let want = [fill.r, fill.g, fill.b].map(|c| 255.0 * (1.0 + c) / 2.0);
+    let bounds = Rectangle::new(Point::new(10.0, 10.0), Size::new(60.0, 30.0));
+    let canvas = Rectangle::with_size(Size::new(80.0, 48.0));
+    let mut renderer = renderer();
+    let mut wrong = Vec::new();
+    for (open, scale) in [0, 1, 3]
+        .into_iter()
+        .flat_map(|open| [1.0, 1.25, 1.5].map(|scale| (open, scale)))
+    {
+        let look = a_selected_tabs_look(open)?;
+        renderer.reset(canvas);
+        let layered = crate::opacity::with_opacity(0.5, || {
+            crate::scale::with_scale(Some(scale), || {
+                paint_part_layered(&mut renderer, bounds, &look, canvas)
+            })
+        });
+        assert!(layered, "open {open} at {scale}: not drawn in layers");
+        // The physical pixels from logical `from` to `to`, those `to` only
+        // crosses included where `cut`.
+        let pixels = |from: f32, to: f32, cut: bool| {
+            let end = if cut {
+                (to * scale).ceil()
+            } else {
+                (to * scale).floor()
+            };
+            (from * scale).ceil() as usize..end as usize
+        };
+        let wide = (80.0 * scale) as usize;
+        let rgba = renderer.screenshot(
+            Size::new(wide as u32, (48.0 * scale) as u32),
+            scale,
+            Color::WHITE,
+        );
+        // In from each lined side by the line, to the edge on the open one.
+        let line = |side: usize| if side == open { 0.0 } else { 1.0 };
+        let xs = pixels(10.0 + line(3), 70.0 - line(1), false);
+        let ys = pixels(10.0 + line(0), 40.0 - line(2), false);
+        let (near_x, far_x) = (pixels(10.0, 15.0, true), pixels(65.0, 70.0, true));
+        let (near_y, far_y) = (pixels(10.0, 15.0, true), pixels(35.0, 40.0, true));
+        let squares = [
+            (&near_x, &near_y),
+            (&far_x, &near_y),
+            (&far_x, &far_y),
+            (&near_x, &far_y),
+        ];
+        let round: Vec<_> = squares
+            .into_iter()
+            .zip(look.radii)
+            .filter(|(_, radius)| *radius > 0.0)
+            .map(|(square, _)| square)
+            .collect();
+        for (x, y) in xs.flat_map(|x| ys.clone().map(move |y| (x, y))) {
+            if round
+                .iter()
+                .any(|(xs, ys)| xs.contains(&x) && ys.contains(&y))
+            {
+                continue;
+            }
+            let pixel = rgba.get((y * wide + x) * 4..(y * wide + x) * 4 + 3);
+            let off = pixel.is_none_or(|pixel| {
+                pixel
+                    .iter()
+                    .zip(want)
+                    .any(|(got, want)| (f32::from(*got) - want).abs() > 1.0)
+            });
+            if off {
+                wrong.push((open, scale, (x, y), pixel.map(<[u8]>::to_vec)));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "not {want:?}: {wrong:?}");
+    Ok(())
+}
+
+/// The tab of [`a_selected_tabs_look`] open on its top, at logical 10, 10,
+/// 60 wide and 29 high, at scale 1.25, so each of its sides lies across a
+/// physical pixel (12.5, 87.5 and 48.75 physical), drawn at half its
+/// opacity in layers ([`paint_part_layered`]): the layers keep the part of
+/// that pixel the tab covers. On both renderers the open top's pixel, which
+/// its band alone draws, is the same pixel of the tab's fill alone at rest
+/// laid over the ground at the fade's opacity, within a step (at rest the
+/// line lies under the fill there too); on wgpu, whose scissor rounds a
+/// layer's bounds, the pixel on the left and right lined sides is too; on
+/// both the left one is the right one within a step (tiny-skia strokes a
+/// quad's border over its whole fill, so its line's pixels lie a few steps
+/// off the mix). wgpu needs a GPU adapter: `NT_NO_GPU=1` leaves it out.
+#[test]
+fn a_fading_tabs_outer_pixels_keep_what_the_tab_covers() -> Mapped<()> {
+    let backends: &[&str] = if std::env::var_os("NT_NO_GPU").is_some_and(|v| v == "1") {
+        &["tiny-skia"]
+    } else {
+        &["wgpu", "tiny-skia"]
+    };
+    for backend in backends {
+        let renderer = renderer_of(backend).unwrap_or_else(|| panic!("no {backend} renderer"));
+        fading_tabs_outer_pixels(renderer, *backend == "wgpu")?;
+    }
+    Ok(())
+}
+
+/// [`a_fading_tabs_outer_pixels_keep_what_the_tab_covers`] on `renderer`,
+/// its pixels on the lined sides checked against those at rest where
+/// `against_rest`.
+fn fading_tabs_outer_pixels(mut renderer: iced::Renderer, against_rest: bool) -> Mapped<()> {
+    let scale = 1.25;
+    let look = a_selected_tabs_look(0)?;
+    // The fill alone: at rest the line lies under the fill to the part's
+    // edge, the open side's included.
+    let mut fill_alone = look.clone();
+    fill_alone.line = None;
+    let bounds = Rectangle::new(Point::new(10.0, 10.0), Size::new(60.0, 29.0));
+    let canvas = Rectangle::with_size(Size::new(80.0, 48.0));
+    let wide = (80.0 * scale) as usize;
+    let (ground, opacity) = (Color::WHITE, 0.5);
+    let mut shot = |look: &Look, opacity: f32| {
+        renderer.reset(canvas);
+        crate::opacity::with_opacity(opacity, || {
+            crate::scale::with_scale(Some(scale), || {
+                paint_part_layered(&mut renderer, bounds, look, canvas)
+            })
+        });
+        renderer.screenshot(Size::new(wide as u32, (48.0 * scale) as u32), scale, ground)
+    };
+    let (rest, faded) = (shot(&look, 1.0), shot(&look, opacity));
+    let fill_at_rest = shot(&fill_alone, 1.0);
+    let rgb = |rgba: &[u8], (x, y): (usize, usize)| {
+        let at = (y * wide + x) * 4;
+        rgba.get(at..at + 3)
+            .map(|pixel| [0, 1, 2].map(|i| pixel.get(i).copied().map_or(f32::NAN, f32::from)))
+            .unwrap_or([f32::NAN; 3])
+    };
+    let near = |got: [f32; 3], want: [f32; 3]| {
+        got.iter()
+            .zip(want)
+            .all(|(got, want)| (got - want).abs() <= 1.0)
+    };
+    let [r, g, b, _] = ground.into_rgba8();
+    let ground = [r, g, b].map(f32::from);
+    // The pixel at rest laid over the ground at the fade's opacity.
+    let mixed = |rest: [f32; 3]| {
+        let mut mixed = ground;
+        for (mixed, rest) in mixed.iter_mut().zip(rest) {
+            *mixed += (rest - *mixed) * opacity;
+        }
+        mixed
+    };
+    // The pixel across the middle of the left and right sides, lined, and
+    // of the open top.
+    let (middle_x, middle_y) = ((40.0 * scale) as usize, (25.0 * scale) as usize);
+    let right = rgb(&faded, (87, middle_y));
+    let mut wrong = Vec::new();
+    for at in [(12, middle_y), (87, middle_y)] {
+        let (rest, faded) = (rgb(&rest, at), rgb(&faded, at));
+        let off_rest = against_rest && !near(faded, mixed(rest));
+        if off_rest || !near(faded, right) || rest == ground {
+            wrong.push((at, rest, faded));
+        }
+    }
+    let open = (middle_x, 12);
+    let (rest, faded) = (rgb(&fill_at_rest, open), rgb(&faded, open));
+    if !near(faded, mixed(rest)) || rest == ground {
+        wrong.push((open, rest, faded));
+    }
+    assert!(wrong.is_empty(), "(pixel, at rest, faded): {wrong:?}");
+    Ok(())
+}
+
+/// The tab of [`a_selected_tabs_look`] open on each side, at rest, as the
+/// tab bar draws it ([`paint_part_layered`]), at logical 11, 11, 58 wide
+/// and 28 high, at scales 1, 1.25 and 1.5, so at the last two each of its
+/// sides lies across a physical pixel: the pixel the open side crosses is,
+/// within a step, the tab's fill alone there, KDE drawing no line on the
+/// selected tab's open side (K249), its fill joining the page; the lined
+/// sides' lines run on through that pixel. wgpu needs a GPU adapter:
+/// `NT_NO_GPU=1` leaves it out.
+#[test]
+fn a_tabs_open_side_at_rest_is_its_fill_alone() -> Mapped<()> {
+    let backends: &[&str] = if std::env::var_os("NT_NO_GPU").is_some_and(|v| v == "1") {
+        &["tiny-skia"]
+    } else {
+        &["wgpu", "tiny-skia"]
+    };
+    let mut wrong = Vec::new();
+    for backend in backends {
+        let mut renderer = renderer_of(backend).unwrap_or_else(|| panic!("no {backend} renderer"));
+        for (open, scale) in [0, 1, 2, 3]
+            .into_iter()
+            .flat_map(|open| [1.0, 1.25, 1.5].map(|scale| (open, scale)))
+        {
+            wrong.extend(
+                open_side_at_rest(&mut renderer, open, scale)?
+                    .into_iter()
+                    .map(|wrong| (*backend, open, scale, wrong)),
+            );
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "(backend, open, scale, (pixel, drawn, fill alone)): {wrong:?}"
+    );
+    Ok(())
+}
+
+/// A pixel found wrong, its colour as drawn and as the fill alone draws it.
+type WrongPixel = ((usize, usize), [f32; 3], [f32; 3]);
+
+/// [`a_tabs_open_side_at_rest_is_its_fill_alone`] for the side `open` at
+/// `scale` on `renderer`: the pixels found wrong.
+fn open_side_at_rest(
+    renderer: &mut iced::Renderer,
+    open: usize,
+    scale: f32,
+) -> Mapped<Vec<WrongPixel>> {
+    let look = a_selected_tabs_look(open)?;
+    let mut fill_alone = look.clone();
+    fill_alone.line = None;
+    let bounds = Rectangle::new(Point::new(11.0, 11.0), Size::new(58.0, 28.0));
+    let canvas = Rectangle::with_size(Size::new(80.0, 48.0));
+    let (wide, high) = ((80.0 * scale) as usize, (48.0 * scale) as usize);
+    let mut shot = |look: &Look| {
+        renderer.reset(canvas);
+        crate::scale::with_scale(Some(scale), || {
+            paint_part_layered(renderer, bounds, look, canvas)
+        });
+        renderer.screenshot(Size::new(wide as u32, high as u32), scale, Color::WHITE)
+    };
+    let (drawn, alone) = (shot(&look), shot(&fill_alone));
+    let rgb = |rgba: &[u8], (x, y): (usize, usize)| {
+        let at = (y * wide + x) * 4;
+        rgba.get(at..at + 3)
+            .map(|pixel| [0, 1, 2].map(|i| pixel.get(i).copied().map_or(f32::NAN, f32::from)))
+            .unwrap_or([f32::NAN; 3])
+    };
+    // The physical pixel at logical `at`, and the one a near and a far side
+    // at logical `at` crosses or ends on.
+    let pixel = |at: f32| (at * scale) as usize;
+    let near_side = |at: f32| (at * scale).floor() as usize;
+    let far_side = |at: f32| ((at * scale).ceil() as usize).saturating_sub(1);
+    // The open side's pixel row or column, and the pixels along it: clear
+    // of the lines, and in the middle of each line it meets.
+    let edge = match open {
+        0 => near_side(11.0),
+        1 => far_side(69.0),
+        2 => far_side(39.0),
+        _ => near_side(11.0),
+    };
+    let across = open.is_multiple_of(2);
+    let (clear, lined): (Vec<f32>, [f32; 2]) = if across {
+        (vec![14.0, 40.0, 66.0], [11.5, 68.5])
+    } else {
+        (vec![14.0, 25.0, 36.0], [11.5, 38.5])
+    };
+    let at = |along: f32| {
+        if across {
+            (pixel(along), edge)
+        } else {
+            (edge, pixel(along))
+        }
+    };
+    let mut wrong = Vec::new();
+    for at in clear.into_iter().map(at) {
+        let (drawn, alone) = (rgb(&drawn, at), rgb(&alone, at));
+        let near = drawn
+            .iter()
+            .zip(alone)
+            .all(|(drawn, alone)| (drawn - alone).abs() <= 1.0);
+        if !near || alone.iter().all(|c| *c >= 255.0) {
+            wrong.push((at, drawn, alone));
+        }
+    }
+    for at in lined.map(at) {
+        let (drawn, alone) = (rgb(&drawn, at), rgb(&alone, at));
+        if !drawn
+            .iter()
+            .zip(alone)
+            .all(|(drawn, alone)| *drawn < alone - 5.0)
+        {
+            wrong.push((at, drawn, alone));
+        }
+    }
+    Ok(wrong)
+}
+
+/// [`out_to_pixels`] inside a scroll area moved 0.5 up
+/// ([`crate::scale::with_scrolled`]), at 1.25: a part at logical 10, 10.5,
+/// 60 wide and 29 high lies as drawn at physical 12.5 to 87.5 across and
+/// 12.5 to 48.75 down, so its layer takes pixels 12 to 88 and 12 to 49 of
+/// the content as drawn; a cut's side inside the part stays where it is.
+/// Unscrolled the same part lies at 13.125 to 49.375 down, pixels 13 to 50.
+#[test]
+fn out_to_pixels_takes_the_scroll_off_y_as_drawn() {
+    let (scale, moved) = (1.25, 0.5);
+    let bounds = Rectangle::new(Point::new(10.0, 10.5), Size::new(60.0, 29.0));
+    let inside = Rectangle::new(bounds.position(), Size::new(60.0, 9.5));
+    let (whole, cut) = crate::scale::with_scrolled(moved, || {
+        (
+            out_to_pixels(bounds, bounds, scale),
+            out_to_pixels(inside, bounds, scale),
+        )
+    });
+    let plain = out_to_pixels(bounds, bounds, scale);
+    // Each side in physical pixels of the content as drawn.
+    let sides = |cut: Rectangle, moved: f32| {
+        [
+            cut.x * scale,
+            (cut.x + cut.width) * scale,
+            (cut.y - moved) * scale,
+            (cut.y + cut.height - moved) * scale,
+        ]
+    };
+    let near = |got: [f32; 4], want: [f32; 4]| {
+        got.iter()
+            .zip(want)
+            .all(|(got, want)| (got - want).abs() < 1e-3)
+    };
+    let (whole, cut, plain) = (sides(whole, moved), sides(cut, moved), sides(plain, 0.0));
+    assert!(near(whole, [12.0, 88.0, 12.0, 49.0]), "{whole:?}");
+    assert!(
+        near(cut, [12.0, 88.0, 12.0, (20.0 - moved) * scale]),
+        "{cut:?}"
+    );
+    assert!(near(plain, [12.0, 88.0, 13.0, 50.0]), "{plain:?}");
+}
+
+/// The alpha of the shadow cell among `quads` over the physical pixel
+/// `(x, y)` at `scale`, the quads of the box itself being rounded; `None`
+/// where no cell lies there.
+fn cell_alpha(quads: &[(Quad, Background)], scale: f32, (x, y): (i32, i32)) -> Option<f32> {
+    let at = Point::new((x as f32 + 0.5) / scale, (y as f32 + 0.5) / scale);
+    quads
+        .iter()
+        .filter(|(quad, _)| quad.border.radius == Radius::default() && quad.bounds.contains(at))
+        .find_map(|(_, background)| match background {
+            Background::Color(color) => Some(color.a),
+            Background::Gradient(_) => None,
+        })
+}
+
+/// The bottom edge's row of K1's shadow under [`quads_of`]'s box at 1.25,
+/// which the box covers by half, under an opaque inside line 1 px wide,
+/// once with no fill and once on a fill of alpha 0.5: the cell with the
+/// fill and then the line laid over the pixel, each by the share the box
+/// covers, equals the area mix
+/// within one step, the shadow uncut by the box over the other half. `a`
+/// is read from the same box with no fill and no line, whose cell is
+/// `a·(1 − c)`.
+#[test]
+fn an_edge_pixel_under_a_line_mixes_by_area() {
+    let case = &kde_cases()[0];
+    let scale = 1.25;
+    let (row, c) = (62, 0.5_f32);
+    let base = part_of(case);
+    let bare = quads_of(&base, Some(scale));
+    let line = ModelColor::new(0.2, 0.3, 0.4, 1.0);
+    let mut stroked = base.clone();
+    stroked.stroke = Stroke::uniform(1.0, line);
+    stroked.stated |= PartStated::STROKE;
+    let mut filled = stroked.clone();
+    filled.fill = Paint::Solid(ModelColor::new(0.9, 0.9, 0.9, 0.5));
+    filled.stated |= PartStated::FILL;
+    let mut worst = 0.0_f32;
+    for (name, part, fill) in [("no fill", &stroked, 0.0), ("a fill of 0.5", &filled, 0.5)] {
+        let quads = quads_of(part, Some(scale));
+        // Off the corners: the box spans 12.5 to 137.5 physical.
+        let corner = (case.radius * f64::from(scale)).ceil() as i32 + 2;
+        for x in 13 + corner..137 - corner {
+            let Some(shadow) = cell_alpha(&bare, scale, (x, row)) else {
+                panic!("no shadow at ({x}, {row})")
+            };
+            let Some(drawn) = cell_alpha(&quads, scale, (x, row)) else {
+                panic!("{name}: no cell at ({x}, {row})")
+            };
+            let shown = drawn * (1.0 - fill * c) * (1.0 - c);
+            let off = (shown - shadow).abs() * 255.0;
+            worst = worst.max(off);
+            assert!(
+                off <= 1.0,
+                "{name} at ({x}, {row}): {shown} against {shadow}"
+            );
+        }
+    }
+    println!("the edge row within {worst:.3} steps of the area mix");
+}
+
+/// Under a translucent line too, and an opaque one, an outer shadow darkens
+/// of an edge pixel only the share outside the box, wherever the fill ends:
+/// the row halved by a card's bottom edge at 1.25 is darker with the card's
+/// shadow than without by what the shadow alone, under no part, darkens it,
+/// or, under an inside line of 0.8 and more, as much as the fill and the
+/// line leave open of an opaque cell.
+#[test]
+fn a_shadow_ends_with_the_box_under_a_translucent_line() {
+    use native_theme::{Preset, ThemeContext};
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let card = r.card.container(WidgetState::NONE);
+    let mut renderer = renderer();
+    // The box's bottom is at (10 + 40) × 1.25 = 62.5.
+    let mut row = |part: &PartStyle| {
+        let content = iced_widget::Space::new().width(100.0).height(40.0);
+        let boxed = part_box(part, "test", None, content).unwrap_or_else(|e| panic!("{e:?}"));
+        let padded = iced_widget::container(boxed).padding(10.0);
+        let size = Size::new(120.0, 60.0);
+        let mut element = window_scale(Some(1.25), padded);
+        let rgba = shot(&mut renderer, &mut element, size, 1.25);
+        f32::from(rgba[(62 * 150 + 75) * 4])
+    };
+    let mut bare = card.clone();
+    (bare.fill, bare.stroke) = (Paint::None, Stroke::None);
+    let shadow = row(&bare) - 255.0;
+    assert!(shadow < -20.0, "the card's shadow is {shadow} steps");
+    // An opaque cell's red: the card's layer in its own darkened fill, not
+    // the black one, is the most of it.
+    let layers = card.shadows.iter().flat_map(|layers| layers.iter());
+    let ink = layers.fold(0.0_f32, |red, layer| red.max(layer.color.r * 255.0));
+    let mut misses = Vec::new();
+    for align in [
+        StrokeAlign::Inside,
+        StrokeAlign::Center,
+        StrokeAlign::Outside,
+    ] {
+        for alpha in [0.2, 0.4, 0.6, 0.8, 1.0] {
+            let mut part = card.clone();
+            let line = ModelColor::new(0.0, 0.0, 0.0, alpha);
+            part.stroke = Stroke::uniform_aligned(1.0, line, align);
+            let with = row(&part);
+            part.shadows = None;
+            let over_fill = 1.0 - alpha * 0.5;
+            let open = match align {
+                StrokeAlign::Inside => over_fill * 0.5,
+                _ => over_fill,
+            };
+            let miss = with - row(&part) - shadow.max((ink - 255.0) * open);
+            if miss.abs() > 2.0 {
+                misses.push(format!("{align:?} at {alpha}: {miss} steps"));
+            }
+        }
+    }
+    assert!(misses.is_empty(), "{misses:#?}");
+}
+
+/// A uniform stroke on a fill, opaque or translucent, is a fill that ends
+/// where the alignment says, its corners rounded less by as much, and an
+/// outline on the box in the stroke's own colour.
+#[test]
+fn a_fill_is_a_shape_of_its_own_under_its_outline() {
+    let fill = ModelColor::new(0.9, 0.9, 0.9, 1.0);
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(fill);
+    part.corners = Corners::uniform(3.0);
+    part.stated = PartStated::FILL | PartStated::STROKE | PartStated::CORNERS;
+    for alpha in [1.0, 0.25] {
+        for (align, inset) in [
+            (StrokeAlign::Inside, 0.0),
+            (StrokeAlign::Center, 0.5),
+            (StrokeAlign::Outside, 1.0),
+        ] {
+            let line = ModelColor::new(0.0, 0.0, 0.0, alpha);
+            part.stroke = Stroke::uniform_aligned(1.0, line, align);
+            let quads = quads_of(&part, None);
+            let [(body, body_fill), (outline, outline_fill)] = quads.as_slice() else {
+                panic!("two quads: {quads:?}")
+            };
+            let edge = Rectangle::new(Point::new(10.0, 10.0), Size::new(100.0, 40.0));
+            assert_eq!(body.bounds, grown(edge, [-inset; 4]), "{align:?}");
+            assert_eq!(body.border.radius, Radius::from(3.0 - inset), "{align:?}");
+            assert_eq!(*body_fill, Background::Color(to_color(fill)));
+            assert_eq!(outline.bounds, edge, "{align:?}");
+            assert_eq!(outline.border.radius, Radius::from(3.0), "{align:?}");
+            assert_eq!(*outline_fill, Background::Color(Color::TRANSPARENT));
+            assert_eq!(outline.border.width, 1.0);
+            assert_eq!(outline.border.color, to_color(line), "{align:?}");
+        }
+    }
+}
+
+/// A style function's answer holds the fill in its line's colour already:
+/// a translucent line lies on no fill, which ends at its inner edge, and an
+/// opaque one on the whole fill.
+#[test]
+fn a_styles_translucent_line_lies_on_no_fill() {
+    let fill = Color::from_rgb(0.9, 0.9, 0.9);
+    let edge = Rectangle::new(Point::new(10.0, 10.0), Size::new(100.0, 40.0));
+    for (alpha, inset) in [(1.0, 0.0), (0.25, 1.0)] {
+        let border = Border {
+            color: Color::from_rgba(0.2, 0.3, 0.4, alpha),
+            width: 1.0,
+            radius: Radius::from(3.0),
+        };
+        let mut recorder = Recorder::default();
+        let look = Look::of_style(Some(Background::Color(fill)), border, Arc::from([]));
+        paint_part(&mut recorder, edge, &look);
+        let [(body, _), (outline, _)] = recorder.0.as_slice() else {
+            panic!("two quads: {:?}", recorder.0)
+        };
+        assert_eq!(body.bounds, grown(edge, [-inset; 4]), "alpha {alpha}");
+        assert_eq!(outline.bounds, edge);
+        assert_eq!(outline.border, border);
+    }
+}
+
+/// An opaque line all round in the fill's own colour is one shape with it,
+/// the part's box on its corners, at every alignment; in another colour,
+/// translucent, or with an inner shadow between the two it is a quad of its
+/// own.
+#[test]
+fn a_line_in_the_fills_colour_is_one_shape_with_it() {
+    let fill = ModelColor::new(0.2, 0.6, 0.9, 1.0);
+    let outer = Rectangle::new(Point::new(10.0, 10.0), Size::new(100.0, 40.0));
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(fill);
+    part.corners = Corners::uniform(5.0);
+    part.stated = PartStated::FILL | PartStated::STROKE | PartStated::CORNERS;
+    for align in [
+        StrokeAlign::Inside,
+        StrokeAlign::Center,
+        StrokeAlign::Outside,
+    ] {
+        part.stroke = Stroke::uniform_aligned(1.0, fill, align);
+        let quads = quads_of(&part, None);
+        let [(one, color)] = quads.as_slice() else {
+            panic!("{align:?}: one quad: {quads:?}")
+        };
+        assert_eq!(one.bounds, outer, "{align:?}");
+        assert_eq!(one.border.radius, Radius::from(5.0), "{align:?}");
+        assert_eq!(*color, Background::Color(to_color(fill)), "{align:?}");
+        for other in [fill.with_alpha(0.5), ModelColor::new(0.2, 0.6, 0.8, 1.0)] {
+            part.stroke = Stroke::uniform_aligned(1.0, other, align);
+            assert_eq!(quads_of(&part, None).len(), 2, "{align:?}, {other:?}");
+        }
+    }
+    part.stroke = Stroke::uniform(1.0, fill);
+    part.shadows = Some(Arc::from([ShadowLayer {
+        offset_x: 0.0,
+        offset_y: 1.0,
+        blur: 2.0,
+        spread: 0.0,
+        color: ModelColor::new(0.0, 0.0, 0.0, 0.5),
+        inset: true,
+    }]));
+    part.stated |= PartStated::SHADOWS;
+    let quads = quads_of(&part, None);
+    let outlines = quads.iter().filter(|(quad, _)| quad.border.width == 1.0);
+    assert_eq!(outlines.count(), 1, "the line over the inner shadow");
+}
+
+/// The first `count` physical pixels in from the left edge of `part`'s box,
+/// 40 square, on `ground` at `scale`, half-way down.
+fn left_edge(part: &PartStyle, ground: Color, scale: f32, count: usize) -> Vec<[u8; 3]> {
+    // 8 is a whole number of pixels at 1.25 and 1.5 too.
+    let (at, side) = (8.0, 40.0);
+    let size = Size::new(side + 2.0 * at, side + 2.0 * at);
+    let content = iced_widget::Space::new().width(side).height(side);
+    let boxed = part_box(part, "test", None, content).unwrap_or_else(|e| panic!("{e:?}"));
+    let framed =
+        iced_widget::container(boxed)
+            .padding(at)
+            .style(move |_| iced_widget::container::Style {
+                background: Some(ground.into()),
+                ..iced_widget::container::Style::default()
+            });
+    let mut element = window_scale(Some(scale), framed);
+    let rgba = shot(&mut renderer(), &mut element, size, scale);
+    let width = (size.width * scale).round() as usize;
+    let row = (size.height * scale / 2.0) as usize;
+    let first = (at * scale) as usize;
+    (first..first + count)
+        .filter_map(|x| {
+            let pixel = rgba.get((row * width + x) * 4..)?;
+            Some([*pixel.first()?, *pixel.get(1)?, *pixel.get(2)?])
+        })
+        .collect()
+}
+
+/// The edge pixels measured under Breeze's and Kirigami's translucent lines,
+/// each within 2 steps: the scroll bar's handle over the window, its one
+/// line pixel at scale 1 and its two at 2 (kde-more.md K172); a side bar
+/// row under the pointer with and without the view's focus (K167); a
+/// pressed tag, one tone at 2 too, as its fill ends at the line's inner
+/// edge (K216); a table's cell under the pointer, half the pen (K217).
+#[test]
+fn translucent_lines_show_the_measured_edge_pixels() -> Result<(), &'static str> {
+    use native_theme::{ListQuery, ListVariant, Preset, ThemeContext};
+    let unfocused = WidgetState::UNFOCUSED_VIEW;
+    let schemes = [
+        (
+            ThemeContext::light(),
+            ([0xb8baba], [0xc6c8c9, 0xa9acac]),
+            (0x5ebbec, 0xcce5f7),
+        ),
+        (
+            ThemeContext::dark(),
+            ([0x5b5d60], [0x4c4e50, 0x6a6c6e]),
+            (0x3694c5, 0x1a3a4b),
+        ),
+    ];
+    let assert_edge = |part: &PartStyle, ground: Color, scale: f32, want: &[u32], what: &str| {
+        let got = left_edge(part, ground, scale, want.len());
+        assert_eq!(got.len(), want.len(), "{what}");
+        for (got, want) in got.iter().zip(want) {
+            let [_, red, green, blue] = want.to_be_bytes();
+            let near = got
+                .iter()
+                .zip([red, green, blue])
+                .all(|(got, want)| got.abs_diff(want) <= 2);
+            assert!(near, "{what} at {scale}: {got:02x?}, not {want:06x}");
+        }
+    };
+    for (ctx, (one, two), (focused, not_focused)) in schemes {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+        let window = r.colors.window.background.map(to_color).ok_or("window")?;
+        let base = r.colors.view.background.map(to_color).ok_or("view")?;
+        let thumb = r.scrollbar.thumb(unfocused);
+        assert_edge(&thumb, window, 1.0, &one, "the handle");
+        assert_edge(&thumb, window, 2.0, &two, "the handle");
+        let row = r.sidebar.item(WidgetState::HOVER);
+        assert_edge(&row, base, 1.0, &[focused], "a row");
+        let row = r.sidebar.item(WidgetState::HOVER | unfocused);
+        assert_edge(&row, base, 1.0, &[not_focused], "a row without the focus");
+    }
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let window = r.colors.window.background.map(to_color).ok_or("window")?;
+    let base = r.colors.view.background.map(to_color).ok_or("view")?;
+    let tag = r.tag.container(WidgetState::PRESSED);
+    assert_edge(&tag, window, 1.0, &[0x72c2eb], "a pressed tag");
+    assert_edge(&tag, window, 2.0, &[0x72c2eb; 2], "a pressed tag");
+    let cell = r
+        .list
+        .highlight(ListQuery::from(ListVariant::Table).state(WidgetState::HOVER));
+    assert_edge(&cell, base, 1.0, &[0x8fd0f2], "a cell");
+    assert_edge(&cell, base, 2.0, &[0x58b9ec], "a cell");
+    Ok(())
+}
+
+/// At 1.25 and 1.5 the fill ends inside a device pixel: the line's first
+/// pixel holds it by its share, 1 less half the line at `Center`, all of it
+/// at `Inside`, none at `Outside`, under the translucent line. tiny-skia
+/// covers a pixel in quarters (0.11.4 `src/scan/path_aa.rs`,
+/// `SUPERSAMPLE_SHIFT`), so the share is met within half of one: 0.375 at
+/// 1.25 is drawn as 0.25.
+#[test]
+fn a_fill_that_ends_inside_a_pixel_covers_its_share() {
+    let alpha = 0.4;
+    let half_a_quarter = 0.125 * 255.0 * (1.0 - alpha);
+    for scale in [1.25_f32, 1.5] {
+        for (align, share) in [
+            (StrokeAlign::Inside, 1.0),
+            (StrokeAlign::Center, 1.0 - scale / 2.0),
+            (StrokeAlign::Outside, 0.0),
+        ] {
+            let mut part = PartStyle::default();
+            part.fill = Paint::Solid(ModelColor::new(0.0, 0.0, 1.0, 1.0));
+            part.stroke =
+                Stroke::uniform_aligned(1.0, ModelColor::new(0.0, 0.0, 0.0, alpha), align);
+            part.stated = PartStated::FILL | PartStated::STROKE;
+            let got = left_edge(&part, Color::WHITE, scale, 1);
+            // White is red 255, the fill and the line red 0.
+            let want = 255.0 * (1.0 - share) * (1.0 - alpha);
+            let off = got.first().map(|[red, ..]| (f32::from(*red) - want).abs());
+            assert!(
+                off.is_some_and(|off| off <= half_a_quarter + 2.0),
+                "{align:?} at {scale}: {got:?}, not red {want}"
+            );
+        }
+    }
+}
+
+/// In a round corner under an opaque line, the outermost pixel the part
+/// covers in part shows the red fill through the line's rest most where the
+/// fill runs to the edge, less where it ends at the line's middle and not
+/// at all where it ends at its inner edge (kde-more.md K215).
+#[test]
+fn a_corners_rim_shows_the_fill_by_how_far_it_runs() -> Mapped<()> {
+    let size = Size::new(40.0, 40.0);
+    let bounds = Rectangle::new(Point::new(8.0, 8.0), Size::new(24.0, 24.0));
+    let mut renderer = renderer();
+    let mut tints = Vec::new();
+    for align in [
+        StrokeAlign::Inside,
+        StrokeAlign::Center,
+        StrokeAlign::Outside,
+    ] {
+        let mut part = PartStyle::default();
+        part.fill = Paint::Solid(ModelColor::new(1.0, 0.0, 0.0, 1.0));
+        part.stroke = Stroke::uniform_aligned(1.0, ModelColor::new(0.0, 0.0, 0.0, 1.0), align);
+        part.corners = Corners::uniform(5.0);
+        part.stated = PartStated::FILL | PartStated::STROKE | PartStated::CORNERS;
+        renderer.reset(Rectangle::with_size(size));
+        paint_part(&mut renderer, bounds, &Look::of(&part, "test", None)?);
+        let rgba = renderer.screenshot(Size::new(40, 40), 1.0, Color::WHITE);
+        // Along the diagonal, the first pixel that is not the white ground.
+        let rim = (8..20)
+            .filter_map(|i: usize| {
+                let pixel = rgba.get((i * 40 + i) * 4..)?;
+                Some([*pixel.first()?, *pixel.get(1)?])
+            })
+            .find(|[_, green]| *green < 250);
+        tints.extend(rim.map(|[red, green]| red.abs_diff(green)));
+    }
+    assert!(
+        matches!(tints.as_slice(), [whole, half, 0] if whole > half && *half > 0),
+        "red less green inside, centred, outside: {tints:?}"
+    );
+    Ok(())
+}
+
+/// The largest difference between the screenshots `a` and `b` of a
+/// 120 × 60 canvas at `scale` over the pixels off the rounded corners of
+/// the box from (10, 10) to (110, 50), whose radius is 4: there the two
+/// renderers anti-alias a curve each its own way (wgpu by a distance field,
+/// `solid_fs_main`; tiny-skia by the path's coverage) for every rounded
+/// quad, iced's own included.
+fn off_the_corners(a: &[u8], b: &[u8], scale: f32) -> u8 {
+    let width = (120.0 * scale).round() as usize;
+    let corner = |v: usize, from: f32, to: f32| {
+        let v = v as f32 / scale;
+        v < from + 5.0 || v >= to - 5.0
+    };
+    a.as_chunks::<4>()
+        .0
+        .iter()
+        .zip(b.as_chunks::<4>().0)
+        .enumerate()
+        .filter(|(i, _)| !(corner(i % width, 10.0, 110.0) && corner(i / width, 10.0, 50.0)))
+        .flat_map(|(_, (a, b))| a.iter().zip(b).map(|(a, b)| a.abs_diff(*b)))
+        .max()
+        .unwrap_or_default()
+}
+
+/// A translucent outline over a translucent fill gives the same pixels on
+/// tiny-skia and on wgpu, off the rounded corners ([`off_the_corners`]);
+/// iced's own container, its fill under its border on tiny-skia and ended
+/// at the border on wgpu, does not. Needs a GPU adapter: without one it
+/// fails, unless `NT_NO_GPU=1` says the machine has none (CI's step), where
+/// it is skipped.
+#[test]
+fn translucent_outline_same_on_both_renderers() {
+    if std::env::var_os("NT_NO_GPU").is_some_and(|v| v == "1") {
+        eprintln!("skipped: NT_NO_GPU=1, this machine has no GPU adapter");
+        return;
+    }
+    let mut wgpu = renderer_of("wgpu")
+        .unwrap_or_else(|| panic!("wgpu needs a GPU adapter; NT_NO_GPU=1 skips this test"));
+    let mut skia = renderer_of("tiny-skia").unwrap_or_else(|| panic!("no tiny-skia renderer"));
+    let fill = ModelColor::new(0.2, 0.4, 0.8, 0.5);
+    let line = ModelColor::new(0.0, 0.0, 0.0, 0.4);
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(fill);
+    part.corners = Corners::uniform(4.0);
+    part.stroke = Stroke::uniform(1.0, line);
+    part.stated = PartStated::FILL | PartStated::STROKE | PartStated::CORNERS;
+    let content = || iced_widget::Space::new().width(100.0).height(40.0);
+    let painted = || -> El {
+        let boxed = part_box(&part, "test", None, content()).unwrap_or_else(|e| panic!("{e:?}"));
+        iced_widget::container(boxed).padding(10.0).into()
+    };
+    let iced_own = || -> El {
+        let style = move |_: &Theme| iced_widget::container::Style {
+            background: Some(Background::Color(to_color(fill))),
+            border: Border {
+                width: 1.0,
+                color: to_color(line),
+                radius: Radius::from(4.0),
+            },
+            ..iced_widget::container::Style::default()
+        };
+        let boxed = iced_widget::container(content()).style(style);
+        iced_widget::container(boxed).padding(10.0).into()
+    };
+    let size = Size::new(120.0, 60.0);
+    for scale in [1.0, 1.25, 2.0] {
+        let a = shot(&mut skia, &mut painted(), size, scale);
+        let b = shot(&mut wgpu, &mut painted(), size, scale);
+        let ours = off_the_corners(&a, &b, scale);
+        let a = shot(&mut skia, &mut iced_own(), size, scale);
+        let b = shot(&mut wgpu, &mut iced_own(), size, scale);
+        let theirs = off_the_corners(&a, &b, scale);
+        println!("at {scale}: the painter's differ by {ours}, iced's container's by {theirs}");
+        assert!(ours <= 1, "at {scale}: tiny-skia and wgpu differ by {ours}");
+        assert!(theirs > 1, "at {scale}: iced's container no longer differs");
+    }
+}
+
+/// Boxes off the physical grid at 1.25 (spec I1, "not tried yet, so tried
+/// here"): one at logical x = 13, which the painter computes at its
+/// fractional place and which meets S §4, and one in a `scrollable`
+/// scrolled by 1, 2, 3 and 7, whose translation the painter does not see,
+/// which misses by [`SCROLLED_MISS`] at the most.
+#[test]
+fn boxes_off_the_physical_grid() {
+    let scale = 1.25_f32;
+    let mut renderer = renderer();
+    let mut worst = 0.0_f64;
+    for case in kde_cases() {
+        let m = margin(&case);
+        let size = canvas(&case);
+        let content = iced_widget::Space::new()
+            .width(case.width as f32)
+            .height(case.height as f32);
+        let part =
+            part_box(&part_of(&case), "test", None, content).unwrap_or_else(|e| panic!("{e:?}"));
+        let padding = iced_core::Padding {
+            top: m as f32,
+            right: m as f32,
+            bottom: m as f32,
+            left: 13.0,
+        };
+        let mut element = window_scale(Some(scale), iced_widget::container(part).padding(padding));
+        let wide = Size::new((13.0 + case.width + m) as f32, size.height);
+        let rgba = shot(&mut renderer, &mut element, wide, scale);
+        let found = check_at(&case, &rgba, f64::from(scale), (13.0, m), wide);
+        meets(&found, &format!("{} at x = 13 at 1.25", case.name));
+
+        for offset in [1.0_f32, 2.0, 3.0, 7.0] {
+            let column = iced_widget::column![iced_widget::Space::new().height(20.0), boxed(&case)];
+            let hidden = iced_widget::scrollable::Direction::Vertical(
+                iced_widget::scrollable::Scrollbar::hidden(),
+            );
+            // 7 short of its content, so it scrolls by 7 at most.
+            let tall = Size::new(size.width, size.height + 13.0);
+            let scrolled = iced_widget::scrollable(column)
+                .id("scrolled")
+                .direction(hidden)
+                .height(tall.height);
+            let mut element = window_scale(Some(scale), scrolled);
+            let rgba = shot_scrolled(
+                &mut renderer,
+                &mut element,
+                tall,
+                scale,
+                Some(("scrolled", offset)),
+            );
+            let at = (m, m + 20.0 - f64::from(offset));
+            let found = check_at(&case, &rgba, f64::from(scale), at, tall);
+            println!(
+                "{} in a scrollable scrolled by {offset} at 1.25: largest difference {:.3} \
+                 steps, {} pixels over one step, {} inside touched",
+                case.name, found.max, found.over, found.inside_touched
+            );
+            worst = worst.max(found.max);
+        }
+    }
+    println!("scrolled: at most {worst:.3} steps");
+    assert!(worst <= SCROLLED_MISS, "{worst} steps");
+}
+
+/// A line meeting a side without one runs round no rounded corner there:
+/// `round_sides` cuts it, so `line_ends`, reached only where it does not,
+/// ends lines at square corners alone. A rounded corner between two lined
+/// sides runs round, one between two open sides meets no line.
+#[test]
+fn a_line_ends_at_no_rounded_corner() {
+    let c = Some(Color::BLACK);
+    let (widths, open_top) = ([1.0; 4], [None, c, c, c]);
+    for corner in 0..4 {
+        let mut radii = [0.0; 4];
+        radii[corner] = 3.0;
+        let found = round_sides(widths, open_top, radii);
+        let meets_top = corner == 0 || corner == 1;
+        assert_eq!(
+            matches!(found, RoundSides::Cut),
+            meets_top,
+            "corner {corner}"
+        );
+        assert_eq!(
+            matches!(found, RoundSides::Round(_)),
+            !meets_top,
+            "corner {corner}"
+        );
+    }
+    let open_top_and_left = [None, c, c, None];
+    assert!(matches!(
+        round_sides(widths, open_top_and_left, [3.0, 0.0, 0.0, 0.0]),
+        RoundSides::Apart
+    ));
+}
+
+/// Every part of every widget of every preset, light and dark, in every
+/// state of the flags the presets rule on; in every variant of its query
+/// and every control size, in the states of the flags that pair with them
+/// and with a group's position and orientation, in every position and
+/// orientation: none states a per-side line that [`Look::of`] drops, so no
+/// preset loses a line it states.
+#[test]
+fn no_preset_states_a_line_its_corners_cut() {
+    use std::fmt::Debug;
+
+    use native_theme::{
+        ButtonKind, ButtonShape, ButtonVariant, ControlSize, GroupPosition, InputVariant, ListKind,
+        ListVariant, Orientation, Preset, ResolvedTheme, StatusKind, StyleQuery, TabVariant,
+        ThemeContext,
+    };
+
+    /// Every value of a query's variant axis.
+    trait Kinds: Sized + Copy + Debug {
+        fn all() -> Vec<Self>;
+    }
+    impl Kinds for () {
+        fn all() -> Vec<Self> {
+            vec![()]
+        }
+    }
+    impl Kinds for ButtonKind {
+        fn all() -> Vec<Self> {
+            let variants = [
+                ButtonVariant::Standard,
+                ButtonVariant::Primary,
+                ButtonVariant::Secondary,
+                ButtonVariant::Destructive,
+                ButtonVariant::Outlined,
+                ButtonVariant::Flat,
+                ButtonVariant::Glass,
+                ButtonVariant::Link,
+            ];
+            let shapes = [
+                ButtonShape::Default,
+                ButtonShape::Pill,
+                ButtonShape::Circle,
+                ButtonShape::Square,
+            ];
+            variants
+                .into_iter()
+                .flat_map(|variant| {
+                    shapes
+                        .into_iter()
+                        .map(move |shape| ButtonKind { variant, shape })
+                })
+                .collect()
+        }
+    }
+    impl Kinds for InputVariant {
+        fn all() -> Vec<Self> {
+            vec![
+                InputVariant::Standard,
+                InputVariant::Outlined,
+                InputVariant::Filled,
+                InputVariant::Search,
+                InputVariant::Borderless,
+            ]
+        }
+    }
+    impl Kinds for TabVariant {
+        fn all() -> Vec<Self> {
+            vec![
+                TabVariant::Standard,
+                TabVariant::Document,
+                TabVariant::Pill,
+                TabVariant::Segmented,
+            ]
+        }
+    }
+    impl Kinds for ListKind {
+        fn all() -> Vec<Self> {
+            let variants = [
+                ListVariant::Plain,
+                ListVariant::InsetGrouped,
+                ListVariant::Sidebar,
+                ListVariant::Table,
+            ];
+            variants
+                .into_iter()
+                .flat_map(|variant| {
+                    [false, true]
+                        .into_iter()
+                        .map(move |alternate| ListKind { variant, alternate })
+                })
+                .collect()
+        }
+    }
+    impl Kinds for StatusKind {
+        fn all() -> Vec<Self> {
+            vec![
+                StatusKind::Error,
+                StatusKind::Warning,
+                StatusKind::Success,
+                StatusKind::Information,
+            ]
+        }
+    }
+    const SIZES: [ControlSize; 5] = [
+        ControlSize::Mini,
+        ControlSize::Small,
+        ControlSize::Regular,
+        ControlSize::Large,
+        ControlSize::ExtraLarge,
+    ];
+
+    type Asked = (WidgetState, GroupPosition, Orientation);
+    type Each<'a> = &'a mut dyn FnMut(&dyn Debug, PartStyle);
+    macro_rules! parts {
+        ($($widget:ident . $part:ident : $kind:ty),* $(,)?) => {
+            [$((
+                concat!(stringify!($widget), ".", stringify!($part)),
+                (|r: &ResolvedTheme,
+                  (state, position, orientation): Asked,
+                  varied: bool,
+                  each: Each<'_>| {
+                    let plain = StyleQuery::<$kind>::new(state)
+                        .position(position)
+                        .orientation(orientation);
+                    if !varied {
+                        each(&"plain", r.$widget.$part(plain));
+                        return;
+                    }
+                    for kind in <$kind as Kinds>::all() {
+                        for size in SIZES {
+                            let query = plain.size(size).variant(kind);
+                            each(&(kind, size), r.$widget.$part(query));
+                        }
+                    }
+                }) as fn(&ResolvedTheme, Asked, bool, Each<'_>),
+            )),*]
+        };
+    }
+    let asked = parts![
+        button.body: ButtonKind,
+        input.field: InputVariant,
+        text_area.field: InputVariant,
+        checkbox.indicator: (),
+        checkbox.container: (),
+        radio.indicator: (),
+        radio.dot: (),
+        radio.container: (),
+        switch.track: (),
+        switch.thumb: (),
+        slider.track: (),
+        slider.active_track: (),
+        slider.thumb: (),
+        slider.tick: (),
+        progress_bar.track: (),
+        progress_bar.fill: (),
+        scrollbar.track: (),
+        scrollbar.thumb: (),
+        tab.bar: TabVariant,
+        tab.tab: TabVariant,
+        tab.indicator: TabVariant,
+        tab.close_button: TabVariant,
+        menu.panel: (),
+        menu.item: (),
+        menu.separator: (),
+        menu_bar.bar: (),
+        menu_bar.item: (),
+        list.container: ListKind,
+        list.row: ListKind,
+        list.highlight: ListKind,
+        list.header: ListKind,
+        list.header_separator: ListKind,
+        list.header_rest: ListKind,
+        sidebar.container: (),
+        sidebar.item: (),
+        toolbar.bar: (),
+        toolbar.button: (),
+        toolbar.separator: (),
+        combo_box.field: (),
+        combo_box.list: (),
+        combo_box.item: (),
+        segmented_control.track: (),
+        segmented_control.segment: (),
+        segmented_control.separator: (),
+        expander.container: (),
+        expander.header: (),
+        card.container: (),
+        splitter.handle: (),
+        link.container: (),
+        group_box.container: (),
+        message.container: StatusKind,
+        tag.container: (),
+        badge.container: StatusKind,
+        breadcrumb.container: (),
+        breadcrumb.item: (),
+    ];
+    let fixed = |r: &ResolvedTheme| {
+        [
+            ("status_bar.bar", r.status_bar.bar.clone()),
+            ("status_bar.separator", r.status_bar.separator.clone()),
+            ("popover.panel", r.popover.panel.clone()),
+            ("popover.arrow", r.popover.arrow.clone()),
+            ("dialog.panel", r.dialog.panel.clone()),
+            ("tooltip.panel", r.tooltip.panel.clone()),
+            ("calendar.year_popup", r.calendar.year_popup.clone()),
+        ]
+    };
+    let exclusive = [
+        WidgetState::NONE,
+        WidgetState::HOVER,
+        WidgetState::PRESSED,
+        WidgetState::DISABLED,
+    ];
+    let subsets = |flags: &[WidgetState]| -> Vec<WidgetState> {
+        (0..1_usize << flags.len())
+            .map(|bits| {
+                (flags.iter().enumerate())
+                    .filter(|(i, _)| bits & (1 << i) != 0)
+                    .fold(WidgetState::NONE, |all, (_, flag)| all | *flag)
+            })
+            .collect()
+    };
+    let mut every = Vec::new();
+    for others in subsets(&[
+        WidgetState::FOCUSED,
+        WidgetState::FOCUS_VISIBLE,
+        WidgetState::CHECKED,
+        WidgetState::SELECTED,
+        WidgetState::INDETERMINATE,
+        WidgetState::OPEN,
+        WidgetState::DEFAULT,
+        WidgetState::INVALID,
+        WidgetState::READ_ONLY,
+        WidgetState::UNFOCUSED_VIEW,
+        WidgetState::HOVER_WITHIN,
+        WidgetState::VISITED,
+    ]) {
+        for one in exclusive {
+            every.push((one | others, GroupPosition::Single, Orientation::Horizontal));
+        }
+    }
+    // Every variant and size, in the states the presets' rules pair with
+    // them: the flags that pick a row's, a button's or a tab's look, in
+    // the single position, and the group's positions and orientations.
+    let mut varied = Vec::new();
+    for others in subsets(&[
+        WidgetState::FOCUSED,
+        WidgetState::CHECKED,
+        WidgetState::SELECTED,
+        WidgetState::DEFAULT,
+        WidgetState::UNFOCUSED_VIEW,
+        WidgetState::HOVER_WITHIN,
+        WidgetState::VISITED,
+    ]) {
+        for one in exclusive {
+            varied.push((one | others, GroupPosition::Single, Orientation::Horizontal));
+        }
+    }
+    for others in subsets(&[
+        WidgetState::FOCUSED,
+        WidgetState::CHECKED,
+        WidgetState::SELECTED,
+    ]) {
+        for one in exclusive {
+            for position in [
+                GroupPosition::Single,
+                GroupPosition::First,
+                GroupPosition::Middle,
+                GroupPosition::Last,
+            ] {
+                for orientation in [Orientation::Horizontal, Orientation::Vertical] {
+                    varied.push((one | others, position, orientation));
+                }
+            }
+        }
+    }
+    // How many per-side lines at a rounded corner the sweep met and kept:
+    // kde-breeze's selected tab is one (K249).
+    let rounded = std::cell::Cell::new(0_usize);
+    // A per-side line the part states that its look drops.
+    let cut = |part: &PartStyle| -> bool {
+        if !part.stated.contains(PartStated::STROKE) {
+            return false;
+        }
+        let Ok(Some(Lines::Sides { .. })) = lines(&part.stroke.prevailing(), "sweep") else {
+            return false;
+        };
+        match Look::of(part, "sweep", None) {
+            Ok(look) => match look.line {
+                None => true,
+                Some(_) => {
+                    if look.radii.iter().any(|radius| *radius > 0.0) {
+                        rounded.set(rounded.get() + 1);
+                    }
+                    false
+                }
+            },
+            Err(_) => false,
+        }
+    };
+    let mut found = Vec::new();
+    for &preset in Preset::ALL {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(preset).resolve(&context);
+            let scheme = context.scheme;
+            for (name, part) in fixed(&r) {
+                if cut(&part) {
+                    found.push(format!("{preset:?} {scheme:?} {name}"));
+                }
+            }
+            for (name, of) in asked {
+                let asks =
+                    (every.iter().map(|at| (at, false))).chain(varied.iter().map(|at| (at, true)));
+                for (at, varied) in asks {
+                    of(&r, *at, varied, &mut |kind, part| {
+                        if cut(&part) {
+                            found.push(format!("{preset:?} {scheme:?} {name} {at:?} {kind:?}"));
+                        }
+                    });
+                }
+            }
+        }
+    }
+    assert!(found.is_empty(), "{}", found.join("\n"));
+    assert!(
+        rounded.get() > 0,
+        "no per-side line at a rounded corner met"
+    );
+}

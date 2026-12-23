@@ -52,9 +52,15 @@ reason = "iced's crate root hands an iced application these values one by one; g
 
 [[exception]]
 connector = "gpui"
-name = ["control_line_height", "focus_ring", "font", "pick_list_handle", "radio", "spinner", "switch", "switch_over", "system_font_family", "tab_flares", "tab_indicator", "tab_indicator_line"]
+name = ["control_line_height", "focus_ring", "font", "pick_list_handle", "radio", "spinner", "switch", "switch_over", "system_font_family", "tab_flares", "tab_indicator", "tab_indicator_line", "text_line_height"]
 kind = "absent"
 reason = "iced's crate root gives an iced application these widgets, widget parts and font helpers (the spinner's is `spinner`, `Spinner::new`'s), and gpui's crate root has none of them: gpui's `widgets` module draws its own switch, radio and tab bar, gpui-component its own focus ring, select caret and control heights, and gpui's `geometry` builders set each stated font (connectors/native-theme-gpui/src/mapping.rs, the module's doc: `to_theme` and the `geometry`, `variants` and `base_layer` builders); each name's own reason stood in the entry of its 0.7.2 crate-root name, retired at the cut (this file at 909194dcc)"
+
+[[exception]]
+connector = ["gpui", "egui"]
+name = ["settings"]
+kind = "absent"
+reason = "iced fixes its default font and text size when it makes its renderer, from the `iced::Settings` an application starts with, and `settings` fills them from the theme's body text; gpui-component takes the font and size from the installed `Theme` (connectors/native-theme-gpui/src/mapping.rs, `to_theme`), and egui from the `Style` and `FontDefinitions` the atlas installs (connectors/native-theme-egui/src/mapping.md), so neither has a start-up call to fill"
 
 # ── installing a theme, and watching the OS ─────────────────────────────────
 
@@ -143,6 +149,28 @@ name = ["part_focus", "part_ring_look", "focus_rings_with"]
 kind = "absent"
 reason = "iced's crate root maps the ring a part states of its own (`PartStyle.focus`, FR4) for the field the application wraps, read at FOCUSED and at FOCUS_VISIBLE (`part_ring_look`), and wraps the field in the two (`focus_rings_with`; connectors/native-theme-iced/src/mapping.rs); gpui's theme-drawn controls pick a part's own ring themselves (its `widgets::part_focus`, outside `next`), and the egui connector's install plugin strokes the ring with no call of the application's, as the `ring_look` entry above says"
 
+[[exception]]
+connector = ["gpui", "egui"]
+name = "table_theme"
+kind = "absent"
+reason = "iced's own `table` has a `Catalog` and a `Style` but no setter for either, and draws its lines in the theme's palette (iced_widget 0.14.2 src/table.rs, `default`), so iced's crate root gives an iced `Theme` for a `themer` round it that has them in `list.grid_color` (connectors/native-theme-iced/src/mapping.rs, `table_theme`'s doc); no gpui and no egui table is drawn in an iced `Theme`"
+
+# ── the `widgets` modules ───────────────────────────────────────────────────
+# iced and gpui each publish a `widgets` module, each of widgets its toolkit
+# draws otherwise or not at all; egui publishes none.
+
+[[exception]]
+connector = ["gpui", "egui"]
+name = "widgets::pane_grid_lines"
+kind = "absent"
+reason = "iced's `PaneGrid` draws a split only while it is hovered or picked (iced_widget 0.14.2 src/pane_grid.rs, `draw`), so iced's `widgets::pane_grid_lines` sets its spacing to `splitter.divider_width` on a fill of `splitter.handle(NONE).fill`, the line at rest (connectors/native-theme-iced/src/widgets.rs); gpui's showcase draws its splitter with gpui-component's resizable panels, and egui has no pane grid"
+
+[[exception]]
+connector = ["iced", "egui"]
+name = ["widgets::focus_ring_unmapped", "widgets::part_focus", "widgets::part_ring_unmapped", "widgets::ring_stroke_color_of"]
+kind = "absent"
+reason = "gpui's theme-drawn controls draw their focus ring themselves, so its `widgets` module says which ring they draw and where they cannot (connectors/native-theme-gpui/src/widgets/mod.rs); iced's crate root maps a ring the application wraps a field in (`ring_look`, `part_focus`, `part_ring_look`, connectors/native-theme-iced/src/mapping.rs), and the egui connector's install plugin strokes the ring with no call of the application's, as the `ring_look` entry above says"
+
 # ── fonts ───────────────────────────────────────────────────────────────────
 
 [[exception]]
@@ -198,6 +226,12 @@ connector = ["gpui", "egui"]
 name = ["icons::to_image_handle", "icons::to_svg_handle", "icons::custom_icon_to_image_handle", "icons::custom_icon_to_svg_handle", "icons::animated_frames_to_svg_handles", "icons::animated_frames_to_svg_handles_for"]
 kind = "absent"
 reason = "named after iced's two handle types, one per iced widget (`image::Handle` for `Image`, `svg::Handle` for `Svg`, which cannot draw raster data); gpui's and egui's counterparts are `to_image_source`, `custom_icon_to_image_source` and, for frames, gpui's `animated_frames_to_image_sources` and `animated_frames_to_image_sources_for` and egui's `animated_frame_index`, since each draws both kinds through one `ImageSource` (the egui spec §4.7, mod `icons`)"
+
+[[exception]]
+connector = ["gpui", "egui"]
+name = ["icons::role_icon_to_svg_handle", "icons::themed_icon_to_svg_handle"]
+kind = "absent"
+reason = "iced's icon in the theme's set, icon theme and colours, a freedesktop one in the user's colour scheme too (`FreedesktopLoader::scheme_colors`, the KDE spec §3.4; connectors/native-theme-iced/src/icons.rs), named after iced's `svg::Handle`; gpui and egui take the theme's colours for their icons in their own lanes of the KDE spec (§3.4: the connectors pass the theme's colours and key their icon caches by them), through their one `ImageSource`"
 
 [[exception]]
 connector = "gpui"
@@ -295,7 +329,7 @@ reason = "egui repaints on demand, so these read the `Context`'s clock and sched
 
 [[exception]]
 connector = "egui"
-name = ["apply", "border_line_width", "border_opacity", "border_shadow_enabled", "button_content_min_size", "button_padding", "combo_box_padding", "control_line_height", "dialog_button_gap", "dialog_max_height", "dialog_max_width", "dialog_min_height", "dialog_min_width", "dialog_padding", "dialog_title_font_color", "expander_arrow_color", "focus_ring", "font", "icon_sizes", "input_padding", "is_dark_resolved", "link_color", "pick_list_handle", "radio", "selection_background", "selection_text_color", "spinner", "switch", "switch_over", "system_font_family", "tab_flares", "tab_indicator", "tab_indicator_line", "text_area_padding", "text_scale", "toolbar_bar_height", "toolbar_border_line_width", "toolbar_item_gap", "toolbar_padding"]
+name = ["apply", "border_line_width", "border_opacity", "border_shadow_enabled", "button_content_min_size", "button_padding", "combo_box_padding", "control_line_height", "dialog_button_gap", "dialog_max_height", "dialog_max_width", "dialog_min_height", "dialog_min_width", "dialog_padding", "dialog_title_font_color", "expander_arrow_color", "focus_ring", "font", "icon_sizes", "input_padding", "is_dark_resolved", "link_color", "pick_list_handle", "radio", "selection_background", "selection_text_color", "spinner", "switch", "switch_over", "system_font_family", "tab_flares", "tab_indicator", "tab_indicator_line", "text_area_padding", "text_line_height", "text_scale", "toolbar_bar_height", "toolbar_border_line_width", "toolbar_item_gap", "toolbar_padding"]
 kind = "absent"
 reason = "iced's or gpui's crate root has these, and egui's crate root has none: egui takes a value the atlas writes into egui's `Style`, where egui reads it itself (src/mapping.md lists each home's sink), draws its own widgets and focus ring (native-theme-egui-widgets, the install plugin), and installs a theme with `ThemeAtlas::install` (the spinner's: iced's `spinner` is `Spinner::new`'s twin, and egui draws its own `Spinner`); each name's own reason stood in the entry of its 0.7.2 crate-root name, retired at the cut (this file at 909194dcc)"
 
@@ -408,7 +442,13 @@ reason = "passes the theme on whole to `chevron_size` and `combo_box_padding_wit
 connector = "iced"
 name = "button_content_min_size"
 kind = "undecided"
-reason = "reads `button.body(NONE).min_size` and passes the theme on whole to `button_padding` (src/mapping.rs), whose padding it takes off each axis"
+reason = "passes the theme on whole to `widgets::button_kind_content_min_size` (src/widgets/button.rs), the plain kind's floor: `button.body(NONE).min_size` less the plain kind's padding"
+
+[[exception]]
+connector = "iced"
+name = "button_padding"
+kind = "undecided"
+reason = "passes the theme on whole to `widgets::button_kind_padding` (src/widgets/button.rs), the plain kind's padding: `button.body(NONE).padding` inside its line"
 
 [[exception]]
 connector = "iced"

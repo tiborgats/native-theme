@@ -124,7 +124,7 @@ Run any showcase gallery with live theme, palette, and icon switching (add
 | Framework | Command | Screenshots |
 |---|---|---|
 | **gpui** | `cargo run -p native-theme-gpui --example showcase-gpui` | [`native-theme-gpui` gallery](connectors/native-theme-gpui/README.md#gallery) |
-| **iced** | `cargo run -p native-theme-iced --example showcase-iced` | [`native-theme-iced` gallery](connectors/native-theme-iced/README.md#gallery) |
+| **iced** | `cargo run -p native-theme-iced --example showcase-iced --features iced_aw` | [`native-theme-iced` gallery](connectors/native-theme-iced/README.md#gallery) |
 | **egui** | `cargo run -p native-theme-egui --example showcase-egui` | [`native-theme-egui` gallery](connectors/native-theme-egui/README.md#gallery) |
 
 ## Icon sets
