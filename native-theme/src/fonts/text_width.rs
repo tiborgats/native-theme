@@ -270,6 +270,9 @@ pub fn qt_text_items(text: &str) -> Option<Vec<Range<usize>>> {
                 }
             }
             ItemChar::Joining => {
+                if after_rtl_mark.is_some() {
+                    return None;
+                }
                 open?;
             }
             ItemChar::Modifier => {
@@ -1445,6 +1448,8 @@ mod tests {
             "Echo\u{200f} ",
             "Echo\u{200f} \u{200f}",
             "1\u{200f} a",
+            "a\u{200f} \u{200e}b",
+            "a\u{200f} \u{301}b",
         ] {
             assert_eq!(qt_text_items(text), None, "{text:?}");
         }
