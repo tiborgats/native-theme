@@ -5965,14 +5965,22 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       open about the mnemonic's line, each refused (`None`) or named there: the first column at an exact
       half pixel under a line thicker than 1 px, not antialiased (`QtMnemonicLine::aliased_columns`); a
       title's right edge cutting its band and a left cut of a band that is not antialiased
-      (`QtMnemonicLine::cut_to_label`); a face whose `underlineThickness` is odd, 0 or less, or that has
-      embedded bitmaps; the descent under hinting medium or full at scale 1; a pen left of the window's
-      edge; the light scheme, disabled labels, other faces than QU's seven, other controls than push
-      buttons and check boxes. Crate: native-theme; size S; checked: kde-more.md K667 to K674, the tests
-      `qu_s_lines_are_the_rule_s` and `the_face_s_tables_are_read_as_qt_reads_them`; Run: QU's `sweep` at
-      scale 1.25 with the pen x on a half pixel at 40 pt and more, its `kern` case with a centred push
-      button and a title whose last letter kerns at its right edge, faces with an odd thickness and with
-      embedded bitmaps, `hintstyle` medium and full; release in the sorting: 0.8.3.
+      (`QtMnemonicLine::cut_to_label`); that a mark's kerning, not the label's overflow, makes Qt cut
+      (a reading of QU's lines), and a mark whose pieces sum to less than the unsplit text; a face whose
+      `underlineThickness` is 0 or less, or that has embedded bitmaps, or an odd one where its two
+      halvings put the line in two places; the descent under hinting medium or full at scale 1, and
+      the descent's bound under a fallback face; a pen left of the window's edge; the light scheme,
+      disabled labels, other faces than QU's seven, other controls than push buttons and check boxes;
+      the seven faces' descent and ascent units fitted to QU's figures, not read from the installed
+      files (QU recorded no `head` checksum, so no skip-if-not-measured replay of a system face through
+      `qt_mnemonic_line` and `qt_line_ascent`), and `hhea`'s pair met by no QU face. Crate:
+      native-theme; size S; checked: kde-more.md K667 to K674, the tests `qu_s_lines_are_the_rule_s`,
+      `qu_s_baselines_lie_an_ascent_below_the_top` and `the_face_s_tables_are_read_as_qt_reads_them`;
+      Run: QU's `sweep` at scale 1.25 with the pen x on a half pixel at 40 pt and more, its `kern` case
+      with a centred push button, a title whose last letter kerns at its right edge and a mark whose
+      pieces sum to less, faces with an odd thickness, with embedded bitmaps and with only `hhea`'s
+      pair, `hintstyle` medium and full, each face's `head` checksum and revision recorded; release in
+      the sorting: 0.8.3.
 ### Limits: Comments of the readers, watchers and icon code
 
 - [ ] [measure 0.8.4] (limits L230) macos.rs, colours: A pattern colour cannot be converted. Whether any
