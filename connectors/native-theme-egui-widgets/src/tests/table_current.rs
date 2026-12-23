@@ -2068,6 +2068,205 @@ fn a_press_scrolls_nothing_where_no_interval_is_stated() -> TestResult {
     Ok(())
 }
 
+/// The row `row` made current by a click with the view at `offset` points from the table's top
+/// first, the press's wait over, and the view then at `back` points from the top (by the wheel),
+/// in a table of `rows` rows, `disabled` laid disabled, its body's view 166 high.
+fn current_at(
+    (rows, disabled, lazy): (usize, &[usize], bool),
+    row: usize,
+    (offset, back): (f32, f32),
+) -> Result<Window, Box<dyn std::error::Error>> {
+    let mut window = Window::of(rows, lazy);
+    window.height.set(166.0);
+    *window.disabled.borrow_mut() = disabled.to_vec();
+    window.settle(idle());
+    window.wheel(offset);
+    window.click_cell(row, 1, false)?;
+    window.rest();
+    window.wheel(back - offset);
+    assert_eq!(window.selected(), Some(row), "row {row} chosen");
+    Ok(window)
+}
+
+/// The design ruling on probes P1 to P8, P7 (kde-more.md K298, the probe row KP-7): where the
+/// place the new current row held before the removal lies past the new last row, the view ends
+/// at the rows' new end, the last row's bottom at the view's, and no scroll is left pending: a
+/// wheel scroll after it stays. K298's third case (row 9 current of 12, row 10 disabled, the view
+/// at the top, row 9 removed: the old row 11, now the last, chosen), and KP-7's blocks of 40 rows:
+/// rows 20 to 29 removed with row 25 current (the old row 30 chosen, four rows above the view)
+/// and rows 5 to 22 with row 10 current (the old row 23 chosen, above the view); in both bodies.
+#[test]
+fn a_removal_whose_place_lies_past_the_new_last_row_ends_at_the_new_end() -> TestResult {
+    for lazy in [false, true] {
+        let probe = current_at((12, &[], lazy), 0, (0.0, 0.0))?;
+        let stride = probe.cell(1, 0)?.top() - probe.cell(0, 0)?.top();
+        // the view's top, in rows, at the click and at the removal
+        for (rows, disabled, current, (at, count), (offset, back), chosen, shown) in [
+            (12, &[10][..], 9, (9, 1), (6.0, 0.0), 10, true),
+            (40, &[][..], 25, (20, 10), (24.0, 24.0), 20, false),
+            (40, &[][..], 10, (5, 18), (8.0, 8.0), 5, false),
+        ] {
+            let case = format!("lazy {lazy}, {rows} rows, row {current}, {count} from {at}");
+            let (offset, back) = (offset * stride, back * stride);
+            let mut window = current_at((rows, disabled, lazy), current, (offset, back))?;
+            *window.disabled.borrow_mut() = disabled
+                .iter()
+                .filter(|&&row| row < at || row >= at + count)
+                .map(|&row| if row >= at + count { row - count } else { row })
+                .collect();
+            window.change(false, at, count);
+            window.rest();
+            assert_eq!(window.selected(), Some(chosen), "{case}: chosen");
+            let last = rows - count - 1;
+            let view = *window.view.borrow();
+            let bottom = window.cell(last, 0)?.bottom();
+            assert!(
+                (bottom - view.bottom()).abs() < 0.5,
+                "{case}: the last row {last} ends at {bottom}, not at the view's {view:?}"
+            );
+            assert_eq!(
+                window.in_view(chosen).unwrap_or(false),
+                shown,
+                "{case}: row {chosen} in view"
+            );
+            // nothing pending: a scroll up stays
+            window.wheel(-3.0 * stride);
+            window.rest();
+            assert!(
+                !window.in_view(last).unwrap_or(false),
+                "{case}: the wheel's scroll kept"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// P7 per pixel (kde-more.md K298, the probe row KP-7), the view 2.5 rows down: the current row
+/// removed whose successor's place is cut at the view's top brings that place to the top; one
+/// whose place is whole in view scrolls nothing; one whose place is cut at the bottom brings its
+/// bottom to the view's; in both bodies.
+#[test]
+fn a_removal_in_a_view_at_part_of_a_row_scrolls_by_pixels() -> TestResult {
+    #[derive(Debug)]
+    enum Place {
+        Top,
+        Whole,
+        Bottom,
+    }
+    for lazy in [false, true] {
+        let probe = current_at((40, &[], lazy), 0, (0.0, 0.0))?;
+        let stride = probe.cell(1, 0)?.top() - probe.cell(0, 0)?.top();
+        let offset = 2.5 * stride;
+        let probe = current_at((40, &[], lazy), 3, (offset, offset))?;
+        let view = *probe.view.borrow();
+        let cut = (3..40)
+            .find(|&row| {
+                probe
+                    .cell(row, 0)
+                    .is_ok_and(|cell| cell.bottom() > view.bottom() + 0.5)
+            })
+            .ok_or("a row cut at the bottom")?;
+        for (current, clicked_at, kind) in [
+            (1, 0.0, Place::Top),
+            (3, offset, Place::Whole),
+            (cut - 1, offset, Place::Bottom),
+        ] {
+            let case = format!("lazy {lazy}, the place {kind:?}, row {current} removed");
+            let mut window = current_at((40, &[], lazy), current, (clicked_at, offset))?;
+            let before = *window.view.borrow();
+            let place = window.cell(current + 1, 0)?;
+            let cut_at_top = place.top() < before.top() - 0.5;
+            let cut_at_bottom = place.bottom() > before.bottom() + 0.5;
+            let found = match (cut_at_top, cut_at_bottom) {
+                (true, false) => matches!(kind, Place::Top),
+                (false, false) => matches!(kind, Place::Whole),
+                (false, true) => matches!(kind, Place::Bottom),
+                (true, true) => false,
+            };
+            assert!(found, "{case}: the place {place:?} in {before:?}");
+            window.change(false, current, 1);
+            window.rest();
+            assert_eq!(window.selected(), Some(current), "{case}: chosen");
+            let view = *window.view.borrow();
+            let at = window.cell(current + 1, 0)?;
+            let (got, want) = match kind {
+                Place::Top => (at.top(), view.top()),
+                Place::Whole => (at.top(), place.top()),
+                Place::Bottom => (at.bottom(), view.bottom()),
+            };
+            assert!(
+                (got - want).abs() < 0.5,
+                "{case}: the place {at:?} in {view:?}, at {got}, not {want}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The design ruling on probes P1 to P8, P8 (the probe row KP-8): rows replaced keep the body's
+/// scroll offset, the view one row down; the focus coming back by Tab with none current makes
+/// the first row current, unselected, and scrolls nothing, row 0 left above the view; Down then
+/// chooses row 1, wholly in view, with no scroll; rows replaced by fewer leave the view at their
+/// end; in both bodies.
+#[test]
+fn rows_replaced_keep_the_offset_and_the_focus_back_scrolls_nothing() -> TestResult {
+    for lazy in [false, true] {
+        let mut window = Window::of(12, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        let stride = window.cell(1, 0)?.top() - window.cell(0, 0)?.top();
+        window.focus_button(0)?;
+        window.key(egui::Key::Tab);
+        window.key(egui::Key::ArrowDown);
+        assert_eq!(window.selected(), Some(1), "lazy {lazy}: Down");
+        window.wheel(stride);
+        let top = |window: &Window| -> Result<f32, String> {
+            Ok(window.cell(1, 0)?.top() - window.view.borrow().top())
+        };
+        assert!(
+            top(&window)?.abs() < 0.5,
+            "lazy {lazy}: the view from row 1"
+        );
+        window.selected.replace(None);
+        window.replace(12);
+        assert!(top(&window)?.abs() < 0.5, "lazy {lazy}: the offset kept");
+        window.focus_button(0)?;
+        window.key(egui::Key::Tab);
+        window.rest();
+        assert!(window.table_focused(), "lazy {lazy}: the focus back");
+        assert_eq!(window.selected(), None, "lazy {lazy}: nothing chosen");
+        assert!(
+            top(&window)?.abs() < 0.5,
+            "lazy {lazy}: the focus back scrolls nothing"
+        );
+        assert!(
+            !window.in_view(0).unwrap_or(false),
+            "lazy {lazy}: row 0 above"
+        );
+        window.key(egui::Key::ArrowDown);
+        window.rest();
+        assert_eq!(window.selected(), Some(1), "lazy {lazy}: Down after");
+        assert!(
+            top(&window)?.abs() < 0.5,
+            "lazy {lazy}: Down scrolls nothing"
+        );
+        // fewer rows: the view at their end
+        let mut window = Window::of(40, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        window.wheel(30.0 * stride);
+        window.replace(20);
+        window.rest();
+        let view = *window.view.borrow();
+        let bottom = window.cell(19, 0)?.bottom();
+        assert!(
+            (bottom - view.bottom()).abs() < 0.5,
+            "lazy {lazy}: 20 rows left, the last ending at {bottom} in {view:?}"
+        );
+    }
+    Ok(())
+}
+
 /// kde-more.md K288 (the design triage's M13): in a disabled view the current row removed makes
 /// the next row current and chosen at once, and the view scrolls to the place it held before the
 /// removal, as in an enabled one: row 5 current at the view's bottom, the view disabled, row 5

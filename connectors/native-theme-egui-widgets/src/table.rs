@@ -142,8 +142,12 @@ impl<'a> Table<'a> {
     /// them, or lays them anew from other data), a version of its data, say: where it differs
     /// from the last pass's, the view holds no current item ([`Rows::row`]), and none comes back
     /// with the rows, as a `QTableWidget`'s after `clear()` or `setRowCount` (kde-more.md K273
-    /// (5)); the view keeps the focus. The rows the last pass laid past [`Table::row_count`] are
-    /// gone too, and with them a current item there. Unset, the rows are never replaced.
+    /// (5)); the view keeps the focus and its scroll, as far as the new rows reach, and the
+    /// focus coming back with none current makes the first row that is not disabled current,
+    /// unselected, and scrolls nothing,
+    /// as KDE's after a reset (the probe row KP-8). The rows the last pass laid past
+    /// [`Table::row_count`] are gone too, and with them a current item there. Unset, the rows
+    /// are never replaced.
     pub fn rows_key(mut self, key: impl std::hash::Hash) -> Self {
         use std::hash::Hasher as _;
         let mut hasher = std::hash::DefaultHasher::new();
@@ -931,7 +935,11 @@ fn show_themed<R>(
         .filter(|_| stepped)
         .map(|row| row.saturating_add(ahead))
         .or(kept.reveal.filter(|_| !replaced && !gone))
-        .or(row_now.filter(|_| waited));
+        .or(row_now.filter(|_| waited))
+        // a place past the rows' new end is their last row's: the body scrolls as far as the
+        // rows left allow (kde-more.md K298, the probe row KP-7), and egui_extras is never asked
+        // for a row it does not lay, which it reaches at an infinite place
+        .and_then(|row| row.min(rows.checked_sub(1)?).into());
     let reveal = shown_row.map(|row| match kept.laid {
         Some((first, last)) if (first..=last).contains(&row) => Reveal::Laid(row),
         Some((first, _)) => {
@@ -1425,6 +1433,18 @@ fn show_themed<R>(
             if left.follow || !laid || dead_cell {
                 ctx.memory_mut(|memory| memory.request_focus(stop));
             }
+        }
+        // a Tab that gave a title the focus goes on to the current cell; where that cell is not
+        // laid (a body that lays the rows in view alone, scrolled away from it), the view's own
+        // stop takes it meanwhile, so that the keys act from the current item (the probe row
+        // KP-8: Down then chooses the next row)
+        if own_focus
+            && left.follow
+            && title_held
+            && held.is_some()
+            && ctx.memory(egui::Memory::focused) == held
+        {
+            ctx.memory_mut(|memory| memory.request_focus(stop));
         }
         if own_focus {
             let top = egui::Rect::from_x_y_ranges(table.x_range(), table.top()..=table.top());
