@@ -4119,3 +4119,31 @@ platform (`native-theme/src/watch/`).
       `assign_secondary`. macos-monterey's checked fill is the entry at 5863
 
 
+
+- [x] [measure 0.8.3] (limits, 2026-12-23: A side bar's right or middle press acts as a list's) iced's
+      `SideBar`: A side bar's right or middle press acts as a list's: it chooses the row and gives the focus,
+      not kept from what is round the bar (K293, K300, measured on a list); KDE's page list's right and middle
+      presses no K row records. Crate: iced; size S; checked: the review of iced round 24, S2; test
+      `the_right_and_middle_buttons_press_as_a_lists`. Run: K278's page list, a right and a middle press on an
+      item and under the items; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (318cf1084):* measured by probe Q1 (KQ-1.4): KDE's page list's right and middle
+      presses act as the left one on a row, and under the rows take the focus and keep the current row; the
+      side bar does so (test `the_right_and_middle_buttons_press_as_a_lists`, on a row and under the rows).
+
+- [x] [measure 0.8.3] (limits, 2026-12-23: A list with a row current leaves Left and Right to what is round
+      it) iced's `List`: K293 and K349 measured Left and Right, with Control and without, on a list with no
+      item current; with an item current no K row records what they do. Crate: iced; size S; checked: test
+      `from_no_current_row_left_and_right_choose_the_first`. Run: K293's list with row 1 current, Left, Right,
+      Ctrl+Left and Ctrl+Right; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (318cf1084):* measured by probe Q1 (KQ-1.5): with a row current Left, Right and
+      their Control forms change nothing and the list keeps the focus; the list now keeps them (test
+      `from_no_current_row_left_and_right_choose_the_first`).
+
+- [x] [measure 0.8.3] (limits, 2026-12-23: A side bar leaves Page Up and Page Down to what is round it)
+      iced's `SideBar`: K278 measured the page list's focus, Tab, Ctrl+Space and Ctrl+click, not its page
+      keys; the side bar answers Up, Down, Home and End alone. Crate: iced; size S; checked: `key_target`.
+      Run: K278's page list of more items than it shows, Page Up and Page Down; release in the sorting:
+      0.8.3.
+  *Closed 2026-12-23, fixed (318cf1084):* measured by probe Q1 (KQ-1.6): KDE's page list moves its page by
+      the whole rows it shows less one, Control changing nothing; the side bar now does so (test
+      `page_keys_move_by_the_whole_rows_shown_less_one`).

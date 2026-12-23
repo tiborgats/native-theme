@@ -5779,29 +5779,16 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       right, middle; the current row's too) and by none on a disabled row or under the rows; any key the
       focused view receives, one that changes nothing too, or any change of its scroll ends the wait with
       nothing shown; a change of the rows, the focus leaving the view and a press on the handle that moves
-      nothing do not. Not measured: a side bar's rows (no wait), what ends the wait at other intervals than
-      400 ms, a key's press against its release. Crate: iced (built: the list's and the table's wait, tests
-      `a_press_shows_the_current_row_one_double_click_later`,
-      `a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not`); size S; checked: K348, K362,
-      K363, the ruling on the probes P1 to P8 (§2.1, §5). Run: K363's set-up on a page list's rows, at
-      another interval, and with a key held past the end; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A side bar's right or middle press acts as a list's) iced's
-      `SideBar`: A side bar's right or middle press acts as a list's: it chooses the row and gives the focus,
-      not kept from what is round the bar (K293, K300, measured on a list); KDE's page list's right and middle
-      presses no K row records. Crate: iced; size S; checked: the review of iced round 24, S2; test
-      `the_right_and_middle_buttons_press_as_a_lists`. Run: K278's page list, a right and a middle press on an
-      item and under the items; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A list with a row current leaves Left and Right to what is round
-      it) iced's `List`: K293 and K349 measured Left and Right, with Control and without, on a list with no
-      item current; with an item current no K row records what they do. Crate: iced; size S; checked: test
-      `from_no_current_row_left_and_right_choose_the_first`. Run: K293's list with row 1 current, Left, Right,
-      Ctrl+Left and Ctrl+Right; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A side bar leaves Page Up and Page Down to what is round it)
-      iced's `SideBar`: K278 measured the page list's focus, Tab, Ctrl+Space and Ctrl+click, not its page
-      keys; the side bar answers Up, Down, Home and End alone. Crate: iced; size S; checked: `key_target`.
-      Run: K278's page list of more items than it shows, Page Up and Page Down; release in the sorting:
+      nothing do not. Probe Q1 measured since: the same at 250 and 900 ms (KQ-1.1), KDE's page list waits as
+      a list (KQ-1.3), a double click ends the wait with nothing shown (KQ-1.2); built in 318cf1084. Not
+      measured: a key's press against its release, the 50 to 156 ms the scroll came after the interval
+      offscreen, a double click by real input and how far apart its presses may lie. Crate: iced (built: the
+      list's, the table's and the side bar's wait, tests `a_press_shows_the_current_row_one_double_click_later`,
+      `a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not`,
+      `a_press_on_a_row_shown_in_part_shows_it_one_double_click_later`); size S; checked: K348, K362, K363,
+      the ruling on the probes P1 to P8 (§2.1, §5), probe Q1. Run: K363's set-up with a key held past the
+      end, and a double click by real input (H3's Xvfb runner) at two distances; release in the sorting:
       0.8.3.
-
 ### Showcase exceptions: the parity groups
 
 - [ ] [error 0.8.3] (exceptions 148) `material-3:chrome.menu_bar.h` and 13 more: material-3 leaves a menu
