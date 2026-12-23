@@ -6071,8 +6071,11 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       left edge in the window (K454: absent in 4 of 12 readings, 0.5 and 0.75 with the header at x 10,
       0.8 and 0.9 at 13); gpui rounds every stated length to device pixels before layout, so the logical
       place is lost and the line is drawn at every scale, one or two device columns left of KDE's where
-      KDE draws it (one in 6 of those 8 readings, two at 0.5 at 13 and 0.9 at 10); the empty area's line on KDE's column in 9 of the 12, one left in 3 (the columns gpui lays,
-      recorded in the test). Crate: gpui; size -; checked: gpui 0.3.0
+      KDE draws it (one in 6 of those 8 readings, two at 0.5 at 13 and 0.9 at 10): the window offset, the
+      section's width and `TablePlace`'s box, its width rounded up to a whole device pixel, each laid on whole
+      device pixels, 1.5 and 1.2 device pixels in the two, under 1 in the six; a box as wide as gpui's
+      rounded columns would take the two to one (computed, not built); the empty area's line on KDE's column
+      in 9 of the 12, one left in 3 (the columns gpui lays, recorded in the test). Crate: gpui; size -; checked: gpui 0.3.0
       `taffy.rs`; the tests `the_header_separators_lie_as_breezes_in_both_directions`,
       `right_to_left_the_header_lines_are_k454s`; release in the sorting: -. `[toolkit]`: class U with no
       release, what was tried and what stopped it being the row's own (the rationale's C13).
