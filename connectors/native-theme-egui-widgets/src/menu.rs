@@ -503,6 +503,7 @@ impl<'a> BarTitle<'a> {
             if let Some(last) = &last
                 && lit.is_some_and(|(title, _)| title != last.id)
                 && last.contains_pointer()
+                && !bar.by_key_held(ui)
                 && ui.is_enabled()
             {
                 egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(last));
@@ -533,7 +534,8 @@ impl<'a> BarTitle<'a> {
                 ui.ctx()
                     .request_discard("a menu kept open at a right press on its bar");
             }
-            bar.title(ui, (response.id, popup), response.rect, response.enabled());
+            let enabled = response.enabled();
+            bar.title(ui, (response.id, popup), response.rect, (enabled, false));
             if let Some(way) = way {
                 bar.go(ui, popup, way);
             }
@@ -552,9 +554,11 @@ impl<'a> BarTitle<'a> {
     /// menu, and was so before the menu opened, as a `QMenuBar` that holds the focus (K568: a
     /// text field focused before keeps the keys, and the title stays lit): Left opens the menu of the title before it,
     /// Right the one after, round the bar's ends, its first row in focus; Escape puts it out;
-    /// Up, Down, Enter and Space do nothing. Left and Right from another title's open menu pass
-    /// over it to the next title with entries (not measured). With no atlas installed it is
-    /// egui's own `MenuButton`, its menu empty.
+    /// Up, Down, Enter and Space do nothing. Left and Right from another title's open menu
+    /// stop on it as the pointer does: they close that menu and light it, opening nothing, the
+    /// bar taking the keys by the same rule, so that the next Left or Right goes on to the title
+    /// beyond, and with a text field focused before the round stops on it (K575). With no atlas
+    /// installed it is egui's own `MenuButton`, its menu empty.
     pub fn empty(self, ui: &mut egui::Ui) -> egui::Response {
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let Some(r) = atlas.as_ref().and_then(|a| a.resolved(ui.ctx())) else {
@@ -597,10 +601,16 @@ impl<'a> BarTitle<'a> {
                 if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                     lit = None;
                 } else if let Some(way) = Bar::take_arrow(ui) {
-                    bar.go_from(ui, response.rect.center().x, way);
-                    lit = None;
+                    lit = bar.go_from(ui, response.rect.center().x, way);
                 }
             }
+            let enabled = response.enabled();
+            bar.title(
+                ui,
+                (response.id, response.id),
+                response.rect,
+                (enabled, true),
+            );
             bar.set_lit(ui, lit);
             response
         })

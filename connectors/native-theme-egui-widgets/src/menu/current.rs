@@ -367,10 +367,13 @@ pub(super) struct Bar {
     id: Id,
 }
 
-/// A title of a bar: its menu's popup and where its middle is across.
-type Place = (Id, f32);
+/// A title of a bar: its menu's popup, or the title's own id where it has no entries
+/// ([`BarTitle::empty`]); where its middle is across; and whether it has no entries.
+///
+/// [`BarTitle::empty`]: super::BarTitle::empty
+type Place = (Id, f32, bool);
 
-/// The titles of a bar that can be opened, of a pass and of the one before.
+/// The titles of a bar that can be opened or lit, of a pass and of the one before.
 #[derive(Clone, Debug, Default)]
 struct Titles {
     pass: u64,
@@ -473,14 +476,14 @@ impl Bar {
         goes.then_some(way)
     }
 
-    /// Says that the title `id`, whose menu is `popup`, is at `rect` in this pass, and can be
-    /// opened where `enabled`.
+    /// Says that the title `id`, whose menu is `popup` (the title's own id where it has no
+    /// entries, `empty`), is at `rect` in this pass, and can be opened or lit where `enabled`.
     pub(super) fn title(
         self,
         ui: &egui::Ui,
         (id, popup): (Id, Id),
         rect: egui::Rect,
-        enabled: bool,
+        (enabled, empty): (bool, bool),
     ) {
         let pass = ui.ctx().cumulative_pass_nr();
         Drawn::add(ui.ctx(), pass, |drawn| drawn.titles.push(id));
@@ -491,28 +494,30 @@ impl Bar {
                 titles.last = std::mem::take(&mut titles.this);
             }
             if enabled {
-                titles.this.push((popup, rect.center().x));
+                titles.this.push((popup, rect.center().x, empty));
             }
         });
     }
 
-    /// The titles of the bar that can be opened, as the pass before drew them, from the left,
-    /// from the right on the side of `way` Left.
+    /// The titles of the bar that can be opened or lit, as the pass before drew them, from the
+    /// left, from the right on the side of `way` Left.
     fn titles(self, ui: &egui::Ui, way: Way) -> Vec<Place> {
         let mut titles = ui
             .data(|d| d.get_temp::<Titles>(self.id))
             .unwrap_or_default()
             .last;
-        titles.sort_by(|(_, a), (_, b)| a.total_cmp(b));
+        titles.sort_by(|(_, a, _), (_, b, _)| a.total_cmp(b));
         if way == Way::Left {
             titles.reverse();
         }
         titles
     }
 
-    /// Opens the menu next to the open one `popup` on the side of `way`, round the end, its
-    /// first row to take the focus; the key taken from the pass's input, so that the menu it
-    /// opens, laid after it in the same pass, does not go on with it (K575).
+    /// Goes from the open menu `popup` to the title next to it on the side of `way`, round the
+    /// end: opens its menu, its first row to take the focus, or, where it has no entries,
+    /// closes `popup` and lights it, the bar taking the keys by [`Bar::takes_keys`] (K575); the
+    /// key taken from the pass's input, so that the menu it opens, laid after it in the same
+    /// pass, does not go on with it.
     pub(super) fn go(self, ui: &egui::Ui, popup: Id, way: Way) {
         let key = match way {
             Way::Left => Key::ArrowLeft,
@@ -520,24 +525,61 @@ impl Bar {
         };
         ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
         let titles = self.titles(ui, way);
-        let after = titles.iter().skip_while(|(id, _)| *id != popup).nth(1);
-        if let Some((next, _)) = after.or(titles.first()).filter(|(id, _)| *id != popup) {
-            self.open(ui, *next);
+        let after = titles.iter().skip_while(|(id, ..)| *id != popup).nth(1);
+        let Some(&next) = after.or(titles.first()).filter(|(id, ..)| *id != popup) else {
+            return;
+        };
+        if let Some(lit) = self.arrive(ui, next) {
+            // the focus leaves the closed menu's row, as it leaves a closed `QMenu`, and goes
+            // nowhere else: egui would move it by the arrow at the pass's end
+            let row = focused_row(ui);
+            ui.memory_mut(|m| {
+                m.move_focus(egui::FocusDirection::None);
+                if let Some(row) = row {
+                    m.surrender_focus(row.row);
+                }
+            });
+            egui::Popup::close_id(ui.ctx(), popup);
+            self.set_lit(ui, Some(lit));
+            // the menu was drawn open in this pass, before the key reached it
+            ui.ctx()
+                .request_discard("a menu closed by a key onto a title with no entries");
         }
     }
 
-    /// Opens the menu of the title next to the place `at` across on the side of `way`, round
-    /// the end, its first row to take the focus: Left and Right from a lit title with no
-    /// entries ([`BarTitle::empty`], probe Q14).
+    /// Goes from the lit title with no entries at the place `at` across to the title next to it
+    /// on the side of `way`, round the end, as [`Bar::go`]: Left and Right from a lit title
+    /// with no entries ([`BarTitle::empty`], probe Q14). The title it lights, where the next
+    /// one has no entries too.
     ///
     /// [`BarTitle::empty`]: super::BarTitle::empty
-    pub(super) fn go_from(self, ui: &egui::Ui, at: f32, way: Way) {
+    pub(super) fn go_from(self, ui: &egui::Ui, at: f32, way: Way) -> Option<(Id, bool)> {
         let titles = self.titles(ui, way);
         let beyond = |x: f32| if way == Way::Right { x > at } else { x < at };
-        let next = titles.iter().find(|(_, x)| beyond(*x)).or(titles.first());
-        if let Some((next, _)) = next {
-            self.open(ui, *next);
+        let next = titles
+            .iter()
+            .find(|(_, x, _)| beyond(*x))
+            .or(titles.first());
+        next.and_then(|&next| self.arrive(ui, next))
+    }
+
+    /// Opens the menu of the title `place`, its first row to take the focus; where it has no
+    /// entries, opens nothing and gives it lit, with whether the bar takes the keys
+    /// ([`Bar::takes_keys`]). A pointer that rests on another title opens nothing then, until it
+    /// moves.
+    fn arrive(self, ui: &egui::Ui, (id, _, empty): Place) -> Option<(Id, bool)> {
+        if !empty {
+            self.open(ui, id);
+            return None;
         }
+        ui.data_mut(|d| d.insert_temp(self.by_key(), true));
+        Some((id, self.takes_keys(ui)))
+    }
+
+    /// Whether a key has lit a title or opened a menu of the bar and the pointer has not moved
+    /// since.
+    pub(super) fn by_key_held(self, ui: &egui::Ui) -> bool {
+        ui.data(|d| d.get_temp::<bool>(self.by_key())).is_some()
     }
 
     /// Opens the menu `popup` of the bar from a key, its first row to take the focus.
@@ -571,11 +613,14 @@ impl Bar {
     }
 
     /// Keeps the focus of this pass as the one held before a menu of the bar opened, where none
-    /// is open and no title lit; not in a pass a button is released in, where egui takes a
-    /// text field's focus at a click on a title.
+    /// is open and no title lit; not in a pass a button is released in or held down in, where
+    /// egui takes a text field's focus at a click on a title (at the release, or at the press
+    /// under `SurrenderFocusOn::Presses`); and not where a row of a menu has the focus, which a
+    /// menu a key opened holds while egui keeps no open menu for the bar.
     fn keep_focus_before(self, ui: &egui::Ui) {
-        let released = ui.input(|i| i.pointer.any_released());
-        if !released && self.open_menu(ui).is_none() && self.lit(ui).is_none() {
+        let pointer = ui.input(|i| i.pointer.any_released() || i.pointer.any_down());
+        let in_menu = focused_row(ui).is_some();
+        if !pointer && !in_menu && self.open_menu(ui).is_none() && self.lit(ui).is_none() {
             let focused = ui.memory(|m| m.focused());
             ui.data_mut(|d| d.insert_temp(self.before_key(), focused));
         }
