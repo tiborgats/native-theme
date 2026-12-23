@@ -1192,6 +1192,7 @@ base = "kde-breeze"
 
 [typography]
 composition_underline = { kind = "underline", thickness = 1.0 }
+mnemonic_underline = "always"
 
 [colors]
 spelling_error = "#00ff00"
@@ -1711,6 +1712,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
         };
     }
     differs_from_base!(typography.composition_underline);
+    differs_from_base!(typography.mnemonic_underline);
     differs_from_base!(colors.spelling_error);
     differs_from_base!(layout.scroll_edge_fade);
     differs_from_base!(layout.scroll_chaining);

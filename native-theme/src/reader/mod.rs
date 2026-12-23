@@ -16,7 +16,7 @@ use super::preset::Preset;
 use super::query::{Contrast, Scheme, ThemeContext};
 use super::roles::SurfaceColors;
 use super::style::{FontSize, FontStyle, FontWidth};
-use super::typography::TextRendering;
+use super::typography::{MnemonicUnderline, TextRendering};
 use super::window::CaptionLayout;
 
 /// Returned by a reader: the detected preset, the initial live
@@ -136,6 +136,12 @@ pub struct SystemOverrides {
     /// 0 where Breeze does not digitize them, a linear fade (a negative value
     /// as 0, as Breeze shows it); `None` where absent.
     pub kde_style_animation_steps: Option<u16>,
+    /// When the line under a label's mnemonic shows
+    /// (`typography.mnemonic_underline`). KDE: `breezerc` `[Style]
+    /// MnemonicsMode`, `MN_ALWAYS` as always, `MN_NEVER` as never, `MN_AUTO`
+    /// and a value Breeze does not know as while Alt is held, as Breeze
+    /// shows them (kde-more.md K593 to K595); `None` where absent.
+    pub mnemonic_underline: Option<MnemonicUnderline>,
     /// KDE `breezerc` `[Style] ProgressBarAnimated`, as written; `None`
     /// where absent. `false` stands a busy bar's stripes still.
     pub kde_progress_bar_animated: Option<bool>,

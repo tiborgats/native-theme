@@ -2494,6 +2494,7 @@ fn typography(text: Color, system: Option<&SystemOverrides>, text_scale: f32) ->
         emoji_family: None,
         rendering: TextRendering::default(),
         composition_underline: None,
+        mnemonic_underline: None,
         font_dpi: units.dpi,
         font_whole_pixels: None,
     }

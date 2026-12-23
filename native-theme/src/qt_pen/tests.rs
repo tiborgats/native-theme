@@ -1166,3 +1166,183 @@ fn the_width_scales_each_pass_and_the_clip_drops_them() -> TestResult {
     );
     Ok(())
 }
+
+/// Probe P21c's pixels of the frames whose sections start with `name`, the frame's box `[left,
+/// top, right, bottom]` in the window, read across a vertical edge (`vertical`) or a horizontal
+/// one, laid as a rectangle `inset` inside the box stroked with a pen `width` wide over the fill
+/// (where the section states one): how many pixels were read, how many lie within one 8-bit step
+/// and the largest step.
+fn p21c_frame(
+    name: &str,
+    [l, t, r, b]: [f64; 4],
+    vertical: bool,
+    (d, w): (f64, f64),
+) -> Result<(usize, usize, u8), Box<dyn std::error::Error>> {
+    let (mut pen, mut ours) = (None, false);
+    let (mut checked, mut within, mut worst) = (0, 0, 0u8);
+    for line in P21C.lines().filter(|l| !l.starts_with('#')) {
+        if let Some(title) = line.strip_prefix("== ") {
+            ours = title.starts_with(name);
+            continue;
+        }
+        if !ours {
+            continue;
+        }
+        if line.contains(" P (") {
+            let (_, colour) = line.split_once(") = ").ok_or("no pen colour")?;
+            pen = Some(hex(colour)?);
+            continue;
+        }
+        let Some((s, rest)) = line
+            .strip_prefix("   s ")
+            .and_then(|rest| rest.split_once(": O "))
+        else {
+            continue;
+        };
+        let s: f64 = s.parse()?;
+        let (outside, rest) = rest.split_once(" F ").ok_or("no F")?;
+        let (fill, rest) = rest.split_once(" measured ").ok_or("no measured")?;
+        let (measured, _) = rest.split_once(" | ").ok_or("no pixels")?;
+        let outside = hex(outside)?;
+        let fill = if fill.trim() == "-" {
+            None
+        } else {
+            Some(hex(fill)?)
+        };
+        let rect = [l + d, t + d, r - l - 2.0 * d, b - t - 2.0 * d];
+        let across = if vertical {
+            (s * (t + b) / 2.0).floor() as i64
+        } else {
+            (s * (l + r) / 2.0).floor() as i64
+        };
+        let frame = qt_thin_pen_box(
+            rect,
+            [[0.0; 2]; 4],
+            QtBoxPath::TopClockwise,
+            s,
+            [0.0, 0.0],
+            w,
+            DEVICE,
+            DEVICE,
+        )
+        .ok_or("no pen")?;
+        let pen = source(opaque(pen.ok_or("no pen colour")?))?;
+        for reading in measured.split(' ') {
+            let (at, colour) = reading.split_once(':').ok_or("a reading")?;
+            let at: i64 = at.parse()?;
+            let (from, to) = (at as f64, at as f64 + 1.0);
+            let (near, far) = if vertical {
+                (l + d, r - d)
+            } else {
+                (t + d, b - d)
+            };
+            let ground = match fill {
+                Some(fill) => {
+                    let area = (to.min(s * far) - from.max(s * near)).clamp(0.0, 1.0);
+                    qt_raster_composite(
+                        outside,
+                        source(opaque(fill))?,
+                        &[(255.0 * area).round() as u8],
+                    )
+                    .ok_or("no fill")?
+                }
+                None => outside,
+            };
+            let passes = if vertical {
+                frame.at(at, across)
+            } else {
+                frame.at(across, at)
+            };
+            let laid = qt_raster_composite(ground, pen, passes).ok_or("no pen")?;
+            let want = hex(colour)?;
+            let off = laid
+                .iter()
+                .zip(want)
+                .map(|(a, b)| a.abs_diff(b))
+                .max()
+                .ok_or("no channel")?;
+            checked += 1;
+            if off <= 1 {
+                within += 1;
+            }
+            worst = worst.max(off);
+        }
+    }
+    Ok((checked, within, worst))
+}
+
+/// Probe FP (kde-more.md K215's tool buttons recorded: the 1.001 pen's path 1.5015 inside the
+/// widget, the frame 1.001 inside it) against P21c's tool buttons below scale 1: K266's hovered
+/// text button and K328's navigation button lie on every pixel measured at a margin of 1.001 and
+/// a pen of 1.001; a margin and a pen of 1 miss 5 of 68 and 5 of 62 by 2 or 3 steps.
+#[test]
+fn breeze_s_tool_button_frames_below_scale_1_take_the_1_001_pen_and_margin() -> TestResult {
+    let k266 = ("K266 tool button hover", [16.0, 8.0, 63.0, 38.0], false);
+    let k328 = ("K328 calendar button hover", [0.0, 0.0, 28.0, 28.0], true);
+    for ((name, frame, vertical), read, whole) in [(k266, 68, 63), (k328, 62, 57)] {
+        assert_eq!(
+            p21c_frame(name, frame, vertical, (1.001 + 1.001 / 2.0, 1.001))?,
+            (read, read, 0),
+            "{name}"
+        );
+        let (checked, within, _) = p21c_frame(name, frame, vertical, (1.5, 1.0))?;
+        assert_eq!((checked, within), (read, whole), "{name}");
+    }
+    Ok(())
+}
+
+/// Probe FP (K162's frame recorded with a pen of 1.0 on a path 0.5005 inside the view) against
+/// P21c's K162 focus frame below scale 1: at 0.5005 every pixel but the one the test above
+/// names lies within one step; at 0.5, the model's centre for a pen of 1, two more miss by 2
+/// (the right edge at 0.75, light and dark). D42's list frame lies within one step at both.
+#[test]
+fn k162_s_one_pixel_frame_lies_0_5005_inside() -> TestResult {
+    let view = [0.0, 0.0, 200.0, 200.0];
+    assert_eq!(
+        p21c_frame("K162 focus frame", view, true, (0.5005, 1.0))?,
+        (44, 43, 3)
+    );
+    assert_eq!(
+        p21c_frame("K162 focus frame", view, true, (0.5, 1.0))?,
+        (44, 41, 3)
+    );
+    for inset in [0.5, 0.5005] {
+        assert_eq!(
+            p21c_frame("D42 list frame", view, true, (inset, 1.0))?,
+            (44, 44, 1)
+        );
+    }
+    Ok(())
+}
+
+/// The grooves (kde.md B1 to B3; probe FP: Breeze's path on the groove's rectangle 0.5 inside,
+/// its radii 3 and 2.5, the pen 1.001): the 1.001 pen centred 0.5005 inside, as `kde-breeze`
+/// states it, lays the passes Breeze's centre 0.5 lays at scales 1, 1.25 and 1.5, where K130 and
+/// B1 to B3 were measured at 1, on the slider's groove (200 x 6) and the progress bar's (160 x
+/// 6), the path's radii kept Breeze's.
+#[test]
+fn the_grooves_pen_centred_0_5005_inside_lays_breeze_s_passes_at_scale_1() -> TestResult {
+    for [x, y, w, h] in [[0.0, 7.0, 200.0, 6.0], [0.0, 10.0, 160.0, 6.0]] {
+        for s in [1.0, 1.25, 1.5] {
+            let lay = |d: f64, ry: f64| -> Result<QtPenLaid, Box<dyn std::error::Error>> {
+                let path = QtPath::rounded_box(
+                    [x + d, y + d, w - 2.0 * d, h - 2.0 * d],
+                    [[3.0, ry]; 4],
+                    QtBoxPath::TopClockwise,
+                )
+                .ok_or("no path")?;
+                Ok(
+                    qt_pen_path(&path, s, [0.0; 2], 1.001, QtPenJoin::Bevel, DEVICE, DEVICE)
+                        .ok_or("no pen")?,
+                )
+            };
+            let (breeze, stated) = (lay(0.5, 2.5)?, lay(0.5005, 2.4995)?);
+            for py in -2..((y + h) * s + 3.0) as i64 {
+                for px in -2..((x + w) * s + 3.0) as i64 {
+                    assert_eq!(breeze.at(px, py), stated.at(px, py), "{s} ({px}, {py})");
+                }
+            }
+        }
+    }
+    Ok(())
+}
