@@ -2509,6 +2509,18 @@ Connectors*).
       reviews/design-probes-p1p8.md §3.1 item 4, whose first step, the run, is K361. On v0.8.3-core the
       entry `[measure 0.8.3] (KDE K303)` asks for that run; it closes into this one. Lane: core; checked:
       K361 (`batch_p15_dclick.py`, `out_p15_dclick_light_x1_{nokey,dc250,dc900}.txt`).
+- [ ] [error 0.8.3] (KDE K334) The dialog title's height, `dialog.title`'s `line_height` under
+      kde-breeze, is not the height of Kirigami's title K334 (4) measured at two of its seven fonts: 20 at
+      8 pt where K334 measured 21, 30 at 12 pt where it measured 29 (7 pt 18, 9 pt 22, 11 pt 28, 13.5 pt
+      33 and 14 pt 35 agree). The preset copies `typography.title1`'s line (`dialog`), Kirigami's heading
+      of the body's size × 1.35 (`HEADING_LEVEL_1_FACTOR`), laid as a Qt Widgets text line:
+      `text_scale_entry` takes `font_px` (Qt's whole pixel size, `qt_whole_px`: 10.8 pt = 14.4 px → 14,
+      16.2 pt = 21.6 px → 22) and `text_line_px` (ascent + descent in Qt's 1/64 px, rounded up, K173);
+      Kirigami's `Heading` is a Qt Quick `Text`. The egui dialog lays its title at that stated line
+      (`dialog::title_label`), so its title beside the close button stands by K334's rule for the height
+      the theme gives (the test `the_title_beside_the_close_button_stands_by_kdes_rule`). Lane: core (the
+      cause is the theme's value, not the connector's); checked: K334 (4), the egui dialog's test at
+      K334's seven fonts.
 
 ## Toolkit Connectors
 
