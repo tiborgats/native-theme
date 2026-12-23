@@ -137,7 +137,8 @@ struct Section {
 /// focus ring where the theme states one for `sidebar.container`; a click
 /// takes it away until the next key. The current item goes back to the
 /// chosen one when the application chooses another or changes how many
-/// there are.
+/// there are, and stays where it was, unselected, when the application
+/// chooses none.
 ///
 /// While the sidebar has the focus its current item takes
 /// `sidebar.item_focus` at the item's state with `FOCUSED`, `FOCUS_VISIBLE`
@@ -532,7 +533,14 @@ impl RenderOnce for Sidebar {
         let last = *walk.read(cx);
         let mut at = last;
         if at.among != (chosen, count) {
-            at.current = None;
+            // A choice cleared by the application leaves the current item
+            // where it was, unselected (kde-more.md K278).
+            let (was, counted) = last.among;
+            at.current = if chosen.is_none() && counted == count {
+                last.current.or(was)
+            } else {
+                None
+            };
             at.unselected = false;
             at.among = (chosen, count);
         }

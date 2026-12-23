@@ -1409,7 +1409,8 @@ fn a_key_after_a_click_shows_its_place(cx: &mut TestAppContext) {
 }
 
 /// The keyboard's place is the chosen item's again once the application
-/// chooses another or the number of items changes.
+/// chooses another or the number of items changes; where the application
+/// chooses none, the current item stays where it was (kde-more.md K278).
 #[gpui::test]
 fn the_keyboards_place_follows_the_applications_choice(cx: &mut TestAppContext) {
     let state = Rc::new(Cell::new((0, 4)));
@@ -1436,25 +1437,35 @@ fn the_keyboards_place_follows_the_applications_choice(cx: &mut TestAppContext) 
     );
     focus_next(cx);
     settle(cx);
-    let enter = |cx: &mut VisualTestContext| {
-        activate_key(cx, "enter");
-        chosen.borrow_mut().pop()
+    let key = |cx: &mut VisualTestContext, key: &str| {
+        activate_key(cx, key);
+        settle(cx);
     };
     let set = |cx: &mut VisualTestContext, to: (usize, usize)| {
         state.set(to);
         cx.update(|window, _| window.refresh());
         settle(cx);
     };
-    activate_key(cx, "end");
-    settle(cx);
-    assert_eq!(enter(cx), Some(3));
+    key(cx, "end");
+    key(cx, "enter");
+    assert_eq!(*chosen.borrow(), [3, 3], "End chose the last");
     set(cx, (1, 4));
-    assert_eq!(enter(cx), Some(1), "another is chosen");
-    activate_key(cx, "down");
-    settle(cx);
-    assert_eq!(enter(cx), Some(2));
+    key(cx, "enter");
+    assert_eq!(*chosen.borrow(), [3, 3, 1], "another is chosen");
+    key(cx, "down");
+    key(cx, "enter");
+    assert_eq!(*chosen.borrow(), [3, 3, 1, 2, 2], "Down chose the next");
     set(cx, (1, 3));
-    assert_eq!(enter(cx), Some(1), "one is gone");
+    key(cx, "enter");
+    assert_eq!(*chosen.borrow(), [3, 3, 1, 2, 2, 1], "one is gone");
+    set(cx, (2, 3));
+    set(cx, (3, 3));
+    key(cx, "enter");
+    assert_eq!(
+        *chosen.borrow(),
+        [3, 3, 1, 2, 2, 1, 2],
+        "none chosen: the current item stays"
+    );
 }
 
 /// A part pressed with the pointer is under it too: Breeze's hover outline
