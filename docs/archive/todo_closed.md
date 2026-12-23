@@ -4789,6 +4789,21 @@ platform (`native-theme/src/watch/`).
       250,024); with the edge model 31 columns wrong. What is left: limits.md's class M row of the scales and
       the rows' heights below 1 the probes did not read.
 
+- [x] [error 0.8.3] (limits, 2026-12-23: Below scale 1 a list row's hover box and a list's focus rect are
+      cut to the row's span) native-theme-iced src/paint.rs, `pen_ring`: Below scale 1 a list row's hover box
+      and a list's focus rect are cut to the row's span, not to the item's rect. Probe G9 recorded what KDE
+      draws: each frame at a fixed logical place, its pen and fill cut by the painter's clip snapped to device
+      pixels. A row's hover box (KG-9.2, K310) is cut to the item's rect, from the box's left edge to the
+      viewport's right, where the connector cuts it to the row's whole width: at 0.9 the pixel left of the box
+      shows the pen KDE leaves out. The focus rect (KG-9.1, K267) is cut to the item's rect less 1; its light
+      pen is Base, so it shows only dark. K167's side line (KG-9.3) is drawn as KDE does; K316 is Qt Quick's,
+      which the connector does not follow (its combo box is K254's). Crate: iced; size S; checked: probe G9,
+      `out_g9_fit.txt` (KG-9.1, KG-9.2); P21c's `out_p21c_frames.txt` (K391); release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (f15f8edd4):* a list's and a side bar's row highlight (K310's hover box) and
+      focus rect (K267) are cut below scale 1 to the item's rect less 1 on each side, snapped, as KDE's
+      `QListView` clips them (KG-9.1, KG-9.2); a table's cells keep the cell's rect (KG-8.1). Test
+      `below_one_a_rows_hover_box_is_cut_to_the_row_less_one`.
+
 - [x] [measure 0.8.3] (limits, 2026-12-23: A side bar's right or middle press acts as a list's) iced's
       `SideBar`: A side bar's right or middle press acts as a list's: it chooses the row and gives the focus,
       not kept from what is round the bar (K293, K300, measured on a list); KDE's page list's right and middle

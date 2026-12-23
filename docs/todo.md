@@ -5490,16 +5490,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `ComboBoxWidget::edit_height_for` and `height_for` (v0.8.3-core 07418c417) once merged. Crate:
       egui-widgets; size M; checked: K314; egui 0.38.0 `containers/combo_box.rs` `selected_text`; release in
       the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits, 2026-12-23: Below scale 1 a list row's hover box and a list's focus rect are
-      cut to the row's span) native-theme-iced src/paint.rs, `pen_ring`: Below scale 1 a list row's hover box
-      and a list's focus rect are cut to the row's span, not to the item's rect. Probe G9 recorded what KDE
-      draws: each frame at a fixed logical place, its pen and fill cut by the painter's clip snapped to device
-      pixels. A row's hover box (KG-9.2, K310) is cut to the item's rect, from the box's left edge to the
-      viewport's right, where the connector cuts it to the row's whole width: at 0.9 the pixel left of the box
-      shows the pen KDE leaves out. The focus rect (KG-9.1, K267) is cut to the item's rect less 1; its light
-      pen is Base, so it shows only dark. K167's side line (KG-9.3) is drawn as KDE does; K316 is Qt Quick's,
-      which the connector does not follow (its combo box is K254's). Crate: iced; size S; checked: probe G9,
-      `out_g9_fit.txt` (KG-9.1, KG-9.2); P21c's `out_p21c_frames.txt` (K391); release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, 2026-12-23: Below scale 1 the tab bar's last device row holds what iced's bar
       draws there) native-theme-iced src/widgets/tab_bar.rs, the bar's last row: Below scale 1 the tab bar's
       last device row holds what iced's bar draws there, not the current tab's outline. Probe G1 (KG-1.1)

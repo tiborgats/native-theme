@@ -1357,8 +1357,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   span whole, never a blend with the next row's (KQ-6.9), where KDE's
   selected row's edge rows read a lighter tint (#c5e2f5 at 0.75, #c7e2f5
   at 0.6, against #c2e0f5) that the connector does not draw. A list
-  row's hover box and a list's focus rect are cut to the row's span, where KDE cuts them to the item's rect; on a
-  tab bar's last row KDE draws the current tab's outline and its base
+  row's hover box and a list's focus rect are cut to the row's rect less
+  1 on each side, as KDE's (probe G9, KG-9.1, KG-9.2); on a tab bar's
+  last row KDE draws the current tab's outline and its base
   line, the connector neither; a dialog's title at 0.8 is not placed as
   KDE places its ink. The line after a header's last section is the
   header's empty rest's own, on its first column, at every scale. From
