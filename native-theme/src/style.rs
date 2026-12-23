@@ -831,7 +831,9 @@ pub struct PartStyle {
     /// margin and the padding (counted the stroke's width inside the outline)
     /// do not read it. One value for every side, a complex stroke's too; a
     /// rule that changes the stroke's width and not its inset keeps the
-    /// inset.
+    /// inset. Read only where a stroke is drawn: with no stroke it places
+    /// nothing. A fade does not name it (refused): each
+    /// look's stroke lies at that look's inset.
     pub stroke_inset: Option<f32>, // 8 B
     /// The pointer cursor.
     pub cursor: Cursor, // 1 B

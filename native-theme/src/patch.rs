@@ -3495,9 +3495,10 @@ pub(crate) mod check {
             .union(PartStated::TRANSITION)
             .union(PartStated::RIPPLE)
             .union(PartStated::MIN_SIZE)
-            .union(PartStated::MAX_SIZE);
-        const UNMIXED_NAMES: &'static str = "cursor, fades, transition, ripple, min_size and max_size are not mixed between two \
-             looks";
+            .union(PartStated::MAX_SIZE)
+            .union(PartStated::STROKE_INSET);
+        const UNMIXED_NAMES: &'static str = "cursor, fades, transition, ripple, min_size, max_size and stroke_inset are not mixed \
+             between two looks";
         fn none(self) -> bool {
             self.is_empty()
         }

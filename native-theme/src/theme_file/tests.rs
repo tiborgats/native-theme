@@ -491,6 +491,7 @@ fn a_fade_of_a_property_no_reader_mixes_is_refused() -> TestResult {
         "ripple",
         "min_size",
         "max_size",
+        "stroke_inset",
     ] {
         assert_eq!(
             invalid(ThemePatch::from_toml(&fade(property)))?,
@@ -2106,6 +2107,10 @@ fn the_new_keys_are_checked() -> TestResult {
         (
             "[widgets.combo_box]\nedit_arrow_inset = -2.0",
             "widgets.combo_box.edit_arrow_inset",
+        ),
+        (
+            "[widgets.combo_box]\narrow_inset = -1.0",
+            "widgets.combo_box.arrow_inset",
         ),
         (
             "[widgets.combo_box]\nedit_height = -32.0",
