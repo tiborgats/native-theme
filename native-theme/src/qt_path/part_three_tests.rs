@@ -705,3 +705,70 @@ fn a_brush_of_alpha_0_draws_nothing() -> TestResult {
     assert_eq!(cases, 24);
     Ok(())
 }
+
+/// The path of a row's listed elements as it holds them, every element kept.
+fn exact_path(text: &str) -> Result<QtPath, Box<dyn std::error::Error>> {
+    let mut path = QtPath::new();
+    for element in listed_elements(text)? {
+        match element {
+            QtPathElement::MoveTo(p) => path.move_to(p),
+            QtPathElement::LineTo(p) => path.push_line(p),
+            QtPathElement::CubicTo(c1, c2, end) => path.push_cubic(c1, c2, end),
+        }
+    }
+    if path.elements() != listed_elements(text)? {
+        return Err(format!("not kept: {text}").into());
+    }
+    Ok(path)
+}
+
+/// Section T (the third part's section 1): 68 wide pens along paths of tiny corners, tiny
+/// half-turns, wide pens on open cubics (restarts) and corners outside the image, CP 170 among
+/// them (T0), drawn by `drawPath`: every pixel of each image Qt's (29,949 listed in the boxes of
+/// their pixels above 0, 0 outside them).
+#[test]
+fn the_offsetting_of_tiny_curves_is_qt_s() -> TestResult {
+    let (mut cases, mut pixels, mut wrong) = (0, 0, Vec::new());
+    for line in VECTORS.lines().filter_map(|l| l.strip_prefix("CASE ")) {
+        let [case, path, pen, transform] = line.split(" | ").collect::<Vec<_>>()[..] else {
+            return Err(format!("not a T case: {line}").into());
+        };
+        let (elements, image) = path
+            .strip_prefix("path ")
+            .and_then(|p| p.split_once(" image "))
+            .ok_or("a path and an image")?;
+        let (w, h) = image.split_once('x').ok_or("an image size")?;
+        let device = DevicePixels::new(0, 0, w.parse::<i64>()? - 1, h.parse::<i64>()? - 1);
+        let width: f64 = pen
+            .strip_prefix("pen width ")
+            .and_then(|p| p.split(' ').next())
+            .ok_or("a pen width")?
+            .parse()?;
+        let [s, dx, dy] = numbers(transform)[..] else {
+            return Err(format!("no transform: {transform}").into());
+        };
+        let path = exact_path(elements)?;
+        let got = qt_wide_pen_path(&path, s, [dx, dy], width, QtPenJoin::Bevel, device)
+            .ok_or(format!("None: {case}"))?;
+        let listed = listed_image(case)?;
+        for y in device.top..=device.bottom {
+            for x in device.left..=device.right {
+                let want = listed.get(&(x, y)).copied().unwrap_or_default();
+                let have = got.at(x, y).unwrap_or_default();
+                if have != want {
+                    wrong.push(format!("{case} ({x}, {y}): {have}, Qt {want}"));
+                }
+            }
+        }
+        pixels += listed.len();
+        cases += 1;
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} wrong: {:#?}",
+        wrong.len(),
+        &wrong[..wrong.len().min(40)]
+    );
+    assert_eq!((cases, pixels), (68, 29_949));
+    Ok(())
+}

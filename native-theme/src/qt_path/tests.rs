@@ -934,15 +934,15 @@ fn negative_device_positions_are_qt_s() -> TestResult {
     Ok(())
 }
 
-/// The bounds that end a drawing: a cubic piece within a tenth of the half width (a corner of
-/// radius 0.04 under a pen of 1.001; 0.06 is drawn), and a 26.6 coordinate past 2^40, reached
-/// where the clip itself lies past 2^34 pixels (the 1024-pixel margin stops a path far from its
-/// clip first).
+/// The bounds that end a drawing: a 26.6 coordinate past 2^40, reached where the clip itself
+/// lies past 2^34 pixels (the 1024-pixel margin stops a path far from its clip first). A cubic
+/// piece within a tenth of the half width (a corner of radius 0.04 under a pen of 1.001) is
+/// offset as the third part's section 1 offsets it, no bound.
 #[test]
 fn the_bounds_a_drawing_stops_at() -> TestResult {
     let corner = |r: f64| QtPath::rounded_rect([2.0, 2.0, 10.0, 10.0], [r, r]).ok_or("path");
     let pen = |path: &QtPath| qt_wide_pen_path(path, 1.0, [0.0; 2], 1.001, QtPenJoin::Bevel, CLIP);
-    assert!(pen(&corner(0.04)?).is_none(), "a piece too small to offset");
+    assert!(pen(&corner(0.04)?).is_some(), "a tiny corner is offset");
     assert!(pen(&corner(0.06)?).is_some());
     let square = polygon(&[[1.0, 1.0], [3.0, 1.0], [3.0, 3.0], [1.0, 3.0]]);
     let far = |power: u32| {

@@ -793,20 +793,22 @@ pub enum QtPenJoin {
 /// of two points is the outline's (it is never marked), which this function does not give for
 /// that path.
 ///
-/// The offsetting of a curve, its splitting where an offset piece strays (the description's
-/// 6.5) and its tolerance below 0.25 (pens wider than 4) are checked on Qt's drawings of
-/// section S (ellipses 16 by 4 and 16 by 2 with a pen of 2, circles with pens of 6 to 12, a
-/// rounded rectangle with pens of 6 and 10: every pixel exact); the other vectors split no
-/// curve. The mitre join is checked on Qt's drawings of section MJ of the second part's vectors
+/// The offsetting of a curve (the description's third part, section 1, in place of the first
+/// part's 6.5): its splitting where an offset piece strays, its restarts at a looser tolerance
+/// where the pieces grow too many, a small piece that turns back on itself replaced by two
+/// cubics round a half circle, and its tolerance below 0.25 (pens wider than 4). Checked on Qt's
+/// drawings of section S (ellipses 16 by 4 and 16 by 2 with a pen of 2, circles with pens of 6
+/// to 12, a rounded rectangle with pens of 6 and 10) and the third part's section T (68 pens
+/// along corners of radius 10^-14 to 0.5, capsules whose ends are half circles, open cubics
+/// under pens of 16 to 40 and corners outside the image, CP case 170 among them): every pixel
+/// exact. The mitre join is checked on Qt's drawings of section MJ of the second part's vectors
 /// (chevrons, open polylines and closed polygons, pens of 1.001 to 3 at scales 1 to 3, mitres
 /// within and beyond the limit: every pixel near a vertex exact).
 ///
 /// `None` where `width × scale` is 1 or less (Qt's thin line drawer lays such a pen,
 /// [`crate::qt_thin_pen_path`]; [`crate::qt_pen_path`] takes either), a width not above 0, a
-/// mitre limit that is not finite, a piece of a cubic too small to offset as the description
-/// covers (its points within a tenth of the half width on both axes), a lines-only path one of
-/// whose lines [`crate::qt_wide_line`] does not cover, and every case where [`qt_fill_path`] is
-/// `None`.
+/// mitre limit that is not finite, a lines-only path one of whose lines [`crate::qt_wide_line`]
+/// does not cover, and every case where [`qt_fill_path`] is `None`.
 #[must_use]
 pub fn qt_wide_pen_path(
     path: &QtPath,
@@ -1505,6 +1507,8 @@ enum Shifted {
     Ok([Point; 4]),
     /// The offset piece, not close enough: the piece is split.
     Split([Point; 4]),
+    /// A small piece that turns back on itself: two cubics round a half circle take its place.
+    HalfCircle,
 }
 
 /// The stroker's state: the outline emitted so far and its last two points.
@@ -1764,8 +1768,9 @@ impl Stroker {
     }
 }
 
-/// The cubic `c` offset by `half` to the left of its travel, as up to 15 cubics; empty where
-/// its points are all one; `None` where a piece is too small to offset as described.
+/// The cubic `c` offset by `half` to the left of its travel, as up to 15 cubics (the path fill
+/// description's third part, section 1); empty where its points are all one. `None` only where
+/// an index leaves its bounds or a half circle's middle direction has no length.
 fn offset_cubic(c: [Point; 4], half: f64, tolerance: f32) -> Option<Vec<[Point; 4]>> {
     if c.iter().all(|p| point_feq(*p, c[0])) {
         return Some(Vec::new());
@@ -1776,28 +1781,27 @@ fn offset_cubic(c: [Point; 4], half: f64, tolerance: f32) -> Option<Vec<[Point; 
         let mut out = Vec::new();
         while let Some(&piece) = stack.last() {
             if stack.len() == 10 || out.len() == 15_usize.saturating_sub(stack.len()) {
-                tolerance *= 1.5;
-                if tolerance > 2.0 {
+                tolerance = (f64::from(tolerance) * 1.5) as f32;
+                if f64::from(tolerance) > 2.0 {
                     while let Some(piece) = stack.pop() {
                         match shift(piece, half, tolerance)? {
                             Shifted::Ok(o) | Shifted::Split(o) => out.push(o),
-                            Shifted::Discard => {}
+                            Shifted::Discard | Shifted::HalfCircle => {}
                         }
                     }
                     return Some(out);
                 }
                 continue 'restart;
             }
-            match shift(piece, half, tolerance)? {
-                Shifted::Discard => {
-                    stack.pop();
+            let shifted = shift(piece, half, tolerance)?;
+            stack.pop();
+            match shifted {
+                Shifted::Discard => {}
+                Shifted::Ok(o) => out.push(o),
+                Shifted::HalfCircle if 15_usize.saturating_sub(out.len()) >= 2 => {
+                    out.extend(half_circle(piece, half)?);
                 }
-                Shifted::Ok(o) => {
-                    out.push(o);
-                    stack.pop();
-                }
-                Shifted::Split(_) => {
-                    stack.pop();
+                Shifted::Split(_) | Shifted::HalfCircle => {
                     let (first, second) = split(piece);
                     stack.push(second);
                     stack.push(first);
@@ -1808,14 +1812,65 @@ fn offset_cubic(c: [Point; 4], half: f64, tolerance: f32) -> Option<Vec<[Point; 
     }
 }
 
+/// The two cubics round the half circle that take a small piece's place where it turns back
+/// on itself (the third part, 1.3): on the offset circle from its start's normal through its
+/// middle's to its end's; none where an end's direction is 10^-12 long or less; `None` where
+/// the middle's direction has no length, which the description rules out (its legs point apart).
+fn half_circle(piece: [Point; 4], half: f64) -> Option<Vec<[Point; 4]>> {
+    let [[x1, y1], [x2, y2], [x3, y3], [x4, y4]] = piece;
+    let length = |n: Point| (n[0] * n[0] + n[1] * n[1]).sqrt();
+    let end = |n: Point| {
+        let l = length(n);
+        (l > 1e-12).then(|| [n[0] / l, n[1] / l])
+    };
+    let (Some(n0), Some(n2)) = (end([y2 - y1, x1 - x2]), end([y4 - y3, x3 - x4])) else {
+        return Some(Vec::new());
+    };
+    let middle = [x1 - x2 - x3 + x4, y1 - y2 - y3 + y4];
+    let l = -length(middle);
+    if l == 0.0 {
+        return None;
+    }
+    let mut n1 = [middle[0] / l, middle[1] / l];
+    let angle = |a: Point, b: Point| {
+        (a[0] * b[0] + a[1] * b[1]).clamp(-1.0, 1.0).acos() * std::f64::consts::FRAC_1_PI
+    };
+    let (mut a0, mut a1) = (angle(n0, n1), angle(n1, n2));
+    let mut sign = 1.0;
+    if a0 + a1 > 1.0 {
+        n1 = [-n1[0], -n1[1]];
+        (a0, a1) = (1.0 - a0, 1.0 - a1);
+        sign = -1.0;
+    }
+    let c0 = [x1 + n0[0] * half, y1 + n0[1] * half];
+    let c1 = [
+        0.5 * (x1 + x4) + n1[0] * half,
+        0.5 * (y1 + y4) + n1[1] * half,
+    ];
+    let c2 = [x4 + n2[0] * half, y4 + n2[1] * half];
+    let cubics = [(c0, n0, c1, n1, a0), (c1, n1, c2, n2, a1)]
+        .into_iter()
+        .map(|(from, n_from, to, n_to, a)| {
+            let k = 2.0 * QUARTER * sign * half * a;
+            [
+                from,
+                [from[0] - n_from[1] * k, from[1] + n_from[0] * k],
+                [to[0] + n_to[1] * k, to[1] - n_to[0] * k],
+                to,
+            ]
+        })
+        .collect();
+    Some(cubics)
+}
+
 /// The unit normal of the direction `v`: to the left of the travel on the screen.
 fn unit_normal(v: Point) -> Point {
     let norm = v[0].hypot(v[1]);
     [v[1] / norm, -v[0] / norm]
 }
 
-/// One piece of a cubic offset by `half`; `None` for a piece whose points lie within a tenth
-/// of `half` on both axes (Qt treats some of those as a tiny circle, not described).
+/// One piece of a cubic offset by `half`, classified (the third part, 1.2); `None` only where
+/// an index leaves its bounds.
 fn shift(piece: [Point; 4], half: f64, tolerance: f32) -> Option<Shifted> {
     let [p1, p2, p3, p4] = piece;
     let mut kept = vec![p1];
@@ -1829,16 +1884,26 @@ fn shift(piece: [Point; 4], half: f64, tolerance: f32) -> Option<Shifted> {
     let (Some(&k0), Some(&k1)) = (kept.first(), kept.get(1)) else {
         return Some(Shifted::Discard);
     };
+    if kept.len() == 4 {
+        let (mut low, mut high) = (p1, p1);
+        for p in piece {
+            low = [low[0].min(p[0]), low[1].min(p[1])];
+            high = [high[0].max(p[0]), high[1].max(p[1])];
+        }
+        if high[0] - low[0] < 0.1 * half && high[1] - low[1] < 0.1 * half {
+            let ([x1, y1], [x2, y2], [x3, y3], [x4, y4]) = (p1, p2, p3, p4);
+            let a = (x1 - x2) * (x1 - x2);
+            let b = (y1 - y2) * (y1 - y2) * (x3 - x4) * (x3 - x4);
+            let c = (y3 - y4) * (y3 - y4);
+            let l = a + b + c;
+            let dot = (x1 - x2) * (x3 - x4) + (y1 - y2) * (y3 - y4);
+            if dot < 0.0 && dot * dot < 0.8 * l {
+                return Some(Shifted::HalfCircle);
+            }
+        }
+    }
     if k0 == k1 {
         return Some(Shifted::Discard);
-    }
-    let (mut low, mut high) = (p1, p1);
-    for p in piece {
-        low = [low[0].min(p[0]), low[1].min(p[1])];
-        high = [high[0].max(p[0]), high[1].max(p[1])];
-    }
-    if high[0] - low[0] < 0.1 * half && high[1] - low[1] < 0.1 * half {
-        return None;
     }
     let mut normal = unit_normal(sub(k1, k0));
     let mut shifted = vec![[k0[0] + half * normal[0], k0[1] + half * normal[1]]];

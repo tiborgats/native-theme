@@ -603,11 +603,11 @@ fn drawings_under_a_clip_path_are_qt_s() -> TestResult {
         &wrong[..wrong.len().min(30)]
     );
     // Case 170's wide pen runs round corners 0.03 in radius, cubics whose control box is under a
-    // tenth of the half width: the first part's 6.5 leaves that offsetting undescribed, and the
-    // pen is `None` (its 33 listed pixels are not checked).
+    // tenth of the half width, offset as the third part's section 1 offsets them: its 33 listed
+    // pixels are checked with the rest.
     let undescribed: Vec<&str> = undescribed.into_iter().collect();
-    assert_eq!(undescribed, ["170"]);
-    assert_eq!((cases.len(), done.len(), pixels), (240, 236, 5_460));
+    assert_eq!(undescribed, Vec::<&str>::new());
+    assert_eq!((cases.len(), done.len(), pixels), (240, 237, 5_493));
     Ok(())
 }
 
