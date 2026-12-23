@@ -1417,6 +1417,50 @@ fn a_hovered_cells_line_is_half_the_pen(cx: &mut TestAppContext) {
     }
 }
 
+/// Below scale 1 the hovered cell is KDE's one antialiased rectangle (probe
+/// G8, KG-8.1; K217): Highlight #3daee9 filled at 0.3 and its pen at 0.8 by
+/// model T, cut by the cell's device clip. gpui lays the cell's edge on a
+/// device pixel, where the pixel inside the edge holds the whole fill and
+/// half the pen's device-wide box, s / 2 × 0.8: 0.36, 0.32, 0.30, 0.28, 0.24
+/// and 0.20 at 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5, the pen's alpha KDE's pixels
+/// give at a whole place. Over white, within two steps. Official GPUI only,
+/// whose scene is in paint order.
+#[cfg(not(feature = "gpui-fast"))]
+#[gpui::test]
+fn below_scale_one_a_hovered_cells_edge_is_kdes_half_pen(cx: &mut TestAppContext) {
+    use super::scroll_bars::{composited, near};
+    let options = PartedOptions {
+        focused: true,
+        borderless: true,
+        ..PartedOptions::default()
+    };
+    let (_, cx) = parted_window(cx, |_| {}, options);
+    let highlight = [0x3d_u8, 0xae, 0xe9].map(f32::from);
+    for (scale, pen) in [
+        (0.9_f32, 0.36_f32),
+        (0.8, 0.32),
+        (0.75, 0.30),
+        (0.7, 0.28),
+        (0.6, 0.24),
+        (0.5, 0.20),
+    ] {
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let cell = bounds(cx, PARTED_CELLS[0][0]);
+        cx.simulate_mouse_move(cell.center(), None, Modifiers::default());
+        redraw(cx);
+        let left = (f32::from(bounds(cx, TABLE).left()) * scale).round();
+        let y = (f32::from(cell.center().y) * scale).floor() + 0.5;
+        let over = 1.0 - (1.0 - 0.3) * (1.0 - pen);
+        let want = highlight
+            .map(|h| (255.0 + (h - 255.0) * over).round() as u32)
+            .into_iter()
+            .fold(0, |rgb, c| rgb << 8 | c);
+        let got = composited(cx, left + 0.5, y, gpui::white());
+        assert!(near(got, want), "scale {scale}: {got:02x?}, not {want:06x}");
+    }
+}
+
 /// K248: a section that holds a selected cell is titled in bold, as
 /// kde-breeze states `list.header_label(SELECTED)`; one that holds none in
 /// the weight at rest. GPUI Fast only.
