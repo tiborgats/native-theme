@@ -1270,6 +1270,7 @@ fn show_themed<R>(
             lines: RefCell::new(Vec::new()),
             bar: Cell::new(0.0),
             shift: Cell::new(egui::Vec2::ZERO),
+            rise: Cell::new(Rise::default()),
             column,
             rtl,
             shifted,
@@ -1381,7 +1382,7 @@ fn show_themed<R>(
                 let ppp = ui.pixels_per_point();
                 if far_line {
                     let rows = egui::Rangef::new(laid.top, bottom);
-                    let line = grid_line(far, rows, look.column, true, ppp);
+                    let line = grid_line((far, 0.0), rows, look.column, true, ppp);
                     ui.painter().with_clip_rect(laid.clip).add(line);
                 }
                 // with `TableBuilder::edge_margin` off the edge cells' margins stick out of it
@@ -1731,19 +1732,21 @@ pub(crate) fn in_title(columns: (f64, f64), within: egui::Rangef, pixels_per_poi
 /// rounds it to, so the body is scrolled up by k − m whole device pixels and the frame's content
 /// origin stands that much above the body's top at rest. No shift in egui's own look, or where
 /// no scroll area holds `ui`, the table `Ui` then `ui`'s own rectangle.
+///
+/// Last, the shift down in its two parts ([`Rise`]).
 fn body_shift(
     ui: &egui::Ui,
     header: Option<Option<(egui::Rect, f32)>>,
-) -> (egui::Vec2, egui::Rect) {
+) -> (egui::Vec2, egui::Rect, Rise) {
     let mut stack = ui.stack().iter();
     let area = stack.find(|frame| frame.kind() == Some(egui::UiKind::ScrollArea));
     let Some((content, table)) =
         area.and_then(|area| Some((area.max_rect, area.parent.as_ref()?.max_rect)))
     else {
-        return (egui::Vec2::ZERO, ui.max_rect());
+        return (egui::Vec2::ZERO, ui.max_rect(), Rise::default());
     };
     let Some(header) = header else {
-        return (egui::Vec2::ZERO, table);
+        return (egui::Vec2::ZERO, table, Rise::default());
     };
     let s = ui.pixels_per_point();
     let rest = header.map_or(table.top(), |(header, line)| header.bottom() + line);
@@ -1752,10 +1755,27 @@ fn body_shift(
     let m = f64::from((content.top() * s).round());
     let origin = f64::from(rest) - (k - m) / f64::from(s);
     let down = f64::from(content.top()) - origin;
+    let rise = Rise {
+        off: content.top() - rest,
+        whole: k - m,
+    };
     (
         egui::vec2(content.left() - table.left(), down as f32),
         table,
+        rise,
     )
+}
+
+/// The body's content against the table's frame, down ([`body_shift`]), in two parts: `off`, the
+/// content's top less the body's top at rest, in points, and `whole`, the device pixels egui
+/// scrolled the content up by. A place in the body less `off` is its place in the frame at rest,
+/// and its device row in the frame is that place's less `whole`: so the scale's product of a
+/// place that is whole at rest stays whole when scrolled, where one shift in points, a third or
+/// a fifth of a point at 0.75 and 0.6, would move it off by the `f32` error of its subtraction.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Rise {
+    off: f32,
+    whole: f64,
 }
 
 /// A line of the body's grid in the table's frame, its middle at `c`, `stroke` wide, along
@@ -1764,15 +1784,17 @@ fn body_shift(
 /// logical pixel a line one wide stands on (rule PEN, kde-more.md K152; the measured amendments
 /// 2, item 1), along the device pixels the rows or columns cover (CHILD, K409), at its share of
 /// the colour; else, at scale 1 and above too (the 3a ruling, 4), egui's line, at `c` in the
-/// frame.
+/// frame. `up` whole device pixels above that: a line between two rows of a scrolled body
+/// ([`Rise`]), `c` its place at rest.
 fn grid_line(
-    c: f32,
+    (c, up): (f32, f64),
     along: egui::Rangef,
     stroke: egui::Stroke,
     upright: bool,
     pixels_per_point: f32,
 ) -> egui::Shape {
     let plain = || {
+        let c = (f64::from(c) - up / f64::from(pixels_per_point)) as f32;
         if upright {
             egui::Shape::vline(c, along, stroke)
         } else {
@@ -1780,9 +1802,10 @@ fn grid_line(
         }
     };
     let pen = ThinPen::at(c, stroke.width, pixels_per_point);
-    let Some(pen) = pen.filter(|_| pixels_per_point < 1.0) else {
+    let Some(mut pen) = pen.filter(|_| pixels_per_point < 1.0) else {
         return plain();
     };
+    pen.device -= up;
     let span = native_theme_egui::pixels::device_span(along.min, along.span(), pixels_per_point);
     let device = span.and_then(|span| {
         let (x, y) = if upright {
@@ -2279,6 +2302,8 @@ pub struct Look {
     /// How far egui's scroll area laid the body's content off the table's frame this pass
     /// ([`body_shift`]): a body rectangle less it is that rectangle in the frame.
     shift: Cell<egui::Vec2>,
+    /// The shift down in its two parts, for the lines between the rows ([`Rise`]).
+    rise: Cell<Rise>,
     /// The scope's line between two columns, which `body` gives the rows back where the
     /// header's share is the line between two titles.
     column: egui::Stroke,
@@ -2512,6 +2537,7 @@ impl Look {
             lines: RefCell::new(Vec::new()),
             bar: Cell::new(0.0),
             shift: Cell::new(egui::Vec2::ZERO),
+            rise: Cell::new(Rise::default()),
             column: v.table.column_stroke,
             rtl: false,
             shifted: false,
@@ -3165,8 +3191,9 @@ impl Look {
             .themed
             .as_ref()
             .map(|themed| self.header.get().map(|h| (h, themed.header_line)));
-        let (shift, table) = body_shift(ui, header);
+        let (shift, table, rise) = body_shift(ui, header);
         self.shift.set(shift);
+        self.rise.set(rise);
         // with `TableBuilder::edge_margin` off the edge cells' margins stick out of the room
         let sticks_out = table.left() < self.inside.left() - 0.5;
         // the vertical bar's room: what egui's scroll area cuts from the body's clip at the
@@ -3253,6 +3280,7 @@ impl Look {
         };
         let layer = painter.layer_id();
         let shift = self.shift.get();
+        let rise = self.rise.get();
         let ppp = painter.pixels_per_point();
         let mut done = Vec::new();
         for row in self.pending.take() {
@@ -3286,7 +3314,8 @@ impl Look {
                         let across_row = (from.y - top).abs() < 0.5 && (to.y - bottom).abs() < 0.5;
                         if from.x == to.x && stroke == self.column && across_row {
                             let rows = row.rect.y_range();
-                            drawn.shape = grid_line(from.x - shift.x, rows, stroke, true, ppp);
+                            let x = (from.x - shift.x, 0.0);
+                            drawn.shape = grid_line(x, rows, stroke, true, ppp);
                         }
                     });
                 }
@@ -3310,7 +3339,8 @@ impl Look {
                             let across = view.unwrap_or_else(|| {
                                 egui::Rangef::new(from.x - shift.x, to.x - shift.x)
                             });
-                            drawn.shape = grid_line(y - shift.y, across, stroke, false, ppp);
+                            let y = (y - rise.off, rise.whole);
+                            drawn.shape = grid_line(y, across, stroke, false, ppp);
                             if let Some(view) = view {
                                 widen(&mut drawn.clip_rect, view);
                             }
