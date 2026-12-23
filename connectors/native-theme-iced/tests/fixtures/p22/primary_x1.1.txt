@@ -1,0 +1,49 @@
+106 48
+106*eff0f1
+106*eff0f1
+106*eff0f1
+106*eff0f1
+7*eff0f1 e2ebf0 b6dbee 93ceed 79*85c9ec 93ceed b6dbee e2ebf0 14*eff0f1
+6*eff0f1 b6dbee 4cb4ea 83*3daee9 4cb4ea b6dbee 13*eff0f1
+5*eff0f1 b6dbee 87*3daee9 b6dbee 12*eff0f1
+4*eff0f1 e2ebf0 4cb4ea 87*3daee9 4cb4ea e2ebf0 11*eff0f1
+4*eff0f1 b6dbee 89*3daee9 b6dbee 11*eff0f1
+4*eff0f1 93ceed 89*3daee9 93ceed 11*eff0f1
+4*eff0f1 85c9ec 89*3daee9 85c9ec 11*eff0f1
+4*eff0f1 85c9ec 89*3daee9 85c9ec 11*eff0f1
+4*eff0f1 85c9ec 89*3daee9 85c9ec 11*eff0f1
+4*eff0f1 85c9ec 89*3daee9 85c9ec 11*eff0f1
+4*eff0f1 85c9ec 89*3daee9 85c9ec 11*eff0f1
+4*eff0f1 85c9ec 89*3daee9 85c9ec 11*eff0f1
+4*eff0f1 85c9ec 89*3daee9 85c9ec 11*eff0f1
+4*eff0f1 85c9ec 89*3daee9 85c9ec 11*eff0f1
+4*eff0f1 85c9ec 89*3daee9 85c9ec 11*eff0f1
+4*eff0f1 85c9ec 89*3daee9 85c9ec 11*eff0f1
+4*eff0f1 85c9ec 89*3daee9 85c9ec 11*eff0f1
+4*eff0f1 85c9ec 89*3daee9 85c9ec 11*eff0f1
+4*eff0f1 85c9ec 89*3daee9 85c9ec 11*eff0f1
+4*eff0f1 85c9ec 89*3daee9 85c9ec 11*eff0f1
+4*eff0f1 85c9ec 89*3daee9 85c9ec 11*eff0f1
+4*eff0f1 85c9ec 89*3daee9 85c9ec 11*eff0f1
+4*eff0f1 85c9ec 89*3daee9 85c9ec 11*eff0f1
+4*eff0f1 85c9ec 89*3daee9 85c9ec 11*eff0f1
+4*eff0f1 85c9ec 89*3daee9 85c9ec 11*eff0f1
+4*eff0f1 85c9ec 89*3daee9 85c9ec 11*eff0f1
+4*eff0f1 85c9ec 89*3daee9 85c9ec 11*eff0f1
+4*eff0f1 85c9ec 89*3daee9 85c9ec 11*eff0f1
+4*eff0f1 99d0ed 89*3daee9 9ad0ed 11*eff0f1
+4*eff0f1 bdddef 89*3daee9 bdddef 11*eff0f1
+4*eff0f1 e9edf0 59b9eb 87*3daee9 59b9eb e9edf0 11*eff0f1
+5*eff0f1 cae2ef 42b0ea 85*3daee9 42b0ea cae2f0 12*eff0f1
+6*eff0f1 d4e5f0 64bdeb 83*3daee9 64bdeb d4e5f0 13*eff0f1
+7*eff0f1 eef0f1 dae8f0 b5dbef 79*a7d5ee b5dbef dae8f0 eef0f1 14*eff0f1
+106*eff0f1
+106*eff0f1
+106*eff0f1
+106*eff0f1
+106*eff0f1
+106*eff0f1
+106*eff0f1
+106*eff0f1
+106*eff0f1
+106*eff0f1

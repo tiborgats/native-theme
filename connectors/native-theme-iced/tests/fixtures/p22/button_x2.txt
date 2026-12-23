@@ -1,0 +1,89 @@
+192 88
+192*eff0f1
+192*eff0f1
+192*eff0f1
+192*eff0f1
+192*eff0f1
+192*eff0f1
+192*eff0f1
+192*eff0f1
+13*eff0f1 edeff1 bbdcef 7fc6ec 58b8ea 45b1e9 144*3daee9 45b1e9 58b8ea 7fc6ec bbdcef edeff1 25*eff0f1
+12*eff0f1 c2e0ef 5ebaea 152*3daee9 5ebaea c2e0ef 24*eff0f1
+10*eff0f1 eef0f1 9fd2ed 3eaee9 3daee9 65beed b3def5 e1f1f9 f7fafb 144*fcfcfc f7fafb e1f1f9 b3def5 65beed 3daee9 3fafe9 9fd3ed eef0f1 22*eff0f1
+10*eff0f1 9fd2ed 3daee9 45b1ea bae1f5 fbfcfc 150*fcfcfc fbfcfc b9e1f5 45b1ea 3daee9 9fd3ed 22*eff0f1
+9*eff0f1 c2e0ef 3eaee9 45b1ea d7edf9 154*fcfcfc d7edf9 45b1ea 3fafe9 c2e0ef 21*eff0f1
+8*eff0f1 edeff1 5ebaea 3daee9 b9e1f5 156*fcfcfc b9e1f5 3daee9 5fbaea edeff1 20*eff0f1
+8*eff0f1 bbdcef 3daee9 65beed fbfcfc 156*fcfcfc fbfcfc 65beed 3daee9 bbdcef 20*eff0f1
+8*eff0f1 7fc6ec 3daee9 b3def5 158*fcfcfc b3def5 3daee9 80c6ec 20*eff0f1
+8*eff0f1 58b8ea 3daee9 e1f1f9 158*fcfcfc e1f1f9 3daee9 58b8ea 20*eff0f1
+8*eff0f1 45b1e9 3daee9 f7fafb 158*fcfcfc f7fafb 3daee9 45b1e9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 2*3daee9 160*fcfcfc 2*3daee9 20*eff0f1
+8*eff0f1 45b1e9 3daee9 f7fafb 158*fcfcfc f7fafb 3daee9 45b1e9 20*eff0f1
+8*eff0f1 58b8ea 3daee9 e1f1f9 158*fcfcfc e1f1f9 3daee9 58b8ea 20*eff0f1
+8*eff0f1 7fc6ec 3daee9 b3def5 158*fcfcfc b3def5 3daee9 80c6ec 20*eff0f1
+8*eff0f1 bbdcef 3daee9 65beed fbfcfc 156*fcfcfc fbfcfc 64beed 3daee9 bbdcef 20*eff0f1
+8*eff0f1 edeff1 5ebaea 3daee9 b9e1f5 156*fcfcfc b9e1f5 3daee9 5fbaea edeff1 20*eff0f1
+9*eff0f1 c2e0ef 3eaee9 45b1ea d7edf9 154*fcfcfc d6edf9 45b1ea 3fafe9 c2e0ef 21*eff0f1
+10*eff0f1 9fd2ed 3daee9 45b1ea b9e1f5 fbfcfc 150*fcfcfc fbfcfc b9e1f5 45b1ea 3daee9 9fd3ed 22*eff0f1
+10*eff0f1 eef0f1 9fd3ed 3fafe9 3daee9 65beed b3def5 e1f1f9 f7fafb 144*fcfcfc f7fafb e1f1f9 b3def5 65beed 3daee9 3fafe9 a0d3ed eef0f1 22*eff0f1
+12*eff0f1 c2e0ef 5ebaea 152*3daee9 5fbaea c2e0ef 24*eff0f1
+13*eff0f1 edeff1 bbdcef 80c6ec 58b8ea 45b1e9 144*3daee9 45b1e9 58b8ea 80c6ec bbdcef edeff1 25*eff0f1
+192*eff0f1
+192*eff0f1
+192*eff0f1
+192*eff0f1
+192*eff0f1
+192*eff0f1
+192*eff0f1
+192*eff0f1
+192*eff0f1
+192*eff0f1
+192*eff0f1
+192*eff0f1
+192*eff0f1
+192*eff0f1
+192*eff0f1
+192*eff0f1
+192*eff0f1
+192*eff0f1
+192*eff0f1
+192*eff0f1

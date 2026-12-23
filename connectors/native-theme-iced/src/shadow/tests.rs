@@ -850,11 +850,13 @@ fn own_cells_equal_each_pixel_laid_alone() {
                 shape: inner,
                 hole: None,
                 rgba: fill,
+                qt: None,
             },
             Pass {
                 shape: outer,
                 hole: Some(inner),
                 rgba: line,
+                qt: None,
             },
         ]);
         let sides = [
@@ -867,11 +869,13 @@ fn own_cells_equal_each_pixel_laid_alone() {
             shape: outer,
             hole: None,
             rgba: fill,
+            qt: None,
         }];
         passes.extend(sides.map(|shape| Pass {
             shape,
             hole: None,
             rgba: line,
+            qt: None,
         }));
         cases.push(passes);
     }

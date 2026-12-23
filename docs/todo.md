@@ -5521,6 +5521,13 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `below_one_an_own_bars_menu_is_laid_as_a_window`, `below_one_the_pointer_meets_the_rows_as_drawn`,
       `below_one_a_pointer_opens_the_submenu_of_the_row_drawn_under_it`; release in the sorting: closed when
       `iced_aw` lays its menus on device pixels. Entered as the row's own `[toolkit]`.
+- [ ] [error 0.8.3] (limits, 2026-12-23: A fading part whose fill and line are not laid as one set of cells shows its fill under its line)
+      native-theme-iced src/paint.rs, `paint_part_in`: a part with an inner shadow is laid as cells in three
+      layers (fill, shadow, line), each at a fade's opacity, so a fading line shows the faded fill under it,
+      where Qt fades the widget's one picture; the parts that fall back to iced's quads (a per-side line round
+      its corners, a line laid as one with its fill under an outer shadow at 1 and above, cells too large to
+      lay) keep the one-quad fade, not cut to the span below 1. Crate: iced; size M; checked: review of round
+      35, S3; the ruling on B2 below scale 1, condition 4 and section 3.4; release in the sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-23: Below scale 1 the ground of iced's own `container` under a `styles::*` container style lies where iced puts its quad, not on KDE's device span)
       native-theme-iced src/mapping/styles.rs, the container styles: `[toolkit]`: below scale 1 iced's container
       fills its quad at s × its bounds, antialiased on tiny-skia (0.75, x 10: column 7 a blend), on wgpu with

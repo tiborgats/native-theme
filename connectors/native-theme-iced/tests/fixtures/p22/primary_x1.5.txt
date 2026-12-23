@@ -1,0 +1,67 @@
+144 66
+144*eff0f1
+144*eff0f1
+144*eff0f1
+144*eff0f1
+144*eff0f1
+144*eff0f1
+9*eff0f1 edeff1 b1d9ee 73c1ec 4eb5ea 3fafe9 107*3daee9 3fafe9 4eb5ea 73c1ec b1d9ee edeff1 18*eff0f1
+8*eff0f1 d8e8f0 60bbea 115*3daee9 60bbea d8e8f0 17*eff0f1
+7*eff0f1 d8e8f0 4db4ea 117*3daee9 4db4ea d8e8f0 16*eff0f1
+6*eff0f1 edeff1 60bbea 119*3daee9 60bbea edeff1 15*eff0f1
+6*eff0f1 b1d9ee 121*3daee9 b2d9ee 15*eff0f1
+6*eff0f1 73c1ec 121*3daee9 73c1ec 15*eff0f1
+6*eff0f1 4eb5ea 121*3daee9 4fb4ea 15*eff0f1
+6*eff0f1 3fafe9 121*3daee9 3fafe9 15*eff0f1
+6*eff0f1 123*3daee9 15*eff0f1
+6*eff0f1 123*3daee9 15*eff0f1
+6*eff0f1 123*3daee9 15*eff0f1
+6*eff0f1 123*3daee9 15*eff0f1
+6*eff0f1 123*3daee9 15*eff0f1
+6*eff0f1 123*3daee9 15*eff0f1
+6*eff0f1 123*3daee9 15*eff0f1
+6*eff0f1 123*3daee9 15*eff0f1
+6*eff0f1 123*3daee9 15*eff0f1
+6*eff0f1 123*3daee9 15*eff0f1
+6*eff0f1 123*3daee9 15*eff0f1
+6*eff0f1 123*3daee9 15*eff0f1
+6*eff0f1 123*3daee9 15*eff0f1
+6*eff0f1 123*3daee9 15*eff0f1
+6*eff0f1 123*3daee9 15*eff0f1
+6*eff0f1 123*3daee9 15*eff0f1
+6*eff0f1 123*3daee9 15*eff0f1
+6*eff0f1 123*3daee9 15*eff0f1
+6*eff0f1 123*3daee9 15*eff0f1
+6*eff0f1 123*3daee9 15*eff0f1
+6*eff0f1 123*3daee9 15*eff0f1
+6*eff0f1 123*3daee9 15*eff0f1
+6*eff0f1 123*3daee9 15*eff0f1
+6*eff0f1 123*3daee9 15*eff0f1
+6*eff0f1 123*3daee9 15*eff0f1
+6*eff0f1 123*3daee9 15*eff0f1
+6*eff0f1 123*3daee9 15*eff0f1
+6*eff0f1 123*3daee9 15*eff0f1
+6*eff0f1 123*3daee9 15*eff0f1
+6*eff0f1 3fafe9 121*3daee9 3fafe9 15*eff0f1
+6*eff0f1 4eb5ea 121*3daee9 4fb4ea 15*eff0f1
+6*eff0f1 73c1ec 121*3daee9 73c1ec 15*eff0f1
+6*eff0f1 b1d9ee 121*3daee9 b2d9ee 15*eff0f1
+6*eff0f1 edeff1 60bbea 119*3daee9 60bbea edeff1 15*eff0f1
+7*eff0f1 d8e8f0 4db4ea 117*3daee9 4db4ea d8e8f0 16*eff0f1
+8*eff0f1 d8e8f0 60bbea 115*3daee9 60bbea d8e8f0 17*eff0f1
+9*eff0f1 edeff1 b2d9ee 73c1ec 4fb4ea 3fafe9 107*3daee9 3fafe9 4fb4ea 73c1ec b2d9ee edeff1 18*eff0f1
+144*eff0f1
+144*eff0f1
+144*eff0f1
+144*eff0f1
+144*eff0f1
+144*eff0f1
+144*eff0f1
+144*eff0f1
+144*eff0f1
+144*eff0f1
+144*eff0f1
+144*eff0f1
+144*eff0f1
+144*eff0f1
+144*eff0f1

@@ -100,8 +100,6 @@ pub use rows::ListRow;
 pub(crate) use scroll::scroll_look;
 pub use scroll::{Scroll, ScrollArea, scroll};
 pub use segmented::Segmented;
-#[cfg(test)]
-pub(crate) use segmented::paint_track;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use segmented::{
     POSITIONS as SEGMENT_POSITIONS, STATES as SEGMENT_STATES, segmented_look,

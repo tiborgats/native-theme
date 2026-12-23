@@ -2565,7 +2565,8 @@ fn a_panel_scrolled_past_its_last_frame_is_painted() -> TestResult {
 /// The bar `element`, in a window 20.8 in from the left, its first title's
 /// menu open, drawn at 0.75: the panel lies on the device columns 16 to
 /// 146, its line on the first and the last of them alike, neither beside
-/// them.
+/// them (more than 2 steps from the line's pixel: the shadow beside it is
+/// 10 lighter than Qt's pen on the panel's column under kde-breeze).
 fn laid_as_a_window(element: El<'_>) -> TestResult {
     let mut window = Window::new(
         iced_widget::container(element)
@@ -2601,9 +2602,10 @@ fn laid_as_a_window(element: El<'_>) -> TestResult {
         "the line {left:?}, the fill {fill:?}"
     );
     for beside in [first - 1, last + 1] {
+        let beside_px = at(beside)?;
         assert!(
-            differ(at(beside)?, left) > Some(10),
-            "{beside} not the line"
+            differ(beside_px, left) > Some(2),
+            "{beside} {beside_px:?} as the line {left:?}"
         );
     }
     Ok(())

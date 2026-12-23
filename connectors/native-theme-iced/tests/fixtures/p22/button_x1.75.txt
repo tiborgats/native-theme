@@ -1,0 +1,78 @@
+168 77
+168*eff0f1
+168*eff0f1
+168*eff0f1
+168*eff0f1
+168*eff0f1
+168*eff0f1
+168*eff0f1
+11*eff0f1 edeff1 b6dbee 7ac5ec 54b6ea 42b0ea 126*3daee9 4ab3ea 63bceb 97cfed dbe9f0 22*eff0f1
+10*eff0f1 cfe4f0 61bbea 2*3daee9 57b9ec 6ac0ed 125*6cc1ed 6bc1ed 63bdec 46b2ea 3daee9 43b1ea 96cfed edeff1 20*eff0f1
+9*eff0f1 bdddef 44b0e9 42b0ea 96d2f2 e7f3fa 129*fcfcfc f8fafc c5e5f7 62bdec 3daee9 71c2eb e9edf0 19*eff0f1
+8*eff0f1 cfe4f0 44b0e9 52b7eb d8eef9 133*fcfcfc f9fbfc 90d0f2 3daee9 7ec7ec eef0f1 18*eff0f1
+7*eff0f1 edeff1 60bbea 42b0ea d8eef9 135*fcfcfc fbfcfc 7ec9f0 3daee9 b9ddee 18*eff0f1
+7*eff0f1 b6dbee 3daee9 96d2f2 137*fcfcfc ebf5fa 46b2ea 5ebaea 18*eff0f1
+7*eff0f1 7ac5ec 3daee9 e7f3fa 138*fcfcfc 88cdf1 3daee9 d4e6f0 17*eff0f1
+7*eff0f1 54b6ea 57b9ec 139*fcfcfc b6dff5 3daee9 add8ee 17*eff0f1
+7*eff0f1 42b0ea 6ac0ed 139*fcfcfc cae8f7 3daee9 9bd1ee 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6cc1ed 139*fcfcfc cce9f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 3daee9 6bc1ed 139*fcfcfc cce8f7 3daee9 96cfed 17*eff0f1
+7*eff0f1 4ab3ea 63bdec 139*fcfcfc c3e5f6 3daee9 a5d4ee 17*eff0f1
+7*eff0f1 63bceb 46b2ea f8fafc 138*fcfcfc a2d7f3 3daee9 bcddef 17*eff0f1
+7*eff0f1 97cfed 3daee9 c5e5f7 137*fcfcfc fbfcfc 64beed 44b0e9 e9eef0 17*eff0f1
+7*eff0f1 dbe9f0 43b1ea 62bdec f9fbfc 136*fcfcfc bfe3f6 3daee9 87caec 18*eff0f1
+8*eff0f1 96cfed 3daee9 90d0f2 fbfcfc 134*fcfcfc e1f1f9 4bb4eb 4bb3ea e0eaf0 18*eff0f1
+8*eff0f1 edeff1 71c2eb 3daee9 7fc9f0 ebf5fa 131*fcfcfc fbfcfc bfe3f6 4bb4eb 41b0e9 c4e0ef 19*eff0f1
+9*eff0f1 e9edf0 7ec7ec 3daee9 46b2ea 88cdf1 b6dff5 cae8f7 125*cce9f7 cce8f7 c3e5f6 a2d7f3 64beed 3daee9 4bb3ea c4e0ef 20*eff0f1
+10*eff0f1 eef0f1 b9ddee 5ebaea 131*3daee9 44b0e9 87caec e0eaf0 21*eff0f1
+13*eff0f1 d4e6f0 add8ee 9bd1ee 126*96cfed a5d4ee bcddef e9eef0 23*eff0f1
+168*eff0f1
+168*eff0f1
+168*eff0f1
+168*eff0f1
+168*eff0f1
+168*eff0f1
+168*eff0f1
+168*eff0f1
+168*eff0f1
+168*eff0f1
+168*eff0f1
+168*eff0f1
+168*eff0f1
+168*eff0f1
+168*eff0f1
+168*eff0f1
+168*eff0f1

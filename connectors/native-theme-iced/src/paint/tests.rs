@@ -1322,16 +1322,15 @@ fn rgb(rgb: u32) -> ModelColor {
     ModelColor::new(r, g, b, 1.0)
 }
 
-/// Below scale 1 a frame's line is Qt's antialiased pen (probe P21c, model
-/// T, kde-more.md K388 and K390): a band one device pixel wide at alpha
-/// scale, centred half a logical pixel inside the frame's edge, each device pixel
-/// taking scale × the part of it the band covers, drawn with the fill, which
-/// ends at the pen's centre, as one colour (probe G7, K448): the list's
-/// frame (kde.md D42) and its focus frame (kde-more.md K162) at their left
-/// and right edges, a tool button's hovered frame (K266) at its top and
-/// bottom, the calendar's button (K328) at its left and right, each pixel
-/// within 3 steps of KDE's at 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5 ([`frame_steps`];
-/// T itself is 1 to 1.8 steps from Qt's pen, K388).
+/// Below scale 1 a frame's line is Qt's antialiased pen (probe P21c,
+/// kde-more.md K388 and K390; probe G1): its thin drawer's passes along the
+/// line half a logical pixel inside the frame's edge, laid over Qt's brush
+/// on the same path, which ends at the pen's centre, as one colour (probe
+/// G7, K448): the list's frame (kde.md D42) and its focus frame
+/// (kde-more.md K162) at their left and right edges, a tool button's
+/// hovered frame (K266) at its top and bottom, the calendar's button (K328)
+/// at its left and right, each pixel within its edge's figure of KDE's at
+/// 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5 ([`frame_steps`]).
 #[test]
 fn a_frame_below_a_pixel_is_qts_antialiased_pen() -> Mapped<()> {
     let list = Rectangle::new(Point::ORIGIN, Size::new(200.0, 160.0));
@@ -2477,15 +2476,26 @@ fn edge_part(edge: &FrameEdge, width: f32) -> PartStyle {
     part
 }
 
-/// How many steps a channel a pixel of `edge` may be off KDE's at `scale`:
-/// 3. The pen is Qt's own (core's `qt_pen_path`; K162's left edge under
-/// kde-breeze dark at 0.8, 4 off under model T's band, is 2 off); what is
-/// left lies on pixels the fill covers in part or not at all, whose ground
-/// iced blends the cell over in floats, and on the fill's own edge, its
-/// cover the exact area (the ruling on probe G1's pen, section 5, what
-/// stays); read on these edges: up to 3 steps, 2 at K162.
-fn frame_steps(_edge: &FrameEdge, _scale: f32) -> u8 {
-    3
+/// How many steps a channel a pixel of `edge` may be off KDE's at any of
+/// its scales: each edge's worst as Qt's pen and brush lay it (core's
+/// `qt_pen_path` and `qt_fill_path`), no edge worse than under model T's
+/// band (worst T, read on the same edges with T's band laid as cells: K162
+/// dark left 4, K266 top 3, K328 left 3, the others as here) but the
+/// bottom of K266's frame, 3 where T was 2: at 0.75 its row 26, which the
+/// pen (device 27 to 27.75) does not cross, is in KDE's red 17 of the 161
+/// steps from the bar to the line, in iced's 14, the coverage core's thin
+/// drawer gives that row, not iced's arithmetic. What is left lies on
+/// pixels the brush covers in part or not at all, a translucent cell
+/// iced's renderer blends over a ground the painter does not know (the
+/// ruling on probe G1's pen, section 5, what stays): up to 2 steps at
+/// K162, 3 on the calendar button's right side.
+fn frame_steps(edge: &FrameEdge, _scale: f32) -> u8 {
+    match edge.name {
+        "K266, bottom" | "K266 dark, bottom" | "K328, right" | "K328 dark, right" => 3,
+        "K162, right" | "K162 dark, right" | "D42 dark, left" | "K167 dark" | "K172, left"
+        | "K172, right" | "K172 dark, left" | "K172 dark, right" => 2,
+        _ => 1,
+    }
 }
 
 /// Each pixel of `edges` iced draws further from KDE's than
@@ -2556,6 +2566,181 @@ fn part_shot(
     let physical = Size::new(wide as u32, (canvas.height * scale).round() as u32);
     let rgba = renderer.screenshot(physical, scale, Color::from_rgb8(r, g, b));
     (rgba, wide)
+}
+
+/// One of probe P22's Qt drawings (`tests/fixtures/p22`, from the trial's
+/// `out_p22_q_<shape>_x<scale>.txt`, each row's runs of one colour written
+/// `count*rrggbb`): its width, its height and its pixels, row by row.
+fn p22_drawing(text: &str) -> Option<(usize, usize, Vec<[u8; 3]>)> {
+    let mut lines = text.lines();
+    let mut size = lines.next()?.split(' ').map(str::parse::<usize>);
+    let (wide, high) = (size.next()?.ok()?, size.next()?.ok()?);
+    let mut pixels = Vec::with_capacity(wide.saturating_mul(high));
+    for line in lines.take(high) {
+        for run in line.split(' ') {
+            let (count, hex) = match run.split_once('*') {
+                Some((count, hex)) => (count.parse::<usize>().ok()?, hex),
+                None => (1, run),
+            };
+            let rgb = u32::from_str_radix(hex, 16).ok()?.to_be_bytes();
+            pixels.extend(std::iter::repeat_n([rgb[1], rgb[2], rgb[3]], count));
+        }
+    }
+    (pixels.len() == wide.saturating_mul(high)).then_some((wide, high, pixels))
+}
+
+/// Probe P22 at scale 1 and above (kde-more.md K215's button; the hovered
+/// Primary): the box O at 4, 4, 82 × 30 over the window's #eff0f1, the
+/// Primary a fill #3daee9 with corners of 5, the button a fill #fcfcfc
+/// under a pen #3daee9 1.001 wide on the pen's centre line, both as Qt's
+/// raster engine lays them ([`qt_part`]), at 1, 1.1, 1.25, 1.5, 1.75 and 2:
+/// on the straight sides each pixel within 1 step of Qt's own drawing, in
+/// the corners (each pixel within 6 logical pixels of two of O's sides)
+/// within 2, the button's 3 at 1.1 and from 1.5 5 and 6, its pen's corner as
+/// core's wide pen lays it (the trial's area model is 13 to 29 off there,
+/// iced's quad 19 to 42; `out_p22_table.txt`).
+#[test]
+fn p22s_shapes_are_qts_at_one_and_above() -> Mapped<()> {
+    const WINDOW: u32 = 0xeff0f1;
+    let fixtures: [(&str, f32, &str, u8); 12] = [
+        (
+            "primary",
+            1.0,
+            include_str!("../../tests/fixtures/p22/primary_x1.txt"),
+            2,
+        ),
+        (
+            "primary",
+            1.1,
+            include_str!("../../tests/fixtures/p22/primary_x1.1.txt"),
+            2,
+        ),
+        (
+            "primary",
+            1.25,
+            include_str!("../../tests/fixtures/p22/primary_x1.25.txt"),
+            2,
+        ),
+        (
+            "primary",
+            1.5,
+            include_str!("../../tests/fixtures/p22/primary_x1.5.txt"),
+            2,
+        ),
+        (
+            "primary",
+            1.75,
+            include_str!("../../tests/fixtures/p22/primary_x1.75.txt"),
+            2,
+        ),
+        (
+            "primary",
+            2.0,
+            include_str!("../../tests/fixtures/p22/primary_x2.txt"),
+            2,
+        ),
+        (
+            "button",
+            1.0,
+            include_str!("../../tests/fixtures/p22/button_x1.txt"),
+            2,
+        ),
+        (
+            "button",
+            1.1,
+            include_str!("../../tests/fixtures/p22/button_x1.1.txt"),
+            3,
+        ),
+        (
+            "button",
+            1.25,
+            include_str!("../../tests/fixtures/p22/button_x1.25.txt"),
+            2,
+        ),
+        (
+            "button",
+            1.5,
+            include_str!("../../tests/fixtures/p22/button_x1.5.txt"),
+            5,
+        ),
+        (
+            "button",
+            1.75,
+            include_str!("../../tests/fixtures/p22/button_x1.75.txt"),
+            6,
+        ),
+        (
+            "button",
+            2.0,
+            include_str!("../../tests/fixtures/p22/button_x2.txt"),
+            6,
+        ),
+    ];
+    let o = Rectangle::new(Point::new(4.0, 4.0), Size::new(82.0, 30.0));
+    let mut misses = Vec::new();
+    for (shape, scale, text, in_corners) in fixtures {
+        let mut part = PartStyle::default();
+        part.corners = Corners::uniform(5.0);
+        part.stated = PartStated::FILL | PartStated::CORNERS;
+        if shape == "primary" {
+            part.fill = Paint::Solid(rgb(0x3daee9));
+        } else {
+            part.fill = Paint::Solid(rgb(0xfcfcfc));
+            part.stroke = Stroke::uniform_aligned(1.001, rgb(0x3daee9), StrokeAlign::Center);
+            part.stated |= PartStated::STROKE;
+        }
+        let look = Look::of(&part, "test", None)?;
+        let (rgba, wide) = part_shot(&look, o, None, scale, WINDOW);
+        let Some((qt_wide, qt_high, qt)) = p22_drawing(text) else {
+            misses.push(format!("{shape} at {scale}: the fixture does not read"));
+            continue;
+        };
+        let s = f64::from(scale);
+        let near = |at: usize, from: f32, to: f32| {
+            let at = (at as f64 + 0.5) / s;
+            at - f64::from(from) < 6.0 || f64::from(to) - at < 6.0
+        };
+        let (mut sides, mut corners) = (0_u8, 0_u8);
+        for y in 0..qt_high {
+            for x in 0..qt_wide {
+                let start = (y * wide + x) * 4;
+                let got = rgba.get(start..start + 3).unwrap_or_default();
+                let want = qt.get(y * qt_wide + x).copied().unwrap_or_default();
+                let off = got.iter().zip(want).map(|(g, w)| g.abs_diff(w)).max();
+                let off = off.unwrap_or(u8::MAX);
+                let corner = near(x, o.x, o.x + o.width) && near(y, o.y, o.y + o.height);
+                let worst = if corner { &mut corners } else { &mut sides };
+                *worst = (*worst).max(off);
+            }
+        }
+        if sides > 1 || corners > in_corners {
+            misses.push(format!(
+                "{shape} at {scale}: sides {sides} steps, corners {corners}"
+            ));
+        }
+    }
+    assert!(misses.is_empty(), "{misses:#?}");
+    Ok(())
+}
+
+/// A part narrower than its pen's path below scale 1 (0.8 wide under a
+/// 1 px line, at 0.75), which Qt's pen is not laid on, is drawn as any part
+/// is: its column is not the ground's, and a row below it is.
+#[test]
+fn below_one_a_part_narrower_than_its_pen_is_still_drawn() -> Mapped<()> {
+    const WHITE: u32 = 0xffffff;
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(rgb(0x3daee9));
+    part.stroke = Stroke::uniform_aligned(1.0, rgb(0x232629), StrokeAlign::Inside);
+    part.stated = PartStated::FILL | PartStated::STROKE;
+    let look = Look::of(&part, "test", None)?;
+    let bounds = Rectangle::new(Point::new(8.0, 8.0), Size::new(0.8, 20.0));
+    let (rgba, wide) = part_shot(&look, bounds, Some(bounds), 0.75, WHITE);
+    let at = |x: usize, y: usize| rgba.get((y * wide + x) * 4..(y * wide + x) * 4 + 3);
+    assert_eq!(at(6, 30), Some(&[0xff; 3][..]), "below the part");
+    let drawn = (10..20).any(|y| at(6, y).is_some_and(|px| px != [0xff; 3]));
+    assert!(drawn, "nothing drawn in column 6");
+    Ok(())
 }
 
 /// K217's hovered cell's pen below scale 1 (probe G8, K449): Qt's 1 px
@@ -2787,6 +2972,76 @@ fn below_one_a_fading_part_in_layers_lies_on_its_span() -> Mapped<()> {
         let mut wrong = Vec::new();
         for y in around_y {
             for x in around_x.clone() {
+                let inside = xs.contains(&x) && ys.contains(&y);
+                let white = at(x, y) == Some([255; 3]);
+                if (!inside && !white) || (edges.contains(&(x, y)) && white) {
+                    wrong.push((x, y, at(x, y)));
+                }
+            }
+        }
+        assert!(
+            wrong.is_empty(),
+            "{scale}: span {xs:?} x {ys:?}, pixels off it: {:?}",
+            wrong.iter().take(8).collect::<Vec<_>>()
+        );
+    }
+    Ok(())
+}
+
+/// Below scale 1 a part with an inner shadow, fading on the plain path,
+/// lies on the device span of the widget its painter states as one at rest
+/// does (rule CHILD): its fill and its line as cells, the shadow between
+/// them. At 0.9, 0.75, 0.6 and 0.5, on a box whose right and bottom sides
+/// lie across device pixels, every pixel round the span stays the ground
+/// and the middle of each of the span's edges is painted.
+#[test]
+fn below_one_a_fading_part_with_an_inner_shadow_lies_on_its_span() -> Mapped<()> {
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(rgb(0xeff0f1));
+    part.stroke = Stroke::uniform_aligned(1.0, rgb(0xc6c8c9), StrokeAlign::Inside);
+    part.corners = Corners::uniform(3.0);
+    part.shadows = Some(Arc::from([ShadowLayer {
+        offset_x: 0.0,
+        offset_y: 1.0,
+        blur: 2.0,
+        spread: 0.0,
+        color: ModelColor::new(0.0, 0.0, 0.0, 0.3),
+        inset: true,
+    }]));
+    part.stated = PartStated::FILL | PartStated::STROKE | PartStated::CORNERS | PartStated::SHADOWS;
+    let look = Look::of(&part, "test", None)?;
+    let bounds = Rectangle::new(Point::new(10.0, 10.0), Size::new(50.1, 30.1));
+    let canvas = Rectangle::with_size(Size::new(200.0, 120.0));
+    for scale in [0.9_f32, 0.75, 0.6, 0.5] {
+        let mut renderer = renderer();
+        renderer.reset(canvas);
+        crate::scale::with_scale(Some(scale), || {
+            crate::scale::with_widget(bounds, || {
+                crate::opacity::with_opacity(0.5, || paint_part(&mut renderer, bounds, &look))
+            })
+        });
+        let (wide, high) = (
+            (canvas.width * scale).round() as usize,
+            (canvas.height * scale).round() as usize,
+        );
+        let rgba = renderer.screenshot(Size::new(wide as u32, high as u32), scale, Color::WHITE);
+        let (left, right) = crate::scale::span(bounds.x, bounds.width, scale);
+        let (top, bottom) = crate::scale::span(bounds.y, bounds.height, scale);
+        let (xs, ys) = (left as usize..right as usize, top as usize..bottom as usize);
+        let at = |x: usize, y: usize| {
+            let i = (y * wide + x) * 4;
+            rgba.get(i..i + 3).map(|p| [p[0], p[1], p[2]])
+        };
+        let (middle_x, middle_y) = ((xs.start + xs.end) / 2, (ys.start + ys.end) / 2);
+        let edges = [
+            (xs.start, middle_y),
+            (xs.end - 1, middle_y),
+            (middle_x, ys.start),
+            (middle_x, ys.end - 1),
+        ];
+        let mut wrong = Vec::new();
+        for y in ys.start.saturating_sub(3)..ys.end + 3 {
+            for x in xs.start.saturating_sub(3)..xs.end + 3 {
                 let inside = xs.contains(&x) && ys.contains(&y);
                 let white = at(x, y) == Some([255; 3]);
                 if (!inside && !white) || (edges.contains(&(x, y)) && white) {
@@ -4324,6 +4579,7 @@ pub(crate) const SPAN_CASES: [(f32, Rectangle); 5] = [
 /// are not the ground, first to end.
 pub(crate) struct Painted {
     pub(crate) row: Vec<[u8; 3]>,
+    pub(crate) column: Vec<[u8; 3]>,
     pub(crate) xs: Option<(usize, usize)>,
     pub(crate) ys: Option<(usize, usize)>,
 }
@@ -4374,6 +4630,7 @@ pub(crate) fn painted(
         xs: reach(&row),
         ys: reach(&column),
         row,
+        column,
     })
 }
 
@@ -4414,35 +4671,170 @@ fn draw_at(
     );
 }
 
+/// `element` drawn on `renderer` from `at` in a window at `scale`
+/// ([`window_scale`]), on a canvas 80 logical pixels square, and the box
+/// of every node of its layout, the window's first.
+fn draw_from(
+    renderer: &mut iced::Renderer,
+    element: Element<'_, (), Theme, iced::Renderer>,
+    at: Point,
+    scale: f32,
+) -> Vec<Rectangle> {
+    fn boxes(layout: Layout<'_>, all: &mut Vec<Rectangle>) {
+        all.push(layout.bounds());
+        for child in layout.children() {
+            boxes(child, all);
+        }
+    }
+    let canvas = Size::new(80.0, 80.0);
+    let padding = iced_core::Padding {
+        top: at.y,
+        left: at.x,
+        ..iced_core::Padding::ZERO
+    };
+    let mut element: Element<'_, (), Theme, iced::Renderer> = window_scale(
+        Some(scale),
+        iced_widget::container(element).padding(padding),
+    );
+    let mut tree = Tree::new(&element);
+    let node =
+        element
+            .as_widget_mut()
+            .layout(&mut tree, renderer, &Limits::new(Size::ZERO, canvas));
+    element.as_widget().draw(
+        &tree,
+        renderer,
+        &Theme::Light,
+        &renderer::Style {
+            text_color: Color::BLACK,
+        },
+        Layout::new(&node),
+        mouse::Cursor::Unavailable,
+        &Rectangle::with_size(canvas),
+    );
+    let mut all = Vec::new();
+    boxes(Layout::new(&node), &mut all);
+    all
+}
+
 /// Below scale 1 the grounds the crate lays under its own widgets lie on
 /// their device span, as every part the painter draws (rule CHILD; the
-/// ruling on B2, section 4.1): the fill under
-/// [`crate::widgets::pane_grid_lines`]'s grid (one pane, with no
-/// `Content::style`), today's track of a [`crate::widgets::Segmented`]
-/// ([`crate::widgets::paint_track`] in
-/// [`crate::styles::segmented_control`]) and a radio's dot
-/// ([`crate::dot_look`] in [`crate::paint::look_box`]), under kde-breeze,
-/// at 0.9, 0.75, 0.6 and 0.5 on whole boxes and at 0.7 on the box at x 12,
-/// 13 wide (8..17), on both renderers.
+/// ruling on B2, section 4.1), each drawn through its widget: the fill
+/// under [`crate::widgets::pane_grid_lines`]'s grid (one pane, with no
+/// `Content::style`) on the box, under kde-breeze, at 0.9, 0.75, 0.6 and
+/// 0.5 on whole boxes and at 0.7 on the box at x 12, 13 wide (8..17); from
+/// each box's corner the track of adwaita's [`crate::widgets::Segmented`]
+/// (no gap between its segments) of one label the box's size, on the box
+/// it lays out, and kde-breeze's [`crate::radio`]'s dot, selected, read
+/// where the drawing differs from the same radio with its dot clear, on the
+/// dot's box;
+/// on both renderers.
 #[test]
 fn the_crates_grounds_lie_on_their_span() -> Result<(), String> {
     use iced_widget::pane_grid;
     use native_theme::{Preset, ThemeContext};
     let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
     let mapped = |e: Unmapped| format!("{e:?}");
-    let line = crate::widgets::pane_grid_line(&r)
-        .map_err(mapped)?
-        .ok_or("kde-breeze states the handle's fill")?;
     // kde-breeze states a gap between segments, which draw no track.
     let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
     let track = crate::styles::segmented_control(&adwaita, false).map_err(mapped)?(&Theme::Light);
     if track.background.is_none() {
         return Err("adwaita's track states no fill".to_owned());
     }
+    let dot = crate::mapping::radio_look(&r)
+        .map_err(mapped)?
+        .dot
+        .ok_or("kde-breeze states the radio's dot")?
+        .0;
+    let segmented = |size: Size| -> Result<Element<'_, (), Theme, iced::Renderer>, String> {
+        let label = iced_widget::Space::new()
+            .width(size.width)
+            .height(size.height);
+        Ok(
+            crate::widgets::Segmented::new(&adwaita, vec![label.into()], 0, |_| ())
+                .map_err(mapped)?
+                .into(),
+        )
+    };
+    // The radio, selected, through `crate::radio`; without its dot, the same
+    // radio laid by `radio_from` with the dot clear.
+    let radio = |dotted: bool| {
+        let pick = iced_widget::radio("", (), Some(()), |()| ());
+        if dotted {
+            return crate::radio(&r, pick, true).map_err(mapped);
+        }
+        let mut look = crate::mapping::radio_look(&r).map_err(mapped)?;
+        look.dot = look.dot.map(|(dot, _)| (dot, Color::TRANSPARENT));
+        let style = crate::styles::radio(&r).map_err(mapped)?;
+        Ok(crate::radio_from(look, style, pick, true))
+    };
+    // Where `selected` differs from `plain` along the line, first to end.
+    let differ = |selected: &[[u8; 3]], plain: &[[u8; 3]]| {
+        let differs = |i: &usize| selected.get(*i) != plain.get(*i);
+        let first = (0..selected.len()).find(differs)?;
+        let last = (0..selected.len()).rev().find(differs)?;
+        Some((first, last + 1))
+    };
     let mut wrong = Vec::new();
     for &name in both_renderers() {
         for (scale, bounds) in SPAN_CASES {
-            let spanned = (spans(bounds, scale).0, spans(bounds, scale).1);
+            let mut boxes = Vec::new();
+            let _ = painted(name, scale, bounds, |renderer| {
+                if let Ok(element) = segmented(bounds.size()) {
+                    boxes = draw_from(renderer, element, bounds.position(), scale);
+                }
+            })?;
+            // The label less what the control lays round it, so the
+            // control's box is the case's box where its least size allows.
+            let laid = boxes
+                .get(1)
+                .copied()
+                .ok_or(format!("{name} {scale}: no segmented control laid"))?;
+            let label = Size::new(
+                bounds.width - (laid.width - bounds.width),
+                bounds.height - (laid.height - bounds.height),
+            );
+            let mut boxes = Vec::new();
+            let track = painted(name, scale, bounds, |renderer| {
+                if let Ok(element) = segmented(label) {
+                    boxes = draw_from(renderer, element, bounds.position(), scale);
+                }
+            })?;
+            let track_box = boxes
+                .get(1)
+                .copied()
+                .filter(|laid| laid.position() == bounds.position())
+                .ok_or(format!("{name} {scale}: the control not laid at the box"))?;
+            let track = if track_box == bounds {
+                track
+            } else {
+                painted(name, scale, track_box, |renderer| {
+                    if let Ok(element) = segmented(label) {
+                        draw_from(renderer, element, bounds.position(), scale);
+                    }
+                })?
+            };
+            let mut boxes = Vec::new();
+            let _ = painted(name, scale, bounds, |renderer| {
+                if let Ok(element) = radio(true) {
+                    boxes = draw_from(renderer, element, bounds.position(), scale);
+                }
+            })?;
+            let dot_box = boxes
+                .iter()
+                .copied()
+                .find(|b| b.width == dot && b.height == dot)
+                .ok_or(format!("{name} {scale}: no dot {dot} wide laid"))?;
+            let selected = painted(name, scale, dot_box, |renderer| {
+                if let Ok(element) = radio(true) {
+                    draw_from(renderer, element, bounds.position(), scale);
+                }
+            })?;
+            let plain = painted(name, scale, dot_box, |renderer| {
+                if let Ok(element) = radio(false) {
+                    draw_from(renderer, element, bounds.position(), scale);
+                }
+            })?;
             let (state, _) = pane_grid::State::new(());
             let grid: Element<'_, (), Theme, iced::Renderer> = crate::widgets::pane_grid_lines(
                 &r,
@@ -4453,39 +4845,27 @@ fn the_crates_grounds_lie_on_their_span() -> Result<(), String> {
                 .height(bounds.height),
             )
             .map_err(mapped)?;
+            let grid = painted(name, scale, bounds, |renderer| {
+                draw_at(renderer, grid, bounds, scale);
+            })?;
             let grounds = [
-                (
-                    "the pane grid's",
-                    painted(name, scale, bounds, |renderer| {
-                        draw_at(renderer, grid, bounds, scale);
-                    })?,
-                ),
-                (
-                    "the segmented track",
-                    painted(name, scale, bounds, |renderer| {
-                        crate::scale::with_scale(Some(scale), || {
-                            crate::widgets::paint_track(renderer, bounds, &track);
-                        });
-                    })?,
-                ),
+                ("the pane grid's", (grid.xs, grid.ys), bounds),
+                ("the segmented track", (track.xs, track.ys), track_box),
                 (
                     "the radio's dot",
-                    painted(name, scale, bounds, |renderer| {
-                        let dot = crate::paint::look_box(
-                            crate::dot_look(Some(line), bounds.width.min(bounds.height)),
-                            iced_widget::Space::new()
-                                .width(bounds.width)
-                                .height(bounds.height),
-                        );
-                        draw_at(renderer, dot, bounds, scale);
-                    })?,
+                    (
+                        differ(&selected.row, &plain.row),
+                        differ(&selected.column, &plain.column),
+                    ),
+                    dot_box,
                 ),
             ];
-            for (ground, painted) in grounds {
-                if (painted.xs, painted.ys) != (Some(spanned.0), Some(spanned.1)) {
+            for (ground, painted, on) in grounds {
+                let spanned = spans(on, scale);
+                if painted != (Some(spanned.0), Some(spanned.1)) {
                     wrong.push(format!(
                         "{name} {scale} {ground}: {:?} x {:?}, span {:?} x {:?}",
-                        painted.xs, painted.ys, spanned.0, spanned.1
+                        painted.0, painted.1, spanned.0, spanned.1
                     ));
                 }
             }
