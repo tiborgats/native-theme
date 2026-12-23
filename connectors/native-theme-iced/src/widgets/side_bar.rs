@@ -162,6 +162,7 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
             rtl: r.context.direction == Direction::Rtl,
             keys: Keys::SideBar,
             double_click: super::rows::double_click(r),
+            double_distance: r.timings.double_click_distance_px,
             reveal_wait: super::rows::reveal_wait(r),
         },
         margin,

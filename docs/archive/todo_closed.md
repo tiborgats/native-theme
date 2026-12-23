@@ -5037,3 +5037,17 @@ platform (`native-theme/src/watch/`).
   *Closed 2026-12-23, fixed (318cf1084):* measured by probe Q1 (KQ-1.6): KDE's page list moves its page by
       the whole rows it shows less one, Control changing nothing; the side bar now does so (test
       `page_keys_move_by_the_whole_rows_shown_less_one`).
+
+- [x] [measure 0.8.3] (limits, 2026-12-23: Every theme that states the double-click interval gets Qt's 5 px
+      double-click distance and its 100 ms past the interval) iced `rows.rs`: the 5 px (K505) and the
+      100 ms (K503) are Qt's, stated by no theme; the wait comes from core's
+      `UiTimings::row_reveal_wait_ms` (core round 29), the distance from the connector's constant until core
+      round 30's accessor; both apply wherever `timings.double_click_ms` is stated, of the presets kde-breeze
+      alone. The 5 px count along each axis, in logical pixels (probe Q10, K541, K542; built
+      537d2bf5e). None of the five kdeglobals keys probe Q8 tried changes the 5 px (K522), nor the four
+      `kcminputrc` keys probe Q10 tried; `QT_DBL_CLICK_DIST` does (K543). Not measured: other platforms'
+      distance and wait. Crate: iced; size S; checked: probe Q6, probe Q8, probe Q10, review 31 S3, review 32
+      S2. Run: the double-click distance and the wait on the other platforms; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed:* the distance is the theme's `timings.double_click_distance_px` (core round 30),
+      kde-breeze's 5, per axis in logical pixels, iced's own click's where a theme states none; the wait is
+      `row_reveal_wait_ms`; the row is D (test `the_double_click_distance_is_the_themes`).

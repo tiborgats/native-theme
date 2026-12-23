@@ -1487,8 +1487,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   carry no time, and tells a double click by a frame it draws at the
   interval's end. Presses pair as Qt pairs them, whatever they fall on
   (probe Q11): a press of the same button as the last press anywhere,
-  less than the interval after it and within 5 logical pixels of it along
-  each axis, is a double-click press, unless the last was one itself
+  less than the interval after it and within the theme's
+  `timings.double_click_distance_px` of it along each axis (kde-breeze's
+  5 logical pixels; where a theme states none, less than iced's own click
+  distance, 6, away), is a double-click press, unless the last was one itself
   (K500, K505, K537, K541, K549, K550). A double-click
   press of the left button on the row (a table's cell) the last fell on
   is a double click: it ends the wait with nothing shown, starts none,
@@ -1500,12 +1502,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   other press on a row is a press and starts the wait anew (K502,
   K537). KDE's view also tells the application of a double click and
   of a click on a disabled row at its release (K551, K552); the
-  connector's views have no such message. The 5 px and the 100 ms
-  past the interval are Qt's, which no theme states: every theme that
-  states the interval gets them (the wait from
-  `UiTimings::row_reveal_wait_ms`), of the presets kde-breeze alone;
-  none of the five kdeglobals keys probe Q8 tried changes the 5 px
-  (K522). A key's press ends the
+  connector's views have no such message. The 100 ms past the interval
+  are Qt's: every theme that states the interval gets them
+  (`UiTimings::row_reveal_wait_ms`), of the presets kde-breeze alone. A key's press ends the
   wait, its release does not (K444). Not measured: a second press on another
   cell of a table's row (the connector takes it for a press) and one with
   Control or Shift held; two taps of a finger on

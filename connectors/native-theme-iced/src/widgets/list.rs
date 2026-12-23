@@ -197,6 +197,7 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
         rtl: r.context.direction == Direction::Rtl,
         keys: Keys::List,
         double_click: super::rows::double_click(r),
+        double_distance: r.timings.double_click_distance_px,
         reveal_wait: super::rows::reveal_wait(r),
     })
 }

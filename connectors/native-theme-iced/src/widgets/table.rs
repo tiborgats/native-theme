@@ -412,6 +412,10 @@ pub(crate) struct TableLook {
     /// The double-click interval of a press on a cell:
     /// `timings.double_click_ms`, none where the theme states none.
     pub(crate) double_click: Option<Duration>,
+    /// How far a second press may lie from the first along each axis for a
+    /// double click: `timings.double_click_distance_px`
+    /// ([`Candidate::near`]).
+    pub(crate) double_distance: Option<f32>,
     /// How long after a press on a cell the row current then is shown
     /// whole ([`reveal_wait`], [`Current::press`]); none where the theme
     /// states none.
@@ -620,6 +624,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         ),
         rtl: r.context.direction == Direction::Rtl,
         double_click: double_click(r),
+        double_distance: r.timings.double_click_distance_px,
         reveal_wait: reveal_wait(r),
     })
 }
@@ -2009,7 +2014,9 @@ where
             .set(state.focus.field && state.focus.window);
         self.shared.hit.set(false);
         self.shared.doubled.set(false);
-        let candidate = state.current.double_candidate(self.look.double_click);
+        let candidate = state
+            .current
+            .double_candidate(self.look.double_click, self.look.double_distance);
         (self.shared.double).set(candidate.filter(|first| first.pairs(event, cursor.position())));
         self.shared.modifiers.set(state.modifiers);
         let hovered = self.header_at(layout, cursor, scrolled);

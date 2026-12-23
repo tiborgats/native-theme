@@ -3070,6 +3070,50 @@ fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
 /// press on the first press's row within the interval is a double click
 /// still: the current row stays where the key put it, nothing is sent and
 /// no wait starts (K504).
+/// A second press makes a double click within the theme's
+/// `timings.double_click_distance_px` of the first along each axis (12:
+/// 12 px right one, 13 none), and where the theme states none within iced's
+/// own click's distance, less than 6 px away (4 right and 4 down one, 5 and
+/// 4 none, 5 down one).
+#[test]
+fn the_double_click_distance_is_the_themes() -> TestResult {
+    let mut r = kde_dark(Direction::Ltr);
+    let ms = r.timings.double_click_ms.ok_or("no interval")?;
+    let wait = wait_of(Duration::from_millis(u64::from(ms)));
+    let tick = Duration::from_millis(1);
+    let high = six_and_a_half(&r)?;
+    let keys: Vec<u32> = (0..12).collect();
+    let chosen: Chosen = Rc::default();
+    let start = Instant::now();
+    // The theme's distance; how far right and down the second press lies;
+    // whether it makes a double click: per axis where stated, iced's own
+    // click's less than 6 px where not.
+    for (distance, (dx, dy), doubles) in [
+        (Some(12.0), (12.0, 0.0), true),
+        (Some(12.0), (13.0, 0.0), false),
+        (None, (4.0, 4.0), true),
+        (None, (5.0, 4.0), false),
+        (None, (0.0, 5.0), true),
+    ] {
+        let what = format!("{distance:?}: {dx} px right, {dy} down");
+        r.timings.double_click_distance_px = distance;
+        let list = keyed_list(&r, (&keys, &[], true), Some(6), &chosen)?;
+        let mut window = Window::new(list.height(high).into(), SIZE)?;
+        let _ = window.redraw_at(start);
+        let needed = needed_for(&window, 6)?;
+        click_row(&mut window, 6)?;
+        let _ = window.redraw_at(start);
+        let second = start + tick;
+        let _ = window.redraw_at(second);
+        click_row_with(&mut window, 6, Vector::new(dx, dy), mouse::Button::Left)?;
+        let _ = window.redraw_at(second);
+        let _ = window.redraw_at(second + wait);
+        let want = if doubles { 0.0 } else { needed };
+        assert_eq!(scrolled_y(&window)?, want, "{what}");
+    }
+    Ok(())
+}
+
 #[test]
 fn a_second_press_is_a_double_click_within_the_interval_and_five_pixels() -> TestResult {
     let r = kde_dark(Direction::Ltr);

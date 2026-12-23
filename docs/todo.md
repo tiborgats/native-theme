@@ -6039,16 +6039,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       the ruling on the probes P1 to P8 (§2.1, §5), probes Q1, Q6, Q10 and Q11. Run: a second press on
       another cell of a table's row, with Control or Shift, a fourth press, left then right orders, a right or
       middle double press on two rows, and two taps of a finger; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Every theme that states the double-click interval gets Qt's 5 px
-      double-click distance and its 100 ms past the interval) iced `rows.rs`: the 5 px (K505) and the
-      100 ms (K503) are Qt's, stated by no theme; the wait comes from core's
-      `UiTimings::row_reveal_wait_ms` (core round 29), the distance from the connector's constant until core
-      round 30's accessor; both apply wherever `timings.double_click_ms` is stated, of the presets kde-breeze
-      alone. The 5 px count along each axis, in logical pixels (probe Q10, K541, K542; built
-      537d2bf5e). None of the five kdeglobals keys probe Q8 tried changes the 5 px (K522), nor the four
-      `kcminputrc` keys probe Q10 tried; `QT_DBL_CLICK_DIST` does (K543). Not measured: other platforms'
-      distance and wait. Crate: iced; size S; checked: probe Q6, probe Q8, probe Q10, review 31 S3, review 32
-      S2. Run: the double-click distance and the wait on the other platforms; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 a selected row's edge device row is the selected
       fill) iced README, Limits, Below scale 1: KDE's table at 0.75 and 0.6 fills the device row holding the
       edge between two rows wholly with the row holding its centre (K508), as the connector now does, but

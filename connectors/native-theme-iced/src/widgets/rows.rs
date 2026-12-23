@@ -241,14 +241,10 @@ pub(crate) struct Current {
     tabbed: bool,
 }
 
-/// How far, in logical pixels along each axis, a second press may lie from
-/// the first for a double click: Qt's `mouseDoubleClickDistance`, 5 (probe
-/// Q6, K505: 4 and 5 px to the right a double click, 6 to 20 none; probe
-/// Q10, K541, K542: per axis, in logical pixels at scale 2). Not a
-/// value the theme states: applied wherever it
-/// states the double-click interval, of the presets by kde-breeze alone
-/// (limits.md, "Every theme that states the double-click interval").
-const DOUBLE_CLICK_DISTANCE: f32 = 5.0;
+/// How far from the first press iced's own click counts a second one as a
+/// double click where the theme states no distance: less than 6 logical
+/// pixels away (iced_core 0.14.0 `mouse::click`, `Click::is_consecutive`).
+const ICED_CLICK_DISTANCE: f32 = 6.0;
 
 /// A press on a row that started the wait ([`Current::press`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -283,19 +279,28 @@ pub(crate) struct Candidate {
     pub(crate) place: Option<(usize, usize)>,
     button: Option<mouse::Button>,
     point: Option<Point>,
+    /// `timings.double_click_distance_px`, where stated.
+    distance: Option<f32>,
 }
 
 impl Candidate {
     /// Whether a press with the pointer at `point`, in the window, lies
-    /// within [`DOUBLE_CLICK_DISTANCE`] of this one along each axis
-    /// (K505; probe Q10, K541: 4 right and 4 down a double click, 6
-    /// down none), where both places are known.
+    /// near enough to this one for a double click, where both places are
+    /// known: at most the theme's double-click distance away along each
+    /// axis, in logical pixels, as Qt counts its `mouseDoubleClickDistance`
+    /// (kde-breeze's 5: probe Q6, K505, 4 and 5 px to the right a double
+    /// click, 6 none; probe Q10, K541, K542: 4 right and 4 down a double
+    /// click, 6 down none, per axis at scale 2); where the theme states
+    /// none, less than iced's own click distance from it
+    /// ([`ICED_CLICK_DISTANCE`]).
     fn near(&self, point: Option<Point>) -> bool {
         match (self.point, point) {
-            (Some(first), Some(second)) => {
-                (second.x - first.x).abs() <= DOUBLE_CLICK_DISTANCE
-                    && (second.y - first.y).abs() <= DOUBLE_CLICK_DISTANCE
-            }
+            (Some(first), Some(second)) => match self.distance {
+                Some(distance) => {
+                    (second.x - first.x).abs() <= distance && (second.y - first.y).abs() <= distance
+                }
+                None => first.distance(second) < ICED_CLICK_DISTANCE,
+            },
             _ => true,
         }
     }
@@ -421,7 +426,11 @@ impl Current {
     /// ([`Self::waited`]): before the first frame after the press, and
     /// while no frame has been drawn from the interval's end on. None where
     /// the theme states no interval.
-    pub(crate) fn double_candidate(&self, interval: Option<Duration>) -> Option<Candidate> {
+    pub(crate) fn double_candidate(
+        &self,
+        interval: Option<Duration>,
+        distance: Option<f32>,
+    ) -> Option<Candidate> {
         let last = self.last.filter(|last| !last.paired)?;
         let within = match (last.at, self.frame) {
             (Some(at), Some(frame)) => frame < at.checked_add(interval?)?,
@@ -431,6 +440,7 @@ impl Current {
             place: last.place,
             button: last.button,
             point: last.point,
+            distance,
         })
     }
 
@@ -1161,6 +1171,10 @@ pub(crate) struct RowsLook {
     /// The double-click interval of a press on a row:
     /// `timings.double_click_ms`; none where the theme states none.
     pub(crate) double_click: Option<Duration>,
+    /// How far a second press may lie from the first along each axis for a
+    /// double click: `timings.double_click_distance_px`
+    /// ([`Candidate::near`]).
+    pub(crate) double_distance: Option<f32>,
     /// How long after a press on a row the row current then is shown
     /// whole ([`reveal_wait`]); none where the theme states none.
     pub(crate) reveal_wait: Option<Duration>,
@@ -1691,7 +1705,9 @@ where
         self.view
             .deselected
             .set(state.deselected.is_some() && state.deselected == self.selected);
-        let candidate = state.current.double_candidate(self.look.double_click);
+        let candidate = state
+            .current
+            .double_candidate(self.look.double_click, self.look.double_distance);
         (self.view.double).set(candidate.filter(|first| first.pairs(event, cursor.position())));
         self.view.modifiers.set(state.modifiers);
         let was_captured = shell.is_event_captured();
