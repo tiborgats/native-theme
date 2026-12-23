@@ -804,6 +804,13 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   52 on a contrasting ground. Under a translucent line the composite is exact at
   scale 1 and one tone where Breeze draws two at scale 2, about half those
   differences (computed, not measured).
+  Below scale 1 a line egui's own widget draws (a `Separator`, a frame) is
+  epaint's: a stroke of at most 0.9 device pixels becomes a ridge two device
+  pixels wide, its peak at the stroke's share of a pixel, where Breeze draws
+  one device column at that share; and egui puts a widget's edges on device
+  pixels from an `f32` product, which at 0.7 rounds some ties the other way.
+  The parts this crate and `native-theme-egui-widgets` paint themselves follow
+  Breeze's rule (`pixels::ThinPen`, `pixels::DeviceBox`).
 - **The run-out after a touch drag is egui's:** egui coasts only after a drag
   on a touch screen, slowing by its own time constant
   (`spacing.scroll.kinetic.decay_time`, 0 under reduced motion), where Qt

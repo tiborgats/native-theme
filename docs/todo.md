@@ -5407,6 +5407,16 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       (`KineticScrollStyle::decay_time`), read; the connector's `style::finish`; the ruling on the class (d) items,
       reviews/design-d-items.md, item 5; release in the sorting: -. `[toolkit]`: class U with no release, what was
       tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-23: Below scale 1 a line egui's own widget draws is epaint's ridge) egui
+      README, Limits, Strokes & borders: Below scale 1 a line egui's own widget draws is epaint's ridge, on egui's
+      `f32` pixels. KDE draws a pen thinner than a device pixel as one device column or row at floor(s × c) at
+      alpha w × s (PEN, K394 to K417); epaint draws a stroke of at most 0.9 device pixels as a ridge two device
+      pixels wide, its peak at alpha w × s, and egui rounds a widget's rectangle from its `f32` product, which at
+      0.7 puts 36 of the whole places below 2,000 on the other side of a tie. The connector's and the widgets
+      crate's own parts follow PEN and CHILD in doubles (`pixels::ThinPen`, `pixels::DeviceBox`). Crate: egui;
+      size -; checked: epaint 0.38.0 `src/tessellator.rs` (`stroke_path`, `thin_line`), read; the test
+      `a_span_is_worked_in_doubles_from_the_stated_scale`; release in the sorting: -. `[toolkit]`: class U with no
+      release, what was tried and what stopped it being the row's own (the rationale's C13).
 ### Limits: connectors/native-theme-egui-widgets/README.md
 
 - [ ] [measure 0.8.4] (limits L105) egui-widgets README, Rendering notes: `switch.show_state_glyphs` is not
