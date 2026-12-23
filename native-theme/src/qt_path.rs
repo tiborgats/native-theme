@@ -393,8 +393,12 @@ impl QtPath {
     /// The path `QPainterPath::addRoundedRect(QRectF(x, y, w, h), rx, ry)` adds with the radii
     /// in absolute size, `rect` `[x, y, w, h]` and `radius` `[rx, ry]`: the rectangle
     /// normalised, the radii taken through percentages of the half sides, one subpath
-    /// clockwise on the screen from the left side's top end, a cubic per corner, closed by a
-    /// line back to its start; empty for a rectangle of no width and no height. Breeze's frames
+    /// clockwise on the screen from the left side's top end, a cubic per corner, closed
+    /// ([`QtPath::close_subpath`]); empty for a rectangle of no width and no height. Each
+    /// corner's start and end are its ellipse box's centre plus or minus half the box (the
+    /// description's 3.2), and each control point's coordinate inside the box is the centre
+    /// plus half the box times the arc constant in one rounding, the other the box's edge: the
+    /// elements Qt holds, to the bit (`qt_added_rounded_rect.txt`). Breeze's frames
     /// are `drawRoundedRect` calls ([`QtPath::rounded_rect`], [`QtPath::rounded_box`] in
     /// [`QtBoxPath::TopClockwise`]); this path is for a shape a toolkit adds with
     /// `addRoundedRect` and draws with `drawPath`. [`QtPath::rounded_box`] in
@@ -439,30 +443,36 @@ impl QtPath {
         }
         let (rw, rh) = (w * px / 100.0, h * py / 100.0);
         let (w2, h2) = (rw / 2.0, rh / 2.0);
-        let (w2k, h2k) = (w2 * QUARTER, h2 * QUARTER);
         let (far_x, far_y) = (x + w - rw, y + h - rh);
-        let start = [x, y + h2];
-        path.move_to(start);
-        path.push_cubic([x, y + h2 - h2k], [x + w2 - w2k, y], [x + w2, y]);
-        path.line_unless_there([far_x + w2, y]);
+        // A corner's box of rw by rh from (bx, by): its centre, and a control coordinate
+        // `centre + half·K` rounded once.
+        let centre = |bx: f64, by: f64| (bx + w2, by + h2);
+        let control = |half: f64, centre: f64| half.mul_add(QUARTER, centre);
+        let (cx, cy) = centre(x, y);
+        path.move_to([cx - w2, cy]);
+        path.push_cubic([x, control(-h2, cy)], [control(-w2, cx), y], [cx, cy - h2]);
+        let (cx, cy) = centre(far_x, y);
+        path.line_unless_there([cx, cy - h2]);
         path.push_cubic(
-            [far_x + w2 + w2k, y],
-            [far_x + rw, y + h2 - h2k],
-            [far_x + rw, y + h2],
+            [control(w2, cx), y],
+            [far_x + rw, control(-h2, cy)],
+            [cx + w2, cy],
         );
-        path.line_unless_there([far_x + rw, far_y + h2]);
+        let (cx, cy) = centre(far_x, far_y);
+        path.line_unless_there([cx + w2, cy]);
         path.push_cubic(
-            [far_x + rw, far_y + h2 + h2k],
-            [far_x + w2 + w2k, far_y + rh],
-            [far_x + w2, far_y + rh],
+            [far_x + rw, control(h2, cy)],
+            [control(w2, cx), far_y + rh],
+            [cx, cy + h2],
         );
-        path.line_unless_there([x + w2, far_y + rh]);
+        let (cx, cy) = centre(x, far_y);
+        path.line_unless_there([cx, cy + h2]);
         path.push_cubic(
-            [x + w2 - w2k, far_y + rh],
-            [x, far_y + h2 + h2k],
-            [x, far_y + h2],
+            [control(-w2, cx), far_y + rh],
+            [x, control(h2, cy)],
+            [cx - w2, cy],
         );
-        path.line_unless_there(start);
+        path.close_subpath();
         Some(path)
     }
 
@@ -597,7 +607,7 @@ fn corner_path(rect: [f64; 4], corners: [[f64; 2]; 4], order: QtBoxPath) -> QtPa
                 path.line_unless_there(corner.start);
                 corner.add_to(&mut path);
             }
-            path.line_unless_there(tl.start);
+            path.close_subpath();
         }
         QtBoxPath::TopAnticlockwise => {
             path.move_to(tl.end);

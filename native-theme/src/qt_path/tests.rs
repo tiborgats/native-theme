@@ -1200,6 +1200,15 @@ fn a_box_s_orders_fill_alike() -> TestResult {
     };
     assert_eq!(lines(&pill(QtBoxPath::TopClockwise).ok_or("pill")?), 4);
     assert_eq!(lines(&pill(QtBoxPath::LeftClockwise).ok_or("pill")?), 2);
+    // Down the left side 0.5005 + 4.4995 is 5 and 9.4995 − 4.4995 a rounding above it: the
+    // order from the left side is closed, its end its start.
+    let rounding_apart = QtPath::rounded_box(
+        [0.5005, 0.5005, 16.0, 8.999],
+        [[4.4995; 2]; 4],
+        QtBoxPath::LeftClockwise,
+    )
+    .ok_or("rounding apart")?;
+    assert!(close(&rounding_apart));
     Ok(())
 }
 
