@@ -982,8 +982,11 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   where it was pressed (a move under half a device pixel is no scroll); a
   press on a disabled row or below the rows starts none, and a theme that
   states no interval none. A second press of the same button on the same
-  cell, less than the interval after the first press and within 5 px of
-  it on each axis, the press just before it anywhere in the table, is a
+  cell, less than the interval after the first press and within the
+  theme's double-click distance of it on each axis
+  (`timings.double_click_distance_px`, kde-breeze's 5 px; gpui's own count
+  where the theme states none), the press just before it anywhere in the
+  table, is a
   double click: it changes neither the current cell nor the
   selection and tells `TableEvent::DoubleClickedRow` (probes Q1 and Q6,
   K465, K500 to K505; probe Q10, K537, K541: left, right, left

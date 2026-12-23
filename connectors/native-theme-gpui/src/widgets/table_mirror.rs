@@ -645,7 +645,7 @@ impl<S: TableSource> TableMirror<S> {
                 event.position,
                 event.button,
                 last,
-                Self::interval(cx),
+                &Self::timings(cx),
             )),
             untaken: true,
             unselect: None,
@@ -730,12 +730,13 @@ impl<S: TableSource> TableMirror<S> {
         });
     }
 
-    /// The theme's double-click interval, `timings.double_click_ms`.
-    fn interval(cx: &App) -> Option<u32> {
+    /// The theme's timings, none stated where no theme is set.
+    fn timings(cx: &App) -> native_theme::UiTimings {
         use crate::ActiveNativeTheme as _;
         cx.native_theme()
             .and_then(|theme| theme.resolved(cx))
-            .and_then(|r| r.timings.double_click_ms)
+            .map(|r| r.timings)
+            .unwrap_or_default()
     }
 
     /// The theme's wait after a press on a row,
@@ -987,12 +988,14 @@ impl<S: TableSource> TableMirror<S> {
     /// A press that makes a double click with the press before it
     /// ([`super::current_item::PressSeen::doubled`]: the same button on
     /// the same cell, less than the theme's double-click interval after the
-    /// first press, within 5 px of it along each axis, the press before it
+    /// first press, within the theme's double-click distance of it along
+    /// each axis (`timings.double_click_distance_px`), the press before it
     /// anywhere in the table, so left, right, left is no double click but
     /// three presses, each starting the wait anew (probe Q10, K537), and
     /// the press after a pair a first press, where the pair lay on two rows
     /// or its second on a disabled row too (probe Q11, K549, K550);
-    /// gpui's own count where the theme states no interval) changes neither
+    /// gpui's own count where the theme states no interval or no distance)
+    /// changes neither
     /// the current cell nor the selection and starts no wait, and tells
     /// `TableEvent::DoubleClickedRow`, or `TableEvent::DoubleClickedCell` in
     /// a table that selects cells, as KDE's views do (probe Q6, K501: the
@@ -1065,9 +1068,10 @@ impl<S: TableSource> TableMirror<S> {
             return false;
         }
         let laid = mirror.column_at(col, cx);
-        let double = match Self::interval(cx) {
-            Some(_) => presses.last.is_some_and(|seen| seen.doubled()),
-            None => press.click_count == 2,
+        let double = if super::current_item::PressSeen::stated(&Self::timings(cx)) {
+            presses.last.is_some_and(|seen| seen.doubled())
+        } else {
+            press.click_count == 2
         };
         table.focus_handle(cx).focus(window, cx);
         if double {

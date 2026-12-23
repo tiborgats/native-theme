@@ -470,20 +470,24 @@ impl Wait {
     /// it, on an item or not, or not
     /// ([`super::current_item::PressSeen::new`]).
     fn pressed(&mut self, event: &gpui::MouseDownEvent, cx: &App) {
-        use crate::ActiveNativeTheme as _;
-        let interval = cx
-            .native_theme()
-            .and_then(|theme| theme.resolved(cx))
-            .and_then(|r| r.timings.double_click_ms);
         self.last = Some(super::current_item::PressSeen::new(
             cx.background_executor().now(),
             event.position,
             event.button,
             self.last,
-            interval,
+            &timings(cx),
         ));
         self.doubled = false;
     }
+}
+
+/// The theme's timings, none stated where no theme is set.
+fn timings(cx: &App) -> native_theme::UiTimings {
+    use crate::ActiveNativeTheme as _;
+    cx.native_theme()
+        .and_then(|theme| theme.resolved(cx))
+        .map(|r| r.timings)
+        .unwrap_or_default()
 }
 
 /// A press `event` of any button on the item `ix`: it scrolls nothing; the
@@ -502,7 +506,9 @@ impl Wait {
 /// KDE's views do (K446; K554); of the left button it ends the wait
 /// with nothing scrolled (K465, K501, measured in a list), of the right or
 /// the middle it leaves the wait the first press started (K552). The
-/// sidebar has no double-click handler to tell. None where the theme
+/// sidebar has no double-click handler to tell. Where the theme states no
+/// double-click distance, a double click is gpui's own count
+/// ([`super::current_item::PressSeen::stated`]). None where the theme
 /// states no interval.
 fn press_on_item(
     (wait, scroll, places): (&gpui::Entity<Wait>, &ScrollHandle, &Places),
@@ -511,18 +517,19 @@ fn press_on_item(
     window: &mut Window,
     cx: &mut App,
 ) {
-    use crate::ActiveNativeTheme as _;
-    let Some(length) = cx
-        .native_theme()
-        .and_then(|theme| theme.resolved(cx))
-        .and_then(|r| r.timings.row_reveal_wait_ms())
-    else {
+    let timings = timings(cx);
+    let Some(length) = timings.row_reveal_wait_ms() else {
         return;
     };
+    let stated = super::current_item::PressSeen::stated(&timings);
     let left = event.button == gpui::MouseButton::Left;
     let double = wait.update(cx, |wait, _| {
         wait.last = wait.last.map(|seen| seen.on((ix, 0)));
-        wait.doubled = wait.last.is_some_and(|seen| seen.doubled());
+        wait.doubled = if stated {
+            wait.last.is_some_and(|seen| seen.doubled())
+        } else {
+            event.click_count == 2
+        };
         if wait.doubled && left {
             wait.end = None;
         }

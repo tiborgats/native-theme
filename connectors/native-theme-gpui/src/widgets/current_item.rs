@@ -604,18 +604,6 @@ impl ScrollSeen {
     }
 }
 
-/// How far from the first press a second may lie, in logical pixels along
-/// each axis, and still make a double click: Qt's
-/// `mouseDoubleClickDistance` under KDE, 5 (probe Q6, K505: a second
-/// press 4 or 5 px to the right a double click, 6 to 20 px none), a limit
-/// on each axis, not along a straight line (probe Q10, K541: (4, 4),
-/// (0, 5) and (5, 0) a double click, (0, 6) and (6, 0) none), in logical
-/// pixels (K542: at scale 2, 10 device pixels a double click, 11
-/// none), the distance gpui's Linux platform counts its own clicks by on
-/// each axis (gpui_platform_linux `DOUBLE_CLICK_DISTANCE`). The core does
-/// not state it yet.
-const DOUBLE_CLICK_DISTANCE: f32 = 5.0;
-
 /// A press in a view, kept to tell whether the next press makes a double
 /// click with it, by the rule the crate's table and side bar tell one by,
 /// for an application's own view that does as KDE's. The rule has two
@@ -624,10 +612,10 @@ const DOUBLE_CLICK_DISTANCE: f32 = 5.0;
 /// or not, an enabled one or not, and a press that pairs makes a double
 /// click where both lie on one item ([`PressSeen::doubled`]).
 ///
-/// Where the theme states no double-click interval, no press pairs: a view
-/// then tells a double click by gpui's own count instead
-/// (`MouseDownEvent::click_count` 2), as the crate's table, side bar and the
-/// showcase's List do.
+/// Where the theme states no double-click interval or no double-click
+/// distance ([`PressSeen::stated`]), no press pairs: a view then tells a
+/// double click by gpui's own count instead (`MouseDownEvent::click_count`
+/// 2), as the crate's table, side bar and the showcase's List do.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PressSeen {
     at: std::time::Instant,
@@ -640,19 +628,34 @@ pub struct PressSeen {
 }
 
 impl PressSeen {
+    /// Whether `timings` state the rule presses pair by: the double-click
+    /// interval (`double_click_ms`) and distance
+    /// (`double_click_distance_px`). Where they do not, a view tells a
+    /// double click by gpui's own count (`MouseDownEvent::click_count` 2).
+    #[must_use]
+    pub fn stated(timings: &native_theme::UiTimings) -> bool {
+        timings.double_click_ms.is_some() && timings.double_click_distance_px.is_some()
+    }
+
     /// A press of `button` at `position` at `at`, the time of the executor
     /// that times the view's other waits (`BackgroundExecutor::now`),
     /// after `before`, the press just before it in the view (none for the
     /// first), put on its item by then ([`PressSeen::on`]): it pairs with
     /// `before` where it is the same button, pressed less than the
-    /// double-click interval `interval_ms` after it, the releases playing
-    /// no part, within 5 logical pixels of it on each axis, and `before`
-    /// did not pair itself, so the press after a pair is a first press
-    /// again, on its item or on the next, an enabled one or not (probe Q11,
-    /// K549, K550); a press of another button between breaks a pair
-    /// (probe Q10, K537: left, right, left and left, middle, left within
-    /// the interval no double click in 120 of 120). None pairs where the
-    /// theme states no interval. It lies on no item until
+    /// double-click interval (`timings.double_click_ms`) after it, the
+    /// releases playing no part, at most the double-click distance
+    /// (`timings.double_click_distance_px`, logical pixels) from it on
+    /// each axis, not along a straight line, and `before` did not pair
+    /// itself, so the press after a pair is a first press again, on its
+    /// item or on the next, an enabled one or not (probe Q11, K549, K550);
+    /// a press of another button between breaks a pair (probe Q10, K537:
+    /// left, right, left and left, middle, left within the interval no
+    /// double click in 120 of 120). kde-breeze's distance is Qt's 5 (probe
+    /// Q6, K505: a second press 4 or 5 px to the right a double click, 6 to
+    /// 20 px none; probe Q10, K541: (4, 4), (0, 5) and (5, 0) a double
+    /// click, (0, 6) and (6, 0) none; K542: at scale 2, 10 device pixels a
+    /// double click, 11 none). None pairs where the timings do not state
+    /// both ([`PressSeen::stated`]). It lies on no item until
     /// [`PressSeen::on`] puts it on one.
     #[must_use]
     pub fn new(
@@ -660,13 +663,16 @@ impl PressSeen {
         position: gpui::Point<gpui::Pixels>,
         button: gpui::MouseButton,
         before: Option<Self>,
-        interval_ms: Option<u32>,
+        timings: &native_theme::UiTimings,
     ) -> Self {
-        let near = |a: gpui::Pixels, b: gpui::Pixels| {
-            (f32::from(a) - f32::from(b)).abs() <= DOUBLE_CLICK_DISTANCE
-        };
-        let paired = match (before, interval_ms) {
-            (Some(before), Some(ms)) => {
+        let rule = timings
+            .double_click_ms
+            .zip(timings.double_click_distance_px);
+        let paired = match (before, rule) {
+            (Some(before), Some((ms, distance))) => {
+                let near = |a: gpui::Pixels, b: gpui::Pixels| {
+                    (f32::from(a) - f32::from(b)).abs() <= distance
+                };
                 !before.paired
                     && button == before.button
                     && at.saturating_duration_since(before.at)
@@ -1456,9 +1462,25 @@ mod tests {
     /// A press: ms after the first, x, y, the button and the item.
     type Press = (u64, f32, f32, gpui::MouseButton, Option<(usize, usize)>);
 
-    /// Presses one after the other at the interval of 400 ms: whether each
-    /// pairs and whether each makes a double click.
+    /// KDE's double-click interval in the probes, 400 ms, and Qt's
+    /// distance, 5 (K505).
+    fn kde_timings() -> native_theme::UiTimings {
+        let mut timings = native_theme::UiTimings::default();
+        timings.double_click_ms = Some(400);
+        timings.double_click_distance_px = Some(5.0);
+        timings
+    }
+
+    /// Presses one after the other at the interval of 400 ms and the
+    /// distance of 5: whether each pairs and whether each makes a double
+    /// click.
     fn presses(list: &[Press]) -> Vec<(bool, bool)> {
+        presses_by(list, &kde_timings())
+    }
+
+    /// Presses one after the other by `timings`: whether each pairs and
+    /// whether each makes a double click.
+    fn presses_by(list: &[Press], timings: &native_theme::UiTimings) -> Vec<(bool, bool)> {
         let start = std::time::Instant::now();
         let mut before: Option<PressSeen> = None;
         let mut out = Vec::new();
@@ -1468,7 +1490,7 @@ mod tests {
                 gpui::point(gpui::px(x), gpui::px(y)),
                 button,
                 before,
-                Some(400),
+                timings,
             );
             if let Some(item) = item {
                 seen = seen.on(item);
@@ -1591,19 +1613,48 @@ mod tests {
             [(false, false), (true, false), (false, false)],
             "a press on no item between"
         );
-        let seen = PressSeen::new(
-            std::time::Instant::now(),
-            gpui::point(gpui::px(0.), gpui::px(0.)),
-            Left,
-            Some(PressSeen::new(
-                std::time::Instant::now(),
-                gpui::point(gpui::px(0.), gpui::px(0.)),
-                Left,
-                None,
-                None,
-            )),
-            None,
-        );
-        assert!(!seen.paired(), "no interval stated, no pair");
+        let pair = [(0, 10., 84., Left, three), (100, 10., 84., Left, three)];
+        let mut no_interval = kde_timings();
+        no_interval.double_click_ms = None;
+        let mut no_distance = kde_timings();
+        no_distance.double_click_distance_px = None;
+        for (timings, what) in [(no_interval, "interval"), (no_distance, "distance")] {
+            assert!(!PressSeen::stated(&timings), "no {what} stated");
+            assert_eq!(
+                presses_by(&pair, &timings),
+                [(false, false), (false, false)],
+                "no {what} stated, no pair"
+            );
+        }
+        assert!(PressSeen::stated(&kde_timings()));
+    }
+
+    /// The distance is the theme's (`timings.double_click_distance_px`),
+    /// on each axis, a press at the distance pairing and one beyond it
+    /// not: at 0 only a press on the same point (Qt's `QT_DBL_CLICK_DIST`,
+    /// as the KDE reader reads it), at 12 one 12 px away on both axes.
+    #[test]
+    fn presses_pair_within_the_themes_distance() {
+        use gpui::MouseButton::Left;
+        let three = Some((3, 0));
+        for (distance, near, far) in [(0., 0., 0.5), (12., 12., 12.5)] {
+            let mut timings = kde_timings();
+            timings.double_click_distance_px = Some(distance);
+            for (d, pairs) in [(near, true), (far, false)] {
+                for (dx, dy) in [(d, 0.), (0., d), (d, d)] {
+                    assert_eq!(
+                        presses_by(
+                            &[
+                                (0, 10., 84., Left, three),
+                                (200, 10. + dx, 84. + dy, Left, three)
+                            ],
+                            &timings
+                        ),
+                        [(false, false), (pairs, pairs)],
+                        "distance {distance}: ({dx}, {dy})"
+                    );
+                }
+            }
+        }
     }
 }

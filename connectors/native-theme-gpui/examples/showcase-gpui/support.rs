@@ -1898,17 +1898,18 @@ pub(crate) fn list_pressed(
         event.position,
         event.button,
         delegate.last_press,
-        list_interval(cx),
+        &list_timings(cx),
     ));
 }
 
-/// The theme's double-click interval, `timings.double_click_ms`.
+/// The theme's timings, none stated where no theme is set.
 #[cfg(feature = "widgets")]
-pub(crate) fn list_interval(cx: &App) -> Option<u32> {
+pub(crate) fn list_timings(cx: &App) -> native_theme::UiTimings {
     use native_theme_gpui::ActiveNativeTheme as _;
     cx.native_theme()
         .and_then(|theme| theme.resolved(cx))
-        .and_then(|r| r.timings.double_click_ms)
+        .map(|r| r.timings)
+        .unwrap_or_default()
 }
 
 /// Starts the wait after a press on an enabled row of `list` anew: the
@@ -2084,7 +2085,8 @@ impl ListDelegate for SampleListDelegate {
                     move |event: &gpui::MouseDownEvent, window: &mut Window, cx: &mut App| {
                         let left = event.button == gpui::MouseButton::Left;
                         let control = event.modifiers.secondary(cx);
-                        let interval = list_interval(cx);
+                        let stated =
+                            native_theme_gpui::widgets::PressSeen::stated(&list_timings(cx));
                         list.update(cx, |list, cx| {
                             // A double click changes neither the current row
                             // nor the selection and starts no wait; of the
@@ -2098,9 +2100,10 @@ impl ListDelegate for SampleListDelegate {
                             let delegate = list.delegate_mut();
                             let last = delegate.last_press.map(|seen| seen.on((at, 0)));
                             delegate.last_press = last;
-                            let double = match interval {
-                                Some(_) => last.is_some_and(|seen| seen.doubled()),
-                                None => event.click_count == 2,
+                            let double = if stated {
+                                last.is_some_and(|seen| seen.doubled())
+                            } else {
+                                event.click_count == 2
                             };
                             if double && !disabled {
                                 if left {
