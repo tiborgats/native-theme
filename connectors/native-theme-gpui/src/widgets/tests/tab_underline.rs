@@ -417,6 +417,54 @@ fn below_scale_one_the_tabs_line_is_one_device_row_at_the_scale(_: &mut TestAppC
     assert_eq!((left, right - 1.), (450., 503.), "K341 at the bar's end");
 }
 
+/// Below scale 1 the tab's line keeps its row under a tab gpui lays lower:
+/// gpui gives the tab's top as its device row over the scale in `f32`, so at
+/// 0.75 a tab on device row 2 has its top at 2.6666667 and K252's row 24 lies
+/// on device row 2 + 18 = 20, where floor(0.75 × 26.666666) put it on 19
+/// (review 15, M1: 133 of 400 tops at 0.75). Every device row k from 0 to
+/// 199, rows 24 (K252) at 0.75 and 0.6, 25 at 0.6, 20 at 0.9 and 30 at 0.7
+/// below the tab's top; the label's bottom a whole number of logical pixels
+/// below the top, which `f32` gives a few bits over at some tops.
+#[gpui::test]
+fn below_scale_one_the_tabs_line_keeps_its_row_under_a_lower_tab(_: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let line = crate::widgets::underline::Underline::shown(
+        &r,
+        true,
+        WidgetState::SELECTED,
+        crate::widgets::RingHomes::TAB,
+        |r, s| r.tab.tab(s),
+    )
+    .expect("kde-breeze states the tab's underline");
+    let tab = |top: f32| Bounds::new(point(px(0.), px(top)), gpui::size(px(560.), px(60.)));
+    let label_at = |top: f32| Bounds::new(point(px(26.), px(top)), gpui::size(px(28.), px(18.)));
+    let (at_one, _) = line.rect(label_at(6.), tab(0.), 1.).expect("the line at 1");
+    let below_label = f32::from(at_one.top()) - 6.0;
+    let mut wrong = Vec::new();
+    for (scale, row) in [
+        (0.75_f32, 24.0_f32),
+        (0.9, 20.),
+        (0.7, 30.),
+        (0.6, 25.),
+        (0.6, 24.),
+    ] {
+        let below = (crate::widgets::frame::device_scale(scale) * f64::from(row)).floor() as f32;
+        for k in 0..200_u16 {
+            let top = f32::from(k) / scale;
+            let label = label_at(top + (row - below_label));
+            let Some((rect, _)) = line.rect(label, tab(top), scale) else {
+                wrong.push((scale, k, None));
+                continue;
+            };
+            let got = (f32::from(rect.top()) * scale).round();
+            if got != f32::from(k) + below {
+                wrong.push((scale, k, Some(got)));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "rows off: {wrong:?}");
+}
+
 /// kde-more.md K252 at every measured size and at scales 1, 1.25, 1.5 and
 /// 2: the tab is H = max(30, F + 8) high, F the font height, a device pixel
 /// off at 1.25 and 1.5 where gpui snaps it; the line's row Y is the tab's

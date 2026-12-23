@@ -153,11 +153,16 @@ impl Underline {
         // The line's row at scale 1 counted from the widget's top, which
         // gpui lays on a whole device pixel, not a whole logical one.
         let top = f32::from(widget.top());
-        let below = (f32::from(text.bottom()) - top).ceil() + self.offset - half;
-        let at_one = top + (below + 0.5).floor();
-        if let Some(pen) = thin_pen(0.0, at_one, self.width, scale) {
+        // A whole number of logical pixels in `f32` can come out a few bits
+        // over: rounded up from a thousandth below.
+        let below = (f32::from(text.bottom()) - top - 1e-3).ceil() + self.offset - half;
+        let down = (below + 0.5).floor();
+        if let Some(pen) = thin_pen(0.0, top + down, self.width, scale) {
             let s = device_scale(scale);
-            let row = (s * f64::from(at_one)).floor();
+            // floor(s × (top + down)) with s × top whole: the top in `f32`
+            // is the device row over the scale, which times the scale again
+            // can fall just short of the whole row.
+            let row = (s * f64::from(top)).round() + (s * f64::from(down)).floor();
             let first = (s * f64::from(from)).floor();
             let after = (s * f64::from(to)).floor() + 1.0;
             let clip = clip.map(f64::from);
