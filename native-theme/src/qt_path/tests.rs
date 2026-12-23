@@ -1185,9 +1185,10 @@ fn a_box_s_orders_fill_alike() -> TestResult {
 /// [`QtPath::rounded_box`] from the tab's rectangle (0.5005 to 254.5 by 0.5005 to its foot),
 /// its top corners of 4.5 and its foot square, run anticlockwise from its top side's left end
 /// ([`QtBoxPath::TopAnticlockwise`]): every pixel of the fill's four corner boxes is Qt's, and
-/// every pixel of the pen's but two one step off, which Qt drew from the record's control
-/// points printed to 6 digits (252.485 for 252.48528); in the clockwise order the fill is not
-/// Qt's.
+/// every pixel of the pen's but two, one step off, which the record's elements as printed
+/// (252.485 where the box's control point is 252.48528) give exactly
+/// (`recorded_paths_are_qts`); whether R's images were drawn from the printed elements is not
+/// stated in the table. In the clockwise order the fill is not Qt's.
 #[test]
 fn g1_s_tab_built_by_the_box_constructor_is_qt_s() -> TestResult {
     let tab = |foot: f64, order| {
@@ -1229,7 +1230,7 @@ fn g1_s_tab_built_by_the_box_constructor_is_qt_s() -> TestResult {
                     "R19 (261, 51): Some(85), Qt 86",
                     "R19 (262, 51): Some(218), Qt 219"
                 ],
-                "the pen's two pixels the record's 6-digit control point (252.485) moves"
+                "the pen's two pixels where the printed elements (252.485) and the box differ"
             );
         }
     }
