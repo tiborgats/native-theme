@@ -1107,8 +1107,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   fill inside it. Under an opaque line that shows on the pixels
   the line covers partly, the rim of a round corner, where Breeze shows what
   lies behind the part (kde-more.md K215): a button up to 20 steps of 255 on 56
-  pixels, a selected row 83 on 64, a pressed menu item 71 on 64, a text field 7
-  on 40, a panel on its window 9 on 40.
+  pixels, a slider's handle 37 on 96, a selected row 83 on 64, a pressed menu
+  item 71 on 64, a text field 7 on 40, a panel on its window 9 on 40, on a
+  contrasting ground 112 on 60 (design run 13, `kde-measure/fill-extent/`).
   Continuous (squircle) corners render
   circular, a pill as gpui-component's full radius; differing per-corner or
   concentric radii are `Unmapped`. A layered fill is drawn in its fallback
