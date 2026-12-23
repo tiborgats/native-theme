@@ -1606,14 +1606,22 @@ fn bar_stage_of(
     cx: &mut TestAppContext,
     menus: impl FnOnce(MenuBar) -> MenuBar,
 ) -> (&mut VisualTestContext, Entity<MenuBar>, FocusHandle) {
-    let r = kde();
+    bar_stage_under(cx, &kde(), menus)
+}
+
+/// [`bar_stage_of`] under `r`.
+fn bar_stage_under<'a>(
+    cx: &'a mut TestAppContext,
+    r: &ResolvedTheme,
+    menus: impl FnOnce(MenuBar) -> MenuBar,
+) -> (&'a mut VisualTestContext, Entity<MenuBar>, FocusHandle) {
     let held: Rc<RefCell<Option<Entity<MenuBar>>>> = Rc::default();
     let shown = held.clone();
     let anchor = cx.update(|cx| cx.focus_handle());
     let focus = anchor.clone();
     let cx = window_with_preset_resolved(
         cx,
-        &r,
+        r,
         Box::new(move |_, _| {
             div()
                 .size_full()
@@ -3533,4 +3541,310 @@ fn a_menu_without_an_exit_is_gone_at_once(base: &mut TestAppContext) {
             assert_eq!(shown_at(cx, b), None, "{what}: still drawn");
         }
     }
+}
+
+/// The rows chosen, by name.
+type Chosen = Rc<RefCell<Vec<&'static str>>>;
+
+/// Probe M's and Q17's bar, read with mnemonics: `&File` (`&New`, `&Open`,
+/// `&Close`, `&Recent` with `&One` and `&Two`), `&Edit` (`&Undo`, `&Delete`
+/// disabled, `D&uplicate`, which marks u, and `&Duplicate`), `&View`
+/// (`&Save`, `&Settings`, `&Zoom`), `&Help` (`&About`); each row chosen
+/// logged in `chosen`.
+fn mnemonic_bar(chosen: &Chosen) -> impl FnOnce(MenuBar) -> MenuBar + use<> {
+    let chosen = chosen.clone();
+    move |bar| {
+        let row = move |label: &'static str, name: &'static str| {
+            let chosen = chosen.clone();
+            MenuItem::new(label).on_click(move |_, _| chosen.borrow_mut().push(name))
+        };
+        let (file, edit, view, help) = (row.clone(), row.clone(), row.clone(), row);
+        bar.menu("&File", move |b| {
+            let sub = file.clone();
+            b.item(file("&New", "New"))
+                .item(file("&Open", "Open"))
+                .item(file("&Close", "Close"))
+                .submenu("&Recent", move |b| {
+                    b.item(sub("&One", "One")).item(sub("&Two", "Two"))
+                })
+        })
+        .menu("&Edit", move |b| {
+            b.item(edit("&Undo", "Undo"))
+                .item(edit("&Delete", "Delete").disabled(true))
+                .item(edit("D&uplicate", "Uplicate"))
+                .item(edit("&Duplicate", "Duplicate"))
+        })
+        .menu("&View", move |b| {
+            b.item(view("&Save", "Save"))
+                .item(view("&Settings", "Settings"))
+                .item(view("&Zoom", "Zoom"))
+        })
+        .menu("&Help", move |b| b.item(help("&About", "About")))
+        .mnemonics()
+    }
+}
+
+/// The bar's open menu, its highlighted row, and its open submenu's.
+type Opened = Option<(usize, Option<usize>, Option<Option<usize>>)>;
+
+/// What `bar` holds open.
+fn opened(cx: &mut VisualTestContext, bar: &Entity<MenuBar>) -> Opened {
+    bar.read_with(cx, |b, cx| {
+        b.open_menu().map(|(ix, menu)| {
+            let menu = menu.read(cx);
+            let sub = menu.submenu().map(|sub| sub.read(cx).highlighted());
+            (ix, menu.highlighted(), sub)
+        })
+    })
+}
+
+/// A key pressed and the window drawn again.
+fn key(cx: &mut VisualTestContext, key: &str) {
+    activate_key(cx, key);
+    redraw(cx);
+}
+
+/// K171, K590, K603, K605: on a closed bar read with mnemonics, under
+/// `kde-breeze`, Alt and a title's letter opens its menu with its first row
+/// highlighted, the focus on the window's element; the letter alone, Alt
+/// with a letter no title marks and Alt and Shift with a title's letter open
+/// nothing. Two titles sharing a letter open in turn, wrapping.
+#[gpui::test]
+fn alt_and_a_titles_letter_opens_its_menu(base: &mut TestAppContext) {
+    let mut app = base.new_app();
+    let (cx, bar, anchor) = bar_stage_of(&mut app, mnemonic_bar(&Chosen::default()));
+    for (keys, want) in [
+        ("alt-e", Some((1, Some(0), None))),
+        ("alt-v", Some((2, Some(0), None))),
+        ("e", None),
+        ("alt-x", None),
+        ("alt-shift-f", None),
+    ] {
+        key(cx, keys);
+        assert_eq!(opened(cx, &bar), want, "{keys}");
+        key(cx, "escape");
+        assert_eq!(opened(cx, &bar), None, "{keys}: Escape");
+        let focus = anchor.clone();
+        cx.update(|window, _| assert!(focus.is_focused(window), "{keys}: the focus"));
+    }
+    let mut app = base.new_app();
+    let (cx, bar, _) = bar_stage_of(&mut app, |bar| {
+        bar.menu("&File", |b| b.item(MenuItem::new("&New")))
+            .menu("F&ormat", |b| b.item(MenuItem::new("&Bold")))
+            .menu("&Fill", |b| b.item(MenuItem::new("&Red")))
+            .mnemonics()
+    });
+    for want in [0, 2, 0] {
+        key(cx, "alt-f");
+        assert_eq!(opened(cx, &bar).map(|(ix, ..)| ix), Some(want), "K605");
+        key(cx, "escape");
+    }
+}
+
+/// K580, K591, K603, K606, K607, K608: in a menu Alt+letter opened, a
+/// letter triggers the row that marks it and closes every menu, whichever
+/// row is highlighted, Shift and Alt with it too; a submenu's row opens its
+/// submenu with the first row highlighted, nothing triggered, and its
+/// letters are then the submenu's; a letter no row marks, another title's,
+/// and Alt with another title's do nothing, the menu open; a disabled row's
+/// letter does not count; rows sharing a letter are highlighted in turn
+/// from the highlighted one among them, wrapping, nothing triggered (from
+/// a row that does not share it, core answers not measured).
+#[gpui::test]
+fn a_letter_in_an_open_menu_triggers_its_row(cx: &mut TestAppContext) {
+    let chosen = Chosen::default();
+    let (cx, bar, _) = bar_stage_of(cx, mnemonic_bar(&chosen));
+    let log = |cx: &mut VisualTestContext| {
+        redraw(cx);
+        std::mem::take(&mut *chosen.borrow_mut())
+    };
+    key(cx, "alt-f");
+    for k in ["x", "h", "alt-h", "e"] {
+        key(cx, k);
+        assert_eq!(opened(cx, &bar), Some((0, Some(0), None)), "{k}");
+        assert!(log(cx).is_empty(), "{k}");
+    }
+    key(cx, "down");
+    key(cx, "n");
+    assert_eq!(
+        (opened(cx, &bar), log(cx)),
+        (None, vec!["New"]),
+        "n from Open"
+    );
+    for (k, row) in [("shift-o", "Open"), ("alt-c", "Close")] {
+        key(cx, "alt-f");
+        key(cx, k);
+        assert_eq!((opened(cx, &bar), log(cx)), (None, vec![row]), "{k}");
+    }
+    key(cx, "alt-f");
+    key(cx, "r");
+    assert_eq!(opened(cx, &bar), Some((0, Some(3), Some(Some(0)))), "r");
+    assert!(log(cx).is_empty(), "r triggered");
+    key(cx, "n");
+    assert_eq!(
+        opened(cx, &bar),
+        Some((0, Some(3), Some(Some(0)))),
+        "n in Recent"
+    );
+    key(cx, "t");
+    assert_eq!(
+        (opened(cx, &bar), log(cx)),
+        (None, vec!["Two"]),
+        "t in Recent"
+    );
+    key(cx, "alt-e");
+    key(cx, "d");
+    assert_eq!(
+        (opened(cx, &bar), log(cx)),
+        (None, vec!["Duplicate"]),
+        "K608"
+    );
+    key(cx, "alt-v");
+    for want in [1, 0, 1] {
+        key(cx, "s");
+        assert_eq!(opened(cx, &bar), Some((2, Some(want), None)), "K606");
+    }
+    assert!(log(cx).is_empty(), "K606 triggered");
+}
+
+/// K593 to K595, K643 and ruling 2: the keys work under each of Breeze's
+/// modes, `never` too; under a theme that states none (`adwaita`) no key
+/// opens a menu; a context menu read with mnemonics takes its rows' letters
+/// as the bar's menus do.
+#[gpui::test]
+fn the_keys_follow_the_themes_mnemonic_mode(base: &mut TestAppContext) {
+    use native_theme::MnemonicUnderline;
+
+    let adwaita = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert_eq!(adwaita.typography.mnemonic_underline, None);
+    let modes = [
+        MnemonicUnderline::WhileAltHeld,
+        MnemonicUnderline::Always,
+        MnemonicUnderline::Never,
+    ];
+    let themes = modes
+        .map(|mode| {
+            let mut r = kde();
+            r.typography.mnemonic_underline = Some(mode);
+            (format!("{mode:?}"), r, Some((0, Some(0), None)))
+        })
+        .into_iter()
+        .chain([("adwaita".to_string(), adwaita, None)]);
+    for (what, r, want) in themes {
+        let mut app = base.new_app();
+        let chosen = Chosen::default();
+        let (cx, bar, _) = bar_stage_under(&mut app, &r, mnemonic_bar(&chosen));
+        key(cx, "alt-f");
+        assert_eq!(opened(cx, &bar), want, "{what}");
+        key(cx, "escape");
+        let mut app = base.new_app();
+        let log = chosen.clone();
+        let page: Build = Box::new(move |_, _| {
+            let log = log.clone();
+            div()
+                .id("page")
+                .size(px(400.))
+                .native_context_menu(move |b| {
+                    let log = log.clone();
+                    b.item(MenuItem::new("&Cut"))
+                        .item(MenuItem::new("&Paste").on_click(move |_, _| {
+                            log.borrow_mut().push("Paste");
+                        }))
+                        .mnemonics()
+                })
+                .into_any_element()
+        });
+        let cx = window_with_preset_resolved(&mut app, &r, page);
+        let at = gpui::point(px(60.), px(60.));
+        cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
+        cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
+        faded_in(cx);
+        key(cx, "p");
+        let pasted = want.is_some().then_some("Paste");
+        assert_eq!(chosen.borrow().first().copied(), pasted, "{what}: K643");
+    }
+}
+
+/// Ruling 2: a label read with mnemonics shows with its marks stripped, as
+/// wide as the label written without them, under a theme that states no
+/// mnemonic mode too; one not read with them shows its `&`.
+#[gpui::test]
+fn a_title_read_with_mnemonics_shows_without_its_marks(base: &mut TestAppContext) {
+    let adwaita = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    for (what, r) in [("kde", kde()), ("adwaita", adwaita)] {
+        let width = |title: &'static str, read: bool| {
+            let mut app = base.new_app();
+            let (cx, _, _) = bar_stage_under(&mut app, &r, move |bar| {
+                let bar = bar.menu(title, |b| b.item(MenuItem::new("New")));
+                if read { bar.mnemonics() } else { bar }
+            });
+            bounds(cx, "native-menu-title-label").size.width
+        };
+        let plain = width("File & Co", false);
+        assert_eq!(width("&File && Co", true), plain, "{what}: stripped");
+        assert!(width("&File && Co", false) > plain, "{what}: as written");
+    }
+}
+
+/// A page under gpui-component's `Root` holding a menu bar and an element
+/// that takes the focus.
+struct BarPage {
+    bar: Entity<MenuBar>,
+    anchor: FocusHandle,
+}
+
+impl Render for BarPage {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .child(self.bar.clone())
+            .child(div().id("anchor").track_focus(&self.anchor).size(px(10.)))
+    }
+}
+
+/// Alt and a title's letter opens nothing while a dialog is open over the
+/// bar, as Qt's dialog is a window of its own that takes the keys; once it
+/// is closed the letter opens the title's menu again.
+#[gpui::test]
+fn a_dialog_over_the_bar_keeps_its_letters(cx: &mut TestAppContext) {
+    let r = kde();
+    let applied = cx.update(|cx| {
+        gpui_component::init(cx);
+        crate::apply(&r, cx)
+    });
+    assert_eq!(applied, Ok(()), "the theme maps");
+    let anchor = cx.update(|cx| cx.focus_handle());
+    let focus = anchor.clone();
+    let held: Rc<RefCell<Option<Entity<MenuBar>>>> = Rc::default();
+    let keep = held.clone();
+    let handle = cx.add_window(|window, cx| {
+        let bar = cx.new(|cx| mnemonic_bar(&Chosen::default())(MenuBar::of(Vec::new(), cx)));
+        *keep.borrow_mut() = Some(bar.clone());
+        let page = cx.new(|_| BarPage { bar, anchor: focus });
+        gpui_component::Root::new(page, window, cx)
+    });
+    let mut cx = VisualTestContext::from_window(handle.into(), cx);
+    let cx = &mut cx;
+    cx.update(|window, cx| anchor.focus(window, cx));
+    redraw(cx);
+    let Some(bar) = held.borrow().clone() else {
+        panic!("the page holds no bar");
+    };
+    let shown = cx.update(|window, cx| {
+        crate::widgets::open_dialog(window, cx, |dialog, _, _| dialog.title("Dialog"))
+    });
+    assert_eq!(shown, crate::widgets::Shown::Ours);
+    cx.run_until_parked();
+    redraw(cx);
+    key(cx, "alt-e");
+    assert_eq!(opened(cx, &bar), None, "a menu opened under the dialog");
+    key(cx, "escape");
+    cx.run_until_parked();
+    cx.update(|window, cx| anchor.focus(window, cx));
+    key(cx, "alt-e");
+    assert_eq!(
+        opened(cx, &bar),
+        Some((1, Some(0), None)),
+        "the dialog closed"
+    );
 }

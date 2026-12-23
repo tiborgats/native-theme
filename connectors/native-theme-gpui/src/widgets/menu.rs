@@ -4,6 +4,7 @@
 //! [`ContextMenuExt`], a menu at the pointer on a right click; and the menu
 //! under a button ([`super::Button::menu`]).
 
+use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
@@ -12,9 +13,9 @@ use gpui::Anchor;
 use gpui::{
     Action, AnyElement, App, AppContext as _, Bounds, ClickEvent, Context, DismissEvent, Element,
     ElementId, Entity, EventEmitter, FocusHandle, Focusable, GlobalElementId, Hsla,
-    InspectorElementId, InteractiveElement as _, IntoElement, KeyDownEvent, LayoutId, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point, Position,
-    Render, RenderOnce, Role, ScrollEvent, ScrollHandle, SharedString,
+    InspectorElementId, InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke, LayoutId,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point,
+    Position, Render, RenderOnce, Role, ScrollEvent, ScrollHandle, SharedString,
     StatefulInteractiveElement as _, Style, Styled, Subscription, Task, WeakEntity, Window, canvas,
     deferred, div, prelude::FluentBuilder as _, px, rems, svg,
 };
@@ -23,9 +24,14 @@ use gpui_base::{
     Placement, Positioner,
 };
 use gpui_component::{ActiveTheme as _, Icon, IconName, IconNamed as _};
+use native_theme::fonts::{
+    BarKey, MenuBarAction, MnemonicAction, MnemonicItem, MnemonicKey, menu_bar_key_on_lit_title,
+    mnemonic_in_open_menu, mnemonic_keys_active, mnemonic_on_closed_bar, qt_mnemonic,
+    qt_strip_mnemonics,
+};
 use native_theme::{
-    IconStated, IconStyle, MarkShape, MenuCheckStyle, MenuSection, PartStated, PartStyle,
-    ResolvedTheme, TextStated, TextStyle, WidgetState,
+    Direction, IconStated, IconStyle, MarkShape, MenuCheckStyle, MenuSection, PartStated,
+    PartStyle, ResolvedTheme, TextStated, TextStyle, WidgetState,
 };
 
 use super::button::bands_inside;
@@ -231,6 +237,39 @@ impl MenuItem {
     }
 }
 
+/// `keystroke` as the mnemonics see it: a key that types one character, not
+/// a control character (Enter's, Tab's), with Alt and Shift held or not;
+/// `None` for any other key and with Control,
+/// the platform key or Fn held, which were not measured as mnemonic keys.
+fn mnemonic_key(keystroke: &Keystroke) -> Option<MnemonicKey> {
+    let held = keystroke.modifiers;
+    if held.control || held.platform || held.function {
+        return None;
+    }
+    let one = |text: &str| {
+        let mut chars = text.chars();
+        chars.next().filter(|_| chars.next().is_none())
+    };
+    let ch = match keystroke.key_char.as_deref() {
+        Some(typed) => one(typed),
+        None if keystroke.key == "space" => Some(' '),
+        None => one(&keystroke.key),
+    }
+    .filter(|ch| !ch.is_control())?;
+    Some(MnemonicKey::Char {
+        ch,
+        alt: held.alt,
+        shift: held.shift,
+    })
+}
+
+/// Whether the installed theme's labels take mnemonic keys: it states a
+/// mnemonic mode ([`mnemonic_keys_active`]).
+fn mnemonic_keys_on(cx: &App) -> bool {
+    ThemeSource::of(cx)
+        .is_some_and(|ThemeSource::Next(r)| mnemonic_keys_active(r.typography.mnemonic_underline))
+}
+
 /// A menu's content: a function of a [`MenuBuilder`] runs each time the
 /// menu is built, so its checks follow the application's state.
 pub(super) type Build = Rc<dyn Fn(MenuBuilder) -> MenuBuilder>;
@@ -269,6 +308,7 @@ pub struct MenuBuilder {
     rows: Vec<Row>,
     over: Option<usize>,
     most: Option<Pixels>,
+    mnemonics: bool,
 }
 
 impl MenuBuilder {
@@ -280,6 +320,22 @@ impl MenuBuilder {
     /// Whether the menu has no row.
     pub fn is_empty(&self) -> bool {
         self.rows.is_empty()
+    }
+
+    /// Reads the rows' labels, and its submenus', as KDE's Qt reads them:
+    /// `&x` marks x as the row's mnemonic and `&&` is a literal `&`
+    /// (`native_theme::fonts::qt_mnemonic`); a label shows with its marks
+    /// stripped. Where the theme states a mnemonic mode
+    /// (`typography.mnemonic_underline`), a letter in the open menu, with or
+    /// without Alt, triggers the row that marks it and closes every menu,
+    /// opens the submenu of one with a submenu, its first row highlighted,
+    /// and makes rows sharing it highlighted in turn (kde-more.md K580, K606,
+    /// K643; `native_theme::fonts::mnemonic_in_open_menu`). Without it a
+    /// label shows as written, `&` included.
+    #[must_use]
+    pub fn mnemonics(mut self) -> Self {
+        self.mnemonics = true;
+        self
     }
 
     /// A row labelled `label` that dispatches `action`.
@@ -1088,6 +1144,9 @@ pub struct Menu {
     gone: bool,
     /// Its submenus closed and still on their way out, by their rows.
     leaving: Leaving<usize>,
+    /// Where its labels are read with mnemonics ([`MenuBuilder::mnemonics`]):
+    /// the titles of the menu bar it opened from, none for another menu.
+    mnemonics: Option<Rc<[MnemonicItem]>>,
 }
 
 /// The menus an element has closed that still vanish, the last one closed on
@@ -1185,6 +1244,7 @@ impl Menu {
             closed: false,
             gone: false,
             leaving: Leaving::default(),
+            mnemonics: built.mnemonics.then(|| Rc::from([])),
         }
     }
 
@@ -1398,8 +1458,13 @@ impl Menu {
         let parent = cx.entity().downgrade();
         let depth = self.depth.saturating_add(1);
         let restore = self.restore.clone();
+        let mnemonics = self.mnemonics.clone();
+        let label = self.shown(&label);
         let menu = cx.new(|cx| {
             let mut menu = Self::with(built, cx.focus_handle(), restore, Some(parent), depth);
+            if mnemonics.is_some() {
+                menu.mnemonics = mnemonics;
+            }
             menu.label = Some(label);
             if by_key {
                 menu.highlighted = menu.next(None, true);
@@ -1519,6 +1584,10 @@ impl Menu {
     /// A key pressed in the menu. A popup keeps those of [`keys::LIST`] it
     /// has no use for too; a menu laid in place leaves Tab and Escape.
     fn key_pressed(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.mnemonic(&event.keystroke, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
         let held = event.keystroke.modifiers;
         let key = event.keystroke.key.as_str();
         let back = gpui::Modifiers::shift();
@@ -1547,6 +1616,77 @@ impl Menu {
             _ => return,
         }
         cx.stop_propagation();
+    }
+
+    /// `label` as the menu shows it: its mnemonics' marks stripped where it
+    /// reads them ([`MenuBuilder::mnemonics`]), else as written.
+    fn shown(&self, label: &SharedString) -> SharedString {
+        if self.mnemonics.is_none() {
+            return label.clone();
+        }
+        match qt_strip_mnemonics(label) {
+            Cow::Borrowed(_) => label.clone(),
+            Cow::Owned(text) => text.into(),
+        }
+    }
+
+    /// Does what `keystroke` does to the open menu as a mnemonic
+    /// ([`mnemonic_in_open_menu`]), where the menu reads mnemonics and the
+    /// theme states a mode; whether it took the key. A case core leaves
+    /// unmeasured, and a key that is no mnemonic, go on as before.
+    fn mnemonic(
+        &mut self,
+        keystroke: &Keystroke,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(titles) = self.mnemonics.clone() else {
+            return false;
+        };
+        let Some(key) = mnemonic_key(keystroke).filter(|_| mnemonic_keys_on(cx)) else {
+            return false;
+        };
+        let entries: Vec<(usize, MnemonicItem)> = self
+            .rows
+            .iter()
+            .enumerate()
+            .filter_map(|(ix, row)| {
+                let item = row.item()?;
+                let opens = match row {
+                    Row::Submenu(_, build) => !build(MenuBuilder::new()).is_empty(),
+                    _ => false,
+                };
+                let mark = qt_mnemonic(&item.label).map(|(mark, _)| mark);
+                Some((ix, MnemonicItem::new(mark, !item.disabled, opens)))
+            })
+            .collect();
+        let items: Vec<MnemonicItem> = entries.iter().map(|(_, item)| *item).collect();
+        let active = self
+            .highlighted
+            .and_then(|at| entries.iter().position(|(ix, _)| *ix == at));
+        let row = |at: usize| entries.get(at).map(|(ix, _)| *ix);
+        match mnemonic_in_open_menu(&items, &titles, active, key) {
+            Some(MnemonicAction::Nothing) => {}
+            Some(MnemonicAction::Trigger(at)) => {
+                if let Some(ix) = row(at) {
+                    self.choose(ix, true, window, cx);
+                }
+            }
+            Some(MnemonicAction::OpenSubmenu(at)) => {
+                if let Some(ix) = row(at) {
+                    self.highlight(Some(ix), cx);
+                    self.open_submenu(ix, true, window, cx);
+                }
+            }
+            Some(MnemonicAction::Activate(at)) => {
+                if let Some(ix) = row(at) {
+                    self.close_submenu(window, cx);
+                    self.highlight(Some(ix), cx);
+                }
+            }
+            _ => return false,
+        }
+        true
     }
 
     /// Left or Right: `opens` a submenu, or the bar's next menu where the
@@ -1993,10 +2133,12 @@ impl Render for Menu {
                     // submenu's is at rest while the pointer is on another.
                     let highlighted = self.highlighted == Some(ix);
                     let pressed = highlighted && self.pressed == Some(ix);
+                    let label = self.shown(&item.label);
                     let parts = RowParts {
                         ix,
                         depth: self.depth,
                         item,
+                        label: label.clone(),
                         submenu: matches!(row, Row::Submenu(..)),
                         state: row_state(highlighted, pressed, item.disabled),
                         shortcut: item
@@ -2018,7 +2160,7 @@ impl Render for Menu {
                     } else {
                         drawn
                             .role(Role::MenuItem)
-                            .aria_label(item.label.clone())
+                            .aria_label(label)
                             .aria_position_in_set(position)
                             .aria_size_of_set(set_size)
                             .aria_selected(highlighted)
@@ -2355,6 +2497,8 @@ struct RowParts<'a> {
     ix: usize,
     depth: usize,
     item: &'a MenuItem,
+    /// Its label as shown ([`Menu::shown`]).
+    label: SharedString,
     submenu: bool,
     state: usize,
     shortcut: Option<SharedString>,
@@ -2463,7 +2607,7 @@ impl RowParts<'_> {
             .flex_1()
             .min_w_0()
             .when_some(text, |label, colour| label.text_color(colour))
-            .child(self.item.label.clone());
+            .child(self.label.clone());
         let shortcut = self.shortcut.clone().map(|keys| {
             look.font
                 .text()
@@ -2626,7 +2770,7 @@ impl RowParts<'_> {
                 div()
                     .debug_selector(self.selector("label"))
                     .flex_1()
-                    .child(self.item.label.clone()),
+                    .child(self.label.clone()),
             )
             .when_some(self.shortcut.clone(), |row, keys| {
                 row.child(
@@ -2705,7 +2849,13 @@ impl BarMenu {
 /// opens a menu, but a title a click lights then takes Left and Right as
 /// one lit by the pointer, and so it does after two clicks on a title with
 /// the bar focused (kde-more.md K634 to K636). Right to left Right goes to
-/// the title right of it on the screen (K630).
+/// the title right of it on the screen (K630). A lit title's Left, Right,
+/// Down, Enter and Escape are core's `fonts::menu_bar_key_on_lit_title`:
+/// Down and Enter go on to the window (K635), and Left or Right to a title
+/// whose menu has no rows does nothing, which no probe measured.
+///
+/// [`MenuBar::mnemonics`] reads the labels with mnemonics, `&File`, as
+/// KDE's Qt does.
 ///
 /// A menu built from a `gpui::Menu` ([`MenuBar::new`]) cannot say that a
 /// row is checkable and off, so it shows a box only on checked rows; give a
@@ -2727,6 +2877,13 @@ pub struct MenuBar {
     parts: Option<MenuPartBounds>,
     unfilled: bool,
     disabled: bool,
+    /// Whether it reads its labels with mnemonics ([`MenuBar::mnemonics`]).
+    mnemonics: bool,
+    /// The letter of the last Alt+letter that opened a title and that
+    /// title, for the next title sharing the letter (K605).
+    last_mnemonic: Option<(char, usize)>,
+    /// Hears Alt+letter in the window while the bar's menus are closed.
+    mnemonic_keys: Option<Subscription>,
 }
 
 impl MenuBar {
@@ -2759,7 +2916,116 @@ impl MenuBar {
             parts: None,
             unfilled: false,
             disabled: false,
+            mnemonics: false,
+            last_mnemonic: None,
+            mnemonic_keys: None,
         }
+    }
+
+    /// Reads the titles' labels and their menus' rows', submenus' too, as
+    /// KDE's Qt reads them: `&x` marks x as the label's mnemonic and `&&` is
+    /// a literal `&` (`native_theme::fonts::qt_mnemonic`); a label shows
+    /// with its marks stripped. Where the theme states a mnemonic mode
+    /// (`typography.mnemonic_underline`), Alt with a title's letter opens its
+    /// menu with its first row highlighted, wherever the focus is in the
+    /// window, unless a popup or a dialog has it (kde-more.md K171, K590,
+    /// K605; `native_theme::fonts::mnemonic_on_closed_bar`), and the open
+    /// menus take their rows' letters ([`MenuBuilder::mnemonics`]). Without
+    /// it a label shows as written, `&` included.
+    #[must_use]
+    pub fn mnemonics(mut self) -> Self {
+        self.mnemonics = true;
+        self
+    }
+
+    /// The titles as core's key rules see them: each its mark, enabled where
+    /// the bar is, opening a menu where its menu has rows.
+    fn title_items(&self) -> Vec<MnemonicItem> {
+        self.menus
+            .iter()
+            .map(|menu| {
+                let mark = qt_mnemonic(menu.title()).map(|(mark, _)| mark);
+                MnemonicItem::new(mark, !self.disabled, !menu.rows().is_empty())
+            })
+            .collect()
+    }
+
+    /// Title `ix`'s label as shown: its marks stripped where the bar reads
+    /// mnemonics.
+    fn shown_title(&self, ix: usize) -> Option<SharedString> {
+        let title = self.menus.get(ix)?.title();
+        if !self.mnemonics {
+            return Some(title.clone());
+        }
+        Some(match qt_strip_mnemonics(title) {
+            Cow::Borrowed(_) => title.clone(),
+            Cow::Owned(text) => text.into(),
+        })
+    }
+
+    /// Does what `keystroke` does to the bar with its menus closed as a
+    /// mnemonic ([`mnemonic_on_closed_bar`]); whether it took the key. Only
+    /// where the bar reads mnemonics, the theme states a mode, no menu of the
+    /// bar is open and neither a popup nor a dialog has the focus, as Qt's
+    /// popups and dialogs are windows of their own, which take the keys.
+    fn closed_bar_key(
+        &mut self,
+        keystroke: &Keystroke,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if !self.mnemonics
+            || self.open.is_some()
+            || keys::within("NativePopup", window)
+            || super::overlay::modal_shown(window, cx)
+            || !mnemonic_keys_on(cx)
+        {
+            return false;
+        }
+        let Some(key) = mnemonic_key(keystroke) else {
+            return false;
+        };
+        let letter = match key {
+            MnemonicKey::Char { ch, .. } => ch.to_lowercase().next(),
+            _ => None,
+        };
+        let last = self
+            .last_mnemonic
+            .filter(|(at, _)| Some(*at) == letter)
+            .map(|(_, ix)| ix);
+        match mnemonic_on_closed_bar(&self.title_items(), key, last) {
+            Some(MnemonicAction::OpenTitle(ix)) => {
+                self.last_mnemonic = letter.map(|letter| (letter, ix));
+                self.open(ix, true, window, cx);
+                true
+            }
+            Some(MnemonicAction::Nothing) => true,
+            _ => false,
+        }
+    }
+
+    /// Hears each press in the window before any binding does, for
+    /// [`closed_bar_key`](Self::closed_bar_key), from the first frame the bar
+    /// reads mnemonics in.
+    fn hear_mnemonics(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if !self.mnemonics || self.mnemonic_keys.is_some() {
+            return;
+        }
+        let (bar, this) = (cx.weak_entity(), window.window_handle());
+        self.mnemonic_keys = Some(cx.intercept_keystrokes(move |event, window, cx| {
+            if window.window_handle() != this || event.keystroke.is_modifier_key() {
+                return;
+            }
+            let taken = bar
+                .update(cx, |bar, cx| {
+                    bar.closed_bar_key(&event.keystroke, window, cx)
+                })
+                .unwrap_or_default();
+            if taken {
+                window.prevent_default();
+                cx.stop_propagation();
+            }
+        }));
     }
 
     /// Draws no fill of its own, for a bar in an application's row that is
@@ -2853,10 +3119,17 @@ impl MenuBar {
         let restore = self.restore.clone();
         let parts = self.parts.clone();
         let bar_at = (self.bar_at.clone(), self.titles_at.clone());
+        let mnemonics = self
+            .mnemonics
+            .then(|| Rc::from(self.title_items().as_slice()));
+        let title = self.shown_title(ix).unwrap_or(title);
         let menu = cx.new(|cx| {
             let mut menu = Menu::with(rows, cx.focus_handle(), restore, None, 0);
             if by_key {
                 menu.highlighted = menu.next(None, true);
+            }
+            if mnemonics.is_some() {
+                menu.mnemonics = mnemonics;
             }
             menu.parts = parts.map(|observer| (ix, observer));
             menu.spared = Some(bar_at);
@@ -2960,7 +3233,7 @@ impl MenuBar {
         rem: Pixels,
         cx: &App,
     ) -> Option<gpui::Div> {
-        let title = self.menus.get(ix)?.title().clone();
+        let title = self.shown_title(ix)?;
         // With an id, as a text takes its colour in layout, where gpui knows
         // a group's hover only from the state such an element keeps
         // (`elements/div.rs`, `Interactivity::compute_style_internal`).
@@ -3081,6 +3354,7 @@ const TITLE_GROUP: &str = "native-menu-title";
 
 impl Render for MenuBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.hear_mnemonics(window, cx);
         let rem = window.rem_size();
         let theme = ThemeSource::of(cx).map(|ThemeSource::Next(r)| r.clone());
         let open = self.held();
@@ -3118,7 +3392,7 @@ impl Render for MenuBar {
                 .parts
                 .clone()
                 .map(|observer| reporter(observer, MenuPart::Title(ix)));
-            let name = self.menus.get(ix).map(|m| m.title().clone());
+            let name = self.shown_title(ix);
             let title = div()
                 .id(("native-menu-title", ix))
                 .debug_selector(move || format!("native-menu-title-{ix}"))
@@ -3200,11 +3474,34 @@ impl Render for MenuBar {
                 let Some(lit) = this.lit.filter(|_| !key.modifiers.modified()) else {
                     return;
                 };
-                let rtl = LayoutDirection::global(cx).is_rtl();
-                match key.key.as_str() {
-                    "escape" => this.close(window, cx),
-                    "left" | "right" => this.step(lit, (key.key == "right") != rtl, window, cx),
-                    "up" | "down" | "enter" | "space" => {}
+                let bar_key = match key.key.as_str() {
+                    "left" => BarKey::Left,
+                    "right" => BarKey::Right,
+                    "down" => BarKey::Down,
+                    "enter" => BarKey::Return,
+                    "escape" => BarKey::Escape,
+                    // K568: they do nothing.
+                    "up" | "space" => {
+                        window.prevent_default();
+                        cx.stop_propagation();
+                        return;
+                    }
+                    _ => return,
+                };
+                let direction = if LayoutDirection::global(cx).is_rtl() {
+                    Direction::Rtl
+                } else {
+                    Direction::Ltr
+                };
+                let titles = this.title_items();
+                match menu_bar_key_on_lit_title(&titles, lit, true, direction, bar_key) {
+                    Some(MenuBarAction::OpenTitle(next)) => {
+                        if this.restore.is_none() {
+                            this.restore = Some(this.focus.clone());
+                        }
+                        this.open(next, true, window, cx);
+                    }
+                    Some(MenuBarAction::Unlight) => this.close(window, cx),
                     _ => return,
                 }
                 window.prevent_default();

@@ -716,6 +716,19 @@ fn host(window: &Window, cx: &App) -> Option<Entity<OverlayHost>> {
         .plugin::<OverlayHost>()
 }
 
+/// Whether a dialog or a sheet is open in `window`, ours or
+/// gpui-component's: what lies under it takes no keys of its own.
+pub(crate) fn modal_shown(window: &mut Window, cx: &mut App) -> bool {
+    use gpui_component::WindowExt as _;
+
+    let ours = host(window, cx).is_some_and(|host| {
+        let host = host.read(cx);
+        host.dialogs.iter().any(|d| !d.leaving) || host.sheet.is_some()
+    });
+    ours || (upstream_takes(window)
+        && (window.has_active_dialog(cx) || window.has_active_sheet(cx)))
+}
+
 /// Whether the window has a `Root` for gpui-component's own overlays, which
 /// panic without one (`root.rs`, `WindowState::update`).
 fn upstream_takes(window: &Window) -> bool {

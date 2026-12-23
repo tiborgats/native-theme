@@ -929,7 +929,9 @@ impl MenuBar {
         let bar = cx.new(|cx| {
             // The row draws the bar's fill, its own padding included
             // (`menu_bar`); in the title bar the title bar's shows through.
-            let mut bar = widgets::MenuBar::of(crate::chrome::menus(), cx).unfilled();
+            let mut bar = widgets::MenuBar::of(crate::chrome::marked(crate::chrome::menus()), cx)
+                .unfilled()
+                .mnemonics();
             bar.part_bounds(Rc::new(move |part, bounds, window, cx| {
                 if let Some(id) = menu_part_element(part) {
                     #[cfg(test)]
@@ -959,7 +961,8 @@ impl MenuBar {
         self.bar.read(cx).open_menu().map(|(ix, _)| ix)
     }
 
-    /// Opens the menu titled `name`, compared without case (`--open-menu`);
+    /// Opens the menu titled `name`, compared without case and with the
+    /// title's mnemonic marks stripped, as it shows (`--open-menu`);
     /// an error naming the menus where none is titled so, and for every name
     /// where `menus_are_the_systems`: the macOS system menu bar holds the
     /// menus there, and the window draws none
@@ -972,8 +975,9 @@ impl MenuBar {
         cx: &mut Context<Self>,
     ) -> Result<(), String> {
         let bar = self.bar.read(cx);
-        let titles: Vec<SharedString> = (0..bar.len())
-            .filter_map(|ix| bar.title_of(ix).cloned())
+        let titles: Vec<String> = (0..bar.len())
+            .filter_map(|ix| bar.title_of(ix))
+            .map(|title| native_theme::fonts::qt_strip_mnemonics(title).into_owned())
             .collect();
         let names: Vec<&str> = titles.iter().map(|title| title.as_ref()).collect();
         let name =

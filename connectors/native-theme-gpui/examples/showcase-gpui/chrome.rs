@@ -58,6 +58,36 @@ pub(crate) fn menus() -> Vec<Menu> {
     ]
 }
 
+/// `menus` with their titles and rows written with mnemonics, as a KDE
+/// application writes them: each label's first letter marked (`&File`,
+/// `&Quit`), a `&` it holds written `&&`, for a bar that reads them
+/// (`widgets::MenuBar::mnemonics`). Rows of one menu that share a letter
+/// take it in turn.
+#[cfg(feature = "widgets")]
+pub(crate) fn marked(menus: Vec<Menu>) -> Vec<Menu> {
+    fn mark(label: &str) -> SharedString {
+        format!("&{}", label.replace('&', "&&")).into()
+    }
+    fn marked_menu(mut menu: Menu) -> Menu {
+        menu.name = mark(&menu.name);
+        menu.items = menu
+            .items
+            .into_iter()
+            .map(|item| match item {
+                MenuItem::Submenu(menu) => MenuItem::Submenu(marked_menu(menu)),
+                mut item => {
+                    if let MenuItem::Action { name, .. } = &mut item {
+                        *name = mark(name);
+                    }
+                    item
+                }
+            })
+            .collect();
+        menu
+    }
+    menus.into_iter().map(marked_menu).collect()
+}
+
 /// The application's name, as the macOS app menu takes it: its title, and
 /// the name its About, Hide and Quit rows give.
 pub(crate) const APP_NAME: &str = env!("CARGO_BIN_NAME");
