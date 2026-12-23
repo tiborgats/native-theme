@@ -374,6 +374,11 @@ egui_extras' own `TableBuilder::striped`.
   they are laid through `Look::each_col`.
 - A disabled row of a table that senses clicks is still a stop of the Tab key:
   egui_extras gives the cells of all rows one `Sense`.
+- A table's row pressed is chosen at the release: its cell is current at the
+  press, and its click is reported when the button is released, where KDE's
+  table selects the row at the press itself (kde-more.md K300). egui reads a
+  click and a double click from one flag it sets at the release, so a click
+  reported at the press would come twice or take the double click away.
 - A list's Home, End, Page Up and Page Down where the row they would reach is
   disabled: KDE's list does nothing, even with enabled rows on the way
   (kde-more.md K275 (2), (3)), while KDE's table goes to the nearest enabled row

@@ -1897,6 +1897,43 @@ fn a_block_removed_chooses_its_successor_laid_or_not() -> TestResult {
     Ok(())
 }
 
+/// Review R, should 4, kde-more.md K300: a right and a middle press on an enabled row make its
+/// cell current and choose it, as a left one, the row reporting a click; the right one is still
+/// the row's own secondary click, for a context menu.
+#[test]
+fn a_right_or_middle_click_chooses_a_row() -> TestResult {
+    for button in [egui::PointerButton::Secondary, egui::PointerButton::Middle] {
+        let mut window = Window::of(8, false);
+        window.settle(idle());
+        let at = window.cell(3, 1)?.center();
+        for pressed in [true, false] {
+            let input = egui::RawInput {
+                events: vec![
+                    egui::Event::PointerMoved(at),
+                    egui::Event::PointerButton {
+                        pos: at,
+                        button,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ],
+                focused: true,
+                ..Default::default()
+            };
+            window.pass(input);
+        }
+        window.settle(idle());
+        assert_eq!(window.selected(), Some(3), "{button:?}: row 3 chosen");
+        let held = window.ctx.memory(|m| m.focused());
+        assert!(
+            window.table_focused(),
+            "{button:?}: the view focused: {held:?}"
+        );
+        assert_eq!(window.current()?, [(3, 1)], "{button:?}: its cell current");
+    }
+    Ok(())
+}
+
 /// kde-more.md K288 (the design triage's M13): in a disabled view the current row removed makes
 /// the next row current and chosen at once, and the view scrolls to the place it held before the
 /// removal, as in an enabled one: row 5 current at the view's bottom, the view disabled, row 5

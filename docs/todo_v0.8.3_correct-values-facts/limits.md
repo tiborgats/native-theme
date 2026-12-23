@@ -110,6 +110,7 @@ line in this file at `04b7a6339`, the commit that added `todo_v0.8.3_kde-spec.md
 | L109 | egui-widgets README, Limits | egui underlines a link on hover or focus whatever the theme states | E | A platform whose links have no line shows one under the pointer | egui-widgets | S | NEW | egui 0.38.0 widgets/hyperlink.rs:49; links.rs module text. The text can be painted by our own widget | 0.8.5 |
 | L110 | egui-widgets README, Limits | On macOS the spinner is an arc, not fins | E | - | native-theme, all connectors | L | backlog.md 385 | the entry | 0.8.4 |
 | L111 | egui-widgets README, Limits | egui's own widgets and other crates' widgets are unchanged | F | The design: an application opts in | egui-widgets | - | - | README | - |
+| L239 | egui-widgets README, Limits | A table's row pressed is chosen at the release, not at the press | U | KDE's table makes the row current and selected at the press itself (K300); the table makes its cell current at the press and reports the click at the release, as egui does: egui reads a click and a double click from one flag it sets at the release (`Flags::CLICKED`), so a click reported at the press would be reported twice or take the double click away | egui-widgets | - | NEW | egui 0.38.0 `src/response.rs` (`Response::clicked_by`, `Response::double_clicked_by`); K300 | - |
 
 ## connectors/native-theme-iced/README.md and the connector's contract
 
@@ -429,10 +430,10 @@ edge is not sized.
 | E | 142 | 91 | 37 | 34 | 14 |
 | M | 35 | 28 | 23 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 22 | 19 | 0 | 0 | 0 |
+| U | 23 | 20 | 0 | 0 | 0 |
 | D | 13 | 1 | 0 | 0 | 0 |
 | F | 34 | 12 | 0 | 1 | 0 |
-| all | 251 | 151 | 60 | 39 | 15 |
+| all | 252 | 152 | 60 | 39 | 15 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

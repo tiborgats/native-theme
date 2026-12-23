@@ -2997,7 +2997,9 @@ impl Rows<'_> {
     /// The current item (kde-more.md K271, K273), a cell, is the table's, kept from pass to pass
     /// whatever the selection, under every preset (the other platforms' rules are 0.8.4's): a
     /// press on a cell makes it current, the one the press began on, or the nearest across where
-    /// it began between two; the view taking the focus otherwise (a Tab or Shift+Tab into it, a
+    /// it began between two, with any button, and a right or a middle click on an enabled row
+    /// reports a click as a left one, the application selecting the row, its own right click
+    /// kept for a context menu (K300; with Ctrl, not measured, as a Ctrl+click); the view taking the focus otherwise (a Tab or Shift+Tab into it, a
     /// widget of it focused by the program, the window activated) with none current makes the
     /// first row that is not disabled current, its first cell, unselected (kde-more.md K274 (1),
     /// K275 (2); where the first row is disabled KDE's table makes none current, a defect not
@@ -3144,6 +3146,13 @@ impl Rows<'_> {
         speak_row(&response, selected, disabled);
         if self.look.themed.as_ref().and_then(Themed::theme).is_none() {
             return response;
+        }
+        // a right or a middle click on an enabled row chooses it as a left one, the press having
+        // made its cell current, as a table's in KDE (kde-more.md K300, K293's rule); its own
+        // click stays, for the application's context menu
+        let other = response.secondary_clicked() || response.middle_clicked();
+        if !disabled && other && !response.clicked() {
+            response.flags.set(Flags::FAKE_PRIMARY_CLICKED, true);
         }
         // a press on a row gives its view the focus; egui takes it from a row's first cell again
         // on a click of another
