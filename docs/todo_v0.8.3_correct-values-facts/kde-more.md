@@ -3088,9 +3088,10 @@ each identical line for line.
   control and a title sharing a letter past their first two presses or with more sharers; a marked title whose menu
   holds no entries; a tie among controls that are not all push buttons or check boxes; a control other than a push
   button sharing its letter with a title (probe Q20 measured the empty title, K653 to K655, two controls of other
-  kinds, K647 to K652, and every kind but the check box beside a title, K651; still `None`: a tie of three or more
-  controls not all push buttons or check boxes, a check box or a checked radio button tied with another kind or beside
-  a title).
+  kinds, K647 to K652, and every kind but the check box beside a title, K651; probe Q21 measured the rest, K660 to
+  K666: ties of any size and kind, the check box and the checked radio button tied and beside a title, the turns after a
+  title's; still `None`: a disabled title sharing its letter, controls sharing a letter with two or more titles, a tie
+  whose last press is not one of its sharers).
 
 ### Section 36's rows by their draft numbers
 
@@ -3300,3 +3301,55 @@ scenario as its `win` twin.
 | KQ-20.11 | K657 |
 | KQ-20.12 | K658 |
 | KQ-20.13 | K659 |
+
+## 40. Probe Q21: the last unmeasured Alt+letter ties: three or more owners of mixed kinds, a check box tied with each other kind and beside a title, a checked radio button tied likewise, the press after an empty title's turn
+
+Measured 2026-12-23 (output files written 21:47:13 to 21:59:22 CET), Qt 6.12.1, PySide6 6.12.1, the style `breeze`,
+`QT_QPA_PLATFORMTHEME=kde`, xdotool 4.20260303.1; black box only, no Qt or KDE source read (D10). Run as Q20 (section
+39): nice 19, idle I/O, `env -i` inside its own `dbus-run-session`, private HOME and XDG folders under `q21/`, a private
+Xvfb :94 (2400 x 1600 x 24, **no window manager**), real XTest input by xdotool; Q17's dark kdeglobals, Noto Sans 10,
+breezerc absent (mode default), **dark, scale 1 only**: the keys do not depend on the scheme, the scale or the mode
+(K595, K646). Every `err_*` file empty, every probe exit 0 (162 processes), no press reached Qt as key 0. Rows K660 to
+K666, the probe's KQ-21.1 to KQ-21.7 in that order (`kde-measure/batch/q21-rows.md`).
+
+**Set-up.** Files in `kde-measure/q21/` (runner `q21_xrun.sh`, probe `q21.py`, Q20's helpers with two kinds created
+checked, `checkon` and `radioon`, and `barfirst`, the `QMainWindow` and its bar made before the controls; run script
+`runA.sh`; `brief.py`, `compare.py`, `summary-run1.txt`; outputs `out_q21_tie_<win|dlg>:<scenario>_dark_x1_default[_run2].txt`).
+A `QLineEdit` first, focused at the start, then the scenario's controls in creation order (also their layout order);
+`win` a `QMainWindow` with a non-native menu bar, `dlg` a `QDialog` opened from one, no bar. Repeats: 61 `win` pairs,
+61 identical step by step; each of the 40 `dlg` scenarios as its `win` twin.
+
+| # | element | property | the value the source gives | source | the crate today | verdict | visible effect |
+|---|---|---|---|---|---|---|---|
+| K660 | three or four controls sharing a mark, not all push buttons / check boxes (no title) | Alt+letter, one press more than one full round | **Every press is ambiguous; the turns follow creation order, wrapping; each owner does on its turn what it does in a pair** (K621, K647 to K650). `&Go`, `&Green`, `&Gap:`: Go, Green (not checked), Gap's buddy, Go, Green. `&Green`, `&Gold`, `&Gamma` tab: Green, Gold, tab 1 current (the focus stays on Gold), Green, Gold. `&Gamut` checkable, `&Go`, `&Green`: Gamut unchecked + focused, Go, Green, Gamut checked + focused, Go. `&Gamut` not checkable, `&Go`, `&Green`: Gamut's line edit, Go, Green, the line edit, Go. `&Gap:`, `&Grid:`, `&Go`: Gap's buddy, Grid's buddy, Go, Gap's buddy, Grid's buddy. `&Gamma` tab, `&Gap:`, `&Green`: tab 1 current (focus stays in the field), Gap's buddy, Green, the tab's turn (already current: nothing, focus stays on Green), Gap's buddy. `&Glow` check box, `&Green`, `&Gap:`: Glow (not toggled), Green, Gap's buddy, Glow, Green. `&Go`, `&Glow`, `&Green`: Go, Glow, Green, Go, Glow. **Four**: `&Go`, `&Green`, `&Gap:`, `&Gamma` tab: Go, Green, Gap's buddy, tab 1 current (focus stays on the buddy), Go, Green; `&Gamut` checkable, `&Glow`, `&Gap:`, `&Gamma` tab: Gamut unchecked + focused, Glow, Gap's buddy, tab 1 current, Gamut checked + focused, Glow. Nothing clicked, no check box or radio changed. Same in the dialog | measured, `out_q21_tie_{win,dlg}:{t3_button_radio_label,t3_radio_radio_tab,t3_cgroup_button_radio,t3_group_button_radio,t3_label_label_button,t3_tab_label_radio,t3_check_radio_label,t3_button_check_radio,t4_button_radio_label_tab,t4_cgroup_check_label_tab}_*` (win twice); with K621, K647, K648, K649, K650 | `fonts::mnemonic_in_window`: a tie of any size, `next_after` over the sharers, each `Control(i, turn_effect)` | **new**: a tie of any size takes turns in creation order, each owner its pair effect | - |
+| K661 | two controls and a `menu_bar` title sharing a mark (QMainWindow) | Alt+G four times, Escape twice, Alt+G twice | **The controls' turns first, in creation order, then the title's: its menu opens (`&Back` active); the press after it, with the menu open, does nothing** (no `Shortcut`); Escape closes the menu, the focus stays on the last control; **the next press is the first control's turn** (the cycle wraps past the title). `&Go`, `&Green`, title `&Go`: Go, Green (not checked), menu, nothing; Escape x2; Go, Green. `&Green`, `&Gap:`, title: Green, Gap's buddy, menu, nothing; Escape x2; Green, Gap's buddy. `&Glow`, `&Green`, title: Glow (not toggled), Green, menu, nothing; Escape x2; Glow, Green | measured, `out_q21_tie_win:{t3_button_radio_title,t3_radio_label_title,t3_check_radio_title}_*` (twice); with K605, K622, K651 | the controls' turns, then `OpenTitle` / `LightTitle`; after `last` = the title, the first control's turn; with the menu open, Alt+letter `Nothing` (`mnemonic_in_open_menu`) | **new**: K622 / K651 extended to two controls; the turn after the title (once its menu closed) is the first control's | - |
+| K662 | `check_box` (`QCheckBox`), unchecked or checked, sharing a mark with each other kind | Alt+G, (owners + 2) presses; both creation orders | **The check box's turn gives it the focus and never toggles it**, checked or not, in any tie; the other owner does its pair effect. `&Glow` with `&Grab` (two check boxes): Glow, Grab, Glow, Grab, neither toggled. With `&Go` (both orders): focus only, nothing clicked (as K621). With `&Green` radio (both orders): each focused, neither checked. With `&Gap:` (both orders): Glow, Gap's buddy, in turn. With `&Gamma` tab (not current; both orders): Glow focused, tab 1 current with the focus left on Glow; the tab's later turns (already current) nothing; `&Gamma` current: Glow, nothing, Glow, nothing. With `&Gamut` group box (both orders): Glow, the group's line edit. With `&Gamut` checkable (both orders): Glow, Gamut unchecked + focused, Glow, Gamut checked + focused. `&Glow` **checked** with `&Go` or with `&Green`: Glow focused, stays checked. Same in the dialog | measured, `out_q21_tie_{win,dlg}:{check_check,check_button,button_check,check_radio,radio_check,check_label,label_check,check_tab,tab_check,check_tabcur,check_group,group_check,check_cgroup,cgroup_check,checkon_button,checkon_radio}_*` (win twice); with K617, K621, K647 to K650 | `turn_effect`: a check box `Focus`, checked or not | **new**: confirms K621's focus-only check box for every other kind | a shared letter never ticks a check box |
+| K663 | `check_box`, unchecked or checked, sharing a mark with a `menu_bar` title (QMainWindow) | Alt+G three times, Escape twice, Alt+G twice | **As K622 / K651**: press 1 the check box's turn (focused, not toggled); press 2 the title's menu opens (`&Back` active, the `Shortcut` to the `QMenuBar`); press 3 with the menu open: nothing; Escape closes it, the focus stays on the check box; then the check box's turn (focus, not toggled) and the menu again. Checked (`&Glow` on) the same, it stays checked | measured, `out_q21_tie_win:{check_title,checkon_title}_*` (twice); with K622, K651 | the check box's `Control(i, Focus)`, then `OpenTitle`, then the check box again | **new**: answers why K651 left the check box `None` | - |
+| K664 | `radio` (`QRadioButton`) that is **checked**, sharing a mark with each other kind, and with a title | Alt+G, (owners + 2) presses, both creation orders; with the title as K663 | **Its turn gives it the focus; it stays checked; nothing toggles.** With `&Go`: Green, Go in turn, nothing clicked. With the unchecked `&Gold` radio (both orders; one exclusive group): each focused in turn, **Gold not checked, Green stays checked** (no `toggled`). With `&Glow` check box: focus only, neither changed. With `&Gap:`: Green, Gap's buddy. With `&Gamma` tab: Green, tab 1 current (focus stays on Green), Green, nothing (already current). With `&Gamut`: Green, the line edit. With `&Gamut` checkable: Green, Gamut unchecked + focused, Green, Gamut checked + focused. Beside the title `&Go`: Green focused, the menu opens, nothing; Escape x2; Green, the menu. Same in the dialog (not the title scenario) | measured, `out_q21_tie_{win,dlg}:{radioon_button,button_radioon,radioon_radio,radio_radioon,radioon_check,check_radioon,radioon_label,label_radioon,radioon_tab,tab_radioon,radioon_group,group_radioon,radioon_cgroup,cgroup_radioon}_*`, `out_q21_tie_win:radioon_title_*` (win twice); with K618, K647, K651 | `turn_effect`: a radio button `Focus`, checked or not | **new**: a checked radio in a tie behaves as an unchecked one (K647): focus only | - |
+| K665 | an empty marked `menu_bar` title (`&Empty`, no entries) sharing E with one control of each kind (QMainWindow) | Alt+E five times, Escape twice | **Press 1: the control's turn; press 2: `&Empty` lit, no menu, the focus not moved (K653, K654); press 3 (after the empty title's turn): the control's turn again**, then lit title (already lit: unchanged), the control. **The title stays lit through the control's turns and through Escape x2** (the focus on the control). Per kind on presses 1, 3, 5: `&Erase` button focused, not clicked; `&Echo` radio focused, not checked (checked: stays checked); `&Exact` check box focused, not toggled (checked or not); `&Entry:` its buddy focused; `&Extra` tab current on press 1 (`currentChanged`; the focus stays in the field), nothing on 3 and 5 (already current; current at the start: nothing on every turn); `&Extent` group box its line edit focused; `&Extent` checkable: toggled and focused on each of 1, 3, 5 (False, True, False). **Three owners** `&Echo`, `&Erase`, `&Empty`: Echo, Erase, Empty lit, Echo, Erase | measured, `out_q21_tie_win:{empty_button,empty_radio,empty_radioon,empty_label,empty_tab,empty_tabcur,empty_group,empty_cgroup,empty_check,empty_checkon,empty_radio_button}_*` (twice); with K653, K654 | after `LightTitle` the first control's turn, every kind | **new**: K654's button result holds for every kind | - |
+| K666 | the order of a title's turn among controls when the `QMainWindow` and its menu bar are created **before** the controls | as K663 and K665 | **Unchanged: the control's turn first, then the title's**: `&Go` button + title `&Go`, `&Glow` + title `&Go`: as K663 / K622 step by step; `&Erase` + `&Empty`, `&Echo` + `&Empty`: as K665 step by step | measured, `out_q21_tie_win:{button_title_barfirst,check_title_barfirst,empty_button_barfirst,empty_radio_barfirst}_*` (twice); with K622, K654 | the title's turn after the controls' whatever the creation order (no input names it) | **new**: the title after the controls does not follow from the bar's creation order (in these windows the bar sits above the controls, so layout order would also put it first) | - |
+
+**Not measured** (the probe's list):
+
+- All rows: dark, scale 1, default mode only (the brief); light, scale 2, `MN_ALWAYS` / `MN_NEVER` not run. X11 on Xvfb
+  with no window manager (KWin X11 and Wayland not run); Qt Widgets only.
+- Tie order among controls: creation order and layout order were the same in every window (not separated); the
+  title came after the controls whichever was created first (K666), what puts it there was not found.
+- Titles: a tie of a control with two titles (both with entries, or one empty), and of a control, an empty title and a
+  title with entries, not tried; title scenarios are QMainWindow only (the dialog has no menu bar).
+- K664: two checked radio buttons of different exclusive groups sharing a letter, and a tristate check box, not
+  tried.
+- Tabs of two different tab widgets sharing a letter (Q20's open item) not tried.
+- Owners that take the key but act on nothing (K652) in ties of three or more not tried.
+
+### Section 40's rows by their draft numbers
+
+| draft | row |
+|---|---|
+| KQ-21.1 | K660 |
+| KQ-21.2 | K661 |
+| KQ-21.3 | K662 |
+| KQ-21.4 | K663 |
+| KQ-21.5 | K664 |
+| KQ-21.6 | K665 |
+| KQ-21.7 | K666 |

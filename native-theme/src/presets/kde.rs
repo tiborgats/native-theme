@@ -2952,6 +2952,20 @@ const SCROLLBAR_GROOVE_WIDTH: f32 = 21.0;
 // v6.8.2; measured 2026-11-13, columns 7..14)
 const SCROLLBAR_THUMB_WIDTH: f32 = 8.0;
 
+/// The handle's path radius, half the handle's width: one radius, over
+/// half the path's width across the bar, so cut there to 3.4995 and kept
+/// along it.
+// `scrollbar.thumb` corners: probe FP2 (kde-measure/batch/frame-pen2-rows.md, row 6, scales 1 and
+// 0.75): the 1.001 pen on a path 0.5005 inside the 8 px handle, 6.999 across, its corners quarter
+// ellipses of 3.4995 across and 4.0 along the bar, as `drawRoundedRect` cuts a radius of 4.0 on each
+// axis to half the side (probe H4 (a); `QtPath::rounded_rect`); the radius is half the handle's 8, not
+// half the path's 6.999 (breezehelper.cpp:1274-1287 at breeze f0b1d75)
+const SCROLLBAR_THUMB_PATH_RADIUS: f32 = SCROLLBAR_THUMB_WIDTH / 2.0;
+
+/// The handle's corners: the path's radius and the unstated inset, half
+/// the 1.001 pen.
+const SCROLLBAR_THUMB_CORNERS: f32 = SCROLLBAR_THUMB_PATH_RADIUS + SCROLLBAR_HANDLE_PEN_WIDTH / 2.0;
+
 /// The handle's least length along the bar.
 // `scrollbar.min_thumb_length`: kde.md U40: 20 (breezemetrics.h:99, breezestyle.cpp:833 at breeze
 // v6.8.2; measured 2026-11-13)
@@ -3508,8 +3522,9 @@ const TAB_BORDER_WIDTH: f32 = 1.001;
 /// How far inside the selected tab's outline its pen's path lies.
 // `tab.tab` selected stroke inset: kde-more.md K440 (probe G1, recorded at 0.2 to 2,
 // `kde-measure/k266-k267/out_g1_rec_*`; reviews/design-g1-pen.md §2.2): the 1.001 pen on a path
-// from x 0.5005 to the width less 0.5005, its top 0.5005 down
-const TAB_PATH_INSET: f32 = 0.5005;
+// from x 0.5005 to the width less 0.5005, its top 0.5005 down: half the pen, the unstated inset,
+// so the tab states none
+const TAB_PATH_INSET: f32 = TAB_BORDER_WIDTH / 2.0;
 
 /// The radius of the selected tab's corners.
 // `tab.border.corner_radius`: kde.md B11: 5 as the outline's radius, top corners; platform-facts.md
@@ -8914,6 +8929,12 @@ fn list(
             StrokeAlign::Inside,
         ))
     };
+    let disabled_selected = WidgetState::SELECTED.union(WidgetState::DISABLED);
+    let selected_cell = |states: WidgetState| [RuleSelector::on(states).matcher(table.matcher)];
+    let pointer_cell = |states: WidgetState| {
+        [WidgetState::HOVER, WidgetState::PRESSED]
+            .map(|pointer| RuleSelector::on(states.union(pointer)).matcher(table.matcher))
+    };
     // `L4`: the highlight is inset by Breeze's margins; its corners are stated only by the rules
     // that draw one.
     let highlight = row_highlight(c, roles, layout, c.list_row_hover, c.list_row_hover_frame)
@@ -8928,11 +8949,15 @@ fn list(
         // square, the grid line unchanged, no line of its own, a list 1 inside the cell, rounded.
         // At scale 2 the list's hover box 1 logical px inside the cell, the table's line on the
         // cell's edge, 1 device px (K310: the model's 1 px line and K217's 0.5).
+        // A table's cells, not the list rows' 0.5005: probe FP2 recorded Breeze's pen of 1 centred
+        // on the cell's edge and clipped to the cell, hovered and selected, so its inner half
+        // drawn, 0 to 0.5 inside (K217): every cell's line is that half.
         .rule(
             table,
             [
                 PartProp::Corners(Corners::NONE),
                 PartProp::Margin(Edges::ZERO),
+                PartProp::StrokeInset(TABLE_CELL_HOVER_LINE_WIDTH / 2.0),
             ],
         )
         .rules(
@@ -8946,6 +8971,36 @@ fn list(
         .rules(
             hovered_cell(WidgetState::DISABLED),
             [cell_line(c.list_row_disabled_hover_frame)],
+        )
+        // A selected cell's line in its fill's colour, as the list's row (`row_highlight`), half
+        // the pen: FP2 recorded the selected cell of a focused and of an unfocused view; the
+        // hovered and the disabled ones are clipped to the cell as every table cell is (K217).
+        .rules(
+            selected_cell(WidgetState::SELECTED),
+            [cell_line(roles.selection.background)],
+        )
+        .rules(
+            pointer_cell(WidgetState::SELECTED),
+            [cell_line(lighter(
+                roles.selection.background,
+                LIST_SELECTED_HOVER_LIGHTER,
+            ))],
+        )
+        .rules(
+            selected_cell(unfocused_selected),
+            [cell_line(c.selection_unfocused_background)],
+        )
+        .rules(
+            pointer_cell(unfocused_selected),
+            [cell_line(c.list_selected_unfocused_hover)],
+        )
+        .rules(
+            selected_cell(disabled_selected),
+            [cell_line(c.disabled_highlight)],
+        )
+        .rules(
+            pointer_cell(disabled_selected),
+            [cell_line(c.list_selected_disabled_hover)],
         )
         .build();
     // `list.item_font.color`: platform-facts.md (§2.15), `[Colors:View]` ForegroundNormal.
@@ -9252,8 +9307,9 @@ fn scrollbar(c: &SchemeColors, direction: Direction, motion: KdeMotion) -> Scrol
         RuleBuilder::with_exclusive(PartStyle::default(), PRESSED_HOVER).base([
             fill(c.scrollbar_thumb_focused.unwrap_or(c.scrollbar_thumb)),
             pen(c.accent),
-            // `scrollbar.thumb` corners: breezehelper.cpp:1274-1287 at breeze f0b1d75
-            PartProp::Corners(Corners::pill()),
+            // `scrollbar.thumb` corners: probe FP2, one radius of 4.0 on the path, cut across the
+            // bar to half the path's width ([`SCROLLBAR_THUMB_PATH_RADIUS`])
+            PartProp::Corners(Corners::uniform(SCROLLBAR_THUMB_CORNERS)),
             engine_fade(CONTROL_TRANSITION, motion),
             // kde-more.md K199 (measured, design run 8): the pointer on the handle, the view's
             // focus and the pointer on the bar each fade both ways in 100 ms, the handle's hover
@@ -10603,7 +10659,6 @@ fn tab(
             [
                 fill(c.tab_selected_background),
                 selected_tab_line(c.tab_frame),
-                PartProp::StrokeInset(TAB_PATH_INSET),
                 PartProp::Corners(TAB_CORNERS),
                 PartProp::Transition(Some(NO_TRANSITION)),
             ],

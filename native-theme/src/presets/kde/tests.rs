@@ -1751,7 +1751,8 @@ fn the_selected_tab_is_open_at_its_bottom() -> TestResult {
             assert_eq!(sides.bottom, StrokeSide::default(), "{state:?}");
             assert_eq!(sides.align, StrokeAlign::Center, "{state:?}");
             assert_eq!(tab.corners.radius, top_corners, "{state:?}");
-            assert_eq!(tab.stroke_inset, Some(0.5005), "{state:?}");
+            // the path 0.5005 inside, half the 1.001 pen: the unstated inset
+            assert_eq!(tab.stroke_inset, None, "{state:?}");
             let indicator = theme.tab.indicator(state);
             assert_eq!(indicator.corners.radius, indicator_corners, "{state:?}");
             assert_eq!(indicator.min_size, [None, Some(3.0)]);
@@ -4974,8 +4975,9 @@ fn the_pointer_on_the_bar_leaves_the_handle_s_line() {
     }
 }
 
-/// The handle is a pill in every state (breezehelper.cpp:1274-1287 at breeze
-/// f0b1d75), and the outline of every slider and progress bar groove, and of
+/// The handle's corners are one radius in every state, 4.0 on its path
+/// (probe FP2; breezehelper.cpp:1274-1287 at breeze f0b1d75), and the
+/// outline of every slider and progress bar groove, and of
 /// the value part in it, is centred on the edge of its fill:
 /// `renderSliderGroove` and `renderProgressBarGroove` draw a brush and the
 /// `PenWidth::Frame` pen, 1.001, on the rectangle inset by 0.5 (kde.md B1, B2,
@@ -4991,9 +4993,10 @@ fn the_handle_is_a_pill_and_the_grooves_fill_to_their_line_s_centre() {
             WidgetState::HOVER,
             WidgetState::PRESSED,
         ] {
+            // one radius, 4.0 on the path (probe FP2), cut across the bar by the path builder
             assert_eq!(
                 theme.scrollbar.thumb(state).corners,
-                Corners::pill(),
+                Corners::uniform(4.0 + 1.001 / 2.0),
                 "{state:?}"
             );
         }
@@ -7060,6 +7063,9 @@ fn a_drop_down_is_as_wide_as_breeze_s() -> TestResult {
         let arrow_inset = combo_box.arrow_inset.ok_or("no plain arrow inset")?;
         assert_eq!(plain.margin.right + arrow_inset + area / 2.0, 12.0);
         assert_ne!(arrow_inset, line);
+        // the column's leading edge 22 from the widget's trailing edge (K160: x 128 in 150), where
+        // the label's room ends its padding before
+        assert_eq!(plain.margin.right + arrow_inset + area, 22.0);
         assert_eq!(inset + area / 2.0, 12.0);
         // The text still runs to the arrow's area.
         assert_eq!(plain.padding.right, 0.0);
@@ -13146,8 +13152,8 @@ fn every_fill_ends_where_its_painter_ends_it() {
 
 /// Core C12.3 (design run 13, Q3; kde-more.md K217): Breeze centres a table cell's pen on the
 /// cell's edge and the view clips it to the cell, so a hovered, unselected cell shows half the pen,
-/// 0.5, over a fill that covers the whole cell, in a row's colours; a selected cell keeps the
-/// row's line, the colour of its fill. No rule is dead.
+/// 0.5, over a fill that covers the whole cell, in a row's colours; a selected cell shows the
+/// same half of the row's line, the colour of its fill (probe FP2). No rule is dead.
 #[test]
 fn a_table_cell_s_hover_line_is_half_the_pen() {
     let (hover, pressed) = (WidgetState::HOVER, WidgetState::PRESSED);
@@ -13186,8 +13192,12 @@ fn a_table_cell_s_hover_line_is_half_the_pen() {
             selected | unfocused | hover,
         ] {
             assert_eq!(
-                cell(state).stroke,
-                row(state).stroke,
+                Some(cell(state).stroke),
+                outline_color(&row(state).stroke).map(|line| Stroke::uniform_aligned(
+                    0.5,
+                    line,
+                    StrokeAlign::Inside
+                )),
                 "{scheme:?} {state:?}"
             );
         }
@@ -14046,6 +14056,7 @@ struct RecordedFrame {
 /// same frames.
 #[test]
 fn k215_paths_are_the_recorded_ones() {
+    use crate::{QtPath, QtPathElement};
     let mut misses = Vec::new();
     for context in [ThemeContext::light(), ThemeContext::dark()] {
         let theme = Theme::preset(Preset::KdeBreeze).resolve(&context);
@@ -14168,6 +14179,55 @@ fn k215_paths_are_the_recorded_ones() {
                 1.5005,
                 1.0,
                 Some(4.5),
+            ),
+            // probe FP2 (kde-measure/batch/frame-pen2-rows.md): a table's and a tree's frame as the
+            // list's, a tree's rows as the list's, the focused side bar's selected row, the combo
+            // box's current row in every state it is drawn
+            frame(
+                "list.container table",
+                theme.list.container(
+                    ListQuery::from(ListVariant::Table).state(WidgetState::UNFOCUSED_VIEW),
+                ),
+                0.0,
+                0.5005,
+                1.0,
+                Some(4.5),
+            ),
+            frame(
+                "list.container table focused",
+                theme
+                    .list
+                    .container(ListQuery::from(ListVariant::Table).state(WidgetState::FOCUSED)),
+                0.0,
+                0.5005,
+                1.0,
+                Some(4.5),
+            ),
+            frame(
+                "list.highlight selected, unfocused view",
+                theme.list.highlight(ListQuery::new(
+                    WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW,
+                )),
+                0.0,
+                1.5005,
+                1.0,
+                Some(4.5),
+            ),
+            frame(
+                "sidebar.item selected, focused view",
+                theme.sidebar.item(WidgetState::SELECTED),
+                0.0,
+                1.5005,
+                1.0,
+                Some(4.5),
+            ),
+            frame(
+                "combo_box.item selected",
+                theme.combo_box.item(WidgetState::SELECTED),
+                0.0,
+                0.5,
+                1.0,
+                Some(4.4995),
             ),
             frame(
                 "group_box.container",
@@ -14342,11 +14402,114 @@ fn k215_paths_are_the_recorded_ones() {
             } if top_left == top_right => Some(top_left),
             _ => None,
         };
-        if (tab.stroke_inset, top.map(|r| r - 0.5005)) != (Some(0.5005), Some(4.5)) {
+        let tab_pen = match &tab.stroke {
+            Stroke::Complex(sides) => sides.top.width,
+            _ => f32::NAN,
+        };
+        let tab_centre = tab.stroke_inset.unwrap_or(tab_pen / 2.0);
+        if (tab_pen, tab_centre, top.map(|r| r - tab_centre)) != (1.001, 0.5005, Some(4.5)) {
             misses.push(format!(
-                "tab.tab selected: inset {:?}, corners {:?}",
-                tab.stroke_inset, tab.corners.radius
+                "tab.tab selected: pen {tab_pen}, centre {tab_centre}, corners {:?}",
+                tab.corners.radius
             ));
+        }
+        // the scroll bar's thumb, at rest and hovered: the 1.001 pen 0.5005 inside the slider's
+        // rectangle along it; across it the path 7.5005 and 6.5005 inside the 21 px bar, so the
+        // thumb as wide as the bar less those and twice the centre
+        for state in [WidgetState::NONE, WidgetState::HOVER] {
+            let query = StyleQuery::new(state).orientation(Orientation::Vertical);
+            let thumb = theme.scrollbar.thumb(query);
+            let width = match thumb.stroke {
+                Stroke::Uniform { width, .. } => width,
+                _ => f32::NAN,
+            };
+            let centre = thumb.stroke_inset.unwrap_or(width / 2.0);
+            let across = thumb.min_size[0].filter(|_| thumb.min_size == thumb.max_size);
+            let along = thumb.margin.top + centre;
+            let recorded = 21.0 - 7.5005 - 6.5005 + 2.0 * centre;
+            if width != 1.001 || along != 0.5005 || !across.is_some_and(|w| about(w, recorded)) {
+                misses.push(format!(
+                    "scrollbar.thumb {state:?}: pen {width}, along {along}, across {across:?}"
+                ));
+            }
+            // its corners: the path's radius, the corners less the inset, cut on each axis to half
+            // that side of the path's box as `drawRoundedRect` cuts it: FP2's quarter ellipses,
+            // 3.4995 across and 4.0 along, in FP2's 32 px handle
+            let radius = match thumb.corners.radius {
+                CornerRadius::Uniform(r) => f64::from(r - centre),
+                _ => f64::NAN,
+            };
+            let side = f64::from(across.unwrap_or(f32::NAN) - 2.0 * centre);
+            let length = 32.0 - 2.0 * f64::from(centre);
+            let at = f64::from(centre);
+            let arcs: Vec<[f64; 2]> =
+                QtPath::rounded_rect([at, at, side, length], [radius, radius])
+                    .map(|path| {
+                        let mut from = [0.0; 2];
+                        let mut arcs = Vec::new();
+                        for element in path.elements() {
+                            match *element {
+                                QtPathElement::MoveTo(to) | QtPathElement::LineTo(to) => from = to,
+                                QtPathElement::CubicTo(_, _, to) => {
+                                    arcs.push([(to[0] - from[0]).abs(), (to[1] - from[1]).abs()]);
+                                    from = to;
+                                }
+                            }
+                        }
+                        arcs
+                    })
+                    .unwrap_or_default();
+            let recorded_arc =
+                |arc: &[f64; 2]| (arc[0] - 3.4995).abs() < 1e-6 && (arc[1] - 4.0).abs() < 1e-6;
+            if arcs.len() != 4 || !arcs.iter().all(recorded_arc) {
+                misses.push(format!("scrollbar.thumb {state:?}: arcs {arcs:?}"));
+            }
+        }
+        // the shadows under the push button and the combo box's field, the parts that state one
+        // (FP's shadow rows, the tool button that is not auto-raised the same): the frame's pen
+        // one 1.001 lower, 0.5005 from the widget's bottom
+        for (name, part) in [
+            ("button.body", theme.button.body(ButtonQuery::new(none))),
+            ("combo_box.field", theme.combo_box.field(none)),
+        ] {
+            let offsets: Vec<f32> = part
+                .shadows
+                .iter()
+                .flat_map(|layers| layers.iter())
+                .map(|layer| layer.offset_y)
+                .collect();
+            if offsets != [1.001] {
+                misses.push(format!("{name} shadow offsets {offsets:?}"));
+            }
+        }
+        // a table's cells (probe FP2): Breeze's pen of 1 centred on the cell's edge, clipped to
+        // the cell, hovered and selected, so the band drawn 0 to 0.5 inside the cell (K217)
+        let pointed = WidgetState::HOVER;
+        let selected = WidgetState::SELECTED;
+        for state in [
+            pointed,
+            pointed | WidgetState::UNFOCUSED_VIEW,
+            selected,
+            selected | WidgetState::UNFOCUSED_VIEW,
+            selected | pointed,
+            selected | pointed | WidgetState::UNFOCUSED_VIEW,
+            selected | WidgetState::DISABLED,
+        ] {
+            let cell = theme
+                .list
+                .highlight(ListQuery::from(ListVariant::Table).state(state));
+            let band = match (&cell.stroke, cell.stroke_inset) {
+                (Stroke::Uniform { width, .. }, Some(inset)) => {
+                    Some([inset - width / 2.0, inset + width / 2.0])
+                }
+                _ => None,
+            };
+            if band != Some([0.0, 0.5]) {
+                misses.push(format!(
+                    "list.highlight table {state:?}: stroke {:?}, inset {:?}",
+                    cell.stroke, cell.stroke_inset
+                ));
+            }
         }
     }
     assert!(misses.is_empty(), "{misses:#?}");

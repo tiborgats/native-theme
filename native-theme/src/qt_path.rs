@@ -304,7 +304,8 @@ impl QtPath {
     /// The path of `QPainter::drawRoundedRect(QRectF(x, y, w, h), rx, ry)` with the radii in
     /// absolute size, `rect` `[x, y, w, h]` and `radius` `[rx, ry]`: each radius cut to half
     /// its side, one subpath clockwise on the screen from the top side's left end, a cubic per
-    /// corner, its last point its first, filled odd-even.
+    /// corner, its last point its first, filled odd-even. A part's corners are cut the same way
+    /// ([`crate::CornerRadius`]).
     ///
     /// `None` where a value is not finite, the width or height is not above 0, a radius is not
     /// above 0 (Qt then draws a rectangle by another route, not described), or an edge is one
