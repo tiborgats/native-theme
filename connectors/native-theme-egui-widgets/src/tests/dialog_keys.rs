@@ -227,6 +227,64 @@ fn enter_presses_the_focused_or_the_default_button() -> TestResult {
     Ok(())
 }
 
+/// The probe rows KP-17, KP-18 (P17's `KPageDialog`), review S's minor 4: Enter on a side bar
+/// that holds the focus in a dialog activates its current item and goes on to the dialog's
+/// default button, which accepts the dialog once.
+#[test]
+fn enter_on_a_side_bar_goes_on_to_the_default_button() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let choices = RefCell::new(Vec::new());
+    let activated = Cell::new(None);
+    let bar = Cell::new(None);
+    let show = |ctx: &egui::Context| {
+        let _ = Dialog::new(egui::Id::new("pages dialog"))
+            .open(true)
+            .default_button(Choice::Accept)
+            .show(
+                ctx,
+                |ui| {
+                    let shown = crate::sidebar::Sidebar::new("dialog pages")
+                        .item(crate::sidebar::SidebarItem::new("General").selected(true))
+                        .item(crate::sidebar::SidebarItem::new("Advanced"))
+                        .show(ui);
+                    if shown.activated.is_some() {
+                        activated.set(shown.activated);
+                    }
+                    bar.set(Some(shown.response.id));
+                },
+                |ui| {
+                    if let Some(choice) = buttons(ui, "OK", "Cancel") {
+                        choices.borrow_mut().push(choice);
+                    }
+                },
+            );
+    };
+    for ms in [0.0, 10.0, 500.0] {
+        let _ = run(&ctx, ms, vec![], |ui| show(ui.ctx()));
+    }
+    let id = bar.get().ok_or("no side bar")?;
+    ctx.memory_mut(|m| m.request_focus(id));
+    for ms in [1000.0, 1010.0] {
+        let _ = run(&ctx, ms, vec![], |ui| show(ui.ctx()));
+    }
+    assert_eq!(
+        ctx.memory(|m| m.focused()),
+        Some(id),
+        "the side bar focused"
+    );
+    let _ = run(&ctx, 1020.0, strike(ENTER, true), |ui| show(ui.ctx()));
+    for ms in [1030.0, 1040.0] {
+        let _ = run(&ctx, ms, vec![], |ui| show(ui.ctx()));
+    }
+    assert_eq!(activated.get(), Some(0), "the current item activated");
+    assert_eq!(
+        *choices.borrow(),
+        [Choice::Accept],
+        "the dialog accepted once"
+    );
+    Ok(())
+}
+
 /// The default button [`Dialog::default_button`] names has the look of one
 /// (`ButtonKind::Default`), and so does a [`Button`] of that kind in the body Enter's press.
 #[test]
