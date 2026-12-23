@@ -1347,11 +1347,12 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   logical pixel inside the edge, over the fill up to the pen's centre in
   one colour, a shadow without blur (the combo box's, a button's) a ring
   of that pen under it; a focus line, a mark, a frame and its fill are cut
-  by the widget's physical span, taken from the window's origin. Not
-  measured, so drawn by the rule read elsewhere: the frames whose place KDE
-  moves with the scale (a focus rect's top, a list row's hover box, Qt
-  Quick's combo box), what a tab bar draws on its last row under the tab's
-  line, and a dialog's title at 0.8. From right to left a header's line
+  by the widget's physical span, taken from the window's origin, a side's
+  line by its own pixel's. A list row's hover box and a list's focus rect
+  are cut to the row's span, where KDE cuts them to the item's rect; on a
+  tab bar's last row KDE draws the current tab's outline and its base
+  line, the connector neither; a dialog's title at 0.8 is not placed as
+  KDE places its ink. From right to left a header's line
   between two sections lies one column right of its mirrored place, as
   `QHeaderView` draws it, and below 1 shows only where that column lies in
   the section's physical span.

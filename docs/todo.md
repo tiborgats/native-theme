@@ -5353,26 +5353,32 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `the_names_ground_and_line_end_where_kdes_do` at 0.75; release in the sorting: -. Entered for 0.8.3, the
       KDE release: what a measurement must settle is settled before its release (the rationale's C14).
       kde-more.md K334 (51a324c7c) measured the names' ground and line at 1, 1.25, 1.5 and 2, not below 1.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 a frame whose place KDE moves with the scale)
-      native-theme-iced src/paint.rs, `pen_ring`: Below scale 1 a frame whose place KDE moves with the scale is
-      drawn half a logical pixel inside its edge. Qt's antialiased pen (model T) fits D42, K162, K266, K328 and
-      K172 at one place half a pixel inside the edge; K267's top, K167, K310 and K316 fit no single place
-      (K391), and the connector draws them at that place too. Crate: iced; size S; checked: P21c's
-      `out_p21c_frames.txt` (K391); release in the sorting: -. Probe F3 left K310 and K167 unfit with the
-      widget's span from the window's origin (the third amendment on scales below 1, item 3). Closed by probe
-      G9 (their paint commands recorded).
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 the tab bar's last device row)
-      native-theme-iced src/widgets/tab_bar.rs, the bar's last row: Below scale 1 the tab bar's last device
-      row holds what iced's bar draws there. KDE's focus line is Highlight at alpha scale over the pixel under
-      it, and on the bar's last device row that pixel is not the window's colour (light #e8eaea, #e4e5e6,
-      #e9ebec; dark #272a2d, #2b2e31, #26292c, unfocused; 110 of 110 within 1 step, probes F6 to F10); what the
-      bar itself draws on that row below 1 is not identified. Crate: iced; size S; checked: K252; the second
-      amendment on scales below 1, item 4; release in the sorting: -. Closed by probe G1.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: At 0.8 a dialog's title stands as at the other scales)
+- [ ] [error 0.8.3] (limits, 2026-12-23: Below scale 1 a list row's hover box and a list's focus rect are
+      cut to the row's span) native-theme-iced src/paint.rs, `pen_ring`: Below scale 1 a list row's hover box
+      and a list's focus rect are cut to the row's span, not to the item's rect. Probe G9 recorded what KDE
+      draws: each frame at a fixed logical place, its pen and fill cut by the painter's clip snapped to device
+      pixels. A row's hover box (KG-9.2, K310) is cut to the item's rect, from the box's left edge to the
+      viewport's right, where the connector cuts it to the row's whole width: at 0.9 the pixel left of the box
+      shows the pen KDE leaves out. The focus rect (KG-9.1, K267) is cut to the item's rect less 1; its light
+      pen is Base, so it shows only dark. K167's side line (KG-9.3) is drawn as KDE does; K316 is Qt Quick's,
+      which the connector does not follow (its combo box is K254's). Crate: iced; size S; checked: probe G9,
+      `out_g9_fit.txt` (KG-9.1, KG-9.2); P21c's `out_p21c_frames.txt` (K391); release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: Below scale 1 the tab bar's last device row holds what iced's bar
+      draws there) native-theme-iced src/widgets/tab_bar.rs, the bar's last row: Below scale 1 the tab bar's
+      last device row holds what iced's bar draws there, not the current tab's outline. Probe G1 (KG-1.1)
+      recorded it: the current tab is one antialiased rounded path down to y h + s² + 0.4995, below the bar, so
+      below 1 its pen's band falls on the bar's last device row (0.4, 13.5 pt, row 32 under tab 0: #e8eaea
+      light, #272a2d dark), and the base line is an aliased line at y = h cut by the bar's clip; the focus line
+      there is U + s (Highlight − U) over that pixel (KG-1.2, 71 of 72). The connector draws neither the tab's
+      outline below the bar nor the base line so. Crate: iced; size M; checked: probe G1, `out_g1_tabbase_*`,
+      `out_g1_tab1.txt` (KG-1.1, KG-1.2); K252; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: At 0.8 a dialog's title stands as at the other scales)
       native-theme-iced src/widgets/dialog.rs, the title: At 0.8 a dialog's title stands as at the other
-      scales. Six of 48 of KDE's title rows lie one row lower at 0.8, from the glyphs' placement, not the
-      geometry (the second amendment, item 6). Crate: iced; size S; checked: K269 (4); P21f; release in the
-      sorting: -. Closed by probe G3 (the heading font's metrics at 0.8).
+      scales. Probe G3 (KG-3.1): KDE places the heading's ink continuously, its first row ceil(s Y + a) and its
+      last floor(s Y + b), one a and b per scale (Noto Sans 13.5 pt, 18 px, baselineOffset 19.234375), not on a
+      device row; six of 48 title rows lie one row lower at 0.8 from that. Whether iced's text, laid at s × its
+      logical place, gives the same rows is not tried; where its rasteriser snaps the ink, the rest is the
+      toolkit's. Crate: iced; size S; checked: probe G3 (KG-3.1); K269 (4); P21f; release in the sorting: 0.8.3.
 ### Limits: connectors/native-theme-iced/README.md and the connector's contract
 
 - [ ] [error 0.8.3] (limits L117) iced README, Limits: iced has no popover and no status bar. The connector

@@ -460,9 +460,9 @@ the follow-up probes) leave unmeasured of the lines and frames iced's connector 
 
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|
-| native-theme-iced src/paint.rs, `pen_ring` | Below scale 1 a frame whose place KDE moves with the scale is drawn half a logical pixel inside its edge | M | Qt's antialiased pen (model T) fits D42, K162, K266, K328 and K172 at one place half a pixel inside the edge; K267's top, K167, K310 and K316 fit no single place (K391), and the connector draws them at that place too. Probe F3 left K310 and K167 unfit with the widget's span from the window's origin (the third amendment, item 3); probe G9 records their paint commands | iced | S | NEW | P21c's `out_p21c_frames.txt` (K391); the third amendment on scales below 1, item 3 | - |
-| native-theme-iced src/widgets/tab_bar.rs, the bar's last row | Below scale 1 the tab bar's last device row holds what iced's bar draws there | M | KDE's focus line is Highlight at alpha scale over the pixel under it, and on the bar's last device row that pixel is not the window's colour (light #e8eaea, #e4e5e6, #e9ebec; dark #272a2d, #2b2e31, #26292c, unfocused; 110 of 110 within 1 step, probes F6 to F10); what the bar itself draws on that row below 1 is not identified. Probe G1 | iced | S | NEW | K252; the second amendment on scales below 1, item 4 | - |
-| native-theme-iced src/widgets/dialog.rs, the title | At 0.8 a dialog's title stands as at the other scales | M | Six of 48 of KDE's title rows lie one row lower at 0.8, from the glyphs' placement, not the geometry (the second amendment, item 6). Probe G3 reads the heading font's metrics at 0.8 | iced | S | NEW | K269 (4); P21f | - |
+| native-theme-iced src/paint.rs, `pen_ring` | Below scale 1 a list row's hover box and a list's focus rect are cut to the row's span, not to the item's rect | E | Probe G9 recorded what KDE draws: each frame at a fixed logical place, its pen and fill cut by the painter's clip snapped to device pixels. A row's hover box (KG-9.2, K310) is cut to the item's rect, from the box's left edge to the viewport's right, where the connector cuts it to the row's whole width: at 0.9 the pixel left of the box shows the pen KDE leaves out. The focus rect (KG-9.1, K267) is cut to the item's rect less 1; its light pen is Base, so it shows only dark. K167's side line (KG-9.3) is drawn as KDE does; K316 is Qt Quick's, which the connector does not follow (its combo box is K254's) | iced | S | NEW | probe G9, `out_g9_fit.txt` (KG-9.1, KG-9.2); P21c's `out_p21c_frames.txt` (K391) | 0.8.3 |
+| native-theme-iced src/widgets/tab_bar.rs, the bar's last row | Below scale 1 the tab bar's last device row holds what iced's bar draws there, not the current tab's outline | E | Probe G1 (KG-1.1) recorded it: the current tab is one antialiased rounded path down to y h + s² + 0.4995, below the bar, so below 1 its pen's band falls on the bar's last device row (0.4, 13.5 pt, row 32 under tab 0: #e8eaea light, #272a2d dark), and the base line is an aliased line at y = h cut by the bar's clip; the focus line there is U + s (Highlight − U) over that pixel (KG-1.2, 71 of 72). The connector draws neither the tab's outline below the bar nor the base line so | iced | M | NEW | probe G1, `out_g1_tabbase_*`, `out_g1_tab1.txt` (KG-1.1, KG-1.2); K252 | 0.8.3 |
+| native-theme-iced src/widgets/dialog.rs, the title | At 0.8 a dialog's title stands as at the other scales | E | Probe G3 (KG-3.1): KDE places the heading's ink continuously, its first row ceil(s Y + a) and its last floor(s Y + b), one a and b per scale (Noto Sans 13.5 pt, 18 px, baselineOffset 19.234375), not on a device row; six of 48 title rows lie one row lower at 0.8 from that. Whether iced's text, laid at s × its logical place, gives the same rows is not tried; where its rasteriser snaps the ink, the rest is the toolkit's | iced | S | NEW | probe G3 (KG-3.1); K269 (4); P21f | 0.8.3 |
 ## Counts
 
 The second row of design run 13 is sized by part, and four NEW rows of class E on gpui's tables (a screen reader, the
@@ -471,13 +471,13 @@ size column.
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 141 | 90 | 37 | 33 | 15 |
-| M | 41 | 33 | 28 | 4 | 1 |
+| E | 144 | 93 | 39 | 34 | 15 |
+| M | 38 | 30 | 25 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 26 | 23 | 0 | 0 | 0 |
 | D | 17 | 5 | 0 | 0 | 0 |
 | F | 34 | 12 | 0 | 1 | 0 |
-| all | 264 | 163 | 65 | 38 | 16 |
+| all | 264 | 163 | 64 | 39 | 16 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
