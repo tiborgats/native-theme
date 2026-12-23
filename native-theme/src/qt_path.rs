@@ -988,7 +988,10 @@ pub(crate) fn rectangle_path(path: &QtPath) -> Option<[Point; 2]> {
 /// drawing's coverage is a fill's, a rectangle's ([`crate::qt_fill_rect`]) or a thin pen's
 /// pass, its width already applied; two clips meet the same way. The clip's coverage at a
 /// pixel is [`crate::QtClip::at`]'s: 255 inside a clip that is a rectangle, a clip path's
-/// own coverage only where it stays spans.
+/// own coverage only where it stays spans. A clip path's antialiasing follows the
+/// `Antialiasing` hint of the drawing made through it, so what is given here holds for
+/// drawings with the hint on; a drawing with it off through a clip of spans is not covered
+/// ([`crate::QtClip`]).
 #[must_use]
 pub fn qt_clip_coverage(coverage: u8, clip: u8) -> u8 {
     let x = u32::from(coverage).saturating_mul(u32::from(clip));

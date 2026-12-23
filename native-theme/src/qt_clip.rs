@@ -49,6 +49,14 @@ enum Form {
 /// them at their own coverages, a later rectangle the rectangle. Checked on the 11 clips of the
 /// description's vectors W, every pixel.
 ///
+/// A clip path's antialiasing is the `Antialiasing` hint of the drawing made through it, not
+/// the hint at `setClipPath` (measured by the strict review of round 35: a clip path set with
+/// the hint on left a drawing with it off no partly covered pixel, one set with the hint off
+/// gave a drawing with it on the antialiased clip). The spans here are the antialiased clip's,
+/// so the coverage [`QtClip::at`] gives holds for drawings with the hint on; a drawing with the
+/// hint off ([`crate::qt_fill_rect`] not antialiased, [`crate::qt_aliased_rect`]) through a
+/// clip that is not a rectangle is not covered.
+///
 /// Not covered: the rasteriser hands its runs over in batches of 256 and merges a run only with
 /// the one before it in its batch, so a row whose runs straddle a batch keeps two there (the
 /// description read it, not drawn): the clip takes every row's runs merged. A rectangle met with
@@ -152,7 +160,8 @@ impl QtClip {
 
     /// The clip's coverage, of 255, at the pixel at column `x`, row `y`: 255 inside a rectangle,
     /// a span's coverage where the clip is spans, nothing (0) elsewhere. A drawing's coverage
-    /// there is [`crate::qt_clip_coverage`] of the two.
+    /// there is [`crate::qt_clip_coverage`] of the two, for a drawing with the `Antialiasing`
+    /// hint on: under a clip of spans a drawing with it off is not covered ([`QtClip`]).
     #[must_use]
     pub fn at(&self, x: i64, y: i64) -> u8 {
         let inside = match &self.form {

@@ -28,7 +28,9 @@
 //! 3. the pen, its passes in the path's order ([`qt_pen_path`], either drawer by the scale);
 //! 4. each pass under a clip that is not a rectangle scaled by its coverage
 //!    ([`crate::QtClip::at`], [`crate::qt_clip_coverage`]); a colour of alpha 0 ([`qt_raster_source8`] all zeros) lays
-//!    nothing;
+//!    nothing. A clip path's antialiasing follows the `Antialiasing` hint of the drawing, not
+//!    the hint at `setClipPath`: these coverages hold for a frame drawn with the hint on; an
+//!    aliased drawing through a clip that is not a rectangle is not covered;
 //! 5. over an opaque ground, each pass in turn in its own colour ([`qt_raster_composite`]).
 //!
 //! The crate gives these steps and no call that does all five: a connector that hands its
