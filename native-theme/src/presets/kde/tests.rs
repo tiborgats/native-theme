@@ -109,6 +109,55 @@ fn a_flat_button_draws_breeze_s_flat_frame() {
     }
 }
 
+/// A Primary button keeps its accent fill hovered and pressed, and states it there (its
+/// `from_state` fill bit), so that a connector lays it rather than its toolkit's own hover or
+/// press fill (iced drew its #008fd2): Breeze's hover changes only the pen (kde.md D25;
+/// kde-more.md K193, K418, the hovered Primary #3daee9). At rest the fill is the variant's, not
+/// a state's.
+#[test]
+fn a_primary_button_states_its_fill_hovered_and_pressed() {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        let rest = theme.button.body(ButtonQuery::primary());
+        assert_eq!(
+            rest.fill,
+            Paint::Solid(theme.colors.accent.fill),
+            "{scheme:?}"
+        );
+        assert!(!rest.from_state.contains(PartStated::FILL), "{scheme:?}");
+        for state in [
+            WidgetState::HOVER,
+            WidgetState::PRESSED,
+            WidgetState::PRESSED | WidgetState::HOVER,
+            WidgetState::PRESSED | WidgetState::CHECKED,
+        ] {
+            let body = theme.button.body(ButtonQuery::primary().state(state));
+            assert_eq!(body.fill, rest.fill, "{scheme:?} {state:?}");
+            assert!(
+                body.from_state.contains(PartStated::FILL),
+                "{scheme:?} {state:?}"
+            );
+            let asked = theme
+                .button
+                .body(ButtonQuery::primary().state(state).asking(
+                    if state.contains(WidgetState::PRESSED) {
+                        WidgetState::PRESSED
+                    } else {
+                        WidgetState::HOVER
+                    },
+                ));
+            assert!(
+                asked.from_state.contains(PartStated::FILL),
+                "{scheme:?} {state:?} asked"
+            );
+        }
+        let disabled = theme
+            .button
+            .body(ButtonQuery::primary().state(WidgetState::DISABLED | WidgetState::HOVER));
+        assert_ne!(disabled.fill, rest.fill, "{scheme:?}");
+    }
+}
+
 #[test]
 fn a_portal_accent_replaces_the_accent_and_the_selection_but_not_the_kde_frames() {
     for (accent, fill, selection) in [

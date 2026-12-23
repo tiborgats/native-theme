@@ -10617,6 +10617,42 @@ value = "#3daee9"
 source = "kde-more.md K210, measured design run 10 G7 (kde-measure/run10-pre g7_m2.py, out_m2_g7_{light,dark}_x1_r{1,2,3}, three runs alike; offscreen Breeze 6.8.4, Qt 6.12.1, scale 1): a checkable QPushButton checked with the pointer on it: the checked fill #e1e1e2 / #43464a (as tog_setchecked_true's settled fill) with the Selection BackgroundNormal pen #3daee9, probes pen (1, 17), bg (14, 17)"
 
 [[entry]]
+row = "KDE K418"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "button.body(HOVER; variant=Primary).fill"
+value = "#3daee9"
+source = "kde-more.md K418: the hovered Primary a filled box #3daee9 (the accent, [Colors:View] DecorationFocus 61,174,233 in BreezeLight.colors and BreezeDark.colors); kde.md D25 and kde-more.md K193: Breeze's hover changes only the pen and the fill moves on `down` alone, so the Primary's accent fill (platform-facts.md §2.3, 0.7.2's `primary_background` kept in every state but the disabled one) is stated hovered and pressed; iced round 32 found its own #008fd2 drawn where it was unstated"
+
+[[entry]]
+row = "KDE K418"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "button.body(PRESSED; variant=Primary).fill"
+value = "#3daee9"
+source = "kde-more.md K418: the hovered Primary a filled box #3daee9 (the accent, [Colors:View] DecorationFocus 61,174,233 in BreezeLight.colors and BreezeDark.colors); kde.md D25 and kde-more.md K193: Breeze's hover changes only the pen and the fill moves on `down` alone, so the Primary's accent fill (platform-facts.md §2.3, 0.7.2's `primary_background` kept in every state but the disabled one) is stated hovered and pressed; iced round 32 found its own #008fd2 drawn where it was unstated"
+
+[[entry]]
+row = "KDE K418"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "button.body(HOVER; variant=Primary).fill"
+value = "#3daee9"
+source = "kde-more.md K418: the hovered Primary a filled box #3daee9 (the accent, [Colors:View] DecorationFocus 61,174,233 in BreezeLight.colors and BreezeDark.colors); kde.md D25 and kde-more.md K193: Breeze's hover changes only the pen and the fill moves on `down` alone, so the Primary's accent fill (platform-facts.md §2.3, 0.7.2's `primary_background` kept in every state but the disabled one) is stated hovered and pressed; iced round 32 found its own #008fd2 drawn where it was unstated"
+
+[[entry]]
+row = "KDE K418"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "button.body(PRESSED; variant=Primary).fill"
+value = "#3daee9"
+source = "kde-more.md K418: the hovered Primary a filled box #3daee9 (the accent, [Colors:View] DecorationFocus 61,174,233 in BreezeLight.colors and BreezeDark.colors); kde.md D25 and kde-more.md K193: Breeze's hover changes only the pen and the fill moves on `down` alone, so the Primary's accent fill (platform-facts.md §2.3, 0.7.2's `primary_background` kept in every state but the disabled one) is stated hovered and pressed; iced round 32 found its own #008fd2 drawn where it was unstated"
+
+[[entry]]
 row = "KDE K210"
 release = "0.8.3"
 preset = "kde-breeze"

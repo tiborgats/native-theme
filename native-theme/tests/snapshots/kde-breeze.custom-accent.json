@@ -614,6 +614,24 @@
         },
         {
           "states": [
+            "hover"
+          ],
+          "variant": "primary",
+          "body": {
+            "fill": "#f67400"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "variant": "primary",
+          "body": {
+            "fill": "#f67400"
+          }
+        },
+        {
+          "states": [
             "disabled"
           ],
           "body": {

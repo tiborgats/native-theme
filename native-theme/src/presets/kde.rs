@@ -7827,6 +7827,19 @@ fn button(
         // `primary_background` (egui: "regardless of state", gpui: its active colour derived from
         // it).
         .rule(primary(), [fill(roles.accent.fill)])
+        // The same fill stated for the states a toolkit gives a fill of its own, so that
+        // `from_state` reports it there and a connector lays it: hovered, as Breeze's hover changes
+        // only the pen (kde.md D25; kde-more.md K193: the fill moves on `down` alone; K418: the
+        // hovered Primary #3daee9), and pressed, where the plain pressed fill above is replaced.
+        .rules(
+            [WidgetState::HOVER, WidgetState::PRESSED].map(|state| {
+                RuleSelector::on(state).matcher(ButtonMatcher {
+                    variant: Some(ButtonVariant::Primary),
+                    shape: None,
+                })
+            }),
+            [fill(roles.accent.fill)],
+        )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
             // `button.body` disabled: kde.md B13, R5: the frame from the Disabled group's Button
