@@ -536,6 +536,8 @@ impl<'a> Dialog<'a> {
             ctx.input_mut(|i| i.events.push(click_on(button)));
         }
 
+        // a field of one line keeps the focus at Shift+Enter, as KDE's line edit (K586)
+        let shift_enter_field = keys::field_at_shift_enter(ctx).filter(|_| self.open);
         let (least, most) = sizes(ctx, r);
         let from_content = r.is_some_and(|r| r.dialog.width_from_content == Some(true));
         let sizing = from_content && fresh;
@@ -659,6 +661,7 @@ impl<'a> Dialog<'a> {
             kept.popup_pressed = response.any_popup_open;
         }
         if open {
+            keys::keep_field_at_shift_enter(ctx, shift_enter_field);
             let default = kept_button(ctx, Within::default_key(key));
             if kept.unfocused && r.is_some() {
                 if response.is_top_modal && !sizing {

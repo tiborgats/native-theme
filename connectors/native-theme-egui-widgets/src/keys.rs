@@ -86,6 +86,39 @@ pub(crate) fn take_enter(ctx: &egui::Context) -> bool {
     take_enter_with(ctx, |m| !m.any())
 }
 
+/// The text field of `ctx` that has the focus where this pass holds a press of Shift+Enter, the
+/// one egui's field of one line gives the focus up at: egui's field reads its Return key by
+/// `Modifiers::matches_logically`, which lets Shift pass (egui 0.38.0
+/// `src/widgets/text_edit/builder.rs`), where KDE's line edit keeps the focus and sends
+/// `returnPressed` (K586). Ask it before the field is laid ([`keep_field_at_shift_enter`]).
+pub(crate) fn field_at_shift_enter(ctx: &egui::Context) -> Option<egui::Id> {
+    let shift_enter = ctx.input(|i| {
+        i.events.iter().any(|event| {
+            matches!(
+                event,
+                egui::Event::Key {
+                    key: egui::Key::Enter,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } if modifiers.matches_exact(egui::Modifiers::SHIFT)
+            )
+        })
+    });
+    let focused = ctx.memory(|m| m.focused()).filter(|_| shift_enter)?;
+    egui::TextEdit::load_state(ctx, focused).map(|_| focused)
+}
+
+/// Gives the focus back to `field` ([`field_at_shift_enter`]) where no widget holds it after the
+/// field was laid: the field gave it up at Shift+Enter, which KDE's line edit does not (K586).
+pub(crate) fn keep_field_at_shift_enter(ctx: &egui::Context, field: Option<egui::Id>) {
+    if let Some(field) = field
+        && ctx.memory(|m| m.focused()).is_none()
+    {
+        ctx.memory_mut(|m| m.request_focus(field));
+    }
+}
+
 /// Takes this pass's presses of Enter with no repeat whose modifiers `with` accepts out of the
 /// input of `ctx`; whether there was one.
 fn take_enter_with(ctx: &egui::Context, with: impl Fn(&egui::Modifiers) -> bool) -> bool {

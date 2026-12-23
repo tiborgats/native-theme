@@ -230,7 +230,9 @@ fn enter_presses_the_focused_or_the_default_button() -> TestResult {
 /// Probe Q16 (K584 to K586), the dialog of [`enter_presses_the_focused_or_the_default_button`]
 /// with Yes its default button: in its field of many lines Return adds a line and Shift+Return
 /// a line break, the dialog staying open, and Ctrl+Return accepts it with no line added; in its
-/// field of one line Return and Ctrl+Return accept it, and Shift+Return does not. egui has no
+/// field of one line Return and Ctrl+Return accept it, and Shift+Return does not; where the
+/// dialog stays open the field keeps the focus (review AA, M2: K586's probe reads the focus on
+/// the line edit after Shift+Return, where egui's field gives it up). egui has no
 /// key of the keypad's Enter apart from Return (`Key::Enter` stands for both).
 #[test]
 fn return_with_shift_or_ctrl_in_a_dialogs_field() -> TestResult {
@@ -278,6 +280,12 @@ fn return_with_shift_or_ctrl_in_a_dialogs_field() -> TestResult {
         };
         assert_eq!(*field.borrow(), typed, "{case}: the field");
         assert_eq!(*form.choices.borrow(), choices, "{case}: the choices");
+        if choices.is_empty() {
+            // the field keeps the focus (K586: `focus QLineEdit` after Shift+Return)
+            let id = form.id(at);
+            assert!(id.is_some(), "{case}: the field's id");
+            assert_eq!(ctx.memory(|m| m.focused()), id, "{case}: the focus");
+        }
     }
     Ok(())
 }
