@@ -476,7 +476,7 @@ pub struct TableMirror<S: TableSource> {
 }
 
 /// The wait after a press on a row of a [`TableMirror`] table: the
-/// double-click interval and 100 ms more ([`super::ScrollSeen::wait`]), at whose
+/// double-click interval and 100 ms more (`timings.row_reveal_wait_ms()`), at whose
 /// end the current cell is scrolled into view, unless a key or a scroll
 /// ended it before.
 struct Wait {
@@ -614,15 +614,15 @@ impl<S: TableSource> TableMirror<S> {
     }
 
     /// Starts the wait after a press on a row anew: the theme's
-    /// double-click interval, `timings.double_click_ms`, and 100 ms more
-    /// ([`super::ScrollSeen::wait`]), at whose end the current cell is scrolled
-    /// into view ([`TableMirror::wait_ended`]); none where the theme states
-    /// no interval.
+    /// `timings.row_reveal_wait_ms()`, its double-click interval and 100 ms
+    /// more, at whose end the current cell is scrolled into view
+    /// ([`TableMirror::wait_ended`]); none where the theme states no
+    /// interval.
     fn start_wait(table: &mut TableState<Self>, cx: &mut TableCx<'_, S>) {
         let seen = super::ScrollSeen::at(Self::offsets(table));
-        table.delegate_mut().wait = Self::interval(cx).map(|ms| Wait {
+        table.delegate_mut().wait = Self::reveal_wait(cx).map(|ms| Wait {
             _end: cx.spawn(async move |table, cx| {
-                let wait = super::ScrollSeen::wait(ms);
+                let wait = std::time::Duration::from_millis(u64::from(ms));
                 cx.background_executor().timer(wait).await;
                 // An error is a table gone, and its wait with it.
                 let _ = table.update(cx, Self::wait_ended);
@@ -637,6 +637,15 @@ impl<S: TableSource> TableMirror<S> {
         cx.native_theme()
             .and_then(|theme| theme.resolved(cx))
             .and_then(|r| r.timings.double_click_ms)
+    }
+
+    /// The theme's wait after a press on a row,
+    /// `timings.row_reveal_wait_ms()` (probe Q6, KQ-6.4).
+    fn reveal_wait(cx: &App) -> Option<u32> {
+        use crate::ActiveNativeTheme as _;
+        cx.native_theme()
+            .and_then(|theme| theme.resolved(cx))
+            .and_then(|r| r.timings.row_reveal_wait_ms())
     }
 
     /// The end of the wait a press started: the least whole rows that show

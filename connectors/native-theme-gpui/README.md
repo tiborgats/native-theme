@@ -964,8 +964,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   of a sort or a move, keep the current item and its selection on their
   item, and scroll nothing (K289). A press on a row of a `TablePlace`
   table, of any button and with Control or Shift too, scrolls nothing: the
-  double-click interval and 100 ms later (`timings.double_click_ms`,
-  `widgets::ScrollSeen::wait`, counted from the press, a second press that
+  double-click interval and 100 ms later (`timings.row_reveal_wait_ms()`,
+  counted from the press, a second press that
   makes no double click starting it anew; probe Q6, KQ-6.4, at 250, 400
   and 900 ms) the view scrolls the least whole
   rows that show the item then current, wherever a sort, a move, an insert

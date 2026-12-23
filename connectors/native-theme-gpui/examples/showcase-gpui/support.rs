@@ -1928,7 +1928,7 @@ pub(crate) fn list_interval(cx: &App) -> Option<u32> {
 
 /// Starts the wait after a press on an enabled row of `list` anew: the
 /// theme's double-click interval (`timings.double_click_ms`) and 100 ms
-/// more (`widgets::ScrollSeen::wait`), at
+/// more (`timings.row_reveal_wait_ms()`), at
 /// whose end the row then current is scrolled into view as the keys scroll
 /// it, unless a key (`end_list_wait`) or a scroll (`list_drawn`) came in
 /// between, as KDE's views do (kde-more.md K348, K303, K362, K363); none
@@ -1939,11 +1939,15 @@ pub(crate) fn start_list_wait(
     window: &mut Window,
     cx: &mut Context<ListState<SampleListDelegate>>,
 ) {
-    let interval = list_interval(cx);
+    use native_theme_gpui::ActiveNativeTheme as _;
+    let length = cx
+        .native_theme()
+        .and_then(|theme| theme.resolved(cx))
+        .and_then(|r| r.timings.row_reveal_wait_ms());
     let at = native_theme_gpui::widgets::ScrollSeen::at(Some(list.scroll_handle().offset()));
-    list.delegate_mut().wait = interval.map(|ms| {
+    list.delegate_mut().wait = length.map(|ms| {
         let end = cx.spawn_in(window, async move |list, cx| {
-            let wait = native_theme_gpui::widgets::ScrollSeen::wait(ms);
+            let wait = std::time::Duration::from_millis(u64::from(ms));
             cx.background_executor().timer(wait).await;
             // An error is a List gone, and its wait with it.
             let _ = list.update_in(cx, |list, window, cx| {

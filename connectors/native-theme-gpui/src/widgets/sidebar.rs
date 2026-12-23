@@ -462,7 +462,7 @@ struct Wait {
 }
 
 /// A left press `event` on the item `ix`: it scrolls nothing; the theme's
-/// double-click interval and 100 ms later ([`super::ScrollSeen::wait`],
+/// double-click interval and 100 ms later (`timings.row_reveal_wait_ms()`,
 /// counted from the press) the item then current is scrolled the least
 /// that shows it whole, as KDE's page list does (probe Q1, KQ-1.3: 477 to
 /// 530 ms after the press at 400, both faces), unless a key the sidebar
@@ -479,10 +479,10 @@ fn press_on_item(
     cx: &mut App,
 ) {
     use crate::ActiveNativeTheme as _;
-    let Some(interval) = cx
+    let Some((interval, length)) = cx
         .native_theme()
         .and_then(|theme| theme.resolved(cx))
-        .and_then(|r| r.timings.double_click_ms)
+        .and_then(|r| Some((r.timings.double_click_ms?, r.timings.row_reveal_wait_ms()?)))
     else {
         return;
     };
@@ -501,7 +501,7 @@ fn press_on_item(
     let (ended, scroll, places) = (wait.downgrade(), scroll.clone(), places.clone());
     let end = window.spawn(cx, async move |cx| {
         cx.background_executor()
-            .timer(super::ScrollSeen::wait(interval))
+            .timer(std::time::Duration::from_millis(u64::from(length)))
             .await;
         // An error is a window gone, and the wait with it.
         let _ = cx.update(|window, cx| {
