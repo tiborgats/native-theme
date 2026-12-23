@@ -39,7 +39,7 @@ use super::text_line::TextLine;
 use crate::fade::{FadedPart, Fades, frame_parts};
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
 use crate::opacity::ink;
-use crate::paint::{Look, paint_part};
+use crate::paint::{Look, paint_part, pen_drawn};
 use crate::{Mapped, RingHomes, Unmapped, fill_of, part_ring_look, text_color_of};
 
 /// iced's own table's grid line, each way: its `Table::new` sets
@@ -2218,6 +2218,7 @@ where
                                 Point::new(x, section.y),
                                 Size::new(width, section.height),
                             );
+                            let (line, color) = pen_drawn(line, true, color);
                             fill_inside(renderer, line, clip, frame, look.inner_radius, color);
                         }
                         let text = paint.text.map_or(style.text_color, ink);
@@ -2409,14 +2410,8 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
                 Point::new(rest.x, rest.y + rest.height - line),
                 Size::new(rest.width, line),
             );
-            fill_inside(
-                renderer,
-                foot,
-                clip,
-                frame,
-                look.inner_radius,
-                look.grid_color,
-            );
+            let (foot, color) = pen_drawn(foot, false, look.grid_color);
+            fill_inside(renderer, foot, clip, frame, look.inner_radius, color);
         }
     }
 }
@@ -2761,15 +2756,10 @@ where
                         Point::new(cell.x, cell.y + cell.height - line),
                         Size::new(cell.width, line),
                     );
-                    for bounds in far.into_iter().chain([bottom]) {
-                        fill_inside(
-                            renderer,
-                            bounds,
-                            clip,
-                            frame,
-                            look.inner_radius,
-                            look.grid_color,
-                        );
+                    let lines = far.map(|far| (far, true)).into_iter();
+                    for (bounds, upright) in lines.chain([(bottom, false)]) {
+                        let (bounds, color) = pen_drawn(bounds, upright, look.grid_color);
+                        fill_inside(renderer, bounds, clip, frame, look.inner_radius, color);
                     }
                 }
             }

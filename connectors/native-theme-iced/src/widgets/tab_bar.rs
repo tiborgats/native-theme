@@ -108,7 +108,7 @@ pub(crate) enum TabFocus {
     /// gave: its offset minus its width and its corners the tab's grown
     /// by that, whatever the theme states for either.
     Ring(Option<RingLook>, Option<RingLook>),
-    /// A line under the label ([`UnderlineLook::rect`]), shown for a focus
+    /// A line under the label ([`UnderlineLook::line`]), shown for a focus
     /// a key gave alone where it says keyboard only.
     Underline(UnderlineLook),
 }

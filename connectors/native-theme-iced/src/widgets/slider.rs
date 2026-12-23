@@ -22,7 +22,7 @@ use super::text_field::{state_mut, state_of};
 use crate::fade::{FadedPart, Fades};
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
 use crate::opacity::ink;
-use crate::paint::{Look, paint_part};
+use crate::paint::{Look, paint_part, pen_line};
 use crate::toolkit::styles::faded_as_one;
 use crate::{Mapped, RingHomes, fill_of, part_ring_look, to_color};
 
@@ -912,7 +912,11 @@ where
                 centre - look.tick_thickness / 2.0
             }
         };
-        // A mark the slider's edge would cut is drawn as far as the edge.
+        // A mark the slider's edge would cut is drawn as far as the edge. A
+        // mark narrower than a pixel is drawn on the pixel that holds the
+        // centre of the line it is at scale 1, at its share (`pen_line`;
+        // probe P18: K130's marks at 7, 34, 61 at 0.75 and 5, 23, 41 at
+        // 0.5).
         let mark = |at: f32, over: f32, long: f32| {
             let from = over.max(0.0);
             let length = (over + long).min(geometry.across) - from;
@@ -921,16 +925,27 @@ where
                 (from, length),
             );
             let b = geometry.bounds;
-            if geometry.vertical {
-                bounds.y = start(b.y + b.height - at);
+            let centre = if geometry.vertical {
+                b.y + b.height - at
+            } else if geometry.rtl {
+                b.x + b.width - at
             } else {
-                bounds.x = start(if geometry.rtl {
-                    b.x + b.width - at
-                } else {
-                    b.x + at
-                });
+                b.x + at
+            };
+            let mut line = bounds;
+            let whole = (centre - (look.tick_thickness / 2.0).floor()).round();
+            if geometry.vertical {
+                bounds.y = start(centre);
+                line.y = whole;
+            } else {
+                bounds.x = start(centre);
+                line.x = whole;
             }
-            (length > 0.0).then_some(bounds)
+            let thin = pen_line(line, !geometry.vertical, scale);
+            (length > 0.0).then_some(match thin {
+                Some((line, share)) => (line, Some(share)),
+                None => (bounds, None),
+            })
         };
         let toward = look.groove / 2.0 + look.tick_margin[0];
         let above = if *side == TickSide::Above {
@@ -954,7 +969,11 @@ where
                 continue;
             };
             for (shown, over, long) in sides {
-                if let Some(bounds) = mark(at, over, long).filter(|_| shown) {
+                if let Some((bounds, share)) = mark(at, over, long).filter(|_| shown) {
+                    let color = match share {
+                        Some(share) => color.scale_alpha(share),
+                        None => color,
+                    };
                     renderer.fill_quad(
                         Quad {
                             bounds,

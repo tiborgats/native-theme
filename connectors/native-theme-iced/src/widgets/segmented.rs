@@ -19,7 +19,7 @@ use super::checkbox::is_click_key;
 use super::text_field::{state_mut, state_of};
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
 use crate::opacity::ink;
-use crate::paint::{Look, paint_part};
+use crate::paint::{Look, paint_part, pen_drawn};
 use crate::toolkit::styles::SegmentPosition;
 use crate::{LineAlign, Mapped, RingHomes, part_ring_look, text_color_of};
 
@@ -914,14 +914,16 @@ where
                         } else {
                             a.x + a.width
                         };
+                        let line = Rectangle {
+                            x,
+                            y: a.y,
+                            width,
+                            height: a.height,
+                        };
+                        let (bounds, color) = pen_drawn(line, true, color);
                         renderer.fill_quad(
                             Quad {
-                                bounds: Rectangle {
-                                    x,
-                                    y: a.y,
-                                    width,
-                                    height: a.height,
-                                },
+                                bounds,
                                 ..Quad::default()
                             },
                             ink(color),

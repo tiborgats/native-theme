@@ -34,7 +34,7 @@ use super::mark::{MarkPaint, Turn, Written};
 use super::scroll::reaches_disabled;
 use super::text_field::{state_mut, state_of};
 use crate::opacity::ink;
-use crate::paint::{Look, paint_part};
+use crate::paint::{Look, paint_part, pen_drawn};
 use crate::toolkit::styles::in_state;
 use crate::{Mapped, padding_of, radius_of, state_fill_of, state_text_color_of, text_color_of};
 
@@ -1463,12 +1463,17 @@ where
                 }
             }
             Drawn::Separator => {
+                let (bounds, color) = pen_drawn(
+                    self.separator_line(item),
+                    false,
+                    look.separator.fill.unwrap_or_else(rule),
+                );
                 renderer.fill_quad(
                     renderer::Quad {
-                        bounds: self.separator_line(item),
+                        bounds,
                         ..renderer::Quad::default()
                     },
-                    ink(look.separator.fill.unwrap_or_else(rule)),
+                    ink(color),
                 );
             }
             Drawn::Section(label) => {
@@ -1488,17 +1493,22 @@ where
                 let from = width + s.gap;
                 let long = (inner.width - from).max(0.0);
                 let line = look.separator.line;
+                let (bounds, color) = pen_drawn(
+                    Rectangle {
+                        x: look.part_x(inner, from, long),
+                        y: centre - line / 2.0,
+                        width: long,
+                        height: line,
+                    },
+                    false,
+                    look.separator.fill.unwrap_or_else(rule),
+                );
                 renderer.fill_quad(
                     renderer::Quad {
-                        bounds: Rectangle {
-                            x: look.part_x(inner, from, long),
-                            y: centre - line / 2.0,
-                            width: long,
-                            height: line,
-                        },
+                        bounds,
                         ..renderer::Quad::default()
                     },
-                    ink(look.separator.fill.unwrap_or_else(rule)),
+                    ink(color),
                 );
             }
         }

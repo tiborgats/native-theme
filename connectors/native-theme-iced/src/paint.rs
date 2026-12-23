@@ -1266,6 +1266,65 @@ fn band(width: f32, scale: f32) -> (f32, f32) {
     }
 }
 
+/// Where a straight line a pen draws `width` wide, its centre across it at
+/// `centre` (logical, from the window's origin), lies at `scale` physical
+/// pixels per logical one where it is narrower than a physical pixel: on
+/// the physical pixel `floor(scale × centre)`, computed in `f64`, at the
+/// share `width × scale` of its alpha, as KDE draws such a line below scale
+/// 1, without anti-aliasing, also where no pixel's centre lies within the
+/// line (probe P18: the tab's focus line, the grid, the separators, the
+/// slider's marks; the ruling on scales below 1, rule A). `None` where the
+/// line is a pixel wide or wider, or the scale or the centre not finite.
+pub(crate) fn thin_pen(width: f32, centre: f32, scale: f32) -> Option<(f64, f32)> {
+    let share = width * scale;
+    (scale.is_finite() && scale > 0.0 && centre.is_finite() && share > 0.0 && share < 1.0)
+        .then(|| ((f64::from(scale) * f64::from(centre)).floor(), share))
+}
+
+/// The straight line on `line` (in the window, a scroll area's move taken
+/// off y as [`depths`] does) as [`thin_pen`] draws it at `scale`, an
+/// upright one across x, else across y: the pixel it lies on, as wide as
+/// `line` along it, and the share of its alpha. `None` where the line is a
+/// pixel wide or wider.
+pub(crate) fn pen_line(line: Rectangle, upright: bool, scale: f32) -> Option<(Rectangle, f32)> {
+    let moved = if upright {
+        0.0
+    } else {
+        crate::scale::scrolled()
+    };
+    let (start, width) = if upright {
+        (line.x, line.width)
+    } else {
+        (line.y - moved, line.height)
+    };
+    let (pixel, share) = thin_pen(width, start + width / 2.0, scale)?;
+    let at = (pixel / f64::from(scale)) as f32;
+    let thin = if upright {
+        Rectangle {
+            x: at,
+            width: 1.0 / scale,
+            ..line
+        }
+    } else {
+        Rectangle {
+            y: at + moved,
+            height: 1.0 / scale,
+            ..line
+        }
+    };
+    Some((thin, share))
+}
+
+/// `line`, a straight line a pen draws in `color`, upright or not, as
+/// [`pen_line`] draws it at the scale drawn at now where it is narrower
+/// than a physical pixel, else as it is: its bounds and colour.
+pub(crate) fn pen_drawn(line: Rectangle, upright: bool, color: Color) -> (Rectangle, Color) {
+    match pen_line(line, upright, crate::scale::current()) {
+        Some((thin, share)) => (thin, color.scale_alpha(share)),
+        None => (line, color),
+    }
+}
+
 /// Draws the fill and the line of a check box's or a radio button's
 /// indicator on `bounds` by `passes` ([`native_theme::indicator_passes`]),
 /// `look` giving its look at any of their states and `now` the look of the

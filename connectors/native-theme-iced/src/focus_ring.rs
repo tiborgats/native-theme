@@ -23,6 +23,7 @@ use iced_core::{
 use native_theme::WidgetState;
 
 use crate::opacity::ink;
+use crate::paint::thin_pen;
 
 /// The focus ring a focused field is drawn with, as the theme states it:
 /// what [`crate::focus_ring_with`] draws, read from the 0.8.0 model's
@@ -190,47 +191,74 @@ pub(crate) struct UnderlineLook {
 impl UnderlineLook {
     /// The rectangle the line fills under `text`, a text's box in the
     /// window's logical coordinates, at the window's `scale`, clipped to
-    /// `clip`, the widget's rectangle in the window: the line `width` thick,
-    /// its centre line `offset` below the box's lower edge, reaching
-    /// `width / 2` beyond the box's left and right edges; each of its four
-    /// edges, and each of the clip's, multiplied by the scale and rounded to
-    /// a whole device pixel, halves up, and divided by it again (spec §2.6,
-    /// `TabWidget::tab` focus; design run 9, ruling 5). `None` where nothing
-    /// of it falls inside the clip, or the scale is not finite and above 0.
-    pub(crate) fn rect(&self, text: Rectangle, clip: Rectangle, scale: f32) -> Option<Rectangle> {
+    /// `clip`, the widget's rectangle in the window, and its colour: the
+    /// line `width` thick, its centre line `offset` below the box's lower
+    /// edge, reaching `width / 2` beyond the box's left and right edges;
+    /// each of its four edges, and each of the clip's, multiplied by the
+    /// scale and rounded to a whole device pixel, halves up, and divided by
+    /// it again (spec §2.6, `TabWidget::tab` focus; design run 9, ruling 5).
+    /// A line narrower than a device pixel is one device row at its share of
+    /// the colour's alpha, [`thin_pen`]'s, its last column the one that
+    /// holds the box's right edge (probe P18's fit for the tab's line, K341:
+    /// 400 of 400 at scales 2, 1, 0.75 and 0.5, where it is the rule above
+    /// at 1 and 2). `None` where nothing of it falls inside the clip, or the
+    /// scale is not finite and above 0.
+    pub(crate) fn line(
+        &self,
+        text: Rectangle,
+        clip: Rectangle,
+        scale: f32,
+    ) -> Option<(Rectangle, Color)> {
         if !(scale.is_finite() && scale > 0.0) {
             return None;
         }
         let device = |logical: f32| (logical * scale + 0.5).floor();
         let half = self.width / 2.0;
         let centre = text.y + text.height + self.offset;
+        let (top, bottom, right, color) = match thin_pen(self.width, centre, scale) {
+            Some((row, share)) => (
+                row as f32,
+                row as f32 + 1.0,
+                (f64::from(scale) * f64::from(text.x + text.width)).floor() as f32 + 1.0,
+                self.color.scale_alpha(share),
+            ),
+            None => (
+                device(centre - half),
+                device(centre + half),
+                device(text.x + text.width + half),
+                self.color,
+            ),
+        };
         let left = device(text.x - half).max(device(clip.x));
-        let right = device(text.x + text.width + half).min(device(clip.x + clip.width));
-        let top = device(centre - half).max(device(clip.y));
-        let bottom = device(centre + half).min(device(clip.y + clip.height));
-        (right > left && bottom > top).then(|| Rectangle {
-            x: left / scale,
-            y: top / scale,
-            width: (right - left) / scale,
-            height: (bottom - top) / scale,
+        let right = right.min(device(clip.x + clip.width));
+        let top = top.max(device(clip.y));
+        let bottom = bottom.min(device(clip.y + clip.height));
+        (right > left && bottom > top).then(|| {
+            let bounds = Rectangle {
+                x: left / scale,
+                y: top / scale,
+                width: (right - left) / scale,
+                height: (bottom - top) / scale,
+            };
+            (bounds, color)
         })
     }
 
-    /// The quad that fills [`rect`](Self::rect), in the line's colour at
-    /// the opacity drawn at now.
+    /// The quad that fills [`line`](Self::line), in its colour at the
+    /// opacity drawn at now.
     pub(crate) fn quad(
         &self,
         text: Rectangle,
         clip: Rectangle,
         scale: f32,
     ) -> Option<(Quad, Background)> {
-        self.rect(text, clip, scale).map(|bounds| {
+        self.line(text, clip, scale).map(|(bounds, color)| {
             (
                 Quad {
                     bounds,
                     ..Quad::default()
                 },
-                Background::Color(ink(self.color)),
+                Background::Color(ink(color)),
             )
         })
     }
