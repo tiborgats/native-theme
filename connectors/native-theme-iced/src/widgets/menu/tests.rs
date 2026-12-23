@@ -2969,6 +2969,52 @@ fn a_clicked_empty_title_takes_the_arrows_where_the_bar_holds_the_focus() -> Tes
     Ok(())
 }
 
+/// KQ-W-1 to KQ-W-3, on K634's idle bar that holds the keyboard focus, a
+/// key having moved it from File's menu to Edit's and Escape closed it: a
+/// further Escape stops there, captured, nothing lit; then Left, Right,
+/// Down and Return each go on, not captured, nothing opening or lit; Alt
+/// alone lights nothing, and Right and Down after it go on likewise.
+#[test]
+fn an_idle_focused_bar_passes_its_keys_on() -> TestResult {
+    use iced_core::keyboard::key::Named;
+    let (mut window, titles) = q15_bar(&kde(), false)?;
+    let file = titles.first().ok_or("no File")?.center();
+    let _ = click(&mut window, file);
+    let _ = shot(&mut window, at(file));
+    let _ = key_at(&mut window, Named::ArrowRight, file);
+    let _ = key_at(&mut window, Named::Escape, file);
+    assert_eq!(open_title(&window)?, None, "K634: nothing lit");
+    let named = |key: Named| {
+        crate::widgets::drop_down::tests::key_event(
+            iced_core::keyboard::Key::Named(key),
+            None,
+            false,
+        )
+    };
+    let (captured, _) = send_told(&mut window, named(Named::Escape), at(file));
+    assert!(captured, "KQ-W-1: the further Escape stops at the bar");
+    assert_eq!(open_title(&window)?, None, "KQ-W-1: nothing lit");
+    for key in [
+        Named::ArrowLeft,
+        Named::ArrowRight,
+        Named::ArrowDown,
+        Named::Enter,
+    ] {
+        let (captured, _) = send_told(&mut window, named(key), at(file));
+        assert!(!captured, "KQ-W-2: {key:?} goes on");
+        assert_eq!(open_title(&window)?, None, "KQ-W-2: {key:?} opens nothing");
+        assert!(open(&mut window).is_empty(), "KQ-W-2: {key:?}: no menu");
+    }
+    let _ = key_at(&mut window, Named::Alt, file);
+    assert_eq!(open_title(&window)?, None, "KQ-W-3: Alt lights nothing");
+    for key in [Named::ArrowRight, Named::ArrowDown] {
+        let (captured, _) = send_told(&mut window, named(key), at(file));
+        assert!(!captured, "KQ-W-3: {key:?} after Alt goes on");
+        assert_eq!(open_title(&window)?, None, "KQ-W-3: {key:?} opens nothing");
+    }
+    Ok(())
+}
+
 /// K580: with no mnemonics a letter in an open menu does nothing: the
 /// current row stays and nothing is triggered.
 #[test]

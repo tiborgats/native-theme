@@ -3303,6 +3303,19 @@ where
         if self.mnemonic(tree, event, layout, renderer, clipboard, shell, viewport) {
             return;
         }
+        // A closed bar that holds the keyboard focus (K634) keeps a further
+        // Escape, nothing changing (KQ-W-1); its other keys go on (KQ-W-2).
+        if let Event::Keyboard(keyboard::Event::KeyPressed {
+            key: keyboard::Key::Named(keyboard::key::Named::Escape),
+            ..
+        }) = event
+            && self.enabled
+            && self.open.get().is_none()
+            && state_of::<Wait>(tree).is_some_and(|wait| wait.focus)
+        {
+            shell.capture_event();
+            return;
+        }
         let Some(child) = tree.children.first_mut() else {
             return;
         };
