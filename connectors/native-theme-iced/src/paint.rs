@@ -143,12 +143,21 @@ impl Look {
     /// How far in from the part's edge its fill ends on each side, top,
     /// right, bottom, left: on a side with a line by the line's width and
     /// alignment ([`under_line`]), on the others at the edge. A line in the
-    /// colour iced is handed holds the fill already: the fill runs under an
-    /// opaque one and ends at a translucent one's inner edge.
+    /// colour iced is handed holds the fill already where it is translucent,
+    /// and the fill ends at its inner edge; under an opaque one, which is
+    /// the line as stated, the fill ends where the line's alignment says.
     fn fill_insets(&self) -> [f32; 4] {
         match &self.line {
-            Some(Lines::Uniform { width, color, .. }) if self.given => {
-                [if color.a < 1.0 { *width } else { 0.0 }; 4]
+            Some(Lines::Uniform {
+                width,
+                color,
+                align,
+            }) if self.given => {
+                [if color.a < 1.0 {
+                    *width
+                } else {
+                    under_line(*width, *align)
+                }; 4]
             }
             Some(Lines::Uniform { align, .. } | Lines::Sides { align, .. }) => {
                 self.line_sides().map(|width| under_line(width, *align))
@@ -159,18 +168,21 @@ impl Look {
 
     /// The look of a style function's answer: its fill `background`, its
     /// `border` as iced draws it, inside the bounds in the colour iced is
-    /// handed, and `shadows` under it (none where empty). A gradient fill,
-    /// which no style function of the crate gives, is drawn as none.
+    /// handed, laid `align` as the theme's part at that state lays its line
+    /// (`Inside` for a style function with no part behind it), and
+    /// `shadows` under it (none where empty). A gradient fill, which no
+    /// style function of the crate gives, is drawn as none.
     pub(crate) fn of_style(
         background: Option<Background>,
         border: Border,
         shadows: Arc<[ShadowLayer]>,
+        align: LineAlign,
     ) -> Self {
         let r = border.radius;
         let line = (border.width.is_finite() && border.width > 0.0).then_some(Lines::Uniform {
             width: border.width,
             color: border.color,
-            align: LineAlign::Inside,
+            align,
         });
         Self {
             fill: match background {
@@ -1582,4 +1594,4 @@ where
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

@@ -435,7 +435,7 @@ fn two_trees_drawn_alternately_each_meet_s4() {
 
 /// What a [`Recorder`] was asked to fill, in order.
 #[derive(Default)]
-struct Recorder(Vec<(Quad, Background)>);
+pub(crate) struct Recorder(pub(crate) Vec<(Quad, Background)>);
 
 impl iced_core::Renderer for Recorder {
     fn start_layer(&mut self, _: Rectangle) {}
@@ -1816,27 +1816,39 @@ fn a_fill_is_a_shape_of_its_own_under_its_outline() {
 }
 
 /// A style function's answer holds the fill in its line's colour already:
-/// a translucent line lies on no fill, which ends at its inner edge, and an
-/// opaque one on the whole fill.
+/// a translucent line lies on no fill, which ends at its inner edge at
+/// every alignment, and under an opaque one, the line as stated, the fill
+/// ends where the theme's alignment says: under the whole line at
+/// `Inside`, at its centre line at `Center`, at its inner edge at
+/// `Outside`.
 #[test]
 fn a_styles_translucent_line_lies_on_no_fill() {
     let fill = Color::from_rgb(0.9, 0.9, 0.9);
     let edge = Rectangle::new(Point::new(10.0, 10.0), Size::new(100.0, 40.0));
-    for (alpha, inset) in [(1.0, 0.0), (0.25, 1.0)] {
-        let border = Border {
-            color: Color::from_rgba(0.2, 0.3, 0.4, alpha),
-            width: 1.0,
-            radius: Radius::from(3.0),
+    for align in [LineAlign::Inside, LineAlign::Center, LineAlign::Outside] {
+        let opaque = match align {
+            LineAlign::Inside => 0.0,
+            LineAlign::Center => 0.5,
+            LineAlign::Outside => 1.0,
         };
-        let mut recorder = Recorder::default();
-        let look = Look::of_style(Some(Background::Color(fill)), border, Arc::from([]));
-        paint_part(&mut recorder, edge, &look);
-        let [(body, _), (outline, _)] = recorder.0.as_slice() else {
-            panic!("two quads: {:?}", recorder.0)
-        };
-        assert_eq!(body.bounds, grown(edge, [-inset; 4]), "alpha {alpha}");
-        assert_eq!(outline.bounds, edge);
-        assert_eq!(outline.border, border);
+        for (alpha, inset) in [(1.0, opaque), (0.25, 1.0)] {
+            let border = Border {
+                color: Color::from_rgba(0.2, 0.3, 0.4, alpha),
+                width: 1.0,
+                radius: Radius::from(3.0),
+            };
+            let mut recorder = Recorder::default();
+            let look = Look::of_style(Some(Background::Color(fill)), border, Arc::from([]), align);
+            paint_part(&mut recorder, edge, &look);
+            let [(body, _), (outline, _)] = recorder.0.as_slice() else {
+                panic!("two quads: {:?}", recorder.0)
+            };
+            let at = format!("{align:?}, alpha {alpha}");
+            assert_eq!(body.bounds, grown(edge, [-inset; 4]), "{at}");
+            assert_eq!(body.border.radius, Radius::from(3.0 - inset), "{at}");
+            assert_eq!(outline.bounds, edge);
+            assert_eq!(outline.border, border);
+        }
     }
 }
 

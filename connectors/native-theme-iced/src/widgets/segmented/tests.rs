@@ -473,6 +473,49 @@ fn a_click_chooses_the_later_segment_in_a_shared_column() -> TestResult {
     Ok(())
 }
 
+/// The ruling on the fill's end in iced's own widgets (2026-12-23, its
+/// item 2; kde-more.md K216): a kde-breeze segment, which lays its opaque
+/// line outside, ends its fill at the line's inner edge, 1 in, its corners
+/// 6 less 1, the line on the box with corners 6, in both schemes, at rest
+/// and in every state of a single segment.
+#[test]
+fn a_segments_fill_ends_at_its_lines_inner_edge() -> TestResult {
+    use crate::paint::tests::Recorder;
+    let bounds = Rectangle::new(Point::new(10.0, 10.0), Size::new(80.0, 30.0));
+    let inner = Rectangle::new(Point::new(11.0, 11.0), Size::new(78.0, 28.0));
+    for context in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
+        let look = segmented_look(&r)?;
+        let own = look.own.ok_or("kde-breeze draws its own segments")?;
+        let [single, ..] = &own.states;
+        let lined = single
+            .iter()
+            .filter(|segment| segment.look.draws_line() && segment.look.fill().is_some())
+            .count();
+        assert_eq!(lined, single.len(), "every state fills and lines");
+        for (i, segment) in single.iter().enumerate() {
+            let mut recorder = Recorder::default();
+            paint_part(&mut recorder, bounds, &segment.look);
+            let at = format!("{:?}, state {i}", context.scheme);
+            assert!(
+                recorder.0.iter().any(|(quad, _)| quad.bounds == inner
+                    && quad.border.radius == 5.0.into()
+                    && quad.border.width == 0.0),
+                "{at}: the fill 1 in: {:?}",
+                recorder.0
+            );
+            assert!(
+                recorder.0.iter().any(|(quad, _)| quad.bounds == bounds
+                    && quad.border.width == 1.0
+                    && quad.border.radius == 6.0.into()),
+                "{at}: the line on the box: {:?}",
+                recorder.0
+            );
+        }
+    }
+    Ok(())
+}
+
 /// Without a gap the control is today's: the track's padding and line
 /// round the segments, the separators between them (adwaita).
 #[test]

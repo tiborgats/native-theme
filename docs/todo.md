@@ -5676,7 +5676,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       (`kde-measure/fill-extent/` `out_summary.txt`, the ways `inside` and `outside`); release in the sorting:
       0.8.3. The connectors' own painters end the fill where `align` says (the row above, closed); the parts a
       toolkit's own widget draws keep the toolkit's end: gpui's and iced's READMEs (*Limits*) list them with
-      K215's figures, egui's says egui ends a fill at the stroke's inner edge.
+      K215's figures, egui's says egui ends a fill at the stroke's inner edge. iced's `widgets::Button`, its
+      segments, a menu bar's title and an expander's header are closed: they end the fill under an opaque
+      line where the theme's part lays the line (the ruling on the fill's end, 2026-12-23, item 2; test
+      `a_buttons_fill_ends_where_its_parts_line_lies`, `a_segments_fill_ends_at_its_lines_inner_edge`).
 - [ ] [measure 0.8.4] (limits, design run 15: Ctrl with an arrow key and Page Up or Down step 10) the
       connectors' number field, its keys and focus: Ctrl with an arrow key and Page Up or Down step 10, a step
       selects the whole number, and a press on an arrow gives the field the focus, under every theme. These

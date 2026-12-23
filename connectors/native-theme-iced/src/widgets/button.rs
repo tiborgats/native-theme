@@ -34,7 +34,7 @@ use crate::mapping::borders::{line_or_none, stroke_width};
 use crate::opacity::ink;
 use crate::paint::{Look, paint_part, shadows_of};
 use crate::toolkit::styles::{Line, painted};
-use crate::{Mapped, RingHomes, part_ring_look};
+use crate::{LineAlign, Mapped, RingHomes, part_ring_look};
 
 /// A style function of iced's button.
 type StyleFn<'a> = Box<dyn Fn(&Theme, Status) -> Style + 'a>;
@@ -273,6 +273,10 @@ pub(crate) struct StateLook {
     /// The body's line while it holds a focus that followed a key, its
     /// stroke and width, where a rule states it for `FOCUSED`.
     pub(crate) focus_line: Option<(Line, f32)>,
+    /// Where the body's line lies, which says how far its fill runs under
+    /// an opaque one ([`Look::of_style`]): the part's own at the state,
+    /// `Inside` where it states no line iced's border can draw.
+    pub(crate) align: LineAlign,
     /// The icon's paint: in the label's colour where the theme states none,
     /// at iced's own opacity where it states none.
     pub(crate) icon: MarkPaint,
@@ -314,6 +318,7 @@ impl ButtonLook {
         let state = StateLook {
             shadows: Arc::from([]),
             focus_line: None,
+            align: LineAlign::Inside,
             icon: MarkPaint::default(),
         };
         Self {
@@ -466,6 +471,26 @@ pub(crate) fn tool_margin(r: &ResolvedTheme) -> Mapped<Padding> {
     )
 }
 
+/// Where `part`'s line lies, as [`line_or_none`] reads it, which says how
+/// far the fill runs under an opaque one: `Inside` where the part states no
+/// line iced's one border can draw, as a style function's own line is read.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] at `home` where the part states an alignment iced
+/// has no form for.
+pub(crate) fn line_align_of(part: &PartStyle, home: &'static str) -> Mapped<LineAlign> {
+    if !part.stated.contains(PartStated::STROKE) {
+        return Ok(LineAlign::Inside);
+    }
+    let line = line_or_none(part, home)?;
+    Ok(if line.drawn {
+        line.align
+    } else {
+        LineAlign::Inside
+    })
+}
+
 /// `part`'s margin: each side it states, none on a side it leaves
 /// unstated.
 ///
@@ -523,6 +548,7 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
         Ok(StateLook {
             shadows: shadows_of(&body, homes.shadows)?,
             focus_line,
+            align: line_align_of(&body, homes.body)?,
             icon: MarkPaint::of(&source.icon(r, flags)),
         })
     };
@@ -811,7 +837,8 @@ pub struct Button<'a, Message, Renderer> {
     id: Option<widget::Id>,
     style: StyleFn<'a>,
     checked_style: StyleFn<'a>,
-    look: ButtonLook,
+    /// On the heap, as the module `sizes` holds every widget's look.
+    look: Box<ButtonLook>,
     padding: Padding,
     /// The room round the box it draws, inside its own: the body's margin
     /// at rest (kde-breeze's push button 1, K262; a tool button's
@@ -952,7 +979,7 @@ where
             id: None,
             style,
             checked_style,
-            look: button_look(r, kind)?,
+            look: Box::new(button_look(r, kind)?),
             padding,
             margin,
             min,
@@ -984,7 +1011,7 @@ where
             id: None,
             style: Box::new(style.clone()),
             checked_style: Box::new(style),
-            look: ButtonLook::bare(),
+            look: Box::new(ButtonLook::bare()),
             padding,
             margin: Padding::ZERO,
             min: [None, None],
@@ -994,6 +1021,33 @@ where
             rtl: false,
             label_spaces: None,
         }
+    }
+
+    /// This button of [`Self::of_style`] with its fill ending under an
+    /// opaque line where the line of the part `part` gives at each state
+    /// lies ([`line_align_of`]): at rest, hovered, pressed and disabled.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Unmapped`] at `home` where the part states an alignment
+    /// iced has no form for.
+    pub(crate) fn lines_of(
+        mut self,
+        part: impl Fn(WidgetState) -> PartStyle,
+        home: &'static str,
+    ) -> Mapped<Self> {
+        let flags = [
+            WidgetState::NONE,
+            WidgetState::HOVER,
+            WidgetState::PRESSED,
+            WidgetState::DISABLED,
+        ];
+        for states in &mut self.look.states {
+            for (state, flags) in states.iter_mut().zip(flags) {
+                state.align = line_align_of(&part(flags), home)?;
+            }
+        }
+        Ok(self)
     }
 
     /// The header of the platform's own expander, drawn by `style` (the
@@ -1057,7 +1111,8 @@ where
             ),
             title,
             true,
-        );
+        )
+        .lines_of(|flags| r.expander.header(flags), "expander.header(..)")?;
         button.enabled = None;
         button.look.rings = rings;
         button.look.underline = underline;
@@ -1212,6 +1267,35 @@ struct State {
     fades: Fades,
 }
 
+/// The body of a button drawn by `style` with `look`, checked where
+/// `checked`, at `state`: the style function's fill and line in its
+/// status, the line for `FOCUS_VISIBLE` in their place, the status's
+/// shadows; the fill ending under an opaque line where the part's line
+/// lies at the state (the focused line's own while it shows), as
+/// [`crate::part_box`] draws the part.
+fn body_look(
+    style: &StyleFn<'_>,
+    look: &ButtonLook,
+    checked: bool,
+    theme: &Theme,
+    state: WidgetState,
+) -> Look {
+    let status = status_of(state);
+    let drawn = style(theme, status);
+    let look = look.state(checked, status);
+    let mut border = drawn.border;
+    let mut align = look.map_or(LineAlign::Inside, |look| look.align);
+    if state.contains(WidgetState::FOCUS_VISIBLE)
+        && let Some((line, width)) = look.and_then(|look| look.focus_line)
+    {
+        border.color = line.over(painted(drawn.background));
+        border.width = line.width(width);
+        align = line.align;
+    }
+    let shadows = look.map_or_else(|| Arc::from([]), |look| Arc::clone(&look.shadows));
+    Look::of_style(drawn.background, border, shadows, align)
+}
+
 /// The status iced's button is drawn in for a body at `state`.
 fn status_of(state: WidgetState) -> Status {
     if state.contains(WidgetState::DISABLED) {
@@ -1242,22 +1326,9 @@ impl<Message, Renderer> ButtonWidget<'_, Message, Renderer> {
         }
     }
 
-    /// The body at `state`: the style function's fill and line in its
-    /// status, the line for `FOCUS_VISIBLE` in their place, the status's
-    /// shadows.
+    /// The body at `state` ([`body_look`]).
     fn body(&self, theme: &Theme, state: WidgetState) -> Look {
-        let status = status_of(state);
-        let style = (self.style)(theme, status);
-        let look = self.look.state(self.checked, status);
-        let mut border = style.border;
-        if state.contains(WidgetState::FOCUS_VISIBLE)
-            && let Some((line, width)) = look.and_then(|look| look.focus_line)
-        {
-            border.color = line.over(painted(style.background));
-            border.width = line.width(width);
-        }
-        let shadows = look.map_or_else(|| Arc::from([]), |look| Arc::clone(&look.shadows));
-        Look::of_style(style.background, border, shadows)
+        body_look(&self.style, &self.look, self.checked, theme, state)
     }
 
     /// Whether the button is a Tab stop and takes the focus: enabled and
@@ -1757,7 +1828,7 @@ where
             checked: button.checked,
             id: button.id,
             style,
-            look: button.look,
+            look: *button.look,
             padding: button.padding,
             margin: button.margin,
             icon: paint,
