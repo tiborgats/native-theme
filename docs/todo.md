@@ -2448,6 +2448,41 @@ Connectors*).
       cause is the theme's value, not the connector's); checked: K334 (4), the egui dialog's test at
       K334's seven fonts.
 
+### KDE: what the ruling on the class (d) items leaves to build (2026-12-23)
+
+The three builds the work folder's reviews/design-d-items.md gives core (its *Order*, step 1), the first with
+a part in each connector after core's commit reaches the lanes. Each entry names the ruling's item; the ruling
+holds the options weighed and the tests asked for.
+
+- [ ] [error 0.8.3] Item 19 of the ruling on the class (d) items: under no animation (`MotionPreference::None`,
+      KDE's `AnimationDurationFactor` 0) a busy progress bar's stripes stand still in all three connectors,
+      where Breeze's go on: only `ProgressBarAnimated` stops them (K56), and they are among what still moves
+      at factor 0 (K110). Core: `ProgressBarWidget` gets one additive field (name suggested
+      `indeterminate_ignores_motion: Option<bool>`), kde-breeze `Some(true)` cited K56 and K110, every other
+      bundled preset `None` (the stripes stand still unless the motion is full, as now); the KDE
+      specification §2.5's sentence on the striped bar is replaced as the ruling words it, and the preset's
+      citation loses its remark on the difference. Then gpui (`widgets/progress.rs`), egui-widgets
+      (`progress_bar.rs`) and iced (`widgets/progress_bar.rs`) keep the stripes' period where the field is
+      `Some(true)`, under `None` and under `Reduced`, one test each, and their READMEs' sentences on still
+      stripes get the exception. Lanes: core, then gpui, egui and iced; limits L218 names it.
+- [ ] [error 0.8.3] Item 2 of the ruling on the class (d) items: where a KDE font string's weight field asks
+      for 700 or more over a lighter named face, or its style field for italic or oblique over an upright
+      one, Qt emboldens or slants the named face artificially (K99 to K101; the probe's KQ-2.6: the Regular
+      face's stem 4.312 to 6.277 px at 36 pt, not the Bold face's 7.238), and the reader reports the named
+      face's weight and style and drops the request without a word. Core: `with_named_face`
+      (`reader/kde.rs`) pushes one diagnostic through the reader's existing channel, naming the role, the
+      style name and what Qt would add; two tests, one per case, the three existing ones kept green; and
+      limits.md's class U row "Qt's artificial bold or slant on a named face is reported, not drawn", with
+      its `[toolkit]` entry. Lane: core; backlog.md 1090 names it.
+- [ ] [error 0.8.3] Item 18 of the ruling on the class (d) items: a full-screen window has no decoration at
+      all, no title bar either (K107), and the model answers `title_bar(state)` for it with the maximized
+      bar, so an application that draws its own decoration from the model draws a bar KDE does not have.
+      Core: `WindowChrome` gets one additive public field (name suggested `fullscreen_title_bar:
+      Option<bool>`), kde-breeze `Some(false)` (K107), the other presets `None`; `title_bar` and
+      `title_bar_height` keep their signatures and results and point to the field in their documentation;
+      one test. No connector changes: none draws a top-level window's decoration. Lane: core; limits L214
+      names it.
+
 ## Toolkit Connectors
 
 ### native-theme-egui connector
