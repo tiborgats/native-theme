@@ -457,6 +457,184 @@ fn the_names_end_at_scale_one_follows_k265_and_k269() {
     }
 }
 
+/// Below scale 1, every reading of KDE's date table that could be set (kde-more.md
+/// K356; probes P18 and P21d, KP-18a, KP-18c and KP-21d.9;
+/// `names_row_below_one.txt`): 572 cases at 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5, among
+/// them tops at a fraction of a device pixel, and 156 at 0.4, 0.3 and 0.2, light and
+/// dark, both ways. The last device column of the names' ground, which every line
+/// row ends on too (`names_end_column`), at 0.5 and above; below it the 36 cases
+/// where it names one column past KDE's, which no rule fits. The ground's first and
+/// last rows without the line, the line's row and whether the ground under it is
+/// whole or at the scale (`NamesRows`), the table's top counted from its window's.
+/// One case at 0.2 is not taken: its reading is not of one line (`UNREAD`).
+#[test]
+fn below_scale_one_the_names_row_ends_and_lies_where_kdes_does() {
+    use crate::widgets::date_field::{NamesRows, names_end_column};
+    use crate::widgets::frame::device_scale;
+    let number = |text: &str| text.parse::<f64>().expect("a number");
+    // Its line read on three rows, ending on 56, 56 and 58, its ground to 8
+    // and its line on 9, where its dark twin reads one row, 7 to 10 and 11.
+    const UNREAD: &str = "light 0.2 rtl 289 8 ";
+    let (mut cases, mut readings, mut past, mut unread) = (0, 0, 0, 0);
+    let fixture = include_str!("names_row_below_one.txt");
+    for case in fixture.lines().filter(|line| !line.starts_with('#')) {
+        let fields: Vec<&str> = case.split(' ').collect();
+        let [
+            _,
+            scale,
+            direction,
+            width,
+            x0,
+            top,
+            ground,
+            lines,
+            first,
+            last,
+            row,
+            under,
+        ] = fields.as_slice()
+        else {
+            panic!("a case of twelve fields: {case}");
+        };
+        let scale = number(scale) as f32;
+        let rtl = *direction == "rtl";
+        if case.starts_with(UNREAD) {
+            unread += 1;
+            continue;
+        }
+        let end = names_end_column(number(width), number(x0), rtl, device_scale(scale));
+        for last in std::iter::once(*ground).chain(lines.split(',')) {
+            readings += 1;
+            assert_eq!(
+                number(last),
+                number(ground),
+                "{case}: the line ends with the ground"
+            );
+        }
+        if scale >= 0.5 {
+            assert_eq!(end, number(ground) + 1.0, "{case}: the end");
+        } else if end != number(ground) + 1.0 {
+            assert_eq!(
+                end,
+                number(ground) + 2.0,
+                "{case}: the end, one column past"
+            );
+            past += 1;
+        }
+        let top = number(top) as f32;
+        let names = Bounds::new(gpui::point(px(0.), px(top)), gpui::size(px(300.), px(24.)));
+        let rows = NamesRows::of(names, 0.0, scale).expect("below 1");
+        let device = |y: f32| (f64::from(y) * device_scale(scale)).round();
+        let whole_under = number(under) > 0.99;
+        assert_eq!(
+            number(last) + 1.0,
+            number(row),
+            "{case}: the ground ends at the line"
+        );
+        assert_eq!(
+            (
+                device(rows.ground.0),
+                device(rows.ground.1),
+                device(rows.line.start),
+                device(rows.line.end),
+                rows.covered,
+                rows.line.share,
+            ),
+            (
+                number(first),
+                number(row) + f64::from(u8::from(whole_under)),
+                number(row),
+                number(row) + 1.0,
+                whole_under,
+                scale,
+            ),
+            "{case}: the rows"
+        );
+        cases += 1;
+    }
+    assert_eq!(
+        (cases, readings, unread),
+        (727, 1454, 1),
+        "every reading but one"
+    );
+    assert_eq!(
+        past, 35,
+        "the ends below 0.5 no rule fits, the unread case's the 36th (KP-21d.9)"
+    );
+}
+
+/// At 0.75 the line under the names is one device row at three quarters of its
+/// colour, on the row its middle falls in counted from the panel's top, as KDE's
+/// (K356; KP-18c, KP-18d), where gpui's rule above 1 laid no row or a whole one.
+/// gpui lays the panel and the row on whole device pixels, so the line's middle
+/// lies a quarter of a row in and the names' ground lies under the line at the same
+/// share: in rows of four heights the row is drawn #57595c in light, as KDE draws
+/// it (K187). The ground that covers the row is
+/// `below_scale_one_the_names_row_ends_and_lies_where_kdes_does`'s.
+#[gpui::test]
+fn at_three_quarters_the_names_line_is_one_device_row_at_the_scale(base: &mut TestAppContext) {
+    let scale = 0.75_f32;
+    let r = kde();
+    let colour = |c: Option<native_theme::Color>| c.map(crate::hsla).expect("kde-breeze's");
+    let line = colour(r.colors.view.foreground);
+    for height in [24.0_f32, 25.0, 26.0, 27.0] {
+        let mut r = r.clone();
+        r.calendar.cell_min_height = Some(height);
+        let mut app = base.clone();
+        let (cx, _) = opened(&mut app, Some(&r), DateLocale::default());
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let names = bounds(cx, "native-calendar-names");
+        let panel = f32::from(bounds(cx, "date-calendar").top());
+        let middle = f64::from(f32::from(names.bottom()) - 1.0 - panel);
+        let row = (0.75 * middle).floor();
+        let covered = (0.75 * middle + 0.5).floor() > row;
+        let want = ((panel + (row / 0.75) as f32) * scale).round();
+        let quads = cx.update(|window, _| scene_read::scene_quads(window));
+        let area = names.scale(scale);
+        let drawn: Vec<_> = quads
+            .iter()
+            .filter(|q| area.contains(&q.bounds.center()))
+            .filter(|q| {
+                q.background
+                    .as_solid()
+                    .is_some_and(|c| c.h == line.h && c.s == line.s && c.l == line.l)
+            })
+            .collect();
+        let [drawn] = drawn.as_slice() else {
+            panic!("height {height}: one line, not {drawn:?}");
+        };
+        let alpha = drawn.background.as_solid().map(|c| c.a);
+        assert_eq!(
+            (drawn.bounds.top().0, drawn.bounds.bottom().0, alpha),
+            (want, want + 1.0, Some(line.a * scale)),
+            "height {height}: the line's device row and alpha"
+        );
+        let at = gpui::point(
+            drawn.bounds.left() + gpui::ScaledPixels(8.0),
+            drawn.bounds.top() + gpui::ScaledPixels(0.5),
+        );
+        let channel = |q: &gpui::Quad, rgb: fn(gpui::Rgba) -> f32| {
+            q.background
+                .as_solid()
+                .map(|c| (rgb(c.to_rgb()) * 255.0, c.a))
+        };
+        let shown = |rgb: fn(gpui::Rgba) -> f32| {
+            quads
+                .iter()
+                .filter(|q| q.bounds.contains(&at))
+                .filter_map(|q| channel(q, rgb))
+                .fold(0.0_f32, |under, (over, a)| under * (1.0 - a) + over * a)
+        };
+        let drawn = [shown(|c| c.r), shown(|c| c.g), shown(|c| c.b)];
+        let kde = [0x57_u8, 0x59, 0x5c].map(f32::from);
+        assert!(
+            !covered && drawn.iter().zip(kde).all(|(d, k)| (d - k).abs() <= 1.0),
+            "height {height}: drawn {drawn:?}, KDE #57595c"
+        );
+    }
+}
+
 /// At scale 1, in both directions and calendars of several widths, the
 /// names' ground and line end where KDE's do ([`names_end_at_one`]), among
 /// them one that ends short and one that does not.

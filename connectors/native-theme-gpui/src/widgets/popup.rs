@@ -90,13 +90,13 @@ pub(super) struct Popup {
     /// at once: its fill, corners and padding, the padding counted from the
     /// box's edge.
     pub(super) own: Option<PartStyle>,
-    /// Where the panel's outer left edge is set as it is prepainted, before
-    /// its content.
-    pub(super) left: Option<PanelLeft>,
+    /// Where the panel's outer top left corner is set as it is prepainted,
+    /// before its content.
+    pub(super) left: Option<PanelOrigin>,
 }
 
-/// A panel's outer left edge, in the window ([`Popup::left`]).
-pub(super) type PanelLeft = Rc<Cell<Option<Pixels>>>;
+/// A panel's outer top left corner, in the window ([`Popup::left`]).
+pub(super) type PanelOrigin = Rc<Cell<Option<gpui::Point<Pixels>>>>;
 
 /// `menu.panel`, or the popup's own box, and how it appears and leaves.
 struct PanelLook {
@@ -165,7 +165,7 @@ impl Popup {
         let name = self.id.clone();
         let left = self.left.map(|left| {
             gpui::canvas(
-                move |bounds, _, _| left.set(Some(bounds.left())),
+                move |bounds, _, _| left.set(Some(bounds.origin)),
                 |_, (), _, _| {},
             )
             .absolute()

@@ -1316,6 +1316,79 @@ pub(super) fn pixel_share(colour: Hsla, width: f32, scale: f32) -> Hsla {
     }
 }
 
+/// Where a straight line a pen draws lies across its length, and how strong,
+/// where the pen is narrower than a device pixel ([`thin_pen`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct ThinPen {
+    /// The device pixel's near edge, in logical pixels of the window.
+    pub(crate) start: f32,
+    /// Its far edge, one device pixel on.
+    pub(crate) end: f32,
+    /// The share of the pen's colour drawn on it: the width times the scale.
+    pub(crate) share: f32,
+}
+
+impl ThinPen {
+    /// `colour` at the pen's share.
+    pub(crate) fn colour(self, colour: Hsla) -> Hsla {
+        Hsla {
+            a: colour.a * self.share,
+            ..colour
+        }
+    }
+
+    /// The line as a row, from `left` to `right`.
+    pub(crate) fn row(self, left: Pixels, right: Pixels) -> Bounds<Pixels> {
+        Bounds::from_corners(
+            gpui::point(left, px(self.start)),
+            gpui::point(right.max(left), px(self.end)),
+        )
+    }
+}
+
+/// A straight line a pen `width` wide draws at `scale` (a grid line, a
+/// separator, a focus or accent underline, a slider's mark, the calendar's
+/// line) where the pen is narrower than a device pixel, `width × scale < 1`,
+/// as KDE's Qt draws one there: one device pixel thick, on the device row or
+/// column `floor(scale × centre)`, computed in doubles, `centre` the pen's
+/// middle across the line in logical pixels from `origin` (the window's, a
+/// popup's panel's for a line in a popup), its colour at `width × scale` of
+/// its alpha; drawn also where the device pixels whose middles the pen covers
+/// are none (the ruling on scales below 1, rule A: probe P18 at 0.75 and 0.5,
+/// kde-more.md K252 32 of 32 a scale, K152, K164, K201, K239; the calendar's
+/// line K356, 440 of 440 at 0.9 to 0.5). `None` where the pen is a device
+/// pixel or wider, or draws nothing: a site then draws its line as it does.
+/// The pixel's edges are whole device pixels from `origin`, which gpui's
+/// snapping ([`snapped`]) leaves where they are.
+pub(crate) fn thin_pen(origin: f32, centre: f32, width: f32, scale: f32) -> Option<ThinPen> {
+    let share = width * scale;
+    if !(share > 0.0 && share < 1.0) {
+        return None;
+    }
+    let scale = device_scale(scale);
+    let row = (scale * f64::from(centre)).floor();
+    let at = |device: f64| origin + (device / scale) as f32;
+    Some(ThinPen {
+        start: at(row),
+        end: at(row + 1.0),
+        share,
+    })
+}
+
+/// `scale`, gpui's device scale, as the double the platform states it: the
+/// shortest decimal that gives back gpui's `f32` (0.9, not
+/// 0.89999997615814209), which Qt holds as a double. A rule of whole device
+/// pixels taken from KDE needs it: at a product such as 0.9 × 60 the two lie
+/// on either side of a whole device pixel (probe P18's readings below 1: by
+/// the `f32`'s own value 28 of 1,144 ends of the calendar's names' row and
+/// 152 of 572 of its rows move by one, by this none).
+pub(crate) fn device_scale(scale: f32) -> f64 {
+    match scale.to_string().parse::<f64>() {
+        Ok(stated) => stated,
+        Err(_) => f64::from(scale),
+    }
+}
+
 /// The colour and width of a line drawn on all four sides in one colour and
 /// width, which gpui's border draws; `None` for any other line or none.
 fn border_colour(sides: &StrokeSides) -> Option<(Hsla, f32)> {

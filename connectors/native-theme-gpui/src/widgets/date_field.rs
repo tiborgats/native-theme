@@ -24,11 +24,11 @@ use jiff::{Span, ZonedDateTime};
 use native_theme::{ButtonQuery, ListQuery, ResolvedTheme, WidgetState};
 
 use super::drop_down::{Trigger, dressed};
-use super::frame::{FramePointer, pointer_area, snapped};
+use super::frame::{FramePointer, ThinPen, device_scale, pointer_area, snapped, thin_pen};
 use super::list_row::margin_of;
 use super::menu::{ButtonMenu, ButtonState, MenuItem};
 use super::named_icon::{ByName, Named, icon_size, named_icon, on_a_button};
-use super::popup::{Close, PanelLeft, Popup};
+use super::popup::{Close, PanelOrigin, Popup};
 use super::{
     Button, ButtonIcon, DropDown, DropDownLook, DropDownState, FrameParts, LabelFont, Mark,
     PartFrame, TextField, ThemeSource, focus_seen,
@@ -133,13 +133,20 @@ fn short_by_a_device_pixel(b: Bounds<Pixels>, scale: f32) -> Bounds<Pixels> {
 
 /// The device column after the last one KDE's date table paints the names'
 /// ground and line in, counted from its window's left edge, at `scale`, in
-/// a table `width` wide whose left edge is `x0` from its window's: column j
-/// is painted where j + 0.5 <= scale × E, E the right cell's x plus the
-/// cell less half a pixel, a sum of doubles, the right cell's x the table's
-/// left plus, left to right, the cell added six times, right to left six
-/// times the cell (kde-more.md K334 (1): 76 of 76 readings at 1, 1.25, 1.5
-/// and 2 both ways, and K265's and K269's at 1; the rule's one miss is
-/// K269's at 3, a floating tie). The table's last column or one before it.
+/// a table `width` wide whose left edge is `x0` from its window's, the
+/// right cell's x the table's left plus, left to right, the cell added six
+/// times, right to left six times the cell, all in doubles. At 1 and above
+/// column j is painted where j + 0.5 <= scale × E, E the right cell's x plus
+/// the cell less half a pixel (kde-more.md K334 (1): 76 of 76 readings at 1,
+/// 1.25, 1.5 and 2 both ways, and K265's and K269's at 1; the rule's one
+/// miss is K269's at 3, a floating tie). Below 1 the last one painted is
+/// floor(scale × (the right cell's x + the cell) − scale), in that order: a
+/// fit, no source (probe P18, KP-18a: 572 of 572 readings at 0.9, 0.8,
+/// 0.75, 0.7, 0.6 and 0.5, light and dark, both ways; of twelve orders of
+/// the same sum two fit them all, and they name other columns in cases not
+/// read; K356). At 0.4, 0.3 and 0.2 it names one column past KDE's in some
+/// readings, 36 of 156, and no rule fits them (probe P21d, KP-21d.9). The
+/// table's last column or one before it.
 pub(super) fn names_end_column(width: f64, x0: f64, rtl: bool, scale: f64) -> f64 {
     let cell = width / 7.0;
     let at = if rtl {
@@ -147,21 +154,31 @@ pub(super) fn names_end_column(width: f64, x0: f64, rtl: bool, scale: f64) -> f6
     } else {
         (0..6).fold(0.0, |at, _| at + cell)
     };
-    (scale * (x0 + at + cell - 0.5) - 0.5).floor() + 1.0
+    if scale < 1.0 {
+        (scale * ((x0 + at) + cell) - scale).floor() + 1.0
+    } else {
+        (scale * (x0 + at + cell - 0.5) - 0.5).floor() + 1.0
+    }
 }
 
 /// `b`, the names' ground or their line as wide as the table, with its
 /// right end where KDE's date table ends them ([`names_end_column`]), in a
-/// panel whose outer left edge is `panel`, the table's left edge counted
+/// panel whose outer left edge is `panel`'s, the table's left edge counted
 /// from the panel's, as KDE's popup is a window of its own; where the
 /// panel's edge is not known, a device pixel before its own.
-fn names_end(b: Bounds<Pixels>, panel: Option<Pixels>, rtl: bool, scale: f32) -> Bounds<Pixels> {
-    match panel {
+fn names_end(
+    b: Bounds<Pixels>,
+    panel: Option<gpui::Point<Pixels>>,
+    rtl: bool,
+    scale: f32,
+) -> Bounds<Pixels> {
+    match panel.map(|panel| panel.x) {
         Some(panel) => {
             let width = f64::from(f32::from(b.size.width));
             let x0 = f64::from(f32::from(b.left()) - f32::from(panel));
-            let end = names_end_column(width, x0, rtl, f64::from(scale));
-            let right = f32::from(panel) + (end / f64::from(scale)) as f32;
+            let scale = device_scale(scale);
+            let end = names_end_column(width, x0, rtl, scale);
+            let right = f32::from(panel) + (end / scale) as f32;
             let right = right.min(f32::from(b.right())).max(f32::from(b.left()));
             Bounds::from_corners(b.origin, gpui::point(px(right), b.bottom()))
         }
@@ -189,6 +206,57 @@ fn on_device_rows(b: Bounds<Pixels>, scale: f32) -> Bounds<Pixels> {
         gpui::point(b.left(), px(top / scale)),
         gpui::point(b.right(), px(bottom / scale)),
     )
+}
+
+/// Below scale 1, the device rows KDE's date table lays the names' ground
+/// and their line on (kde-more.md K356; probe P18, KP-18c and KP-18d, 440 of
+/// 440 readings at 0.9 to 0.5): the line one device row at `scale` of its
+/// alpha on floor(scale × its middle) ([`thin_pen`]), the ground whole from
+/// floor(scale × the row's top + 0.5) to the row before the line's, and in
+/// the line's row whole where floor(scale × the line's middle + 0.5) − 1
+/// reaches it, else at `scale` of its alpha, both counted from `origin`, the
+/// panel's top, as KDE's popup is a window of its own. Below 0.5 the line
+/// lies one row above that and the ground under it is whole (probe P21d,
+/// KP-21d.9: 156 of 156 readings at 0.4, 0.3 and 0.2, every one with the
+/// table's top 37 from its window's, where scale × the line's middle is a
+/// whole row; no other top was read).
+pub(super) struct NamesRows {
+    /// The ground's whole rows, their top and bottom in the window.
+    pub(super) ground: (f32, f32),
+    /// The line's row.
+    pub(super) line: ThinPen,
+    /// The ground in the line's row is whole.
+    pub(super) covered: bool,
+}
+
+impl NamesRows {
+    /// The rows of the names' `row` in a panel whose top is `origin`, at
+    /// `scale`; `None` at 1 and above.
+    pub(super) fn of(row: Bounds<Pixels>, origin: f32, scale: f32) -> Option<Self> {
+        let middle = f32::from(names_line(row).center().y) - origin;
+        let pen = thin_pen(origin, middle, NAMES_LINE, scale)?;
+        let device = device_scale(scale);
+        let at = |rows: f64| origin + (rows / device) as f32;
+        let top = f64::from(f32::from(row.top()) - origin);
+        let first = (device * top + 0.5).floor();
+        let filled = (device * f64::from(middle) + 0.5).floor();
+        let mut lies = (device * f64::from(middle)).floor();
+        if device < 0.5 {
+            lies -= 1.0;
+        }
+        let line = ThinPen {
+            start: at(lies),
+            end: at(lies + 1.0),
+            ..pen
+        };
+        let covered = filled > lies;
+        let end = if covered { line.end } else { line.start };
+        Some(Self {
+            ground: (at(first), end.max(at(first))),
+            line,
+            covered,
+        })
+    }
 }
 
 /// What a [`DateField`] writes and reads a date by: the application's
@@ -1297,7 +1365,7 @@ impl RenderOnce for DateField {
                 });
             })
         };
-        let left = PanelLeft::default();
+        let left = PanelOrigin::default();
         let popup = Popup {
             id: (id.clone(), "calendar").into(),
             open,
@@ -1321,12 +1389,12 @@ impl RenderOnce for DateField {
 }
 
 /// The calendar of `state`'s popup, the popups of its own named after
-/// `field`, the id of the date field, in a panel whose outer left edge is
-/// set in `panel`.
+/// `field`, the id of the date field, in a panel whose outer top left corner
+/// is set in `panel`.
 fn calendar(
     state: &Entity<DateFieldState>,
     field: &ElementId,
-    panel: &PanelLeft,
+    panel: &PanelOrigin,
     window: &mut Window,
     cx: &mut App,
 ) -> impl IntoElement + use<> {
@@ -1579,7 +1647,7 @@ fn navigation(
 fn grid(
     state: &Entity<DateFieldState>,
     look: &CalendarLook,
-    panel: &PanelLeft,
+    panel: &PanelOrigin,
     window: &mut Window,
     cx: &mut App,
 ) -> impl IntoElement + use<> {
@@ -1652,11 +1720,27 @@ fn grid(
                     window.paint_quad(gpui::fill(bounds, fill));
                 }
                 if let Some(fill) = names_ground {
-                    let line = names_line(bounds);
-                    let below = on_device_rows(line, scale).bottom();
-                    let row =
-                        Bounds::from_corners(bounds.origin, gpui::point(bounds.right(), below));
-                    let row = names_end(row, ground_panel.get(), rtl, scale);
+                    let panel = ground_panel.get();
+                    let rows = panel.and_then(|at| NamesRows::of(bounds, f32::from(at.y), scale));
+                    let row = match rows {
+                        Some(rows) => {
+                            if !rows.covered {
+                                let under = rows.line.row(bounds.left(), bounds.right());
+                                let under = names_end(under, panel, rtl, scale);
+                                window.paint_quad(gpui::fill(under, rows.line.colour(fill)));
+                            }
+                            let (top, bottom) = rows.ground;
+                            Bounds::from_corners(
+                                gpui::point(bounds.left(), px(top)),
+                                gpui::point(bounds.right(), px(bottom)),
+                            )
+                        }
+                        None => {
+                            let below = on_device_rows(names_line(bounds), scale).bottom();
+                            Bounds::from_corners(bounds.origin, gpui::point(bounds.right(), below))
+                        }
+                    };
+                    let row = names_end(row, panel, rtl, scale);
                     window.paint_quad(gpui::fill(row, fill));
                 }
             },
@@ -1703,8 +1787,19 @@ fn grid(
                         |_, _, _| {},
                         move |bounds, (), window, _| {
                             let scale = window.scale_factor();
-                            let at = on_device_rows(bounds, scale);
-                            let at = names_end(at, panel.get(), rtl, scale);
+                            let origin = panel.get();
+                            let thin = origin.and_then(|origin| {
+                                let origin = f32::from(origin.y);
+                                let middle = f32::from(bounds.center().y) - origin;
+                                thin_pen(origin, middle, NAMES_LINE, scale)
+                            });
+                            let (at, line) = match thin {
+                                Some(pen) => {
+                                    (pen.row(bounds.left(), bounds.right()), pen.colour(line))
+                                }
+                                None => (on_device_rows(bounds, scale), line),
+                            };
+                            let at = names_end(at, origin, rtl, scale);
                             window.paint_quad(gpui::fill(at, line));
                         },
                     )
