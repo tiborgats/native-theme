@@ -420,7 +420,7 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 | `Tag` | `tag.container` and `tag.label` at rest, hovered, pressed and chosen (`Tag::selected`), a Tab stop with `Tag::on_click`, and a button that takes it away with `Tag::on_remove`; a tag that answers nothing is gpui-component's with `geometry::tag`, one of a status `geometry::status_tag` |
 | `Badge` | `badge.container` and `badge.label` of a status kind, by itself or counting at the corner of its children; one line high |
 | `Breadcrumb`, `BreadcrumbItem` | `breadcrumb.container` as one bar that answers the pointer, its items `breadcrumb.item` and `item_label` at each state, the last at `SELECTED`, with `marks.arrow` in `arrow_room` between two; each item with a handler is a link that Enter activates |
-| `Sidebar`, `SidebarItem` | `sidebar.container` with its line on the edge towards the content, `sidebar.item`, `item_label` and `item_icon` at each state (`SELECTED`, and `UNFOCUSED_VIEW` without the focus), sections under `section_header`; one Tab stop that Up, Down, Home, End, Enter and Space walk; while it has the focus `item_focus` round the current item, as a list's current row (K278); `disabled` as a whole |
+| `Sidebar`, `SidebarItem` | `sidebar.container` with its line on the edge towards the content, `sidebar.item`, `item_label` and `item_icon` at each state (`SELECTED`, and `UNFOCUSED_VIEW` without the focus), sections under `section_header`; one Tab stop whose Up, Down, Home and End choose the item they reach and whose Enter and Space choose the current one, Control with Space or with a press on the current item leaving it current and drawn unselected; while it has the focus `item_focus` round the current item, as a list's current row, which `kde-breeze` states on an unselected item alone (K278); `disabled` as a whole |
 | `Separator` | Theme `separator.thickness` (≥ 1 device px) and `separator.color`; a vertical one as tall as its row |
 | `PartFrame`, `FrameParts` | A part's box as stated: its shadow layers (cut out of the box, CSS's exact blur), fill, line inside the box or per side, the fill ending where its alignment says, inner shadows, opacity; rest, hovered and pressed looks mixed over the stated `transition`; a panel fading in |
 | `Mark` | A theme's check mark, half-checked mark or arrow (`Marks`), turned to each side and mirrored right to left |
@@ -909,8 +909,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   gpui-component's `List` and `DataTable` draw their current item as the
   selected one; `widgets::CurrentItem` keeps one apart from the selection
   as a Qt view does (kde-more.md K271, K273): the focus with none makes the
-  first enabled row current, unselected; a press on no enabled item, or
-  rows replaced, leave none; its `key` moves it and says what to select. A `List`'s application
+  first enabled row current, unselected; a press on no enabled item keeps
+  the current item, and with none current makes none current; rows
+  replaced leave none; its `key` moves it and says what to select. A `List`'s application
   holds one in its delegate, marks the row with it, and calls its `key`
   from the List's keys; in a `TablePlace` the mirror holds the table's
   (`TableMirror::current`), its keys move it, and `TableParts` frames the
@@ -927,14 +928,30 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   one; a press on a disabled row, a column's header or the room below the
   rows gives the focus and keeps the current cell and the selection
   (K274 to K277); `CurrentItem::removed_skipping` and `inserted` keep the
-  current item with its row (K275 (7), K277). `TableParts` draws a
+  current item with its row, and `TableMirror::rows_inserted` and
+  `rows_removed` the table's selection too (K275 (7), K277). Two of KDE's
+  measured results are taken for defects and not copied (the design
+  ruling's D1 and D2). A list's Home, End, Page Up and Page Down where the
+  row they would reach is disabled: KDE's list does nothing, even with
+  enabled rows on the way (kde-more.md K275 (2), (3)), while KDE's table
+  goes to the nearest enabled row short of it. The list's is taken for a
+  KDE defect and not copied: both views go to the nearest enabled row short
+  of the key's target. A table taking the focus while its first row is
+  disabled: KDE's table makes no cell current, and Down, Up and Space then
+  do nothing, so the keyboard reaches no row (kde-more.md K275 (2)); KDE's
+  list makes its first enabled row current. The table's is taken for a KDE
+  defect and not copied: the table makes the first enabled row's first
+  cell current, unselected, and with none current a moving key makes it
+  current and selected. `TableParts` draws a
   disabled row of an enabled view at `DISABLED`, never selected, its hover
   on the hovered cell alone, and its current cell's frame with `DISABLED`
   too (K275 (1), (5)). `widgets::TableParts` draws a `DataTable`'s header cells (`list.header`
   over the whole cell, hovered and pressed where the cell sorts, at
   `SELECTED` where `HeadCell::selected` says so; `list.header_separator`
   after every section but the one `HeadCell::last` marks; the sort arrow),
-  a row's selected fill and its outline under the pointer, the grid
+  a row's selected fill, the hovered cell's fill and outline under the
+  pointer (the hover is the cell's, as KDE's table draws it, K217, K275
+  (1)), the grid
   (`list.grid_shown`) and a selected row's or cell's text (`TableCell`).
   Hand it the table's `header_row_height` and a column's own paddings
   (`HeadCell::paddings`, `TableCell::paddings`), so its parts fill the cells
@@ -994,9 +1011,12 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   clips, so a theme whose header has a bottom line of its own (`kde-breeze`)
   shows two lines there, unless `render_header` hands its row through
   `TableParts::header`, which draws the header's own line in that one's place
-  and `list.header_rest` beyond the last section. A row's
-  hover fill is gpui-component's, in the `table_hover` token
-  (`list.highlight(HOVER)`'s fill).
+  and `list.header_rest` beyond the last section. It fills a
+  whole row under the pointer, in the `table_hover` token
+  (`list.highlight(HOVER)`'s fill), where KDE's table fills the hovered
+  cell alone: `TableParts::row` covers it with the row's own ground and
+  `TableParts::cell` draws the hover on the hovered cell (kde-more.md
+  K217, K275 (1)).
   `widgets::ViewFrame` draws `list.container` round a view and its scroll
   bars: give it, and the bars by `of_view`, the view's focus handle, and turn
   a `DataTable`'s own line and ring off (`bordered(false)`, as a
