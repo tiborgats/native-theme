@@ -441,13 +441,16 @@ fn changed(
     rows: Option<usize>,
 ) -> Option<usize> {
     let mut chose = None;
-    // the rows before the changes: those the application holds now less the inserted ones and
-    // with the removed ones, else those the last pass laid
+    // the rows before the changes: those the application holds now, the changes undone from the
+    // last to the first, each from the count it left, else those the last pass laid
     let mut total = match rows {
-        Some(now) => changes.iter().fold(now, |total, change| match *change {
-            Change::Inserted { count, .. } => total.saturating_sub(count),
-            Change::Removed { count, .. } => total.saturating_add(count),
-        }),
+        Some(now) => changes
+            .iter()
+            .rev()
+            .fold(now, |total, change| match *change {
+                Change::Inserted { count, .. } => total.saturating_sub(count),
+                Change::Removed { count, .. } => total.saturating_add(count),
+            }),
         None => cursor.rows,
     };
     for &change in changes {

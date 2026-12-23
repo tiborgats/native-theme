@@ -1562,6 +1562,23 @@ fn a_removal_then_an_insert_in_one_pass_keep_the_row_before() -> TestResult {
     Ok(())
 }
 
+/// Review Q, must 1: the rows before one pass's changes are found by undoing them from the last
+/// to the first: of two rows, the current row 1, three rows inserted before it and then the four
+/// from row 1 on removed, the current one among them, told in one pass, leave row 0 alone,
+/// current and chosen.
+#[test]
+fn an_insert_then_a_removal_in_one_pass_keep_the_row_before() -> TestResult {
+    let mut window = Window::of(2, false);
+    window.height.set(400.0);
+    window.settle(idle());
+    window.click_cell(1, 0, false)?;
+    window.changes_at_once(&[(true, 0, 3), (false, 1, 4)]);
+    assert!(window.table_focused(), "the focus kept");
+    assert_eq!(window.selected(), Some(0), "the row before chosen");
+    assert_eq!(window.current()?, [(0, 0)]);
+    Ok(())
+}
+
 /// The ruling's Addendum 2, E4's scroll (K275 (7), K277): the current row removed, the view
 /// scrolls as far as shows the new current row wholly at the place it held before the removal:
 /// row 5 current at the view's bottom, row 6 disabled, row 5 removed: the old row 7 is current
