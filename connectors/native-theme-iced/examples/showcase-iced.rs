@@ -1216,6 +1216,25 @@ impl Tab {
         }
     }
 
+    /// [`Tab::label`] with its mnemonic marked by Qt's `&` by hand, as a
+    /// KDE application marks its menu's entries, one letter the View menu's
+    /// entries do not share, the egui showcase's where the page is the same.
+    fn marked_label(self) -> &'static str {
+        match self {
+            Tab::Basic => "&Basic",
+            Tab::Buttons => "B&uttons",
+            Tab::Inputs => "&Inputs",
+            Tab::Selection => "&Selection",
+            Tab::Range => "&Range",
+            Tab::Display => "&Display",
+            Tab::Layout => "&Layout",
+            Tab::Graphics => "&Graphics",
+            Tab::Extra => "&Extra widgets (iced_aw)",
+            Tab::Icons => "Ico&ns",
+            Tab::ThemeMap => "Theme &Map",
+        }
+    }
+
     /// The tab `--tab` names: the one whose [`Tab::flag`] it is
     /// (`cli::page_key`, whose error lists every tab's).
     fn named(name: &str) -> Result<Tab, String> {
@@ -6597,16 +6616,16 @@ fn menu_bar(state: &State) -> Element<'_, Message> {
 
     let mut pages: Vec<_> = Tab::ALL
         .iter()
-        .map(|&tab| entry(tab.label(), None, Message::TabSelected(tab)))
+        .map(|&tab| entry(tab.marked_label(), None, Message::TabSelected(tab)))
         .collect();
     pages.push(menu::separator(r));
     pages.push(entry(
-        "Toggle &Side Panel",
+        "Toggle Side &Panel",
         Some("B"),
         Message::ToggleSidePanel,
     ));
     pages.push(entry(
-        "&Command Palette",
+        "Comm&and Palette",
         Some("K"),
         Message::Open(Overlay::CommandPalette),
     ));
@@ -44888,6 +44907,29 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    /// The View menu's entries, hand-marked (the coordinator's cross-lane
+    /// check 3): each page's marked label strips to its page label, and the
+    /// View menu's entries mark one letter each, none shared.
+    #[test]
+    fn the_view_menu_marks_one_letter_per_entry() {
+        use native_theme::fonts::{qt_mnemonic, qt_strip_mnemonics};
+        let mut labels: Vec<&str> = Tab::ALL.iter().map(|tab| tab.marked_label()).collect();
+        for tab in Tab::ALL {
+            assert_eq!(qt_strip_mnemonics(tab.marked_label()), tab.label());
+        }
+        labels.extend(["Toggle Side &Panel", "Comm&and Palette"]);
+        let mut letters: Vec<char> = Vec::new();
+        for label in labels {
+            let letter = qt_mnemonic(label).map(|(mark, _)| mark.to_ascii_lowercase());
+            assert!(letter.is_some(), "{label} marks no letter");
+            assert!(
+                letter.is_none_or(|letter| !letters.contains(&letter)),
+                "{label} shares its letter"
+            );
+            letters.extend(letter);
         }
     }
 
