@@ -9732,7 +9732,7 @@ fn a_double_click_on_the_basic_list_ends_the_wait_with_no_scroll() -> Result<(),
 /// Probe Q13: under kde-breeze a press on the Basic list's second row, Down, and a press of the
 /// same button on the second row again within the interval: the second press is a double
 /// click's and changes nothing, the fourth row staying current and selected where the key put
-/// it, of the left button and of the right (a middle press as a right one, not measured).
+/// it, of the left button, of the right and of the middle (KQ-13.6, KQ-14.3).
 #[test]
 fn a_key_between_two_presses_keeps_the_basic_lists_row() -> Result<(), String> {
     use egui::PointerButton::{Middle, Primary, Secondary};

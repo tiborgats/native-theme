@@ -3718,12 +3718,9 @@ impl Rows<'_> {
         // (kde-more.md K300, K293's rule); on a selected row, one of several too, it chooses
         // nothing, the selection kept and the row current (K380; the middle button not
         // measured, as the right); its own click stays, for the application's context menu; not
-        // the release of a double click's second press, which chooses nothing (KQ-13.6)
+        // the release of a double click's second press, which chooses nothing (KQ-13.6): told
+        // after this pass's press, which a release in the same pass follows
         let other = response.secondary_clicked() || response.middle_clicked();
-        let double = self.look.cursor.get().kept;
-        if !disabled && !selected && other && !response.clicked() && !double {
-            response.flags.set(Flags::FAKE_PRIMARY_CLICKED, true);
-        }
         // a press on a row gives its view the focus; egui takes it from a row's first cell again
         // on a click of another, a right or a middle one too; a press and its release in one
         // pass (a tap, a click on a slow frame), which egui sees as a click with no button held
@@ -3749,6 +3746,10 @@ impl Rows<'_> {
                     self.pressed(index, button, selected),
                 )));
             }
+        }
+        let double = self.look.cursor.get().kept;
+        if !disabled && !selected && other && !response.clicked() && !double {
+            response.flags.set(Flags::FAKE_PRIMARY_CLICKED, true);
         }
         if response.clicked_by(egui::PointerButton::Primary)
             && self.look.cursor.get().release == Some(index)
@@ -3988,8 +3989,18 @@ impl Rows<'_> {
             }
         };
         // the cell the press began on, or nearest it across, where it began between two cells
-        // or the pointer has moved off since
-        let origin = ctx.input(|i| i.pointer.press_origin());
+        // or the pointer has moved off since; of a press released in the pass it went down in
+        // (a tap), whose origin egui forgets at the release, where this pass's press went down
+        let origin = ctx.input(|i| {
+            i.pointer.press_origin().or_else(|| {
+                i.events.iter().rev().find_map(|event| match event {
+                    egui::Event::PointerButton {
+                        pos, pressed: true, ..
+                    } => Some(*pos),
+                    _ => None,
+                })
+            })
+        });
         if pressed && let Some(at) = origin {
             let off = |rect: &egui::Rect| (rect.x_range().clamp(at.x) - at.x).abs();
             let place = cells

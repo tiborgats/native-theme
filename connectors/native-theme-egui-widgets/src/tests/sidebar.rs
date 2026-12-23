@@ -1319,10 +1319,10 @@ fn a_double_click_of_any_button_chooses_nothing_on_the_side_bar() -> TestResult 
     Ok(())
 }
 
-/// Probe Q13 (KQ-13.6): a press on item 1, Down, and a press of the same button on item 1
-/// again within the interval: the second is a double click's, told for item 1, and chooses
-/// nothing, item 2 staying current where the key put it, so the next Down reaches item 3; of
-/// the left button and of the right (a middle press as a right one, not measured).
+/// KQ-14.1 (KDE's page list; KQ-13.6 the list's and the table's): a press on item 1, Down, and
+/// a press of the same button on item 1 again within the interval: the second is a double
+/// click's, told for item 1, and chooses nothing, item 2 staying current where the key put it,
+/// so the next Down reaches item 3; of the left, the right and the middle button.
 #[test]
 fn a_key_between_two_presses_keeps_its_item_at_the_double_click() -> TestResult {
     use egui::PointerButton::{Middle, Primary, Secondary};

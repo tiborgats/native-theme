@@ -2766,8 +2766,8 @@ fn a_right_press_before_a_double_click_leaves_it_a_double_click() -> TestResult 
 
 /// Probe Q13 (KQ-13.6): a press on row 3, Down, and a press of the same button on row 3 again
 /// within the interval: the second is a double click's, told for row 3, and changes nothing,
-/// row 4 staying current and selected where the key put it, of the left button and of the
-/// right (a middle press as a right one, not measured).
+/// row 4 staying current and selected where the key put it, of the left, the right and the
+/// middle button (KQ-14.3).
 #[test]
 fn a_key_between_two_presses_keeps_its_row_at_the_double_click() -> TestResult {
     let none = egui::Modifiers::NONE;
@@ -2794,6 +2794,50 @@ fn a_key_between_two_presses_keeps_its_row_at_the_double_click() -> TestResult {
         assert_eq!(window.selected(), Some(4), "{button:?}: row 4 kept");
         let current = window.current()?.first().map(|c| c.0);
         assert_eq!(current, Some(4), "{button:?}: row 4 current");
+    }
+    Ok(())
+}
+
+/// Review Y, should 1: as [`a_key_between_two_presses_keeps_its_row_at_the_double_click`], each
+/// press and its release in one pass (a touchpad's tap), in an application that selects at the
+/// click: the first right or middle tap makes row 3 current, though egui forgets a press's
+/// origin at its release, and chooses it as a left click would (K300), so Down reaches row 4;
+/// the second, a double click's, fakes no click, so row 4 stays selected.
+#[test]
+fn a_right_double_tap_after_a_key_fakes_no_click() -> TestResult {
+    for button in [egui::PointerButton::Secondary, egui::PointerButton::Middle] {
+        let mut window = Window::new();
+        window.settle(idle());
+        let at = window.cell(3, 0)?.center();
+        let tap = |window: &mut Window| {
+            let events = [true, false]
+                .into_iter()
+                .map(|pressed| egui::Event::PointerButton {
+                    pos: at,
+                    button,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                });
+            window.pass(egui::RawInput {
+                events: std::iter::once(egui::Event::PointerMoved(at))
+                    .chain(events)
+                    .collect(),
+                focused: true,
+                ..Default::default()
+            });
+        };
+        tap(&mut window);
+        assert_eq!(window.selected(), Some(3), "{button:?}: the first tap");
+        window.key(egui::Key::ArrowDown);
+        assert_eq!(window.selected(), Some(4), "{button:?}: the key");
+        tap(&mut window);
+        assert_eq!(
+            doubled(&window),
+            [(3, button)],
+            "{button:?}: told for row 3"
+        );
+        window.settle(idle());
+        assert_eq!(window.selected(), Some(4), "{button:?}: row 4 kept");
     }
     Ok(())
 }
