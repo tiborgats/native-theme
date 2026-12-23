@@ -2233,12 +2233,23 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
     // a key chose selected and given egui's focus, egui's own move of the focus by an arrow
     // called off
     // any key the list receives while a row holds the focus, one that changes nothing too, but
-    // the Tab that takes the focus out of it, ends the wait a press started, with no scroll at
-    // its end (the probe rows KP-16, KP-17; egui tells a modifier as the set held changing)
+    // the Tab or Shift+Tab that takes the focus out of it (Ctrl+Tab, which egui moves no focus
+    // for, ends it, as KP-17 measured), ends the wait a press started, with no scroll at its end
+    // (the probe rows KP-16, KP-17; egui tells a modifier as the set held changing); Escape too,
+    // at which egui takes the focus from the row (KDE's list at Escape not measured)
     let key_down = state.basic_list_focused
         && ui.input(|i| {
             i.events.iter().any(|event| match event {
-                egui::Event::Key { key, pressed, .. } => *pressed && *key != egui::Key::Tab,
+                egui::Event::Key {
+                    key,
+                    pressed,
+                    modifiers,
+                    ..
+                } => {
+                    let out = *key == egui::Key::Tab
+                        && (modifiers.is_none() || *modifiers == egui::Modifiers::SHIFT);
+                    *pressed && !out
+                }
                 egui::Event::ModifiersChanged(held) => !held.is_none(),
                 _ => false,
             })

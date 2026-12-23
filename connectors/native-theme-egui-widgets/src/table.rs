@@ -398,6 +398,11 @@ struct Cursor {
     current: Option<(usize, usize)>,
     /// Whether the view held the focus.
     focused: bool,
+    /// Whether egui's focus was on the view's own stop or a cell of its body as the pass began,
+    /// in an enabled view and an active window: a key of a later pass that finds no widget with
+    /// the focus is the view's, Escape, whose focus egui drops before the table runs
+    /// (egui-0.38.0 `src/memory/mod.rs`, `Focus::begin_pass`).
+    holding: bool,
     /// Whether the pointer went down on the view: a press gives it the focus, and chooses the
     /// cell it lands on where it lands on one.
     pressed: bool,
@@ -919,8 +924,10 @@ fn show_themed<R>(
     let row_count = given.row_count;
     // any key the view receives while it holds the focus, one that changes nothing too (F5, a
     // lone Shift, a letter no row starts with), Tab among them, ends the wait a press started,
-    // with no scroll at its end (the probe rows KP-16, KP-17)
-    let keyed_on = keyed && ctx.input(key_went_down);
+    // with no scroll at its end (the probe rows KP-16, KP-17); Escape too, which egui takes the
+    // focus away for before this pass reads it (KDE's view at Escape not measured)
+    let dropped = kept.holding && ctx.memory(egui::Memory::focused).is_none();
+    let keyed_on = (keyed || dropped) && ctx.input(key_went_down);
     let (mut stepped, chosen, left) = if keyed {
         take_keys(ui, &mut cursor, (rows, rtl), &disabled_rows)
     } else {
@@ -1208,6 +1215,7 @@ fn show_themed<R>(
             cursor: Cell::new(Cursor {
                 current: cursor.current,
                 focused,
+                holding: keyed,
                 body: kept.body,
                 rows_key: given.rows_key,
                 chosen: cursor.chosen,
@@ -3131,8 +3139,10 @@ impl Rows<'_> {
     /// and a press of any button on a row starts it, with Ctrl or Shift too, on the current row
     /// too, a second press anew (the probe rows KP-16, KP-17). Any key the view receives while it
     /// holds the focus ends it with no scroll at its end, one that changes nothing too (F5, a
-    /// lone Shift, a letter), Tab among them; so does a scroll of the body in between that moves
-    /// it, by a wheel, the scroll bar's handle or groove, the application or a removal's own
+    /// lone Shift, a letter), Tab among them, and Escape, at which egui takes the focus from the
+    /// view (KDE's view at Escape not measured); a modifier let go while another stays held
+    /// counts as one, egui telling only the set held; so does a scroll of the body in between
+    /// that moves it, by a wheel, the scroll bar's handle or groove, the application or a removal's own
     /// scroll, even one put back. The focus leaving the view, a press on the handle that moves
     /// nothing and rows inserted or removed do not end it (KP-16, KP-17); a scroll put back
     /// within one pass is not seen. A press on a disabled row, under the rows or on no row

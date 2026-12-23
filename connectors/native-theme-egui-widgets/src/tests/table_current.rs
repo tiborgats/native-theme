@@ -55,6 +55,8 @@ struct Window {
     width: Cell<f32>,
     /// The body's view, as the last pass clipped it.
     view: RefCell<egui::Rect>,
+    /// The row whose response last reported a secondary click.
+    secondary: Cell<Option<usize>>,
     out: egui::FullOutput,
 }
 
@@ -115,6 +117,7 @@ impl Window {
             resizable: Cell::new(false),
             width: Cell::new(80.0),
             view: RefCell::new(egui::Rect::NOTHING),
+            secondary: Cell::new(None),
             out: egui::FullOutput::default(),
         };
         window.settle(idle());
@@ -269,6 +272,9 @@ impl Window {
         cells.sort_by_key(|(j, _)| *j);
         let cells = cells.into_iter().map(|(_, cell)| cell).collect();
         self.cells.borrow_mut().insert(i, cells);
+        if response.secondary_clicked() {
+            self.secondary.set(Some(i));
+        }
         if !response.clicked() {
             return;
         }
@@ -1954,6 +1960,12 @@ fn a_right_or_middle_click_chooses_a_row() -> TestResult {
             "{button:?}: the view focused: {held:?}"
         );
         assert_eq!(window.current()?, [(3, 1)], "{button:?}: its cell current");
+        let secondary = (button == egui::PointerButton::Secondary).then_some(3);
+        assert_eq!(
+            window.secondary.get(),
+            secondary,
+            "{button:?}: the row's own secondary click"
+        );
     }
     Ok(())
 }
@@ -2170,6 +2182,32 @@ fn any_key_ends_the_wait_and_the_focus_leaving_does_not() -> TestResult {
         assert!(
             window.in_view(10)?,
             "lazy {lazy}: the focus gone, the wait's end shows row 10"
+        );
+    }
+    Ok(())
+}
+
+/// KP-17 with Escape (review S, should 3): Escape the view receives ends the wait as any key,
+/// though egui takes the focus from the view before the table reads the pass (KDE's view at
+/// Escape not measured): rows inserted above then are followed by no scroll.
+#[test]
+fn escape_ends_the_wait_and_egui_drops_the_focus() -> TestResult {
+    for lazy in [false, true] {
+        let mut window = Window::of(16, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        window.click_cell(2, 0, false)?;
+        assert!(window.table_focused(), "lazy {lazy}: the press focused it");
+        window.key(egui::Key::Escape);
+        assert!(
+            !window.table_focused(),
+            "lazy {lazy}: egui dropped the focus"
+        );
+        window.change(true, 0, 8);
+        window.rest();
+        assert!(
+            window.in_view(0)?,
+            "lazy {lazy}: no scroll at the wait's end"
         );
     }
     Ok(())

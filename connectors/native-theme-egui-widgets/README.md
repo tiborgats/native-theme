@@ -412,8 +412,15 @@ egui_extras' own `TableBuilder::striped`.
   a side bar's rows (they start no wait), other intervals than 400 ms, whether
   a key ends it as it goes down or as it comes up (here: down), the 57 to 147
   ms the scroll came after the interval in the offscreen run; a scroll put
-  back within one egui pass is not seen. A theme that states no interval: no
-  wait, and a press scrolls nothing.
+  back within one egui pass is not seen, nor one of less than half a device
+  pixel in the showcase's list. egui tells a modifier only as the set held
+  changing: one let go while another stays held (Ctrl released with Shift
+  held) counts as a key going down. A theme that states no interval: no wait, and a
+  press scrolls nothing.
+- Escape in a list or a table: egui takes the focus from the view at Escape
+  (`Focus::begin_pass`), so the view no longer holds it and its keys go to no
+  widget until it is given the focus again; the Escape ends the wait after a
+  press as any key. KDE's view at Escape is not measured.
 - A list's Home, End, Page Up and Page Down where the row they would reach is
   disabled: KDE's list does nothing, even with enabled rows on the way
   (kde-more.md K275 (2), (3)), while KDE's table goes to the nearest enabled row

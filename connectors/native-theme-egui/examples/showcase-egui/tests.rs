@@ -9784,6 +9784,49 @@ fn a_wheel_or_a_key_during_the_basic_lists_wait_ends_it() -> Result<(), String> 
     Ok(())
 }
 
+/// KP-17 on the Basic list under kde-breeze: Ctrl+Tab, which keeps the focus in the list, and
+/// Escape, at which egui takes it away (KDE's list at Escape not measured), each end the wait a
+/// press on a row started, as any key the list receives.
+#[test]
+fn ctrl_tab_and_escape_end_the_basic_lists_wait() -> Result<(), String> {
+    for (modifiers, key) in [
+        (egui::Modifiers::CTRL, egui::Key::Tab),
+        (egui::Modifiers::NONE, egui::Key::Escape),
+    ] {
+        let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
+        let start = harness.state().registry.places()["basic.list.row_1"];
+        // the second row: the third is the disabled one
+        let at = egui::pos2(start.center().x, start.top() + 1.5 * start.height());
+        harness.hover_at(at);
+        let time = harness.ctx.input(|i| i.time) + 0.05;
+        harness.input_mut().time = Some(time);
+        harness.step();
+        for (pressed, time) in [(true, time + 0.02), (false, time + 0.04)] {
+            harness.event(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+            harness.input_mut().time = Some(time);
+            harness.step();
+        }
+        assert!(
+            harness.state().demo_state.basic_list_wait.is_some(),
+            "{key:?}: the press waits"
+        );
+        harness.key_press_modifiers(modifiers, key);
+        harness.step();
+        assert_eq!(
+            harness.state().demo_state.basic_list_wait,
+            None,
+            "{modifiers:?} {key:?} ends the wait"
+        );
+        harness.input_mut().time = None;
+    }
+    Ok(())
+}
+
 /// KP-17 (3) on the Basic list under kde-breeze: a press on the scroll bar's handle that moves
 /// nothing ends no wait, in a list the wheel scrolled first to a place egui's reckoning of a
 /// pressed handle does not keep to the bit (0.37 of a row).
