@@ -36,6 +36,8 @@ pub(super) const INLINE_MENU: &str = "NativeInlineMenu";
 pub(super) const INLINE_MENU_OPEN: &str = "NativeInlineMenu NativeSubmenu";
 /// An editor's search panel.
 pub(super) const SEARCH: &str = "NativeSearchPanel";
+/// A menu bar holding a title lit with no menu, which Escape clears.
+pub(super) const MENU_BAR: &str = "NativeMenuBar";
 /// A sidebar, whose items are one place for the focus.
 pub(super) const SIDEBAR: &str = "NativeSidebar";
 /// A push button, which Enter presses in a dialog too (kde-more.md K234).
@@ -52,7 +54,7 @@ pub(super) const CLOSE: &str = "NativeDialogClose";
 pub(super) const SPIN: &str = "NativeSpin";
 
 /// The keys of each name in the contexts.
-const CLAIMED: [(&str, &[&str]); 14] = [
+const CLAIMED: [(&str, &[&str]); 15] = [
     (
         "NativeSpin",
         &["pageup", "pagedown", "secondary-up", "secondary-down"],
@@ -82,6 +84,7 @@ const CLAIMED: [(&str, &[&str]); 14] = [
     ),
     ("NativeSubmenu", &["escape"]),
     ("NativeSearchPanel", &["escape"]),
+    ("NativeMenuBar", &["escape"]),
     (
         "NativeSidebar",
         &[

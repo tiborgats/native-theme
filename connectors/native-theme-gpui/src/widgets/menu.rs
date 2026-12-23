@@ -2666,6 +2666,13 @@ impl BarMenu {
 /// measured with Breeze 6.8.4 and Qt 6.12.1: Alt alone does nothing, and
 /// after Escape the title is at rest and the keys reach the focused field).
 ///
+/// A title whose menu has no rows opens nothing: a press lights it `OPEN`
+/// and it stays lit, whatever is pressed after, until the pointer onto
+/// another title opens that title's menu or Escape reaches the bar; the
+/// pointer onto it with a menu open closes that menu and lights it, the bar
+/// taking the focus from the menu, as `QMenuBar` under Plasma (probe Q13,
+/// K555 to K557).
+///
 /// A menu built from a `gpui::Menu` ([`MenuBar::new`]) cannot say that a
 /// row is checkable and off, so it shows a box only on checked rows; give a
 /// menu with checkable rows by [`MenuBar::menu`], whose builder runs at each
@@ -2673,8 +2680,13 @@ impl BarMenu {
 pub struct MenuBar {
     menus: Vec<BarMenu>,
     open: Option<(usize, Entity<Menu>, [Subscription; 2])>,
+    /// The title lit with no menu under it.
+    lit: Option<usize>,
     leaving: Leaving<usize>,
     restore: Option<FocusHandle>,
+    /// The bar's own focus, which it takes from a menu that closes as a
+    /// title is lit.
+    focus: FocusHandle,
     titles_at: Rc<RefCell<Vec<Option<Bounds<Pixels>>>>>,
     parts: Option<MenuPartBounds>,
     unfilled: bool,
@@ -2702,8 +2714,10 @@ impl MenuBar {
         Self {
             menus,
             open: None,
+            lit: None,
             leaving: Leaving::default(),
             restore: None,
+            focus: cx.focus_handle(),
             titles_at: Rc::default(),
             parts: None,
             unfilled: false,
@@ -2731,7 +2745,7 @@ impl MenuBar {
     /// and every title with `DISABLED`, a title under the pointer with
     /// `HOVER` too, and opens no menu; one open is closed.
     pub fn set_disabled(&mut self, disabled: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if disabled && self.open.is_some() {
+        if disabled && self.held().is_some() {
             self.close(window, cx);
         }
         self.disabled = disabled;
@@ -2777,7 +2791,7 @@ impl MenuBar {
     }
 
     /// Opens menu `ix`, its first row highlighted where `by_key`; a disabled
-    /// bar opens none.
+    /// bar opens none. A menu with no rows opens nothing: its title is lit.
     pub fn open(&mut self, ix: usize, by_key: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.disabled {
             return;
@@ -2785,7 +2799,13 @@ impl MenuBar {
         let Some((rows, title)) = self.menus.get(ix).map(|m| (m.rows(), m.title().clone())) else {
             return;
         };
-        if self.open.is_none() {
+        if rows.is_empty() {
+            self.light(ix, window, cx);
+            return;
+        }
+        // The bar's own focus came from a menu: the focus before it stays
+        // the one handed back.
+        if self.open.is_none() && !self.focus.is_focused(window) {
             self.restore = window.focused(cx);
         }
         let restore = self.restore.clone();
@@ -2816,8 +2836,27 @@ impl MenuBar {
             },
         );
         self.let_menu_go(cx);
+        self.lit = None;
         self.open = Some((ix, menu, [dismissed, moved]));
         cx.notify();
+    }
+
+    /// Lights title `ix`, whose menu has no rows, with nothing under it
+    /// (K555). An open menu closes, and the bar takes the focus from it, so
+    /// Escape reaches the bar (K557); with none open the focus stays where
+    /// it is (K555, K556).
+    fn light(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.open.is_some() {
+            self.let_menu_go(cx);
+            self.focus.focus(window, cx);
+        }
+        self.lit = Some(ix);
+        cx.notify();
+    }
+
+    /// The title the bar holds open: its menu's, or one lit with none.
+    fn held(&self) -> Option<usize> {
+        self.open.as_ref().map(|(ix, ..)| *ix).or(self.lit)
     }
 
     /// Closes the open menu under its title.
@@ -2842,9 +2881,11 @@ impl MenuBar {
         }
     }
 
-    /// Closes the open menu and hands the focus back.
+    /// Closes the open menu, or lets the lit title go, and hands the focus
+    /// back.
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.let_menu_go(cx);
+        self.lit = None;
         if let Some(focus) = self.restore.take() {
             focus.focus(window, cx);
         }
@@ -2988,7 +3029,8 @@ impl Render for MenuBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let rem = window.rem_size();
         let theme = ThemeSource::of(cx).map(|ThemeSource::Next(r)| r.clone());
-        let open = self.open.as_ref().map(|(ix, ..)| *ix);
+        let open = self.held();
+        let lit = self.lit;
         let count = self.menus.len();
         self.titles_at.borrow_mut().resize(count, None);
         let font = theme.as_ref().and_then(|r| {
@@ -3040,6 +3082,10 @@ impl Render for MenuBar {
                             cx.listener(move |this, _, window, cx| {
                                 window.prevent_default();
                                 cx.stop_propagation();
+                                // A lit title stays lit at a press (K556).
+                                if lit == Some(ix) {
+                                    return;
+                                }
                                 if open == Some(ix) {
                                     this.close(window, cx);
                                 } else {
@@ -3048,7 +3094,7 @@ impl Render for MenuBar {
                             }),
                         )
                         .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
-                            if *hovered && this.open.is_some() && open != Some(ix) {
+                            if *hovered && this.held().is_some_and(|held| held != ix) {
                                 this.open(ix, false, window, cx);
                             }
                         }))
@@ -3089,6 +3135,20 @@ impl Render for MenuBar {
                 .flatten()
         });
         let gap = theme.as_ref().and_then(|r| r.menu_bar.item_gap);
+        // The bar's focus, in an element of no size that a press cannot
+        // reach.
+        let own_focus = div()
+            .absolute()
+            .key_context(keys::MENU_BAR)
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                let key = &event.keystroke;
+                if key.key == "escape" && !key.modifiers.modified() && this.lit.is_some() {
+                    window.prevent_default();
+                    cx.stop_propagation();
+                    this.close(window, cx);
+                }
+            }));
         div()
             .id("native-menu-bar")
             .role(Role::MenuBar)
@@ -3097,6 +3157,7 @@ impl Render for MenuBar {
             .items_center()
             .when_some(gap, |bar, gap| bar.gap(px(gap)))
             .when_some(fill, |bar, fill| bar.bg(fill))
+            .child(own_focus)
             .children(titles)
             .children(popups)
     }
