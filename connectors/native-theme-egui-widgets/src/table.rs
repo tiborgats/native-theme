@@ -110,16 +110,20 @@ impl<'a> Table<'a> {
     /// `QTableWidget`'s (kde-more.md K275 (7), K277), and [`Look::chosen_by_removal`] reports
     /// that row in the same pass, laid or not, in a disabled view too (K288), which the
     /// application selects; where every row after them is disabled, not measured, the nearest
-    /// before them that is not. The view keeps the focus and
-    /// scrolls to the place the new current row held before the removal, as little as shows
-    /// that place, as far as the view scrolls: none where it is in view, and where the current
-    /// row lay above the view the new one stays above it, as KDE's view does (K275 (7), K277,
-    /// K285, K297, K298: one row and a block, below and above the view; where the rows are
-    /// not equally high, the place of the row as many further down as were removed before it;
-    /// several changes told in one pass, not measured, each read against the rows the changes
-    /// before it left, the place by the last removal that took the current row); the view's
-    /// edge stands at that place's own edge, as KDE's, where egui would keep the cells'
-    /// `item_spacing` between them (kde-more.md K298). Untold, the current item keeps its row's
+    /// before them that is not. The view keeps the focus. Where the current row is removed, the
+    /// row made current in its place is chosen, and the view scrolls the least that shows wholly
+    /// the place that row itself held before the removal (the first row after the removed rows,
+    /// or the row before them where none follows), none where that place is wholly in view, then
+    /// as far as the rows left allow, as KDE's views do (K275 (7), K285, K297, K298, the probe
+    /// row KP-7). The new current row then stands as many rows above that place as were removed
+    /// before it: it can lie out of view above, by one row for one removed above the view, by n
+    /// for n, and also where the current row lay below the view and at least as many rows were
+    /// removed before it as the view shows whole. Where the rows are not equally high, the place
+    /// is the row's as many further down as were removed before it; several changes told in one
+    /// pass, not measured, are each read against the rows the changes before it left, the place
+    /// by the last removal that took the current row. The view's edge stands at that place's
+    /// own edge, as KDE's, where egui would keep the cells' `item_spacing` between them
+    /// (kde-more.md K298). Untold, the current item keeps its row's
     /// number, and none is current where the rows end before it ([`Table::row_count`]).
     pub fn rows_removed(mut self, at: usize, count: usize) -> Self {
         self.changes.push(Change::Removed { at, count });
@@ -402,6 +406,9 @@ struct Cursor {
     /// The row the body scrolls to ([`Reveal`]) that a pass was to lay and did not: the next
     /// pass scrolls to it.
     reveal: Option<usize>,
+    /// When the wait a press on a row started ends, in egui's time (`InputState::time`): the
+    /// first pass at or after it scrolls to the item current then.
+    wait: Option<f64>,
 }
 
 /// How the body scrolls to a row, as little as shows it, the row's edge at the view's as KDE's
@@ -912,10 +919,19 @@ fn show_themed<R>(
     cursor.chosen = cursor.chosen.filter(|&(row, _)| Some(row) == row_now);
     cursor.follow =
         held.is_some() && row_now.is_some() && (cursor.follow || stepped || gained && by_key);
+    // a press on a row scrolls nothing; one double-click interval after it
+    // (`timings.double_click_ms`, counted from the press, each press on a row starting it anew:
+    // [`Rows::row`]) the body scrolls to the item current then, as little as shows it, as a key's
+    // choice, as KDE's views do (kde-more.md K303, KP-1); a key's own scroll comes at once and
+    // ends no wait
+    let now = ctx.input(|i| i.time);
+    let waited = kept.wait.is_some_and(|end| now >= end);
+    let wait = kept.wait.filter(|_| !waited);
     let shown_row = row_now
         .filter(|_| stepped)
         .map(|row| row.saturating_add(ahead))
-        .or(kept.reveal.filter(|_| !replaced && !gone));
+        .or(kept.reveal.filter(|_| !replaced && !gone))
+        .or(row_now.filter(|_| waited));
     let reveal = shown_row.map(|row| match kept.laid {
         Some((first, last)) if (first..=last).contains(&row) => Reveal::Laid(row),
         Some((first, _)) => {
@@ -1142,8 +1158,13 @@ fn show_themed<R>(
                 rows_key: given.rows_key,
                 chosen: cursor.chosen,
                 follow: cursor.follow,
+                wait,
                 ..Cursor::default()
             }),
+            double_click: r
+                .timings
+                .double_click_ms
+                .map(|ms| std::time::Duration::from_millis(ms.into()).as_secs_f64()),
             ring,
             row_pressed: Cell::new(false),
             laid_rows: RefCell::new(Vec::new()),
@@ -1283,6 +1304,9 @@ fn show_themed<R>(
         let mut left = look.cursor.get();
         left.pressed = pressed || look.row_pressed.get();
         left.reveal = look.reveal.get();
+        if let Some(end) = left.wait {
+            ctx.request_repaint_after_secs((end - now).max(0.0) as f32);
+        }
         ctx.data_mut(|d| d.insert_temp(cursor_id, left));
         // the disabled rows: those this pass laid as it laid them, the others as earlier passes
         // left them, none once the rows are replaced
@@ -1995,6 +2019,9 @@ pub struct Look {
     /// Whether the current item lies in a disabled row of an enabled view this pass, whose cell
     /// takes no focus.
     current_dead: Cell<bool>,
+    /// The theme's double-click interval in seconds (`timings.double_click_ms`), the wait a press
+    /// on a row starts ([`Cursor::wait`]); none where it states none.
+    double_click: Option<f64>,
     /// The row made current this pass where rows told removed took the current one
     /// ([`Look::chosen_by_removal`]).
     by_removal: Option<usize>,
@@ -2162,6 +2189,7 @@ impl Look {
             disabled_pressed: Cell::new(false),
             key_clicks: RefCell::new(Vec::new()),
             current_dead: Cell::new(false),
+            double_click: None,
             by_removal: None,
             reveal: Cell::new(None),
             reveal_edge: Cell::new(None),
@@ -3012,7 +3040,16 @@ impl Rows<'_> {
     /// (kde-more.md K271 (1), K273 (2), K274 (3), (6), K276); the keys then act from the current
     /// item, scrolling it into view. Rows replaced ([`Table::rows_key`]) leave none; rows
     /// inserted or removed move it with its row ([`Table::rows_inserted`],
-    /// [`Table::rows_removed`]).
+    /// [`Table::rows_removed`]). A press on a row scrolls nothing; one double-click interval
+    /// (`timings.double_click_ms`) after the press the body scrolls the least that shows the
+    /// item current then whole, as KDE's views do (kde-more.md K303, the probe row KP-1), so a
+    /// pressed row shown in part is shown whole then, and rows inserted in between are followed
+    /// to the item's new place. Not measured, the same rule applied: the
+    /// interval counted from the press, not the release; a second press starting it anew; a key,
+    /// a wheel scroll, a scroll by the application or a removal in between (the body scrolls to
+    /// what is current at the end); a press on the current row or with Ctrl. A press on a
+    /// disabled row or on no row starts no wait (not measured), nor does any press where the
+    /// theme states no interval. A key's own scroll comes at once and ends no wait.
     /// While a cell of the body or the view itself holds egui's focus, the table takes these keys
     /// from it, in the order they were pressed, none with Alt held: Down and Up move to the
     /// next row below and above that is not disabled; PageDown and PageUp the rows wholly in view
@@ -3336,6 +3373,17 @@ impl Rows<'_> {
                 cursor.current = Some((index, column(place)));
                 cursor.chosen = None;
                 cursor.follow = false;
+            }
+            // the press, in the pass it went down in, starts the wait anew ([`Cursor::wait`])
+            let (went_down, at) = ctx.input(|i| {
+                let pointer = &i.pointer;
+                (
+                    pointer.any_pressed(),
+                    pointer.press_start_time().unwrap_or(i.time),
+                )
+            });
+            if went_down {
+                cursor.wait = self.look.double_click.map(|interval| at + interval);
             }
             self.look.row_pressed.set(true);
         }

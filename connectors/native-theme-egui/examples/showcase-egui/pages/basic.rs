@@ -2242,6 +2242,25 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
         state.basic_list = (!deselected).then_some(row);
     }
     let chosen = keyed.map(|(row, _)| row);
+    // a press on a row scrolls nothing; one double-click interval after it
+    // (`timings.double_click_ms`, counted from the press, each press on a row starting it anew)
+    // the list scrolls the least that shows the row current then whole, as KDE's views do
+    // (kde-more.md K303, the probe row KP-1); none where the theme states no interval
+    let interval = r
+        .and_then(|r| r.timings.double_click_ms)
+        .map(|ms| std::time::Duration::from_millis(ms.into()).as_secs_f64());
+    let (now, went_down, press_time) = ui.input(|i| {
+        let pointer = &i.pointer;
+        (
+            i.time,
+            pointer.any_pressed(),
+            pointer.press_start_time().unwrap_or(i.time),
+        )
+    });
+    let waited = state.basic_list_wait.is_some_and(|end| now >= end);
+    if waited {
+        state.basic_list_wait = None;
+    }
     let window = ui.input(|i| i.focused);
     let ctrl = ui.input(|i| i.modifiers.ctrl);
     let frame_response = demo::scoped_container(
@@ -2344,6 +2363,13 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                     || row.middle_clicked();
                                 if row.is_pointer_button_down_on() {
                                     state.basic_list_current = Some(i);
+                                    if went_down {
+                                        state.basic_list_wait =
+                                            interval.map(|interval| press_time + interval);
+                                    }
+                                }
+                                if waited && state.basic_list_current == Some(i) {
+                                    show_whole(ui, row.rect);
                                 }
                                 if row.is_pointer_button_down_on() || clicked {
                                     row.request_focus();
@@ -2351,7 +2377,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                 // a key's choice is given the focus and brought into view
                                 if chosen == Some(i) && !row.has_focus() {
                                     row.request_focus();
-                                    row.scroll_to_me(None);
+                                    show_whole(ui, row.rect);
                                 }
                                 // a click chooses the row; a Ctrl+click on the selected row
                                 // takes the selection away, the row kept current, as a
@@ -2429,6 +2455,10 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                 .response
         },
     );
+    if let Some(end) = state.basic_list_wait {
+        ui.ctx()
+            .request_repaint_after_secs((end - now).max(0.0) as f32);
+    }
     if let Some((groove, thumb)) = bar {
         reg.place(ui, "basic.list.scrollbar", groove);
         reg.place(ui, "basic.list.scrollbar.thumb", thumb);
@@ -2444,6 +2474,23 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
         reg.place(ui, &id, row.rect);
         reg.place(ui, &format!("{id}.text"), *label);
     }
+}
+
+/// Scrolls the scroll area whose content `ui` is the least that shows `rect` whole, its edge at
+/// the view's, as KDE's view stands (kde-more.md K298), and nothing where it is whole in view or
+/// taller than the view: `Response::scroll_to_me` would keep the area's own `item_spacing`
+/// between them (`egui-0.38.0/src/containers/scroll_area.rs`, `Prepared::end`), the scroll bar
+/// role's, which the rows' own spacing does not change.
+fn show_whole(ui: &egui::Ui, rect: egui::Rect) {
+    let view = ui.clip_rect();
+    let delta = if rect.top() < view.top() && rect.bottom() < view.bottom() {
+        view.top() - rect.top()
+    } else if rect.bottom() > view.bottom() && rect.top() > view.top() {
+        view.bottom() - rect.bottom()
+    } else {
+        return;
+    };
+    ui.scroll_with_delta_animation(egui::vec2(0.0, delta), ui.style().scroll_animation);
 }
 
 /// The nearest row to `target` that is not the list's disabled row, from `target` back toward

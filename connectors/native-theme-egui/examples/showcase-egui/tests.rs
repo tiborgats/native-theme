@@ -9507,6 +9507,97 @@ fn wheel(harness: &mut Harness<'_, App>, delta: egui::Vec2) {
     });
 }
 
+/// The design ruling on probes P1 to P8, R1 (kde-more.md K303, the probe row KP-1): a press on a
+/// row of the Basic list the view shows in part scrolls nothing; one double-click interval
+/// (kde-breeze's `timings.double_click_ms`, 400, K83) after the press the list scrolls the least
+/// that shows it whole, its bottom at the view's; under windows-11, which states no interval, a
+/// press scrolls nothing.
+#[test]
+fn a_press_on_the_basic_list_shows_its_row_whole_one_double_click_interval_later()
+-> Result<(), String> {
+    for (preset, waits) in [("kde-breeze", true), ("windows-11", false)] {
+        let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, preset);
+        let interval = harness
+            .state()
+            .atlas
+            .resolved(egui::Theme::Dark)
+            .ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?
+            .timings
+            .double_click_ms;
+        assert_eq!(
+            interval.is_some(),
+            waits,
+            "{preset}: the interval {interval:?}"
+        );
+        let first =
+            |harness: &Harness<'static, App>| harness.state().registry.places()["basic.list.row_1"];
+        let start = first(&harness);
+        let row = start.height();
+        // the view half a row down: the fourth row shown in its top half
+        harness.hover_at(start.center());
+        harness.step();
+        wheel(&mut harness, egui::vec2(0.0, -0.5 * row));
+        harness.run_steps(30);
+        let top = first(&harness).top();
+        assert!(
+            (top - (start.top() - 0.5 * row)).abs() < 0.5,
+            "{preset}: the view half a row down, the first row at {top}"
+        );
+        let at = egui::pos2(start.center().x, start.top() + 2.75 * row);
+        harness.hover_at(at);
+        harness.step();
+        // the press 0.05 s on, the release 0.05 s after it, a pass 0.05 s short of the
+        // interval's end, in egui's input time (`RawInput::time`)
+        let pressed = harness.ctx.input(|i| i.time) + 0.05;
+        for (pressed_now, time) in [(true, pressed), (false, pressed + 0.05)] {
+            harness.event(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed: pressed_now,
+                modifiers: egui::Modifiers::NONE,
+            });
+            harness.input_mut().time = Some(time);
+            harness.step();
+        }
+        assert_eq!(
+            harness.state().demo_state.basic_list,
+            Some(3),
+            "{preset}: the click chooses the fourth row"
+        );
+        harness.input_mut().time = Some(pressed + 0.35);
+        harness.step();
+        assert!(
+            (first(&harness).top() - top).abs() < 0.5,
+            "{preset}: no scroll before the interval's end"
+        );
+        // the harness's own steps again (`RawInput::time` none: egui adds `predicted_dt`)
+        harness.input_mut().time = None;
+        harness.run_steps(30);
+        let want = if waits { start.top() - row } else { top };
+        let now = first(&harness).top();
+        assert!(
+            (now - want).abs() < 0.5,
+            "{preset}: the first row at {now}, not {want}: the fourth row's bottom at the view's \
+             where the theme states an interval, else no scroll"
+        );
+        // a key's scroll comes at once, the row's bottom at the view's too (kde-more.md K298)
+        harness.key_press(egui::Key::ArrowDown);
+        harness.run_steps(30);
+        assert_eq!(
+            harness.state().demo_state.basic_list,
+            Some(4),
+            "{preset}: Down"
+        );
+        let now = first(&harness).top();
+        let want = start.top() - 2.0 * row;
+        assert!(
+            (now - want).abs() < 0.5,
+            "{preset}: after Down the first row at {now}, not {want}"
+        );
+    }
+    Ok(())
+}
+
 /// The Basic list's solid scroll bar keeps inside its frame's arcs, at rest and scrolled to the
 /// end, under material-3, whose groove has a fill out to the frame's line, and under kde-breeze,
 /// whose groove has none and whose thumb lies farther in than the inside's radius, so the bar is

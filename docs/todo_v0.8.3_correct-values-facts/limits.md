@@ -420,6 +420,15 @@ for the showcase's Basic list and `table::Table`.
 | egui-widgets README, Limits; showcase-egui, the Basic list | A list's Home, End, Page Up and Page Down where the row they would reach is disabled | F | KDE's list does nothing, even with enabled rows on the way (kde-more.md K275 (2), (3)), while KDE's table goes to the nearest enabled row short of it. The list's is taken for a KDE defect and not copied: both views go to the nearest enabled row short of the key's target | egui | - | NEW | K275 (2), (3); the tests `page_and_corner_keys_stop_short_of_a_disabled_row` (table) and `the_lists_disabled_row_is_passed_over_and_kept_out` (showcase) | - |
 | egui-widgets README, Limits | A table taking the focus while its first row is disabled | F | KDE's table makes no cell current, and Down, Up and Space then do nothing, so the keyboard reaches no row (kde-more.md K275 (2)); KDE's list makes its first enabled row current. The table's is taken for a KDE defect and not copied: the table makes the first enabled row's first cell current, unselected, and with none current a moving key makes it current and selected | egui | - | NEW | K275 (2), K277; the test `the_focus_passes_a_disabled_first_row` | - |
 
+## The egui list's and table's wait after a press (2026-12-23)
+
+Not read from a comment: the design ruling on probes P1 to P8, section 5's L-1 row as it stands for
+`table::Table` and the showcase's Basic list.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| egui-widgets README, Limits; showcase-egui, the Basic list | A press on a row scrolls the current item whole one double-click interval later, by a rule partly not measured | M | A press on a row of a list or a table scrolls nothing; one double-click interval (`timings.double_click_ms`) after the press the view scrolls the least that shows the current item whole, as KDE's views do (KP-1, K303). Not measured: whether KDE counts the interval from the press or from the release (the table and the list count from the press; the two differ by the length of the click); whether a second press starts it anew (they do); what a key, a wheel scroll or a removal in between changes (they scroll to whatever is current at the end); the 10 to 130 ms the scroll came after the interval in the offscreen run. A press on a disabled row or on no row, and a side bar's rows, start no wait (not measured). A theme that states no interval: no wait, and a press scrolls nothing | egui-widgets, egui | S | NEW | K303, KP-1; the tests `a_press_shows_its_row_whole_one_double_click_interval_later`, `rows_inserted_before_the_waits_end_are_followed_by_its_scroll`, `a_press_scrolls_nothing_where_no_interval_is_stated`, `a_press_on_the_basic_list_shows_its_row_whole_one_double_click_interval_later`; probe P1b settles the rest | - |
+
 ## Counts
 
 The second row of design run 13 is sized by part, so it stands in no size column; the row of iced's shadow at a box's
@@ -428,12 +437,12 @@ edge is not sized.
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
 | E | 142 | 91 | 37 | 34 | 14 |
-| M | 35 | 28 | 23 | 4 | 1 |
+| M | 36 | 29 | 24 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 23 | 20 | 0 | 0 | 0 |
 | D | 13 | 1 | 0 | 0 | 0 |
 | F | 34 | 12 | 0 | 1 | 0 |
-| all | 252 | 152 | 60 | 39 | 15 |
+| all | 253 | 153 | 61 | 39 | 15 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

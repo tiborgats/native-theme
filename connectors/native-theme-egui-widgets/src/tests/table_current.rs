@@ -76,8 +76,18 @@ impl Window {
     }
 
     fn made(adjust: impl Fn(ThemeContext) -> ThemeContext, rows: usize, lazy: bool) -> Self {
+        Self::made_in(Preset::KdeBreeze, adjust, rows, lazy)
+    }
+
+    /// [`Window::made`] under `preset`.
+    fn made_in(
+        preset: Preset,
+        adjust: impl Fn(ThemeContext) -> ThemeContext,
+        rows: usize,
+        lazy: bool,
+    ) -> Self {
         use native_theme_egui::native_theme::MotionPreference;
-        let theme = NtTheme::preset(Preset::KdeBreeze);
+        let theme = NtTheme::preset(preset);
         let ctx = installed_atlas(&atlas_of(&theme, |ctx| {
             adjust(ctx.with_motion(MotionPreference::Reduced))
         }));
@@ -1021,6 +1031,8 @@ fn up_from_a_row_scrolled_away_chooses_the_row_above() -> TestResult {
     let mut window = Window::of(40, true);
     window.click_cell(2, 1, false)?;
     assert_eq!(window.selected(), Some(2));
+    // the press's wait over, which would scroll back to row 2 (kde-more.md K303, KP-1)
+    window.rest();
     window.wheel(400.0);
     let first = *window.cells.borrow().keys().next().ok_or("rows laid")?;
     assert!(first > 2, "row 2 scrolled away: rows from {first}");
@@ -1794,6 +1806,8 @@ fn a_removal_above_the_view_leaves_the_new_row_one_above_it() -> TestResult {
         window.height.set(166.0);
         window.settle(idle());
         window.click_cell(2, 0, false)?;
+        // the press's wait over (kde-more.md K303, KP-1)
+        window.rest();
         let stride = window.cell(1, 0)?.top() - window.cell(0, 0)?.top();
         window.wheel(6.0 * stride);
         let view = *window.view.borrow();
@@ -1842,8 +1856,9 @@ fn a_block_removed_chooses_its_successor_laid_or_not() -> TestResult {
         window.height.set(166.0);
         window.settle(idle());
         let stride = window.cell(1, 0)?.top() - window.cell(0, 0)?.top();
-        // above the view
+        // above the view, each press's wait over first (kde-more.md K303, KP-1)
         window.click_cell(2, 0, false)?;
+        window.rest();
         window.wheel(6.0 * stride);
         let (rows, key) = window.data.get();
         window.data.set((rows - 2, key));
@@ -1868,6 +1883,7 @@ fn a_block_removed_chooses_its_successor_laid_or_not() -> TestResult {
             return Err(format!("lazy {lazy}: no row in view").into());
         };
         window.click_cell(last, 0, false)?;
+        window.rest();
         // the rows in view, a part of one too, and one more
         let count = last + 2;
         let (rows, key) = window.data.get();
@@ -1931,6 +1947,124 @@ fn a_right_or_middle_click_chooses_a_row() -> TestResult {
         );
         assert_eq!(window.current()?, [(3, 1)], "{button:?}: its cell current");
     }
+    Ok(())
+}
+
+/// The first row the view does not show wholly, part of it in view, and a point of its second
+/// cell's part in view.
+fn part_shown(window: &Window) -> Result<(usize, egui::Pos2), String> {
+    let view = *window.view.borrow();
+    let row = (0..16)
+        .find(|&row| {
+            window
+                .cell(row, 0)
+                .is_ok_and(|cell| cell.top() < view.bottom() - 0.5 && cell.bottom() > view.bottom())
+        })
+        .ok_or("no row part shown")?;
+    let cell = window.cell(row, 1)?;
+    let at = egui::pos2(cell.center().x, 0.5 * (cell.top() + view.bottom()));
+    Ok((row, at))
+}
+
+/// The design ruling on probes P1 to P8, R1 (kde-more.md K303, KP-1): a press on a row shown in
+/// part scrolls nothing; one double-click interval (kde-breeze's `timings.double_click_ms`, 400,
+/// K83) after the press the view scrolls the least that shows it whole; nothing before; in a body
+/// that lays every row and in one that lays the rows in view alone.
+#[test]
+fn a_press_shows_its_row_whole_one_double_click_interval_later() -> TestResult {
+    for lazy in [false, true] {
+        let mut window = Window::of(16, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        let (row, at) = part_shown(&window)?;
+        window.pass(pointer(at, true));
+        let pressed = window.ctx.input(|i| i.time);
+        window.pass(pointer(at, false));
+        assert_eq!(
+            window.selected(),
+            Some(row),
+            "lazy {lazy}: the click chooses"
+        );
+        // every pass short of the interval
+        while window.ctx.input(|i| i.time) + 1.0 / 30.0 < pressed + 0.4 {
+            window.pass(idle());
+            assert!(
+                window.in_view(0)?,
+                "lazy {lazy}: no scroll before the interval"
+            );
+            assert!(
+                !window.in_view(row)?,
+                "lazy {lazy}: row {row} still in part"
+            );
+        }
+        window.rest();
+        assert!(
+            window.in_view(row)?,
+            "lazy {lazy}: row {row} whole after the interval"
+        );
+        let view = *window.view.borrow();
+        let bottom = window.cell(row, 0)?.bottom();
+        assert!(
+            (bottom - view.bottom()).abs() < 0.5,
+            "lazy {lazy}: the least scroll: row {row} ends at {bottom} in {view:?}"
+        );
+    }
+    Ok(())
+}
+
+/// R1 (kde-more.md K303, KP-1): rows inserted above the current row before the wait ends, told
+/// so that it leaves the view, scroll nothing when told and are followed by the scroll at the
+/// wait's end, to the row's new place; the same told after the wait scroll nothing.
+#[test]
+fn rows_inserted_before_the_waits_end_are_followed_by_its_scroll() -> TestResult {
+    for lazy in [false, true] {
+        let mut window = Window::of(16, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        window.click_cell(2, 0, false)?;
+        window.change(true, 0, 8);
+        assert!(
+            window.in_view(0)?,
+            "lazy {lazy}: the insert scrolls nothing"
+        );
+        assert!(
+            !window.in_view(10).unwrap_or(false),
+            "lazy {lazy}: row 10 out of view"
+        );
+        window.rest();
+        assert!(
+            window.in_view(10)?,
+            "lazy {lazy}: the wait's end shows row 10"
+        );
+        // the same after the wait: no scroll
+        window.wheel(-30.0 * 24.0);
+        assert!(window.in_view(0)?, "lazy {lazy}: scrolled back");
+        window.change(true, 0, 8);
+        window.rest();
+        assert!(
+            window.in_view(0)?,
+            "lazy {lazy}: an insert after the wait scrolls nothing"
+        );
+    }
+    Ok(())
+}
+
+/// R1: under a theme that states no double-click interval (windows-11) a press starts no wait,
+/// and a row pressed in part stays in part.
+#[test]
+fn a_press_scrolls_nothing_where_no_interval_is_stated() -> TestResult {
+    let r = NtTheme::preset(Preset::Windows11).resolve(&ThemeContext::dark());
+    assert_eq!(r.timings.double_click_ms, None, "windows-11 states none");
+    let mut window = Window::made_in(Preset::Windows11, |ctx| ctx, 16, false);
+    window.height.set(166.0);
+    window.settle(idle());
+    let (row, at) = part_shown(&window)?;
+    window.click_at(at, false);
+    window.rest();
+    window.rest();
+    assert_eq!(window.selected(), Some(row), "the click chooses");
+    assert!(window.in_view(0)?, "no scroll");
+    assert!(!window.in_view(row)?, "row {row} still in part");
     Ok(())
 }
 

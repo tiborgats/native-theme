@@ -301,10 +301,20 @@ that selects several rows. Rows the application inserts or removes are told
 with `Table::rows_inserted` and `Table::rows_removed` in the next pass: the
 current item moves with its row, and where its row is removed the next
 enabled row is current and chosen in the same pass, laid or not, in a
-disabled view too (`Look::chosen_by_removal`, K288), the view scrolled to
-the place it held before the removal, its edge at that place's own, as
-KDE's (K275 (7), K277, K285, K297, K298). Rows replaced (`Table::rows_key`)
-leave none current. The `table` module's documentation (`Rows::row`) states each
+disabled view too (`Look::chosen_by_removal`, K288). Where the current row is
+removed, the row made current in its place is chosen, and the view scrolls the
+least that shows wholly the place that row itself held before the removal (the
+first row after the removed rows, or the row before them where none follows),
+none where that place is wholly in view, then as far as the rows left allow,
+as KDE's views do (K275 (7), K285, K297, K298, KP-7). The new current row then
+stands as many rows above that place as were removed before it: it can lie out
+of view above, by one row for one removed above the view, by n for n, and also
+where the current row lay below the view and at least as many rows were removed
+before it as the view shows whole. Several changes told in one pass are not
+measured. Rows replaced (`Table::rows_key`) leave none current. A press on a
+row scrolls nothing; one double-click interval (`timings.double_click_ms`)
+after it the view scrolls the least that shows the item current then whole
+(K303, KP-1; the Limits below). The `table` module's documentation (`Rows::row`) states each
 rule and what was not measured.
 
 In a disabled `Ui` every part is asked with `DISABLED`, the grid's lines drawn
@@ -379,6 +389,19 @@ egui_extras' own `TableBuilder::striped`.
   table selects the row at the press itself (kde-more.md K300). egui reads a
   click and a double click from one flag it sets at the release, so a click
   reported at the press would come twice or take the double click away.
+- A press on a row of a list or a table scrolls nothing; one double-click
+  interval (`timings.double_click_ms`) after the press the view scrolls the
+  least that shows the current item whole, as KDE's views do (KP-1, K303): so a
+  pressed part-shown row is shown whole then, and a sort, a move or an insert
+  made before that moment is followed by the scroll to the item's new place.
+  Not measured: whether KDE counts the interval from the press or from the
+  release (the table and the showcase's Basic list count from the press; the
+  two differ by the length of the click); whether a second press starts it anew
+  (they do); what a key, a wheel scroll or a removal in between changes (they
+  scroll to whatever is current at the end); the 10 to 130 ms the scroll came
+  after the interval in the offscreen run. A press on a disabled row or on no
+  row, and a side bar's rows, start no wait (not measured). A theme that states
+  no interval: no wait, and a press scrolls nothing.
 - A list's Home, End, Page Up and Page Down where the row they would reach is
   disabled: KDE's list does nothing, even with enabled rows on the way
   (kde-more.md K275 (2), (3)), while KDE's table goes to the nearest enabled row
