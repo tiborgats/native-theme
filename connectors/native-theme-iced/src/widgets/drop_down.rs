@@ -118,6 +118,9 @@ pub(crate) struct ListLook {
     /// The context's direction is right to left: the rows' texts stand at
     /// the right.
     pub(crate) rtl: bool,
+    /// `layout.popup_placement`: how the open list, a window of its own, is
+    /// put on the device grid ([`crate::scale::on_window`]).
+    pub(crate) popup_placement: Option<native_theme::PopupPlacement>,
 }
 
 /// What a [`DropDown`] or a [`super::ComboBox`] draws, read once from the
@@ -628,6 +631,7 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
         scroll: scroll_look(r, WidgetState::NONE)?,
         comings: Comings::list(r),
         rtl: r.context.direction == Direction::Rtl,
+        popup_placement: r.layout.popup_placement,
     })
 }
 
@@ -1547,6 +1551,7 @@ where
         let panel = crate::scale::on_window(
             place(room, Size::new(width, height), bounds),
             crate::scale::current(),
+            self.look.popup_placement,
         );
         let inner = Size::new(
             (panel.width - pad.left - pad.right).max(0.0),

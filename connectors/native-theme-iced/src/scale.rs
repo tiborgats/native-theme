@@ -15,6 +15,7 @@ use iced_core::{
     mouse, overlay, renderer, window,
 };
 use iced_futures::Subscription;
+use native_theme::PopupPlacement;
 
 /// The scale drawn at where no [`window_scale`] states one: the spec's I1
 /// ("unwrapped, `None`, non-finite or not above 0: drawn as for scale 1").
@@ -198,18 +199,27 @@ pub(crate) fn on_span(bounds: Rectangle, scale: f32) -> Rectangle {
     }
 }
 
-/// `bounds` as KDE lays a window of its own at `scale` below 1, a popup's
-/// or a dialog's (rule WIN, the ruling on scales below 1, part 2, section
-/// 1; K132-cont: 150 wide is 113 device pixels at 0.75, 151 high 91 at 0.6
-/// and 76 at 0.5): from the device pixel r(s × x) on, r(s × width) device
-/// pixels wide, the same along y, r(v) = floor(v + 0.5), s the stated
-/// decimal ([`device_scale`]). Where a [`window_scale_at`] states the
-/// window's device origin W, the place is KDE's on X11, r(s × g) less W,
-/// g = r(W / s) + x the place on the screen as Qt holds it (K558). A
-/// window is not scrolled. `bounds` itself at 1 and above, or where the
-/// scale is not finite and above 0.
-pub(crate) fn on_window(bounds: Rectangle, scale: f32) -> Rectangle {
-    if !(scale.is_finite() && scale > 0.0 && scale < 1.0) {
+/// `bounds`, a popup's (a drop-down's list, a menu), as the theme's
+/// `layout.popup_placement` lays a window of its own at `scale`. Under
+/// [`PopupPlacement::GlobalRounded`] (kde-breeze: kde-more.md K558, K559;
+/// rule WIN, the ruling on scales below 1, part 2, section 1; K132-cont:
+/// 150 wide is 113 device pixels at 0.75, 151 high 91 at 0.6 and 76 at
+/// 0.5; K558: 380 x 241 is 475 x 301 at 1.25): from the device pixel
+/// r(s × x) on, r(s × width) device pixels wide, the same along y,
+/// r(v) = floor(v + 0.5), s the stated decimal ([`device_scale`]); where a
+/// [`window_scale_at`] states the window's device origin W, the place is
+/// r(s × g) less W, g = r(W / s) + x the place on the screen as Qt holds
+/// it (K558: 24 of 24 placements at 0.75 and 1.25). A window is not
+/// scrolled. `bounds` itself where the theme states no placement, or where
+/// the scale is not finite and above 0.
+pub(crate) fn on_window(
+    bounds: Rectangle,
+    scale: f32,
+    placement: Option<PopupPlacement>,
+) -> Rectangle {
+    if !matches!(placement, Some(PopupPlacement::GlobalRounded))
+        || !(scale.is_finite() && scale > 0.0)
+    {
         return bounds;
     }
     let s = device_scale(scale);
@@ -841,12 +851,19 @@ mod tests {
     /// (r(0.75 × 111)), not 8 (r(0.75 × 10)); beside one at (78, 49), held
     /// at (104, 65), a button's menu 82 down lies on row 110, 61 down
     /// (r(0.75 × 147)), not 62. Where no origin is stated it lies r(s × its
-    /// offset) on, and nothing moves at 1 and above.
+    /// offset) on. At 1.25 beside a window at (128, 83), held at (102, 66),
+    /// the combo box's popup lies on device column 140, 12 in (r(1.25 ×
+    /// 112)), not 13 (r(1.25 × 10)), and the button's menu on row 185, 102
+    /// down, a popup of 380 x 241 is 475 x 301 (K558); at 1 a fractional
+    /// place is rounded. All under kde-breeze's
+    /// `PopupPlacement::GlobalRounded`.
     #[test]
     fn a_popup_lies_where_kdes_does_beside_a_window_at_a_stated_origin() {
         let scale = 0.75_f32;
         let at = |origin: Option<Point>, bounds: Rectangle, scale: f32| {
-            with(&ORIGIN, origin, || on_window(bounds, scale))
+            with(&ORIGIN, origin, || {
+                on_window(bounds, scale, Some(PopupPlacement::GlobalRounded))
+            })
         };
         let combo = Rectangle::new(Point::new(10.0, 42.0), Size::new(87.0, 124.0));
         let button = Rectangle::new(Point::new(10.0, 82.0), Size::new(87.0, 124.0));
@@ -858,8 +875,48 @@ mod tests {
         assert_eq!(device(placed.height), 93.0, "r(0.75 × 124)");
         assert_eq!(device(at(None, combo, scale).x), 8.0);
         assert_eq!(device(at(None, button, scale).y), 62.0);
-        assert_eq!(at(Some(Point::new(76.0, 50.0)), combo, 1.25), combo);
+        let large = 1.25_f32;
+        let device = |v: f32| (v * large).round();
+        let combo = Rectangle::new(Point::new(10.0, 42.0), Size::new(380.0, 241.0));
+        let placed = at(Some(Point::new(128.0, 83.0)), combo, large);
+        assert_eq!(device(placed.x), 12.0, "K558 B128,83: X 140");
+        assert_eq!(device(at(None, combo, large).x), 13.0, "r(1.25 × 10)");
+        assert_eq!(
+            (device(placed.width), device(placed.height)),
+            (475.0, 301.0),
+            "K558: 380 x 241 at 1.25"
+        );
+        let placed = at(Some(Point::new(128.0, 83.0)), button, large);
+        assert_eq!(device(placed.y), 102.0, "K558 B128,83: button row 185");
+        let fraction = Rectangle::new(Point::new(10.4, 42.6), Size::new(87.0, 124.0));
+        let placed = at(None, fraction, 1.0);
+        assert_eq!((placed.x, placed.y), (10.0, 43.0), "at 1: rounded");
         assert_eq!(origin(), None);
+    }
+
+    /// A theme that states no popup placement (every preset but
+    /// kde-breeze) leaves a popup where iced lays it, at every scale and
+    /// with an origin stated: no KDE rounding under another platform.
+    #[test]
+    fn a_popup_is_iced_s_where_the_theme_states_no_placement() {
+        let r = native_theme::Theme::preset(native_theme::Preset::Adwaita)
+            .resolve(&native_theme::ThemeContext::light());
+        assert_eq!(r.layout.popup_placement, None);
+        let kde = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+            .resolve(&native_theme::ThemeContext::light());
+        assert_eq!(
+            kde.layout.popup_placement,
+            Some(PopupPlacement::GlobalRounded)
+        );
+        let bounds = Rectangle::new(Point::new(10.4, 42.6), Size::new(87.3, 124.0));
+        for scale in [0.75_f32, 1.0, 1.25] {
+            for origin in [None, Some(Point::new(76.0, 50.0))] {
+                let placed = with(&ORIGIN, origin, || {
+                    on_window(bounds, scale, r.layout.popup_placement)
+                });
+                assert_eq!(placed, bounds, "{scale}, {origin:?}");
+            }
+        }
     }
 
     /// A widget inside a [`window_scale_at`] is laid out with its origin

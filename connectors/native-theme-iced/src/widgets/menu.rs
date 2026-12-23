@@ -473,12 +473,24 @@ impl TextLook {
             .collect();
         let drawn: f32 = widths.iter().sum();
         let unsplit = self.width(renderer, content);
-        // Where the pieces are drawn wider than the label's rect, Qt cuts
-        // the line at the rect (K670): a title's at its left edge, an
-        // entry's at its right, its laid-out width rounded up to a whole
-        // pixel, as a title's content rect ends; an entry aligned to its
-        // right end was not measured.
-        let label = (drawn > unsplit)
+        // Where the mark kerns, the pieces drawn wider than the unsplit
+        // label by more than the float noise of summing (core's
+        // `fonts::qt_mark_kerns`: half a font unit), Qt cuts the line at the
+        // label's rect (K670): a title's at its left edge, an entry's at its
+        // right, its laid-out width rounded up to a whole pixel, as a title's
+        // content rect ends; an entry aligned to its right end was not
+        // measured.
+        let kerns = {
+            let size = self.size(renderer);
+            let paragraph = Renderer::Paragraph::with_text(line_text(
+                content,
+                size,
+                self.line(size),
+                self.font(renderer),
+            ));
+            super::drop_down::bounding::mark_kerns(&paragraph, drawn, unsplit) == Some(true)
+        };
+        let label = kerns
             .then_some(match place {
                 Place::Centre => Some((at.x, at.x + unsplit.ceil())),
                 Place::Start => Some((at.x, at.x + unsplit.ceil())),
@@ -767,6 +779,9 @@ pub(crate) struct MenuLook {
     /// When a mnemonic's line shows, `typography.mnemonic_underline`;
     /// mnemonics take no key where unstated.
     mnemonic: Option<native_theme::MnemonicUnderline>,
+    /// `layout.popup_placement`: how a menu, a window of its own, is put on
+    /// the device grid ([`crate::scale::on_window`]).
+    popup_placement: Option<native_theme::PopupPlacement>,
 }
 
 /// A separator's look: its line's colour and height and its margins, top,
@@ -961,6 +976,7 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
         submenu_offset: m.submenu_offset,
         rtl,
         mnemonic: r.typography.mnemonic_underline,
+        popup_placement: r.layout.popup_placement,
     })
 }
 
@@ -1102,9 +1118,13 @@ impl Shift {
 }
 
 /// The panel round a menu's entries' box `items`, `pad` above and below
-/// them as `iced_aw` pads it, and that panel as KDE lays a window at the
-/// scale stated now (rule WIN, [`crate::scale::on_window`]).
-fn panel_of(items: Rectangle, [above, below]: [f32; 2]) -> (Rectangle, Rectangle) {
+/// them as `iced_aw` pads it, and that panel as the theme's `placement`
+/// lays a window at the scale stated now ([`crate::scale::on_window`]).
+fn panel_of(
+    items: Rectangle,
+    [above, below]: [f32; 2],
+    placement: Option<native_theme::PopupPlacement>,
+) -> (Rectangle, Rectangle) {
     let panel = Rectangle {
         y: items.y - above,
         height: items.height + above + below,
@@ -1112,7 +1132,7 @@ fn panel_of(items: Rectangle, [above, below]: [f32; 2]) -> (Rectangle, Rectangle
     };
     (
         panel,
-        crate::scale::on_window(panel, crate::scale::current()),
+        crate::scale::on_window(panel, crate::scale::current(), placement),
     )
 }
 
@@ -1512,7 +1532,7 @@ impl<Message> EntryWidget<Message> {
             height: shared.lead + sum(&shared.heights),
             ..bounds
         };
-        panel_of(items, shared.pad)
+        panel_of(items, shared.pad, self.look.popup_placement)
     }
 
     /// A separator's line in its item's box `item`: inside its margins,
@@ -1962,7 +1982,8 @@ where
                     let mut record = spots.borrow_mut();
                     let items = record.panels.get(shared.depth).copied().flatten();
                     items.map(|items| {
-                        let (panel, window) = panel_of(items, shared.pad);
+                        let (panel, window) =
+                            panel_of(items, shared.pad, self.look.popup_placement);
                         let first = record
                             .painted
                             .get_mut(shared.depth)
@@ -4168,7 +4189,7 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
     fn beside(&self, menu: Rectangle, depth: usize) -> Option<f32> {
         let record = self.spots.borrow();
         let (pad, _) = self.look.pads(depth);
-        let (panel, _) = panel_of(menu, pad);
+        let (panel, _) = panel_of(menu, pad, self.look.popup_placement);
         let foot = menu.y + menu.height;
         let below = panel.y + panel.height;
         if panel.y < menu.y {
@@ -4442,7 +4463,8 @@ where
             let laid: Vec<_> = (record.panels.iter().enumerate())
                 .map(|(depth, items)| {
                     items.map(|items| {
-                        let (panel, window) = panel_of(items, self.look.pads(depth).0);
+                        let (panel, window) =
+                            panel_of(items, self.look.pads(depth).0, self.look.popup_placement);
                         (items, window, Shift::of(panel, window))
                     })
                 })

@@ -255,6 +255,48 @@ pub(crate) fn mnemonic_line<P: text::Paragraph + 'static>(
     )
 }
 
+/// Whether the marked character of the label `paragraph` holds kerns, so
+/// that KDE's Qt cuts its line at the label's rect
+/// ([`native_theme::fonts::qt_mark_kerns`], K670): the pieces it is drawn in
+/// `pieces` wide, summed, against its unsplit width `unsplit`, in the face
+/// cosmic-text drew its first glyph in, at the paragraph's size. `None`
+/// where the paragraph is not iced's own or one shaped line with a glyph,
+/// the face's bytes cannot be read, and where the core gives none.
+pub(crate) fn mark_kerns<P: text::Paragraph + 'static>(
+    paragraph: &P,
+    pieces: f32,
+    unsplit: f32,
+) -> Option<bool> {
+    let any: &dyn Any = paragraph;
+    let paragraph = any.downcast_ref::<graphics::Paragraph>()?;
+    let buffer = paragraph.buffer();
+    let [line] = buffer.lines.as_slice() else {
+        return None;
+    };
+    let first = line
+        .shape_opt()?
+        .spans
+        .iter()
+        .flat_map(|span| span.words.iter())
+        .flat_map(|word| word.glyphs.iter())
+        .next()?;
+    let (id, weight) = (first.font_id, first.font_weight);
+    let mut held = graphics::font_system()
+        .write()
+        .unwrap_or_else(PoisonError::into_inner);
+    let system = held.raw();
+    let index = system.db().face(id)?.index;
+    let font = system.get_font(id, weight)?;
+    drop(held);
+    native_theme::fonts::qt_mark_kerns(
+        font.data(),
+        index,
+        buffer.metrics().font_size,
+        pieces,
+        unsplit,
+    )
+}
+
 /// The natural width K257 gives the text of `paragraph` drawn at the
 /// device-pixel ratio `scale`, in whole logical pixels: Qt's
 /// `QFontMetrics::size(Qt::TextShowMnemonic, text).width()`, by which a tab

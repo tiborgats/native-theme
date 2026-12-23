@@ -4141,6 +4141,47 @@ fn a_kerned_marks_line_is_cut_at_the_label() -> TestResult {
     Ok(())
 }
 
+/// Review 39 S1, K670: whether a mark kerns is core's `qt_mark_kerns` on
+/// the face the label is shaped in, not an exact comparison of two float
+/// sums: Noto Sans `&File`'s pieces, `F` and `ile`, sum to the unsplit
+/// width within half a unit, not kerned; DejaVu Sans `T&o`'s exceed it,
+/// kerned. Skipped where a face is not installed.
+#[test]
+fn a_mark_kerns_by_core_s_rule() -> TestResult {
+    use crate::widgets::drop_down::bounding::mark_kerns;
+    use crate::widgets::drop_down::tests::{not_static_noto_sans, shaped_in};
+    use iced_core::text::Paragraph as _;
+    if let Some(reason) = not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    let kerns = |family: &'static str, pieces: &[&str], whole: &str| -> Result<_, String> {
+        let width = |text: &str| -> Result<(f32, Vec<String>), String> {
+            let (paragraph, families) = shaped_in(text, family).map_err(|e| e.to_string())?;
+            Ok((paragraph.min_width(), families))
+        };
+        let mut drawn = 0.0;
+        for piece in pieces {
+            drawn += width(piece)?.0;
+        }
+        let (paragraph, families) = shaped_in(whole, family).map_err(|e| e.to_string())?;
+        if families.iter().any(|drawn_in| drawn_in != family) {
+            return Ok(None);
+        }
+        Ok(Some(mark_kerns(&paragraph, drawn, paragraph.min_width())))
+    };
+    assert_eq!(
+        kerns("Noto Sans", &["F", "ile"], "File")?,
+        Some(Some(false)),
+        "&File"
+    );
+    match kerns("DejaVu Sans", &["T", "o"], "To")? {
+        Some(kerned) => assert_eq!(kerned, Some(true), "T&o"),
+        None => println!("skipped T&o: DejaVu Sans not installed"),
+    }
+    Ok(())
+}
+
 /// K593 to K595, K597, K613, K639: an entry's line shows while Alt is held
 /// under `WhileAltHeld`, always under `Always` and never under `Never`; it
 /// is one row in the label's colour under the marked letter alone, from
