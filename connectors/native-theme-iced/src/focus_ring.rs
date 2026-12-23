@@ -24,7 +24,7 @@ use native_theme::WidgetState;
 
 use crate::opacity::ink;
 use crate::paint::thin_pen;
-use crate::scale::device_scale;
+use crate::scale::{device_scale, span};
 
 /// The focus ring a focused field is drawn with, as the theme states it:
 /// what [`crate::focus_ring_with`] draws, read from the 0.8.0 model's
@@ -201,9 +201,11 @@ impl UnderlineLook {
     /// A line narrower than a device pixel is one device row at its share of
     /// the colour's alpha, [`thin_pen`]'s, from the column that holds the
     /// box's left edge to the one that holds its right edge (probes P18 and
-    /// P21d, K252 and K341, at every scale from 0.9 to 0.2). `None` where
-    /// nothing of it falls inside the clip, or the scale is not finite and
-    /// above 0.
+    /// P21d, K252 and K341, at every scale from 0.9 to 0.2), its row the
+    /// line's at scale 1. Below scale 1 the clip is the widget's device span
+    /// ([`span`]): the line shows only where its row lies in it (K201, K205,
+    /// and K341's end at the bar's edge). `None` where nothing of it falls
+    /// inside the clip, or the scale is not finite and above 0.
     pub(crate) fn line(
         &self,
         text: Rectangle,
@@ -234,10 +236,18 @@ impl UnderlineLook {
                 self.color,
             ),
         };
-        let left = left.max(device(clip.x));
-        let right = right.min(device(clip.x + clip.width));
-        let top = top.max(device(clip.y));
-        let bottom = bottom.min(device(clip.y + clip.height));
+        let ((first, last), (upper, lower)) = if scale < 1.0 {
+            let (first, last) = span(clip.x, clip.width, scale);
+            let (upper, lower) = span(clip.y, clip.height, scale);
+            ((first as f32, last as f32), (upper as f32, lower as f32))
+        } else {
+            (
+                (device(clip.x), device(clip.x + clip.width)),
+                (device(clip.y), device(clip.y + clip.height)),
+            )
+        };
+        let (left, right) = (left.max(first), right.min(last));
+        let (top, bottom) = (top.max(upper), bottom.min(lower));
         (right > left && bottom > top).then(|| {
             let bounds = Rectangle {
                 x: left / scale,
@@ -1571,7 +1581,9 @@ mod tests {
     /// at 0.75 and 12, 12, 13, 14, 15, 16 at 0.5. It runs from the column
     /// holding the box's left edge to the one holding its right edge (P21d,
     /// K341): "First" of K164 (box 26 to 54) on 19 to 40 at 0.75 and 13 to
-    /// 27 at 0.5; at 1 and 2 as before, 26 to 54 and 51 to 108 on whole
+    /// 27 at 0.5, 18 to 37 at 0.7, 15 to 32 at 0.6; a box 500 to 560 at a
+    /// bar's end 560 on 450 to 503 at 0.9, cut by the bar's span (K341 right
+    /// to left; part 2, section 4); at 1 and 2 as before, 26 to 54 and 51 to 108 on whole
     /// rows. In #3daee9 over the window's #eff0f1 it shows #6abeeb at 0.75
     /// and #96cfed at 0.5, P18's pixels.
     #[test]
@@ -1603,6 +1615,11 @@ mod tests {
             let line = underline(3.0).line(first, clip, scale).unwrap_or_default();
             assert_eq!(device(line, scale), want, "at {scale}");
         }
+        let bar = Rectangle::new(Point::ORIGIN, Size::new(560.0, 60.0));
+        let last = Rectangle::new(Point::new(500.0, 9.0), Size::new(60.0, 14.0));
+        let line = underline(3.0).line(last, bar, 0.9).unwrap_or_default();
+        let (_, from, to, _) = device(line, 0.9);
+        assert_eq!((from, to), (450, 503), "K341 at the bar's end");
         let line = underline(3.0).line(first, clip, 1.0).unwrap_or_default();
         assert_eq!(
             line.0,

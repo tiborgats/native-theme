@@ -69,6 +69,18 @@ pub(crate) fn device_scale(scale: f32) -> f64 {
     }
 }
 
+/// A widget's device span along one axis at `scale` below 1, as KDE lays a
+/// child widget there (rule CHILD, the ruling on scales below 1, part 2,
+/// sections 1 and 4; probe P21f, 768 of 768 readings): from the device
+/// pixel r(s × `at`) to r(fma(s, `length`, s × `at`)), that end not in it,
+/// `at` and `length` logical from the window's origin, s the stated decimal
+/// ([`device_scale`]), halves away from zero.
+pub(crate) fn span(at: f32, length: f32, scale: f32) -> (f64, f64) {
+    let s = device_scale(scale);
+    let first = s * f64::from(at);
+    (first.round(), s.mul_add(f64::from(length), first).round())
+}
+
 /// `draw` with the scale `scale` stated, the one stated before restored
 /// after it, also where `draw` unwinds.
 pub(crate) fn with_scale<R>(scale: Option<f32>, draw: impl FnOnce() -> R) -> R {
