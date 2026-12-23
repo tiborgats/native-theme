@@ -1013,7 +1013,7 @@ pub(crate) const PASSES: std::num::NonZeroUsize = std::num::NonZeroUsize::MIN.sa
 /// More are kept, and a value the application sets after the first install is never touched
 /// again, by another install, another atlas or the watcher's.
 pub(crate) fn raise_passes(ctx: &Context) {
-    let raised = egui::Id::new("native_theme_egui::plugin::passes_raised");
+    let raised = Id::unique("native-theme-egui/passes-raised");
     if ctx.data(|d| d.get_temp::<bool>(raised)).is_some() {
         return;
     }
