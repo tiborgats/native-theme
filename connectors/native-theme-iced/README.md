@@ -1437,10 +1437,13 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   another widget's animation) ends the wait though the focus then leaves
   the list. KDE counts the interval from the press; the connector counts
   from the first frame iced draws after the press, as iced's mouse events
-  carry no time. Not measured: a side bar's rows (no wait); what ends the
-  wait at other intervals than 400 ms; whether KDE ends it at a key's
-  press or its release (the connector at the press); the 57 to 147 ms
-  the scroll came after the interval in the offscreen run. A theme that states no interval: no
+  carry no time. A double click, which ends the wait with nothing shown
+  (KQ-1.2), the connector takes as a second press of the same button on
+  the same row (a table's cell) while the wait runs. Not measured: whether
+  KDE ends it at a key's press or its release (the connector at the
+  press); the 50 to 156 ms the scroll came after the interval in the
+  offscreen runs (KQ-1.1); a double click by real input, and how far apart
+  its presses may lie. A theme that states no interval: no
   wait, and a press scrolls nothing; a change to such a theme ends a
   wait.
 - **Keys onto a disabled row:** a list's Home, End, Page Up and Page Down
