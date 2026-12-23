@@ -1041,6 +1041,58 @@ fn the_navigation_buttons_are_tool_buttons_without_icons() -> TestResult {
     navigation_buttons(false)
 }
 
+/// kde-more.md K328 (M50): a navigation button's hover line, #3daee9 under kde-breeze light,
+/// comes at once as the pointer enters, and fades out in about 100 to 110 ms after it leaves:
+/// drawn whole in the first pass under the pointer, part of the way 50 ms after the leave, and
+/// gone 115 ms after it.
+#[test]
+fn a_navigation_buttons_hover_line_comes_at_once_and_fades_out() -> TestResult {
+    let theme = breeze();
+    let full = egui::Color32::from_rgb(0x3d, 0xae, 0xe9);
+    let ctx = installed(&theme);
+    ctx.set_theme(egui::Theme::Light);
+    let mut picker = Picker::of(ctx, TODAY, |picker| picker);
+    let place = picker.named("Previous month")?;
+    let lines = |picker: &Picker| -> Vec<egui::Color32> {
+        flat(&picker.out.shapes)
+            .into_iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::Rect(shape)
+                    if place.expand(1.0).contains_rect(shape.rect)
+                        && shape.brush.is_none()
+                        && !shape.stroke.is_empty() =>
+                {
+                    Some(shape.stroke.color)
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    let at = |input: egui::RawInput, time: f64| egui::RawInput {
+        time: Some(time),
+        ..input
+    };
+    let start = 100.0;
+    picker.frame(at(idle(), start), |p| p);
+    picker.frame(at(moved(place.center()), start + 0.02), |p| p);
+    assert_eq!(lines(&picker), [full], "at once");
+    picker.frame(at(idle(), start + 0.5), |p| p);
+    assert_eq!(lines(&picker), [full], "held");
+    let away = place.right_bottom() + egui::vec2(0.0, 200.0);
+    let left = start + 1.0;
+    picker.frame(at(moved(away), left), |p| p);
+    picker.frame(at(idle(), left + 0.05), |p| p);
+    let fading = lines(&picker);
+    assert!(
+        fading.len() == 1 && fading.iter().all(|c| *c != full && c.a() > 0),
+        "part of the way at 50 ms: {fading:?}"
+    );
+    picker.frame(at(idle(), left + 0.115), |p| p);
+    let gone = lines(&picker);
+    assert!(gone.iter().all(|c| c.a() == 0), "gone at 115 ms: {gone:?}");
+    Ok(())
+}
+
 /// The six navigation buttons under kde-breeze light at rest, hovered and pressed, their arrows'
 /// pictures and tints checked where `icons` are loaded ([`the_navigation_buttons_are_tool_buttons`]).
 fn navigation_buttons(icons: bool) -> TestResult {
