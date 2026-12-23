@@ -576,7 +576,7 @@ fn presses_pair_as_qts_in_the_side_bar() -> TestResult {
     Ok(())
 }
 
-/// Probe Q14 (KQ-14.1, KQ-14.2) on KDE's page list, with the left, the
+/// Probe Q14 (K562, K563) on KDE's page list, with the left, the
 /// middle and the right button alike, presses about 100 ms apart: a press
 /// on row 1, Down, a second press on row 1 within the double-click
 /// interval: the second is a double click and changes nothing, row 2

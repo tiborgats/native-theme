@@ -5534,14 +5534,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [error 0.8.3] (limits, 2026-12-23: iced's menu bar takes no key but Escape)
       native-theme-iced src/widgets/menu.rs, `Titles`, `Delayed`: KDE's bar, its empty title lit by a move from an
       open menu with no widget focused, takes Left and Right (the neighbour title's menu opens, its first entry
-      active, wrapping round the bar) and Escape; Up, Down, Return, Enter, Space and Alt do nothing (KQ-14.7).
+      active, wrapping round the bar) and Escape; Up, Down, Return, Enter, Space and Alt do nothing (K568).
       `iced_aw` 0.14.1's menus handle no key and the wrapper takes Escape alone, so Left and Right open nothing
       and no key moves an open menu's active entry; with a focused text field KDE's Escape leaves the title
       lit, the connector's clears it (a widget is handed no focus of another). Crate: iced; size L; checked:
-      probe Q14 (KQ-14.6, KQ-14.7); iced_aw 0.14.1 `src/widget/menu/`; release in the sorting: 0.8.3.
+      probe Q14 (K567, K568); iced_aw 0.14.1 `src/widget/menu/`; release in the sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-23: iced's pane grid drags a pane past its own 10 px in a straight line)
       native-theme-iced src/widgets.rs, `pane_grid_lines`: `[toolkit]`: KDE starts a drag where |dx| + |dy| from
-      the press is more than `timings.drag_threshold_px` (KQ-14.4, KQ-14.5: (5, 5) none, (6, 6) one, at 10);
+      the press is more than `timings.drag_threshold_px` (K565, K566: (5, 5) none, (6, 6) one, at 10);
       iced's `PaneGrid` drags past a private `DRAG_DEADBAND_DISTANCE` of 10 in a straight line (iced_widget
       0.14.2 `src/pane_grid.rs`), so (6, 6) starts no drag and a theme's other threshold is not used. Crate:
       iced; size -; checked: probe Q14; iced_widget 0.14.2 and iced_aw 0.14.1 searched for a drag distance;
