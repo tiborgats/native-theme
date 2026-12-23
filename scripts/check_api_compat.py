@@ -34,9 +34,10 @@ public paths that the other document also has, else by the first of its own
 (so a move between private modules or a new re-export changes nothing),
 another crate's by the path that table gives (`iced::Size` and
 `iced_core::Size` are one, `native_theme::Color` and `iced::Color` two); the
-reference's last segment only where the table has no entry for its id, and
-then every reference of that last segment in both documents by it alone, so
-like is compared with like. Ids and spans count not at all. What it does not compare (semver-checks does):
+reference's last segment only where the table has no entry for its id, and,
+where one document alone names a reference so, every reference of that last
+segment in both documents by it alone, so like is compared with like. The
+last segments compared alone are printed. Ids and spans count not at all. What it does not compare (semver-checks does):
 a struct's private fields and `#[non_exhaustive]`, a function's `const`,
 `unsafe` and ABI, an auto trait. An addition is never reported.
 
@@ -61,7 +62,8 @@ DROPPED_KEYS = ("id", "span", "docs", "links", "attrs", "deprecation")
 class Names:
     """The canonical paths of one document's referenced ids (`full`), the last
     segments of the references it found no entry for (`missed`), and the last
-    segments that name a reference by that segment alone (`short`)."""
+    segments that name a reference with an entry by that segment alone too
+    (`short`)."""
 
     def __init__(self, full):
         self.full = full
@@ -284,17 +286,20 @@ def collect(doc, public, names):
 
 
 def compare(baseline, current):
-    """The lines naming each item of `baseline` gone or changed in `current`.
-    A last segment that either document names a reference by, for want of a
-    `paths` entry, names every reference of that segment in both."""
+    """The lines naming each item of `baseline` gone or changed in `current`,
+    and the last segments some reference was compared by alone. A reference
+    with no `paths` entry is named by its last segment; a last segment one
+    document alone names a reference by so names every reference of that
+    segment in both, as the other document's form of it has an entry."""
     old_public, new_public = public_paths(baseline), public_paths(current)
     old_names = canonical_names(baseline, old_public, set().union(*new_public.values()))
     new_names = canonical_names(current, new_public, set().union(*old_public.values()))
     old, new = collect(baseline, old_public, old_names), collect(current, new_public, new_names)
-    short = old_names.missed | new_names.missed
+    short = old_names.missed ^ new_names.missed
     if short:
         old_names.short = new_names.short = short
         old, new = collect(baseline, old_public, old_names), collect(current, new_public, new_names)
+    by_name = sorted(old_names.missed | new_names.missed)
     lines = []
     for name in sorted(old):
         if name not in new:
@@ -303,7 +308,7 @@ def compare(baseline, current):
             lines.append(f"CHANGED {name} ({old[name][0]})")
             lines.append("    was: " + json.dumps(old[name][1], sort_keys=True)[:1500])
             lines.append("    now: " + json.dumps(new[name][1], sort_keys=True)[:1500])
-    return lines
+    return lines, by_name
 
 
 # ── Finding semver-checks' files ───────────────────────────────────────────
@@ -411,11 +416,13 @@ def check(crate, version, semver_dir):
         )
         return 2
     try:
-        lines = compare(baseline, current)
+        lines, by_name = compare(baseline, current)
     except (KeyError, TypeError, StopIteration) as error:
         print(f"check_api_compat: a rustdoc JSON item of an unread form: {error!r}", file=sys.stderr)
         return 2
     print(f"{crate} {baseline.get('crate_version')} ({baseline_path.name}) -> {version} ({current_path.parents[2].name})")
+    if by_name:
+        print(f"compared by the last segment alone, for want of a `paths` entry: {', '.join(by_name)}")
     if lines:
         print("\n".join(lines))
         print(f"{sum(1 for line in lines if not line.startswith(' '))} public item(s) gone or changed")
@@ -574,6 +581,7 @@ class Doc:
 
 COLOR_ID = 2000
 FROM_ID = 2001
+UNLISTED_ID = 2002
 FROM_COLOR = json.dumps(
     {"angle_bracketed": {"args": [{"type": {"resolved_path": {"args": None, "path": "native_theme::color::Color"}}}], "constraints": []}},
     sort_keys=True,
@@ -591,18 +599,23 @@ def release(
     with_hidden=True,
     color=("native_theme::Color", COLOR_ID, ["native_theme", "color", "Color"]),
     cycle=False,
+    unlisted=False,
 ):
     """A crate of one function, one struct with a method, a field and a trait
     implementation, one enum, a function taking another crate's type and one
     taking the struct, and a doc(hidden) function; each argument changes one
     fact. `color` is the other crate's type as spelt, its id and its `paths`
     entry (`None`: no entry). `in_public_module` puts the struct in the public
-    module `widgets`, `root_use` re-exports it from there at the root too."""
+    module `widgets`, `root_use` re-exports it from there at the root too.
+    `unlisted` adds a function taking a third crate's `palette::Color`, which
+    has no `paths` entry."""
     doc = Doc()
     doc.function("at_least", [[parameter, path_type(size_type)]], primitive("bool"))
     spelt, color_id, color_path = color
     if color_path is not None:
         doc.paths[str(color_id)] = {"crate_id": 1, "path": color_path, "kind": "struct"}
+    if unlisted:
+        doc.function("shade", [["color", path_type("palette::Color", UNLISTED_ID)]], primitive("f32"))
     doc.paths[str(FROM_ID)] = {"crate_id": 2, "path": ["core", "convert", "From"], "kind": "trait"}
     doc.function("mix", [["color", path_type(spelt, color_id)]], primitive("f32"))
     method = doc.function("width", [["self", {"generic": "Self"}]], primitive("f32"), place=False)
@@ -692,13 +705,29 @@ def self_test():
             "another crate's type with no `paths` entry in one document",
             release(color=("Color", COLOR_ID, None)),
             [],
+            base,
+            ["Color", "Pixels", "Size"],
+        ),
+        (
+            "another crate's type of the same name, beside a third crate's `Color` with no `paths` entry in both",
+            release(color=("Color", COLOR_ID, ["iced_core", "color", "Color"]), unlisted=True),
+            [
+                f"GONE    demo::TabLook impl core::convert::From {FROM_COLOR} (impl)",
+                "CHANGED demo::mix (fn)",
+            ],
+            release(unlisted=True),
+            ["Color", "Pixels", "Size"],
         ),
     ]
     failures = []
-    for title, current, expected, *baseline in cases:
-        got = [line for line in compare(baseline[0] if baseline else base, current) if not line.startswith(" ")]
+    for title, current, expected, *rest in cases:
+        baseline = rest[0] if rest else base
+        lines, by_name = compare(baseline, current)
+        got = [line for line in lines if not line.startswith(" ")]
         if got != expected:
             failures.append(f"{title}: expected {expected}, got {got}")
+        if len(rest) > 1 and by_name != rest[1]:
+            failures.append(f"{title}: compared by name alone expected {rest[1]}, got {by_name}")
     for failure in failures:
         print(f"FAIL {failure}")
     if failures:

@@ -935,16 +935,86 @@ fn noto_sans_faces() -> Vec<crate::fonts::NamedFace> {
         .collect()
 }
 
-/// The UI font of a kdeglobals whose `[General] font` is `font`, with the
+/// The overrides of a kdeglobals whose `[General] font` is `font`, with the
 /// faces of [`noto_sans_faces`] looked up by style name ([`name_faces`]).
-fn ui_font_with_named_faces(font: &str) -> Option<OsFont> {
+fn with_named_faces(font: &str) -> SystemOverrides {
     let ini = parsed(&format!("[General]\nfont={font}\n"));
     let mut overrides = overrides_from_kdeglobals(&ini, None, None);
     let faces = noto_sans_faces();
     name_faces(&ini, &mut overrides, &|family: &str, name: &str| {
         crate::fonts::face_named(&faces, family, name).cloned()
     });
-    overrides.ui_font
+    overrides
+}
+
+/// The UI font of [`with_named_faces`].
+fn ui_font_with_named_faces(font: &str) -> Option<OsFont> {
+    with_named_faces(font).ui_font
+}
+
+/// The messages of the diagnostics of [`with_named_faces`] from `source`.
+fn named_face_reports(font: &str, source: &str) -> Vec<String> {
+    with_named_faces(font)
+        .diagnostics
+        .into_iter()
+        .filter(|entry| entry.source == source)
+        .map(|entry| entry.message)
+        .collect()
+}
+
+/// The design ruling on the class (d) items, item 2 (KQ-2.6): a string that asks weight 700 of
+/// the face "Regular" or "Light" is drawn by Qt as that face emboldened; the font states the
+/// face's weight, and the reader reports what Qt adds. A weight the face has is not reported.
+#[test]
+fn an_artificial_bold_is_reported() {
+    for (name, weight) in [("Regular", 400), ("Light", 300)] {
+        let font = format!("Noto Sans,10,-1,5,700,0,0,0,0,0,0,0,0,0,0,1,{name}");
+        assert_eq!(
+            ui_font_with_named_faces(&font).and_then(|font| font.weight),
+            Some(weight)
+        );
+        assert_eq!(
+            named_face_reports(&font, FONT_FACE_SOURCE),
+            [format!(
+                "[General] font: Qt draws Noto Sans \"{name}\", weight {weight}, emboldened \
+                 artificially, as the string asks weight 700; the font states the face as it is \
+                 (KQ-2.6)"
+            )]
+        );
+    }
+    assert_eq!(
+        named_face_reports(
+            "Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,Regular",
+            FONT_FACE_SOURCE
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        named_face_reports(
+            "Noto Sans,10,-1,5,600,0,0,0,0,0,0,0,0,0,0,1,Light",
+            FONT_FACE_SOURCE
+        ),
+        Vec::<String>::new()
+    );
+}
+
+/// The ruling's item 2 (KQ-2.6): a string whose italic field asks a slant of an upright named
+/// face is drawn by Qt as that face slanted; the font states the face's upright style, and the
+/// reader reports the slant.
+#[test]
+fn an_artificial_slant_is_reported() {
+    let font = "Noto Sans,10,-1,5,400,1,0,0,0,0,0,0,0,0,0,1,Regular";
+    assert_eq!(
+        ui_font_with_named_faces(font).and_then(|font| font.style),
+        Some(FontStyle::Normal)
+    );
+    assert_eq!(
+        named_face_reports(font, FONT_FACE_SOURCE),
+        [
+            "[General] font: Qt draws Noto Sans \"Regular\", weight 400, slanted artificially, \
+             as the string asks italic; the font states the face as it is (KQ-2.6)"
+        ]
+    );
 }
 
 /// S §3.3 (backlog 1090, kde-more.md K100): a string's style name names the face Qt draws,
@@ -2070,6 +2140,104 @@ fn kwinrc_s_border_size_is_read() {
         (None, Some(Arc::from("Large")))
     );
     assert_eq!(read("[Windows]\nBorderSize=None\n"), (None, None));
+}
+
+/// The four settings [`breeze_style`] lays from `breezerc`, with kdeglobals `kdeglobals`, and the
+/// messages of its reports.
+#[allow(
+    clippy::type_complexity,
+    reason = "the four settings in the order of the reader's fields, beside the reports"
+)]
+fn breeze_settings(
+    breezerc: &str,
+    kdeglobals: &str,
+) -> (
+    (Option<bool>, Option<u32>, Option<bool>, Option<u32>),
+    Vec<String>,
+) {
+    let mut overrides = SystemOverrides::default();
+    breeze_style(&parsed(breezerc), &parsed(kdeglobals), &mut overrides);
+    (
+        (
+            overrides.kde_style_animations_enabled,
+            overrides.kde_style_animations_duration_ms,
+            overrides.kde_progress_bar_animated,
+            overrides.kde_progress_bar_busy_step_ms,
+        ),
+        overrides
+            .diagnostics
+            .into_iter()
+            .map(|entry| format!("{}: {}", entry.source, entry.message))
+            .collect(),
+    )
+}
+
+/// Probe Q5 (KQ-5.1, KQ-5.7): `breezerc`'s `[Style]` `AnimationsEnabled`, `AnimationsDuration`,
+/// `ProgressBarAnimated` and `ProgressBarBusyStepDuration`, as written, each `None` where absent;
+/// `AnimationsDuration` not where kdeglobals states `[KDE] AnimationDurationFactor` in any form
+/// (KQ-5.11); `AnimationSteps` not read (KQ-5.10).
+#[test]
+fn breezerc_s_animations_and_busy_bar_are_read() {
+    let all = "[Style]\nAnimationsEnabled=false\nAnimationsDuration=400\nAnimationSteps=5\n\
+               ProgressBarAnimated=false\nProgressBarBusyStepDuration=1600\n";
+    assert_eq!(
+        breeze_settings(all, ""),
+        (
+            (Some(false), Some(400), Some(false), Some(1600)),
+            Vec::new()
+        )
+    );
+    for factor in ["1", "0.5", "0", "fast"] {
+        let kdeglobals = format!("[KDE]\nAnimationDurationFactor={factor}\n");
+        assert_eq!(
+            breeze_settings(all, &kdeglobals).0,
+            (Some(false), None, Some(false), Some(1600)),
+            "{factor}"
+        );
+    }
+    assert_eq!(
+        breeze_settings(
+            "[Style]\nAnimationsDuration= 50 \nProgressBarAnimated=yes\n",
+            ""
+        ),
+        ((None, Some(50), Some(true), None), Vec::new())
+    );
+    assert_eq!(
+        breeze_settings("[Common]\nAnimationsDuration=400\n", ""),
+        ((None, None, None, None), Vec::new())
+    );
+}
+
+/// A `breezerc` value the reader does not read as written is reported: a duration that is no whole
+/// number, not above 0 or past 2147483647 states nothing; a boolean outside KConfig's words is
+/// read as true, as KConfig reads it.
+#[test]
+fn breezerc_s_values_not_read_as_written_are_reported() {
+    let (settings, reports) = breeze_settings(
+        "[Style]\nAnimationsEnabled=maybe\nAnimationsDuration=100ms\n\
+         ProgressBarBusyStepDuration=0\n",
+        "",
+    );
+    assert_eq!(settings, (Some(true), None, None, None));
+    assert_eq!(
+        reports,
+        [
+            "breezerc: [Style] AnimationsEnabled \"maybe\" is none of false, no, off, 0 nor their \
+             counterparts true, yes, on, 1; it is read as true, as KConfig reads every value but \
+             the four false words",
+            "breezerc: [Style] AnimationsDuration \"100ms\" is not a whole number of \
+             milliseconds; it is not read",
+            "breezerc: [Style] ProgressBarBusyStepDuration \"0\" is not above 0, a duration whose \
+             effect was not measured; it is not read",
+        ]
+    );
+    for value in ["-800", "2147483648"] {
+        let (settings, reports) = breeze_settings(
+            &format!("[Style]\nProgressBarBusyStepDuration={value}\n"),
+            "",
+        );
+        assert_eq!((settings.3, reports.len()), (None, 1), "{value}");
+    }
 }
 
 /// A data folder of the test's own, removed when dropped.

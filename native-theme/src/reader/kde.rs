@@ -8,7 +8,8 @@
 //! file, D-Bus or the font database, and nothing is derived: what the 0.7.2
 //! reader derives from these settings the `kde-breeze` builder derives.
 //! Beside `kdeglobals`, [`read`] reads `kwinrc`'s window border size
-//! ([`decoration_border_size`]), with `system-fonts`, the face a font
+//! ([`decoration_border_size`]), `breezerc`'s animations and busy bars
+//! ([`breeze_style`]), with `system-fonts`, the face a font
 //! string's style name names ([`name_faces`]) and each font's face's line
 //! metrics ([`measure_faces`]), and the colour scheme files:
 //! the one in use and, with the automatic switch of global themes on, the
@@ -33,8 +34,8 @@ use crate::error::Error;
 use crate::icons::IconSizes;
 use crate::kde::colors::{get_color, kconfig_bool};
 use crate::kde::{
-    caret_blink, create_kde_parser, icon_theme, parse_icon_sizes_from_index_theme, read_kconfig,
-    read_kdeglobals, read_kwinrc,
+    caret_blink, create_kde_parser, icon_theme, parse_icon_sizes_from_index_theme, read_breezerc,
+    read_kconfig, read_kdeglobals, read_kwinrc,
 };
 use crate::platform::KdeRoleKind;
 use crate::platform::kde_accent::DEFAULT_TINT_FACTOR;
@@ -61,7 +62,9 @@ const UNNAMED_SCHEME: &str = "KDE";
 /// `GnomePortalKdeReader`) where `with_portal_accent` (else none, 0.7.2's
 /// plain `KdeReader`), as [`snapshot_from_kdeglobals`] takes them; and
 /// `kwinrc` as KConfig cascades it (`kde::read_kwinrc`), its window border
-/// size ([`decoration_border_size`]); fontconfig's hint style for the UI
+/// size ([`decoration_border_size`]); `breezerc` as KConfig cascades it
+/// (`kde::read_breezerc`), Breeze's animations and busy bars
+/// ([`breeze_style`]); fontconfig's hint style for the UI
 /// font ([`fontconfig_hinting`]); with `system-fonts`, the system font
 /// database's face of each font string's style name ([`name_faces`],
 /// `fonts::face_by_style_name`) and each font's face's line metrics
@@ -97,6 +100,9 @@ pub(crate) fn read(with_portal_accent: bool) -> Result<SystemSnapshot, Error> {
         let (border_size_auto, border_size) = decoration_border_size(&kwinrc);
         snapshot.overrides.kde_decoration_border_size_auto = border_size_auto;
         snapshot.overrides.kde_decoration_border_size = border_size;
+    }
+    if let Some(breezerc) = read_breezerc() {
+        breeze_style(&breezerc, &ini, &mut snapshot.overrides);
     }
     let data_dirs = data_dirs();
     let in_use = ini
@@ -1228,6 +1234,94 @@ pub(crate) fn decoration_border_size(kwinrc: &Ini) -> (Option<bool>, Option<Arc<
     )
 }
 
+/// The group of `breezerc` that holds Breeze's settings (breeze.kcfg at
+/// breeze v6.8.4; KQ-5.1).
+const BREEZE_STYLE: &str = "Style";
+
+/// The source of the diagnostics of a `breezerc` setting the reader cannot
+/// read ([`breeze_style`]).
+const BREEZERC_SOURCE: &str = "breezerc";
+
+/// Breeze's settings `breezerc` states in `[Style]`, laid into `overrides`
+/// (breeze.kcfg at breeze v6.8.4; KQ-5.1, KQ-5.7): `AnimationsEnabled` and
+/// `ProgressBarAnimated`, KConfig booleans as [`kconfig_bool`] reads them, and
+/// `AnimationsDuration` and `ProgressBarBusyStepDuration` in milliseconds.
+/// `AnimationsDuration` is read only where `kdeglobals` holds no `[KDE]
+/// AnimationDurationFactor`: with the key Breeze's animations take 100 ms
+/// times the factor whatever `AnimationsDuration` states (KQ-5.11, measured
+/// with the factor 0.5 and 1). `AnimationSteps` changes nothing visible
+/// (KQ-5.10) and is not read. A value the reader does not read as written is
+/// reported ([`style_flag`], [`style_ms`]).
+pub(crate) fn breeze_style(breezerc: &Ini, kdeglobals: &Ini, overrides: &mut SystemOverrides) {
+    let factor_stated = kdeglobals.get("KDE", "AnimationDurationFactor").is_some();
+    let (enabled, enabled_report) = style_flag(breezerc, "AnimationsEnabled");
+    let (duration, duration_report) = if factor_stated {
+        (None, None)
+    } else {
+        style_ms(breezerc, "AnimationsDuration")
+    };
+    let (animated, animated_report) = style_flag(breezerc, "ProgressBarAnimated");
+    let (step, step_report) = style_ms(breezerc, "ProgressBarBusyStepDuration");
+    overrides.kde_style_animations_enabled = enabled;
+    overrides.kde_style_animations_duration_ms = duration;
+    overrides.kde_progress_bar_animated = animated;
+    overrides.kde_progress_bar_busy_step_ms = step;
+    overrides.diagnostics.extend(
+        [
+            enabled_report,
+            duration_report,
+            animated_report,
+            step_report,
+        ]
+        .into_iter()
+        .flatten(),
+    );
+}
+
+/// The boolean `breezerc` states at `[Style]`/`key`, as [`kconfig_bool`]
+/// reads it, and the report of a value outside KConfig's words
+/// ([`ValueKind::Bool`]).
+fn style_flag(breezerc: &Ini, key: &str) -> (Option<bool>, Option<DiagnosticEntry>) {
+    let value = breezerc.get(BREEZE_STYLE, key);
+    let report = value.as_deref().and_then(|value| {
+        ValueKind::Bool
+            .refusal(value)
+            .map(|why| style_report(key, value, &why))
+    });
+    (kconfig_bool(value), report)
+}
+
+/// The milliseconds `breezerc` states at `[Style]`/`key`: a whole number from
+/// 1 to 2147483647, trimmed, read as written (KQ-5.2 and KQ-5.9 measured 50
+/// to 1600). Any other value states nothing and is reported: one that is no
+/// whole number, one not above 0, whose effect was not measured, and one past
+/// 2147483647, beyond KConfig's 32-bit integer.
+fn style_ms(breezerc: &Ini, key: &str) -> (Option<u32>, Option<DiagnosticEntry>) {
+    let Some(value) = breezerc.get(BREEZE_STYLE, key) else {
+        return (None, None);
+    };
+    let why = match value.trim().parse::<i64>() {
+        Ok(ms) => match u32::try_from(ms) {
+            Ok(ms) if ms > 0 && i32::try_from(ms).is_ok() => return (Some(ms), None),
+            _ if ms <= 0 => {
+                "is not above 0, a duration whose effect was not measured; it is not read"
+            }
+            _ => "is past 2147483647, beyond KConfig's 32-bit integer; it is not read",
+        },
+        Err(_) => "is not a whole number of milliseconds; it is not read",
+    };
+    (None, Some(style_report(key, &value, why)))
+}
+
+/// The report of `breezerc`'s `[Style]`/`key` stated as `value`, which the
+/// reader does not read as written, for the reason `why`.
+fn style_report(key: &str, value: &str, why: &str) -> DiagnosticEntry {
+    DiagnosticEntry::new(
+        BREEZERC_SOURCE,
+        format!("[{BREEZE_STYLE}] {key} {value:?} {why}"),
+    )
+}
+
 /// `value`, or `None` where it states nothing (equals its default).
 fn stated<T: Default + PartialEq>(value: T) -> Option<T> {
     (value != T::default()).then_some(value)
@@ -1300,34 +1394,76 @@ fn name_faces(
             continue;
         };
         if let Some(font) = slot.take() {
-            *slot = Some(with_named_face(font, &fields, face));
+            let (font, added) = with_named_face(font, &fields, face);
+            *slot = Some(font);
+            overrides.diagnostics.extend(added.map(|added| {
+                DiagnosticEntry::new(FONT_FACE_SOURCE, format!("[{section}] {key}: {added}"))
+            }));
         }
     }
 }
+
+/// The source of the diagnostics of a font Qt draws emboldened or slanted
+/// artificially ([`with_named_face`]).
+#[cfg(any(test, feature = "system-fonts"))]
+const FONT_FACE_SOURCE: &str = "font face";
 
 /// `font`, read from `fields`, with the weight (bounded to CSS 100..=900 as
 /// [`font_of`] bounds it), style and width of the face of its family whose
 /// style name is exactly the string's, where the string has one and
 /// `face` finds such a face: Qt draws that face whatever weight and style
 /// the string holds (kde-more.md K100, K101; S §3.3, backlog 1090). Else
-/// `font` as it is.
+/// `font` as it is. Beside it, what Qt adds to that face that the font
+/// cannot state: where the string asks a weight of 700 or more of a lighter
+/// face, Qt emboldens the face artificially, and where it asks italic or
+/// oblique of an upright face, Qt slants it (KQ-2.6, measured: weight 700
+/// over Regular and over Light, the italic field over an upright face).
 #[cfg(any(test, feature = "system-fonts"))]
 fn with_named_face(
     mut font: OsFont,
     fields: &QtFontFields,
     face: &impl Fn(&str, &str) -> Option<crate::fonts::NamedFace>,
-) -> OsFont {
+) -> (OsFont, Option<String>) {
     let family = fields.family.as_deref().filter(|family| !family.is_empty());
     let style_name = fields.style_name.as_deref().filter(|name| !name.is_empty());
-    if let Some(found) = family
+    let Some((family, name, found)) = family
         .zip(style_name)
-        .and_then(|(family, name)| face(family, name))
+        .and_then(|(family, name)| face(family, name).map(|found| (family, name, found)))
+    else {
+        return (font, None);
+    };
+    let weight = found.weight.clamp(100, 900);
+    let mut added = Vec::new();
+    if let Some(asked) = font
+        .weight
+        .filter(|asked| *asked >= QFONT_BOLD_WEIGHT && *asked > weight)
     {
-        font.weight = Some(found.weight.clamp(100, 900));
-        font.style = Some(found.style);
-        font.width = Some(crate::style::FontWidth::new(found.width));
+        added.push(format!(
+            "emboldened artificially, as the string asks weight {asked}"
+        ));
     }
-    font
+    if let Some(asked) = font
+        .style
+        .filter(|asked| *asked != FontStyle::Normal && found.style == FontStyle::Normal)
+    {
+        let asked = if asked == FontStyle::Italic {
+            "italic"
+        } else {
+            "oblique"
+        };
+        added.push(format!("slanted artificially, as the string asks {asked}"));
+    }
+    font.weight = Some(weight);
+    font.style = Some(found.style);
+    font.width = Some(crate::style::FontWidth::new(found.width));
+    let added = (!added.is_empty()).then(|| {
+        format!(
+            "Qt draws {family} \"{name}\", weight {weight}, {}; the font states the face as it \
+             is (KQ-2.6)",
+            added.join(" and ")
+        )
+    });
+    (font, added)
 }
 
 /// A font's weight where its string states none: `QFont::Normal`, 400

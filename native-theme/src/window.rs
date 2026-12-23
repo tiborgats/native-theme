@@ -161,6 +161,11 @@ pub struct WindowChrome {
     /// only the corners touching a tiled edge square and the frame keeps
     /// its inset shadows alone.
     pub tiled: Option<TiledFrame>,
+    /// Whether a full-screen window keeps its title bar; `None` where no
+    /// source states it. Where it is `Some(false)` the platform draws no
+    /// title bar at full screen, whatever [`title_bar`](Self::title_bar)
+    /// gives for that state.
+    pub fullscreen_title_bar: Option<bool>,
     frame: FrameStyle,
     frame_maximized: FrameStyle,
     title_bar: PartStyle,
@@ -193,6 +198,7 @@ impl WindowChrome {
             origin,
             caption_layout,
             tiled: None,
+            fullscreen_title_bar: None,
             frame: FrameStyle::new(frame),
             frame_maximized: FrameStyle::new(frame_maximized),
             title_bar,
@@ -255,7 +261,8 @@ impl WindowChrome {
 
     /// The title bar's style in `state`. Where any edge is tiled and
     /// [`tiled`](Self::tiled) squares every corner, its corners are square,
-    /// as the frame's are.
+    /// as the frame's are. Whether a full-screen window has a title bar at
+    /// all is [`fullscreen_title_bar`](Self::fullscreen_title_bar).
     #[must_use]
     pub fn title_bar(&self, state: WindowState) -> PartStyle {
         let mut style = self.title_bar_of(state).clone();
@@ -269,7 +276,8 @@ impl WindowChrome {
     }
 
     /// The title bar's height in `state`, `title_bar(state).min_size[1]`;
-    /// `None` where unstated.
+    /// `None` where unstated. Whether a full-screen window has a title bar
+    /// at all is [`fullscreen_title_bar`](Self::fullscreen_title_bar).
     #[must_use]
     pub fn title_bar_height(&self, state: WindowState) -> Option<f32> {
         self.title_bar_of(state).min_size[1]
@@ -382,6 +390,7 @@ impl serde::Serialize for WindowChrome {
         map.serialize_entry("origin", &self.origin)?;
         map.serialize_entry("caption_layout", &self.caption_layout)?;
         map.serialize_entry("tiled", &self.tiled)?;
+        map.serialize_entry("fullscreen_title_bar", &self.fullscreen_title_bar)?;
         map.serialize_entry("frame", &self.frame.style)?;
         map.serialize_entry("frame_maximized", &self.frame_maximized.style)?;
         map.serialize_entry("title_bar", &self.title_bar)?;

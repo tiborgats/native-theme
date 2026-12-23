@@ -4095,6 +4095,36 @@ and many have since drifted, as the archive's [README](README.md) warns.
       as Qt's raster source (`raster_fill`) and the test lays it over Window in Qt's 8-bit steps: the 8
       measured pixels exact. The source's alphas (51, 230, 77, 179) are none of the pairs `raster_fill`'s doc
       lists where a nearest-rounding composite misses Qt's pixel. limits.md's class U row is gone.
+- [x] [measure 0.8.3] (limits, 2026-12-23: A disabled dark error message's red) presets/kde/tests.rs,
+      `a_disabled_part_is_drawn_in_the_measured_colours`: the disabled dark Error message is laid #2c2327
+      where #2b2327 is measured (K223): the model lays the status line at alpha 0.2 as a layer of its own
+      through Qt's raster, 7 of the 8 fills exact. The message is an opacity layer of the status colour held
+      in 16 bits over the inner rectangle, drawn by Qt Quick's software scene graph through QPainter's raster
+      (KH-4.2, `disabled-sweep/m3_quick.py`); QPainter at opacity 0.2 with the 16-bit colours lays all 8
+      (over 31 the 8-bit 93 gives 44, the 16-bit 23788 gives 43). No closed form of that blend was found:
+      the strict review of core round 26 tried 11 arithmetics (best 23 of 24 channels), probe H4 its 8- and
+      16-bit forms. Clean room: Qt's compositing, whose description is to settle it. Crate: native-theme;
+      size S; checked: the test; KH-4.2 (`out_h4_msg_{dark,light}_x1.txt`, `out_h4_msgfit.txt`,
+      `out_h4_opacity.txt`); release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (33442b8e2; df5c1d595, the clean room's description of Qt 6.12.1's compositing):*
+      the message lays the status colour at the item's opacity 0.2 as Qt's raster lays a colour at a painter
+      opacity (`raster_over`): the opacity as floor(256 · 0.2) = 51 folded into the alpha, the 16-bit
+      premultiplication, one rounding to 8 bits; the dark Error's red 23788 is the source 18, over 31 the
+      measured 43 (#2b2327); all 8 disabled fills exact (`a_disabled_part_is_drawn_in_the_measured_colours`).
+      limits.md's row is class D.
+- [x] [measure 0.8.3] (limits, 2026-12-23: Three enabled messages' fills are a step from Kirigami's)
+      presets/kde.rs, `status_fill`: the disabled sweep's enabled messages (K223's run,
+      `disabled-sweep/out_m3_{light,dark}_x1.txt`) read light Error #eaced2, dark Information #263f4c and
+      dark Success #223f31 where the preset lays #ebced1, #263f4d and #213f32; of the 8 fills Qt's raster
+      kernel gives 4, the preset 5 (the strict review of core round 26). The message is drawn as the
+      disabled one is (KH-4.2), its status colour at the item's opacity, through Qt's opacity blend on a
+      16-bit source, which has no closed form yet. Clean room: Qt's compositing, whose description is to
+      settle it. Crate: native-theme; size S; checked: the readings beside the preset's fills, no test
+      asserts them; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (33442b8e2):* the enabled message lays its status colour the same way
+      (`message_fill`): light Error #eaced2, dark Information #263f4c and dark Success #223f31, all 8 enabled
+      fills as K223's run read them (`a_message_is_a_fifth_of_its_status_colour_inside_its_line`). limits.md's
+      row is class D.
 
 ### Closed items from Limits: ROADMAP.md
 

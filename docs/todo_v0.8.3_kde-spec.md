@@ -309,8 +309,8 @@ Kirigami and KWin multiply by it, the panels' exits and the spinner's fade too, 
 bar's (K56, K59, K68), when the theme is resolved. A factor of 0 is `MotionPreference::None`, which sets every stated transition to 0 already.
 `MotionPreference::Reduced` stays as it is in the core, since KDE has no such setting, and each connector keeps its
 own rule for both: whatever the theme states, it animates nothing for a user who asked for less motion. Under `None` the spinner stands still
-(K68). The striped bar does so too, although Breeze's would go on (K56): `None` can also be an application's
-or another system's wish for no motion, and a still striped bar is still understood. The citation says so.
+(K68). The striped bar stands still too, unless the theme says its bar moves whatever the preference
+(`ProgressBarWidget::indeterminate_ignores_motion`; kde-breeze: K56, K110).
 The connectors take the stated durations where their toolkit lets them (each lane's document says where).
 
 ### 2.6 Small fields

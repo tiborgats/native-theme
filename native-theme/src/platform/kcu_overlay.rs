@@ -1,5 +1,10 @@
 //! `kcu_overlay`: KColorUtils' overlay, a source-over paint of one colour on an opaque other,
-//! through Qt's 8-bit premultiplied raster image.
+//! through Qt's 8-bit premultiplied raster image, and that raster's compositing of a solid colour
+//! at a painter opacity in passes of a coverage each ([`raster_source8`], [`raster_composite`]).
+//!
+//! The painter opacity, the coverage and the passes are implemented from a behavioural description
+//! of Qt 6.12.1 qtbase (LGPL-3.0) written in the project's clean room (D10), and from that
+//! description's vector table (`tests/vectors/qt_composite.txt`) alone; no code copied from Qt.
 
 use super::kde_color_common::{QtColor, Rgba, enter, q16, read};
 
@@ -31,28 +36,101 @@ fn channels16(c: QtColor) -> ([u16; 4], bool) {
     }
 }
 
-/// The painted pixel's red, green and blue, 8-bit.
-fn paint(under: [u16; 4], over: [u16; 4], extended_over: bool) -> Option<[u64; 3]> {
-    let [ur, ug, ub, _] = under.map(u64::from);
-    let [vr, vg, vb, va] = over.map(u64::from);
-    let base = [div257(ur), div257(ug), div257(ub)];
-    if va == 0 {
-        return Some(base);
+/// The integer opacity Qt's raster takes for the painter opacity `opacity`: ⌊256 · o⌋ of `o`
+/// clamped to `[0, 1]`, 0 to 256; `None` for an opacity that is not a number.
+fn opacity256(opacity: f32) -> Option<u64> {
+    if opacity.is_nan() {
+        return None;
     }
-    if va == 65535 && !extended_over {
-        return Some([div257(vr), div257(vg), div257(vb)]);
-    }
-    let sa = div257(va);
-    let keep = 255_u64.checked_sub(sa)?;
-    let blend = |v: u64, d: u64| -> Option<u64> {
-        let s = div257(div65535(v.checked_mul(va)?));
-        s.checked_add(bytemul(d, keep)?)
-    };
-    let [dr, dg, db] = base;
-    Some([blend(vr, dr)?, blend(vg, dg)?, blend(vb, db)?])
+    let k = (f64::from(opacity.clamp(0.0, 1.0)) * 256.0).floor();
+    Some(k as u64)
 }
 
-/// The source Qt's raster lays for `over` painted source-over, as [`paint`] computes it: the
+/// The 8-bit premultiplied source `[r, g, b, a]` Qt's raster lays for the straight 16-bit colour
+/// `over` at the integer opacity `k` ([`opacity256`]): the alpha ⌊a · k / 256⌋, the colour
+/// premultiplied by it in 16 bits, each channel rounded to 8 bits once; all zeros where nothing
+/// is drawn (`k` or the alpha 0), which a pass lays as no change.
+fn source8(over: [u16; 4], k: u64) -> [u64; 4] {
+    let [r, g, b, a] = over.map(u64::from);
+    let alpha = a.saturating_mul(k) >> 8;
+    if alpha == 0 {
+        return [0; 4];
+    }
+    let premultiplied = |x: u64| {
+        if alpha == 65535 {
+            x
+        } else {
+            div65535(x.saturating_mul(alpha))
+        }
+    };
+    [
+        div257(premultiplied(r)),
+        div257(premultiplied(g)),
+        div257(premultiplied(b)),
+        div257(alpha),
+    ]
+}
+
+/// One source-over pass of the 8-bit premultiplied `source` over `coverage` of 255 of the opaque
+/// 8-bit pixel `ground`: the source scaled by the coverage, all four channels, unless it covers
+/// the whole pixel, then each channel `s + bytemul(d, 255 - sa)`, with no further rounding.
+fn composite(ground: [u64; 3], source: [u64; 4], coverage: u64) -> Option<[u64; 3]> {
+    let [sr, sg, sb, sa] = if coverage == 255 {
+        source
+    } else {
+        let [r, g, b, a] = source;
+        [
+            bytemul(r, coverage)?,
+            bytemul(g, coverage)?,
+            bytemul(b, coverage)?,
+            bytemul(a, coverage)?,
+        ]
+    };
+    let keep = 255_u64.checked_sub(sa)?;
+    let [dr, dg, db] = ground;
+    Some([
+        sr.checked_add(bytemul(dr, keep)?)?,
+        sg.checked_add(bytemul(dg, keep)?)?,
+        sb.checked_add(bytemul(db, keep)?)?,
+    ])
+}
+
+/// The 8-bit premultiplied source `[r, g, b, a]` Qt's raster lays for `over`, the colour as Qt
+/// holds it (16 bits, a half value clamped to `[0, 1]`), at the painter opacity `opacity`: the
+/// opacity as ⌊256 · o⌋ folded into the alpha, the 16-bit premultiplication, one rounding to 8
+/// bits; all zeros where nothing is drawn. `None` for an opacity that is not a number.
+pub(crate) fn raster_source8(over: Rgba, opacity: f32) -> Option<[u8; 4]> {
+    let (v, _) = channels16(enter(over));
+    let [r, g, b, a] = source8(v, opacity256(opacity)?);
+    let byte = |x: u64| u8::try_from(x).ok();
+    Some([byte(r)?, byte(g)?, byte(b)?, byte(a)?])
+}
+
+/// The opaque 8-bit pixel `ground` after Qt's raster lays the 8-bit premultiplied `source`
+/// ([`raster_source8`]) source-over in `coverages` passes, in their order, each over that many
+/// 255ths of the pixel and landing in 8 bits before the next: a pass of coverage `c` lays
+/// `bytemul(source, c)` (all four channels) as `s + bytemul(d, 255 - sa)`; one of 255 the source
+/// itself; one of 0 nothing. `None` for a source whose colour exceeds its alpha.
+pub(crate) fn raster_composite(
+    ground: [u8; 3],
+    source: [u8; 4],
+    coverages: &[u8],
+) -> Option<[u8; 3]> {
+    let [r, g, b, a] = source.map(u64::from);
+    if r > a || g > a || b > a {
+        return None;
+    }
+    let laid = coverages
+        .iter()
+        .try_fold(ground.map(u64::from), |pixel, &coverage| {
+            composite(pixel, [r, g, b, a], u64::from(coverage))
+        })?;
+    let byte = |x: u64| u8::try_from(x).ok();
+    let [r, g, b] = laid;
+    Some([byte(r)?, byte(g)?, byte(b)?])
+}
+
+/// The source Qt's raster lays for `over` painted source-over, as [`source8`] computes it: the
 /// 8-bit premultiplied pixel `(s, sa)` of `over` as Qt holds it (16 bits), given as the straight
 /// colour `[s / sa, sa / 255]`, unrounded. A source-over composite of it in floating point over
 /// an opaque 8-bit ground, rounded once, is Qt's pixel `s + bytemul(ground, 255 - sa)` wherever
@@ -65,19 +143,12 @@ fn paint(under: [u16; 4], over: [u16; 4], extended_over: bool) -> Option<[u64; 3
 /// Qt's pixel. Transparent where `sa` is 0; an opaque standard colour is its own 8-bit pixel,
 /// opaque.
 pub(crate) fn raster_source(over: Rgba) -> Rgba {
-    let (v, extended) = channels16(enter(over));
-    let [vr, vg, vb, va] = v.map(u64::from);
-    if va == 65535 && !extended {
-        let byte = |x: u64| div257(x) as f32 / 255.0_f32;
-        return [byte(vr), byte(vg), byte(vb), 1.0];
-    }
-    let sa = div257(va);
-    if sa == 0 {
+    let (v, _) = channels16(enter(over));
+    let [r, g, b, sa] = source8(v, 256).map(|x| x as f32);
+    if sa == 0.0 {
         return [0.0; 4];
     }
-    let alpha = sa as f32;
-    let straight = |x: u64| div257(div65535(x.saturating_mul(va))) as f32 / alpha;
-    [straight(vr), straight(vg), straight(vb), alpha / 255.0_f32]
+    [r / sa, g / sa, b / sa, sa / 255.0_f32]
 }
 
 /// The alpha of an opaque colour after `setAlphaF(alphaF() * factor)` for each of `factors` in
@@ -90,18 +161,33 @@ pub(crate) fn alpha_in_steps(factors: &[f32]) -> f32 {
     f32::from(stored) / 65535.0_f32
 }
 
-/// Paints `over` source-over on `under` made opaque, as `KColorUtils::overlayColors` does
-/// through a one-pixel 8-bit premultiplied image; the result is opaque and 8-bit.
-pub(crate) fn kcu_overlay(under: Rgba, over: Rgba) -> Rgba {
+/// Paints `over` source-over on the whole of `under` made opaque, both as Qt holds them, at the
+/// painter opacity `opacity`, through Qt's 8-bit premultiplied raster ([`raster_source8`],
+/// [`raster_composite`]): `under` rounded to 8 bits, then one pass; the result is opaque and
+/// 8-bit. `None` for an opacity that is not a number.
+pub(crate) fn raster_over(under: Rgba, over: Rgba, opacity: f32) -> Option<Rgba> {
     let (u, _) = channels16(enter(under));
-    let (v, extended_over) = channels16(enter(over));
-    let pixel = paint(u, v, extended_over).and_then(|[r, g, b]| {
-        let to16 = |x: u64| u16::try_from(x.checked_mul(257)?).ok();
-        Some([to16(r)?, to16(g)?, to16(b)?, 65535])
-    });
-    match pixel {
-        Some(s) => read(QtColor::Standard(s)),
+    let byte = |x: u16| u8::try_from(div257(u64::from(x))).ok();
+    let [ur, ug, ub, _] = u;
+    let ground = [byte(ur)?, byte(ug)?, byte(ub)?];
+    let [r, g, b] = raster_composite(ground, raster_source8(over, opacity)?, &[255])?;
+    let to16 = |x: u8| u16::from(x).checked_mul(257);
+    Some(read(QtColor::Standard([
+        to16(r)?,
+        to16(g)?,
+        to16(b)?,
+        65535,
+    ])))
+}
+
+/// Paints `over` source-over on `under` made opaque, as `KColorUtils::overlayColors` does
+/// through a one-pixel 8-bit premultiplied image ([`raster_over`] at opacity 1); the result is
+/// opaque and 8-bit.
+pub(crate) fn kcu_overlay(under: Rgba, over: Rgba) -> Rgba {
+    match raster_over(under, over, 1.0) {
+        Some(painted) => painted,
         None => {
+            let (u, _) = channels16(enter(under));
             let [r, g, b, _] = read(QtColor::Standard(u));
             [r, g, b, 1.0]
         }
@@ -112,6 +198,125 @@ pub(crate) fn kcu_overlay(under: Rgba, over: Rgba) -> Rgba {
 mod tests {
     use super::super::vectors::{TestResult, assert_color, color, output, rows};
     use super::*;
+
+    /// The fields of a row of `tests/vectors/qt_composite.txt`, split at ` | `, as integers.
+    fn numbers(field: &str) -> Result<Vec<u64>, String> {
+        field
+            .split(',')
+            .map(|x| x.parse::<u64>().map_err(|e| format!("`{field}`: {e}")))
+            .collect()
+    }
+
+    /// An 8-bit `rrggbb` field.
+    fn rgb(field: &str) -> Result<[u8; 3], String> {
+        let byte = |i: usize| {
+            field
+                .get(i..i.saturating_add(2))
+                .and_then(|pair| u8::from_str_radix(pair, 16).ok())
+                .ok_or_else(|| format!("no colour `{field}`"))
+        };
+        Ok([byte(0)?, byte(2)?, byte(4)?])
+    }
+
+    /// The clean room's vector table of Qt 6.12.1's raster compositing (D10): each row's colour
+    /// at its opacity laid in its passes over its ground gives the row's pixel, and its integer
+    /// opacity, alpha and 8-bit source are the description's. The table's rows of a thin pen's
+    /// pixel reached by two pieces of its path (probe H4 (a), passes the description's Appendix A
+    /// derives from Qt's rasteriser) are left out: the core lays no such pixel.
+    #[test]
+    fn the_clean_room_s_compositing_vectors() -> TestResult {
+        let (mut laid, mut left_out) = (0, 0);
+        for line in include_str!("../../tests/vectors/qt_composite.txt").lines() {
+            if line.starts_with('#') || line.is_empty() {
+                continue;
+            }
+            let fields: Vec<&str> = line.split(" | ").collect();
+            let [
+                id,
+                colour,
+                opacity,
+                k,
+                alpha,
+                source,
+                coverages,
+                ground,
+                result,
+                _,
+            ] = fields[..]
+            else {
+                return Err(format!("not ten fields: `{line}`").into());
+            };
+            let coverages = numbers(coverages)?
+                .into_iter()
+                .map(u8::try_from)
+                .collect::<Result<Vec<u8>, _>>()?;
+            if id.starts_with("A-") && coverages.len() > 1 {
+                left_out += 1;
+                continue;
+            }
+            let colour = numbers(colour)?;
+            let held: [u16; 4] = colour
+                .into_iter()
+                .map(u16::try_from)
+                .collect::<Result<Vec<u16>, _>>()?
+                .try_into()
+                .map_err(|_| format!("not four channels: `{line}`"))?;
+            let opacity: f32 = opacity.parse()?;
+            let integer = opacity256(opacity).ok_or("no opacity")?;
+            assert_eq!(vec![integer], numbers(k)?, "{id}: the integer opacity");
+            assert_eq!(
+                vec![u64::from(held[3]).saturating_mul(integer) >> 8],
+                numbers(alpha)?,
+                "{id}: the alpha"
+            );
+            let over = read(QtColor::Standard(held));
+            let s = raster_source8(over, opacity).ok_or("no source")?;
+            assert_eq!(
+                s.map(u64::from).to_vec(),
+                numbers(source)?,
+                "{id}: the source"
+            );
+            assert_eq!(
+                raster_composite(rgb(ground)?, s, &coverages),
+                Some(rgb(result)?),
+                "{id}"
+            );
+            laid += 1;
+        }
+        assert_eq!((laid, left_out), (304, 128), "rows laid and left out");
+        Ok(())
+    }
+
+    /// A ground under a source of no alpha, an opacity that is not a number and a source whose
+    /// colour exceeds its alpha: the ground itself, no source, and no pixel.
+    #[test]
+    fn the_raster_s_edges() {
+        let ground = [10, 20, 30];
+        assert_eq!(raster_source8([1.0, 0.5, 0.0, 1.0], 0.0), Some([0; 4]));
+        assert_eq!(raster_source8([1.0, 0.5, 0.0, 0.0], 1.0), Some([0; 4]));
+        assert_eq!(raster_composite(ground, [0; 4], &[255, 128]), Some(ground));
+        assert_eq!(raster_composite(ground, [9, 9, 9, 9], &[]), Some(ground));
+        assert_eq!(raster_source8([1.0, 0.5, 0.0, 1.0], f32::NAN), None);
+        assert_eq!(raster_over([0.1; 4], [0.2; 4], f32::NAN), None);
+        assert_eq!(raster_composite(ground, [10, 0, 0, 9], &[255]), None);
+        assert_eq!(raster_source8([1.0, 1.0, 1.0, 1.0], 2.0), Some([255; 4]));
+    }
+
+    /// Qt's painter opacity is not the colour's alpha: probe H4 (b)'s dark Error, disabled, the
+    /// status colour (23788, 11404, 13168) over the Disabled Window #1f2124, lays #2b2327 at the
+    /// opacity 0.2 and #2c2327 at the alpha 0.2 (the description's worked example).
+    #[test]
+    fn the_painter_opacity_is_not_the_colour_s_alpha() -> TestResult {
+        let window = read(QtColor::Standard([7839, 8574, 9309, 65535]));
+        let [r, g, b, _] = read(QtColor::Standard([23788, 11404, 13168, 65535]));
+        let pixel = |c: Rgba| c.map(|x| (x * 255.0).round() as u8);
+        let at_opacity = raster_over(window, [r, g, b, 1.0], 0.2).ok_or("no pixel")?;
+        assert_eq!(pixel(at_opacity), [0x2b, 0x23, 0x27, 255]);
+        let at_alpha = raster_over(window, [r, g, b, 13107.0 / 65535.0], 1.0).ok_or("no pixel")?;
+        assert_eq!(pixel(at_alpha), [0x2c, 0x23, 0x27, 255]);
+        assert_eq!(kcu_overlay(window, [r, g, b, 13107.0 / 65535.0]), at_alpha);
+        Ok(())
+    }
 
     #[test]
     fn vectors() -> TestResult {

@@ -1,5 +1,6 @@
 use super::*;
 
+use crate::platform::kcu_overlay::{raster_composite, raster_source8};
 use crate::platform::vectors;
 use crate::preset::Theme;
 use crate::query::{
@@ -3749,7 +3750,7 @@ fn a_hovered_row_in_a_view_without_the_focus_is_drawn_from_the_inactive_group() 
         let [r, g, b, _] = edge_pixel;
         assert_eq!(
             edge8(rgb8(view), fill, stroke, HALF, 255),
-            u32::from_be_bytes([0, r, g, b]),
+            Some(u32::from_be_bytes([0, r, g, b])),
             "{scheme:?} in 8-bit steps"
         );
         assert_eq!(
@@ -4356,7 +4357,7 @@ fn a_text_field_s_focus_outline_wins_over_its_hover_outline() {
         None,
         (typography.body.line_height, None),
         None,
-        Motion::Scaled(1.0),
+        FULL_MOTION,
     );
     let stroke = |state| field.field(state).stroke;
     assert_eq!(
@@ -4417,7 +4418,7 @@ fn a_link_s_hover_pressed_and_disabled_colours_win_over_visited() {
 #[test]
 fn a_slider_handle_s_hover_outline_wins_over_its_focus_outline() {
     let (c, colors, ..) = distinct_decorations();
-    let slider = slider(&c, &colors, Motion::Scaled(1.0));
+    let slider = slider(&c, &colors, FULL_MOTION);
     let stroke = |state| outline_color(&slider.thumb(state).stroke);
     assert_eq!(stroke(WidgetState::FOCUSED), Some(DECORATION_FOCUS));
     for state in [WidgetState::HOVER, WidgetState::PRESSED] {
@@ -5202,6 +5203,100 @@ fn no_motion_or_an_animation_scale_of_0_removes_the_dialog_s_entrance() {
     }
 }
 
+/// Full motion at the scale 1, Breeze's animations in their 100 ms.
+const FULL_MOTION: KdeMotion = KdeMotion {
+    motion: Motion::Scaled(1.0),
+    breeze_ms: 100,
+};
+
+/// The durations of a kde-breeze theme's animations under `overrides`: Breeze's own (`motion_tokens.fast`,
+/// a push button's and a tab's fade, and a check box's per-flag fade), then Kirigami's dialog,
+/// then the busy bar's period.
+fn durations(overrides: SystemOverrides) -> ([u32; 4], u32, Option<u32>) {
+    let theme = Theme::preset(Preset::KdeBreeze)
+        .with_system_overrides(overrides)
+        .resolve(&ThemeContext::light());
+    let transition = |style: PartStyle| style.transition.map_or(u32::MAX, |t| t.duration_ms);
+    let flag = |style: PartStyle| {
+        style
+            .fades
+            .as_deref()
+            .and_then(|fades| fades.first())
+            .map_or(u32::MAX, |fade| fade.transition.duration_ms)
+    };
+    (
+        [
+            theme.motion_tokens.fast.map_or(u32::MAX, |t| t.duration_ms),
+            transition(theme.button.body(ButtonQuery::new(WidgetState::NONE))),
+            transition(theme.tab.tab(WidgetState::NONE)),
+            flag(theme.checkbox.indicator(WidgetState::NONE)),
+        ],
+        theme
+            .dialog
+            .entrance_transition
+            .map_or(u32::MAX, |t| t.duration_ms),
+        theme.progress_bar.indeterminate_period_ms,
+    )
+}
+
+/// Probe Q5 (KQ-5.9 to KQ-5.11, measured on a tab's hover fade): Breeze's animations last
+/// `breezerc`'s `AnimationsDuration` where kdeglobals states no factor (the reader then gives it),
+/// and 100 ms times the factor where it does (the reader then does not); `AnimationsEnabled`
+/// false ends them at once. Kirigami's animations follow the factor alone, and the busy bar's
+/// period none of these (KQ-5.6, KQ-5.7).
+#[test]
+fn breeze_s_animations_follow_breezerc_and_the_factor() {
+    let with = |enabled, duration, scale| SystemOverrides {
+        kde_style_animations_enabled: enabled,
+        kde_style_animations_duration_ms: duration,
+        animation_scale: scale,
+        ..SystemOverrides::default()
+    };
+    for (overrides, breeze, kirigami) in [
+        (with(None, None, None), 100, 200),
+        (with(None, Some(400), None), 400, 200),
+        (with(None, Some(50), None), 50, 200),
+        (with(Some(true), Some(200), None), 200, 200),
+        (with(None, None, Some(0.5)), 50, 100),
+        (with(Some(false), None, None), 0, 200),
+        (with(Some(false), Some(400), None), 0, 200),
+        (with(Some(false), None, Some(0.5)), 0, 100),
+    ] {
+        let label = format!("{overrides:?}");
+        assert_eq!(
+            durations(overrides),
+            ([breeze; 4], kirigami, Some(PROGRESS_BUSY_PERIOD_MS)),
+            "{label}"
+        );
+    }
+}
+
+/// Probe Q5 (KQ-5.2, KQ-5.4, measured): a busy bar's stripes take `breezerc`'s
+/// `ProgressBarBusyStepDuration` for one period and stand still, a period of 0, where its
+/// `ProgressBarAnimated` is false; Breeze's animations keep their 100 ms.
+#[test]
+fn the_busy_bar_s_period_follows_breezerc() {
+    let with = |animated, step| SystemOverrides {
+        kde_progress_bar_animated: animated,
+        kde_progress_bar_busy_step_ms: step,
+        ..SystemOverrides::default()
+    };
+    for (overrides, period) in [
+        (with(None, Some(400)), 400),
+        (with(Some(true), Some(1600)), 1600),
+        (with(Some(true), None), PROGRESS_BUSY_PERIOD_MS),
+        (with(Some(false), None), 0),
+        (with(Some(false), Some(400)), 0),
+    ] {
+        let label = format!("{overrides:?}");
+        assert_eq!(
+            durations(overrides),
+            ([100; 4], 200, Some(period)),
+            "{label}"
+        );
+    }
+}
+
 // ---------------------------------------------------------------------------
 // The palette and the explicit accent (spec §8, *Palette*, *Explicit accent*)
 // ---------------------------------------------------------------------------
@@ -5228,64 +5323,71 @@ fn rgb8(c: Color) -> u32 {
     u32::from_be_bytes([0, r, g, b])
 }
 
-/// `x · k / 255` as `kcu_overlay`'s raster rounds it (`bytemul`).
-fn bytemul8(x: u32, k: u32) -> u32 {
-    let p = x * k;
-    (p + (p >> 8) + 128) >> 8
+/// The 8-bit premultiplied source `[r, g, b, a]` of the stated paint `c`: a
+/// paint stated as Qt's raster source ([`raster_fill`]) gives its own source
+/// back.
+fn source8(c: Color) -> [u8; 4] {
+    let byte = |x: f32| (x * 255.0).round() as u8;
+    [byte(c.r * c.a), byte(c.g * c.a), byte(c.b * c.a), byte(c.a)]
 }
 
-/// The 8-bit premultiplied source of the stated paint `c`, `(s, sa)`: a paint
-/// stated as Qt's raster source ([`raster_fill`]) gives its own source back.
-fn source8(c: Color) -> ([u32; 3], u32) {
-    let sa = (c.a * 255.0).round() as u32;
-    (
-        [c.r, c.g, c.b].map(|x| (x * c.a * 255.0).round() as u32),
-        sa,
-    )
+/// The 8-bit pixel `0xRRGGBB` of the opaque `ground` after the 8-bit
+/// premultiplied `source` laid in `coverages` passes ([`raster_composite`]);
+/// `None` for a coverage above 255 or a source no raster lays.
+fn passes8(ground: u32, source: [u8; 4], coverages: &[u32]) -> Option<u32> {
+    let coverages = coverages
+        .iter()
+        .map(|&c| u8::try_from(c).ok())
+        .collect::<Option<Vec<u8>>>()?;
+    let [_, r, g, b] = ground.to_be_bytes();
+    let [r, g, b] = raster_composite([r, g, b], source, &coverages)?;
+    Some(u32::from_be_bytes([0, r, g, b]))
 }
 
-/// The coverage of a pixel a paint covers half of, in 255ths: 128, fitted to
-/// the measured pixels (K219's, K275's, C12.4's half-covered lines), not read
-/// from Qt; a table's half pen on the bottom and right side fits 127 (K275,
-/// K306), and a list's line there a pen over 252 ([`a_hovered_disabled_row_shows_k275_s_pixels`]).
+/// The coverage of a pixel a paint covers half of, in 255ths: 128, the
+/// brush's coverage probe H4 (a) read by a white mask on a list's straight
+/// sides (KH-4.1), which gives the measured pixels of K219's, K275's and
+/// C12.4's half-covered lines; a table's half pen on the bottom and right side
+/// fits 127 (K275, K306), and a list's line there is a pen over 252, read the
+/// same way ([`a_hovered_disabled_row_shows_k275_s_pixels`]).
 const HALF: u32 = 128;
 
-/// The 8-bit pixel `0xRRGGBB` of `paint` laid source-over on the opaque
-/// pixel `ground` over `coverage` of 255 of the pixel, as Qt's 8-bit
-/// premultiplied raster lays a paint: its source scaled by the coverage, each
-/// channel `s + bytemul(ground, 255 - sa)`, the result in 8 bits.
-fn lay8(ground: u32, paint: Color, coverage: u32) -> u32 {
-    if coverage == 0 {
-        return ground;
-    }
-    let (s, sa) = source8(paint);
-    let (s, sa) = if coverage == 255 {
-        (s, sa)
-    } else {
-        (s.map(|x| bytemul8(x, coverage)), bytemul8(sa, coverage))
-    };
-    let [_, r, g, b] = ground.to_be_bytes();
-    let [sr, sg, sb] = s;
-    let channel = |d: u8, s: u32| (s + bytemul8(u32::from(d), 255 - sa)) as u8;
-    u32::from_be_bytes([0, channel(r, sr), channel(g, sg), channel(b, sb)])
+/// The 8-bit pixel `0xRRGGBB` of the stated `paint` laid source-over on the
+/// opaque pixel `ground` over `coverage` of 255 of the pixel, as Qt's 8-bit
+/// premultiplied raster lays a paint ([`raster_composite`]): its source
+/// scaled by the coverage, each channel `s + bytemul(ground, 255 - sa)`, the
+/// result in 8 bits; `None` where no raster lays it ([`passes8`]).
+fn lay8(ground: u32, paint: Color, coverage: u32) -> Option<u32> {
+    passes8(ground, source8(paint), &[coverage])
+}
+
+/// The 8-bit pixel `0xRRGGBB` of the stated `paint` composited source-over
+/// in floating point on the opaque pixel `ground`, rounded once, as a
+/// toolkit that blends the colour as stored lays it.
+fn float8(ground: u32, paint: Color) -> u32 {
+    rgb8(paint.composite_over(hex(ground)))
 }
 
 /// A pixel of `ground` at a part's edge in Qt's 8-bit raster: `fill` over
 /// `fill_coverage` of it, then `line` over `line_coverage` of it, each
 /// landing in 8 bits ([`lay8`]).
-fn edge8(ground: u32, fill: Color, line: Color, fill_coverage: u32, line_coverage: u32) -> u32 {
-    lay8(lay8(ground, fill, fill_coverage), line, line_coverage)
+fn edge8(
+    ground: u32,
+    fill: Color,
+    line: Color,
+    fill_coverage: u32,
+    line_coverage: u32,
+) -> Option<u32> {
+    lay8(lay8(ground, fill, fill_coverage)?, line, line_coverage)
 }
 
-/// A disabled message's fill: the status line Qt holds as `line` at
-/// [`STATUS_FILL_ALPHA`] laid through Qt's raster over the Disabled Window,
-/// `window` under the effects `fx` (`status_disabled_look`).
-fn message_layer(line: [u16; 4], window: Color, fx: &KdeStateEffects) -> Color {
-    let [r, g, b, _] = line.map(|channel| f32::from(channel) / f32::from(u16::MAX));
-    eight_bit(kcu_overlay(
-        disabled_q(window, window, KdeRoleKind::Background, fx),
-        [r, g, b, STATUS_FILL_ALPHA],
-    ))
+/// A disabled message's fill: the status line Qt holds as `line` laid at the
+/// painter opacity [`STATUS_FILL_ALPHA`] through Qt's raster over the
+/// Disabled Window, `window` under the effects `fx` (`status_disabled_look`).
+fn message_layer(line: [u16; 4], window: Color, fx: &KdeStateEffects) -> Option<Color> {
+    let line = line.map(|channel| f32::from(channel) / f32::from(u16::MAX));
+    let ground = disabled_q(window, window, KdeRoleKind::Background, fx);
+    raster_over(ground, line, STATUS_FILL_ALPHA).map(eight_bit)
 }
 
 /// The coverage, in 255ths, of a pixel under a 1 px line that the part's fill
@@ -5380,6 +5482,11 @@ const KEPT: &[Field] = &[
     ("placeholder_disabled", |c| c.placeholder_disabled),
     ("progress_fill_disabled", |c| c.progress_fill_disabled),
     ("progress_disabled_frame", |c| c.progress_disabled_frame),
+    ("flat_default_disabled", |c| c.flat_default_disabled),
+    ("flat_checked_disabled", |c| c.flat_checked_disabled),
+    ("list_header_rest_disabled_line", |c| {
+        c.list_header_rest_disabled_line
+    }),
     ("tag_disabled_checked", |c| c.tag_disabled_checked),
     ("tag_disabled_checked_frame", |c| {
         c.tag_disabled_checked_frame
@@ -5743,11 +5850,11 @@ fn an_explicit_accent_moves_the_disabled_colours_that_read_it() {
             ),
             (
                 theme.badge.container(information),
-                Color::from_srgb8(r, g, b, a),
+                Some(Color::from_srgb8(r, g, b, a)),
             ),
         ] {
             assert_eq!(outline_color(&part.stroke), Some(eight_bit(status)));
-            assert_eq!(solid(&part.fill), Some(fill));
+            assert_eq!(solid(&part.fill), fill);
         }
     }
 }
@@ -5990,10 +6097,13 @@ fn a_palette_recolours_the_button_set_and_the_alternate_rows() {
             "combo_arrow",
             "combo_arrow_disabled",
             "disabled_highlight",
+            "flat_checked_disabled",
+            "flat_default_disabled",
             "group_box_disabled",
             "list_alternate_row",
             "list_alternate_row_disabled",
             "list_grid_disabled",
+            "list_header_rest_disabled_line",
             "list_selected_disabled_hover",
             "placeholder_disabled",
             "progress_disabled_frame",
@@ -6240,6 +6350,11 @@ fn derivations_on_breeze_s_own_settings() {
         ("placeholder_disabled", |c| c.placeholder_disabled),
         ("progress_fill_disabled", |c| c.progress_fill_disabled),
         ("progress_disabled_frame", |c| c.progress_disabled_frame),
+        ("flat_default_disabled", |c| c.flat_default_disabled),
+        ("flat_checked_disabled", |c| c.flat_checked_disabled),
+        ("list_header_rest_disabled_line", |c| {
+            c.list_header_rest_disabled_line
+        }),
         ("tag_disabled_checked", |c| c.tag_disabled_checked),
         ("tag_disabled_checked_frame", |c| {
             c.tag_disabled_checked_frame
@@ -7524,11 +7639,11 @@ fn a_disabled_row_s_look_is_breeze_s() -> TestResult {
             hex(want.fill).to_srgb8(),
             "{scheme:?} fill"
         );
-        let edge = |coverage| edge8(want.panel, fill, line, coverage, 255);
+        let edge = |coverage| edge8(want.panel, fill, line, coverage, 255).ok_or("no pixel");
         for (name, got, measured) in [
-            ("line", edge(fill_coverage(align)), want.line),
-            ("outer", edge(0), want.outer),
-            ("inner", edge(255), want.inner),
+            ("line", edge(fill_coverage(align))?, want.line),
+            ("outer", edge(0)?, want.outer),
+            ("inner", edge(255)?, want.inner),
         ] {
             assert_eq!(
                 got, measured,
@@ -7745,13 +7860,7 @@ fn a_disabled_view_is_drawn_in_the_measured_colours() -> TestResult {
         let handle = |state, coverage: u32| {
             let thumb = theme.scrollbar.thumb(state);
             let fill = solid(&thumb.fill)?;
-            Some(edge8(
-                base,
-                fill,
-                outline_color(&thumb.stroke)?,
-                coverage,
-                255,
-            ))
+            edge8(base, fill, outline_color(&thumb.stroke)?, coverage, 255)
         };
         let centre = uniform_align(&theme.scrollbar.thumb(disabled).stroke)
             .map(fill_coverage)
@@ -7759,23 +7868,23 @@ fn a_disabled_view_is_drawn_in_the_measured_colours() -> TestResult {
         let drawn = [
             (
                 "list.header line",
-                side_color(&list.header(disabled).stroke).map(|c| lay8(button, c, 255)),
+                side_color(&list.header(disabled).stroke).and_then(|c| lay8(button, c, 255)),
                 [0xe0e0e1, 0x34373b],
             ),
             (
                 "list.header_separator",
-                fill(list.header_separator(disabled)).map(|c| lay8(button, c, 255)),
+                fill(list.header_separator(disabled)).and_then(|c| lay8(button, c, 255)),
                 [0xe0e0e1, 0x34373b],
             ),
             (
                 "list.header_rest line",
-                side_color(&list.header_rest(disabled).stroke).map(|c| lay8(button, c, 255)),
+                side_color(&list.header_rest(disabled).stroke).and_then(|c| lay8(button, c, 255)),
                 [0xe9e9e9, 0x2e3134],
             ),
             (
                 "scrollbar.track line",
                 side_color(&theme.scrollbar.track(vertical(disabled)).stroke)
-                    .map(|c| lay8(base, c, 255)),
+                    .and_then(|c| lay8(base, c, 255)),
                 [0xe4e4e4, 0x222526],
             ),
             (
@@ -8379,18 +8488,11 @@ fn a_disabled_part_is_drawn_in_the_measured_colours() -> TestResult {
             let query = StatusQuery::from(kind).state(disabled);
             let drawn = fill(theme.message.container(query)).ok_or("no message fill")?;
             let want = message.get(at).copied().ok_or("a scheme without a value")?;
-            // The dark error message's red is measured 43 and laid 44 through Qt's raster: the
-            // line's red 93 at 0.2 is the source 19, over the Disabled Window's 31 (30.5 as Qt
-            // holds it) 19 + bytemul(31, 204) = 44. Real arithmetic over the held 30.5 gives 43.0,
-            // but over the light Disabled Window's 227.1 the light error's red 227.48, 227, where
-            // 228 is measured and the raster lays 228: no one arithmetic gives the eight (the limits
-            // row of the KDE preset's pixels a step apart, core round 26).
-            let step = if at == 1 && kind == StatusKind::Error {
-                0x01_0000
-            } else {
-                0
-            };
-            assert_eq!(rgb8(drawn), want + step, "{scheme:?} {kind:?}: {drawn:?}");
+            // The status line at the item's opacity 0.2, not at the colour's alpha 0.2: the dark
+            // error's red, 23788 in 16 bits, is the source 18 at the opacity (alpha 13055 of
+            // 65535) and 19 at the alpha (13107), over the Disabled Window's 31 18 + 25 = 43, as
+            // measured, where the alpha gave 44 (probe H4 (b), KH-4.2).
+            assert_eq!(rgb8(drawn), want, "{scheme:?} {kind:?}: {drawn:?}");
             exact.extend([
                 ("message line", line(theme.message.container(query)), edge),
                 (
@@ -8415,12 +8517,13 @@ fn a_disabled_part_is_drawn_in_the_measured_colours() -> TestResult {
         let tools = rgb8(solid(&theme.toolbar.bar(WidgetState::NONE).fill).ok_or("no bar")?);
         // A line on a bar's edge lies over the edge's pixel, the bar's opaque fill over half of
         // the pixel below it: the groove over the window, the progress over the groove's line.
-        let groove = lay8(window, hex([0xd9dcdd, 0x2a2b2e][at]), HALF);
+        let groove = lay8(window, hex([0xd9dcdd, 0x2a2b2e][at]), HALF).ok_or("no groove")?;
         let progress = lay8(
             [0xd6d8da, 0x333438][at],
             hex([0xe3e4e6, 0x1e2124][at]),
             HALF,
-        );
+        )
+        .ok_or("no progress")?;
         let chip = tag.container(disabled | checked);
         let chip_fill = solid(&chip.fill).ok_or("no tag fill")?;
         for (name, got, ground, want) in [
@@ -8462,7 +8565,7 @@ fn a_disabled_part_is_drawn_in_the_measured_colours() -> TestResult {
                 [0xdee0e1, 0x26292c],
             ),
         ] {
-            let got = lay8(ground, got.ok_or(name)?, 255);
+            let got = lay8(ground, got.ok_or(name)?, 255).ok_or(name)?;
             let want = want.get(at).copied().ok_or("a scheme without a value")?;
             assert_eq!(
                 got, want,
@@ -8473,7 +8576,7 @@ fn a_disabled_part_is_drawn_in_the_measured_colours() -> TestResult {
         let card = theme.card.container(disabled).shadows.ok_or("no shadow")?;
         let under = card.last().ok_or("no second shadow")?.color;
         let want = [0xe5e5e5, 0x17191b][at];
-        assert_eq!(lay8(window, under, 255), want, "{under:?}");
+        assert_eq!(lay8(window, under, 255), Some(want), "{under:?}");
         // Nothing is drawn under the pointer on a disabled tool button, menu row and path part.
         assert_eq!(tool(hover).fill, Paint::None);
         assert_eq!(line(tool(hover)).map(|c| c.a), Some(0.0));
@@ -8595,11 +8698,11 @@ fn a_disabled_part_follows_the_scheme() {
             (
                 "message",
                 solid(&theme.message.container(error).fill),
-                Some(message_layer(
+                message_layer(
                     held(disabled_q(i.error, window_bg, foreground, fx)),
                     window_bg,
                     fx,
-                )),
+                ),
             ),
             (
                 "badge",
@@ -8713,8 +8816,8 @@ fn a_disabled_message_follows_a_scheme_without_status_colours() {
     let [active, inactive] = [true, false].map(resolve);
     for (kind, own) in kinds(&LIGHT) {
         let enabled = active.message.container(StatusQuery::from(kind));
-        let on_window = over(translucent(own, STATUS_FILL_ALPHA), window);
-        assert_eq!(solid(&enabled.fill), Some(on_window), "{kind:?}");
+        let on_window = raster_over(rgba(window), rgba(own), STATUS_FILL_ALPHA).map(eight_bit);
+        assert_eq!(solid(&enabled.fill), on_window, "{kind:?}");
 
         let query = StatusQuery::from(kind).state(WidgetState::DISABLED);
         let line = disabled_q(own, window, KdeRoleKind::Foreground, &fx);
@@ -8729,9 +8832,12 @@ fn a_disabled_message_follows_a_scheme_without_status_colours() {
             let [r, g, b, a] = ground.map(to_8bit);
             for (part, fill) in [
                 (theme.message.container(query), layer),
-                (theme.badge.container(query), Color::from_srgb8(r, g, b, a)),
+                (
+                    theme.badge.container(query),
+                    Some(Color::from_srgb8(r, g, b, a)),
+                ),
             ] {
-                assert_eq!(solid(&part.fill), Some(fill));
+                assert_eq!(solid(&part.fill), fill);
                 assert_eq!(outline_color(&part.stroke), Some(eight_bit(line)));
             }
             assert_eq!(
@@ -9077,7 +9183,7 @@ fn the_header_s_rest_has_a_paler_line() -> TestResult {
         };
         assert_eq!(sides.bottom.width, 1.0);
         let drawn = side_color(&rest.stroke).ok_or("no line on one side")?;
-        assert_eq!(lay8(fill, drawn, 255), line, "{scheme:?}");
+        assert_eq!(lay8(fill, drawn, 255), Some(line), "{scheme:?}");
         assert_eq!(rgb8(drawn.composite_over(hex(fill))), line, "{scheme:?}");
     }
     Ok(())
@@ -9122,13 +9228,15 @@ fn one_rule_draws_both_kinds_of_disabled_rows() {
 /// over 255 on the top and left side, over 252 on the bottom and right side,
 /// and the pen over 3 on the pixel inside the bottom and right side, whose fill
 /// is whole; a table's half pen: the half-covered layer at 128 on the top and
-/// left side and at 127 on the bottom and right side. The coverages are fits
-/// to the kept grabs (`kde-measure/k266-k267/img/k275_list_hover_*`,
-/// `a2_m29_list_hover_*`; the strict review of core round 26, the only ones of
-/// 0 to 255 that give every reading; probe H4 (a), KH-4.1, which replays the
-/// list's line to the pixel), not read from Qt. K306's list readings #e5e7e9
-/// and #1d2124 are corner pixels (KH-4.1); its straight sides read #e4e6e8 and
-/// #1e2124.
+/// left side and at 127 on the bottom and right side. The list's coverages,
+/// 128 and 255, 128 and 252, 255 and 3, are readings: probe H4 (a), KH-4.1,
+/// recorded the brush's and the pen's coverage by a white mask and replays the
+/// list's line to the pixel; they give the kept grabs
+/// (`kde-measure/k266-k267/img/k275_list_hover_*`, `a2_m29_list_hover_*`),
+/// which a few other pairs would give too (the strict review of core round
+/// 27). The table's half pen is fitted to its grabs. K306's list readings
+/// #e5e7e9 and #1d2124 are corner pixels (KH-4.1), which the connectors draw;
+/// its straight sides read #e4e6e8 and #1e2124.
 #[test]
 fn a_hovered_disabled_row_shows_k275_s_pixels() -> TestResult {
     let (hover, disabled, unfocused) = (
@@ -9189,11 +9297,12 @@ fn a_hovered_disabled_row_shows_k275_s_pixels() -> TestResult {
         if fill_coverage(align) != HALF || width < 1.0 {
             return Err("not a whole pen on the fill's edge");
         }
+        let none = "no pixel";
         Ok([
-            lay8(ground, fill, 255),
-            edge8(ground, fill, line, HALF, 255),
-            edge8(ground, fill, line, HALF, 252),
-            edge8(ground, fill, line, 255, 3),
+            lay8(ground, fill, 255).ok_or(none)?,
+            edge8(ground, fill, line, HALF, 255).ok_or(none)?,
+            edge8(ground, fill, line, HALF, 252).ok_or(none)?,
+            edge8(ground, fill, line, 255, 3).ok_or(none)?,
         ])
     };
     let half_pen = |part: &PartStyle, ground: u32, half: u32| -> Result<u32, &'static str> {
@@ -9203,7 +9312,7 @@ fn a_hovered_disabled_row_shows_k275_s_pixels() -> TestResult {
             whole_or_none => whole_or_none,
         };
         let line_part = if width < 1.0 { half } else { 255 };
-        Ok(edge8(ground, fill, line, fill_part, line_part))
+        edge8(ground, fill, line, fill_part, line_part).ok_or("no pixel")
     };
     let list = |state| ListQuery::from(ListVariant::Plain).state(state);
     let table = |state| ListQuery::from(ListVariant::Table).state(state);
@@ -9219,7 +9328,11 @@ fn a_hovered_disabled_row_shows_k275_s_pixels() -> TestResult {
         for state in [disabled | hover, disabled | hover | unfocused] {
             let part = theme.list.highlight(table(state));
             let (fill, ..) = looks(&part)?;
-            assert_eq!(lay8(base, fill, 255), lines[0].1[0], "{scheme:?} {state:?}");
+            assert_eq!(
+                lay8(base, fill, 255),
+                Some(lines[0].1[0]),
+                "{scheme:?} {state:?}"
+            );
             for (measured, half) in halves {
                 let pixel = half_pen(&part, base, half)?;
                 assert_eq!(pixel, measured, "{scheme:?} {state:?} {half}: {pixel:06x}");
@@ -9471,15 +9584,18 @@ fn kde_s_group_box_is_qt_widgets_frame_with_a_centred_title() {
     }
 }
 
-/// Kirigami's InlineMessage: a 1 px line in the status colour round its fifth over the window,
-/// corners 5, padding 4 above and below and 8 at the sides, the text WindowText, the icon 22 px in
-/// its own colours 8 from the text (kde-more.md K117, K118: templates/InlineMessage.qml at kirigami
-/// v6.33.0).
+/// Kirigami's InlineMessage: a 1 px line in the status colour round the status colour at the
+/// opacity 0.2 over the window, corners 5, padding 4 above and below and 8 at the sides, the text
+/// WindowText, the icon 22 px in its own colours 8 from the text (kde-more.md K117, K118:
+/// templates/InlineMessage.qml at kirigami v6.33.0). The fills are the eight K223's run read
+/// (`disabled-sweep/out_m3_{light,dark}_x1.txt`), laid as Qt's raster lays a colour at a painter
+/// opacity: light Error #eaced2, dark Information #263f4c and dark Success #223f31 among them, a
+/// step from the status colour's alpha 0.2 over the window (#ebced1, #263f4d, #213f32).
 #[test]
 fn a_message_is_a_fifth_of_its_status_colour_inside_its_line() {
     let fills = [
-        [0xcbe3_efff, 0xc7e3_d4ff, 0xf0d7_c1ff, 0xebce_d1ff],
-        [0x263f_4dff, 0x213f_32ff, 0x4b33_1eff, 0x452a_2fff],
+        [0xcbe3_efff, 0xc7e3_d4ff, 0xf0d7_c1ff, 0xeace_d2ff],
+        [0x263f_4cff, 0x223f_31ff, 0x4b33_1eff, 0x452a_2fff],
     ];
     for ((theme, c), fills) in both_schemes().iter().zip([LIGHT, DARK]).zip(fills) {
         let message = &theme.message;
@@ -9573,8 +9689,10 @@ fn a_tag_s_states_are_kirigami_s_chip() -> TestResult {
             }
             .ok_or("no solid paint")?;
             assert_eq!(drawn, raster_at(highlight, alpha), "{state:?} {paint}");
-            let pixel = lay8(window, drawn, 255);
+            let pixel = lay8(window, drawn, 255).ok_or("no pixel")?;
             assert_eq!(pixel, measured, "{state:?} {paint}: {pixel:06x}");
+            let pixel = float8(window, drawn);
+            assert_eq!(pixel, measured, "{state:?} {paint} in floats: {pixel:06x}");
         }
         assert_eq!(
             tag.container(WidgetState::CHECKED | WidgetState::PRESSED),
@@ -9624,18 +9742,146 @@ fn the_see_through_fills_over_their_ground_are_breeze_s_pixels() -> TestResult {
         let paints = [fill(WidgetState::PRESSED)?, fill(WidgetState::CHECKED)?];
         for (ground, fills) in grounds.into_iter().zip(fills) {
             let pixels = paints.map(|paint| lay8(ground, paint, 255));
-            assert_eq!(pixels, fills, "{scheme:?} {ground:06x}: {pixels:06x?}");
+            assert_eq!(
+                pixels,
+                fills.map(Some),
+                "{scheme:?} {ground:06x}: {pixels:06x?}"
+            );
+            let pixels = paints.map(|paint| float8(ground, paint));
+            assert_eq!(
+                pixels, fills,
+                "{scheme:?} {ground:06x} in floats: {pixels:06x?}"
+            );
         }
         let window = rgb8(theme.colors.window.background.ok_or("no window")?);
-        let pixel = lay8(window, theme.colors.focus_ring, 255);
+        let pixel = lay8(window, theme.colors.focus_ring, 255).ok_or("no pixel")?;
         assert_eq!(pixel, ring, "{scheme:?} focus ring: {pixel:06x}");
+        let pixel = float8(window, theme.colors.focus_ring);
+        assert_eq!(pixel, ring, "{scheme:?} focus ring in floats: {pixel:06x}");
+    }
+    Ok(())
+}
+
+/// A paint stated as Qt's raster source at an alpha above 1, a `frameContrast` outside its range
+/// for instance, is the colour opaque, as [`translucent`] holds it.
+#[test]
+fn a_raster_paint_above_alpha_1_is_opaque() {
+    let c = hex(0x3daee9);
+    assert_eq!(raster_fill(rgba(c), 1.5), raster_fill(rgba(c), 1.0));
+    assert_eq!(raster_fill(rgba(c), 1.5), translucent(c, 1.5));
+}
+
+/// The see-through paints the strict review of core round 26 moved to Qt's raster source
+/// ([`raster_fill`]) whose pixels were measured, each over its ground in Qt's 8-bit steps
+/// ([`lay8`]) and composited in floating point ([`float8`]): a hovered unselected tab's fill over
+/// Window, #cbe3f0 / #263f4d (kde-more.md K249); a flat default button's fill (asked focused, as
+/// the preset states it hovered or focused) over Window,
+/// #d9e8f0 / #24353e (`disabled-sweep/out_m4_{light,dark}_x1.txt`); the value line of a slider
+/// and a progress bar, Highlight at `frameContrast`, over the value's fill, #67beeb / #368dba
+/// (`disabled-sweep/out_m1_light_x2.txt`,
+/// `k266-k267/out_p21d_sw_more-controls_slider_dark_x2_enabled.txt`); the groove's WindowText line
+/// over the groove, #afb1b2 / #646668, and over Window, dark #4c4e50 (the same files); a list
+/// header's line and separator over Button, #d1d2d2 / #535558 (`out_h2_rec_*`,
+/// `disabled-view/out_m1_dark_x1.txt`).
+#[test]
+fn the_moved_see_through_paints_over_their_ground_are_breeze_s_pixels() -> TestResult {
+    let (none, hover, default) = (WidgetState::NONE, WidgetState::HOVER, WidgetState::DEFAULT);
+    // Window, Button; the tab, the flat default button, the value line, the groove's line, the
+    // header's line
+    let measured = [
+        (
+            [0xeff0f1, 0xfcfcfc],
+            [0xcbe3f0, 0xd9e8f0, 0x67beeb, 0xafb1b2, 0xd1d2d2],
+        ),
+        (
+            [0x202326, 0x292c30],
+            [0x263f4d, 0x24353e, 0x368dba, 0x646668, 0x535558],
+        ),
+    ];
+    for (theme, ([window, button], [tab, flat_default, value, groove, header])) in
+        both_schemes().iter().zip(measured)
+    {
+        let scheme = theme.context.scheme;
+        assert_eq!(
+            rgb8(theme.colors.window.background.ok_or("no window")?),
+            window
+        );
+        let solid_of =
+            |part: PartStyle| solid(&part.fill).ok_or(format!("no solid fill: {part:?}"));
+        let line_of = |part: PartStyle| outline_color(&part.stroke).ok_or("no line");
+        let (slider, bar, list) = (&theme.slider, &theme.progress_bar, &theme.list);
+        let value_ground = rgb8(solid_of(slider.active_track(none))?);
+        let groove_ground = rgb8(solid_of(slider.track(none))?);
+        assert_eq!(rgb8(solid_of(bar.fill(none))?), value_ground);
+        assert_eq!(rgb8(solid_of(bar.track(none))?), groove_ground);
+        let header_line = side_color(&list.header(none).stroke).ok_or("no header line")?;
+        let mut cases = vec![
+            ("tab hovered", solid_of(theme.tab.tab(hover))?, window, tab),
+            (
+                "flat default",
+                solid_of(
+                    theme
+                        .button
+                        .body(flat(default | WidgetState::FOCUS_VISIBLE)),
+                )?,
+                window,
+                flat_default,
+            ),
+            (
+                "slider value line",
+                line_of(slider.active_track(none))?,
+                value_ground,
+                value,
+            ),
+            (
+                "progress value line",
+                line_of(bar.fill(none))?,
+                value_ground,
+                value,
+            ),
+            (
+                "slider groove line",
+                line_of(slider.track(none))?,
+                groove_ground,
+                groove,
+            ),
+            (
+                "progress groove line",
+                line_of(bar.track(none))?,
+                groove_ground,
+                groove,
+            ),
+            ("list header line", header_line, button, header),
+            (
+                "list header separator",
+                solid_of(list.header_separator(none))?,
+                button,
+                header,
+            ),
+        ];
+        if scheme == Scheme::Dark {
+            cases.push((
+                "slider groove line over Window",
+                line_of(slider.track(none))?,
+                window,
+                0x4c4e50,
+            ));
+        }
+        for (name, paint, ground, want) in cases {
+            let laid = lay8(ground, paint, 255).ok_or(name)?;
+            assert_eq!(laid, want, "{scheme:?} {name}: {laid:06x}");
+            let floats = float8(ground, paint);
+            assert_eq!(floats, want, "{scheme:?} {name} in floats: {floats:06x}");
+        }
     }
     Ok(())
 }
 
 /// Kirigami's Badge: a pill in the message's line and fill, padding 3 and 7 inside the line; the
 /// smallest readable font, bold, its colour WindowText moved 0.17 towards the fill in HSV
-/// (kde-more.md K123: controls/Badge.qml, templates/Badge.qml at kirigami v6.33.0; measured).
+/// (kde-more.md K123: controls/Badge.qml, templates/Badge.qml at kirigami v6.33.0; measured). The
+/// fill is the status colour mixed a fifth into the window, the blend the disabled badge's measured
+/// fill holds (K223), not the message's colour at a painter opacity, a step from it in three kinds.
 #[test]
 fn a_badge_is_a_pill_in_its_kind_s_colours() {
     let texts = [
@@ -9661,7 +9907,10 @@ fn a_badge_is_a_pill_in_its_kind_s_colours() {
             );
             assert_eq!(
                 container.fill,
-                theme.message.container(query).fill,
+                Paint::Solid(over(
+                    translucent(status, STATUS_FILL_ALPHA),
+                    c.window_background
+                )),
                 "{kind:?}"
             );
             let label = badge.label(query);
@@ -10376,6 +10625,11 @@ fn a_scheme_unlike_breeze_moves_every_derived_colour() {
         ("placeholder_disabled", |c| c.placeholder_disabled),
         ("progress_fill_disabled", |c| c.progress_fill_disabled),
         ("progress_disabled_frame", |c| c.progress_disabled_frame),
+        ("flat_default_disabled", |c| c.flat_default_disabled),
+        ("flat_checked_disabled", |c| c.flat_checked_disabled),
+        ("list_header_rest_disabled_line", |c| {
+            c.list_header_rest_disabled_line
+        }),
         ("tag_disabled_checked", |c| c.tag_disabled_checked),
         ("tag_disabled_checked_frame", |c| {
             c.tag_disabled_checked_frame
@@ -12619,7 +12873,7 @@ fn translucent_lines_show_the_measured_edge_pixels() -> TestResult {
         let window = rgb8(theme.colors.window.background.ok_or("no window")?);
         let (fill, line, align) = looks(&theme.scrollbar.thumb(unfocused))?;
         for (coverage, measured) in [fill_coverage(align), 0, 255].into_iter().zip(handle) {
-            let pixel = edge8(window, fill, line, coverage, 255);
+            let pixel = edge8(window, fill, line, coverage, 255).ok_or("no pixel")?;
             assert_eq!(pixel, measured, "{scheme:?} {coverage}: {pixel:06x}");
         }
         let base = rgb8(theme.colors.view.background.ok_or("no view")?);
@@ -12628,7 +12882,7 @@ fn translucent_lines_show_the_measured_edge_pixels() -> TestResult {
             (WidgetState::HOVER | unfocused, not_focused),
         ] {
             let (fill, line, align) = looks(&theme.sidebar.item(state))?;
-            let pixel = edge8(base, fill, line, fill_coverage(align), 255);
+            let pixel = edge8(base, fill, line, fill_coverage(align), 255).ok_or("no pixel")?;
             assert_eq!(pixel, measured, "{scheme:?} {state:?}: {pixel:06x}");
         }
     }
@@ -12641,7 +12895,7 @@ fn translucent_lines_show_the_measured_edge_pixels() -> TestResult {
     let width = uniform_width(&cell.stroke).ok_or("no uniform line")?;
     assert_eq!(width, 0.5);
     for (covered, measured) in [(HALF, 0x8fd0f2), (255, 0x58b9ec)] {
-        let pixel = edge8(base, fill, line, fill_coverage(align), covered);
+        let pixel = edge8(base, fill, line, fill_coverage(align), covered).ok_or("no pixel")?;
         assert_eq!(pixel, measured, "{covered}: {pixel:06x}");
     }
     Ok(())
@@ -12674,23 +12928,23 @@ fn passes_pixel(
     Ok(pixel)
 }
 
-/// The 8-bit pixel `0xRRGGBB` of the opaque `paint` laid over the whole
-/// opaque pixel `ground` at a painter opacity of 0.5, as Qt's raster lays it:
-/// `bytemul(s, 127) + bytemul(d, 128)` per channel, measured on 1,681 of
-/// 1,681 grey pairs (probe H4 (c), KH-4.3), not read from Qt.
-fn opacity_half8(ground: u32, paint: Color) -> u32 {
-    let [_, r, g, b] = ground.to_be_bytes();
-    let [pr, pg, pb, _] = paint.to_srgb8();
-    let channel = |d: u8, s: u8| (bytemul8(u32::from(s), 127) + bytemul8(u32::from(d), 128)) as u8;
-    u32::from_be_bytes([0, channel(r, pr), channel(g, pg), channel(b, pb)])
+/// The 8-bit pixel `0xRRGGBB` of `paint`, as Qt holds it, laid over
+/// `coverage` of 255 of the opaque pixel `ground` at the painter opacity
+/// `opacity`, as Qt's raster lays it ([`raster_source8`], [`passes8`]): at
+/// 0.5 an opaque paint over the whole pixel is `bytemul(s, 127) + bytemul(d,
+/// 128)` per channel, as probe H4 (c) measured on 1,681 of 1,681 grey pairs
+/// (KH-4.3).
+fn at_opacity8(ground: u32, paint: Color, opacity: f32, coverage: u32) -> Option<u32> {
+    passes8(ground, raster_source8(rgba(paint), opacity)?, &[coverage])
 }
 
 /// A pixel of `window` after `passes` as Qt's raster lays them, each pass
 /// landing in 8 bits one after the other (probe H4 (c), KH-4.3): each pass's
-/// fill over `fill_coverage` of 255 of the pixel at its alpha times the
-/// pass's opacity ([`lay8`]), then its line over the whole pixel, at
-/// opacity 1 by [`lay8`], at 0.5 by [`opacity_half8`]. A line at another
-/// opacity, or a see-through line under one, was not measured: an error.
+/// fill over `fill_coverage` of 255 of the pixel at its alpha, then its line
+/// over the whole pixel; at opacity 1 each as stated ([`lay8`]), at another
+/// opacity each colour as Qt holds it at the pass's opacity
+/// ([`at_opacity8`]). A see-through colour under an opacity below 1 is not
+/// stated as Qt holds it: an error.
 fn passes_pixel8(
     part: PartAt<'_>,
     passes: &[IndicatorPass],
@@ -12706,18 +12960,21 @@ fn passes_pixel8(
                 Some((line_sum(part, states)?, *alpha))
             }
         };
-        if let Some((color, alpha)) = fill {
-            let paint = color.with_alpha(color.a * alpha * pass.opacity);
-            pixel = lay8(pixel, paint, fill_coverage);
-        }
         let line = line_sum(part, &pass.line)?;
-        pixel = if pass.opacity == 1.0 {
-            lay8(pixel, line, 255)
-        } else if pass.opacity == 0.5 && line.a == 1.0 {
-            opacity_half8(pixel, line)
-        } else {
-            return Err("a line at an opacity not measured");
+        let lay = |pixel: u32, paint: Color, alpha: f32, coverage: u32| {
+            if pass.opacity == 1.0 {
+                lay8(pixel, paint.with_alpha(paint.a * alpha), coverage)
+            } else if paint.a == 1.0 {
+                at_opacity8(pixel, paint.with_alpha(alpha), pass.opacity, coverage)
+            } else {
+                None
+            }
         };
+        if let Some((color, alpha)) = fill {
+            pixel = lay(pixel, color, alpha, fill_coverage)
+                .ok_or("a see-through fill under an opacity")?;
+        }
+        pixel = lay(pixel, line, 1.0, 255).ok_or("a see-through line under an opacity")?;
     }
     Ok(pixel)
 }
@@ -12776,10 +13033,13 @@ fn an_indicator_s_line_while_checked_under_the_pointer_is_breeze_s() -> TestResu
 /// `(1 - c) c 0.3` times the layer's share of the pixel: `P` on the line's outer half, the whole
 /// tint on its inner half, their mean on a 1 px line at scale 1, within 1 step at every tenth of
 /// `c`. At `c` 0.5 the passes laid as Qt's raster lays them ([`passes_pixel8`]: each pass landing
-/// in 8 bits, a fill over half the pixel at 128 of 255, the line at opacity 0.5 by
-/// [`opacity_half8`]; probe H4 (c), KH-4.3, whose recorded frame replays to the dark 1 px line's
+/// in 8 bits, a fill over half the pixel at 128 of 255, the fill and the line at opacity 0.5 by
+/// [`at_opacity8`]; probe H4 (c), KH-4.3, whose recorded frame replays to the dark 1 px line's
 /// #4c5257) give every measured pixel exactly, light and dark; in real arithmetic the mean of the
-/// halves gave the dark line's red 75, and [`lay8`] for the line at 0.5 gave 75 too.
+/// halves gave the dark line's red 75, and [`lay8`] for the line at 0.5 gave 75 too. The radio
+/// button is asserted against the check box's pixels, an equality of the model, whose radio has
+/// the check box's lines and passes: G2's own readings of the radio at that column, #c3c9cb /
+/// #4a5155 at `c` 0.5, are not laid (limits.md's row of the radio's fading line).
 #[test]
 fn an_indicator_s_whole_line_pixels_while_the_check_fades_are_breeze_s() -> TestResult {
     let (checked, partial) = (WidgetState::CHECKED, WidgetState::INDETERMINATE);

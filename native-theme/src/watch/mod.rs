@@ -670,6 +670,8 @@ mod tests {
         ("kde", "kdedefaults/kdeglobals", "kdedefaults/kdeglobals"),
         ("kde", "kwinrc", "kwinrc"),
         ("kde", "kdedefaults/kwinrc", "kdedefaults/kwinrc"),
+        ("kde", "breezerc", "breezerc"),
+        ("kde", "kdedefaults/breezerc", "kdedefaults/breezerc"),
         // xdg-desktop-portal-kde's accent is the palette's highlight, which
         // the colour scheme in kdeglobals sets.
         (

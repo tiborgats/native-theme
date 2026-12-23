@@ -878,8 +878,9 @@ by its canonical path, read by the reference's id through the document's own
 `paths` table: one of the crate by the first of its public paths that the other
 document also has, else the first of its own, another crate's by that table's
 path (`iced::Size` and `iced_core::Size` one, `native_theme::Color` and
-`iced::Color` two), the last segment only where the table has no entry, and
-then every reference of that segment in both documents by it alone. A module already on the way to the one walked (`pub use
+`iced::Color` two), the last segment only where the table has no entry, and,
+where one document alone names a reference so, every reference of that segment
+in both documents by it alone; it prints the segments compared alone. A module already on the way to the one walked (`pub use
 super::*`) is not walked again. It prints `GONE` or `CHANGED` with the old and the
 new form for each item of the release that differs; an addition is never
 reported. What `cargo-semver-checks` checks itself (a struct's private fields,

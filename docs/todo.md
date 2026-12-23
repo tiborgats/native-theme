@@ -5746,35 +5746,28 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       is class D for it since 2026-12-23 (its KDE part closed in docs/archive/todo_closed.md). Crate: native-theme,
       connectors; size S; checked: Sources to read: libadwaita, WinUI, Apple's guideline. Goes with the motion
       tokens, backlog.md 3815; release in the sorting: 0.8.3+0.8.4+0.8.5, the parts left 0.8.4 and 0.8.5.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A plain list's hovered line at its rounded corners)
-      presets/kde/tests.rs, `a_hovered_disabled_row_shows_k275_s_pixels`: K306's list readings #e5e7e9
-      (light, at (5, 95)) and #1d2124 (dark, at (5, 76) and (4, 77)) are corner pixels of the rounded hover
-      box, the brush over 165 or 166 of 255 of the pixel and the pen over 223 or 220 (KH-4.1). The straight
-      sides are laid exactly (the test); at a corner Qt's pixel is not one layer of the pen's coverage by the
-      straight sides' 8-bit arithmetic (KH-4.1: the 67 pen steps of 186 it misses are all at the corners),
-      and no test asserts a corner pixel. Clean room: Qt's compositing, whose description is to settle it.
-      Crate: native-theme; size S; checked: KH-4.1 (`out_h4_list_{dark,light}_x1.txt`, `out_h4_fit.txt`);
-      release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A disabled dark error message's red) presets/kde/tests.rs,
-      `a_disabled_part_is_drawn_in_the_measured_colours`: the disabled dark Error message is laid #2c2327
-      where #2b2327 is measured (K223): the model lays the status line at alpha 0.2 as a layer of its own
-      through Qt's raster, 7 of the 8 fills exact. The message is an opacity layer of the status colour held
-      in 16 bits over the inner rectangle, drawn by Qt Quick's software scene graph through QPainter's raster
-      (KH-4.2, `disabled-sweep/m3_quick.py`); QPainter at opacity 0.2 with the 16-bit colours lays all 8
-      (over 31 the 8-bit 93 gives 44, the 16-bit 23788 gives 43). No closed form of that blend was found:
-      the strict review of core round 26 tried 11 arithmetics (best 23 of 24 channels), probe H4 its 8- and
-      16-bit forms. Clean room: Qt's compositing, whose description is to settle it. Crate: native-theme;
-      size S; checked: the test; KH-4.2 (`out_h4_msg_{dark,light}_x1.txt`, `out_h4_msgfit.txt`,
-      `out_h4_opacity.txt`); release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Three enabled messages' fills are a step from Kirigami's)
-      presets/kde.rs, `status_fill`: the disabled sweep's enabled messages (K223's run,
-      `disabled-sweep/out_m3_{light,dark}_x1.txt`) read light Error #eaced2, dark Information #263f4c and
-      dark Success #223f31 where the preset lays #ebced1, #263f4d and #213f32; of the 8 fills Qt's raster
-      kernel gives 4, the preset 5 (the strict review of core round 26). The message is drawn as the
-      disabled one is (KH-4.2), its status colour at the item's opacity, through Qt's opacity blend on a
-      16-bit source, which has no closed form yet. Clean room: Qt's compositing, whose description is to
-      settle it. Crate: native-theme; size S; checked: the readings beside the preset's fills, no test
-      asserts them; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: A plain list's hovered line at its rounded corners) the
+      connectors' rounded edges: K306's list readings #e5e7e9 (light, at (5, 95)) and #1d2124 (dark, at
+      (5, 76) and (4, 77)) are corner pixels of the rounded hover box (KH-4.1). Qt's thin line drawer cuts a
+      corner's curve into straight pieces and composites each on its own, so a pixel two pieces meet takes
+      two passes in 8-bit steps (220 then 23 at (5, 95), 25 then 216 at (5, 76)), not one at the pen's
+      coverage: the clean room's description of Qt 6.12.1's compositing, Appendix A, gives all 328 pen pixels
+      of probe H4 (a). The core states the colours and lays the straight sides exactly through Qt's kernel
+      (presets/kde/tests.rs, `a_hovered_disabled_row_shows_k275_s_pixels`); each connector's renderer draws
+      the corner pixels. Goes with limits.md's rows "On `tiny-skia` the pixels a box's edge crosses are
+      covered in quarters" (iced's cover cells) and "A part a toolkit's own widget draws ends its fill where
+      the toolkit does" (gpui's and egui's rounded edges). Crate: gpui, egui, iced; size with those rows;
+      checked: KH-4.1 (`out_h4_list_{dark,light}_x1.txt`, `out_h4_fit.txt`), the description's section 4
+      and Appendix A; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A radio button's line while its dot fades is the check box's)
+      presets/kde/tests.rs, `an_indicator_s_whole_line_pixels_while_the_check_fades_are_breeze_s`: the
+      test asserts the check box's pixels for the radio too, an equality of the model, whose radio has the
+      check box's lines and passes. G2 read the radio otherwise: at scale 1, column x0+0 (fill coverage
+      0.5), a 0.5, #c3c9cb light and #4a5155 dark where the check box reads #c1c7ca and #4c5257 (at scale
+      2, column x0+1, light #bdc7cb where the check box reads #bcc6cb). What makes the ring's pixel differ
+      was not read. Crate: native-theme; size S; checked: G2 (`run10-pre/out_g2_summary.txt`, `rb` rows);
+      Run: probe H4's frame replay on a radio button's ring at the readings' columns, the coverage of each
+      pass; release in the sorting: 0.8.3.
 ### Limits: Comments of the readers, watchers and icon code
 
 - [ ] [measure 0.8.4] (limits L230) macos.rs, colours: A pattern colour cannot be converted. Whether any
@@ -5895,6 +5888,16 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `SpinBox::decimal_separator`). Crate: connectors; size -; checked: qspinbox.cpp `validateAndInterpret`
       (qtbase v6.12.1); review of iced's number field, item 4; release in the sorting: -. `[toolkit]`: class U
       with no release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-23: Qt's artificial bold or slant on a named face is reported, not drawn)
+      reader/kde.rs, `with_named_face`: where a font string asks a weight of 700 or more of a lighter named
+      face, or italic or oblique of an upright one, Qt draws the named face emboldened or slanted
+      artificially (KQ-2.6). The model has no word for it and no connector could draw it: cosmic-text
+      0.15.0 and 0.19.0 hold an artificial slant (`CacheKeyFlags::FAKE_ITALIC`) and no artificial bold, and
+      none of the three connectors asks a toolkit for either. The font states the named face's weight and
+      style; the reader reports the case in the snapshot's diagnostics (source "font face"). Crate:
+      native-theme; size -; checked: the tests `an_artificial_bold_is_reported`,
+      `an_artificial_slant_is_reported`; the design ruling on the class (d) items, item 2; release in the
+      sorting: -.
 - [ ] [toolkit] (limits, design run 15: Typed text is read with `,` between groups of digits) the connectors'
       number field, its group separator: Typed text is read with `,` between groups of digits, where the range
       reaches 1000 from zero, unless the application gives its separator. The model has no number locale:
