@@ -693,6 +693,65 @@ fn open_thin_paths_lay_qt_s_ends() -> TestResult {
     Ok(())
 }
 
+/// Qt's drawings of wide lines, aliased rectangles and thin paths, drawn for this crate.
+const LINES_RECTS: &str = include_str!("../../tests/vectors/qt_lines_rects.txt");
+
+/// Section S of `qt_lines_rects.txt`: 8 thin square-capped subpaths whose last point lies one
+/// unit in the last place from the first, the two mapping to one device point: Qt takes them as
+/// open, as the path holds them, and lays both ends' caps; every pixel of each 24 by 24 image.
+#[test]
+fn a_subpath_ending_a_rounding_from_its_start_is_open() -> TestResult {
+    let image = DevicePixels::new(0, 0, 23, 23);
+    let lines: Vec<&str> = LINES_RECTS.lines().collect();
+    let (mut cases, mut pixels, mut wrong) = (0, 0, Vec::new());
+    for (i, line) in lines.iter().enumerate() {
+        let Some(rest) = line.strip_prefix("S ") else {
+            continue;
+        };
+        let [case, s, width, _, elements] = rest.split(" | ").collect::<Vec<_>>()[..] else {
+            return Err(format!("not an S case: {line}").into());
+        };
+        let path = element_path(elements)?;
+        let pen = qt_thin_pen_path(
+            &path,
+            s.parse()?,
+            [0.0; 2],
+            width.parse()?,
+            QtPenCap::Square,
+            image,
+            image,
+        )
+        .ok_or("no pen")?;
+        let rows = lines
+            .iter()
+            .skip(i + 1)
+            .take_while(|l| l.starts_with("Sp "))
+            .copied();
+        let mut want: BTreeMap<(i64, i64), u8> = (0..24)
+            .flat_map(|y| (0..24).map(move |x| ((x, y), 0)))
+            .collect();
+        for row in rows {
+            let [_, y, first, values] = row.split(" | ").collect::<Vec<_>>()[..] else {
+                return Err(format!("not a row: {row}").into());
+            };
+            let (y, first): (i64, i64) = (y.parse()?, first.parse()?);
+            for (k, value) in values.split(' ').enumerate() {
+                want.insert((first + k as i64, y), value.parse()?);
+            }
+        }
+        pixels += compare_image(&pen, &want, &format!("S{case}"), &mut wrong)?;
+        cases += 1;
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} wrong: {:#?}",
+        wrong.len(),
+        &wrong[..wrong.len().min(20)]
+    );
+    assert_eq!((cases, pixels), (8, 8 * 576));
+    Ok(())
+}
+
 /// The second part's vectors B (9.2): thin lines with ends far outside a 12 by 12 image, cut in
 /// double precision to the device widened by a pixel before and two after before their 1/64
 /// positions are taken, and a path whose first point `QPainterPath` ignores (1e300) starting at
@@ -958,6 +1017,125 @@ fn the_two_clockwise_orders_differ_where_g9_shows_it() -> TestResult {
         assert_eq!(top.at(x, y), [42, 132], "({x}, {y})");
         assert_eq!(left.at(x, y), [132, 42], "({x}, {y})");
     }
+    Ok(())
+}
+
+/// Qt's `addRoundedRect` paths, their elements and their drawings by a pen 1 wide.
+const ADDED: &str = include_str!("../../tests/vectors/qt_added_rounded_rect.txt");
+
+/// The elements of `M(x,y) L(x,y) C(x,y) c(x,y) c(x,y)` as they stand, none dropped.
+fn raw_elements(text: &str) -> Result<Vec<QtPathElement>, Box<dyn std::error::Error>> {
+    let mut points = Vec::new();
+    for word in text.split(' ') {
+        let kind = word.get(..1).ok_or("an element")?;
+        let [x, y] = <[f64; 2]>::try_from(numbers(word.get(1..).ok_or("a point")?))
+            .map_err(|_| format!("a point: {word}"))?;
+        points.push((kind, [x, y]));
+    }
+    let mut elements = Vec::new();
+    let mut i = 0;
+    while let Some(&(kind, at)) = points.get(i) {
+        elements.push(match kind {
+            "M" => QtPathElement::MoveTo(at),
+            "L" => QtPathElement::LineTo(at),
+            "C" => {
+                let (Some(&("c", c2)), Some(&("c", to))) = (points.get(i + 1), points.get(i + 2))
+                else {
+                    return Err(format!("a cubic: {text}").into());
+                };
+                i += 2;
+                QtPathElement::CubicTo(at, c2, to)
+            }
+            other => return Err(format!("an element {other}").into()),
+        });
+        i += 1;
+    }
+    Ok(elements)
+}
+
+/// 560 boxes Qt's `addRoundedRect` added (pills, radii past half a side and ordinary radii among
+/// them; `qt_added_rounded_rect.txt`): [`QtPath::added_rounded_rect`] holds Qt's elements to
+/// the bit, and 160 of them drawn by a pen 1 wide at scales 0.6 to 1 (the thin drawer) are
+/// Qt's in every pixel of the 28 by 28 image, a path whose last corner ends a rounding from its
+/// start among them (the first case).
+#[test]
+fn added_rounded_rects_hold_and_draw_qt_s_path() -> TestResult {
+    let image = DevicePixels::new(0, 0, 27, 27);
+    let black = source(opaque([0, 0, 0]))?;
+    let pair = |text: &str| -> Result<Vec<f64>, Box<dyn std::error::Error>> {
+        text.split(',')
+            .map(|v| v.parse::<f64>().map_err(Into::into))
+            .collect()
+    };
+    let lines: Vec<&str> = ADDED.lines().collect();
+    let (mut cases, mut drawn, mut pixels, mut wrong) = (0, 0, 0, Vec::new());
+    for (i, line) in lines.iter().enumerate() {
+        let Some(rest) = line.strip_prefix("A ") else {
+            continue;
+        };
+        let [case, rect, radius, s, offset, elements] = rest.split(" | ").collect::<Vec<_>>()[..]
+        else {
+            return Err(format!("not an A case: {line}").into());
+        };
+        let rect = <[f64; 4]>::try_from(pair(rect)?).map_err(|_| "a box")?;
+        let radius = <[f64; 2]>::try_from(pair(radius)?).map_err(|_| "radii")?;
+        let path = QtPath::added_rounded_rect(rect, radius).ok_or("no path")?;
+        if path.elements() != raw_elements(elements)? {
+            wrong.push(format!("A{case}: {:?}", path.elements()));
+        }
+        cases += 1;
+        if s == "-" {
+            continue;
+        }
+        let offset = <[f64; 2]>::try_from(pair(offset)?).map_err(|_| "an offset")?;
+        let pen = qt_pen_path(
+            &path,
+            s.parse()?,
+            offset,
+            1.0,
+            QtPenJoin::Bevel,
+            image,
+            image,
+        )
+        .ok_or("no pen")?;
+        assert!(
+            matches!(pen, QtPenLaid::Thin(_)),
+            "A{case}: the thin drawer"
+        );
+        let tag = format!("Ap {case} |");
+        let mut want: BTreeMap<(i64, i64), u8> = (0..28)
+            .flat_map(|y| (0..28).map(move |x| ((x, y), 0)))
+            .collect();
+        for row in lines
+            .iter()
+            .skip(i + 1)
+            .take_while(|l| l.starts_with("Ap "))
+            .filter(|l| l.starts_with(&tag))
+        {
+            let [_, y, first, values] = row.split(" | ").collect::<Vec<_>>()[..] else {
+                return Err(format!("not a row: {row}").into());
+            };
+            let (y, first): (i64, i64) = (y.parse()?, first.parse()?);
+            for (k, value) in values.split(' ').enumerate() {
+                want.insert((first + k as i64, y), value.parse()?);
+            }
+        }
+        for (&(x, y), &expected) in &want {
+            let [red, _, _] = pen.composite([255; 3], black, x, y).ok_or("no composite")?;
+            if 255 - red != expected {
+                wrong.push(format!("A{case} ({x}, {y}): {}, Qt {expected}", 255 - red));
+            }
+        }
+        pixels += want.len();
+        drawn += 1;
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} wrong: {:#?}",
+        wrong.len(),
+        &wrong[..wrong.len().min(20)]
+    );
+    assert_eq!((cases, drawn, pixels), (560, 160, 160 * 784));
     Ok(())
 }
 

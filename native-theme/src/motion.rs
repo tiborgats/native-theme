@@ -132,9 +132,14 @@ pub struct UiTimings {
     pub tooltip_linger_ms: Option<u32>,
     /// The double-click interval, in milliseconds.
     pub double_click_ms: Option<u32>,
-    /// The distance a press must move to start a drag, in logical pixels: a
-    /// move greater than this distance starts one, a move of this distance
-    /// does not (measured on KDE: a move of 1 px starts a drag at 0).
+    /// The distance a press must move to start a drag: a drag starts when
+    /// the Manhattan length |dx| + |dy| from the press point is greater than
+    /// this distance; a move of exactly this length does not start one, and
+    /// the path travelled does not count, only where the pointer is (measured
+    /// on KDE, K544, K565, K566: a move of 1 px starts a drag at 0; at 10,
+    /// (5, 5) does not and (6, 6) and (5, 6) do). Given in logical pixels;
+    /// whether KDE compares it in logical or device pixels at a scale other
+    /// than 1 is not measured.
     pub drag_threshold_px: Option<f32>,
     /// How far the pointer may move between the two presses of a double
     /// click, on each axis, in logical pixels: a second press at most this

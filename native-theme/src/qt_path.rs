@@ -111,12 +111,21 @@ pub enum QtBoxPath {
 /// ([`QtPath::added_rounded_rect`]) and `drawEllipse` ([`QtPath::ellipse`]), a box with a
 /// radius per corner ([`QtPath::rounded_box`]), or elements of the caller's.
 ///
-/// As `QPainterPath` does (part 2, 9.2), a point with a coordinate that is not finite or of
-/// 10^128 or more in magnitude is ignored, the element not added, and a line or cubic added
-/// to an empty path starts at (0, 0).
+/// The caller's elements are taken as `QPainterPath` takes them (part 2, 9.2; the path fill
+/// description's third part, section 7): a call with a coordinate that is not finite or of
+/// 10^128 or more in magnitude does nothing; the first call that adds anything to an empty
+/// path starts it with a move to (0, 0); and each call drops or rewrites elements as its Qt
+/// namesake does (two points fuzzily equal when each coordinate is within 10^-12 of the other
+/// relative, or absolute where one of the two is 0). Nothing after the path drops elements: the
+/// fill, the wide pen and the thin pen draw what it holds. The shapes built for
+/// `drawRoundedRect`, `addRoundedRect` and `drawEllipse` hold every side and corner, one of no
+/// length included.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct QtPath {
     elements: Vec<QtPathElement>,
+    /// Whether the last subpath was closed ([`QtPath::close_subpath`], [`QtPath::add_rect`]):
+    /// the next line or kept cubic then starts a subpath at the current point.
+    closed: bool,
 }
 
 impl QtPath {
@@ -125,31 +134,158 @@ impl QtPath {
     pub const fn new() -> Self {
         Self {
             elements: Vec::new(),
+            closed: false,
         }
     }
 
-    /// Starts a subpath at `point`; ignored where `point` is ([`QtPath`]).
+    /// Starts a subpath at `point`, as `QPainterPath::moveTo`: where the last element is a
+    /// move, its point becomes `point` and nothing is added.
     pub fn move_to(&mut self, point: [f64; 2]) {
-        if usable(&[point]) {
-            self.elements.push(QtPathElement::MoveTo(point));
+        if !usable(&[point]) {
+            return;
+        }
+        self.closed = false;
+        match self.elements.last_mut() {
+            Some(QtPathElement::MoveTo(at)) => *at = point,
+            _ => self.elements.push(QtPathElement::MoveTo(point)),
         }
     }
 
-    /// A straight line from the current point to `point`; ignored where `point` is
-    /// ([`QtPath`]).
+    /// A straight line from the current point to `point`, as `QPainterPath::lineTo`: after a
+    /// closed subpath a move to the current point comes first; then nothing more where `point`
+    /// is fuzzily the current point.
     pub fn line_to(&mut self, point: [f64; 2]) {
+        if !usable(&[point]) {
+            return;
+        }
+        self.reopen();
+        if self.current().is_some_and(|at| point_eq(at, point)) {
+            return;
+        }
+        self.elements.push(QtPathElement::LineTo(point));
+    }
+
+    /// A cubic from the current point with the control points `c1` and `c2`, to `end`, as
+    /// `QPainterPath::cubicTo`: nothing at all where the current point, `c1`, `c2` and `end` are
+    /// each fuzzily the one before (a chain, so `end` may lie further from the start than one
+    /// tolerance); else after a closed subpath a move to the current point comes first.
+    pub fn cubic_to(&mut self, c1: [f64; 2], c2: [f64; 2], end: [f64; 2]) {
+        if !usable(&[c1, c2, end]) {
+            return;
+        }
+        self.start_if_empty();
+        let chain = |at: Point| point_eq(at, c1) && point_eq(c1, c2) && point_eq(c2, end);
+        if self.current().is_some_and(chain) {
+            return;
+        }
+        self.reopen();
+        self.elements.push(QtPathElement::CubicTo(c1, c2, end));
+    }
+
+    /// A quadratic from the current point `P` with the control point `control`, to `end`, as
+    /// `QPainterPath::quadTo`: nothing where `P`, `control` and `end` are each fuzzily the one
+    /// before; else [`QtPath::cubic_to`] with the controls ((P + 2·control) / 3,
+    /// (end + 2·control) / 3), per coordinate.
+    pub fn quad_to(&mut self, control: [f64; 2], end: [f64; 2]) {
+        if !usable(&[control, end]) {
+            return;
+        }
+        self.start_if_empty();
+        let Some(at) = self.current() else {
+            return;
+        };
+        if point_eq(at, control) && point_eq(control, end) {
+            return;
+        }
+        let third = |a: Point| {
+            [
+                2.0f64.mul_add(control[0], a[0]) / 3.0,
+                2.0f64.mul_add(control[1], a[1]) / 3.0,
+            ]
+        };
+        self.cubic_to(third(at), third(end), end);
+    }
+
+    /// Closes the current subpath, as `QPainterPath::closeSubpath`: nothing on a path with no
+    /// element or only a move; else the subpath is marked closed and its end, where it is not
+    /// its start, becomes its start where the two are fuzzily equal, or gets a line back to it.
+    pub fn close_subpath(&mut self) {
+        let Some(start) = self
+            .elements
+            .iter()
+            .rev()
+            .find_map(|element| match *element {
+                QtPathElement::MoveTo(p) => Some(p),
+                _ => None,
+            })
+        else {
+            return;
+        };
+        if self.elements.len() < 2 {
+            return;
+        }
+        self.closed = true;
+        let Some(end) = self.current() else {
+            return;
+        };
+        if end == start {
+            return;
+        }
+        if !point_eq(end, start) {
+            self.elements.push(QtPathElement::LineTo(start));
+        } else if let Some(
+            QtPathElement::MoveTo(p) | QtPathElement::LineTo(p) | QtPathElement::CubicTo(_, _, p),
+        ) = self.elements.last_mut()
+        {
+            *p = start;
+        }
+    }
+
+    /// The rectangle `rect` (`[x, y, w, h]`) as `QPainterPath::addRect` adds it: nothing where
+    /// the width and the height are both 0, or a value is one `QPainterPath` ignores; else a
+    /// move to (x, y) ([`QtPath::move_to`]'s rule) and four lines, to (x + w, y),
+    /// (x + w, y + h), (x, y + h) and (x, y), kept whatever their length, and kept where a far
+    /// edge reaches 10^128 (Qt tests x, y, w and h alone: `addRect` of (9.9e127, 0, 9.9e127, 1)
+    /// holds all four lines), the subpath closed.
+    pub fn add_rect(&mut self, rect: [f64; 4]) {
+        let [x, y, w, h] = rect;
+        if !usable(&[[x, y], [w, h]]) || (w == 0.0 && h == 0.0) {
+            return;
+        }
+        self.move_to([x, y]);
+        for point in [[x + w, y], [x + w, y + h], [x, y + h], [x, y]] {
+            self.elements.push(QtPathElement::LineTo(point));
+        }
+        self.closed = true;
+    }
+
+    /// A line to `point` kept whatever its length, as `addRect`, `addPolygon`, `drawLine` and
+    /// `drawRoundedRect`'s path hold their sides; ignored where `point` is ([`QtPath`]).
+    pub(crate) fn push_line(&mut self, point: Point) {
         if usable(&[point]) {
             self.start_if_empty();
             self.elements.push(QtPathElement::LineTo(point));
         }
     }
 
-    /// A cubic from the current point with the control points `c1` and `c2`, to `end`;
-    /// ignored where one of the three points is ([`QtPath`]).
-    pub fn cubic_to(&mut self, c1: [f64; 2], c2: [f64; 2], end: [f64; 2]) {
+    /// A cubic kept whatever its size, as `drawRoundedRect`'s and `drawEllipse`'s paths hold
+    /// their corners; ignored where one of its points is ([`QtPath`]).
+    fn push_cubic(&mut self, c1: Point, c2: Point, end: Point) {
         if usable(&[c1, c2, end]) {
             self.start_if_empty();
             self.elements.push(QtPathElement::CubicTo(c1, c2, end));
+        }
+    }
+
+    /// A move to (0, 0) where the path is empty, and a move to the current point after a
+    /// closed subpath.
+    fn reopen(&mut self) {
+        self.start_if_empty();
+        if self.closed {
+            self.closed = false;
+            if let Some(at) = self.current() {
+                self.elements.push(QtPathElement::MoveTo(at));
+            }
         }
     }
 
@@ -159,7 +295,6 @@ impl QtPath {
             self.elements.push(QtPathElement::MoveTo([0.0, 0.0]));
         }
     }
-
     /// The elements, in order.
     #[must_use]
     pub fn elements(&self) -> &[QtPathElement] {
@@ -252,18 +387,20 @@ impl QtPath {
         if !(fits_top && fits_bottom && fits_left && fits_right) {
             return None;
         }
-        Some(corner_path(
-            rect,
-            [top_left, top_right, bottom_right, bottom_left],
-            order,
-        ))
+        // A radius the fitting cut to 0 on one axis makes its corner square on both.
+        let corners = [top_left, top_right, bottom_right, bottom_left].map(square);
+        Some(corner_path(rect, corners, order))
     }
 
     /// The path `QPainterPath::addRoundedRect(QRectF(x, y, w, h), rx, ry)` adds with the radii
     /// in absolute size, `rect` `[x, y, w, h]` and `radius` `[rx, ry]`: the rectangle
     /// normalised, the radii taken through percentages of the half sides, one subpath
-    /// clockwise on the screen from the left side's top end, a cubic per corner, closed by a
-    /// line back to its start; empty for a rectangle of no width and no height. Breeze's frames
+    /// clockwise on the screen from the left side's top end, a cubic per corner, closed
+    /// ([`QtPath::close_subpath`]); empty for a rectangle of no width and no height. Each
+    /// corner's start and end are its ellipse box's centre plus or minus half the box (the
+    /// description's 3.2), and each control point's coordinate inside the box is the centre
+    /// plus half the box times the arc constant in one rounding, the other the box's edge: the
+    /// elements Qt holds, to the bit (`qt_added_rounded_rect.txt`). Breeze's frames
     /// are `drawRoundedRect` calls ([`QtPath::rounded_rect`], [`QtPath::rounded_box`] in
     /// [`QtBoxPath::TopClockwise`]); this path is for a shape a toolkit adds with
     /// `addRoundedRect` and draws with `drawPath`. [`QtPath::rounded_box`] in
@@ -308,30 +445,36 @@ impl QtPath {
         }
         let (rw, rh) = (w * px / 100.0, h * py / 100.0);
         let (w2, h2) = (rw / 2.0, rh / 2.0);
-        let (w2k, h2k) = (w2 * QUARTER, h2 * QUARTER);
         let (far_x, far_y) = (x + w - rw, y + h - rh);
-        let start = [x, y + h2];
-        path.move_to(start);
-        path.cubic_to([x, y + h2 - h2k], [x + w2 - w2k, y], [x + w2, y]);
-        path.line_unless_there([far_x + w2, y]);
-        path.cubic_to(
-            [far_x + w2 + w2k, y],
-            [far_x + rw, y + h2 - h2k],
-            [far_x + rw, y + h2],
+        // A corner's box of rw by rh from (bx, by): its centre, and a control coordinate
+        // `centre + half·K` rounded once.
+        let centre = |bx: f64, by: f64| (bx + w2, by + h2);
+        let control = |half: f64, centre: f64| half.mul_add(QUARTER, centre);
+        let (cx, cy) = centre(x, y);
+        path.move_to([cx - w2, cy]);
+        path.push_cubic([x, control(-h2, cy)], [control(-w2, cx), y], [cx, cy - h2]);
+        let (cx, cy) = centre(far_x, y);
+        path.line_unless_there([cx, cy - h2]);
+        path.push_cubic(
+            [control(w2, cx), y],
+            [far_x + rw, control(-h2, cy)],
+            [cx + w2, cy],
         );
-        path.line_unless_there([far_x + rw, far_y + h2]);
-        path.cubic_to(
-            [far_x + rw, far_y + h2 + h2k],
-            [far_x + w2 + w2k, far_y + rh],
-            [far_x + w2, far_y + rh],
+        let (cx, cy) = centre(far_x, far_y);
+        path.line_unless_there([cx + w2, cy]);
+        path.push_cubic(
+            [far_x + rw, control(h2, cy)],
+            [control(w2, cx), far_y + rh],
+            [cx, cy + h2],
         );
-        path.line_unless_there([x + w2, far_y + rh]);
-        path.cubic_to(
-            [x + w2 - w2k, far_y + rh],
-            [x, far_y + h2 + h2k],
-            [x, far_y + h2],
+        let (cx, cy) = centre(x, far_y);
+        path.line_unless_there([cx, cy + h2]);
+        path.push_cubic(
+            [control(-w2, cx), far_y + rh],
+            [x, control(h2, cy)],
+            [cx - w2, cy],
         );
-        path.line_unless_there(start);
+        path.close_subpath();
         Some(path)
     }
 
@@ -351,21 +494,21 @@ impl QtPath {
         let (w2k, h2k) = (w2 * QUARTER, h2 * QUARTER);
         let mut path = Self::new();
         path.move_to([x + w, y + h2]);
-        path.cubic_to(
+        path.push_cubic(
             [x + w, y + h2 + h2k],
             [x + w2 + w2k, y + h],
             [x + w2, y + h],
         );
-        path.cubic_to([x + w2 - w2k, y + h], [x, y + h2 + h2k], [x, y + h2]);
-        path.cubic_to([x, y + h2 - h2k], [x + w2 - w2k, y], [x + w2, y]);
-        path.cubic_to([x + w2 + w2k, y], [x + w, y + h2 - h2k], [x + w, y + h2]);
+        path.push_cubic([x + w2 - w2k, y + h], [x, y + h2 + h2k], [x, y + h2]);
+        path.push_cubic([x, y + h2 - h2k], [x + w2 - w2k, y], [x + w2, y]);
+        path.push_cubic([x + w2 + w2k, y], [x + w, y + h2 - h2k], [x + w, y + h2]);
         Some(path)
     }
 
     /// A line to `point`, left out where it is the current point.
     fn line_unless_there(&mut self, point: Point) {
         if self.current().is_some_and(|at| !point_eq(at, point)) {
-            self.line_to(point);
+            self.push_line(point);
         }
     }
 
@@ -405,7 +548,7 @@ impl Corner {
     /// Its cubic added to `path`, where it is round.
     fn add_to(self, path: &mut QtPath) {
         if self.round {
-            path.cubic_to(self.c1, self.c2, self.end);
+            path.push_cubic(self.c1, self.c2, self.end);
         }
     }
 }
@@ -456,7 +599,7 @@ fn corner_path(rect: [f64; 4], corners: [[f64; 2]; 4], order: QtBoxPath) -> QtPa
         QtBoxPath::TopClockwise => {
             path.move_to(tl.end);
             for corner in [tr, br, bl, tl] {
-                path.line_to(corner.start);
+                path.push_line(corner.start);
                 corner.add_to(&mut path);
             }
         }
@@ -466,17 +609,17 @@ fn corner_path(rect: [f64; 4], corners: [[f64; 2]; 4], order: QtBoxPath) -> QtPa
                 path.line_unless_there(corner.start);
                 corner.add_to(&mut path);
             }
-            path.line_unless_there(tl.start);
+            path.close_subpath();
         }
         QtBoxPath::TopAnticlockwise => {
             path.move_to(tl.end);
             tl.reversed().add_to(&mut path);
             for corner in [bl, br, tr] {
                 let corner = corner.reversed();
-                path.line_to(corner.start);
+                path.push_line(corner.start);
                 corner.add_to(&mut path);
             }
-            path.line_to(tl.end);
+            path.push_line(tl.end);
         }
     }
     path
@@ -488,8 +631,9 @@ fn usable(points: &[Point]) -> bool {
     points.iter().flatten().all(|v| v.abs() < IGNORED_FROM)
 }
 
-/// The coverage of a fill or a wide pen ([`qt_fill_path`], [`qt_wide_pen_path`]), of 255, per
-/// device pixel.
+/// The coverage of a fill, a wide pen, a rectangle's brush or a wide line ([`qt_fill_path`],
+/// [`qt_wide_pen_path`], [`crate::qt_fill_rect`], [`crate::qt_wide_line`]), of 255, per device
+/// pixel.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct QtPathCoverage {
@@ -528,7 +672,9 @@ impl QtPathCoverage {
     }
 
     /// The box of the pixels laid above 0, `pixels` cut to them: the bounding box Qt takes for
-    /// a clip of this coverage (the second part's 4.3); empty where none is.
+    /// a clip of this coverage (the second part's 4.3) where it stays spans; empty where none
+    /// is. A clip path the narrower clip before it leaves a rectangle is that rectangle
+    /// ([`crate::QtClip`]).
     #[must_use]
     pub fn covered(&self) -> DevicePixels {
         let p = self.pixels;
@@ -640,25 +786,41 @@ pub enum QtPenJoin {
 /// offset by half the width, cubics offset as cubics, the joins between segments and at a
 /// closed subpath's start, square caps at an open subpath's ends), filled as [`qt_fill_path`]
 /// fills a path, by [`QtFillRule::Winding`]. The colour is the caller's: one pass at this
-/// coverage, after the brush's. `drawPolyline` is an open subpath of lines; `drawPolygon` the
-/// same closed by a line back to its first point.
+/// coverage, after the brush's. `drawPolyline` of three points or more is an open subpath of
+/// lines; `drawPolygon` the same closed by a line back to its first point.
 ///
 /// A subpath is closed where its last point is its first; Qt's "explicitly open" and
 /// "implicitly closed" hints, which `drawPath`, `drawRoundedRect` and `drawEllipse` do not set,
 /// are not taken.
 ///
-/// The offsetting of a curve, its splitting where an offset piece strays (the description's
-/// 6.5) and its tolerance below 0.25 (pens wider than 4) are checked on Qt's drawings of
-/// section S (ellipses 16 by 4 and 16 by 2 with a pen of 2, circles with pens of 6 to 12, a
-/// rounded rectangle with pens of 6 and 10: every pixel exact); the other vectors split no
-/// curve. The mitre join is checked on Qt's drawings of section MJ of the second part's vectors
+/// A path Qt marks lines only (the description's third part, 4.1: its elements a move and a
+/// line in turn, at most one move after the last line) Qt draws as `drawLine` and `drawLines`
+/// draw them, not by the outline: each line is [`crate::qt_wide_line`]'s with square ends (a
+/// line of mapped ends fuzzily one point a square as wide as the pen), so a line neither flat
+/// nor upright is `None`. Lines that lay coverage on a common pixel are `None` too: Qt lays each
+/// line's pass apart, one coverage per pixel does not hold two. Two lines in one subpath, a
+/// closed subpath, a curve or `addRect`'s rectangle fail the test and take the outline. Qt's
+/// drawings of 60 such paths (one or two lines and a trailing move, pens of 1 to 3 at scales 1
+/// to 3) and of section U of the third part's vectors are each pixel exact. Qt's `drawPolyline`
+/// of two points is the outline's (it is never marked), which this function does not give for
+/// that path.
+///
+/// The offsetting of a curve (the description's third part, section 1, in place of the first
+/// part's 6.5): its splitting where an offset piece strays, its restarts at a looser tolerance
+/// where the pieces grow too many, a small piece that turns back on itself replaced by two
+/// cubics round a half circle, and its tolerance below 0.25 (pens wider than 4). Checked on Qt's
+/// drawings of section S (ellipses 16 by 4 and 16 by 2 with a pen of 2, circles with pens of 6
+/// to 12, a rounded rectangle with pens of 6 and 10) and the third part's section T (68 pens
+/// along corners of radius 10^-14 to 0.5, capsules whose ends are half circles, open cubics
+/// under pens of 16 to 40 and corners outside the image, CP case 170 among them): every pixel
+/// exact. The mitre join is checked on Qt's drawings of section MJ of the second part's vectors
 /// (chevrons, open polylines and closed polygons, pens of 1.001 to 3 at scales 1 to 3, mitres
 /// within and beyond the limit: every pixel near a vertex exact).
 ///
 /// `None` where `width × scale` is 1 or less (Qt's thin line drawer lays such a pen,
-/// [`crate::qt_thin_pen_path`]; [`crate::qt_pen_path`] takes either), a width not above 0, a
-/// mitre limit that is not finite, a piece of a cubic too small to offset as the description
-/// covers (its points within a tenth of the half width on both axes), and every case where
+/// [`crate::qt_thin_pen_path`]; [`crate::qt_pen_path`] takes either), a width not above 0, an
+/// offset that is not finite (on every route), a mitre limit that is not finite, a lines-only
+/// path one of whose lines [`crate::qt_wide_line`] does not cover, and every case where
 /// [`qt_fill_path`] is `None`.
 #[must_use]
 pub fn qt_wide_pen_path(
@@ -672,29 +834,106 @@ pub fn qt_wide_pen_path(
     if !width.is_finite() || !scale.is_finite() || width <= 0.0 || width * scale <= 1.0 {
         return None;
     }
+    if !finite(&offset) {
+        return None;
+    }
     if let QtPenJoin::Miter(limit) = join
         && !(width * limit).is_finite()
     {
         return None;
     }
+    if let Some(lines) = lines_only(path.elements()) {
+        return wide_lines(&lines, scale, offset, width, clip);
+    }
     let outline = outline(path.elements(), width, join)?;
     fill(&outline, QtFillRule::Winding, scale, offset, clip)
+}
+
+/// The lines of a path Qt marks lines only (the path fill description's third part, 4.1): every
+/// element at an even place a move and every one at an odd place a line, so subpaths of one
+/// line each and at most one move after them; `None` for any other path.
+fn lines_only(elements: &[QtPathElement]) -> Option<Vec<(Point, Point)>> {
+    let mut lines = Vec::new();
+    for pair in elements.chunks(2) {
+        match *pair {
+            [QtPathElement::MoveTo(from), QtPathElement::LineTo(to)] => lines.push((from, to)),
+            [QtPathElement::MoveTo(_)] => {}
+            _ => return None,
+        }
+    }
+    Some(lines)
+}
+
+/// The wide pen along lines each a subpath of its own: [`crate::qt_wide_line`] of each, with
+/// `QPen`'s square ends, laid together; `None` where one is, or where two lay coverage on one
+/// pixel (Qt lays each line's pass apart there).
+fn wide_lines(
+    lines: &[(Point, Point)],
+    scale: f64,
+    offset: [f64; 2],
+    width: f64,
+    clip: DevicePixels,
+) -> Option<QtPathCoverage> {
+    let square = crate::QtPenCap::Square;
+    let mut laid = Vec::new();
+    for &(from, to) in lines {
+        laid.push(crate::qt_wide_line(
+            from, to, scale, offset, width, square, clip,
+        )?);
+    }
+    if let [one] = laid.as_slice() {
+        return Some(one.clone());
+    }
+    let mut boxed: Option<DevicePixels> = None;
+    for coverage in laid.iter().filter(|c| !c.pixels.is_empty()) {
+        let p = coverage.pixels;
+        boxed = Some(boxed.map_or(p, |b| {
+            DevicePixels::new(
+                b.left.min(p.left),
+                b.top.min(p.top),
+                b.right.max(p.right),
+                b.bottom.max(p.bottom),
+            )
+        }));
+    }
+    let Some(boxed) = boxed else {
+        return Some(QtPathCoverage::empty());
+    };
+    let mut all = QtPathCoverage::zeroed(boxed)?;
+    for coverage in &laid {
+        let p = coverage.pixels;
+        for y in p.top..=p.bottom {
+            for x in p.left..=p.right {
+                let Some(v) = coverage.at(x, y).filter(|&v| v > 0) else {
+                    continue;
+                };
+                if all.at(x, y).is_some_and(|w| w > 0) {
+                    return None;
+                }
+                all.set(x, y, v)?;
+            }
+        }
+    }
+    Some(all)
 }
 
 /// The clip `QPainter::setClipPath(path)` takes, in device pixels, for a `path` that is a plain
 /// rectangle, under `QTransform(scale, 0, 0, scale, offset[0], offset[1])` on the device's
 /// pixels `device` (the path fill description's second part, 4.1): a move and three lines (a
 /// fourth back to the start allowed) round a rectangle clockwise on the screen from its top
-/// left corner. Its corners mapped (as every route maps a point, F1) and each rounded half away
-/// from zero, the clip holds the pixels from the smaller up to, not including, the larger, cut
-/// to `device`; no pixel is partly inside, so a drawing under it keeps its passes there and
-/// drops those outside. Empty where the rounded corners share a column or a row. Qt takes it so
-/// where it replaces the clip, or intersects one of rectangles (the caller's: it meets the
-/// system's clip rectangles); any other clip path is antialiased, its coverage
-/// [`qt_fill_path`]'s by the path's own rule, a drawing's coverage under it
-/// [`qt_clip_coverage`].
+/// left corner. Its corners mapped (as every route maps a point, F1, one rounding: the third
+/// part's section 3) and each rounded half away from zero as Qt rounds, its sum rounded in
+/// double first (0.49999999999999994 is 1), the clip holds the pixels from the smaller up to,
+/// not including, the larger, cut to `device`; no pixel is partly inside, so a drawing under it
+/// keeps its passes there and drops those outside. Empty where the rounded corners share a
+/// column or a row. Qt takes it so where it replaces the clip, or intersects one of rectangles
+/// (the caller's: it meets the system's clip rectangles); any other clip path is antialiased,
+/// its coverage [`qt_fill_path`]'s by the path's own rule met with the clip before it, and a
+/// rectangle where that leaves one run over the same columns on every row ([`crate::QtClip`]
+/// holds the clip a chain of calls makes), a drawing's coverage under it [`qt_clip_coverage`].
 ///
-/// `None` where `path` is not such a rectangle or a value is not finite.
+/// `None` where `path` is not such a rectangle, a value is not finite, or a rounded corner
+/// leaves Qt's 32-bit int (Qt's clips then differ from the rounding).
 #[must_use]
 pub fn qt_clip_rect(
     path: &QtPath,
@@ -702,31 +941,16 @@ pub fn qt_clip_rect(
     offset: [f64; 2],
     device: DevicePixels,
 ) -> Option<DevicePixels> {
-    use QtPathElement::{LineTo, MoveTo};
-    let corners = match *path.elements() {
-        [MoveTo(p0), LineTo(p1), LineTo(p2), LineTo(p3)] => [p0, p1, p2, p3],
-        [MoveTo(p0), LineTo(p1), LineTo(p2), LineTo(p3), LineTo(p4)] if p4 == p0 => {
-            [p0, p1, p2, p3]
-        }
-        _ => return None,
-    };
-    let [p0, p1, p2, p3] = corners;
-    let square = p0[0] == p3[0] && p1[0] == p2[0] && p0[1] == p1[1] && p2[1] == p3[1];
-    if !square || !(p0[0] < p2[0] && p0[1] < p2[1]) {
-        return None;
-    }
+    let [p0, p2] = rectangle_path(path)?;
     if !finite(&[scale, offset[0], offset[1]]) {
         return None;
     }
     let [x, y] = p0;
     let (w, h) = (p2[0] - x, p2[1] - y);
-    let round = |v: f64, d: f64| scale.mul_add(v, d).round();
-    let (a, b) = (round(x, offset[0]), round(x + w, offset[0]));
-    let (c, d) = (round(y, offset[1]), round(y + h, offset[1]));
-    if !finite(&[a, b, c, d]) {
-        return None;
-    }
-    let within = |v: f64, low: i64, high: i64| v.max(low as f64).min(high as f64) as i64;
+    let round = |v: f64, d: f64| qround_int(scale.mul_add(v, d));
+    let (a, b) = (round(x, offset[0])?, round(x + w, offset[0])?);
+    let (c, d) = (round(y, offset[1])?, round(y + h, offset[1])?);
+    let within = |v: i64, low: i64, high: i64| v.max(low).min(high);
     let (far_x, far_y) = (device.right.checked_add(1)?, device.bottom.checked_add(1)?);
     let (left, right) = (
         within(a.min(b), device.left, far_x),
@@ -747,11 +971,33 @@ pub fn qt_clip_rect(
     ))
 }
 
+/// The top-left and bottom-right corners of `path` where it is the rectangle [`qt_clip_rect`]
+/// takes: a move and three lines (a fourth back to the start allowed) round a rectangle
+/// clockwise on the screen from its top left corner.
+pub(crate) fn rectangle_path(path: &QtPath) -> Option<[Point; 2]> {
+    use QtPathElement::{LineTo, MoveTo};
+    let corners = match *path.elements() {
+        [MoveTo(p0), LineTo(p1), LineTo(p2), LineTo(p3)] => [p0, p1, p2, p3],
+        [MoveTo(p0), LineTo(p1), LineTo(p2), LineTo(p3), LineTo(p4)] if p4 == p0 => {
+            [p0, p1, p2, p3]
+        }
+        _ => return None,
+    };
+    let [p0, p1, p2, p3] = corners;
+    let square = p0[0] == p3[0] && p1[0] == p2[0] && p0[1] == p1[1] && p2[1] == p3[1];
+    (square && p0[0] < p2[0] && p0[1] < p2[1]).then_some([p0, p2])
+}
+
 /// A coverage `coverage` under a clip's coverage `clip`, both of 255, as Qt's raster takes it
 /// (the path fill description's second part, 4.2 and 4.3): ⌊(x + ⌊x / 256⌋ + 128) / 256⌋ of
 /// x = `coverage` × `clip`. Under a clip of 255 (inside a rectangle) a coverage is itself. A
 /// drawing's coverage is a fill's, a rectangle's ([`crate::qt_fill_rect`]) or a thin pen's
-/// pass, its width already applied; two clips meet the same way.
+/// pass, its width already applied; two clips meet the same way. The clip's coverage at a
+/// pixel is [`crate::QtClip::at`]'s: 255 inside a clip that is a rectangle, a clip path's
+/// own coverage only where it stays spans. A clip path's antialiasing follows the
+/// `Antialiasing` hint of the drawing made through it, so what is given here holds for
+/// drawings with the hint on; a drawing with it off through a clip of spans is not covered
+/// ([`crate::QtClip`]).
 #[must_use]
 pub fn qt_clip_coverage(coverage: u8, clip: u8) -> u8 {
     let x = u32::from(coverage).saturating_mul(u32::from(clip));
@@ -769,7 +1015,7 @@ fn feq(a: f64, b: f64) -> bool {
 }
 
 /// Fuzzy equality of points, a coordinate that is exactly 0 compared within 1e-12.
-fn point_eq(p: Point, q: Point) -> bool {
+pub(crate) fn point_eq(p: Point, q: Point) -> bool {
     let coordinate = |a: f64, b: f64| {
         if a == 0.0 || b == 0.0 {
             (a - b).abs() <= 1e-12
@@ -906,6 +1152,13 @@ fn qround(v: f64) -> Option<i64> {
         (v - 0.5).trunc()
     };
     Some(rounded as i64)
+}
+
+/// A device coordinate rounded to Qt's 32-bit int as [`qround`] rounds it, as a clip rectangle's
+/// corners and aliased `fillRect`'s are; `None` outside the int, where Qt's drawings of such
+/// corners do not follow the rounding.
+pub(crate) fn qround_int(v: f64) -> Option<i64> {
+    i32::try_from(qround(v)?).ok().map(i64::from)
 }
 
 /// The fill of `elements`: [`qt_fill_path`].
@@ -1273,6 +1526,8 @@ enum Shifted {
     Ok([Point; 4]),
     /// The offset piece, not close enough: the piece is split.
     Split([Point; 4]),
+    /// A small piece that turns back on itself: two cubics round a half circle take its place.
+    HalfCircle,
 }
 
 /// The stroker's state: the outline emitted so far and its last two points.
@@ -1532,8 +1787,9 @@ impl Stroker {
     }
 }
 
-/// The cubic `c` offset by `half` to the left of its travel, as up to 15 cubics; empty where
-/// its points are all one; `None` where a piece is too small to offset as described.
+/// The cubic `c` offset by `half` to the left of its travel, as up to 15 cubics (the path fill
+/// description's third part, section 1); empty where its points are all one. `None` only where
+/// an index leaves its bounds or a half circle's middle direction has no length.
 fn offset_cubic(c: [Point; 4], half: f64, tolerance: f32) -> Option<Vec<[Point; 4]>> {
     if c.iter().all(|p| point_feq(*p, c[0])) {
         return Some(Vec::new());
@@ -1544,28 +1800,27 @@ fn offset_cubic(c: [Point; 4], half: f64, tolerance: f32) -> Option<Vec<[Point; 
         let mut out = Vec::new();
         while let Some(&piece) = stack.last() {
             if stack.len() == 10 || out.len() == 15_usize.saturating_sub(stack.len()) {
-                tolerance *= 1.5;
-                if tolerance > 2.0 {
+                tolerance = (f64::from(tolerance) * 1.5) as f32;
+                if f64::from(tolerance) > 2.0 {
                     while let Some(piece) = stack.pop() {
                         match shift(piece, half, tolerance)? {
                             Shifted::Ok(o) | Shifted::Split(o) => out.push(o),
-                            Shifted::Discard => {}
+                            Shifted::Discard | Shifted::HalfCircle => {}
                         }
                     }
                     return Some(out);
                 }
                 continue 'restart;
             }
-            match shift(piece, half, tolerance)? {
-                Shifted::Discard => {
-                    stack.pop();
+            let shifted = shift(piece, half, tolerance)?;
+            stack.pop();
+            match shifted {
+                Shifted::Discard => {}
+                Shifted::Ok(o) => out.push(o),
+                Shifted::HalfCircle if 15_usize.saturating_sub(out.len()) >= 2 => {
+                    out.extend(half_circle(piece, half)?);
                 }
-                Shifted::Ok(o) => {
-                    out.push(o);
-                    stack.pop();
-                }
-                Shifted::Split(_) => {
-                    stack.pop();
+                Shifted::Split(_) | Shifted::HalfCircle => {
                     let (first, second) = split(piece);
                     stack.push(second);
                     stack.push(first);
@@ -1576,14 +1831,66 @@ fn offset_cubic(c: [Point; 4], half: f64, tolerance: f32) -> Option<Vec<[Point; 
     }
 }
 
+/// The two cubics round the half circle that take a small piece's place where it turns back
+/// on itself (the third part, 1.3): on the offset circle from its start's normal through its
+/// middle's to its end's; none where an end's direction is 10^-12 long or less; `None` where
+/// the middle's direction has no length, which the description rules out (its legs point apart).
+fn half_circle(piece: [Point; 4], half: f64) -> Option<Vec<[Point; 4]>> {
+    let [[x1, y1], [x2, y2], [x3, y3], [x4, y4]] = piece;
+    let length = |n: Point| (n[0] * n[0] + n[1] * n[1]).sqrt();
+    let end = |n: Point| {
+        let l = length(n);
+        (l > 1e-12).then(|| [n[0] / l, n[1] / l])
+    };
+    let (Some(n0), Some(n2)) = (end([y2 - y1, x1 - x2]), end([y4 - y3, x3 - x4])) else {
+        return Some(Vec::new());
+    };
+    let middle = [x1 - x2 - x3 + x4, y1 - y2 - y3 + y4];
+    let l = -length(middle);
+    if l == 0.0 {
+        return None;
+    }
+    let mut n1 = [middle[0] / l, middle[1] / l];
+    let angle = |a: Point, b: Point| {
+        (a[0] * b[0] + a[1] * b[1]).clamp(-1.0, 1.0).acos() * std::f64::consts::FRAC_1_PI
+    };
+    let (mut a0, mut a1) = (angle(n0, n1), angle(n1, n2));
+    let mut sign = 1.0;
+    if a0 + a1 > 1.0 {
+        n1 = [-n1[0], -n1[1]];
+        (a0, a1) = (1.0 - a0, 1.0 - a1);
+        sign = -1.0;
+    }
+    let c0 = [x1 + n0[0] * half, y1 + n0[1] * half];
+    let c1 = [
+        0.5 * (x1 + x4) + n1[0] * half,
+        0.5 * (y1 + y4) + n1[1] * half,
+    ];
+    let c2 = [x4 + n2[0] * half, y4 + n2[1] * half];
+    let cubics = [(c0, n0, c1, n1, a0), (c1, n1, c2, n2, a1)]
+        .into_iter()
+        .map(|(from, n_from, to, n_to, a)| {
+            let k = 2.0 * QUARTER * sign * half * a;
+            [
+                from,
+                [from[0] - n_from[1] * k, from[1] + n_from[0] * k],
+                [to[0] + n_to[1] * k, to[1] - n_to[0] * k],
+                to,
+            ]
+        })
+        .collect();
+    Some(cubics)
+}
+
 /// The unit normal of the direction `v`: to the left of the travel on the screen.
 fn unit_normal(v: Point) -> Point {
     let norm = v[0].hypot(v[1]);
     [v[1] / norm, -v[0] / norm]
 }
 
-/// One piece of a cubic offset by `half`; `None` for a piece whose points lie within a tenth
-/// of `half` on both axes (Qt treats some of those as a tiny circle, not described).
+/// One piece of a cubic offset by `half`, classified (the third part, 1.2); `None` only where
+/// an index leaves its bounds. A middle point is the kept point plus the two summed normals
+/// times `half / r` in one rounding, as this Qt rounds it (`qt_wide_pen_small_radii.txt`).
 fn shift(piece: [Point; 4], half: f64, tolerance: f32) -> Option<Shifted> {
     let [p1, p2, p3, p4] = piece;
     let mut kept = vec![p1];
@@ -1597,16 +1904,26 @@ fn shift(piece: [Point; 4], half: f64, tolerance: f32) -> Option<Shifted> {
     let (Some(&k0), Some(&k1)) = (kept.first(), kept.get(1)) else {
         return Some(Shifted::Discard);
     };
+    if kept.len() == 4 {
+        let (mut low, mut high) = (p1, p1);
+        for p in piece {
+            low = [low[0].min(p[0]), low[1].min(p[1])];
+            high = [high[0].max(p[0]), high[1].max(p[1])];
+        }
+        if high[0] - low[0] < 0.1 * half && high[1] - low[1] < 0.1 * half {
+            let ([x1, y1], [x2, y2], [x3, y3], [x4, y4]) = (p1, p2, p3, p4);
+            let a = (x1 - x2) * (x1 - x2);
+            let b = (y1 - y2) * (y1 - y2) * (x3 - x4) * (x3 - x4);
+            let c = (y3 - y4) * (y3 - y4);
+            let l = a + b + c;
+            let dot = (x1 - x2) * (x3 - x4) + (y1 - y2) * (y3 - y4);
+            if dot < 0.0 && dot * dot < 0.8 * l {
+                return Some(Shifted::HalfCircle);
+            }
+        }
+    }
     if k0 == k1 {
         return Some(Shifted::Discard);
-    }
-    let (mut low, mut high) = (p1, p1);
-    for p in piece {
-        low = [low[0].min(p[0]), low[1].min(p[1])];
-        high = [high[0].max(p[0]), high[1].max(p[1])];
-    }
-    if high[0] - low[0] < 0.1 * half && high[1] - low[1] < 0.1 * half {
-        return None;
     }
     let mut normal = unit_normal(sub(k1, k0));
     let mut shifted = vec![[k0[0] + half * normal[0], k0[1] + half * normal[1]]];
@@ -1619,8 +1936,8 @@ fn shift(piece: [Point; 4], half: f64, tolerance: f32) -> Option<Shifted> {
         } else {
             let f = half / r;
             [
-                k[0] + f * (normal[0] + next[0]),
-                k[1] + f * (normal[1] + next[1]),
+                f.mul_add(normal[0] + next[0], k[0]),
+                f.mul_add(normal[1] + next[1], k[1]),
             ]
         };
         shifted.push(s);
@@ -1674,3 +1991,6 @@ mod tests;
 
 #[cfg(test)]
 mod part_two_tests;
+
+#[cfg(test)]
+mod part_three_tests;
