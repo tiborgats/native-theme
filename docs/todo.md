@@ -6149,6 +6149,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       alone. KDE's plain text reads the same after both; whether what is drawn differs was not measured.
       Crate: gpui; size -; checked: gpui-base 1.0.0 `input/base/state.rs`, `enter`, `input/base/rope_ext.rs`;
       release in the sorting: -. `[toolkit]`: class U with no release: the text area's model is gpui-base's.
+- [ ] [toolkit] (limits, 2026-12-23: Down makes a suggestion current without writing it into the field, where
+      KDE's completer writes it) gpui, Down in a suggestion list: a `QLineEdit`'s completer writes the current
+      row into the field at Down (K583, "alpha"); gpui-component's `Input::list` and its editor's completion
+      menu move the selection and write a row only when it is confirmed, through the application's
+      `ListDelegate`, whose row text the connector's `TextField` never sees (tried: Down then Escape keeps
+      "al"). An application can write it in its delegate's `set_selected_index`. Crate: gpui; size -; checked:
+      gpui-component 1.0.0 `input/list_popup.rs`; release in the sorting: -. `[toolkit]`: class U with no
+      release: the list and its rows are gpui-component's and the application's.
 
 ### Showcase exceptions: the parity groups
 

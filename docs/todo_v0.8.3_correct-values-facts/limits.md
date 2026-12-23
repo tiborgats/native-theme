@@ -536,6 +536,7 @@ Not read from a comment: probe Q16 (K584) against gpui-base's text area.
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|
 | gpui, Shift with Enter in a text area | Shift with Enter ends the paragraph, where KDE's breaks the line inside it | U | K584: in a `QPlainTextEdit` and a `QTextEdit` Enter and keypad Enter start a new paragraph ("hello\n", two blocks) and Shift with Return breaks the line inside the paragraph (the plain text "hello\n" too, the block count staying 1); the dialog stays open in both. gpui-base's text area holds no paragraphs: Shift with Enter and Enter both insert the same line end (`input/base/state.rs`, `enter`, with `submit_on_enter` off), so the two are one there (the test `control_enter_accepts_a_dialog_from_its_text`: "hello\n" after Shift with Enter, the dialog open). A key binding of the connector's own on its text area cannot give the line break either: it can only insert characters, and the text area cuts its rows at line feeds alone (`input/base/rope_ext.rs`, `LineType::LF`), so a line separator (U+2028) breaks no drawn line and a line feed is the paragraph end Enter inserts. Whether KDE's line break and its paragraph differ in what is drawn was not measured | gpui | - | NEW | gpui-base 1.0.0 `input/base/state.rs`, `enter`, `input/base/rope_ext.rs`; K584 | - |
+| gpui, Down in a suggestion list | Down makes a suggestion current without writing it into the field, where KDE's completer writes it | U | K583: in a `QLineEdit` with a `QCompleter`, Down makes alpha current and writes "alpha" into the line edit, and the first Escape closes the popup and keeps it. gpui-component's `Input::list`, the field with a suggestion list, moves the list's selection on Down (`input/list_popup.rs`, `select_next`; its `ListEvent::Select` changes nothing in the field) and writes a row only when it is confirmed, through the application's `ListDelegate` (`replace_all`); its editor's completion menu does the same (Down then Escape keeps "al": tried in `escape_closes_a_dialogs_completion_list_first`, 2026-12-23, and taken out). The row's text is the application's delegate's, of a type the connector's `TextField` never sees, so the connector cannot write it at Down; an application can, in its delegate's `set_selected_index`. Whether KDE's editors with a completer write at Down was not measured | gpui | - | NEW | gpui-component 1.0.0 `input/list_popup.rs`; K583 | - |
 
 ## gpui's menus and mnemonics (review 20 of the gpui lane, S6, 2026-12-23)
 
@@ -648,10 +649,10 @@ it goes with, so it stands in no size column either.
 | E | 122 | 71 | 26 | 28 | 13 |
 | M | 39 | 32 | 27 | 3 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 43 | 40 | 0 | 0 | 0 |
+| U | 44 | 41 | 0 | 0 | 0 |
 | D | 68 | 55 | 0 | 0 | 0 |
 | F | 39 | 17 | 0 | 1 | 0 |
-| all | 316 | 215 | 53 | 32 | 14 |
+| all | 317 | 216 | 53 | 32 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

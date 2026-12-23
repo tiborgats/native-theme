@@ -755,7 +755,10 @@ fn cancel() -> DialogButton {
 /// Keypad Enter as gpui names it on Linux, the name of its key symbol less
 /// `kp_` (`gpui_platform_linux` and `gpui-fast-linux`, `linux/platform.rs`,
 /// `keystroke_from_xkb`): Return's name, so every binding of Return is
-/// keypad Enter's too, as KDE treats the two alike (K584 to K586).
+/// keypad Enter's too, as KDE treats the two alike (K584 to K586). The
+/// tests' keypad runs send that same keystroke on purpose: they pin that
+/// gpui gives keypad Enter Return's name, so a binding of the one is the
+/// other's; they cannot fail apart from the Return runs while it does.
 const KEYPAD_ENTER: &str = "enter";
 
 /// Enter and keypad Enter in a text area in a dialog are the text's: they
@@ -852,7 +855,11 @@ fn control_enter_accepts_a_dialog_from_its_text(cx: &mut TestAppContext) {
 
 /// K583: in a dialog, an editor's open completion list, gpui-component's
 /// completion menu, takes the first Escape, which closes the list only and
-/// keeps the text; the second Escape closes the dialog.
+/// keeps the text; the second Escape closes the dialog. K583's Down case
+/// (its line edit's completer writes the current row, "alpha", into the
+/// field) is not this list's: gpui-component's completion menu and
+/// `Input::list` write a row only when it is confirmed (limits, 'gpui, Down
+/// in a suggestion list').
 #[gpui::test]
 fn escape_closes_a_dialogs_completion_list_first(cx: &mut TestAppContext) {
     use crate::widgets::CodeEditor;
