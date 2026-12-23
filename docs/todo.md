@@ -5559,13 +5559,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `a_pane_drags_past_the_themes_threshold`; iced_widget 0.14.2 and iced_aw 0.14.1 searched for a drag
       distance; release in the sorting: closed when iced's pane grid takes its drag distance from the
       application. Entered as the row's own `[toolkit]`.
-- [ ] [error 0.8.3] (limits, 2026-12-23: A mnemonic's line lies where iced's own underline lies, one row)
-      native-theme-iced `widgets::menu`, `TextLook::underline`: Qt draws the line with a 1.0 pen at the
-      baseline + 2.5 under Noto Sans (+ 1.5 under DejaVu Sans), antialiased under a title (two rows, K612),
-      not under an entry (one row, K613) (K639, K640); the model states no place, pen or antialiasing for it,
-      so the connector draws one solid row where iced's `Span::underline` lies. Crate: native-theme, iced; size
-      S; checked: probe Q19 (K639, K640), K597, K612, K613; the test `the_line_follows_the_mode_and_alt`;
-      release in the sorting: 0.8.3 (the underline datum, core's, then the lanes').
+- [ ] [error 0.8.3] (limits, 2026-12-23: An entry's letters stand a row lower in the 29 px entry than KDE's)
+      native-theme-iced `widgets::menu`, an entry's label: under kde-breeze, Noto Sans 10, scale 1, `&New`'s
+      ink starts on row 11 of its entry where K613 records KDE's on row 10, and its mnemonic's line, laid on
+      the label's baseline, on row 22 where KDE's is 21 (rows 43 and 44 against 42 and 43 at 2); the line lies
+      11 rows under the ink's first as KDE's, so the label's baseline in the entry differs. Trace the entry's
+      place of its label (its middle, `menu.item_label`'s `centre_baseline`) against K613's entry rect. Crate:
+      iced; size S; checked: the test `the_line_lies_where_kdes_qt_lays_it` (iced round 39) against K613;
+      release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, 2026-12-23: A menu of `panel` takes no mnemonic and no key)
       native-theme-iced `widgets::menu::panel`: KDE's context menu takes letters as a bar's menu (K643) and its
       keys move its current row (K573 to K578); a `panel` in an application's own `iced_aw` bar or context menu

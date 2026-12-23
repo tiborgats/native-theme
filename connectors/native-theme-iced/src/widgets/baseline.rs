@@ -30,6 +30,12 @@ impl Baseline {
         text_size(style).and_then(|_| Self::stated(style))
     }
 
+    /// How far below the middle of the box the platform centres the text
+    /// in its baseline lies, unrounded.
+    pub(crate) fn below_middle(self) -> f32 {
+        self.in_box
+    }
+
     /// `style`'s, where it states its `centre_baseline`.
     fn stated(style: &TextStyle) -> Option<Self> {
         let centre = style.centre_baseline.filter(|centre| centre.is_finite())?;

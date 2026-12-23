@@ -16,7 +16,7 @@ use iced_core::text::{self, Paragraph as _, paragraph};
 use iced_core::widget::Tree;
 use iced_widget::graphics::text::cosmic_text::{fontdb, harfrust};
 use iced_widget::graphics::text::{self as graphics, Version, cosmic_text};
-use native_theme::fonts::{ShapedGlyph, TextWidthFace};
+use native_theme::fonts::{MnemonicLineHost, QtMnemonicLine, ShapedGlyph, TextWidthFace};
 
 use crate::widgets::row::Label;
 use crate::widgets::state_of;
@@ -205,6 +205,54 @@ pub(crate) fn text_width<P: text::Paragraph + 'static>(paragraph: &P, scale: f32
     let line = Line::of(paragraph)?;
     let width = line.face.qt_bounding_width(line.size, scale, line.glyphs)?;
     u16::try_from(width).ok().map(f32::from)
+}
+
+/// Where KDE's Qt draws a mnemonic's line under the marked piece the text
+/// of `paragraph` holds ([`native_theme::fonts::qt_mnemonic_line`],
+/// kde-more.md K667 to K673): in the face cosmic-text drew the piece's first
+/// glyph in, at the paragraph's size, the device-pixel ratio `scale`, under
+/// a label of `host`, the label's unrounded `baseline` and the piece's pen
+/// span `piece`, in logical pixels from the window's top left corner.
+/// `None` where the paragraph is not iced's own (`iced_graphics`') or one
+/// shaped line with a glyph, the face's bytes cannot be read, and where the
+/// core gives none.
+pub(crate) fn mnemonic_line<P: text::Paragraph + 'static>(
+    paragraph: &P,
+    scale: f32,
+    host: MnemonicLineHost,
+    baseline: f32,
+    piece: std::ops::Range<f32>,
+) -> Option<QtMnemonicLine> {
+    let any: &dyn Any = paragraph;
+    let paragraph = any.downcast_ref::<graphics::Paragraph>()?;
+    let buffer = paragraph.buffer();
+    let [line] = buffer.lines.as_slice() else {
+        return None;
+    };
+    let first = line
+        .shape_opt()?
+        .spans
+        .iter()
+        .flat_map(|span| span.words.iter())
+        .flat_map(|word| word.glyphs.iter())
+        .next()?;
+    let (id, weight) = (first.font_id, first.font_weight);
+    let mut held = graphics::font_system()
+        .write()
+        .unwrap_or_else(PoisonError::into_inner);
+    let system = held.raw();
+    let index = system.db().face(id)?.index;
+    let font = system.get_font(id, weight)?;
+    drop(held);
+    native_theme::fonts::qt_mnemonic_line(
+        font.data(),
+        index,
+        buffer.metrics().font_size,
+        scale,
+        host,
+        baseline,
+        piece,
+    )
 }
 
 /// The natural width K257 gives the text of `paragraph` drawn at the

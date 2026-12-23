@@ -2016,6 +2016,17 @@ pub(crate) fn not_static_regular(
     text: &str,
     asked: &'static str,
 ) -> Result<Option<String>, Box<dyn std::error::Error>> {
+    not_drawn_in(text, asked, asked)
+}
+
+/// Why `text` asked in the family `asked` is not drawn in a static
+/// Regular face of the family `drawn` (a fallback face where the two
+/// differ); `None` where it is.
+pub(crate) fn not_drawn_in(
+    text: &str,
+    asked: &'static str,
+    drawn: &'static str,
+) -> Result<Option<String>, Box<dyn std::error::Error>> {
     use iced_widget::graphics::text as graphics;
     use iced_widget::graphics::text::cosmic_text::skrifa::string::StringId;
     use iced_widget::graphics::text::cosmic_text::skrifa::{FontRef, MetadataProvider as _};
@@ -2043,9 +2054,9 @@ pub(crate) fn not_static_regular(
     let family = named(StringId::FAMILY_NAME);
     let style = named(StringId::SUBFAMILY_NAME);
     let axes = face.axes().len();
-    let fits = family.as_deref() == Some(asked) && style.as_deref() == Some("Regular");
+    let fits = family.as_deref() == Some(drawn) && style.as_deref() == Some("Regular");
     Ok((!fits || axes > 0).then(|| {
-        format!("the face is {family:?} {style:?} with {axes} axes, not static {asked} Regular")
+        format!("the face is {family:?} {style:?} with {axes} axes, not static {drawn} Regular")
     }))
 }
 

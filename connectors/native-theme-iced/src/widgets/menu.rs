@@ -23,7 +23,9 @@ use iced_core::{
     Rectangle, Shell, Size, Theme, Vector, Widget, alignment, image, keyboard, mouse, overlay,
     renderer, svg, touch, window,
 };
-use native_theme::fonts::{MnemonicAction, MnemonicItem, MnemonicKey};
+use native_theme::fonts::{
+    MnemonicAction, MnemonicItem, MnemonicKey, MnemonicLineHost, QtMnemonicLine,
+};
 use native_theme::{
     Corners, Direction, IconStated, MenuCheckStyle, PartStated, PartStyle, ResolvedTheme,
     TextStyle, WidgetState,
@@ -375,15 +377,17 @@ impl TextLook {
 
     /// `content`, which `marks` marks, laid out as [`Self::draw`] lays it
     /// from `at.x` and placed in that room by `place`; with its marked
-    /// characters underlined where `line`. While the line shows Qt draws the
+    /// characters underlined where `line` names the label's host
+    /// ([`Self::underline`]). While the line shows Qt draws the
     /// text in the pieces [`Marks::pieces`] holds, each shaped by itself,
     /// wider than the unsplit text where the mark breaks a kerned pair
     /// (kde-more.md K637, K638): a label aligned to its start keeps the
     /// start, one aligned to its end the end, and a centred one is centred
     /// on the drawn width (K638: `&Tools` 0.45 further left). A text whose
     /// first strong letter is written right to left lays its pieces from
-    /// the right (K640); the line lies under the marked piece, from the
-    /// whole pixel its start lies in to the one its end lies in (K639). A
+    /// the right (K640); the line lies under the marked piece where KDE's
+    /// Qt lays it ([`Self::underline`]: K667 to K671), cut at the label's
+    /// rect where the pieces are drawn wider than it (K670). A
     /// label marking several characters, whose pieces were not measured,
     /// is drawn unsplit, each marked character underlined where the unsplit
     /// text lays it.
@@ -392,7 +396,7 @@ impl TextLook {
         &self,
         renderer: &mut Renderer,
         (content, marks): (&str, &Marks),
-        line: bool,
+        line: Option<MnemonicLineHost>,
         at: Point,
         place: Place,
         color: Color,
@@ -403,10 +407,10 @@ impl TextLook {
             .find(|c| c.is_alphabetic())
             .is_some_and(right_to_left);
         let pieces = match &marks.pieces {
-            Some(pieces) if line => pieces,
+            Some(pieces) if line.is_some() => pieces,
             _ => {
                 self.draw(renderer, content, at, color, clip);
-                if line {
+                if let Some(host) = line {
                     let whole = if backwards {
                         self.width(renderer, content)
                     } else {
@@ -421,7 +425,15 @@ impl TextLook {
                         } else {
                             (at.x + start, at.x + end)
                         };
-                        self.underline(renderer, (from, to), at.y, color, clip);
+                        let text = content.get(marked.clone()).unwrap_or_default();
+                        let under = Under {
+                            text,
+                            pen: (from, to),
+                            middle: at.y,
+                            host,
+                            label: None,
+                        };
+                        self.underline(renderer, under, color, clip);
                     }
                 }
                 return;
@@ -432,10 +444,18 @@ impl TextLook {
             .map(|piece| self.width(renderer, content.get(piece.clone()).unwrap_or_default()))
             .collect();
         let drawn: f32 = widths.iter().sum();
-        let unsplit = match place {
-            Place::Start => drawn,
-            Place::End | Place::Centre => self.width(renderer, content),
-        };
+        let unsplit = self.width(renderer, content);
+        // Where the pieces are drawn wider than the label's rect, Qt cuts
+        // the line at the rect (K670): a title's at its left edge, an
+        // entry's at its right, its laid-out width rounded up to a whole
+        // pixel; an entry aligned to its right end was not measured.
+        let label = (drawn > unsplit)
+            .then_some(match place {
+                Place::Centre => Some((at.x, at.x + unsplit)),
+                Place::Start => Some((at.x, at.x + unsplit.ceil())),
+                Place::End => None,
+            })
+            .flatten();
         let mut x = place.start(at.x, unsplit, drawn);
         let mut order: Vec<usize> = (0..pieces.len()).collect();
         if backwards {
@@ -447,31 +467,45 @@ impl TextLook {
             };
             let text = content.get(piece.clone()).unwrap_or_default();
             self.draw(renderer, text, Point::new(x, at.y), color, clip);
-            if marks.lines.first() == Some(piece) {
-                self.underline(renderer, (x, x + width), at.y, color, clip);
+            if let (Some(host), true) = (line, marks.lines.first() == Some(piece)) {
+                let under = Under {
+                    text,
+                    pen: (x, x + width),
+                    middle: at.y,
+                    host,
+                    label,
+                };
+                self.underline(renderer, under, color, clip);
             }
             x += width;
         }
     }
 
-    /// A mnemonic's line from `from` to `to` under a text on one line
-    /// centred on `centre`, in `color`, one pixel high, from the whole
-    /// pixel `from` lies in to the one `to` lies in (kde-more.md K639). It
-    /// lies where iced's own underline lies (iced_widget 0.14.2
-    /// `src/text/rich.rs`, `draw`: the line's top a size and half the
-    /// leading below the line box's top, less 0.08 of the size), on the
-    /// whole pixel row nearest it, one solid row as Qt draws an entry's
-    /// (K613): the model states no place for it, and Qt's, 2.5 below the
-    /// baseline under Noto Sans and 1.5 under DejaVu Sans (K639, K640), is
-    /// the face's. A title's line Qt antialiases over two rows (K612).
-    fn underline<Renderer: text::Renderer>(
+    /// A mnemonic's line under the marked piece `under` describes, in
+    /// `color`: where KDE's Qt draws it ([`qt_line_of`]) where the theme
+    /// states the label's baseline and the face can be read; else from the
+    /// whole pixel the piece's start lies in to the one its end lies in
+    /// (kde-more.md K639), one pixel high where iced's own underline lies
+    /// (iced_widget 0.14.2 `src/text/rich.rs`, `draw`: the line's top a
+    /// size and half the leading below the line box's top, less 0.08 of the
+    /// size), on the whole pixel row nearest it, the model stating no place
+    /// for it without the baseline.
+    fn underline<Renderer: text::Renderer<Font = iced_core::Font>>(
         &self,
         renderer: &mut Renderer,
-        (from, to): (f32, f32),
-        centre: f32,
+        under: Under<'_>,
         color: Color,
         clip: Rectangle,
     ) {
+        if let Some((line, scale)) = self.qt_line_of(renderer, &under) {
+            draw_qt_line(renderer, (line, scale), color, clip);
+            return;
+        }
+        let Under {
+            pen: (from, to),
+            middle: centre,
+            ..
+        } = under;
         let size = self.size(renderer);
         let line = self.line(size);
         let top = line_top(self.baseline, centre, line) + size + (line - size) / 2.0 - size * 0.08;
@@ -495,6 +529,114 @@ impl TextLook {
             );
         });
     }
+
+    /// Where KDE's Qt draws the line `under` describes
+    /// ([`native_theme::fonts::qt_mnemonic_line`], kde-more.md K667 to
+    /// K673), and the scale it is drawn at: in the face iced draws the
+    /// marked piece in, at its size, on the label's unrounded baseline (the
+    /// middle less a scroll area's offset plus the style's
+    /// `centre_baseline`), at the scale a [`crate::window_scale`] states,
+    /// cut to the label's rect where the pieces are drawn wider than it
+    /// (K670; a cut of a kind that was not measured leaves the line whole).
+    /// `None` where the theme states no baseline, no scale is stated, the
+    /// face cannot be read, the core gives none, or the band is one Qt
+    /// paints aliased whose columns were seen both ways (a line thicker
+    /// than a pixel whose left edge lies on a half pixel, K669).
+    fn qt_line_of<Renderer: text::Renderer<Font = iced_core::Font>>(
+        &self,
+        renderer: &Renderer,
+        under: &Under<'_>,
+    ) -> Option<(QtMnemonicLine, f32)> {
+        let baseline = self.baseline?;
+        let scale = crate::scale::stated()?;
+        let size = self.size(renderer);
+        let paragraph = Renderer::Paragraph::with_text(line_text(
+            under.text,
+            size,
+            self.line(size),
+            self.font(renderer),
+        ));
+        let scrolled = crate::scale::scrolled();
+        let (from, to) = under.pen;
+        let line = super::drop_down::bounding::mnemonic_line(
+            &paragraph,
+            scale,
+            under.host,
+            under.middle - scrolled + baseline.below_middle(),
+            from..to,
+        )?;
+        let line = match under.label {
+            Some((start, end)) => line
+                .cut_to_label(start * scale, end * scale)
+                .unwrap_or(line),
+            None => line,
+        };
+        let shown =
+            line.antialiased || (line.aliased_rows().is_some() && line.aliased_columns().is_some());
+        shown.then_some((line, scale))
+    }
+}
+
+/// A marked piece a mnemonic's line lies under ([`TextLook::underline`]).
+struct Under<'a> {
+    /// The piece's text.
+    text: &'a str,
+    /// The pen's start and end of the piece, in logical pixels.
+    pen: (f32, f32),
+    /// The middle of the label's line the text is centred on.
+    middle: f32,
+    /// What the label belongs to.
+    host: MnemonicLineHost,
+    /// The label's rect, left and right, where the pieces are drawn wider
+    /// than it and Qt's cut of the line is measured.
+    label: Option<(f32, f32)>,
+}
+
+/// Draws `line` ([`TextLook::qt_line_of`]) at `scale` in `color`: an
+/// antialiased band row by row over every column it overlaps, each device
+/// row in `color` at the band's cover of it; else solid on the rows and
+/// columns Qt paints. A scroll area's offset is added back.
+fn draw_qt_line<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    (line, scale): (QtMnemonicLine, f32),
+    color: Color,
+    clip: Rectangle,
+) {
+    let scrolled = crate::scale::scrolled();
+    let quad = |left: f32, top: f32, width: f32, height: f32| renderer::Quad {
+        bounds: Rectangle {
+            x: left / scale,
+            y: top / scale + scrolled,
+            width: width / scale,
+            height: height / scale,
+        },
+        ..renderer::Quad::default()
+    };
+    let mut quads = Vec::new();
+    if line.antialiased {
+        let (left, right) = (line.left.floor(), line.right.ceil());
+        let bottom = line.top + line.height;
+        let mut row = line.top.floor();
+        while row < bottom {
+            let cover = (row + 1.0).min(bottom) - row.max(line.top);
+            if cover > 0.0 {
+                quads.push((quad(left, row, right - left, 1.0), color.scale_alpha(cover)));
+            }
+            row += 1.0;
+        }
+    } else if let (Some(rows), Some(columns)) = (line.aliased_rows(), line.aliased_columns()) {
+        let (top, left) = (rows.start as f32, columns.start as f32);
+        let high = rows.end as f32 - top;
+        let wide = columns.end as f32 - left;
+        if high > 0.0 && wide > 0.0 {
+            quads.push((quad(left, top, wide, high), color));
+        }
+    }
+    renderer.with_layer(clip, |renderer| {
+        for (quad, color) in quads {
+            renderer.fill_quad(quad, color);
+        }
+    });
 }
 
 /// Where a marked label drawn in pieces lies in the room its unsplit text
@@ -1504,6 +1646,7 @@ impl<Message> EntryWidget<Message> {
                     (self.shared.borrow().spots.as_ref()).is_some_and(|spots| spots.borrow().alt);
                 let line = native_theme::fonts::mnemonic_line_shown(look.mnemonic, alt);
                 let place = if look.rtl { Place::End } else { Place::Start };
+                let line = line.then_some(MnemonicLineHost::MenuEntry);
                 look.label
                     .draw_marked(renderer, (label, marks), line, at, place, color, clip);
             }
@@ -2444,7 +2587,7 @@ where
         self.text.draw_marked(
             renderer,
             (&self.shown, &self.marks),
-            line,
+            line.then_some(MnemonicLineHost::MenuBarTitle),
             Point::new(bounds.x, bounds.center_y()),
             Place::Centre,
             style.text_color,

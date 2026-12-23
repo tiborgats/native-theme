@@ -3508,6 +3508,226 @@ fn only_the_opt_in_reads_a_label_s_marks() -> TestResult {
     Ok(())
 }
 
+/// K612, K613, K667 to K671: under kde-breeze in a window whose scale
+/// [`crate::window_scale`] states, a mnemonic's line lies where core's
+/// `qt_mnemonic_line` lays KDE's under Noto Sans 10: `&File`'s title line
+/// on the closed bar antialiased on rows 22 and 23 of the title at scale 1
+/// (44 to 46 at 2), the text's colour over the bar's #dee0e2 at K671's
+/// 0.953 and 0.047, from column 10 to 15 of the title (20 to 31 at 2);
+/// `&New`'s entry line one
+/// solid row (two at 2) in the label's #232629, from column 16 to 24 of the
+/// entry (32 to 49 at 2), at scale 1 11 rows below the letters' first ink
+/// row as KDE's (rows 21 and 10). The entry's letters stand a row lower in
+/// the 29 high entry than KDE's (ink from row 11, K613 10), so its line
+/// does too. Skipped where the face is not static Noto Sans Regular.
+#[test]
+fn the_line_lies_where_kdes_qt_lays_it() -> TestResult {
+    use native_theme::MnemonicUnderline;
+    if let Some(reason) = crate::widgets::drop_down::tests::not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    let mut wrong = Vec::new();
+    for (scale, title_rows, title_cols, entry_rows, entry_cols) in [
+        (1.0_f32, 22..24_u32, 10..16_u32, 1_u32, 16..25_u32),
+        (2.0, 44..47, 20..32, 2, 32..50),
+    ] {
+        let mut shots = Vec::new();
+        for mode in [MnemonicUnderline::Always, MnemonicUnderline::Never] {
+            let r = in_mode(kde(), Some(mode));
+            let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+            let element = mnemonic_bar(&r, vec![("&File", vec![row("&New")])])
+                .map_err(|e| format!("{e:?}"))?;
+            let element = crate::window_scale(Some(scale), framed(element, None));
+            let mut window = Window::new(element, SIZE)?;
+            let file = *titles(&window).first().ok_or("no File")?;
+            let closed = shot_at(&mut window, scale);
+            let _ = click(&mut window, file.center());
+            let found = operated(&mut window)?;
+            let (label, _) = found
+                .texts
+                .iter()
+                .find(|(_, text)| text == "New")
+                .ok_or("no New")?;
+            let entry = found
+                .boxes
+                .iter()
+                .map(|(_, b)| *b)
+                .find(|b| b.height == 29.0 && b.contains(label.center()))
+                .ok_or("no 29 high entry round New")?;
+            let picture = shot_at(&mut window, scale);
+            shots.push(((closed, picture), file, entry, window));
+        }
+        let [
+            ((closed, lined), file, entry, window),
+            ((closed_bare, bare), ..),
+        ] = &shots[..]
+        else {
+            return Err("two modes".into());
+        };
+        let pixel = |shot: &[u8], x: u32, y: u32| window.pixel(shot, scale, x, y);
+        // The pixels that differ below the letters' ink, in device pixels
+        // of `rect`, from its row `below`.
+        let lines = |(lined, bare): (&[u8], &[u8]), rect: &Rectangle, below: u32| {
+            let (x0, y0) = ((rect.x * scale) as u32, (rect.y * scale) as u32);
+            let (w, h) = ((rect.width * scale) as u32, (rect.height * scale) as u32);
+            let mut rows = Vec::new();
+            let mut cols = Vec::new();
+            for y in below..h {
+                for x in 0..w {
+                    if pixel(lined, x0 + x, y0 + y) != pixel(bare, x0 + x, y0 + y) {
+                        rows.push(y);
+                        cols.push(x);
+                    }
+                }
+            }
+            rows.dedup();
+            cols.sort_unstable();
+            cols.dedup();
+            (rows, cols)
+        };
+        let below = (20.0 * scale) as u32;
+        let (rows, cols) = lines((closed, closed_bare), file, below);
+        if rows != title_rows.clone().collect::<Vec<_>>()
+            || cols != title_cols.clone().collect::<Vec<_>>()
+        {
+            wrong.push(format!("{scale}: title rows {rows:?}, columns {cols:?}"));
+        }
+        if scale == 1.0 {
+            let x = (file.x as u32) + title_cols.start + 1;
+            let y = file.y as u32;
+            // K671: the title's text over the bar at 0.953 and 0.047, the
+            // text's colour its letters' darkest ink here.
+            let ink = (y..y + 20)
+                .flat_map(|row| {
+                    (file.x as u32..(file.x + file.width) as u32).map(move |x| (x, row))
+                })
+                .filter_map(|(x, row)| pixel(closed, x, row))
+                .min_by_key(|p| p.iter().map(|v| u32::from(*v)).sum::<u32>())
+                .ok_or("no ink")?;
+            let ground = pixel(closed_bare, x, y + 22).ok_or("no ground")?;
+            assert!(near(ground, [0xde, 0xe0, 0xe2]), "the bar {ground:02x?}");
+            let over = |cover: f32| {
+                [0, 1, 2].map(|i| {
+                    let (t, g) = (f32::from(ink[i]), f32::from(ground[i]));
+                    (g + (t - g) * cover).round() as u8
+                })
+            };
+            let got = [pixel(closed, x, y + 22), pixel(closed, x, y + 23)];
+            let want = [over(0.953), over(0.047)];
+            let off = got.iter().zip(&want).any(|(got, want)| match got {
+                Some(got) => !near(*got, *want),
+                None => true,
+            });
+            if off {
+                wrong.push(format!(
+                    "1: title rows {got:02x?}, the ink {ink:02x?} at K671's cover {want:02x?}"
+                ));
+            }
+        }
+        let (x0, y0) = ((entry.x * scale) as u32, (entry.y * scale) as u32);
+        let ink = (0..(entry.height * scale) as u32)
+            .find(|y| {
+                (0..(entry.width * scale) as u32)
+                    .any(|x| pixel(bare, x0 + x, y0 + y).is_some_and(|p| p[0] < 0x80))
+            })
+            .ok_or("no ink in the entry")?;
+        let (rows, cols) = lines((lined, bare), entry, (19.0 * scale) as u32);
+        let first = rows.first().copied().unwrap_or_default();
+        if rows.len() != entry_rows as usize
+            || (scale == 1.0 && first != ink + 11)
+            || cols != entry_cols.clone().collect::<Vec<_>>()
+        {
+            wrong.push(format!(
+                "{scale}: entry rows {rows:?} (ink from {ink}), columns {cols:?}"
+            ));
+        }
+        let x = x0 + entry_cols.start + 1;
+        let got = pixel(lined, x, y0 + first);
+        if got.is_none_or(|got| !near(got, [0x23, 0x26, 0x29])) {
+            wrong.push(format!("{scale}: entry line {got:02x?}, KDE #232629"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// K640, K667: a Hebrew entry, drawn in the face Qt falls back to, DejaVu
+/// Sans (`underlinePosition` 0.2656 against Noto Sans' 1.2969), has its
+/// line one row higher in its entry than a Latin entry's at scale 1 (rows
+/// 20 and 21), two at scale 2 (40 and 41 against 42 and 43), each where
+/// core's `qt_mnemonic_line` lays it in its piece's own face. Skipped where
+/// the Latin face is not static Noto Sans Regular or the Hebrew one not
+/// static DejaVu Sans Regular.
+#[test]
+fn a_fallback_faces_line_lies_by_its_own_figures() -> TestResult {
+    use crate::widgets::drop_down::tests::{not_drawn_in, not_static_noto_sans};
+    use native_theme::MnemonicUnderline;
+    if let Some(reason) = not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    if let Some(reason) = not_drawn_in("פתח", "Noto Sans", "DejaVu Sans")? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    for (scale, higher) in [(1.0_f32, 1_u32), (2.0, 2)] {
+        let mut shots = Vec::new();
+        for mode in [MnemonicUnderline::Always, MnemonicUnderline::Never] {
+            let r = in_mode(kde(), Some(mode));
+            let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+            let element = mnemonic_bar(&r, vec![("&File", vec![row("&New"), row("&פתח")])])
+                .map_err(|e| format!("{e:?}"))?;
+            let element = crate::window_scale(Some(scale), framed(element, None));
+            let mut window = Window::new(element, SIZE)?;
+            let file = *titles(&window).first().ok_or("no File")?;
+            let _ = click(&mut window, file.center());
+            let found = operated(&mut window)?;
+            let entry = |text: &str| -> Result<Rectangle, String> {
+                let (label, _) = found
+                    .texts
+                    .iter()
+                    .find(|(_, shown)| shown == text)
+                    .ok_or(format!("no {text}"))?;
+                found
+                    .boxes
+                    .iter()
+                    .map(|(_, b)| *b)
+                    .find(|b| b.height == 29.0 && b.contains(label.center()))
+                    .ok_or(format!("no entry round {text}"))
+            };
+            let entries = [entry("New")?, entry("פתח")?];
+            let picture = shot_at(&mut window, scale);
+            shots.push((picture, entries, window));
+        }
+        let [(lined, entries, window), (bare, ..)] = &shots[..] else {
+            return Err("two modes".into());
+        };
+        // The device rows of `entry` below its letters that the line
+        // changes, counted from its top.
+        let rows = |entry: &Rectangle| {
+            let (x0, y0) = ((entry.x * scale) as u32, (entry.y * scale) as u32);
+            let (w, h) = ((entry.width * scale) as u32, (entry.height * scale) as u32);
+            ((17.0 * scale) as u32..h)
+                .filter(|y| {
+                    (0..w).any(|x| {
+                        window.pixel(lined, scale, x0 + x, y0 + y)
+                            != window.pixel(bare, scale, x0 + x, y0 + y)
+                    })
+                })
+                .collect::<Vec<u32>>()
+        };
+        let [latin, hebrew] = entries.map(|entry| rows(&entry));
+        let lifted: Vec<u32> = latin.iter().map(|row| row - higher).collect();
+        assert!(!latin.is_empty(), "{scale}: no line under New");
+        assert_eq!(
+            hebrew, lifted,
+            "{scale}: פתח's rows against New's {latin:?}"
+        );
+    }
+    Ok(())
+}
+
 /// K593 to K595, K597, K613, K639: an entry's line shows while Alt is held
 /// under `WhileAltHeld`, always under `Always` and never under `Never`; it
 /// is one row in the label's colour under the marked letter alone, from

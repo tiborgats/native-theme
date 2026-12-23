@@ -5088,3 +5088,16 @@ platform (`native-theme/src/watch/`).
       `toolbar.button` 1.001 at 0.5015) and iced lays the pen there; the frame tests run at the recorded pens,
       every edge within 1 step but D42 dark left at 0.8 (2), K266's row 26 at 0.75 KDE's 17 steps, K328's
       right KDE's red (test `breezes_frame_pen_is_drawn_where_qt_draws_it`); the row is D.
+
+- [x] [error 0.8.3] (limits, 2026-12-23: A mnemonic's line lies where iced's own underline lies, one row)
+      native-theme-iced `widgets::menu`, `TextLook::underline`: Qt draws the line with a 1.0 pen at the
+      baseline + 2.5 under Noto Sans (+ 1.5 under DejaVu Sans), antialiased under a title (two rows, K612),
+      not under an entry (one row, K613) (K639, K640); the model states no place, pen or antialiasing for it,
+      so the connector draws one solid row where iced's `Span::underline` lies. Crate: native-theme, iced; size
+      S; checked: probe Q19 (K639, K640), K597, K612, K613; the test `the_line_follows_the_mode_and_alt`;
+      release in the sorting: 0.8.3 (the underline datum, core's, then the lanes').
+  *Closed 2026-12-23, fixed (core round 40, merged at 01e1d67c6; iced round 39):* the connector draws the line
+      core's `fonts::qt_mnemonic_line` gives in the marked piece's own face where a `window_scale` states the
+      scale and the style its `centre_baseline` (tests `the_line_lies_where_kdes_qt_lays_it`,
+      `a_fallback_faces_line_lies_by_its_own_figures`); the row is D; an entry's label a row low against K613
+      is a row of its own.
