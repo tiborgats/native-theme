@@ -3885,12 +3885,14 @@ fn the_typed_character_is_the_letter_read(cx: &mut TestAppContext) {
     assert_eq!(opened(cx, &bar), None, "the menu after ф");
 }
 
-/// K642, K643: an open menu takes the bar's titles' letters before the
+/// K643, K682: a context menu takes the bar's titles' letters before the
 /// application's bindings: gpui hands a key to a binding before any
 /// element's listener, so Alt and a title's letter bound to an action does
-/// not reach it while a context menu or a bar menu's submenu has the focus,
-/// nor with the menus closed, where it opens the title's menu. A letter
-/// nothing in the window marks goes on to the binding.
+/// not reach it while a context menu has the focus, nor with the menus
+/// closed, where it opens the title's menu. A bar menu's submenu passes it
+/// on past the menus to the window, whose binding takes it, the menus
+/// staying open (K580, K605, K682). A letter nothing in the window marks
+/// goes on to the binding.
 #[gpui::test]
 fn an_open_menu_keeps_a_titles_letter_from_the_bindings(cx: &mut TestAppContext) {
     cx.update(|cx| {
@@ -3940,9 +3942,9 @@ fn an_open_menu_keeps_a_titles_letter_from_the_bindings(cx: &mut TestAppContext)
     assert_eq!(opened(cx, &bar), Some((0, Some(0), None)), "Alt+F");
     key(cx, "r");
     assert_eq!(opened(cx, &bar), Some((0, Some(3), Some(Some(0)))), "r");
-    for press in ["alt-f", "alt-e"] {
+    for (press, pings) in [("alt-f", 1), ("alt-e", 2)] {
         key(cx, press);
-        assert_eq!(pinged.get(), 0, "K642: {press} in the submenu");
+        assert_eq!(pinged.get(), pings, "K682: {press} in the submenu goes on");
         assert_eq!(
             opened(cx, &bar),
             Some((0, Some(3), Some(Some(0)))),
@@ -3950,7 +3952,7 @@ fn an_open_menu_keeps_a_titles_letter_from_the_bindings(cx: &mut TestAppContext)
         );
     }
     key(cx, "alt-q");
-    assert_eq!(pinged.get(), 1, "Alt+Q, which nothing marks");
+    assert_eq!(pinged.get(), 3, "Alt+Q, which nothing marks");
 }
 
 /// K653, K654: Alt and the letter of a title whose menu holds no entries
@@ -4019,20 +4021,24 @@ fn alt_and_an_empty_titles_letter_lights_it(base: &mut TestAppContext) {
     }
 }
 
-/// K642: a letter in an open submenu is the submenu's alone. Where the
-/// submenu does nothing with it (two of its rows share it and the
-/// highlighted one is not among them, which core leaves unmeasured), the
-/// parent menu's row marking it is not triggered: nothing is chosen and
-/// both menus stay open.
+/// K642, K685, K687: a letter in an open submenu is the submenu's alone.
+/// One it marks nowhere goes on past the menus (K580, K608), and the parent
+/// menu's row marking it is not triggered: nothing is chosen and both menus
+/// stay open. Two of its rows sharing a letter, the highlighted one not
+/// among them, the first of them from the top becomes active, then the
+/// next, nothing chosen.
 #[gpui::test]
 fn a_letter_the_submenu_leaves_does_not_reach_its_parent(cx: &mut TestAppContext) {
     let chosen = Chosen::default();
     let log = chosen.clone();
     let (cx, bar, _) = bar_stage_of(cx, move |bar| {
         bar.menu("&File", move |b| {
-            let (one, two) = (log.clone(), log.clone());
+            let (one, two, three) = (log.clone(), log.clone(), log.clone());
             b.item(MenuItem::new("&Settings").on_click(move |_, _| {
                 one.borrow_mut().push("Settings");
+            }))
+            .item(MenuItem::new("&Export").on_click(move |_, _| {
+                three.borrow_mut().push("Export");
             }))
             .submenu("&Recent", move |b| {
                 let (save, send) = (two.clone(), two.clone());
@@ -4049,15 +4055,28 @@ fn a_letter_the_submenu_leaves_does_not_reach_its_parent(cx: &mut TestAppContext
     });
     key(cx, "alt-f");
     key(cx, "r");
-    assert_eq!(opened(cx, &bar), Some((0, Some(1), Some(Some(0)))), "r");
+    assert_eq!(opened(cx, &bar), Some((0, Some(2), Some(Some(0)))), "r");
     key(cx, "down");
     key(cx, "down");
-    assert_eq!(opened(cx, &bar), Some((0, Some(1), Some(Some(2)))), "Other");
+    assert_eq!(opened(cx, &bar), Some((0, Some(2), Some(Some(2)))), "Other");
+    key(cx, "e");
+    assert_eq!(
+        opened(cx, &bar),
+        Some((0, Some(2), Some(Some(2)))),
+        "the menus after e"
+    );
+    assert!(chosen.borrow().is_empty(), "e chose {:?}", chosen.borrow());
     key(cx, "s");
     assert_eq!(
         opened(cx, &bar),
-        Some((0, Some(1), Some(Some(2)))),
-        "the menus after s"
+        Some((0, Some(2), Some(Some(0)))),
+        "K685: s from Other"
+    );
+    key(cx, "s");
+    assert_eq!(
+        opened(cx, &bar),
+        Some((0, Some(2), Some(Some(1)))),
+        "K687: s from Save"
     );
     assert!(chosen.borrow().is_empty(), "s chose {:?}", chosen.borrow());
 }

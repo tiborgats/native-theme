@@ -31,7 +31,7 @@ use gpui_component::{ActiveTheme as _, Icon, IconName, IconNamed as _};
 use native_theme::fonts::MnemonicLineHost;
 use native_theme::fonts::{
     BarKey, MenuBarAction, MnemonicAction, MnemonicItem, menu_bar_key_on_lit_title,
-    mnemonic_in_open_menu, qt_mnemonic, qt_strip_mnemonics,
+    mnemonic_in_context_menu, mnemonic_in_open_menu, qt_mnemonic, qt_strip_mnemonics,
 };
 use native_theme::{
     Direction, IconStated, IconStyle, MarkShape, MenuCheckStyle, MenuSection, PartStated,
@@ -1119,6 +1119,10 @@ pub struct Menu {
     /// Where its labels are read with mnemonics ([`MenuBuilder::mnemonics`]):
     /// the titles of the menu bar it opened from, none for another menu.
     mnemonics: Option<Rc<[MnemonicItem]>>,
+    /// Whether it is a context menu or one of its submenus, which keeps the
+    /// keys its entries do not take (`mnemonic_in_context_menu`, K643),
+    /// where a bar's menu passes them on.
+    context: bool,
 }
 
 /// The menus an element has closed that still vanish, the last one closed on
@@ -1176,6 +1180,7 @@ impl Menu {
             if menu.mnemonics.is_some() {
                 menu.mnemonics = Some(titles);
             }
+            menu.context = true;
             menu.popover = Some(GlobalState::register_deferred_popover(cx));
             menu
         });
@@ -1223,6 +1228,7 @@ impl Menu {
             gone: false,
             leaving: Leaving::default(),
             mnemonics: built.mnemonics.then(|| Rc::from([])),
+            context: false,
         }
     }
 
@@ -1437,12 +1443,14 @@ impl Menu {
         let depth = self.depth.saturating_add(1);
         let restore = self.restore.clone();
         let mnemonics = self.mnemonics.clone();
+        let context = self.context;
         let label = self.shown(&label);
         let menu = cx.new(|cx| {
             let mut menu = Self::with(built, cx.focus_handle(), restore, Some(parent), depth);
             if mnemonics.is_some() {
                 menu.mnemonics = mnemonics;
             }
+            menu.context = context;
             menu.label = Some(label);
             if by_key {
                 menu.highlighted = menu.next(None, true);
@@ -1609,9 +1617,11 @@ impl Menu {
     }
 
     /// Does what `keystroke` does to the open menu as a mnemonic
-    /// ([`mnemonic_in_open_menu`]), where the menu reads mnemonics and the
-    /// theme states a mode; whether it took the key. A case core leaves
-    /// unmeasured, and a key that is no mnemonic, go on as before. Only
+    /// ([`mnemonic_in_open_menu`], a context menu's and its submenus'
+    /// [`mnemonic_in_context_menu`]), where the menu reads mnemonics and the
+    /// theme states a mode; whether it took the key. A key core passes on, a
+    /// case it leaves unmeasured, and a key that is no mnemonic, go on as
+    /// before. Only
     /// where the menu is open and itself has the focus: a key its open submenu left
     /// bubbles here (gpui keeps a deferred element's dispatch parent), and
     /// the parent's letters do nothing in a submenu (K642).
@@ -1649,8 +1659,18 @@ impl Menu {
             .highlighted
             .and_then(|at| entries.iter().position(|(ix, _)| *ix == at));
         let row = |at: usize| entries.get(at).map(|(ix, _)| *ix);
-        match mnemonic_in_open_menu(&items, &titles, active, key) {
+        let action = if self.context {
+            mnemonic_in_context_menu(&items, &titles, active, key)
+        } else {
+            mnemonic_in_open_menu(&items, &titles, active, key)
+        };
+        match action {
             Some(MnemonicAction::Nothing) => {}
+            // The key goes on past the menu, its parents among them, which
+            // take only what has the focus, to the bar and the window, where
+            // a binding may take it; nothing is typed, the focus being the
+            // menu's (K580, K605, K682).
+            Some(MnemonicAction::PassOn) => return false,
             // An entry whose submenu holds no rows is triggered as core
             // says: it opens nothing and every menu closes.
             Some(MnemonicAction::Trigger(at)) => match row(at) {
