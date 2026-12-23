@@ -4106,6 +4106,41 @@ fn a_fallback_faces_line_lies_by_its_own_figures_in_the_face_passed() -> TestRes
     Ok(())
 }
 
+/// Review 39 minor 5, K669: where core leaves an aliased line's columns open
+/// (its left edge on a half pixel), the line is drawn on core's rows over
+/// the columns its rule gives with certainty, not on iced's own underline
+/// row: from 137.5 to 150.25, columns 138 to 149, the halved column 137
+/// left out; off the half pixel the same rule gives core's own columns.
+#[test]
+fn an_open_columns_line_is_drawn_on_the_certain_columns() -> TestResult {
+    use crate::widgets::drop_down::bounding::mnemonic_line;
+    use crate::widgets::drop_down::tests::{not_static_noto_sans, shaped_in};
+    if let Some(reason) = not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    let (latin, _) = shaped_in("N", "Noto Sans")?;
+    let mut line = mnemonic_line(
+        &latin,
+        1.25,
+        MnemonicLineHost::MenuEntry,
+        20675.0 / 64.0,
+        720.0..729.0,
+    )
+    .ok_or("no line")?;
+    assert!(!line.antialiased, "an entry's line is aliased");
+    (line.left, line.right) = (137.5, 150.25);
+    assert_eq!(certain_columns(&line), Some(138..150), "137.5 to 150.25");
+    (line.left, line.right) = (137.3, 150.25);
+    assert_eq!(
+        certain_columns(&line),
+        line.aliased_columns(),
+        "core's rule off the half"
+    );
+    assert_eq!(certain_columns(&line), Some(137..150));
+    Ok(())
+}
+
 /// K670 (review 39 S3): under kde-breeze in DejaVu Sans 10 at scale 1, a
 /// label whose mark kerns has its line cut at the label's rect: `&View`'s
 /// title band from the title's content edge, column 10 (QU's DejaVu Sans

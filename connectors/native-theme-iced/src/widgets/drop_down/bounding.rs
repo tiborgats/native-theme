@@ -255,6 +255,18 @@ pub(crate) fn mnemonic_line<P: text::Paragraph + 'static>(
     )
 }
 
+/// Which fonts iced's font system holds: a face found for a text before a
+/// font is loaded may not be the one found after.
+pub(crate) type Fonts = Version;
+
+/// The [`Fonts`] iced's font system holds now.
+pub(crate) fn fonts_loaded() -> Fonts {
+    graphics::font_system()
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .version()
+}
+
 /// Whether the marked character of the label `paragraph` holds kerns, so
 /// that KDE's Qt cuts its line at the label's rect
 /// ([`native_theme::fonts::qt_mark_kerns`], K670): the pieces it is drawn in

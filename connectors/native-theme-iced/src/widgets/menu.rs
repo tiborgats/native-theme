@@ -8,6 +8,7 @@
 //! drawn of a menu paints the panel, its shadow with it (spec I9).
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::marker::PhantomData;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -480,15 +481,16 @@ impl TextLook {
         // right, its laid-out width rounded up to a whole pixel, as a title's
         // content rect ends; an entry aligned to its right end was not
         // measured.
-        let kerns = {
+        let kerns = line.is_some() && {
             let size = self.size(renderer);
-            let paragraph = Renderer::Paragraph::with_text(line_text(
-                content,
-                size,
-                self.line(size),
-                self.font(renderer),
-            ));
-            super::drop_down::bounding::mark_kerns(&paragraph, drawn, unsplit) == Some(true)
+            let (height, font) = (self.line(size), self.font(renderer));
+            let key = Found::key(content, font, &[size, height, drawn, unsplit]);
+            let kerns = found(&KERNS, key, || {
+                let paragraph =
+                    Renderer::Paragraph::with_text(line_text(content, size, height, font));
+                super::drop_down::bounding::mark_kerns(&paragraph, drawn, unsplit)
+            });
+            kerns == Some(true)
         };
         let label = kerns
             .then_some(match place {
@@ -577,12 +579,11 @@ impl TextLook {
     /// marked piece in, at its size, on the label's unrounded baseline (the
     /// middle less a scroll area's offset plus the style's
     /// `centre_baseline`), at the scale a [`crate::window_scale`] states,
-    /// cut to the label's rect where the pieces are drawn wider than it
-    /// (K670; a cut of a kind that was not measured leaves the line whole).
-    /// `None` where the theme states no baseline, no scale is stated, the
-    /// face cannot be read, the core gives none, or the band is one Qt
-    /// paints aliased whose columns were seen both ways (a line thicker
-    /// than a pixel whose left edge lies on a half pixel, K669).
+    /// cut to the label's rect where the mark kerns (K670; a cut of a kind
+    /// that was not measured leaves the line whole). `None` where the theme
+    /// states no baseline, no scale is stated, the face cannot be read, or
+    /// the core gives none. Found once for a piece at a place
+    /// ([`found`]), not shaped and read again at every frame.
     fn qt_line_of<Renderer: text::Renderer<Font = iced_core::Font>>(
         &self,
         renderer: &Renderer,
@@ -591,31 +592,97 @@ impl TextLook {
         let baseline = self.baseline?;
         let scale = crate::scale::stated()?;
         let size = self.size(renderer);
-        let paragraph = Renderer::Paragraph::with_text(line_text(
-            under.text,
-            size,
-            self.line(size),
-            self.font(renderer),
-        ));
-        let scrolled = crate::scale::scrolled();
+        let (height, font) = (self.line(size), self.font(renderer));
+        let at = under.middle - crate::scale::scrolled() + baseline.below_middle();
         let (from, to) = under.pen;
-        let line = super::drop_down::bounding::mnemonic_line(
-            &paragraph,
-            scale,
-            under.host,
-            under.middle - scrolled + baseline.below_middle(),
-            from..to,
-        )?;
-        let line = match under.label {
-            Some((start, end)) => line
-                .cut_to_label(start * scale, end * scale)
-                .unwrap_or(line),
-            None => line,
-        };
-        let shown =
-            line.antialiased || (line.aliased_rows().is_some() && line.aliased_columns().is_some());
-        shown.then_some((line, scale))
+        let (start, end) = under.label.unwrap_or((f32::NAN, f32::NAN));
+        let figures = [size, height, scale, at, from, to, start, end];
+        let mut key = Found::key(under.text, font, &figures);
+        key.host = Some(under.host);
+        let line = found(&LINES, key, || {
+            let paragraph =
+                Renderer::Paragraph::with_text(line_text(under.text, size, height, font));
+            let line = super::drop_down::bounding::mnemonic_line(
+                &paragraph,
+                scale,
+                under.host,
+                at,
+                from..to,
+            )?;
+            Some(match under.label {
+                Some((start, end)) => line
+                    .cut_to_label(start * scale, end * scale)
+                    .unwrap_or(line),
+                None => line,
+            })
+        })?;
+        Some((line, scale))
     }
+}
+
+/// What decides what [`found`] keeps: a text, its font, the figures it was
+/// found from, as their bits, the label's host where it matters, and the
+/// fonts loaded then.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct Found {
+    text: String,
+    font: iced_core::Font,
+    figures: Vec<u32>,
+    host: Option<MnemonicLineHost>,
+    fonts: super::drop_down::bounding::Fonts,
+}
+
+impl Found {
+    /// The key of `text` in `font` from `figures`, no host.
+    fn key(text: &str, font: iced_core::Font, figures: &[f32]) -> Self {
+        Self {
+            text: text.to_owned(),
+            font,
+            figures: figures.iter().map(|figure| figure.to_bits()).collect(),
+            host: None,
+            fonts: super::drop_down::bounding::fonts_loaded(),
+        }
+    }
+}
+
+/// How many results each of [`found`]'s stores holds before it starts
+/// anew: what a window's open menus and bar show at once and then some.
+const FOUND_KEPT: usize = 256;
+
+thread_local! {
+    /// The mnemonic lines [`TextLook::qt_line_of`] found.
+    static LINES: RefCell<HashMap<Found, Option<QtMnemonicLine>>> =
+        RefCell::new(HashMap::new());
+    /// Whether a marked label's mark kerns, as [`TextLook::draw_marked`]
+    /// found it.
+    static KERNS: RefCell<HashMap<Found, Option<bool>>> = RefCell::new(HashMap::new());
+}
+
+/// What `store` holds for `key`, else what `find` finds, kept there: a
+/// piece is shaped and its face read once, not at every frame. A store
+/// that holds [`FOUND_KEPT`] results is emptied first.
+fn found<T: Clone + 'static>(
+    store: &'static std::thread::LocalKey<RefCell<HashMap<Found, T>>>,
+    key: Found,
+    find: impl FnOnce() -> T,
+) -> T {
+    let kept = store
+        .try_with(|store| store.try_borrow().ok()?.get(&key).cloned())
+        .ok()
+        .flatten();
+    if let Some(kept) = kept {
+        return kept;
+    }
+    let value = find();
+    let _ = store.try_with(|store| {
+        if let Ok(mut store) = store.try_borrow_mut() {
+            if store.len() >= FOUND_KEPT {
+                store.clear();
+            }
+            store.insert(key, value.clone());
+        }
+    });
+    value
 }
 
 /// A marked piece a mnemonic's line lies under ([`TextLook::underline`]).
@@ -666,7 +733,10 @@ fn draw_qt_line<Renderer: iced_core::Renderer>(
                 quads.push((quad(left, row, right - left, 1.0), color.scale_alpha(cover)));
             }
         }
-    } else if let (Some(rows), Some(columns)) = (line.aliased_rows(), line.aliased_columns()) {
+    } else if let (Some(rows), Some(columns)) = (
+        line.aliased_rows(),
+        line.aliased_columns().or_else(|| certain_columns(&line)),
+    ) {
         let (top, left) = (rows.start as f32, columns.start as f32);
         let high = rows.end as f32 - top;
         let wide = columns.end as f32 - left;
@@ -679,6 +749,21 @@ fn draw_qt_line<Renderer: iced_core::Renderer>(
             renderer.fill_quad(quad, color);
         }
     });
+}
+
+/// The device columns an aliased `line` is painted on with certainty where
+/// core leaves its columns open (`QtMnemonicLine::aliased_columns`: its left
+/// edge on a half pixel, the line thicker than a pixel, K669): by core's own
+/// rule, those whose centre lies right of the left edge and not right of
+/// the right, which leaves out the column the left edge halves, the one
+/// K669 saw both painted and not.
+fn certain_columns(line: &QtMnemonicLine) -> Option<std::ops::Range<i64>> {
+    let column = |edge: f32| {
+        let floor = (f64::from(edge) - 0.5).floor();
+        (floor.is_finite() && floor.abs() < f64::from(i32::MAX)).then(|| floor as i64 + 1)
+    };
+    let (first, end) = (column(line.left)?, column(line.right)?);
+    (!line.antialiased && first < end).then_some(first..end)
 }
 
 /// Where a marked label drawn in pieces lies in the room its unsplit text
