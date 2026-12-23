@@ -967,24 +967,145 @@ fn a_bitmap_face_gives_hheas_values_and_its_strikes() -> TestResult {
     Ok(())
 }
 
-/// Design run 15, Q1: what FreeType gives a bitmap face with `USE_TYPO_METRICS` or with another
-/// bitmap table was not measured, so such a face gives none, with the cause.
+/// The strikes of AR PL New Sung's `EBLC` table, which kde-more.md K321's faces have
+/// (`kde-measure/k266-k267/out_a2a6_m43_x1.txt`, its `D` lines): ascender and descender at 11 to
+/// 16 px per em.
+const NEW_SUNG_STRIKES: [(i8, i8, u8, u8); 6] = [
+    (9, -2, 11, 11),
+    (10, -2, 12, 12),
+    (10, -3, 13, 13),
+    (11, -3, 14, 14),
+    (12, -3, 15, 15),
+    (13, -3, 16, 16),
+];
+
+/// kde-more.md K321 (measured, `kde-measure/k266-k267/out_a2a6_m43_x1.txt`): AR PL New Sung's
+/// tables (1024; `hhea` 900, -159, 6; typo 900, -124, 80; win 900, 124) patched, and Noto Color
+/// Emoji's (2048; `hhea` 1900, -500, 0; `fsSelection` 0x40; win 1900, 500; one `CBLC` strike of
+/// 109 px per em, 101 and -27). With `USE_TYPO_METRICS`, and with `hhea` 0 and 0, FreeType takes
+/// the typo pair and its gap with the strikes; `bdat` with `bloc` reads as `EBLC` with `EBDT`; a
+/// `CBLC` table, beside `EBLC` or not, gives its strikes in order of size with the pair Qt takes
+/// from the tables. Each of these is the line metrics the preset's test
+/// `faces_with_embedded_bitmaps_lay_k321_s_lines` lays every measured row of from.
 #[test]
-fn an_unmeasured_bitmap_face_gives_no_line_metrics() {
+fn bitmap_faces_of_the_kinds_k321_measured_give_their_line_metrics() -> TestResult {
     let head = head_table(1024);
     let hhea = hhea_table(900, -159, 6);
+    let plain = os2_table(0, [900, -124, 80], [900, 124]);
     let typo = os2_table(0x80, [900, -124, 80], [900, 124]);
-    let read = |os2: Option<&[u8]>, bitmaps: &EmbeddedBitmaps| {
-        qt_line_metrics(Some(&head), Some(&hhea), os2, bitmaps)
+    let eblc = eblc_table(&NEW_SUNG_STRIKES)?;
+    let strikes = NEW_SUNG_STRIKES.map(|(ascender, descender, ppem, _)| {
+        StrikeLineMetrics::new(ppem, i32::from(ascender), -i32::from(descender))
+    });
+    let typo_metrics = FaceLineMetrics::new(1024, 900, 124).with_line_gap(80);
+    let hhea_metrics = FaceLineMetrics::new(1024, 900, 159).with_line_gap(6);
+    let with =
+        |tags: &[&[u8; 4]]| embedded_bitmaps(|tag| tags.contains(&tag).then_some(eblc.as_slice()));
+    let face = |hhea: &[u8], os2: &[u8], bitmaps: EmbeddedBitmaps| {
+        qt_line_metrics(Some(&head), Some(hhea), Some(os2), &bitmaps)
     };
+    let eblc_face = with(&[b"EBLC"]);
+    assert_eq!(eblc_face, EmbeddedBitmaps::Strikes(strikes.to_vec()));
     assert_eq!(
-        read(Some(&typo), &EmbeddedBitmaps::Strikes(Vec::new())),
-        Err("the face has embedded bitmaps and takes OS/2's typo metrics")
+        face(&hhea, &typo, eblc_face.clone()),
+        Ok(typo_metrics.clone().with_freetype_strikes(strikes)),
+        "typo"
     );
     assert_eq!(
-        read(None, &EmbeddedBitmaps::Unmeasured),
-        Err("the face has embedded bitmaps in a `CBLC` or `bdat` table")
+        face(&hhea_table(0, 0, 6), &plain, eblc_face),
+        Ok(typo_metrics.with_freetype_strikes(strikes)),
+        "hhea0"
     );
+    let bdat_face = with(&[b"bdat", b"bloc"]);
+    assert_eq!(bdat_face, EmbeddedBitmaps::Strikes(strikes.to_vec()));
+    assert_eq!(
+        face(&hhea, &plain, bdat_face),
+        Ok(hhea_metrics.with_freetype_strikes(strikes)),
+        "bdat"
+    );
+    // The same records again as `CBLC`, beside `EBLC`.
+    let cblc_face = with(&[b"CBLC", b"EBLC"]);
+    assert_eq!(cblc_face, EmbeddedBitmaps::ColorStrikes(strikes.to_vec()));
+    assert_eq!(
+        face(&hhea, &plain, cblc_face),
+        Ok(FaceLineMetrics::new(1024, 900, 124).with_color_strikes(strikes)),
+        "cblc"
+    );
+    let emoji_cblc = eblc_table(&[(101, -27, 109, 109)])?;
+    let emoji = embedded_bitmaps(|tag| (tag == b"CBLC").then_some(emoji_cblc.as_slice()));
+    let emoji_strike = StrikeLineMetrics::new(109, 101, 27);
+    assert_eq!(emoji, EmbeddedBitmaps::ColorStrikes(vec![emoji_strike]));
+    assert_eq!(
+        qt_line_metrics(
+            Some(&head_table(2048)),
+            Some(&hhea_table(1900, -500, 0)),
+            Some(&os2_table(0x40, [1900, -500, 0], [1900, 500])),
+            &emoji,
+        ),
+        Ok(FaceLineMetrics::new(2048, 1900, 500).with_color_strikes([emoji_strike])),
+        "Noto Color Emoji"
+    );
+    // A `CBLC` table's strikes are taken in order of size.
+    let reversed: Vec<_> = NEW_SUNG_STRIKES.into_iter().rev().collect();
+    let reversed = eblc_table(&reversed)?;
+    assert_eq!(
+        embedded_bitmaps(|tag| (tag == b"CBLC").then_some(reversed.as_slice())),
+        EmbeddedBitmaps::ColorStrikes(strikes.to_vec())
+    );
+    Ok(())
+}
+
+/// What FreeType gives the bitmap faces kde-more.md K321 did not measure, so such a face gives
+/// none, with the cause (limits.md, the fonts' line metrics): a `bdat` table without `bloc` or
+/// beside `EBLC`; an `EBLC` table whose face has `hhea` and the typo pair both 0 and 0, or
+/// `USE_TYPO_METRICS` with a typo pair of 0 and 0; a `CBLC` table whose strikes leave a gap
+/// between their sizes, or that has none.
+#[test]
+fn an_unmeasured_bitmap_face_gives_no_line_metrics() -> TestResult {
+    const NO_TYPO: &str = "the face has embedded bitmaps and no typo pair FreeType can take";
+    const GAP: &str =
+        "the face has colour bitmaps whose strikes leave a gap between their sizes, or none";
+    let head = head_table(1024);
+    let hhea = hhea_table(900, -159, 6);
+    let zero_typo = os2_table(0, [0, 0, 0], [900, 124]);
+    let read = |hhea: &[u8], os2: &[u8], bitmaps: &EmbeddedBitmaps| {
+        qt_line_metrics(Some(&head), Some(hhea), Some(os2), bitmaps)
+    };
+    let strikes = EmbeddedBitmaps::Strikes(Vec::new());
+    assert_eq!(
+        read(&hhea_table(0, 0, 6), &zero_typo, &strikes),
+        Err(NO_TYPO)
+    );
+    assert_eq!(
+        read(&hhea, &os2_table(0x80, [0, 0, 0], [900, 124]), &strikes),
+        Err(NO_TYPO)
+    );
+    let eblc = eblc_table(&NEW_SUNG_STRIKES)?;
+    let of =
+        |tags: &[&[u8; 4]]| embedded_bitmaps(|tag| tags.contains(&tag).then_some(eblc.as_slice()));
+    for (tags, cause) in [
+        (
+            &[b"bdat"][..],
+            "the face has embedded bitmaps in a `bdat` table without `bloc`",
+        ),
+        (
+            &[b"bdat", b"bloc", b"EBLC"][..],
+            "the face has embedded bitmaps in a `bdat` and an `EBLC` table",
+        ),
+    ] {
+        let found = of(tags);
+        assert_eq!(found, EmbeddedBitmaps::Unmeasured(cause), "{tags:?}");
+        assert_eq!(read(&hhea, &zero_typo, &found), Err(cause), "{tags:?}");
+    }
+    let gap = eblc_table(&[(9, -2, 11, 11), (10, -3, 13, 13)])?;
+    let twice = eblc_table(&[(9, -2, 11, 11), (10, -2, 11, 11)])?;
+    for cblc in [gap, twice, eblc_table(&[])?] {
+        assert_eq!(
+            embedded_bitmaps(|tag| (tag == b"CBLC").then_some(cblc.as_slice())),
+            EmbeddedBitmaps::Unmeasured(GAP)
+        );
+    }
+    Ok(())
 }
 
 /// A face has embedded bitmaps where its `EBLC`, `CBLC` or `bdat` table has
@@ -992,12 +1113,19 @@ fn an_unmeasured_bitmap_face_gives_no_line_metrics() {
 /// (`QFontEngine::initializeHeightMetrics` at qtbase v6.12.1).
 #[test]
 fn an_empty_bitmap_table_is_no_embedded_bitmap() {
+    const NO_STRIKE: &str =
+        "the face has colour bitmaps whose strikes leave a gap between their sizes, or none";
     let bytes: &[u8] = &[0, 2, 0, 0];
     let empty: &[u8] = &[];
     for (tag, found) in [
         (b"EBLC", EmbeddedBitmaps::Strikes(Vec::new())),
-        (b"CBLC", EmbeddedBitmaps::Unmeasured),
-        (b"bdat", EmbeddedBitmaps::Unmeasured),
+        (b"CBLC", EmbeddedBitmaps::Unmeasured(NO_STRIKE)),
+        (
+            b"bdat",
+            EmbeddedBitmaps::Unmeasured(
+                "the face has embedded bitmaps in a `bdat` table without `bloc`",
+            ),
+        ),
     ] {
         let of = |bytes| embedded_bitmaps(|t| (t == tag).then_some(bytes));
         assert_eq!(of(bytes), found, "{tag:?}");
@@ -1007,10 +1135,15 @@ fn an_empty_bitmap_table_is_no_embedded_bitmap() {
         embedded_bitmaps(|t| (t == b"head").then_some(bytes)),
         EmbeddedBitmaps::Absent
     );
-    // Both kinds: which one FreeType takes was not measured.
+    // A `bloc` table alone is no bitmap Qt tells.
+    assert_eq!(
+        embedded_bitmaps(|t| (t == b"bloc").then_some(bytes)),
+        EmbeddedBitmaps::Absent
+    );
+    // Both kinds: the `CBLC` table's, here none.
     assert_eq!(
         embedded_bitmaps(|t| (t == b"EBLC" || t == b"CBLC").then_some(bytes)),
-        EmbeddedBitmaps::Unmeasured
+        EmbeddedBitmaps::Unmeasured(NO_STRIKE)
     );
 }
 

@@ -525,6 +525,168 @@ fn a_face_with_embedded_bitmaps_has_freetype_s_metrics() {
     }
 }
 
+/// kde-more.md K321 (measured, `kde-measure/k266-k267/out_a2a6_m43_table_x1.txt`, 9 to 24 px, in
+/// 1/64 px): the line metrics the reader gives the bitmap faces of the kinds measured
+/// (`bitmap_faces_of_the_kinds_k321_measured_give_their_line_metrics`) lay every row of each
+/// face's table: ascent, descent, leading, their sum (the line spacing) and the text line. The
+/// face with `USE_TYPO_METRICS` and the one with `hhea` 0 and 0 have one table, as the `bdat`
+/// face and the unpatched one have. Of Noto Color Emoji the text line is not compared: the probe's
+/// text lies higher than the face's own line spacing at every size, as a line holding a fallback
+/// face's glyphs does (limits.md, design run 15: a line that holds glyphs of a fallback face).
+#[test]
+fn faces_with_embedded_bitmaps_lay_k321_s_lines() {
+    let strikes = [
+        (11, 9, 2),
+        (12, 10, 2),
+        (13, 10, 3),
+        (14, 11, 3),
+        (15, 12, 3),
+        (16, 13, 3),
+    ]
+    .map(|(ppem, ascent, descent)| StrikeLineMetrics::new(ppem, ascent, descent));
+    let typo = [
+        (512, 128, 0, 10),
+        (576, 128, 0, 11),
+        (576, 128, 0, 11),
+        (640, 128, 0, 12),
+        (640, 192, 0, 13),
+        (704, 192, 0, 14),
+        (768, 192, 0, 15),
+        (832, 192, 0, 16),
+        (960, 192, 0, 18),
+        (1024, 192, 0, 19),
+        (1088, 192, 0, 20),
+        (1152, 192, 64, 21),
+        (1216, 192, 64, 22),
+        (1280, 192, 64, 23),
+        (1344, 192, 64, 24),
+        (1408, 192, 64, 25),
+    ];
+    let bdat = [
+        (512, 128, -64, 10),
+        (576, 128, -64, 11),
+        (576, 128, -64, 11),
+        (640, 128, -64, 12),
+        (640, 192, -64, 13),
+        (704, 192, -64, 14),
+        (768, 192, -64, 15),
+        (832, 192, -64, 16),
+        (960, 192, 0, 18),
+        (1024, 192, 0, 19),
+        (1088, 192, 0, 20),
+        (1152, 256, -64, 22),
+        (1216, 256, -64, 23),
+        (1280, 256, -64, 24),
+        (1344, 256, -64, 25),
+        (1408, 256, -64, 26),
+    ];
+    let cblc = [
+        (468, 104, 0, 9),
+        (522, 116, 0, 10),
+        (576, 128, 0, 11),
+        (640, 128, 0, 12),
+        (640, 192, 0, 13),
+        (704, 192, 0, 14),
+        (768, 192, 0, 15),
+        (832, 192, 0, 16),
+        (884, 204, 0, 17),
+        (936, 216, 0, 18),
+        (988, 228, 0, 19),
+        (1040, 240, 0, 20),
+        (1092, 252, 0, 21),
+        (1144, 264, 0, 22),
+        (1196, 276, 0, 23),
+        (1248, 288, 0, 24),
+    ];
+    let emoji = [
+        (404, 108, 0),
+        (505, 135, 0),
+        (505, 135, 0),
+        (606, 162, 0),
+        (606, 162, 0),
+        (707, 189, 0),
+        (707, 189, 0),
+        (808, 216, 0),
+        (808, 216, 0),
+        (909, 243, 0),
+        (909, 243, 0),
+        (1010, 270, 0),
+        (1010, 270, 0),
+        (1111, 297, 0),
+        (1111, 297, 0),
+        (1212, 324, 0),
+    ]
+    .map(|(ascent, descent, leading)| (ascent, descent, leading, None));
+    let line = |rows: [(i32, i32, i32, i32); 16]| {
+        rows.map(|(ascent, descent, leading, line)| (ascent, descent, leading, Some(line)))
+    };
+    let typo_face = FaceLineMetrics::new(1024, 900, 124)
+        .with_line_gap(80)
+        .with_freetype_strikes(strikes);
+    for (name, metrics, rows) in [
+        ("typo", typo_face.clone(), line(typo)),
+        ("hhea0", typo_face, line(typo)),
+        (
+            "bdat",
+            FaceLineMetrics::new(1024, 900, 159)
+                .with_line_gap(6)
+                .with_freetype_strikes(strikes),
+            line(bdat),
+        ),
+        (
+            "cblc",
+            FaceLineMetrics::new(1024, 900, 124).with_color_strikes(strikes),
+            line(cblc),
+        ),
+        (
+            "Noto Color Emoji",
+            FaceLineMetrics::new(2048, 1900, 500)
+                .with_color_strikes([StrikeLineMetrics::new(109, 101, 27)]),
+            emoji,
+        ),
+    ] {
+        let face = Face {
+            metrics,
+            whole_metrics: false,
+        };
+        assert!(usable_face(&face.metrics), "{name}");
+        for (px, (ascent, descent, leading, line)) in (9_u8..=24).map(f32::from).zip(rows) {
+            let found = qt_metrics(&face, px);
+            assert_eq!(
+                found,
+                QtMetrics {
+                    ascent: f64::from(ascent),
+                    descent: f64::from(descent),
+                    leading: f64::from(leading),
+                },
+                "{name} {px}"
+            );
+            if let Some(line) = line {
+                assert_eq!(text_line_px(&face, px), line as f32, "{name} {px}");
+            }
+        }
+    }
+}
+
+/// Colour strikes that leave a size without one are not taken: the face is the preset's
+/// (`face_of`), as for a face the reader cannot read (kde-more.md K321: a gap between the strikes
+/// was not measured).
+#[test]
+fn colour_strikes_with_a_gap_are_not_taken() {
+    let strike = |ppem| StrikeLineMetrics::new(ppem, 9, 2);
+    for strikes in [
+        vec![],
+        vec![strike(11), strike(13)],
+        vec![strike(12), strike(11)],
+    ] {
+        let metrics = FaceLineMetrics::new(1024, 900, 124).with_color_strikes(strikes.clone());
+        assert!(!usable_face(&metrics), "{strikes:?}");
+    }
+    let zero =
+        FaceLineMetrics::new(1024, 900, 124).with_color_strikes([StrikeLineMetrics::new(11, 0, 0)]);
+    assert!(!usable_face(&zero));
+}
+
 /// Design run 15, Q2: the lines are laid by whole metrics where the hint style is medium or full
 /// and the context tells a display's scale of 1; unhinted at every other scale, at one that is
 /// not told, and at any other hint style (measured: Noto Sans 18 px and Hack 13 px in

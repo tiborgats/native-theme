@@ -789,6 +789,15 @@ pub struct FaceLineMetrics {
     /// strike's at its size. The strikes may be none. `None` where Qt takes
     /// the tables' values.
     pub freetype_strikes: Option<Arc<[StrikeLineMetrics]>>,
+    /// `Some` where the face's bitmaps are in colour (a `CBLC` table): Qt
+    /// keeps FreeType's metrics there, the ascent and the descent of the
+    /// strike at the size, at its own size the strike of that size, below
+    /// the smallest the smallest, above the largest the largest, each scaled
+    /// by `floor(64 × px / (ascent + descent)) / 64`, and no leading
+    /// (kde-more.md K321, measured on two faces at 9 to 24 px). Taken only
+    /// where the strikes' sizes are consecutive, so that every size has one
+    /// of them; `None` for every other face.
+    pub color_strikes: Option<Arc<[StrikeLineMetrics]>>,
 }
 
 /// The vertical metrics of an embedded bitmap strike, in whole pixels.
@@ -826,6 +835,7 @@ impl FaceLineMetrics {
             descent,
             line_gap: 0,
             freetype_strikes: None,
+            color_strikes: None,
         }
     }
 
@@ -843,6 +853,28 @@ impl FaceLineMetrics {
         self.freetype_strikes = Some(strikes.into());
         self
     }
+
+    /// These line metrics as those of a face with colour bitmaps, whose
+    /// strikes are `strikes`, in order of size.
+    #[must_use]
+    pub fn with_color_strikes(mut self, strikes: impl Into<Arc<[StrikeLineMetrics]>>) -> Self {
+        self.color_strikes = Some(strikes.into());
+        self
+    }
+}
+
+/// Whether `strikes` are some, in order of size, each one pixel per em above
+/// the one before, each with an ascent and a descent that sum to more than
+/// 0: the colour strikes whose line is known at every size
+/// ([`FaceLineMetrics::color_strikes`]).
+pub(crate) fn consecutive_strikes(strikes: &[StrikeLineMetrics]) -> bool {
+    !strikes.is_empty()
+        && strikes
+            .iter()
+            .all(|strike| strike.ascent.saturating_add(strike.descent) > 0)
+        && strikes
+            .windows(2)
+            .all(|pair| matches!(pair, [low, high] if low.ppem.checked_add(1) == Some(high.ppem)))
 }
 
 /// Windows' accent shades.

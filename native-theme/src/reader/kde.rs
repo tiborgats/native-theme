@@ -1202,26 +1202,54 @@ fn system_line_metrics(
 enum EmbeddedBitmaps {
     /// None.
     Absent,
-    /// An `EBLC` table's, with these strikes.
+    /// An `EBLC` table's, or a `bloc` table's beside `bdat`, with these
+    /// strikes.
     Strikes(Vec<StrikeLineMetrics>),
-    /// A `CBLC` or `bdat` table's, for which what FreeType does was not
-    /// measured.
-    Unmeasured,
+    /// A `CBLC` table's, with these strikes, in order of size and
+    /// consecutive ([`super::consecutive_strikes`]).
+    ColorStrikes(Vec<StrikeLineMetrics>),
+    /// Of a kind for which what FreeType does was not measured: the cause.
+    Unmeasured(&'static str),
 }
 
 /// The embedded bitmaps of a face whose tables `table` gives, which it has
 /// as Qt tells them: an `EBLC`, `CBLC` or `bdat` table that is not empty
 /// (`QFontEngine::initializeHeightMetrics` at qtbase v6.12.1 tests
 /// `!getSfntTable(…).isEmpty()`), so a table of no bytes counts as absent.
+/// A `CBLC` table's strikes, beside an `EBLC` table or not, where their
+/// sizes are consecutive; a `bdat` table's from its `bloc` table, read as an
+/// `EBLC` table, where the face has no `EBLC` table (kde-more.md K321,
+/// measured: each as the face's line, the `bdat` face's as the same face's
+/// with `EBLC` and `EBDT`). Not measured, so of none: a `CBLC` table whose
+/// strikes leave a gap or are none, a `bdat` table without `bloc` or beside
+/// `EBLC`.
 #[cfg(any(test, feature = "system-fonts"))]
 fn embedded_bitmaps<'a>(table: impl Fn(&[u8; 4]) -> Option<&'a [u8]>) -> EmbeddedBitmaps {
     let stated = |tag| table(tag).filter(|bytes| !bytes.is_empty());
-    if stated(b"CBLC").or_else(|| stated(b"bdat")).is_some() {
-        return EmbeddedBitmaps::Unmeasured;
+    if let Some(cblc) = stated(b"CBLC") {
+        let mut strikes = eblc_strikes(cblc);
+        strikes.sort_by_key(|strike| strike.ppem);
+        return if super::consecutive_strikes(&strikes) {
+            EmbeddedBitmaps::ColorStrikes(strikes)
+        } else {
+            EmbeddedBitmaps::Unmeasured(
+                "the face has colour bitmaps whose strikes leave a gap between their sizes, or none",
+            )
+        };
     }
-    stated(b"EBLC").map_or(EmbeddedBitmaps::Absent, |eblc| {
-        EmbeddedBitmaps::Strikes(eblc_strikes(eblc))
-    })
+    match (stated(b"bdat"), stated(b"EBLC")) {
+        (Some(_), Some(_)) => EmbeddedBitmaps::Unmeasured(
+            "the face has embedded bitmaps in a `bdat` and an `EBLC` table",
+        ),
+        (Some(_), None) => stated(b"bloc").map_or(
+            EmbeddedBitmaps::Unmeasured(
+                "the face has embedded bitmaps in a `bdat` table without `bloc`",
+            ),
+            |bloc| EmbeddedBitmaps::Strikes(eblc_strikes(bloc)),
+        ),
+        (None, Some(eblc)) => EmbeddedBitmaps::Strikes(eblc_strikes(eblc)),
+        (None, None) => EmbeddedBitmaps::Absent,
+    }
 }
 
 /// The horizontal line metrics of the strikes of an `EBLC` table that have
@@ -1268,11 +1296,15 @@ fn eblc_strikes(eblc: &[u8]) -> Vec<StrikeLineMetrics> {
 /// is the one beside the pair taken, `hhea`'s `lineGap` or OS/2's
 /// `sTypoLineGap`, and 0 with the win pair. A face with embedded bitmaps
 /// (`bitmaps`) keeps FreeType's own metrics in Qt: there `hhea`'s values
-/// with the strikes of its `EBLC` table, where OS/2 has no
-/// `USE_TYPO_METRICS` (design run 15, Q1, measured on three such faces). Else
-/// the cause there are none: bitmaps of the kinds that were not measured,
-/// neither table with a pair (FreeType's metrics again), a pair that sums to
-/// 0 or less, and no units per em in `head`, or 0.
+/// with the strikes of its `EBLC` (or `bloc`) table (design run 15, Q1,
+/// measured on three such faces); OS/2's typo values and typo line gap in
+/// their place where `fsSelection` has `USE_TYPO_METRICS` or `hhea`'s
+/// ascender and descender are 0 and 0 (kde-more.md K321, measured); and
+/// with colour strikes, the pair Qt takes from the tables with the strikes,
+/// whose line replaces theirs ([`super::FaceLineMetrics::color_strikes`],
+/// K321). Else the cause there are none: bitmaps of the kinds that were not
+/// measured, such a face with no typo pair to take, neither table with a
+/// pair, a pair that sums to 0 or less, and no units per em in `head`, or 0.
 #[cfg(any(test, feature = "system-fonts"))]
 fn qt_line_metrics(
     head: Option<&[u8]>,
@@ -1297,25 +1329,35 @@ fn qt_line_metrics(
         let descender = signed(t, 6)?;
         pair(signed(t, 4)?, descender.saturating_neg(), signed(t, 8)?)
     });
-    let from_os2 = os2.filter(|t| t.len() >= 78).and_then(|t| {
+    let whole_os2 = os2.filter(|t| t.len() >= 78);
+    let from_typo = whole_os2.and_then(|t| {
+        let descender = signed(t, 70)?;
+        pair(signed(t, 68)?, descender.saturating_neg(), signed(t, 72)?)
+    });
+    let from_os2 = whole_os2.and_then(|t| {
         if uses_typo(t) {
-            let descender = signed(t, 70)?;
-            pair(signed(t, 68)?, descender.saturating_neg(), signed(t, 72)?)
+            from_typo.clone()
         } else {
             pair(i32::from(be_u16(t, 74)?), i32::from(be_u16(t, 76)?), 0)
         }
     });
+    let hhea_zero = hhea
+        .filter(|t| t.len() >= 10)
+        .is_some_and(|t| signed(t, 4) == Some(0) && signed(t, 6) == Some(0));
     let taken = match bitmaps {
         EmbeddedBitmaps::Absent => from_os2.or(from_hhea),
-        EmbeddedBitmaps::Strikes(_) if os2.is_some_and(uses_typo) => {
-            return Err("the face has embedded bitmaps and takes OS/2's typo metrics");
-        }
+        EmbeddedBitmaps::Strikes(strikes) if os2.is_some_and(uses_typo) || hhea_zero => Some(
+            from_typo
+                .ok_or("the face has embedded bitmaps and no typo pair FreeType can take")?
+                .with_freetype_strikes(strikes.as_slice()),
+        ),
         EmbeddedBitmaps::Strikes(strikes) => {
             from_hhea.map(|metrics| metrics.with_freetype_strikes(strikes.as_slice()))
         }
-        EmbeddedBitmaps::Unmeasured => {
-            return Err("the face has embedded bitmaps in a `CBLC` or `bdat` table");
-        }
+        EmbeddedBitmaps::ColorStrikes(strikes) => from_os2
+            .or(from_hhea)
+            .map(|metrics| metrics.with_color_strikes(strikes.as_slice())),
+        EmbeddedBitmaps::Unmeasured(cause) => return Err(cause),
     };
     taken
         .filter(|metrics| metrics.ascent.saturating_add(metrics.descent) > 0)
