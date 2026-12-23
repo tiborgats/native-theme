@@ -114,12 +114,14 @@ emulation, `cargo package` on every
 publishable crate (the gpui connector apart, as crates.io builds it: in a
 worktree of HEAD without the workspace's `gpui_platform_web` patch and the egui
 members, `scripts/publish_gpui_alone.sh --check`), `cargo semver-checks` against each crate's crates.io release
-(`native-theme-gpui` with `--default-features`),
+(`native-theme-gpui` with `--default-features`) and after it
+`scripts/check_api_compat.py`, which compares the parameter and field types
+that tool does not,
 `cargo audit`, `cargo outdated`, the visual assets'
 PROVENANCE stamp and the connectors' compatibility claims
 (`scripts/update_compatibility.sh check`). The script prints
 a single-line status per check, and a failing check's captured output. These
-report a warning (`⚠`) and let the run go on: the semver checks, since
+report a warning (`⚠`) and let the run go on: the semver checks and the API type checks for a version that is not a patch version, since
 approved breaks are expected before a release (a semver warning is resolved
 by the version number or by undoing the change); the outdated dependencies,
 and a `cargo outdated` run that failed; the TODO/FIXME scan; a tag the version

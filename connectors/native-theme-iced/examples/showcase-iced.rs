@@ -45441,8 +45441,9 @@ mod tests {
 
     /// Issue #4's leftovers, E5: under kde-breeze a hovered row of the
     /// command palette, whose button draws its own fill, is outlined by its
-    /// button: #3daee9cc over the #3daee94d hover fill at half its alpha, as
-    /// the fill ends at the line's middle (K215), 1 px wide. Under adwaita,
+    /// button: the theme's #3daee9 line over the #3daee94d hover fill at
+    /// half its alpha, as the fill ends at the line's middle (K215), 1 px
+    /// wide. Under adwaita,
     /// which states no outline, it has none.
     #[test]
     fn a_hovered_palette_row_is_outlined_as_the_list_states() {
@@ -45473,13 +45474,26 @@ mod tests {
             if preset == "kde-breeze" && want.map(|b| b.width) != Some(1.0) {
                 failures.push(format!("{label}: the outline is {want:?}"));
             }
+            // The line and the fill are the theme's: core lays Breeze's
+            // #3daee9 at 0.8 as Qt's raster source lays it.
+            let line = match lit.stroke.prevailing() {
+                Stroke::Uniform { color, .. } => Some(color),
+                _ => None,
+            };
+            let accent = native_theme::Color::from_srgb8(0x3d, 0xae, 0xe9, 0xff);
+            let near = |a: f32, b: f32| (a - b).abs() <= 1.0 / 255.0;
+            if preset == "kde-breeze"
+                && !line.is_some_and(|c| {
+                    near(c.r, accent.r) && near(c.g, accent.g) && near(c.b, accent.b)
+                })
+            {
+                failures.push(format!("{label}: the outline's line is {line:?}"));
+            }
             if preset == "kde-breeze"
                 && want.map(|b| b.color)
-                    != Some(styles::composite_over(
-                        iced_colour(native_theme::Color::from_srgb8(0x3d, 0xae, 0xe9, 0xcc)),
-                        iced_colour(native_theme::Color::from_srgb8(0x3d, 0xae, 0xe9, 0x4d))
-                            .scale_alpha(0.5),
-                    ))
+                    != line.map(|line| {
+                        styles::composite_over(iced_colour(line), hover.scale_alpha(0.5))
+                    })
             {
                 failures.push(format!("{label}: the outline is {want:?}"));
             }

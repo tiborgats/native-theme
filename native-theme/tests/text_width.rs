@@ -8,6 +8,14 @@
 //!   marks, 818 of characters FreeType's auto-hinter does not hint as Latin, at 11, 13 and 18 px
 //!   at scales 1, 1.25 and 2 (`tests/fixtures/qt-bounding-width-fira.txt`), which need no
 //!   system font;
+//! - with `fonts::qt_bounding_width_items`, 53, 51 and 52 texts in Noto Sans Regular, Bold and
+//!   Italic, most of several items (Latin, Greek and Cyrillic; a U+200F), at 12, 13 and 18 px at
+//!   scales 1 and 1.25 (`tests/fixtures/qt-bounding-width-items.txt`, M45), skipped as the first
+//!   where the system's face is not the measured one; and their items, which
+//!   `fonts::qt_text_items` gives without a font;
+//! - with `fonts::TextWidthFace::at_default_instance`, 5 strings in Adwaita Sans Regular, a face
+//!   with variation axes drawn at its default instance, at 12, 13 and 18 px at scales 1 and 1.25,
+//!   with their natural widths (`tests/fixtures/qt-width-adwaita.txt`, M45), skipped as the first;
 //!
 //! and the auto-hinter's filing of each glyph of those faces as FreeType 2.15.0 gives it
 //! (`tests/fixtures/autofit-*.txt`): at scale 1 a glyph it does not hint as Latin is refused.
@@ -20,8 +28,15 @@
 //! - 300 of those strings in the repository's Fira Mono Medium at the same sizes and scales
 //!   (`tests/fixtures/qt-natural-width-fira.txt`), which need no system font.
 //!
+//! The replay of K350's measurement (`tests/fixtures/qt-pen-x.txt`): `fonts::qt_advance` against
+//! the advances Qt gave four texts in Noto Sans at 7 to 14 pt, in the system's face where it is
+//! K251's; `fonts::qt_centred_pen_x`, `fonts::qt_push_button_with_icon_x` and
+//! `fonts::qt_tool_button_with_icon_x` against where Qt started the pen and laid the icon in 2720
+//! controls at scales 1, 1.25, 1.5 and 2, from Qt's advances and natural widths, which need no
+//! font.
+//!
 //! The glyphs and their advances are Qt's shaper's, kept in the fixtures, so no shaper runs
-//! here.
+//! here; K350's "Ok", which no fixture shapes, is laid from the face's own advances.
 
 #![allow(
     clippy::unwrap_used,
@@ -33,8 +48,9 @@
 
 use native_theme::FontStyle;
 use native_theme::fonts::{
-    ShapedGlyph, SystemFace, TextWidthFace, qt_bounding_width, qt_natural_width, qt_space_advance,
-    qt_strip_mnemonics, qt_text_end, system_face,
+    ShapedGlyph, SystemFace, TextWidthFace, qt_advance, qt_bounding_width, qt_centred_pen_x,
+    qt_natural_width, qt_push_button_with_icon_x, qt_space_advance, qt_strip_mnemonics,
+    qt_text_end, qt_text_items, qt_tool_button_with_icon_x, system_face,
 };
 
 /// The start of the line a Noto Sans replay prints where it skips, which
@@ -106,12 +122,12 @@ fn rows(fixture: &str, labels: usize, widths: usize) -> Vec<Row> {
 const NOTO: &str = include_str!("fixtures/qt-bounding-width.txt");
 const FIRA: &str = include_str!("fixtures/qt-bounding-width-fira.txt");
 
-/// The `head` revision and checksum (`fontRevision`, `checkSumAdjustment`) the Noto Sans
-/// fixture's header gives the face of `weight`.
-fn measured_head(weight: &str) -> (u32, u32) {
-    let line = NOTO
+/// The `head` revision and checksum (`fontRevision`, `checkSumAdjustment`) the header of
+/// `fixture` gives the face of `label`.
+fn measured_head(fixture: &str, label: &str) -> (u32, u32) {
+    let line = fixture
         .lines()
-        .find(|line| line.starts_with(&format!("# face\t{weight}\t")))
+        .find(|line| line.starts_with(&format!("# face\t{label}\t")))
         .expect("the face's line in the header");
     let hex = |name: &str| {
         let field = line
@@ -126,13 +142,22 @@ fn measured_head(weight: &str) -> (u32, u32) {
 /// The system's Noto Sans of `weight` (`"regular"` or `"bold"`), where it is the measured
 /// face: of the weight asked, and of the `head` revision and checksum the fixture records.
 fn noto_sans(weight: &str) -> Option<SystemFace> {
-    let asked = match weight {
-        "regular" => 400,
-        "bold" => 700,
-        other => panic!("a weight the fixture does not use: {other}"),
+    measured_face(NOTO, weight)
+}
+
+/// The system's face of `label` in the header of `fixture` (`"regular"`, `"bold"` and
+/// `"italic"` Noto Sans, `"adwaita"` Adwaita Sans Regular), where it is the measured face: of the
+/// family, weight and style asked, and of the `head` revision and checksum the fixture records.
+fn measured_face(fixture: &str, label: &str) -> Option<SystemFace> {
+    let (family, asked, style) = match label {
+        "regular" => ("Noto Sans", 400, FontStyle::Normal),
+        "bold" => ("Noto Sans", 700, FontStyle::Normal),
+        "italic" => ("Noto Sans", 400, FontStyle::Italic),
+        "adwaita" => ("Adwaita Sans", 400, FontStyle::Normal),
+        other => panic!("a face the fixtures do not use: {other}"),
     };
-    let Some(system) = system_face("Noto Sans", asked, FontStyle::Normal) else {
-        println!("{SKIPPED} no Noto Sans");
+    let Some(system) = system_face(family, asked, style) else {
+        println!("{SKIPPED} no {family}");
         return None;
     };
     let face = ttf_parser::Face::parse(&system.data, system.index).expect("the system face");
@@ -142,14 +167,14 @@ fn noto_sans(weight: &str) -> Option<SystemFace> {
         .expect("a head table");
     let number = |at: usize| u32::from_be_bytes(head[at..at + 4].try_into().expect("4 bytes"));
     let found = (number(4), number(8));
-    let measured = measured_head(weight);
-    if found == measured && system.weight == asked {
+    let measured = measured_head(fixture, label);
+    if found == measured && system.weight == asked && system.style == style {
         Some(system)
     } else {
         println!(
-            "{SKIPPED} the system's Noto Sans for {weight} (weight {}) has fontRevision \
+            "{SKIPPED} the system's {family} for {label} (weight {}, {:?}) has fontRevision \
              {:#010x} and checkSumAdjustment {:#010x}, not the measured {:#010x} and {:#010x}",
-            system.weight, found.0, found.1, measured.0, measured.1
+            system.weight, system.style, found.0, found.1, measured.0, measured.1
         );
         None
     }
@@ -287,6 +312,232 @@ fn every_measured_noto_sans_string_is_as_wide_as_qt_measures_it() {
         );
         println!("K251 replay: Noto Sans {weight}: {count} of {count} as Qt");
     }
+}
+
+const ITEMS: &str = include_str!("fixtures/qt-bounding-width-items.txt");
+
+/// The scales the items fixture was measured at, each giving three widths.
+const ITEMS_SCALES: [f32; 2] = [1.0, 1.25];
+
+/// Every row of the items fixture at each of its three sizes and two scales, as Qt measured it,
+/// its glyphs split into Qt's items (M45, K323): its strings of one face, "Echo Ελλάδα" 77
+/// at 13 px and 67 in Italic at 12 px among them, and texts of Latin, Greek and Cyrillic and with
+/// a U+200F; the same glyphs as one item miss where Qt split the text.
+#[test]
+fn every_measured_text_of_several_items_is_as_wide_as_qt_measures_it() {
+    let rows = rows(ITEMS, 2, 6);
+    assert_eq!(rows.len(), 156);
+    for label in ["regular", "bold", "italic"] {
+        let Some(face) = measured_face(ITEMS, label) else {
+            continue;
+        };
+        let kept = TextWidthFace::new(&face.data[..], face.index).expect("a face");
+        let (mut misses, mut count, mut one_item_misses) = (Vec::new(), 0, 0);
+        for row in rows.iter().filter(|row| row.fields[0] == label) {
+            let counts: Vec<usize> = row.fields[1]
+                .split(',')
+                .map(|count| count.parse().expect("a glyph count"))
+                .collect();
+            assert_eq!(
+                counts.iter().sum::<usize>(),
+                row.glyphs.len(),
+                "{:?}",
+                row.text
+            );
+            let mut rest = &row.glyphs[..];
+            let items: Vec<&[ShapedGlyph]> = counts
+                .iter()
+                .map(|&count| {
+                    let (item, after) = rest.split_at(count);
+                    rest = after;
+                    item
+                })
+                .collect();
+            for (column, (scale, size)) in ITEMS_SCALES
+                .iter()
+                .flat_map(|scale| NOTO_SIZES.iter().map(move |size| (*scale, *size)))
+                .enumerate()
+            {
+                count += 1;
+                let qt = row.widths[column];
+                let width = kept.qt_bounding_width_items(
+                    size,
+                    scale,
+                    items.iter().map(|item| item.iter().copied()),
+                );
+                if width != Some(qt) {
+                    misses.push(format!(
+                        "{:?} at {size} px, scale {scale}: {width:?}, Qt {qt}",
+                        row.text
+                    ));
+                }
+                let whole = kept.qt_bounding_width(size, scale, row.glyphs.clone());
+                if counts.len() == 1 {
+                    assert_eq!(whole, width, "{:?} of one item", row.text);
+                } else if whole != Some(qt) {
+                    one_item_misses += 1;
+                }
+            }
+        }
+        assert!(
+            misses.is_empty(),
+            "{label}: {} of {count}: {misses:#?}",
+            misses.len()
+        );
+        assert!(one_item_misses > 0, "{label}");
+        println!(
+            "M45 replay: Noto Sans {label}: {count} of {count} as Qt; as one item, \
+             {one_item_misses} missed"
+        );
+    }
+}
+
+/// `fonts::qt_text_items` splits every text of the items fixture as Qt split it, without a font:
+/// as many items as the fixture's counts, and, where each character is one glyph (a mark Qt
+/// composed with its letter is not), each item as many characters as its glyphs.
+#[test]
+fn every_measured_text_is_split_into_qt_s_items() {
+    let rows = rows(ITEMS, 2, 6);
+    let mut glyph_for_glyph = 0;
+    for row in &rows {
+        let counts: Vec<usize> = row.fields[1]
+            .split(',')
+            .map(|count| count.parse().expect("a glyph count"))
+            .collect();
+        let items = qt_text_items(&row.text).expect(&row.text);
+        assert_eq!(items.len(), counts.len(), "{:?}", row.text);
+        if row.text.chars().count() == row.glyphs.len() {
+            glyph_for_glyph += 1;
+            let chars: Vec<usize> = items
+                .iter()
+                .map(|item| row.text[item.clone()].chars().count())
+                .collect();
+            assert_eq!(chars, counts, "{:?}", row.text);
+        }
+    }
+    assert_eq!(rows.len(), 156);
+    assert_eq!(glyph_for_glyph, 148);
+}
+
+/// A bidi control in a text (M45, K323): "a", U+200F, "b" in Noto Sans Regular is 13, 14 and
+/// 20 px wide at 12, 13 and 18 px, at scales 1 and 1.25, as Qt measured it: Qt lays U+200F out as
+/// an item of its own, the space glyph at no advance, and "b" in a third, each item boxed from its
+/// own start, which `fonts::qt_bounding_width_items` gives and one item does not. Its natural
+/// width, 15, 16 and 22 as Qt measured it (K323's `out_a2a6_m45_x1.txt` and `_x1.25.txt`), is
+/// `fonts::qt_natural_width`'s of the same glyphs, the control's adding no advance.
+#[test]
+fn a_right_to_left_mark_is_an_item_of_its_own() {
+    let rows = rows(ITEMS, 2, 6);
+    let marked = rows
+        .iter()
+        .find(|row| row.fields[0] == "regular" && row.text == "a\u{200f}b")
+        .expect("the text's row");
+    assert_eq!(marked.fields[1], "1,1,1");
+    assert_eq!(marked.widths, [13, 14, 20, 13, 14, 20]);
+    let Some(face) = measured_face(ITEMS, "regular") else {
+        return;
+    };
+    let kept = TextWidthFace::new(&face.data[..], face.index).expect("a face");
+    let items: Vec<[ShapedGlyph; 1]> = marked.glyphs.iter().map(|glyph| [*glyph]).collect();
+    for scale in ITEMS_SCALES {
+        for ((&size, &qt), natural) in NOTO_SIZES.iter().zip(&marked.widths).zip([15, 16, 22]) {
+            assert_eq!(
+                kept.qt_bounding_width_items(size, scale, items.clone()),
+                Some(qt),
+                "{size} px, scale {scale}"
+            );
+            assert_ne!(
+                kept.qt_bounding_width(size, scale, marked.glyphs.clone()),
+                Some(qt),
+                "{size} px, scale {scale}, one item"
+            );
+            assert_eq!(
+                kept.qt_natural_width(size, scale, marked.glyphs.clone(), Some('b')),
+                Some(natural),
+                "{size} px, scale {scale}"
+            );
+        }
+    }
+}
+
+const ADWAITA: &str = include_str!("fixtures/qt-width-adwaita.txt");
+
+/// The scales the Adwaita Sans fixture was measured at, each giving its six widths.
+const ADWAITA_SCALES: [f32; 2] = [1.0, 1.25];
+
+/// K323's 15 figures in Adwaita Sans Regular, a face with variation axes (`fvar`) drawn at its
+/// default instance (M45, K323): its five strings at 12, 13 and 18 px, each at scales 1 and 1.25,
+/// both widths as Qt measured them (`tests/fixtures/qt-width-adwaita.txt`), in a face read by
+/// `TextWidthFace::at_default_instance` for its own weight, width and slant; `TextWidthFace::new`
+/// refuses the face, and `at_default_instance` any other weight, width or slant. The face's axes
+/// are the fixture header's (`opsz`, `wght`), the axes `at_default_instance` takes. Skipped as
+/// K251's replay where the system's face is not the measured one.
+#[test]
+fn adwaita_sans_at_its_default_instance_is_as_wide_as_qt_measures_it() {
+    let rows = rows(ADWAITA, 1, 6);
+    assert_eq!(rows.len(), 5);
+    let Some(face) = measured_face(ADWAITA, "adwaita") else {
+        return;
+    };
+    let data = &face.data[..];
+    let parsed = ttf_parser::Face::parse(data, face.index).expect("the face");
+    let axes: Vec<String> = parsed
+        .variation_axes()
+        .into_iter()
+        .map(|axis| {
+            format!(
+                "{}\t{}\t{}\t{}",
+                axis.tag, axis.min_value, axis.def_value, axis.max_value
+            )
+        })
+        .collect();
+    let header: Vec<&str> = ADWAITA
+        .lines()
+        .filter_map(|line| line.strip_prefix("# axis\t"))
+        .collect();
+    assert_eq!(axes, header, "the face's axes against the fixture's header");
+    assert!(TextWidthFace::new(data, face.index).is_none());
+    for (weight, width, style) in [
+        (700, 5, FontStyle::Normal),
+        (400, 4, FontStyle::Normal),
+        (400, 5, FontStyle::Italic),
+        (400, 5, FontStyle::Oblique),
+    ] {
+        assert!(
+            TextWidthFace::at_default_instance(data, face.index, weight, width, style).is_none(),
+            "{weight} {width} {style:?}"
+        );
+    }
+    let kept = TextWidthFace::at_default_instance(data, face.index, 400, 5, FontStyle::Normal)
+        .expect("the default instance");
+    let (mut count, mut misses) = (0, Vec::new());
+    for row in &rows {
+        // the shaper made one glyph of "o" and U+0301, a cluster that starts with "o"
+        let end = qt_text_end(row.text.trim_end_matches('\u{301}'));
+        for scale in ADWAITA_SCALES {
+            for (column, &size) in NOTO_SIZES.iter().enumerate() {
+                count += 1;
+                let widths = (
+                    kept.qt_bounding_width(size, scale, row.glyphs.clone()),
+                    kept.qt_natural_width(size, scale, row.glyphs.clone(), end),
+                );
+                let qt = (Some(row.widths[column]), Some(row.widths[column + 3]));
+                if widths != qt {
+                    misses.push(format!(
+                        "{:?} at {size} px, scale {scale}: {widths:?}, Qt {qt:?}",
+                        row.text
+                    ));
+                }
+            }
+        }
+    }
+    assert!(
+        misses.is_empty(),
+        "{} of {count}: {misses:#?}",
+        misses.len()
+    );
+    assert_eq!(count, 30);
+    println!("K323 replay: Adwaita Sans at its default instance: {count} of {count} as Qt");
 }
 
 /// Every row of the Fira Mono fixture at each of its three scales and three sizes, as Qt
@@ -662,6 +913,55 @@ fn every_measured_fira_mono_natural_width_is_qt_s() {
     assert_eq!(qt_natural_width(&face, 0, 13.0, 1.0, [], None), Some(0));
 }
 
+/// `fonts::qt_advance` on the repository's Fira Mono, which needs no system font: a text that
+/// ends in a space takes no overhang (K263), so its natural width as Qt measured it is its
+/// advance rounded up to a whole pixel, at each of the nine sizes (56 rows of
+/// `tests/fixtures/qt-natural-width-fira.txt`); every one of those advances is 600 units, Fira
+/// Mono having no kerning, so the shaper's adjustment is pinned by one made up: "H" at 13 px is
+/// 600 × 13 / 1000 = 7.8 px, 499/64 cut, and with the shaper's advance 580 the adjustment −20
+/// units is −16.64/64 px, rounded to −17, so 482; `None` for glyph 0, a sum below 0 and a size
+/// of no pixel.
+#[test]
+fn fira_mono_advances_are_the_natural_widths_of_texts_ending_in_a_space() {
+    let face = fira_mono();
+    let rows = rows(NATURAL_FIRA, 1, NATURAL_POINTS.len());
+    let spaced: Vec<&Row> = rows.iter().filter(|row| row.text.ends_with(' ')).collect();
+    assert_eq!(spaced.len(), 56);
+    let mut count = 0;
+    for row in spaced {
+        for (&points, &qt) in NATURAL_POINTS.iter().zip(&row.widths) {
+            count += 1;
+            let advance = qt_advance(&face, 0, pixels(points), row.glyphs.clone());
+            assert_eq!(
+                advance.map(|advance| advance.div_ceil(64)),
+                Some(qt),
+                "{:?} at {points} pt",
+                row.text
+            );
+        }
+    }
+    assert_eq!(count, 504);
+    let h = ShapedGlyph {
+        glyph_id: 43,
+        x_advance: 600,
+        x_offset: 0,
+    };
+    assert_eq!(qt_advance(&face, 0, 13.0, [h]), Some(499));
+    let kerned = ShapedGlyph {
+        x_advance: 580,
+        ..h
+    };
+    assert_eq!(qt_advance(&face, 0, 13.0, [kerned]), Some(482));
+    let unknown = ShapedGlyph { glyph_id: 0, ..h };
+    assert_eq!(qt_advance(&face, 0, 13.0, [h, unknown]), None);
+    let back = ShapedGlyph {
+        x_advance: -5_000,
+        ..h
+    };
+    assert_eq!(qt_advance(&face, 0, 13.0, [h, back]), None);
+    assert_eq!(qt_advance(&face, 0, 0.0, [h]), None);
+}
+
 /// The mnemonics stripped as Qt shows a label (K257): each `&` dropped and the character after
 /// it kept, a final `&` dropped; the measured strings that hold one.
 #[test]
@@ -688,4 +988,151 @@ fn mnemonics_are_stripped_as_qt_shows_them() {
         assert_eq!(row.glyphs.len(), glyphs, "{text:?}");
         assert_eq!(qt_strip_mnemonics(text).chars().count(), glyphs, "{text:?}");
     }
+}
+
+const PEN: &str = include_str!("fixtures/qt-pen-x.txt");
+
+/// The fields after the kind of each line of the pen fixture of `kind`.
+fn pen_lines(kind: &str) -> Vec<Vec<&'static str>> {
+    PEN.lines()
+        .filter_map(|line| line.strip_prefix(kind)?.strip_prefix('\t'))
+        .map(|line| line.split('\t').collect())
+        .collect()
+}
+
+/// K350's advances (`QFontMetricsF::horizontalAdvance` x 64) of "H", "Ok", "Apply" and "First"
+/// in Noto Sans Regular at 7, 9, 10, 10.5, 11, 12, 13.5 and 14 pt, as Qt gave them, and their
+/// natural widths as K257's rule gives them, in the system's face where it is K251's. "Ok", which
+/// no fixture shapes, is laid from the face's own glyphs and advances, no pair adjusted.
+#[test]
+fn k350_s_advances_are_qt_s() {
+    let texts = pen_lines("advance");
+    assert_eq!(texts.len(), 40);
+    let nine: Vec<&str> = texts
+        .iter()
+        .filter(|fields| fields[0] == "Noto Sans" && fields[1] == "9")
+        .map(|fields| fields[3])
+        .collect();
+    assert_eq!(nine, ["569", "1009", "2023", "1557"]);
+    let Some(face) = noto_sans("regular") else {
+        return;
+    };
+    let parsed = ttf_parser::Face::parse(&face.data, face.index).expect("the face");
+    let kept = TextWidthFace::new(&face.data, face.index).expect("a face");
+    let natural = rows(NATURAL, 1, NATURAL_POINTS.len());
+    let mut count = 0;
+    for fields in texts.iter().filter(|fields| fields[0] == "Noto Sans") {
+        let (points, text): (f32, &str) = (fields[1].parse().expect("a size"), fields[2]);
+        let (advance, width): (u32, u32) = (
+            fields[3].parse().expect("an advance"),
+            fields[4].parse().expect("a width"),
+        );
+        let glyphs: Vec<ShapedGlyph> = natural
+            .iter()
+            .find(|row| row.fields[0] == "regular" && row.text == text)
+            .map_or_else(
+                || {
+                    text.chars()
+                        .map(|c| {
+                            let id = parsed.glyph_index(c).expect("a glyph");
+                            ShapedGlyph {
+                                glyph_id: id.0,
+                                x_advance: i32::from(
+                                    parsed.glyph_hor_advance(id).expect("an advance"),
+                                ),
+                                x_offset: 0,
+                            }
+                        })
+                        .collect()
+                },
+                |row| row.glyphs.clone(),
+            );
+        let px = pixels(points);
+        assert_eq!(
+            kept.qt_advance(px, glyphs.clone()),
+            Some(advance),
+            "{fields:?}"
+        );
+        assert_eq!(
+            qt_advance(&face.data, face.index, px, glyphs.clone()),
+            Some(advance),
+            "{fields:?}"
+        );
+        let natural_width = kept.qt_natural_width(px, 1.0, glyphs, qt_text_end(text));
+        assert_eq!(natural_width, Some(width), "{fields:?}");
+        count += 1;
+    }
+    assert_eq!(count, 32);
+    println!("K350 replay: Noto Sans: {count} of {count} advances as Qt");
+}
+
+/// K350's 2720 controls at scales 1, 1.25, 1.5 and 2, from Qt's advances and natural widths: the
+/// pen of a centred text (`QLabel`, `QPushButton`, a `QTabBar` tab) and of a `QPushButton` and a
+/// `QToolButton` with a 16 px icon 4 from the text, and that icon's first device column,
+/// `floor(icon_x × s + 0.5)`. The fixture's ranges are the pens, in whole 1/64 device px, that
+/// draw the control's very pixels: at 1 and 2, where the rule's pen falls on such a step, it lies
+/// in the range; at 1.25 and 1.5 it falls between two steps and lies in the range or less than one
+/// step below it (K350 drew the rule's own pen there: the control's pixels in each case).
+#[test]
+fn k350_s_pens_and_icons_are_qt_s() {
+    let texts: std::collections::HashMap<(&str, &str, &str), (u32, u32)> = pen_lines("advance")
+        .into_iter()
+        .map(|fields| {
+            (
+                (fields[0], fields[1], fields[2]),
+                (
+                    fields[3].parse().expect("an advance"),
+                    fields[4].parse().expect("a width"),
+                ),
+            )
+        })
+        .collect();
+    let cases = pen_lines("case");
+    assert_eq!(cases.len(), 2720);
+    let number = |field: &str| -> f32 { field.parse().expect("a number") };
+    let mut misses = Vec::new();
+    for fields in &cases {
+        let scale = f64::from(number(fields[0]));
+        let (advance, natural) = texts[&(fields[2], fields[3], fields[4])];
+        let (box_x, width) = (number(fields[5]), number(fields[6]));
+        let (icon_x, pen) = match fields[1] {
+            "label" | "push_button" | "tab" => (None, qt_centred_pen_x(box_x, width, advance)),
+            "push_button_icon" => {
+                let (icon_x, pen) = qt_push_button_with_icon_x(width, 16.0, 4.0, natural, advance);
+                (Some(icon_x), pen)
+            }
+            "tool_button_icon" => {
+                let (icon_x, pen) = qt_tool_button_with_icon_x(width, 16.0, 4.0, natural);
+                (Some(icon_x), pen)
+            }
+            other => panic!("a control the fixture does not hold: {other}"),
+        };
+        let device = scale * f64::from(pen) * 64.0;
+        let (first, last) = (f64::from(number(fields[7])), f64::from(number(fields[8])));
+        let inside = if matches!(fields[0], "1" | "2") {
+            first <= device && device <= last
+        } else {
+            first - 1.0 < device && device <= last
+        };
+        if !inside {
+            misses.push(format!("{fields:?}: pen {pen}, {device} / 64 device px"));
+        }
+        if let Some(icon_x) = icon_x {
+            let column = format!("{}", (f64::from(icon_x) * scale + 0.5).floor());
+            if column != fields[9] {
+                misses.push(format!("{fields:?}: icon at {icon_x}, column {column}"));
+            }
+        }
+    }
+    assert!(
+        misses.is_empty(),
+        "{} of {}: {misses:#?}",
+        misses.len(),
+        cases.len()
+    );
+    println!(
+        "K350 replay: {} of {} pens and icons as Qt",
+        cases.len(),
+        cases.len()
+    );
 }

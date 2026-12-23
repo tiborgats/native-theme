@@ -8,9 +8,11 @@
 #         ✅ description    (2.3s)       — pass
 #         ⚠  description    (9.2s) soft  — a warning (the run goes on; the
 #                                          checks that warn are listed below)
-#         ❌ description    (0.5s)       — hard failure (exits)
+#         ❌ description    (0.5s)       — hard failure (exits; with
+#                                          --keep-going the run goes on)
 #   * A warning, never a failure: a semver break of a version that is not a
-#     patch version (`semver-checks`; a patch version's fails), the
+#     patch version (`semver-checks` and `check_api_compat.py`; a patch
+#     version's fails), the
 #     outdated dependencies (or a `cargo outdated` that failed), TODO/FIXME
 #     comments, a tag the version already has, a cross-target check whose
 #     target or linker is missing (skipped), the showcases in CI's runner
@@ -86,6 +88,14 @@
 #     it reads no record and records no pass; a failure still removes the
 #     step's --quick record, so that no later --quick skips it.
 #
+# --keep-going: a hard failure of a step does not end the run: every step runs,
+# each failure is printed where it happens and again in the summary, and the
+# script exits 1 where any step failed. A failed step's dependants still run
+# and may fail for its cause. The preflight's own failures (no Cargo.toml, no
+# jq, no cargo metadata, no Python 3.11, a step the gate itself names wrongly)
+# still end the run at once. Without it the first hard failure ends the run,
+# as the release needs.
+#
 # Formatting: `cargo fmt --all` formats the tree in place rather than checking
 # it, by design: the per-commit gate formats what is about to be committed,
 # and CI's `cargo fmt --all --check` refuses what was committed unformatted.
@@ -95,7 +105,7 @@ set -u  # Exit if an undefined variable is used
 
 usage() {
     cat <<'EOF'
-Usage: scripts/check_release.sh [--commit | --quick] [--no-cache]
+Usage: scripts/check_release.sh [--commit | --quick] [--no-cache] [--keep-going]
 
   (no argument)  the full pre-release check; required on the last commit of
                  every fix phase and before the release commit
@@ -122,6 +132,10 @@ Usage: scripts/check_release.sh [--commit | --quick] [--no-cache]
   --no-cache     with --commit or --quick: run every step; reads no record
                  and records no pass; a failure still removes the step's
                  --quick record (the full run does the same)
+  --keep-going   in any mode: a failed step does not end the run; every
+                 step runs, the summary lists every failure, and the exit
+                 code is 1 where any step failed (without it the first
+                 hard failure ends the run)
   -h, --help     print this help and exit
 
 With --commit or --quick, cargo nextest runs the test steps where it is
@@ -138,11 +152,13 @@ EOF
 COMMIT_MODE=""
 QUICK_MODE=""
 NO_CACHE=""
+KEEP_GOING=""
 for arg in "$@"; do
     case "$arg" in
         --commit) COMMIT_MODE=1 ;;
         --quick) QUICK_MODE=1 ;;
         --no-cache) NO_CACHE=1 ;;
+        --keep-going) KEEP_GOING=1 ;;
         -h|--help) usage; exit 0 ;;
         *) printf "Unknown argument: %s\n\n" "$arg" >&2; usage >&2; exit 2 ;;
     esac
@@ -244,6 +260,13 @@ print_fail() {
     FAIL_COUNT=$((FAIL_COUNT + 1))
 }
 
+# After a step's failure (print_fail): the run ends, or with --keep-going it
+# goes on to the next step; the summary lists every failure either way and
+# the script then exits 1.
+step_stop() {
+    [[ $KEEP_GOING ]] || exit 1
+}
+
 print_info() {
     printf "${BLUE}${ICON_INFO}${NC} %s\n" "$1"
 }
@@ -338,7 +361,7 @@ _run_check_impl() {
         else
             print_fail "$description" "$elapsed"
             printf "${RED}   Failed command:${NC} %s\n" "$*" >&2
-            exit 1
+            step_stop
         fi
     fi
 }
@@ -413,7 +436,7 @@ _run_tests_impl() {
         fi
         print_fail "$description" "$elapsed"
         printf "${RED}   Failed command:${NC} %s\n" "$*" >&2
-        exit 1
+        step_stop
     fi
 }
 
@@ -1011,7 +1034,7 @@ else
     print_fail "Panic-inducing pattern(s) in production code, or an unreadable input"
     printf "${DIM}%s${NC}\n" "$PANIC_HITS"
     printf "${RED}   Runtime panics are FORBIDDEN. Replace with Result/Option or checked_* arithmetic.${NC}\n" >&2
-    exit 1
+    step_stop
 fi
 run_check "panic-pattern scan: self-test" python3 scripts/check_panic_patterns.py --self-test
 # The step cache's self-test (scripts/step_cache.sh, the include helper's
@@ -1615,7 +1638,7 @@ elif [ "$runner_env_status" -ne 0 ]; then
     printf "%s\n" "$runner_env_output" >&2
     print_fail "CI's runner environment (scripts/run_in_runner_env.sh --prepare)" \
         "$(format_elapsed "$((SECONDS - runner_env_start))")"
-    exit 1
+    step_stop
 else
     run_tests "test (egui showcase, runner environment)" \
         scripts/run_in_runner_env.sh test -p native-theme-egui --example showcase-egui
@@ -1752,6 +1775,8 @@ run_check "showcase parity: element list and exceptions" \
     python3 scripts/check_showcase_parity.py --check-list
 run_check "showcase parity: comparator self-test" \
     python3 scripts/check_showcase_parity.py --self-test
+run_check "API types: self-test" \
+    python3 -I scripts/check_api_compat.py --self-test
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Section: data documents
@@ -1971,6 +1996,17 @@ fi
 # decision (the bump, or the change undone), not a code fix. A missing tool is
 # not soft: the checks did not run, so it fails in the Environment section
 # with its install command.
+#
+# The tool (0.51) does not compare a parameter's or a public field's type (it
+# passed native-theme-iced's `at_least` taking `[Option<f32>; 2]` for
+# `iced::Size`), so scripts/check_api_compat.py follows each crate's run: it
+# compares the two rustdoc JSON files the run left under target/semver-checks
+# (the release's and the working tree's, the same features), by public path,
+# and reports every item gone and every signature, field type, variant,
+# constant, alias, trait item or trait implementation changed. Same rule: a
+# report fails a patch version and warns otherwise. It builds and fetches
+# nothing. Its self-test runs in every mode, beside the showcase-parity
+# comparator's.
 # ─────────────────────────────────────────────────────────────────────────────
 print_section "Semver checks"
 if [[ $COMMIT_MODE ]]; then
@@ -1994,8 +2030,12 @@ else
             <<<"$WORKSPACE_METADATA")
         if [[ $semver_version =~ ^[0-9]+\.[0-9]+\.([0-9]+)$ && ${BASH_REMATCH[1]} != 0 ]]; then
             run_check "semver-checks ($crate, patch version $semver_version)" cargo semver-checks check-release -p "$crate" ${semver_features[@]+"${semver_features[@]}"}
+            run_check "API types ($crate, patch version $semver_version)" \
+                python3 -I scripts/check_api_compat.py "$crate" "$semver_version"
         else
             run_check_soft "semver-checks ($crate)" cargo semver-checks check-release -p "$crate" ${semver_features[@]+"${semver_features[@]}"}
+            run_check_soft "API types ($crate)" \
+                python3 -I scripts/check_api_compat.py "$crate" "$semver_version"
         fi
     done
 fi
@@ -2040,7 +2080,8 @@ audit_offline() {
     if [ "$status" -ne 0 ]; then
         printf "%s\n" "$output" >&2
         print_fail "$1, offline, cached database" "$elapsed"
-        exit 1
+        step_stop
+        return 0
     fi
     local db dated
     db=$(sed -n 's/\x1b\[[0-9;]*m//g; s/.*security advisories (from \(.*\))$/\1/p' <<<"$output")
@@ -2069,7 +2110,7 @@ elif [[ $COMMIT_MODE ]]; then
         printf "%s\n" "$audit_output" >&2
         print_fail "$audit_description" "$(format_elapsed "$((SECONDS - audit_start))")"
         printf "${RED}   Failed command:${NC} cargo audit\n" >&2
-        exit 1
+        step_stop
     fi
 else
     run_check "cargo audit (RustSec advisories, .cargo/audit.toml)" cargo audit

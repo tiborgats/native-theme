@@ -293,8 +293,8 @@ pub use geometry::{
 };
 pub use icons::{IconSizes, IconThemeSpec};
 pub use layout::{
-    ArrowSide, DialogButtonOrder, DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
-    TabIndicatorSide, TitleAlign,
+    ArrowSide, DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogDefaultButton,
+    DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle, TabIndicatorSide, TitleAlign,
 };
 pub use marks::{MarkShape, Marks};
 pub use motion::{
@@ -361,9 +361,9 @@ pub use widgets::{
     RadioWidget, ResolvedTheme, ScrollbarParts, ScrollbarWidget, TooltipWidget, WidgetOrigin,
 };
 pub use widgets::{
-    CardParts, CardWidget, ColorSwatch, ComboBoxParts, ComboBoxWidget, DialogWidget, ExpanderParts,
-    ExpanderWidget, PopoverWidget, SegmentedControlParts, SegmentedControlWidget, SwitchParts,
-    SwitchWidget,
+    CardParts, CardWidget, ColorSwatch, ComboBoxParts, ComboBoxWidget, DialogButtonPlaces,
+    DialogWidget, ExpanderParts, ExpanderWidget, PopoverWidget, SegmentedControlParts,
+    SegmentedControlWidget, SwitchParts, SwitchWidget,
 };
 pub use widgets::{
     InputParts, InputWidget, LinkParts, LinkWidget, ProgressBarParts, ProgressBarWidget,
