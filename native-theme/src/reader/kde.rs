@@ -658,40 +658,74 @@ fn start_drag_distance(ini: &Ini) -> Result<Option<f32>, DiagnosticEntry> {
 const QT_DBL_CLICK_DIST: &str = "QT_DBL_CLICK_DIST";
 
 /// The double-click distance `value` of [`QT_DBL_CLICK_DIST`] states, in
-/// logical pixels, as Qt reads it (kde-more.md K545, K547, measured): a whole
-/// decimal number with an optional sign and spaces before and after it
-/// (`" 7"`, `"7 "`, `"+7"` as 7, `"-3"` as -3, 1000 as 1000), negative ones
-/// stated as read. Not set states nothing (the preset's 5 applies). A value
-/// Qt does not take (`"7.5"`, `"7abc"`, empty) states nothing, as Qt keeps
-/// its 5, and is reported; so is a whole number outside -2147483648 to
-/// 2147483647, or a value that is not Unicode, whose effect was not measured.
-/// A negative distance and one above 12 were read back, not tried with input
-/// (limits.md, "`QT_DBL_CLICK_DIST` below 0 or above 12 is stated as read,
-/// its effect on input unmeasured").
+/// logical pixels, as Qt reads it (kde-more.md K545, K547, K561, measured): a
+/// C integer literal with an optional sign and spaces before and after it,
+/// its base from its prefix: `0x` or `0X` hexadecimal (`"0x10"` as 16,
+/// `"0X1f"` as 31), a leading 0 octal (`"010"` and `"0010"` as 8, `"07"` as
+/// 7, `"-010"` as -8), else decimal (`" 7"`, `"7 "`, `"+7"` as 7, `"-3"` as
+/// -3, 1000 as 1000, `"-0"` as 0); negative ones stated as read, and the ends
+/// -2147483648 and 2147483647 as written. Not set states nothing (the
+/// preset's 5 applies). A value Qt does not take states nothing, as Qt keeps
+/// its 5, and is reported: one that is not a number in its base (`"7.5"`,
+/// `"7abc"`, `"08"`, empty) or lies outside -2147483648 to 2147483647
+/// (`"2147483648"`, `"-2147483649"`). A value that is not Unicode, whose
+/// effect was not measured, is reported too. A negative distance and one
+/// above 12 were read back, not tried with input (limits.md,
+/// "`QT_DBL_CLICK_DIST` below 0 or above 12 is stated as read, its effect on
+/// input unmeasured").
 fn qt_double_click_distance(
     value: Option<&std::ffi::OsStr>,
 ) -> Result<Option<f32>, DiagnosticEntry> {
     let Some(value) = value else {
         return Ok(None);
     };
-    let why = match value.to_str().map(|text| text.trim_matches(' ')) {
+    let why = match value.to_str().map(|text| c_integer(text.trim_matches(' '))) {
         None => "is not Unicode, a value whose effect was not measured",
-        Some(text) => {
-            let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
-            if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-                "is not a whole number, which Qt does not take: the double-click distance stays \
-                 Qt's 5 (K545)"
-            } else if let Ok(px) = text.parse::<i32>() {
-                return Ok(Some(f64::from(px) as f32));
-            } else {
-                "is past -2147483648 to 2147483647, a distance whose effect was not measured"
-            }
+        Some(Some(Ok(px))) => return Ok(Some(f64::from(px) as f32)),
+        Some(None) => {
+            "is not a whole number in its base, which Qt does not take: the double-click \
+             distance stays Qt's 5 (K545, K561)"
+        }
+        Some(Some(Err(_))) => {
+            "is outside -2147483648 to 2147483647, which Qt does not take: the double-click \
+             distance stays Qt's 5 (K561)"
         }
     };
     Err(DiagnosticEntry::new(
         ENVIRONMENT_SOURCE,
         format!("${QT_DBL_CLICK_DIST} {value:?} {why}; the double-click distance is not read"),
     ))
+}
+
+/// `text` as a C integer literal (kde-more.md K561): an optional sign, then
+/// `0x` or `0X` and hexadecimal digits, or a 0 and octal digits, or decimal
+/// digits; `None` where it is not one, an error where it lies outside an
+/// `i32`.
+fn c_integer(text: &str) -> Option<Result<i32, std::num::TryFromIntError>> {
+    let (negative, unsigned) = match text.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, text.strip_prefix('+').unwrap_or(text)),
+    };
+    let hex = unsigned
+        .strip_prefix("0x")
+        .or_else(|| unsigned.strip_prefix("0X"));
+    let octal = unsigned.strip_prefix('0').filter(|rest| !rest.is_empty());
+    let (radix, digits) = match (hex, octal) {
+        (Some(digits), _) => (16, digits),
+        (None, Some(digits)) => (8, digits),
+        (None, None) => (10, unsigned),
+    };
+    if digits.is_empty() {
+        return None;
+    }
+    let mut magnitude: i128 = 0;
+    for c in digits.chars() {
+        let digit = c.to_digit(radix)?;
+        magnitude = magnitude
+            .saturating_mul(i128::from(radix))
+            .saturating_add(i128::from(digit));
+    }
+    Some(i32::try_from(if negative { -magnitude } else { magnitude }))
 }
 
 /// The source of the diagnostics of an environment variable the reader cannot
