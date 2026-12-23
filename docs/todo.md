@@ -5781,13 +5781,13 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       nothing shown; a change of the rows, the focus leaving the view and a press on the handle that moves
       nothing do not. Probe Q1 measured since: the same at 250 and 900 ms (KQ-1.1), KDE's page list waits as
       a list (KQ-1.3), a double click ends the wait with nothing shown (KQ-1.2); built in 318cf1084. Not
-      measured: a key's press against its release, the 50 to 156 ms the scroll came after the interval
-      offscreen, a double click by real input and how far apart its presses may lie. Crate: iced (built: the
+      measured (a key's release ends none: probe G4, KG-4.1): the 50 to 156 ms the scroll came after the
+      interval offscreen, a double click by real input and how far apart its presses may lie. Crate: iced (built: the
       list's, the table's and the side bar's wait, tests `a_press_shows_the_current_row_one_double_click_later`,
       `a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not`,
       `a_press_on_a_row_shown_in_part_shows_it_one_double_click_later`); size S; checked: K348, K362, K363,
-      the ruling on the probes P1 to P8 (§2.1, §5), probe Q1. Run: K363's set-up with a key held past the
-      end, and a double click by real input (H3's Xvfb runner) at two distances; release in the sorting:
+      the ruling on the probes P1 to P8 (§2.1, §5), probe Q1. Run: a double click by real input (H3's Xvfb
+      runner) at two distances, and the press-to-scroll time with real input; release in the sorting:
       0.8.3.
 
 ### Showcase exceptions: the parity groups

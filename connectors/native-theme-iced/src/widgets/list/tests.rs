@@ -1236,7 +1236,8 @@ fn a_right_press_on_the_chosen_row_keeps_the_choice() -> TestResult {
 }
 
 /// K381: Escape on a focused list, twice, leaves it the focus, its
-/// current row and its choice.
+/// current row and its choice, and the list never keeps it, so a dialog
+/// round it closes (probe G5, KG-5.1: 27 of 27).
 #[test]
 fn escape_leaves_a_list_as_it_is() -> TestResult {
     let r = kde_dark(Direction::Ltr);
@@ -1245,7 +1246,7 @@ fn escape_leaves_a_list_as_it_is() -> TestResult {
     tab_in(&mut window);
     let escape = key_event(keyboard::Key::Named(key::Named::Escape), None, false);
     for _ in 0..2 {
-        let _ = send(&mut window, escape.clone(), away);
+        assert!(!send(&mut window, escape.clone(), away), "Escape kept");
         assert!(
             chosen.borrow().is_empty(),
             "Escape chose {:?}",
@@ -2982,7 +2983,9 @@ pub(crate) fn wheel_by(y: f32) -> Event {
 /// and the row current at the end is shown whole, though wholly out of
 /// view; nor does the focus leaving (Tab, which the list leaves to what is
 /// round it, then the focus taken away before the next frame), a key sent
-/// while another widget holds the focus, a press and release on the scroll
+/// while another widget holds the focus, a key's release alone (probe G4,
+/// KG-4: Control, Shift and 'z' released during the wait, the scroll still
+/// at its end, 5 of 5), a press and release on the scroll
 /// bar's handle that moves nothing (the view scrolled by the wheel before
 /// the row's press), nor `scroll_to` the place the view is at. A right
 /// press on a row starts the wait as a left one. Row 2 pressed, in view;
@@ -3028,6 +3031,7 @@ fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResul
         "F5",
         "F5 elsewhere",
         "Shift",
+        "release",
         "drag",
         "scroll_to",
         "scroll_to the same",
@@ -3078,6 +3082,19 @@ fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResul
             }
             "F5" => {
                 let _ = send(&mut window, named(key::Named::F5), away);
+                2
+            }
+            "release" => {
+                for released in [key::Named::Control, key::Named::Shift] {
+                    let release = Event::Keyboard(keyboard::Event::KeyReleased {
+                        key: keyboard::Key::Named(released),
+                        modified_key: keyboard::Key::Named(released),
+                        physical_key: key::Physical::Unidentified(key::NativeCode::Unidentified),
+                        location: keyboard::Location::Standard,
+                        modifiers: keyboard::Modifiers::empty(),
+                    });
+                    let _ = send(&mut window, release, away);
+                }
                 2
             }
             "F5 elsewhere" => {

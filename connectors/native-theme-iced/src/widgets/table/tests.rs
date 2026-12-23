@@ -2244,7 +2244,8 @@ fn a_right_press_on_the_chosen_row_keeps_the_choice() -> TestResult {
 }
 
 /// K381: Escape on a focused table, twice, leaves it the focus, its
-/// current cell and its choice.
+/// current cell and its choice, and the table never keeps it, so a dialog
+/// round it closes (probe G5, KG-5.1: 27 of 27).
 #[test]
 fn escape_leaves_a_table_as_it_is() -> TestResult {
     let r = kde();
@@ -2258,7 +2259,7 @@ fn escape_leaves_a_table_as_it_is() -> TestResult {
     tab_in(&mut window);
     let escape = key_event(keyboard::Key::Named(key::Named::Escape), None, false);
     for _ in 0..2 {
-        let _ = send(&mut window, escape.clone(), away);
+        assert!(!send(&mut window, escape.clone(), away), "Escape kept");
         assert!(log.borrow().is_empty(), "Escape sent {:?}", log.borrow());
         assert_eq!(window.focused(), Some(widget::Id::new(ID)));
     }

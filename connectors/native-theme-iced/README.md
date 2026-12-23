@@ -453,7 +453,8 @@ let controls: Column<'_, Message> = column![
   changes nothing (kde-more.md K293, K300, K380; the middle one's going
   on: not measured; a press of another button outside the view takes no
   focus away from it: not measured). Escape leaves a focused list or table
-  the focus, its current row and its choice (K381). `iced_aw`'s
+  the focus, its current row and its choice (K381), and goes on to what is
+  round it, so a dialog round it closes (KG-5.1). `iced_aw`'s
   `ContextMenu` keeps the
   right press from the view it wraps, which then chooses no row. With no
   row current a list's Left and Right choose the first row as Up and Down
@@ -1439,9 +1440,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   from the first frame iced draws after the press, as iced's mouse events
   carry no time. A double click, which ends the wait with nothing shown
   (KQ-1.2), the connector takes as a second press of the same button on
-  the same row (a table's cell) while the wait runs. Not measured: whether
-  KDE ends it at a key's press or its release (the connector at the
-  press); the 50 to 156 ms the scroll came after the interval in the
+  the same row (a table's cell) while the wait runs. A key's press ends
+  it, its release does not (KG-4.1). Not measured: the 50 to 156 ms the scroll came after the interval in the
   offscreen runs (KQ-1.1); a double click by real input, and how far apart
   its presses may lie. A theme that states no interval: no
   wait, and a press scrolls nothing; a change to such a theme ends a
