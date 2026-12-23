@@ -57,7 +57,9 @@ later re-export names are read without a list here. A `pub use` of a local
 module the script cannot follow (a nested path or group) is an input error.
 
 And the column-0 `pub fn`s of each `pub mod` (not `pub(crate)`) of `lib.rs`
-that a sibling also declares (`icons` and `next`, in all three), compared as
+that a sibling also declares (`icons` and `next`, in all three), and those it
+re-exports from its own modules as `lib.rs` does (they lie beside a `mod.rs`,
+in the folder of the module's name beside a `<module>.rs`), compared as
 `module::name`: a module of one name has one job in every connector. A public
 module no sibling declares (iced's `styles`, gpui's `geometry`, egui's
 `convert`, ...) holds the toolkit's own style builders and conversions, which
@@ -700,26 +702,35 @@ def crate_root_fns(model, lib_rel, read_rel):
     """The `pub fn`s at the root of the crate whose `lib.rs` is `lib_rel`:
     its own and those it re-exports from its modules (`read_rel` reads a
     path relative to the repository root)."""
-    source = read_rel(lib_rel)
-    fns = scan(model, source, lib_rel)
+    return file_fns(model, lib_rel, read_rel(lib_rel), read_rel)
+
+
+def file_fns(model, rel, source, read_rel, module=None):
+    """The column-0 `pub fn`s of the file `rel` holding `source`, and those
+    its column-0 `pub use`s re-export from the modules it declares, which
+    lie beside it for a `lib.rs` or `mod.rs` and in the folder of its name
+    for any other file; `module` as for `scan`."""
+    fns = scan(model, source, rel, module)
     text = blank(source)
     mods = set(MOD_RE.findall(text))
-    src = os.path.dirname(lib_rel)
+    src = os.path.dirname(rel)
+    if os.path.basename(rel) not in ("lib.rs", "mod.rs"):
+        src = rel.removesuffix(".rs")
     for m in USE_RE.finditer(text):
-        module, items = m.group(1), m.group(2).strip()
-        if module not in mods:
+        sub, items = m.group(1), m.group(2).strip()
+        if sub not in mods:
             continue  # another crate's item (`native_theme::...`)
-        where = f"{lib_rel}:{text.count(chr(10), 0, m.start()) + 1}"
+        where = f"{rel}:{text.count(chr(10), 0, m.start()) + 1}"
         if items.startswith("{") and items.endswith("}"):
             items = items[1:-1]
         wanted = {}
         for item in filter(str.strip, items.split(",")):
             parsed = ITEM_RE.fullmatch(item)
             if parsed is None:
-                raise Failure(f"{where}: cannot follow `pub use {module}::{item.strip()}`")
+                raise Failure(f"{where}: cannot follow `pub use {sub}::{item.strip()}`")
             wanted[parsed.group(1)] = parsed.group(2) or parsed.group(1)
-        rel, module_source = module_file(src, module, read_rel, where)
-        for f in scan(model, module_source, rel):
+        sub_rel, sub_source = module_file(src, sub, read_rel, where)
+        for f in scan(model, sub_source, sub_rel, module):
             if "*" in wanted or f.name in wanted:
                 f.name = wanted.get(f.name, f.name)
                 fns.append(f)
@@ -742,7 +753,8 @@ PUB_MOD_RE = re.compile(r"^pub mod (\w+)\s*;", re.M)
 
 def public_modules(model, lib_rel, read_rel):
     """{module: [Fn]}: the column-0 `pub fn`s of each module the crate whose
-    `lib.rs` is `lib_rel` declares `pub mod` (not `pub(crate)`)."""
+    `lib.rs` is `lib_rel` declares `pub mod` (not `pub(crate)`), and those
+    the module re-exports from its own modules."""
     text = blank(read_rel(lib_rel))
     src = os.path.dirname(lib_rel)
     out = {}
@@ -750,7 +762,7 @@ def public_modules(model, lib_rel, read_rel):
         module = m.group(1)
         where = f"{lib_rel}:{text.count(chr(10), 0, m.start()) + 1}"
         rel, source = module_file(src, module, read_rel, where)
-        out[module] = scan(model, source, rel, module)
+        out[module] = file_fns(model, rel, source, read_rel, module)
     return out
 
 
@@ -1335,6 +1347,19 @@ pub fn by_import(a: Theme, b: IcedTheme, c: Color) -> u8 { 0 }
     _, violations, _ = check(gathered, {})
     expect("a shared module's function absent from a sibling fails",
            any(v.startswith("egui: no `icons::to_handle`") for v in violations), True)
+
+    # a public module's re-exports from its own modules, which lie in the
+    # folder of its name beside a `name.rs` and beside a `mod.rs`
+    modules["iced/src/icons.rs"] += "\nmod spin;\npub use spin::{spin_of as spin};\n"
+    modules["iced/src/icons/spin.rs"] = "pub fn spin_of(r: &ResolvedTheme) -> f32 { r.layout.corner_radius }"
+    modules["gpui/src/icons/mod.rs"] += "\nmod spin;\npub use spin::spin;\n"
+    modules["gpui/src/icons/spin.rs"] = "pub fn spin(r: &ResolvedTheme) -> f32 { r.layout.corner_radius }"
+    gathered, _, _ = gather(model, read_modules, libs)
+    expect("a shared module's re-export is compared by the module's path",
+           [c for c in libs if "icons::spin" in gathered[c]], ["iced", "gpui"])
+    _, violations, _ = check(gathered, {})
+    expect("a shared module's re-export absent from a sibling fails",
+           any(v.startswith("egui: no `icons::spin`") for v in violations), True)
 
     # the crate root: lib.rs's own functions and those it re-exports
     tree = {
