@@ -85,10 +85,12 @@ where `from_system()` fails.
   post-resolve transforms.
 - **`ThemeContext`** — the resolve-time environment: scheme (light/dark),
   contrast, motion, reduced transparency, text scale, reading direction
-  (LTR/RTL), active/inactive window, and accessibility flags.
+  (LTR/RTL), active/inactive window, the display's scale, and accessibility
+  flags.
 - **`ResolvedTheme`** — returned by `theme.resolve(&ctx)` or
   `theme.resolve_current()`. Provides semantic colour roles, typography, icons,
-  layout metrics, timings, focus ring, caret, window chrome, and **33 widgets**.
+  layout metrics, timings, motion tokens, focus ring, caret, elevations, the
+  shapes of the check marks and arrows, window chrome, and **33 widgets**.
   Stateful widgets are queried per state, variant, size, surface, position, or
   orientation — e.g. `resolved.button.body(WidgetState::HOVER)` or
   `resolved.checkbox.indicator(WidgetState::CHECKED | WidgetState::HOVER)`.
@@ -162,9 +164,12 @@ Licensed under any of
 at your option.
 
 The `native-theme` crate also includes two files ported from Apache-2.0 sources
-— Material's dynamic colour (`m3_role`) and Android's font-scale converter,
-each noted in [`native-theme/NOTICE`](native-theme/NOTICE) — so its own SPDX
-expression adds `AND Apache-2.0`.
+(Material's dynamic colour, `m3_role`, and Android's font-scale converter),
+data made from the Unicode CLDR under the Unicode License v3 (Qt's locale
+tables, which give the language a text is shaped in) and a test font
+under the SIL Open Font License 1.1, each noted in
+[`native-theme/NOTICE`](native-theme/NOTICE), so its own SPDX expression adds
+`AND Apache-2.0 AND OFL-1.1 AND Unicode-3.0`.
 
 Unless you explicitly state otherwise, any contribution intentionally submitted
 for inclusion in the work by you, as defined in the Apache-2.0 license, shall
