@@ -640,12 +640,21 @@ pub enum QtPenJoin {
 /// offset by half the width, cubics offset as cubics, the joins between segments and at a
 /// closed subpath's start, square caps at an open subpath's ends), filled as [`qt_fill_path`]
 /// fills a path, by [`QtFillRule::Winding`]. The colour is the caller's: one pass at this
-/// coverage, after the brush's. `drawPolyline` is an open subpath of lines; `drawPolygon` the
-/// same closed by a line back to its first point.
+/// coverage, after the brush's. `drawPolyline` of three points or more is an open subpath of
+/// lines; `drawPolygon` the same closed by a line back to its first point.
 ///
 /// A subpath is closed where its last point is its first; Qt's "explicitly open" and
 /// "implicitly closed" hints, which `drawPath`, `drawRoundedRect` and `drawEllipse` do not set,
 /// are not taken.
+///
+/// A path whose every subpath is one line (a subpath of a move alone, such as a trailing move,
+/// left out) Qt draws as `drawLine` and `drawLines` draw them, not by the outline: each line is
+/// [`crate::qt_wide_line`]'s with square ends, so a line neither flat nor upright is `None`.
+/// Lines that lay coverage on a common pixel are `None` too: Qt lays each line's pass apart, one
+/// coverage per pixel does not hold two. Qt's drawings of 60 such paths (one or two lines and a
+/// trailing move, pens of 1 to 3 at scales 1 to 3) are each pixel exact, and each the same as
+/// `drawLines` of its lines. Qt's `drawPolyline` of two points is the outline's, which this
+/// function does not give for that path.
 ///
 /// The offsetting of a curve, its splitting where an offset piece strays (the description's
 /// 6.5) and its tolerance below 0.25 (pens wider than 4) are checked on Qt's drawings of
@@ -658,7 +667,9 @@ pub enum QtPenJoin {
 /// `None` where `width × scale` is 1 or less (Qt's thin line drawer lays such a pen,
 /// [`crate::qt_thin_pen_path`]; [`crate::qt_pen_path`] takes either), a width not above 0, a
 /// mitre limit that is not finite, a piece of a cubic too small to offset as the description
-/// covers (its points within a tenth of the half width on both axes), and every case where
+/// covers (its points within a tenth of the half width on both axes), a path of single lines one
+/// of whose lines has ends fuzzily one point (`QPainterPath` may drop such a line, not
+/// described) or that [`crate::qt_wide_line`] does not cover, and every case where
 /// [`qt_fill_path`] is `None`.
 #[must_use]
 pub fn qt_wide_pen_path(
@@ -677,8 +688,99 @@ pub fn qt_wide_pen_path(
     {
         return None;
     }
+    if let Some(lines) = single_lines(path.elements())? {
+        return wide_lines(&lines, scale, offset, width, clip);
+    }
     let outline = outline(path.elements(), width, join)?;
     fill(&outline, QtFillRule::Winding, scale, offset, clip)
+}
+
+/// The lines of a path whose every subpath is one line, a subpath of a move alone left out:
+/// `Some(None)` where a subpath has more (or none of them has a line, or the first element is
+/// not a move); `None` where a line's ends are fuzzily one point, which `QPainterPath` may drop
+/// (not described).
+fn single_lines(elements: &[QtPathElement]) -> Option<Option<Vec<(Point, Point)>>> {
+    let mut lines = Vec::new();
+    let mut start: Option<Point> = None;
+    let mut taken = false;
+    let mut point = false;
+    for element in elements {
+        match *element {
+            QtPathElement::MoveTo(p) => {
+                start = Some(p);
+                taken = false;
+            }
+            QtPathElement::LineTo(p) => {
+                let Some(from) = start else {
+                    return Some(None);
+                };
+                if taken {
+                    return Some(None);
+                }
+                point |= point_eq(from, p);
+                lines.push((from, p));
+                taken = true;
+            }
+            QtPathElement::CubicTo(..) => return Some(None),
+        }
+    }
+    if point {
+        return None;
+    }
+    Some((!lines.is_empty()).then_some(lines))
+}
+
+/// The wide pen along lines each a subpath of its own: [`crate::qt_wide_line`] of each, with
+/// `QPen`'s square ends, laid together; `None` where one is, or where two lay coverage on one
+/// pixel (Qt lays each line's pass apart there).
+fn wide_lines(
+    lines: &[(Point, Point)],
+    scale: f64,
+    offset: [f64; 2],
+    width: f64,
+    clip: DevicePixels,
+) -> Option<QtPathCoverage> {
+    let square = crate::QtPenCap::Square;
+    let mut laid = Vec::new();
+    for &(from, to) in lines {
+        laid.push(crate::qt_wide_line(
+            from, to, scale, offset, width, square, clip,
+        )?);
+    }
+    if let [one] = laid.as_slice() {
+        return Some(one.clone());
+    }
+    let mut boxed: Option<DevicePixels> = None;
+    for coverage in laid.iter().filter(|c| !c.pixels.is_empty()) {
+        let p = coverage.pixels;
+        boxed = Some(boxed.map_or(p, |b| {
+            DevicePixels::new(
+                b.left.min(p.left),
+                b.top.min(p.top),
+                b.right.max(p.right),
+                b.bottom.max(p.bottom),
+            )
+        }));
+    }
+    let Some(boxed) = boxed else {
+        return Some(QtPathCoverage::empty());
+    };
+    let mut all = QtPathCoverage::zeroed(boxed)?;
+    for coverage in &laid {
+        let p = coverage.pixels;
+        for y in p.top..=p.bottom {
+            for x in p.left..=p.right {
+                let Some(v) = coverage.at(x, y).filter(|&v| v > 0) else {
+                    continue;
+                };
+                if all.at(x, y).is_some_and(|w| w > 0) {
+                    return None;
+                }
+                all.set(x, y, v)?;
+            }
+        }
+    }
+    Some(all)
 }
 
 /// The clip `QPainter::setClipPath(path)` takes, in device pixels, for a `path` that is a plain

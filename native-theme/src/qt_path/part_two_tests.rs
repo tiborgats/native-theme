@@ -643,6 +643,104 @@ fn mitre_joins_are_qt_s() -> TestResult {
     Ok(())
 }
 
+/// Qt's drawings of wide lines, drawn for this crate (`qt_wide_lines.txt`).
+const WIDE_LINES: &str = include_str!("../../tests/vectors/qt_wide_lines.txt");
+
+/// The drawings of `WIDE_LINES` tagged `tag` (`tag` rows and `{tag}p` rows): each case's fields
+/// after its number, and its non-zero coverages.
+type Drawings = Vec<(String, Vec<&'static str>, BTreeMap<(i64, i64), u8>)>;
+
+fn wide_line_drawings(tag: &str) -> Result<Drawings, Box<dyn std::error::Error>> {
+    let (head, pixels) = (format!("{tag} "), format!("{tag}p "));
+    let mut want: BTreeMap<String, BTreeMap<(i64, i64), u8>> = BTreeMap::new();
+    for line in WIDE_LINES.lines().filter(|l| l.starts_with(&pixels)) {
+        let f: Vec<&str> = line.split(" | ").collect();
+        let [case, y, first, values] = f[..] else {
+            return Err(format!("not a pixel row: {line}").into());
+        };
+        let case = case.trim_start_matches(&pixels).to_owned();
+        let (y, first): (i64, i64) = (y.parse()?, first.parse()?);
+        for (i, v) in values.split(' ').enumerate() {
+            let v: u8 = v.parse()?;
+            if v != 0 {
+                want.entry(case.clone())
+                    .or_default()
+                    .insert((first + i as i64, y), v);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for line in WIDE_LINES.lines().filter(|l| l.starts_with(&head)) {
+        let mut f: Vec<&str> = line.split(" | ").collect();
+        let case = f
+            .first()
+            .ok_or("no case")?
+            .trim_start_matches(&head)
+            .to_owned();
+        f.remove(0);
+        let pixels = want.remove(&case).unwrap_or_default();
+        out.push((case, f, pixels));
+    }
+    Ok(out)
+}
+
+/// A wide pen on a path whose every subpath is one flat or upright line (a trailing move left
+/// out) is Qt's `drawLine` of each line, not the outline's fill: Qt's drawings of 60 such paths
+/// by `drawPath`, through [`qt_wide_pen_path`] and [`qt_pen_path`]. A slanted line, two lines on
+/// one pixel and a line of no length are `None`; a longer subpath beside a line keeps the
+/// outline.
+#[test]
+fn a_wide_pen_on_single_lines_is_qt_s_draw_line() -> TestResult {
+    let clip = DevicePixels::new(0, 0, 31, 31);
+    let (mut cases, mut pixels, mut wrong) = (0, 0, Vec::new());
+    for (case, f, want) in wide_line_drawings("W")? {
+        let [s, offset, width, elements] = f[..] else {
+            return Err(format!("not a W row: {f:?}").into());
+        };
+        let [dx, dy] = numbers(offset)[..] else {
+            return Err(format!("no offset: {offset}").into());
+        };
+        let (s, width): (f64, f64) = (s.parse()?, width.parse()?);
+        let path = path_of(elements)?;
+        let got = qt_wide_pen_path(&path, s, [dx, dy], width, QtPenJoin::Bevel, clip)
+            .ok_or(format!("None: W {case}"))?;
+        same_pixels(&case, &got, &want, &mut wrong);
+        let laid = qt_pen_path(&path, s, [dx, dy], width, QtPenJoin::Bevel, clip, clip);
+        assert_eq!(laid, Some(QtPenLaid::Wide(got)), "W {case}");
+        pixels += want.len();
+        cases += 1;
+    }
+    assert!(wrong.is_empty(), "{} wrong: {:#?}", wrong.len(), wrong);
+    assert_eq!((cases, pixels), (60, 3_396));
+    let wide = |text: &str| -> Result<Option<QtPathCoverage>, Box<dyn std::error::Error>> {
+        let path = path_of(text)?;
+        Ok(qt_wide_pen_path(
+            &path,
+            1.25,
+            [0.0; 2],
+            2.0,
+            QtPenJoin::Bevel,
+            clip,
+        ))
+    };
+    assert_eq!(wide("M(2,2) L(9,7)")?, None, "a slanted line");
+    assert_eq!(
+        wide("M(2,5) L(20,5) M(10,1) L(10,20)")?,
+        None,
+        "two lines on one pixel"
+    );
+    assert_eq!(wide("M(2,5) L(2,5)")?, None, "a line of no length");
+    let mixed = path_of("M(2,5) L(20,5) M(2,10) L(20,10) L(20,20)")?;
+    let outline = outline(mixed.elements(), 2.0, QtPenJoin::Bevel).ok_or("no outline")?;
+    let filled = fill(&outline, QtFillRule::Winding, 1.25, [0.0; 2], clip);
+    assert_eq!(
+        wide("M(2,5) L(20,5) M(2,10) L(20,10) L(20,20)")?,
+        filled,
+        "a longer subpath keeps the outline"
+    );
+    Ok(())
+}
+
 /// One recorded command of section G: its layers in order (the pass kind, the colour, what is
 /// laid) and the rectangles its passes are kept in.
 struct Command {

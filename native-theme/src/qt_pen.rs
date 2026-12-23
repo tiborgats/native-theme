@@ -179,8 +179,10 @@ impl QtPenLaid {
 /// `scale`, the one call for every scale: [`qt_thin_pen_path`] where `width × scale` is at
 /// most 1, [`crate::qt_wide_pen_path`] above, with the same arguments (`device` the thin
 /// drawer's alone, `join` the wide pen's: the thin drawer has none) and `QPen`'s default ends
-/// on both sides of that switch ([`QtPenCap::Square`], the wide pen's). The brush under it is
-/// [`crate::qt_fill_path`] of the same path; a box's path is [`QtPath::rounded_box`].
+/// on both sides of that switch ([`QtPenCap::Square`], the wide pen's). Above 1, a path whose
+/// every subpath is one line is Qt's `drawLine` of each ([`crate::qt_wide_line`]), as
+/// [`crate::qt_wide_pen_path`] says. The brush under it is [`crate::qt_fill_path`] of the same
+/// path; a box's path is [`QtPath::rounded_box`].
 ///
 /// `None` where the function it takes is.
 #[must_use]
