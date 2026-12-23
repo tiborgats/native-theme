@@ -5539,6 +5539,13 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       0.2. Run: a probe of a `QCheckBox`'s and a `QLineEdit`'s text row at 0.75 to 0.5, which settles whether
       the row's height or the line's place is built. Crate: egui-widgets; size M; checked: K205, K417, the test
       `below_one_a_labels_focus_line_shows_where_its_row_is_the_controls_last`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: A menu title, a menu entry or a labelled control has no mnemonic)
+      egui-widgets `menu::BarTitle`, `Item`, `SubMenu` and the labels the crate draws: Qt reads `&x` in a label
+      as a mnemonic (Alt+x opens a bar's title, x in an open menu runs an entry or opens a submenu; K171, K580),
+      and under Breeze a menu bar is reached by the keyboard only so; the crate shows `&` as written and does
+      not read Breeze's setting for when underlines show. Run: the design ruling on mnemonics (2026-12-23),
+      opt-in, slice 1 the menus, slice 2 the labelled controls, after probe Q17. Crate: egui-widgets; size L;
+      checked: K171, K580, review AA S5; release in the sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-23: A press that moves a table's focus to another cell leaves Escape's filter
       off for one pass) egui-widgets `table::Rows::row`: KDE's view keeps the focus at Escape (K381); egui sets
       an event filter only on a widget that had the focus in the last pass too (egui 0.38.0
