@@ -9784,6 +9784,53 @@ fn a_wheel_or_a_key_during_the_basic_lists_wait_ends_it() -> Result<(), String> 
     Ok(())
 }
 
+/// Review S, question (b): the Basic list is one stop of the Tab key, as KDE's list: one Tab or
+/// one Shift+Tab from any of its rows takes the focus out of it, the arrows moving inside it.
+#[test]
+fn the_basic_list_is_one_tab_stop() -> Result<(), String> {
+    for (row, back) in [(0, false), (1, false), (0, true), (1, true)] {
+        let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
+        let start = harness.state().registry.places()["basic.list.row_1"];
+        let at = egui::pos2(
+            start.center().x,
+            start.top() + (row as f32 + 0.5) * start.height(),
+        );
+        harness.hover_at(at);
+        harness.step();
+        for pressed in [true, false] {
+            harness.event(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+            harness.step();
+        }
+        harness.run_steps(SETTLE);
+        assert!(
+            harness.state().demo_state.basic_list_focused,
+            "row {row}: the press focused the list"
+        );
+        let modifiers = if back {
+            egui::Modifiers::SHIFT
+        } else {
+            egui::Modifiers::NONE
+        };
+        harness.key_press_modifiers(modifiers, egui::Key::Tab);
+        harness.run_steps(SETTLE);
+        assert!(
+            !harness.state().demo_state.basic_list_focused,
+            "row {row}, back {back}: one Tab leaves the list"
+        );
+        assert_eq!(
+            harness.state().demo_state.basic_list_current,
+            Some(row),
+            "row {row}: the current item kept"
+        );
+    }
+    Ok(())
+}
+
 /// KP-17 on the Basic list under kde-breeze: Ctrl+Tab and Escape, which both leave the list the
 /// focus, each end the wait a press on a row started, as any key the list receives; Escape
 /// leaves the current item and the selection too, a second Escape the same (KP-P20.7).

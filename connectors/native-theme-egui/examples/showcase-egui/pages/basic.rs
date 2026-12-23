@@ -2264,6 +2264,41 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
         state.basic_list = (!deselected).then_some(row);
     }
     let chosen = keyed.map(|(row, _)| row);
+    // the list is one stop of the Tab key, as KDE's (review S, question (b)): a Tab or a
+    // Shift+Tab from a row goes on from the list's last enabled row or its first, as the last
+    // pass laid them, past the other rows, each of which egui counts as a stop
+    let stops_id = egui::Id::new("basic/list/stops");
+    if state.basic_list_focused {
+        let tab = ui.input(|i| {
+            i.events.iter().find_map(|event| match event {
+                egui::Event::Key {
+                    key: egui::Key::Tab,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } if modifiers.is_none() => Some(false),
+                egui::Event::Key {
+                    key: egui::Key::Tab,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } if *modifiers == egui::Modifiers::SHIFT => Some(true),
+                _ => None,
+            })
+        });
+        let stops = ui.data(|d| d.get_temp::<(egui::Id, egui::Id)>(stops_id));
+        if let (Some(back), Some((first, last))) = (tab, stops) {
+            let (edge, way) = if back {
+                (first, egui::FocusDirection::Previous)
+            } else {
+                (last, egui::FocusDirection::Next)
+            };
+            ui.memory_mut(|m| {
+                m.request_focus(edge);
+                m.move_focus(way);
+            });
+        }
+    }
     // a press on a row scrolls nothing; one double-click interval after it
     // (`timings.double_click_ms`, counted from the press, each press on a row starting it anew)
     // the list scrolls the least that shows the row current then whole, as KDE's views do
@@ -2444,6 +2479,11 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                     }
                     let held = rows_drawn.iter().find(|row| row.has_focus());
                     let focused = held.is_some() && window;
+                    let mut enabled = rows_drawn.iter().filter(|row| row.enabled());
+                    if let (Some(first), Some(last)) = (enabled.next(), enabled.next_back()) {
+                        let stops = (first.id, last.id);
+                        ui.data_mut(|d| d.insert_temp(stops_id, stops));
+                    }
                     // Escape leaves the list the focus, the current item and the selection, as
                     // KDE's list in a window (KP-P20.7), where egui would take the focus away
                     if let Some(row) = held {
